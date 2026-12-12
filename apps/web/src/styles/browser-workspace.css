@@ -8,7 +8,7 @@
   min-height: 0;
   overflow: hidden;
   color: var(--oct-fg);
-  background: var(--octant-surface-canvas);
+  background: var(--octant-instrument-well);
 }
 
 .browser-workspace--message {
@@ -44,7 +44,7 @@
   );
   border-bottom: 0;
   box-shadow: inset 0 -1px 0 var(--octant-pane-line, var(--oct-border-soft));
-  background: transparent;
+  background: var(--octant-surface-canvas);
 }
 
 .browser-workspace__chrome > .shell-icon-button,
@@ -369,8 +369,13 @@
 
 /* Under Glass the Browser is clear wherever it shows Octant's own start page,
    and its grouped list takes the glass card surface. */
-.shell--material-translucent .browser-workspace {
+.shell--material-translucent .browser-workspace,
+.shell--material-translucent .browser-workspace__chrome {
   background: transparent;
+}
+
+.browser-workspace .terminal-leave-hint {
+  background: var(--octant-instrument-well);
 }
 
 html:not([data-octant-reduced-transparency="true"], [data-octant-increased-contrast="true"])
@@ -411,7 +416,7 @@ html:not([data-octant-reduced-transparency="true"], [data-octant-increased-contr
   position: relative;
   min-width: 0;
   min-height: 0;
-  background: var(--octant-surface-canvas);
+  background: var(--octant-instrument-well);
 }
 
 /* The page's last picture while a menu over it holds the page out of the
@@ -441,7 +446,7 @@ html:not([data-octant-reduced-transparency="true"], [data-octant-increased-contr
   min-width: 0;
   min-height: 0;
   overflow: hidden;
-  background: var(--octant-surface-canvas);
+  background: var(--octant-instrument-well);
   outline: 0;
 }
 
@@ -461,7 +466,7 @@ html:not([data-octant-reduced-transparency="true"], [data-octant-increased-contr
   min-height: 0;
   object-fit: contain;
   object-position: top center;
-  background: var(--octant-surface-canvas);
+  background: var(--octant-instrument-well);
   cursor: default;
   user-select: none;
 }

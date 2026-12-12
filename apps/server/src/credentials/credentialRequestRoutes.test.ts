@@ -1,10 +1,13 @@
 import { randomBytes } from "node:crypto";
+import { Schema } from "effect";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { decodeWindowId } from "@octant/contracts";
+import { DeviceId, RemoteSessionId, StableHostId } from "@octant/contracts/remote-access";
 import { CredentialRequests } from "./credentialRequests";
 import { createCredentialRequestRoutes } from "./credentialRequestRoutes";
 import { WindowAuthorityStore } from "../windowAuthorityStore";
 import { linearCredentialOperation } from "../plugins/linear/linearCredentialOperation";
+import { AGENT_ACCESS_ORIGIN, createRemoteDevicePrincipal } from "../clientPrincipal";
 import { bindPrincipalRouteContext } from "../principalRouteContext";
 import { classifyProductAction } from "../authenticatedProductRoutes";
 
@@ -105,4 +108,114 @@ it("accepts a local linked-field submission without returning its resolved token
   expect(h.fetch.mock.calls[0]?.[0].headers.get("authorization")).toBe("fixture-linked-token");
   expect(await (await h.route(h.request(answer)))?.json()).toEqual({ status: "refused" });
   expect(await (await h.route(h.request()))?.text()).not.toContain("fixture-linked-token");
+});
+
+describe("paired-device one-use credential routes", () => {
+  const deviceId = "00000000-0000-4000-8000-000000000091";
+  const hostId = "00000000-0000-4000-8000-000000000092";
+  const sessionId = "00000000-0000-4000-8000-000000000093";
+
+  function pairedSetup(sessionCurrent: () => boolean = () => true) {
+    const store = new WindowAuthorityStore();
+    const deviceScope = decodeWindowId(deviceId);
+    const fetch = vi.fn(
+      async (_request: Request) => new Response('{"data":{"viewer":{"id":"account"}}}'),
+    );
+    const service = new CredentialRequests({ fetch });
+    services.push(service);
+    const pending = service.request({
+      windowId: deviceId,
+      threadId: "thread-paired",
+      operation: linearCredentialOperation,
+      current: sessionCurrent,
+      signal: new AbortController().signal,
+    });
+    const id = service.view(deviceId, "thread-paired").requests[0]?.id;
+    const route = createCredentialRequestRoutes(service, store, { sessionCurrent });
+    const fullPrincipal = createRemoteDevicePrincipal({
+      deviceId: Schema.decodeUnknownSync(DeviceId)(deviceId),
+      hostId: Schema.decodeUnknownSync(StableHostId)(hostId),
+      sessionId: Schema.decodeUnknownSync(RemoteSessionId)(sessionId),
+      credentialGeneration: 1,
+      origin: "https://paired.example",
+      protocolVersion: 1,
+      capabilityDigest: "a".repeat(64),
+      admittedBy: "host-person",
+    });
+    const makeRequest = (
+      principal: ReturnType<typeof createRemoteDevicePrincipal>,
+      body?: unknown,
+    ) => {
+      const req = new Request(
+        `http://127.0.0.1/api/credential-requests${body === undefined ? "?threadId=thread-paired" : ""}`,
+        {
+          method: body === undefined ? "GET" : "POST",
+          ...(body === undefined
+            ? {}
+            : { headers: { "content-type": "application/json" }, body: JSON.stringify(body) }),
+        },
+      );
+      bindPrincipalRouteContext(req, { principal, scopeId: deviceScope });
+      return req;
+    };
+    return { fetch, pending, id, route, fullPrincipal, makeRequest };
+  }
+
+  it("admits a host-person-paired Full device to view and submit one-use credentials without echoing secrets", async () => {
+    const h = pairedSetup();
+    const listed = await h.route(h.makeRequest(h.fullPrincipal));
+    expect(listed?.status).toBe(200);
+    expect(await listed?.json()).toMatchObject({
+      requests: [{ id: h.id, state: "pending", consumer: "Linear" }],
+    });
+
+    const submitted = await h.route(
+      h.makeRequest(h.fullPrincipal, {
+        id: h.id,
+        action: "allow",
+        secret: "paired-only-secret-value",
+      }),
+    );
+    expect(submitted?.status).toBe(200);
+    const replyText = await submitted?.text();
+    expect(replyText).toBe('{"status":"accepted"}');
+    expect(replyText).not.toContain("paired-only-secret-value");
+    expect(await h.pending).toEqual({ status: "used" });
+    expect(h.fetch.mock.calls[0]?.[0].headers.get("authorization")).toBe(
+      "paired-only-secret-value",
+    );
+    const settledText = await (await h.route(h.makeRequest(h.fullPrincipal)))?.text();
+    expect(settledText).not.toContain("paired-only-secret-value");
+  });
+
+  it("refuses restricted, read-only, guest, and agent-grant devices and stops when a session ends", async () => {
+    let active = true;
+    const h = pairedSetup(() => active);
+    const refusedPrincipals = [
+      createRemoteDevicePrincipal({ ...h.fullPrincipal, accessLevel: "read-only" }),
+      createRemoteDevicePrincipal({ ...h.fullPrincipal, accessLevel: "approve-and-steer" }),
+      createRemoteDevicePrincipal({ ...h.fullPrincipal, admittedBy: "hub-roster" }),
+      createRemoteDevicePrincipal({ ...h.fullPrincipal, origin: AGENT_ACCESS_ORIGIN }),
+    ];
+    for (const principal of refusedPrincipals) {
+      expect((await h.route(h.makeRequest(principal)))?.status).toBe(403);
+      expect(
+        (
+          await h.route(
+            h.makeRequest(principal, { id: h.id, action: "allow", secret: "blocked-secret" }),
+          )
+        )?.status,
+      ).toBe(403);
+    }
+    active = false;
+    expect((await h.route(h.makeRequest(h.fullPrincipal)))?.status).toBe(401);
+    expect(
+      (
+        await h.route(
+          h.makeRequest(h.fullPrincipal, { id: h.id, action: "allow", secret: "after-signout" }),
+        )
+      )?.status,
+    ).toBe(401);
+    expect(h.fetch).not.toHaveBeenCalled();
+  });
 });

@@ -1,4 +1,5 @@
 import { randomUUID } from "node:crypto";
+import { realpathSync } from "node:fs";
 import { mkdtemp, realpath, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -9,6 +10,7 @@ import {
   CanvasExportWorkerMessage,
   CanvasExportWorkerRequest,
 } from "@octant/plugin-api/canvas-export-worker";
+import { isOutsideDriverHostConfined } from "@octant/plugin-host/activation";
 import type { CanvasExportDestination } from "@octant/plugin-api/canvas-export";
 import type { CanvasExportRenderedOutput } from "@octant/contracts/canvas-export";
 import type {
@@ -26,6 +28,12 @@ export interface CanvasExportWorkerProcessOptions {
   readonly runtime: OutsideDriverRuntime | undefined;
   readonly workerEntryPoint: string;
   readonly platform: NodeJS.Platform;
+  /**
+   * Required on Windows (`win32`): Canvas export workers never launch
+   * unconfined there, so `win32` fails closed unless the packaged AppContainer
+   * + Job Object launcher (`octant-windows-confine.exe`) is available.
+   */
+  readonly windowsConfinementAvailable?: boolean;
 }
 
 /** One finite invocation, with no persistent plugin process or payload cache. */
@@ -52,12 +60,10 @@ export async function runCanvasExportWorker(
   if (Buffer.byteLength(serializedRequest) > CANVAS_EXPORT_WORKER_REQUEST_BYTES) return failed;
   const runtime = options.runtime;
   const supervisor = options.supervisor;
-  if (
-    options.platform !== "darwin" ||
-    supervisor === undefined ||
-    runtime === undefined ||
-    !input.current()
-  )
+  const platformSupported =
+    isOutsideDriverHostConfined(options.platform) ||
+    (options.platform === "win32" && options.windowsConfinementAvailable === true);
+  if (!platformSupported || supervisor === undefined || runtime === undefined || !input.current())
     return failed;
   const entry = await options.store.verifiedModuleEntry(
     input.reference,
@@ -65,7 +71,13 @@ export async function runCanvasExportWorker(
     "canvas-export-target",
   );
   if (entry === undefined || !input.current()) return failed;
-  const temporaryDirectory = await mkdtemp(join(await realpath(tmpdir()), "octant-export-worker-"));
+  const temporaryBase =
+    process.platform === "win32" ? realpathSync.native(tmpdir()) : await realpath(tmpdir());
+  const rawTemporaryDirectory = await mkdtemp(join(temporaryBase, "octant-export-worker-"));
+  const temporaryDirectory =
+    process.platform === "win32"
+      ? realpathSync.native(rawTemporaryDirectory)
+      : rawTemporaryDirectory;
   const controller = new AbortController();
   let stop: (() => Promise<void>) | undefined;
   let deadline: ReturnType<typeof setTimeout> | undefined;
@@ -192,6 +204,10 @@ export async function runCanvasExportWorker(
     if (authorityPoll !== undefined) clearInterval(authorityPoll);
     await stop?.();
     await Promise.allSettled(requests);
-    await rm(temporaryDirectory, { recursive: true, force: true });
+    await rm(temporaryDirectory, {
+      recursive: true,
+      force: true,
+      ...(process.platform === "win32" ? { maxRetries: 10, retryDelay: 100 } : {}),
+    });
   }
 }

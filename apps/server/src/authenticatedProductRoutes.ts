@@ -107,11 +107,13 @@ export function classifyProductAction(request: Request): string | undefined {
   const method = request.method.toUpperCase();
   const path = url.pathname;
 
-  // Private credential entry is host-local and is never a forwarded product action.
-  // A thread secret's own forwarded path answers only a device that acts as the
-  // host's person, which never reaches this catalogue.
+  // Private credential entry and saved-command runs are never catalogued
+  // actions for restricted, read-only, or hub-introduced devices: a device the
+  // host's person paired at Full bypasses this catalogue, and each route
+  // re-checks its own principal and session standing.
   if (
     path === "/api/credential-requests" ||
+    path === "/api/secret-stores/command-bindings" ||
     path === THREAD_SECRETS_PATH ||
     path === PAIRED_THREAD_SECRETS_PATH
   )
@@ -145,6 +147,13 @@ export function classifyProductAction(request: Request): string | undefined {
     return method === "GET" || method === "HEAD" ? "project.overview.read" : undefined;
   }
   if (path.startsWith("/api/work/")) {
+    if (
+      method === "POST" &&
+      (path === "/api/work/coordinator/commands" ||
+        path === "/api/work/coordinator/proposals/commands")
+    ) {
+      return undefined;
+    }
     if (method === "POST" && path === "/api/work/board") return "project.overview.read";
     // Staging a picture is the first half of sending the thread a turn.
     if (method === "PUT" && path === "/api/work/attachments") return "work.update-document";
@@ -217,6 +226,9 @@ export function classifyProductAction(request: Request): string | undefined {
     return undefined;
   }
   if (path.startsWith("/api/projects/")) {
+    // Project memory confirmation cards belong to the host's person at Full;
+    // restricted, read-only, and hub-introduced devices never list or decide them.
+    if (path === "/api/projects/memory/proposals") return undefined;
     return method === "GET" || method === "HEAD" ? "project.overview.read" : undefined;
   }
   // Load figures are a read of this host, the same authority as reading its

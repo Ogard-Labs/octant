@@ -167,7 +167,7 @@ export function AppVaultGate(props: {
           justifyContent: "center",
           minHeight: 50,
           borderRadius: radii.md,
-          backgroundColor: colors.accent,
+          backgroundColor: colors.send,
           paddingHorizontal: space.lg,
           paddingVertical: space.sm,
         },

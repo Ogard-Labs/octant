@@ -1558,7 +1558,7 @@ describe("SettingsView", () => {
       /\.settings-view\s*\{[\s\S]*grid-template-columns:\s*var\(--octant-sidebar-width, 248px\) minmax\(0, 1fr\);/,
     );
     // A bounded reading column centers in the workspace while keeping the saved sidebar width.
-    expect(styles).toMatch(/--oct-settings-reading-width:\s*920px;/);
+    expect(styles).toMatch(/--oct-settings-reading-width:\s*760px;/);
     expect(styles).toMatch(/\.settings-view__content-inner\s*\{[\s\S]*margin:\s*0 auto;/);
     expect(styles).toMatch(
       /\.settings-view__content-inner\s*\{[\s\S]*padding:\s*var\(--oct-space-12\) var\(--oct-settings-gutter\) var\(--oct-space-12\);/,
@@ -1901,7 +1901,7 @@ describe("SettingsView", () => {
         .getAllByRole("heading", { level: 2 })
         .map((heading) => heading.textContent);
     navigateTo("Appearance");
-    expect(headings()).toEqual(["Colour scheme", "Window", "Accessibility"]);
+    expect(headings()).toEqual(["Colour scheme", "Window", "Fonts", "Accessibility"]);
     navigateTo("Text");
     expect(headings()).toEqual(["Typography", "Reading", "Terminal"]);
   });

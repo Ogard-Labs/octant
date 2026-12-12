@@ -7,7 +7,9 @@ const encoder = new TextEncoder();
 const boundedNonEmptyText = (maximumBytes: number) =>
   Schema.Trimmed.check(
     Schema.isNonEmpty(),
-    Schema.makeFilter((value) => encoder.encode(value).byteLength <= maximumBytes),
+    Schema.makeFilter(
+      (value) => encoder.encode(value).byteLength <= maximumBytes && !value.includes("\0"),
+    ),
   );
 
 /**
@@ -80,6 +82,36 @@ export type ThreadBoardPullRequestReviewSummary = typeof ThreadBoardPullRequestR
  */
 export const MAX_PULL_REQUEST_LINE_COUNT = 100_000_000;
 export const MAX_PULL_REQUEST_CHECK_COUNT = 10_000;
+/** Maximum individual check runs carried on a pull-request summary or list row. */
+export const MAX_PULL_REQUEST_CHECK_RUNS = 100;
+
+export const PullRequestCheckUrl = Schema.String.check(
+  Schema.isMaxLength(2_048),
+  Schema.makeFilter((value) => {
+    try {
+      const url = new URL(value);
+      return url.protocol === "https:" && url.username === "" && url.password === "";
+    } catch {
+      return false;
+    }
+  }),
+);
+
+export const PullRequestCheckState = Schema.Literals([
+  "success",
+  "failure",
+  "pending",
+  "neutral",
+  "unknown",
+]);
+export type PullRequestCheckState = typeof PullRequestCheckState.Type;
+
+export const PullRequestCheckItem = Schema.Struct({
+  name: boundedNonEmptyText(512),
+  state: PullRequestCheckState,
+  detailsUrl: Schema.optional(PullRequestCheckUrl),
+});
+export type PullRequestCheckItem = typeof PullRequestCheckItem.Type;
 
 /** Added or removed lines of the whole pull request, as the forge counts them. */
 export const PullRequestLineCount = Schema.Int.check(
@@ -158,6 +190,12 @@ export const ThreadBoardPullRequestSummary = Schema.Struct({
   additions: Schema.optional(PullRequestLineCount),
   deletions: Schema.optional(PullRequestLineCount),
   checkCounts: Schema.optional(PullRequestCheckCounts),
+  /** Individual check runs from the same rollup, prioritized failing then pending first. */
+  checkRuns: Schema.optional(
+    Schema.Array(PullRequestCheckItem).check(Schema.isMaxLength(MAX_PULL_REQUEST_CHECK_RUNS)),
+  ),
+  /** Set when the host capped `checkRuns` from a larger rollup. */
+  checkRunsTruncated: Schema.optional(Schema.Boolean),
   merging: Schema.optional(PullRequestMerging),
   /** Absent on a pull request of no stack, and on a board card, which has no room for it. */
   stack: Schema.optional(PullRequestStackPlace),

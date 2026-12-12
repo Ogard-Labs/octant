@@ -5,8 +5,8 @@ How Settings is organised and what its particular pages hold. The kit every Sett
 ## Settings sheet
 
 Settings opens as a sheet over the app (`OctantSheet`): a floating surface
-that takes the window less its margin, at most 1280 by 1000px (the rail, the
-920px measure and its gutters), on the float fill with the pop shadow, over the
+that takes the window less its margin, at most 1280 by 1000px (the 232px rail,
+the 760px reading column and its gutters), on the float fill with the pop shadow, over the
 sheet's own scrim. At 1040 by 760px it stood as a small panel in the middle of
 a large window (maintainer request, 2026-11-30). Settings opens no second panel
 over itself for an editor: what a page edits is edited on the page. A
@@ -41,8 +41,17 @@ workspace at every width.
 
 ## Groups and pages
 
-Settings is the same shell with a 920px measure and its own
-navigation rail; the rail names each group of pages with a quiet label and
+Settings is a full-canvas two-column studio: a 232px left navigation rail parted
+by one vertical hairline from a centered 760px reading column without an inset
+outer workspace box (maintainer redesign, 2026-12-11). Appearance presents
+illustrated mini-window theme cards (System, Light, Dark) with an accent-ringed
+active selection, full-fill Accent and custom seed swatches with hex readouts
+and one-click Reset, quick-access **UI font**, **Code font**, **Font size**,
+and macOS **Smooth text** controls under **Fonts** (live-synced with Settings ›
+Text), and a one-click Start-screen backdrop toggle; Sidebar's
+Thread rows editor surfaces Compact/Default/Detailed presets beside the live
+preview and keeps custom field zones behind a Customize fields disclosure.
+The rail names each group of pages with a quiet label and
 draws no hairline between groups. When the page list is taller than the rail, it
 fades over 24px at the bottom edge while more lies below, and at the top edge
 once scrolled, so a page cut off at the sheet's foot reads as a list that scrolls
@@ -66,7 +75,8 @@ had grown to fifty settings, Appearance to forty and General to thirty-eight,
 while GitHub, Linear, Web search, Device tools and To-dos held one to three
 each, and Chat and Work each held a single section of defaults). Keybindings
 and Usage are one tool each and stay pages. **Appearance** holds the colour
-scheme, the window's glass, accessibility, and theme import and export;
+scheme, the window's glass, UI and code font pickers with base size and macOS
+Smooth text, accessibility, and theme import and export;
 **Background** holds what is drawn behind the window's content, under one
 heading, Source and effect; **Text** holds Typography (the interface, code and
 terminal fonts), Reading (transcript text size and width, and reply
@@ -324,8 +334,9 @@ placement and by its confirm control, not by heading colour. Labels and
 descriptions align left, controls align right, and compound editors may expand
 below. A row's description is one short line in the meta ink at 12px. A number
 is a plain right-aligned field with its unit inside it (the arrow keys step it;
-there is no minus and plus). A switch is on in the primary ink, never the
-accent: colour stays on status dots. A preset choice leads with a small swatch
+there is no minus and plus). A switch is on in the active accent (`--oct-accent`,
+Cobalt blue by default under Colour style; neutral primary ink under Mono and
+Increased contrast) with its thumb in `--oct-accent-on`. A preset choice leads with a small swatch
 window drawn from the preset's own tokens, so a theme can be seen before the
 sheet closes. An error or a scan finding under a provider's name is its own 12px
 line in the name's column. A row's "more" (a custom font stack, network details, what an update
@@ -372,7 +383,10 @@ part that leaves the computer: it runs only on a button press, says it sends a
 hash, and copies the result, so the host never contacts that service again by
 itself.
 
-Appearance also offers density (Comfortable or Compact), a Custom preset per mode
+Appearance also offers a continuous **Contrast** slider (`0–100`, default `50`)
+for built-in presets that softens or sharpens borders, controls, and muted text
+while holding readable text above WCAG contrast floors (disabled when Increased
+contrast is on), density (Compact, Comfortable or Spacious), a Custom preset per mode
 built from Ground, Ink, Accent and a Contrast step (Soft, Standard, Firm; a seed
 set whose text cannot stay readable is refused with the failing role named), and
 a Smooth text switch for grayscale smoothing (on by default), shown only on a Mac; it switches smoothing only, and the weights are the same either way. The values are

@@ -12,6 +12,8 @@
     "./canvas-export": "./src/canvasExport.ts",
     "./replica-store": "./src/replicaStore.ts",
     "./cloud-machine-target": "./src/cloudMachineTarget.ts",
+    "./cloud-machine-package": "./src/cloudMachinePackage.ts",
+    "./cloud-machine-worker": "./src/cloudMachineWorker.ts",
     "./desktop-provider": "./src/desktopProvider.ts",
     "./desktop-provider-conformance": "./src/desktopProviderConformance.ts",
     "./provider-driver-catalog": "./src/providerDriverCatalog.ts",

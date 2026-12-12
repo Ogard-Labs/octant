@@ -32,12 +32,21 @@ export function buildWorkThreadNavigation(
     readonly runningSubagentCount?: number | undefined;
     readonly runningTerminalCount?: number | undefined;
   }> = [],
+  coordinatorThreadIds: ReadonlyArray<WorkThread["id"]> = [],
 ): ReadonlyArray<ChatThreadNavigationItem> {
   const runtimeByThread = new Map(runtime.map((entry) => [String(entry.threadId), entry] as const));
+  const coordinatorSet = new Set(coordinatorThreadIds.map(String));
+  const titleByThread = new Map(
+    threads.map((thread) => [String(thread.id), thread.title] as const),
+  );
   return threads
     .filter((thread) => thread.lifecycle !== "archived" && thread.lifecycle !== "deleted")
     .map((thread) => {
       const live = runtimeByThread.get(String(thread.id));
+      const coordinatorId =
+        thread.coordinatorThreadId === undefined ? undefined : String(thread.coordinatorThreadId);
+      const coordinatorTitle =
+        coordinatorId === undefined ? undefined : titleByThread.get(coordinatorId);
       return {
         // A held turn is still executing while its approval or question waits
         // on the person, so attention outranks executing here.
@@ -64,12 +73,20 @@ export function buildWorkThreadNavigation(
           : {}),
         projectId: String(thread.projectId),
         providerInstanceId: String(thread.providerInstanceId),
+        modelId: String(thread.modelId),
+        createdAt: thread.createdAt,
         updatedAt: thread.updatedAt,
         ...(thread.completedAt === undefined ? {} : { completedAt: thread.completedAt }),
         ...(thread.completionConfirmed === true ? { workDone: true } : {}),
         ...(thread.snooze === undefined ? {} : { snooze: thread.snooze }),
         ...(thread.restartContinuationOff === true ? { restartContinuationOff: true } : {}),
         ...(thread.messageWake === true ? { messageWake: true } : {}),
+        ...(coordinatorId === undefined && coordinatorSet.has(String(thread.id))
+          ? { coordinator: true }
+          : {}),
+        ...(coordinatorId === undefined ? {} : { coordinatorThreadId: coordinatorId }),
+        ...(coordinatorTitle === undefined ? {} : { coordinatorTitle }),
+        ...(thread.coordinatorWakeOff === true ? { coordinatorWakeOff: true } : {}),
       };
     });
 }
@@ -216,7 +233,12 @@ export function useWorkThreadNavigation(
   }, [options.changeRevision]);
 
   const navigation = useMemo(
-    () => buildWorkThreadNavigation(bootstrap?.threads ?? [], bootstrap?.runtime ?? []),
+    () =>
+      buildWorkThreadNavigation(
+        bootstrap?.threads ?? [],
+        bootstrap?.runtime ?? [],
+        bootstrap?.coordinatorThreadIds ?? [],
+      ),
     [bootstrap],
   );
 

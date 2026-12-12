@@ -205,6 +205,7 @@ import {
   takeReplacedProcessId,
   waitForReplacedProcessExit,
 } from "./portableImageUpdate";
+import { createPackagedWindowsInstallerPort } from "./windowsInstallerUpdate";
 import { createQuitShortcutGuard } from "./quitShortcutGuard";
 import {
   buildApplicationMenuTemplate,
@@ -292,7 +293,11 @@ import {
   resolveDesktopCredentialBackend,
   type DesktopCredentialBackend,
 } from "./desktopCredentialStore";
-import { browserProfilePartition, ringForVersion } from "@octant/domain";
+import {
+  browserProfilePartition,
+  resolveUpdateInstallReadiness,
+  ringForVersion,
+} from "@octant/domain";
 import { keyringAdvice } from "@octant/domain/keyring-advice";
 import {
   HostIdentitySigningFailure,
@@ -480,6 +485,7 @@ import {
 } from "./canvasPrototypeProtocol";
 import {
   createRemoteServerPages,
+  validateRemotePortForwardId,
   validateRemotePortForwardOpenRequest,
   pageAccessHeader,
   pageNavigation,
@@ -2413,12 +2419,16 @@ async function startDesktopOwnedHost(): Promise<LocalHostDescriptor> {
       openRecordingEncoder: openBrowserRecordingEncoder,
     });
     const surfaceHost = browserSurfaceHost;
+    const passkeyKeychainGroup = passkeyPlatformOptions(packagedRuntimeManifest, process.platform)
+      ?.touchID.keychainAccessGroup;
     const profileStore = (browserProfileStore ??= createBrowserProfileStore({
       partitionsDirectory: browserProfilesDirectory(),
       sessionFor: (partition) => session.fromPartition(partition),
       closeProfilePages: (profile) => surfaceHost.closeProfileContexts(profile),
       onExtensionSession: (profile) => browserExtensionBridge?.attachProfile(profile),
       safariCookies: createSafariCookieSource({ home: homedir() }),
+      platform: process.platform,
+      ...(passkeyKeychainGroup === undefined ? {} : { passkeyKeychainGroup }),
     }));
     const extensionPreloadPath = resolve(
       dirname(fileURLToPath(import.meta.url)),
@@ -4975,6 +4985,13 @@ function installIpcHandlers(): void {
     registerRemoteServerPageSigner(signer);
     return await remoteServerPages().openForward(signer.id, request);
   });
+  ipcMain.handle(IPC_CHANNELS.remotePortForwardClose, (event, forwardId: unknown) => {
+    ownedTopLevelWindowContext(event);
+    return remoteServerPages().closeForward(
+      event.sender.id,
+      validateRemotePortForwardId(forwardId),
+    );
+  });
   ipcMain.handle(IPC_CHANNELS.remoteServerPageForgetHost, async (event, hostId: unknown) => {
     ownedTopLevelWindowContext(event);
     if (typeof hostId !== "string" || !UUID_PATTERN.test(hostId)) {
@@ -5366,15 +5383,66 @@ export function planHostQuitAfterLastClient(state: {
   };
 }
 
+/**
+ * Stops the desktop-owned Windows host before handing off to the verified
+ * per-user installer so installed executables and native modules are not held
+ * open. Separately managed hosts are never stopped here.
+ */
+async function stopOwnedHostForWindowsUpdate(): Promise<
+  | (() => void)
+  | {
+      readonly kind: "wait";
+      readonly activeAgentCount: number;
+      readonly activityUnconfirmed: boolean;
+    }
+  | undefined
+> {
+  // Recheck host activity right before stopping: Authenticode verification can
+  // take up to three minutes, during which a new agent turn may have started.
+  const readiness = resolveUpdateInstallReadiness(
+    await workInFlight({
+      refreshActivity: refreshHostActivity,
+      snapshot: hostLifecycle.snapshot,
+    }),
+  );
+  if (readiness.kind === "wait") return readiness;
+  disposeKeepAwake();
+  disposeDesktopRemoteUpdate();
+  if (hostLifecycle.snapshot().ownership === "managed") return undefined;
+  const release = await hostLifecycle.holdStartsStopped();
+  const retained = desktopHostLaunch;
+  if (retained !== undefined) {
+    try {
+      await closeDesktopHostLaunch(retained);
+    } catch (error) {
+      release();
+      throw error;
+    }
+  }
+  return release;
+}
+
 function appUpdates(): ReturnType<typeof createAppUpdateService> {
-  appUpdateService ??= createAppUpdateService({
+  if (appUpdateService !== undefined) return appUpdateService;
+  const quitForUpdate = () => {
+    markNativeUpdateQuit();
+    app.quit();
+  };
+  const windowsInstaller = createPackagedWindowsInstallerPort({
+    platform: process.platform,
+    packaged: app.isPackaged,
+    productName: applicationIdentity.productName,
+    executablePath: process.execPath,
+    environment: process.env,
+    beforeLaunch: stopOwnedHostForWindowsUpdate,
+    quit: quitForUpdate,
+  });
+  appUpdateService = createAppUpdateService({
     updater: electronAutoUpdater,
     portableImage: createPortableImagePort({
-      quit: () => {
-        markNativeUpdateQuit();
-        app.quit();
-      },
+      quit: quitForUpdate,
     }),
+    ...(windowsInstaller === undefined ? {} : { windowsInstaller }),
     feedBaseUrl: resolveUpdateFeedBaseUrl(process.env),
     app: {
       version: app.getVersion() as AppVersion,

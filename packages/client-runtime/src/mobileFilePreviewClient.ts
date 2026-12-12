@@ -135,7 +135,7 @@ export async function loadMobileCodeFilePreview(input: {
         message: "This file could not be opened.",
       };
     }
-    if (result.status !== "editable") {
+    if (result.status !== "editable" && result.status !== "image") {
       return { status: "unavailable", message: "This file changed while opening. Try again." };
     }
     const contentResponse = await input.transport.authenticatedFetch({
@@ -156,7 +156,7 @@ export async function loadMobileCodeFilePreview(input: {
     return {
       status: "ready-bytes",
       fileName: basenameOf(input.path),
-      mediaType: guessMediaTypeForPath(input.path),
+      mediaType: result.status === "image" ? result.mediaType : guessMediaTypeForPath(input.path),
       bytes,
     };
   } catch {
@@ -220,7 +220,8 @@ export async function loadMobileCitedFilePreview(input: {
     return {
       status: "ready-bytes",
       fileName: basenameOf(result.path),
-      mediaType: guessMediaTypeForPath(result.path),
+      mediaType:
+        result.status === "host-image" ? result.mediaType : guessMediaTypeForPath(result.path),
       bytes: await code.content(result.content.contentId),
     };
   } catch (cause) {

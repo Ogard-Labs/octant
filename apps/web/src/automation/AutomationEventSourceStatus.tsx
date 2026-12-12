@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useId, useState } from "react";
 import type {
   AutomationDefinition,
   AutomationDefinitionDraft,
@@ -32,6 +32,7 @@ export function AutomationEventSourceStatus(props: {
   readonly execute: AutomationCenterController["execute"];
   readonly refresh: () => void;
 }) {
+  const titleId = useId();
   const [review, setReview] = useState<AutomationDefinition>();
   const [busy, setBusy] = useState(false);
   const [message, setMessage] = useState<string>();
@@ -163,7 +164,11 @@ export function AutomationEventSourceStatus(props: {
               if (!busy) setReview(undefined);
             }}
             label="Review event input"
+            labelledBy={titleId}
           >
+            <h2 className="octant-dialog__title" id={titleId}>
+              Review event input
+            </h2>
             <p>{review?.taskPrompt}</p>
             <p>{review?.deliveryTarget.summary}</p>
             {review === undefined ? null : (
@@ -180,21 +185,23 @@ export function AutomationEventSourceStatus(props: {
                   "The automation changed. Close this review and refresh its current state."}
               </OctantAlert>
             )}
-            <OctantButton
-              type="button"
-              variant="outline"
-              disabled={busy}
-              onClick={() => setReview(undefined)}
-            >
-              Cancel
-            </OctantButton>
-            <OctantButton
-              type="button"
-              disabled={busy || stale || unconfirmed}
-              onClick={() => void rearm()}
-            >
-              Re-arm and skip held events
-            </OctantButton>
+            <div className="octant-dialog__actions">
+              <OctantButton
+                type="button"
+                variant="outline"
+                disabled={busy}
+                onClick={() => setReview(undefined)}
+              >
+                Cancel
+              </OctantButton>
+              <OctantButton
+                type="button"
+                disabled={busy || stale || unconfirmed}
+                onClick={() => void rearm()}
+              >
+                Re-arm and skip held events
+              </OctantButton>
+            </div>
           </OctantDialog>
         ) : null}
       </OctantDialogPresence>

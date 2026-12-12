@@ -149,6 +149,9 @@
   --oct-accent: var(--octant-accent);
   --oct-accent-on: var(--octant-accent-foreground);
   --oct-accent-fg: var(--octant-accent-text);
+  /* Soft semantic washes for inline prompt tokens (/command, @file, $skill). */
+  --oct-accent-tint: color-mix(in oklab, var(--oct-accent) 13%, transparent);
+  --oct-skill-tint: color-mix(in oklab, var(--octant-palette-purple) 15%, transparent);
 
   /* ─── status ────────────────────────────────────────────────────────
      The app enforces these text roles at 4.5:1 against `floating` — the
@@ -324,6 +327,14 @@ html[data-octant-density="compact"] {
   --oct-settings-section-row-h: 44px;
   --oct-settings-row-pad: 8px;
   --oct-composer-prompt-pad: 8px;
+}
+
+html[data-octant-density="spacious"] {
+  --oct-nav-row-h: 36px;
+  --oct-thread-gutter: 48px;
+  --oct-settings-section-row-h: 60px;
+  --oct-settings-row-pad: 16px;
+  --oct-composer-prompt-pad: 16px;
 }
 
 /* ─── text smoothing ────────────────────────────────────────────────

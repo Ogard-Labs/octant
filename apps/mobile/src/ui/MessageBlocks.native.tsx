@@ -101,7 +101,7 @@ export function replyMarkdownStyle(colors: ThemeColors): MarkdownStyle {
     // text is black, which a dark card hid.
     taskList: {
       checkedColor: colors.accent,
-      checkmarkColor: colors.sendLabel,
+      checkmarkColor: colors.accentForeground,
       borderColor: colors.textTertiary,
       checkedTextColor: colors.textSecondary,
     },

@@ -96,11 +96,13 @@ export class PairedDeviceAlerts {
     return { status: "dismissed" };
   }
 
-  /** A device that is removed takes its alert with it. */
-  dropDevice(deviceId: string): void {
-    for (const alert of this.list().filter((entry) => entry.deviceId === deviceId)) {
+  /** A device that is removed takes its alert with it. Returns true when an alert was cleared. */
+  dropDevice(deviceId: string): boolean {
+    const matching = this.list().filter((entry) => entry.deviceId === deviceId);
+    for (const alert of matching) {
       this.#clear(alert);
     }
+    return matching.length > 0;
   }
 
   #clear(alert: PairedDeviceAlert, actor?: EventActor): void {

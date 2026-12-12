@@ -444,7 +444,7 @@ describe("SidebarThreadRowContent default layout", () => {
       />,
     );
 
-  it("draws three lines on a new install: Project and state, then the title, then what the thread carries", () => {
+  it("draws two crisp lines on a new install: title and state, then Project and what the thread carries", () => {
     const { container } = defaultRow({
       age: { label: "14m" },
       checkout: { checkoutKind: "managed-worktree", label: "feature/rows" },
@@ -454,20 +454,20 @@ describe("SidebarThreadRowContent default layout", () => {
       state: working,
     });
     const line = (key: string) => container.querySelector(`[data-line="${key}"]`);
-    expect(line("top")).toHaveTextContent("Harbor");
+    expect(line("top")?.querySelector(".sidebar-navigation__thread-title")).toHaveTextContent(
+      "Tighten the sidebar",
+    );
     expect(line("top")?.querySelector(".sidebar-navigation__thread-state")).toHaveTextContent(
       "Working 14m",
     );
-    expect(line("middle")?.querySelector(".sidebar-navigation__thread-title")).toHaveTextContent(
-      "Tighten the sidebar",
-    );
-    expect(line("middle")?.textContent).toBe("Tighten the sidebar");
-    const carries = line("bottom");
+    const carries = line("middle");
+    expect(carries).toHaveTextContent("Harbor");
     expect(carries).toHaveTextContent("Build box");
     expect(carries?.querySelector('[data-count="terminals"]')).toHaveTextContent("2");
     expect(carries?.querySelector(".sidebar-navigation__thread-pr")).toHaveTextContent("#1205");
     expect(carries).toHaveTextContent("feature/rows");
     expect(carries?.lastElementChild).toHaveClass("sidebar-navigation__thread-provider");
+    expect(line("bottom")).toBeNull();
   });
 
   it("shows the age alone on the first line of a row with no state", () => {

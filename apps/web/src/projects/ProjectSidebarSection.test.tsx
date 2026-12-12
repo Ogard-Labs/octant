@@ -3799,3 +3799,158 @@ describe("ProjectSidebarSection colour", () => {
     expect(screen.queryByRole("menuitem", { name: "Colour" })).not.toBeInTheDocument();
   });
 });
+
+describe("ProjectSidebarSection scratch Projects", () => {
+  const defaultWorkProject = {
+    id: "33333333-3333-4333-8333-333333333331" as ProjectId,
+    name: "Work",
+    type: "work",
+    origin: "default-folder",
+    lifecycle: "active",
+    pinned: false,
+    rank: "0/1",
+    version: 1,
+    createdAt: "2026-08-01T00:00:00.000Z",
+    updatedAt: "2026-08-01T00:00:00.000Z",
+    binding: { canonicalRoot: "/Users/ada/Octant/Work" },
+    bindingRevisionId: "33333333-3333-4333-8333-333333333391",
+  } as ProjectSummary;
+
+  const scratchProjectA = {
+    id: "33333333-3333-4333-8333-333333333332" as ProjectId,
+    name: "Draft Q4 budget",
+    type: "work",
+    origin: "scratch",
+    lifecycle: "active",
+    pinned: false,
+    rank: "0/2",
+    version: 1,
+    createdAt: "2026-08-02T00:00:00.000Z",
+    updatedAt: "2026-08-02T00:00:00.000Z",
+    binding: { canonicalRoot: "/Users/ada/Octant/Work/2026-08-02-draft-q4-budget" },
+    bindingRevisionId: "33333333-3333-4333-8333-333333333392",
+  } as ProjectSummary;
+
+  const scratchProjectB = {
+    id: "33333333-3333-4333-8333-333333333333" as ProjectId,
+    name: "Review vendor quotes",
+    type: "work",
+    origin: "scratch",
+    lifecycle: "active",
+    pinned: false,
+    rank: "0/3",
+    version: 1,
+    createdAt: "2026-08-03T00:00:00.000Z",
+    updatedAt: "2026-08-03T00:00:00.000Z",
+    binding: { canonicalRoot: "/Users/ada/Octant/Work/2026-08-03-review-vendor-quotes" },
+    bindingRevisionId: "33333333-3333-4333-8333-333333333393",
+  } as ProjectSummary;
+
+  it("groups scratch-Project threads under the single No Project row while keeping default-folder Projects intact", () => {
+    chooseProjectTree();
+    render(
+      <ProjectSidebarSection
+        archivedProjects={[]}
+        availabilityByProject={new Map()}
+        onArchive={vi.fn()}
+        onMove={vi.fn()}
+        onProjectOpen={vi.fn()}
+        onReorder={vi.fn()}
+        onRestore={vi.fn()}
+        onSelectThread={vi.fn()}
+        projectViewsEnabled
+        projects={[defaultWorkProject, scratchProjectA, scratchProjectB]}
+        threads={[
+          {
+            threadId: "thread-default",
+            title: "Existing default-folder thread",
+            projectId: String(defaultWorkProject.id),
+            updatedAt: "2026-08-14T10:00:00.000Z",
+          },
+          {
+            threadId: "thread-scratch-a",
+            title: "Draft Q4 budget",
+            projectId: String(scratchProjectA.id),
+            updatedAt: "2026-08-14T11:00:00.000Z",
+          },
+          {
+            threadId: "thread-scratch-b",
+            title: "Review vendor quotes",
+            projectId: String(scratchProjectB.id),
+            updatedAt: "2026-08-14T12:00:00.000Z",
+          },
+        ]}
+      />,
+    );
+
+    // Existing default-folder Work Project stays visible as its own row.
+    expect(screen.getByRole("button", { name: /Collapse Work/ })).toBeVisible();
+    expect(screen.getByRole("button", { name: /Existing default-folder thread/ })).toBeVisible();
+    // Scratch Projects never appear as Project rows; their threads join the one No Project group.
+    expect(screen.queryByRole("button", { name: /Collapse Draft Q4 budget/ })).toBeNull();
+    expect(screen.queryByRole("button", { name: /Collapse Review vendor quotes/ })).toBeNull();
+    expect(screen.getByRole("button", { name: /Collapse No Project/ })).toBeVisible();
+    expect(screen.getByRole("button", { name: /Draft Q4 budget/ })).toBeVisible();
+    expect(screen.getByRole("button", { name: /Review vendor quotes/ })).toBeVisible();
+  });
+
+  it("offers Turn into project in the row menu only for scratch-Project threads", async () => {
+    const user = userEvent.setup();
+    const onTurnIntoProject = vi.fn();
+    chooseProjectTree();
+    render(
+      <ProjectSidebarSection
+        archivedProjects={[]}
+        availabilityByProject={new Map()}
+        onArchive={vi.fn()}
+        onMove={vi.fn()}
+        onProjectOpen={vi.fn()}
+        onReorder={vi.fn()}
+        onRestore={vi.fn()}
+        onSelectThread={vi.fn()}
+        projects={[defaultWorkProject, scratchProjectA]}
+        threadActions={{
+          onArchiveThread: vi.fn(),
+          canTurnIntoProject: (_threadId, projectId) => projectId === String(scratchProjectA.id),
+          onTurnIntoProject,
+        }}
+        threads={[
+          {
+            threadId: "thread-default",
+            title: "Existing default-folder thread",
+            projectId: String(defaultWorkProject.id),
+            updatedAt: "2026-08-14T10:00:00.000Z",
+          },
+          {
+            threadId: "thread-scratch-a",
+            title: "Draft Q4 budget",
+            projectId: String(scratchProjectA.id),
+            updatedAt: "2026-08-14T11:00:00.000Z",
+          },
+        ]}
+      />,
+    );
+
+    const defaultRow = screen
+      .getByRole("button", { name: /^Existing default-folder thread/ })
+      .closest(".sidebar-navigation__thread-row");
+    if (!(defaultRow instanceof HTMLElement)) throw new Error("Expected default thread list item");
+    await user.click(within(defaultRow).getByRole("button", { name: "Thread actions" }));
+    expect(screen.queryByRole("menuitem", { name: "Turn into project…" })).toBeNull();
+    await user.keyboard("{Escape}");
+
+    const scratchRow = screen
+      .getByRole("button", { name: /^Draft Q4 budget/ })
+      .closest(".sidebar-navigation__thread-row");
+    if (!(scratchRow instanceof HTMLElement)) throw new Error("Expected scratch thread list item");
+    await user.click(within(scratchRow).getByRole("button", { name: "Thread actions" }));
+    const promoteItem = await screen.findByRole("menuitem", { name: "Turn into project…" });
+    expect(promoteItem).toBeVisible();
+    await user.click(promoteItem);
+    expect(onTurnIntoProject).toHaveBeenCalledWith(
+      "thread-scratch-a",
+      "Draft Q4 budget",
+      String(scratchProjectA.id),
+    );
+  });
+});

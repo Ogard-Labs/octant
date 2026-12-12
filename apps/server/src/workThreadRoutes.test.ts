@@ -554,7 +554,13 @@ describe("Work thread routes", () => {
     const execute = vi.fn(async () => ({ kind: "thread-created", thread: thread() }));
     const route = routeFixture({ execute });
     const remoteDeviceId = "73000000-0000-4000-8000-000000000030";
-    const fromDevice = (withSession: boolean) => {
+    const fromDevice = (
+      withSession: boolean,
+      options?: {
+        readonly admittedBy?: "host-person" | "hub-roster";
+        readonly accessLevel?: "approve-and-steer" | "read-only";
+      },
+    ) => {
       const remote = request("/api/work/threads/commands", {
         method: "POST",
         headers: { "content-type": "application/json" },
@@ -586,19 +592,29 @@ describe("Work thread routes", () => {
           protocolVersion: 1,
           capabilityDigest: "b".repeat(64),
           sessionId: "73000000-0000-4000-8000-000000000031" as never,
+          ...(options?.admittedBy === undefined ? {} : { admittedBy: options.admittedBy }),
+          ...(options?.accessLevel === undefined ? {} : { accessLevel: options.accessLevel }),
         }),
         scopeId: remoteDeviceId as never,
       });
       return remote;
     };
 
-    const refused = await route(fromDevice(true));
-    expect(refused?.status).toBe(403);
-    expect(await refused?.json()).toMatchObject({ category: "unauthorized" });
+    for (const denied of [
+      fromDevice(true),
+      fromDevice(true, { admittedBy: "hub-roster" }),
+      fromDevice(true, { admittedBy: "host-person", accessLevel: "approve-and-steer" }),
+      fromDevice(true, { admittedBy: "host-person", accessLevel: "read-only" }),
+    ]) {
+      const refused = await route(denied);
+      expect(refused?.status).toBe(403);
+      expect(await refused?.json()).toMatchObject({ category: "unauthorized" });
+    }
     expect(execute).not.toHaveBeenCalled();
 
+    expect((await route(fromDevice(true, { admittedBy: "host-person" })))?.status).toBe(200);
     expect((await route(fromDevice(false)))?.status).toBe(200);
-    expect(execute).toHaveBeenCalledOnce();
+    expect(execute).toHaveBeenCalledTimes(2);
   });
 
   it("answers Work message search for the authenticated window and refuses any other query key, method, or a missing capability", async () => {
@@ -796,6 +812,127 @@ describe("Work thread routes", () => {
       category: "stale",
       message: "Work thread changed; reload and retry.",
     });
+  });
+
+  it("serves Work coordinator reads and person-only designation and proposal routes, refusing agent and remote-device principals", async () => {
+    const proposalId = "73000000-0000-4000-8000-000000000099";
+    const readCoordinator = vi.fn(() => ({
+      designation: { kind: "none" as const, projectId, updatedAt: now },
+      designationVersion: 0,
+      proposals: [],
+    }));
+    const executeCoordinator = vi.fn(() => ({
+      status: "designated" as const,
+      designation: {
+        kind: "designated" as const,
+        projectId,
+        coordinatorThreadId: threadId,
+        designatedAt: now,
+      },
+      designationVersion: 1,
+    }));
+    const executeCoordinatorProposal = vi.fn(async () => ({
+      status: "declined" as const,
+      proposal: {
+        id: proposalId,
+        projectId,
+        coordinatorThreadId: threadId,
+        title: "Draft brief",
+        intent: "Write brief",
+        status: "declined" as const,
+        proposedAt: now,
+        resolvedAt: now,
+      },
+    }));
+    const store = new WindowAuthorityStore();
+    store.register({ windowId, capability, now: 0 });
+    const route = createWorkThreadRouteHandler({
+      service: {
+        bootstrap: vi.fn(async () => ({ threads: [], runtime: [] })),
+        navigation: vi.fn(async () => ({ threads: [], runtime: [] })),
+        execute: vi.fn(async () => ({ kind: "thread-updated", thread: thread() })),
+        readCoordinator,
+        executeCoordinator,
+        executeCoordinatorProposal,
+      } as never,
+      windowAuthorityStore: store,
+      now: () => 1,
+    });
+
+    const getRes = await route(request(`/api/work/coordinator/${projectId}`));
+    expect(getRes?.status).toBe(200);
+    expect(readCoordinator).toHaveBeenCalledWith(windowId, projectId);
+
+    const designateRes = await route(
+      request("/api/work/coordinator/commands", {
+        method: "POST",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify({
+          kind: "designate-work-coordinator-thread",
+          projectId,
+          threadId,
+          expectedVersion: 0,
+        }),
+      }),
+    );
+    expect(designateRes?.status).toBe(200);
+    expect(executeCoordinator).toHaveBeenCalledOnce();
+
+    // Rejects client-supplied windowId.
+    const spoofedRes = await route(
+      request("/api/work/coordinator/commands", {
+        method: "POST",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify({
+          kind: "designate-work-coordinator-thread",
+          projectId,
+          threadId,
+          expectedVersion: 0,
+          windowId,
+        }),
+      }),
+    );
+    expect(spoofedRes?.status).toBe(400);
+
+    // Refuses an agent principal trying to designate a coordinator.
+    const agentReq = request("/api/work/coordinator/commands", {
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify({
+        kind: "designate-work-coordinator-thread",
+        projectId,
+        threadId,
+        expectedVersion: 0,
+      }),
+    });
+    bindPrincipalRouteContext(agentReq, {
+      principal: createRemoteDevicePrincipal({
+        hostId: "local" as never,
+        deviceId: "73000000-0000-4000-8000-000000000020" as never,
+        credentialGeneration: 1,
+        origin: AGENT_ACCESS_ORIGIN,
+        protocolVersion: 1,
+        capabilityDigest: "b".repeat(64),
+        sessionId: "73000000-0000-4000-8000-000000000021" as never,
+      }),
+      scopeId: "73000000-0000-4000-8000-000000000020" as never,
+    });
+    expect((await route(agentReq))?.status).toBe(403);
+
+    // Person can decline a proposal.
+    const declineRes = await route(
+      request("/api/work/coordinator/proposals/commands", {
+        method: "POST",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify({
+          kind: "decline-work-coordinator-proposal",
+          proposalId,
+          expectedVersion: 1,
+        }),
+      }),
+    );
+    expect(declineRes?.status).toBe(200);
+    expect(executeCoordinatorProposal).toHaveBeenCalledOnce();
   });
 });
 

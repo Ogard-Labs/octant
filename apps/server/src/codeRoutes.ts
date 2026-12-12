@@ -221,6 +221,8 @@ import {
 import {
   decodeCodeDebugApprovalRequest,
   decodeCodeDebugApprovalResult,
+  decodeCodeDebugAttachRequest,
+  decodeCodeDebugAttachResult,
   decodeCodeDebugConfigurationsRequest,
   decodeCodeDebugConfigurationsResult,
   decodeCodeDebugSessionCall,
@@ -735,7 +737,10 @@ export interface CodeRouteDependencies {
    * Debug sessions; absent on a host without them, which then answers
    * `unavailable` rather than 404.
    */
-  readonly debug?: Pick<CodeDebugService, "configurations" | "approve" | "start" | "session">;
+  readonly debug?: Pick<
+    CodeDebugService,
+    "configurations" | "approve" | "start" | "attach" | "session"
+  >;
   /**
    * Authorized Code Home activity reads; absent on a host without the
    * journal-backed history, which then answers `unavailable` rather than 404.
@@ -1367,6 +1372,20 @@ export function createCodeRouteHandler(dependencies: CodeRouteDependencies) {
               origin,
             );
           }
+          if (
+            operation.kind === "revoke-terminal-browser-grant" &&
+            (callerAuthority !== "local-window" || agentGrantSession)
+          ) {
+            return failureResponse(
+              {
+                category: "unauthorized",
+                message:
+                  "Switching a terminal Browser grant off requires a window on this computer or your own device.",
+              },
+              403,
+              origin,
+            );
+          }
           const operationActRefusal = hubIntroduced
             ? await hubActOperationRefusal(operation)
             : undefined;
@@ -1530,6 +1549,7 @@ export function createCodeRouteHandler(dependencies: CodeRouteDependencies) {
         case "debug-configurations":
         case "debug-approvals":
         case "debug-start":
+        case "debug-attach":
         case "debug-session": {
           requireMethodAndEmptyQuery(request, url, "POST");
           requireJsonContentType(request);
@@ -1595,6 +1615,14 @@ export function createCodeRouteHandler(dependencies: CodeRouteDependencies) {
               const start = decoded(decodeCodeDebugStartRequest);
               return jsonResponse(
                 decodeCodeDebugStartResult(await dependencies.debug.start(caller, start)),
+                200,
+                origin,
+              );
+            }
+            case "debug-attach": {
+              const attach = decoded(decodeCodeDebugAttachRequest);
+              return jsonResponse(
+                decodeCodeDebugAttachResult(await dependencies.debug.attach(caller, attach)),
                 200,
                 origin,
               );
@@ -3296,6 +3324,7 @@ type MatchedRoute =
         | "debug-configurations"
         | "debug-approvals"
         | "debug-start"
+        | "debug-attach"
         | "debug-session"
         | "file-save"
         | "file-open"
@@ -3550,6 +3579,7 @@ function matchRoute(pathname: string): MatchedRoute | undefined {
   if (pathname === "/api/code/debug/configurations") return { kind: "debug-configurations" };
   if (pathname === "/api/code/debug/approvals") return { kind: "debug-approvals" };
   if (pathname === "/api/code/debug/start") return { kind: "debug-start" };
+  if (pathname === "/api/code/debug/attach") return { kind: "debug-attach" };
   if (pathname === "/api/code/debug/session") return { kind: "debug-session" };
   if (pathname === "/api/code/files/content") return { kind: "file-save" };
   if (pathname === "/api/code/files/open") return { kind: "file-open" };

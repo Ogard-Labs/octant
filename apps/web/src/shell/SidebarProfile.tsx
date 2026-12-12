@@ -212,7 +212,7 @@ function RailUsageButton(props: {
       variant="rail"
     >
       <span aria-hidden="true" className="sidebar-rail__face">
-        <ChartNoAxesColumn size={24} weight="regular" />
+        <ChartNoAxesColumn size={20} weight="regular" />
       </span>
     </OctantButton>
   );

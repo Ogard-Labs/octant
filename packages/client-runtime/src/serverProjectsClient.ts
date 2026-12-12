@@ -18,8 +18,10 @@ import {
   type ServerPreviewCommand,
 } from "@octant/contracts/server-projects";
 import { bindFetchPort } from "./bindFetchPort";
+import { createHostResourceClient, type HostResourceRead } from "./hostResourceClient";
 
 const SERVER_PROJECT_LISTENERS_PATH = "/api/server-project-listeners";
+const SERVER_PROJECT_RESOURCES_PATH = "/api/server-projects/resources";
 
 /**
  * The Code Projects bound to a folder on one of the person's registered
@@ -46,6 +48,8 @@ export interface ServerProjectsClient {
   /** Machines in the person's cloud account; admitted for local windows and person-paired devices. */
   cloudMachinesRead?(signal?: AbortSignal): Promise<CloudMachinesView>;
   cloudMachinesCommand?(command: CloudMachinesCommand): Promise<CloudMachinesCommandResult>;
+  /** Load snapshot on the Linux server this Project runs on; local windows and person-paired devices. */
+  resources?(projectId: string, signal?: AbortSignal): Promise<HostResourceRead>;
   command(
     command: ServerProjectsCommand,
     signal?: AbortSignal,
@@ -168,6 +172,14 @@ export function createServerProjectsClient(
       return decodeHostAnswer(CloudMachinesCommandResult)(
         await send({ method: "POST", body: JSON.stringify(command) }, "/api/cloud-machines"),
       );
+    },
+    resources(projectId, signal) {
+      return createHostResourceClient({
+        baseUrl: options.baseUrl,
+        fetch,
+        path: `${SERVER_PROJECT_RESOURCES_PATH}?projectId=${encodeURIComponent(projectId)}`,
+        windowCapability: options.windowCapability,
+      }).read(signal);
     },
     async read(signal) {
       const body = await send({ method: "GET", ...(signal === undefined ? {} : { signal }) });

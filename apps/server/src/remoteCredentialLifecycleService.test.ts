@@ -1064,6 +1064,54 @@ describe("canonical device key alignment", () => {
       device_key_fingerprint: newFingerprint,
       device_public_key: newPublicPem,
     });
+    // Self-rotation is journaled with remote-device actor attribution, never system.
+    const rotatedRow = connection
+      .prepare(
+        `SELECT actor_json FROM event_journal
+         WHERE correlation_id = ? AND event_name = ?`,
+      )
+      .get("16161616-1616-4161-8161-cccccccccccc", REMOTE_ACCESS_EVENT_NAMES.deviceKeyRotated) as
+      | { readonly actor_json: string }
+      | undefined;
+    expect(rotatedRow === undefined ? undefined : JSON.parse(rotatedRow.actor_json)).toEqual({
+      kind: "remote-device",
+      actorId: deviceId,
+      deviceId,
+    });
+    // Rotating to the same key fingerprint is refused cleanly.
+    const sameKeyProof = sign(
+      "sha256",
+      Buffer.from(
+        buildRemoteKeyRotationProofPayload({
+          hostId,
+          deviceId,
+          credentialGeneration: 2,
+          newDeviceKeyFingerprint: newFingerprint,
+          newDevicePublicKey: newPublicPem,
+        }),
+        "utf8",
+      ),
+      { key: newKeys.privateKey, dsaEncoding: "ieee-p1363" },
+    ).toString("base64url");
+    expect(() =>
+      service.selfRotateDevice({
+        commandId: "16161616-1616-4161-8161-dddddddddddd",
+        hostId,
+        deviceId,
+        credentialGeneration: 2,
+        newDeviceKeyFingerprint: newFingerprint,
+        newDevicePublicKey: newPublicPem,
+        newKeyProof: sameKeyProof,
+      }),
+    ).toThrow(RemoteCredentialLifecycleError);
+    // Prior credential generation is rejected immediately once rotated.
+    expect(
+      service.isDeviceGenerationUsable({
+        hostId,
+        deviceId,
+        presentedGeneration: 1,
+      }),
+    ).toEqual({ kind: "rejected", reason: "stale-generation" });
     expect(
       connection
         .prepare("SELECT state FROM remote_session_store WHERE session_id_digest = ?")

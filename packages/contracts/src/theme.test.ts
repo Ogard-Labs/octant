@@ -53,7 +53,7 @@ describe("theme contracts", () => {
     expect(Schema.decodeUnknownSync(ThemeMode, { onExcessProperty: "error" })(mode)).toBe(mode);
   });
 
-  it.each(["comfortable", "compact"] as const)("decodes the %s density", (density) => {
+  it.each(["comfortable", "compact", "spacious"] as const)("decodes the %s density", (density) => {
     expect(Schema.decodeUnknownSync(ThemeDensity, { onExcessProperty: "error" })(density)).toBe(
       density,
     );
@@ -639,9 +639,13 @@ describe("application background contracts", () => {
 
   it("replays settings written before the application background existed as the plain page", () => {
     expect(decodeThemeSettings(validSettings).appBackground).toEqual({ kind: "none", ...tuning });
-    // A fresh install is the one place the character field arrives on its own.
+    // A fresh install opens on the Ridges pixel ground on welcome screens.
     expect(DEFAULT_THEME_SETTINGS.appBackground).toEqual(DEFAULT_APP_BACKGROUND);
-    expect(DEFAULT_APP_BACKGROUND).toMatchObject({ kind: "characters" });
+    expect(DEFAULT_APP_BACKGROUND).toMatchObject({
+      kind: "pixels",
+      scene: "ridges",
+      scope: "welcome",
+    });
     const event = decodeThemeSettingsUpdated({
       settings: { ...validSettings, sidebarBackground: DEFAULT_THEME_SETTINGS.sidebarBackground },
       version: 3,

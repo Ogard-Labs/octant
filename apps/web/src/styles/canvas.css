@@ -299,7 +299,7 @@
   width: 100%;
   max-width: 160px;
   height: 24px;
-  color: var(--oct-accent);
+  color: var(--oct-accent-fg);
 }
 
 .canvas-block__metric .cmetric-sparkline-line {
@@ -1855,7 +1855,7 @@
 }
 
 .canvas-block__table-pin[aria-pressed="true"] {
-  color: var(--oct-accent);
+  color: var(--oct-accent-fg);
 }
 
 .canvas-block__table-pin:hover,
@@ -2029,7 +2029,7 @@
   display: inline-flex;
   align-items: center;
   gap: 2px;
-  color: var(--oct-accent);
+  color: var(--oct-accent-fg);
 }
 
 @media (prefers-reduced-motion: reduce) {
@@ -2087,7 +2087,7 @@
 }
 
 .canvas-block__row-comment-marker[data-has-comments="true"] {
-  color: var(--oct-accent);
+  color: var(--oct-accent-fg);
 }
 
 .canvas-block__row-comment-marker:hover,
@@ -3799,7 +3799,7 @@
 }
 
 .canvas-block__comment-marker[data-has-comments="true"] {
-  color: var(--oct-accent);
+  color: var(--oct-accent-fg);
 }
 
 /* Focus takes the hover fill: a marker that already shows its count has no
@@ -3814,6 +3814,27 @@
 
 @media (hover: none) {
   .canvas-block__comment-marker {
+    opacity: 1;
+  }
+}
+
+.canvas-block__pin-home {
+  position: absolute;
+  top: var(--oct-space-1);
+  right: var(--oct-space-1);
+  z-index: 2;
+  opacity: 0;
+}
+
+.canvas-block:hover > .canvas-block__pin-home,
+.canvas-block:focus-within > .canvas-block__pin-home,
+.canvas-block__pin-home:focus-visible,
+.canvas-block__pin-home[data-pinned="true"] {
+  opacity: 1;
+}
+
+@media (hover: none) {
+  .canvas-block__pin-home {
     opacity: 1;
   }
 }
@@ -5991,6 +6012,7 @@ html[data-octant-reduced-motion="true"] .canvas-workspace-tab__agent-dot {
   body:has(.canvas-workspace-tab):not(:has(.design-studio-dialog)) .canvas-design__header-actions,
   body:has(.canvas-workspace-tab):not(:has(.design-studio-dialog)) .canvas-design__open,
   body:has(.canvas-workspace-tab):not(:has(.design-studio-dialog)) .canvas-block__comment-marker,
+  body:has(.canvas-workspace-tab):not(:has(.design-studio-dialog)) .canvas-block__pin-home,
   body:has(.canvas-workspace-tab):not(:has(.design-studio-dialog)) .canvas-print-frame {
     display: none;
   }

@@ -189,6 +189,7 @@ import { browserSecretOrigin } from "./browser/browserToolOperations";
 import { readThreadExternalContentTaintVersion } from "./context/externalContentTaintProjection";
 import { WEBHOOK_SECRET_CONSUMER } from "./automation/routineProposalTools";
 import { wireCodeRuntime } from "./wiring/codeRuntime";
+import { wireShip } from "./wiring/ship";
 import { wireDevices } from "./wiring/devices";
 import { wireCodeTooling } from "./wiring/codeTooling";
 import {
@@ -355,6 +356,7 @@ export function startOctantServer(
       providerRuntimeRegistry,
       selectCodeConversation,
       workArtifactProjection,
+      workCoordinatorProjection,
       workThreadProjection,
       workTurnProjection,
       workTurnsCutOffByRestart,
@@ -444,6 +446,7 @@ export function startOctantServer(
       serverConnection,
       serverProjectStore,
       serverRegistry,
+      serverSshKeys,
       shieldHolder,
       nativeHarnessApprovals,
       nativeHarnessQuestions,
@@ -456,6 +459,7 @@ export function startOctantServer(
       agentRunRequestOwner,
       agentRunPersistence,
       onThreadArchived,
+      options,
       persistence,
       resolveThreadStrict,
       workThreadProjection,
@@ -699,6 +703,7 @@ export function startOctantServer(
       managedCloneProcessPort,
       managedCloneService,
       planRoutes,
+      planService,
       playbookRoutes,
       playbookService,
       projectBindingRoutes,
@@ -708,7 +713,6 @@ export function startOctantServer(
       replyDetailRoutes,
       shellRoutes,
       shellService,
-      shipRoutes,
       spendCeilingService,
       themeRoutes,
       themeService,
@@ -757,6 +761,7 @@ export function startOctantServer(
       persistence,
       workThreadProjection,
       codeActiveTurns,
+      planService,
     });
     const {
       agentPluginMcpSessionManager,
@@ -773,6 +778,7 @@ export function startOctantServer(
       credentialResolver,
       discoveryRoutes,
       canvasExportWorkerOptions,
+      cloudMachineWorkerOptions,
       extensionActivationService,
       extensionApiService,
       extensionLifecycleService,
@@ -981,6 +987,7 @@ export function startOctantServer(
       serverAttachmentCleanup,
       serverConnection,
       cloudMachineServers,
+      cloudMachineWorkerOptions,
       personMemory,
       conversationOwnershipSlot,
       liveTurns,
@@ -989,6 +996,7 @@ export function startOctantServer(
       agentRunInteractions,
       serverProjectStore,
       serverRegistry,
+      serverSshKeys,
       shieldHolder,
       codeEvidence,
       providerRuntimeRegistry,
@@ -1379,11 +1387,13 @@ export function startOctantServer(
       coordinatorWakes,
       codeThreadWakeupPort,
       pullRequestMergeObserver,
+      repositoryTestProcessPort,
       routeCodeService,
       onCodeTurnCancelled,
       terminalProcessPort,
       codeThreadsToolsFor,
     } = yield* wireCodeRuntime({
+      planService,
       playbookService,
       projectHooks,
       connectorHistory,
@@ -1561,6 +1571,19 @@ export function startOctantServer(
       }
     });
     workShieldHolder.port = hostShield;
+    const { shipRoutes } = yield* wireShip({
+      codeOperationRuntime,
+      extensionApiService,
+      gitObservationPort,
+      isPairedDeviceScope,
+      onWindowRevoked,
+      options,
+      persistence,
+      repositoryTestProcessPort,
+      resolveThreadStrict,
+      roots,
+      windowAuthorityStore,
+    });
     const {
       codeCheckoutOpenRoutes,
       terminalPathTargetRoutes,
@@ -1671,6 +1694,7 @@ export function startOctantServer(
       threadUnfinishedWork,
       imageDescriber,
       resolveThreadStrict,
+      onWindowRevoked,
       verifyModelToolsOnFirstUse,
       threadMoveHolds,
       conversationInputTransfer,
@@ -1925,6 +1949,7 @@ export function startOctantServer(
       workThreadWakeupPort,
       observeWorkThreadRuntime,
       onWorkTurnCancelled,
+      workCoordinatorService,
       workThreadService,
       workThreadMentions,
       workThreadReads,
@@ -2023,6 +2048,7 @@ export function startOctantServer(
       followUpCreation,
       githubIssueContextService,
       goalService,
+      planService,
       imageGenerationOffers,
       videoOffers,
       keptImageChoices,
@@ -2071,6 +2097,7 @@ export function startOctantServer(
       windowAuthorityStore,
       windowHoldsProject,
       workArtifactProjection,
+      workCoordinatorProjection,
       workAttachments,
       workProjectStatusFiles,
       workProjectStatusReader,
@@ -2364,6 +2391,7 @@ export function startOctantServer(
       projectService,
       projectTerminals,
       providerDataDirectory,
+      resolveThreadStrict,
       routeCodeService,
       roots,
       serverConnection,
@@ -2540,6 +2568,7 @@ export function startOctantServer(
       routeCodeService,
       windowAuthorityStore,
       workArtifactProjection,
+      workCoordinatorService,
       workflowService,
       workProjectStatusReader,
       workResearchProjection,
@@ -2603,6 +2632,9 @@ export function startOctantServer(
       uuid: randomUUID,
       now: () => new Date().toISOString(),
     });
+    const credentialScopeCurrent = (scopeId: WindowId): boolean =>
+      windowAuthorityStore.listWindowIds().some((id) => String(id) === String(scopeId)) ||
+      (isPairedDeviceScope(scopeId) && !isRestrictedDeviceScope(scopeId));
     const commands = new CommandCredentialBindings({
       // A request's three minutes run on the authority clock. The monotonic
       // timer it used before is CLOCK_MONOTONIC on Linux, which does not
@@ -2619,6 +2651,17 @@ export function startOctantServer(
           return false;
         }
       },
+      canRun: (window, project) => {
+        try {
+          const scopeId = decodeWindowId(window);
+          return (
+            credentialScopeCurrent(scopeId) &&
+            canAccessCodeProject(scopeId, decodeProjectId(project))
+          );
+        } catch {
+          return false;
+        }
+      },
       context: commandCredentialContext({
         persistence,
         read: async (window, thread) => (await codeService.read(window, thread)).thread,
@@ -2630,8 +2673,7 @@ export function startOctantServer(
             ? provider.version
             : undefined;
         },
-        windowCurrent: (window) =>
-          windowAuthorityStore.listWindowIds().some((id) => String(id) === String(window)),
+        windowCurrent: credentialScopeCurrent,
         runtime: codeOperationRuntime,
         canAccess: canAccessCodeProject,
       }),
@@ -2641,7 +2683,7 @@ export function startOctantServer(
         broker: commandBroker,
         prepare: prepareCredentialCommand,
       }),
-      record: (record) => commandJournal.record(record),
+      record: (record, actor) => commandJournal.record(record, actor),
       records: readCommandCredentialHistory(persistence.journal),
     });
     onWindowRevoked((window) => commands.windowRevoked(String(window)));
@@ -2650,6 +2692,7 @@ export function startOctantServer(
       commands,
       windowAuthorityStore,
       options.allowedRendererHttpOrigin,
+      { sessionCurrent: isPairedDeviceSessionCurrent },
     );
     const credentialRequests = new CredentialRequests(
       commandBroker?.requestCardRead === undefined
@@ -2971,6 +3014,7 @@ export function startOctantServer(
       contributeChildTools,
       credentialOperations,
       credentialRequests,
+      credentialScopeCurrent,
       structuredOutputs,
       debugService,
       externalContentIngestionStore,
@@ -2998,6 +3042,7 @@ export function startOctantServer(
     const credentialRequestRoutes = createCredentialRequestRoutes(
       credentialRequests,
       windowAuthorityStore,
+      { sessionCurrent: isPairedDeviceSessionCurrent },
     );
     bindCodeToolHost(({ windowId, thread, contribution, toolName, current }) => {
       const providerVersion = persistence.readProviderInstance(thread.providerInstanceId)?.version;
@@ -3023,7 +3068,7 @@ export function startOctantServer(
             providerVersion &&
           isCodeProviderModelAllowed(thread) &&
           canAccessCodeProject(windowId, thread.projectId) &&
-          windowAuthorityStore.listWindowIds().some((id) => String(id) === String(windowId)),
+          credentialScopeCurrent(windowId),
       });
     });
     // One credential tool, composed from two sides that each keep their own
@@ -3033,8 +3078,7 @@ export function startOctantServer(
         const providerVersion = persistence.readProviderInstance(
           thread.providerInstanceId,
         )?.version;
-        const windowCurrent = () =>
-          windowAuthorityStore.listWindowIds().some((id) => String(id) === String(windowId));
+        const windowCurrent = () => credentialScopeCurrent(windowId);
         return createCredentialTool({
           secrets: codeThreadSecrets(threadSecretFacts, {
             windowId,
@@ -3301,6 +3345,7 @@ export function startOctantServer(
       conversationInputRoutes,
       providerCloudSessionRoutes: cloudSessions.routes,
       credentialRequestRoutes,
+      commandCredentialRoutes: commandRoutes,
       threadSecretRoutes,
       pairedThreadSecretRoutes,
       agentMessageRoutes,
@@ -3756,7 +3801,6 @@ export function startOctantServer(
               { segments: ["thread-move-requests"], handle: threadMoveRequestRoutes },
               { segments: ["desktop", "providers"], handle: providerCredentialRoutes },
               { segments: ["secret-stores"], handle: secretStoresRoutes },
-              { segments: ["secret-stores"], handle: commandRoutes },
               {
                 segments: ["desktop", "remote"],
                 handle: localDeviceAdministrationRoutes,

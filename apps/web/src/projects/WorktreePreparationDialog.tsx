@@ -125,7 +125,7 @@ export function WorktreePreparationDialog(props: {
         <OctantTabsPanel value="source">
           <ChildWorktreeSourceSection client={props.client} target={props.target} />
           <div className="project-dialog__actions">
-            <OctantButton onClick={props.onClose} type="button">
+            <OctantButton onClick={props.onClose} type="button" variant="outline">
               Close
             </OctantButton>
           </div>
@@ -178,28 +178,34 @@ export function WorktreePreparationDialog(props: {
             </pre>
           )}
           <div className="project-dialog__actions">
-            <OctantButton onClick={props.onClose} type="button">
+            <OctantButton onClick={props.onClose} type="button" variant="outline">
               Close
             </OctantButton>
             {preparation === undefined ? null : running ? (
-              <OctantButton disabled={busy} onClick={() => void command("cancel")} type="button">
+              <OctantButton
+                disabled={busy}
+                onClick={() => void command("cancel")}
+                type="button"
+                variant="outline"
+              >
                 Cancel setup
               </OctantButton>
             ) : (
               <>
                 <OctantButton
                   disabled={busy || preparation.state === "cleanup-uncertain"}
+                  onClick={() => void command("skip")}
+                  type="button"
+                  variant="outline"
+                >
+                  Skip setup
+                </OctantButton>
+                <OctantButton
+                  disabled={busy || preparation.state === "cleanup-uncertain"}
                   onClick={() => void command("retry")}
                   type="button"
                 >
                   {preparation.state === "pending" ? "Start setup" : "Retry setup"}
-                </OctantButton>
-                <OctantButton
-                  disabled={busy || preparation.state === "cleanup-uncertain"}
-                  onClick={() => void command("skip")}
-                  type="button"
-                >
-                  Skip setup
                 </OctantButton>
               </>
             )}

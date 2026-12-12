@@ -1,5 +1,5 @@
 import "../styles/files-viewer.css";
-import { useDockBarControls } from "../shell/dockBarControls";
+import { useDockBarControls, useDockBarLead } from "../shell/dockBarControls";
 import type {
   PreviewHostId,
   PreviewOpaqueRef,
@@ -12,10 +12,14 @@ import type {
 import type { WorkFileListingClient } from "@octant/client-runtime";
 import { createWorkFileListingClient } from "@octant/client-runtime/work-file-listing-client";
 import { Folder, RefreshCw } from "../ui/icons";
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { createPortal } from "react-dom";
+import { HostFileView, type HostFileAnswer } from "../code/HostFileView";
+import type { CitedFile } from "../markdown/citedFile";
 import { OctantButton, OctantIconButton } from "../ui/base/OctantButton";
 import { FileName, pathBasename, pathParent } from "../lib/fileName";
 import { OctantAlert } from "../ui/base/OctantAlert";
+import { PanelTab, PanelTabStrip } from "../shell/PanelTabs";
 
 type FileEntry = Extract<WorkFileListingEntry, { readonly kind: "file" }>;
 
@@ -30,6 +34,19 @@ export interface WorkFileOpenRequest {
 
 type PanelStatus = "loading" | "ready" | "error";
 
+interface CitedPlace {
+  readonly line: number;
+  readonly column?: number;
+}
+
+interface HostTab {
+  readonly answer: HostFileAnswer;
+  readonly revealAt?: CitedPlace;
+}
+
+const FOLDER_TAB_ID = "work-folder";
+const HOST_TAB_PREFIX = "host:";
+
 export interface WorkFilesPanelProps {
   /** A server folder has metadata only; it never supplies local preview actions. */
   readonly serverLocation?: string;
@@ -41,6 +58,8 @@ export interface WorkFilesPanelProps {
   readonly windowCapability?: string | undefined;
   /** Absent on a surface that cannot open a preview; rows then stay read-only. */
   readonly onOpenFile?: (request: WorkFileOpenRequest) => void;
+  /** A file a reply cited; a new object asks the host to open it again. */
+  readonly requestedFile?: { readonly file: CitedFile };
 }
 
 /**
@@ -59,6 +78,9 @@ export function WorkFilesPanel(props: WorkFilesPanelProps) {
   const [previewHostId, setPreviewHostId] = useState<PreviewHostId | undefined>(undefined);
   const [message, setMessage] = useState<string | undefined>(undefined);
   const [reloadKey, setReloadKey] = useState(0);
+  const [hostFiles, setHostFiles] = useState<ReadonlyArray<HostTab>>([]);
+  const [activeHost, setActiveHost] = useState<string | undefined>(undefined);
+  const [citeNotice, setCiteNotice] = useState<string | undefined>(undefined);
 
   const projectId = props.projectId;
   const injected = props.client;
@@ -128,6 +150,107 @@ export function WorkFilesPanel(props: WorkFilesPanelProps) {
   const refresh = useCallback(() => setReloadKey((current) => current + 1), []);
 
   const onOpenFile = props.onOpenFile;
+  const hostFilesRef = useRef(hostFiles);
+  hostFilesRef.current = hostFiles;
+  const activeHostRef = useRef(activeHost);
+  activeHostRef.current = activeHost;
+  const closeHost = useCallback((path: string) => {
+    const current = hostFilesRef.current;
+    const index = current.findIndex((tab) => tab.answer.path === path);
+    const remaining = current.filter((tab) => tab.answer.path !== path);
+    setHostFiles(remaining);
+    if (activeHostRef.current === path) {
+      setActiveHost(remaining[Math.min(index, remaining.length - 1)]?.answer.path);
+    }
+  }, []);
+
+  const citeScope = useRef({
+    client,
+    onOpenFile,
+    projectId,
+    serverLocation: props.serverLocation,
+    threadId: props.threadId,
+  });
+  citeScope.current = {
+    client,
+    onOpenFile,
+    projectId,
+    serverLocation: props.serverLocation,
+    threadId: props.threadId,
+  };
+
+  const readHostContent = useCallback((contentId: string): Promise<Uint8Array> => {
+    const reader = citeScope.current.client?.citedContent;
+    if (reader === undefined) {
+      return Promise.reject(new Error("Cited file content is unavailable."));
+    }
+    return reader(contentId);
+  }, []);
+
+  const requested = props.requestedFile;
+  useEffect(() => {
+    if (requested === undefined) return;
+    const {
+      client: activeClient,
+      onOpenFile: openProjectFile,
+      projectId: activeProjectId,
+      serverLocation,
+      threadId,
+    } = citeScope.current;
+    const cited = requested.file;
+    if (
+      activeClient === undefined ||
+      activeProjectId === undefined ||
+      activeClient.openCitedFile === undefined
+    ) {
+      setCiteNotice(`${cited.path} cannot be opened from here.`);
+      return;
+    }
+    let current = true;
+    setCiteNotice(undefined);
+    const at: CitedPlace | undefined =
+      cited.line === undefined
+        ? undefined
+        : { line: cited.line, ...(cited.column === undefined ? {} : { column: cited.column }) };
+    activeClient
+      .openCitedFile(activeProjectId, threadId, cited.path)
+      .then((answer) => {
+        if (!current) return;
+        if (answer.status === "project-file") {
+          if (serverLocation !== undefined || openProjectFile === undefined) {
+            setCiteNotice(
+              serverLocation !== undefined
+                ? `${cited.path}: Files on ${serverLocation} cannot be opened here.`
+                : `${cited.path}: Opening files is unavailable in this window.`,
+            );
+            return;
+          }
+          setActiveHost(undefined);
+          openProjectFile({
+            targetId: answer.preview.targetId,
+            opaqueRef: answer.preview.opaqueRef,
+            hostId: answer.previewHostId,
+            projectId: activeProjectId,
+            displayName: pathBasename(answer.path),
+          });
+          return;
+        }
+        if (answer.status === "refused") {
+          setCiteNotice(`${cited.path}: ${answer.message}`);
+          return;
+        }
+        const tab: HostTab = { answer, ...(at === undefined ? {} : { revealAt: at }) };
+        setHostFiles((tabs) => [...tabs.filter((other) => other.answer.path !== answer.path), tab]);
+        setActiveHost(answer.path);
+      })
+      .catch(() => {
+        if (current) setCiteNotice(`Octant could not open ${cited.path}. Reconnect and try again.`);
+      });
+    return () => {
+      current = false;
+    };
+  }, [requested]);
+
   // Opening needs the host's own target and the host it belongs to. A listing
   // that carries neither leaves the rows readable and inert rather than letting
   // the renderer assemble a target of its own.
@@ -161,19 +284,25 @@ export function WorkFilesPanel(props: WorkFilesPanelProps) {
   // holding one control; with no group to join (loading, empty, failed) it keeps
   // its own row.
   const hasGroups = authored.length > 0 || rest.length > 0;
+  const shownHost = hostFiles.find((tab) => tab.answer.path === activeHost);
+  const barLead = useDockBarLead();
   // Refresh is an action: a bar or the single row hosts it beside the tool's
   // name, and the headings and the lone toolbar keep their own only where
-  // nothing does.
-  const hosted = useDockBarControls([
-    {
-      kind: "button",
-      id: "refresh",
-      label: "Refresh files",
-      icon: RefreshCw,
-      onSelect: refresh,
-      disabled: status === "loading",
-    },
-  ]);
+  // nothing does. While a read-only host file is in front, Refresh stays off.
+  const hosted = useDockBarControls(
+    shownHost !== undefined
+      ? []
+      : [
+          {
+            kind: "button",
+            id: "refresh",
+            label: "Refresh files",
+            icon: RefreshCw,
+            onSelect: refresh,
+            disabled: status === "loading",
+          },
+        ],
+  );
   const refreshButton =
     hosted !== undefined ? null : (
       <OctantIconButton
@@ -186,8 +315,16 @@ export function WorkFilesPanel(props: WorkFilesPanelProps) {
       </OctantIconButton>
     );
 
-  return (
+  const noticeAlert =
+    citeNotice === undefined ? null : (
+      <OctantAlert className="code-files-viewer__notice" layout="row" tone="warning">
+        {citeNotice}
+      </OctantAlert>
+    );
+
+  const folderView = (
     <div className="work-files-panel" data-bar-hosted={hosted !== undefined ? "true" : undefined}>
+      {hostFiles.length === 0 ? noticeAlert : null}
       {props.serverLocation === undefined ? null : (
         <p className="work-files-panel__status">
           Files on {props.serverLocation}. Names and sizes only; opening files is unavailable here.
@@ -275,6 +412,62 @@ export function WorkFilesPanel(props: WorkFilesPanelProps) {
           </ul>
         </section>
       ) : null}
+    </div>
+  );
+
+  if (hostFiles.length === 0) {
+    return folderView;
+  }
+
+  const selectedTab = activeHost !== undefined ? `${HOST_TAB_PREFIX}${activeHost}` : FOLDER_TAB_ID;
+  const tabs = (
+    <PanelTabStrip className="code-files-viewer__tabs" label="Open files" selectedId={selectedTab}>
+      <PanelTab
+        id={FOLDER_TAB_ID}
+        label="Folder"
+        onSelect={() => setActiveHost(undefined)}
+        roving={selectedTab === FOLDER_TAB_ID}
+        selected={selectedTab === FOLDER_TAB_ID}
+      />
+      {hostFiles.map((tab) => {
+        const id = `${HOST_TAB_PREFIX}${tab.answer.path}`;
+        return (
+          <PanelTab
+            id={id}
+            key={id}
+            label={pathBasename(tab.answer.path)}
+            onClose={() => closeHost(tab.answer.path)}
+            onSelect={() => setActiveHost(tab.answer.path)}
+            roving={id === selectedTab}
+            selected={id === selectedTab}
+            title={tab.answer.path}
+          />
+        );
+      })}
+    </PanelTabStrip>
+  );
+
+  return (
+    <div className="code-files-viewer">
+      {barLead !== null ? (
+        createPortal(tabs, barLead)
+      ) : (
+        <div className="code-files-viewer__strip">{tabs}</div>
+      )}
+      {noticeAlert}
+      <div className="code-files-viewer__body">
+        {shownHost !== undefined ? (
+          <HostFileView
+            file={shownHost.answer}
+            key={shownHost.answer.path}
+            locationNote="Outside this Project · read only"
+            readContent={readHostContent}
+            {...(shownHost.revealAt === undefined ? {} : { revealAt: shownHost.revealAt })}
+          />
+        ) : (
+          folderView
+        )}
+      </div>
     </div>
   );
 }

@@ -4,17 +4,23 @@
  *
  * Every built-in platform tool (`octant_projects`, `octant_environment`,
  * `octant_theme`, `octant_html`, `octant_submit_output`, `octant_send_to_user`,
- * `octant_playbooks`)
+ * `octant_playbooks`, `octant_propose_plan`)
  * and any third-party platform tool plugin composes its tool definitions and
  * execution strictly through `PlatformToolHostPort`. Window/thread authority,
  * persistence, filesystem confinement, git cloning, secret redaction,
  * confirmation prompts, and journaled conversation delivery remain host-owned.
  */
-import type { OctantMode, ProviderToolDefinition } from "@octant/contracts";
+import {
+  decodeProviderProposedPlan,
+  MAX_THREAD_PLAN_STEPS,
+  type OctantMode,
+  type ProviderToolDefinition,
+} from "@octant/contracts";
 import {
   PLATFORM_TOOL_CONTRIBUTION_KIND,
   type PlatformEnvironmentLinkLevel,
   type PlatformEnvironmentPreferencesPatch,
+  type PlatformPlanProposalInput,
   type PlatformPlaybookOutcome,
   type PlatformThemeOverrideInput,
   type PlatformToolHostPort,
@@ -30,6 +36,7 @@ export const HTML_VISUAL_TOOL_NAME = "octant_html" as const;
 export const SUBMIT_OUTPUT_TOOL_NAME = "octant_submit_output" as const;
 export const SEND_TO_USER_TOOL_NAME = "octant_send_to_user" as const;
 export const PLAYBOOKS_TOOL_NAME = "octant_playbooks" as const;
+export const PROPOSE_PLAN_TOOL_NAME = "octant_propose_plan" as const;
 
 export const BUILTIN_PLATFORM_TOOL_NAMES = [
   PROJECTS_TOOL_NAME,
@@ -39,9 +46,11 @@ export const BUILTIN_PLATFORM_TOOL_NAMES = [
   SUBMIT_OUTPUT_TOOL_NAME,
   SEND_TO_USER_TOOL_NAME,
   PLAYBOOKS_TOOL_NAME,
+  PROPOSE_PLAN_TOOL_NAME,
 ] as const;
 
 const ALL_MODES: ReadonlyArray<OctantMode> = ["chat", "work", "code"];
+const MAX_PLAN_SUMMARY_CHARACTERS = 2_048;
 const MAX_HTML_BYTES = 256 * 1024;
 const MIN_HTML_WIDTH = 240;
 const MAX_HTML_WIDTH = 1_600;
@@ -343,6 +352,48 @@ export const SEND_TO_USER_TOOL_DEFINITION: ProviderToolDefinition = {
   },
 };
 
+export const PROPOSE_PLAN_TOOL_DEFINITION: ProviderToolDefinition = {
+  name: PROPOSE_PLAN_TOOL_NAME,
+  description:
+    "Propose a structured thread plan while in Plan mode and put it before the person for review and approval. The thread stays in Plan (read-only) until the person approves the plan; if they request changes, refine the plan and propose it again.",
+  inputSchema: {
+    type: "object",
+    additionalProperties: false,
+    required: ["title", "steps"],
+    properties: {
+      title: {
+        type: "string",
+        description: "Short, clear title for the proposed plan (1 to 512 characters).",
+      },
+      summary: {
+        type: "string",
+        description: "Optional brief overview of the approach shown above the numbered steps.",
+      },
+      steps: {
+        type: "array",
+        minItems: 1,
+        maxItems: MAX_THREAD_PLAN_STEPS,
+        description: "Ordered steps the thread will carry out once the person approves the plan.",
+        items: {
+          type: "object",
+          additionalProperties: false,
+          required: ["title"],
+          properties: {
+            title: {
+              type: "string",
+              description: "Actionable step title (1 to 512 characters).",
+            },
+            rationale: {
+              type: "string",
+              description: "Optional brief explanation of why this step is needed.",
+            },
+          },
+        },
+      },
+    },
+  },
+};
+
 export interface PlatformToolActivationFacts {
   readonly installed: boolean;
   readonly trusted: boolean;
@@ -535,7 +586,11 @@ export function platformToolResultTaintsThread(call: {
   readonly name: string;
   readonly inputJson: string;
 }): boolean {
-  if (call.name === SUBMIT_OUTPUT_TOOL_NAME || call.name === SEND_TO_USER_TOOL_NAME) {
+  if (
+    call.name === SUBMIT_OUTPUT_TOOL_NAME ||
+    call.name === SEND_TO_USER_TOOL_NAME ||
+    call.name === PROPOSE_PLAN_TOOL_NAME
+  ) {
     return false;
   }
   const parsed = parseObjectInput(call.inputJson);
@@ -1512,6 +1567,161 @@ export const builtinPlaybooksToolPlugin: PlatformToolPluginDefinition = {
   },
 };
 
+function parsePlanProposalInput(
+  inputJson: string,
+):
+  | { readonly status: "ok"; readonly proposal: PlatformPlanProposalInput }
+  | { readonly status: "invalid"; readonly message: string } {
+  let raw: unknown;
+  try {
+    raw = JSON.parse(inputJson);
+  } catch {
+    return { status: "invalid", message: "Plan proposal input must be valid JSON." };
+  }
+  if (typeof raw !== "object" || raw === null || Array.isArray(raw)) {
+    return { status: "invalid", message: "Plan proposal input must be a JSON object." };
+  }
+  const record = raw as Record<string, unknown>;
+  for (const key of Object.keys(record)) {
+    if (key !== "title" && key !== "steps" && key !== "summary") {
+      return { status: "invalid", message: `Unknown plan proposal field "${key}".` };
+    }
+  }
+  let summary: string | undefined;
+  if (record.summary !== undefined) {
+    if (typeof record.summary !== "string") {
+      return { status: "invalid", message: "Plan summary must be a string." };
+    }
+    const trimmed = record.summary.trim();
+    if (trimmed.length > MAX_PLAN_SUMMARY_CHARACTERS) {
+      return {
+        status: "invalid",
+        message: `Plan summary must be at most ${String(MAX_PLAN_SUMMARY_CHARACTERS)} characters.`,
+      };
+    }
+    if (trimmed.length > 0) summary = trimmed;
+  }
+  try {
+    const plan = decodeProviderProposedPlan({
+      title: record.title,
+      steps: record.steps,
+    });
+    return {
+      status: "ok",
+      proposal: {
+        title: plan.title,
+        steps: plan.steps.map((step) => ({
+          title: step.title,
+          ...(step.rationale === undefined ? {} : { rationale: step.rationale }),
+        })),
+        ...(summary === undefined ? {} : { summary }),
+      },
+    };
+  } catch {
+    return {
+      status: "invalid",
+      message: `Plan proposal requires a non-empty title and 1 to ${String(MAX_THREAD_PLAN_STEPS)} steps with non-empty titles.`,
+    };
+  }
+}
+
+export const builtinPlanProposalToolPlugin: PlatformToolPluginDefinition = {
+  kind: PLATFORM_TOOL_CONTRIBUTION_KIND,
+  id: "builtin-plan-proposal",
+  modes: ["code", "work"],
+  createTools(port) {
+    const planProposal = port.planProposal;
+    if (planProposal === undefined) return undefined;
+    return {
+      definitions: [PROPOSE_PLAN_TOOL_DEFINITION],
+      close: () => undefined,
+      execute: async ({ name, inputJson, signal }) => {
+        if (signal?.aborted) {
+          return { isError: true, result: { status: "refused", message: "Tool interrupted." } };
+        }
+        if (name !== PROPOSE_PLAN_TOOL_NAME) {
+          return {
+            isError: true,
+            result: { status: "refused", message: `Unknown tool "${name}".` },
+          };
+        }
+        if (!port.turn.inPlan()) {
+          return {
+            isError: true,
+            result: {
+              status: "refused",
+              message: "Plan proposals are only accepted while the thread is in Plan mode.",
+            },
+          };
+        }
+        const parsed = parsePlanProposalInput(inputJson);
+        if (parsed.status === "invalid") {
+          return {
+            isError: true,
+            result: { status: "invalid", message: parsed.message },
+          };
+        }
+        const outcome = await planProposal.propose(parsed.proposal, signal);
+        switch (outcome.status) {
+          case "approved":
+            return {
+              result: {
+                status: "approved",
+                planId: outcome.planId,
+                revisionId: outcome.revisionId,
+                nextLevel: outcome.nextLevel,
+                message: `The person approved the plan and moved the thread out of Plan to ${outcome.nextLevel}. This turn ends so the next turn can carry the plan out.`,
+              },
+            };
+          case "changes-requested":
+            return {
+              result: {
+                status: "changes-requested",
+                planId: outcome.planId,
+                revisionId: outcome.revisionId,
+                feedback: outcome.feedback,
+                message:
+                  "The person kept the thread in Plan and requested changes to the plan. Update your plan to address their feedback and propose it again.",
+              },
+            };
+          case "declined":
+            return {
+              result: {
+                status: "declined",
+                planId: outcome.planId,
+                revisionId: outcome.revisionId,
+                message:
+                  "The person chose to keep planning. Stay in Plan mode, refine the plan with them, and propose it again when ready.",
+              },
+            };
+          case "cancelled":
+            return {
+              result: {
+                status: "cancelled",
+                planId: outcome.planId,
+                revisionId: outcome.revisionId,
+                message: "The plan approval card was closed before it was answered.",
+              },
+            };
+          case "refused":
+          case "invalid":
+          case "failed":
+          case "unavailable":
+            return {
+              isError: true,
+              result: {
+                status: outcome.status,
+                ...(outcome.planId === undefined ? {} : { planId: outcome.planId }),
+                ...(outcome.revisionId === undefined ? {} : { revisionId: outcome.revisionId }),
+                message: outcome.message,
+              },
+            };
+        }
+      },
+    };
+  },
+};
+
 export const BUILTIN_PLATFORM_TOOL_PLUGINS: ReadonlyArray<PlatformToolPluginDefinition> = [
   builtinSubmitOutputToolPlugin,
   builtinSendToUserToolPlugin,
@@ -1520,6 +1730,7 @@ export const BUILTIN_PLATFORM_TOOL_PLUGINS: ReadonlyArray<PlatformToolPluginDefi
   builtinThemeToolPlugin,
   builtinHtmlVisualToolPlugin,
   builtinPlaybooksToolPlugin,
+  builtinPlanProposalToolPlugin,
 ];
 
 const CONTRIBUTED_REFUSED: PlatformToolResult = {

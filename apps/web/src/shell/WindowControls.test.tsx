@@ -122,71 +122,15 @@ describe("WindowControls", () => {
     expect(props.onNewThread).toHaveBeenCalledOnce();
   });
 
-  it("holds the mode switch after Forward only while the sidebar is hidden, and it still switches mode", async () => {
-    const user = userEvent.setup();
-    const onSelect = vi.fn();
-    const modes = {
-      active: "work" as const,
-      enabled: ["chat", "work", "code"] as const,
-      onSelect,
-      presentation: "buttons" as const,
-    };
-    // Shown, the sidebar's own head holds the switch, so the cluster draws none.
-    const { rerender } = render(controls({ modes }).element);
+  it("keeps the collapsed window controls free of the mode switcher", () => {
+    render(controls({ sidebarHidden: true }).element);
     expect(within(cluster()).queryByRole("group", { name: "Workspace mode" })).toBeNull();
-    expect(names()).toEqual(["Hide sidebar", "Back", "Forward"]);
-
-    rerender(controls({ modes, sidebarHidden: true }).element);
-    const modeSwitch = within(cluster()).getByRole("group", { name: "Workspace mode" });
-    expect(within(modeSwitch).getByRole("button", { name: "Work" })).toHaveAttribute(
-      "aria-current",
-      "page",
-    );
-    await user.click(within(modeSwitch).getByRole("button", { name: "Code" }));
-    expect(onSelect).toHaveBeenCalledWith("code");
-    expect(names()).toEqual([
-      "Show sidebar",
-      "Back",
-      "Forward",
-      "Work",
-      "Code",
-      "Search",
-      "New thread",
-    ]);
+    expect(names()).toEqual(["Show sidebar", "Back", "Forward", "Search", "New thread"]);
   });
 
-  it("offers Orchestrator after Code while the sidebar is hidden, and draws New thread under the name it is given", async () => {
-    const user = userEvent.setup();
-    const onSelect = vi.fn();
-    const selectOrchestrator = vi.fn();
-    const modes = (active: boolean) => ({
-      active: "code" as const,
-      enabled: ["code"] as const,
-      onSelect,
-      orchestrator: { active, onSelect: selectOrchestrator },
-      presentation: "buttons" as const,
-    });
-    const { rerender } = render(controls({ modes: modes(false), sidebarHidden: true }).element);
-    const modeSwitch = () => within(cluster()).getByRole("group", { name: "Workspace mode" });
-    // Code is the only mode on, and Orchestrator still makes it a choice of two.
-    await user.click(within(modeSwitch()).getByRole("button", { name: "Orchestrator" }));
-    expect(selectOrchestrator).toHaveBeenCalledOnce();
-
-    rerender(
-      controls({ modes: modes(true), newThreadLabel: "New coordinator", sidebarHidden: true })
-        .element,
-    );
-    expect(names()).toEqual([
-      "Show sidebar",
-      "Back",
-      "Forward",
-      "Code",
-      "Orchestrator",
-      "Search",
-      "New coordinator",
-    ]);
-    await user.click(within(modeSwitch()).getByRole("button", { name: "Code" }));
-    expect(onSelect).toHaveBeenCalledWith("code");
+  it("draws New thread under the custom label it is given when collapsed", () => {
+    render(controls({ newThreadLabel: "New coordinator", sidebarHidden: true }).element);
+    expect(names()).toEqual(["Show sidebar", "Back", "Forward", "Search", "New coordinator"]);
   });
 
   it("ends the window's controls with Recover Zen, announced as a status, in both sidebar states", async () => {
@@ -255,7 +199,7 @@ describe("WindowControls", () => {
     const inset = 8;
     const button = token("--oct-rail-button-h");
     const back = inset + button + (token("--oct-rail-w") - button);
-    expect([back, back + button]).toEqual([60, 88]);
+    expect([back, back + button]).toEqual([56, 84]);
     // The sheet's edge, after the rail or 4px from the window's, lies between
     // two controls and under none of them.
     expect(inset + button).toBeLessThan(token("--oct-rail-w"));
@@ -270,16 +214,12 @@ describe("WindowControls", () => {
     ).toContain("margin-right: 0;");
   });
 
-  it("starts the page under the window's row while the sidebar is hidden, so no header keeps room for the controls", () => {
-    // The sheet stepped aside for the controls with a notch whose outline
-    // wrapped them, and the first header started after their measured reach;
-    // the maintainer asked for those borders to go (2026-12-10).
+  it("runs the workspace flush to the top edge with no top bar while the sidebar is hidden", () => {
     const wide = shellStyles.slice(shellStyles.indexOf("--octant-panel-gap: var(--oct-space-1);"));
     expect(cssRule(wide, ".shell.shell--sidebar-collapsed.shell-frame")).toContain(
-      "--octant-panel-gap-top: var(--oct-window-row-h);",
+      "--octant-panel-gap-top: 0px;",
     );
-    // The controls read the row's own top, which the sidebar's state never
-    // moves, so they stay where they were as the sheet drops under them.
+    // The controls keep their window-row top while the workspace extends to the top edge.
     expect(cssRule(shellStyles, ".shell-frame > .window-controls")).toContain(
       "top: var(--octant-window-row-top, 0px);",
     );

@@ -21,18 +21,18 @@
   color-scheme: light dark;
 
   /* ── ground and type ── */
-  --oct-bg: light-dark(#ffffff, #1a1a1a);
-  --oct-surface: light-dark(#fdfdfc, #232323);
-  --oct-surface-warm: light-dark(#f0f0ef, #2b2b2b);
-  --oct-fg: light-dark(#4a4a4e, #b8b8ba);
-  --oct-muted: light-dark(#58585c, #9c9c9f);
-  --oct-meta: light-dark(#6e6e72, #858587);
-  --oct-border: light-dark(#e0e0de, #303030);
+  --oct-bg: light-dark(#ffffff, #121214);
+  --oct-surface: light-dark(#fcfcfb, #1b1b1e);
+  --oct-surface-warm: light-dark(#f0f0ef, #222226);
+  --oct-fg: light-dark(#27272a, #e2e2e6);
+  --oct-muted: light-dark(#52525b, #a6a6ae);
+  --oct-meta: light-dark(#6b6b74, #82828a);
+  --oct-border: light-dark(#e0e0de, #28282d);
   --oct-border-soft: color-mix(in oklab, var(--oct-fg) 7%, transparent);
   /* the chosen row: an opaque ground a step past hover, because active
      rows in palettes and pickers scroll under sticky chrome and a
      translucent tint would shift as content passes beneath it */
-  --oct-selection: light-dark(#ebebea, #2c2c2c);
+  --oct-selection: light-dark(#ebebea, #242429);
 
   /* Static Mono fallback for actions. The runtime theme owns the accent. */
   --oct-accent: light-dark(#141414, #f5f5f7);
@@ -134,7 +134,7 @@
      (`--oct-text-title`, 30) in surface.css. Feature CSS reads a token and
      never authors `calc(N * step)`, which would put its size back on a
      fraction and give the scale a second edit point. */
-  --oct-text-step: calc(var(--octant-ui-font-size, 14px) / 13);
+  --oct-text-step: calc(var(--octant-ui-font-size, 13px) / 13);
   --oct-text-2xs: round(calc(11 * var(--oct-text-step)), 1px);
   --oct-text-xs: round(calc(12 * var(--oct-text-step)), 1px);
   --oct-text-sm: round(calc(14 * var(--oct-text-step)), 1px);
@@ -306,11 +306,10 @@
   /* A header that is not on the sheet: Settings, the design studio, the list's
      own head, and the one row of a window 680px wide or narrower. */
   --oct-toolbar-h: 44px;
-  /* The icon rail is 52px, so its 36px faces have 8px either side and
-     corner badges stay comfortably inside their face with breathing room
-     between neighbours (maintainer request, 2026-12-07). A face holds a 24px
-     glyph with 6px round it (maintainer decision, 2026-12-09). */
-  --oct-rail-w: 52px;
+  /* The icon rail is 48px, so its 36px faces have 6px either side and stay
+     visually tight alongside the thread sidebar (maintainer redesign, 2026-12-11).
+     A face holds a crisp 20px glyph inside an 8px-radius face. */
+  --oct-rail-w: 48px;
   --oct-rail-tab-h: 30px;
   --oct-rail-face-h: 36px;
   --oct-rail-button-h: 28px;
@@ -624,17 +623,16 @@ p {
 }
 
 /* A filled accent control inverts the edge so it stays visible on its own
-   fill: a checked checkbox. Declared here rather than in the recipes because
-   the global rule above is unlayered and would otherwise win over a Tailwind
-   focus utility. */
-.octant-checkbox:checked:focus-visible {
+   fill: a checked checkbox or a switch that is on. Declared here rather than
+   in the recipes because the global rule above is unlayered and would
+   otherwise win over a Tailwind focus utility. */
+.octant-checkbox:checked:focus-visible,
+[data-slot="switch"][data-checked]:focus-visible {
   outline-color: var(--oct-focus-edge-on-accent);
 }
-/* A control filled with the primary text colour or primary track is the other
-   place the edge lands on its own ink (the primary button, a composer's send,
-   a checked switch). There it is drawn in the page colour the control's glyph
-   already uses. */
-[data-slot="switch"][data-checked]:focus-visible,
+/* A control filled with the primary text colour is the other place the edge
+   lands on its own ink (the primary button, a composer's send). There it is
+   drawn in the page colour the control's glyph already uses. */
 .octant-button-ink:focus-visible {
   outline-color: color-mix(in srgb, var(--octant-workspace) 62%, transparent);
 }
@@ -1475,7 +1473,7 @@ input.switch::after {
   transition: transform var(--oct-motion-base) var(--oct-ease-standard);
 }
 input.switch:checked {
-  background: var(--octant-text-strong);
+  background: var(--oct-accent);
   border-color: transparent;
 }
 input.switch:checked::after {
@@ -1485,18 +1483,19 @@ input.switch:checked::after {
   border: 0;
   border-radius: var(--oct-radius-pill);
   transform: translateX(16px);
-  background: var(--oct-bg);
+  background: var(--oct-accent-on);
 }
 
 /* The Base UI switch adapter (.octant-switch) is sized and coloured here
    rather than by its utility classes: the utility track and thumb left the
    "on" thumb flush with the track's edge under a drop shadow, which read as
    a clipped half-moon. Off is a quiet track with a hairline edge and a knob
-   that matches the page; on is the ink-filled track (neutral under every
-   style: colour is for status dots) with the page-colour knob. The
-   earlier off state painted a near-black knob on a pale track, which in
-   light mode read as the active one (Providers & Models, where most switches
-   are off). Neither state carries a drop shadow on the thumb. */
+   that matches the page; on fills the track and edge with `--oct-accent`
+   (Cobalt blue by default under Colour style, and the neutral primary ink
+   under Mono and Increased contrast) with the knob in `--oct-accent-on`.
+   Unfocused desktop windows step `--oct-accent` and `--oct-accent-on` back
+   to neutral in `window-inactive.css`. Neither state carries a drop shadow on
+   the thumb. */
 .octant-switch[data-slot="switch"] {
   width: 38px;
   height: 22px;
@@ -1517,8 +1516,8 @@ input.switch:checked::after {
   background: var(--octant-control-hover);
 }
 .octant-switch[data-slot="switch"][data-checked] {
-  background: var(--octant-text-strong);
-  border-color: var(--octant-text-strong);
+  background: var(--oct-accent);
+  border-color: var(--oct-accent);
 }
 .octant-switch[data-slot="switch"] > [data-slot="switch-thumb"] {
   width: 16px;
@@ -1530,7 +1529,7 @@ input.switch:checked::after {
   transition: translate var(--oct-motion-base) var(--oct-ease-standard);
 }
 .octant-switch[data-slot="switch"][data-checked] > [data-slot="switch-thumb"] {
-  background: var(--oct-bg);
+  background: var(--oct-accent-on);
   box-shadow: none;
   translate: 18px 0;
 }
@@ -4254,13 +4253,12 @@ html:not([data-octant-reduced-transparency="true"], [data-octant-increased-contr
   background: var(--oct-wash-pressed);
 }
 
-/* The sidebar's one selected look, the same on a thread row and a Project
-   row: the neutral selected wash, not the theme's selection hue, which read as
-   a different state beside them (maintainer decision, 2026-12-07). */
+/* The sidebar's one selected look, shared by thread rows, destination rows,
+   Project rows, and icon rail faces: a borderless neutral selected wash with
+   strong foreground ink. */
 .sidebar-item[aria-current="page"] {
   background: var(--oct-wash-selected);
-  box-shadow: inset 0 0 0 1px var(--oct-border-faint);
-  color: var(--oct-fg);
+  color: var(--oct-fg-strong);
 }
 .sidebar-item .count {
   margin-left: auto;
@@ -5061,6 +5059,32 @@ html[data-octant-reduced-motion="true"] .composer-field__actions button[data-var
   gap: var(--oct-space-2);
   border-top: 0;
 }
+/* Integrated top context strip on start screens: separates host, project,
+   branch, and worktree/create-from controls from the prompt and bottom bar
+   with a quiet hairline inside the composer card. */
+.composer-top-context {
+  display: flex;
+  align-items: center;
+  min-width: 0;
+  padding: var(--oct-space-1) var(--oct-composer-inset);
+  border-bottom: 1px solid var(--oct-hairline);
+  border-radius: var(--oct-radius-lg) var(--oct-radius-lg) 0 0;
+  background: color-mix(in oklab, var(--oct-fg) 2%, transparent);
+}
+.composer-top-context > .composer-tray--start {
+  flex: 1 1 auto;
+  justify-content: space-between;
+}
+.composer-top-context button,
+.composer-top-context [role="button"],
+.composer-top-context [role="combobox"] {
+  min-height: var(--oct-composer-cell);
+  height: var(--oct-composer-cell);
+  border-color: transparent;
+  border-radius: var(--oct-radius-sm);
+  box-shadow: none;
+}
+
 .thread-composer__surface > .composer-row {
   margin: var(--oct-space-1) var(--oct-composer-inset) var(--oct-composer-inset);
 }
@@ -5136,7 +5160,7 @@ html[data-octant-reduced-motion="true"] .composer-field__actions button[data-var
   box-shadow: none;
 }
 /* An icon control in the row is a square tile with the control corner, as
-   controls on the page are. */
+   controls on the page are; Send and Stop alone take the round pill. */
 .composer-row button[data-size="icon"],
 .thread-info > button[data-size="icon"] {
   width: var(--oct-composer-cell);
@@ -5145,6 +5169,10 @@ html[data-octant-reduced-motion="true"] .composer-field__actions button[data-var
   min-height: var(--oct-composer-cell);
   padding: 0;
   border-radius: var(--oct-radius-sm);
+}
+.composer-field__actions
+  > button[data-size="icon"]:is([data-variant="default"], [data-variant="secondary"]) {
+  border-radius: var(--oct-radius-pill);
 }
 /* Controls riding the composer row are one treatment across Chat, Work, and
    Code; a surface may position them, never restyle them. Selects
@@ -5183,6 +5211,19 @@ html[data-octant-reduced-motion="true"] .composer-field__actions button[data-var
   color: inherit;
   font-weight: var(--oct-weight-regular);
   white-space: nowrap;
+}
+.composer-row .code-composer-choice__trigger[data-mode="full-access"] {
+  background: color-mix(in oklab, var(--oct-danger-fg) 10%, transparent);
+}
+.composer-row .code-composer-choice__trigger[data-mode="full-access"]:hover:not(:disabled),
+.composer-row .code-composer-choice__trigger[data-mode="full-access"][aria-expanded="true"] {
+  background: color-mix(in oklab, var(--oct-danger-fg) 16%, transparent);
+}
+.composer-row
+  .code-composer-choice__trigger[data-mode="full-access"]:has(
+    .code-composer-choice__word[data-sandboxed="true"]
+  ) {
+  background: color-mix(in oklab, var(--oct-fg) 5%, transparent);
 }
 .composer-row .code-composer-choice__trigger[data-mode="full-access"] .code-composer-choice__word {
   color: var(--oct-danger-fg);
@@ -5231,12 +5272,12 @@ html[data-octant-reduced-motion="true"] .composer-field__actions button[data-var
   text-align: left;
   border-radius: var(--oct-radius-sm);
 }
-.composer-row:not([data-start="true"]) .composer-model-picker__trigger {
+.composer-row .composer-model-picker__trigger {
   background: color-mix(in oklab, var(--oct-fg) 4.5%, transparent);
   color: var(--oct-fg);
 }
-.composer-row:not([data-start="true"]) .composer-model-picker__trigger:hover:not(:disabled),
-.composer-row:not([data-start="true"]) .composer-model-picker__trigger[aria-expanded="true"] {
+.composer-row .composer-model-picker__trigger:hover:not(:disabled),
+.composer-row .composer-model-picker__trigger[aria-expanded="true"] {
   background: color-mix(in oklab, var(--oct-fg) 8%, transparent);
 }
 
@@ -5374,11 +5415,11 @@ html[data-octant-reduced-motion="true"] .composer-field__actions button[data-var
   -webkit-backdrop-filter: var(--octant-float-blur);
   border: 0;
   border-radius: var(--oct-radius-lg);
-  /* Flat on the sheet, with the standard hairline and no shadow. The cards
-     that ask above it are drawn the same way (maintainer decision,
-     2026-12-08); the recipe there in components.css follows this one. */
-  box-shadow: none;
-  outline: 1px solid var(--oct-hairline);
+  /* Elevated calmly off the sheet with a crisp rim and quiet grounding drop.
+     The cards that ask above it wear the exact same surface (maintainer
+     decisions, 2026-12-08 and 2026-12-11); components.css mirrors this rule. */
+  box-shadow: var(--octant-shadow-card-float);
+  outline: 1px solid var(--oct-hairline-strong);
   outline-offset: -1px;
 }
 /* Unified two-row layout: the prompt always owns the top row while controls

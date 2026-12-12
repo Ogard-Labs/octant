@@ -18,7 +18,11 @@ import {
   type ConnectorHistoryPolicy,
 } from "../extensions/connectorHistoryHandoff";
 import { conversationInputReceiptBlock } from "../attachments/conversationInputs";
-import { describedImageText, validateQuestionnaireAnswer } from "@octant/domain";
+import {
+  describedImageText,
+  questionnaireAnswerValues,
+  validateQuestionnaireAnswer,
+} from "@octant/domain";
 import type { TurnImage, TurnImagesDescription } from "../harness/imageDescription";
 import { SIDE_CHAT_RETURN_UNAVAILABLE, type SideChatReturnResolver } from "./sideChatReturn";
 import {
@@ -78,6 +82,7 @@ import {
   SIDE_CHAT_READ_FILE_TOOL_NAME,
   SIDE_CHAT_SEARCH_FILES_TOOL_NAME,
   decodeChatRewindId,
+  decodeChatSubmissionId,
   decodeChatThreadId,
   decodeChatThread,
   decodeChatTurn,
@@ -125,6 +130,7 @@ import {
   type ProviderAttachmentInput,
   type ProviderCapabilitySupport,
   type ProviderContextBlock,
+  type ProviderDriverKind,
   type ProviderFailure,
   type ProviderInstanceId,
   type ProviderModelId,
@@ -179,10 +185,12 @@ import {
   type MultiModelPool,
   type MultiModelPoolCandidate,
 } from "@octant/contracts/multi-model-pool";
+import { estimateModelCostRank } from "@octant/domain/local-usage-pricing";
 import type { MultiModelCandidateRuntimeFacts } from "@octant/domain/multi-model-pool-policy";
 import {
   ChatPolicyRejected,
   activeChatTurns,
+  answerChatTurnQuestion,
   archiveChatThread,
   beginChatTurn,
   chatTurnAnsweredAttempt,
@@ -327,6 +335,7 @@ import type {
   NativeHarnessTurnAdmission,
   NativeHarnessTurnScope,
 } from "../harness/nativeHarnessTurnObserver";
+import { restartContinuationId } from "../harness/restartContinuation";
 import type { RestartContinuationReadiness } from "../harness/threadRestartContinuation";
 import { withPromptDigest, type TurnEndSummary } from "../metrics/turnEnd";
 import type { ThreadTitleRequest } from "../automaticModels/threadTitle";
@@ -551,6 +560,20 @@ const CHAT_TURN_REQUIRED_CAPABILITIES: ReadonlyArray<ChatProviderCapabilityName>
 
 function poolCandidateKey(candidate: MultiModelPoolCandidate): string {
   return `${candidate.hostId}:${candidate.providerInstanceId}:${candidate.modelId}`;
+}
+
+/**
+ * Comparable standard-API cost rank for one pooled candidate, derived from the
+ * checked-in pricing table. Local Ollama models and unpriced/custom models stay
+ * `undefined` so fallback fails closed as `cost-not-comparable` unless the pool
+ * explicitly allows higher-cost fallback.
+ */
+function poolCandidateCostRank(
+  driverKind: ProviderDriverKind,
+  modelId: string,
+): number | undefined {
+  if (driverKind === "ollama") return undefined;
+  return estimateModelCostRank(modelId);
 }
 
 /**
@@ -1023,10 +1046,11 @@ export interface ChatServiceOptions {
   /**
    * Gathers per-candidate runtime facts for multi-model pool routing.
    * Injectable so tests can supply synthetic facts directly; the production
-   * default probes each candidate's configured provider instance. Composer
-   * capability selection is not yet supported, so `requiredCapabilities`
-   * is always empty and `supportedCapabilities`/`costRank` are not yet
-   * wired to real catalogs or accounting.
+   * default probes each candidate's configured provider instance and derives
+   * `costRank` from the checked-in standard API pricing table (leaving unknown
+   * or local models undefined so fallback fails closed unless opted in).
+   * Composer capability selection is not yet supported, so
+   * `requiredCapabilities` and `supportedCapabilities` stay empty.
    */
   readonly issueContext?: GithubIssueContextPort;
   readonly linearIssueContext?: LinearIssueContextPort;
@@ -1286,6 +1310,45 @@ function hasAttemptInFlight(view: ChatThreadView | undefined): boolean {
 /** The question an attempt is parked on, if it is waiting for the person's answer. */
 function openQuestion(attempt: ChatAttempt): ChatAttempt["pendingQuestion"] {
   return attempt.outcome === "waiting" ? attempt.pendingQuestion : undefined;
+}
+
+/**
+ * Formats the person's answer to a question that survived a host restart so
+ * the resumed or rebuilt conversation continues with their exact choice.
+ */
+function restoredQuestionContinuationPrompt(
+  question: NonNullable<ChatAttempt["pendingQuestion"]>,
+  answer: string,
+): string {
+  const lines: string[] = ["Octant restarted while waiting for an answer to your question.", ""];
+  if (question.questionnaire !== undefined) {
+    const validated = validateQuestionnaireAnswer(question.questionnaire, answer);
+    if (validated.status === "valid") {
+      const values = questionnaireAnswerValues(question.questionnaire, validated.response);
+      question.questionnaire.questions.forEach((item, index) => {
+        const selected = values[index] ?? [];
+        lines.push(`Question: ${item.prompt}`);
+        lines.push(`Answer: ${selected.join(", ")}`);
+      });
+      if (
+        validated.response.comment !== undefined &&
+        validated.response.comment.trim().length > 0
+      ) {
+        lines.push(`Comment: ${validated.response.comment.trim()}`);
+      }
+    } else {
+      lines.push(`Question: ${question.prompt}`);
+      lines.push(`Answer: ${answer}`);
+    }
+  } else {
+    lines.push(`Question: ${question.prompt}`);
+    lines.push(`Answer: ${answer}`);
+  }
+  lines.push(
+    "",
+    "Inspect the saved conversation and continue the unfinished request using this answer. Do not blindly repeat operations that may already have taken effect.",
+  );
+  return lines.join("\n");
 }
 
 export interface ChatSubscribeOptions {
@@ -1592,10 +1655,12 @@ export class ChatService {
    * same way single-provider Chat does, but never throws: an unconfigured,
    * disabled, or unreachable candidate is reported as ineligible runtime
    * facts rather than failing the whole resolution, so the pure policy
-   * (`resolveMultiModelRoute`) can fail closed per-candidate. Composer
-   * capability/cost selection is not yet supported, so
-   * `supportedCapabilities` is always empty and `costRank` is always
-   * undefined (documented residual — see the PR description).
+   * (`resolveMultiModelRoute`) can fail closed per-candidate. `costRank`
+   * is derived from the checked-in standard API pricing table for known
+   * models and left undefined for local or unknown models so fallback
+   * never silently escalates spend when `higherCostFallbackAllowed` is
+   * false. Composer capability selection is not yet supported, so
+   * `supportedCapabilities` stays empty.
    */
   async #probeMultiModelRuntimeFacts(
     pool: MultiModelPool,
@@ -1634,6 +1699,7 @@ export class ChatService {
       };
     }
     const routingVendorId = decodeMultiModelRoutingVendorId(instance.driverKind);
+    const baseCostRank = poolCandidateCostRank(instance.driverKind, String(candidate.modelId));
     if (personalSignInRefusals(instance)?.refusesAutomaticCrossModelRouting !== undefined) {
       return {
         candidate,
@@ -1646,6 +1712,7 @@ export class ChatService {
         profileAllowed: true,
         supportedCapabilities: [],
         authorityAllowed: false,
+        ...(baseCostRank === undefined ? {} : { costRank: baseCostRank }),
       };
     }
     if (!instance.enabled) {
@@ -1663,6 +1730,7 @@ export class ChatService {
         profileAllowed: true,
         supportedCapabilities: [],
         authorityAllowed: false,
+        ...(baseCostRank === undefined ? {} : { costRank: baseCostRank }),
       };
     }
     try {
@@ -1676,19 +1744,28 @@ export class ChatService {
       }
       const probe = await probePromise;
       if (probe === undefined) throw new Error("Provider probe failed.");
+      const probedModel = probe.models.find(
+        (model) => String(model.id) === String(candidate.modelId),
+      );
+      // Prefer the endpoint's observed servedModelId when present (leaving
+      // costRank undefined if that identity is unpriced) so a cheaper-sounding
+      // deployment alias cannot masquerade as a lower-cost fallback.
+      const costRank =
+        probedModel?.servedModelId !== undefined
+          ? poolCandidateCostRank(instance.driverKind, probedModel.servedModelId)
+          : baseCostRank;
       return {
         candidate,
         routingVendorId,
         configured: true,
         readiness: probe.readiness,
-        modelAvailable: probe.models.some(
-          (model) => String(model.id) === String(candidate.modelId),
-        ),
+        modelAvailable: probedModel !== undefined,
         compatibleModes: ["chat"],
         projectAllowed: true,
         profileAllowed: true,
         supportedCapabilities: [],
         authorityAllowed: instance.enabled,
+        ...(costRank === undefined ? {} : { costRank }),
       };
     } catch {
       return {
@@ -1702,6 +1779,7 @@ export class ChatService {
         profileAllowed: true,
         supportedCapabilities: [],
         authorityAllowed: instance.enabled,
+        ...(baseCostRank === undefined ? {} : { costRank: baseCostRank }),
       };
     }
   }
@@ -1824,8 +1902,9 @@ export class ChatService {
       }
       // A turn parked on a question is owed by the person in the same
       // way, whether a provider asked it or the harness lead's own
-      // `ask-user` call did: both park the attempt on it.
-      if (!thread.executing && this.#activeThreadExecutions.has(String(thread.id))) {
+      // `ask-user` call did, including a recoverable question that survived
+      // a host restart.
+      if (!thread.executing) {
         questioning ??= this.#threadsParkedOnQuestion();
       }
       if (questioning?.has(String(thread.id)) === true) {
@@ -1959,10 +2038,102 @@ export class ChatService {
   }
 
   /**
-   * The threads whose running attempt is parked on a question this process can
-   * still deliver an answer to, the same attempts {@link listPendingQuestions}
-   * lists. A waiting attempt left by a restart cannot take an answer, so it is
-   * not counted.
+   * Whether a waiting question left behind by a previous host process can be
+   * answered cleanly in a continuation turn. Secret questions cannot: their
+   * live in-memory provider channel died with the old process and secrets are
+   * never journaled or sent as plain conversation text. Provider-owned
+   * sessions require a persisted resume cursor so the continuation resumes
+   * the same conversation.
+   */
+  #canRecoverRestoredQuestion(
+    thread: ChatThread,
+    attempt: ChatAttempt,
+    question: NonNullable<ChatAttempt["pendingQuestion"]>,
+  ): boolean {
+    if (question.secret === true) return false;
+    if (thread.lifecycle !== "active") return false;
+    if (thread.projectId !== undefined && !this.#isActiveChatProject(thread.projectId))
+      return false;
+    let ownership: "provider" | "host" | "host-resumable" | undefined;
+    try {
+      ownership = this.#driver(
+        decodeProviderInstanceId(attempt.providerInstanceId),
+      ).conversationOwnership;
+    } catch {
+      return false;
+    }
+    if (ownership === "provider" && attempt.resumeCursor === undefined) return false;
+    return true;
+  }
+
+  /**
+   * Recoverable questions from waiting attempts that survived a host restart
+   * on active, visible threads whose latest active turn is still parked on
+   * them.
+   */
+  #restoredPendingQuestions(): ReadonlyArray<{
+    readonly thread: ChatThread;
+    readonly turn: ChatTurn;
+    readonly attempt: ChatAttempt;
+    readonly question: NonNullable<ChatAttempt["pendingQuestion"]>;
+  }> {
+    let rows: ReadonlyArray<{ readonly thread_id: string }>;
+    try {
+      rows = this.#persistence.connection
+        .prepare(
+          `SELECT DISTINCT a.thread_id
+           FROM chat_attempt_projection AS a
+           INNER JOIN chat_thread_projection AS t
+             ON t.thread_id = a.thread_id
+           WHERE t.lifecycle = 'active'
+             AND json_extract(a.attempt_json, '$.outcome') = 'waiting'
+             AND json_extract(a.attempt_json, '$.pendingQuestion') IS NOT NULL`,
+        )
+        .all() as ReadonlyArray<{ readonly thread_id: string }>;
+    } catch {
+      return [];
+    }
+    if (rows.length === 0) return [];
+    const hidden = this.#hiddenThreadIds();
+    const restored: Array<{
+      readonly thread: ChatThread;
+      readonly turn: ChatTurn;
+      readonly attempt: ChatAttempt;
+      readonly question: NonNullable<ChatAttempt["pendingQuestion"]>;
+    }> = [];
+    for (const row of rows) {
+      if (hidden.has(row.thread_id) || this.#activeThreadExecutions.has(row.thread_id)) continue;
+      let threadId: ChatThreadId;
+      try {
+        threadId = decodeChatThreadId(row.thread_id);
+      } catch {
+        continue;
+      }
+      const thread = this.#persistence.readChatThread(threadId);
+      if (thread === undefined || thread.lifecycle !== "active") continue;
+      if (thread.projectId !== undefined && !this.#isActiveChatProject(thread.projectId)) continue;
+      const view = this.#persistence.readChatThreadView(thread.id);
+      if (view === undefined || hasAttemptInFlight(view)) continue;
+      const tail = activeChatTurns(view.turns).at(-1);
+      const attempt = tail?.attempts.at(-1);
+      if (
+        tail === undefined ||
+        attempt === undefined ||
+        this.#activeAttempts.has(String(attempt.id))
+      )
+        continue;
+      const question = openQuestion(attempt);
+      if (question === undefined) continue;
+      if (!this.#canRecoverRestoredQuestion(thread, attempt, question)) continue;
+      restored.push({ thread, turn: tail, attempt, question });
+    }
+    return restored;
+  }
+
+  /**
+   * The threads whose running or restart-restored attempt is parked on a
+   * question this host can accept an answer for, the same attempts
+   * {@link listPendingQuestions} lists.
    */
   #threadsParkedOnQuestion(): ReadonlySet<string> {
     const threads = new Set<string>();
@@ -1972,21 +2143,57 @@ export class ChatService {
         threads.add(String(attempt.threadId));
       }
     }
+    for (const item of this.#restoredPendingQuestions()) {
+      threads.add(String(item.thread.id));
+    }
     return threads;
   }
 
   /**
-   * Questions running attempts in this host are parked on, each with what
-   * `answer-chat-turn-question` needs. Only threads the Chat listing shows
-   * qualify — active, not a hidden sidecar, filed under no Project or an
-   * active Chat Project — and only attempts this process still runs, because
-   * an answer to any other is refused and settles the attempt interrupted.
-   * Whether Chat mode is enabled is the caller's check.
+   * Questions running or restart-restored attempts in this host are parked on,
+   * each with what `answer-chat-turn-question` needs. Only threads the Chat
+   * listing shows qualify — active, not a hidden sidecar, filed under no
+   * Project or an active Chat Project — and only attempts that can actually
+   * receive or continue with an answer. Whether Chat mode is enabled is the
+   * caller's check.
    */
   listPendingQuestions(): ReadonlyArray<PendingRequest> {
     this.#assertReady();
     const hidden = this.#hiddenThreadIds();
     const pending: PendingRequest[] = [];
+    const seenAttempts = new Set<string>();
+    const appendQuestion = (
+      thread: ChatThread,
+      turn: ChatTurn,
+      attempt: ChatAttempt,
+      question: NonNullable<ChatAttempt["pendingQuestion"]>,
+    ) => {
+      if (seenAttempts.has(String(attempt.id))) return;
+      seenAttempts.add(String(attempt.id));
+      const expectedVersion = this.#withAggregateHeadVersion(thread).version;
+      pending.push({
+        mode: "chat",
+        kind: "question",
+        ...(thread.projectId === undefined ? {} : { projectId: thread.projectId }),
+        threadId: thread.id,
+        threadTitle: thread.title,
+        text: question.prompt,
+        options: question.options,
+        ...(question.questionnaire === undefined ? {} : { questionnaire: question.questionnaire }),
+        // A secret question's row finds the thread; only its masked field answers it.
+        ...(question.secret === true ? { secret: true } : {}),
+        // A question carries no time of its own; journaling it is the
+        // attempt's last update while the turn stays parked on it.
+        requestedAt: attempt.updatedAt,
+        answer: {
+          threadId: thread.id,
+          expectedVersion,
+          turnId: turn.id,
+          attemptId: attempt.id,
+          requestId: question.requestId,
+        },
+      });
+    };
     for (const threadId of this.#activeThreadExecutions) {
       if (hidden.has(threadId)) continue;
       const thread = this.#persistence.readChatThread(decodeChatThreadId(threadId));
@@ -1994,37 +2201,16 @@ export class ChatService {
       if (thread.projectId !== undefined && !this.#isActiveChatProject(thread.projectId)) continue;
       const view = this.#persistence.readChatThreadView(thread.id);
       if (view === undefined) continue;
-      const expectedVersion = this.#withAggregateHeadVersion(thread).version;
       for (const turn of view.turns) {
         for (const attempt of turn.attempts) {
           const question = openQuestion(attempt);
           if (question === undefined || !this.#activeAttempts.has(String(attempt.id))) continue;
-          pending.push({
-            mode: "chat",
-            kind: "question",
-            ...(thread.projectId === undefined ? {} : { projectId: thread.projectId }),
-            threadId: thread.id,
-            threadTitle: thread.title,
-            text: question.prompt,
-            options: question.options,
-            ...(question.questionnaire === undefined
-              ? {}
-              : { questionnaire: question.questionnaire }),
-            // A secret question's row finds the thread; only its masked field answers it.
-            ...(question.secret === true ? { secret: true } : {}),
-            // A question carries no time of its own; journaling it is the
-            // attempt's last update while the turn stays parked on it.
-            requestedAt: attempt.updatedAt,
-            answer: {
-              threadId: thread.id,
-              expectedVersion,
-              turnId: turn.id,
-              attemptId: attempt.id,
-              requestId: question.requestId,
-            },
-          });
+          appendQuestion(thread, turn, attempt, question);
         }
       }
+    }
+    for (const item of this.#restoredPendingQuestions()) {
+      appendQuestion(item.thread, item.turn, item.attempt, item.question);
     }
     return pending;
   }
@@ -2107,8 +2293,10 @@ export class ChatService {
         case "force-stop-chat-turn":
           return await this.#forceStopTurn(command);
         case "answer-chat-turn-question":
-          return await this.#withThreadAdmission(command.threadId, () =>
-            this.#answerTurnQuestion(command, executionContext?.initiator, executionContext),
+          return await this.#answerTurnQuestion(
+            command,
+            executionContext?.initiator,
+            executionContext,
           );
         case "snooze-chat-thread-at-usage-reset":
           return await this.#withThreadAdmission(command.threadId, () =>
@@ -2484,7 +2672,12 @@ export class ChatService {
         ...owed,
         cannotResume: "This thread's provider cannot resume the session the answer ran in.",
       };
-    if (attempt.responseRefs.length === 0)
+    if (
+      attempt.responseRefs.length === 0 &&
+      (attempt.toolSteps?.length ?? 0) === 0 &&
+      attempt.pendingQuestion === undefined &&
+      (attempt.answeredQuestions?.length ?? 0) === 0
+    )
       return {
         ...owed,
         cannotResume:
@@ -3522,6 +3715,22 @@ export class ChatService {
           message: "Queued Chat admission was revoked during preparation.",
         });
       }
+      // A person sending a new turn moves past any orphaned waiting question
+      // left by a host restart so the old question card does not linger.
+      const orphanedWaitingAttempt = activeChatTurns(view?.turns ?? [])
+        .at(-1)
+        ?.attempts.at(-1);
+      const supersededWaitingAttempt =
+        orphanedWaitingAttempt !== undefined &&
+        orphanedWaitingAttempt.outcome === "waiting" &&
+        orphanedWaitingAttempt.pendingQuestion !== undefined &&
+        orphanedWaitingAttempt.usageLimit === undefined &&
+        !this.#activeAttempts.has(String(orphanedWaitingAttempt.id))
+          ? transitionChatAttempt(orphanedWaitingAttempt, {
+              outcome: "interrupted",
+              updatedAt: timestamp,
+            })
+          : undefined;
       // A drain that began while the send was prepared refuses it here; from
       // here the drain counts it, before its provider reports a start.
       // A send whose journal write fails never starts, so it stops counting.
@@ -3536,6 +3745,14 @@ export class ChatService {
                 kind: "thread-updated",
                 thread: updatedThread,
               }),
+              ...(supersededWaitingAttempt === undefined
+                ? []
+                : [
+                    this.#pending("chat.attempt-updated@1", {
+                      kind: "attempt-updated",
+                      attempt: supersededWaitingAttempt,
+                    }),
+                  ]),
               this.#pending("chat.turn-created@1", { kind: "turn-created", turn }),
               ...(routing !== undefined && routing.decision.decision.kind === "selected"
                 ? [
@@ -5480,9 +5697,15 @@ export class ChatService {
   }
 
   /**
-   * Answers the question a running attempt asked. The runner owns the attempt,
-   * so the answer is delivered through its channel and the returned attempt is
-   * the one it journalled — not a transition this service performs twice.
+   * Answers the question a running or restart-restored attempt asked. When the
+   * turn is live in this host, the answer is delivered through its runner
+   * channel and the returned attempt is the one it journaled. When a host
+   * restart ended the previous process while the attempt was parked awaiting
+   * the person's answer, a recoverable non-secret question records the answer
+   * on the parked attempt and continues the conversation in a new turn using
+   * that answer; an unrecoverable question (a secret question or a provider
+   * session without a resume cursor) fails closed as unavailable and settles
+   * interrupted.
    */
   async #answerTurnQuestion(
     command: Extract<ReturnType<typeof decodeChatCommand>, { kind: "answer-chat-turn-question" }>,
@@ -5510,92 +5733,256 @@ export class ChatService {
         category: "invalid",
         message: `A secret answer is between 1 and ${String(MAX_SECRET_ANSWER_LENGTH)} characters.`,
       });
-    const thread = this.#requireActiveThread(command.threadId);
-    this.#assertExpectedThreadVersion(thread, command.expectedVersion);
-    const attempt = this.#readAttemptForTurn(
-      thread.id,
-      String(command.turnId),
-      String(command.attemptId),
-    );
-    const question = attempt === undefined ? undefined : openQuestion(attempt);
-    if (
-      attempt === undefined ||
-      question === undefined ||
-      String(attempt.turnId) !== String(command.turnId) ||
-      String(question.requestId) !== String(command.requestId)
-    ) {
-      throw new ChatServiceError({
-        category: "invalid",
-        message: "Chat attempt has no open question by that identity.",
-      });
-    }
-    // An outside agent's grant checked the thread's providers before the
-    // request reached here; the answer goes to the attempt's own provider,
-    // which a pool or fallback chose, so that is read too.
-    if (context?.fromOutsideAgent === true) {
-      const refusal = personalSignInRefusals(
-        this.#persistence.readProviderInstance(
-          decodeProviderInstanceId(attempt.providerInstanceId),
-        ),
-      )?.refusesOutsideAgents;
-      if (refusal !== undefined)
-        throw new ChatServiceError({ category: "unauthorized", message: refusal });
-    }
-    // A secret answer reaches only the question that asked for one, and a
-    // secret question takes no answer the attempt would record.
-    if ((question.secret === true) !== (command.secretAnswer !== undefined))
-      throw new ChatServiceError({
-        category: "invalid",
-        message:
-          question.secret === true
-            ? "That question asks for a secret. Answer it in its thread."
-            : "That question does not ask for a secret.",
-      });
-    const answer = command.secretAnswer ?? command.answer ?? "";
-    if (question.questionnaire !== undefined) {
-      const validation = validateQuestionnaireAnswer(question.questionnaire, answer);
-      if (validation.status === "invalid")
-        throw new ChatServiceError({ category: "invalid", message: validation.message });
-    }
-    const answered = await this.#turnRunner.deliverQuestionAnswer({
-      attemptId: String(command.attemptId),
-      requestId: String(command.requestId),
-      answer,
-      ...(command.secretAnswer === undefined ? {} : { secret: true }),
-    });
-    if (answered === undefined) {
-      // The turn is not running in this host: its provider session died with
-      // the process, so the question it is parked on can never be answered.
-      // A Waiting attempt kept after restart would otherwise hold an
-      // undeliverable card forever — settle it interrupted so the transcript
-      // names the outcome and the turn can be retried.
-      if (!this.#activeAttempts.has(String(command.attemptId))) {
-        const settled = transitionChatAttempt(attempt, {
-          outcome: "interrupted",
-          updatedAt: decodeTimestamp(this.#clock()),
-          failure: { code: decodeDiagnosticFailureCode("unavailable") },
-        });
-        this.#persistence.journal.append({
-          aggregate: { aggregateType: "chat-thread", aggregateId: thread.id },
-          expectedVersion: readAggregateVersion(
-            this.#persistence.connection,
-            "chat-thread",
-            thread.id,
-          ),
-          events: [
-            this.#pending("chat.attempt-updated@1", {
-              kind: "attempt-updated",
-              attempt: settled,
-            }),
-          ],
+    const outcome = await this.#withThreadAdmission(command.threadId, async () => {
+      const thread = this.#requireActiveThread(command.threadId);
+      this.#assertExpectedThreadVersion(thread, command.expectedVersion);
+      const attempt = this.#readAttemptForTurn(
+        thread.id,
+        String(command.turnId),
+        String(command.attemptId),
+      );
+      const question = attempt === undefined ? undefined : openQuestion(attempt);
+      if (
+        attempt === undefined ||
+        question === undefined ||
+        String(attempt.turnId) !== String(command.turnId) ||
+        String(question.requestId) !== String(command.requestId)
+      ) {
+        throw new ChatServiceError({
+          category: "invalid",
+          message: "Chat attempt has no open question by that identity.",
         });
       }
-      throw new ChatServiceError({
-        category: "unavailable",
-        message: "The provider is no longer running this turn; interrupt it and ask again.",
+      // An outside agent's grant checked the thread's providers before the
+      // request reached here; the answer goes to the attempt's own provider,
+      // which a pool or fallback chose, so that is read too.
+      if (context?.fromOutsideAgent === true) {
+        const refusal = personalSignInRefusals(
+          this.#persistence.readProviderInstance(
+            decodeProviderInstanceId(attempt.providerInstanceId),
+          ),
+        )?.refusesOutsideAgents;
+        if (refusal !== undefined)
+          throw new ChatServiceError({ category: "unauthorized", message: refusal });
+      }
+      // A secret answer reaches only the question that asked for one, and a
+      // secret question takes no answer the attempt would record.
+      if ((question.secret === true) !== (command.secretAnswer !== undefined))
+        throw new ChatServiceError({
+          category: "invalid",
+          message:
+            question.secret === true
+              ? "That question asks for a secret. Answer it in its thread."
+              : "That question does not ask for a secret.",
+        });
+      const answer = command.secretAnswer ?? command.answer ?? "";
+      if (question.questionnaire !== undefined) {
+        const validation = validateQuestionnaireAnswer(question.questionnaire, answer);
+        if (validation.status === "invalid")
+          throw new ChatServiceError({ category: "invalid", message: validation.message });
+      }
+      const answered = await this.#turnRunner.deliverQuestionAnswer({
+        attemptId: String(command.attemptId),
+        requestId: String(command.requestId),
+        answer,
+        ...(command.secretAnswer === undefined ? {} : { secret: true }),
       });
-    }
-    return { kind: "attempt-updated", attempt: answered };
+      if (answered !== undefined) {
+        return { kind: "live" as const, attempt: answered };
+      }
+      const view = this.#persistence.readChatThreadView(thread.id);
+      const tail = activeChatTurns(view?.turns ?? []).at(-1);
+      const tailAttempt = tail?.attempts.at(-1);
+      const recoverable =
+        !this.#activeAttempts.has(String(command.attemptId)) &&
+        !this.isTurnActive(thread.id) &&
+        tail !== undefined &&
+        tailAttempt !== undefined &&
+        String(tail.id) === String(command.turnId) &&
+        String(tailAttempt.id) === String(command.attemptId) &&
+        this.#canRecoverRestoredQuestion(thread, attempt, question);
+      if (!recoverable) {
+        // The turn is not running in this host and cannot continue cleanly
+        // (for example, a secret question whose live channel died or a
+        // provider session with no resume cursor): settle it interrupted so
+        // the transcript names the outcome and does not hold an undeliverable
+        // card forever.
+        if (!this.#activeAttempts.has(String(command.attemptId))) {
+          const settled = transitionChatAttempt(attempt, {
+            outcome: "interrupted",
+            updatedAt: decodeTimestamp(this.#clock()),
+            failure: { code: decodeDiagnosticFailureCode("unavailable") },
+          });
+          this.#persistence.journal.append({
+            aggregate: { aggregateType: "chat-thread", aggregateId: thread.id },
+            expectedVersion: readAggregateVersion(
+              this.#persistence.connection,
+              "chat-thread",
+              thread.id,
+            ),
+            events: [
+              this.#pending("chat.attempt-updated@1", {
+                kind: "attempt-updated",
+                attempt: settled,
+              }),
+            ],
+          });
+        }
+        throw new ChatServiceError({
+          category: "unavailable",
+          message: "The provider is no longer running this turn; interrupt it and ask again.",
+        });
+      }
+      this.#admitHarnessTurn(thread);
+      this.#assertNotCompacting(thread.id);
+      const startingKey = String(thread.id);
+      this.#startingTurns.set(startingKey, (this.#startingTurns.get(startingKey) ?? 0) + 1);
+      try {
+        const timestamp = decodeTimestamp(this.#clock());
+        const continuationPrompt = restoredQuestionContinuationPrompt(question, answer);
+        const submissionId = decodeChatSubmissionId(
+          restartContinuationId(`chat-question-answer:${String(attempt.id)}:${question.requestId}`),
+        );
+        const userMessage = this.#prepareContent(thread.id, "user", continuationPrompt);
+        const userMessageRef = userMessage.reference;
+        const sequence = (view?.turns.length ?? 0) + 1;
+        const turnId = this.#uuid() as ChatTurn["id"];
+        const routing = await this.#computeTurnRouting(thread, turnId);
+        if (routing !== undefined && routing.decision.decision.kind === "waiting") {
+          await this.#multiModelRoute.persistTurnRoute(routing.decision);
+          throw new ChatServiceError(
+            decodeChatFailure({
+              category: "waiting",
+              message: routing.decision.decision.message,
+            }),
+          );
+        }
+        const executionThread = routing?.executionThread ?? thread;
+        const prepared = await this.#prepareTurnExecution(
+          executionThread,
+          continuationPrompt,
+          userMessageRef,
+          undefined,
+          undefined,
+          undefined,
+          undefined,
+          undefined,
+          "send",
+          { ...context, turnId },
+        );
+        const answeredAttempt = answerChatTurnQuestion(attempt, {
+          turnId: command.turnId,
+          attemptId: command.attemptId,
+          requestId: command.requestId,
+          answer,
+          answeredAt: timestamp,
+        });
+        const settledAttempt = transitionChatAttempt(answeredAttempt, {
+          outcome: "interrupted",
+          updatedAt: timestamp,
+        });
+        const continuationTurn = beginChatTurn(prepared.executionThread, {
+          turnId,
+          submissionId,
+          attemptId: this.#uuid() as ChatAttempt["id"],
+          providerSessionId:
+            prepared.nativeSession?.providerSessionId ?? decodeProviderSessionId(this.#uuid()),
+          ...(prepared.nativeSession?.resumeCursor === undefined
+            ? {}
+            : { resumeCursor: prepared.nativeSession.resumeCursor }),
+          ...(prepared.handoff === undefined ? {} : { handoff: prepared.handoff }),
+          ...(prepared.inputReceipt === undefined ? {} : { inputReceipt: prepared.inputReceipt }),
+          ...(prepared.describedImages === undefined
+            ? {}
+            : { describedImages: prepared.describedImages }),
+          contextManifestId: prepared.context.snapshot.next.manifest.id,
+          ...(prepared.sideChatSourceReceipt === undefined
+            ? {}
+            : { sideChatSourceReceipt: prepared.sideChatSourceReceipt }),
+          userMessageRef,
+          trackerMentions: findTrackerMentions(continuationPrompt),
+          sequence,
+          expectedVersion: command.expectedVersion,
+          createdAt: timestamp,
+        });
+        const continuationAttempt = continuationTurn.attempts[0];
+        if (continuationAttempt === undefined) {
+          throw new ChatServiceError({
+            category: "unavailable",
+            message: "The continuation turn could not be initialized.",
+          });
+        }
+        const updatedThread = {
+          ...withoutThreadRest(thread),
+          version: (command.expectedVersion + 1) as AggregateVersion,
+          updatedAt: timestamp,
+        };
+        const releaseDrain = await this.#acceptHarnessTurn(thread, prepared);
+        try {
+          this.#persistence.journal.append(
+            {
+              aggregate: { aggregateType: "chat-thread", aggregateId: thread.id },
+              expectedVersion: command.expectedVersion,
+              events: [
+                this.#pending("chat.thread-updated@1", {
+                  kind: "thread-updated",
+                  thread: updatedThread,
+                }),
+                this.#pending("chat.attempt-updated@1", {
+                  kind: "attempt-updated",
+                  attempt: settledAttempt,
+                }),
+                this.#pending("chat.turn-created@1", {
+                  kind: "turn-created",
+                  turn: continuationTurn,
+                }),
+                ...(routing !== undefined && routing.decision.decision.kind === "selected"
+                  ? [
+                      this.#pending("chat.turn-route-decided@1", {
+                        kind: "turn-route-decided",
+                        decision: routing.decision,
+                      }),
+                    ]
+                  : []),
+              ],
+            },
+            {
+              beforeEvents: (connection) => {
+                this.#writePreparedContent(connection, userMessage);
+                for (const content of prepared.describedContents ?? [])
+                  this.#writePreparedContent(connection, content);
+              },
+            },
+          );
+        } catch (error) {
+          releaseDrain();
+          throw error;
+        }
+        return {
+          kind: "recovered" as const,
+          thread: updatedThread,
+          turn: continuationTurn,
+          attempt: continuationAttempt,
+          settledAttempt,
+          prompt: continuationPrompt,
+          prepared,
+        };
+      } finally {
+        const remaining = (this.#startingTurns.get(startingKey) ?? 1) - 1;
+        if (remaining === 0) this.#startingTurns.delete(startingKey);
+        else this.#startingTurns.set(startingKey, remaining);
+      }
+    });
+    if (outcome.kind === "live") return { kind: "attempt-updated", attempt: outcome.attempt };
+    void this.#runAttempt({
+      thread: threadAsRoutedFor(outcome.thread, outcome.attempt),
+      turn: outcome.turn,
+      attempt: outcome.attempt,
+      prompt: outcome.prompt,
+      prepared: outcome.prepared,
+      ...(context?.windowId === undefined ? {} : { windowId: context.windowId }),
+    }).catch(() => undefined);
+    return { kind: "attempt-updated", attempt: outcome.settledAttempt };
   }
 
   async #requestDeletion(

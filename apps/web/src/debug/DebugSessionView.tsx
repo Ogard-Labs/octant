@@ -46,6 +46,8 @@ export interface DebugSessionViewProps {
   readonly checkoutId: CodeCheckoutId;
   readonly sessionId: CodeDebugSessionId;
   readonly name: string;
+  /** True when the session attached to an already-running process; Stop detaches. */
+  readonly attached?: boolean;
   readonly store?: CodeDebugWindowState;
   /** Shows a checkout file at a line: the ordinary file-open path. */
   readonly onShowLocation: (path: CodeRelativePath, line: number) => void;
@@ -69,6 +71,7 @@ export function DebugSessionView(props: DebugSessionViewProps) {
     threadId: props.threadId,
     checkoutId: props.checkoutId,
     sessionId: props.sessionId,
+    ...(props.attached === true ? { attached: true } : {}),
     ...(child === undefined ? {} : { child }),
     onChildGone: () => setChild(undefined),
     onStoppedAt: (frame) => {
@@ -151,7 +154,9 @@ export function DebugSessionView(props: DebugSessionViewProps) {
         <OctantIconButton
           disabled={view.pending === "stop"}
           focusableWhenDisabled
-          label={child === undefined ? "Stop" : "Stop child process"}
+          label={
+            child !== undefined ? "Stop child process" : props.attached === true ? "Detach" : "Stop"
+          }
           onClick={controls.stop}
           type="button"
         >

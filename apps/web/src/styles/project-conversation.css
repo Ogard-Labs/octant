@@ -28,19 +28,21 @@
   background: var(--oct-fill-4);
   cursor: default;
 }
-.project-conversation .code-thread-workspace__conversation:has(.shell-state) {
+.project-conversation
+  .code-thread-workspace__conversation:has(:is(.shell-state, .code-project-empty-hero)) {
   display: flex;
   flex-direction: column;
 }
 .project-conversation
-  .code-thread-workspace__conversation:has(.shell-state)
+  .code-thread-workspace__conversation:has(:is(.shell-state, .code-project-empty-hero))
   .transcript-find-anchor {
   display: flex;
   flex: 1 1 auto;
   flex-direction: column;
   min-height: 100%;
 }
-.project-conversation .code-thread-workspace__transcript:has(> .shell-state) {
+.project-conversation
+  .code-thread-workspace__transcript:has(> :is(.shell-state, .code-project-empty-hero)) {
   display: flex;
   flex: 1 1 auto;
   flex-direction: column;
@@ -48,11 +50,14 @@
   justify-content: center;
   min-height: 100%;
 }
-.project-conversation .code-thread-workspace__transcript > .shell-state {
+.project-conversation .code-thread-workspace__transcript > .shell-state,
+.project-conversation .code-thread-workspace__transcript > .code-project-empty-hero {
   width: auto;
+  margin: auto;
+}
+.project-conversation .code-thread-workspace__transcript > .shell-state {
   grid-template-columns: auto auto;
   align-items: center;
-  margin: auto;
 }
 .coordinator-worker-card-actions {
   display: flex;
@@ -93,6 +98,6 @@
   position: absolute;
   inset-block-start: 0;
   inset-inline-end: 0;
-  color: var(--oct-accent);
+  color: var(--oct-accent-fg);
   font-size: var(--oct-text-xs);
 }

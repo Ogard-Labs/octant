@@ -227,6 +227,14 @@ html:is([data-octant-reduced-transparency="true"], [data-octant-increased-contra
   border-radius: var(--oct-radius-xl);
 }
 
+/* Modal dialogs stand cleanly off the dimmed window with a crisp hairline
+   edge and deeper grounding drop shadow. */
+.octant-dialog__popup {
+  box-shadow: var(--octant-shadow-dialog);
+  outline: 1px solid var(--oct-hairline-strong);
+  outline-offset: -1px;
+}
+
 html[data-octant-reduced-transparency="true"]
   :is(
     .octant-dialog__popup,
@@ -329,17 +337,15 @@ html[data-octant-increased-contrast="true"]
 
 /* The cards that ask (an approval, a question, a sign-in, a proposal), in the
    stack above the composer: each is the composer's own card, with the same
-   fill and frost, the same large corner and the same standard hairline, and no
-   shadow, rail, ring or colour of its own. Where the composer turns
-   see-through (window glass, an application ground) the card keeps this dense
-   fill, so nothing runs through its reason and meta lines. LOCKED (maintainer decision,
-   2026-12-08: "I essentially want all cards to look the same"); it changes
+   fill and frost, the same large corner, the same crisp hairline and quiet
+   grounding shadow, and no rail, tint, status colour or banded footer. Where
+   the composer turns see-through (window glass, an application ground) the
+   card keeps this dense fill, so nothing runs through its reason and meta
+   lines. LOCKED (maintainer decisions, 2026-12-08 and 2026-12-11): it changes
    only when the maintainer asks for that change, and
-   visualLanguageContract.test.ts holds it. A pop shadow on a 12px corner
-   (2026-12-04), then a coloured rail and a tinted badge (2026-12-07), each
-   made the card a different object from the composer under it. A Canvas form
-   is a page and keeps the card above. It enters as a notice does: a fade and
-   a 4px rise, none under reduced motion. */
+   visualLanguageContract.test.ts holds it. A Canvas form is a page and keeps
+   the card above. It enters as a notice does: a fade and a 4px rise, none
+   under reduced motion. */
 .ask-card:not(.canvas-choice *) {
   /* Locked with the rest: its meta stays on the reading ink in dark, as it was
      before the other floats stepped down to the secondary ink. */
@@ -350,8 +356,8 @@ html[data-octant-increased-contrast="true"]
   background: var(--octant-float-glass);
   backdrop-filter: var(--octant-float-blur);
   -webkit-backdrop-filter: var(--octant-float-blur);
-  box-shadow: none;
-  outline: 1px solid var(--oct-hairline);
+  box-shadow: var(--octant-shadow-card-float);
+  outline: 1px solid var(--oct-hairline-strong);
   outline-offset: -1px;
   animation: composer-notice-in var(--oct-motion-base) var(--oct-ease-standard) both;
 }
@@ -825,6 +831,24 @@ html[data-octant-desktop-window="true"][data-octant-app-backdrop="true"]:not(
     [data-octant-increased-contrast="true"]
   )
   .octant-sheet__popup.octant-sheet__popup {
+  background: var(--octant-float);
+  backdrop-filter: none;
+  -webkit-backdrop-filter: none;
+}
+
+/* Modal dialogs stay solid elevated floats in desktop windows as well so
+   background headings, sidebar rows, or backdrops never bleed through modal
+   text. */
+html[data-octant-desktop-window="true"]:not(
+    [data-octant-reduced-transparency="true"],
+    [data-octant-increased-contrast="true"]
+  )
+  .octant-dialog__popup.octant-dialog__popup,
+html[data-octant-desktop-window="true"][data-octant-app-backdrop="true"]:not(
+    [data-octant-reduced-transparency="true"],
+    [data-octant-increased-contrast="true"]
+  )
+  .octant-dialog__popup.octant-dialog__popup {
   background: var(--octant-float);
   backdrop-filter: none;
   -webkit-backdrop-filter: none;
@@ -1401,12 +1425,14 @@ html[data-octant-increased-contrast="true"] .turn-action-menu__more .shell-icon-
 }
 
 /* The settled fold ("2 tool calls · 1 file edited") is a disclosure line like
-   any other, in the name's own muted ink; the rows it opens onto indent by
-   one chevron. */
+   any other, in the name's own muted ink; the rows it opens onto indent along
+   a quiet hairline guide instead of stacking boxed frames inside the thread. */
 .turn-activity__toolchain {
   display: flex;
   flex-direction: column;
-  padding-left: 20px;
+  margin-left: 8px;
+  padding-left: 12px;
+  border-left: 1px solid var(--oct-hairline);
 }
 
 .turn-activity__disclosure--thinking > summary .turn-activity__name {
@@ -1555,10 +1581,9 @@ html[data-octant-increased-contrast="true"] .turn-action-menu__more .shell-icon-
   display: flex;
   flex-direction: column;
   gap: 8px;
-  margin: 0 0 8px 20px;
-  padding: 8px var(--oct-space-3);
-  border-radius: var(--oct-radius-sm);
-  background: var(--oct-fill-4);
+  margin: 2px 0 var(--oct-space-2) 20px;
+  padding: 4px 0 4px var(--oct-space-3);
+  border-left: 1px solid var(--oct-hairline);
 }
 
 .turn-activity__pre {
@@ -1909,6 +1934,7 @@ html[data-octant-increased-contrast="true"] .turn-action-menu__more .shell-icon-
   gap: var(--oct-space-2);
   opacity: 0;
   pointer-events: none;
+  transition: opacity var(--oct-motion-fast) var(--oct-ease-standard);
 }
 
 /* An outside agent sent this prompt. Unlike the time it is always shown, so the
@@ -1957,16 +1983,17 @@ html[data-octant-increased-contrast="true"] .turn-message-meta {
 
 /* The action row that ends a finished agent reply. It always holds its 28px so
    showing it moves nothing: the thread's last reply keeps it visible, older
-   replies show it on hover or focus, and touch and increased contrast always
-   show it. */
+   replies fade up gently on hover or focus, and touch and increased contrast
+   always show it. */
 .turn-actions {
   display: flex;
   min-height: 28px;
   align-items: center;
-  gap: var(--oct-space-2);
+  gap: var(--oct-space-1);
   color: var(--oct-meta);
   opacity: 0;
   pointer-events: none;
+  transition: opacity var(--oct-motion-fast) var(--oct-ease-standard);
 }
 
 .turn-actions[data-latest="true"],
@@ -1975,6 +2002,17 @@ html[data-octant-increased-contrast="true"] .turn-message-meta {
 .turn-actions:focus-within {
   opacity: 1;
   pointer-events: auto;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .turn-message-meta,
+  .turn-actions {
+    transition: none;
+  }
+}
+
+html[data-octant-reduced-motion="true"] :is(.turn-message-meta, .turn-actions) {
+  transition: none;
 }
 
 @media (hover: none) {

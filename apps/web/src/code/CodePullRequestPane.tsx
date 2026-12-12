@@ -41,6 +41,7 @@ import { OctantCheckbox } from "../ui/base/OctantCheckbox";
 import { OctantInput } from "../ui/base/OctantInput";
 import { OctantTextarea } from "../ui/base/OctantTextarea";
 import { PullRequestConversation } from "./CodeReviewPane";
+import { PullRequestCheckDetailsLink } from "./PullRequestChecksPopover";
 import { OctantAlert } from "../ui/base/OctantAlert";
 
 type ProofState =
@@ -313,10 +314,13 @@ function ReviewWindow(
           <ul className="code-pr-review__checks">
             {review.checks.map((check, index) => (
               <li key={`${check.name}-${index}`}>
-                <span>{check.name}</span>
-                <OctantStatusChip tone={CHECK_STATE_TONES[check.state]}>
-                  {CHECK_STATE_LABELS[check.state]}
-                </OctantStatusChip>
+                <span className="code-pr-review__check-name">{check.name}</span>
+                <span className="code-pr-review__check-trailing">
+                  <OctantStatusChip tone={CHECK_STATE_TONES[check.state]}>
+                    {CHECK_STATE_LABELS[check.state]}
+                  </OctantStatusChip>
+                  <PullRequestCheckDetailsLink check={check} />
+                </span>
               </li>
             ))}
           </ul>

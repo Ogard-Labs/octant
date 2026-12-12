@@ -312,7 +312,7 @@ describe("Monaco runtime", () => {
         inherit: true,
         colors: expect.objectContaining({
           "editor.background": "#ffffff",
-          "editor.foreground": "#4a4a4e",
+          "editor.foreground": "#27272a",
         }),
       }),
     );
@@ -326,7 +326,7 @@ describe("Monaco runtime", () => {
       "octant",
       expect.objectContaining({
         base: "vs-dark",
-        colors: expect.objectContaining({ "editor.background": "#1a1a1a" }),
+        colors: expect.objectContaining({ "editor.background": "#121214" }),
       }),
     );
     expect(mocks.setTheme).toHaveBeenLastCalledWith("octant");
@@ -381,9 +381,9 @@ describe("Monaco runtime", () => {
       "octant",
       expect.objectContaining({
         colors: expect.objectContaining({
-          "scrollbarSlider.background": "#4d4d4d",
-          "scrollbarSlider.hoverBackground": "#8a8a8a",
-          "scrollbarSlider.activeBackground": "#8a8a8a",
+          "scrollbarSlider.background": "#43434a",
+          "scrollbarSlider.hoverBackground": "#8a8a92",
+          "scrollbarSlider.activeBackground": "#8a8a92",
         }),
       }),
     );

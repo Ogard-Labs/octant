@@ -91,7 +91,7 @@ export function CodeDeliveryTargetSheet(props: CodeDeliveryTargetSheetProps) {
         validationError: { color: colors.danger, ...mobileTypography.caption, lineHeight: 18 },
         confirm: {
           alignItems: "center",
-          backgroundColor: colors.accent,
+          backgroundColor: colors.send,
           borderRadius: radii.sm,
           marginTop: mobileSpacing.sm,
           paddingVertical: mobileSpacing.md,

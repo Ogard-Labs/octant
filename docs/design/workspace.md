@@ -1411,12 +1411,18 @@ main area is the only way to open a file as a workspace Code file tab, which
 draws the same actions at the end of the path's row. The file's name is its
 tab's; the pane names it once more only in the quiet path (a title row of its
 own drew "package.json" three times). The editor boxes its current line only
-while it has the keyboard; an editor just opened boxed line 1. Binary files and files
-larger than 5 MiB open as a read-only metadata notice; on a local desktop window
-for a local checkout that notice offers **Open in default app** through the
-existing desktop file-open bridge (without requiring a configured external code
-editor), while a paired browser or remote session keeps the plain notice with no
-desktop-open button. Tree rows are 28px, 13px
+while it has the keyboard; an editor just opened boxed line 1. Markdown
+(`.md`, `.markdown`), HTML (`.html`, `.htm`), and SVG (`.svg`) files offer an
+inline **Preview / Source** toggle in the Files viewer: HTML renders inside a
+strictly sandboxed `<iframe sandbox="">` (no scripts, same-origin, forms,
+popups, or top navigation) and SVG renders as an `<img>` (never inline DOM).
+Verified images (`.png`, `.jpg`, `.jpeg`, `.gif`, `.webp`, `.avif`, `.ico`,
+`.svg`) within the 5 MiB limit render read-only as images; non-image binary
+files and files larger than 5 MiB open as a read-only metadata notice; on a
+local desktop window for a local checkout that notice offers **Open in default
+app** through the existing desktop file-open bridge (without requiring a
+configured external code editor), while a paired browser or remote session keeps
+the plain notice with no desktop-open button. Tree rows are 28px, 13px
 text at weight 400 in the reading ink, with 12px of indent per level. A folder is
 a 12px muted chevron (rotated when open) and its name, with no folder icon; a
 file is a 16px glyph by kind and its name: TypeScript, JavaScript, data
@@ -1491,34 +1497,48 @@ file. Save remains the explicit disk write.
 
 ### Files a reply cites
 
-A file a Code thread's reply cites opens in that thread's Files tool, beside
-the thread (maintainer request, 2026-11-30). A citation is a Markdown link
-whose target is a path (absolute, under `~/`, relative to the thread's folder,
-or a `file://` URL) or inline code that names a path with a folder, either
-with an optional line (`src/app.ts:42`, `#L42`). It reads as a link, as code
-when it was written as code ([DESIGN.md: Transcript rows](../../DESIGN.md#transcript-rows));
-activating it opens the file, never the browser. Where the
-surface cannot show the thread's files, and in Work and Chat for now, a cited
-path is its text, not a link: resolved as a web address, `/Users/me/app.ts`
-pointed at the app's own address.
+A file a Code, Work, or Chat reply cites opens in that thread's Files tool,
+beside the thread (maintainer request, 2026-11-30). A citation is a Markdown
+link whose target is a path (absolute, under `~/`, relative to the thread's
+folder, or a `file://` URL) or inline code that names a path with a folder,
+either with an optional line (`src/app.ts:42`, `#L42`). It reads as a link, as
+code when it was written as code
+([DESIGN.md: Transcript rows](../../DESIGN.md#transcript-rows)); activating it
+opens the file, never the browser. Where a surface cannot show the thread's
+files, a cited path stays plain text rather than a web address.
 
 The renderer sends the path as written and the host places it, because only
-the host knows the checkout's root and its own home. A file inside the
-checkout opens in the editor at the cited line, as a tree click does. A file
-elsewhere on the host, such as an agent's scratch page, opens read-only in a
-tab of its own named by its full path, with no Save, edits or selection to
-the agent; a binary or oversized one shows a notice. Reading outside the
-folder is the person's own act, as a terminal they open is: the host gives it
-to a local window and to a device its person paired at Full, refuses every
-other caller, and refuses a path the person's protected-files list covers for
-everyone. Under Strict it refuses a file outside the thread's checkout and
-extra folders, a link out of them included: this route also opens the paths
-a terminal prints, which Strict keeps inside those folders
-([Links in terminal output](#terminal-output-and-shell-configuration)), and
-the host cannot tell a citation from a click there. The open refuses a link in any part of the path, so the file read
-is the one judged. A server Project's thread places only a path relative to
-its folder, since an absolute one could name either machine. A refusal is
-one line above the editor, naming the path and the host's reason.
+the host knows the thread's folders and its own home.
+
+- **Code**: a file inside the checkout opens in the editor at the cited line,
+  as a tree click does (defaulting to Preview for Markdown, HTML, and SVG when
+  no line number was cited, with a one-click **Preview / Source** toggle). A
+  file elsewhere on the host opens read-only in a tab of its own named by its
+  full path, with no Save, edits, or selection to the agent.
+- **Work**: `GET /api/work/files/cited` resolves the path against the Work
+  Project's main folder and extra folders first, returning a host-minted opaque
+  preview reference that opens in Work's file preview. A path outside those
+  folders follows the same host read-only rules as Code and opens read-only in
+  Work's Files tool. A server Work Project refuses with an honest notice because
+  its files have no local preview.
+- **Chat**: Chat has no bound Project folder and its authority is never widened.
+  `POST /api/chat/cited-file` refuses relative paths, refuses all host paths
+  under Strict, refuses protected files, and refuses non-host-person callers;
+  otherwise it opens the file read-only in a Files dock tab for that session
+  (never offered from Chat's `+` tool launcher).
+
+Reading outside a bound folder is the person's own act, as a terminal they open
+is: the host gives it to a local window and to a device its person paired at
+Full, refuses every other caller, and refuses a path the person's
+protected-files list covers for everyone. Under Strict it refuses any file
+outside the thread's bound folders (all host paths in Chat), symbolic links
+included: the open refuses a link in any part of a host path, so the file read
+is the one judged. A verified image within 5 MiB renders read-only via `<img>`;
+HTML renders inside `<iframe sandbox="">` with no scripts or same-origin access;
+SVG renders via `<img>` and never inline DOM; oversized images and non-image
+binaries show the read-only notice. A server Code Project's thread places only a
+path relative to its folder, since an absolute one could name either machine. A
+refusal is one line above the viewer, naming the path and the host's reason.
 
 ### Thread tools in a paired browser
 
@@ -2178,7 +2198,7 @@ after five seconds, and on a failed read drops its figures and history instead
 of showing old ones as current. A window without authority to read the host is
 told so. For a thread in a server Project the tool shows the
 load on that server, read over the Project's SSH connection by
-`GET /api/server-projects/resources` (a local window, or a device the host's own person paired, whose own view of it is not built yet; Linux servers only,
+`GET /api/server-projects/resources` (a local window, or a device the host's own person paired, whose paired browser offers Vitals in the thread tools of a server Project thread and in Project tools for a bound server Project; Linux servers only,
 and it says so for any other, and stops asking). The tool reads no
 host until the server Project catalog has answered, so it never shows this
 computer's load under a server thread's name, and a new target starts a new
@@ -3063,7 +3083,10 @@ turns on GitHub's own auto-merge. Nothing
 here merges, and Merge when ready stays the person's act.
 
 Composer `Create from…` also has a Terminal tab in a Work or Code draft with a
-Project, for a local window. It lists the newest Claude Code and Codex sessions
+Project, for a local window; a paired browser acting as the host's own person
+offers the same **From session…** text-handoff picker in its Work and Code
+thread start controls (and shows the imported session history on the opened
+thread), while restricted and read-only sessions see neither. It lists the newest Claude Code and Codex sessions
 in the Project's canonical bound root and its subfolders. A Code Project also
 includes available managed worktrees whose ready ownership receipt matches its
 current binding, thread, repository and checkout. Clients supply no source
@@ -3921,12 +3944,14 @@ decorative shortcuts.
 
 The sidebar starts under the window row, which holds the window's own controls
 and none of the list's. Its head
-(maintainer decisions, 2026-12-10) starts with the mode switch, alone on its
-row as the sidebar's title. Then a row holds the Search threads field,
-then New thread (New chat in Chat, New thread in Work and Code), the one such
-control in the list (see above), and Home where no rail stands beside it. The
-last holds the list's own controls (the Project scope and the
-view-and-filter control), and takes no room while the list hands it nothing. The list ends with
+pairs the mode switch on the left with compact icon actions on the right
+(Search threads toggle, Home where no rail stands beside it, and New thread —
+New chat in Chat, New thread in Work and Code). Clicking Search threads or
+pressing `thread-search` expands the inline search field directly underneath
+the mode row; leaving or pressing Escape on an empty field collapses it back
+into the header icon so the sidebar stays compact at rest. The scope row holds
+the list's own controls (the Project scope and the view-and-filter control),
+and takes no room while the list hands it nothing. The list ends with
 its own rows: no strip stands under it. The strip that stood there until
 2026-12-07 held the app's name, Keyboard shortcuts and Open settings; the app's
 name is in Settings, at the head of its own sidebar, Keyboard shortcuts is a
@@ -3984,13 +4009,12 @@ Archive, Zen desk and the tour. It opens beside the rail from the account face,
 or, where no rail shows, above the sidebar's profile row, aligned to the
 row’s leading edge.
 
-**Thread search in the sidebar.** Search threads is the first control of
-the list's head: the first row's field, always shown. It is in use while the
-person is using it (a press on it, the thread-search key, or typing in it) or
-it holds text, until an empty field loses focus; the Project scope and the view
-control keep their own row throughout. Focus that arrives by Tab alone leaves
-it at rest. `thread-search` (Mod+Shift+K
-by default) focuses it and selects its text; while the sidebar is hidden, in
+**Thread search in the sidebar.** Search threads stays tucked behind its
+header toggle icon at rest beside New thread, and expands inline below the
+mode row on click, on `thread-search` (Mod+Shift+K by default), or while it
+holds text; leaving or pressing Escape on an empty field collapses it back
+into the header icon while the Project scope and view control keep their own
+row throughout. While the sidebar is hidden, in
 Zen, or behind a page that stands in for the shell (Settings, Usage), the key
 opens the full search instead. The open, empty field names that key at its
 end where there is room. Off
@@ -4104,7 +4128,7 @@ window and cut the last destination through its icon at the window's edge.
 
 **Icon rail.** By default (Settings › Sidebar › Icon rail: Always) an icon
 rail stands in its own column in front of the open sidebar, and stays when the
-sidebar is hidden. It is one rail in both states: as wide (52px,
+sidebar is hidden. It is one rail in both states: as wide (48px,
 [DESIGN.md: Window frame](../../DESIGN.md#window-frame)), starting under the window
 row, with the same places in the same order at the same heights, so a place never
 moves when the sidebar is hidden or shown. It stands on the window's own ground,
@@ -4131,9 +4155,10 @@ beside the rail, so the person can switch threads without showing the sidebar
 The pinned Projects come before the automatic ones because they stand in both
 states. The rail holds no mode switch, under every Icon rail choice and with
 either Mode switcher style
-([DESIGN.md: Window frame](../../DESIGN.md#window-frame)). The mode switch,
-New thread and Search are not on the rail: they are in the sidebar's head, and
-among the window's controls while it is hidden. A place the person has hidden is hidden on the rail in both
+([DESIGN.md: Window frame](../../DESIGN.md#window-frame)). New thread and Search
+are in the sidebar's head, and among the window's controls while the sidebar is
+hidden; the mode switch lives in the expanded sidebar header and command palette
+only. A place the person has hidden is hidden on the rail in both
 states, Projects among them. Home, the account face, the mode switch (while two
 modes are on) and the Inbox are never hidden: the Inbox's count is the one sign
 on the rail that an agent waits on the person, in every mode (maintainer
@@ -4173,26 +4198,13 @@ field and New thread, then the Project scope, the view-and-filter control and
 the mode switch,
 [DESIGN.md: Window frame](../../DESIGN.md#window-frame)) and the threads; its
 profile row is not drawn beside the rail, whose account face is the same
-control, so nothing is offered twice. Rail icons are the family's 24px drawings shown 1:1 on a 36px squircle face (a Project's own icon at 16px, its initial in a 20px outline),
+control, so nothing is offered twice. Rail icons are the family's 20px drawings shown 1:1 on a 36px rounded-square face (`--oct-radius-sm`; a Project's own icon at 16px, its initial in a 20px outline),
 Regular at rest and Filled when selected, larger than the 16px of a row's icon,
 which has a label beside it. The button is its face, and faces sit 8px apart,
-44px from one destination to the next (maintainer request, 2026-12-07). On the
-morning of 2026-12-09 the rail went one size down with the headers, to 20px
-drawings on 32px faces; that afternoon the maintainer compared four candidates
-at real size, asked for bigger, heavier glyphs with the current place fully
-filled, and chose the 24px drawings on 36px faces again (maintainer decision,
-2026-12-09). The family draws the pull request at 16 and 20 only, so the rail
-fits its 20px drawing to 24 and thickens its line to the others' 1.5px
-([DESIGN.md: Icons](../../DESIGN.md#icons)). A
-selected place keeps its glyph and takes the
-face's fill, a subtle inset hairline, and the primary ink; a count is a small filled badge tucked inside the face's
-upper trailing corner (14px tall, `--oct-text-2xs`, tabular figures, 99+ past
-99), neutral in every style: a quiet fill with the digits in the strong ink, a
-2px ring of the ground and no border (maintainer decision, 2026-12-07; until
-then it took the destination's hue under Colour). It replaces the plain
-numeral of 2026-11-28, whose two digits were drawn across the glyph's own
-strokes ("32" over the Inbox tray, maintainer request, 2026-11-30); every rail control names itself in its accessible name and in a
-label that opens beside the rail on hover or keyboard focus. Destinations
+44px from one destination to the next (maintainer redesign, 2026-12-11). A
+selected place keeps its glyph and takes the borderless
+face fill and strong ink; an unread/waiting count shows as a 6px accent dot tucked inside the face's
+upper trailing corner (`top: 6px; right: 6px`, with a 2px ring of the ground), while the exact count stays in the accessible name and hover tooltip beside the rail. Destinations
 have their own marks: Inbox a tray, Board a kanban, Issues and Linear the
 ticket, Pull requests the pull-request mark, Projects stacked folders, Agents a
 bot, Automations a calendar clock, Artifacts layers, Image generator images,
@@ -5265,25 +5277,37 @@ glyph, words and token) used by the review panes, the lists, the chips and the
 Inbox's GitHub rows. Open is green (`--oct-pr-open`) with the pull-request
 glyph, merged purple (`--oct-pr-merged`) with the merge glyph, closed red
 (`--oct-pr-closed`) with the closed glyph, draft grey (`--oct-pr-draft`) with
-the draft glyph; links are blue (`--oct-link`). At the head of a request's own
-page or pane the state is its glyph and word in the state's ink, never a
-filled pill, the title is the largest text, the two branches are mono chips
-read base first, `main ← feature/x`, and the lines added and removed stand in
-the open and closed inks with tabular figures; Merge is the one solid-ink
-button. The header comes first: the state and `repository #number` (a link to
-the pull request, with the actions at the trailing edge), the title, a byline
-of the author's initial mark and name and the age, and the branch line with the
-branch chips at its start and "N files +added −removed" at its end. The tab
-bar sits under the header with a hairline, and the checks said in words (All
-checks passed, 2 failing, 1 of 3 running, No checks) at its right edge. The
-page's other facts (merge status, checks, reviews, comments, linked threads)
-are icon rows: in the side panel and a narrow pane, 32px rows of a 16px icon, a
+the draft glyph; links are blue (`--oct-link`). A pull request's own page leads
+with a fixed 44px top tab and action bar (Summary, Changes, Timeline, and Guide
+tabs with subtle counts, a 16px proportional segmented SVG checks donut ring
+with its checks summary in words, and PR actions with a solid-ink Merge split
+button at the trailing edge). Below the top bar, the scrollable editorial canvas
+opens with a 24px tinted state capsule (`14%` semantic fill), the `repository #number`
+link to GitHub, the 28px display title, and a single-row metadata strip carrying
+a 20px initial avatar, the author and relative age, inline mono branch names
+(`head → base`), and tabular diff stats (`N files +added −removed`). Markdown in
+descriptions, reviews, and comments strips HTML comments, normalizes line breaks
+outside code fences, renders `<details><summary>` blocks as native collapsible
+disclosures, preserves Octant's no-auto-fetch privacy rule for remote images
+(surfacing clickable screenshot chips that open a keyboard-navigable zoom
+lightbox only when clicked), and highlights `[P0]`–`[P3]` / severity review
+findings cleanly. Reviews and
+conversation comments sit on a left-rail vertical timeline with ringed dots and
+collapsible entries (auto-collapsing older rows beyond the latest two when a
+thread has more than four entries). In the full-page layout, a floating **Ask
+about this pull request** bar anchors over the bottom edge so a person can open
+a thread with a specific question about the pull request in one keystroke. In
+the Pull requests list, rows clamp titles to two lines with a hover-revealed
+**Pin** button and group cleanly into collapsible sections (**Pinned**, **Needs
+your review**, **Your pull requests**, **Other open**) when pinned items or the
+signed-in GitHub login distinguish them. The page's other facts (merge status,
+checks, reviews, comments, linked threads) are icon rows in the sticky right
+status column: in the side panel and a narrow pane, 32px rows of a 16px icon, a
 label in a 104px column and then the value, label and value centred on one line;
 in the wide layout each fact is stacked, the icon and label on one line in meta
 ink with the values under them from the label's left edge and 12px between
-facts; the author and the branch are the header's, not rows. The author's mark
-is a round 16px initial. A table has one hairline rim
-with the small radius; its cards are the one in-page card
+facts; the author and the branch are the header's, not rows. A table has one
+hairline rim with the small radius; its cards are the one in-page card
 ([DESIGN.md: OctantCard](../../DESIGN.md#octantcard)); a check or review state is
 the shared status chip; and every textual action (View all, a comment count, a
 linked thread) is a link button with a 24px target, never bare text. The description, checks, changed files, commits, diff and conversation
@@ -5591,7 +5615,9 @@ Chat admits only the Agents dock when helpers exist, it was explicitly requested
 or its tab is retained; see the [workspace rule](#subagents). It also admits
 the Tasks dock tool while the thread shows a task list, or while its tab is
 retained, so the side panel's + can offer it; nothing opens it for the person
-(maintainer decision, 2026-11-24). A Chat thread's side panel shows for its
+(maintainer decision, 2026-11-24). A Chat thread also admits a read-only Files
+dock tab only when the person opens a file a reply cited; the `+` launcher never
+offers an empty Files tab in Chat. A Chat thread's side panel shows for its
 agents or an open tool, or when the toggle in its header asks for it, since the
 panel's + is the only way to its tools. Chat has no bottom panel. With the dock
 closed, the conversation uses the available workspace width. A Chat Canvas opens
@@ -5857,12 +5883,14 @@ the strong divider role there and while it is dragged. The terminal's thumb
 hides at rest even where the system keeps scrollbars on screen. And the
 terminal keeps its engine's 14px lane clear of text, where a pane's text
 runs under a floating thumb: the one option that narrows that lane stops the
-terminal opening where a canvas is refused. A fourth is not built: under
-forced colours a pane's scrollbar falls back to the system's, and theirs
-keeps the theme's roles. The measurements are in
-`apps/web/src/code/scrollbarTreatment.ts`; the two rules that shape the
-thumb where no option exists are in `styles/code.css` and name the library
-classes they hold on.
+terminal opening where a canvas is refused. Under forced colours,
+`styles/code.css` overrides both libraries' theme slider rules with system
+palette colours (`CanvasText` at rest and `Highlight` on hover and drag, with
+`forced-color-adjust: none`) so their thumbs stay distinguishable alongside a
+plain pane's system scrollbar. The measurements are in
+`apps/web/src/code/scrollbarTreatment.ts`; the rules that shape and colour the
+thumb where no library option exists are in `styles/code.css` and name the
+library classes they hold on.
 
 ### Keybinding conflicts
 
@@ -6392,15 +6420,19 @@ directory>/scratch`, which Chat empties. Windows is designed, not built (see
   path below the person's home folder (the home folder is resolved first, as
   on some Linux systems `/home` is itself a link), owned by another user, or
   writable by others, and a new folder whose owner is not the person. It
-  accepts the commands only from a local window that names the person, never
-  from an agent (whose tools name no one) or a routine. Both protect the hard
-  line "Authority is checked on the host before any side effect; a phone or
-  web client never exceeds what the person allowed on the host"
-  ([architecture](../architecture.md#hard-lines)): a linked or shared root, or
-  a folder an agent made itself, would bind a folder nobody chose. A device
-  the person paired cannot make or promote one yet; that is not built, and is
-  decided with the phone's New thread
-  ([Decisions](decisions.md#a-thread-with-no-project-runs-in-its-own-scratch-folder)).
+  accepts the commands only from a local window that names the person or from
+  a non-read-only device paired directly by the host's own person
+  (`actsAsHostPerson === true`, never an agent grant, restricted, watching, or
+  hub-introduced session), never from an agent (whose tools name no one) or a
+  routine, and journals paired-device actions with the device as actor. Both
+  protect the hard line "Authority is checked on the host before any side
+  effect; a phone or web client never exceeds what the person allowed on the
+  host" ([architecture](../architecture.md#hard-lines)): a linked or shared
+  root, or a folder an agent made itself, would bind a folder nobody chose.
+  On the phone, New thread in Work mode offers **No project** for host-person
+  sessions (calling `create-scratch-project`), scratch-Project Work threads
+  group under **No Project** while staying hidden from Project pickers, and
+  thread actions offer **Turn into project** (`promote-scratch-project`).
   Work switched off refuses, as for any Work Project. A scratch root inside a
   Git repository protects no hard line, so only Strict (Work's Settings
   default) refuses it; otherwise the thread starts and the result carries a
@@ -6834,9 +6866,11 @@ only, with no telemetry and no copy kept by the shell.
   went quiet was considered and rejected, because a command started from the
   phone would still end when the phone locks. A shell left running is never
   out of reach: the person picks it up or stops it from any of their windows
-  and devices. Worktree setup stays at a window. The host answers a
-  device's saved-action run and its shell in a server Project as it answers a
-  window's, and no phone or paired-browser screen offers either yet. A device the hub's
+  and devices. Worktree setup stays at a window. The host answers a Full
+  host-person device's saved-action run and its shell in a server Project as it
+  answers a window's, and the paired browser's Project tools surfaces both
+  (Work Projects only when Developer tools are enabled; restricted, read-only,
+  and hub-introduced sessions are refused). A device the hub's
   roster introduced is refused: a remote Code terminal is gated as an agent,
   and a Project terminal has no thread to hold that approval.
   **Picking a shell up** (maintainer decisions, 2026-11-30; built). A plain

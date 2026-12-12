@@ -31,6 +31,8 @@ const technicalMonoSelectors = new Set([
   // An archived thread's worktree row names its branch and its folder on
   // disk: the same code values, set in mono so a person can tell them apart.
   ".archived-worktrees__mono",
+  // Custom theme seed inputs display and edit six-digit hex colour values.
+  ".settings-color-seed__input",
 ]);
 
 describe("interface typography contract", () => {

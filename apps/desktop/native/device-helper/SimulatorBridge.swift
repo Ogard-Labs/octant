@@ -64,6 +64,21 @@ struct SimulatorBridge {
         return size
     }
 
+    /// Backing scale factor of the main screen (pixels per point), used to
+    /// convert Simulator accessibility frames from points into tap pixels.
+    var screenScale: Double? {
+        guard let deviceType = device.value(forKey: "deviceType") as? NSObject,
+            let scale = (deviceType.value(forKey: "mainScreenScale") as? NSNumber)?.doubleValue,
+            scale.isFinite, scale > 0
+        else { return nil }
+        return scale
+    }
+
+    /// Token CoreSimulator binds to accessibility translation requests for this Simulator.
+    var accessibilityPlatformTranslationToken: String? {
+        device.value(forKey: "accessibilityPlatformTranslationToken") as? String
+    }
+
     static func device(udid: String, developerDirectory: String) throws -> SimulatorBridge {
         guard dlopen(coreSimulatorPath, RTLD_NOW) != nil else {
             throw BridgeRefusal.toolchainUnavailable(String(cString: dlerror()))
@@ -120,6 +135,29 @@ struct SimulatorBridge {
                 failure?.localizedDescription ?? "the guest does not vend \(service)")
         }
         return port
+    }
+
+    /// Sends one AccessibilityPlatformTranslation request to the booted Simulator.
+    func sendAccessibilityRequest(
+        _ request: AnyObject,
+        queue: DispatchQueue,
+        completion: @escaping @convention(block) (AnyObject?) -> Void
+    ) throws {
+        guard isBooted else { throw BridgeRefusal.notBooted(stateDescription) }
+        let selector = NSSelectorFromString(
+            "sendAccessibilityRequestAsync:completionQueue:completionHandler:"
+        )
+        guard device.responds(to: selector) else {
+            throw AccessibilityRefusal.unavailable(
+                "this CoreSimulator does not expose Simulator accessibility requests")
+        }
+        typealias SendAccessibilityRequest = @convention(c) (
+            AnyObject, Selector, AnyObject, DispatchQueue,
+            @escaping @convention(block) (AnyObject?) -> Void
+        ) -> Void
+        try Self.messageSend(SendAccessibilityRequest.self)(
+            device, selector, request, queue, completion
+        )
     }
 
     static func messageSend<Signature>(_ signature: Signature.Type) throws -> Signature {

@@ -299,6 +299,29 @@ function call(set: ReturnType<typeof tool>["set"], input: unknown) {
 }
 
 describe("agents managed tools", () => {
+  it.each([
+    ["chat", ["research"]],
+    ["work", ["research", "implementation", "review"]],
+    ["code", ["implementation", "review"]],
+  ] as const)("offers only roles a %s lead can delegate", (mode, roles) => {
+    const definition = tool({ mode }).set.definitions.find(
+      (entry) => entry.name === "octant_agents",
+    );
+    expect(definition?.inputSchema).toMatchObject({ properties: { role: { enum: roles } } });
+  });
+
+  it("tells the lead how to divide edits safely and check the combined result", () => {
+    const { set } = tool({ mode: "code" });
+    const guide = set.definitions.find((tool) => tool.name === "octant_agents")?.description;
+    expect(guide).toContain("separate worktree");
+    expect(tool({ mode: "work" }).set.definitions[0]?.description).toContain(
+      "Work shares a folder",
+    );
+    expect(guide).toContain("Plan stays read-only");
+    expect(guide).toContain("replies, not files");
+    expect(guide).toContain("verify the combined result");
+  });
+
   it("answers capabilities with the posture, allowed roles, and ready targets", async () => {
     const { set } = tool({ posture: "automatic" });
     const outcome = await call(set, { operation: "capabilities" });
