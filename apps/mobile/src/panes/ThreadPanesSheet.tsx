@@ -1,5 +1,12 @@
 import { useEffect, useMemo, useState } from "react";
-import { ActivityIndicator, ScrollView, StyleSheet, useWindowDimensions, View } from "react-native";
+import {
+  ActivityIndicator,
+  Alert,
+  ScrollView,
+  StyleSheet,
+  useWindowDimensions,
+  View,
+} from "react-native";
 import { Text } from "../ui/Text";
 import { LegendList } from "@legendapp/list/react-native";
 import {
@@ -13,6 +20,7 @@ import {
   loadMobileThreadTurnMetrics,
   loadMobileWorkFilePreview,
   loadMobileWorkingTreeReview,
+  pullMobileCodeBranch,
   readMobileServerProjectResources,
   type HostResourceRead,
   type MobileDiffFile,
@@ -23,7 +31,8 @@ import {
   type MobilePullRequestSwitchTarget,
   type MobileRemoteTransport,
 } from "@octant/client-runtime";
-import type { CodeThread } from "@octant/contracts";
+import type { CodeOperationCommand, CodeThread } from "@octant/contracts";
+import { CreatePullRequestSheet } from "../pulls/CreatePullRequestSheet";
 import type { RemoteThreadSurfaceKind } from "@octant/client-runtime";
 import { MOBILE_COPY } from "../copy";
 import type { MobileThreadSurfaceOption } from "../surfaces/threadSurfacePresentation";
@@ -84,6 +93,10 @@ export interface ThreadPanesContentProps {
   readonly onOpenPullRequest?: ((target: MobilePullRequestSwitchTarget) => void) | undefined;
   /** True when this thread's Project lives on a registered remote Linux server. */
   readonly onServer?: boolean;
+  readonly watchingOnly?: boolean | undefined;
+  readonly confirmCodeOperation?:
+    | ((command: CodeOperationCommand) => Promise<string | undefined>)
+    | undefined;
 }
 
 export interface ThreadPanesSheetProps extends ThreadPanesContentProps {
@@ -210,12 +223,15 @@ export function ThreadPanesContent(props: ThreadPanesContentProps) {
               <Loading />
             ) : (
               <EnvironmentPane
+                codeThread={props.codeThread}
+                confirmCodeOperation={props.confirmCodeOperation}
                 onOpenAgents={() => setPane("agents")}
                 onOpenPullRequest={props.onOpenPullRequest}
                 onOpenReview={() => setPane("review")}
                 onServer={props.onServer === true}
                 scope={scope}
                 transport={props.transport}
+                watchingOnly={props.watchingOnly === true}
               />
             )
           ) : active === "review" ? (
@@ -336,16 +352,35 @@ function formatGigabytes(bytes: number): string {
   return gib >= 10 ? `${Math.round(gib)} GB` : `${gib.toFixed(1)} GB`;
 }
 
+const FETCH_STOPPED_COPY: Readonly<Record<string, string>> = {
+  off: "Background fetch is off for this repository.",
+  "no-remote-branch": "This branch has no remote tracking branch yet.",
+  "auth-failed": "Background fetch failed authentication on the host.",
+  timeout: "Background fetch timed out on the host.",
+  backoff: "Background fetch paused temporarily after errors.",
+};
+
 function EnvironmentPane(props: {
   readonly transport: MobileRemoteTransport;
   readonly scope: PaneScope;
+  readonly codeThread: CodeThread | undefined;
   readonly onServer: boolean;
+  readonly watchingOnly: boolean;
+  readonly confirmCodeOperation?:
+    | ((command: CodeOperationCommand) => Promise<string | undefined>)
+    | undefined;
   readonly onOpenReview: () => void;
   readonly onOpenAgents: () => void;
   readonly onOpenPullRequest?: ((target: MobilePullRequestSwitchTarget) => void) | undefined;
 }) {
   const { colors } = useTheme();
-  const key = `${props.transport.hostId}:${props.scope.threadId}`;
+  const [refreshEpoch, setRefreshEpoch] = useState(0);
+  const [pullBusy, setPullBusy] = useState(false);
+  const [pullNotice, setPullNotice] = useState<
+    { readonly tone: "done" | "refused"; readonly text: string } | undefined
+  >();
+  const [createPrOpen, setCreatePrOpen] = useState(false);
+  const key = `${props.transport.hostId}:${props.scope.threadId}:${String(refreshEpoch)}`;
   const environment = usePaneRead(
     () => loadMobileCodeEnvironment(props.transport, props.scope),
     `env:${key}`,
@@ -399,7 +434,93 @@ function EnvironmentPane(props: {
               } · ${folderName(observation.worktreeRoot)}`}
               icon="git-branch-outline"
               label={formatScreenshotSafeLabel(observation.projectName)}
+              {...(observation.commitsAhead !== undefined || observation.commitsBehind !== undefined
+                ? {
+                    value:
+                      [
+                        observation.commitsAhead !== undefined && observation.commitsAhead > 0
+                          ? `${String(observation.commitsAhead)} ahead`
+                          : undefined,
+                        observation.commitsBehind !== undefined && observation.commitsBehind > 0
+                          ? `${String(observation.commitsBehind)} behind`
+                          : undefined,
+                      ]
+                        .filter((part): part is string => part !== undefined)
+                        .join(" · ") || "Up to date",
+                  }
+                : {})}
             />
+            {observation.commitsBehind !== undefined &&
+            observation.commitsBehind > 0 &&
+            !props.watchingOnly &&
+            props.codeThread !== undefined &&
+            props.codeThread.executionPolicy !== "plan" ? (
+              <ListRow
+                accessory="none"
+                icon="arrow-down"
+                label={pullBusy ? "Pulling branch…" : "Pull branch (fast-forward)"}
+                labelTone={colors.accent}
+                onPress={
+                  pullBusy
+                    ? undefined
+                    : () => {
+                        const targetThread = props.codeThread;
+                        if (targetThread === undefined) return;
+                        Alert.alert(
+                          "Fast-forward branch?",
+                          `Pull ${String(observation.commitsBehind)} remote ${
+                            observation.commitsBehind === 1 ? "commit" : "commits"
+                          } onto this branch? Diverged branches are left untouched.`,
+                          [
+                            { text: "Cancel", style: "cancel" },
+                            {
+                              text: "Pull",
+                              onPress: () => {
+                                setPullBusy(true);
+                                setPullNotice(undefined);
+                                void pullMobileCodeBranch({
+                                  transport: props.transport,
+                                  thread: targetThread,
+                                  ...(props.confirmCodeOperation === undefined
+                                    ? {}
+                                    : { confirmOperation: props.confirmCodeOperation }),
+                                })
+                                  .then((outcome) => {
+                                    if (outcome.status === "ok") {
+                                      setPullNotice({
+                                        tone: "done",
+                                        text: "Branch fast-forwarded.",
+                                      });
+                                      setRefreshEpoch((n) => n + 1);
+                                    } else {
+                                      setPullNotice({ tone: "refused", text: outcome.message });
+                                    }
+                                  })
+                                  .finally(() => setPullBusy(false));
+                              },
+                            },
+                          ],
+                        );
+                      }
+                }
+                testID="mobile-pane-environment-pull"
+              />
+            ) : null}
+            {observation.backgroundFetchStopped !== undefined ? (
+              <ListNote
+                text={
+                  FETCH_STOPPED_COPY[observation.backgroundFetchStopped] ??
+                  "Background fetch is paused for this repository."
+                }
+                tone={colors.textSecondary}
+              />
+            ) : null}
+            {pullNotice === undefined ? null : (
+              <ListNote
+                text={pullNotice.text}
+                tone={pullNotice.tone === "done" ? colors.success : colors.danger}
+              />
+            )}
             <ListRow
               accessibilityLabel={
                 observation.changes === "clean" ? "No uncommitted changes" : "View changes"
@@ -551,7 +672,14 @@ function EnvironmentPane(props: {
             <ListRow
               icon="git-pull-request-outline"
               label="Pull request"
-              last
+              last={
+                !(
+                  linked?.kind === "none" &&
+                  !props.watchingOnly &&
+                  props.codeThread !== undefined &&
+                  props.codeThread.executionPolicy !== "plan"
+                )
+              }
               onPress={openLinked}
               testID="mobile-pane-environment-pull-request"
               {...(linked === undefined
@@ -565,6 +693,30 @@ function EnvironmentPane(props: {
             />
           );
         })()}
+        {linked?.kind === "none" &&
+        !props.watchingOnly &&
+        props.codeThread !== undefined &&
+        props.codeThread.executionPolicy !== "plan" ? (
+          <>
+            <ListRow
+              accessory="none"
+              icon="add-circle-outline"
+              label="Create pull request…"
+              labelTone={colors.accent}
+              last
+              onPress={() => setCreatePrOpen(true)}
+              testID="mobile-pane-environment-create-pr"
+            />
+            <CreatePullRequestSheet
+              confirmOperation={props.confirmCodeOperation}
+              onClose={() => setCreatePrOpen(false)}
+              onCreated={() => setRefreshEpoch((n) => n + 1)}
+              thread={props.codeThread}
+              transport={props.transport}
+              visible={createPrOpen}
+            />
+          </>
+        ) : null}
       </ListSection>
       {card?.status === "ready" ? null : card === undefined ? null : (
         <ListSection>

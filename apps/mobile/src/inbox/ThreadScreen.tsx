@@ -65,6 +65,7 @@ import { ImagePreviewModal } from "../ui/ImagePreviewModal";
 import { NativeHarnessSessionPanel } from "../surfaces/NativeHarnessSessionPanel";
 import { NativeSessionBanner } from "../surfaces/NativeSessionBanner";
 import { OutsideContentReviewSheet } from "../surfaces/OutsideContentReviewSheet";
+import { ThreadWaitsBar } from "../surfaces/ThreadWaitsBar";
 import { BrowserApprovalCard } from "../surfaces/BrowserApprovalCard";
 import { CodeApprovalCards } from "../surfaces/CodeApprovalCards";
 import { ExtensionToolApprovalCard } from "../surfaces/ExtensionToolApprovalCard";
@@ -1574,6 +1575,8 @@ export function ThreadScreen(props: ThreadScreenProps) {
           }}
           onSelectPane={setActivePane}
           onServer={threadProject?.onServer === true}
+          watchingOnly={watchingOnly}
+          {...(confirmCodeOperation === undefined ? {} : { confirmCodeOperation })}
           threadId={selected.threadId}
           tools={threadTools}
           transport={transport}
@@ -2405,6 +2408,17 @@ export function ThreadScreen(props: ThreadScreenProps) {
                 />
               </View>
             ) : null}
+            {!offlineDemo &&
+            transport !== undefined &&
+            (selected.mode === "work" || selected.mode === "code") ? (
+              <ThreadWaitsBar
+                canAct={mayAct}
+                mode={selected.mode}
+                threadId={selected.threadId}
+                transport={transport}
+                turnLive={turnLive}
+              />
+            ) : null}
             <SubagentsPill
               liveTasks={threadAgents.liveTasks}
               onPress={() => setAgentsOpen(true)}
@@ -2702,7 +2716,14 @@ export function ThreadScreen(props: ThreadScreenProps) {
               />
             ) : null}
             {!offlineDemo && selected.mode === "code" && transport !== undefined ? (
-              <PullRequestReviewPanel threadId={selected.threadId} transport={transport} />
+              <PullRequestReviewPanel
+                {...(confirmCodeOperation === undefined
+                  ? {}
+                  : { confirmOperation: confirmCodeOperation })}
+                threadId={selected.threadId}
+                transport={transport}
+                watchingOnly={watchingOnly}
+              />
             ) : null}
             {!offlineDemo &&
             transport !== undefined &&
@@ -2747,6 +2768,8 @@ export function ThreadScreen(props: ThreadScreenProps) {
             }}
             onSelectPane={setActivePane}
             onServer={threadProject?.onServer === true}
+            watchingOnly={watchingOnly}
+            {...(confirmCodeOperation === undefined ? {} : { confirmCodeOperation })}
             tools={threadTools}
             views={surfaces.filter((entry) => entry.id !== "chat")}
             threadId={selected.threadId}

@@ -2,6 +2,7 @@ import {
   CodeProjectPullRequestActionContext,
   CodeProjectPullRequestActionOutcome,
   CodeProjectPullRequestDetailView,
+  CodeProjectPullRequestStackRebaseOutcome,
   CodeProjectPullRequestSwitchesView,
   CodeProjectPullRequestSwitchOutcome,
   CodeProjectPullRequestView,
@@ -11,6 +12,7 @@ import {
   type CodeProjectPullRequestActionCommand,
   type CodeProjectPullRequestAutoFixState,
   type CodeProjectPullRequestConnection,
+  type CodeProjectPullRequestStackRebaseCommand,
   decodeHostAnswer,
   type CodeProjectPullRequestFreshness,
   type CodeProjectPullRequestRow,
@@ -545,6 +547,59 @@ export async function startMobilePullRequestWorkThread(
   }
   try {
     return decodeHostAnswer(CodeProjectPullRequestWorkThreadOutcome)(await response.json());
+  } catch {
+    return { status: "unavailable", reason: "unavailable" };
+  }
+}
+
+export type MobilePullRequestStackRebaseResult =
+  | CodeProjectPullRequestStackRebaseOutcome
+  | { readonly status: "refused"; readonly reason: "not-authorized"; readonly hostMessage?: string }
+  | {
+      readonly status: "unavailable";
+      readonly reason: "disconnected" | "unavailable";
+      readonly hostMessage?: string;
+    };
+
+/**
+ * Rebases an open pull request stack onto `baseBranch` from the bottom layer
+ * upward (`POST /api/code/project-pull-requests/rebase-stack`).
+ */
+export async function rebaseMobilePullRequestStack(
+  transport: MobileRemoteTransport,
+  command: CodeProjectPullRequestStackRebaseCommand,
+  options: { readonly signal?: AbortSignal } = {},
+): Promise<MobilePullRequestStackRebaseResult> {
+  let response: Response;
+  try {
+    response = await transport.authenticatedFetch({
+      method: "POST",
+      path: "/api/code/project-pull-requests/rebase-stack",
+      contentType: "application/json",
+      body: JSON.stringify(command),
+      ...(options.signal === undefined ? {} : { signal: options.signal }),
+    });
+  } catch {
+    return { status: "unavailable", reason: "disconnected" };
+  }
+  if (response.status === 401 || response.status === 403) {
+    const hostMessage = await readHostFailureMessage(response);
+    return {
+      status: "refused",
+      reason: "not-authorized",
+      ...(hostMessage === undefined ? {} : { hostMessage }),
+    };
+  }
+  if (!response.ok) {
+    const hostMessage = await readHostFailureMessage(response);
+    return {
+      status: "unavailable",
+      reason: "unavailable",
+      ...(hostMessage === undefined ? {} : { hostMessage }),
+    };
+  }
+  try {
+    return decodeHostAnswer(CodeProjectPullRequestStackRebaseOutcome)(await response.json());
   } catch {
     return { status: "unavailable", reason: "unavailable" };
   }

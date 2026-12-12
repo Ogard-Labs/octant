@@ -3,12 +3,14 @@ import {
   ActivityIndicator,
   Alert,
   AppState,
+  Linking,
   Pressable,
   RefreshControl,
   ScrollView,
   StyleSheet,
   View,
 } from "react-native";
+import * as Clipboard from "expo-clipboard";
 import { Text, TextInput } from "../ui/Text";
 import {
   actOnMobilePullRequest,
@@ -17,6 +19,7 @@ import {
   parseMobileUnifiedDiff,
   readMobilePullRequestActionContext,
   readMobilePullRequestSwitches,
+  rebaseMobilePullRequestStack,
   setMobilePullRequestBabysit,
   startMobilePullRequestWorkThread,
   type MobileDiffFile,
@@ -25,6 +28,7 @@ import {
 } from "@octant/client-runtime";
 import { loadMobilePullRequestGuide } from "@octant/client-runtime/pull-request-guide-client";
 import {
+  decodeProjectId,
   MAX_CODE_PROJECT_PULL_REQUEST_STACK_MERGE,
   type CodeProjectPullRequestActionCommand,
   type CodeProjectPullRequestAutoFixState,
@@ -52,7 +56,6 @@ import { usePullRequestMerge } from "../review/usePullRequestMerge";
 import { formatScreenshotSafeLabel } from "../security/screenshotSafeLabel";
 import { useMobileSession } from "../session/MobileSessionContext";
 import { ChoicePill } from "../ui/ChoicePill";
-import { MessageBlocks } from "../ui/MessageBlocks";
 import { ListNote, ListRow, ListSection } from "../ui/NativeChrome";
 import { pullRequestStateInk, STATUS_GLYPH_ICONS, statusInk } from "../ui/statusPresentation";
 import { SegmentedControl } from "../ui/SegmentedControl";
@@ -62,6 +65,9 @@ import {
   type DraftDiffLineComment,
 } from "../ui/UnifiedDiff";
 import { PullRequestGuideSection } from "./PullRequestGuideSection";
+import { PullRequestChecksDonut } from "./PullRequestChecksDonut";
+import { openExternalCheckUrl, PullRequestChecksSheet } from "./PullRequestChecksSheet";
+import { PullRequestMarkdown } from "./PullRequestMarkdownView";
 import { PullRequestReactionsRow } from "./PullRequestReactionsRow";
 import {
   babysitStatusLabel,
@@ -277,6 +283,12 @@ export function PullRequestDetailScreen(props: {
 
   const [workThreadBusy, setWorkThreadBusy] = useState(false);
   const [workThreadNotice, setWorkThreadNotice] = useState<string | undefined>();
+  const [checksSheetOpen, setChecksSheetOpen] = useState(false);
+  const [linkCopied, setLinkCopied] = useState(false);
+  const [rebaseBusy, setRebaseBusy] = useState(false);
+  const [rebaseNotice, setRebaseNotice] = useState<
+    { readonly tone: "done" | "refused"; readonly text: string } | undefined
+  >();
 
   const [autoFix, setAutoFix] = useState<CodeProjectPullRequestAutoFixState>();
   const [babysitBusy, setBabysitBusy] = useState(false);
@@ -300,6 +312,8 @@ export function PullRequestDetailScreen(props: {
       setGuideView(undefined);
       setGuideError(undefined);
       setWorkThreadNotice(undefined);
+      setChecksSheetOpen(false);
+      setRebaseNotice(undefined);
       loadedHeadShaRef.current = "";
     }
   }, [prIdentity, props.pullRequest.hostStale]);
@@ -585,6 +599,128 @@ export function PullRequestDetailScreen(props: {
   const stackBottom = stackLayers[0];
   const isStackBottom = stackBottom?.number === switchTarget.number;
   const stackTooLong = stackLayers.length > MAX_CODE_PROJECT_PULL_REQUEST_STACK_MERGE;
+
+  const confirmAndRebaseStack = () => {
+    if (
+      transport === undefined ||
+      rebaseBusy ||
+      stackBottom === undefined ||
+      stackLayers.length < 2
+    ) {
+      return;
+    }
+    const targetBase = stackBottom.baseBranch;
+    Alert.alert(
+      "Rebase pull request stack?",
+      `Rebase ${String(stackLayers.length)} stacked pull requests onto ${targetBase} from #${String(stackBottom.number)} upward and force-push with lease?`,
+      [
+        { text: "Cancel", style: "cancel" },
+        {
+          text: "Rebase stack",
+          onPress: () => {
+            setRebaseBusy(true);
+            setRebaseNotice(undefined);
+            void (async () => {
+              try {
+                // Re-read fresh head SHAs for every layer in the stack so the host
+                // verifies nothing moved since the person confirmed.
+                const fresh = await Promise.all(
+                  stackLayers.map((layer) =>
+                    loadMobilePullRequestDetail(
+                      transport,
+                      {
+                        projectId: String(layer.projectId),
+                        repositoryOwner: layer.repositoryOwner,
+                        repositoryName: layer.repositoryName,
+                        number: layer.number,
+                      },
+                      { refresh: true },
+                    ),
+                  ),
+                );
+                const items: Array<{ readonly number: number; readonly headSha: string }> = [];
+                for (let index = 0; index < stackLayers.length; index += 1) {
+                  const layer = stackLayers[index];
+                  const read = fresh[index];
+                  if (
+                    layer === undefined ||
+                    read === undefined ||
+                    read.status !== "ready" ||
+                    read.view.detail.state !== "observed" ||
+                    read.view.detail.headSha.length === 0
+                  ) {
+                    setRebaseNotice({
+                      tone: "refused",
+                      text: "Could not confirm the current head commit for every layer in the stack.",
+                    });
+                    return;
+                  }
+                  items.push({ number: layer.number, headSha: read.view.detail.headSha });
+                }
+                const outcome = await rebaseMobilePullRequestStack(transport, {
+                  projectId: decodeProjectId(switchTarget.projectId),
+                  repositoryOwner: switchTarget.repositoryOwner,
+                  repositoryName: switchTarget.repositoryName,
+                  confirmed: true,
+                  baseBranch: targetBase,
+                  items,
+                });
+                if (outcome.status === "rebased") {
+                  const diverged =
+                    outcome.divergedBranches.length > 0
+                      ? ` Local branches diverged: ${outcome.divergedBranches.join(", ")} — pull them before committing.`
+                      : "";
+                  setRebaseNotice({
+                    tone: "done",
+                    text: `Rebased ${String(outcome.layers.length)} layers onto ${targetBase}.${diverged}`,
+                  });
+                  await loadAll(true);
+                } else if (outcome.status === "up-to-date") {
+                  setRebaseNotice({
+                    tone: "done",
+                    text: `Stack is already up to date with ${targetBase}.`,
+                  });
+                } else if (outcome.status === "conflict") {
+                  setRebaseNotice({
+                    tone: "refused",
+                    text: `Conflict rebasing #${String(outcome.number)}${
+                      outcome.paths.length > 0 ? ` (${outcome.paths.slice(0, 3).join(", ")})` : ""
+                    }. Nothing was pushed; resolve on your computer.`,
+                  });
+                } else if (outcome.status === "push-refused") {
+                  setRebaseNotice({
+                    tone: "refused",
+                    text:
+                      outcome.moved.length > 0
+                        ? `Push stopped after updating ${outcome.moved.map((n) => `#${String(n)}`).join(", ")}. Check remaining layers on your computer.`
+                        : "Push was refused by the remote; refresh and retry.",
+                  });
+                } else if (outcome.status === "refused") {
+                  setRebaseNotice({
+                    tone: "refused",
+                    text:
+                      "hostMessage" in outcome && outcome.hostMessage !== undefined
+                        ? outcome.hostMessage
+                        : `Could not rebase stack (${outcome.reason}).`,
+                  });
+                } else {
+                  setRebaseNotice({
+                    tone: "refused",
+                    text:
+                      "hostMessage" in outcome && outcome.hostMessage !== undefined
+                        ? outcome.hostMessage
+                        : "Rebase stack is unavailable right now.",
+                  });
+                }
+              } finally {
+                setRebaseBusy(false);
+              }
+            })();
+          },
+        },
+      ],
+    );
+  };
 
   const parsedDiffFiles = useMemo<ReadonlyArray<MobileDiffFile>>(() => {
     if (observed === undefined || observed.diff.length === 0) return [];
@@ -1354,6 +1490,60 @@ export function PullRequestDetailScreen(props: {
           {author.length > 0 ? (
             <Text style={styles.meta}>{formatScreenshotSafeLabel(author)}</Text>
           ) : null}
+          {observed?.url !== undefined ? (
+            <View style={styles.actionBar} testID="mobile-pr-external-links">
+              <Pressable
+                accessibilityRole="link"
+                onPress={() => {
+                  const targetUrl = observed.url;
+                  let host = "GitHub";
+                  try {
+                    const parsed = new URL(targetUrl);
+                    if (parsed.protocol !== "https:" && parsed.protocol !== "http:") return;
+                    host = parsed.host === "github.com" ? "GitHub" : parsed.host;
+                  } catch {
+                    return;
+                  }
+                  Alert.alert(
+                    `Open on ${host}?`,
+                    `Open pull request #${String(switchTarget.number)} on ${host} in your browser?`,
+                    [
+                      { text: "Cancel", style: "cancel" },
+                      { text: "Open", onPress: () => void Linking.openURL(targetUrl) },
+                    ],
+                  );
+                }}
+                style={styles.button}
+                testID="mobile-pr-open-external"
+              >
+                <Text style={styles.buttonText}>
+                  {(() => {
+                    try {
+                      const host = new URL(observed.url).host;
+                      return host === "github.com" ? "Open on GitHub" : `Open on ${host}`;
+                    } catch {
+                      return "Open on GitHub";
+                    }
+                  })()}
+                </Text>
+              </Pressable>
+              <Pressable
+                accessibilityRole="button"
+                onPress={() => {
+                  void Clipboard.setStringAsync(observed.url)
+                    .then(() => {
+                      setLinkCopied(true);
+                      setTimeout(() => setLinkCopied(false), 1_500);
+                    })
+                    .catch(() => undefined);
+                }}
+                style={styles.button}
+                testID="mobile-pr-copy-link"
+              >
+                <Text style={styles.buttonText}>{linkCopied ? "Link copied" : "Copy link"}</Text>
+              </Pressable>
+            </View>
+          ) : null}
         </View>
 
         {hostStale ? (
@@ -1422,7 +1612,7 @@ export function PullRequestDetailScreen(props: {
                 <View style={styles.prose} testID="mobile-pr-description-blocks">
                   {descriptionSegments.map((segment, segIndex) =>
                     segment.kind === "markdown" ? (
-                      <MessageBlocks key={`md-${segIndex}`} text={segment.text} tone="assistant" />
+                      <PullRequestMarkdown key={`md-${segIndex}`} text={segment.text} />
                     ) : (
                       <View key={`tasks-${segIndex}`} style={{ gap: 2 }}>
                         {segment.items.map((task) => (
@@ -1602,17 +1792,50 @@ export function PullRequestDetailScreen(props: {
             </ListSection>
 
             <ListSection testID="mobile-pr-checks" title={MOBILE_COPY.pullRequestSectionChecks}>
+              {sortedObservedChecks.length > 0 ? (
+                <View
+                  style={{
+                    flexDirection: "row",
+                    alignItems: "center",
+                    justifyContent: "space-between",
+                    paddingHorizontal: space.md,
+                    paddingTop: space.sm,
+                    paddingBottom: space.xs,
+                    gap: space.sm,
+                  }}
+                >
+                  <PullRequestChecksDonut
+                    failed={sortedObservedChecks.filter((c) => c.state === "failure").length}
+                    passed={sortedObservedChecks.filter((c) => c.state === "success").length}
+                    pending={sortedObservedChecks.filter((c) => c.state === "pending").length}
+                    total={sortedObservedChecks.length}
+                  />
+                  <Pressable
+                    accessibilityRole="button"
+                    onPress={() => setChecksSheetOpen(true)}
+                    testID="mobile-pr-checks-open-sheet"
+                  >
+                    <Text style={[styles.meta, { color: colors.accent, fontWeight: "600" }]}>
+                      {`All checks (${String(sortedObservedChecks.length)})`}
+                    </Text>
+                  </Pressable>
+                </View>
+              ) : null}
               {checks !== undefined ? (
                 <ListRow
                   icon={STATUS_GLYPH_ICONS[checks.glyph]}
                   label={checks.label}
                   labelTone={statusInk(checks.tone, colors)}
                   last={sortedObservedChecks.length === 0 && failing.length === 0}
+                  onPress={
+                    sortedObservedChecks.length > 0 ? () => setChecksSheetOpen(true) : undefined
+                  }
                 />
               ) : null}
               {sortedObservedChecks.length > 0 ? (
                 sortedObservedChecks.map((check, index) => (
                   <ListRow
+                    accessory={check.detailsUrl === undefined ? "none" : "chevron"}
                     icon={
                       STATUS_GLYPH_ICONS[
                         CHECK_PRESENTATION[CHECK_PRESENTATION_STATE[check.state]].glyph
@@ -1621,6 +1844,11 @@ export function PullRequestDetailScreen(props: {
                     key={`${check.name}:${index}`}
                     label={formatScreenshotSafeLabel(check.name)}
                     last={index === sortedObservedChecks.length - 1}
+                    onPress={
+                      check.detailsUrl === undefined
+                        ? undefined
+                        : () => openExternalCheckUrl(check.detailsUrl ?? "", check.name)
+                    }
                     value={CHECK_WORD[check.state]}
                     valueTone={statusInk(
                       CHECK_PRESENTATION[CHECK_PRESENTATION_STATE[check.state]].tone,
@@ -1712,26 +1940,45 @@ export function PullRequestDetailScreen(props: {
                       />
                     </>
                   ) : (
-                    <ListRow
-                      accessory="none"
-                      label={MOBILE_COPY.pullRequestMergeStackAction}
-                      labelTone={colors.accent}
-                      last
-                      onPress={
-                        merge.step !== undefined
-                          ? undefined
-                          : () =>
-                              void merge.beginStack(
-                                stackLayers.map((layer) => ({
-                                  projectId: String(layer.projectId),
-                                  repositoryOwner: layer.repositoryOwner,
-                                  repositoryName: layer.repositoryName,
-                                  number: layer.number,
-                                })),
-                              )
-                      }
-                      testID="mobile-pr-merge-stack-open"
-                    />
+                    <>
+                      <ListRow
+                        accessory="none"
+                        label={rebaseBusy ? "Rebasing stack…" : "Rebase stack"}
+                        labelTone={colors.accent}
+                        onPress={
+                          rebaseBusy || merge.step !== undefined ? undefined : confirmAndRebaseStack
+                        }
+                        testID="mobile-pr-rebase-stack-open"
+                      />
+                      <ListRow
+                        accessory="none"
+                        label={MOBILE_COPY.pullRequestMergeStackAction}
+                        labelTone={colors.accent}
+                        last={rebaseNotice === undefined}
+                        onPress={
+                          merge.step !== undefined || rebaseBusy
+                            ? undefined
+                            : () =>
+                                void merge.beginStack(
+                                  stackLayers.map((layer) => ({
+                                    projectId: String(layer.projectId),
+                                    repositoryOwner: layer.repositoryOwner,
+                                    repositoryName: layer.repositoryName,
+                                    number: layer.number,
+                                  })),
+                                )
+                        }
+                        testID="mobile-pr-merge-stack-open"
+                      />
+                      {rebaseNotice === undefined ? null : (
+                        <ListNote
+                          last
+                          testID="mobile-pr-rebase-stack-notice"
+                          text={rebaseNotice.text}
+                          tone={rebaseNotice.tone === "done" ? colors.success : colors.danger}
+                        />
+                      )}
+                    </>
                   )
                 ) : null}
               </ListSection>
@@ -2162,7 +2409,7 @@ export function PullRequestDetailScreen(props: {
                         <Text style={styles.timelineState}>{REVIEW_WORD[item.state]}</Text>
                       </View>
                       {item.body.trim().length > 0 ? (
-                        <MessageBlocks text={item.body} tone="assistant" />
+                        <PullRequestMarkdown text={item.body} />
                       ) : null}
                       <PullRequestReactionsRow
                         disabled={hostStale || actionBusy}
@@ -2184,7 +2431,7 @@ export function PullRequestDetailScreen(props: {
                         <Text style={styles.timelineState}>commented</Text>
                       </View>
                       {item.body.trim().length > 0 ? (
-                        <MessageBlocks text={item.body} tone="assistant" />
+                        <PullRequestMarkdown text={item.body} />
                       ) : null}
                       <PullRequestReactionsRow
                         disabled={hostStale || actionBusy}
@@ -2699,6 +2946,12 @@ export function PullRequestDetailScreen(props: {
           />
         ) : null}
       </ScrollView>
+      <PullRequestChecksSheet
+        checks={sortedObservedChecks}
+        onClose={() => setChecksSheetOpen(false)}
+        truncated={observed?.checksTruncated === true}
+        visible={checksSheetOpen}
+      />
     </View>
   );
 }

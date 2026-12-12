@@ -10,7 +10,14 @@ import {
   type MobileRemoteTransport,
 } from "@octant/client-runtime";
 import { loadMobilePullRequestGuide } from "@octant/client-runtime/pull-request-guide-client";
-import type { CodePullRequestReview, CodePullRequestReviewObserved } from "@octant/contracts";
+import type {
+  CodeOperationCommand,
+  CodePullRequestReview,
+  CodePullRequestReviewObserved,
+  CodeThread,
+} from "@octant/contracts";
+import { CreatePullRequestSheet } from "../pulls/CreatePullRequestSheet";
+import { openExternalCheckUrl } from "../pulls/PullRequestChecksSheet";
 import type {
   PullRequestGuideAnchor,
   PullRequestGuideView,
@@ -31,6 +38,10 @@ const RUNNING_GUIDE_REFRESH_MS = 3_000;
 export interface PullRequestReviewPanelProps {
   readonly transport: MobileRemoteTransport;
   readonly threadId: string;
+  readonly watchingOnly?: boolean | undefined;
+  readonly confirmOperation?:
+    | ((command: CodeOperationCommand) => Promise<string | undefined>)
+    | undefined;
 }
 
 interface OpenedFileTarget {
@@ -67,6 +78,8 @@ export function PullRequestReviewPanel(props: PullRequestReviewPanelProps) {
   const [error, setError] = useState<string | undefined>();
   const [busy, setBusy] = useState(false);
   const [projectId, setProjectId] = useState<string | undefined>();
+  const [loadedThread, setLoadedThread] = useState<CodeThread | undefined>();
+  const [createPrOpen, setCreatePrOpen] = useState(false);
   const [guideView, setGuideView] = useState<PullRequestGuideView | undefined>();
   const [guideBusy, setGuideBusy] = useState(false);
   const [guideError, setGuideError] = useState<string | undefined>();
@@ -93,6 +106,7 @@ export function PullRequestReviewPanel(props: PullRequestReviewPanelProps) {
       if (refreshRunRef.current !== run) return;
       const nextProjectId = String(thread.projectId);
       setProjectId(nextProjectId);
+      setLoadedThread(thread);
       setReview(next);
       if (next.state === "observed") {
         setGuideBusy(true);
@@ -380,9 +394,30 @@ export function PullRequestReviewPanel(props: PullRequestReviewPanelProps) {
   if (review.state !== "observed") {
     if (review.state === "none") {
       return (
-        <Text style={styles.help} testID="mobile-pr-none">
-          No linked pull request for this delivery branch.
-        </Text>
+        <View style={styles.block} testID="mobile-pr-none">
+          <Text style={styles.help}>No linked pull request for this delivery branch.</Text>
+          {props.watchingOnly !== true &&
+          loadedThread !== undefined &&
+          loadedThread.executionPolicy !== "plan" ? (
+            <>
+              <Pressable
+                accessibilityRole="button"
+                onPress={() => setCreatePrOpen(true)}
+                testID="mobile-pr-create-open"
+              >
+                <Text style={styles.link}>Create pull request…</Text>
+              </Pressable>
+              <CreatePullRequestSheet
+                confirmOperation={props.confirmOperation}
+                onClose={() => setCreatePrOpen(false)}
+                onCreated={() => void refresh()}
+                thread={loadedThread}
+                transport={props.transport}
+                visible={createPrOpen}
+              />
+            </>
+          ) : null}
+        </View>
       );
     }
     return (
@@ -618,11 +653,24 @@ export function PullRequestReviewPanel(props: PullRequestReviewPanelProps) {
       {review.checks.length === 0 ? (
         <Text style={styles.help}>No checks reported.</Text>
       ) : (
-        review.checks.slice(0, 8).map((check) => (
-          <Text key={check.name} style={styles.file}>
-            {check.name}: {check.state}
-          </Text>
-        ))
+        review.checks.slice(0, 8).map((check) =>
+          check.detailsUrl === undefined ? (
+            <Text key={check.name} style={styles.file}>
+              {check.name}: {check.state}
+            </Text>
+          ) : (
+            <Pressable
+              accessibilityRole="link"
+              key={check.name}
+              onPress={() => openExternalCheckUrl(check.detailsUrl ?? "", check.name)}
+              style={styles.fileRow}
+            >
+              <Text style={[styles.file, { color: colors.accent }]}>
+                {check.name}: {check.state} ↗
+              </Text>
+            </Pressable>
+          ),
+        )
       )}
       <Text style={styles.help}>
         Focused review on the phone. Merging asks you first. Conflict resolution stays on the
