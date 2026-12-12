@@ -87,6 +87,8 @@ export type HomeFigure =
       readonly value?: string;
       /** The comparison, or why the count is missing; absent while not yet known. */
       readonly note?: string;
+      /** A compact visible alternative when the full explanation won't fit on one line. */
+      readonly shortNote?: string;
       /** Where the count was read, for its tooltip: "Your GitHub account". */
       readonly source?: string;
       /** Opens the records behind the count. */

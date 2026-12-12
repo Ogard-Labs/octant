@@ -128,14 +128,17 @@ describe("the moving print", () => {
 /** A stand-in 2d context and a counted compositor, shared by the lifecycle tests below. */
 function stubCanvas() {
   const draws = vi.fn();
+  const putImageData = vi.fn<(image: ImageData) => void>();
   const context: Partial<CanvasRenderingContext2D> = {
     setTransform: vi.fn(),
     clearRect: vi.fn(),
     drawImage: draws,
-    putImageData: vi.fn(),
-    createImageData: vi
-      .fn()
-      .mockReturnValue({ data: new Uint8ClampedArray(4), width: 1, height: 1 }),
+    putImageData,
+    createImageData: ((width: number, height: number) => ({
+      data: new Uint8ClampedArray(width * height * 4),
+      width,
+      height,
+    })) as CanvasRenderingContext2D["createImageData"],
   };
   vi.spyOn(HTMLCanvasElement.prototype, "getContext").mockReturnValue(
     context as CanvasRenderingContext2D,
@@ -146,7 +149,7 @@ function stubCanvas() {
   vi.spyOn(window, "cancelAnimationFrame").mockImplementation((id) => window.clearTimeout(id));
   const canvas = document.createElement("canvas");
   document.body.append(canvas);
-  return { draws, canvas };
+  return { draws, canvas, putImageData };
 }
 
 describe("the pixel ground's lifecycle", () => {
@@ -154,6 +157,38 @@ describe("the pixel ground's lifecycle", () => {
     vi.useRealTimers();
     vi.restoreAllMocks();
     document.body.replaceChildren();
+  });
+
+  it.each([2, 4])("keeps bright crests out of the centred prompt even with %i shades", (levels) => {
+    vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout", "performance"] });
+    const { canvas, putImageData } = stubCanvas();
+    canvas.style.color = "white";
+    vi.spyOn(canvas, "getBoundingClientRect").mockReturnValue(
+      DOMRect.fromRect({ width: 1200, height: 720 }),
+    );
+    const stop = runMovingPrint(
+      canvas,
+      { scene: "ridges" },
+      { kind: "dither", cell: 4, levels },
+      false,
+    );
+    vi.advanceTimersByTime(5000);
+    stop();
+    const image = putImageData.mock.calls[0]?.[0];
+    if (!image) throw new Error("Expected a painted landscape");
+    // Measure the composer and suggestions, with the open sky and foreground excluded.
+    let centre = 0;
+    let edge = 0;
+    for (let y = 75; y < 120; y += 1) {
+      for (let x = 0; x < image.width; x += 1) {
+        const alpha = image.data[(y * image.width + x) * 4 + 3] ?? 0;
+        if (x >= 60 && x < 240) centre = Math.max(centre, alpha);
+        if (x < 25 || x >= 275) edge = Math.max(edge, alpha);
+      }
+    }
+    expect(centre).toBeGreaterThan(0);
+    expect(centre).toBeLessThanOrEqual(51);
+    expect(edge).toBeGreaterThan(160);
   });
 
   it("holds one frame and keeps no timer when motion is off", () => {
@@ -176,33 +211,15 @@ describe("the pixel ground's lifecycle", () => {
   it("draws the same still frame however long its setup waited for idle time", () => {
     const stillFrame = (idleWait: number) => {
       vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout", "performance"] });
-      const frames: Uint8ClampedArray[] = [];
-      const context: Partial<CanvasRenderingContext2D> = {
-        setTransform: vi.fn(),
-        clearRect: vi.fn(),
-        drawImage: vi.fn(),
-        putImageData: (image: ImageData) => {
-          frames.push(new Uint8ClampedArray(image.data));
-        },
-        createImageData: ((width: number, height: number) => ({
-          data: new Uint8ClampedArray(width * height * 4),
-          width,
-          height,
-        })) as CanvasRenderingContext2D["createImageData"],
-      };
-      vi.spyOn(HTMLCanvasElement.prototype, "getContext").mockReturnValue(
-        context as CanvasRenderingContext2D,
-      );
+      const { canvas, putImageData } = stubCanvas();
       // Idle time comes when the page is ready, sooner on one run than another.
       vi.stubGlobal("requestIdleCallback", (callback: IdleRequestCallback) =>
         window.setTimeout(() => callback({} as IdleDeadline), idleWait),
       );
       vi.stubGlobal("cancelIdleCallback", (id: number) => window.clearTimeout(id));
-      const canvas = document.createElement("canvas");
       vi.spyOn(canvas, "getBoundingClientRect").mockReturnValue(
         DOMRect.fromRect({ width: 240, height: 120 }),
       );
-      document.body.append(canvas);
       const stop = runMovingPrint(
         canvas,
         { scene: "drift" },
@@ -215,7 +232,7 @@ describe("the pixel ground's lifecycle", () => {
       vi.unstubAllGlobals();
       vi.useRealTimers();
       vi.restoreAllMocks();
-      return frames;
+      return putImageData.mock.calls.map(([frame]) => frame.data);
     };
     const soon = stillFrame(1);
     const late = stillFrame(600);

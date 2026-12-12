@@ -240,33 +240,28 @@
   font: inherit;
 }
 
+/* Both variants end with a 24px control. Align its 16px glyph with Search. */
+.project-nav__toolbar.project-nav__quiet-head,
+.project-section > .project-section__header {
+  padding-inline-end: calc(var(--oct-nav-inset) - (24px - var(--oct-icon-md)) / 2);
+}
+
 .project-section > .sidebar-section {
-  color: var(--octant-text-muted);
+  color: var(--oct-fg-2);
   font-family: var(--oct-font-display);
-  font-size: var(--oct-type-section-head);
+  font-size: var(--oct-text-xs);
   font-weight: var(--oct-weight-medium);
   letter-spacing: 0;
   text-transform: none;
 }
 
-/* Quiet header actions stay softly present at muted ink and brighten on
-   hover, focus, or when a menu is open so Collapse/Expand all, Sort & Filter,
-   and Add folder remain easy to find without adding heavy chrome. */
+/* The controls share the heading's resting ink even on a translucent sidebar. */
 .project-section__header-actions {
   display: flex;
   flex: none;
   align-items: center;
   gap: 2px;
-  color: var(--oct-meta);
-  opacity: 0.68;
-}
-
-.project-section[data-empty="true"] .project-section__header-actions,
-.project-section:hover .project-section__header-actions,
-.project-section:focus-within .project-section__header-actions,
-.project-section__header-actions:has([aria-expanded="true"]),
-.project-section__header-actions:has([data-popup-open]) {
-  opacity: 1;
+  color: var(--oct-fg-2);
 }
 
 /* Compact 24x24 hairline-free icon buttons on the section header. */
@@ -285,7 +280,7 @@
 .project-section__header .octant-menu__trigger,
 .project-section__header .code-project-views__filter {
   border: 0;
-  color: var(--oct-meta);
+  color: inherit;
   border-radius: var(--oct-radius-sm);
 }
 

@@ -446,15 +446,11 @@ describe("WindowChrome", () => {
     expect(cssRule(".sidebar-navigation__thread-state")).toContain("color: var(--oct-meta);");
   });
 
-  it("shows an empty Project section's add control without waiting for a hover", () => {
-    const revealed = cssRule(
-      '.project-section[data-empty="true"] .project-section__header-actions',
-    );
-    expect(revealed).toContain("opacity: 1;");
-    // With Projects present the controls stay softly visible at rest and
-    // brighten on hover/focus without changing width.
+  it("keeps Project controls readable at rest in empty and populated lists", () => {
     const resting = cssRule(".project-section__header-actions");
-    expect(resting).toContain("opacity: 0.68;");
+    expect(resting).toContain("color: var(--oct-fg-2);");
+    expect(resting).not.toContain("opacity:");
+    expect(styles).not.toMatch(/\.project-section__header-actions\s*\{[^}]*opacity:/);
     expect(resting).not.toContain("width: 0;");
     // The host is a select when there is more than one, and a select sets its
     // own size, so the tray's size has to name it too.

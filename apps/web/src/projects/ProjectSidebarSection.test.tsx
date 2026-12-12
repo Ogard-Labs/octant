@@ -144,11 +144,6 @@ describe("ProjectSidebarSection chat thread nesting", () => {
 
     expect(screen.getByRole("heading", { name: "Projects" })).toBeVisible();
     expect(screen.getByRole("button", { name: "Add folder" })).toBeVisible();
-    // jsdom reports the button visible either way, because it does not apply
-    // the hover-only rule. What keeps it on screen in the app is this mark: an
-    // empty section shows its add control at rest, since adding a Project is
-    // the only thing to do there.
-    expect(screen.getByRole("region", { name: "Projects" })).toHaveAttribute("data-empty", "true");
     // The heading is not left hanging over nothing: one quiet line says so,
     // and offers the one thing to do.
     expect(screen.getByText(/No Projects yet\./)).toBeVisible();
@@ -286,7 +281,7 @@ describe("ProjectSidebarSection chat thread nesting", () => {
     expect(screen.queryByText(/Your Projects are in Code\./)).toBeNull();
   });
 
-  it("keeps an empty section's header quiet when it has no add control to show", () => {
+  it("offers only the organization menu when an empty section has no add action", () => {
     render(
       <ProjectSidebarSection
         archivedProjects={[]}
@@ -300,9 +295,8 @@ describe("ProjectSidebarSection chat thread nesting", () => {
       />,
     );
 
-    // A fresh Chat sidebar offers no add control. Marking it empty revealed the
-    // organization menu at rest instead, which is not a way to start anything.
-    expect(screen.getByRole("region", { name: "Projects" })).not.toHaveAttribute("data-empty");
+    const projects = screen.getByRole("region", { name: "Projects" });
+    expect(within(projects).getByRole("button")).toHaveAccessibleName("Project organization");
   });
 
   it("nests chat threads under their Project and keeps Unfiled for threads with none", async () => {
