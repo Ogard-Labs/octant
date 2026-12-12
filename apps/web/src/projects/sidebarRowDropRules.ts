@@ -10,13 +10,25 @@ import "./sidebar-row-drop.css";
  * What a row dragged within the sidebar does, loaded with the first drag so
  * the window's first load does not carry it.
  */
-export const SIDEBAR_ROW_DROP_LABELS: Readonly<Record<SidebarRowDropAction, string>> = {
+export const SIDEBAR_ROW_DROP_LABELS: Readonly<
+  Record<"pin" | "unpin" | "settle" | "reopen" | "wake" | "remove-from-folder", string>
+> = {
   pin: "Pin",
   unpin: "Unpin",
   settle: "Settle",
   reopen: "Un-settle",
   wake: "Wake",
+  "remove-from-folder": "Not in a folder",
 };
+
+function dropActionLabel(action: SidebarRowDropAction, zoneLabel?: string): string {
+  if (action.startsWith("move-to-folder:")) {
+    return zoneLabel === undefined || zoneLabel.trim() === ""
+      ? "Move to folder"
+      : `Move to ${zoneLabel}`;
+  }
+  return SIDEBAR_ROW_DROP_LABELS[action as keyof typeof SIDEBAR_ROW_DROP_LABELS];
+}
 
 /**
  * The action a row dropped on a zone asks for, or none. Snoozed is never a
@@ -41,6 +53,14 @@ export function sidebarRowDropAction(input: {
       if (row.shelf === "completed") return "reopen";
       if (row.shelf === "snoozed") return "wake";
       return input.canPin && row.fromPinned === true && row.pinned === true ? "unpin" : null;
+    case "unfiled-folder":
+      return "remove-from-folder";
+    default:
+      if (zone.startsWith("folder:")) {
+        const folderId = zone.slice("folder:".length);
+        return folderId.length > 0 ? `move-to-folder:${folderId}` : null;
+      }
+      return null;
   }
 }
 
@@ -102,16 +122,28 @@ function clippingBoxes(element: HTMLElement): ReadonlyArray<DropRect> {
   return boxes;
 }
 
-export function measureSidebarRowDropZones(
-  root: ParentNode = document,
-): ReadonlyArray<{ readonly zone: SidebarRowDropZone; readonly rect: DropRect }> {
+export function measureSidebarRowDropZones(root: ParentNode = document): ReadonlyArray<{
+  readonly zone: SidebarRowDropZone;
+  readonly rect: DropRect;
+  readonly label?: string;
+}> {
   return [...root.querySelectorAll<HTMLElement>("[data-sidebar-row-drop]")].flatMap((element) => {
     const zone = element.dataset.sidebarRowDrop;
-    if (zone !== "pinned" && zone !== "snoozed" && zone !== "completed" && zone !== "list") {
+    if (
+      zone !== "pinned" &&
+      zone !== "snoozed" &&
+      zone !== "completed" &&
+      zone !== "list" &&
+      zone !== "unfiled-folder" &&
+      !(zone !== undefined && zone.startsWith("folder:") && zone.length > "folder:".length)
+    ) {
       return [];
     }
     const rect = visibleSidebarRowDropRect(element.getBoundingClientRect(), clippingBoxes(element));
-    return rect === null ? [] : [{ zone, rect }];
+    const label = element.dataset.sidebarRowDropLabel;
+    return rect === null
+      ? []
+      : [{ zone: zone as SidebarRowDropZone, rect, ...(label === undefined ? {} : { label }) }];
   });
 }
 
@@ -127,12 +159,14 @@ export function sidebarRowDropDestination(input: {
   readonly action: SidebarRowDropAction;
   readonly label: string;
 } | null {
-  const zone = resolveSidebarRowDropZone(input.point, input.zones ?? measureSidebarRowDropZones());
+  const zones = input.zones ?? measureSidebarRowDropZones();
+  const zone = resolveSidebarRowDropZone(input.point, zones);
   if (zone === null) return null;
   const action = sidebarRowDropAction({ row: input.row, zone, canPin: input.canPin });
+  const matched = zones.find((candidate) => candidate.zone === zone);
   return action === null
     ? null
-    : { kind: "sidebar", zone, action, label: SIDEBAR_ROW_DROP_LABELS[action] };
+    : { kind: "sidebar", zone, action, label: dropActionLabel(action, matched?.label) };
 }
 
 /**
@@ -144,7 +178,7 @@ export function runSidebarRowDrop(
   rowId: string,
   actions: Pick<
     ThreadRowActions,
-    "onPinThread" | "onCompleteThread" | "onReopenThread" | "onWakeThread"
+    "onPinThread" | "onCompleteThread" | "onReopenThread" | "onWakeThread" | "folderMove"
   >,
 ): void {
   switch (action) {
@@ -158,5 +192,12 @@ export function runSidebarRowDrop(
       return actions.onReopenThread?.(rowId);
     case "wake":
       return actions.onWakeThread?.(rowId);
+    case "remove-from-folder":
+      return actions.folderMove?.onRemoveFromFolder(rowId);
+    default:
+      if (action.startsWith("move-to-folder:")) {
+        const folderId = action.slice("move-to-folder:".length);
+        if (folderId.length > 0) actions.folderMove?.onAssignFolder(rowId, folderId);
+      }
   }
 }

@@ -1,3 +1,4 @@
+import { decodeThreadFolderProposalId } from "@octant/contracts/thread-folders";
 import {
   PLATFORM_TOOL_CONTRIBUTION_KIND,
   type PlatformToolHostPort,
@@ -6,13 +7,17 @@ import {
 import { describe, expect, it, vi } from "vitest";
 import {
   BUILTIN_PLATFORM_TOOL_PLUGINS,
+  builtinThreadFoldersToolPlugin,
   composeBuiltinPlatformToolSet,
   contributedPlatformToolName,
   createContributedPlatformTool,
   detectHtmlInlineLayoutIssues,
   ENVIRONMENT_TOOL_NAME,
+  FILE_THREADS_TOOL_NAME,
   HTML_VISUAL_TOOL_NAME,
+  isReservedBuiltinPlatformToolName,
   offerPlatformToolPlugin,
+  ORGANIZE_THREADS_TOOL_NAME,
   platformToolResultTaintsThread,
   PLAYBOOKS_TOOL_NAME,
   PROJECTS_TOOL_NAME,
@@ -816,5 +821,123 @@ describe("public plan-proposal platform tool seam", () => {
     });
     expect(contributedOutcome?.result).toMatchObject({ status: "approved", planId: "plan-1" });
     expect(propose).toHaveBeenCalledTimes(2);
+  });
+
+  it("composes built-in and third-party thread-folder tools through PlatformThreadFolderHostPort with live availability gating", async () => {
+    let available = false;
+    const readOpenThreads = vi.fn(() => ({
+      status: "ok" as const,
+      mode: "code" as const,
+      folders: [],
+      threads: [
+        {
+          threadId: "t-1",
+          title: "Fix release build",
+          mode: "code" as const,
+          pinned: false,
+          updatedAt: "2026-12-12T10:00:00.000Z",
+        },
+      ],
+    }));
+    const proposalId = decodeThreadFolderProposalId("00000000-0000-4000-8000-0000000000aa");
+    const createProposal = vi.fn(() => ({
+      status: "proposed" as const,
+      proposalId,
+      mode: "code" as const,
+      summary: "Group release work",
+      groupCount: 1,
+      threadCount: 1,
+      groups: [],
+    }));
+    const port = basePort({
+      threadFolders: {
+        isAvailable: () => available,
+        readOpenThreads,
+        createProposal,
+      },
+    });
+
+    // When disabled, neither tool is registered at all.
+    expect(
+      composeBuiltinPlatformToolSet({ plugins: [builtinThreadFoldersToolPlugin], port })
+        .definitions,
+    ).toEqual([]);
+
+    available = true;
+    const builtinSet = composeBuiltinPlatformToolSet({
+      plugins: [builtinThreadFoldersToolPlugin],
+      port,
+    });
+    expect(builtinSet.definitions.map((definition) => definition.name)).toEqual([
+      ORGANIZE_THREADS_TOOL_NAME,
+      FILE_THREADS_TOOL_NAME,
+    ]);
+    expect(isReservedBuiltinPlatformToolName(ORGANIZE_THREADS_TOOL_NAME)).toBe(true);
+    expect(isReservedBuiltinPlatformToolName(FILE_THREADS_TOOL_NAME)).toBe(true);
+
+    const listed = await builtinSet.execute({ name: ORGANIZE_THREADS_TOOL_NAME, inputJson: "{}" });
+    expect(listed.isError).toBeUndefined();
+    expect(listed.result).toMatchObject({ status: "ok", mode: "code" });
+    expect(readOpenThreads).toHaveBeenCalledWith("code");
+
+    const proposed = await builtinSet.execute({
+      name: FILE_THREADS_TOOL_NAME,
+      inputJson: JSON.stringify({
+        summary: "Group release work",
+        groups: [{ folderName: "Release", threadIds: ["t-1"] }],
+      }),
+    });
+    expect(proposed.isError).toBeUndefined();
+    expect(proposed.result).toMatchObject({ status: "proposed", proposalId });
+    expect(createProposal).toHaveBeenCalledTimes(1);
+
+    // Turning proposals off mid-turn refuses immediately.
+    available = false;
+    const refused = await builtinSet.execute({ name: ORGANIZE_THREADS_TOOL_NAME, inputJson: "{}" });
+    expect(refused.isError).toBe(true);
+    expect(refused.result).toMatchObject({ status: "refused" });
+
+    // A third-party platform tool plugin consumes the same public port.
+    available = true;
+    const thirdPartyOrganizer: PlatformToolPluginDefinition = {
+      kind: PLATFORM_TOOL_CONTRIBUTION_KIND,
+      id: "custom-folder-organizer",
+      modes: ["chat", "work", "code"],
+      createTools(pluginPort) {
+        const folderPort = pluginPort.threadFolders;
+        if (folderPort === undefined || !folderPort.isAvailable()) return undefined;
+        return {
+          definitions: [
+            {
+              name: "propose_folders",
+              description: "Propose sidebar folders through the public host port.",
+              inputSchema: { type: "object", properties: {} },
+            },
+          ],
+          close: () => undefined,
+          execute: async () => ({
+            result: folderPort.createProposal({
+              mode: pluginPort.turn.mode,
+              summary: "Third-party grouping",
+              groups: [{ folderName: "Triage", threadIds: ["t-1"] }],
+            }),
+          }),
+        };
+      },
+    };
+    const contributed = createContributedPlatformTool({
+      packageId: PACKAGE_ID,
+      componentId: "custom-folder-organizer",
+      plugin: thirdPartyOrganizer,
+      facts: { installed: true, trusted: true, enabled: true },
+      port,
+    });
+    expect(contributed).toBeDefined();
+    const contributedOutcome = await contributed?.execute({
+      name: contributedPlatformToolName(PACKAGE_ID, "custom-folder-organizer"),
+      inputJson: "{}",
+    });
+    expect(contributedOutcome?.result).toMatchObject({ status: "proposed", proposalId });
+    expect(createProposal).toHaveBeenCalledTimes(2);
   });
 });

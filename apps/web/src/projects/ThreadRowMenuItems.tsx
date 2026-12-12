@@ -90,7 +90,8 @@ export function ThreadRowMenu(props: {
   const hasPlacementActions =
     props.actions.onPinInPane !== undefined ||
     props.actions.onPinThread !== undefined ||
-    props.actions.onStartRenameThread !== undefined;
+    props.actions.onStartRenameThread !== undefined ||
+    props.actions.folderMove !== undefined;
   const hasCoordinatorActions = props.coordinatorItems !== undefined;
   const readStateAction =
     props.thread.unread === true
@@ -162,6 +163,62 @@ export function ThreadRowMenu(props: {
             >
               <MenuContent icon={Rename}>Rename</MenuContent>
             </OctantContextMenuItem>
+          )}
+          {props.actions.folderMove === undefined ? null : (
+            <OctantContextMenuSub>
+              <OctantContextMenuSubTrigger
+                className="thread-row-context-menu__item"
+                label="Move to folder…"
+              >
+                <MenuContent icon={FolderInput}>Move to folder…</MenuContent>
+              </OctantContextMenuSubTrigger>
+              <OctantContextMenuSubContent className="thread-row-context-menu">
+                <OctantContextMenuGroup>
+                  {props.actions.folderMove.folders.length === 0 ? (
+                    <OctantContextMenuItem
+                      className="thread-row-context-menu__item"
+                      disabled
+                      label="No folders yet"
+                    >
+                      <span className="thread-row-context-menu__item-label">No folders yet</span>
+                    </OctantContextMenuItem>
+                  ) : (
+                    props.actions.folderMove.folders.map((folder) => {
+                      const assigned =
+                        props.actions.folderMove?.folderIdForThread(threadId) === folder.id;
+                      return (
+                        <OctantContextMenuItem
+                          className="thread-row-context-menu__item"
+                          key={folder.id}
+                          label={folder.name}
+                          onClick={() =>
+                            props.actions.folderMove?.onAssignFolder(threadId, folder.id)
+                          }
+                        >
+                          <MenuContent icon={assigned ? Check : FolderInput}>
+                            {folder.name}
+                          </MenuContent>
+                        </OctantContextMenuItem>
+                      );
+                    })
+                  )}
+                  {props.actions.folderMove.folderIdForThread(threadId) === undefined ? null : (
+                    <>
+                      <OctantContextMenuSeparator />
+                      <OctantContextMenuItem
+                        className="thread-row-context-menu__item"
+                        label="Remove from folder"
+                        onClick={() => props.actions.folderMove?.onRemoveFromFolder(threadId)}
+                      >
+                        <span className="thread-row-context-menu__item-label">
+                          Remove from folder
+                        </span>
+                      </OctantContextMenuItem>
+                    </>
+                  )}
+                </OctantContextMenuGroup>
+              </OctantContextMenuSubContent>
+            </OctantContextMenuSub>
           )}
         </OctantContextMenuGroup>
       ) : null}

@@ -61,6 +61,7 @@ import {
 } from "../providers/providerCliInstallRequests";
 import { ProviderSettingsList } from "../providers/ProviderSettingsList";
 import { OctantAlert } from "../ui/base/OctantAlert";
+import { OctantBadge } from "../ui/base/OctantBadge";
 import { OctantButton, OctantIconButton } from "../ui/base/OctantButton";
 import { OctantTooltip } from "../ui/base/OctantTooltip";
 import { OctantDialog } from "../ui/base/OctantDialog";
@@ -3627,6 +3628,60 @@ function SidebarSection({ focusedSetting, props, capabilities }: AppearanceSecti
                     ...(nextLayouts === undefined ? {} : { sidebarRowLayouts: nextLayouts }),
                   });
                 }}
+              />
+            </SettingRow>
+          ) : null}
+          {isAvailable("thread-folders") ? (
+            <SettingRow
+              badge={<OctantBadge variant="secondary">Experimental</OctantBadge>}
+              description="Group open threads into per-mode folders across Projects."
+              focused={focusedSetting === settingId("thread-folders")}
+              label="Thread folders"
+              more="Turning this off hides the Folders arrangement and keeps your saved folders on disk."
+              scope="app"
+              settingId="thread-folders"
+            >
+              <OctantSwitch
+                checked={props.settings.threadFoldersEnabled}
+                label="Thread folders"
+                onCheckedChange={(threadFoldersEnabled) =>
+                  props.onSettingsChange({ threadFoldersEnabled })
+                }
+              />
+            </SettingRow>
+          ) : null}
+          {props.settings.threadFoldersEnabled && isAvailable("thread-folders-agent-proposals") ? (
+            <SettingRow
+              description="Allow agents to read open thread metadata and propose folder groupings for approval."
+              focused={focusedSetting === settingId("thread-folders-agent-proposals")}
+              label="Let agents propose folders"
+              scope="app"
+              settingId="thread-folders-agent-proposals"
+            >
+              <OctantSwitch
+                checked={props.settings.threadFoldersAgentProposalsEnabled}
+                label="Let agents propose folders"
+                onCheckedChange={(threadFoldersAgentProposalsEnabled) =>
+                  props.onSettingsChange({ threadFoldersAgentProposalsEnabled })
+                }
+              />
+            </SettingRow>
+          ) : null}
+          {props.settings.threadFoldersEnabled && isAvailable("thread-folders-auto-file") ? (
+            <SettingRow
+              description="File newly created threads that match an enabled folder rule."
+              focused={focusedSetting === settingId("thread-folders-auto-file")}
+              label="Auto-file new threads"
+              more="Rules never move pinned threads or overwrite manual filing."
+              scope="app"
+              settingId="thread-folders-auto-file"
+            >
+              <OctantSwitch
+                checked={props.settings.threadFoldersAutoFileEnabled}
+                label="Auto-file new threads"
+                onCheckedChange={(threadFoldersAutoFileEnabled) =>
+                  props.onSettingsChange({ threadFoldersAutoFileEnabled })
+                }
               />
             </SettingRow>
           ) : null}

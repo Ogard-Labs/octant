@@ -158,5 +158,6 @@ export * from "./ownerThreadWake";
 export { createBrowserPresentationClient } from "./browserPresentationClient";
 
 export * from "./ownerApprovals";
+export * from "./threadFolderClient";
 export * from "./providerLimitWindow";
 export * from "./mobileUsageLimitsClient";

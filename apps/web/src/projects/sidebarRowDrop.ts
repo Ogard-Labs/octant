@@ -2,14 +2,28 @@ import type { DragEvent } from "react";
 
 /**
  * Where a sidebar thread row can land inside the sidebar itself: the Pinned
- * group, the Snoozed or Settled shelf, or anywhere else in the list. Each zone
- * is an element carrying `data-sidebar-row-drop`, measured when the pointer
- * moves, the way composer drop zones are.
+ * group, the Snoozed or Settled shelf, a thread folder, Not in a folder, or
+ * anywhere else in the list. Each zone is an element carrying
+ * `data-sidebar-row-drop`, measured when the pointer moves, the way composer
+ * drop zones are.
  */
-export type SidebarRowDropZone = "pinned" | "snoozed" | "completed" | "list";
+export type SidebarRowDropZone =
+  | "pinned"
+  | "snoozed"
+  | "completed"
+  | "list"
+  | "unfiled-folder"
+  | `folder:${string}`;
 
 /** What a drop in the sidebar asks of the thread; each is an existing row-menu action. */
-export type SidebarRowDropAction = "pin" | "unpin" | "settle" | "reopen" | "wake";
+export type SidebarRowDropAction =
+  | "pin"
+  | "unpin"
+  | "settle"
+  | "reopen"
+  | "wake"
+  | "remove-from-folder"
+  | `move-to-folder:${string}`;
 
 /** What the dragged row was when the drag started. */
 export interface SidebarRowDropState {

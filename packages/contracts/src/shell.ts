@@ -1193,6 +1193,29 @@ export const ShellSettings = Schema.Struct({
    */
   sidebarListHeadings: Schema.optional(Schema.Boolean),
   /**
+   * Experimental opt-in sidebar thread folders. Off by default so the sidebar
+   * keeps its existing arrangement options, makes no folder requests, runs no
+   * folder rules, and registers no folder tools until the person turns it on.
+   * Turning it off preserves stored folders and memberships on disk.
+   */
+  threadFoldersEnabled: Schema.Boolean.pipe(Schema.withDecodingDefaultType(Effect.succeed(false))),
+  /**
+   * Whether agents may inspect open thread metadata and propose folder
+   * groupings for approval when `threadFoldersEnabled` is on. Ignored while
+   * `threadFoldersEnabled` is off.
+   */
+  threadFoldersAgentProposalsEnabled: Schema.Boolean.pipe(
+    Schema.withDecodingDefaultType(Effect.succeed(true)),
+  ),
+  /**
+   * Whether enabled folder rules automatically file newly created threads when
+   * `threadFoldersEnabled` is on. Off by default; never moves pinned threads
+   * or threads filed manually.
+   */
+  threadFoldersAutoFileEnabled: Schema.Boolean.pipe(
+    Schema.withDecodingDefaultType(Effect.succeed(false)),
+  ),
+  /**
    * Whether the spend ceiling row shows on threads and Projects. A ceiling that
    * is set always shows, so this only hides the way to set the first one. A
    * store persisted before the setting shipped decodes to off.

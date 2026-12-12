@@ -4,7 +4,7 @@
  *
  * Every built-in platform tool (`octant_projects`, `octant_environment`,
  * `octant_theme`, `octant_html`, `octant_submit_output`, `octant_send_to_user`,
- * `octant_playbooks`, `octant_propose_plan`)
+ * `octant_playbooks`, `octant_propose_plan`, `organize_threads`, `file_threads`)
  * and any third-party platform tool plugin composes its tool definitions and
  * execution strictly through `PlatformToolHostPort`. Window/thread authority,
  * persistence, filesystem confinement, git cloning, secret redaction,
@@ -17,12 +17,25 @@ import {
   type ProviderToolDefinition,
 } from "@octant/contracts";
 import {
+  decodeThreadFolderColour,
+  decodeThreadFolderIcon,
+  decodeThreadFolderId,
+  MAX_THREAD_FOLDER_PROPOSAL_GROUPS,
+  MAX_THREAD_FOLDER_PROPOSAL_THREADS,
+  THREAD_FOLDER_COLOURS,
+  THREAD_FOLDER_ICON_NAMES,
+  type ThreadFolderColour,
+  type ThreadFolderIcon,
+  type ThreadFolderId,
+} from "@octant/contracts/thread-folders";
+import {
   PLATFORM_TOOL_CONTRIBUTION_KIND,
   type PlatformEnvironmentLinkLevel,
   type PlatformEnvironmentPreferencesPatch,
   type PlatformPlanProposalInput,
   type PlatformPlaybookOutcome,
   type PlatformThemeOverrideInput,
+  type PlatformThreadFolderProposalGroupInput,
   type PlatformToolHostPort,
   type PlatformToolPluginDefinition,
   type PlatformToolResult,
@@ -37,6 +50,8 @@ export const SUBMIT_OUTPUT_TOOL_NAME = "octant_submit_output" as const;
 export const SEND_TO_USER_TOOL_NAME = "octant_send_to_user" as const;
 export const PLAYBOOKS_TOOL_NAME = "octant_playbooks" as const;
 export const PROPOSE_PLAN_TOOL_NAME = "octant_propose_plan" as const;
+export const ORGANIZE_THREADS_TOOL_NAME = "organize_threads" as const;
+export const FILE_THREADS_TOOL_NAME = "file_threads" as const;
 
 export const BUILTIN_PLATFORM_TOOL_NAMES = [
   PROJECTS_TOOL_NAME,
@@ -47,6 +62,8 @@ export const BUILTIN_PLATFORM_TOOL_NAMES = [
   SEND_TO_USER_TOOL_NAME,
   PLAYBOOKS_TOOL_NAME,
   PROPOSE_PLAN_TOOL_NAME,
+  ORGANIZE_THREADS_TOOL_NAME,
+  FILE_THREADS_TOOL_NAME,
 ] as const;
 
 const ALL_MODES: ReadonlyArray<OctantMode> = ["chat", "work", "code"];
@@ -394,6 +411,97 @@ export const PROPOSE_PLAN_TOOL_DEFINITION: ProviderToolDefinition = {
   },
 };
 
+export const ORGANIZE_THREADS_TOOL_DEFINITION: ProviderToolDefinition = {
+  name: ORGANIZE_THREADS_TOOL_NAME,
+  description:
+    "Read open sidebar threads (titles, branches, Projects, modes, and current folders) so you can propose how to organize them into folders.",
+  inputSchema: {
+    type: "object",
+    properties: {
+      mode: {
+        type: "string",
+        enum: ["chat", "work", "code"],
+        description: "Sidebar mode to inspect. Defaults to the current sidebar mode.",
+      },
+    },
+    additionalProperties: false,
+  },
+};
+
+export const FILE_THREADS_TOOL_DEFINITION: ProviderToolDefinition = {
+  name: FILE_THREADS_TOOL_NAME,
+  description:
+    "Propose organizing open threads into sidebar folders. Shows an Organize into folders approval card so the person can edit, approve, or dismiss it. Never moves threads before approval.",
+  inputSchema: {
+    type: "object",
+    properties: {
+      mode: {
+        type: "string",
+        enum: ["chat", "work", "code"],
+        description: "Sidebar mode to organize. Defaults to the current sidebar mode.",
+      },
+      summary: {
+        type: "string",
+        maxLength: 320,
+        description: "Short plain-language summary of the proposed folder grouping.",
+      },
+      groups: {
+        type: "array",
+        minItems: 1,
+        maxItems: MAX_THREAD_FOLDER_PROPOSAL_GROUPS,
+        description:
+          "Proposed folders and the open thread ids to file into each (at most one folder per thread).",
+        items: {
+          type: "object",
+          properties: {
+            folderId: {
+              type: "string",
+              description: "Existing folder id when filing into an existing folder.",
+            },
+            folderName: {
+              type: "string",
+              maxLength: 80,
+              description: "Folder name.",
+            },
+            colour: {
+              type: "string",
+              enum: [...THREAD_FOLDER_COLOURS],
+              description: "Semantic palette colour token for the folder.",
+            },
+            icon: {
+              type: "object",
+              description: "Optional icon, emoji, or monogram mark.",
+              properties: {
+                kind: { type: "string", enum: ["icon", "emoji", "monogram"] },
+                name: { type: "string", enum: [...THREAD_FOLDER_ICON_NAMES] },
+                emoji: { type: "string", maxLength: 16 },
+                text: { type: "string", maxLength: 3 },
+              },
+              required: ["kind"],
+              additionalProperties: false,
+            },
+            rationale: {
+              type: "string",
+              maxLength: 240,
+              description: "Short note explaining why these threads belong together.",
+            },
+            threadIds: {
+              type: "array",
+              minItems: 1,
+              maxItems: MAX_THREAD_FOLDER_PROPOSAL_THREADS,
+              items: { type: "string" },
+            },
+          },
+          required: ["folderName", "threadIds"],
+          additionalProperties: false,
+        },
+      },
+    },
+    required: ["summary", "groups"],
+    additionalProperties: false,
+  },
+};
+
 export interface PlatformToolActivationFacts {
   readonly installed: boolean;
   readonly trusted: boolean;
@@ -589,7 +697,8 @@ export function platformToolResultTaintsThread(call: {
   if (
     call.name === SUBMIT_OUTPUT_TOOL_NAME ||
     call.name === SEND_TO_USER_TOOL_NAME ||
-    call.name === PROPOSE_PLAN_TOOL_NAME
+    call.name === PROPOSE_PLAN_TOOL_NAME ||
+    call.name === FILE_THREADS_TOOL_NAME
   ) {
     return false;
   }
@@ -1722,6 +1831,203 @@ export const builtinPlanProposalToolPlugin: PlatformToolPluginDefinition = {
   },
 };
 
+function isOctantMode(value: unknown): value is OctantMode {
+  return value === "chat" || value === "work" || value === "code";
+}
+
+function isPlainJsonRecord(value: unknown): value is Readonly<Record<string, unknown>> {
+  return typeof value === "object" && value !== null && !Array.isArray(value);
+}
+
+export const builtinThreadFoldersToolPlugin: PlatformToolPluginDefinition = {
+  kind: PLATFORM_TOOL_CONTRIBUTION_KIND,
+  id: "builtin-thread-folders",
+  modes: ALL_MODES,
+  createTools(port) {
+    const threadFolders = port.threadFolders;
+    if (threadFolders === undefined || !threadFolders.isAvailable()) return undefined;
+    return {
+      definitions: [ORGANIZE_THREADS_TOOL_DEFINITION, FILE_THREADS_TOOL_DEFINITION],
+      close: () => undefined,
+      execute: async ({ name, inputJson, signal }) => {
+        if (signal?.aborted) {
+          return { isError: true, result: { status: "refused", message: "Tool interrupted." } };
+        }
+        if (!threadFolders.isAvailable()) {
+          return {
+            isError: true,
+            result: {
+              status: "refused",
+              message: "Agent folder proposals are turned off in Settings › Sidebar.",
+            },
+          };
+        }
+
+        let parsed: unknown;
+        try {
+          parsed = inputJson.trim() === "" ? {} : JSON.parse(inputJson);
+        } catch {
+          return {
+            isError: true,
+            result: { status: "invalid", message: "Tool arguments must be valid JSON." },
+          };
+        }
+
+        const record = isPlainJsonRecord(parsed) ? parsed : {};
+        const requestedMode = record.mode;
+        if (requestedMode !== undefined && !isOctantMode(requestedMode)) {
+          return {
+            isError: true,
+            result: { status: "invalid", message: "mode must be chat, work, or code." },
+          };
+        }
+        const mode: OctantMode = requestedMode ?? threadFolders.defaultMode ?? port.turn.mode;
+
+        if (name === ORGANIZE_THREADS_TOOL_NAME) {
+          const outcome = threadFolders.readOpenThreads(mode);
+          if (outcome.status !== "ok") {
+            return {
+              isError: true,
+              result: { status: outcome.status, message: outcome.message },
+            };
+          }
+          return {
+            result: {
+              status: "ok",
+              mode: outcome.mode,
+              folders: outcome.folders,
+              threads: outcome.threads,
+            },
+          };
+        }
+
+        if (name === FILE_THREADS_TOOL_NAME) {
+          const summary = typeof record.summary === "string" ? record.summary.trim() : "";
+          if (summary.length === 0) {
+            return {
+              isError: true,
+              result: { status: "invalid", message: "summary must be a non-empty string." },
+            };
+          }
+          if (!Array.isArray(record.groups) || record.groups.length === 0) {
+            return {
+              isError: true,
+              result: { status: "invalid", message: "groups must be a non-empty array." },
+            };
+          }
+
+          const groups: Array<PlatformThreadFolderProposalGroupInput> = [];
+          for (const rawGroup of record.groups) {
+            if (!isPlainJsonRecord(rawGroup)) continue;
+            const folderName =
+              typeof rawGroup.folderName === "string" ? rawGroup.folderName.trim() : "";
+            if (folderName.length === 0) continue;
+            const threadIds = Array.isArray(rawGroup.threadIds)
+              ? rawGroup.threadIds.filter(
+                  (candidate): candidate is string =>
+                    typeof candidate === "string" && candidate.trim().length > 0,
+                )
+              : [];
+            if (threadIds.length === 0) continue;
+
+            let folderId: ThreadFolderId | undefined;
+            if (typeof rawGroup.folderId === "string" && rawGroup.folderId.trim().length > 0) {
+              try {
+                folderId = decodeThreadFolderId(rawGroup.folderId);
+              } catch {
+                return {
+                  isError: true,
+                  result: { status: "invalid", message: "folderId must be a valid folder id." },
+                };
+              }
+            }
+
+            let colour: ThreadFolderColour | undefined;
+            if (rawGroup.colour !== undefined) {
+              try {
+                colour = decodeThreadFolderColour(rawGroup.colour);
+              } catch {
+                return {
+                  isError: true,
+                  result: {
+                    status: "invalid",
+                    message: "colour must be a valid folder palette key.",
+                  },
+                };
+              }
+            }
+
+            let icon: ThreadFolderIcon | undefined;
+            if (rawGroup.icon !== undefined) {
+              try {
+                icon = decodeThreadFolderIcon(rawGroup.icon);
+              } catch {
+                return {
+                  isError: true,
+                  result: {
+                    status: "invalid",
+                    message: "icon must be a valid icon, emoji, or monogram.",
+                  },
+                };
+              }
+            }
+
+            const rationale =
+              typeof rawGroup.rationale === "string" && rawGroup.rationale.trim().length > 0
+                ? rawGroup.rationale.trim()
+                : undefined;
+
+            groups.push({
+              ...(folderId === undefined ? {} : { folderId }),
+              folderName,
+              ...(icon === undefined ? {} : { icon }),
+              ...(colour === undefined ? {} : { colour }),
+              ...(rationale === undefined ? {} : { rationale }),
+              threadIds,
+            });
+          }
+
+          if (groups.length === 0) {
+            return {
+              isError: true,
+              result: {
+                status: "invalid",
+                message: "Each proposed group must include a folderName and at least one threadId.",
+              },
+            };
+          }
+
+          const outcome = threadFolders.createProposal({ mode, summary, groups });
+          if (outcome.status !== "proposed") {
+            return {
+              isError: true,
+              result: { status: outcome.status, message: outcome.message },
+            };
+          }
+          return {
+            result: {
+              status: "proposed",
+              proposalId: outcome.proposalId,
+              mode: outcome.mode,
+              summary: outcome.summary,
+              groupCount: outcome.groupCount,
+              threadCount: outcome.threadCount,
+              groups: outcome.groups,
+              message:
+                "Organize into folders proposal shown to the user. Nothing moves until they approve.",
+            },
+          };
+        }
+
+        return {
+          isError: true,
+          result: { status: "unsupported", message: `Unknown thread folder tool: ${name}` },
+        };
+      },
+    };
+  },
+};
+
 export const BUILTIN_PLATFORM_TOOL_PLUGINS: ReadonlyArray<PlatformToolPluginDefinition> = [
   builtinSubmitOutputToolPlugin,
   builtinSendToUserToolPlugin,
@@ -1731,6 +2037,7 @@ export const BUILTIN_PLATFORM_TOOL_PLUGINS: ReadonlyArray<PlatformToolPluginDefi
   builtinHtmlVisualToolPlugin,
   builtinPlaybooksToolPlugin,
   builtinPlanProposalToolPlugin,
+  builtinThreadFoldersToolPlugin,
 ];
 
 const CONTRIBUTED_REFUSED: PlatformToolResult = {

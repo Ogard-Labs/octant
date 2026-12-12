@@ -151,6 +151,7 @@
     "./remote-server-forwarder": "./src/remoteServerForwarder.ts",
     "./use-connection-status": "./src/useConnectionStatus.ts",
     "./theme-client": "./src/themeClient.ts",
+    "./thread-folder-client": "./src/threadFolderClient.ts",
     "./usage-client": "./src/usageClient.ts",
     "./expo-secure-device-key-store": "./src/expoSecureDeviceKeyStore.ts",
     "./mobile-inbox-client": "./src/mobileInboxClient.ts",

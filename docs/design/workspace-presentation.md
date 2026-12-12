@@ -425,6 +425,33 @@ threads are never hidden behind the primary checkout's Show more. Project View a
 Project Overview are real features, not
 decorative shortcuts.
 
+**Sidebar thread folders (opt-in, Experimental).** When **Settings › Sidebar ›
+Thread folders** is off (the default), the sidebar arrangement menu omits
+**Folders**, any previously stored `"folders"` choice falls back to **Status**,
+and the sidebar makes no folder requests. When enabled, choosing **Folders**
+groups open threads per mode across Projects while keeping **Pinned** on top,
+the **Working** dock and **Settled** shelf fixed at the foot, and unfiled
+threads under **Not in a folder**. Every folder row reuses the standard thread
+row component unchanged, and folders longer than eight rows fold behind **Show
+more (n)**. A collapsed folder header shows its mark (curated icon, emoji, or
+monogram) tinted from the semantic palette tokens, its name, its thread count, a
+needs-you indicator when any thread inside needs attention, and a working
+spinner when any thread inside is working (while the working thread itself stays
+in the Working dock). With no folders yet, an empty state explains the feature
+and offers **Ask an agent to organize** and **New folder**. Each folder offers a
+Customize dialog (near-solid surface, no `backdrop-filter`, semantic token
+colours, Icon / Emoji / Monogram), a menu (Pin folder, Rename, Customize,
+_Collect new threads_ with live match preview before saving, _Add related
+threads_ confirmation-gated, Move up / Move down, and non-destructive Delete),
+and drag-and-drop filing into folders or out to _Not in a folder_. Pending agent
+groupings appear as an **Organize into folders** proposal card with **Approve**,
+**Edit groups** (untick or move threads and rename folders before approving),
+and **Dismiss**, followed by an **Undo** action after approval. Full keyboard
+access covers Left/Right to collapse and expand folders, Up/Down across folders
+and threads, Shift+F10 or ContextMenu for the folder menu, F2 to rename,
+Alt+ArrowUp / Alt+ArrowDown to reorder folders, Delete to delete a folder
+non-destructively, and **Move to folder…** in the thread row menu.
+
 The sidebar starts under the window row, which holds the window's own controls
 and none of the list's. Its head
 pairs the mode switch on the left with compact icon actions on the right

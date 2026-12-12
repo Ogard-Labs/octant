@@ -31,7 +31,10 @@ import {
   SidebarRowLayoutContext,
   SidebarRowPropertiesContext,
 } from "../shell/sidebarRowProperties";
-import { ProjectSidebarSection } from "../projects/ProjectSidebarSection";
+import {
+  ProjectSidebarSection,
+  type ThreadFoldersSidebarBinding,
+} from "../projects/ProjectSidebarSection";
 import { isScratchProject } from "../projects/scratchProject";
 import { coordinatorThreads } from "../code/coordinatorWorkerListing";
 import { useServerCodeProjects } from "../projects/serverProjectEntries";
@@ -227,6 +230,7 @@ export interface SidebarContainerProps {
   /** Absent where this window cannot change memory, which hides Leave no trace. */
   readonly personMemoryClient?: PersonMemoryClient;
   readonly threadStatus: ReturnType<typeof projectThreadsAccessForMode>["status"];
+  readonly threadFolders?: ThreadFoldersSidebarBinding;
   readonly workStatus: ReturnType<typeof useWorkThreadNavigation>["status"];
   readonly workspace: ShellSidebarProps["workspace"];
 }
@@ -999,6 +1003,9 @@ export const SidebarContainer = memo(function SidebarContainer(props: SidebarCon
                         : undefined
                     }
                     statusHeadings={settings.sidebarListHeadings === true}
+                    {...(props.threadFolders === undefined
+                      ? {}
+                      : { threadFolders: props.threadFolders })}
                     projectViewsMode={activeMode === "code" ? "code" : "work"}
                     projectViewSwitcherPresentation={settings.projectViewSwitcherPresentation}
                     onProjectViewSwitcherPresentationChange={(presentation) =>

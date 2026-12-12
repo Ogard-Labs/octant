@@ -891,6 +891,38 @@ cannot rank the same facts differently.
 The filter and the ordering live in the Project View menu of both visible
 modes, Work and Code, each with its own set of saved views.
 
+### Sidebar thread folders
+
+Sidebar thread folders are an opt-in, experimental way to group open threads
+across Projects (maintainer decisions, 2026-12-12). They start off
+(`threadFoldersEnabled: false`), and when off the host runs no folder rules,
+registers no folder agent tools, serves no sidebar folder fetches, and keeps any
+previously saved folder data intact on disk until the setting is turned back on.
+
+- **Scope and cardinality:** Folders are global across Projects and persisted
+  separately per mode (`chat`, `work`, `code`, with the visible Work sidebar
+  using `work` and Code using `code`). Each thread belongs to at most one folder
+  at a time so folder counts stay honest.
+- **Persistence:** Folders, thread memberships, and folder rules live locally in
+  the host event journal and its rebuildable SQLite projection beside shell
+  settings, with zero cloud sync or telemetry.
+- **Manual, rule, and proposal provenance:** Every membership records whether it
+  was filed manually (`manual`), by a folder rule (`rule`), or by an approved
+  agent proposal (`proposal`). Folder rules reuse the Project View filter
+  criteria (Projects, environments, sidebar statuses, and activity window) plus
+  optional branch prefix and title substring filters, preview matching threads
+  before saving, never move pinned threads out of Pinned, and never overwrite
+  manual filing. Auto-filing newly created threads runs only when both **Thread
+  folders** and **Auto-file new threads** are enabled.
+- **Non-destructive management:** Moving a thread into or out of a folder never
+  changes its status, Project, branch, or worktree. Deleting a folder returns
+  its threads to unfiled (_Not in a folder_) and never deletes threads.
+- **Approval-gated agent organization:** When both **Thread folders** and **Let
+  agents propose folders** are enabled, agents gain read-only `organize_threads`
+  and proposal-only `file_threads`. Proposals never mutate folders until the
+  person explicitly approves them (with optional group edits) and always capture
+  an undo snapshot so approval can be reverted in one step.
+
 ## Thread visibility and completion
 
 A Chat, Work, or Code thread has two resting states beside archive, both fields

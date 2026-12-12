@@ -395,6 +395,24 @@ export function ThreadRowActionsGutter(props: {
       label: destination.label,
       value: destination.key,
     })),
+    ...(props.actions.folderMove === undefined
+      ? []
+      : [
+          ...props.actions.folderMove.folders.map((folder) => ({
+            icon: <FolderPlus aria-hidden="true" size={16} />,
+            label: `Move to folder · ${folder.name}`,
+            value: `move-folder:${folder.id}`,
+          })),
+          ...(props.actions.folderMove.folderIdForThread(threadId) === undefined
+            ? []
+            : [
+                {
+                  icon: <FolderPlus aria-hidden="true" size={16} />,
+                  label: "Remove from folder",
+                  value: "remove-folder",
+                } as const,
+              ]),
+        ]),
   ];
   return (
     <span className="sidebar-navigation__thread-actions">
@@ -466,6 +484,14 @@ export function ThreadRowActionsGutter(props: {
             if (value === "wake") props.actions.onWakeThread?.(threadId);
             const preset = snoozePresets.find((candidate) => `snooze:${candidate.id}` === value);
             if (preset !== undefined) props.actions.onSnoozeThread?.(threadId, preset.until);
+            if (value === "remove-folder") {
+              props.actions.folderMove?.onRemoveFromFolder(threadId);
+            } else if (value.startsWith("move-folder:")) {
+              props.actions.folderMove?.onAssignFolder(
+                threadId,
+                value.slice("move-folder:".length),
+              );
+            }
             pullRequestDestinations.find((destination) => destination.key === value)?.run();
           }}
           selectionMode="action"

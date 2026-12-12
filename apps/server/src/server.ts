@@ -77,6 +77,9 @@ import {
 import { Effect, Schema, Scope } from "effect";
 import { WorkFileListingService } from "./work/workFileListingService";
 import { WorkThreadService } from "./work/workThreadService";
+import type { ThreadFolderStatusReader } from "./threadFolders/threadFolderService";
+import type { SidebarThreadStatusInput } from "@octant/domain/sidebar-thread-status-policy";
+import { threadShelf, threadWoke } from "@octant/domain/thread-completion-policy";
 import { WorkTurnService } from "./work/workTurnService";
 import { workSessionKey } from "./work/workTurnRuntime";
 import { CodeService } from "./code/codeService";
@@ -228,6 +231,7 @@ import { createHostSiblingThreadsSlot } from "./siblingThreads/hostSiblingThread
 import type { ThreadReadToolPort } from "./siblingThreads/threadLifecyclePort";
 import type { WorkThreadActionsSlot } from "./siblingThreads/crossProjectLaunch";
 import type { NavigatorStopSlot } from "./navigatorAssistant/navigatorTools";
+import { createThreadFolderHostPort } from "./threadFolders/threadFolderTools";
 import { wireReplica } from "./wiring/replica";
 import { createPrefixRouteDispatcher } from "./wiring/routeDispatch";
 
@@ -692,6 +696,7 @@ export function startOctantServer(
       windowAuthorityStore,
       workThreadProjection,
     });
+    const threadFolderStatusReaderSlot: { current?: ThreadFolderStatusReader } = {};
     const {
       authorizeWorkThreadForWindow,
       codeBoardPlanProgressSource,
@@ -720,6 +725,8 @@ export function startOctantServer(
       spendCeilingService,
       themeRoutes,
       themeService,
+      threadFolderRoutes,
+      threadFolderService,
       workProjectStatusFiles,
       workProjectStatusReader,
     } = yield* wireWorkspace({
@@ -744,6 +751,8 @@ export function startOctantServer(
       options,
       persistence,
       providerRuntimeRegistry,
+      readThreadStatus: (mode, threadIds, nowIso) =>
+        threadFolderStatusReaderSlot.current?.(mode, threadIds, nowIso) ?? new Map(),
       resolveProjectStrict,
       spendCeilingHolder,
       windowAuthorityStore,
@@ -1444,6 +1453,7 @@ export function startOctantServer(
       pullRequestReviewRoutes,
       codeCompletedThreadSource,
       codeOperationRuntime,
+      isCodeThreadFollowUpOpen,
       codeService,
       activeWorkProjects,
       codeActiveWorkForWindow,
@@ -2131,6 +2141,7 @@ export function startOctantServer(
       githubIssueContextService,
       goalService,
       planService,
+      threadFolderService,
       imageGenerationOffers,
       videoOffers,
       keptImageChoices,
@@ -2306,6 +2317,82 @@ export function startOctantServer(
       canOpenThread: canOpenWorkOrCodeThread,
       isPerson: (windowId) => !isRoutineHostScope(windowId) && !isRestrictedDeviceScope(windowId),
     });
+    threadFolderStatusReaderSlot.current = (mode, threadIds, nowIso) => {
+      const statuses = new Map<string, Partial<SidebarThreadStatusInput>>();
+      if (threadIds.length === 0) return statuses;
+      const requested = new Set(threadIds);
+      const nowMs = Date.parse(nowIso);
+
+      if (mode === "code") {
+        const waits = threadWaitsService?.threadsWaitingSince("code", threadIds);
+        for (const thread of persistence.readCodeThreads()) {
+          const threadId = String(thread.id);
+          if (!requested.has(threadId)) continue;
+          const base =
+            codeService instanceof CodeService
+              ? codeService.threadStatusFacts(thread, nowIso, waits)
+              : {};
+          const followUpOpen = isCodeThreadFollowUpOpen(thread.id);
+          statuses.set(threadId, {
+            ...base,
+            attention: base.attention === true || followUpOpen,
+          });
+        }
+        return statuses;
+      }
+
+      if (mode === "work") {
+        const waits = threadWaitsService?.threadsWaitingSince("work", threadIds);
+        for (const thread of workThreadProjection.list()) {
+          const threadId = String(thread.id);
+          if (!requested.has(threadId)) continue;
+          const activity = {
+            ...observeWorkThreadRuntime(thread.id),
+            ...liveTurns.read(threadId),
+          };
+          statuses.set(
+            threadId,
+            workThreadService.threadStatusFacts(thread, activity, nowIso, waits),
+          );
+        }
+      }
+
+      if (mode === "chat" || mode === "work") {
+        const chatRows = new Map(
+          chatService.navigation().threads.map((row) => [String(row.id), row] as const),
+        );
+        for (const thread of persistence.readChatThreads()) {
+          const threadId = String(thread.id);
+          if (!requested.has(threadId)) continue;
+          const row = chatRows.get(threadId);
+          const working = row?.executing === true;
+          const attention = row?.awaitingInput === true;
+          const shelf = threadShelf(thread, {
+            now: nowIso,
+            executing: working,
+            awaitingInput: attention,
+          });
+          const limited =
+            row?.limited !== undefined &&
+            shelf === "active" &&
+            (row.limited.resetsAt === undefined || Date.parse(row.limited.resetsAt) > nowMs);
+          const woke = threadWoke(thread, {
+            now: nowIso,
+            executing: working,
+            awaitingInput: attention,
+          });
+          statuses.set(threadId, {
+            working,
+            attention,
+            limited,
+            waiting: false,
+            woke,
+          });
+        }
+      }
+
+      return statuses;
+    };
     // A Work thread's agent shell ends with the thread.
     onThreadArchived((threadId) => {
       void codeOperationRuntime?.terminals
@@ -2997,6 +3084,12 @@ export function startOctantServer(
         }),
         html: buildInlineHtmlHostPort(input),
         ...(playbooks === undefined ? {} : { playbooks }),
+        threadFolders: createThreadFolderHostPort({
+          windowId: input.windowId,
+          defaultMode: input.mode === "code" ? "code" : "work",
+          ...(input.threadId === undefined ? {} : { sourceThreadId: input.threadId }),
+          service: threadFolderService,
+        }),
       };
       const set = composeBuiltinPlatformToolSet({
         port,
@@ -3526,6 +3619,7 @@ export function startOctantServer(
       persistence,
       windowAuthorityStore,
       themeRoutes,
+      threadFolderRoutes,
       threadCheckpointRoutes,
       threadExportRoutes,
       threadHandOffRoutes,

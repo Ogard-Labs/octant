@@ -143,6 +143,16 @@ export interface ThreadRowActions {
   readonly onSetCoordinatorWake?: (threadId: string, wake: boolean) => void;
   /** The thread's Continue after restart switch, in every mode. */
   readonly onSetRestartContinuation?: (threadId: string, continueAfterRestart: boolean) => void;
+  /**
+   * Keyboard-accessible folder assignment choices. Present only when the
+   * opt-in Thread folders setting is turned on.
+   */
+  readonly folderMove?: {
+    readonly folders: ReadonlyArray<{ readonly id: string; readonly name: string }>;
+    readonly folderIdForThread: (threadId: string) => string | undefined;
+    readonly onAssignFolder: (threadId: string, folderId: string) => void;
+    readonly onRemoveFromFolder: (threadId: string) => void;
+  };
 }
 
 export function threadRowMenuIsEmpty(actions: ThreadRowActions | undefined): boolean {
@@ -173,7 +183,8 @@ export function threadRowMenuIsEmpty(actions: ThreadRowActions | undefined): boo
     actions.onEditCoordinatorBounds === undefined &&
     actions.onSetMessageWake === undefined &&
     actions.onSetCoordinatorWake === undefined &&
-    actions.onSetRestartContinuation === undefined
+    actions.onSetRestartContinuation === undefined &&
+    actions.folderMove === undefined
   );
 }
 

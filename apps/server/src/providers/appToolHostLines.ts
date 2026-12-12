@@ -105,6 +105,10 @@ const GUIDE_LINES: Readonly<Record<string, string>> = {
   octant_transcribe: TRANSCRIBE_TOOL_HOST_LINE,
   octant_zen:
     "Read and arrange this Zen space with octant_zen: pin threads, add widgets, move elements.",
+  organize_threads:
+    "Inspect open sidebar threads and existing folders with organize_threads before proposing a folder grouping.",
+  file_threads:
+    "Propose organizing open sidebar threads into folders with file_threads; nothing moves until the person approves the card.",
 };
 
 /**

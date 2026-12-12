@@ -89,9 +89,10 @@ function isDockedWorking(thread: SidebarActivityThread): boolean {
 
 /**
  * How a mode's sidebar arranges its threads: by Project, by when they last
- * moved (the Activity feed), or by what each one needs (Status).
+ * moved (the Activity feed), by what each one needs (Status), or in opt-in
+ * user/agent-organized Folders.
  */
-export type SidebarThreadArrangement = "projects" | "activity" | "status";
+export type SidebarThreadArrangement = "projects" | "activity" | "status" | "folders";
 
 // The stored words predate Status: "on" was the feed and "off" the tree, so
 // they keep those meanings and an existing choice survives.
@@ -99,12 +100,26 @@ const STORED_ARRANGEMENT: Readonly<Record<string, SidebarThreadArrangement>> = {
   on: "activity",
   off: "projects",
   status: "status",
+  folders: "folders",
 };
 const ARRANGEMENT_WORD: Readonly<Record<SidebarThreadArrangement, string>> = {
   activity: "on",
   projects: "off",
   status: "status",
+  folders: "folders",
 };
+
+/**
+ * Resolves the active sidebar arrangement against the opt-in Thread folders
+ * setting: when Thread folders is off, a previously saved `"folders"` choice
+ * falls back to `"status"` so the default sidebar remains unchanged.
+ */
+export function resolveThreadArrangement(
+  arrangement: SidebarThreadArrangement,
+  threadFoldersEnabled: boolean,
+): SidebarThreadArrangement {
+  return arrangement === "folders" && !threadFoldersEnabled ? "status" : arrangement;
+}
 
 /**
  * The arrangement this mode's sidebar shows. A mode nobody has chosen for

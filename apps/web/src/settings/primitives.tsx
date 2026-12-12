@@ -126,6 +126,7 @@ export function useRevealedFocus(rowRef: RefObject<HTMLElement | null>, focused:
 export interface SettingRowProps {
   readonly settingId: string;
   readonly label: ReactNode;
+  readonly badge?: ReactNode;
   readonly htmlFor?: string;
   readonly description?: ReactNode;
   readonly scope: SettingsScope;
@@ -166,6 +167,7 @@ export interface SettingRowProps {
 export function SettingRow({
   settingId,
   label,
+  badge,
   htmlFor,
   description,
   scope,
@@ -209,6 +211,7 @@ export function SettingRow({
           data-labelled-by-section={labelledBySection ? "true" : "false"}
         >
           {label}
+          {badge === undefined ? null : <> {badge}</>}
         </span>
       ) : (
         <label
@@ -217,6 +220,7 @@ export function SettingRow({
           htmlFor={htmlFor}
         >
           {label}
+          {badge === undefined ? null : <> {badge}</>}
         </label>
       )}
       {/* The scope rides inside the hint line because .setrow declares exactly

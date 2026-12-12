@@ -178,6 +178,8 @@ import {
   type ProjectedWindowWorkspace,
   type ProjectedEnvironmentPresentation,
 } from "./shellProjection";
+import { readThreadFolderState } from "./threadFolderProjection";
+import type { ThreadFolderState } from "@octant/contracts/thread-folders";
 import { withStartupFailureReason } from "../startupFailureReason";
 import { openAdmittedSqlite, openSqlite, type SqliteConnection } from "./sqlitePort";
 import { prepareStore } from "./storePath";
@@ -222,6 +224,7 @@ export interface PersistenceService {
   readonly replicaMembershipProjection: ReplicaMembershipProjection;
   readonly replicaArtifactProjection: ReplicaArtifactProjection;
   readonly readShellSettings: () => ProjectedShellSettings | undefined;
+  readonly readThreadFolderState: (mode: OctantMode) => ThreadFolderState;
   readonly readWindowWorkspace: (windowId: WindowId) => ProjectedWindowWorkspace | undefined;
   readonly readWindowWorkspaces: () => ReadonlyArray<ProjectedWindowWorkspace>;
   readonly readEnvironmentPresentation: (
@@ -685,6 +688,7 @@ async function acquirePersistence(options: PersistenceLiveOptions): Promise<Pers
       replicaMembershipProjection: runtime.replicaMembershipProjection,
       replicaArtifactProjection: runtime.replicaArtifactProjection,
       readShellSettings: () => readShellSettings(connection),
+      readThreadFolderState: (mode) => readThreadFolderState(connection, mode),
       readWindowWorkspace: (windowId) => readWindowWorkspace(connection, windowId),
       readWindowWorkspaces: () => readWindowWorkspaces(connection),
       readEnvironmentPresentation: (windowId) => readEnvironmentPresentation(connection, windowId),
