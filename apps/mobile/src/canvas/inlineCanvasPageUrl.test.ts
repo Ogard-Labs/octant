@@ -62,9 +62,11 @@ describe("inline canvas native WebView rules", () => {
     const frame = document.createElement("iframe");
     frame.id = "octant-frame";
     document.body.append(frame);
-    const scriptMatch = html.match(/<script>([\s\S]*?)<\/script>/);
-    expect(scriptMatch?.[1]).toBeDefined();
-    new Function(scriptMatch![1]!)();
+    const shellScript = new DOMParser()
+      .parseFromString(html, "text/html")
+      .querySelector("script")?.textContent;
+    expect(shellScript).toBeTruthy();
+    new Function(shellScript ?? "")();
 
     // Real bridge payload from `canvasDesignPage.ts`: `{ channel, type: "size", height }`.
     window.dispatchEvent(
@@ -158,9 +160,11 @@ describe("inline canvas native WebView rules", () => {
     const frame = document.createElement("iframe");
     frame.id = "octant-frame";
     document.body.append(frame);
-    const scriptMatch = html.match(/<script>([\s\S]*?)<\/script>/);
-    expect(scriptMatch?.[1]).toBeDefined();
-    new Function(scriptMatch![1]!)();
+    const shellScript = new DOMParser()
+      .parseFromString(html, "text/html")
+      .querySelector("script")?.textContent;
+    expect(shellScript).toBeTruthy();
+    new Function(shellScript ?? "")();
     window.dispatchEvent(
       new MessageEvent("message", {
         source: frame.contentWindow,

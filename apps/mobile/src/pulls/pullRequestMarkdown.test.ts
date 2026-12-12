@@ -16,6 +16,11 @@ describe("parsePullRequestMarkdown", () => {
     ]);
   });
 
+  it("strips nested and unclosed HTML comments completely without leaving comment openers", () => {
+    const raw = "Visible <!<!-- inner -->-- hidden --> text<!-- unclosed tail";
+    expect(parsePullRequestMarkdown(raw)).toEqual([{ kind: "markdown", text: "Visible  text" }]);
+  });
+
   it("turns remote markdown and HTML images into explicit confirmation links instead of auto-fetching", () => {
     const raw = [
       "Before screenshot:",

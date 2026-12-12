@@ -8,7 +8,6 @@ export type PullRequestMarkdownBlock =
       readonly label: string;
     };
 
-const HTML_COMMENT_RE = /<!--[\s\S]*?-->/g;
 const BR_TAG_RE = /<br\s*\/?>/gi;
 const DETAILS_RE =
   /<details(?:\s+[^>]*)?>\s*(?:<summary(?:\s+[^>]*)?>([\s\S]*?)<\/summary>)?([\s\S]*?)<\/details>/gi;
@@ -32,9 +31,24 @@ function isSafeHttpUrl(raw: string): boolean {
   }
 }
 
+/**
+ * Removes HTML comments (`<!-- ... -->`) iteratively until none remain, so
+ * nested markers like `<!<!--x-->-- ... -->` cannot reform a comment and
+ * unclosed `<!--` tails are dropped cleanly without regex backtracking.
+ */
+function stripHtmlComments(raw: string): string {
+  let current = raw;
+  for (;;) {
+    const start = current.indexOf("<!--");
+    if (start === -1) return current;
+    const end = current.indexOf("-->", start + 4);
+    if (end === -1) return current.slice(0, start);
+    current = current.slice(0, start) + current.slice(end + 3);
+  }
+}
+
 function normalizeInlineMarkdown(raw: string): string {
-  return raw
-    .replace(HTML_COMMENT_RE, "")
+  return stripHtmlComments(raw)
     .replace(BR_TAG_RE, "\n")
     .replace(/<\/?(?:p|div|span|center|sub|sup|kbd)[^>]*>/gi, "")
     .replace(/\n{3,}/g, "\n\n")
@@ -116,7 +130,7 @@ function extractImagesAndBadges(text: string): ReadonlyArray<PullRequestMarkdown
  * - surfaces severity markers as compact badges
  */
 export function parsePullRequestMarkdown(raw: string): ReadonlyArray<PullRequestMarkdownBlock> {
-  const stripped = raw.replace(HTML_COMMENT_RE, "");
+  const stripped = stripHtmlComments(raw);
   const out: PullRequestMarkdownBlock[] = [];
   let cursor = 0;
   DETAILS_RE.lastIndex = 0;
