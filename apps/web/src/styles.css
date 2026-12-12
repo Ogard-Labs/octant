@@ -1542,6 +1542,10 @@ strong {
   padding: 2px 0 2px var(--pane-header-inset);
 }
 
+.workspace-pane__header[data-header-kind="tabs"] {
+  padding-block: 0;
+}
+
 /* A header that shows a title (data-header-kind="title") starts its text 20px
    after the stage's left edge, on the thread column's own inset (the 40px
    gutter is 20px a side), so the mark stands over the transcript's left edge as
@@ -2183,6 +2187,8 @@ html[data-octant-native-host="true"]
    asked for 604px and scrolled in a 400px pane instead of sharing it. Chips
    at their minimum overflow the row, and the strip scrolls them. */
 .workspace-content-tabs__list {
+  display: flex;
+  height: var(--oct-pane-header-h);
   width: 100%;
   max-width: none;
   gap: var(--oct-space-2);
@@ -4892,17 +4898,13 @@ html[data-octant-increased-contrast="true"] .environment-checkout {
 .panel-tabs > .panel-tabs__new {
   flex: none;
 }
-/* A pane's conversation tabs are a row of equal chips: each open thread is
-   its own soft card at a shared width, so the row reads as a set of open
-   conversations rather than a line of links with one highlighted. The open
-   one is the brighter chip with a hairline edge; the rest sit a step back.
-   The side panel's tab bar wears the same recipe through these selectors.
-   Other dock tool tabs keep the bare recipe above. */
+/* The conversation and tool strips share the pane header's height.
+   Pages inside a tool keep the smaller tab above. */
 :is(.workspace-content-tabs, .side-panel-bar__tabs) .content-tab {
   flex: 0 1 216px;
-  min-width: 112px;
+  min-width: 88px;
   max-width: 216px;
-  height: 28px;
+  height: var(--oct-pane-header-h);
   color: var(--oct-fg-2);
   background: transparent;
   border-radius: var(--oct-radius-sm);
@@ -4911,13 +4913,16 @@ html[data-octant-increased-contrast="true"] .environment-checkout {
      alone it boxed the title and left the × outside. */
   position: relative;
 }
-/* A tool is a parent of its pages. Give it a larger hit area and a
-   stronger selection, while keeping conversation tabs at their own size. */
+/* Reserve space for the current title first. The strip scrolls once the
+   other tabs reach their minimum, keeping the mark and close reachable. */
+.workspace-content-tabs .content-tab:has([aria-selected="true"]) {
+  flex-shrink: 0.25;
+  min-width: min(100%, 152px);
+}
 .side-panel-bar__tabs .content-tab {
   flex: 0 1 auto;
   width: 216px;
   min-width: 108px;
-  height: 32px;
   --oct-wash-selected: var(--workspace-tool-selected);
 }
 :is(.workspace-content-tabs, .side-panel-bar__tabs) .content-tab:hover {
@@ -4942,8 +4947,8 @@ html[data-octant-increased-contrast="true"] .environment-checkout {
 }
 :is(.workspace-content-tabs, .side-panel-bar__tabs) .content-tab > .content-tab__select {
   flex: 1 1 auto;
-  height: 28px;
-  min-height: 28px;
+  height: var(--oct-pane-header-h);
+  min-height: var(--oct-pane-header-h);
   max-width: none;
   padding: 0 var(--oct-space-8) 0 var(--oct-space-2);
   justify-content: flex-start;
@@ -4952,9 +4957,6 @@ html[data-octant-increased-contrast="true"] .environment-checkout {
 }
 .workspace-content-tabs .content-tab__select > :is(svg, .workspace-pane__provider) {
   flex: none;
-}
-.side-panel-bar__tabs .content-tab > .content-tab__select {
-  height: 32px;
 }
 :is(.workspace-content-tabs, .side-panel-bar__tabs) .content-tab__select[aria-selected="true"] {
   font-weight: var(--oct-weight-medium);

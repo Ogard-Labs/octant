@@ -49,7 +49,7 @@ const MODE_COPY: Record<FirstRunTaskMode, { readonly label: string; readonly lea
   },
   code: {
     label: "Code",
-    lead: "Code works inside the folder and asks before it changes a file.",
+    lead: "Your mode controls when Octant asks before editing files.",
   },
 };
 
@@ -370,8 +370,7 @@ export function FirstRunProjectStep(props: FirstRunProjectStepProps) {
   return (
     <div className="first-run__step">
       <p className="first-run__intro">
-        A thread starts in a Project: one folder you choose. {MODE_COPY[props.mode].lead} Choosing a
-        folder does not change access permissions.
+        {MODE_COPY[props.mode].lead} Choosing a folder leaves your access settings unchanged.
       </p>
 
       {modes.length > 1 || hasProjects ? (

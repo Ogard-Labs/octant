@@ -5096,8 +5096,34 @@ html[data-octant-reduced-motion="true"] .composer-field__actions button[data-var
     flex-wrap: wrap;
     row-gap: var(--oct-space-1);
   }
+  /* Reserve Send's actual width. Only wrap a crowded toolbar when the
+     leading controls would lose their mode or provider. */
   .composer-row__leading {
-    flex: 1 1 100%;
+    flex-basis: min(100%, max(216px, 13rem));
+    flex-wrap: wrap;
+    overflow: visible;
+  }
+  .composer-row
+    .composer-row__leading
+    > :is(.code-composer-adapter__context-picker, .composer-model-picker) {
+    flex: 1 1 80px;
+    max-width: fit-content;
+    min-width: 0;
+  }
+  .composer-row .composer-model-picker__setup {
+    max-width: 100%;
+    min-width: 0;
+  }
+}
+@container composer-under (max-width: 380px) {
+  .composer-model-picker__trigger-level:has(.composer-effort-bars)
+    .composer-model-picker__level-label {
+    display: none;
+  }
+}
+@container composer-under (max-width: 310px) {
+  .composer-model-picker__setup-detail {
+    display: none;
   }
 }
 .composer-actions {
@@ -5117,7 +5143,7 @@ html[data-octant-reduced-motion="true"] .composer-field__actions button[data-var
 .composer-row .composer-model-picker {
   display: flex;
   min-width: 0;
-  max-width: 220px;
+  max-width: min(100%, 220px);
   flex: 0 1 auto;
 }
 .composer-row .composer-model-picker__trigger {
