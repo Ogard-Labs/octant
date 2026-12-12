@@ -97,6 +97,7 @@ import { useAppleSimulatorScreen } from "../apple/useAppleSimulatorScreen";
 import { useAppleSimulatorLiveScreen } from "../apple/useAppleSimulatorLiveScreen";
 import { useAppleWorkbench } from "../apple/useAppleWorkbench";
 import { serverCodeProjectFor, useServerCodeProjects } from "../projects/serverProjectEntries";
+import { useCloudMachineProjectWakeStatus } from "../projects/useCloudMachineProjectWake";
 import { draftStoreProp, editorDraftsOf } from "../editor/editorDraftStore";
 
 const MonacoEditorPane = lazy(() =>
@@ -274,6 +275,16 @@ export function CodeWorkspace(props: CodeWorkspaceProps) {
     props.controller.activeView?.thread.id === props.tab.threadId
       ? props.controller.activeView
       : undefined;
+  const serverProject =
+    view?.checkout.kind === "remote-root"
+      ? serverCodeProjectFor(serverCodeProjects, view.thread.projectId)
+      : undefined;
+  // CodeThreadWorkspace owns wake-on-open for `code-overview`; other server
+  // thread tabs (Terminal, Git, Files, Tests) wake the machine directly and
+  // load automatically once running instead of failing into a suspended error.
+  const serverTabWakeStatus = useCloudMachineProjectWakeStatus({
+    project: props.tab.kind === "code-overview" ? undefined : serverProject,
+  });
   const hasComposerModeMenu = useHasComposerModeMenu(String(props.tab.threadId));
   const threadForModeMenu = view?.thread;
   const onOpenCodeThread = props.onOpenCodeThread;
@@ -399,9 +410,7 @@ export function CodeWorkspace(props: CodeWorkspaceProps) {
   // server. Its terminal is a login there, its file, Git, and test tabs read
   // and run there, and its pull request is opened from the branch it pushed
   // from there; the tabs this host does not offer for it yet say so.
-  const serverThread =
-    view.checkout.kind === "remote-root" &&
-    serverCodeProjectFor(serverCodeProjects, view.thread.projectId) !== undefined;
+  const serverThread = view.checkout.kind === "remote-root" && serverProject !== undefined;
   if (serverThread && !SERVER_THREAD_TABS.has(props.tab.kind)) {
     return (
       <OctantEmpty
@@ -422,6 +431,38 @@ export function CodeWorkspace(props: CodeWorkspaceProps) {
         message="This thread's checkout is a folder on a remote computer, which Octant no longer supports."
         state="neutral"
         title={`${props.tab.title} is not available here`}
+      />
+    );
+  }
+  const hasLoadedFile =
+    props.tab.kind === "code-file" && props.projections?.file?.path === props.tab.relativePath;
+  if (
+    serverThread &&
+    serverTabWakeStatus !== undefined &&
+    !hasLoadedFile &&
+    (props.tab.kind === "code-terminal" ||
+      props.tab.kind === "code-git" ||
+      props.tab.kind === "code-test" ||
+      props.tab.kind === "code-file")
+  ) {
+    return (
+      <OctantEmpty
+        {...(serverTabWakeStatus.action === undefined
+          ? {}
+          : { action: serverTabWakeStatus.action })}
+        eyebrow="Cloud computer"
+        {...(serverTabWakeStatus.kind === "waking" || serverTabWakeStatus.kind === "resuming"
+          ? {}
+          : { message: serverTabWakeStatus.text })}
+        role={serverTabWakeStatus.role}
+        state={serverTabWakeStatus.tone === "warning" ? "warning" : "loading"}
+        title={
+          serverTabWakeStatus.kind === "failed"
+            ? `${serverProject.name} could not be woken`
+            : serverTabWakeStatus.kind === "suspended"
+              ? `${serverProject.name} is suspended`
+              : serverTabWakeStatus.text
+        }
       />
     );
   }

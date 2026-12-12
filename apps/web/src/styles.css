@@ -121,6 +121,9 @@
      components.css wears the in-page card's hairline outline and this token is
      only the drop that stands it off the page. */
   --octant-shadow-pop: 0 16px 40px -14px rgb(0 0 0 / 70%);
+  /* Modal dialogs sit above every in-page and floating layer with a deeper
+     grounding drop shadow and no lit inner rim. */
+  --octant-shadow-dialog: 0 20px 56px -12px rgb(0 0 0 / 72%);
   /* Elevated material shared by the composer and the ask cards stacked above
      it (maintainer decision, 2026-12-11): a quiet specular top highlight and
      soft grounding drop, cleared under increased contrast and forced colours. */
@@ -263,6 +266,7 @@ html[data-octant-theme-mode="light"] {
   --octant-well: color-mix(in srgb, var(--octant-text-strong) 5%, transparent);
   --octant-shadow-overlay: 0 0 0 1px rgb(16 24 40 / 10%), 0 12px 32px -12px rgb(16 24 40 / 28%);
   --octant-shadow-pop: 0 16px 40px -14px rgb(16 24 40 / 28%);
+  --octant-shadow-dialog: 0 20px 56px -12px rgb(16 24 40 / 32%);
   --octant-shadow-card-float:
     inset 0 1px 0 rgb(255 255 255 / 70%), 0 10px 24px -10px rgb(16 24 40 / 16%);
   --octant-glass-bg: color-mix(in srgb, var(--octant-floating) 60%, transparent);

@@ -555,7 +555,7 @@ export function CodeThreadWorkspace(props: CodeThreadWorkspaceProps) {
   const mayRestoreWorktree = props.pairedDevice !== true || props.actsAsHostPerson === true;
   const cloudMachineWakeNotice = useCloudMachineProjectWake({
     project: serverProject,
-    autoWake: mayRestoreWorktree,
+    autoWake: mayRestoreWorktree && !readOnly,
   });
   const { worktreePort: sessionWorktreePort } = props;
   const worktreeClient = useMemo(

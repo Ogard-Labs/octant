@@ -106,6 +106,7 @@ const DRAWN_HERE: ReadonlyMap<string, string> = new Map([
   ],
   ["agents/AgentRunDependencyGraph.tsx", "diagram edges, a hairline weight of their own"],
   ["agents/AgentsCenterGraph.tsx", "diagram edges, a hairline weight of their own"],
+  ["code/PullRequestChecksDonut.tsx", "proportional segmented SVG donut ring for PR checks"],
   ["browser/BrowserMarkupStage.tsx", "marks a person draws on a page; the width is their choice"],
 ]);
 
