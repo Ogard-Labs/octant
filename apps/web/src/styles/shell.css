@@ -2152,13 +2152,11 @@ html[data-octant-density="compact"] .sidebar-navigation__thread {
 }
 
 .project-nav[data-activity-feed] .sidebar-navigation__thread-context {
+  /* The default feed gives the navigation label a line of its own.
+     Raise that label one step without resizing the metadata beside it. */
+  --oct-type-row-label: var(--oct-text-sm);
   color: var(--oct-fg);
-  font-size: var(--oct-type-row-label);
   line-height: var(--thread-line-title);
-}
-
-.project-nav[data-activity-feed] .sidebar-navigation__thread-title {
-  font-size: var(--oct-text-sm);
 }
 
 /* The two hover targets replace the time on the first line, keeping
