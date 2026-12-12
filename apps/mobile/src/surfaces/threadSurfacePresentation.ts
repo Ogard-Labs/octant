@@ -16,17 +16,20 @@ const RENDERABLE_SURFACES: ReadonlyArray<RemoteThreadSurfaceKind> = [
   "chat",
   "browser",
   "simulator",
+  "android",
   "desktop",
 ];
 
 /**
- * Surfaces restricted to certain modes. The Simulator belongs to Code threads;
- * Disposable Desktops belong to Work and Code threads (Chat never leases one).
+ * Surfaces restricted to certain modes. Simulator and Android emulator belong
+ * to Code threads; Disposable Desktops belong to Work and Code threads (Chat
+ * never leases one).
  */
 const SURFACE_MODES: Readonly<
   Partial<Record<RemoteThreadSurfaceKind, ReadonlyArray<MobileInboxMode>>>
 > = {
   simulator: ["code"],
+  android: ["code"],
   desktop: ["work", "code"],
 };
 

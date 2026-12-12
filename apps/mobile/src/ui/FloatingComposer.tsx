@@ -21,6 +21,7 @@ import { ComposerSurface } from "./ComposerSurface";
 import { ComposerVoiceButton } from "./ComposerVoiceButton";
 import { MOBILE_COPY } from "../copy";
 import { FileMentionSuggestions } from "./FileMentionSuggestions";
+import { TrackerMentionSuggestions, type TrackerMentionScope } from "./TrackerMentionSuggestions";
 import { hapticSend } from "./haptics";
 import { IconButton, type MobileIconName } from "./IconButton";
 import { NativeKeyboardScope } from "./NativeKeyboardScope";
@@ -80,6 +81,8 @@ export interface FloatingComposerProps {
   readonly fileMentionScope?: MobileMentionFileScope | undefined;
   /** Called with the picked relative path whenever the person selects an `@` file mention. */
   readonly onChooseFileMention?: (relativePath: string) => void;
+  /** Optional scope for read-only `#` PR/issue autocomplete (`POST /api/thread-mentions/trackers`). */
+  readonly trackerMentionScope?: TrackerMentionScope | undefined;
 }
 
 export function FloatingComposer(props: FloatingComposerProps) {
@@ -325,6 +328,17 @@ export function FloatingComposer(props: FloatingComposerProps) {
               setSelectionEnd(undefined);
             }}
             scope={props.fileMentionScope}
+            selectionEnd={selectionEnd}
+            transport={props.fileMentionTransport}
+          />
+          <TrackerMentionSuggestions
+            draft={props.value}
+            onChoose={(nextDraft) => {
+              noteTypedComposerText(props.typedScope, nextDraft);
+              props.onChangeText?.(nextDraft);
+              setSelectionEnd(undefined);
+            }}
+            scope={props.trackerMentionScope}
             selectionEnd={selectionEnd}
             transport={props.fileMentionTransport}
           />

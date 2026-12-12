@@ -2398,6 +2398,15 @@ function createMockTransport(input: {
       if (request.method === "GET" && request.path === "/api/reply-detail") {
         return mockJsonResponse(mockReplyDetailReading());
       }
+      if (request.method === "GET" && request.path === "/api/plans") {
+        return mockJsonResponse({ plan: null, history: [] });
+      }
+      if (request.method === "POST" && request.path === "/api/thread-mentions/trackers") {
+        return mockJsonResponse({ candidates: [] });
+      }
+      if (request.method === "GET" && request.path === "/api/usage/hub-members") {
+        return mockJsonResponse({ error: "Hub role is off." }, { status: 409 });
+      }
       return new Response("Mock route not found", { status: 404 });
     },
   };

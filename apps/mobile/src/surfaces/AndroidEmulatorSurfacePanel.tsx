@@ -1,0 +1,586 @@
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import {
+  ActivityIndicator,
+  AppState,
+  Image,
+  Pressable,
+  StyleSheet,
+  useWindowDimensions,
+  View,
+  type GestureResponderEvent,
+} from "react-native";
+import {
+  AndroidToolchainClientFailure,
+  createMobileAndroidToolchainClient,
+  type MobileRemoteTransport,
+} from "@octant/client-runtime";
+import {
+  decodeAndroidEmulatorId,
+  decodeAndroidEmulatorRequest,
+  LOCAL_TOOL_HOST_ID,
+  type CodeThread,
+  type DeviceAccessLevel,
+} from "@octant/contracts";
+import type {
+  AndroidEmulatorRecord,
+  AndroidEmulatorRequest,
+  AndroidRuntimeSnapshot,
+} from "@octant/contracts/android-toolchain";
+import { APPLE_INPUT_GRANT_MS } from "@octant/domain";
+import { radii, useTheme } from "../../design-system";
+import { samePolledValue } from "../runtime/usePolledResource";
+import { mobileSpacing, mobileTypography } from "../theme/tokens";
+import { Text, TextInput } from "../ui/Text";
+import {
+  jpegDataUrl,
+  jpegSize,
+  MAX_SIMULATOR_TEXT_LENGTH,
+  simulatorGestureFrom,
+  simulatorInputAccess,
+  type TouchSample,
+} from "./simulatorSurfacePresentation";
+
+export interface AndroidEmulatorSurfacePanelProps {
+  readonly transport: MobileRemoteTransport;
+  readonly thread: Pick<
+    CodeThread,
+    "id" | "checkoutId" | "projectId" | "providerInstanceId" | "executionPolicy"
+  >;
+  readonly actsAsHostPerson: boolean;
+  readonly accessLevel?: DeviceAccessLevel;
+  readonly requestApproval?: (request: AndroidEmulatorRequest) => Promise<string | undefined>;
+  readonly onTouchingScreen?: (touching: boolean) => void;
+}
+
+type Setup =
+  | { readonly status: "loading" }
+  | { readonly status: "failed"; readonly message: string }
+  | { readonly status: "ready"; readonly emulators: ReadonlyArray<AndroidEmulatorRecord> };
+
+interface Size {
+  readonly width: number;
+  readonly height: number;
+}
+
+type LiveView =
+  | { readonly status: "off" }
+  | { readonly status: "connecting" }
+  | {
+      readonly status: "live";
+      readonly screen: Size;
+      readonly frame?: { readonly src: string; readonly size?: Size };
+    }
+  | { readonly status: "ended"; readonly message: string };
+
+const SNAPSHOT_POLL_MS = 5_000;
+const FIRST_PICTURE_MS = 5_000;
+const ANDROID_ACTION_TIMEOUT_MS = 30_000;
+const MOBILE_USER_ACTOR = {
+  kind: "local-user" as const,
+  actorId: "00000000-0000-4000-8000-000000000000",
+};
+
+/**
+ * A Code thread's Android emulator on the phone: discovers booted emulators,
+ * streams the live screen on `colors.instrumentWell`, and sends taps, swipes,
+ * typing, Home, and Back under the thread's access posture.
+ */
+export function AndroidEmulatorSurfacePanel(props: AndroidEmulatorSurfacePanelProps) {
+  const { colors } = useTheme();
+  const { height: windowHeight } = useWindowDimensions();
+  const { transport, thread, requestApproval, onTouchingScreen } = props;
+  const client = useMemo(() => createMobileAndroidToolchainClient(transport), [transport]);
+  const authority = useMemo(
+    () => ({
+      hostId: LOCAL_TOOL_HOST_ID,
+      mode: "code" as const,
+      projectId: thread.projectId,
+      providerInstanceId: thread.providerInstanceId,
+      extension: { kind: "core" as const },
+    }),
+    [thread.projectId, thread.providerInstanceId],
+  );
+
+  const [setup, setSetup] = useState<Setup>({ status: "loading" });
+  const [snapshot, setSnapshot] = useState<AndroidRuntimeSnapshot | undefined>();
+  const [selectedId, setSelectedId] = useState<string | undefined>();
+  const [live, setLive] = useState<LiveView>({ status: "off" });
+  const [appHidden, setAppHidden] = useState(() => AppState.currentState !== "active");
+  const [streamAttempt, setStreamAttempt] = useState(0);
+  const [frameBox, setFrameBox] = useState<Size>({ width: 0, height: 0 });
+  const [typed, setTyped] = useState("");
+  const [sending, setSending] = useState(false);
+  const [notice, setNotice] = useState<string | undefined>();
+  const touchStart = useRef<TouchSample | undefined>(undefined);
+  const lastTouch = useRef<TouchSample | undefined>(undefined);
+
+  useEffect(() => {
+    const subscription = AppState.addEventListener("change", (state) => {
+      setAppHidden(state !== "active");
+    });
+    return () => subscription.remove();
+  }, []);
+
+  const refresh = useCallback(
+    async (signal?: AbortSignal) => {
+      try {
+        const [discovery, runtime] = await Promise.all([
+          client.discover(
+            {
+              actionId: globalThis.crypto.randomUUID() as never,
+              correlationId: globalThis.crypto.randomUUID() as never,
+              authority,
+              threadId: thread.id,
+              checkoutId: thread.checkoutId,
+            },
+            signal,
+          ),
+          client.snapshot(
+            {
+              kind: "android-snapshot-request",
+              authority,
+              threadId: thread.id,
+              checkoutId: thread.checkoutId,
+            },
+            signal,
+          ),
+        ]);
+        if (signal?.aborted) return;
+        setSetup({ status: "ready", emulators: discovery.emulators });
+        setSnapshot((previous) => (samePolledValue(previous, runtime) ? previous : runtime));
+      } catch (cause) {
+        if (signal?.aborted) return;
+        setSetup({
+          status: "failed",
+          message:
+            cause instanceof AndroidToolchainClientFailure
+              ? cause.message
+              : "Android emulators could not be reached on this computer.",
+        });
+      }
+    },
+    [authority, client, thread.checkoutId, thread.id],
+  );
+
+  useEffect(() => {
+    const controller = new AbortController();
+    void refresh(controller.signal);
+    return () => controller.abort();
+  }, [refresh]);
+
+  useEffect(() => {
+    if (appHidden || setup.status !== "ready") return;
+    const timer = setInterval(() => {
+      void client
+        .snapshot({
+          kind: "android-snapshot-request",
+          authority,
+          threadId: thread.id,
+          checkoutId: thread.checkoutId,
+        })
+        .then((next) =>
+          setSnapshot((previous) => (samePolledValue(previous, next) ? previous : next)),
+        )
+        .catch(() => undefined);
+    }, SNAPSHOT_POLL_MS);
+    return () => clearInterval(timer);
+  }, [appHidden, authority, client, setup.status, thread.checkoutId, thread.id]);
+
+  const booted = useMemo(
+    () =>
+      setup.status === "ready"
+        ? setup.emulators.filter((emulator) => emulator.state === "booted")
+        : [],
+    [setup],
+  );
+  const shownId = useMemo(() => {
+    if (selectedId !== undefined && booted.some((e) => String(e.emulatorId) === selectedId)) {
+      return selectedId;
+    }
+    return booted[0] === undefined ? undefined : String(booted[0].emulatorId);
+  }, [booted, selectedId]);
+
+  useEffect(() => {
+    if (appHidden || shownId === undefined) {
+      setLive({ status: "off" });
+      return;
+    }
+    const controller = new AbortController();
+    setLive({ status: "connecting" });
+    let firstFrameTimer: ReturnType<typeof setTimeout> | undefined;
+    void (async () => {
+      const watch = await client.watchScreen(
+        {
+          kind: "android-screen-stream-request",
+          authority,
+          threadId: thread.id,
+          checkoutId: thread.checkoutId,
+          emulatorId: decodeAndroidEmulatorId(shownId),
+        },
+        controller.signal,
+      );
+      if (controller.signal.aborted) return;
+      if (watch.status !== "watching") {
+        setLive({ status: "ended", message: watch.message });
+        return;
+      }
+      setLive({ status: "live", screen: watch.screen });
+      firstFrameTimer = setTimeout(() => {
+        if (!controller.signal.aborted) {
+          setLive((current) =>
+            current.status === "live" && current.frame === undefined
+              ? { status: "ended", message: "No frame arrived from the emulator yet." }
+              : current,
+          );
+        }
+      }, FIRST_PICTURE_MS);
+      try {
+        for await (const bytes of watch.frames) {
+          if (controller.signal.aborted) break;
+          if (firstFrameTimer !== undefined) {
+            clearTimeout(firstFrameTimer);
+            firstFrameTimer = undefined;
+          }
+          const size = jpegSize(bytes);
+          setLive((current) =>
+            current.status === "live"
+              ? {
+                  ...current,
+                  frame: {
+                    src: jpegDataUrl(bytes),
+                    ...(size === undefined ? {} : { size }),
+                  },
+                }
+              : current,
+          );
+        }
+        if (!controller.signal.aborted) {
+          setLive({ status: "ended", message: "The emulator screen stream closed." });
+        }
+      } catch {
+        if (!controller.signal.aborted) {
+          setLive({ status: "ended", message: "The emulator screen stream stopped." });
+        }
+      }
+    })();
+    return () => {
+      if (firstFrameTimer !== undefined) clearTimeout(firstFrameTimer);
+      controller.abort();
+    };
+  }, [appHidden, authority, client, shownId, streamAttempt, thread.checkoutId, thread.id]);
+
+  const inputGrantLive = useMemo(() => {
+    if (shownId === undefined) return false;
+    const grant = snapshot?.inputGrants?.find((entry) => String(entry.emulatorId) === shownId);
+    return grant !== undefined && Date.parse(grant.expiresAt) > Date.now();
+  }, [shownId, snapshot?.inputGrants]);
+
+  const access = simulatorInputAccess({
+    executionPolicy: thread.executionPolicy,
+    actsAsHostPerson: props.actsAsHostPerson,
+    ...(props.accessLevel === undefined ? {} : { accessLevel: props.accessLevel }),
+    grantLive: inputGrantLive,
+    canAskApproval: requestApproval !== undefined,
+  });
+
+  const buildRequest = (
+    payload: Record<string, unknown>,
+    approvalId?: string,
+  ): AndroidEmulatorRequest =>
+    decodeAndroidEmulatorRequest({
+      actionId: globalThis.crypto.randomUUID(),
+      correlationId: globalThis.crypto.randomUUID(),
+      authority,
+      threadId: thread.id,
+      checkoutId: thread.checkoutId,
+      emulatorId: shownId,
+      timeoutMs: ANDROID_ACTION_TIMEOUT_MS,
+      requestedBy: MOBILE_USER_ACTOR,
+      approval:
+        approvalId === undefined ? { kind: "not-required" } : { kind: "approved", approvalId },
+      ...payload,
+    });
+
+  const runAction = async (payload: Record<string, unknown>) => {
+    if (shownId === undefined || sending) return;
+    setSending(true);
+    setNotice(undefined);
+    try {
+      let approvalId: string | undefined;
+      if (access.kind === "ask") {
+        if (requestApproval === undefined) {
+          setNotice("Approve emulator input on the computer first.");
+          return;
+        }
+        const openReq = buildRequest({ kind: "open-input" });
+        approvalId = await requestApproval(openReq);
+        if (approvalId === undefined) return;
+        await client.execute(buildRequest({ kind: "open-input" }, approvalId));
+        setSnapshot((previous) =>
+          previous === undefined
+            ? previous
+            : {
+                ...previous,
+                inputGrants: [
+                  ...(previous.inputGrants ?? []).filter((g) => String(g.emulatorId) !== shownId),
+                  {
+                    emulatorId: decodeAndroidEmulatorId(shownId),
+                    expiresAt: new Date(Date.now() + APPLE_INPUT_GRANT_MS).toISOString() as never,
+                  },
+                ],
+              },
+        );
+      }
+      const evidence = await client.execute(buildRequest(payload, approvalId));
+      if (evidence.outcome !== "succeeded") {
+        setNotice(evidence.diagnostics[0]?.message ?? "The emulator did not accept that action.");
+      }
+    } catch (cause) {
+      setNotice(
+        cause instanceof AndroidToolchainClientFailure
+          ? cause.message
+          : "Could not send that action to the emulator.",
+      );
+    } finally {
+      setSending(false);
+    }
+  };
+
+  const handleTouch = (event: GestureResponderEvent, phase: "start" | "move" | "end") => {
+    if (live.status !== "live" || access.kind === "closed") return;
+    const sample: TouchSample = {
+      x: event.nativeEvent.locationX,
+      y: event.nativeEvent.locationY,
+      atMs: Date.now(),
+    };
+    if (phase === "start") {
+      touchStart.current = sample;
+      lastTouch.current = sample;
+      onTouchingScreen?.(true);
+      return;
+    }
+    if (phase === "move") {
+      lastTouch.current = sample;
+      return;
+    }
+    onTouchingScreen?.(false);
+    const start = touchStart.current;
+    const end = lastTouch.current ?? sample;
+    touchStart.current = undefined;
+    lastTouch.current = undefined;
+    if (start === undefined) return;
+    const gesture = simulatorGestureFrom(start, end, frameBox, live.screen);
+    if (gesture === undefined) return;
+    if (gesture.kind === "tap") {
+      void runAction({ kind: "tap", point: gesture.point });
+    } else if (gesture.kind === "swipe") {
+      void runAction({
+        kind: "swipe",
+        from: gesture.from,
+        to: gesture.to,
+        durationMs: gesture.durationMs,
+      });
+    }
+  };
+
+  const styles = useMemo(
+    () =>
+      StyleSheet.create({
+        wrap: { gap: mobileSpacing.sm, padding: mobileSpacing.md },
+        picker: { flexDirection: "row", flexWrap: "wrap", gap: mobileSpacing.xs },
+        pill: {
+          paddingHorizontal: mobileSpacing.sm,
+          paddingVertical: mobileSpacing.xs,
+          borderRadius: radii.pill,
+          borderWidth: StyleSheet.hairlineWidth,
+          borderColor: colors.hairlineStrong,
+          backgroundColor: colors.control,
+        },
+        pillActive: {
+          borderColor: colors.accent,
+          backgroundColor: colors.selection,
+        },
+        pillLabel: { ...mobileTypography.caption, color: colors.textPrimary, fontWeight: "500" },
+        stage: {
+          width: "100%",
+          height: Math.max(280, Math.min(520, Math.round(windowHeight * 0.52))),
+          borderRadius: radii.md,
+          overflow: "hidden",
+          backgroundColor: colors.instrumentWell,
+          alignItems: "center",
+          justifyContent: "center",
+        },
+        image: { width: "100%", height: "100%" },
+        controls: { flexDirection: "row", flexWrap: "wrap", gap: mobileSpacing.xs },
+        button: {
+          paddingHorizontal: mobileSpacing.sm,
+          paddingVertical: mobileSpacing.xs,
+          borderRadius: radii.sm,
+          borderWidth: StyleSheet.hairlineWidth,
+          borderColor: colors.hairlineStrong,
+          backgroundColor: colors.surface,
+        },
+        buttonLabel: { ...mobileTypography.caption, color: colors.textPrimary, fontWeight: "500" },
+        typeRow: { flexDirection: "row", gap: mobileSpacing.xs, alignItems: "center" },
+        input: {
+          flex: 1,
+          minHeight: 38,
+          paddingHorizontal: mobileSpacing.sm,
+          borderRadius: radii.sm,
+          borderWidth: StyleSheet.hairlineWidth,
+          borderColor: colors.hairlineStrong,
+          backgroundColor: colors.surface,
+          color: colors.textPrimary,
+          fontSize: mobileTypography.body.fontSize,
+        },
+        note: { ...mobileTypography.caption, color: colors.textSecondary },
+      }),
+    [colors, windowHeight],
+  );
+
+  if (setup.status === "loading") {
+    return (
+      <View style={styles.wrap} testID="mobile-android-loading">
+        <ActivityIndicator color={colors.accent} />
+        <Text style={styles.note}>Checking Android emulators…</Text>
+      </View>
+    );
+  }
+  if (setup.status === "failed") {
+    return (
+      <View style={styles.wrap} testID="mobile-android-failed">
+        <Text style={styles.note}>{setup.message}</Text>
+      </View>
+    );
+  }
+  if (booted.length === 0) {
+    return (
+      <View style={styles.wrap} testID="mobile-android-empty">
+        <Text style={styles.note}>No Android emulator is running on this computer.</Text>
+        <Pressable
+          accessibilityRole="button"
+          onPress={() => void refresh()}
+          style={styles.button}
+          testID="mobile-android-refresh"
+        >
+          <Text style={styles.buttonLabel}>Check again</Text>
+        </Pressable>
+      </View>
+    );
+  }
+
+  return (
+    <View style={styles.wrap} testID="mobile-android-surface">
+      {booted.length > 1 ? (
+        <View style={styles.picker}>
+          {booted.map((emulator) => {
+            const id = String(emulator.emulatorId);
+            const active = id === shownId;
+            return (
+              <Pressable
+                accessibilityRole="button"
+                key={id}
+                onPress={() => setSelectedId(id)}
+                style={[styles.pill, active ? styles.pillActive : null]}
+              >
+                <Text style={styles.pillLabel}>{emulator.name}</Text>
+              </Pressable>
+            );
+          })}
+        </View>
+      ) : null}
+      <View
+        onLayout={(event) => {
+          const { width, height } = event.nativeEvent.layout;
+          setFrameBox({ width, height });
+        }}
+        onResponderGrant={(event) => handleTouch(event, "start")}
+        onResponderMove={(event) => handleTouch(event, "move")}
+        onResponderRelease={(event) => handleTouch(event, "end")}
+        onResponderTerminate={() => {
+          touchStart.current = undefined;
+          lastTouch.current = undefined;
+          onTouchingScreen?.(false);
+        }}
+        onStartShouldSetResponder={() => access.kind !== "closed"}
+        style={styles.stage}
+        testID="mobile-android-stage"
+      >
+        {live.status === "live" && live.frame !== undefined ? (
+          <Image resizeMode="contain" source={{ uri: live.frame.src }} style={styles.image} />
+        ) : live.status === "connecting" || live.status === "live" ? (
+          <ActivityIndicator color={colors.accent} />
+        ) : live.status === "ended" ? (
+          <Pressable
+            accessibilityRole="button"
+            onPress={() => setStreamAttempt((count) => count + 1)}
+            style={styles.button}
+          >
+            <Text style={styles.buttonLabel}>Reconnect screen</Text>
+          </Pressable>
+        ) : null}
+      </View>
+      {access.kind === "closed" ? (
+        <Text style={styles.note}>{access.reason}</Text>
+      ) : (
+        <>
+          <View style={styles.controls}>
+            <Pressable
+              accessibilityRole="button"
+              disabled={sending}
+              onPress={() => void runAction({ kind: "key-press", key: "back" })}
+              style={styles.button}
+              testID="mobile-android-key-back"
+            >
+              <Text style={styles.buttonLabel}>Back</Text>
+            </Pressable>
+            <Pressable
+              accessibilityRole="button"
+              disabled={sending}
+              onPress={() => void runAction({ kind: "key-press", key: "home" })}
+              style={styles.button}
+              testID="mobile-android-key-home"
+            >
+              <Text style={styles.buttonLabel}>Home</Text>
+            </Pressable>
+            <Pressable
+              accessibilityRole="button"
+              disabled={sending}
+              onPress={() => void runAction({ kind: "rotate", orientation: "landscape" })}
+              style={styles.button}
+              testID="mobile-android-rotate"
+            >
+              <Text style={styles.buttonLabel}>Rotate</Text>
+            </Pressable>
+          </View>
+          <View style={styles.typeRow}>
+            <TextInput
+              accessibilityLabel="Type into Android emulator"
+              editable={!sending}
+              maxLength={MAX_SIMULATOR_TEXT_LENGTH}
+              onChangeText={setTyped}
+              placeholder="Type text to send…"
+              placeholderTextColor={colors.textTertiary}
+              style={styles.input}
+              value={typed}
+            />
+            <Pressable
+              accessibilityRole="button"
+              disabled={sending || typed.length === 0}
+              onPress={() => {
+                const value = typed;
+                setTyped("");
+                void runAction({ kind: "type-text", text: value });
+              }}
+              style={styles.button}
+              testID="mobile-android-send-text"
+            >
+              <Text style={styles.buttonLabel}>Send</Text>
+            </Pressable>
+          </View>
+        </>
+      )}
+      {notice === undefined ? null : <Text style={styles.note}>{notice}</Text>}
+    </View>
+  );
+}

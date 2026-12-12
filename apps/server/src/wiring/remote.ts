@@ -180,6 +180,7 @@ import {
 import { stopAgentTurn } from "@octant/cli/agent-tools";
 import { createHubOwnerRouteHandler } from "../hub/hubOwnerRoutes";
 import { createNewDeviceAlertRouteHandler } from "../hub/newDeviceAlertRoutes";
+import { createHubUsageRouteHandler } from "../hub/hubUsageRoutes";
 import { PairedDeviceAlerts, type PairedDevice } from "../remote/pairedDeviceAlerts";
 import { OwnerCredentialCopyService } from "../hub/ownerCredentialCopy";
 import { createProviderCredentialCopyBroker } from "../hub/ownerCredentialBroker";
@@ -1563,6 +1564,10 @@ export function wireRemote(deps: RemoteDependencies) {
     },
     pairedAlerts: () => pairedDeviceAlerts.list(),
     dismissPaired: (alertId, actor) => pairedDeviceAlerts.dismiss(alertId, actor),
+    windowAuthorityStore,
+  });
+  const hubUsageRoutes = createHubUsageRouteHandler({
+    readMembersUsage: () => hubService.readMembersUsage(),
     windowAuthorityStore,
   });
   // This host's public entrance (decisions H29 and H30): off until a window turns
@@ -4513,6 +4518,7 @@ export function wireRemote(deps: RemoteDependencies) {
     // Paired browsers and hub guests reach this chain, not the loopback
     // listener's own handlers, so the alert read must be bound here too.
     newDeviceAlertRoutes,
+    hubUsageRoutes,
     accessActivityRoutes,
     threadMoveRequestRoutes,
   ]);
@@ -4538,6 +4544,7 @@ export function wireRemote(deps: RemoteDependencies) {
     personQuitRoutes,
     supportBundleRoutes,
     hubAdministrationRoutes,
+    hubUsageRoutes,
     newDeviceAlertRoutes,
     accessActivityRoutes,
     localDeviceAdministrationRoutes,

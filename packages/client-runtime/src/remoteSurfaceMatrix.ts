@@ -333,6 +333,7 @@ export type RemoteThreadSurfaceKind =
   | "browser"
   | "terminal"
   | "simulator"
+  | "android"
   | "desktop"
   | "canvas"
   | "preview";
@@ -385,6 +386,14 @@ const REMOTE_THREAD_SURFACES: ReadonlyArray<RemoteThreadSurfaceDescriptor> = [
     label: "Simulator",
     description:
       "A Code thread's Simulator: its live screen, and its input under the thread's access.",
+    observeAction: "simulator.observe",
+    interactAction: "simulator.operate",
+  },
+  {
+    id: "android",
+    label: "Android",
+    description:
+      "A Code thread's Android emulator: its live screen, and its input under the thread's access.",
     observeAction: "simulator.observe",
     interactAction: "simulator.operate",
   },

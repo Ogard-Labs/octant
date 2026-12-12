@@ -600,6 +600,11 @@ export function createFakeRemoteServer(config: FakeRemoteServerConfig): FakeRemo
         path.startsWith("/api/access/safe-networks") ||
         path.startsWith("/api/shield/servers") ||
         path.startsWith("/api/apple/") ||
+        path.startsWith("/api/android/") ||
+        path === "/api/plans" ||
+        path === "/api/plans/commands" ||
+        path === "/api/thread-mentions/trackers" ||
+        path === "/api/usage/hub-members" ||
         path.startsWith("/api/browser/") ||
         path.startsWith("/api/spend-ceilings") ||
         path.startsWith("/api/thread-secrets/") ||

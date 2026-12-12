@@ -1,4 +1,5 @@
 import type { AndroidExecutionContext } from "./android/androidToolchainService";
+import { bindPrincipalRouteContext } from "./principalRouteContext";
 import { WindowAuthorityStore } from "./windowAuthorityStore";
 import { beforeAll, describe, expect, it, vi } from "vitest";
 
@@ -509,5 +510,79 @@ describe("Android toolchain routes", () => {
     expect(response?.headers.get("access-control-expose-headers")).toContain(
       "x-octant-android-transport",
     );
+  });
+
+  it("rewrites requestedBy to the authenticated remote device actor on Android emulator actions", async () => {
+    const actionId = "60000000-0000-4000-8000-000000000018";
+    const correlationId = "60000000-0000-4000-8000-000000000019";
+    const execute = vi.fn(async (req: { readonly requestedBy?: unknown }) => ({
+      actionId,
+      correlationId,
+      authority,
+      kind: "key-press",
+      outcome: "succeeded",
+      emulatorId: "Pixel_8_API_34",
+      requestedBy: req.requestedBy,
+      diagnostics: [],
+      artifacts: [],
+      cleanup: "complete",
+      durationMs: 5,
+      completedAt: "2026-12-10T10:00:01.000Z",
+    }));
+    const handler = createAndroidToolchainRouteHandler({
+      windowAuthorityStore: authorityStore(),
+      resolveContext: vi.fn(async () => context),
+      service: {
+        discover: vi.fn(),
+        execute,
+        cancel: vi.fn(),
+        snapshot: vi.fn(),
+        readScreenshotArtifact: vi.fn(),
+        watchScreen: vi.fn(),
+      },
+      now: () => 2,
+    });
+    const deviceId = "60000000-0000-4000-8000-000000000077";
+    const req = new Request("http://127.0.0.1:13773/api/android/toolchain", {
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify({
+        kind: "android-action-request",
+        request: {
+          actionId,
+          correlationId,
+          kind: "key-press",
+          authority,
+          ...scope,
+          emulatorId: "Pixel_8_API_34",
+          key: "volume-up",
+          timeoutMs: 30_000,
+          requestedBy: { kind: "local-user", actorId: "60000000-0000-4000-8000-000000000099" },
+          approval: { kind: "approved", approvalId: "60000000-0000-4000-8000-00000000001b" },
+        },
+      }),
+    });
+    bindPrincipalRouteContext(req, {
+      principal: {
+        kind: "remote-device",
+        hostId: "60000000-0000-4000-8000-000000000076",
+        deviceId,
+        credentialGeneration: 1,
+        sessionId: "60000000-0000-4000-8000-000000000078",
+        origin: "https://octant.local:8443",
+        protocolVersion: 1,
+        capabilityDigest: "a".repeat(64),
+        admittedBy: "host-person",
+      } as never,
+      scopeId: windowId,
+    });
+    const res = await handler(req);
+    expect(res?.status).toBe(200);
+    expect(execute).toHaveBeenCalledTimes(1);
+    const seen = execute.mock.calls[0]?.[0] as {
+      readonly requestedBy?: { readonly kind: string; readonly actorId: string };
+    };
+    expect(seen.requestedBy?.kind).toBe("remote-device");
+    expect(String(seen.requestedBy?.actorId)).toBe(deviceId);
   });
 });

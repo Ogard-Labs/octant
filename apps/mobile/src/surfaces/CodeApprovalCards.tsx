@@ -1,7 +1,15 @@
-import { useCallback, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { Text } from "../ui/Text";
-import { executeMobileCodeOperation, type MobileRemoteTransport } from "@octant/client-runtime";
-import { decodeCodeOperationId, type CodeOperationResult } from "@octant/contracts";
+import {
+  executeMobileCodeOperation,
+  readMobileThreadPlan,
+  type MobileRemoteTransport,
+} from "@octant/client-runtime";
+import {
+  decodeCodeOperationId,
+  type CodeOperationResult,
+  type ThreadPlan,
+} from "@octant/contracts";
 import type { PendingRequest } from "@octant/contracts/pending-requests";
 import { useTheme } from "../../design-system";
 import { ApprovalDecisionButtons } from "../approvals/ApprovalDecisionButtons";
@@ -168,6 +176,26 @@ function CodeApprovalCard(props: {
   const [busy, setBusy] = useState(false);
   const busyRef = useRef(false);
   const [note, setNote] = useState<string>();
+  const [linkedPlan, setLinkedPlan] = useState<ThreadPlan | undefined>();
+
+  const isLevelChange = props.request.approves === "level-change";
+  useEffect(() => {
+    if (!isLevelChange) {
+      setLinkedPlan(undefined);
+      return;
+    }
+    let active = true;
+    void readMobileThreadPlan(props.transport, String(props.request.threadId))
+      .then((read) => {
+        if (active && read.status === "ready" && read.projection.plan !== null) {
+          setLinkedPlan(read.projection.plan);
+        }
+      })
+      .catch(() => undefined);
+    return () => {
+      active = false;
+    };
+  }, [isLevelChange, props.request.threadId, props.transport]);
 
   // Below-Full, hub-introduced, and agent-grant devices only get Allow once or
   // Deny, never Always allow. Level changes are always one-shot.
@@ -226,13 +254,22 @@ function CodeApprovalCard(props: {
     }
   };
 
-  const title =
-    props.request.approves === "level-change" ? "Change access level" : "Approval needed";
+  const title = isLevelChange
+    ? linkedPlan !== undefined
+      ? "Approve plan and access level"
+      : "Change access level"
+    : "Approval needed";
+  const wellBody =
+    isLevelChange && linkedPlan !== undefined
+      ? `${props.request.text}\n\nPlan: ${linkedPlan.title}\n${linkedPlan.steps
+          .map((step, index) => `${String(index + 1)}. ${step.title}`)
+          .join("\n")}`
+      : props.request.text;
 
   return (
     <AskCard accessibilityLabel={title} testID="mobile-code-approval-card">
       <AskCardHead kind="permission" label={title} />
-      <AskWell copyable value={props.request.text} />
+      <AskWell copyable value={wellBody} />
       {props.request.browserOrigin === undefined ? null : (
         <Text style={[mobileTypography.caption, { color: colors.textSecondary }]}>
           Site: {props.request.browserOrigin}

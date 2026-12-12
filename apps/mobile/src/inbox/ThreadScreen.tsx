@@ -57,13 +57,19 @@ import { useConnectionStatus } from "@octant/client-runtime/use-connection-statu
 import { parkedStopReleased, presentStaleHostSecurity } from "@octant/domain";
 import type { RemoteThreadSurfaceKind } from "@octant/client-runtime";
 import { MemoryProposalCard, RoutineProposalCard } from "../surfaces/AgentProposalCards";
+import { AndroidEmulatorSurfacePanel } from "../surfaces/AndroidEmulatorSurfacePanel";
 import { BrowserSurfacePanel } from "../surfaces/BrowserSurfacePanel";
 import { DesktopSurfacePanel } from "../surfaces/DesktopSurfacePanel";
+import { InlineThreadPlan } from "../surfaces/InlineThreadPlan";
 import { SimulatorSurfacePanel } from "../surfaces/SimulatorSurfacePanel";
 import { useMobileDesktopDestination } from "../surfaces/useMobileDesktopDestination";
 import { useCloudMachineWake } from "../hosts/useCloudMachineWake";
 import { ChoicePill } from "../ui/ChoicePill";
-import { confirmCodeOperationOnPhone, confirmOnPhone } from "../surfaces/confirmOnPhone";
+import {
+  confirmAndroidOnPhone,
+  confirmCodeOperationOnPhone,
+  confirmOnPhone,
+} from "../surfaces/confirmOnPhone";
 import { openCachedNativePreview } from "../surfaces/presentFilePreview";
 import { useCitedFiles } from "../surfaces/useCitedFiles";
 import { ImagePreviewModal } from "../ui/ImagePreviewModal";
@@ -353,6 +359,13 @@ export function ThreadScreen(props: ThreadScreenProps) {
       transport === undefined || !confirmsOwnActions
         ? undefined
         : confirmOnPhone(createMobileCodeOperationApprovalClient(transport), Alert.alert),
+    [confirmsOwnActions, transport],
+  );
+  const confirmAndroidAction = useMemo(
+    () =>
+      transport === undefined || !confirmsOwnActions
+        ? undefined
+        : confirmAndroidOnPhone(createMobileCodeOperationApprovalClient(transport), Alert.alert),
     [confirmsOwnActions, transport],
   );
   const confirmCodeOperation = useMemo(
@@ -1990,6 +2003,17 @@ export function ThreadScreen(props: ThreadScreenProps) {
                       transport={transport}
                     />
                   )}
+                  {offlineDemo || transport === undefined || selected.mode === "chat" ? null : (
+                    <InlineThreadPlan
+                      canMutate={
+                        standing.actsAsHostPerson &&
+                        !watchingOnly &&
+                        staleGate.allowProductMutations
+                      }
+                      threadId={selected.threadId}
+                      transport={transport}
+                    />
+                  )}
                   {/* What waits on the person comes last, beside the composer,
                       one ask at a time. */}
                   <WaitingAsks>
@@ -2220,6 +2244,26 @@ export function ThreadScreen(props: ThreadScreenProps) {
                     {...(confirmSimulatorAction === undefined
                       ? {}
                       : { requestApproval: confirmSimulatorAction })}
+                    thread={code.thread}
+                    transport={transport}
+                  />
+                ) : null}
+                {!offlineDemo &&
+                fullView &&
+                activeSurface === "android" &&
+                selected.mode === "code" &&
+                code.thread !== undefined &&
+                transport !== undefined ? (
+                  <AndroidEmulatorSurfacePanel
+                    key={`android:${selected.hostId}:${selected.threadId}`}
+                    actsAsHostPerson={standing.actsAsHostPerson}
+                    {...(standing.accessLevel === undefined
+                      ? {}
+                      : { accessLevel: standing.accessLevel })}
+                    onTouchingScreen={setTouchingSimulator}
+                    {...(confirmAndroidAction === undefined
+                      ? {}
+                      : { requestApproval: confirmAndroidAction })}
                     thread={code.thread}
                     transport={transport}
                   />
@@ -2598,6 +2642,17 @@ export function ThreadScreen(props: ThreadScreenProps) {
                   placeholder={
                     unreached ? MOBILE_COPY.outboxComposer : MOBILE_COPY.composerFollowUp
                   }
+                  fileMentionTransport={unreached || offlineDemo ? undefined : transport}
+                  trackerMentionScope={
+                    unreached || offlineDemo
+                      ? undefined
+                      : {
+                          readerThreadId: selected.threadId,
+                          ...(chat.view?.thread.projectId === undefined
+                            ? {}
+                            : { projectId: String(chat.view.thread.projectId) }),
+                        }
+                  }
                   testID="mobile-thread-composer"
                   typedScope={typedScope}
                   value={prompt}
@@ -2637,6 +2692,11 @@ export function ThreadScreen(props: ThreadScreenProps) {
                 }
                 fileMentionScope={unreached ? undefined : fileMentionScope}
                 fileMentionTransport={unreached ? undefined : transport}
+                trackerMentionScope={
+                  unreached || offlineDemo
+                    ? undefined
+                    : { readerThreadId: selected.threadId, projectId: routinesProjectId }
+                }
                 slashCommands={attachmentModel?.commands}
                 slashProviderLabel={attachmentModel?.detail}
                 onSubmit={unreached ? sendLater : mayQueue ? queueNow : sendFollowUp}

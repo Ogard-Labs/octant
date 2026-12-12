@@ -20,6 +20,10 @@ import {
   decodeBrowserCredentialCommand,
   type BrowserCredentialCommand,
 } from "@octant/contracts/browser-credential-use";
+import {
+  createAndroidToolchainClient,
+  type AndroidToolchainClient,
+} from "./androidToolchainClient";
 import { createAppleToolchainClient, type AppleToolchainClient } from "./appleToolchainClient";
 import { MobileInboxFailure, type MobileRemoteTransport } from "./mobileInboxClient";
 import { createMobileProductFetch, MOBILE_PRODUCT_BASE_URL } from "./mobileProductFetch";
@@ -487,6 +491,21 @@ export function createMobileAppleToolchainClient(
   transport: MobileRemoteTransport,
 ): AppleToolchainClient {
   return createAppleToolchainClient({
+    baseUrl: MOBILE_PRODUCT_BASE_URL,
+    windowCapability: "",
+    fetch: createMobileProductFetch(transport),
+  });
+}
+
+/**
+ * The Android toolchain client over a phone's paired session: a thread's
+ * emulators, its runtime state and input grants, the actions on an emulator,
+ * and the live screen stream. No window capability is sent.
+ */
+export function createMobileAndroidToolchainClient(
+  transport: MobileRemoteTransport,
+): AndroidToolchainClient {
+  return createAndroidToolchainClient({
     baseUrl: MOBILE_PRODUCT_BASE_URL,
     windowCapability: "",
     fetch: createMobileProductFetch(transport),

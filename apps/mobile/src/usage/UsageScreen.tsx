@@ -5,6 +5,7 @@ import {
   fetchMobileProviderCatalog,
   mobileUsageAccounts,
   normalizeMobileProviderDirectory,
+  readMobileHubMembersUsage,
   readMobileProviderUsageLimits,
   type MobileRemoteTransport,
   type MobileUsageAccount,
@@ -29,6 +30,13 @@ type ComputerUsage =
     }
   | { readonly status: "refused" }
   | { readonly status: "unavailable"; readonly message: string };
+
+interface HubSpokeUsageEntry {
+  readonly memberId: string;
+  readonly label: string;
+  readonly viaLabel: string;
+  readonly usage: ComputerUsage;
+}
 
 const NEUTRAL_ACCOUNT_NAME = "Provider account";
 
@@ -56,6 +64,7 @@ export function UsageScreen() {
   const { colors } = useTheme();
   const { hosts, transportForHost } = useMobileSession();
   const [usage, setUsage] = useState<ReadonlyMap<string, ComputerUsage>>(new Map());
+  const [hubSpokes, setHubSpokes] = useState<ReadonlyArray<HubSpokeUsageEntry>>([]);
   const [refreshing, setRefreshing] = useState(false);
 
   // Each read belongs to one generation: an answer from a read the screen has
@@ -66,18 +75,57 @@ export function UsageScreen() {
     async (refresh: boolean) => {
       generation.current += 1;
       const mine = generation.current;
+      const directIds = new Set(hosts.map((host) => host.hostId));
+      const collectedSpokes = new Map<string, HubSpokeUsageEntry>();
       // Each computer answers on its own, so a slow one holds up no other.
       await Promise.all(
         hosts.map(async (host) => {
           const transport = transportForHost(host.hostId);
-          const answer: ComputerUsage =
+          const [answer, hubRead] =
             transport === undefined
-              ? { status: "unavailable", message: MOBILE_COPY.usageUnreachable }
-              : await readComputerUsage(transport, refresh);
+              ? [
+                  { status: "unavailable" as const, message: MOBILE_COPY.usageUnreachable },
+                  undefined,
+                ]
+              : await Promise.all([
+                  readComputerUsage(transport, refresh),
+                  readMobileHubMembersUsage(transport).catch(() => undefined),
+                ]);
           if (generation.current !== mine) return;
           setUsage((previous) => new Map(previous).set(host.hostId, answer));
+          if (hubRead?.status === "read") {
+            const now = Date.now();
+            for (const member of hubRead.members) {
+              if (directIds.has(member.memberId) || collectedSpokes.has(member.memberId)) continue;
+              const spokeUsage: ComputerUsage =
+                member.freshness === "refused"
+                  ? { status: "refused" }
+                  : member.limits === undefined
+                    ? { status: "unavailable", message: MOBILE_COPY.usageUnreachable }
+                    : {
+                        status: "read",
+                        accounts: mobileUsageAccounts(member.limits, now),
+                        names: new Map(
+                          (member.providers ?? []).map((provider) => [
+                            provider.id,
+                            provider.displayName,
+                          ]),
+                        ),
+                      };
+              collectedSpokes.set(member.memberId, {
+                memberId: member.memberId,
+                label: member.name,
+                viaLabel: host.label,
+                usage: spokeUsage,
+              });
+            }
+            setHubSpokes([...collectedSpokes.values()]);
+          }
         }),
       );
+      if (generation.current === mine && collectedSpokes.size === 0) {
+        setHubSpokes([]);
+      }
     },
     [hosts, transportForHost],
   );
@@ -251,6 +299,30 @@ export function UsageScreen() {
             );
           })
         )}
+        {hubSpokes.map((spoke) => {
+          const spokeUsage = spoke.usage;
+          return (
+            <ListSection
+              key={`hub-spoke:${spoke.memberId}`}
+              testID={`mobile-usage-hub-spoke-${spoke.memberId}`}
+              title={`${spoke.label} · via ${spoke.viaLabel}`}
+            >
+              {spokeUsage.status === "loading" ? (
+                <Text style={styles.note}>{MOBILE_COPY.usageLoading}</Text>
+              ) : spokeUsage.status === "refused" ? (
+                <Text style={styles.note}>{MOBILE_COPY.usageRefused}</Text>
+              ) : spokeUsage.status === "unavailable" ? (
+                <Text style={styles.note}>{spokeUsage.message}</Text>
+              ) : spokeUsage.accounts.length === 0 ? (
+                <Text style={styles.note}>{MOBILE_COPY.usageNoAccounts}</Text>
+              ) : (
+                spokeUsage.accounts.map((account) =>
+                  accountBlock(spoke.memberId, account, spokeUsage.names),
+                )
+              )}
+            </ListSection>
+          );
+        })}
       </ScrollView>
     </ScreenBody>
   );

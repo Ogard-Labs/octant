@@ -236,10 +236,15 @@
     could answer such a question, which is no more than the device's level
     already lets it do: the native prompt protected no hard line for a
     device, so it is not required of one (principle 6). In a Full-access
-    thread nothing asks. A thread's Simulator is its own catalogue action,
-    `simulator.operate` (`/api/apple/toolchain`), beside `simulator.observe`
-    (the live screen and recorded screenshots), so Approve and steer drives
-    it under the thread's access.
+    thread nothing asks. A thread's Apple Simulator and Android Emulator share the same catalogue
+    actions, `simulator.operate` (`POST /api/apple/toolchain`,
+    `POST /api/android/toolchain`) beside `simulator.observe` (the live screen
+    and recorded screenshots on `/api/apple/screen-stream`,
+    `/api/apple/artifacts`, `/api/android/screen-stream`, and
+    `/api/android/artifacts`), with `androidActionActingAs` rewriting the
+    actor to the device just as `appleActionActingAs` does, so Approve and
+    steer drives both under the thread's access and confirms `open-input`
+    through `code.approve-own-action`.
   - **Pause remote access and signing out other devices.** Pausing is a host
     setting journaled as `remote.access-pause-changed@1` with its actor. While
     it is on, the private listener refuses every paired device's session
@@ -343,12 +348,13 @@
     outside-content mark; edits person memory and spend ceilings; saves and
     deletes benchmark suites and starts, cancels, and purges runs; changes
     Canvas public links; asks for a compaction; sets Continue after restart;
-    reads and replaces the host's shell settings through `GET` and `POST /api/shell/settings`, a thread's Reply detail included, journaled as the device (maintainer decision, 2026-11-13; a device has no window on the host, so a window's bootstrap and workspace commands stay a window's); confirms or declines Project memory confirmation cards for its own turns (`/api/projects/memory/proposals`, `/api/projects/memory/proposals/decide`, journaled with the device actor); answers one-use credential cards for its own Code turns (`/api/credential-requests`, transient with no secret echoed back or journaled); reviews, approves, denies, and cancels saved-command credential runs for its own Code turns (`/api/secret-stores/command-bindings`, journaled with the device actor, while saving or removing bindings stays local-window only); reads the pending requests it can answer, fleet activity, provider limits
+    reads and replaces the host's shell settings through `GET` and `POST /api/shell/settings`, a thread's Reply detail included, journaled as the device (maintainer decision, 2026-11-13; a device has no window on the host, so a window's bootstrap and workspace commands stay a window's); confirms or declines Project memory confirmation cards for its own turns (`/api/projects/memory/proposals`, `/api/projects/memory/proposals/decide`, journaled with the device actor); answers one-use credential cards for its own Code turns (`/api/credential-requests`, transient with no secret echoed back or journaled); reviews, approves, denies, and cancels saved-command credential runs for its own Code turns (`/api/secret-stores/command-bindings`, journaled with the device actor, while saving or removing bindings stays local-window only); reads a thread's active Plan (`GET /api/plans`, catalogued as `project.overview.read`, agent grants refused) and approves, withdraws, or updates a Plan's step status (`POST /api/plans/commands`, uncatalogued so Full host-person and local windows only, agent grants refused); searches pull requests and tracker issues read-only for `#` composer mentions (`POST /api/thread-mentions/trackers`, catalogued as `project.overview.read`, agent grants refused, while `/api/thread-mentions/commands` remains local-window only); reads connected hub spokes' provider plan limits on an acting hub (`GET /api/usage/hub-members`, uncatalogued so Full host-person and local windows only, agent grants refused); reads the pending requests it can answer, fleet activity, provider limits
     (and asks for a refresh), and the protected files list, which it also
     changes; controls the host (status, data map, service lifecycle, backup,
     restore guidance, memory limits, retention, purge); and lists, renames,
     and revokes paired devices, makes a pairing code, and approves or denies a
-    new device's request. It never approves a request made with its own key,
+    new device's request. Ship (`/api/ship/*`) stays deferred and local-window
+    only for now. It never approves a request made with its own key,
     and revoking every device takes the asking one with the rest. The paired
     browser offers these where its shell has a control: the thread mode
     picker, Default modes (including "Ask again" for retained Project image and

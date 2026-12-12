@@ -1,4 +1,5 @@
 import { describe, expect, it, vi } from "vitest";
+import { bindPrincipalRouteContext } from "../principalRouteContext";
 import { createPlanRouteHandler } from "./planRoutes";
 import { PlanService } from "./planService";
 import { InMemoryPlanStore } from "./planService.test-support";
@@ -113,5 +114,45 @@ describe("plan routes", () => {
 
     expect(read?.status).toBe(200);
     expect(await read!.json()).toEqual({ plan: null, history: [] });
+  });
+
+  it("refuses plan mutations to read-only, approve-and-steer, and hub-introduced devices, and refuses all plan access to agent grants", async () => {
+    const handle = handler(() => true);
+    const scopeId = "00000000-0000-4000-8000-000000000399";
+    const readWith = (principal: object) => {
+      const req = new Request(`http://127.0.0.1/api/plans?threadId=${ids.thread}`);
+      bindPrincipalRouteContext(req, { principal: principal as never, scopeId: scopeId as never });
+      return handle(req);
+    };
+    const mutateWith = (principal: object) => {
+      const req = new Request("http://127.0.0.1/api/plans/commands", {
+        method: "POST",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify(proposal()),
+      });
+      bindPrincipalRouteContext(req, { principal: principal as never, scopeId: scopeId as never });
+      return handle(req);
+    };
+
+    const readOnly = { kind: "remote-device", admittedBy: "host-person", accessLevel: "read-only" };
+    const steer = {
+      kind: "remote-device",
+      admittedBy: "host-person",
+      accessLevel: "approve-and-steer",
+    };
+    const hubGuest = { kind: "remote-device", admittedBy: "hub-roster" };
+    const agentGrant = { kind: "remote-device", origin: "octant-agent-access" };
+    const fullPaired = { kind: "remote-device", admittedBy: "host-person" };
+
+    expect((await readWith(readOnly))?.status).toBe(200);
+    expect((await readWith(steer))?.status).toBe(200);
+    expect((await readWith(hubGuest))?.status).toBe(200);
+    expect((await readWith(agentGrant))?.status).toBe(403);
+
+    expect((await mutateWith(readOnly))?.status).toBe(403);
+    expect((await mutateWith(steer))?.status).toBe(403);
+    expect((await mutateWith(hubGuest))?.status).toBe(403);
+    expect((await mutateWith(agentGrant))?.status).toBe(403);
+    expect((await mutateWith(fullPaired))?.status).toBe(200);
   });
 });

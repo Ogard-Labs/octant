@@ -1,5 +1,6 @@
 import type { CodeOperationApprovalClient } from "@octant/client-runtime";
 import type {
+  AndroidEmulatorRequest,
   AppleActionRequest,
   CodeOperationApprovalRequest,
   CodeOperationCommand,
@@ -60,6 +61,14 @@ export function confirmOnPhone(
   alert: PhoneAlert,
 ): (request: AppleActionRequest) => Promise<string | undefined> {
   return (request) => confirmEffectOnPhone(client, alert, { kind: "apple-action", request });
+}
+
+/** Confirms on this phone an Android emulator action (such as Allow input) below Full access. */
+export function confirmAndroidOnPhone(
+  client: CodeOperationApprovalClient,
+  alert: PhoneAlert,
+): (request: AndroidEmulatorRequest) => Promise<string | undefined> {
+  return (request) => confirmEffectOnPhone(client, alert, { kind: "android-action", request });
 }
 
 /** Confirms on this phone a Code operation (such as an in-place file rewind) below Full access. */

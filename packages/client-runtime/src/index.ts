@@ -167,3 +167,10 @@ export { createBrowserPresentationClient } from "./browserPresentationClient";
 export * from "./ownerApprovals";
 export * from "./providerLimitWindow";
 export * from "./mobileUsageLimitsClient";
+export * from "./mobilePlanClient";
+export { searchMobileTrackerMentions } from "./trackerMentionSearchClient";
+export {
+  AndroidToolchainClientFailure,
+  type AndroidToolchainClient,
+  type AndroidScreenWatchResult,
+} from "./androidToolchainClient";

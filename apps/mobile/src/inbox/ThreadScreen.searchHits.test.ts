@@ -376,6 +376,10 @@ vi.mock("../surfaces/NativeHarnessSessionPanel", () => ({ NativeHarnessSessionPa
 vi.mock("../surfaces/ServiceOfferCard", () => ({ ServiceOfferCard: () => null }));
 vi.mock("../surfaces/WorkRequestCards", () => ({ WorkRequestCards: () => null }));
 vi.mock("../surfaces/CodeApprovalCards", () => ({ CodeApprovalCards: () => null }));
+vi.mock("../surfaces/InlineThreadPlan", () => ({ InlineThreadPlan: () => null }));
+vi.mock("../surfaces/AndroidEmulatorSurfacePanel", () => ({
+  AndroidEmulatorSurfacePanel: () => null,
+}));
 vi.mock("../surfaces/PendingQuestionCards", () => ({ PendingQuestionCards: () => null }));
 vi.mock("../review/CoordinatorProposalsPanel", () => ({ CoordinatorProposalsPanel: () => null }));
 vi.mock("../review/PullRequestReviewPanel", () => ({ PullRequestReviewPanel: () => null }));

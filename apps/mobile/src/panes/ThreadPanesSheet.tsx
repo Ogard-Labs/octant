@@ -108,6 +108,7 @@ export type ThreadTool = "actions" | "terminal" | "page" | "import-html";
 const VIEW_ICONS: Readonly<Partial<Record<RemoteThreadSurfaceKind, MobileIconName>>> = {
   browser: "globe-outline",
   simulator: "phone-portrait-outline",
+  android: "phone-portrait-outline",
   desktop: "desktop-outline",
 };
 

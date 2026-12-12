@@ -111,6 +111,10 @@ vi.mock("../surfaces/CredentialRequestCards", () => ({
 }));
 vi.mock("../surfaces/ServiceOfferCard", () => ({ ServiceOfferCard: nothing }));
 vi.mock("../surfaces/WorkRequestCards", () => ({ WorkRequestCards: nothing }));
+vi.mock("../surfaces/InlineThreadPlan", () => ({ InlineThreadPlan: nothing }));
+vi.mock("../surfaces/AndroidEmulatorSurfacePanel", () => ({
+  AndroidEmulatorSurfacePanel: nothing,
+}));
 vi.mock("../review/PullRequestReviewPanel", () => ({ PullRequestReviewPanel: nothing }));
 vi.mock("../review/CoordinatorProposalsPanel", () => ({ CoordinatorProposalsPanel: nothing }));
 vi.mock("../review/ThreadRoutinesPanel", () => ({ ThreadRoutinesPanel: nothing }));

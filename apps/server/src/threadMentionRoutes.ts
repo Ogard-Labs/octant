@@ -7,7 +7,8 @@ import {
   decodeTrackerMentionSearchRequest,
   decodeTrackerMentionSearchResponse,
 } from "@octant/contracts/tracker-mention-search";
-import { authenticateRouteWindowId } from "./principalRouteContext";
+import { isAgentGrantSession, type ClientPrincipal } from "./clientPrincipal";
+import { authenticateRoutePrincipal } from "./principalRouteContext";
 import { isLoopbackHostname } from "./shellRoutes";
 import type { TrackerMentionSearch } from "./trackerMentions/trackerMentionSearch";
 import { WindowAuthorityError, type WindowAuthorityStore } from "./windowAuthorityStore";
@@ -75,13 +76,16 @@ export function createThreadMentionRouteHandler(dependencies: ThreadMentionRoute
     }
 
     let windowId: WindowId;
+    let principal: ClientPrincipal;
     try {
-      windowId = authenticateRouteWindowId({
+      const routeContext = authenticateRoutePrincipal({
         request,
         body,
         store: dependencies.windowAuthorityStore,
         now: now(),
       });
+      windowId = routeContext.scopeId;
+      principal = routeContext.principal;
     } catch (error) {
       if (error instanceof WindowAuthorityError) {
         return failure("Thread mention request is unauthorized.", 401, origin);
@@ -90,6 +94,13 @@ export function createThreadMentionRouteHandler(dependencies: ThreadMentionRoute
     }
 
     if (trackers !== undefined) {
+      if (isAgentGrantSession(principal)) {
+        return failure(
+          "Pull request and issue search is not available to agent grants.",
+          403,
+          origin,
+        );
+      }
       try {
         // The renderer drops a search its typing has passed; the trackers are told.
         const candidates = await trackers(decodeTrackerMentionSearchRequest(body), {
@@ -100,6 +111,10 @@ export function createThreadMentionRouteHandler(dependencies: ThreadMentionRoute
       } catch {
         return failure("Pull request and issue search is invalid.", 400, origin);
       }
+    }
+
+    if (principal.kind !== "local-window") {
+      return failure("Thread mention commands are local to this computer.", 403, origin);
     }
 
     let result: ThreadMentionCommandResult;

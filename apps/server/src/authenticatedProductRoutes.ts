@@ -444,6 +444,10 @@ export function classifyProductAction(request: Request): string | undefined {
       : undefined;
   }
   if (path.startsWith("/api/usage/")) {
+    // Combined hub spoke usage is for a Full host-person paired device or local
+    // window only; restricted, read-only, hub-introduced, and agent-grant
+    // sessions fail closed here and again inside the route.
+    if (path === "/api/usage/hub-members") return undefined;
     // Every Usage read is POST by construction — the routes answer 405 to any
     // other method — so admitting only GET/HEAD left the whole surface
     // unreadable from a paired browser. Reset and retain purge the host-wide
@@ -534,21 +538,41 @@ export function classifyProductAction(request: Request): string | undefined {
   if (path === "/api/apple/xcode-build-data" || path.startsWith("/api/apple/xcode-build-data/")) {
     return undefined;
   }
-  // A Code thread's Simulator. Its live screen and a recorded screenshot are
-  // reads; discovery, actions and input operate it, each still decided by the
-  // thread's access, with the device confirming below Full access.
+  // Thread plans: paired devices may read a thread's active plan, while plan
+  // mutations stay with a Full host-person paired device or local window.
+  if (path === "/api/plans") {
+    return method === "GET" || method === "HEAD" ? "project.overview.read" : undefined;
+  }
+  if (path === "/api/plans/commands") {
+    return undefined;
+  }
+  // Read-only `#` pull-request and issue search for the composer; thread-mention
+  // commands are never forwarded and stay local-only.
+  if (method === "POST" && path === "/api/thread-mentions/trackers") {
+    return "project.overview.read";
+  }
+  // A Code thread's Simulator or Android emulator. Its live screen and a
+  // recorded screenshot are reads; discovery, actions and input operate it,
+  // each still decided by the thread's access, with the device confirming
+  // below Full access.
   if (
     method === "POST" &&
-    (path === "/api/apple/screen-stream" || path === "/api/apple/artifacts")
+    (path === "/api/apple/screen-stream" ||
+      path === "/api/apple/artifacts" ||
+      path === "/api/android/screen-stream" ||
+      path === "/api/android/artifacts")
   ) {
     return "simulator.observe";
   }
-  if (method === "POST" && path === "/api/apple/toolchain") return "simulator.operate";
+  if (method === "POST" && (path === "/api/apple/toolchain" || path === "/api/android/toolchain")) {
+    return "simulator.operate";
+  }
   if (
     path === "/api/agent-profiles" ||
     path.startsWith("/api/agent-profiles/") ||
     path.startsWith("/api/theme/") ||
     path.startsWith("/api/apple/") ||
+    path.startsWith("/api/android/") ||
     path.startsWith("/api/computer-use/") ||
     path.startsWith("/api/zen")
   ) {

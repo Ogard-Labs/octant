@@ -553,6 +553,51 @@ describe("authenticated product route dispatch", () => {
     expect(dispatch).toHaveBeenCalledTimes(operates.length + 2);
   });
 
+  it("applies simulator, plan, tracker-mention, and hub-usage rules consistently across device access levels", async () => {
+    const dispatch = vi.fn(async () => Response.json({ ok: true }));
+    const product = createAuthenticatedProductDispatch({ dispatch });
+    const steer = pairedAt("approve-and-steer");
+    const reader = pairedAt("read-only");
+
+    // Android emulator mirrors Apple Simulator: Approve-and-steer operates; Read-only watches.
+    expect(
+      (await product({ ...handoff("/api/android/toolchain", "POST"), principal: steer }))?.status,
+    ).toBe(200);
+    expect(
+      (await product({ ...handoff("/api/android/toolchain", "POST"), principal: reader }))?.status,
+    ).toBe(403);
+    for (const path of ["/api/android/screen-stream", "/api/android/artifacts"]) {
+      expect((await product({ ...handoff(path, "POST"), principal: reader }))?.status).toBe(200);
+    }
+
+    // Thread plans: read for paired devices; commands require Full host-person.
+    expect(
+      (await product({ ...handoff("/api/plans?threadId=1", "GET"), principal: reader }))?.status,
+    ).toBe(200);
+    for (const device of [reader, steer, principal]) {
+      expect(
+        (await product({ ...handoff("/api/plans/commands", "POST"), principal: device }))?.status,
+      ).toBe(403);
+    }
+
+    // Read-only `#` tracker search allowed; thread-mention commands stay refused.
+    expect(
+      (await product({ ...handoff("/api/thread-mentions/trackers", "POST"), principal: reader }))
+        ?.status,
+    ).toBe(200);
+    expect(
+      (await product({ ...handoff("/api/thread-mentions/commands", "POST"), principal: steer }))
+        ?.status,
+    ).toBe(403);
+
+    // Combined hub spoke usage stays Full host-person only.
+    for (const device of [reader, steer, principal]) {
+      expect(
+        (await product({ ...handoff("/api/usage/hub-members", "GET"), principal: device }))?.status,
+      ).toBe(403);
+    }
+  });
+
   it("passes a shared remote principal context to the existing product route chain", async () => {
     let signal: AbortSignal | undefined;
     const dispatch = vi.fn(async (request: Request) => {

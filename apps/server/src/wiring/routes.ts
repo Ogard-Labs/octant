@@ -353,6 +353,7 @@ export function wireRoutes(deps: RoutesDependencies) {
         "access-activity",
         "change-notices",
         "thread-move-requests",
+        "usage",
       ],
       handle: pairedDeviceRoutes,
     },

@@ -1864,6 +1864,38 @@ const DEFAULT_AUTHENTICATED_ROUTE_MATCHES = [
     path: "/api/usage/diagnostics",
     methods: ["POST"] as const,
   },
+  // Combined spoke plan-limit readings when this computer is the acting hub.
+  // Uncatalogued so only a Full host-person paired device reaches it; the
+  // handler re-checks the principal too.
+  {
+    kind: "exact" as const,
+    path: "/api/usage/hub-members",
+    methods: ["GET"] as const,
+    maxResponseBytes: 524_288,
+  },
+  // Thread plans: read for paired devices, commands for Full host-person devices only.
+  {
+    kind: "exact" as const,
+    path: "/api/plans",
+    methods: ["GET"] as const,
+    allowQuery: true as const,
+  },
+  {
+    kind: "exact" as const,
+    path: "/api/plans/commands",
+    methods: ["POST"] as const,
+    allowedContentTypes: ["application/json"] as const,
+    maxBodyBytes: 256 * 1_024,
+  },
+  // Read-only `#` pull-request and issue mention lookup; `/api/thread-mentions/commands`
+  // remains local-only.
+  {
+    kind: "exact" as const,
+    path: "/api/thread-mentions/trackers",
+    methods: ["POST"] as const,
+    allowedContentTypes: ["application/json"] as const,
+    maxBodyBytes: 16 * 1_024,
+  },
   // Server Projects (read, bind, rename, remove, saved actions, Developer
   // tools), server load, setup checks, relayed previews, cloud machines and
   // provider cloud jobs, for a device the host's own person paired. Hub-introduced
@@ -2303,6 +2335,7 @@ const DEFAULT_AUTHENTICATED_ROUTE_MATCHES = [
   },
   ...[
     "/api/agent-profiles",
+    "/api/android/",
     "/api/apple/",
     "/api/automations/",
     "/api/browser/",

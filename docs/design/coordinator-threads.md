@@ -746,9 +746,11 @@ never starts work the coordinator's agent did not start.
   journaled with the principal that sent it: the local person for a window,
   the device for a paired device. Opening the routes to a person-paired
   device is a ruling reported to the maintainer for veto (2026-12-09). The
-  paired browser and the phone do not show Playbooks yet; the client takes
-  either the paired browser's session port or the phone's authenticated
-  transport.
+  phone shows Playbooks runs, step statuses, waiting-step ask cards, Retry
+  step, Stop run, and Saved playbooks delete (`CoordinatorPlaybooksSheet.tsx`,
+  `useCoordinatorPlaybooks.ts`); the paired browser does not show Playbooks
+  yet, and the client takes either the paired browser's session port or the
+  phone's authenticated transport.
 - **Timeouts and retries** (maintainer decision, 2026-12-07). A work step may
   have `timeoutSeconds` and `retries` (default 0, no ceiling). `begin` journals
   the step's deadline; past it, the host records the step `failed`,

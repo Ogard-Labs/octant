@@ -24,6 +24,7 @@ describe("the surfaces a thread offers on the phone", () => {
       "read-only",
       "read-only",
       "read-only",
+      "read-only",
     ]);
   });
 
@@ -36,16 +37,29 @@ describe("the surfaces a thread offers on the phone", () => {
       // now is the thread's own access, decided in the view.
       reach: "interactive",
     });
+    expect(listMobileThreadSurfaces({ mode: "code", ...person })).toContainEqual({
+      id: "android",
+      label: "Android",
+      reach: "interactive",
+    });
     const watching = { session: { actsAsHostPerson: false, accessLevel: "read-only" as const } };
     expect(listMobileThreadSurfaces({ mode: "code", ...watching })).toContainEqual({
       id: "simulator",
       label: "Simulator",
       reach: "read-only",
     });
+    expect(listMobileThreadSurfaces({ mode: "code", ...watching })).toContainEqual({
+      id: "android",
+      label: "Android",
+      reach: "read-only",
+    });
     for (const mode of ["chat", "work"] as const) {
       expect(
         listMobileThreadSurfaces({ mode, ...person }).map((surface) => surface.id),
       ).not.toContain("simulator");
+      expect(
+        listMobileThreadSurfaces({ mode, ...person }).map((surface) => surface.id),
+      ).not.toContain("android");
     }
   });
 

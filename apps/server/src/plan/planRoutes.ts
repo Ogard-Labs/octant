@@ -1,5 +1,10 @@
 import { isAllowedRendererOrigin, isLoopbackHostname, loopbackCorsHeaders } from "../shellRoutes";
-import { authenticateRouteWindowId } from "../principalRouteContext";
+import {
+  isAgentGrantSession,
+  principalActsAsHostPerson,
+  type ClientPrincipal,
+} from "../clientPrincipal";
+import { authenticateRoutePrincipal } from "../principalRouteContext";
 import { WindowAuthorityError, type WindowAuthorityStore } from "../windowAuthorityStore";
 import type { WindowId } from "@octant/contracts";
 import { PlanService, PlanServiceError } from "./planService";
@@ -55,17 +60,23 @@ export function createPlanRouteHandler(dependencies: PlanRouteDependencies) {
       return new Response(null, { status: 204, headers: corsHeaders(origin) });
     }
     let windowId: WindowId;
+    let principal: ClientPrincipal;
     try {
-      windowId = authenticateRouteWindowId({
+      const routeContext = authenticateRoutePrincipal({
         request,
         store: dependencies.windowAuthorityStore,
         now: now(),
       });
+      windowId = routeContext.scopeId;
+      principal = routeContext.principal;
     } catch (error) {
       if (error instanceof WindowAuthorityError) {
         return json({ error: "Plan request is unauthorized." }, 401, origin);
       }
       return json({ error: "Plan request is invalid." }, 400, origin);
+    }
+    if (isAgentGrantSession(principal)) {
+      return json({ error: "Plan API is not available to agent grants." }, 403, origin);
     }
 
     if (request.method === "GET" && url.pathname === "/api/plans") {
@@ -80,6 +91,13 @@ export function createPlanRouteHandler(dependencies: PlanRouteDependencies) {
     }
 
     if (request.method === "POST" && url.pathname === "/api/plans/commands") {
+      if (!principalActsAsHostPerson(principal)) {
+        return json(
+          { error: "Plan changes require the host's person on a Full device." },
+          403,
+          origin,
+        );
+      }
       const body = await readJson(request);
       if (body.kind === "too-large")
         return json({ error: "Request body is too large." }, 413, origin);

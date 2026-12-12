@@ -1,10 +1,15 @@
 import {
   ProviderUsageLimitsSnapshot,
   decodeHostAnswer,
+  type ProviderInstance,
   type ProviderRateLimitWindow,
   type ProviderUsageLimitsUnavailableReason,
 } from "@octant/contracts";
 import type { MobileRemoteTransport } from "./mobileInboxClient";
+import type {
+  HubMemberUsageProviderSummary,
+  HubMemberUsageSnapshotReading,
+} from "./pairedProviderUsageLimits";
 import { providerLimitWindowName } from "./providerLimitWindow";
 
 /**
@@ -45,6 +50,94 @@ export async function readMobileProviderUsageLimits(
       message:
         "The computer sent plan usage this app version cannot read. Update the app or the computer.",
     };
+  }
+}
+
+export type MobileHubMembersUsageRead =
+  | { readonly status: "read"; readonly members: ReadonlyArray<HubMemberUsageSnapshotReading> }
+  | { readonly status: "not-hub" }
+  | { readonly status: "refused" }
+  | { readonly status: "unavailable" };
+
+function decodeHubMemberUsageReading(raw: unknown): HubMemberUsageSnapshotReading | undefined {
+  if (typeof raw !== "object" || raw === null) return undefined;
+  const record = raw as Record<string, unknown>;
+  if (typeof record.memberId !== "string" || typeof record.name !== "string") return undefined;
+  const freshness = record.freshness;
+  if (
+    freshness !== "ready" &&
+    freshness !== "stale" &&
+    freshness !== "refused" &&
+    freshness !== "unavailable"
+  ) {
+    return undefined;
+  }
+  let limits: ProviderUsageLimitsSnapshot | undefined;
+  if (record.limits !== undefined) {
+    try {
+      limits = decodeHostAnswer(ProviderUsageLimitsSnapshot)(record.limits);
+    } catch {
+      limits = undefined;
+    }
+  }
+  const providers: HubMemberUsageProviderSummary[] = [];
+  if (Array.isArray(record.providers)) {
+    for (const item of record.providers) {
+      if (typeof item !== "object" || item === null) continue;
+      const entry = item as Record<string, unknown>;
+      if (
+        typeof entry.id === "string" &&
+        typeof entry.displayName === "string" &&
+        typeof entry.driverKind === "string"
+      ) {
+        providers.push({
+          id: entry.id,
+          displayName: entry.displayName,
+          driverKind: entry.driverKind as ProviderInstance["driverKind"],
+        });
+      }
+    }
+  }
+  return {
+    memberId: record.memberId,
+    name: record.name,
+    freshness,
+    ...(limits === undefined ? {} : { limits }),
+    ...(providers.length === 0 ? {} : { providers }),
+  };
+}
+
+/**
+ * Reads connected spokes' provider plan limits when a paired computer is the
+ * acting hub (`GET /api/usage/hub-members`). Returns `not-hub` on 409,
+ * `refused` on 401/403, and `unavailable` when older hosts return 404/error.
+ */
+export async function readMobileHubMembersUsage(
+  transport: MobileRemoteTransport,
+): Promise<MobileHubMembersUsageRead> {
+  let response: Response;
+  try {
+    response = await transport.authenticatedFetch({
+      method: "GET",
+      path: "/api/usage/hub-members",
+    });
+  } catch {
+    return { status: "unavailable" };
+  }
+  if (response.status === 409) return { status: "not-hub" };
+  if (response.status === 401 || response.status === 403) return { status: "refused" };
+  if (!response.ok) return { status: "unavailable" };
+  try {
+    const body = (await response.json()) as { readonly members?: unknown };
+    if (!Array.isArray(body.members)) return { status: "unavailable" };
+    const members: HubMemberUsageSnapshotReading[] = [];
+    for (const item of body.members) {
+      const decoded = decodeHubMemberUsageReading(item);
+      if (decoded !== undefined) members.push(decoded);
+    }
+    return { status: "read", members };
+  } catch {
+    return { status: "unavailable" };
   }
 }
 
