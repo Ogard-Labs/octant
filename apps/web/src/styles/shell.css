@@ -612,8 +612,8 @@ html[data-octant-native-host="true"] .shell-frame > .window-controls {
   flex: 1 1 auto;
   flex-direction: column;
   align-items: center;
-  gap: var(--oct-space-2);
-  padding: calc(var(--oct-space-2) + var(--oct-space-1)) 0 var(--oct-space-3);
+  gap: var(--oct-space-1);
+  padding: var(--oct-space-2) 0 var(--oct-space-3);
   overflow-x: hidden;
   overflow-y: auto;
   scrollbar-width: none;
@@ -635,13 +635,11 @@ html[data-octant-native-host="true"] .shell-frame > .window-controls {
   flex: none;
   flex-direction: column;
   align-items: center;
-  gap: var(--oct-space-2);
+  gap: var(--oct-space-1);
 }
 
-/* The button is its 36px face, and the 8px gap between buttons keeps 44px
-   from one destination to the next. The face was 32px on a 36px button for
-   the morning of 2026-12-09, round the 20px drawings, and came back to 36px
-   with the 24px ones that afternoon (maintainer decision). */
+/* The button is its 32px face, and the 4px gap between buttons keeps 36px
+   from one destination to the next. */
 .sidebar-rail__button {
   display: block;
   width: auto;
@@ -686,20 +684,19 @@ html[data-octant-native-host="true"] .shell-frame > .window-controls {
 }
 
 /* Unread / waiting indicator on a rail destination: a crisp 6px accent dot
-   tucked inside the face's top-right corner with a ground cutout ring, rather
-   than a multi-digit pill covering a third of the icon. Exact counts stay in
-   the hover tooltip and accessible name. */
+   tucked cleanly inside the face's top-right corner with no ground ring, so
+   hovered, selected, and translucent faces never show a mismatched halo.
+   Exact counts stay in the hover tooltip and accessible name. */
 .sidebar-rail__badge {
   position: absolute;
-  top: 6px;
-  right: 6px;
+  top: 4px;
+  right: 4px;
   width: 6px;
   height: 6px;
   padding: 0;
   overflow: hidden;
   border-radius: var(--oct-radius-pill);
   background: var(--octant-accent);
-  box-shadow: 0 0 0 2px var(--octant-rail-ground, var(--octant-ground-opaque, var(--oct-bg)));
 }
 
 /* A round face for the round picture it holds: the hover and held fills draw
@@ -1048,7 +1045,7 @@ html[data-octant-native-host="true"] .shell-frame > .window-controls {
   flex-direction: column;
   min-width: 0;
   min-height: 0;
-  margin-top: var(--oct-space-1);
+  margin-top: 0;
 }
 
 /* Navigation rows must not shrink when the Project tree below them grows. */
@@ -1077,6 +1074,7 @@ html[data-octant-native-host="true"] .shell-frame > .window-controls {
   display: flex;
   flex: 0 0 auto;
   flex-direction: column;
+  gap: 2px;
   min-width: 0;
   margin-bottom: var(--oct-space-1);
 }
@@ -1116,19 +1114,138 @@ html[data-octant-native-host="true"] .shell-frame > .window-controls {
   display: none;
 }
 
-/* Row 1 of the sidebar head: mode switcher on the left, primary actions (New
-   thread, and Home when no rail stands beside) on the right so neither floats
-   with empty space across from it. */
+/* Row 1 of the sidebar head: mode switcher on the left, Search (and Home when
+   no rail stands beside) on the right so neither floats with empty space
+   across from it. */
 .sidebar__head-mode {
   display: flex;
   min-width: 0;
-  min-height: var(--oct-nav-row-h);
+  min-height: var(--oct-rail-button-h);
   align-items: center;
   gap: var(--oct-space-1);
   padding-inline-start: calc(var(--oct-nav-inset) - var(--oct-space-1));
   padding-inline-end: calc(
     var(--oct-nav-inset) - (var(--oct-rail-button-h) - var(--oct-icon-md)) / 2
   );
+}
+
+/* Row 2 of the sidebar head: full-width borderless New thread action row,
+   preserving the coordinator split menu when Code mode offers one. */
+.sidebar__head-create {
+  display: flex;
+  min-width: 0;
+  align-items: center;
+}
+
+.sidebar__new-thread--row {
+  display: flex;
+  width: 100%;
+  min-width: 0;
+  height: 30px;
+  min-height: 30px;
+  align-items: center;
+  justify-content: flex-start;
+  gap: var(--oct-space-2);
+  padding-inline: var(--oct-nav-inset);
+  border-radius: var(--oct-radius-sm);
+  color: var(--oct-fg);
+  font-family: var(--oct-font-display);
+  font-size: var(--oct-text-detail);
+  font-weight: var(--oct-weight-medium);
+  cursor: default;
+  text-align: left;
+}
+
+.sidebar__new-thread--row > svg {
+  flex: none;
+  color: var(--oct-meta);
+}
+
+.sidebar__new-thread--row:hover,
+.sidebar__new-thread--row:focus-visible {
+  background: var(--oct-wash-hover);
+  color: var(--oct-fg-strong);
+}
+
+.sidebar__new-thread--row:hover > svg,
+.sidebar__new-thread--row:focus-visible > svg,
+.sidebar__new-thread-split:hover .sidebar__new-thread--row > svg {
+  color: var(--oct-fg);
+}
+
+.sidebar__new-thread--row:active {
+  background: var(--oct-wash-pressed);
+}
+
+.sidebar__new-thread-label {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.sidebar__new-thread-split {
+  display: flex;
+  width: 100%;
+  min-width: 0;
+  height: 30px;
+  align-items: center;
+  border-radius: var(--oct-radius-sm);
+}
+
+.sidebar__new-thread-split:hover {
+  background: var(--oct-wash-hover);
+}
+
+.sidebar__new-thread-split:has(> .sidebar__new-thread--row:active) {
+  background: var(--oct-wash-pressed);
+}
+
+.sidebar__new-thread-split > .sidebar__new-thread--row {
+  flex: 1 1 auto;
+  width: auto;
+  background: transparent;
+}
+
+.sidebar__new-thread-split > .sidebar__new-thread--row:hover,
+.sidebar__new-thread-split > .sidebar__new-thread--row:active {
+  background: transparent;
+}
+
+.sidebar__new-thread-options {
+  display: inline-flex;
+  flex: none;
+  width: 24px;
+  min-width: 24px;
+  height: 24px;
+  min-height: 0;
+  align-items: center;
+  justify-content: center;
+  margin-inline-end: var(--oct-space-1);
+  padding: 0;
+  border: 0;
+  border-radius: var(--oct-radius-sm);
+  background: transparent;
+  color: var(--oct-meta);
+  opacity: 0.72;
+}
+
+.sidebar__new-thread-split:hover .sidebar__new-thread-options,
+.sidebar__new-thread-split:focus-within .sidebar__new-thread-options,
+.sidebar__new-thread-options[aria-expanded="true"] {
+  opacity: 1;
+  color: var(--oct-fg);
+}
+
+.sidebar__new-thread-options:hover,
+.sidebar__new-thread-options:focus-visible,
+.sidebar__new-thread-options[aria-expanded="true"] {
+  background: var(--oct-wash-hover);
+  color: var(--oct-fg-strong);
+}
+
+.sidebar__new-thread-options:active {
+  background: var(--oct-wash-pressed);
 }
 
 /* The icon pair has no inset of its own: its first glyph stands the tray's 2px
@@ -1379,15 +1496,15 @@ html[data-octant-native-host="true"] .shell-frame > .window-controls {
      "Inbox" and "Board" start. Measured before this, the sidebar had seven
      left edges: titles at 42px, destinations at 45px, feed rows at 14px. */
   gap: var(--oct-space-2);
-  /* A row is the sum of its lines and 8px above and below them (4px compact):
-     20px for the title (14px text) and 16px for each quiet line (13px meta)
-     with a 2px gap between lines, giving single-line rows 36px and two-line
-     rows crisp plush breathing room (maintainer request, 2026-12-07). */
+  /* A row is the sum of its lines and 4px above and below them (2px compact):
+     20px for the title and 16px for each quiet line with a 2px gap between
+     lines, giving single-line rows 28px and two-line rows a compact, even
+     rhythm without feeling like stacked cards. */
   --thread-line-context: 16px;
   --thread-line-title: 20px;
   height: auto;
-  min-height: calc(var(--thread-line-title) + 2 * var(--oct-space-2));
-  padding-block: var(--oct-space-2);
+  min-height: calc(var(--thread-line-title) + 2 * var(--oct-space-1));
+  padding-block: var(--oct-space-1);
   padding-inline: var(--oct-nav-inset);
   color: var(--oct-muted);
   background: transparent;
@@ -1539,8 +1656,8 @@ html[data-octant-native-host="true"] .shell-frame > .window-controls {
 html[data-octant-density="compact"] .sidebar-navigation__thread {
   --thread-line-context: 14px;
   --thread-line-title: 18px;
-  min-height: calc(var(--thread-line-title) + 2 * var(--oct-space-1));
-  padding-block: var(--oct-space-1);
+  min-height: calc(var(--thread-line-title) + 4px);
+  padding-block: 2px;
 }
 
 /* The Project's mark on a row is a 12px tile; the glyphs on the line are 16px.
@@ -2014,12 +2131,10 @@ html[data-octant-density="compact"] .sidebar-navigation__thread {
   white-space: nowrap;
 }
 
-/* A thread with nothing to report (not running, waiting or ready for review)
-   reads one step down, so the rows that want a look stand out of the list.
-   In the reading ink every title in the list read as one bright block
-   (maintainer request, 2026-12-10). */
+/* Idle thread titles stay in the crisp reading ink so the list remains
+   scannable; the selected thread lifts to strong ink at medium weight. */
 .sidebar-navigation__thread[data-idle="true"] .sidebar-navigation__thread-title {
-  color: var(--oct-fg-2);
+  color: var(--oct-fg);
 }
 
 .sidebar-navigation__thread[aria-current="page"] .sidebar-navigation__thread-title {
@@ -2682,11 +2797,11 @@ html[data-octant-density="compact"] .sidebar-navigation__thread {
 
   .shell-frame > .sidebar-rail::after {
     position: absolute;
-    top: calc(var(--oct-window-row-h) + var(--oct-space-1));
+    top: var(--oct-window-row-h);
     right: 0;
     bottom: var(--oct-space-2);
     width: 1px;
-    background: var(--oct-border-faint);
+    background: var(--oct-hairline);
     content: "";
     pointer-events: none;
   }

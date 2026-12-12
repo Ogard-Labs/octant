@@ -4,9 +4,8 @@ import type { AccountUsageLine } from "./accountUsage";
 import "./rail-usage.css";
 
 /**
- * The ring's radius in its 32px box: a 2px stroke whose outer edge is 2px
- * inside the rail's 36px face and whose inner edge stands 2px clear of the
- * 24px avatar it goes round.
+ * The ring's radius in its 32px box: a 2px stroke flush with the rail's 32px
+ * circular face and standing 2px clear of the 24px avatar it goes round.
  */
 const RING_RADIUS = 15;
 const RING_LENGTH = 2 * Math.PI * RING_RADIUS;

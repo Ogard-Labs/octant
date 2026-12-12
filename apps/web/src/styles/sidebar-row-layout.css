@@ -102,7 +102,7 @@
   min-width: 0;
   --thread-line-context: 16px;
   --thread-line-title: 20px;
-  padding-block: var(--oct-space-2);
+  padding-block: var(--oct-space-1);
   padding-inline: var(--oct-space-2);
   border-radius: var(--oct-radius-sm);
   color: var(--oct-muted);
@@ -114,7 +114,7 @@
 html[data-octant-density="compact"] .sidebar-row-layout-preview__row {
   --thread-line-context: 14px;
   --thread-line-title: 18px;
-  padding-block: var(--oct-space-1);
+  padding-block: 2px;
 }
 
 .sidebar-row-layout-preview__row[data-active="true"] {

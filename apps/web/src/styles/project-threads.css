@@ -69,7 +69,7 @@
   flex: 1 1 auto;
   flex-direction: column;
   min-height: 0;
-  margin: var(--oct-space-2) 0 0;
+  margin: var(--oct-space-1) 0 0;
 }
 
 /* The list scrolls on its own above the foot, so no row passes under the foot
@@ -157,13 +157,16 @@
   padding-left: 0;
 }
 
-/* A short rail and one inset make a thread list read as the contents of the
-   folder above it. The rail belongs to the list, so it also covers its quiet
-   folding control without adding a card around every thread. */
+/* A quiet 1px guide rail aligned beneath the 16px project mark anchors child
+   threads cleanly under their owning folder without card chrome. */
 .project-block > .project-threads {
-  margin-inline-start: var(--oct-space-2);
+  margin-inline-start: calc(var(--oct-nav-inset) + var(--oct-icon-md) / 2);
   padding-inline-start: var(--oct-space-2);
   border-inline-start: 1px solid var(--oct-hairline);
+}
+
+.project-block > .project-threads .sidebar-navigation__thread {
+  padding-inline: var(--oct-space-2);
 }
 
 /* A Project whose threads run in more than one checkout nests them under a
@@ -218,6 +221,7 @@
   white-space: nowrap;
 }
 
+.project-block > .project-threads .project-checkout__threads .sidebar-navigation__thread,
 .project-checkout__threads .sidebar-navigation__thread {
   padding-inline-start: calc(var(--oct-nav-inset) + var(--oct-space-2));
 }
@@ -245,25 +249,18 @@
   text-transform: none;
 }
 
-/* The header's controls answer for the section the pointer is already on, so
-   they appear with it: kept in flow and in the tab order, so focus still
-   reaches them and reveals them, but transparent until the pointer or focus
-   is on the section, so a quiet label is only a label. They keep their width
-   while hidden. An open menu holds them visible: they must not vanish out from under the
-   cursor that opened one. */
+/* Quiet header actions stay softly present at muted ink and brighten on
+   hover, focus, or when a menu is open so Collapse/Expand all, Sort & Filter,
+   and Add folder remain easy to find without adding heavy chrome. */
 .project-section__header-actions {
   display: flex;
   flex: none;
   align-items: center;
   gap: 2px;
-  /* The Add button takes the group's tint; hover reads in the foreground. */
   color: var(--oct-meta);
-  opacity: 0;
+  opacity: 0.68;
 }
 
-/* Hover-only while there are Projects to look at. An empty section has one
-   next step, adding a Project, and hiding it behind a hover left a new Code
-   or Work sidebar with no visible way to start. */
 .project-section[data-empty="true"] .project-section__header-actions,
 .project-section:hover .project-section__header-actions,
 .project-section:focus-within .project-section__header-actions,
@@ -272,30 +269,43 @@
   opacity: 1;
 }
 
-/* Compact header actions: a full 34px square would give the quiet header
-   back the item weight this port removes. */
+/* Compact 24x24 hairline-free icon buttons on the section header. */
+.project-section__action,
 .project-section__add,
-.project-section__header .octant-menu__trigger {
+.project-section__header .octant-menu__trigger,
+.project-section__header .code-project-views__filter {
   width: 24px;
+  min-width: 24px;
   height: 24px;
   min-height: 0;
   justify-content: center;
   padding: 0;
 }
 
-.project-section__header .octant-menu__trigger {
+.project-section__header .octant-menu__trigger,
+.project-section__header .code-project-views__filter {
+  border: 0;
   color: var(--oct-meta);
   border-radius: var(--oct-radius-sm);
 }
 
 .project-section__header .octant-menu__trigger:hover,
-.project-section__header .octant-menu__trigger:focus-visible {
+.project-section__header .octant-menu__trigger:focus-visible,
+.project-section__header .code-project-views__filter:hover,
+.project-section__header .code-project-views__filter:focus-visible,
+.project-section__header .code-project-views__filter[aria-expanded="true"] {
   color: var(--oct-fg);
   background: var(--oct-fg-soft);
 }
 
-.project-section__header .octant-menu__trigger:active {
+.project-section__header .octant-menu__trigger:active,
+.project-section__header .code-project-views__filter:active {
   background: var(--oct-wash-pressed);
+}
+
+.project-section__header .code-project-views__filter-dot {
+  top: 2px;
+  right: 2px;
 }
 
 .project-row {
@@ -308,29 +318,19 @@
      is not. */
   grid-template-columns: minmax(0, 1fr) repeat(4, auto);
   align-items: center;
-  min-height: var(--oct-nav-row-h);
+  min-height: 28px;
+  padding-inline-end: var(--oct-space-1);
   border: 0;
   border-radius: var(--oct-radius-sm);
   color: var(--oct-muted);
-}
-
-/* A closed folder has no child rows to space around. Keep that branch of the
-   tree compact while open folders retain the normal navigation rhythm for
-   their visible children. */
-.project-row[data-folder-state="closed"] {
-  min-height: calc(var(--oct-nav-row-h) - var(--oct-space-1));
-}
-
-.project-row[data-folder-state="closed"] .project-row__select {
-  min-height: calc(var(--oct-nav-row-h) - var(--oct-space-1));
 }
 
 /* Compact folders still need a full touch target on coarse pointers and
    narrow windows. Keep the visual rhythm dense on desktop while preserving
    the interaction surface required by the design contract. */
 @media (pointer: coarse), (max-width: 560px) {
-  .project-row[data-folder-state="closed"],
-  .project-row[data-folder-state="closed"] .project-row__select {
+  .project-row,
+  .project-row .project-row__select {
     min-height: 44px;
   }
 }
@@ -364,16 +364,49 @@
 .project-row__select {
   display: grid;
   min-width: 0;
-  grid-template-columns: auto minmax(0, 1fr);
+  grid-template-columns: auto minmax(0, max-content) auto;
+  justify-content: start;
   gap: var(--oct-space-2);
   align-items: center;
-  min-height: var(--oct-nav-row-h);
-  padding: 0 var(--oct-nav-inset);
+  min-height: 28px;
+  padding: 0 var(--oct-space-2) 0 var(--oct-nav-inset);
   /* The bare variant draws nothing, and an open Project is not a filled row:
      the row's own wash is the only fill. It keeps a corner for the focus edge. */
   border-radius: var(--oct-radius-sm);
   cursor: default;
   text-align: left;
+}
+
+.project-row__chevron {
+  flex: none;
+  color: var(--oct-meta);
+  opacity: 0.72;
+  transition: transform var(--oct-motion-fast) var(--oct-ease-standard);
+}
+
+.project-row:hover .project-row__chevron,
+.project-row:focus-within .project-row__chevron {
+  color: var(--oct-fg);
+  opacity: 1;
+}
+
+.project-row[data-folder-state="open"] .project-row__chevron {
+  transform: rotate(90deg);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .project-row__chevron {
+    transition: none;
+  }
+}
+
+/* Inside sidebar folder rows, project marks scale cleanly to 16px beside the
+   name and align directly with navigation glyphs. */
+.project-row .project-tile {
+  width: var(--oct-icon-md);
+  height: var(--oct-icon-md);
+  border-radius: 4px;
+  font-size: var(--oct-text-2xs);
 }
 
 /* A Project's identity: its first letter on a tile in the colour the person
@@ -485,7 +518,7 @@
   grid-template-columns: auto minmax(10px, auto);
   align-items: center;
   gap: var(--oct-space-1);
-  height: var(--oct-nav-row-h);
+  height: 28px;
   padding-right: var(--oct-space-2);
   overflow: hidden;
   color: var(--oct-meta);

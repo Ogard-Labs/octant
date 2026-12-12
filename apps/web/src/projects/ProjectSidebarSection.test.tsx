@@ -2035,8 +2035,11 @@ describe("ProjectSidebarSection code project views", () => {
 
     expect(screen.getByRole("button", { name: "Collapse octant" })).toBeVisible();
     expect(screen.getByRole("button", { name: "Collapse auroradocs" })).toBeVisible();
+    // With no saved custom views yet, the clunky All Projects dropdown stays
+    // hidden and New view lives inside the quiet Projects header's filter menu.
+    expect(screen.queryByRole("button", { name: "Project view" })).not.toBeInTheDocument();
 
-    await user.click(screen.getByRole("button", { name: "Project view" }));
+    await user.click(screen.getByRole("button", { name: "Project view filters" }));
     await user.click(await screen.findByRole("menuitem", { name: "New view" }));
     await user.type(screen.getByLabelText("Project view name"), "Main");
     await user.click(screen.getByRole("checkbox", { name: "octant" }));
@@ -2150,6 +2153,13 @@ describe("ProjectSidebarSection code project views", () => {
   it("keeps All Projects free of edits it cannot take", async () => {
     window.localStorage.clear();
     chooseProjectTree();
+    window.localStorage.setItem(
+      "octant.code.project-views.v1",
+      JSON.stringify({
+        activeViewId: "all",
+        views: [{ id: "view-main", name: "Main", projectIds: [codeProjectA.id] }],
+      }),
+    );
 
     render(
       <ProjectSidebarSection
@@ -2172,6 +2182,48 @@ describe("ProjectSidebarSection code project views", () => {
     expect(await screen.findByText("All Projects · Projects 2")).toBeVisible();
     expect(screen.queryByRole("menuitem", { name: "Edit view" })).not.toBeInTheDocument();
     expect(screen.queryByRole("menuitem", { name: "Delete view" })).not.toBeInTheDocument();
+  });
+
+  it("collapses and expands all Projects from the quiet Projects header when no custom views exist", async () => {
+    const user = userEvent.setup();
+    window.localStorage.clear();
+    chooseProjectTree();
+    const onAddProject = vi.fn();
+
+    render(
+      <ProjectSidebarSection
+        archivedProjects={[]}
+        availabilityByProject={new Map()}
+        onAddProject={onAddProject}
+        onArchive={vi.fn()}
+        onMove={vi.fn()}
+        onProjectOpen={vi.fn()}
+        onReorder={vi.fn()}
+        onRestore={vi.fn()}
+        onSelectThread={vi.fn()}
+        projectViewsEnabled
+        projects={[codeProjectA, codeProjectB]}
+        threads={[
+          { projectId: String(codeProjectA.id), threadId: "t-a", title: "Octant task" },
+          { projectId: String(codeProjectB.id), threadId: "t-b", title: "Aurora task" },
+        ]}
+      />,
+    );
+
+    expect(screen.queryByRole("button", { name: "Project view" })).not.toBeInTheDocument();
+    expect(screen.getByRole("button", { name: /Octant task/ })).toBeVisible();
+    expect(screen.getByRole("button", { name: /Aurora task/ })).toBeVisible();
+
+    await user.click(screen.getByRole("button", { name: "Collapse all projects" }));
+    expect(screen.queryByRole("button", { name: /Octant task/ })).not.toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: /Aurora task/ })).not.toBeInTheDocument();
+
+    await user.click(screen.getByRole("button", { name: "Expand all projects" }));
+    expect(screen.getByRole("button", { name: /Octant task/ })).toBeVisible();
+    expect(screen.getByRole("button", { name: /Aurora task/ })).toBeVisible();
+
+    await user.click(screen.getByRole("button", { name: "Add folder" }));
+    expect(onAddProject).toHaveBeenCalledOnce();
   });
 
   it("offers saved views as inline icon buttons when configured, and a dropdown otherwise", async () => {
@@ -2268,9 +2320,10 @@ describe("ProjectSidebarSection code project views", () => {
       />,
     );
 
-    expect(screen.getByRole("button", { name: "Project view" })).toBeVisible();
+    expect(screen.queryByRole("button", { name: "Project view" })).not.toBeInTheDocument();
     expect(screen.queryByRole("button", { name: "New project view" })).not.toBeInTheDocument();
-    await user.click(screen.getByRole("button", { name: "Project view" }));
+    expect(screen.getByRole("button", { name: "Project view filters" })).toBeVisible();
+    await user.click(screen.getByRole("button", { name: "Project view filters" }));
     await user.click(await screen.findByRole("menuitem", { name: "New view" }));
     expect(screen.getByRole("dialog", { name: "New project view" })).toBeVisible();
   });

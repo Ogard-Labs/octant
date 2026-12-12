@@ -213,7 +213,7 @@ describe("WindowControls", () => {
     const inset = 8;
     const button = token("--oct-rail-button-h");
     const back = inset + button + (token("--oct-rail-w") - button);
-    expect([back, back + button]).toEqual([56, 84]);
+    expect([back, back + button]).toEqual([54, 82]);
     // The sheet's edge, after the rail or 4px from the window's, lies between
     // two controls and under none of them.
     expect(inset + button).toBeLessThan(token("--oct-rail-w"));
