@@ -10,6 +10,7 @@ import {
   ThreadToolCallRecordsResult,
   type ThreadToolCallRecordsRequest,
 } from "@octant/contracts";
+import { CanvasCreateResult } from "@octant/contracts/canvas-cards";
 import { bindFetchPort } from "./bindFetchPort";
 
 export interface ThreadExportClientOptions {
@@ -19,6 +20,7 @@ export interface ThreadExportClientOptions {
 }
 
 export interface ThreadExportClient {
+  shareSnapshot?(request: ThreadExportRequest): Promise<CanvasCreateResult>;
   exportThread(request: ThreadExportRequest): Promise<ThreadExportOutcome>;
   /** An older host ignores archive negotiation and answers with its usual JSON bundle. */
   offerArchive?(request: ThreadExportRequest): Promise<ThreadVideoArchiveOffer>;
@@ -70,6 +72,10 @@ export function createThreadExportClient(options: ThreadExportClientOptions): Th
     }
   };
   return {
+    async shareSnapshot(request) {
+      const body = await post("/api/threads/share-snapshot", "Thread snapshot", request);
+      return decodeHostAnswer(CanvasCreateResult)(body);
+    },
     async exportThread(request) {
       const body = await post(EXPORT_PATH, "Thread export", request);
       try {

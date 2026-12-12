@@ -43,6 +43,8 @@ import type {
 } from "./canvasPublicShareServicePort";
 import { PUBLIC_LINK_EXPORT_TARGET_ID } from "./publicLinkExportTarget";
 
+import { buildThreadSnapshot } from "../threadShareSnapshot";
+
 const directories: string[] = [];
 const now = "2026-10-20T10:00:00.000Z";
 const canvasId = decodeCanvasId("11111111-1111-4111-8111-111111111111");
@@ -289,6 +291,33 @@ async function publish(
 }
 
 describe("public links", () => {
+  it("publishes only the frozen thread text approved by the owner", async () => {
+    const entries = [{ role: "user" as const, text: "Which release?" }];
+    const definition = buildThreadSnapshot({
+      title: "Release",
+      entries,
+      changes: "src/lib.ts\n+first",
+    });
+    const h = harness({ doc: { ...canvas([]), ...definition } });
+    h.turnOn();
+    entries.push({ role: "user", text: "Private follow-up" });
+    const review = await h.exports.prepare(prepare(), true, "local-window");
+    if (review.kind !== "approval") throw new Error("Expected review");
+    expect(review.card.payload).toContain("Which release?");
+    expect(review.card.payload).toContain("src/lib.ts");
+    expect(review.card.payload).not.toContain("Private follow-up");
+    expect(h.service.calls).toHaveLength(0);
+    const result = await h.exports.decide({
+      canvasId,
+      approvalId: review.card.approvalId,
+      decision: "approved",
+      permitted: true,
+      actor: localActor,
+    });
+    expect(result.kind).toBe("exported");
+    expect(h.service.calls).toHaveLength(1);
+    expect(h.service.calls[0]?.input.document).toEqual(JSON.parse(review.card.payload ?? ""));
+  });
   it("offers no destination and sends nothing while Public links is off", async () => {
     const h = harness();
     const offers = h.exports.offers(canvasId);

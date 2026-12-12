@@ -801,6 +801,22 @@ describe("ProjectThreadRows", () => {
     expect(onExportThread).toHaveBeenCalledWith("thread-one", "Controller foundation");
   });
 
+  it("prepares a private snapshot from its own right-click menu", async () => {
+    const onShareThread = vi.fn();
+    render(
+      <ProjectThreadRows actions={{ onShareThread }} onSelectThread={vi.fn()} threads={[thread]} />,
+    );
+
+    await userEvent.pointer({
+      target: screen.getByRole("button", { name: /Controller foundation/ }),
+      keys: "[MouseRight]",
+    });
+    await userEvent.hover(await screen.findByRole("menuitem", { name: "More" }));
+    await userEvent.click(await screen.findByRole("menuitem", { name: "Share as link" }));
+
+    expect(onShareThread).toHaveBeenCalledWith("thread-one");
+  });
+
   it("hands off a thread from its own right-click menu", async () => {
     const onHandOffThread = vi.fn();
     render(

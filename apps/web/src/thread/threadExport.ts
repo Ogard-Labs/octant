@@ -1,8 +1,25 @@
+import type { CanvasThreadReferenceCard } from "@octant/contracts/canvas-cards";
 import type { ThreadExportClient } from "@octant/client-runtime/thread-export-client";
 import { createThreadExportClient } from "@octant/client-runtime/thread-export-client";
 import type { OctantMode } from "@octant/contracts/modes";
 import type { ThreadVideoArchiveDownload } from "@octant/contracts/thread-export";
 import { serializeThreadExportBundle } from "@octant/domain";
+
+export async function prepareThreadLink(
+  prepare: NonNullable<ThreadExportClient["shareSnapshot"]>,
+  mode: OctantMode,
+  threadId: string,
+  open: (card: CanvasThreadReferenceCard) => void,
+): Promise<string> {
+  try {
+    const result = await prepare({ mode, threadId });
+    if (result.kind === "denied") return result.message;
+    open(result.card);
+    return "Private snapshot saved. Review the text before choosing Export → Public link. Files and tool records are excluded. Set the destination in Settings → Permissions → Public links.";
+  } catch {
+    return "This host could not prepare the snapshot. Nothing was published.";
+  }
+}
 
 /**
  * The export client for a surface's props: an injected client wins, otherwise

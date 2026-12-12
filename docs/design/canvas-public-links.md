@@ -41,6 +41,33 @@ moved into this repository for one-command deploys (see
   **Revoke** still works: withdrawing a link only narrows access. **Update**
   and a new publish are refused while the switch is off.
 
+## Thread snapshots
+
+**Share as link** in a thread's **More** menu prepares a private Canvas for
+review. Chat also offers it in Thread actions. A Full paired browser offers
+it on the active thread. `POST /api/threads/share-snapshot` takes only the
+mode and thread ID. The host requires a local window or the equivalent Full
+person grant, checks the export scope, resolves the active workspace again
+and records the actual actor on creation. It returns a Canvas create result.
+The renderer cannot supply content or a destination in this call.
+
+The host keeps the title and at most the newest 200 readable messages,
+in order with speaker labels. It excludes file, image, browser, tool,
+artifact and provenance records. Code adds paths and excerpts of final
+turn captures, newest first, under **Changes**. Only the turn's own
+evidence can supply a diff. The host redacts the text before truncating
+and caps the section's source text at 40 KiB. Missing evidence, incomplete
+reads and omitted or truncated messages are marked in the document.
+Each text block fits 32,768 characters. The host checks the finished share
+projection including title, summary and JSON escaping against 262,144 UTF-8
+bytes and the Canvas limit of 128 blocks. It drops older groups first and
+refuses a copy that still cannot fit.
+
+Preparation makes no external request. In the Canvas, **Export → Public link**
+shows the configured service and payload. The ordinary approval, revision,
+expiry and revocation rules below apply. Cancelling or losing the connection
+keeps the private document. Further turns never change an existing link.
+
 ## Publishing is the person's act
 
 - A link is published only through the Canvas export flow, destination

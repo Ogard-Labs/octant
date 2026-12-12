@@ -1,7 +1,13 @@
 import { decodeChatThreadView, type ChatThreadView } from "@octant/contracts/chat";
 import { decodeHostId } from "@octant/contracts/host";
 import { decodeProjectId } from "@octant/contracts/projects";
-import { decodeWorkThreadId, type WorkThread, type WorkTurnState } from "@octant/contracts";
+import { buildCanvasPublicShareDocument } from "@octant/domain/canvas-share-policy";
+import {
+  decodeWindowId,
+  decodeWorkThreadId,
+  type WorkThread,
+  type WorkTurnState,
+} from "@octant/contracts";
 import { THREAD_EXPORT_FORMAT } from "@octant/contracts/thread-export";
 import { describe, expect, it } from "vitest";
 import { ThreadExportService, type ThreadExportCodePort } from "./threadExportService";
@@ -184,6 +190,63 @@ function workFixture(): {
 }
 
 describe("ThreadExportService", () => {
+  it("prepares only speaker text for a private Chat or Work document", async () => {
+    const view = chatView();
+    const fixture = service({
+      chat: {
+        ...view,
+        contents: view.contents.map((c) => ({
+          ...c,
+          body: c.body + " sk-ant-api03-" + "a".repeat(80),
+        })),
+      },
+      work: workFixture(),
+      toolCalls: {
+        list: () => {
+          throw new Error("Tool records must not be read");
+        },
+      },
+      browserCaptures: {
+        list: () => {
+          throw new Error("Browser captures must not be read");
+        },
+      },
+    });
+    for (const mode of ["chat", "work"] as const) {
+      const snapshot = await fixture.shareSnapshot(decodeWindowId(windowId), {
+        mode,
+        threadId: mode === "chat" ? threadId : workThreadId,
+      });
+      if (!snapshot) throw new Error("Expected a private snapshot");
+      const document = buildCanvasPublicShareDocument({
+        definition: snapshot,
+        publishedAt: now,
+        markupAcknowledged: false,
+      });
+      const publicText = JSON.stringify(document);
+      expect(publicText).toContain(
+        mode === "chat" ? "Start with the transcript." : "Here is the brief.",
+      );
+      expect(publicText.indexOf("You")).toBeLessThan(publicText.indexOf("Assistant"));
+      for (const excluded of [
+        threadId,
+        projectId,
+        "sk-ant-api03-",
+        "brief.pdf",
+        "The brief is on disk.",
+        "model-a",
+        "Be calm.",
+        "providerInstanceId",
+        "toolCalls",
+        "attachments",
+        "provenance",
+      ])
+        expect(publicText).not.toContain(excluded);
+    }
+    expect(
+      await service().shareSnapshot(decodeWindowId(windowId), { mode: "chat", threadId }),
+    ).toBeUndefined();
+  });
   it("exports a thread the caller can already read, with transcript, evidence, and a cut time", async () => {
     const outcome = await service({ chat: chatView() }).exportThread(
       windowId as never,
@@ -627,6 +690,17 @@ describe("ThreadExportService", () => {
       providerInstanceId: "50000000-0000-4000-8000-000000000001",
       modelId: "model",
       sessionId: "60000000-0000-4000-8000-000000000001",
+      ...(index === 129
+        ? {
+            reviewPreview: {
+              capture: {
+                final: true,
+                changedFiles: { total: 1, truncated: false, files: [{ path: "src/entry.ts" }] },
+                diff: { contentId: "captured-diff" },
+              },
+            },
+          }
+        : {}),
       prompt: { contentId: uuid("2", index), digest: "a".repeat(64), byteLength: 1 },
       assistant: [{ contentId: uuid("3", index), digest: "b".repeat(64), byteLength: 1 }],
       status: "completed",
@@ -669,6 +743,10 @@ describe("ThreadExportService", () => {
         _operationId: unknown,
         contentId: string,
       ) => {
+        if (contentId === "captured-diff")
+          return {
+            bytes: new TextEncoder().encode("+captured change sk-ant-api03-" + "a".repeat(80)),
+          };
         const index = Number(contentId.slice(-12));
         return {
           bytes: new TextEncoder().encode(
@@ -689,6 +767,18 @@ describe("ThreadExportService", () => {
     expect(outcome.bundle.transcript.entries).toHaveLength(260);
     expect(outcome.bundle.transcript.entries.at(0)?.text).toBe("Prompt 1");
     expect(outcome.bundle.transcript.entries.at(-1)?.text).toBe("Reply 130");
+    const snapshot = await service({ code }).shareSnapshot(decodeWindowId(windowId), {
+      mode: "code",
+      threadId: codeThreadId,
+    });
+    const text = JSON.stringify(snapshot?.blocks);
+    expect(text).toContain("60 earlier messages omitted");
+    expect(text).toContain("Reply 130");
+    expect(text).toContain("src/entry.ts");
+    expect(text).toContain("+captured change");
+    expect(text).toContain("Final captures unavailable");
+    expect(text).not.toContain("sk-ant-api03-");
+    expect(text).not.toContain("captured-diff");
   });
 
   it("exports a Work thread a person marked Done without an evidence note", async () => {
