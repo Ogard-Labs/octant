@@ -37,7 +37,10 @@ confined MCP servers, outside provider drivers, Canvas export workers, and
 third-party `cloud-machine-target` workers plus Strict Codex catalog reads,
 and [Windows Strict, phase 1](windows-confinement.md#windows-strict-phase-1)
 using Codex's own elevated sandbox for supported Codex Work and Code threads at
-Full access. AppContainer-boxing arbitrary Windows shells and non-Codex CLIs
+Full access. Local Windows Git operations also use bounded parallel checkout
+workers for large managed worktrees, command-local `maintenance.auto=false` on
+local commits, and single-process diff and history reads where supported
+([Repository identity](code-worktrees.md#repository-identity)). AppContainer-boxing arbitrary Windows shells and non-Codex CLIs
 below Full access is dropped; other Strict launches and launches requiring a
 kept Octant sandbox stay refused by name. Simulator and the Apple workbench
 stay macOS-only. Window Glass draws Windows 11's Mica (22H2 and later) where
