@@ -228,6 +228,7 @@ import { createHostSiblingThreadsSlot } from "./siblingThreads/hostSiblingThread
 import type { ThreadReadToolPort } from "./siblingThreads/threadLifecyclePort";
 import type { WorkThreadActionsSlot } from "./siblingThreads/crossProjectLaunch";
 import type { NavigatorStopSlot } from "./navigatorAssistant/navigatorTools";
+import { createThreadFolderTools } from "./threadFolders/threadFolderTools";
 import { wireReplica } from "./wiring/replica";
 import { createPrefixRouteDispatcher } from "./wiring/routeDispatch";
 
@@ -720,6 +721,8 @@ export function startOctantServer(
       spendCeilingService,
       themeRoutes,
       themeService,
+      threadFolderRoutes,
+      threadFolderService,
       workProjectStatusFiles,
       workProjectStatusReader,
     } = yield* wireWorkspace({
@@ -2131,6 +2134,7 @@ export function startOctantServer(
       githubIssueContextService,
       goalService,
       planService,
+      threadFolderService,
       imageGenerationOffers,
       videoOffers,
       keptImageChoices,
@@ -3083,6 +3087,24 @@ export function startOctantServer(
         }),
       { results: "host-answers" },
     );
+    contributeCodeTools(({ windowId, thread }) =>
+      createThreadFolderTools({
+        windowId,
+        defaultMode: "code",
+        sourceThreadId: String(thread.id),
+        service: threadFolderService,
+      }),
+    );
+    contributeChatTools(
+      (windowId, thread) =>
+        createThreadFolderTools({
+          windowId,
+          defaultMode: "work",
+          sourceThreadId: String(thread.id),
+          service: threadFolderService,
+        }),
+      { results: "host-answers" },
+    );
     const { settleChildDevices } = wireChildTools({
       agentRunLiveConversations,
       androidToolchainService,
@@ -3526,6 +3548,7 @@ export function startOctantServer(
       persistence,
       windowAuthorityStore,
       themeRoutes,
+      threadFolderRoutes,
       threadCheckpointRoutes,
       threadExportRoutes,
       threadHandOffRoutes,

@@ -208,6 +208,7 @@ import {
   type WorkBoardRuntimeActivity,
 } from "../work/workThreadBoardService";
 import { createCanvasAgentTools } from "../canvas/canvasAgentTools";
+import { createThreadFolderTools } from "../threadFolders/threadFolderTools";
 import { saveGeneratedImageUnder, writeConfinedNewFileUnder } from "../image/generatedImageSave";
 import { hostIconSetsUnder } from "../image/iconSetRenderer";
 import {
@@ -292,6 +293,8 @@ export type WorkDependencies = Pick<ServerStart, "persistence"> & {
   readonly codeThreadActionsFor?: ThreadActionsForOutsideCaller;
   /** Where a Code thread launched from a Work turn keeps its structured result. */
   readonly structuredOutputs?: StructuredOutputStore;
+  /** Optional opt-in thread folder service for Work agent proposals. */
+  readonly threadFolderService?: WorkspaceWiring["threadFolderService"];
 } & Pick<
     AuthorityWiring,
     | "agentRunPersistence"
@@ -2299,6 +2302,15 @@ export function wireWork(deps: WorkDependencies) {
                   }),
                 uuid: randomUUID,
               });
+        const threadFolderTools =
+          deps.threadFolderService === undefined
+            ? undefined
+            : createThreadFolderTools({
+                windowId: input.windowId,
+                defaultMode: "work",
+                sourceThreadId: String(input.thread.id),
+                service: deps.threadFolderService,
+              });
         if (
           pastThreads === undefined &&
           projectMemoryTools === undefined &&
@@ -2306,6 +2318,7 @@ export function wireWork(deps: WorkDependencies) {
           secretTools === undefined &&
           terminalTools === undefined &&
           planProposalTools === undefined &&
+          threadFolderTools === undefined &&
           native === undefined &&
           browser === undefined &&
           sideTaskTools === undefined &&
@@ -2345,6 +2358,7 @@ export function wireWork(deps: WorkDependencies) {
           secretTools,
           terminalTools,
           planProposalTools,
+          threadFolderTools,
         );
       },
       nativeHarness: nativeHarnessHooks,

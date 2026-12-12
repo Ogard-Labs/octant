@@ -3136,6 +3136,18 @@ CREATE INDEX validation_evidence_authority_idx
         ON thread_search_document (field, turn_key);
     `,
   },
+  {
+    version: 127,
+    name: "create_thread_folder_projection",
+    sql: `
+      CREATE TABLE thread_folder_projection (
+        mode TEXT PRIMARY KEY CHECK(mode IN ('chat', 'work', 'code')),
+        schema_version INTEGER NOT NULL CHECK(schema_version >= 1),
+        state_json TEXT NOT NULL CHECK(json_valid(state_json)),
+        aggregate_version INTEGER NOT NULL CHECK(aggregate_version >= 0)
+      ) STRICT;
+    `,
+  },
 ];
 
 interface AppliedMigrationRow {

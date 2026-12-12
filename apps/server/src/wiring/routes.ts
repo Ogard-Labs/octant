@@ -67,6 +67,7 @@ export type RoutesDependencies = {
     | "replyDetailRoutes"
     | "shellRoutes"
     | "themeRoutes"
+    | "threadFolderRoutes"
   > &
   Pick<ShipWiring, "shipRoutes"> &
   Pick<
@@ -298,6 +299,7 @@ export function wireRoutes(deps: RoutesDependencies) {
     spendCeilingRoutes,
     syncedArtifactRoutes,
     themeRoutes,
+    threadFolderRoutes,
     threadCheckpointRoutes,
     threadExportRoutes,
     threadHandOffRoutes,
@@ -498,6 +500,7 @@ export function wireRoutes(deps: RoutesDependencies) {
     { segments: ["agent-messages"], handle: agentMessageRoutes },
     { segments: ["agent-grants"], handle: agentGrantRoutes },
     { segments: ["theme"], handle: themeRoutes },
+    { segments: ["thread-folders"], handle: threadFolderRoutes },
   ]);
 
   const measureProductRoutes = async (request: Request): Promise<Response | undefined> => {

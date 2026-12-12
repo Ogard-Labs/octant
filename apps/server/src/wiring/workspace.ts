@@ -58,6 +58,8 @@ import { WorkProjectStatusReader } from "../work/workProjectStatusReader";
 import { createShellRouteHandler } from "../shellRoutes";
 import { createShellSettingsRouteHandler } from "../shellSettingsRoutes";
 import { createReplyDetailRouteHandler } from "../replyDetailRoutes";
+import { createThreadFolderRouteHandler } from "../threadFolders/threadFolderRoutes";
+import { ThreadFolderService } from "../threadFolders/threadFolderService";
 import { defaultShellSettings, windowAdmitsProject } from "@octant/domain/shell-policy";
 import { OCTANT_LOCAL_ACTOR_ID, ShellService } from "../shellService";
 import { notMeasuredProvider, SpendCeilingService } from "../spendCeilingService";
@@ -246,6 +248,42 @@ export function wireWorkspace(deps: WorkspaceDependencies) {
       contributedThemes: () => effectiveContributedThemes(githubExtensionSnapshot.read().packages),
     });
     const themeRoutes = createThemeRouteHandler({ service: themeService, windowAuthorityStore });
+    const threadFolderService = new ThreadFolderService({
+      persistence,
+      readWorkThreads: () => workThreadProjection.list(),
+      uuid: randomUUID,
+      clock: () => new Date().toISOString(),
+      onChanged: () => machineChangeFeed.publish(["tool-approvals"]),
+    });
+    onWindowRevoked((windowId) => threadFolderService.revokeWindow(windowId));
+    persistence.journal.subscribeCommitted((committed) => {
+      if (!threadFolderService.isAutoFileEnabled()) return;
+      for (const event of committed.events) {
+        if (event.eventName === "code.thread-created@1") {
+          const threadId = String(event.aggregateId);
+          queueMicrotask(() => {
+            threadFolderService.autoFileNewThreads("code", [threadId]);
+          });
+        } else if (event.eventName === "work.thread-created@1") {
+          const threadId = String(event.aggregateId);
+          queueMicrotask(() => {
+            threadFolderService.autoFileNewThreads("work", [threadId]);
+          });
+        } else if (event.eventName === "chat.thread-created@1") {
+          const threadId = String(event.aggregateId);
+          queueMicrotask(() => {
+            threadFolderService.autoFileNewThreads("work", [threadId]);
+            threadFolderService.autoFileNewThreads("chat", [threadId]);
+          });
+        }
+      }
+    });
+    const threadFolderRoutes = createThreadFolderRouteHandler({
+      service: threadFolderService,
+      windowAuthorityStore,
+      now: Date.now,
+      ...(allowedRendererHttpOrigin === undefined ? {} : { allowedRendererHttpOrigin }),
+    });
     // Goals persist through the journal, so they survive a restart and
     // rebuild by replay. The in-memory view advances only after the append
     // commits, so a failed write leaves both the journal and the served
@@ -528,6 +566,8 @@ export function wireWorkspace(deps: WorkspaceDependencies) {
       spendCeilingService,
       themeRoutes,
       themeService,
+      threadFolderRoutes,
+      threadFolderService,
       workProjectStatusFiles,
       workProjectStatusReader,
     };
