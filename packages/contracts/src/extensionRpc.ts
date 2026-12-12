@@ -273,14 +273,40 @@ export const decodeUserAddedMcpServerRequest = Schema.decodeUnknownSync(
  * listed for the person to add. The listing carries no path and no value:
  * an opaque id names each item, and the host keeps what it points at.
  */
-export const DiscoveredAgentToolingOrigin = Schema.Literals(["claude-code", "codex"]);
+export const DiscoveredAgentToolingOrigin = Schema.Literals([
+  "claude-code",
+  "codex",
+  "opencode",
+  "grok",
+  "gemini",
+  "antigravity",
+  "kiro",
+  "mistral-vibe",
+  "copilot",
+  "devin",
+  "qwen",
+  "kilo",
+  "kimi-code",
+  "cline",
+  "pi",
+]);
 export type DiscoveredAgentToolingOrigin = typeof DiscoveredAgentToolingOrigin.Type;
 const discoveredId = boundedText(128).check(Schema.isPattern(/^[a-z]+-[a-f0-9]{32}$/));
+const discoveredSource = Schema.Struct({
+  origin: DiscoveredAgentToolingOrigin,
+  /** Where that tool keeps it: for the person, or for one Project's folder. */
+  scope: Schema.Literals(["user", "project"]),
+});
 export const DiscoveredMcpServer = Schema.Struct({
   id: discoveredId,
   origin: DiscoveredAgentToolingOrigin,
   /** Where the other tool keeps it: for the person, or for one Project's folder. */
   scope: Schema.Literals(["user", "project"]),
+  /**
+   * Other tools that already know this same server. `origin` and `scope` are
+   * the first source; this list never repeats it.
+   */
+  alsoFound: Schema.Array(discoveredSource).check(Schema.isMaxLength(16)),
   name: boundedText(128),
   transport: Schema.Literals(["stdio", "streamable-http"]),
   /** The command line or the address, for the row; never a secret. */
