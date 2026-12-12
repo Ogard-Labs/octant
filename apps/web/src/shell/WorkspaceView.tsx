@@ -2271,6 +2271,7 @@ function renderCodeTab(
           {...(props.computerUseClient === undefined
             ? {}
             : { computerUseClient: props.computerUseClient })}
+          {...(props.hostBridge === undefined ? {} : { hostBridge: props.hostBridge })}
           {...(props.onComputerUseSessionChange === undefined
             ? {}
             : { onComputerUseSessionChange: props.onComputerUseSessionChange })}
@@ -2851,6 +2852,8 @@ function renderNonCodeTab(
         {...(props.browserAutomationClient === undefined
           ? {}
           : { browserAutomationClient: props.browserAutomationClient })}
+        browserVisible={threadBrowserPreview(props, paneId, String(tab.threadId)).browserVisible}
+        {...(props.hostBridge === undefined ? {} : { hostBridge: props.hostBridge })}
         {...(openProviderSettings === undefined ? {} : { onOpenSettings: openProviderSettings })}
         active={paneIsActive(props, paneId)}
         {...(props.environmentDockOpen === undefined
@@ -3085,6 +3088,7 @@ function renderNonCodeTab(
                 {...(props.computerUseClient === undefined
                   ? {}
                   : { computerUseClient: props.computerUseClient })}
+                {...(props.hostBridge === undefined ? {} : { hostBridge: props.hostBridge })}
                 {...(props.onComputerUseSessionChange === undefined
                   ? {}
                   : { onComputerUseSessionChange: props.onComputerUseSessionChange })}
@@ -4175,6 +4179,8 @@ function ChatThreadWorkspace(props: {
   readonly active?: boolean;
   readonly extensionClient?: ExtensionClient;
   readonly browserAutomationClient?: BrowserAutomationClient;
+  readonly browserVisible?: boolean;
+  readonly hostBridge?: OctantHostBridge;
   readonly onOpenSettings?: () => void;
   readonly onClearCanvasSelections: () => void;
   readonly onAttachCanvasContext: (selection: CanvasContextSelection) => void;
@@ -4269,87 +4275,103 @@ function ChatThreadWorkspace(props: {
         projects={props.projects}
         tab={props.tab}
       >
-        <Suspense fallback={<OctantEmpty state="loading" title="Loading chat" />}>
-          <ChatWorkspace
-            controller={controller}
-            providerGroups={providerGroups}
-            {...(props.revealTurnId === undefined ? {} : { revealTurnId: props.revealTurnId })}
-            {...(props.onTurnRevealed === undefined
-              ? {}
-              : { onTurnRevealed: props.onTurnRevealed })}
-            {...(props.onOpenSettings === undefined
-              ? {}
-              : { onOpenSettings: props.onOpenSettings })}
-            onClearCanvasSelections={props.onClearCanvasSelections}
-            onAttachCanvasContext={props.onAttachCanvasContext}
-            onRemoveCanvasSelection={props.onRemoveCanvasSelection}
-            pendingCanvasSelections={props.pendingCanvasSelections}
-            {...(props.extensionClient === undefined
-              ? {}
-              : { extensionClient: props.extensionClient })}
-            {...(props.memoryProposalClient === undefined
-              ? {}
-              : { memoryProposalClient: props.memoryProposalClient })}
-            {...(props.automationClient === undefined
-              ? {}
-              : { automationClient: props.automationClient })}
-            {...(props.browserAutomationClient === undefined
-              ? {}
-              : { browserAutomationClient: props.browserAutomationClient })}
-            {...(props.projectServerUrl === undefined ? {} : { serverUrl: props.projectServerUrl })}
-            {...(props.projectWindowCapability === undefined
-              ? {}
-              : { windowCapability: props.projectWindowCapability })}
-            {...(props.providerController.snapshot === undefined
-              ? {}
-              : { providerSnapshot: props.providerController.snapshot })}
-            {...(props.canvasClient === undefined ? {} : { canvasClient: props.canvasClient })}
-            {...(props.imageGenerationClient === undefined
-              ? {}
-              : { imageGenerationClient: props.imageGenerationClient })}
-            {...(props.serviceOfferClient === undefined
-              ? {}
-              : { serviceOfferClient: props.serviceOfferClient })}
-            {...(props.imageGenerationProfiles === undefined
-              ? {}
-              : { imageGenerationProfiles: props.imageGenerationProfiles })}
-            {...(props.onOpenImageSettings === undefined
-              ? {}
-              : { onOpenImageSettings: props.onOpenImageSettings })}
-            {...(props.hostId === undefined ? {} : { hostId: props.hostId as HostId })}
-            {...(props.onOpenCanvasReference === undefined
-              ? {}
-              : { onOpenCanvas: props.onOpenCanvasReference })}
-            {...(props.onOpenCitedFile === undefined
-              ? {}
-              : { onOpenCitedFile: props.onOpenCitedFile })}
-            {...(props.onCanvasReferencesObserved === undefined
-              ? {}
-              : { onCanvasReferencesObserved: props.onCanvasReferencesObserved })}
-            {...(props.onThreadHandedOff === undefined
-              ? {}
-              : { onThreadHandedOff: props.onThreadHandedOff })}
-            {...(props.onOpenThread === undefined
-              ? {}
-              : {
-                  onThreadBranched: (thread: ChatThread) =>
-                    props.onOpenThread?.(thread.id, thread.title, thread.projectId),
-                })}
-            {...(props.onOpenSideChat === undefined
-              ? {}
-              : { onOpenSideChat: props.onOpenSideChat })}
-            moveToProject={{
-              projects: props.projects.flatMap((project) =>
-                project.type === "chat" && project.lifecycle === "active"
-                  ? [{ id: project.id, name: project.name }]
-                  : [],
-              ),
-              ...(createProject === undefined
+        <ThreadActivityPictureInPicture
+          enabled={
+            props.browserAutomationClient !== undefined &&
+            controller.activeView !== undefined &&
+            String(controller.activeView.thread.id) === String(props.threadId)
+          }
+          {...(props.browserAutomationClient === undefined
+            ? {}
+            : { browserClient: props.browserAutomationClient })}
+          browserVisible={props.browserVisible === true}
+          {...(props.hostBridge === undefined ? {} : { hostBridge: props.hostBridge })}
+          threadId={props.threadId as never}
+        >
+          <Suspense fallback={<OctantEmpty state="loading" title="Loading chat" />}>
+            <ChatWorkspace
+              controller={controller}
+              providerGroups={providerGroups}
+              {...(props.revealTurnId === undefined ? {} : { revealTurnId: props.revealTurnId })}
+              {...(props.onTurnRevealed === undefined
                 ? {}
-                : { onCreateProject: (name: string) => createProject("chat", name) }),
-            }}
-          />
-        </Suspense>
+                : { onTurnRevealed: props.onTurnRevealed })}
+              {...(props.onOpenSettings === undefined
+                ? {}
+                : { onOpenSettings: props.onOpenSettings })}
+              onClearCanvasSelections={props.onClearCanvasSelections}
+              onAttachCanvasContext={props.onAttachCanvasContext}
+              onRemoveCanvasSelection={props.onRemoveCanvasSelection}
+              pendingCanvasSelections={props.pendingCanvasSelections}
+              {...(props.extensionClient === undefined
+                ? {}
+                : { extensionClient: props.extensionClient })}
+              {...(props.memoryProposalClient === undefined
+                ? {}
+                : { memoryProposalClient: props.memoryProposalClient })}
+              {...(props.automationClient === undefined
+                ? {}
+                : { automationClient: props.automationClient })}
+              {...(props.browserAutomationClient === undefined
+                ? {}
+                : { browserAutomationClient: props.browserAutomationClient })}
+              {...(props.projectServerUrl === undefined
+                ? {}
+                : { serverUrl: props.projectServerUrl })}
+              {...(props.projectWindowCapability === undefined
+                ? {}
+                : { windowCapability: props.projectWindowCapability })}
+              {...(props.providerController.snapshot === undefined
+                ? {}
+                : { providerSnapshot: props.providerController.snapshot })}
+              {...(props.canvasClient === undefined ? {} : { canvasClient: props.canvasClient })}
+              {...(props.imageGenerationClient === undefined
+                ? {}
+                : { imageGenerationClient: props.imageGenerationClient })}
+              {...(props.serviceOfferClient === undefined
+                ? {}
+                : { serviceOfferClient: props.serviceOfferClient })}
+              {...(props.imageGenerationProfiles === undefined
+                ? {}
+                : { imageGenerationProfiles: props.imageGenerationProfiles })}
+              {...(props.onOpenImageSettings === undefined
+                ? {}
+                : { onOpenImageSettings: props.onOpenImageSettings })}
+              {...(props.hostId === undefined ? {} : { hostId: props.hostId as HostId })}
+              {...(props.onOpenCanvasReference === undefined
+                ? {}
+                : { onOpenCanvas: props.onOpenCanvasReference })}
+              {...(props.onOpenCitedFile === undefined
+                ? {}
+                : { onOpenCitedFile: props.onOpenCitedFile })}
+              {...(props.onCanvasReferencesObserved === undefined
+                ? {}
+                : { onCanvasReferencesObserved: props.onCanvasReferencesObserved })}
+              {...(props.onThreadHandedOff === undefined
+                ? {}
+                : { onThreadHandedOff: props.onThreadHandedOff })}
+              {...(props.onOpenThread === undefined
+                ? {}
+                : {
+                    onThreadBranched: (thread: ChatThread) =>
+                      props.onOpenThread?.(thread.id, thread.title, thread.projectId),
+                  })}
+              {...(props.onOpenSideChat === undefined
+                ? {}
+                : { onOpenSideChat: props.onOpenSideChat })}
+              moveToProject={{
+                projects: props.projects.flatMap((project) =>
+                  project.type === "chat" && project.lifecycle === "active"
+                    ? [{ id: project.id, name: project.name }]
+                    : [],
+                ),
+                ...(createProject === undefined
+                  ? {}
+                  : { onCreateProject: (name: string) => createProject("chat", name) }),
+              }}
+            />
+          </Suspense>
+        </ThreadActivityPictureInPicture>
       </ChatThreadEnvironment>
     </Suspense>
   );
