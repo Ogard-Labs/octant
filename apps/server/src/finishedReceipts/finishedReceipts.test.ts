@@ -2,6 +2,8 @@ import { folderVerification, turnVerification, verificationNeeds } from "./turnV
 import { randomUUID } from "node:crypto";
 import { execFileSync } from "node:child_process";
 import { GitObservationPort } from "../code/gitObservationPort";
+import { GitMutationPort } from "../code/gitMutationPort";
+import { GitService } from "../code/gitService";
 import { mkdirSync, mkdtempSync, realpathSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -194,6 +196,63 @@ describe("octant_report_finished tool and receipt store", () => {
       expect(end.screenshot?.revision).toBeUndefined();
     } finally {
       rmSync(folder, { recursive: true, force: true });
+      rmSync(fake.root, { recursive: true, force: true });
+    }
+  });
+
+  it("covers a working subdirectory only with its own observed checkout, including a separate Code working folder", async () => {
+    const fake = createFakeSandboxConfinement();
+    const base = realpathSync(mkdtempSync(join(tmpdir(), "octant-proof-")));
+    try {
+      const options = {
+        confinement: fake.confinement,
+        temporaryDirectory: fake.temporaryDirectory,
+      };
+      const git = new GitService(
+        new GitObservationPort(options),
+        new GitMutationPort(undefined, options),
+      );
+      const main = join(base, "main");
+      const extra = join(base, "extra");
+      const cwd = join(extra, "packages", "app");
+      mkdirSync(main);
+      mkdirSync(cwd, { recursive: true });
+      for (const root of [main, extra]) execFileSync("git", ["init", "-q"], { cwd: root });
+      const file = join(cwd, "Panel.tsx");
+      writeFileSync(file, "first");
+      const observe = () => folderVerification(git, [cwd, extra, main]);
+      const before = await observe();
+      expect(before.incomplete).toBe(false);
+      expect(before.revision).toBeDefined();
+      expect(before.paths).toContain("packages/app/Panel.tsx");
+      expect((await observe()).revision).toEqual(before.revision);
+      writeFileSync(file, "second");
+      const edited = await observe();
+      expect(edited.revision).toBeDefined();
+      expect(edited.revision).not.toEqual(before.revision);
+      expect((await folderVerification(git, [cwd, main])).revision).toBeUndefined();
+      expect(
+        (await folderVerification(git, [join(extra, "missing"), extra, main])).revision,
+      ).toBeUndefined();
+      const intermediate = join(extra, "packages");
+      execFileSync("git", ["init", "-q"], { cwd: intermediate });
+      execFileSync(
+        "git",
+        [
+          "-c",
+          "user.name=Fixture",
+          "-c",
+          "user.email=fixture@example.test",
+          "commit",
+          "--allow-empty",
+          "-qm",
+          "init",
+        ],
+        { cwd: intermediate },
+      );
+      expect((await observe()).revision).toBeUndefined();
+    } finally {
+      rmSync(base, { recursive: true, force: true });
       rmSync(fake.root, { recursive: true, force: true });
     }
   });

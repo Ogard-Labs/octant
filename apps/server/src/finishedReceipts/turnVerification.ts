@@ -17,7 +17,7 @@ export interface VerificationScope extends ChangeScope {
 
 /** The Git state token covers the working tree, including untracked contents. */
 export async function folderVerification(
-  git: Pick<GitObservationPort, "observe">,
+  git: Pick<GitObservationPort, "observe" | "coveredByCheckout">,
   folders: ReadonlyArray<string>,
   signal?: AbortSignal,
 ): Promise<ChangeScope> {
@@ -27,12 +27,24 @@ export async function folderVerification(
     ),
   );
   const ready = observations.filter((observation) => observation?.status === "ready");
+  const roots = ready.map((status) => status.checkoutRoot);
+  const paths = ready.flatMap((status) => status.changedPaths);
+  for (const [index, observation] of observations.entries()) {
+    if (observation?.status === "ready") continue;
+    const folder = folders[index];
+    if (
+      observation?.status !== "unavailable" ||
+      folder === undefined ||
+      !(await git.coveredByCheckout(folder, roots, signal))
+    )
+      return { paths, incomplete: true };
+  }
   return {
-    paths: ready.flatMap((status) => status.changedPaths),
-    ...(ready.length === 0 || ready.length !== folders.length
+    paths,
+    ...(ready.length === 0
       ? {}
       : { revision: JSON.stringify(ready.map((status) => status.stateToken)) }),
-    incomplete: ready.length !== folders.length,
+    incomplete: false,
   };
 }
 

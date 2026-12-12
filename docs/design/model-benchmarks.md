@@ -416,7 +416,9 @@ approval-blocked cell counts once. A completion needs every configured check
 to pass, a normal end of turn, no recorded approval or input request (including
 automatic responses) and no reported handoff. Alongside provider request
 counts, Code turn diagnostics record whether the host or native harness asked,
-including tool approval waits and automated reviews. This flag contains no
+including tool approval waits and automated reviews. Cards raised during a
+turn count on the thread that receives them, even when a managed child,
+terminal or service raised the request. This flag contains no
 question, answer or approval text. Any observed request rules out autonomy.
 An abnormal stop also counts against the rate, even without request data.
 If an otherwise successful answer lacks complete request observations, show

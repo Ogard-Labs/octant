@@ -482,7 +482,10 @@ from the available Git changes and Code turn comparison. A successful Browser,
 computer or device tool must have returned an image this turn. Git state must
 match before and after capture and before and after the checks in the working
 folder and every extra folder, including the checkout and individual files
-inside untracked directories. An unreadable folder leaves the revision unknown.
+inside untracked directories. A working subdirectory uses an already observed
+checkout's token only when Git confirms that checkout is its top level. A
+separate nested repository needs its own observation. An unreadable folder
+leaves the revision unknown.
 The receipt stores the source, never image data, and makes no claim about the
 contents.
 
