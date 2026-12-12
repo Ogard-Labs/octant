@@ -90,6 +90,7 @@ function SidePanel(props: {
   readonly onChoose?: (surface: RightUtilityDockSurfaceId) => void;
   readonly onClose?: () => void;
   readonly onCloseTabCalled?: (id: string) => void;
+  readonly onMinimizeBrowser?: () => void;
   readonly onState?: (
     set: (change: (state: ThreadUtilityDockState) => ThreadUtilityDockState) => void,
   ) => void;
@@ -146,6 +147,9 @@ function SidePanel(props: {
           ...(props.bottom === undefined
             ? {}
             : { bottomSurfaces: props.bottom.surfaces, onMoveToBottom: props.bottom.onMove }),
+          ...(props.onMinimizeBrowser === undefined
+            ? {}
+            : { onMinimizeBrowser: props.onMinimizeBrowser }),
           add: { tools: addableTools(), onChoose: props.onChoose ?? vi.fn() },
         }}
         pageTitle={props.pageTitle ?? ((id) => (id === "browser" ? "Octant docs" : undefined))}
@@ -454,6 +458,26 @@ describe("the side panel", () => {
     await chooseFromMenu(user, "Browser", "Close Browser");
     expect(closed).toEqual(["browser", "browser-2"]);
     expect(tabNames()).toEqual(["Terminal", "Review"]);
+  });
+
+  it("offers Minimize to picture-in-picture only on the Browser tab and invokes it without closing Browser pages", async () => {
+    const user = userEvent.setup();
+    const closed: string[] = [];
+    const onMinimizeBrowser = vi.fn();
+    render(
+      <SidePanel
+        initial={selectUtilityTabState(fourTabs(), "browser")}
+        onCloseTabCalled={(id) => closed.push(id)}
+        onMinimizeBrowser={onMinimizeBrowser}
+      />,
+    );
+    expect(await menuOf(user, "Terminal")).not.toContain("Minimize to picture-in-picture");
+    expect(await menuOf(user, "Browser")).toContain("Minimize to picture-in-picture");
+
+    await chooseFromMenu(user, "Browser", "Minimize to picture-in-picture");
+    expect(onMinimizeBrowser).toHaveBeenCalledOnce();
+    expect(closed).toEqual([]);
+    expect(tabNames()).toEqual(["Browser", "Terminal", "Review"]);
   });
 
   it("closes a page from the page row without closing the Browser", async () => {

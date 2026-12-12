@@ -2,10 +2,13 @@ import { act, renderHook } from "@testing-library/react";
 import { afterEach, describe, expect, it } from "vitest";
 import {
   agentBrowserCardContext,
+  browserCardRestoreRevision,
   dismissBrowserCard,
   dismissLiveBrowserCard,
+  isBrowserCardDismissed,
   reportBrowserActivity,
   resetBrowserCardActivityForTests,
+  restoreBrowserCard,
   useAgentBrowserCard,
 } from "./browserCardActivity";
 
@@ -66,5 +69,18 @@ describe("the agent's Browser card", () => {
     expect(result.current).toBe(session);
     act(() => withdraw());
     expect(result.current).toBeUndefined();
+  });
+
+  it("clears a prior dismissal and bumps its restore revision when minimized back to picture-in-picture", () => {
+    reportBrowserActivity("thread-a", { contextId: session, inSight: false });
+    dismissBrowserCard("thread-a", session);
+    expect(isBrowserCardDismissed("thread-a", session)).toBe(true);
+    expect(agentBrowserCardContext("thread-a")).toBeUndefined();
+    const before = browserCardRestoreRevision("thread-a");
+
+    restoreBrowserCard("thread-a");
+    expect(isBrowserCardDismissed("thread-a", session)).toBe(false);
+    expect(agentBrowserCardContext("thread-a")).toBe(session);
+    expect(browserCardRestoreRevision("thread-a")).toBe(before + 1);
   });
 });
