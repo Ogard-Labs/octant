@@ -923,6 +923,37 @@ describe("Browser activity", () => {
     );
   });
 
+  it("clears the stale native preview and resumes server screenshot polling after repeated empty native captures", async () => {
+    const sessionId = "34000000-0000-4000-8000-000000000010";
+    const capture = vi
+      .fn<() => Promise<string | undefined>>()
+      .mockResolvedValueOnce("data:image/png;base64,NATIVE")
+      .mockResolvedValue(undefined);
+    const browser = liveBrowser(sessionId);
+
+    renderPreview(browser, {
+      browserVisible: false,
+      hostBridge: { captureBrowserSurfacePreview: capture },
+      previewIntervalMs: 15,
+      pollIntervalMs: 25,
+    });
+
+    const preview = await screen.findByRole("group", { name: "Browser preview" });
+    await waitFor(() =>
+      expect(preview.querySelector("img")).toHaveAttribute("src", "data:image/png;base64,NATIVE"),
+    );
+
+    // After three consecutive empty native captures, the stale native frame clears
+    // and server screenshot polling resumes without requiring an IPC rejection.
+    await waitFor(() => expect(capture.mock.calls.length).toBeGreaterThanOrEqual(4));
+    await waitFor(() =>
+      expect(preview.querySelector("img")).toHaveAttribute("src", "data:image/jpeg;base64,AQID"),
+    );
+    await waitFor(() =>
+      expect(browser.inspectThread).toHaveBeenLastCalledWith({ threadId }, expect.any(AbortSignal)),
+    );
+  });
+
   it("brings the Browser forward once when the agent hands the page over to sign in", async () => {
     const onShowBrowser = vi.fn();
     const browser = {

@@ -252,6 +252,7 @@ export function ThreadActivityPictureInPicture(props: ThreadActivityPictureInPic
     let stopped = false;
     let inFlight = false;
     let refusals = 0;
+    let missedCaptures = 0;
     const stop = () => {
       stopped = true;
       window.clearInterval(timer);
@@ -265,12 +266,24 @@ export function ThreadActivityPictureInPicture(props: ThreadActivityPictureInPic
           inFlight = false;
           refusals = 0;
           if (stopped) return;
-          setDesktopPicture((last) => ({ picture: picture ?? last.picture, answered: true }));
+          if (picture !== undefined && picture.length > 0) {
+            missedCaptures = 0;
+            setDesktopPicture({ picture, answered: true });
+            return;
+          }
+          missedCaptures += 1;
+          setDesktopPicture((last) => ({
+            // After repeated empty native captures, clear the stale frame so
+            // server screenshot polling resumes instead of freezing on it.
+            picture: missedCaptures >= PREVIEW_REFUSALS_BEFORE_STOP ? undefined : last.picture,
+            answered: true,
+          }));
         },
         () => {
           inFlight = false;
           if (stopped) return;
           refusals += 1;
+          missedCaptures += 1;
           if (refusals >= PREVIEW_REFUSALS_BEFORE_STOP) {
             stop();
             // Native capture stopped answering; clear the stale native frame so
@@ -278,7 +291,10 @@ export function ThreadActivityPictureInPicture(props: ThreadActivityPictureInPic
             setDesktopPicture({ picture: undefined, answered: true });
             return;
           }
-          setDesktopPicture((last) => ({ picture: last.picture, answered: true }));
+          setDesktopPicture((last) => ({
+            picture: missedCaptures >= PREVIEW_REFUSALS_BEFORE_STOP ? undefined : last.picture,
+            answered: true,
+          }));
         },
       );
     };
