@@ -553,6 +553,63 @@ describe("Canvas block renderers, inline choices, and library creation on mobile
     ]);
   });
 
+  it("displays saved custom written answers on read-only Decision Forms", async () => {
+    const blockId = decodeCanvasBlockId("20000000-0000-4000-8000-000000000233");
+    const block: CanvasChoiceBlock = {
+      blockId,
+      schemaVersion: CANVAS_SCHEMA_VERSION,
+      kind: "choice",
+      prompt: "Deployment window",
+      questions: [
+        {
+          id: "window",
+          prompt: "When to deploy?",
+          selection: "single",
+          options: [
+            { id: "now", label: "Now" },
+            { id: "later", label: "Later" },
+          ],
+        },
+      ],
+    };
+    const question = block.questions[0];
+    if (question === undefined) throw new Error("expected question");
+    const fingerprint = canvasChoiceQuestionFingerprint(question);
+    const transport: MobileRemoteTransport = {
+      hostId: "20000000-0000-4000-8000-000000000200",
+      authenticatedFetch: async () => Response.json({}),
+    };
+
+    const container = await mount(
+      createElement(InlineChoiceQuickReply, {
+        block,
+        canMutate: false,
+        canvasId: String(canvasId),
+        existingAnswers: [
+          {
+            blockId,
+            questionId: "window",
+            questionFingerprint: fingerprint,
+            selectedOptionIds: [],
+            customAnswer: "Deploy Tuesday at 09:00 UTC",
+            note: "Coordinate with SRE",
+            author: {
+              kind: "local-user",
+              actorId: "20000000-0000-4000-8000-000000000209" as never,
+            },
+            answeredAt: now as never,
+          },
+        ],
+        expectedSequence: 1,
+        inline: false,
+        transport,
+      }),
+    );
+
+    expect(container.textContent).toContain("Written answer: Deploy Tuesday at 09:00 UTC");
+    expect(container.textContent).toContain("Note: Coordinate with SRE");
+  });
+
   it("shows Claude pages in the library and copies one into a Canvas", async () => {
     const copiedRequests: Array<unknown> = [];
     const transport: MobileRemoteTransport = {

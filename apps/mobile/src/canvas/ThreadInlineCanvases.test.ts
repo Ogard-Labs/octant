@@ -319,6 +319,83 @@ describe("ThreadInlineCanvases and Decision Form choice lifecycle", () => {
     });
   });
 
+  it("reuses the exact messageId and canvasSelection id when retrying an unconfirmed inline choice send", async () => {
+    const block = makeChoiceBlock();
+    clientState.canvasVersion = {
+      versionId: VERSION_ID,
+      canvasId: CANVAS_ID,
+      sequence: 2,
+      definition: {
+        title: "Rollout plan",
+        provenance: { mode: "code", threadId: THREAD_ID },
+        blocks: [block],
+      },
+    };
+    clientState.queueResult = { status: "unreachable" };
+
+    const container = document.createElement("div");
+    document.body.append(container);
+    const root = createRoot(container);
+
+    await act(async () => {
+      root.render(
+        createElement(ThemeProvider, {
+          preference: "light",
+          children: createElement(ThreadInlineCanvases, {
+            transport,
+            origin: "https://mac.tail1.ts.net",
+            mode: "code",
+            threadId: THREAD_ID,
+            projectId: PROJECT_ID,
+            canMutate: true,
+            onOpenCanvases: () => undefined,
+          }),
+        }),
+      );
+    });
+
+    await act(async () => {
+      container
+        .querySelector<HTMLElement>(
+          `[data-testid="mobile-inline-choice-option-${BLOCK_ID}-q1-ios"]`,
+        )
+        ?.click();
+    });
+    await act(async () => {
+      container
+        .querySelector<HTMLElement>(`[data-testid="mobile-inline-choice-send-${BLOCK_ID}"]`)
+        ?.click();
+    });
+    expect(clientState.queuedMessages).toHaveLength(1);
+    expect(container.textContent).toContain("did not confirm");
+
+    // Manual retry after lost response must send identical payload identity so host recognizes duplicate.
+    clientState.queueResult = { status: "queued", snapshot: {} };
+    await act(async () => {
+      container
+        .querySelector<HTMLElement>(`[data-testid="mobile-inline-choice-send-${BLOCK_ID}"]`)
+        ?.click();
+    });
+    expect(clientState.queuedMessages).toHaveLength(2);
+    const first = clientState.queuedMessages[0] as {
+      readonly messageId: string;
+      readonly prompt: string;
+      readonly canvasSelections: ReadonlyArray<{ readonly id: string }>;
+    };
+    const second = clientState.queuedMessages[1] as {
+      readonly messageId: string;
+      readonly prompt: string;
+      readonly canvasSelections: ReadonlyArray<{ readonly id: string }>;
+    };
+    expect(second.messageId).toBe(first.messageId);
+    expect(second.prompt).toBe(first.prompt);
+    expect(second.canvasSelections[0]?.id).toBe(first.canvasSelections[0]?.id);
+
+    await act(async () => {
+      root.unmount();
+    });
+  });
+
   it("ignores a delayed post-save read when a newer refresh already advanced the sequence", async () => {
     const block = makeChoiceBlock();
     let resolveDelayedRead: ((value: unknown) => void) | undefined;

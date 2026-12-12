@@ -8,6 +8,7 @@ import {
 import {
   changeMobileCanvasTag,
   decideMobileCanvasExport,
+  fetchMobileCanvasDesignPageHtml,
   listMobileArtifactLibrary,
   listMobileCanvasPublicShares,
   listMobileThreadCanvases,
@@ -285,5 +286,46 @@ describe("mobile Canvas client", () => {
       canvasId,
       allowed: true,
     });
+  });
+
+  it("fetches ticketed Canvas design-page HTML over the paired transport and rejects bad paths or non-HTML responses", async () => {
+    const ticket = "T".repeat(43);
+    const seen: Array<{ method: string; path: string; query?: string | undefined }> = [];
+    const transport: MobileRemoteTransport = {
+      hostId,
+      authenticatedFetch: vi.fn(async (request) => {
+        seen.push({ method: request.method, path: request.path, query: request.query });
+        return new Response("<!doctype html><html><body>OK</body></html>", {
+          status: 200,
+          headers: { "content-type": "text/html; charset=utf-8" },
+        });
+      }),
+    };
+
+    const ok = await fetchMobileCanvasDesignPageHtml(
+      transport,
+      `/api/canvas/design-page?ticket=${ticket}`,
+    );
+    expect(ok).toEqual({ kind: "ready", html: "<!doctype html><html><body>OK</body></html>" });
+    expect(seen).toEqual([
+      { method: "GET", path: "/api/canvas/design-page", query: `?ticket=${ticket}` },
+    ]);
+
+    const badPath = await fetchMobileCanvasDesignPageHtml(transport, "/api/other?ticket=" + ticket);
+    expect(badPath.kind).toBe("unavailable");
+    expect(seen).toHaveLength(1);
+
+    const nonHtmlTransport: MobileRemoteTransport = {
+      hostId,
+      authenticatedFetch: vi.fn(async () => Response.json({ error: "nope" })),
+    };
+    expect(
+      (
+        await fetchMobileCanvasDesignPageHtml(
+          nonHtmlTransport,
+          `/api/canvas/design-page?ticket=${ticket}`,
+        )
+      ).kind,
+    ).toBe("unavailable");
   });
 });

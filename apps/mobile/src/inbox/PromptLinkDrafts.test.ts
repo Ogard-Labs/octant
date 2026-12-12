@@ -7,7 +7,7 @@ import type { MobileRemoteTransport } from "@octant/client-runtime";
 import { ThemeProvider } from "../../design-system/theme";
 import type { MobilePromptLinkTarget } from "../notifications/deepLinks";
 import { MobileThreadsProvider } from "./MobileThreadsContext";
-import { NewThreadProvider, useNewThreadPage } from "./NewThreadContext";
+import { NewThreadProvider, useNewThread, useNewThreadPage } from "./NewThreadContext";
 
 const projectAId = "20000000-0000-4000-8000-000000000021";
 const projectBId = "20000000-0000-4000-8000-000000000022";
@@ -20,6 +20,9 @@ const {
   discardPickedCopy,
   pasteImage,
   attachControls,
+  createChatMock,
+  createCodeMock,
+  uploadAttachmentsMock,
 } = vi.hoisted(() => ({
   listInbox: vi.fn(async () => ({ rows: [] })),
   codeProjects: vi.fn(async () => [
@@ -74,6 +77,14 @@ const {
   attachControls: {
     onPasteImage: undefined as (() => void) | undefined,
   },
+  createChatMock: vi.fn(),
+  createCodeMock: vi.fn(),
+  uploadAttachmentsMock: vi.fn(
+    async (_input: { readonly items: ReadonlyArray<{ readonly displayName: string }> }) => ({
+      status: "uploaded" as const,
+      uploaded: [{ id: "att-1" }],
+    }),
+  ),
 }));
 
 vi.mock("../outbox/OutboxContext", () => ({
@@ -85,6 +96,12 @@ vi.mock("@octant/client-runtime", async (importOriginal) => ({
   listAllHostsMobileInbox: listInbox,
   fetchMobileWorkProjects: workProjects,
   fetchMobileCodeProjects: codeProjects,
+  createMobileChatWithFirstTurn: createChatMock,
+  createMobileCodeFromPrompt: createCodeMock,
+}));
+vi.mock("./thread/uploadThreadAttachment", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("./thread/uploadThreadAttachment")>()),
+  uploadStagedThreadAttachments: uploadAttachmentsMock,
 }));
 vi.mock("react-native", async () => ({
   ...(await vi.importActual<Record<string, unknown>>("react-native-web")),
@@ -169,8 +186,12 @@ afterEach(() => {
   vi.clearAllMocks();
 });
 
-function Probe(props: { readonly onPage: (page: ReturnType<typeof useNewThreadPage>) => void }) {
+function Probe(props: {
+  readonly onPage: (page: ReturnType<typeof useNewThreadPage>) => void;
+  readonly onActions?: (actions: ReturnType<typeof useNewThread>) => void;
+}) {
   props.onPage(useNewThreadPage());
+  props.onActions?.(useNewThread());
   return null;
 }
 
@@ -350,5 +371,307 @@ describe("prompt links in NewThreadContext", () => {
       forceRender?.();
     });
     expect(page?.selectedProjectId).toBe(projectAId);
+  });
+
+  it("scopes linked models to the linked draft only and reverts to the usual model on restore or new thread", async () => {
+    let page: ReturnType<typeof useNewThreadPage> | undefined;
+    let actions: ReturnType<typeof useNewThread> | undefined;
+    let triggerLink: ((link: MobilePromptLinkTarget | undefined) => void) | undefined;
+
+    function Harness() {
+      const [link, setLink] = useState<MobilePromptLinkTarget | undefined>();
+      triggerLink = setLink;
+      return createElement(NewThreadProvider, {
+        onOpenPage: () => undefined,
+        onOpenThread: () => undefined,
+        promptLinkStart: link,
+        onPromptLinkOpened: () => setLink(undefined),
+        children: createElement(Probe, {
+          onPage: (next) => {
+            page = next;
+          },
+          onActions: (next) => {
+            actions = next;
+          },
+        }),
+      });
+    }
+
+    await mount(createElement(Harness));
+    expect(page?.modelLabel).toBe("GPT-5");
+
+    // Existing draft on GPT-5 gets replaced by a link asking for Sonnet.
+    await act(async () => {
+      page?.onChangePrompt("Original GPT-5 draft");
+    });
+    await act(async () => {
+      triggerLink?.({
+        mode: "chat",
+        prompt: "Linked Sonnet draft",
+        removedHiddenChars: 0,
+        provider: "claude",
+        model: "sonnet",
+      });
+    });
+    await act(async () => {
+      page?.pendingPromptLink?.onReplace();
+    });
+    expect(page?.modelLabel).toBe("Sonnet");
+
+    // Restoring the displaced draft immediately reverts to the remembered GPT-5 model.
+    await act(async () => {
+      page?.savedDrafts[0]?.onRestore();
+    });
+    expect(page?.prompt).toBe("Original GPT-5 draft");
+    expect(page?.modelLabel).toBe("GPT-5");
+
+    // Restoring the linked draft brings Sonnet back, and openNewThread clears the draft-only override.
+    await act(async () => {
+      page?.savedDrafts[0]?.onRestore();
+    });
+    expect(page?.modelLabel).toBe("Sonnet");
+    await act(async () => {
+      actions?.openNewThread();
+    });
+    expect(page?.modelLabel).toBe("GPT-5");
+  });
+
+  it("guards draft restore and replace during in-flight thread creation and uploads only the submitted attachments", async () => {
+    let page: ReturnType<typeof useNewThreadPage> | undefined;
+    let triggerLink: ((link: MobilePromptLinkTarget | undefined) => void) | undefined;
+    let releaseCreate: (() => void) | undefined;
+    let capturedAttach: ((threadId: string) => Promise<ReadonlyArray<string>>) | undefined;
+
+    createChatMock.mockImplementation(
+      async (input: { readonly attach?: (threadId: string) => Promise<ReadonlyArray<string>> }) => {
+        capturedAttach = input.attach;
+        await new Promise<void>((resolve) => {
+          releaseCreate = resolve;
+        });
+        if (capturedAttach !== undefined) {
+          await capturedAttach("40000000-0000-4000-8000-000000000001");
+        }
+        return {
+          hostId,
+          threadId: "40000000-0000-4000-8000-000000000001",
+          mode: "chat" as const,
+          title: "Started",
+          updatedAt: "2026-12-12T12:00:00.000Z",
+        };
+      },
+    );
+
+    function Harness() {
+      const [link, setLink] = useState<MobilePromptLinkTarget | undefined>();
+      triggerLink = setLink;
+      return createElement(NewThreadProvider, {
+        onOpenPage: () => undefined,
+        onOpenThread: () => undefined,
+        promptLinkStart: link,
+        onPromptLinkOpened: () => setLink(undefined),
+        children: createElement(Probe, {
+          onPage: (next) => {
+            page = next;
+          },
+        }),
+      });
+    }
+
+    await mount(createElement(Harness));
+
+    // Draft 1 has attachment "draft1.png"; displace it via a linked prompt so draft 1 sits in savedDrafts.
+    pasteImage.mockResolvedValueOnce({
+      status: "picked",
+      displayName: "draft1.png",
+      mediaType: "image/png",
+      bytes: new Uint8Array([1, 1, 1]),
+    });
+    await act(async () => {
+      page?.onChangePrompt("Draft one");
+      attachControls.onPasteImage?.();
+    });
+    await act(async () => {
+      triggerLink?.({ mode: "chat", prompt: "Draft two", removedHiddenChars: 0 });
+    });
+    await act(async () => {
+      page?.pendingPromptLink?.onReplace();
+    });
+    expect(page?.savedDrafts).toHaveLength(1);
+
+    // Attach "draft2.png" to Draft two and start creating the thread (in-flight).
+    pasteImage.mockResolvedValueOnce({
+      status: "picked",
+      displayName: "draft2.png",
+      mediaType: "image/png",
+      bytes: new Uint8Array([2, 2, 2]),
+    });
+    await act(async () => {
+      attachControls.onPasteImage?.();
+    });
+    expect(page?.attachments.held.map((f) => f.displayName)).toEqual(["draft2.png"]);
+
+    await act(async () => {
+      page?.onSubmit();
+      await Promise.resolve();
+    });
+    expect(page?.creating).toBe(true);
+
+    // Attempting to restore Draft one while creation is pending must be ignored.
+    await act(async () => {
+      page?.savedDrafts[0]?.onRestore();
+    });
+    expect(page?.prompt).toBe("Draft two");
+
+    // Release delayed thread creation and confirm ONLY draft2.png was uploaded.
+    await act(async () => {
+      releaseCreate?.();
+      await Promise.resolve();
+      await Promise.resolve();
+    });
+    expect(uploadAttachmentsMock).toHaveBeenCalledTimes(1);
+    const uploadedItems = uploadAttachmentsMock.mock.calls[0]?.[0]?.items ?? [];
+    expect(uploadedItems.map((item) => item.displayName)).toEqual(["draft2.png"]);
+  });
+
+  it("applies a valid Code branch hint to the delivery target and warns on an invalid branch", async () => {
+    let page: ReturnType<typeof useNewThreadPage> | undefined;
+    let triggerLink: ((link: MobilePromptLinkTarget | undefined) => void) | undefined;
+    let observedBaseBranch: string | undefined;
+
+    createCodeMock.mockImplementation(
+      async (input: {
+        readonly confirmDeliveryTarget: (proposal: {
+          readonly branchIntent: string;
+          readonly remoteName: string;
+          readonly proposedBaseRepository: string;
+          readonly proposedBaseBranch: string;
+          readonly suggestedOutcomeKind: "local-implementation";
+        }) => Promise<{ readonly proposedBaseBranch: string } | undefined>;
+      }) => {
+        const confirmed = await input.confirmDeliveryTarget({
+          branchIntent: "feat/check",
+          remoteName: "origin",
+          proposedBaseRepository: "Ogard-Labs/alpha",
+          proposedBaseBranch: "main",
+          suggestedOutcomeKind: "local-implementation",
+        });
+        observedBaseBranch = confirmed?.proposedBaseBranch;
+        return {
+          hostId,
+          threadId: "40000000-0000-4000-8000-000000000002",
+          mode: "code" as const,
+          title: "Code thread",
+          updatedAt: "2026-12-12T12:00:00.000Z",
+        };
+      },
+    );
+
+    function Harness() {
+      const [link, setLink] = useState<MobilePromptLinkTarget | undefined>();
+      triggerLink = setLink;
+      return createElement(NewThreadProvider, {
+        onOpenPage: () => undefined,
+        onOpenThread: () => undefined,
+        promptLinkStart: link,
+        onPromptLinkOpened: () => setLink(undefined),
+        children: createElement(Probe, {
+          onPage: (next) => {
+            page = next;
+          },
+        }),
+      });
+    }
+
+    await mount(createElement(Harness));
+
+    // Invalid branch shows notice without overriding base branch.
+    await act(async () => {
+      triggerLink?.({
+        mode: "code",
+        prompt: "Check branch",
+        removedHiddenChars: 0,
+        projectId: projectAId,
+        branch: "bad..branch",
+      });
+    });
+    expect(page?.draftNotice).toContain("branch Octant can't use");
+
+    // Valid branch overrides proposedBaseBranch when starting Code thread.
+    await act(async () => {
+      triggerLink?.({
+        mode: "code",
+        prompt: "Check release",
+        removedHiddenChars: 0,
+        projectId: projectAId,
+        branch: "release/v2",
+      });
+    });
+    await act(async () => {
+      page?.pendingPromptLink?.onReplace();
+    });
+    await act(async () => {
+      page?.onSubmit();
+      await Promise.resolve();
+    });
+    expect(observedBaseBranch).toBe("release/v2");
+  });
+
+  it("applies prompt-link hints for prompt-less links on an empty composer and when prompt text already matches", async () => {
+    let page: ReturnType<typeof useNewThreadPage> | undefined;
+    let triggerLink: ((link: MobilePromptLinkTarget | undefined) => void) | undefined;
+
+    function Harness() {
+      const [link, setLink] = useState<MobilePromptLinkTarget | undefined>();
+      triggerLink = setLink;
+      return createElement(NewThreadProvider, {
+        onOpenPage: () => undefined,
+        onOpenThread: () => undefined,
+        promptLinkStart: link,
+        onPromptLinkOpened: () => setLink(undefined),
+        children: createElement(Probe, {
+          onPage: (next) => {
+            page = next;
+          },
+        }),
+      });
+    }
+
+    await mount(createElement(Harness));
+    expect(page?.mode).toBe("chat");
+    expect(page?.prompt).toBe("");
+    expect(page?.modelLabel).toBe("GPT-5");
+
+    // Prompt-less link on an empty composer in the same mode must still apply its model hint.
+    await act(async () => {
+      triggerLink?.({
+        mode: "chat",
+        prompt: "",
+        removedHiddenChars: 0,
+        provider: "claude",
+        model: "sonnet",
+      });
+    });
+    expect(page?.modelLabel).toBe("Sonnet");
+
+    // Same prompt text in Code mode with a different Project hint must update the Project.
+    await act(async () => {
+      triggerLink?.({
+        mode: "code",
+        prompt: "Audit build",
+        removedHiddenChars: 0,
+        projectId: projectAId,
+      });
+    });
+    expect(page?.selectedProjectId).toBe(projectAId);
+    await act(async () => {
+      triggerLink?.({
+        mode: "code",
+        prompt: "Audit build",
+        removedHiddenChars: 0,
+        projectId: projectBId,
+      });
+    });
+    expect(page?.pendingPromptLink).toBeUndefined();
+    expect(page?.selectedProjectId).toBe(projectBId);
   });
 });

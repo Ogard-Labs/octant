@@ -7,8 +7,10 @@ import {
   INLINE_CANVAS_MAX_HEIGHT,
   INLINE_CANVAS_MIN_HEIGHT,
   inlineCanvasAllowsLoad,
+  inlineCanvasAllowsSrcdocLoad,
   inlineCanvasHostBaseUrl,
   inlineCanvasHostShellHtml,
+  inlineCanvasSrcdocShellHtml,
   readInlineCanvasHeightMessage,
   type InlineCanvasPageProps,
 } from "./inlineCanvasPageUrl";
@@ -30,11 +32,18 @@ export function InlineCanvasPage(props: InlineCanvasPageProps) {
       Math.max(INLINE_CANVAS_MIN_HEIGHT, props.initialHeight ?? INLINE_CANVAS_DEFAULT_HEIGHT),
     ),
   );
+  const usesPinnedHtml = props.html !== undefined;
   const shellHtml = useMemo(
-    () => inlineCanvasHostShellHtml(props.src, props.title),
-    [props.src, props.title],
+    () =>
+      props.html !== undefined
+        ? inlineCanvasSrcdocShellHtml(props.html, props.title)
+        : inlineCanvasHostShellHtml(props.src, props.title),
+    [props.html, props.src, props.title],
   );
-  const baseUrl = useMemo(() => inlineCanvasHostBaseUrl(props.src), [props.src]);
+  const baseUrl = useMemo(
+    () => (usesPinnedHtml ? "about:blank" : inlineCanvasHostBaseUrl(props.src)),
+    [props.src, usesPinnedHtml],
+  );
   const style = useMemo(
     () =>
       StyleSheet.create({
@@ -71,7 +80,9 @@ export function InlineCanvasPage(props: InlineCanvasPageProps) {
       }}
       onRenderProcessGone={() => props.onStop?.("The visual stopped responding and was closed.")}
       onShouldStartLoadWithRequest={(request) => {
-        const allowed = inlineCanvasAllowsLoad(props.src, request);
+        const allowed = usesPinnedHtml
+          ? inlineCanvasAllowsSrcdocLoad(request)
+          : inlineCanvasAllowsLoad(props.src, request);
         if (!allowed && request.isTopFrame !== false) {
           props.onStop?.("This visual tried to navigate away and was stopped.");
         }

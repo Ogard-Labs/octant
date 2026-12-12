@@ -220,6 +220,9 @@ export function buildMobilePromptDeepLink(input: {
     params.set("projectId", input.projectId);
   }
   if (input.repo !== undefined && input.repo.length > 0) params.set("repo", input.repo);
+  if (input.mode === "code" && input.branch !== undefined && input.branch.length > 0) {
+    params.set("branch", input.branch);
+  }
   if (input.provider !== undefined && input.provider.length > 0) {
     params.set("provider", input.provider);
   }

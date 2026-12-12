@@ -447,16 +447,18 @@ export function NewThreadScreen(props: { readonly stageBar?: StageBarControls | 
                 <View style={styles.confirmActions}>
                   <Pressable
                     accessibilityRole="button"
+                    disabled={page.creating}
                     onPress={page.pendingPromptLink.onReplace}
-                    style={styles.confirmPrimary}
+                    style={[styles.confirmPrimary, page.creating ? { opacity: 0.5 } : undefined]}
                     testID="mobile-new-thread-prompt-link-replace"
                   >
                     <Text style={styles.confirmPrimaryLabel}>Replace draft</Text>
                   </Pressable>
                   <Pressable
                     accessibilityRole="button"
+                    disabled={page.creating}
                     onPress={page.pendingPromptLink.onKeep}
-                    style={styles.confirmSecondary}
+                    style={[styles.confirmSecondary, page.creating ? { opacity: 0.5 } : undefined]}
                     testID="mobile-new-thread-prompt-link-keep"
                   >
                     <Text style={styles.confirmSecondaryLabel}>Keep current draft</Text>
@@ -474,6 +476,7 @@ export function NewThreadScreen(props: { readonly stageBar?: StageBarControls | 
                   >
                     <Pressable
                       accessibilityRole="button"
+                      disabled={page.creating}
                       onPress={draft.onRestore}
                       style={styles.fill}
                       testID={`mobile-new-thread-saved-draft-restore-${draft.id}`}
@@ -488,6 +491,7 @@ export function NewThreadScreen(props: { readonly stageBar?: StageBarControls | 
                     <Pressable
                       accessibilityLabel="Discard saved draft"
                       accessibilityRole="button"
+                      disabled={page.creating}
                       hitSlop={10}
                       onPress={draft.onDiscard}
                       testID={`mobile-new-thread-saved-draft-discard-${draft.id}`}

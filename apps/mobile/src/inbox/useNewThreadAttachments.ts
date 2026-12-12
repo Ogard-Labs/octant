@@ -125,9 +125,10 @@ export function useNewThreadAttachments(input: {
   const upload = async (
     transport: MobileRemoteTransport,
     threadId: string,
+    snapshot?: ReadonlyArray<HeldAttachment>,
   ): Promise<ReadonlyArray<string>> => {
     const items = [];
-    const sending = latest.current;
+    const sending = snapshot ?? latest.current;
     taken.current = new Set(sending.map((one) => one.id));
     for (const one of sending) {
       const read =

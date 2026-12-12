@@ -851,6 +851,13 @@ function SavedDecisionFormCard(props: {
                 testID={`mobile-canvas-choice-custom-${question.id}`}
                 value={draft.customText}
               />
+            ) : !canMutate && draft.custom && draft.customText.length > 0 ? (
+              <Text
+                style={[styles.note, { color: colors.textPrimary }]}
+                testID={`mobile-canvas-choice-custom-readonly-${question.id}`}
+              >
+                Written answer: {draft.customText}
+              </Text>
             ) : null}
             {canMutate && allowNote ? (
               <TextInput

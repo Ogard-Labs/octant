@@ -429,6 +429,58 @@ export async function runMobileCanvasDesign(
   return decodeBody(answer.body, decodeHostAnswer(CanvasDesignRunOutcome), "Canvas design preview");
 }
 
+const DESIGN_PAGE_PATH_PATTERN = /^(\/api\/canvas\/design-page)(\?ticket=[A-Za-z0-9_-]{43})$/;
+const MAX_DESIGN_PAGE_HTML_BYTES = 2 * 1024 * 1024;
+
+export type MobileCanvasDesignPageHtmlOutcome =
+  | { readonly kind: "ready"; readonly html: string }
+  | { readonly kind: "unavailable"; readonly reason: string };
+
+/**
+ * Fetches a single-use ticketed Canvas design page HTML document through the
+ * paired transport (honoring pinned self-signed host TLS certificates) so
+ * native WebViews can render the page inside an isolated `sandbox="allow-scripts"`
+ * `srcdoc` iframe without relying on platform WebView certificate trust.
+ */
+export async function fetchMobileCanvasDesignPageHtml(
+  transport: MobileRemoteTransport,
+  pagePath: string,
+  signal?: AbortSignal,
+): Promise<MobileCanvasDesignPageHtmlOutcome> {
+  const matched = DESIGN_PAGE_PATH_PATTERN.exec(pagePath);
+  if (matched === null) {
+    return { kind: "unavailable", reason: "The host returned an unexpected visual path." };
+  }
+  const [, path, query] = matched;
+  if (path === undefined || query === undefined) {
+    return { kind: "unavailable", reason: "The host returned an unexpected visual path." };
+  }
+  const response = await transport.authenticatedFetch({
+    method: "GET",
+    path,
+    query,
+    ...(signal === undefined ? {} : { signal }),
+  });
+  if (!response.ok) {
+    return {
+      kind: "unavailable",
+      reason:
+        response.status === 403
+          ? "The computer refused this visual preview."
+          : "Could not load this visual from the computer.",
+    };
+  }
+  const contentType = response.headers.get("content-type")?.toLowerCase() ?? "";
+  if (!contentType.includes("text/html")) {
+    return { kind: "unavailable", reason: "The computer returned an unexpected visual format." };
+  }
+  const html = await response.text();
+  if (html.length === 0 || html.length > MAX_DESIGN_PAGE_HTML_BYTES) {
+    return { kind: "unavailable", reason: "This visual preview is too large to display here." };
+  }
+  return { kind: "ready", html };
+}
+
 /** Loads the person's recorded choice answers for a Canvas (`GET /api/canvas/choice-answers`). */
 export async function loadMobileCanvasChoiceAnswers(
   transport: MobileRemoteTransport,

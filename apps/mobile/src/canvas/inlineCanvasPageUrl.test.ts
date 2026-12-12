@@ -5,8 +5,10 @@ import {
   INLINE_CANVAS_MAX_HEIGHT,
   INLINE_CANVAS_MIN_HEIGHT,
   inlineCanvasAllowsLoad,
+  inlineCanvasAllowsSrcdocLoad,
   inlineCanvasHostBaseUrl,
   inlineCanvasHostShellHtml,
+  inlineCanvasSrcdocShellHtml,
   readInlineCanvasHeightMessage,
   resolveInlineCanvasPageUrl,
 } from "./inlineCanvasPageUrl";
@@ -128,5 +130,43 @@ describe("inline canvas native WebView rules", () => {
     );
     expect(readInlineCanvasHeightMessage("{not json")).toBeUndefined();
     expect(readInlineCanvasHeightMessage(JSON.stringify({ height: "400" }))).toBeUndefined();
+  });
+
+  it("wraps pinned-transport HTML in a sandboxed srcdoc iframe shell that blocks network URLs and relays size messages", () => {
+    const pageHtml = '<!doctype html><html><body><p>"Hi" & <script>1</script></p></body></html>';
+    const html = inlineCanvasSrcdocShellHtml(pageHtml, "Pinned visual");
+    expect(html).toContain('sandbox="allow-scripts"');
+    expect(html).not.toContain("allow-same-origin");
+    expect(html).toContain("connect-src 'none'");
+    expect(html).toContain("srcdoc=");
+    expect(html).not.toContain('src="https://');
+    expect(html).toContain("&lt;script&gt;1&lt;/script&gt;");
+
+    expect(inlineCanvasAllowsSrcdocLoad({ url: "about:blank", isTopFrame: true })).toBe(true);
+    expect(inlineCanvasAllowsSrcdocLoad({ url: "about:srcdoc", isTopFrame: false })).toBe(true);
+    expect(inlineCanvasAllowsSrcdocLoad({ url: SRC, isTopFrame: false })).toBe(false);
+    expect(inlineCanvasAllowsSrcdocLoad({ url: "https://evil.example", isTopFrame: false })).toBe(
+      false,
+    );
+
+    const posted: string[] = [];
+    (window as unknown as Record<string, unknown>).ReactNativeWebView = {
+      postMessage: vi.fn((payload: string) => {
+        posted.push(payload);
+      }),
+    };
+    const frame = document.createElement("iframe");
+    frame.id = "octant-frame";
+    document.body.append(frame);
+    const scriptMatch = html.match(/<script>([\s\S]*?)<\/script>/);
+    expect(scriptMatch?.[1]).toBeDefined();
+    new Function(scriptMatch![1]!)();
+    window.dispatchEvent(
+      new MessageEvent("message", {
+        source: frame.contentWindow,
+        data: { channel: CANVAS_DESIGN_BRIDGE_CHANNEL, type: "size", height: 480 },
+      }),
+    );
+    expect(posted).toEqual([JSON.stringify({ height: 480 })]);
   });
 });

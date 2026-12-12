@@ -10,6 +10,7 @@ import {
 import {
   decodeCanvasContextSelectionId,
   type CanvasChoiceBlock,
+  type CanvasContextSelection,
   type CanvasDesignBlock,
   type CanvasVersion,
   type QuestionnaireResponse,
@@ -27,6 +28,12 @@ export interface LoadedInlineCanvas {
   readonly canvasId: string;
   readonly title: string;
   readonly version: CanvasVersion;
+}
+
+interface UnconfirmedInlineChoiceSend {
+  readonly messageId: string;
+  readonly prompt: string;
+  readonly canvasSelections: ReadonlyArray<CanvasContextSelection>;
 }
 
 const MODE_THREAD_LABELS: Readonly<Record<MobileInboxMode, string>> = {
@@ -59,7 +66,7 @@ export function ThreadInlineCanvases(props: {
 }) {
   const { colors } = useTheme();
   const [items, setItems] = useState<ReadonlyArray<LoadedInlineCanvas>>([]);
-  const unconfirmedChoiceSendsRef = useRef(new Map<string, string>());
+  const unconfirmedChoiceSendsRef = useRef(new Map<string, UnconfirmedInlineChoiceSend>());
   const { transport, mode, threadId, projectId, refreshKey } = props;
 
   useEffect(() => {
@@ -119,29 +126,35 @@ export function ThreadInlineCanvases(props: {
     response: QuestionnaireResponse,
   ): Promise<InlineChoiceSendResult> => {
     const key = `${item.canvasId}:${String(block.blockId)}:${JSON.stringify(response)}`;
-    const messageId = unconfirmedChoiceSendsRef.current.get(key) ?? globalThis.crypto.randomUUID();
-    unconfirmedChoiceSendsRef.current.set(key, messageId);
-    const prompt = formatMobileCanvasChoiceMessage({
-      canvasTitle: item.version.definition.title,
-      canvasId: item.canvasId,
-      block,
-      response,
-    });
+    let attempt = unconfirmedChoiceSendsRef.current.get(key);
+    if (attempt === undefined) {
+      attempt = {
+        messageId: globalThis.crypto.randomUUID(),
+        prompt: formatMobileCanvasChoiceMessage({
+          canvasTitle: item.version.definition.title,
+          canvasId: item.canvasId,
+          block,
+          response,
+        }),
+        canvasSelections: [
+          {
+            id: decodeCanvasContextSelectionId(globalThis.crypto.randomUUID()),
+            canvasId: item.version.canvasId,
+            versionId: item.version.versionId,
+            sequence: item.version.sequence,
+            displayName: item.version.definition.title,
+            scope: "whole-canvas",
+          },
+        ],
+      };
+      unconfirmedChoiceSendsRef.current.set(key, attempt);
+    }
     const sent = await queueMobileMessage({
       transport,
       scope: { mode, threadId },
-      messageId,
-      prompt,
-      canvasSelections: [
-        {
-          id: decodeCanvasContextSelectionId(globalThis.crypto.randomUUID()),
-          canvasId: item.version.canvasId,
-          versionId: item.version.versionId,
-          sequence: item.version.sequence,
-          displayName: item.version.definition.title,
-          scope: "whole-canvas",
-        },
-      ],
+      messageId: attempt.messageId,
+      prompt: attempt.prompt,
+      canvasSelections: attempt.canvasSelections,
     });
     if (sent.status === "queued") {
       unconfirmedChoiceSendsRef.current.delete(key);

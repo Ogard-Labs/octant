@@ -2,6 +2,13 @@ import { CANVAS_DESIGN_BRIDGE_CHANNEL } from "@octant/contracts/canvas";
 
 export interface InlineCanvasPageProps {
   readonly src: string;
+  /**
+   * Ticketed HTML document already fetched over the phone's pinned transport.
+   * When present on native, `InlineCanvasPage.native.tsx` renders it inside a
+   * sandboxed `srcdoc` iframe so self-signed host TLS certificates never depend
+   * on the WebView's unpinned networking stack.
+   */
+  readonly html?: string | undefined;
   readonly title: string;
   readonly initialHeight?: number;
   readonly onStop?: (note: string) => void;
@@ -96,6 +103,57 @@ export function inlineCanvasHostShellHtml(src: string, title: string): string {
     "})();</script>",
     "</body></html>",
   ].join("");
+}
+
+/**
+ * Local shell HTML wrapping already-fetched design page HTML inside an
+ * `<iframe sandbox="allow-scripts" referrerpolicy="no-referrer" srcdoc="...">`
+ * loaded under `about:blank` with a strict meta CSP (`connect-src 'none'`,
+ * `frame-src about:`, `form-action 'none'`, `base-uri 'none'`, `object-src 'none'`).
+ * Because the page bytes arrived through Octant's pinned transport, native
+ * WebViews never contact the host's self-signed HTTPS listener directly.
+ */
+export function inlineCanvasSrcdocShellHtml(pageHtml: string, title: string): string {
+  const safeDoc = escapeHtmlAttribute(pageHtml);
+  const safeTitle = escapeHtmlAttribute(title);
+  const channel = JSON.stringify(CANVAS_DESIGN_BRIDGE_CHANNEL);
+  const csp =
+    "default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; img-src data: blob:; font-src data:; media-src data: blob:; connect-src 'none'; frame-src about:; form-action 'none'; base-uri 'none'; object-src 'none'";
+  return [
+    "<!doctype html>",
+    '<html><head><meta charset="utf-8">',
+    `<meta http-equiv="Content-Security-Policy" content="${csp}">`,
+    '<meta name="viewport" content="width=device-width,initial-scale=1">',
+    "<style>html,body,iframe{margin:0;padding:0;width:100%;height:100%;border:0;display:block;background:transparent;overflow:hidden;}</style>",
+    "</head><body>",
+    `<iframe id="octant-frame" sandbox="allow-scripts" referrerpolicy="no-referrer" srcdoc="${safeDoc}" title="${safeTitle}"></iframe>`,
+    "<script>(function(){",
+    '"use strict";',
+    `var channel=${channel};`,
+    'var frame=document.getElementById("octant-frame");',
+    'window.addEventListener("message",function(event){',
+    "if(!frame||event.source!==frame.contentWindow)return;",
+    "var d=event.data;",
+    'if(!d||typeof d!=="object"||d.channel!==channel||d.type!=="size")return;',
+    'if(typeof d.height!=="number"||!isFinite(d.height))return;',
+    'if(window.ReactNativeWebView&&typeof window.ReactNativeWebView.postMessage==="function"){',
+    "window.ReactNativeWebView.postMessage(JSON.stringify({height:d.height}));",
+    "}",
+    "});",
+    "})();</script>",
+    "</body></html>",
+  ].join("");
+}
+
+/**
+ * Navigation gate for a pinned-transport `srcdoc` shell: only `about:blank` and
+ * `about:srcdoc` are ever permitted, blocking every network or external URL.
+ */
+export function inlineCanvasAllowsSrcdocLoad(request: {
+  readonly url: string;
+  readonly isTopFrame?: boolean | undefined;
+}): boolean {
+  return request.url === "about:blank" || request.url === "about:srcdoc";
 }
 
 /**

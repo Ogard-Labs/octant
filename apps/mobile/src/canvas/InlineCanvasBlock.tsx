@@ -1,6 +1,10 @@
 import { useCallback, useEffect, useRef, useState } from "react";
-import { ActivityIndicator, Pressable, StyleSheet, View } from "react-native";
-import { runMobileCanvasDesign, type MobileRemoteTransport } from "@octant/client-runtime";
+import { ActivityIndicator, Platform, Pressable, StyleSheet, View } from "react-native";
+import {
+  fetchMobileCanvasDesignPageHtml,
+  runMobileCanvasDesign,
+  type MobileRemoteTransport,
+} from "@octant/client-runtime";
 import {
   decodeCanvasBlockId,
   decodeCanvasId,
@@ -16,7 +20,7 @@ import { resolveInlineCanvasPageUrl } from "./inlineCanvasPageUrl";
 type VisualState =
   | { readonly kind: "idle" }
   | { readonly kind: "loading" }
-  | { readonly kind: "ready"; readonly src: string }
+  | { readonly kind: "ready"; readonly src: string; readonly html?: string | undefined }
   | { readonly kind: "unavailable"; readonly reason: string };
 
 /**
@@ -77,6 +81,20 @@ export function InlineCanvasBlock(props: {
         const src = resolveInlineCanvasPageUrl(origin, outcome.page);
         if (src === undefined) {
           setState({ kind: "unavailable", reason: "The host returned an unexpected visual path." });
+          return;
+        }
+        if (Platform.OS !== "web") {
+          const fetched = await fetchMobileCanvasDesignPageHtml(
+            transport,
+            outcome.page,
+            controller.signal,
+          );
+          if (controller.signal.aborted || loadGenRef.current !== gen) return;
+          if (fetched.kind !== "ready") {
+            setState({ kind: "unavailable", reason: fetched.reason });
+            return;
+          }
+          setState({ kind: "ready", src, html: fetched.html });
           return;
         }
         setState({ kind: "ready", src });
@@ -157,6 +175,7 @@ export function InlineCanvasBlock(props: {
         <ActivityIndicator color={colors.accent} size="small" />
       ) : state.kind === "ready" ? (
         <InlineCanvasPage
+          html={state.html}
           onStop={(reason) => setState({ kind: "unavailable", reason })}
           src={state.src}
           testID={`mobile-canvas-visual-frame-${String(block.blockId)}`}

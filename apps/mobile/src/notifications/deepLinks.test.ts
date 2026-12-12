@@ -61,6 +61,7 @@ describe("mobile deep links", () => {
       mode: "code",
       prompt: "Investigate test flake",
       projectId,
+      branch: "release/v2",
       provider: "codex",
       model: "gpt-5",
     });
@@ -69,6 +70,7 @@ describe("mobile deep links", () => {
       prompt: "Investigate test flake",
       removedHiddenChars: 0,
       projectId,
+      branch: "release/v2",
       provider: "codex",
       model: "gpt-5",
     });

@@ -136,12 +136,18 @@ export function usePlacement(options: { readonly fallbackToFirstHost: boolean })
       onCreated?: (row: MobileInboxRow) => void,
       typedByPerson?: true,
       attach?: (threadId: string) => Promise<ReadonlyArray<string>>,
+      modelOverride?: { readonly providerInstanceId: string; readonly modelId: string },
     ): Promise<MobileInboxRow> => {
       if (placementTransport === undefined) {
         throw new Error("createChat requires a placement host.");
       }
       const decoded =
-        modelOptionId === undefined ? undefined : decodeMobileModelOptionId(modelOptionId);
+        modelOverride !== undefined
+          ? modelOverride
+          : modelOptionId === undefined
+            ? undefined
+            : decodeMobileModelOptionId(modelOptionId);
+      const optionValues = modelOverride !== undefined ? {} : modelOptionValues;
       return createMobileChatWithFirstTurn({
         transport: placementTransport,
         prompt,
@@ -151,7 +157,7 @@ export function usePlacement(options: { readonly fallbackToFirstHost: boolean })
         ...(decoded === undefined
           ? {}
           : { providerInstanceId: decoded.providerInstanceId, modelId: decoded.modelId }),
-        ...(Object.keys(modelOptionValues).length === 0 ? {} : { modelOptionValues }),
+        ...(Object.keys(optionValues).length === 0 ? {} : { modelOptionValues: optionValues }),
       });
     },
     [modelOptionId, modelOptionValues, placementTransport],
