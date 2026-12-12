@@ -1,5 +1,6 @@
 import {
   CANVAS_SCHEMA_VERSION,
+  decodeAggregateVersion,
   decodeChatThreadId,
   decodeEnvironmentPresentationState,
   decodeWorkThread,
@@ -8,6 +9,7 @@ import {
   decodeShellCommand,
   decodeShellSettings,
   decodeWindowId,
+  decodeWorkspaceTabId,
   type ChatThread,
   type ShellCommand,
   type Project,
@@ -626,6 +628,54 @@ describe("ShellService", () => {
       kind: "workspace-replaced",
       workspace: { contextByMode: { work: { projectId, boundRoot: null } } },
     });
+  });
+
+  it("opens a Chat draft without a Project from a Project-bound window", () => {
+    const base = defaultWindowWorkspace(ids.window);
+    const workspace: WindowWorkspace = {
+      ...base,
+      activeMode: "chat",
+      contextByMode: {
+        ...base.contextByMode,
+        chat: { ...base.contextByMode.chat, projectId },
+      },
+    };
+    const fixture = persistenceStub({
+      workspace: { workspace, aggregateVersion: decodeAggregateVersion(1) },
+      project: projectFixture("chat"),
+    });
+    const service = new ShellService({
+      persistence: fixture.persistence,
+      uuid: uuidSequence(),
+      clock: () => now,
+    });
+    expect(service.bootstrap(ids.window).workspace.contextByMode.chat.projectId).toBe(projectId);
+
+    const result = service.execute({
+      kind: "apply-workspace-operation",
+      windowId: ids.window,
+      expectedVersion: 1,
+      operation: {
+        kind: "switch-project-surface",
+        mode: "chat",
+        alone: true,
+        surface: {
+          kind: "draft-thread",
+          id: decodeWorkspaceTabId("00000000-0000-4000-8000-000000000264"),
+          mode: "chat",
+          title: "New Chat thread",
+        },
+      },
+    });
+
+    expect(result).toMatchObject({
+      kind: "workspace-replaced",
+      workspace: {
+        contextByMode: { chat: { projectId: null, boundRoot: null } },
+        layouts: { chat: { kind: "pane", surface: { kind: "draft-thread", mode: "chat" } } },
+      },
+    });
+    expect(fixture.append).toHaveBeenCalledOnce();
   });
 
   it("leaves the window unbound for a draft thread that names no Project", () => {
