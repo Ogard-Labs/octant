@@ -1055,6 +1055,7 @@ export function wireCodeRuntime(deps: CodeRuntimeDependencies) {
     ): void => {
       serverCodeToolContributors.push(contributor);
     };
+    contributeServerCodeTools(({ thread }) => nativeHarnessComposition.forPlacedCode(thread));
     // A routine's turn has nobody at a window to answer the image card, so it
     // is offered the tool only where its Project keeps a choice.
     contributeCodeTools(({ windowId, thread, readThread, folders, routineRun }) => {

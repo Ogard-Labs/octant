@@ -6,7 +6,9 @@ import {
   mkdtempSync,
   readdirSync,
   readFileSync,
+  realpathSync,
   rmSync,
+  symlinkSync,
   writeFileSync,
 } from "node:fs";
 import { tmpdir } from "node:os";
@@ -71,7 +73,7 @@ afterEach(() => {
  * file exists, `ssh` reaches nothing.
  */
 function standInServer() {
-  const scratch = mkdtempSync(join(tmpdir(), "octant-codex-server-"));
+  const scratch = realpathSync(mkdtempSync(join(tmpdir(), "octant-codex-server-")));
   scratches.push(scratch);
   const bin = join(scratch, "bin");
   const home = join(scratch, "home");
@@ -116,6 +118,8 @@ readline.createInterface({ input: process.stdin }).on('line', (line) => {
     `#!/bin/sh\nif [ -e ${JSON.stringify(marks.noHome)} ]; then exit 1; fi\nPATH=/usr/bin:/bin exec uname "$@"\n`,
   );
   chmodSync(join(bin, "uname"), 0o700);
+  // Removing the stand-in must never fall through to an installed CLI.
+  symlinkSync(process.execPath, join(bin, "node"));
   const ssh = join(scratch, "ssh");
   writeFileSync(
     ssh,
@@ -127,7 +131,7 @@ if (fs.existsSync(${JSON.stringify(marks.offline)})) {
   process.exit(255);
 }
 const { spawn } = require('node:child_process');
-const env = { ...process.env, HOME: ${JSON.stringify(home)}, PATH: ${JSON.stringify(bin)} + ':' + process.env.PATH };
+const env = { HOME: ${JSON.stringify(home)}, PATH: ${JSON.stringify(bin)} + ':/usr/bin:/bin' };
 const child = spawn('sh', ['-c', process.argv[process.argv.length - 1]], { stdio: 'pipe', env });
 child.stdin.on('error', () => undefined);
 process.stdin.pipe(child.stdin);

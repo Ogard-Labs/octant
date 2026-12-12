@@ -8334,6 +8334,99 @@ describe("ChatService", () => {
     await sending.catch(() => undefined);
   });
 
+  it("hands a live managed question its file while only the receipt survives in Chat", async () => {
+    const name = "octant_ask_user";
+    const questionnaire = {
+      questions: [
+        {
+          id: "layout",
+          prompt: "Which layout?",
+          selection: "single",
+          options: [{ id: "a", label: "Existing" }],
+        },
+      ],
+    };
+    const { service, persistence } = openFixture({
+      toolRequest: { name, inputJson: JSON.stringify({ prompt: "Layout?", questionnaire }) },
+      resolveAppManagedTools: () => ({
+        definitions: [{ name, inputSchema: { type: "object" } }],
+        questionFileSupport: () => ({ readsImages: false }),
+        execute: async () => {
+          throw new Error("The attempt owns the question.");
+        },
+      }),
+    });
+    const created = await service.execute({
+      kind: "create-chat-thread",
+      hostId: "local",
+      title: "Managed question",
+    });
+    if (created.kind !== "thread-created") throw new Error("Expected a thread.");
+    const threadId = created.thread.id;
+    const sending = service.execute(
+      {
+        kind: "send-chat-turn",
+        threadId,
+        expectedVersion: created.thread.version,
+        prompt: "Ask for a layout.",
+      },
+      { windowId: decodeWindowId("84000000-0000-4000-8000-000000000013") },
+    );
+    await until(() => service.listPendingQuestions().length === 1);
+    const [pending] = service.listPendingQuestions();
+    if (pending?.mode !== "chat" || pending.kind !== "question")
+      throw new Error("Expected a Chat question.");
+    expect(pending).toMatchObject({ attachmentKinds: ["text"], questionnaire });
+    const answer = JSON.stringify({
+      version: 1,
+      answers: [{ questionId: "layout", selectedOptionIds: [], customAnswer: "See sketch." }],
+    });
+    const contents = "Private draft of the new layout";
+    const file = {
+      threadId,
+      requestId: pending.answer.requestId,
+      questionId: "layout",
+      displayName: "sketch.txt",
+      mediaType: "text/plain",
+      data: Buffer.from(contents).toString("base64"),
+    };
+    const reply = (requestId: string) =>
+      service.execute(
+        {
+          kind: "answer-chat-turn-question",
+          ...pending.answer,
+          answer,
+          attachments: [{ ...file, requestId }],
+        },
+        { initiator: "user" },
+      );
+    await expect(reply("different")).rejects.toMatchObject({ failure: { category: "invalid" } });
+    expect(service.listPendingQuestions()).toHaveLength(1);
+    const accepted = await reply(file.requestId);
+    expect(accepted).toMatchObject({
+      kind: "attempt-updated",
+      attempt: {
+        answeredQuestions: [
+          {
+            answer,
+            answerAttachments: [
+              { questionId: "layout", displayName: "sketch.txt", attachmentId: expect.any(String) },
+            ],
+          },
+        ],
+      },
+    });
+    await sending;
+    const view = service.read(threadId);
+    expect(
+      view.turns[0]?.attempts[0]?.answeredQuestions?.[0]?.answerAttachments?.[0]?.displayName,
+    ).toBe("sketch.txt");
+    const journal = JSON.stringify(
+      persistence.connection.prepare("SELECT payload_json FROM event_journal").all(),
+    );
+    for (const value of [contents, file.data]) expect(journal).not.toContain(value);
+  });
+
   it("shows and answers a provider's question set, one question at a time", async () => {
     const sent: Array<SentTurn> = [];
     const answered: Array<{ requestId: string; answer: string }> = [];
@@ -8397,6 +8490,34 @@ describe("ChatService", () => {
         answer: "Yes",
       }),
     ).rejects.toMatchObject({ failure: { category: "invalid" } });
+
+    // The provider's own callback has no channel for a file, even from a person.
+    const withFile = {
+      kind: "answer-chat-turn-question",
+      threadId: created.thread.id,
+      expectedVersion: waiting.thread.version,
+      turnId,
+      attemptId: attempt.id,
+      requestId: "q-first",
+      answer: "Yes",
+      attachments: [
+        {
+          threadId: created.thread.id,
+          requestId: "q-first",
+          questionId: "q0",
+          displayName: "example.txt",
+          mediaType: "text/plain",
+          data: "aGk=",
+        },
+      ],
+    } as const;
+    await expect(service.execute(withFile, { initiator: "agent" })).rejects.toMatchObject({
+      failure: { category: "unauthorized" },
+    });
+    await expect(service.execute(withFile, { initiator: "user" })).rejects.toMatchObject({
+      failure: { category: "invalid" },
+    });
+    expect(answered).toHaveLength(0);
 
     const first = await service.execute({
       kind: "answer-chat-turn-question",

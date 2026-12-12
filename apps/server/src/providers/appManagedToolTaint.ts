@@ -62,6 +62,9 @@ export function taintAppManagedToolResults(
 ): AppManagedToolSet {
   return {
     definitions: input.tools.definitions,
+    ...(input.tools.questionFileSupport === undefined
+      ? {}
+      : { questionFileSupport: input.tools.questionFileSupport }),
     ...(input.tools.providerWebSearch === undefined
       ? {}
       : { providerWebSearch: input.tools.providerWebSearch }),

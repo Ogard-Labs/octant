@@ -10,6 +10,7 @@ import {
   type ProviderModelOptionValues,
   type ThreadBoardPullRequestSummary,
   type WorkThread,
+  HARNESS_QUESTION_FILES_MEDIA_TYPE,
   ChatBootstrap,
   ChatCommandResult,
   ChatNavigation,
@@ -817,6 +818,7 @@ export async function loadMobileChatThread(
 ): Promise<ChatThreadView> {
   const response = await transport.authenticatedFetch({
     method: "GET",
+    headers: { accept: HARNESS_QUESTION_FILES_MEDIA_TYPE },
     path: `/api/chat/threads/${encodeURIComponent(threadId)}`,
   });
   return decodeJson(response, decodeHostAnswer(ChatThreadView), "Chat thread load failed.");
@@ -1141,6 +1143,7 @@ export async function* subscribeMobileChatEvents(input: {
 }): AsyncGenerator<ChatEventFrame> {
   const response = await input.transport.authenticatedFetch({
     method: "GET",
+    headers: { accept: HARNESS_QUESTION_FILES_MEDIA_TYPE },
     path: `/api/chat/threads/${encodeURIComponent(input.threadId)}/events`,
     query: `?afterSequence=${encodeURIComponent(String(input.afterSequence))}`,
     signal: input.signal,

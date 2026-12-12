@@ -1,3 +1,4 @@
+import { fileAnswer, questionTool } from "./managedQuestion.test-support";
 import {
   decodeProviderInstance,
   decodeProviderInstanceId,
@@ -1739,7 +1740,7 @@ describe.each(profiles)("ACP provider driver ($displayName)", (profile) => {
     expect(bridgeClose).not.toHaveBeenCalled();
   });
 
-  it("correlates an ACP MCP tool request through the provider SDK answer seam and cancels it", async () => {
+  it("separates a cancelled ACP tool request from the next question and its files", async () => {
     const bridgeClose = vi.fn(async () => undefined);
     type ExecuteManagedTool = (
       name: string,
@@ -1771,6 +1772,7 @@ describe.each(profiles)("ACP provider driver ($displayName)", (profile) => {
     });
     client.prompt.mockImplementation(() => new Promise(() => {}));
     const tools = [
+      questionTool,
       { name: "octant_browser", inputSchema: { type: "object", properties: {} } },
     ] as const;
     await withProcessPlatform("darwin", () =>
@@ -1824,6 +1826,19 @@ describe.each(profiles)("ACP provider driver ($displayName)", (profile) => {
                 isError: true,
               }),
             );
+            const questions = yield* connection.subscribe;
+            const answer = execute(questionTool.name, "{}", new AbortController().signal);
+            const question = yield* Stream.runHead(
+              questions.pipe(Stream.filter((event) => event.kind === "tool-request")),
+            );
+            if (question._tag !== "Some" || question.value.kind !== "tool-request")
+              throw new Error("Missing ACP question.");
+            yield* connection.answerTool({
+              sessionId,
+              requestId: question.value.requestId,
+              ...fileAnswer,
+            });
+            expect(yield* Effect.promise(() => answer)).toEqual(fileAnswer);
             yield* connection.stop(sessionId);
           }),
         ),

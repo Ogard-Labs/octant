@@ -464,6 +464,7 @@ export function NativeHarnessSessionPanel(props: NativeHarnessSessionPanelProps)
                   threadId: props.threadId,
                   requestId: String(pendingQuestion.id),
                   kinds: pendingQuestion.attachmentKinds ?? [],
+                  imageMediaTypes: pendingQuestion.imageMediaTypes,
                 }
               : undefined
           }

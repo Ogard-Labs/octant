@@ -327,7 +327,13 @@ describe("one harness session on every surface", () => {
       },
     };
     let readsImages = true;
-    const asked = questions.ask({ ...input, readsImages: () => readsImages });
+    let current = true;
+    const asked = questions.ask({
+      ...input,
+      readsImages: () => readsImages,
+      filesCurrent: () => current,
+      imageMediaTypes: ["image/png", "image/jpeg"],
+    });
     const question = store.read(threadId)?.questions[0];
     expect(question?.attachmentKinds).toEqual(["text", "image"]);
     const sessionRead = async (accept: string) => {
@@ -344,6 +350,8 @@ describe("one harness session on every surface", () => {
     const fileType = "application/vnd.octant.question-files+json";
     expect(await sessionRead("application/json")).not.toContain("attachmentKinds");
     expect(await sessionRead(fileType)).toContain("attachmentKinds");
+    expect(await sessionRead(fileType)).toContain("imageMediaTypes");
+    expect(await sessionRead("application/json")).not.toContain("imageMediaTypes");
     const questionId = String(question?.id);
     const answer = JSON.stringify({
       version: 1,
@@ -395,9 +403,20 @@ describe("one harness session on every surface", () => {
       { ...file, data: "not base64" },
       { ...file, data: Buffer.alloc(32_769, 65).toString("base64") },
       { ...image, data: file.data },
+      {
+        ...image,
+        displayName: "test.gif",
+        mediaType: "image/gif",
+        data: "R0lGODlhAQABAIAAAAAAAP///ywAAAAAAQABAAACAUwAOw==",
+      },
+      // A damaged IDAT still has all its chunk markers but the runtime omits the picture.
+      { ...image, data: image.data.replace("mNk+A8", "mNk+A9") },
     ]) {
       expect(await send([file, invalid])).toBe(409);
     }
+    current = false;
+    expect(await send([file])).toBe(409);
+    current = true;
     readsImages = false;
     expect(await send([image])).toBe(409);
     expect(store.read(threadId)?.questions[0]?.status).toBe("pending");

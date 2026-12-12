@@ -24,6 +24,7 @@ const BROADEST = [
   "octant_android",
   "octant_apple",
   "octant_ask_thread",
+  "octant_ask_user",
   "octant_browser",
   "octant_canvas",
   "octant_code",
@@ -182,8 +183,8 @@ describe("appToolHostLines", () => {
     // was measured with octant_credential's thread-secrets line, to 1,220
     // when adding octant_environment, octant_html, octant_projects,
     // octant_send_to_user, octant_submit_output, and octant_theme, and to
-    // 1,270 when splitting octant_request_secret into its own standalone tool.
-    expect(Math.ceil(characters / 4)).toBeLessThanOrEqual(1_270);
+    // 1,270 for octant_request_secret and 1,290 for octant_ask_user.
+    expect(Math.ceil(characters / 4)).toBeLessThanOrEqual(1_290);
   });
 
   it("fails for a first-party tool name with no line and passes for the names deliberately left out", () => {

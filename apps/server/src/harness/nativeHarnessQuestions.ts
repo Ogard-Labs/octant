@@ -44,6 +44,8 @@ export type NativeHarnessQuestionOutcome = SettledQuestionOutcome | RefusedQuest
 interface Waiter {
   readonly threadId: string;
   readonly questionnaire?: Questionnaire;
+  readonly imageMediaTypes?: readonly string[];
+  readonly filesCurrent?: () => boolean;
   readonly readsImages?: () => boolean;
   /** The question asks for a secret; only a secret answer settles it. */
   readonly secret?: true;
@@ -110,7 +112,9 @@ export class NativeHarnessQuestionStore {
     readonly prompt: string;
     readonly questionnaire?: Questionnaire;
     readonly options: ReadonlyArray<string>;
-    /** Only a native Work or Code lead can consume question files. Absent means no files. */
+    /** File delivery is available only to a live managed question from a lead. */
+    readonly imageMediaTypes?: readonly string[];
+    readonly filesCurrent?: () => boolean;
     readonly readsImages?: () => boolean;
     /**
      * A subagent's provider asks for a secret: the answer comes back to the
@@ -149,6 +153,9 @@ export class NativeHarnessQuestionStore {
       ...(readsImages === undefined
         ? {}
         : { attachmentKinds: acceptsImages ? ["text", "image"] : ["text"] }),
+      ...(acceptsImages && input.imageMediaTypes !== undefined
+        ? { imageMediaTypes: input.imageMediaTypes }
+        : {}),
       id: questionId,
       ...(input.source === undefined ? {} : { source: input.source }),
       prompt: input.prompt,
@@ -180,6 +187,8 @@ export class NativeHarnessQuestionStore {
       readonly threadId: string;
       readonly questionnaire?: Questionnaire;
       readonly secret?: true;
+      readonly imageMediaTypes?: readonly string[];
+      readonly filesCurrent?: () => boolean;
       readonly signal?: AbortSignal | undefined;
     },
     questionId: NativeHarnessQuestionId,
@@ -233,6 +242,8 @@ export class NativeHarnessQuestionStore {
         ...(input.questionnaire === undefined ? {} : { questionnaire: input.questionnaire }),
         ...(input.secret === true ? { secret: true } : {}),
         ...(readsImages === undefined ? {} : { readsImages }),
+        ...(input.filesCurrent === undefined ? {} : { filesCurrent: input.filesCurrent }),
+        ...(input.imageMediaTypes === undefined ? {} : { imageMediaTypes: input.imageMediaTypes }),
         resolve: settle,
         release: () => settle({ status: "cancelled" }, undefined, true),
         onAbort: () => settle({ status: "cancelled" }, undefined, true),
@@ -316,12 +327,18 @@ export class NativeHarnessQuestionStore {
         : validateQuestionnaireAnswer(waiter.questionnaire, answer);
     if (validated?.status === "invalid") return "invalid-answer";
     if (attachments !== undefined) {
-      if (validated === undefined || waiter.readsImages === undefined) return "invalid-answer";
+      if (
+        validated === undefined ||
+        waiter.readsImages === undefined ||
+        waiter.filesCurrent?.() === false
+      )
+        return "invalid-answer";
       const files = prepareQuestionFiles(attachments, {
         threadId,
         requestId: questionId,
         response: validated.response,
         readsImages: waiter.readsImages,
+        imageMediaTypes: waiter.imageMediaTypes,
         uuid: this.#options.uuid,
       });
       if (files === undefined) return "invalid-answer";

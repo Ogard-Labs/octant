@@ -9,7 +9,14 @@ import type {
 } from "@octant/contracts";
 import type { ConnectorAppCapture } from "../persistence/threadConnectorAppStore";
 
+export interface QuestionFileSupport {
+  readonly readsImages: boolean;
+  readonly imageMediaTypes?: readonly string[];
+}
+
 export interface AppManagedToolSet {
+  /** Chat parks a question on its attempt and reads this again when the answer arrives. */
+  readonly questionFileSupport?: () => QuestionFileSupport | undefined;
   readonly definitions: ReadonlyArray<ProviderToolDefinition>;
   /**
    * The native harness's own search grant for this turn: the provider's
@@ -93,11 +100,15 @@ export function combineAppManagedToolSets(
 ): AppManagedToolSet {
   const present = sets.filter((set): set is AppManagedToolSet => set !== undefined);
   let closing: Promise<void> | undefined;
+  const questionFileSupport = present.find(
+    (set) => set.questionFileSupport !== undefined,
+  )?.questionFileSupport;
   const providerWebSearch = present.find(
     (set) => set.providerWebSearch !== undefined,
   )?.providerWebSearch;
   return {
     definitions: present.flatMap((set) => set.definitions),
+    ...(questionFileSupport === undefined ? {} : { questionFileSupport }),
     ...(providerWebSearch === undefined ? {} : { providerWebSearch }),
     close: () => {
       closing ??= Promise.all(present.map((set) => set.close?.())).then(() => undefined);

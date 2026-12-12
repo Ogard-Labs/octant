@@ -1,3 +1,4 @@
+import { fileAnswer, questionTool } from "./managedQuestion.test-support";
 import {
   decodeProviderInstanceId,
   decodeProviderSessionId,
@@ -35,6 +36,7 @@ const modelId = "anthropic/claude-sonnet" as ProviderModelId;
 const root = "/tmp/octant-pi-driver";
 
 class FakeClient implements PiClientPort {
+  readonly noteToolAttachments = vi.fn();
   readonly events = new Set<(event: PiRpcEvent) => void>();
   readonly responses: Array<{ id: string; response: Record<string, unknown> }> = [];
   attestedTools: ReadonlyArray<ProviderToolDefinition> = [];
@@ -1202,6 +1204,51 @@ describe("Pi provider driver", () => {
       await Effect.runPromise(Scope.close(scope, Exit.void));
     },
   );
+
+  it("sends answer files through the Pi bridge without echoing their contents into events", async () => {
+    const { driver, client, starts } = fixture("1.1.0");
+    await Effect.runPromise(
+      Effect.scoped(
+        Effect.gen(function* () {
+          const connection = yield* driver.acquire({ instanceId, projectRoot: root, mode: "code" });
+          const tools = [questionTool];
+          yield* connection.start({ sessionId, modelId, executionPolicy: "approval-gated", tools });
+          const bridge = starts.at(-1)?.toolBridge as { url: string; token: string } | undefined;
+          if (!bridge) throw new Error("Expected a Pi tool bridge.");
+          const events = terminal(yield* connection.subscribe);
+          yield* connection.send({ sessionId, prompt: "Ask me.", attachments: [], tools });
+          const toolCallId = "question";
+          client.emit({ type: "tool_execution_start", toolCallId, toolName: questionTool.name });
+          const response = fetch(bridge.url, {
+            method: "POST",
+            headers: { "content-type": "application/json", "x-octant-pi-token": bridge.token },
+            body: JSON.stringify({ toolCallId, name: questionTool.name, input: {} }),
+          });
+          yield* Effect.promise(() =>
+            vi.waitFor(() =>
+              Effect.runPromise(
+                connection.answerTool({ sessionId, requestId: "approval-1", ...fileAnswer }),
+              ),
+            ),
+          );
+          expect(yield* Effect.promise(async () => (await response).json())).toEqual(fileAnswer);
+          expect(client.noteToolAttachments).toHaveBeenCalledWith(fileAnswer);
+          client.emit({
+            type: "tool_execution_end",
+            toolCallId,
+            toolName: questionTool.name,
+            isError: false,
+            result: { content: [{ type: "text", text: fileAnswer.questionFiles[0].text }] },
+          });
+          client.emit({ type: "agent_settled" });
+          const journal = yield* Effect.promise(() => events);
+          expect(JSON.stringify(journal)).not.toContain("first line");
+          expect(journal.at(-1)?.kind).toBe("completed");
+          yield* connection.stop(sessionId);
+        }),
+      ),
+    );
+  });
 
   it.each(VERIFIED_PI_VERSIONS)(
     "round-trips an app-managed tool and carries its catalogue across resume (Pi %s)",

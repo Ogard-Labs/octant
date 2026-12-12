@@ -227,7 +227,12 @@ export function createNativeHarnessSessionRouteHandler(
     const visibleQuestion = (question: NativeHarnessQuestion): NativeHarnessQuestion => {
       if (acceptsFiles) return question;
       // An older client refuses unknown fields inside a question, even when reading a session.
-      const { attachmentKinds: _kinds, answerAttachments: _receipts, ...plain } = question;
+      const {
+        attachmentKinds: _kinds,
+        imageMediaTypes: _types,
+        answerAttachments: _receipts,
+        ...plain
+      } = question;
       return plain;
     };
     const visibleSession = (session: NativeHarnessSessionView | undefined) =>

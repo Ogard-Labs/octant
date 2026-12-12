@@ -28,6 +28,7 @@ export function prepareQuestionFiles(
     readonly requestId: string;
     readonly response: QuestionnaireResponse;
     readonly readsImages: () => boolean;
+    readonly imageMediaTypes?: readonly string[] | undefined;
     readonly uuid: () => string;
   },
 ): PreparedQuestionFiles | undefined {
@@ -65,8 +66,13 @@ export function prepareQuestionFiles(
       mediaType === "image/gif" ||
       mediaType === "image/webp"
     ) {
-      if (!scope.readsImages() || bytes.length > MAX_HARNESS_QUESTION_IMAGE_BYTES) return undefined;
-      const cleaned = removeImageMetadata(bytes, mediaType);
+      if (
+        !scope.readsImages() ||
+        scope.imageMediaTypes?.includes(mediaType) === false ||
+        bytes.length > MAX_HARNESS_QUESTION_IMAGE_BYTES
+      )
+        return undefined;
+      const cleaned = removeImageMetadata(bytes, mediaType, { verifyPng: true });
       if (cleaned.status !== "stripped" || cleaned.bytes.length > MAX_HARNESS_QUESTION_IMAGE_BYTES)
         return undefined;
       images.push({ mimeType: mediaType, data: Buffer.from(cleaned.bytes).toString("base64") });
@@ -89,4 +95,17 @@ export function prepareQuestionFiles(
     }
   }
   return { receipts, images, texts };
+}
+
+/** Only the answer and indexed receipts belong in the recorded tool result. */
+export function questionToolResult(answer: unknown, files?: PreparedQuestionFiles) {
+  let imageIndex = 0;
+  const attachments = files?.receipts.map((receipt) =>
+    receipt.mediaType.startsWith("image/") ? { ...receipt, imageIndex: ++imageIndex } : receipt,
+  );
+  return {
+    result: { answer, ...(attachments === undefined ? {} : { attachments }) },
+    ...(files?.images.length ? { images: files.images } : {}),
+    ...(files?.texts.length ? { questionFiles: files.texts } : {}),
+  };
 }

@@ -5,6 +5,7 @@ import type { PrincipalKind } from "@octant/domain/remote-access-policy";
 import { APPROVAL_ANSWERS_READ, type EventActor } from "@octant/contracts";
 import {
   PENDING_REQUEST_APPROVAL_SUBJECTS_MEDIA_TYPE,
+  PENDING_REQUEST_QUESTION_FILES_MEDIA_TYPE,
   PENDING_REQUEST_SERVICE_OFFERS_MEDIA_TYPE,
   PendingQuestionDeferral,
   type PendingRequest,
@@ -94,15 +95,27 @@ export function createPendingRequestRouteHandler(dependencies: PendingRequestRou
       // for it and is not an agent's grant (Host protocol).
       const answersRead = approvalAnswersRead(new URL(request.url), request);
       const accept = request.headers.get("accept");
-      const subjects = accept === PENDING_REQUEST_APPROVAL_SUBJECTS_MEDIA_TYPE;
+      const readsFiles = accept === PENDING_REQUEST_QUESTION_FILES_MEDIA_TYPE;
+      const subjects = readsFiles || accept === PENDING_REQUEST_APPROVAL_SUBJECTS_MEDIA_TYPE;
       const shared = subjects || accept === PENDING_REQUEST_SERVICE_OFFERS_MEDIA_TYPE;
-      const listed = await dependencies.service.list(
+      const all = await dependencies.service.list(
         windowId,
         reader,
         principal,
         !shared,
         threadFilterOf(answersRead.url.searchParams),
       );
+      const listed =
+        readsFiles && principalActsAsHostPerson(principal)
+          ? all
+          : {
+              ...all,
+              requests: all.requests.map((row) => {
+                if (row.mode !== "chat" || row.kind !== "question") return row;
+                const { attachmentKinds: _kinds, imageMediaTypes: _types, ...plain } = row;
+                return plain;
+              }),
+            };
       // A client that did not ask for `approves` would refuse the whole list
       // over it, so it reads each approval as it did before the field.
       const withSubjects = subjects

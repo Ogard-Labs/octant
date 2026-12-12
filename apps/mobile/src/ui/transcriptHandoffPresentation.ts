@@ -7,6 +7,7 @@ import type {
   WorkTurnHandoff,
 } from "@octant/contracts";
 import { activeChatTurns } from "@octant/domain/chat-policy";
+import { MOBILE_COPY } from "../copy";
 
 export interface MobileProviderSelection {
   readonly providerInstanceId: unknown;
@@ -53,7 +54,7 @@ export type MobileRecordedHandoff =
 
 export type MobileChatTranscriptAnnotation =
   | { readonly kind: "handoff"; readonly entry: MobileTranscriptHandoffEntry }
-  | { readonly kind: "described-images"; readonly text: string };
+  | { readonly kind: "described-images" | "question-file"; readonly text: string };
 
 export interface MobileChatTranscriptAnnotations {
   readonly beforeContentId: ReadonlyMap<string, ReadonlyArray<MobileChatTranscriptAnnotation>>;
@@ -475,6 +476,21 @@ export function mobileChatTranscriptAnnotations(
           kind: "described-images",
           text,
         });
+      }
+      for (const answered of attempt.answeredQuestions ?? []) {
+        for (const file of answered.answerAttachments ?? []) {
+          const question = answered.questionnaire?.questions.find(
+            (item) => item.id === file.questionId,
+          );
+          placeForAttempt(firstVisibleReply, lastVisibleAnchor, {
+            kind: "question-file",
+            text: MOBILE_COPY.questionFileReceived(
+              question?.header ?? question?.prompt ?? answered.prompt,
+              file.displayName,
+              file.byteLength,
+            ),
+          });
+        }
       }
       for (const ref of attempt.responseRefs) {
         const id = String(ref.contentId);

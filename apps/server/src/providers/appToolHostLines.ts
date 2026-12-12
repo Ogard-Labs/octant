@@ -36,6 +36,7 @@ const GUIDE_LINES: Readonly<Record<string, string>> = {
     "Boot and drive Android emulators with octant_android, which shows them in Octant's pane; never start an emulator window yourself.",
   octant_apple:
     "Build, test, run, and look at Apple apps with octant_apple, which shows the iOS Simulator in Octant's pane; never open Simulator.app or run open -a Simulator.",
+  octant_ask_user: "Ask via octant_ask_user. For files, offer a written questionnaire answer.",
   octant_ask_thread:
     "When the person mentions a Chat thread and wants something from it, ask it with octant_ask_thread and wait for its reply.",
   octant_browser: BROWSER_TOOL_HOST_LINE,

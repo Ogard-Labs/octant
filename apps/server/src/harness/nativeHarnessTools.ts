@@ -44,7 +44,7 @@ import { Schema } from "effect";
 import { admitNativeHarnessTool } from "./nativeHarnessToolAdmission";
 import { runNativeHarnessDiagnostics } from "./nativeHarnessDiagnostics";
 import { redactHostSecrets, redactHostSecretsInValue } from "../process/secretRedaction";
-import type { PreparedQuestionFiles } from "./questionFiles";
+import { questionToolResult, type PreparedQuestionFiles } from "./questionFiles";
 import type { AppManagedToolSet } from "../providers/appManagedToolSet";
 import type { ToolCallAuthorityService } from "../toolCallAuthorityService";
 import type { ToolEgressCallConfirmation } from "./nativeHarnessEgressRules";
@@ -708,20 +708,7 @@ async function execute(
         const validated = validateQuestionnaireAnswer(input.questionnaire, outcome.answer);
         if (validated.status !== "valid")
           return refused("question-invalid-answer", validated.message);
-        if (outcome.files === undefined) return ok({ answer: validated.response });
-        const { receipts, images, texts } = outcome.files;
-        // Image blocks follow the tool result in order. Texts refer to their receipt by id.
-        let imageIndex = 0;
-        const attachments = receipts.map((receipt) =>
-          receipt.mediaType.startsWith("image/")
-            ? { ...receipt, imageIndex: ++imageIndex }
-            : receipt,
-        );
-        return {
-          ...ok({ answer: validated.response, attachments }),
-          ...(images.length === 0 ? {} : { images }),
-          ...(texts.length === 0 ? {} : { questionFiles: texts }),
-        };
+        return { ...questionToolResult(validated.response, outcome.files), isError: false };
       }
       if (outcome.status === "too-many-waiting") {
         return refused(

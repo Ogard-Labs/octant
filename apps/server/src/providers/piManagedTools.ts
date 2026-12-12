@@ -1,6 +1,7 @@
 import { randomBytes } from "node:crypto";
 import { createServer, type IncomingMessage, type ServerResponse } from "node:http";
-import type { ProviderToolDefinition, ProviderToolImage } from "@octant/contracts";
+import type { ProviderToolDefinition } from "@octant/contracts";
+import type { ManagedToolAnswer } from "./managedToolAnswer";
 
 const MAX_REQUEST_BYTES = 4 * 1024 * 1024;
 const MAX_TOOL_JSON_BYTES = 64 * 1024;
@@ -18,11 +19,7 @@ export interface PiManagedToolCall {
   readonly signal: AbortSignal;
 }
 
-export interface PiManagedToolAnswer {
-  readonly resultJson: string;
-  readonly isError: boolean;
-  readonly images?: ReadonlyArray<ProviderToolImage>;
-}
+export type PiManagedToolAnswer = ManagedToolAnswer;
 
 export interface PiManagedToolsBridge {
   readonly config: PiManagedToolBridgeConfig;
@@ -193,6 +190,7 @@ export async function createPiManagedToolsBridge(
           resultJson: answer.resultJson,
           isError: answer.isError,
           ...(answer.images === undefined ? {} : { images: answer.images }),
+          ...(answer.questionFiles === undefined ? {} : { questionFiles: answer.questionFiles }),
         });
       } catch {
         settled = true;

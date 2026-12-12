@@ -1,3 +1,4 @@
+import { fileAnswer, questionTool } from "./managedQuestion.test-support";
 import { BROWSER_TOOL_DEFINITION } from "../browser/browserToolDefinition";
 import { chmodSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { readdir, rm } from "node:fs/promises";
@@ -1759,6 +1760,54 @@ describe("Codex thread and turn lifecycle", () => {
     expect(JSON.stringify(turn)).toContain("Use octant_browser.");
     expect(JSON.stringify(turn)).not.toContain("Use octant_pull_request.");
     await acquired.close();
+  });
+
+  it("returns the answer receipts, file text and image in one dynamic tool response", async () => {
+    const f = fixture();
+    const registry = new ProviderRuntimeRegistry();
+    const driver = makeCodexDriver(f.options({ runtimeRegistry: registry }));
+    registry.setObservedState(await Effect.runPromise(Effect.scoped(driver.probe({ instanceId }))));
+    const acquired = await acquireConnection(driver);
+    try {
+      const tools = [questionTool];
+      await Effect.runPromise(
+        acquired.connection.start({
+          sessionId,
+          modelId: "gpt-5.4" as never,
+          executionPolicy: "approval-gated",
+          tools,
+        }),
+      );
+      const events = takeEvents(acquired.connection, 1);
+      await Effect.runPromise(
+        acquired.connection.send({ sessionId, prompt: "Ask me.", attachments: [], tools }),
+      );
+      f.emit(
+        notification("turn/started", {
+          threadId: "thread-1",
+          turn: { id: "turn-1", status: "inProgress" },
+        }),
+      );
+      f.emit(dynamicToolCall({ tool: questionTool.name, arguments: {} }));
+      const [event] = await events;
+      if (event?.kind !== "tool-request") throw new Error("Expected the question tool call.");
+      await Effect.runPromise(
+        acquired.connection.answerTool({ sessionId, requestId: event.requestId, ...fileAnswer }),
+      );
+      expect(f.calls.find(({ method }) => method === "tool/respond")?.input).toEqual({
+        providerRequestId: "provider-tool-request",
+        result: {
+          success: true,
+          contentItems: [
+            { type: "inputText", text: fileAnswer.resultJson },
+            { type: "inputText", text: JSON.stringify(fileAnswer.questionFiles[0]) },
+            { type: "inputImage", imageUrl: "data:image/png;base64,AQID" },
+          ],
+        },
+      });
+    } finally {
+      await acquired.close();
+    }
   });
 
   it("registers dynamic app tools at thread start and answers a correlated tool call", async () => {
@@ -6601,6 +6650,29 @@ describe("Codex running as itself", () => {
       }),
     );
     await acquired.close();
+  });
+
+  it("refuses a subagent calling the lead's question tool while the parent is running", async () => {
+    const { f, acquired } = await parentWithSubagent();
+    try {
+      f.emit(
+        dynamicToolCall({
+          id: "child-question",
+          threadId: "thread-child",
+          turnId: "turn-child",
+          tool: questionTool.name,
+          arguments: {},
+        }),
+      );
+      await vi.waitFor(() =>
+        expect(f.calls.at(-1)).toMatchObject({
+          method: "tool/respond",
+          input: { providerRequestId: "child-question", result: { success: false } },
+        }),
+      );
+    } finally {
+      await acquired.close();
+    }
   });
 
   it("hands a subagent's call to one of Octant's tools to the parent's session and answers it there", async () => {

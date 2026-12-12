@@ -2228,7 +2228,14 @@ export function ChatWorkspace(props: ChatWorkspaceProps) {
           <PendingRequests>
             {readOnly ? null : (
               <ChatPendingQuestions
-                onAnswerQuestion={({ turnId, attemptId, requestId, answer, secret }) => {
+                onAnswerQuestion={({
+                  turnId,
+                  attemptId,
+                  requestId,
+                  answer,
+                  secret,
+                  attachments,
+                }) => {
                   return enqueueThreadCommand(async (previous) => {
                     const result = await props.controller.execute({
                       kind: "answer-chat-turn-question",
@@ -2238,10 +2245,20 @@ export function ChatWorkspace(props: ChatWorkspaceProps) {
                       attemptId,
                       requestId,
                       // A secret question's answer rides in the command only.
-                      ...(secret === true ? { secretAnswer: answer } : { answer }),
+                      ...(secret === true
+                        ? { secretAnswer: answer }
+                        : { answer, ...(attachments === undefined ? {} : { attachments }) }),
                     });
                     return {
-                      value: result?.kind === "attempt-updated",
+                      value:
+                        result?.kind === "attempt-updated" && attachments?.length
+                          ? {
+                              acceptedFiles:
+                                result.attempt.answeredQuestions?.find(
+                                  (item) => item.requestId === requestId,
+                                )?.answerAttachments ?? [],
+                            }
+                          : result?.kind === "attempt-updated",
                       base: baseFromResult(result),
                     };
                   }).catch(() => false);

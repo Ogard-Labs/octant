@@ -317,7 +317,7 @@ function QuestionnaireEditor(props: QuestionnaireCardProps) {
         const prepared = await prepareQuestionFiles(
           files,
           target.threadId,
-          props.draftIdentity.requestId,
+          target.requestId ?? props.draftIdentity.requestId,
         );
         if (typeof prepared === "string") {
           setNotice(prepared);
@@ -494,10 +494,23 @@ function QuestionnaireEditor(props: QuestionnaireCardProps) {
               <fieldset
                 className="questionnaire__question"
                 data-question-index={index}
+                onDragOver={(event) => {
+                  if (props.page === true || !event.dataTransfer.types.includes("Files")) return;
+                  event.preventDefault();
+                  event.stopPropagation();
+                }}
+                onDrop={(event) => {
+                  if (props.page === true || !event.dataTransfer.files.length) return;
+                  event.preventDefault();
+                  event.stopPropagation();
+                  if (target === undefined || question.allowCustom === false)
+                    setNotice("This question accepts text only.");
+                  else addFiles(question.id, Array.from(event.dataTransfer.files));
+                }}
                 onPaste={(event) => {
                   if (props.page === true) return;
                   const pasted = collectPastedImages(event.clipboardData, {
-                    allowedMediaTypes: QUESTION_IMAGES,
+                    allowedMediaTypes: target?.imageMediaTypes ?? QUESTION_IMAGES,
                     maxBytes: MAX_HARNESS_QUESTION_IMAGE_BYTES,
                   });
                   if (pasted.files.length === 0 && pasted.rejected.length === 0) return;

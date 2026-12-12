@@ -2085,6 +2085,31 @@ describe("remote route policy", () => {
     expect(product).toHaveBeenCalledTimes(2);
   });
 
+  it("allows inline Chat files on the answer route without raising the general command limit", () => {
+    const remote = createRemoteRoutePolicy({ origin });
+    const inspect = (path: string, bytes: number) =>
+      remote.inspect(
+        request(path, {
+          method: "POST",
+          headers: {
+            origin,
+            "sec-fetch-site": "same-origin",
+            "content-type": "application/json",
+            "content-length": String(bytes),
+          },
+        }),
+      );
+    expect(inspect("/api/chat/question-files", 8_100_000)).toMatchObject({ kind: "allow" });
+    expect(inspect("/api/chat/question-files", 8_388_609)).toMatchObject({
+      kind: "reject",
+      response: { status: 413 },
+    });
+    expect(inspect("/api/chat/commands", 8_100_000)).toMatchObject({
+      kind: "reject",
+      response: { status: 413 },
+    });
+  });
+
   it("admits a full set of inline question files only on a session's question route", () => {
     const remote = createRemoteRoutePolicy({ origin });
     const inspect = (action: string, bytes: number) =>

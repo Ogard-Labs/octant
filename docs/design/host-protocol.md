@@ -119,9 +119,12 @@
   owns presentation and submitted summaries; provider-native question adapters
   retain their existing callback contracts.
 - **Files on written answers.** Clients that can display files request
-  `application/vnd.octant.question-files+json` on Harness session reads.
-  The host omits the optional `attachmentKinds` and `answerAttachments`
-  fields for older clients. The session question POST accepts up to four
+  `application/vnd.octant.question-files+json` on Harness session reads and
+  Chat views, windows, event streams and command responses. A pending
+  request reader opts in with `application/vnd.octant.pending-question-files+json`,
+  which includes approval subjects. The host omits `attachmentKinds`,
+  `imageMediaTypes` and `answerAttachments` for older clients. The session
+  question POST and Chat's `POST /api/chat/question-files` accept up to four
   inline attachments in addition to the existing encoded answer. Each
   names the answering thread, pending request, individual question, file
   name and media type, and carries base64 data. The host validates the
@@ -129,5 +132,10 @@
   request, an answer without custom text for that question, invalid bytes,
   an unsupported format and an image the lead cannot read. A successful
   answer returns host-issued file IDs and receipts grouped by question.
-  Replaying a request cannot deliver a second copy. Only the session's
-  question route takes the larger 8 MiB request envelope.
+  Replaying a request cannot deliver a second copy. Only those two
+  routes take the 8 MiB question envelope. The Chat route accepts only a
+  file-bearing `answer-chat-turn-question` from a local window or Full paired
+  device, with the usual thread version, turn, attempt and request checks.
+  A text answer still goes to `/api/chat/commands`. A restored Chat request
+  without a live tool can take text only. The attempt records the written
+  answer and receipts. The separate file payload never enters replay.

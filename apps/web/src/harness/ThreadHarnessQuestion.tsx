@@ -94,7 +94,11 @@ export function ThreadHarnessQuestion(props: ThreadHarnessQuestionProps) {
         fileTarget={
           question.secret === true || question.attachmentKinds === undefined
             ? undefined
-            : { threadId, kinds: question.attachmentKinds }
+            : {
+                threadId,
+                kinds: question.attachmentKinds,
+                imageMediaTypes: question.imageMediaTypes,
+              }
         }
         questionnaire={question.questionnaire}
         onAnswer={answer}

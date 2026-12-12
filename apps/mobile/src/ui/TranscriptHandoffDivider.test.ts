@@ -912,6 +912,60 @@ describe("TranscriptHandoffDivider on the phone", () => {
     expect(host.textContent).not.toContain("INTERNAL SEES IMAGES TEXT");
   });
 
+  it("keeps a Chat answer's accepted file with the attempt that asked for it", () => {
+    const base = twoTurnView();
+    const view = decodeChatThreadView({
+      ...base,
+      turns: base.turns.map((turn) => ({
+        ...turn,
+        attempts: turn.attempts.map((attempt) =>
+          attempt.responseRefs[0]?.contentId !== reply1aId
+            ? attempt
+            : {
+                ...attempt,
+                answeredQuestions: [
+                  {
+                    requestId: "layout",
+                    prompt: "Layout",
+                    options: [],
+                    questionnaire: {
+                      questions: [
+                        {
+                          id: "q0",
+                          prompt: "Which layout?",
+                          selection: "single",
+                          options: [{ id: "one", label: "Single" }],
+                        },
+                      ],
+                    },
+                    answer: JSON.stringify({
+                      version: 1,
+                      answers: [
+                        { questionId: "q0", selectedOptionIds: [], customAnswer: "See sketch" },
+                      ],
+                    }),
+                    answeredAt: now,
+                    answerAttachments: [
+                      {
+                        attachmentId: "00000000-0000-4000-8000-000000000094",
+                        questionId: "q0",
+                        mediaType: "image/png",
+                        displayName: "received.png",
+                        byteLength: 42,
+                      },
+                    ],
+                  },
+                ],
+              },
+        ),
+      })),
+    });
+    const host = renderChatTranscript(view);
+    expect(
+      host.querySelector(`[data-testid="mobile-chat-question-file-${reply1aId}-0"]`)?.textContent,
+    ).toContain("Which layout? · received.png");
+  });
+
   it("keeps an earlier replyless attempt's image attribution above a later retry's handoff divider", () => {
     const now = "2026-11-24T12:00:00.000Z";
     const threadId = "00000000-0000-4000-8000-000000000991";

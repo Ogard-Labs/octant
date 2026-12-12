@@ -3,6 +3,7 @@ import {
   CODE_LANGUAGE_TOOL_DEFINITION,
   lookupClosedToolCatalogEntry,
   NATIVE_HARNESS_TOOL_DEFINITIONS,
+  OCTANT_ASK_USER_TOOL,
   nativeHarnessToolCapabilityId,
   NativeHarnessToolName,
   ProviderInstanceId,
@@ -482,12 +483,15 @@ function isChild(context: AgentPromptContext): boolean {
   return context.endsWith("-child");
 }
 
-/** The first-party tools the widest turn of a context carries on every runtime. */
+/** The widest external session. A direct endpoint uses its own name for the same ask. */
 export function promptTools(context: AgentPromptContext): ReadonlyArray<ProviderToolDefinition> {
   const own = octantTools(context);
   // A child's workspace tools are Octant's own on every runtime.
   if (isChild(context)) return [...harnessTools(modeOf(context), true), ...own];
-  return context === "chat" ? [...own, WEB_SEARCH_TOOL_DEFINITION] : own;
+  const questions = harnessTools(modeOf(context), false)
+    .filter((tool) => tool.name === "ask-user")
+    .map((tool) => ({ ...tool, name: OCTANT_ASK_USER_TOOL }));
+  return [...own, ...questions, ...(context === "chat" ? [WEB_SEARCH_TOOL_DEFINITION] : [])];
 }
 
 function runtimeTools(
@@ -497,6 +501,7 @@ function runtimeTools(
   if (runtime !== "harness" || isChild(context)) return promptTools(context);
   const harness = harnessTools(modeOf(context), false);
   const named = new Set(harness.map((tool) => tool.name));
+  named.add(OCTANT_ASK_USER_TOOL);
   return [...harness, ...promptTools(context).filter((tool) => !named.has(tool.name))];
 }
 

@@ -646,6 +646,74 @@ describe("native harness composition", () => {
     const names = (tools: { readonly definitions: ReadonlyArray<{ readonly name: string }> }) =>
       tools.definitions.map((definition) => definition.name);
 
+    it("offers just the managed question to external leads and binds the file support to the live model", async () => {
+      const questionnaire = {
+        questions: [
+          {
+            id: "design",
+            prompt: "Which design?",
+            selection: "single",
+            options: [{ id: "design1", label: "Use first" }],
+          },
+        ],
+      };
+      const response = {
+        version: 1,
+        answers: [{ questionId: "design", selectedOptionIds: [], customAnswer: "here" }],
+      };
+      const ask = vi.fn(async () => ({ status: "answered", answer: JSON.stringify(response) }));
+      let available = true;
+      const { composition } = harness(false, {
+        isHarnessProvider: () => false,
+        questions: { ask },
+        externalQuestionSupport: () =>
+          available
+            ? { readsImages: true, imageMediaTypes: ["image/jpeg", "image/png"] }
+            : undefined,
+      });
+      const chat = composition.forChat({ thread: chatThread, windowId: "w" });
+      const work = composition.forWork({
+        thread: workThread,
+        windowId: "w",
+        projectRoot: "/unused",
+      });
+      const code = composition.forCode({
+        thread: codeThread,
+        windowId: "w",
+        checkoutRoot: "/unused",
+      });
+      const placed = composition.forPlacedCode(codeThread);
+      expect(harness(false).composition.forPlacedCode(codeThread)).toBeUndefined();
+      for (const set of [chat, work, code, placed])
+        expect(set?.definitions.map((t) => t.name)).toEqual(["octant_ask_user"]);
+      expect(chat?.questionFileSupport?.()?.imageMediaTypes).toEqual(["image/jpeg", "image/png"]);
+      expect(
+        composition.forChat({ thread: chatThread, windowId: "w", sideChat: true }),
+      ).toBeUndefined();
+      const call = {
+        name: "octant_ask_user",
+        inputJson: JSON.stringify({ prompt: "Choose", questionnaire }),
+        signal: new AbortController().signal,
+      };
+      expect(await code?.execute(call)).toMatchObject({ result: { answer: response } });
+      expect(ask).toHaveBeenCalledWith(
+        expect.objectContaining({
+          mode: "code",
+          threadId: codeThread.id,
+          questionnaire,
+          imageMediaTypes: ["image/jpeg", "image/png"],
+        }),
+      );
+      expect(await work?.execute({ ...call, name: "bash" })).toMatchObject({ isError: true });
+      available = false;
+      expect(chat?.questionFileSupport?.()).toBeUndefined();
+      expect(
+        composition.forWork({ thread: workThread, windowId: "w", projectRoot: "/unused" }),
+      ).toBeUndefined();
+      expect(await work?.execute(call)).toMatchObject({ isError: true });
+      expect(ask).toHaveBeenCalledTimes(1);
+    });
+
     // The offered tool set per mode is the first item of the Harness parity checklist in
     // docs/design/native-harness.md; changing it means changing that checklist with it.
     it("offers the task list, context-remaining and second-opinion in Chat without any file or shell reach", () => {

@@ -306,7 +306,11 @@ export function NativeHarnessSessionCard(props: NativeHarnessSessionCardProps) {
             pendingQuestion.source !== undefined ||
             pendingQuestion.attachmentKinds === undefined
               ? undefined
-              : { threadId: props.threadId, kinds: pendingQuestion.attachmentKinds }
+              : {
+                  threadId: props.threadId,
+                  kinds: pendingQuestion.attachmentKinds,
+                  imageMediaTypes: pendingQuestion.imageMediaTypes,
+                }
           }
           questionnaire={pendingQuestion.questionnaire}
           onAnswer={answerQuestion}

@@ -774,7 +774,8 @@ the model at another size.
   while the turn runs and journaled with the record when it ends. `NativeHarnessQuestionStore` blocks an `ask-user` call until an
   answer arrives from any surface (`POST /api/native-harness/sessions/:thread/questions`,
   or the Code thread's own inline question path), or until the turn is
-  interrupted. A Work or Code lead can receive up to four files with
+  interrupted. Chat parks the question on its own live attempt. A Chat,
+  Work or Code lead can receive up to four files with
   [written answers](workspace.md#inline-questionnaires). UTF-8 text is
   limited to 32 KiB per file. Image-capable leads can also receive PNG,
   JPEG, GIF or WebP up to 1,500,000 bytes each. The host checks type and

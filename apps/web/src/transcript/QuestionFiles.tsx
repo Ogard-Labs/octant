@@ -16,6 +16,9 @@ import { Paperclip } from "../ui/icons";
 
 export interface QuestionFileTarget {
   readonly threadId: string;
+  /** Chat keeps its draft under a composite key but answers the original request. */
+  readonly requestId?: string;
+  readonly imageMediaTypes?: ReadonlyArray<string> | undefined;
   readonly kinds: ReadonlyArray<"image" | "text">;
 }
 
@@ -35,7 +38,11 @@ export function fileRefusal(
 ): string | undefined {
   const mediaType = attachmentMediaType(file);
   if (file.size === 0) return "The file is empty.";
-  if (QUESTION_IMAGES.includes(mediaType) && target?.kinds.includes("image")) {
+  if (
+    QUESTION_IMAGES.includes(mediaType) &&
+    target?.kinds.includes("image") &&
+    (target.imageMediaTypes === undefined || target.imageMediaTypes.includes(mediaType))
+  ) {
     return file.size > MAX_HARNESS_QUESTION_IMAGE_BYTES
       ? "Choose an image up to 1.5 MB."
       : undefined;
@@ -123,7 +130,7 @@ export function QuestionFiles(props: {
           {/* ui-boundary-exception: native-file-input */}
           <input
             accept={[
-              ...(images ? QUESTION_IMAGES : []),
+              ...(images ? (props.target?.imageMediaTypes ?? QUESTION_IMAGES) : []),
               ...(text ? ["text/*", ".txt", ".md", ".csv", ".json", ".xml", ".log"] : []),
             ].join(",")}
             aria-label={`Files for ${props.prompt}`}

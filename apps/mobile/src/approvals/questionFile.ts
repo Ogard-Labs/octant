@@ -9,6 +9,7 @@ import { defaultAttachmentName, readUriBytes } from "../inbox/thread/imageBytes"
 export interface QuestionFileContext {
   readonly threadId: string;
   readonly requestId: string;
+  readonly imageMediaTypes?: ReadonlyArray<string> | undefined;
   readonly kinds: ReadonlyArray<"image" | "text">;
 }
 
@@ -21,7 +22,9 @@ export type QuestionFileSource = "file" | "library" | "paste";
 
 export function acceptsQuestionFile(context: QuestionFileContext, mediaType: string): boolean {
   return (
-    (context.kinds.includes("image") && /^image\/(png|jpeg|gif|webp)$/.test(mediaType)) ||
+    (context.kinds.includes("image") &&
+      (context.imageMediaTypes === undefined || context.imageMediaTypes.includes(mediaType)) &&
+      /^image\/(png|jpeg|gif|webp)$/.test(mediaType)) ||
     (context.kinds.includes("text") &&
       /^(text\/[^/]+|application\/(json|xml|octet-stream))$/.test(mediaType))
   );

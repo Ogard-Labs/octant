@@ -436,6 +436,25 @@ provider once, in the provider's own answer shape, when the person sends it:
 | ACP session forms | `elicitation.form`               | the field title as header, each choice's `description`, single or multiple             | the form's property names and choice values ([Mistral Vibe surface](#mistral-vibe-surface))          |
 | Octant's harness  | the `ask-user` tool              | as the agent wrote it                                                                  | the decoded response, as the tool's result                                                           |
 
+The managed question tool accepts files when the person writes an answer.
+Direct endpoints use `ask-user`. A Chat, Work or Code lead with
+[managed tools](#managed-runtime-tool-transport) can call `octant_ask_user`
+through a dynamic tool (Codex), the SDK server (Claude Code), a session MCP
+bridge (OpenCode and capable ACP agents), or the Pi extension. Each call uses
+the same questionnaire and [upload limits](host-protocol.md#question-and-questionnaire-contracts).
+The registry's model capabilities govern images. Pi's bridge takes PNG and
+JPEG only. A session without a suitable transport, including a resumed
+session that never registered the tool, keeps its existing question path.
+Provider-native forms above keep their native replies.
+
+The tool result contains the answer and per-question receipts. Separate
+text blocks identify the matching receipt, and image blocks follow the
+one-based index on each image receipt. Only the live request gets the file
+contents. Octant records no file bytes in its question history. An external
+runtime or service can retain tool results under its own session policy.
+Child runs keep their existing questions. A cancelled request cannot pass
+files into a later call or message.
+
 - Question ids are `q0`, `q1`, ... and choice ids `o0`, `o1`, ..., by
   position. A "(Recommended)" mark at either end of a choice's label becomes
   the choice's recommended flag; the provider still gets back its own label,
@@ -1215,7 +1234,9 @@ three lines of about 2 MB). The RPC transport, which Oh My Pi shares, keeps
 its 1 MiB line bound for what Pi sends of its own and lets a line run as long
 as the largest message Octant sent that process on top of it, as the Codex
 transport does; one flat bound read the echo as a broken stream and ended the
-session on any image past about 780 KB. Octant reviewed Pi's tool attestation, approval
+session on any image past about 780 KB. Pi also echoes tool results, so
+the allowance includes the bytes of files Octant returned through the
+extension during this run. The extra allowance ends with the run. Octant reviewed Pi's tool attestation, approval
 bridge, and confinement on 0.85.1 and from 1.1.0; app-managed tools are
 reported for every release from 0.85.1 whose probe attests the tool bridge,
 and one between 0.85.1 and 1.1.0 keeps them unverified, as its runtime card

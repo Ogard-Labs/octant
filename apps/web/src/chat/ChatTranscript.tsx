@@ -19,7 +19,8 @@ import type {
   ChatTurnRouteDecision,
   ChatAttemptId,
 } from "@octant/contracts/chat";
-import type { ThreadCanvasPreviewReceipt } from "@octant/contracts";
+import type { HarnessQuestionFile, ThreadCanvasPreviewReceipt } from "@octant/contracts";
+import type { QuestionnaireCardProps } from "../transcript/QuestionnaireCard";
 import type { ProviderUsageLimit } from "@octant/contracts/providers";
 import type { ThreadCheckpoint } from "@octant/contracts/thread-checkpoints";
 import { activeChatTurns, chatTurnAnsweredAttempt } from "@octant/domain/chat-policy";
@@ -1070,9 +1071,10 @@ export interface ChatPendingQuestionsProps {
     readonly attemptId: ChatAttemptId;
     readonly requestId: string;
     readonly answer: string;
+    readonly attachments?: ReadonlyArray<HarnessQuestionFile>;
     /** The question asks for a secret: sent as the command's `secretAnswer`, never recorded. */
     readonly secret?: true;
-  }) => void | boolean | Promise<void | boolean>;
+  }) => ReturnType<QuestionnaireCardProps["onAnswer"]>;
   /** Cancels the turn a question belongs to, without answering it. */
   readonly onDismissQuestion?: (turnId: ChatTurnId, attemptId: ChatAttemptId) => void;
 }
@@ -1100,15 +1102,26 @@ export function ChatPendingQuestions(props: ChatPendingQuestionsProps) {
     <>
       {waiting.map(({ attempt, question }) => (
         <ProviderQuestionCard
-          key={question.requestId}
+          key={chatQuestionDraftRequestId(attempt)}
           draftIdentity={{ scope, requestId: chatQuestionDraftRequestId(attempt) }}
           questionnaire={question.questionnaire}
-          onAnswer={(answer) =>
+          fileTarget={
+            question.secret === true || question.attachmentKinds === undefined
+              ? undefined
+              : {
+                  threadId: String(props.view.thread.id),
+                  requestId: question.requestId,
+                  kinds: question.attachmentKinds,
+                  imageMediaTypes: question.imageMediaTypes,
+                }
+          }
+          onAnswer={(answer, attachments) =>
             onAnswerQuestion({
               turnId: attempt.turnId,
               attemptId: attempt.id,
               requestId: question.requestId,
               answer,
+              ...(attachments === undefined ? {} : { attachments }),
               ...(question.secret === true ? { secret: true } : {}),
             })
           }
@@ -1515,6 +1528,7 @@ function AnsweredQuestionRow(props: { readonly question: ChatAttemptAnsweredQues
         prompt={props.question.prompt}
         questionnaire={props.question.questionnaire}
         answer={props.question.answer}
+        files={props.question.answerAttachments}
       />
     );
   return (

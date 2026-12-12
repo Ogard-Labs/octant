@@ -8,6 +8,42 @@ const threadId = "00000000-0000-4000-8000-000000000802";
 const now = "2026-07-19T12:00:00.000Z";
 
 describe("chat client", () => {
+  it("sends a Chat answer with files through the scoped route and keeps plain replies on commands", async () => {
+    const fetch = vi.fn(async (_url: string | URL | Request, _init?: RequestInit) =>
+      Response.json({ category: "stale", message: "No longer pending." }, { status: 409 }),
+    );
+    const client = createChatClient({ baseUrl, fetch, windowCapability: capability });
+    const command = {
+      kind: "answer-chat-turn-question" as const,
+      threadId: threadId as never,
+      turnId: "00000000-0000-4000-8000-000000000803" as never,
+      attemptId: "00000000-0000-4000-8000-000000000804" as never,
+      expectedVersion: 1 as never,
+      requestId: "q1",
+      answer: "answer",
+    };
+    const file = {
+      threadId,
+      requestId: "q1",
+      questionId: "item",
+      mediaType: "text/plain",
+      displayName: "notes.txt",
+      data: "YWJj",
+    };
+    await expect(client.execute({ ...command, attachments: [file] })).rejects.toBeInstanceOf(
+      ChatClientFailure,
+    );
+    await expect(client.execute(command)).rejects.toBeInstanceOf(ChatClientFailure);
+    expect(fetch.mock.calls.map((call) => call[0])).toEqual([
+      `${baseUrl}/api/chat/question-files`,
+      `${baseUrl}/api/chat/commands`,
+    ]);
+    expect(JSON.parse(String(fetch.mock.calls[0]?.[1]?.body))).toEqual({
+      ...command,
+      attachments: [file],
+    });
+  });
+
   it("releases a coordinated navigation request when its window cancels the read", async () => {
     let requestedSignal: AbortSignal | null | undefined;
     const fetch = vi.fn<typeof globalThis.fetch>((_url, init) => {

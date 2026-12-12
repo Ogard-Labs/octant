@@ -1960,8 +1960,29 @@ export class ChatService {
       );
   }
 
+  // Text can resume a restored attempt in a new turn. A file needs the
+  // original waiting tool and must never follow the answer into that turn.
+  #liveQuestionFiles(attempt: ChatAttempt): ChatAttempt {
+    const question = attempt.pendingQuestion;
+    if (question?.attachmentKinds === undefined || this.#activeAttempts.has(String(attempt.id)))
+      return attempt;
+    const { attachmentKinds: _kinds, imageMediaTypes: _types, ...pendingQuestion } = question;
+    return { ...attempt, pendingQuestion };
+  }
+
+  #liveQuestionView(view: ChatThreadView): ChatThreadView {
+    return {
+      ...view,
+      turns: view.turns.map((turn) =>
+        turn.attempts.some((attempt) => attempt.pendingQuestion?.attachmentKinds !== undefined)
+          ? { ...turn, attempts: turn.attempts.map((attempt) => this.#liveQuestionFiles(attempt)) }
+          : turn,
+      ),
+    };
+  }
+
   read(threadId: ChatThreadId): ChatThreadView {
-    return readChatThreadView(this.#persistence, threadId);
+    return this.#liveQuestionView(readChatThreadView(this.#persistence, threadId));
   }
 
   /**
@@ -2000,7 +2021,7 @@ export class ChatService {
     return {
       ...read.window,
       view: {
-        ...read.window.view,
+        ...this.#liveQuestionView(read.window.view),
         thread: this.#withAggregateHeadVersion(read.window.view.thread),
       },
     };
@@ -2169,6 +2190,14 @@ export class ChatService {
         text: question.prompt,
         options: question.options,
         ...(question.questionnaire === undefined ? {} : { questionnaire: question.questionnaire }),
+        ...(question.attachmentKinds !== undefined && this.#activeAttempts.has(String(attempt.id))
+          ? {
+              attachmentKinds: question.attachmentKinds,
+              ...(question.imageMediaTypes === undefined
+                ? {}
+                : { imageMediaTypes: question.imageMediaTypes }),
+            }
+          : {}),
         // A secret question's row finds the thread; only its masked field answers it.
         ...(question.secret === true ? { secret: true } : {}),
         // A question carries no time of its own; journaling it is the
@@ -5695,6 +5724,14 @@ export class ChatService {
     initiator: "user" | "agent" | undefined,
     context?: ChatServiceExecutionContext,
   ): Promise<ChatCommandResult> {
+    if (
+      command.attachments !== undefined &&
+      (initiator !== "user" || context?.fromOutsideAgent === true)
+    )
+      throw new ChatServiceError({
+        category: "unauthorized",
+        message: "Only you, from a window or a device you paired, can attach files to an answer.",
+      });
     if ((command.secretAnswer === undefined) === (command.answer === undefined))
       throw new ChatServiceError({
         category: "invalid",
@@ -5764,15 +5801,30 @@ export class ChatService {
         if (validation.status === "invalid")
           throw new ChatServiceError({ category: "invalid", message: validation.message });
       }
+      if (
+        command.attachments !== undefined &&
+        (question.attachmentKinds === undefined || question.secret === true)
+      )
+        throw new ChatServiceError({
+          category: "invalid",
+          message: "This question only accepts a text answer.",
+        });
       const answered = await this.#turnRunner.deliverQuestionAnswer({
         attemptId: String(command.attemptId),
         requestId: String(command.requestId),
         answer,
+        ...(command.attachments === undefined ? {} : { attachments: command.attachments }),
         ...(command.secretAnswer === undefined ? {} : { secret: true }),
       });
       if (answered !== undefined) {
         return { kind: "live" as const, attempt: answered };
       }
+      if (command.attachments !== undefined)
+        throw new ChatServiceError({
+          category: "invalid",
+          message:
+            "The waiting question could not accept those files. Check them or send only the text.",
+        });
       const view = this.#persistence.readChatThreadView(thread.id);
       const tail = activeChatTurns(view?.turns ?? []).at(-1);
       const tailAttempt = tail?.attempts.at(-1);
@@ -7210,6 +7262,9 @@ export class ChatService {
     return {
       definitions,
       ...(providerWebSearch === undefined ? {} : { providerWebSearch }),
+      ...(appManaged?.questionFileSupport === undefined
+        ? {}
+        : { questionFileSupport: appManaged.questionFileSupport }),
       close: async () => {
         await Promise.all([appManaged?.close?.(), extension?.close?.()]);
       },
@@ -8712,6 +8767,11 @@ export class ChatService {
               ),
               researchRoute: input.prepared.researchRoute,
               strict: this.#resolveStrict?.(String(input.thread.id)) ?? true,
+              ...(this.#recordExternalContentIngestion === undefined
+                ? {}
+                : {
+                    recordExternalContentIngestion: this.#recordExternalContentIngestion,
+                  }),
               ...(input.prepared.appManagedTools === undefined
                 ? {}
                 : { appManagedTools: input.prepared.appManagedTools }),
@@ -9330,6 +9390,9 @@ export class ChatService {
         }
       } else if (withContents && event.kind === "attempt-updated") {
         contents = this.#appendedContent(event.attempt);
+      }
+      if (event.kind === "attempt-updated") {
+        event = { ...event, attempt: this.#liveQuestionFiles(event.attempt) };
       }
       return decodeChatEventFrame({
         threadId,

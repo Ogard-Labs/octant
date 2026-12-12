@@ -16,6 +16,7 @@ import {
   decodeProviderServiceLimits,
   MAX_PROVIDER_ATTACHMENTS,
   MAX_PROVIDER_CONTEXT_BLOCKS,
+  OCTANT_ASK_USER_TOOL,
   type CorrelationId,
   type PermissionPersistence,
   ProviderExecutionPolicy,
@@ -3414,7 +3415,9 @@ function makeConnection(
      */
     const refuseSubagentRequest = (
       providerRequestId: CodexRpcId,
-      refusal: { readonly kind: "tool" } | { readonly kind: "approval"; readonly result: unknown },
+      refusal:
+        | { readonly kind: "tool"; readonly reason?: string }
+        | { readonly kind: "approval"; readonly result: unknown },
     ) =>
       Effect.runFork(
         request(() =>
@@ -3424,7 +3427,10 @@ function makeConnection(
                 result: {
                   success: false,
                   contentItems: [
-                    { type: "inputText", text: "The parent turn has ended; nobody can answer." },
+                    {
+                      type: "inputText",
+                      text: refusal.reason ?? "The parent turn has ended; nobody can answer.",
+                    },
                   ],
                 },
               })
@@ -3715,6 +3721,16 @@ function makeConnection(
       // set is answered empty, as Codex reads a client that could not ask.
       if (message.method === "item/tool/requestUserInput") {
         refuseSubagentRequest(message.id, { kind: "approval", result: { answers: {} } });
+        return;
+      }
+      if (
+        message.method === "item/tool/call" &&
+        message.params.tool.trim() === OCTANT_ASK_USER_TOOL
+      ) {
+        refuseSubagentRequest(message.id, {
+          kind: "tool",
+          reason: "Only the lead can ask for an answer with files.",
+        });
         return;
       }
       if (owner.terminal || owner.context === undefined) {
@@ -4702,6 +4718,10 @@ function makeConnection(
                   success: !input.isError,
                   contentItems: [
                     { type: "inputText", text: input.resultJson },
+                    ...(input.questionFiles ?? []).map((file) => ({
+                      type: "inputText" as const,
+                      text: JSON.stringify(file),
+                    })),
                     ...(input.images ?? []).map((image) => ({
                       type: "inputImage" as const,
                       imageUrl: `data:${image.mimeType};base64,${image.data}`,

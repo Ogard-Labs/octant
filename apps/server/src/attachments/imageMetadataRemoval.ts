@@ -1,3 +1,5 @@
+import { crc32 } from "node:zlib";
+
 /**
  * Removes the metadata a photo carries about where, when, and on what it was
  * taken (EXIF, XMP, IPTC, comments, content credentials) before the host keeps
@@ -26,11 +28,15 @@ const MALFORMED: ImageMetadataRemoval = { status: "refused", reason: "malformed"
 export function removeImageMetadata(
   bytes: Uint8Array,
   declaredMediaType: string,
+  options?: { readonly verifyPng: boolean },
 ): ImageMetadataRemoval {
   const declared = cleanableImageType(declaredMediaType);
   if (declared === undefined) return { status: "refused", reason: "unsupported-type" };
   if (sniffImageType(bytes) !== declared) return { status: "refused", reason: "mismatched-type" };
-  const cleaned = CLEANERS[declared](bytes);
+  const cleaned =
+    declared === "image/png" && options?.verifyPng
+      ? cleanPng(bytes, true)
+      : CLEANERS[declared](bytes);
   return cleaned === undefined ? MALFORMED : { status: "stripped", bytes: cleaned };
 }
 
@@ -277,10 +283,11 @@ const KEPT_PNG_CHUNKS: ReadonlySet<string> = new Set([
   "fdAT",
 ]);
 
-function cleanPng(bytes: Uint8Array): Uint8Array<ArrayBuffer> | undefined {
+function cleanPng(bytes: Uint8Array, verify = false): Uint8Array<ArrayBuffer> | undefined {
   const kept = new KeptBytes(bytes.byteLength);
   kept.keep(bytes.subarray(0, PNG_SIGNATURE.length));
   let position: number = PNG_SIGNATURE.length;
+  let hasImageData = false;
   let first = true;
   while (position + 12 <= bytes.byteLength) {
     const length = readUint32BE(bytes, position);
@@ -292,6 +299,13 @@ function cleanPng(bytes: Uint8Array): Uint8Array<ArrayBuffer> | undefined {
     const end = position + 12 + length;
     if (end > bytes.byteLength) return undefined;
     const critical = type.charCodeAt(0) < 0x61;
+    // A one-shot reply cannot replace a picture a runtime drops on a corrupt chunk.
+    if (verify && critical) {
+      if (crc32(bytes.subarray(position + 4, end - 4)) !== readUint32BE(bytes, end - 4))
+        return undefined;
+      if (type === "IDAT" && length > 0) hasImageData = true;
+      if (type === "IEND" && !hasImageData) return undefined;
+    }
     if (KEPT_PNG_CHUNKS.has(type)) {
       kept.keep(bytes.subarray(position, end));
     } else if (critical) {

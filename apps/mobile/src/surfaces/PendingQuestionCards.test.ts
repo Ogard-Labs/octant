@@ -10,6 +10,17 @@ import { PendingQuestionCards } from "./PendingQuestionCards";
 
 vi.mock("react-native", () => vi.importActual("react-native-web"));
 vi.mock("expo-blur", () => ({ BlurView: () => null }));
+vi.mock("expo-file-system", () => ({ File: vi.fn(), Paths: {} }));
+vi.mock("../inbox/thread/pickAttachment", () => ({
+  pickAttachment: vi.fn(),
+  discardPickedCopy: vi.fn(),
+  pasteClipboardImage: async () => ({
+    status: "pasted",
+    bytes: new Uint8Array([1, 2, 3]),
+    mediaType: "image/png",
+    displayName: "sketch.png",
+  }),
+}));
 vi.mock("expo-clipboard", () => ({ setStringAsync: vi.fn(async () => true) }));
 vi.mock("@expo/vector-icons", () => ({ Ionicons: () => null }));
 vi.mock("../../design-system", async () => ({
@@ -180,6 +191,58 @@ async function press(container: ParentNode, role: string, label: string) {
 }
 
 describe("a Chat question on the phone", () => {
+  it("sends pasted images with the Chat answer only for formats the session accepts", async () => {
+    for (const imageMediaTypes of [["image/jpeg"], ["image/png", "image/jpeg"]]) {
+      const request = {
+        ...chatQuestionnaire,
+        attachmentKinds: ["image", "text"],
+        imageMediaTypes,
+        answer: { ...chatQuestionnaire.answer, requestId: imageMediaTypes.join("-") },
+      };
+      const { transport, sent } = hostListing([request]);
+      const card = await render(transport, "chat", chatThreadId);
+      await act(async () =>
+        card.querySelector<HTMLElement>('[data-testid="mobile-questionnaire-other"]')?.click(),
+      );
+      const field = card.querySelector("textarea");
+      if (field === null) throw new Error("Expected a written answer.");
+      await act(async () => {
+        Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype, "value")?.set?.call(
+          field,
+          "Use the sketch",
+        );
+        field.dispatchEvent(new Event("input", { bubbles: true }));
+      });
+      await press(card, "button", "Paste image for Dates");
+      await act(async () => vi.dynamicImportSettled());
+      if (!imageMediaTypes.includes("image/png")) {
+        expect(card.textContent).toContain("Choose a supported image");
+        expect(card.textContent).not.toContain("sketch.png");
+        continue;
+      }
+      expect(card.textContent).toContain("sketch.png");
+      await press(card, "button", "Next");
+      await press(card, "radio", "Under 1000");
+      await press(card, "button", "Send answers");
+      expect(sent).toHaveLength(1);
+      expect(sent[0]?.path).toBe("/api/chat/question-files");
+      expect(JSON.parse(String(sent[0]?.body))).toMatchObject({
+        kind: "answer-chat-turn-question",
+        ...request.answer,
+        attachments: [
+          {
+            threadId: chatThreadId,
+            requestId: request.answer.requestId,
+            questionId: "q0",
+            displayName: "sketch.png",
+            mediaType: "image/png",
+            data: "AQID",
+          },
+        ],
+      });
+    }
+  });
+
   it("draws the whole questionnaire as one card and answers it with one command", async () => {
     const { transport, sent } = hostListing([chatQuestionnaire]);
     const container = await render(transport, "chat", chatThreadId);

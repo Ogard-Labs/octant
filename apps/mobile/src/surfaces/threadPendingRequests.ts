@@ -2,6 +2,7 @@ import type { MobileRemoteTransport } from "@octant/client-runtime";
 import { APPROVAL_ANSWERS_READ, decodeHostAnswer } from "@octant/contracts";
 import {
   PENDING_REQUEST_APPROVAL_SUBJECTS_MEDIA_TYPE,
+  PENDING_REQUEST_QUESTION_FILES_MEDIA_TYPE,
   PendingRequest,
 } from "@octant/contracts/pending-requests";
 
@@ -20,12 +21,19 @@ const inFlightByTransport = new WeakMap<
 async function fetchThreadPendingRequests(
   transport: MobileRemoteTransport,
   threadId: string,
+  mode: "chat" | "code",
 ): Promise<ThreadPendingRequestsSnapshot> {
+  // Code gets its file capabilities from the harness session. Keep asking
+  // older hosts for the approval subjects they know how to serve.
+  const accept =
+    mode === "chat"
+      ? PENDING_REQUEST_QUESTION_FILES_MEDIA_TYPE
+      : PENDING_REQUEST_APPROVAL_SUBJECTS_MEDIA_TYPE;
   const read = (path: string) =>
     transport.authenticatedFetch({
       method: "GET",
       path,
-      headers: { accept: PENDING_REQUEST_APPROVAL_SUBJECTS_MEDIA_TYPE },
+      headers: { accept },
     });
   const thread = `threadId=${encodeURIComponent(threadId)}`;
   // The phone shows Allow for this session, so it asks for what each
@@ -65,17 +73,19 @@ async function fetchThreadPendingRequests(
 export function readThreadPendingRequests(
   transport: MobileRemoteTransport,
   threadId: string,
+  mode: "chat" | "code" = "code",
 ): Promise<ThreadPendingRequestsSnapshot> {
   let byThread = inFlightByTransport.get(transport);
   if (byThread === undefined) {
     byThread = new Map();
     inFlightByTransport.set(transport, byThread);
   }
-  const existing = byThread.get(threadId);
+  const key = `${mode}:${threadId}`;
+  const existing = byThread.get(key);
   if (existing !== undefined) return existing;
-  const pending = fetchThreadPendingRequests(transport, threadId).finally(() => {
-    if (byThread.get(threadId) === pending) byThread.delete(threadId);
+  const pending = fetchThreadPendingRequests(transport, threadId, mode).finally(() => {
+    if (byThread.get(key) === pending) byThread.delete(key);
   });
-  byThread.set(threadId, pending);
+  byThread.set(key, pending);
   return pending;
 }

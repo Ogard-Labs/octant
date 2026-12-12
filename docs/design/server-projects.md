@@ -385,8 +385,11 @@ app-server --listen stdio://` after `codex --version` there; for Claude Code,
     only when its call names its path, or when it lands inside the Project's
     folder.
   - The thread gets none of this host's checkout tools, extensions,
-    attachments folder, Browser, Computer or forks; only the routine tools,
-    which act on this host's records, join its own. Checkpoints and change
+    attachments folder, Browser, Computer or forks. It gets the routine tools
+    that act on this host's records and, where managed tools are supported,
+    `octant_ask_user`. Files a person submits with a written answer travel in
+    the waiting tool reply over the existing connection. The runtime can
+    retain them in its own history on the server. Checkpoints and change
     observation stay off, as for any server thread.
   - The composer offers such a runtime in a Code Project on a server, and the
     first time a person picks it for a server, says once what it means: the

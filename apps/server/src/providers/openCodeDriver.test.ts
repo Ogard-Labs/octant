@@ -1,3 +1,4 @@
+import { fileAnswer, questionTool } from "./managedQuestion.test-support";
 import {
   decodeProviderInstanceId,
   type ProviderModelId,
@@ -4300,7 +4301,7 @@ describe("OpenCode driver", () => {
     expect(fixture.calls.some((call) => call.startsWith("mcp.add:"))).toBe(true);
   });
 
-  it("refuses a 2.x app tool call that names another OpenCode session", async () => {
+  it("delivers answer files only to the OpenCode session that owns the question", async () => {
     const fixture = launchDriver();
     const outcome = await Effect.runPromise(
       Effect.scoped(
@@ -4317,26 +4318,35 @@ describe("OpenCode driver", () => {
                 sessionId,
                 modelId,
                 executionPolicy: "approval-gated",
-                tools: [{ name: "octant_browser", inputSchema: { type: "object" } }],
+                tools: [questionTool],
               });
               const bridge = fixture.mcpBridges[0];
               if (bridge === undefined) throw new Error("Expected a registered bridge.");
               // 2.0.22 names the calling session in `ai.opencode/sessionID`.
               const foreign = yield* Effect.promise(() =>
-                callBridgeTool(bridge, "octant_browser", { "ai.opencode/sessionID": "ses_other" }),
+                callBridgeTool(bridge, questionTool.name, { "ai.opencode/sessionID": "ses_other" }),
               );
-              void callBridgeTool(bridge, "octant_browser", {
+              const response = callBridgeTool(bridge, questionTool.name, {
                 "ai.opencode/sessionID": "provider-session",
               });
               const owned = yield* Fiber.join(toolRequest);
-              return { foreign, owned };
+              if (owned._tag !== "Some" || owned.value.kind !== "tool-request")
+                throw new Error("Expected an app tool request.");
+              yield* connection.answerTool({
+                sessionId,
+                requestId: owned.value.requestId,
+                ...fileAnswer,
+              });
+              return { foreign, reply: yield* Effect.promise(() => response) };
             }),
           ),
         ),
       ),
     );
     expect(outcome.foreign).toContain("tool-unavailable");
-    expect(outcome.owned._tag).toBe("Some");
+    expect(outcome.reply).toContain(JSON.stringify(fileAnswer.resultJson));
+    expect(outcome.reply).toContain(JSON.stringify(JSON.stringify(fileAnswer.questionFiles[0])));
+    expect(outcome.reply).toContain(fileAnswer.images[0].data);
   });
 
   it("keeps a 2.x turn running past an event it does not know", async () => {

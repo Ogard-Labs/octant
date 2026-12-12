@@ -3,6 +3,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { AGENT_ACCESS_ORIGIN } from "./clientPrincipal";
 import {
+  HARNESS_QUESTION_FILES_MEDIA_TYPE,
   decodeChatAttachmentId,
   decodeChatCitedFileResultEnvelope,
   decodeChatThreadId,
@@ -278,6 +279,103 @@ describe("Chat routes", () => {
       );
     }
     expect(execute).toHaveBeenCalledTimes(4);
+  });
+
+  it("keeps question file offers and receipts out of legacy Chat reads and command responses", async () => {
+    const attempt = {
+      pendingQuestion: { attachmentKinds: ["text", "image"], imageMediaTypes: ["image/jpeg"] },
+      answeredQuestions: [
+        { answerAttachments: [{ displayName: "example.txt" }], answer: "example" },
+      ],
+    };
+    const route = routeFixture({
+      read: () => ({ turns: [{ attempts: [attempt] }] }),
+      execute: () => ({ kind: "attempt-updated", attempt }),
+    });
+    for (const accept of ["application/json", HARNESS_QUESTION_FILES_MEDIA_TYPE]) {
+      const read = await route(request(`/api/chat/threads/${threadId}`, { headers: { accept } }));
+      const answer = await route(
+        request("/api/chat/commands", {
+          method: "POST",
+          headers: { "content-type": "application/json", accept },
+          body: JSON.stringify({
+            kind: "answer-chat-turn-question",
+            threadId,
+            expectedVersion: 1,
+            turnId: "73000000-0000-4000-8000-000000000061",
+            attemptId: "73000000-0000-4000-8000-000000000062",
+            requestId: "q",
+            answer: "ok",
+          }),
+        }),
+      );
+      for (const response of [read, answer]) {
+        expect(response?.status).toBe(200);
+        const body = await response?.text();
+        expect(body).toContain("example");
+        for (const key of ["attachmentKinds", "imageMediaTypes", "answerAttachments"])
+          expect(body?.includes(key)).toBe(accept === HARNESS_QUESTION_FILES_MEDIA_TYPE);
+      }
+    }
+  });
+
+  it("accepts large scoped Chat answers only on the file route and only from the person", async () => {
+    const execute = vi.fn(async () => ({ kind: "thread-updated", thread: threadFixture }));
+    const route = routeFixture({ execute });
+    const command = {
+      kind: "answer-chat-turn-question",
+      threadId: threadFixture.id,
+      expectedVersion: 1,
+      turnId: "73000000-0000-4000-8000-000000000061",
+      attemptId: "73000000-0000-4000-8000-000000000062",
+      requestId: "runtime-q",
+      answer: "written",
+      attachments: [
+        {
+          threadId: threadFixture.id,
+          requestId: "runtime-q",
+          questionId: "q",
+          displayName: "ref.png",
+          mediaType: "image/png",
+          data: "A".repeat(1_200_000),
+        },
+      ],
+    };
+    const post = (body: unknown, path = "/api/chat/question-files") =>
+      request(path, {
+        method: "POST",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify(body),
+      });
+    expect((await route(post(command)))?.status).toBe(200);
+    expect((await route(post(command, "/api/chat/commands")))?.status).toBe(413);
+    expect((await route(post({ ...command, attachments: undefined })))?.status).toBe(400);
+    expect(
+      (
+        await route(
+          post(
+            { ...command, attachments: [{ ...command.attachments[0], data: "YQ==" }] },
+            "/api/chat/commands",
+          ),
+        )
+      )?.status,
+    ).toBe(400);
+    const restricted = post(command);
+    const deviceId = "73000000-0000-4000-8000-000000000060" as never;
+    bindPrincipalRouteContext(restricted, {
+      principal: createRemoteDevicePrincipal({
+        hostId: "local" as never,
+        deviceId,
+        credentialGeneration: 1,
+        origin: "https://octant.invalid",
+        protocolVersion: 1,
+        capabilityDigest: "b".repeat(64),
+        sessionId: "73000000-0000-4000-8000-000000000063" as never,
+      }),
+      scopeId: deviceId,
+    });
+    expect((await route(restricted))?.status).toBe(403);
+    expect(execute).toHaveBeenCalledOnce();
   });
 
   it("speaks for the person only from a window or a device they paired, so no other device answers a secret question", async () => {
