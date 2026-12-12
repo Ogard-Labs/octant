@@ -301,18 +301,17 @@ export function MemberInstallSheet(props: MemberInstallSheetProps) {
             </dd>
           </dl>
           <div className="member-install__actions">
+            <OctantButton onClick={props.onClose} type="button" variant="outline">
+              Cancel
+            </OctantButton>
             <OctantButton
               disabled={confirming || address === undefined}
               onClick={() => {
                 if (address !== undefined) void confirm(state.plan, address);
               }}
               type="button"
-              variant="secondary"
             >
               Install and join
-            </OctantButton>
-            <OctantButton onClick={props.onClose} type="button" variant="outline">
-              Cancel
             </OctantButton>
           </div>
         </>

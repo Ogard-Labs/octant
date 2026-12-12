@@ -500,6 +500,7 @@ describe("the hub-link routes the private listener serves", () => {
       [REMOTE_HUB_LINK_ROUTE_IDS.pushGrant, "POST", HUB_LINK_ROUTES.pushGrant],
       [REMOTE_HUB_LINK_ROUTE_IDS.pushCopy, "PUT", HUB_LINK_ROUTES.pushCopy],
       [REMOTE_HUB_LINK_ROUTE_IDS.publicForward, "POST", HUB_LINK_ROUTES.publicForward],
+      [REMOTE_HUB_LINK_ROUTE_IDS.publicForwardRelay, "GET", HUB_LINK_ROUTES.publicForwardRelay],
       [REMOTE_HUB_LINK_ROUTE_IDS.publicSealingKey, "POST", HUB_LINK_ROUTES.publicSealingKey],
       [
         REMOTE_HUB_LINK_ROUTE_IDS.publicWebhookEndpoints,

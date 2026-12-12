@@ -7,7 +7,7 @@
 A child AgentRun starts only when the thread's agent delegates through
 `octant_agents`, the one child-run tool, offered to an Octant Harness lead and
 to a provider runtime's agent alike. Its operations are `capabilities`,
-`delegate`, `status`, `wait`, `steer`, `cancel`, and `follow-up`; `steer`
+`delegate`, `status`, `wait`, `steer`, `cancel`, `answer`, and `follow-up`. `steer`
 delivers a lead-framed message (`[From parent lead]`, up to 4,076 characters
 so the framed text fits the 4,096-character limit) mid-turn to a running child
 (rendered as **From parent** in the child tab; for a remote helper, refuses
@@ -29,15 +29,33 @@ subagent surface. Cancelling a child tree goes leaves-up and completes only
 once each process is confirmed stopped; an ambiguous outcome becomes waiting,
 failed, or interrupted, never completed.
 
+When the tool is offered, every harness gets the same guidance to start
+independent work in parallel without waiting for a separate request when
+that saves time or improves quality. The lead decides what to split. It
+keeps small or tightly coupled tasks together and respects a request to
+work alone or use a particular model. A provider's own agents can handle
+quick read-only checks when available. Prefer managed children for isolated
+Code edits, dependencies or a different provider or model. Give each a
+bounded brief with a distinct scope and expected evidence. Keep one writer
+per file, especially in Work where helpers share the folder. The tool
+lists the roles the mode admits. Chat offers research, Code offers
+implementation and review, and Work offers all three.
+
+The lead keeps working on its own part, steers existing helpers as the
+request changes and waits for the results it needs. A dependency passes
+replies between helpers. It does not move changes between worktrees. The
+lead reviews the evidence, integrates only within its authority, checks
+the combined outcome and reports anything still blocked. These instructions
+give no new authority. The host checks every start against the current
+settings, including when a provider retained an earlier tool definition.
+
 Rationale: the harness once offered its own `delegate` tool beside
 `octant_agents`, with different words (`start`, `collect`) for the same
 actions over the same admission, so a Harness lead saw two tools that did
 one job. `octant_agents` was kept because it alone could cancel a child, and
 because its `wait` answers at once for a child that is waiting for a free
 request slot or on a provider limit, where the harness tool blocked until its
-timeout and held the slot the child needed. What the harness tool had that
-`octant_agents` lacks, a `wait` over several children at once, is a wait per
-child in turn. A journal that names the retired tool still replays: its name
+timeout and held the slot the child needed. A journal that names the retired tool still replays: its name
 stays readable in turn records and approvals
 (`NATIVE_HARNESS_RETIRED_TOOL_NAMES`). The host's AgentRun routes read and control
 existing runs but create none. Reads, the Agents center list, acknowledgements,

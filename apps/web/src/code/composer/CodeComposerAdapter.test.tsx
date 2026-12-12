@@ -2,7 +2,7 @@ import { nativeFolderTransfer } from "../../composer/folderDrop.test-fixture";
 import { decodeProviderInstance, decodeProviderModelId } from "@octant/contracts";
 import { decodeExtensionSelection } from "@octant/contracts/extensions";
 import type { PickerGroup } from "@octant/domain";
-import { fireEvent, render, screen, waitFor, within } from "@testing-library/react";
+import { fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { act, useState } from "react";
 import type { NewTaskCreateFromSelection } from "../../composer/useNewTaskPrompt";
 import userEvent from "@testing-library/user-event";
@@ -877,26 +877,34 @@ describe("CodeComposerAdapter", () => {
     );
   });
 
-  it("puts Project, branch, and Environment at the start of the bottom row inside the composer card", () => {
+  it("puts Project, branch, and Environment in the integrated top context strip inside the composer card", () => {
     const { container } = render(<CodeComposerAdapter {...defaultProps} hosts={twoHosts} />);
     const frame = container.querySelector(".composer");
     const surface = container.querySelector(".thread-composer__surface");
+    const topContext = container.querySelector(".composer-top-context");
     const dock = container.querySelector(".composer-tray");
     const row = container.querySelector(".composer-row");
     const actions = row?.querySelector(".composer-actions") ?? null;
     expect(screen.getByRole("heading", { name: "What should we build in My Repo?" })).toBeVisible();
     expect(frame).not.toBeNull();
     expect(dock).not.toBeNull();
-    if (frame === null || surface === null || dock === null || row === null || actions === null) {
+    if (
+      frame === null ||
+      surface === null ||
+      topContext === null ||
+      dock === null ||
+      row === null ||
+      actions === null
+    ) {
       throw new Error("Composer stack is incomplete.");
     }
-    // The card holds the prompt above; where the thread runs leads the bottom
-    // control row inside it, before the model and the mode.
+    // The card holds the start context strip above the prompt and the control
+    // bar below it, separating destination controls from model and approvals.
     expect(surface.contains(dock)).toBe(true);
-    expect(row.querySelector(".composer-row__leading")?.contains(dock)).toBe(true);
+    expect(topContext.contains(dock)).toBe(true);
     expect(
       dock.compareDocumentPosition(screen.getByRole("textbox", { name: "First message" })) &
-        Node.DOCUMENT_POSITION_PRECEDING,
+        Node.DOCUMENT_POSITION_FOLLOWING,
     ).toBeTruthy();
     expect(dock.compareDocumentPosition(actions) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
     expect(actions.querySelector(".host-selector")).toBeNull();

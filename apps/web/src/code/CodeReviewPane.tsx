@@ -24,8 +24,9 @@ import {
 import { Schema } from "effect";
 const decodeCodeDigest = Schema.decodeUnknownSync(CodeDigest);
 import { OctantCheckbox } from "../ui/base/OctantCheckbox";
+import { OctantCollapsible } from "../ui/base/OctantCollapsible";
 import { ClipboardCheck, MessageCircle } from "../ui/icons";
-import { Markdown } from "../markdown/Markdown";
+import { PullRequestMarkdown, ReviewFindingBadge, firstPlainLine } from "./pullRequestMarkdown";
 import "./project-pull-request-review.css";
 import { useState } from "react";
 import type { StatusTone } from "@octant/theme/status-presentation";
@@ -88,15 +89,17 @@ export function PullRequestConversation(props: PullRequestConversationProps) {
         ) : (
           <ul className="code-pr-review__reviews">
             {props.reviews.map((review, index) => (
-              <li key={`${review.author}-${index}`}>
-                <strong>{review.author.length === 0 ? "Unknown reviewer" : review.author}</strong>
-                <OctantStatusChip tone={REVIEW_STATE_TONES[review.state]}>
-                  {REVIEW_STATE_LABELS[review.state]}
-                </OctantStatusChip>
-                {review.body.length === 0 ? null : (
-                  <Markdown body={review.body} className="code-pr-review__prose" />
-                )}
-              </li>
+              <ConversationItem
+                author={review.author.length === 0 ? "Unknown reviewer" : review.author}
+                badge={
+                  <OctantStatusChip tone={REVIEW_STATE_TONES[review.state]}>
+                    {REVIEW_STATE_LABELS[review.state]}
+                  </OctantStatusChip>
+                }
+                body={review.body}
+                defaultOpen={props.reviews.length <= 4 || index >= props.reviews.length - 2}
+                key={`${review.author}-${index}`}
+              />
             ))}
           </ul>
         )}
@@ -117,17 +120,69 @@ export function PullRequestConversation(props: PullRequestConversationProps) {
         ) : (
           <ul className="code-pr-review__comments">
             {props.comments.map((comment, index) => (
-              <li key={`${comment.author}-${index}`}>
-                <strong>{comment.author.length === 0 ? "Unknown author" : comment.author}</strong>
-                {comment.body.length === 0 ? null : (
-                  <Markdown body={comment.body} className="code-pr-review__prose" />
-                )}
-              </li>
+              <ConversationItem
+                author={comment.author.length === 0 ? "Unknown author" : comment.author}
+                body={comment.body}
+                defaultOpen={props.comments.length <= 4 || index >= props.comments.length - 2}
+                key={`${comment.author}-${index}`}
+              />
             ))}
           </ul>
         )}
       </section>
     </div>
+  );
+}
+
+function ConversationItem(props: {
+  readonly author: string;
+  readonly badge?: React.ReactNode;
+  readonly body: string;
+  readonly defaultOpen: boolean;
+}) {
+  const [open, setOpen] = useState(props.defaultOpen);
+  const initial = [...props.author][0]?.toUpperCase() ?? "?";
+  const hasBody = props.body.trim().length > 0;
+  const preview = !open && hasBody ? firstPlainLine(props.body) : "";
+  if (!hasBody) {
+    return (
+      <li>
+        <div className="pr-comment__head">
+          <span aria-hidden="true" className="pr-comment__avatar">
+            {initial}
+          </span>
+          <strong className="pr-comment__author">{props.author}</strong>
+          {props.badge}
+        </div>
+      </li>
+    );
+  }
+  return (
+    <li>
+      <OctantCollapsible
+        chevron="end"
+        chevronSize={12}
+        className="pr-comment"
+        onToggle={(event) => setOpen(event.currentTarget.open)}
+        open={open}
+        summary={
+          <span className="pr-comment__head">
+            <span aria-hidden="true" className="pr-comment__avatar">
+              {initial}
+            </span>
+            <strong className="pr-comment__author">{props.author}</strong>
+            {props.badge}
+            <ReviewFindingBadge body={props.body} />
+            {preview.length === 0 ? null : <span className="pr-comment__preview">{preview}</span>}
+          </span>
+        }
+        summaryClassName="pr-comment__trigger"
+      >
+        <div className="pr-comment__body">
+          <PullRequestMarkdown body={props.body} className="code-pr-review__prose" />
+        </div>
+      </OctantCollapsible>
+    </li>
   );
 }
 

@@ -19,6 +19,7 @@ import userEvent from "@testing-library/user-event";
 import { describe, expect, it, vi } from "vitest";
 import { ProjectPullRequestReviewPane } from "./ProjectPullRequestReviewPane";
 import { checksSummary } from "./ProjectPullRequestSupport";
+import { MarkdownLinkActionsContext } from "../markdown/markdownLinkActions";
 import { DockProjectPullRequestReviewTool } from "../shell/DockProjectPullRequestReviewTool";
 
 const query: CodeProjectPullRequestDetailQuery = {
@@ -271,6 +272,88 @@ describe("the pull-request reading pane", () => {
     renderPage();
     const tabs = await screen.findByRole("tablist", { name: "Pull request views" });
     expect(tabs.parentElement).toHaveTextContent("1 failing");
+  });
+
+  it("opens the checks popover from the tab bar and opens check Details externally", async () => {
+    const user = userEvent.setup();
+    const openExternal = vi.fn();
+    const baseView = detailView();
+    if (baseView.detail.state !== "observed") throw new Error("expected observed detail");
+    const withUrls = {
+      ...baseView,
+      detail: {
+        ...baseView.detail,
+        checks: [
+          {
+            name: "unit tests",
+            state: "failure" as const,
+            detailsUrl: "https://github.com/octant/octant/actions/runs/12/job/1",
+          },
+          {
+            name: "lint",
+            state: "success" as const,
+            detailsUrl: "https://github.com/octant/octant/actions/runs/12/job/2",
+          },
+        ],
+      },
+    };
+    render(
+      <MarkdownLinkActionsContext.Provider value={{ openExternal }}>
+        <DockProjectPullRequestReviewTool
+          layout="page"
+          load={async () => withUrls}
+          query={query}
+          refresh={async () => withUrls}
+        />
+      </MarkdownLinkActionsContext.Provider>,
+    );
+
+    await user.click(await screen.findByRole("button", { name: "Checks: 1 failing" }));
+    const dialog = await screen.findByRole("dialog", {
+      name: "Some checks were not successful",
+    });
+    expect(within(dialog).getByText("1 of 2 failing")).toBeVisible();
+    await user.click(within(dialog).getByRole("button", { name: "Details for unit tests" }));
+    expect(openExternal).toHaveBeenCalledWith(
+      "https://github.com/octant/octant/actions/runs/12/job/1",
+    );
+  });
+
+  it("reports truncated detail checks counts and offers View all on GitHub", async () => {
+    const user = userEvent.setup();
+    const openExternal = vi.fn();
+    const baseView = detailView();
+    if (baseView.detail.state !== "observed") throw new Error("expected observed detail");
+    const truncatedView = {
+      ...baseView,
+      detail: {
+        ...baseView.detail,
+        checks: Array.from({ length: 500 }, (_, index) => ({
+          name: `job-${String(index)}`,
+          state: "pending" as const,
+        })),
+        checkCounts: { passed: 0, total: 600 },
+        checksTruncated: true,
+      },
+    };
+    render(
+      <MarkdownLinkActionsContext.Provider value={{ openExternal }}>
+        <DockProjectPullRequestReviewTool
+          layout="page"
+          load={async () => truncatedView}
+          query={query}
+          refresh={async () => truncatedView}
+        />
+      </MarkdownLinkActionsContext.Provider>,
+    );
+
+    await user.click(await screen.findByRole("button", { name: "Checks: 500+ of 600 running" }));
+    const dialog = await screen.findByRole("dialog", {
+      name: "Some checks haven't completed yet",
+    });
+    expect(within(dialog).getByText("500+ of 600 running")).toBeVisible();
+    await user.click(within(dialog).getByRole("button", { name: "View all on GitHub" }));
+    expect(openExternal).toHaveBeenCalledWith(`${baseView.detail.url}/checks`);
   });
 
   it("hides the description when the Description disclosure is closed", async () => {
@@ -1005,5 +1088,29 @@ describe("a pull request that is a layer of a stack", () => {
     await act(async () => void (await loadPullRequests.mock.results[0]?.value));
     expect(loadPullRequests).toHaveBeenCalled();
     expect(screen.queryByRole("region", { name: "Stack" })).toBeNull();
+  });
+
+  it("submits a question from the floating ask bar through onOpenChat", async () => {
+    const user = userEvent.setup();
+    const onOpenChat = vi.fn();
+    const { detail } = detailView();
+    if (detail.state !== "observed") throw new Error("The sample detail is observed.");
+    render(
+      <ProjectPullRequestReviewPane
+        detail={detail}
+        freshness={{
+          status: "fresh",
+          lastSuccessfulRefreshAt: decodeUtcTimestamp("2026-08-22T08:00:00.000Z"),
+        }}
+        layout="page"
+        linkedThreads={[]}
+        onOpenChat={onOpenChat}
+      />,
+    );
+
+    const input = screen.getByRole("textbox", { name: "Ask about this pull request" });
+    await user.type(input, "Does this touch auth middleware?{Enter}");
+    expect(onOpenChat).toHaveBeenCalledWith(detail, "Does this touch auth middleware?");
+    expect(input).toHaveValue("");
   });
 });

@@ -35,12 +35,18 @@ Linux CI enforcing `OCTANT_REQUIRE_HOST_LOCAL_DESKTOP=1`), artifact transfer
 destination picker (`ComposerDesktopDestination.tsx`), Work-mode leasing,
 Project recipe storage and key entry (preserving existing network posture),
 paired browser and mobile spend-cap and Project recipe controls for Full
-host-person paired devices, HTTPS port and E2B driver, local-daemon port,
+host-person paired devices, HTTPS port and E2B and Boat.dev drivers
+(`boatDesktopProvider.ts`, creating isolated `noEnv: true`, `snapshots: false`,
+`monitoring: false` Boat sandboxes with `Idempotency-Key`, host/lease labels,
+explicit network policy refusal on gated plans, `archiveAfter` verification,
+and async `202` deletion confirmation via `X-Ascii-Confirm-Delete`),
+local-daemon port,
 recipe placements, Cua driver (this computer, other computer, and AWS/GCP/Modal
 cloud placements behind the monthly spend cap), and cloud smoke crash-recovery
-checks are built; E2B and Cua are offered for leasing ahead of maintainer live
-smokes (asked 2026-10-31). Real-provider agent smoke, E2B live smoke, and Cua
-local/other-machine/billed live smokes remain maintainer gates.
+checks are built; E2B, Boat.dev, and Cua are offered for leasing ahead of
+maintainer live smokes (asked 2026-10-31). Real-provider agent smoke, E2B live
+smoke, Boat.dev live smoke (`bun run desktop:cloud:smoke boat run|kill|restart`),
+and Cua local/other-machine/billed live smokes remain maintainer gates.
 
 **Name.** The product calls it a _disposable desktop_. "Computer" already names
 the Mac computer-use destination and the paired-host Computers card, and a
@@ -247,10 +253,10 @@ lease anyway.
   any billed lease is journaled, the host estimates it and refuses it if the
   month's spend plus the estimate would pass the cap; reaching the cap ends no
   running lease, refuses new ones, and tells the person why. Only a person reads
-  or changes the cap, at a local window or a paired device (maintainer decision,
-  2026-11-12); an agent, in any posture, is refused before anything is
-  journaled, so no turn can raise what it may spend. Not built yet: today a
-  paired device is refused as an agent is.
+  or changes the cap, at a local window or a Full host-person paired device
+  (maintainer decision, 2026-11-12); an agent, restricted device, or
+  hub-introduced device is refused before anything is journaled, so no turn can
+  raise what it may spend.
 - **Reading** the screen (a frame, a screenshot, a window list) needs no
   approval. **Agent input** follows the existing computer-use rules unchanged:
   the tool offered on every eligible turn, per-application approval,
@@ -307,11 +313,11 @@ lease anyway.
   file over 128 MiB, second concurrent transfer on the same lease, or file that
   changes during read refuses; hard links are accepted (Cargo links build
   outputs). The host reads and hashes the file once before asking (authority is
-  re-checked after the answer) and verifies the open handle's kernel path via
-  `/proc/self/fd` to close ancestor-directory swap races (`changed-while-read`).
-  On macOS, where Node exposes no open-handle path query, artifact reads refuse
-  `path-unverifiable` until a macOS handle-path check exists (maintainer
-  decision, 2026-11-28).
+  re-checked after the answer). On Linux it verifies the open handle's kernel
+  path via `/proc/self/fd`, and on macOS it opens with `O_NOFOLLOW_ANY` via
+  `openConfinedPath` so no ancestor symlink can redirect the read; any mismatch
+  refuses `changed-while-read`, and any platform without a confined open check
+  refuses `path-unverifiable`.
 - The file is staged beside `home`/`inbox`, made read-only (`0444`), and
   atomically renamed into the lease's inbox under its base name (no execute
   bit; later transfers replace the earlier file). Nothing is copied back out
@@ -708,9 +714,9 @@ uses `DesktopLaunchPort` (`readiness`, `launch`, `stop`, `inspect`,
   legacy `computerUseSelection`). On a headless host reporting `leasable`, an
   unspecified destination auto-binds the thread's sole `ready` lease and binds
   none when two exist (never guessing); with no live desktop, Computer refuses
-  `no-destination` and points to the Desktop tab. Only Code turns carry a
-  destination (Work-mode leasing is not built). Agents neither acquire nor
-  release through `octant_computer`.
+  `no-destination` and points to the Desktop tab. Both Code and Work turns carry
+  a destination when their Project has a ready desktop lease. Agents neither
+  acquire nor release through `octant_computer`.
 - **Apps, screenshots, and approvals.** An app is a file delivered to the
   lease's inbox (`appId` = file name); `launch` copies it into private home,
   marks it executable, and starts it detached with one full-screen window

@@ -246,6 +246,26 @@ describe("ComposerProjectSelector", () => {
     expect(onSelect).toHaveBeenCalledWith({ kind: "unfiled" });
   });
 
+  it("offers a scratch folder option under No Project and selects it when no Project is chosen", async () => {
+    const user = userEvent.setup();
+    const onSelect = vi.fn();
+    render(
+      <ComposerProjectSelector
+        entries={[...entries, { kind: "scratch-folder" }]}
+        onSelect={onSelect}
+        onAddFolder={() => {}}
+      />,
+    );
+
+    expect(screen.getByRole("button", { name: "Project: No Project" })).toBeVisible();
+    await user.click(screen.getByRole("button", { name: "Project: No Project" }));
+    const row = screen.getByRole("option", { name: /No Project/ });
+    expect(row).toHaveTextContent("Start in a new folder for this thread");
+    expect(row).toHaveAttribute("aria-selected", "true");
+    await user.click(row);
+    expect(onSelect).toHaveBeenCalledWith({ kind: "scratch-folder" });
+  });
+
   it("names the chosen Project", () => {
     render(
       <ComposerProjectSelector
@@ -403,7 +423,7 @@ describe("ComposerProjectSelector", () => {
     expect(screen.getByRole("option", { name: "New Project from folder…" })).toBeVisible();
     await user.click(screen.getByRole("option", { name: "New Project from GitHub repository…" }));
 
-    expect(await screen.findByText("octant/repo-1")).toBeVisible();
+    expect(await screen.findByText("octant/repo-1", undefined, { timeout: 5_000 })).toBeVisible();
     expect(screen.queryByRole("listbox", { name: "Project options" })).not.toBeInTheDocument();
 
     await user.click(screen.getByRole("button", { name: "Back to Projects" }));

@@ -1,15 +1,25 @@
 import { realpathSync } from "node:fs";
 import { mkdir, mkdtemp, readFile, readdir, rm, symlink, writeFile } from "node:fs/promises";
-import { spawn as nodeSpawn, type SpawnOptions } from "node:child_process";
+import { spawn as nodeSpawn, spawnSync, type SpawnOptions } from "node:child_process";
+import { createServer as createTcpServer } from "node:net";
 import { homedir, tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { readProcessGroupWitnesses } from "../process/nodeOwnedProcessReceipt";
+import { WindowsConfinementLeaseStore } from "../process/windowsConfinementRecovery";
+import { LINUX_EGRESS_FORWARDER_PORT } from "../process/proxiedNetworkEgress";
 import { ExtensionSupervisor } from "./extensionSupervisor";
+import { startHostAllowListProxy } from "./hostAllowListProxy";
 import { createNodeExtensionProcessPort } from "./nodeExtensionProcessPort";
 
 const receiptDirectories: string[] = [];
 const macosOnly = process.platform === "darwin" ? it : it.skip;
+const linuxBubblewrapOnly =
+  process.platform === "linux" &&
+  (process.env["OCTANT_REQUIRE_LINUX_ISOLATION"] === "1" ||
+    spawnSync("/usr/bin/bwrap", ["--version"]).status === 0)
+    ? it
+    : it.skip;
 
 /** The folders a Seatbelt profile lets its process read, each once. */
 function subpathReads(profile: string): ReadonlyArray<string> {
@@ -387,7 +397,11 @@ describe("node extension process port", () => {
     expect(profile).toContain(`(allow file-write* (subpath "${temporaryDirectory}"))`);
     expect(
       profile.split("\n").filter((rule) => rule.startsWith("(allow file-write* (subpath")),
-    ).toEqual([`(allow file-write* (subpath "${temporaryDirectory}"))`]);
+    ).toEqual(
+      [...new Set([temporaryDirectory, realpathSync(temporaryDirectory)])].map(
+        (path) => `(allow file-write* (subpath "${path}"))`,
+      ),
+    );
     expect(observed?.env).toEqual({
       PATH: "/usr/bin:/bin",
       LANG: "en_US.UTF-8",
@@ -463,7 +477,11 @@ describe("node extension process port", () => {
     ]);
     expect(
       profile.split("\n").filter((rule) => rule.startsWith("(allow file-write* (subpath")),
-    ).toEqual([`(allow file-write* (subpath "${temporaryDirectory}"))`]);
+    ).toEqual(
+      [...new Set([temporaryDirectory, realpathSync(temporaryDirectory)])].map(
+        (path) => `(allow file-write* (subpath "${path}"))`,
+      ),
+    );
     expect(observed?.env).toEqual({
       PATH: "/usr/bin:/bin",
       LANG: "en_US.UTF-8",
@@ -607,13 +625,14 @@ describe("node extension process port", () => {
     expect(spawned).toBe(false);
   });
 
-  it("runs an outside driver on Linux without confinement, with its fixed environment, and refuses a Canvas export target there", async () => {
-    const root = await mkdtemp(join(tmpdir(), "octant-driver-linux-"));
+  it("confines an outside driver, Canvas export worker, and cloud machine worker on Linux with Bubblewrap + Landlock + process-deny seccomp", async () => {
+    const root = await mkdtemp(join(realpathSync(tmpdir()), "octant-driver-linux-"));
     receiptDirectories.push(root);
     const packageRoot = join(root, "package");
-    await mkdir(packageRoot);
-    const temporaryDirectory = join(root, "tmp");
-    await mkdir(temporaryDirectory, { mode: 0o700 });
+    const home = join(root, "home");
+    await Promise.all([packageRoot, home].map((path) => mkdir(path)));
+    const driverTemporary = join(root, "driver-tmp");
+    await mkdir(driverTemporary, { mode: 0o700 });
     const launches: Array<{
       readonly command: string;
       readonly args: ReadonlyArray<string>;
@@ -628,7 +647,9 @@ describe("node extension process port", () => {
       spawn,
       shutdownTimeoutMs: 100,
       platform: "linux",
-      homeDirectory: join(root, "home"),
+      sandboxPath: process.execPath,
+      execOnlyHelperPath: process.execPath,
+      homeDirectory: home,
     });
     const child = await port.start({
       ...startInput,
@@ -640,38 +661,430 @@ describe("node extension process port", () => {
         runtime: "bun",
         instanceId: "instance-a",
         packageRoot,
-        temporaryDirectory,
+        temporaryDirectory: driverTemporary,
       },
     });
     await child.stop();
     expect(launches).toHaveLength(1);
-    expect(launches[0]?.command).toBe(process.execPath);
-    expect(launches[0]?.args).toEqual([join(packageRoot, "main.mjs")]);
+    expect(launches[0]?.command).toBe("/bin/sh");
+    expect(launches[0]?.args[1]).toContain("--seccomp 3");
+    expect(launches[0]?.args).toContain("--unshare-all");
+    expect(launches[0]?.args).not.toContain("--share-net");
+    expect(launches[0]?.args).toContain("--cap-drop");
+    expect(launches[0]?.args).toContain("--remount-ro");
+    expect(launches[0]?.args).toContain("/octant-exec-only");
+    expect(launches[0]?.args).toContain("--exec-only");
+    const unsetIdx = launches[0]?.args.indexOf("--unsetenv") ?? -1;
+    expect(unsetIdx).toBeGreaterThan(-1);
+    expect(launches[0]?.args[unsetIdx + 1]).toBe("PWD");
+    expect(launches[0]?.args).toContain(packageRoot);
+    expect(launches[0]?.args).toContain(driverTemporary);
+    // Shared `/tmp` is remounted read-only so writes stay strictly inside `driverTemporary`.
+    expect(
+      launches[0]?.args.some(
+        (arg, index) => arg === "--remount-ro" && launches[0]?.args[index + 1] === "/tmp",
+      ),
+    ).toBe(true);
     // No inherited variable and no key reaches it; only the fixed set.
-    expect(launches[0]?.env).toMatchObject({
-      HOME: temporaryDirectory,
-      TMPDIR: temporaryDirectory,
+    expect(launches[0]?.env).toEqual({
+      PATH: "/usr/bin:/bin",
+      LANG: "en_US.UTF-8",
+      HOME: driverTemporary,
+      TMPDIR: driverTemporary,
     });
-    expect(launches[0]?.env).not.toHaveProperty("OCTANT_EXTENSION_ID");
 
-    const exportFolder = join(root, "export-tmp");
-    await mkdir(exportFolder, { mode: 0o700 });
-    await expect(
-      port.start({
+    const worker = join(root, "host-worker.mjs");
+    await writeFile(worker, "// trusted bootstrap\n");
+    for (const [kind, stagedName] of [
+      ["canvas-export", "canvas-export-bootstrap.mjs"],
+      ["cloud-machine", "cloud-machine-bootstrap.mjs"],
+    ] as const) {
+      const workerTemporary = join(root, `${kind}-tmp`);
+      await mkdir(workerTemporary, { mode: 0o700 });
+      const workerChild = await port.start({
         ...startInput,
+        args: [worker, join(packageRoot, "target.mjs")],
+        cwd: packageRoot,
         readiness: "spawn",
         sandbox: {
-          kind: "canvas-export",
+          kind,
           runtime: "bun",
-          instanceId: "instance-a",
+          instanceId: `${kind}-1`,
           packageRoot,
-          temporaryDirectory: exportFolder,
-          workerEntryPoint: join(packageRoot, "worker.mjs"),
+          temporaryDirectory: workerTemporary,
+          workerEntryPoint: worker,
+        },
+      });
+      await workerChild.stop();
+      const observed = launches.at(-1);
+      const staged = join(workerTemporary, stagedName);
+      expect(observed?.command).toBe("/bin/sh");
+      expect(observed?.args[1]).toContain("--seccomp 3");
+      expect(observed?.args).toContain("--unshare-all");
+      expect(observed?.args).toContain("/octant-exec-only");
+      expect(observed?.args).toContain("--exec-only");
+      expect(observed?.args).toContain(staged);
+      expect(observed?.args).not.toContain(worker);
+      expect(await readFile(staged, "utf8")).toBe("// trusted bootstrap\n");
+    }
+
+    // Missing Bubblewrap runtime or missing exec-only helper fails closed before spawn.
+    for (const badPort of [
+      createNodeExtensionProcessPort({
+        spawn,
+        shutdownTimeoutMs: 100,
+        platform: "linux",
+        sandboxPath: join(root, "missing-bwrap"),
+        execOnlyHelperPath: process.execPath,
+        homeDirectory: home,
+      }),
+      createNodeExtensionProcessPort({
+        spawn,
+        shutdownTimeoutMs: 100,
+        platform: "linux",
+        sandboxPath: process.execPath,
+        execOnlyHelperPath: join(root, "missing-exec-only-helper"),
+        homeDirectory: home,
+      }),
+    ]) {
+      const missingTemporary = join(root, `missing-tmp-${Math.random().toString(16).slice(2)}`);
+      await mkdir(missingTemporary, { mode: 0o700 });
+      await expect(
+        badPort.start({
+          ...startInput,
+          args: [join(packageRoot, "main.mjs")],
+          cwd: packageRoot,
+          readiness: "spawn",
+          sandbox: {
+            kind: "outside-driver",
+            runtime: "bun",
+            instanceId: "instance-b",
+            packageRoot,
+            temporaryDirectory: missingTemporary,
+          },
+        }),
+      ).rejects.toThrow("could not be started");
+    }
+    expect(launches).toHaveLength(3);
+  });
+
+  it("constructs offline and Unix-socket-proxied Bubblewrap launches for Linux MCP servers, and rejects mismatched platforms", async () => {
+    const root = await mkdtemp(join(realpathSync(tmpdir()), "octant-mcp-bwrap-"));
+    receiptDirectories.push(root);
+    const pluginRoot = join(root, "plugin");
+    const pluginData = join(root, "plugin-data");
+    const proxyDir = join(root, "proxy");
+    const home = join(root, "home");
+    await Promise.all([pluginRoot, pluginData, proxyDir, home].map((path) => mkdir(path)));
+    const proxySocket = join(proxyDir, "proxy.sock");
+    const launches: Array<{ readonly command: string; readonly args: ReadonlyArray<string> }> = [];
+    const spawn = ((...input: Parameters<typeof nodeSpawn>) => {
+      const [command, args, options] = input;
+      launches.push({ command: String(command), args: [...(args ?? [])] });
+      return nodeSpawn(process.execPath, ["-e", ""], options);
+    }) as typeof nodeSpawn;
+    const linuxPort = createNodeExtensionProcessPort({
+      spawn,
+      shutdownTimeoutMs: 100,
+      platform: "linux",
+      sandboxPath: process.execPath,
+      homeDirectory: home,
+    });
+    const offline = await linuxPort.start({
+      ...startInput,
+      cwd: pluginRoot,
+      readiness: "spawn",
+      sandbox: {
+        kind: "linux-bubblewrap",
+        scope: {
+          hostId: "local",
+          mode: "code",
+          projectId: null,
+          threadId: "thread-1",
+          providerFamily: "openai-compatible",
+        },
+        allowRead: [pluginRoot, pluginData],
+        allowWrite: [pluginData],
+        allowNetwork: false,
+      },
+    });
+    await offline.stop();
+    expect(launches[0]?.command).toBe(process.execPath);
+    expect(launches[0]?.args).toContain("--unshare-all");
+    expect(launches[0]?.args).not.toContain("--share-net");
+    expect(launches[0]?.args).toContain("--cap-drop");
+    expect(launches[0]?.args).toContain("--ro-bind");
+    expect(launches[0]?.args).toContain(pluginRoot);
+    expect(launches[0]?.args).toContain("--bind");
+    expect(launches[0]?.args).toContain(pluginData);
+
+    const proxied = await linuxPort.start({
+      ...startInput,
+      cwd: pluginRoot,
+      readiness: "spawn",
+      sandbox: {
+        kind: "linux-bubblewrap",
+        scope: {
+          hostId: "local",
+          mode: "code",
+          projectId: null,
+          threadId: "thread-1",
+          providerFamily: "openai-compatible",
+        },
+        allowRead: [pluginRoot, pluginData],
+        allowWrite: [pluginData],
+        allowNetwork: false,
+        egressProxySocketPath: proxySocket,
+      },
+    });
+    await proxied.stop();
+    expect(launches[1]?.args).toContain("--unshare-all");
+    expect(launches[1]?.args).not.toContain("--share-net");
+    expect(launches[1]?.args).toContain(join(proxyDir, "forwarder.cjs"));
+    expect(launches[1]?.args).toContain(proxySocket);
+    expect(launches[1]?.args).toContain(String(LINUX_EGRESS_FORWARDER_PORT));
+
+    // Platform mismatches fail closed before spawn.
+    const macPort = createNodeExtensionProcessPort({
+      spawn,
+      shutdownTimeoutMs: 100,
+      platform: "darwin",
+      sandboxPath: process.execPath,
+    });
+    await expect(
+      macPort.start({
+        ...startInput,
+        cwd: pluginRoot,
+        readiness: "spawn",
+        sandbox: {
+          kind: "linux-bubblewrap",
+          scope: {
+            hostId: "local",
+            mode: "code",
+            projectId: null,
+            threadId: "thread-1",
+            providerFamily: "openai-compatible",
+          },
+          allowRead: [pluginRoot],
+          allowWrite: [pluginData],
+          allowNetwork: false,
         },
       }),
     ).rejects.toThrow("could not be started");
-    expect(launches).toHaveLength(1);
+    await expect(
+      linuxPort.start({
+        ...startInput,
+        cwd: pluginRoot,
+        readiness: "spawn",
+        sandbox: {
+          kind: "macos-seatbelt",
+          scope: {
+            hostId: "local",
+            mode: "code",
+            projectId: null,
+            threadId: "thread-1",
+            providerFamily: "openai-compatible",
+          },
+          allowRead: [pluginRoot],
+          allowWrite: [pluginData],
+          allowNetwork: false,
+        },
+      }),
+    ).rejects.toThrow("could not be started");
+    expect(launches).toHaveLength(2);
   });
+
+  linuxBubblewrapOnly(
+    "confines an offline Linux MCP server under real Bubblewrap: reads pluginRoot, writes pluginData, denies outside reads, pluginRoot writes, and host loopback",
+    async () => {
+      if (process.env["OCTANT_REQUIRE_LINUX_ISOLATION"] === "1") {
+        expect(spawnSync("/usr/bin/bwrap", ["--version"]).status).toBe(0);
+      }
+      const root = await mkdtemp(join(realpathSync(homedir()), ".octant-bwrap-mcp-test-"));
+      receiptDirectories.push(root);
+      const pluginRoot = join(root, "plugin");
+      const pluginData = join(root, "plugin-data");
+      const secretDir = join(root, "secret");
+      await Promise.all([pluginRoot, pluginData, secretDir].map((path) => mkdir(path)));
+      const allowedFile = join(pluginRoot, "public.txt");
+      const secretFile = join(secretDir, "private.txt");
+      await writeFile(allowedFile, "plugin-ok");
+      await writeFile(secretFile, "host-secret");
+
+      let hostLoopbackHits = 0;
+      const hostListener = createTcpServer((socket) => {
+        hostLoopbackHits += 1;
+        socket.end();
+      });
+      await new Promise<void>((resolve) => hostListener.listen(0, "127.0.0.1", () => resolve()));
+      const hostAddress = hostListener.address();
+      const hostPort =
+        typeof hostAddress === "object" && hostAddress !== null ? hostAddress.port : 0;
+
+      const script = join(pluginRoot, "probe.mjs");
+      await writeFile(
+        script,
+        `
+import { readFileSync, writeFileSync } from "node:fs";
+import { createConnection } from "node:net";
+const attempt = (fn) => { try { fn(); return "allowed"; } catch { return "refused"; } };
+const loopback = await new Promise((resolve) => {
+  const socket = createConnection({ host: "127.0.0.1", port: ${hostPort} });
+  socket.once("connect", () => { socket.destroy(); resolve("allowed"); });
+  socket.once("error", () => resolve("refused"));
+  setTimeout(() => { socket.destroy(); resolve("refused"); }, 2000);
+});
+const result = {
+  readAllowed: attempt(() => readFileSync(${JSON.stringify(allowedFile)}, "utf8")),
+  readSecret: attempt(() => readFileSync(${JSON.stringify(secretFile)}, "utf8")),
+  writeData: attempt(() => writeFileSync(${JSON.stringify(join(pluginData, "state.txt"))}, "ok")),
+  writePlugin: attempt(() => writeFileSync(${JSON.stringify(join(pluginRoot, "planted.txt"))}, "x")),
+  loopback,
+};
+process.stdout.write(JSON.stringify(result) + "\\n");
+`,
+      );
+
+      const port = createNodeExtensionProcessPort({ shutdownTimeoutMs: 1_000 });
+      const child = await port.start({
+        ...startInput,
+        args: [script],
+        cwd: pluginRoot,
+        readiness: "spawn",
+        sandbox: {
+          kind: "linux-bubblewrap",
+          scope: {
+            hostId: "local",
+            mode: "code",
+            projectId: null,
+            threadId: "thread-1",
+            providerFamily: "openai-compatible",
+          },
+          allowRead: [pluginRoot, pluginData],
+          allowWrite: [pluginData],
+          allowNetwork: false,
+        },
+      });
+      try {
+        const chunks: string[] = [];
+        child.stdout?.setEncoding("utf8");
+        child.stdout?.on("data", (chunk: string) => chunks.push(chunk));
+        const exit = await child.wait;
+        expect(exit.code).toBe(0);
+        expect(JSON.parse(chunks.join("").trim())).toEqual({
+          readAllowed: "allowed",
+          readSecret: "refused",
+          writeData: "allowed",
+          writePlugin: "refused",
+          loopback: "refused",
+        });
+        expect(hostLoopbackHits).toBe(0);
+      } finally {
+        await child.stop().catch(() => undefined);
+        await new Promise<void>((resolve) => hostListener.close(() => resolve()));
+      }
+    },
+  );
+
+  linuxBubblewrapOnly(
+    "tunnels listed hosts through the Unix-socket allow-list proxy inside real Linux Bubblewrap while still blocking disallowed hosts and direct loopback",
+    async () => {
+      if (process.env["OCTANT_REQUIRE_LINUX_ISOLATION"] === "1") {
+        expect(spawnSync("/usr/bin/bwrap", ["--version"]).status).toBe(0);
+      }
+      const root = await mkdtemp(join(realpathSync(tmpdir()), "octant-bwrap-mcp-proxy-"));
+      receiptDirectories.push(root);
+      const pluginRoot = join(root, "plugin");
+      const pluginData = join(root, "plugin-data");
+      await Promise.all([pluginRoot, pluginData].map((path) => mkdir(path)));
+
+      const echo = createTcpServer((socket) =>
+        socket.on("data", (data) => socket.write(`echo:${data.toString()}`)),
+      );
+      await new Promise<void>((resolve) => echo.listen(0, "127.0.0.1", () => resolve()));
+      const echoAddress = echo.address();
+      const echoPort =
+        typeof echoAddress === "object" && echoAddress !== null ? echoAddress.port : 0;
+
+      const proxy = await startHostAllowListProxy({
+        allowedHosts: ["*.allowed.example"],
+        transport: "unix-socket",
+        resolve: async () => "127.0.0.1",
+        refuseLocalNetwork: false,
+        upstreamPort: echoPort,
+      });
+      if (proxy.endpoint.kind !== "unix-socket") throw new Error("Expected unix-socket endpoint.");
+
+      const script = join(pluginRoot, "proxy-probe.mjs");
+      await writeFile(
+        script,
+        `
+import { request as httpRequest } from "node:http";
+import { createConnection } from "node:net";
+function connectVia(authority) {
+  return new Promise((resolve, reject) => {
+    const req = httpRequest({ host: "127.0.0.1", port: ${LINUX_EGRESS_FORWARDER_PORT}, method: "CONNECT", path: authority });
+    req.on("connect", (response, socket) => {
+      socket.write("ping");
+      socket.once("data", (data) => { socket.destroy(); resolve({ status: response.statusCode ?? 0, body: data.toString() }); });
+      socket.once("close", () => resolve({ status: response.statusCode ?? 0, body: "" }));
+    });
+    req.on("response", (response) => resolve({ status: response.statusCode ?? 0, body: "" }));
+    req.on("error", reject);
+    req.end();
+  });
+}
+const directLoopback = await new Promise((resolve) => {
+  const socket = createConnection({ host: "127.0.0.1", port: ${echoPort} });
+  socket.once("connect", () => { socket.destroy(); resolve("allowed"); });
+  socket.once("error", () => resolve("refused"));
+  setTimeout(() => { socket.destroy(); resolve("refused"); }, 2000);
+});
+const allowed = await connectVia("api.allowed.example:443");
+const blocked = await connectVia("evil.other.example:443");
+process.stdout.write(JSON.stringify({ directLoopback, allowed, blocked }) + "\\n");
+`,
+      );
+
+      const port = createNodeExtensionProcessPort({ shutdownTimeoutMs: 1_000 });
+      const child = await port.start({
+        ...startInput,
+        args: [script],
+        cwd: pluginRoot,
+        readiness: "spawn",
+        sandbox: {
+          kind: "linux-bubblewrap",
+          scope: {
+            hostId: "local",
+            mode: "code",
+            projectId: null,
+            threadId: "thread-1",
+            providerFamily: "openai-compatible",
+          },
+          allowRead: [pluginRoot, pluginData],
+          allowWrite: [pluginData],
+          allowNetwork: false,
+          egressProxySocketPath: proxy.endpoint.path,
+        },
+      });
+      try {
+        const chunks: string[] = [];
+        child.stdout?.setEncoding("utf8");
+        child.stdout?.on("data", (chunk: string) => chunks.push(chunk));
+        const exit = await child.wait;
+        expect(exit.code).toBe(0);
+        expect(JSON.parse(chunks.join("").trim())).toEqual({
+          directLoopback: "refused",
+          allowed: { status: 200, body: "echo:ping" },
+          blocked: { status: 403, body: "" },
+        });
+      } finally {
+        await child.stop().catch(() => undefined);
+        await proxy.stop();
+        await new Promise<void>((resolve) => echo.close(() => resolve()));
+      }
+    },
+  );
 
   it("lets a Homebrew runtime read its own libraries and OpenSSL config, not the rest of the prefix", async () => {
     let profile: string | undefined;
@@ -1045,4 +1458,547 @@ it("stages only the trusted Canvas bootstrap without exposing its host directory
   expect(profile).not.toContain("(allow network");
   expect(profile).not.toContain("(allow process-fork)");
   expect(profile).not.toContain("(allow process-exec)");
+});
+
+describe("Windows extension confinement in nodeExtensionProcessPort", () => {
+  function windowsScope(threadId: string) {
+    return {
+      hostId: "local",
+      mode: "code" as const,
+      projectId: null,
+      threadId,
+      providerFamily: "openai-compatible",
+    };
+  }
+
+  async function createWindowsFixture(prefix: string) {
+    const scratch = await mkdtemp(join(tmpdir(), prefix));
+    receiptDirectories.push(scratch);
+    const leaseDirectory = join(scratch, "leases");
+    if (process.platform !== "win32") {
+      return {
+        scratch,
+        leaseDirectory,
+        homeDirectory: "C:\\Users\\alice",
+        launcherPath: "C:\\Program Files\\Octant\\resources\\native\\octant-windows-confine.exe",
+        nodeExe: "C:\\Program Files\\nodejs\\node.exe",
+        electronExe: "C:\\Program Files\\Octant\\Octant.exe",
+        pluginRoot: "C:\\Plugins\\demo-mcp",
+        pluginData: "C:\\OctantData\\plugin-data\\demo-mcp",
+        temporaryDirectory: "C:\\OctantTemp\\mcp-scratch",
+        exportPackageRoot: "C:\\Plugins\\export-target",
+        exportTemporaryDirectory: "C:\\OctantTemp\\export-scratch",
+        exportWorkerEntry: "C:\\Program Files\\Octant\\resources\\canvasExportWorker.mjs",
+      };
+    }
+    const nativeRoot = realpathSync.native(scratch);
+    const homeDirectory = join(nativeRoot, "home");
+    const nativeDir = join(nativeRoot, "native");
+    const launcherPath = join(nativeDir, "octant-windows-confine.exe");
+    const pluginRoot = join(nativeRoot, "plugins", "demo-mcp");
+    const pluginData = join(nativeRoot, "data", "demo-mcp");
+    const temporaryDirectory = join(nativeRoot, "mcp-scratch");
+    const exportPackageRoot = join(nativeRoot, "plugins", "export-target");
+    const exportTemporaryDirectory = join(nativeRoot, "export-scratch");
+    const exportWorkerEntry = join(nativeRoot, "canvasExportWorker.mjs");
+    await Promise.all(
+      [
+        homeDirectory,
+        nativeDir,
+        pluginRoot,
+        pluginData,
+        temporaryDirectory,
+        exportPackageRoot,
+        exportTemporaryDirectory,
+      ].map((directory) => mkdir(directory, { recursive: true })),
+    );
+    await writeFile(launcherPath, "");
+    await writeFile(exportWorkerEntry, "// trusted bootstrap\n");
+    const nodeExe = realpathSync.native(process.execPath);
+    return {
+      scratch,
+      leaseDirectory: realpathSync.native(leaseDirectory),
+      homeDirectory,
+      launcherPath,
+      nodeExe,
+      electronExe: nodeExe,
+      pluginRoot,
+      pluginData,
+      temporaryDirectory,
+      exportPackageRoot,
+      exportTemporaryDirectory,
+      exportWorkerEntry,
+    };
+  }
+
+  function makeDummySpawn(
+    scratch: string,
+    onSpawn: (command: string, args: ReadonlyArray<string>, options: SpawnOptions) => void,
+  ): typeof nodeSpawn {
+    return ((...call: Parameters<typeof nodeSpawn>) => {
+      const [command, args, options] = call;
+      onSpawn(command, Array.isArray(args) ? args : [], options ?? {});
+      return nodeSpawn(process.execPath, ["-e", "setInterval(() => undefined, 1000)"], {
+        cwd: scratch,
+        detached: process.platform !== "win32",
+        shell: false,
+        stdio: ["pipe", "pipe", "pipe"],
+      });
+    }) as typeof nodeSpawn;
+  }
+
+  it("confines a Windows stdio MCP server via octant-windows-confine.exe with minimal ACLs, no network by default, stripped env, and durable lease cleanup", async () => {
+    const fixture = await createWindowsFixture("octant-win-mcp-port-");
+    const runRecovery = vi.fn(async () => true);
+    const leaseStore = new WindowsConfinementLeaseStore({
+      leaseDirectory: fixture.leaseDirectory,
+      runRecovery,
+      isProcessAlive: () => false,
+      readProcessIdentity: async () => undefined,
+    });
+    let observed:
+      | {
+          readonly command: string;
+          readonly args: ReadonlyArray<string>;
+          readonly options: SpawnOptions;
+        }
+      | undefined;
+    const port = createNodeExtensionProcessPort({
+      platform: "win32",
+      homeDirectory: fixture.homeDirectory,
+      shutdownTimeoutMs: 500,
+      windowsConfinement: {
+        launcherPath: fixture.launcherPath,
+        launchId: "0123456789abcdef0123456789abcdef",
+        readDirectory: () => [],
+        leaseStore,
+      },
+      environment: {
+        SystemRoot: "C:\\Windows",
+        OPENAI_API_KEY: "sk-host-secret",
+        GH_TOKEN: "ghp-host-secret",
+        OCTANT_BRIDGE_SECRET: "bridge-secret",
+      },
+      spawn: makeDummySpawn(fixture.scratch, (command, args, options) => {
+        observed = { command, args, options };
+      }),
+    });
+
+    const child = await port.start({
+      ...startInput,
+      command: fixture.nodeExe,
+      args: [`${fixture.pluginRoot}\\server.mjs`],
+      cwd: fixture.pluginRoot,
+      env: {
+        PLUGIN_ROOT: fixture.pluginRoot,
+        PLUGIN_DATA: fixture.pluginData,
+        CUSTOM_PLUGIN_FLAG: "enabled",
+        NODE_OPTIONS: "--inspect=0.0.0.0:9229",
+        ELECTRON_RUN_AS_NODE: "1",
+        OCTANT_INTERNAL_TOKEN: "must-be-stripped",
+      },
+      readiness: "spawn",
+      sandbox: {
+        kind: "windows-appcontainer",
+        scope: windowsScope("thread-win-1"),
+        allowRead: [fixture.pluginRoot],
+        allowWrite: [fixture.pluginData],
+        temporaryDirectory: fixture.temporaryDirectory,
+        allowNetwork: false,
+      },
+    });
+
+    const activeLeases = await readdir(fixture.leaseDirectory);
+    expect(activeLeases).toEqual(["0123456789abcdef0123456789abcdef.json"]);
+    const leaseRecord = JSON.parse(
+      await readFile(join(fixture.leaseDirectory, "0123456789abcdef0123456789abcdef.json"), "utf8"),
+    ) as { readonly launcherPid?: number };
+    expect(leaseRecord.launcherPid).toBe(child.pid);
+    await child.stop();
+
+    expect(observed?.command).toBe(fixture.launcherPath);
+    expect(observed?.options.windowsHide).toBe(true);
+    expect(observed?.args).toEqual([
+      "--container",
+      "Octant.Confined.0123456789abcdef0123456789abcdef",
+      "--grant-read",
+      fixture.pluginRoot,
+      "--grant-modify",
+      fixture.temporaryDirectory,
+      "--grant-modify",
+      fixture.pluginData,
+      "--grant-read",
+      fixture.nodeExe.slice(0, fixture.nodeExe.lastIndexOf("\\")),
+      "--cwd",
+      fixture.pluginRoot,
+      "--",
+      fixture.nodeExe,
+      "--preserve-symlinks",
+      "--preserve-symlinks-main",
+      `${fixture.pluginRoot}\\server.mjs`,
+    ]);
+    expect(observed?.args).not.toContain("--capability");
+    expect(observed?.options.env).toEqual({
+      PLUGIN_ROOT: fixture.pluginRoot,
+      PLUGIN_DATA: fixture.pluginData,
+      CUSTOM_PLUGIN_FLAG: "enabled",
+      SYSTEMROOT: "C:\\Windows",
+      WINDIR: "C:\\Windows",
+      PATH: "C:\\Windows\\System32;C:\\Windows",
+      TEMP: fixture.temporaryDirectory,
+      TMP: fixture.temporaryDirectory,
+      HOME: fixture.pluginData,
+      USERPROFILE: fixture.pluginData,
+    });
+    expect(await readdir(fixture.leaseDirectory)).toEqual([]);
+    expect(runRecovery).toHaveBeenCalledTimes(1);
+  });
+
+  it("grants AppContainer network capabilities to a Windows MCP server only when allowNetwork is true", async () => {
+    const fixture = await createWindowsFixture("octant-win-mcp-net-");
+    let observedArgs: ReadonlyArray<string> = [];
+    const port = createNodeExtensionProcessPort({
+      platform: "win32",
+      homeDirectory: fixture.homeDirectory,
+      shutdownTimeoutMs: 500,
+      windowsConfinement: {
+        launcherPath: fixture.launcherPath,
+        launchId: "abcdef0123456789abcdef0123456789",
+        readDirectory: () => [],
+      },
+      spawn: makeDummySpawn(fixture.scratch, (_command, args) => {
+        observedArgs = args;
+      }),
+    });
+
+    const child = await port.start({
+      ...startInput,
+      command: fixture.nodeExe,
+      args: [`${fixture.pluginRoot}\\server.mjs`],
+      cwd: fixture.pluginRoot,
+      env: { PLUGIN_ROOT: fixture.pluginRoot, PLUGIN_DATA: fixture.pluginData },
+      readiness: "spawn",
+      sandbox: {
+        kind: "windows-appcontainer",
+        scope: windowsScope("thread-win-net"),
+        allowRead: [fixture.pluginRoot],
+        allowWrite: [fixture.pluginData],
+        temporaryDirectory: fixture.temporaryDirectory,
+        allowNetwork: true,
+      },
+    });
+    await child.stop();
+
+    expect(observedArgs).toContain("--capability");
+    expect(observedArgs).toContain("internetClient");
+    expect(observedArgs).toContain("privateNetworkClientServer");
+  });
+
+  it("confines a Windows Canvas export worker with active-process-limit 1, zero network, staged bootstrap, and stripped env", async () => {
+    const fixture = await createWindowsFixture("octant-win-export-port-");
+    const runRecovery = vi.fn(async () => true);
+    const leaseStore = new WindowsConfinementLeaseStore({
+      leaseDirectory: fixture.leaseDirectory,
+      runRecovery,
+      isProcessAlive: () => false,
+      readProcessIdentity: async () => undefined,
+    });
+    let observed:
+      | {
+          readonly command: string;
+          readonly args: ReadonlyArray<string>;
+          readonly options: SpawnOptions;
+        }
+      | undefined;
+    const port = createNodeExtensionProcessPort({
+      platform: "win32",
+      homeDirectory: fixture.homeDirectory,
+      shutdownTimeoutMs: 500,
+      windowsConfinement: {
+        launcherPath: fixture.launcherPath,
+        launchId: "11111111222222223333333344444444",
+        readDirectory: () => [],
+        leaseStore,
+      },
+      environment: {
+        SystemRoot: "C:\\Windows",
+        OPENAI_API_KEY: "sk-must-not-leak",
+      },
+      spawn: makeDummySpawn(fixture.scratch, (command, args, options) => {
+        observed = { command, args, options };
+      }),
+    });
+
+    const child = await port.start({
+      ...startInput,
+      command: fixture.electronExe,
+      args: [fixture.exportWorkerEntry, `${fixture.exportPackageRoot}\\export.mjs`],
+      cwd: fixture.exportPackageRoot,
+      env: {
+        SECRET_FROM_CALLER: "must-be-dropped",
+        NODE_OPTIONS: "--inspect=0.0.0.0:9229",
+      },
+      readiness: "spawn",
+      sandbox: {
+        kind: "canvas-export",
+        runtime: "electron-node",
+        instanceId: "export-win-1",
+        packageRoot: fixture.exportPackageRoot,
+        temporaryDirectory: fixture.exportTemporaryDirectory,
+        workerEntryPoint: fixture.exportWorkerEntry,
+      },
+    });
+    await child.stop();
+
+    const stagedBootstrap = `${fixture.exportTemporaryDirectory}\\canvas-export-bootstrap.mjs`;
+    expect(observed?.command).toBe(fixture.launcherPath);
+    expect(observed?.options.windowsHide).toBe(true);
+    expect(observed?.args).toEqual([
+      "--container",
+      "Octant.Confined.11111111222222223333333344444444",
+      "--grant-read",
+      fixture.exportPackageRoot,
+      "--grant-modify",
+      fixture.exportTemporaryDirectory,
+      "--grant-read",
+      fixture.electronExe.slice(0, fixture.electronExe.lastIndexOf("\\")),
+      "--active-process-limit",
+      "1",
+      "--cwd",
+      fixture.exportPackageRoot,
+      "--",
+      fixture.electronExe,
+      "--preserve-symlinks",
+      "--preserve-symlinks-main",
+      stagedBootstrap,
+      `${fixture.exportPackageRoot}\\export.mjs`,
+    ]);
+    expect(observed?.args).not.toContain("--capability");
+    expect(observed?.args).not.toContain(fixture.exportWorkerEntry);
+    expect(observed?.options.env).toEqual({
+      SYSTEMROOT: "C:\\Windows",
+      WINDIR: "C:\\Windows",
+      PATH: "C:\\Windows\\System32;C:\\Windows",
+      TEMP: fixture.exportTemporaryDirectory,
+      TMP: fixture.exportTemporaryDirectory,
+      HOME: fixture.exportTemporaryDirectory,
+      USERPROFILE: fixture.exportTemporaryDirectory,
+      ELECTRON_RUN_AS_NODE: "1",
+    });
+    expect(await readdir(fixture.leaseDirectory)).toEqual([]);
+    expect(runRecovery).toHaveBeenCalledTimes(1);
+  });
+
+  it("fails closed on Windows without calling spawn when confinement is missing, sandbox is omitted or unsupported, or grants violate boundaries", async () => {
+    const fixture = await createWindowsFixture("octant-win-refusal-");
+    let spawnCalls = 0;
+    const spawn: typeof nodeSpawn = () => {
+      spawnCalls += 1;
+      throw new Error("spawn must never run on a refused Windows launch");
+    };
+
+    const noConfinementPort = createNodeExtensionProcessPort({
+      platform: "win32",
+      homeDirectory: fixture.homeDirectory,
+      spawn,
+    });
+    await expect(
+      noConfinementPort.start({
+        ...startInput,
+        command: fixture.nodeExe,
+        args: [`${fixture.pluginRoot}\\server.mjs`],
+        cwd: fixture.pluginRoot,
+        readiness: "spawn",
+        sandbox: {
+          kind: "windows-appcontainer",
+          scope: windowsScope("t-1"),
+          allowRead: [fixture.pluginRoot],
+          allowWrite: [fixture.pluginData],
+          temporaryDirectory: fixture.temporaryDirectory,
+          allowNetwork: false,
+        },
+      }),
+    ).rejects.toThrow("could not be started");
+
+    const confinedPort = createNodeExtensionProcessPort({
+      platform: "win32",
+      homeDirectory: fixture.homeDirectory,
+      windowsConfinement: {
+        launcherPath: fixture.launcherPath,
+        readDirectory: () => [],
+      },
+      spawn,
+    });
+
+    // Omitted sandbox fails closed (never falls back to unwrapped spawn).
+    await expect(
+      confinedPort.start({
+        ...startInput,
+        command: fixture.nodeExe,
+        args: [`${fixture.pluginRoot}\\server.mjs`],
+        cwd: fixture.pluginRoot,
+        readiness: "spawn",
+      }),
+    ).rejects.toThrow("could not be started");
+
+    // macos-seatbelt and outside-driver are refused on Windows.
+    await expect(
+      confinedPort.start({
+        ...startInput,
+        command: fixture.nodeExe,
+        args: [`${fixture.pluginRoot}\\server.mjs`],
+        cwd: fixture.pluginRoot,
+        readiness: "spawn",
+        sandbox: {
+          kind: "macos-seatbelt",
+          scope: windowsScope("t-2"),
+          allowRead: [fixture.pluginRoot],
+          allowWrite: [fixture.pluginData],
+          allowNetwork: false,
+        },
+      }),
+    ).rejects.toThrow("could not be started");
+
+    await expect(
+      confinedPort.start({
+        ...startInput,
+        command: fixture.nodeExe,
+        args: [`${fixture.exportPackageRoot}\\driver.mjs`],
+        cwd: fixture.exportPackageRoot,
+        readiness: "spawn",
+        sandbox: {
+          kind: "outside-driver",
+          runtime: "bun",
+          instanceId: "driver-1",
+          packageRoot: fixture.exportPackageRoot,
+          temporaryDirectory: fixture.exportTemporaryDirectory,
+        },
+      }),
+    ).rejects.toThrow("could not be started");
+
+    // .cmd shim is refused on Windows.
+    await expect(
+      confinedPort.start({
+        ...startInput,
+        command: "C:\\Plugins\\demo-mcp\\run.cmd",
+        args: [],
+        cwd: fixture.pluginRoot,
+        readiness: "spawn",
+        sandbox: {
+          kind: "windows-appcontainer",
+          scope: windowsScope("t-3"),
+          allowRead: [fixture.pluginRoot],
+          allowWrite: [fixture.pluginData],
+          temporaryDirectory: fixture.temporaryDirectory,
+          allowNetwork: false,
+        },
+      }),
+    ).rejects.toThrow("could not be started");
+
+    // Host loopback proxy ports are refused on Windows AppContainer.
+    await expect(
+      confinedPort.start({
+        ...startInput,
+        command: fixture.nodeExe,
+        args: [`${fixture.pluginRoot}\\server.mjs`],
+        cwd: fixture.pluginRoot,
+        readiness: "spawn",
+        sandbox: {
+          kind: "windows-appcontainer",
+          scope: windowsScope("t-4"),
+          allowRead: [fixture.pluginRoot],
+          allowWrite: [fixture.pluginData],
+          temporaryDirectory: fixture.temporaryDirectory,
+          allowNetwork: false,
+          allowLoopbackPorts: [43123],
+        },
+      }),
+    ).rejects.toThrow("could not be started");
+
+    // Protected secret-guard location is refused.
+    await expect(
+      confinedPort.start({
+        ...startInput,
+        command: fixture.nodeExe,
+        args: [`${fixture.pluginRoot}\\server.mjs`],
+        cwd: fixture.pluginRoot,
+        readiness: "spawn",
+        sandbox: {
+          kind: "windows-appcontainer",
+          scope: windowsScope("t-5"),
+          allowRead: [fixture.pluginRoot, `${fixture.homeDirectory}\\.ssh`],
+          allowWrite: [fixture.pluginData],
+          temporaryDirectory: fixture.temporaryDirectory,
+          allowNetwork: false,
+        },
+      }),
+    ).rejects.toThrow("could not be started");
+
+    // Writable grant overlapping read-only plugin bundle is refused.
+    await expect(
+      confinedPort.start({
+        ...startInput,
+        command: fixture.nodeExe,
+        args: [`${fixture.pluginRoot}\\server.mjs`],
+        cwd: fixture.pluginRoot,
+        readiness: "spawn",
+        sandbox: {
+          kind: "windows-appcontainer",
+          scope: windowsScope("t-6"),
+          allowRead: [fixture.pluginRoot],
+          allowWrite: [fixture.pluginRoot],
+          temporaryDirectory: fixture.temporaryDirectory,
+          allowNetwork: false,
+        },
+      }),
+    ).rejects.toThrow("could not be started");
+
+    expect(spawnCalls).toBe(0);
+  });
+
+  it("releases a recorded Windows confinement lease when spawning the launcher throws", async () => {
+    const fixture = await createWindowsFixture("octant-win-spawn-fail-");
+    const runRecovery = vi.fn(async () => true);
+    const leaseStore = new WindowsConfinementLeaseStore({
+      leaseDirectory: fixture.leaseDirectory,
+      runRecovery,
+      isProcessAlive: () => false,
+      readProcessIdentity: async () => undefined,
+    });
+    const throwingSpawn = (() => {
+      throw new Error("ENOENT");
+    }) as typeof nodeSpawn;
+    const port = createNodeExtensionProcessPort({
+      platform: "win32",
+      homeDirectory: fixture.homeDirectory,
+      windowsConfinement: {
+        launcherPath: fixture.launcherPath,
+        launchId: "fedcba9876543210fedcba9876543210",
+        readDirectory: () => [],
+        leaseStore,
+      },
+      spawn: throwingSpawn,
+    });
+
+    await expect(
+      port.start({
+        ...startInput,
+        command: fixture.nodeExe,
+        args: [`${fixture.pluginRoot}\\server.mjs`],
+        cwd: fixture.pluginRoot,
+        readiness: "spawn",
+        sandbox: {
+          kind: "windows-appcontainer",
+          scope: windowsScope("t-spawn-fail"),
+          allowRead: [fixture.pluginRoot],
+          allowWrite: [fixture.pluginData],
+          temporaryDirectory: fixture.temporaryDirectory,
+          allowNetwork: false,
+        },
+      }),
+    ).rejects.toThrow("could not be started");
+
+    expect(await readdir(fixture.leaseDirectory)).toEqual([]);
+    expect(runRecovery).toHaveBeenCalledTimes(1);
+  });
 });

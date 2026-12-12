@@ -519,9 +519,12 @@ for the person", and `canUseTool` refuses it too, since no grant was
 recorded. Claude Code's own answer to an approved `ExitPlanMode` switches the
 session to a mode that edits; refused, the session stays in `plan` and the
 turn ends. The person accepts the plan by moving the thread out of Plan, so
-Plan stays read-only throughout. Octant's thread plan (the person's
-structured proposal) has no path from a provider, so the plan stays reply
-text (not built yet: a provider-proposed thread plan).
+Plan stays read-only throughout. Tool-capable providers in Plan mode can also
+propose a structured `ThreadPlan` via Octant's Plan-only `octant_propose_plan`
+tool or a normalized `exit-plan` approval carrying `structuredPlan`, surfacing
+the **Approve plan** card with **Keep planning**, **Request changes**, and
+**Approve plan** actions (server-enforced: leaving Plan and approving the exact
+`ThreadPlan` revision happen only on the person's explicit approval).
 
 `EnterWorktree`, `ExitWorktree`, and `REPL` left the withheld list
 (maintainer decision, 2026-11-14) and take the rule for a tool the gate has
@@ -1092,9 +1095,11 @@ ends as before.
   the account refuses unattended host turns, where the thread waits for the
   person. Declining starts nothing. Under Strict, or where the thread's
   Strict value cannot be resolved, the host starts nothing and the thread
-  waits for the person's next message, as before. Not built yet: a continuation for
-  Codex, which has no plan card to approve; its proposed plan is reply text
-  ([Native plan capture](#native-plan-capture)).
+  waits for the person's next message, as before. Providers that propose a
+  structured plan through `octant_propose_plan` or `structuredPlan` on an
+  `exit-plan` approval share the same **Approve plan** card and post-approval
+  continuation outside Strict; Codex's native `<proposed_plan>` reply text still
+  carries no upstream `ExitPlanMode` tool ([Native plan capture](#native-plan-capture)).
 - _Codex_ sets its approval policy and sandbox on each `turn/start`, so it
   has no change inside a session. Its approval ends the turn as today, and
   the next turn starts at the new level.
@@ -1249,11 +1254,13 @@ dies, or runs past 30 seconds as `unreadable`, and the thread says which.
 The host journals what it keeps once, in the same unit as the adoption
 (Code's two operation events; Work's `work.thread-updated@1`), as
 `native-session.history-imported@1` under an aggregate of its own,
-`native-session-history`, keyed by the thread id. No turn, handoff, fork,
-compaction, or usage read folds that aggregate, so the imported messages are
-the thread's record only: the provider already holds them and is never sent
-them again, they cost nothing, and a provider-switch handoff or a fork does
-not carry them (a recorded gap). Replay reads the journaled record: the
+`native-session-history`, keyed by the thread id. Ordinary follow-up turns in
+the same native session and usage reads never fold that aggregate, so the
+provider that already holds those messages is never sent them again and they
+cost nothing; fork, provider-switch, and rewind handoffs carry imported session
+messages (both `native-session-history` and imported `thread-terminal-session`)
+chronologically ahead of native turns within the shared handoff budget with
+honest imported provenance. Replay reads the journaled record: the
 thread's native-session read (`adopted.history`) answers it after the same
 access checks as the session id, and the thread shows it above the composer
 in the details row as "Imported from the provider's session", collapsed, each
@@ -1267,7 +1274,7 @@ records (its payload names the thread).
 | ------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | Claude Code                                       | The session transcript the resume record names, through the Agent SDK's `getSessionMessages` under the account's configuration folder; tool results and subagent messages left out                                                                                                                                                                                                                                                                                                                                                  |
 | Codex                                             | `thread/read` with `includeTurns` on a catalog app-server, which reads the stored rollout without loading the thread; a server that returns no turns imports none as `unsupported`. The protocol has no tail or limit for this read, so a session whose reply exceeds the RPC reader's 1 MiB line limit imports none as `unreadable` and the adoption still records                                                                                                                                                                 |
-| OpenCode                                          | The session's messages (`session.messages`) on the folder's catalog server; OpenCode 2's message shape is not one Octant reads, so it imports none as `unsupported`                                                                                                                                                                                                                                                                                                                                                                 |
+| OpenCode                                          | `GET /api/session/{id}/message` (newest first, bounded to 5 pages of 200 and normalized across OpenCode 2's message and part shapes, leaving synthetic text and reasoning out), with a read-only fallback against OpenCode's local SQLite databases (`opencode.db` / `opencode-*.db`) and legacy `storage/message` JSON files under `XDG_DATA_HOME/opencode` (never mutating OpenCode's files, verifying folder ownership, and falling back to `unsupported` when absent or unreadable)                                             |
 | Pi                                                | The person's own JSONL that adopting copied, the current branch from its last entry back to the root; tool results left out                                                                                                                                                                                                                                                                                                                                                                                                         |
 | ACP agents that list sessions (`importsSessions`) | `session/load` in a readiness-check process of its own, collecting the replayed `user_message_chunk`, `agent_message_chunk`, and `tool_call` updates, then closing it; it drops every other update (thoughts, plans, tool-call progress) before counting, so a tool-heavy session keeps its recent conversation, keeps the newest 20,000 of those updates, counts the earlier messages as omitted (a message cut by that bound is left out whole), and an agent that does not advertise `loadSession` imports none as `unsupported` |
 

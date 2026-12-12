@@ -2126,4 +2126,102 @@ describe("port forward on the proxy route", () => {
     expect(takeWebSocketUpgrade(refused)).toBeUndefined();
     expect(refused.status).toBeGreaterThanOrEqual(400);
   });
+
+  it("lists and stops active port forwards through the proxy gateway and refuses read-only devices", async () => {
+    const harness = await setup();
+    const ownerDevice = await pair(harness, "source-owner-controls");
+    const owner = await session(harness, ownerDevice, "server-proxy");
+    const readOnlyDevice = await pair(harness, "source-readonly-controls");
+    harness.gateway.localDeviceAdministration()?.setDeviceAccessLevel({
+      deviceId: readOnlyDevice.deviceId,
+      accessLevel: "read-only",
+      actor: decodeEventActor({
+        kind: "system",
+        actorId: "33333333-3333-4333-8333-333333333333",
+      }),
+    });
+    const readOnlyProxy = await session(harness, readOnlyDevice, "server-proxy");
+
+    // Read-only devices cannot open, list, or stop forwards.
+    expect(
+      (
+        await call(
+          harness,
+          signed(readOnlyProxy, { method: "GET", path: "/api/server-proxy/forwards" }),
+        )
+      ).status,
+    ).toBe(403);
+
+    const openAnswer = await call(
+      harness,
+      signed(owner, {
+        path: "/api/server-proxy/forwards",
+        body: JSON.stringify({
+          kind: "open-remote-port-forward",
+          requestId: randomUUID(),
+          port: 4321,
+        }),
+      }),
+    );
+    const opened = decodeRemotePortForwardResult(openAnswer.json());
+    if (opened.kind !== "remote-port-forward-opened") throw new Error(opened.message);
+
+    const listedAnswer = await call(
+      harness,
+      signed(owner, { method: "GET", path: "/api/server-proxy/forwards" }),
+    );
+    expect(listedAnswer.status).toBe(200);
+    expect(listedAnswer.json()).toEqual({
+      kind: "remote-port-forwards-listed",
+      forwards: [
+        expect.objectContaining({
+          forwardId: opened.forward.forwardId,
+          port: 4321,
+          connections: 0,
+        }),
+      ],
+    });
+
+    // Read-only device cannot close the owner's forward either.
+    expect(
+      (
+        await call(
+          harness,
+          signed(readOnlyProxy, {
+            path: "/api/server-proxy/forwards/close",
+            body: JSON.stringify({
+              kind: "close-remote-port-forward",
+              forwardId: opened.forward.forwardId,
+            }),
+          }),
+        )
+      ).status,
+    ).toBe(403);
+
+    const closedAnswer = await call(
+      harness,
+      signed(owner, {
+        path: "/api/server-proxy/forwards/close",
+        body: JSON.stringify({
+          kind: "close-remote-port-forward",
+          forwardId: opened.forward.forwardId,
+        }),
+      }),
+    );
+    expect(closedAnswer.status).toBe(200);
+    expect(closedAnswer.json()).toEqual({
+      kind: "remote-port-forward-closed",
+      forwardId: opened.forward.forwardId,
+    });
+
+    const afterClose = await call(
+      harness,
+      signed(owner, { method: "GET", path: "/api/server-proxy/forwards" }),
+    );
+    expect(afterClose.status).toBe(200);
+    expect(afterClose.json()).toEqual({
+      kind: "remote-port-forwards-listed",
+      forwards: [],
+    });
+  });
 });

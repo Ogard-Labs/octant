@@ -16,7 +16,7 @@ const brandedUuid = <B extends string>(brand: Parameters<typeof Schema.brand<B>>
 export const ThemeMode = Schema.Literals(["system", "light", "dark"]);
 export type ThemeMode = typeof ThemeMode.Type;
 
-export const ThemeDensity = Schema.Literals(["comfortable", "compact"]);
+export const ThemeDensity = Schema.Literals(["compact", "comfortable", "spacious"]);
 export type ThemeDensity = typeof ThemeDensity.Type;
 
 export const ThemeTranslucency = Schema.Literals(["translucent", "opaque"]);
@@ -378,15 +378,17 @@ export const AppBackground = Schema.Union([
 export type AppBackground = typeof AppBackground.Type;
 
 // The retired pattern kind still decodes so older rows load. A new install
-// starts on the character field: a flat page made the start screens read as an
-// empty grey box, and a coloured glow behind the heading competed with it.
-// Rows saved since the ground existed carry their own choice, "none"
-// included, so this reaches fresh installs and Reset only.
+// opens on the Ridges pixel ground on welcome screens: layered silver crests
+// with a subtle accent horizon glow that keeps the sky behind the heading
+// empty, calms behind the composer, and switches to Plain in one click. Rows
+// saved since the ground existed carry their own choice, "none" included, so
+// this reaches fresh installs and Reset only.
 export const DEFAULT_APP_BACKGROUND: AppBackground = Schema.decodeSync(
   AppBackground,
   STRICT_DECODE_OPTIONS,
 )({
-  kind: "characters",
+  kind: "pixels",
+  scene: "ridges",
 });
 
 // What a row written before the ground existed replays as. Those people saw
@@ -425,6 +427,12 @@ export type ThemeCustomSeeds = typeof ThemeCustomSeeds.Type;
 /** The id the preset pickers use for the preset built from the seeds. */
 export const CUSTOM_THEME_PRESET_ID = "custom";
 
+/** Neutral baseline for the continuous built-in preset contrast slider (0–100). */
+export const DEFAULT_PRESET_CONTRAST = 50;
+
+export const ThemePresetContrast = Schema.Int.check(Schema.isBetween({ minimum: 0, maximum: 100 }));
+export type ThemePresetContrast = typeof ThemePresetContrast.Type;
+
 export const ThemeSettings = Schema.Struct({
   mode: ThemeMode,
   lightPresetId: Schema.optional(ThemePresetId),
@@ -440,6 +448,13 @@ export const ThemeSettings = Schema.Struct({
    */
   customThemeLight: Schema.optional(ThemeCustomSeeds),
   customThemeDark: Schema.optional(ThemeCustomSeeds),
+  /**
+   * Continuous contrast tuning (0–100, default 50) for built-in theme presets.
+   * Values below 50 soften hairlines and control separation; values above 50
+   * sharpen borders, controls, and muted text while preserving WCAG floors.
+   * Ignored when Increased contrast is on or a Custom preset is active.
+   */
+  presetContrast: Schema.optional(ThemePresetContrast),
   /**
    * Grayscale text smoothing on a Mac: "auto" and "on" smooth; "off" leaves
    * the system default, which draws fuller, grainier strokes. The weights are
@@ -514,7 +529,7 @@ export const DEFAULT_THEME_SETTINGS: ThemeSettings = {
       // The platform face (SF Pro on a Mac): it is what makes Octant read as
       // a native app. Geist stays bundled as a choice on Settings › Text.
       family: "system-ui, -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif",
-      size: 14,
+      size: 13,
       weight: 400,
     },
     editor: {

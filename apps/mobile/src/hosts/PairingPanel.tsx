@@ -142,7 +142,7 @@ export function PairingPanel(props: PairingPanelProps) {
           padding: 0,
         },
         button: {
-          backgroundColor: colors.accent,
+          backgroundColor: colors.send,
           minHeight: 48,
           paddingVertical: 13,
           paddingHorizontal: mobileSpacing.md,

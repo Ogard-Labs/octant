@@ -115,3 +115,40 @@ it("preserves a removal notice when removing a server Project whose server was u
     notice,
   });
 });
+
+it("reads a bound server Project's live load snapshot and maps refusal and non-Linux answers", async () => {
+  const snapshot = {
+    cores: 8,
+    cpuPercent: 37,
+    memory: { usedBytes: 4_000_000_000, totalBytes: 16_000_000_000 },
+    sampledAt: "2026-12-11T12:00:00.000Z",
+  };
+  const fetch = vi
+    .fn<typeof globalThis.fetch>()
+    .mockResolvedValueOnce(Response.json(snapshot))
+    .mockResolvedValueOnce(new Response("{}", { status: 403 }))
+    .mockResolvedValueOnce(new Response("{}", { status: 501 }));
+  const client = createServerProjectsClient({
+    baseUrl: "http://127.0.0.1:1234",
+    windowCapability: "private-window-token",
+    fetch,
+  });
+  if (client.resources === undefined) throw new Error("missing server resources reader");
+  const abort = new AbortController();
+
+  expect(await client.resources(projectId, abort.signal)).toEqual({
+    status: "ready",
+    snapshot,
+  });
+  expect(fetch).toHaveBeenNthCalledWith(
+    1,
+    `http://127.0.0.1:1234/api/server-projects/resources?projectId=${encodeURIComponent(projectId)}`,
+    expect.objectContaining({
+      method: "GET",
+      signal: abort.signal,
+      headers: expect.objectContaining({ "x-octant-window-capability": "private-window-token" }),
+    }),
+  );
+  expect(await client.resources(projectId)).toEqual({ status: "refused" });
+  expect(await client.resources(projectId)).toEqual({ status: "unsupported" });
+});

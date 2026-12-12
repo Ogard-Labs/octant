@@ -21,6 +21,7 @@ import {
   type MobileProviderDirectoryEntry,
   type RemoteSessionStanding,
 } from "@octant/client-runtime";
+import type { ProjectAction, ProjectOrigin } from "@octant/contracts";
 import { createExpoSecureStringStorage } from "../hosts/expoSecureStorage";
 import { sealedFile } from "../outbox/sealedFile";
 import { createSealedText } from "../outbox/sealedText";
@@ -31,6 +32,17 @@ import { keepReadCursors, loadReadCursors } from "./readCursorFile";
 import { createThreadDrafts, liveThreadDrafts, type ThreadDrafts } from "./threadDrafts";
 import { createRequestGuard } from "./requestGuard";
 import { rowNamesProvider } from "./threadRowPresentation";
+
+export interface MobileProjectRecord {
+  readonly hostId: string;
+  readonly projectId: string;
+  readonly name: string;
+  readonly mode?: "work" | "code";
+  readonly version?: number;
+  readonly origin?: ProjectOrigin;
+  readonly actions?: ReadonlyArray<ProjectAction>;
+  readonly developerToolsEnabled?: boolean;
+}
 
 /**
  * The threads of every paired computer, read once for every place. Home's
@@ -54,6 +66,10 @@ export interface MobileThreads {
   readonly drafts: ThreadDrafts;
   readonly hostLabel: (hostId: string) => string;
   readonly projectName: (row: MobileInboxRow) => string | undefined;
+  /** Whether a Work thread lives on a host-created scratch folder (grouped under No Project). */
+  readonly isScratchProject: (row: MobileInboxRow) => boolean;
+  /** Metadata (saved actions, origin, version) for one Project, including scratch folders. */
+  readonly projectFor: (hostId: string, projectId: string) => MobileProjectRecord | undefined;
   /**
    * Who answers a thread, for its row's mark: unknown until its computer's
    * directory is read, and never while the person's computers offer only one
@@ -68,17 +84,13 @@ export interface MobileThreads {
    */
   readonly lastStanding: (hostId: string) => RemoteSessionStanding | undefined;
   readonly noteStanding: (hostId: string, standing: RemoteSessionStanding) => void;
-  /** Every Project the paired computers name, for the Threads filter. */
-  readonly projects: ReadonlyArray<{
-    readonly hostId: string;
-    readonly projectId: string;
-    readonly name: string;
-  }>;
+  /** Non-scratch Projects the paired computers name, for Project pickers and filters. */
+  readonly projects: ReadonlyArray<MobileProjectRecord>;
 }
 
 // In memory, through the app's lock: the rows each computer last answered.
 let lastRows: ReadonlyArray<MobileInboxRow> = [];
-let lastProjects: MobileThreads["projects"] = [];
+let lastProjects: ReadonlyArray<MobileProjectRecord> = [];
 let lastStandings: ReadonlyMap<string, RemoteSessionStanding> = new Map();
 // What was said of one pairing says nothing of the next with the same computer.
 const pairingKey = (host: KeptPairing) => `${host.hostId}:${host.hostKeyFingerprint}:${host.keyId}`;
@@ -134,9 +146,10 @@ export function MobileThreadsProvider(props: { readonly children: ReactNode }) {
   useEffect(() => {
     if (keeps) lastRows = held;
   }, [held, keeps]);
-  const [projects, setProjects] = useState<MobileThreads["projects"]>(() =>
+  const [projects, setProjects] = useState<ReadonlyArray<MobileProjectRecord>>(() =>
     keeps ? lastProjects : [],
   );
+  const [projectsEpoch, setProjectsEpoch] = useState(0);
   useEffect(() => {
     if (keeps) lastProjects = projects;
   }, [keeps, projects]);
@@ -260,6 +273,7 @@ export function MobileThreadsProvider(props: { readonly children: ReactNode }) {
       setRows((current) => withUnreached(result.rows, current, answered));
       setFailures(result.failures);
       readThrough(result.rows);
+      setProjectsEpoch((current) => current + 1);
     } catch (cause) {
       if (!requestGuard.isCurrent(request)) return;
       setFailures([]);
@@ -289,19 +303,32 @@ export function MobileThreadsProvider(props: { readonly children: ReactNode }) {
           fetchMobileCodeProjects(transport).catch(() => undefined),
         ]);
         if (work === undefined && code === undefined) return undefined;
-        const named = new Map(
-          [...(work ?? []), ...(code ?? [])].map((project) => [
-            String(project.projectId),
-            project.name,
-          ]),
-        );
+        const records = new Map<string, MobileProjectRecord>();
+        for (const project of work ?? []) {
+          records.set(String(project.projectId), {
+            hostId: transport.hostId,
+            projectId: String(project.projectId),
+            name: project.name,
+            mode: "work",
+            ...(project.version === undefined ? {} : { version: project.version }),
+            ...(project.origin === undefined ? {} : { origin: project.origin }),
+            ...(project.actions === undefined ? {} : { actions: project.actions }),
+            ...(project.developerToolsEnabled === true ? { developerToolsEnabled: true } : {}),
+          });
+        }
+        for (const project of code ?? []) {
+          records.set(String(project.projectId), {
+            hostId: transport.hostId,
+            projectId: String(project.projectId),
+            name: project.name,
+            mode: "code",
+            ...(project.version === undefined ? {} : { version: project.version }),
+            ...(project.actions === undefined ? {} : { actions: project.actions }),
+          });
+        }
         return {
           hostId: transport.hostId,
-          named: [...named].map(([projectId, name]) => ({
-            hostId: transport.hostId,
-            projectId,
-            name,
-          })),
+          named: [...records.values()],
         };
       }),
     ).then((entries) => {
@@ -316,7 +343,7 @@ export function MobileThreadsProvider(props: { readonly children: ReactNode }) {
     return () => {
       cancelled = true;
     };
-  }, [transports]);
+  }, [projectsEpoch, transports]);
 
   // Only what a row's mark needs; a computer whose directory cannot be read
   // leaves its rows unmarked, and its threads are listed all the same.
@@ -472,9 +499,14 @@ export function MobileThreadsProvider(props: { readonly children: ReactNode }) {
   }, []);
   const value = useMemo<MobileThreads>(() => {
     const labels = new Map(hosts.map((host) => [host.hostId, host.label]));
-    const names = new Map(
-      projects.map((project) => [`${project.hostId}:${project.projectId}`, project.name]),
+    const byKey = new Map(
+      projects.map((project) => [`${project.hostId}:${project.projectId}`, project]),
     );
+    const pickerProjects = projects.filter((project) => project.origin !== "scratch");
+    const isScratch = (row: MobileInboxRow): boolean =>
+      row.mode === "work" &&
+      row.projectId !== undefined &&
+      byKey.get(`${row.hostId}:${row.projectId}`)?.origin === "scratch";
     return {
       rows,
       failures,
@@ -486,7 +518,9 @@ export function MobileThreadsProvider(props: { readonly children: ReactNode }) {
       settled,
       undoable,
       clearUndo,
-      projects,
+      projects: pickerProjects,
+      projectFor: (hostId, projectId) => byKey.get(`${hostId}:${projectId}`),
+      isScratchProject: isScratch,
       lastStanding: (hostId) => {
         const host = hosts.find((entry) => entry.hostId === hostId);
         return host === undefined ? undefined : standings.get(pairingKey(host));
@@ -497,8 +531,10 @@ export function MobileThreadsProvider(props: { readonly children: ReactNode }) {
         row.providerInstanceId === undefined || !namesProviders
           ? undefined
           : providers.get(`${row.hostId}:${row.providerInstanceId}`),
-      projectName: (row) =>
-        row.projectId === undefined ? undefined : names.get(`${row.hostId}:${row.projectId}`),
+      projectName: (row) => {
+        if (row.projectId === undefined || isScratch(row)) return undefined;
+        return byKey.get(`${row.hostId}:${row.projectId}`)?.name;
+      },
     };
   }, [
     clearUndo,

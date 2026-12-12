@@ -43,6 +43,7 @@ export function PairedComputerConnectDialog(props: PairedComputerConnectDialogPr
     onClose,
   } = props;
   const codeId = useId();
+  const titleId = useId();
   const [code, setCode] = useState("");
   const [busy, setBusy] = useState(false);
   const [errorMessage, setErrorMessage] = useState<string>();
@@ -106,9 +107,16 @@ export function PairedComputerConnectDialog(props: PairedComputerConnectDialogPr
   );
 
   return (
-    <OctantDialog label={`Connect to ${hostName}`} onClose={resetAndClose} open={open}>
+    <OctantDialog
+      label={`Connect to ${hostName}`}
+      labelledBy={titleId}
+      onClose={resetAndClose}
+      open={open}
+    >
       <div className="settings-panel__stack">
-        <h2>Connect to {hostName}</h2>
+        <h2 className="octant-dialog__title" id={titleId}>
+          Connect to {hostName}
+        </h2>
         <SettingsFactList
           facts={[
             { label: "Computer", value: hostName },
@@ -144,18 +152,17 @@ export function PairedComputerConnectDialog(props: PairedComputerConnectDialogPr
             {errorMessage === undefined ? null : (
               <SettingsState kind="error">{errorMessage}</SettingsState>
             )}
-            <div className="host-settings__controls">
+            <div className="octant-dialog__actions">
+              <OctantButton onClick={resetAndClose} type="button" variant="outline">
+                Stay watching
+              </OctantButton>
               <OctantButton
                 disabled={busy || code.trim().length === 0}
                 onClick={() => void startConnect()}
-                size="sm"
                 type="button"
                 variant="default"
               >
                 Connect
-              </OctantButton>
-              <OctantButton onClick={resetAndClose} size="sm" type="button" variant="secondary">
-                Stay watching
               </OctantButton>
             </div>
           </>

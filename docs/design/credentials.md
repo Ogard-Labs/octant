@@ -201,8 +201,8 @@
     returns a value, and that `octant_credential` is not a general command runner:
     ordinary commands stay with the terminal and shell.
 - **One-use credential cards.** The credential tool's `request` operation can
-  ask the person, at the owning local window or, not built yet, a paired device
-  that can open the thread, to authorize one supported integration operation.
+  ask the person, at the owning local window or a host-person-paired Full device
+  that started the turn, to authorize one supported integration operation.
   The first consumer is `linear-account-check`, a fixed read-only
   `viewer { id }` request to `https://api.linear.app/graphql`. It is available
   in Code when the provider carries app-managed tools, the profile allows the
@@ -231,9 +231,12 @@
     request, one quiet line with its outcome stays at the end of the
     conversation ([Thread view: Credential requests](thread-view.md#credential-requests)).
   - The card submits privately to `/api/credential-requests`, authenticated to
-    its originating window or paired device (maintainer decision, 2026-11-12; not
-    built yet: today paired clients are refused). It neither submits a
-    chat message nor writes a credential to the journal. The host immediately
+    its originating local window or host-person-paired Full device (maintainer
+    decision, 2026-11-12; restricted, read-only, hub-introduced guest, and
+    agent-grant devices are refused, and paired session standing is rechecked
+    before and after reading the request body). It neither submits a
+    chat message nor writes a credential to the journal, and no secret value
+    ever returns in network payloads or logs. The host immediately
     claims the request before asynchronous work, rechecks thread, Project,
     checkout, provider, profile and window authority, and performs at most one
     HTTPS request with redirects refused. The secret is transient request
@@ -722,8 +725,12 @@
     binding ID; the Code conversation offers the same review/run service to the
     person.
     Every run needs a separate one-use credential approval within three minutes,
-    the originating registered local window or, not built yet, the originating
-    paired device, and ordinary Code command policy.
+    the originating registered local window or originating host-person-paired
+    Full device, and ordinary Code command policy. Saving or removing bindings
+    stays local-window only, restricted, read-only, hub-introduced guest, and
+    agent-grant devices are refused, and a paired device's approval, denial, or
+    cancellation is journaled with the device's `EventActor`; secret values
+    never leave the host or enter network payloads or logs.
     Ask for approvals and Auto-accept edits keep the recipient OS-confined;
     Full access with Strict off permits ordinary unrestricted commands. Strict
     keeps the recipient confined at Full access too. A host command borrows the
@@ -733,7 +740,7 @@
     refuse. Ordinary approvals and Auto Shield remain additional to credential
     consent; saving a binding never approves an ordinary command or destination.
     No routine, managed-child tool set,
-    paired scope or headless caller inherits it.
+    restricted/guest paired scope or headless caller inherits it.
     The server derives the current Project, checkout, profile, provider and
     active-turn posture. After process preparation it rechecks Project/checkout
     authority synchronously, asks the owning root seam to verify the managed

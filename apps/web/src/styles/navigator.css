@@ -135,7 +135,7 @@
   justify-content: center;
   border-radius: var(--oct-radius-pill);
   background: color-mix(in oklab, var(--oct-accent) 16%, transparent);
-  color: var(--oct-accent);
+  color: var(--oct-accent-fg);
 }
 
 .navigator-panel--dock .navigator-panel__face {
@@ -218,7 +218,7 @@
   border: 1px solid color-mix(in oklab, var(--oct-accent) 26%, transparent);
   border-radius: var(--oct-radius-md);
   background: color-mix(in oklab, var(--oct-accent) 14%, transparent);
-  color: var(--oct-accent);
+  color: var(--oct-accent-fg);
 }
 
 .navigator-panel__setup-card strong {

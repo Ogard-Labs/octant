@@ -36,7 +36,7 @@ import {
   renderProviderTurnPrompt,
 } from "@octant/provider-sdk/chat-conformance";
 import { Schema } from "effect";
-import { AGENTS_TOOL_DEFINITION } from "../agentRun/agentRunManagedTools";
+import { agentsToolDefinition } from "../agentRun/agentRunManagedTools";
 import {
   chatRoutineProposalDefinition,
   routineProposalDefinition,
@@ -131,6 +131,7 @@ export type AgentPromptContext = (typeof AGENT_PROMPT_CONTEXTS)[number];
 
 /** Guided tools the widest turn of no measured context carries, each with why. */
 export const NOT_MEASURED_TOOLS: Readonly<Record<string, string>> = {
+  octant_propose_plan: "offered only on Plan turns, where writing tools are withheld",
   octant_side_chat_list_files: "a Side Chat's only tools, beside no other",
   octant_side_chat_read_file: "a Side Chat's only tools, beside no other",
   octant_side_chat_search_files: "a Side Chat's only tools, beside no other",
@@ -280,8 +281,8 @@ function widestOf(
   return bytes(JSON.stringify(left)) >= bytes(JSON.stringify(right)) ? left : right;
 }
 
-const EVERYWHERE: ReadonlyArray<ProviderToolDefinition> = [
-  AGENTS_TOOL_DEFINITION,
+const leadTools = (mode: OctantMode): ReadonlyArray<ProviderToolDefinition> => [
+  agentsToolDefinition(mode),
   widestOf(MAC_TOOL, DESKTOP_TOOL),
   projectMemoryDefinition,
   PAST_THREADS_TOOL_DEFINITION,
@@ -308,7 +309,7 @@ function octantTools(context: AgentPromptContext): ReadonlyArray<ProviderToolDef
   switch (context) {
     case "chat":
       return [
-        ...EVERYWHERE,
+        ...leadTools(context),
         BROWSER_TOOL_DEFINITION,
         ...mediaTools("chat", ALL_MEDIA),
         canvasTool("chat", "thread"),
@@ -324,13 +325,17 @@ function octantTools(context: AgentPromptContext): ReadonlyArray<ProviderToolDef
       ];
     case "work":
       return [
-        ...EVERYWHERE,
+        ...leadTools(context),
         ...mediaTools("work", ALL_MEDIA),
         canvasTool("work", "thread"),
         BROWSER_TOOL_DEFINITION,
         OCTANT_REQUEST_SECRET_TOOL,
         OCTANT_CREDENTIAL_TOOL,
-        threadsToolDefinition(["list", "read", "wait", "send", "acknowledge", "receipts", "help"]),
+        threadsToolDefinition(
+          ["list", "read", "wait", "send", "acknowledge", "receipts", "start", "help"],
+          "project",
+          "work",
+        ),
         sideTaskDefinition(false, false),
         routineProposalDefinition,
         workRoutinesDefinition,
@@ -339,7 +344,7 @@ function octantTools(context: AgentPromptContext): ReadonlyArray<ProviderToolDef
       ];
     case "code":
       return [
-        ...EVERYWHERE,
+        ...leadTools(context),
         SEND_TO_USER_TOOL_DEFINITION,
         // A coordinator's turn carries its playbooks.
         PLAYBOOKS_TOOL_DEFINITION,

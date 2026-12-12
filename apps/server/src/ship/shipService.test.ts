@@ -215,4 +215,80 @@ describe("publishing to a target the person owns", () => {
       receipt: { outcome: "published" },
     });
   });
+
+  it("registers a new git-branch target disabled by default and checks the remote exists", async () => {
+    const stored: ShipTarget[] = [];
+    const journal = { append: vi.fn() };
+    const service = new ShipService({
+      listTargets: () => stored,
+      writeTarget: (next) => {
+        stored.push(next);
+      },
+      checkout: async () => ({
+        checkoutRoot: "/repos/site",
+        clean: true,
+        headRevision: revision,
+        reviewedRevision: revision,
+        executionPolicy: "approval-gated",
+        remotes: ["origin"],
+      }),
+      observedArtifact: async () => ({ digest, producedByRunId: "run-1" }),
+      credentialHandle: async () => ({ handleId: "handle-1" }),
+      publish: async () => ({ outcome: "published" }),
+      approval: () => undefined,
+      journal,
+      uuid: () => targetId,
+      clock: () => "2026-08-19T09:00:00.000Z" as never,
+    });
+
+    expect(
+      await service.execute({
+        kind: "register-ship-target",
+        threadId,
+        displayName: "Docs",
+        destination: {
+          kind: "git-branch",
+          remoteName: "missing",
+          branch: "gh-pages",
+          artifactDirectory: "dist",
+        },
+      }),
+    ).toMatchObject({ kind: "ship-refused", reason: "remote-unavailable" });
+
+    const created = await service.execute({
+      kind: "register-ship-target",
+      threadId,
+      displayName: "Docs",
+      destination: {
+        kind: "git-branch",
+        remoteName: "origin",
+        branch: "gh-pages",
+        artifactDirectory: "dist",
+      },
+    });
+    expect(created).toMatchObject({
+      kind: "ship-targets",
+      targets: [{ id: targetId, displayName: "Docs", enabled: false, version: 1 }],
+    });
+  });
+
+  it("refuses when the live artifact digest diverges from the build digest observed by the host", async () => {
+    const h = harness({
+      artifact: {
+        digest: `sha256:${"c".repeat(64)}`,
+        observedDigest: digest,
+        producedByRunId: "run-1",
+      } as never,
+    });
+
+    expect(await h.service.execute({ kind: "plan-ship", targetId, threadId })).toMatchObject({
+      kind: "ship-refused",
+      reason: "artifact-digest-mismatch",
+    });
+    expect(await h.service.execute(shipCommand)).toMatchObject({
+      kind: "ship-receipt",
+      receipt: { outcome: "refused", reason: "artifact-digest-mismatch" },
+    });
+    expect(h.publish).not.toHaveBeenCalled();
+  });
 });

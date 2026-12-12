@@ -434,4 +434,61 @@ describe("EnvironmentThreadPullRequests", () => {
       null,
     ]);
   });
+
+  it("opens an inline checks popover with Details links without opening the pull request or nesting buttons", async () => {
+    const user = userEvent.setup();
+    const onOpen = vi.fn();
+    const onOpenExternal = vi.fn();
+    const { container } = render(
+      <EnvironmentThreadPullRequests
+        onOpen={onOpen}
+        onOpenExternal={onOpenExternal}
+        repositoryHost="github.com"
+        summaries={summaries([
+          summary(431, {
+            title: "Streamline reader workflows",
+            checks: "pending",
+            checkCounts: { passed: 23, total: 25 },
+            checkRuns: [
+              {
+                name: "test (core)",
+                state: "pending",
+                detailsUrl: "https://github.com/acme/repo/actions/runs/431/job/1",
+              },
+              {
+                name: "snapshot-test",
+                state: "pending",
+                detailsUrl: "https://github.com/acme/repo/actions/runs/431/job/2",
+              },
+              {
+                name: "lint",
+                state: "success",
+                detailsUrl: "https://github.com/acme/repo/actions/runs/431/job/3",
+              },
+            ],
+          }),
+        ])}
+      />,
+    );
+    expect(container.querySelectorAll("button button")).toHaveLength(0);
+
+    await user.click(
+      screen.getByRole("button", { name: "Checks for pull request #431: 2 of 25 running" }),
+    );
+    expect(onOpen).not.toHaveBeenCalled();
+    const dialog = await screen.findByRole("dialog", {
+      name: "Some checks haven't completed yet",
+    });
+    expect(within(dialog).getByText("2 of 25 running")).toBeVisible();
+    expect(within(dialog).getByText("test (core)")).toBeVisible();
+    expect(within(dialog).queryByText("lint")).toBeNull();
+
+    await user.click(within(dialog).getByRole("button", { name: "Show all" }));
+    expect(within(dialog).getByText("lint")).toBeVisible();
+
+    await user.click(within(dialog).getByRole("button", { name: "Details for test (core)" }));
+    expect(onOpenExternal).toHaveBeenCalledWith(
+      "https://github.com/acme/repo/actions/runs/431/job/1",
+    );
+  });
 });

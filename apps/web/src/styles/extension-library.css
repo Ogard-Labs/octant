@@ -347,7 +347,8 @@ html[data-octant-reduced-motion="true"] .library__row--skeleton {
 .library-detail__title h3 {
   margin: 0;
   overflow-wrap: anywhere;
-  font-size: var(--oct-text-base);
+  color: var(--oct-fg-strong);
+  font-size: var(--oct-text-lg);
   font-weight: var(--oct-weight-strong);
 }
 
@@ -408,6 +409,7 @@ html[data-octant-reduced-motion="true"] .library__row--skeleton {
 .library-detail__actions {
   display: flex;
   flex-wrap: wrap;
+  justify-content: flex-end;
   gap: var(--oct-space-2);
 }
 

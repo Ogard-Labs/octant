@@ -10,6 +10,7 @@ import { TrackerMentionChip } from "../trackerMentions/TrackerMentionChip";
 import { useThreadReferences } from "../threadReferences/useThreadReferences";
 import { useTrackerReferenceResolutions } from "../tracker/TrackerReferenceContext";
 import { renderWithTrackerReferences } from "../tracker/TrackerReferenceText";
+import { renderPromptTokens } from "./promptTokens";
 
 /**
  * A message's text with its tracker tags and what it mentioned as chips. The
@@ -69,6 +70,7 @@ export function SentMentionText(props: {
         .filter((span) => span.start >= start && span.end <= end)
         .map((span) => ({ ...span, start: span.start - start, end: span.end - start })),
       byIdentity,
+      renderPromptTokens,
     );
   const parts: ReactNode[] = [];
   let cursor = 0;

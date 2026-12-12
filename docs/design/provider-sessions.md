@@ -964,10 +964,14 @@ authentication, Project root, account directory history) still decide. A
 thread purge erases the identity of the session the thread recorded. A Work
 or Code thread started from a provider session begun outside Octant journals
 that session's earlier conversation once, bounded, under its own
-`native-session-history` aggregate in the adoption's unit, as the thread's
-record only: no turn, handoff, or usage read folds it, so it is never sent
-back to the provider, which already holds it, and is never billed; replay and
-thread search read it, and a thread purge erases it
+`native-session-history` aggregate in the adoption's unit. Ordinary follow-up
+turns in the same native session and usage reads never fold it, so it is never
+sent back to the provider that already holds it and is never billed; fork,
+provider-switch, and rewind handoffs carry imported session messages (both
+adopted `native-session-history` and imported `thread-terminal-session`,
+including across same-Project fork ancestors) chronologically ahead of native
+turns within the shared handoff budget and with honest imported provenance.
+Replay and thread search read it, and a thread purge erases it
 ([Imported history](runtime-claude.md#imported-history)). Codex restates the model and its
 reasoning effort on each turn, and Claude resumes the SDK session under the new
 model. Another model on any other driver still fails closed. A change of

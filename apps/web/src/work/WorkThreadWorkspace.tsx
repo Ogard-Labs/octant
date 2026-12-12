@@ -32,6 +32,7 @@ import { ConversationInputs } from "../continuity/ConversationInputs";
 import { sideChatDraftNotice } from "../composer/sideChatDraftNotice";
 import { serverCodeThreadProviderGroups } from "../code/composer/serverCodeComposer";
 import { serverCodeProjectFor, useServerCodeProjects } from "../projects/serverProjectEntries";
+import { useCloudMachineProjectWake } from "../projects/useCloudMachineProjectWake";
 import { threadCompactionSubject } from "../context/CompactionDivider";
 import { useComposerCompacting } from "../context/composerContextMeterScope";
 import { ComposerAttachButton, type ComposerThreadAction } from "../composer/ComposerAttachButton";
@@ -234,6 +235,8 @@ import { RemoteHelperResultCards } from "../agents/RemoteHelperResultCards";
 import { HelperQuestionCards, SteeredHelperQuestions } from "../agents/HelperQuestionCards";
 import { SteeredMessages } from "../messageQueue/SteeredMessages";
 import { AssistantMessageBody } from "../transcript/AssistantMessageBody";
+import type { CitedFile } from "../markdown/citedFile";
+import { MarkdownFileActionsContext } from "../markdown/markdownLinkActions";
 import {
   documentIsVisible,
   scheduleVisibleInterval,
@@ -255,6 +258,7 @@ import {
 } from "../credentials/threadSecretSurfaces";
 import { TranscriptWindow } from "../transcript/TranscriptWindow";
 import type { TranscriptOutlinePreview } from "../transcript/TranscriptOutline";
+import type { TerminalSessionClient } from "@octant/client-runtime/terminal-session-client";
 import { ImportedTerminalHistory } from "../terminalSessions/ImportedTerminalHistory";
 import {
   LoadEarlierMessages,
@@ -841,6 +845,10 @@ function turnHeaderOutcome(turn: WorkTurnState): TurnHeaderOutcome {
 
 export interface WorkThreadWorkspaceProps {
   readonly readOnly?: boolean;
+  /** Set when this view runs in a paired browser rather than a local desktop window. */
+  readonly pairedDevice?: boolean;
+  /** True when the host says this paired browser acts as the host's own person (Full). */
+  readonly actsAsHostPerson?: boolean;
   readonly title: string;
   readonly threadId: WorkThreadId;
   /**
@@ -879,6 +887,8 @@ export interface WorkThreadWorkspaceProps {
   readonly windowCapability?: string;
   /** The session's port to the host this device acts as the person on, for its secret cards. */
   readonly pairedThreadSecrets?: PairedThreadSecretsPort | undefined;
+  /** Imported terminal session history over the paired session; absent builds one from serverUrl. */
+  readonly terminalSessionClient?: TerminalSessionClient;
   readonly messageQueueClient?: ThreadMessageQueueClient;
   /** The thread's live tasks and outside sessions; absent builds one from the server address. */
   readonly sessionClient?: ThreadSessionClient<WorkThreadId>;
@@ -900,6 +910,12 @@ export interface WorkThreadWorkspaceProps {
   readonly onThreadUpdated?: (thread: WorkThread) => void;
   /** Opens a thread this one made, such as a fork; absent, Fork from here is not offered. */
   readonly onOpenWorkThread?: (thread: WorkThread) => void;
+  /** Worker cards and waiting worker asks shown at the end of a coordinator's transcript. */
+  readonly coordinatorWorkers?: ReactNode;
+  /** Coordinator proposal cards and worker asks shown in the stack above the composer. */
+  readonly coordinatorAsks?: ReactNode;
+  /** Opens a file cited in a reply in this thread's Files tool. */
+  readonly onOpenCitedFile?: (file: CitedFile) => void;
   readonly draftStore?: ComposerThreadDraftStore;
 }
 
@@ -1229,6 +1245,15 @@ export function WorkThreadWorkspace(given: WorkThreadWorkspaceProps) {
   const serverWorkProject = serverCodeProjectFor(useServerCodeProjects().workProjects, projectId);
   const props = serverWorkProject === undefined ? given : withoutHostTools(given);
   const readOnly = props.readOnly === true;
+  const onOpenCitedFile = props.onOpenCitedFile;
+  const fileActions = useMemo(
+    () => (onOpenCitedFile === undefined ? undefined : { openCitedFile: onOpenCitedFile }),
+    [onOpenCitedFile],
+  );
+  const cloudMachineWakeNotice = useCloudMachineProjectWake({
+    project: serverWorkProject,
+    autoWake: !readOnly,
+  });
   const [thread, setThread] = useState<WorkThread | undefined>(props.initialThread);
   const [lessonSource, setLessonSource] = useState<{
     readonly threadId: string;
@@ -1375,11 +1400,13 @@ export function WorkThreadWorkspace(given: WorkThreadWorkspaceProps) {
   const [deliveryChanging, setDeliveryChanging] = useState(false);
   const [confirmArtifacts, setConfirmArtifacts] = useState(false);
   // The account must allow Claude artifacts for the thread to choose them; a
-  // thread that already chose them can always go back to Canvas.
+  // thread that already chose them can always go back to Canvas. On a paired
+  // browser, only a Full host-person session may choose hosted artifacts.
   const artifactsChoosable =
     thread !== undefined &&
     thread.lifecycle === "active" &&
     props.readOnly !== true &&
+    (props.pairedDevice !== true || props.actsAsHostPerson === true) &&
     threadMayChooseArtifacts(props.providerGroups ?? [], thread.providerInstanceId, "work");
   const [accessChanging, setAccessChanging] = useState(false);
   // Work and Code share one set of levels; the composer moves this thread to
@@ -3703,6 +3730,9 @@ export function WorkThreadWorkspace(given: WorkThreadWorkspaceProps) {
                 <>
                   <ImportedTerminalHistory
                     threadId={String(props.threadId)}
+                    {...(props.terminalSessionClient === undefined
+                      ? {}
+                      : { client: props.terminalSessionClient })}
                     {...(props.serverUrl === undefined ? {} : { serverUrl: props.serverUrl })}
                     {...(props.windowCapability === undefined
                       ? {}
@@ -3955,7 +3985,9 @@ export function WorkThreadWorkspace(given: WorkThreadWorkspaceProps) {
                           />
                         )}
                         {row.entry.text === "" ? null : (
-                          <AssistantMessageBody body={row.entry.text} streaming={row.streaming} />
+                          <MarkdownFileActionsContext.Provider value={fileActions}>
+                            <AssistantMessageBody body={row.entry.text} streaming={row.streaming} />
+                          </MarkdownFileActionsContext.Provider>
                         )}
                         {row.turn.transcript.findLast((entry) => entry.role === "assistant") ===
                         row.entry
@@ -4152,6 +4184,7 @@ export function WorkThreadWorkspace(given: WorkThreadWorkspaceProps) {
                       )}
                     </div>
                   )}
+                  {props.coordinatorWorkers}
                 </>
               }
             />
@@ -4344,6 +4377,7 @@ export function WorkThreadWorkspace(given: WorkThreadWorkspaceProps) {
               threadKind="work-thread"
               turnActive={turnRunning}
             />
+            {readOnly ? null : props.coordinatorAsks}
           </PendingRequests>
           {readOnly ? (
             <ComposerNoticeCard idPrefix="work-read-only" notices={threadNotices} />
@@ -4864,6 +4898,7 @@ export function WorkThreadWorkspace(given: WorkThreadWorkspaceProps) {
                       text: composerDraft.persistError,
                     },
                   ]),
+              ...(cloudMachineWakeNotice === undefined ? [] : [cloudMachineWakeNotice]),
               ...(errorMessage === undefined ||
               connectionLost ||
               (!readOnly && toolCatalogHandoffRequired)

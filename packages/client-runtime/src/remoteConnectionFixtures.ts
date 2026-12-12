@@ -584,6 +584,7 @@ export function createFakeRemoteServer(config: FakeRemoteServerConfig): FakeRemo
         path.startsWith("/api/replica-store/") ||
         path.startsWith("/api/replica-membership/") ||
         path.startsWith("/api/artifacts/") ||
+        path === "/api/threads/tool-call-records" ||
         path.startsWith("/api/person-memory") ||
         path === "/api/shell/settings" ||
         path.startsWith("/api/folders/") ||
@@ -600,7 +601,9 @@ export function createFakeRemoteServer(config: FakeRemoteServerConfig): FakeRemo
         path.startsWith("/api/shield/servers") ||
         path.startsWith("/api/apple/") ||
         path.startsWith("/api/browser/") ||
-        path.startsWith("/api/spend-ceilings")) &&
+        path.startsWith("/api/spend-ceilings") ||
+        path.startsWith("/api/thread-secrets/") ||
+        path.startsWith("/api/host-control/")) &&
       (method === "POST" || method === "GET")
     ) {
       if (!verifyProductProof(init, url)) {

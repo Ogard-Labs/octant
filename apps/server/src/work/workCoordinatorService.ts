@@ -1,0 +1,1156 @@
+import {
+  ActorId,
+  CorrelationId,
+  EventActorProviderInstanceId,
+  EventActorThreadId,
+  EventId,
+  LOCAL_HOST_ID,
+  MAX_PENDING_WORK_COORDINATOR_PROPOSALS,
+  UtcTimestamp,
+  WORK_COORDINATOR_AGGREGATE_TYPE,
+  WORK_COORDINATOR_EVENT_NAMES,
+  WORK_COORDINATOR_PROPOSAL_AGGREGATE_TYPE,
+  decodeProjectId,
+  decodeProviderInstanceId,
+  decodeProviderModelId,
+  decodeThreadWorkingDirectory,
+  decodeWorkCoordinatorCommand,
+  decodeWorkCoordinatorProposal,
+  decodeWorkCoordinatorProposalCommand,
+  decodeWorkCoordinatorProposalId,
+  decodeWorkCoordinatorStartInput,
+  decodeWorkCoordinatorView,
+  decodeWorkThreadId,
+  WorkThreadFailure as WorkThreadFailureSchema,
+  type CoordinatorWorkerState,
+  type CreateWorkThreadCommand,
+  type EventActor,
+  type Project,
+  type ProjectId,
+  type ProviderExecutionPolicy,
+  type ThreadWorkingDirectory,
+  type WindowId,
+  type WorkCoordinatorCommandOutcome,
+  type WorkCoordinatorDesignation,
+  type WorkCoordinatorProposal,
+  type WorkCoordinatorProposalOutcome,
+  type WorkCoordinatorStartInput,
+  type WorkCoordinatorView,
+  type WorkCoordinatorWorkerLevel,
+  type WorkSettings,
+  type WorkThread,
+  type WorkThreadCommandResult,
+  type WorkThreadFailure,
+  type WorkThreadId,
+} from "@octant/contracts";
+import {
+  coordinatorNoticeFor,
+  coordinatorStartingFor,
+  decideWorkCoordinatorDesignation,
+  decideWorkCoordinatorProposalResolution,
+  decideWorkCoordinatorStart,
+  decideWorkCoordinatorUndesignation,
+  normalizeWorkCoordinatorLevel,
+  readsAsWorkCoordinator,
+  workThreadAccessOf,
+  type WorkCoordinatorProjectFacts,
+  type WorkCoordinatorThreadFacts,
+} from "@octant/domain";
+import { Schema } from "effect";
+import { approvedWorkingFolderRoot } from "../approvedWorkingFolders";
+import type { InheritedExternalContentMark } from "../context/inheritedExternalContentMark";
+import type { CoordinatorCounts } from "../coordinator/coordinatorCountStore";
+import { ConcurrencyConflict } from "../persistence/journalErrors";
+import { OCTANT_LOCAL_ACTOR_ID } from "../shellService";
+import type { CoordinatorToolPort } from "../siblingThreads/siblingThreadTools";
+import type { WorkCoordinatorProjection } from "./workCoordinatorProjection";
+import type { WorkThreadExecutionContext } from "./workThreadService";
+
+const decodeActorId = Schema.decodeUnknownSync(ActorId);
+const decodeCorrelationId = Schema.decodeUnknownSync(CorrelationId);
+const decodeEventId = Schema.decodeUnknownSync(EventId);
+const decodeTimestamp = Schema.decodeUnknownSync(UtcTimestamp);
+const decodeEventActorProviderInstanceId = Schema.decodeUnknownSync(EventActorProviderInstanceId);
+const decodeEventActorThreadId = Schema.decodeUnknownSync(EventActorThreadId);
+const decodeWorkThreadFailure = Schema.decodeUnknownSync(WorkThreadFailureSchema);
+
+export const MAX_WORK_COORDINATOR_ROSTER_ROWS = 32;
+const HOUR_MS = 60 * 60_000;
+
+interface PendingWorkNotice {
+  readonly state: CoordinatorWorkerState;
+  readonly at: string;
+}
+
+type ToolAnswer = { readonly result: unknown; readonly isError: boolean };
+
+export interface WorkCoordinatorServiceOptions {
+  readonly journal: {
+    readonly append: (request: {
+      readonly aggregate: {
+        readonly aggregateType: string;
+        readonly aggregateId: string;
+      };
+      readonly expectedVersion: number;
+      readonly events: ReadonlyArray<{
+        readonly eventId: string;
+        readonly eventName: string;
+        readonly eventVersion: 1;
+        readonly correlationId: string;
+        readonly actor: EventActor;
+        readonly occurredAt: string;
+        readonly payload: unknown;
+      }>;
+    }) => void;
+  };
+  readonly projection: WorkCoordinatorProjection;
+  readonly readProject: (projectId: ProjectId) => Project | undefined;
+  readonly readThread: (threadId: WorkThreadId) => WorkThread | undefined;
+  readonly readThreads: () => ReadonlyArray<WorkThread>;
+  readonly readSettings: () => WorkSettings | undefined;
+  readonly canAccessProject: (windowId: WindowId, projectId: ProjectId) => boolean;
+  readonly providerKnown: (providerInstanceId: string) => boolean;
+  readonly isMarked: (threadId: string) => boolean;
+  readonly isStrict?: (threadId: string) => boolean;
+  readonly threadState: (
+    threadId: WorkThreadId,
+  ) => "working" | "waiting-for-person" | "idle" | undefined;
+  readonly latestTurnId: (threadId: WorkThreadId) => string | undefined;
+  readonly resolveWorkingDirectory: (
+    authoritativeRoot: string,
+    workingDirectory: ThreadWorkingDirectory,
+  ) => Promise<string>;
+  readonly createThread: (
+    authenticatedWindowId: WindowId,
+    creation: CreateWorkThreadCommand,
+    executionContext: WorkThreadExecutionContext,
+  ) => Promise<
+    | WorkThreadCommandResult
+    | { readonly kind: "creation-not-started"; readonly failure: WorkThreadFailure }
+  >;
+  readonly startHostTurn: (
+    threadId: WorkThreadId,
+    prompt: string,
+  ) => Promise<
+    | { readonly status: "started"; readonly turnId: string }
+    | { readonly status: "refused"; readonly message: string }
+  >;
+  readonly enableMessageWake?: (threadId: WorkThreadId, actor: EventActor) => void;
+  readonly counts: Pick<CoordinatorCounts, "recordStart" | "startsSince">;
+  readonly uuid: () => string;
+  readonly clock: () => string;
+  readonly now: () => number;
+  readonly onWorkerNotice?: (input: {
+    readonly coordinatorThreadId: WorkThreadId;
+    readonly workerThreadId: WorkThreadId;
+    readonly state: CoordinatorWorkerState;
+  }) => Promise<void> | void;
+}
+
+export class WorkCoordinatorServiceError extends Error {
+  override readonly name = "WorkCoordinatorServiceError";
+
+  constructor(readonly failure: WorkThreadFailure) {
+    super(failure.message);
+  }
+}
+
+/**
+ * Owns Work Project coordinator designation, approval-gated worker proposals,
+ * direct worker starts at Full access, host-written coordinator rosters, and
+ * worker state notices.
+ *
+ * Strictly scoped to Work Projects and Work sibling threads: never converts
+ * thread kinds, never creates Code worktrees, and routes every created worker
+ * through the ordinary `create-work-thread` authority path.
+ */
+export class WorkCoordinatorService implements CoordinatorToolPort {
+  readonly #options: WorkCoordinatorServiceOptions;
+  readonly #creating = new Set<string>();
+  readonly #startsInFlight = new Map<string, Promise<ToolAnswer>>();
+  readonly #lastState = new Map<string, CoordinatorWorkerState>();
+  readonly #lastTurn = new Map<string, string | undefined>();
+  readonly #notices = new Map<string, Map<string, PendingWorkNotice>>();
+  #sweeping = false;
+
+  constructor(options: WorkCoordinatorServiceOptions) {
+    this.#options = options;
+  }
+
+  readView(authenticatedWindowId: WindowId, projectIdInput: unknown): WorkCoordinatorView {
+    const projectId = this.#decodeProjectId(projectIdInput);
+    const project = this.#options.readProject(projectId);
+    if (project === undefined || project.type !== "work") {
+      throw new WorkCoordinatorServiceError(
+        decodeWorkThreadFailure({ category: "invalid", message: "Work Project was not found." }),
+      );
+    }
+    this.#assertWindowAccess(authenticatedWindowId, projectId);
+    for (const entry of this.#options.projection.listProposalsForProject(projectId)) {
+      if (!this.#creating.has(String(entry.proposal.id))) {
+        this.#recoverCreatedProposal(entry.proposal, entry.proposalVersion);
+      }
+    }
+    return decodeWorkCoordinatorView({
+      designation: this.#designation(projectId),
+      designationVersion: this.#options.projection.readDesignationVersion(projectId),
+      proposals: this.#options.projection.listProposalsForProject(projectId),
+    });
+  }
+
+  async execute(
+    authenticatedWindowId: WindowId,
+    input: unknown,
+    actor?: EventActor,
+  ): Promise<WorkCoordinatorCommandOutcome> {
+    let command: ReturnType<typeof decodeWorkCoordinatorCommand>;
+    try {
+      command = decodeWorkCoordinatorCommand(input);
+    } catch {
+      throw new WorkCoordinatorServiceError(
+        decodeWorkThreadFailure({
+          category: "invalid",
+          message: "Work coordinator command is invalid.",
+        }),
+      );
+    }
+    const project = this.#projectFacts(command.projectId);
+    if (project !== undefined) {
+      this.#assertWindowAccess(authenticatedWindowId, command.projectId);
+    }
+    const currentDesignation = this.#options.projection.readDesignation(command.projectId);
+    const currentVersion = this.#options.projection.readDesignationVersion(command.projectId);
+    if (currentVersion !== command.expectedVersion) {
+      return designationChanged();
+    }
+
+    const timestamp = decodeTimestamp(this.#options.clock());
+    if (command.kind === "designate-work-coordinator-thread") {
+      const existingThread =
+        currentDesignation?.kind === "designated"
+          ? this.#options.readThread(currentDesignation.coordinatorThreadId)
+          : undefined;
+      const currentCoordinatorActive =
+        currentDesignation?.kind === "designated" &&
+        existingThread !== undefined &&
+        existingThread.lifecycle === "active" &&
+        String(existingThread.projectId) === String(command.projectId) &&
+        existingThread.coordinatorThreadId === undefined;
+      const decision = decideWorkCoordinatorDesignation({
+        project,
+        thread: this.#threadFacts(command.threadId),
+        currentDesignation,
+        currentCoordinatorActive,
+      });
+      if (decision.status === "refused") return decision;
+      const designation: WorkCoordinatorDesignation = {
+        kind: "designated",
+        projectId: command.projectId,
+        coordinatorThreadId: command.threadId,
+        designatedAt: timestamp,
+        ...(command.workerLevel === undefined ? {} : { workerLevel: command.workerLevel }),
+      };
+      const effectiveActor = actor ?? localPerson();
+      const appended = this.#appendDesignation(
+        command.projectId,
+        command.expectedVersion,
+        designation,
+        effectiveActor,
+      );
+      if (appended === "conflict") return designationChanged();
+      // Mirror Code: making a thread a coordinator turns on its message wake
+      // switch as part of the person's change; the person may turn it off later.
+      try {
+        this.#options.enableMessageWake?.(command.threadId, effectiveActor);
+      } catch {
+        // The designation is already committed; the switch can still be toggled.
+      }
+      return {
+        status: "designated",
+        designation: this.#designation(command.projectId),
+        designationVersion: this.#options.projection.readDesignationVersion(command.projectId),
+      };
+    }
+
+    const decision = decideWorkCoordinatorUndesignation({ project, currentDesignation });
+    if (decision.status === "refused") return decision;
+    const designation: WorkCoordinatorDesignation = {
+      kind: "none",
+      projectId: command.projectId,
+      updatedAt: timestamp,
+    };
+    const appended = this.#appendDesignation(
+      command.projectId,
+      command.expectedVersion,
+      designation,
+      actor ?? localPerson(),
+    );
+    if (appended === "conflict") return designationChanged();
+    return {
+      status: "undesignated",
+      designation: this.#designation(command.projectId),
+      designationVersion: this.#options.projection.readDesignationVersion(command.projectId),
+    };
+  }
+
+  async resolveProposal(
+    authenticatedWindowId: WindowId,
+    input: unknown,
+    actor?: EventActor,
+  ): Promise<WorkCoordinatorProposalOutcome> {
+    let command: ReturnType<typeof decodeWorkCoordinatorProposalCommand>;
+    try {
+      command = decodeWorkCoordinatorProposalCommand(input);
+    } catch {
+      throw new WorkCoordinatorServiceError(
+        decodeWorkThreadFailure({
+          category: "invalid",
+          message: "Work coordinator proposal command is invalid.",
+        }),
+      );
+    }
+    let projected = this.#options.projection.readProposal(command.proposalId);
+    if (projected !== undefined) {
+      this.#assertWindowAccess(authenticatedWindowId, projected.proposal.projectId);
+    }
+    const key = String(command.proposalId);
+    if (this.#creating.has(key)) {
+      return {
+        status: "refused",
+        reason: "proposal-changed",
+        message:
+          "This proposal is already creating its worker thread. Inspect the submitted thread before continuing.",
+      };
+    }
+    if (
+      projected !== undefined &&
+      this.#recoverCreatedProposal(projected.proposal, projected.proposalVersion)
+    ) {
+      projected = this.#options.projection.readProposal(command.proposalId);
+    }
+    const decision = decideWorkCoordinatorProposalResolution({
+      proposal: projected?.proposal,
+      action: command.kind === "confirm-work-coordinator-proposal" ? "confirm" : "decline",
+      ...(command.kind === "confirm-work-coordinator-proposal"
+        ? {
+            creationProjectId: command.creation.projectId,
+            ...(command.creation.access === undefined
+              ? {}
+              : { creationAccess: command.creation.access }),
+          }
+        : {}),
+    });
+    if (decision.status === "refused") return decision;
+    if (projected === undefined || projected.proposalVersion !== command.expectedVersion) {
+      return {
+        status: "refused",
+        reason: "proposal-changed",
+        message: "The proposal changed; reload and retry.",
+      };
+    }
+    if (decision.proposal.creationAttempt?.status === "creating") {
+      return {
+        status: "refused",
+        reason: "proposal-changed",
+        message:
+          "The earlier creation outcome is unresolved. Inspect its submitted thread; no replacement or decline was recorded.",
+      };
+    }
+
+    const effectiveActor = actor ?? localPerson();
+    if (command.kind === "decline-work-coordinator-proposal") {
+      const declined: WorkCoordinatorProposal = {
+        ...decision.proposal,
+        status: "declined",
+        resolvedAt: decodeTimestamp(this.#options.clock()),
+      };
+      try {
+        this.#appendProposal(declined, command.expectedVersion, effectiveActor);
+      } catch (error) {
+        if (error instanceof ConcurrencyConflict) {
+          return {
+            status: "refused",
+            reason: "proposal-changed",
+            message: "The proposal changed; reload and retry.",
+          };
+        }
+        throw this.#unavailable();
+      }
+      return { status: "declined", proposal: this.#requireProposal(declined.id) };
+    }
+
+    const project = this.#options.readProject(decision.proposal.projectId);
+    if (project?.type !== "work" || project.lifecycle !== "active") {
+      return {
+        status: "refused",
+        reason: "creation-not-started",
+        message: "The Work Project is not active.",
+      };
+    }
+    const submittedId = command.creation.threadId;
+    if (this.#options.readThread(submittedId) !== undefined) {
+      return {
+        status: "refused",
+        reason: "proposal-changed",
+        message:
+          "That submitted thread id is already in use. Refresh the proposal before continuing.",
+      };
+    }
+    const admitted: WorkCoordinatorProposal = {
+      ...decision.proposal,
+      creationAttempt: {
+        threadId: submittedId,
+        status: "creating",
+        admittedAt: decodeTimestamp(this.#options.clock()),
+      },
+    };
+    const executionContext: WorkThreadExecutionContext = {
+      actor: effectiveActor,
+      coordinatorThreadId: decision.proposal.coordinatorThreadId,
+      ...this.#inheritedMarkFor(decision.proposal.coordinatorThreadId, submittedId),
+    };
+    this.#creating.add(key);
+    let admittedVersion: number | undefined;
+    try {
+      // Journal CAS admission synchronously before creation can await anything.
+      this.#appendProposal(admitted, command.expectedVersion, effectiveActor);
+      admittedVersion = Number(command.expectedVersion) + 1;
+      const creationCommand: CreateWorkThreadCommand =
+        decision.effectiveAccess === undefined
+          ? command.creation
+          : { ...command.creation, access: decision.effectiveAccess };
+      const creation = await this.#options.createThread(
+        authenticatedWindowId,
+        creationCommand,
+        executionContext,
+      );
+      if (!("kind" in creation) || creation.kind === "creation-not-started") {
+        const creationFailure = "kind" in creation ? creation.failure : creation;
+        if (this.#options.readThread(submittedId) !== undefined) {
+          this.#recoverCreatedProposal(admitted, admittedVersion);
+          return {
+            status: "refused",
+            reason: "proposal-changed",
+            message:
+              "A submitted worker thread exists. Inspect it; this approval did not start its first message.",
+          };
+        }
+        this.#appendProposal(
+          {
+            ...admitted,
+            creationAttempt: {
+              threadId: submittedId,
+              status: "failed",
+              admittedAt:
+                admitted.creationAttempt?.admittedAt ?? decodeTimestamp(this.#options.clock()),
+              message: `This computer refused the attempt (${creationFailure.category}). Review settings before approving again.`,
+            },
+          },
+          admittedVersion,
+          systemActor(),
+        );
+        return {
+          status: "refused",
+          reason: "creation-not-started",
+          message: creationFailure.message,
+        };
+      }
+      if (
+        creation.kind !== "thread-created" ||
+        String(creation.thread.id) !== String(submittedId) ||
+        String(creation.thread.projectId) !== String(decision.proposal.projectId)
+      ) {
+        return {
+          status: "refused",
+          reason: "proposal-changed",
+          message:
+            "This computer did not confirm the submitted thread identity. Inspect the unresolved attempt before continuing.",
+        };
+      }
+      const confirmed: WorkCoordinatorProposal = {
+        ...admitted,
+        status: "confirmed",
+        resolvedAt: decodeTimestamp(this.#options.clock()),
+        createdThreadId: submittedId,
+      };
+      this.#appendProposal(confirmed, admittedVersion, effectiveActor);
+      return { status: "confirmed", proposal: this.#requireProposal(confirmed.id), creation };
+    } catch (error) {
+      if (admittedVersion !== undefined) this.#recoverCreatedProposal(admitted, admittedVersion);
+      if (error instanceof ConcurrencyConflict) {
+        return {
+          status: "refused",
+          reason: "proposal-changed",
+          message: "The proposal changed while the worker thread was being created.",
+        };
+      }
+      throw error;
+    } finally {
+      this.#creating.delete(key);
+    }
+  }
+
+  /**
+   * The caller's stored Work access level mapped to `ProviderExecutionPolicy`
+   * while it is its Work Project's designated coordinator, else `undefined`.
+   */
+  levelOf(threadId: string): ProviderExecutionPolicy | undefined {
+    const thread = this.#readThreadByString(threadId);
+    if (thread === undefined || !this.#readsAsCoordinator(thread)) return undefined;
+    return workThreadAccessOf(thread.access).executionPolicy;
+  }
+
+  isCoordinator(threadId: string): boolean {
+    return this.levelOf(threadId) !== undefined;
+  }
+
+  designatedThreadIds(): ReadonlyArray<WorkThreadId> {
+    return this.#options.projection.designatedThreadIds().filter((threadId) => {
+      const thread = this.#options.readThread(threadId);
+      return thread !== undefined && this.#readsAsCoordinator(thread);
+    });
+  }
+
+  workersOf(
+    threadId: string,
+  ): { readonly workers: ReadonlyArray<WorkThreadId>; readonly truncated: boolean } | undefined {
+    const coordinator = this.#readThreadByString(threadId);
+    if (coordinator === undefined || !this.#readsAsCoordinator(coordinator)) return undefined;
+    const workers = this.#rosterOf(coordinator);
+    return {
+      workers: workers.slice(0, MAX_WORK_COORDINATOR_ROSTER_ROWS).map((worker) => worker.id),
+      truncated: workers.length > MAX_WORK_COORDINATOR_ROSTER_ROWS,
+    };
+  }
+
+  /**
+   * Host-written roster for a Work coordinator's turn, with worker state
+   * notices that arrived since its last turn. Facts from host records only:
+   * references, closed-set states, and timestamps, never agent-written titles.
+   */
+  contextFor(threadId: string): string | undefined {
+    const coordinator = this.#readThreadByString(threadId);
+    if (coordinator === undefined || !this.#readsAsCoordinator(coordinator)) return undefined;
+    const workers = this.#rosterOf(coordinator);
+    const rows = workers.slice(0, MAX_WORK_COORDINATOR_ROSTER_ROWS).map((worker) => {
+      const state = this.#workerState(worker);
+      return `- ${String(worker.id)}@${String(worker.projectId)}: ${state ?? "unknown"} (updated ${worker.updatedAt})`;
+    });
+    const notices = this.#notices.get(String(coordinator.id));
+    this.#notices.delete(String(coordinator.id));
+    const changes = [...(notices?.entries() ?? [])].map(
+      ([workerId, notice]) =>
+        `- ${workerId}@${String(coordinator.projectId)} became ${notice.state} at ${notice.at}`,
+    );
+    const strict = this.#options.isStrict?.(String(coordinator.id)) !== false;
+    return [
+      "Work coordinator roster, written by Octant from its own records (no agent wrote this).",
+      strict
+        ? "This turn is read-only under Strict: start Work workers with octant_threads start and message them with send."
+        : "You coordinate this Work Project: start sibling Work workers with octant_threads start and message them with send.",
+      workers.length === 0
+        ? "You have no workers yet."
+        : `Your workers (reference: state)${workers.length > rows.length ? `, newest ${String(rows.length)} of ${String(workers.length)}` : ""}:`,
+      ...rows,
+      ...(changes.length === 0 ? [] : ["Changes since your last turn:", ...changes]),
+    ].join("\n");
+  }
+
+  async start(input: {
+    readonly assignmentId?: string;
+    readonly callerThreadId: string;
+    readonly windowId: WindowId;
+    readonly fields: Readonly<Record<string, unknown>>;
+    readonly profileAllowsStart: boolean;
+    readonly signal?: AbortSignal;
+  }): Promise<ToolAnswer> {
+    const owner = input.callerThreadId;
+    const previous = this.#startsInFlight.get(owner);
+    const run = () => this.#start(input);
+    const starting = previous === undefined ? run() : previous.then(run, run);
+    this.#startsInFlight.set(owner, starting);
+    try {
+      return await starting;
+    } finally {
+      if (this.#startsInFlight.get(owner) === starting) this.#startsInFlight.delete(owner);
+    }
+  }
+
+  async #start(input: {
+    readonly assignmentId?: string;
+    readonly callerThreadId: string;
+    readonly windowId: WindowId;
+    readonly fields: Readonly<Record<string, unknown>>;
+    readonly profileAllowsStart: boolean;
+  }): Promise<ToolAnswer> {
+    let call: WorkCoordinatorStartInput;
+    try {
+      call = decodeWorkCoordinatorStartInput(input.fields);
+    } catch {
+      return refusedAnswer("policy", "The start input is invalid or over its bounds.");
+    }
+    const caller = this.#readThreadByString(input.callerThreadId);
+    const project = caller === undefined ? undefined : this.#options.readProject(caller.projectId);
+    const isDesignated = caller !== undefined && this.#readsAsCoordinator(caller);
+    if (
+      input.assignmentId !== undefined &&
+      caller !== undefined &&
+      isDesignated &&
+      input.profileAllowsStart &&
+      project?.type === "work" &&
+      project.lifecycle === "active"
+    ) {
+      const replay = this.#replayAssignment(caller, input.assignmentId);
+      if (replay !== undefined) return replay;
+    }
+    const settings = this.#options.readSettings();
+    const now = this.#options.now();
+    const designation =
+      caller === undefined ? undefined : this.#options.projection.readDesignation(caller.projectId);
+    const fixedWorkerLevel =
+      designation?.kind === "designated" ? designation.workerLevel : undefined;
+    const decision = decideWorkCoordinatorStart({
+      caller:
+        caller === undefined
+          ? undefined
+          : {
+              designatedCoordinator: isDesignated,
+              lifecycle: caller.lifecycle,
+              access: caller.access,
+              marked: this.#options.isMarked(String(caller.id)),
+              strict: this.#options.isStrict?.(String(caller.id)) !== false,
+              startedByCoordinator: caller.coordinatorThreadId !== undefined,
+            },
+      profileAllowsStart: input.profileAllowsStart,
+      starting: coordinatorStartingFor({
+        settings: settings?.coordinatorStarting,
+        overrides: settings?.coordinatorStartingByProject,
+        projectId: caller === undefined ? "" : String(caller.projectId),
+      }),
+      openWorkers: caller === undefined ? 0 : this.#openWorkers(caller).length,
+      openWorkerLimit: settings?.coordinatorOpenWorkerLimit,
+      startsInLastHour: caller === undefined ? 0 : this.#startsInLastHour(caller, now),
+      requestedLevel: normalizeWorkCoordinatorLevel(call.level),
+      ...(fixedWorkerLevel === undefined ? {} : { fixedWorkerLevel }),
+    });
+    if (decision.status === "refused") return refusedAnswer(decision.reason, decision.message);
+    if (caller === undefined) return refusedAnswer("unauthorized", "The caller is unavailable.");
+    if (project?.type !== "work" || project.lifecycle !== "active") {
+      return refusedAnswer("unavailable", "The coordinator's Work Project is not active.");
+    }
+    const latestBinding = project.bindingHistory.at(-1);
+    if (latestBinding === undefined || project.binding.canonicalRoot.trim() === "") {
+      return refusedAnswer("unavailable", "The Work Project folder is unavailable.");
+    }
+    if ((call.providerInstanceId === undefined) !== (call.modelId === undefined)) {
+      return refusedAnswer("policy", "Name a provider and a model together, or neither.");
+    }
+    if (
+      call.providerInstanceId !== undefined &&
+      !this.#options.providerKnown(call.providerInstanceId)
+    ) {
+      return refusedAnswer("provider-unavailable", "That provider is not available on this host.");
+    }
+    const workingFolderId = call.workingFolderId ?? caller.workingFolderId;
+    const workingDirectory =
+      call.workingDirectory ?? caller.workingDirectory ?? decodeThreadWorkingDirectory(".");
+    const folderRoot = approvedWorkingFolderRoot(project, workingFolderId);
+    if (folderRoot === undefined) {
+      return refusedAnswer("policy", "That working folder is not part of this Work Project.");
+    }
+    try {
+      await this.#options.resolveWorkingDirectory(folderRoot, workingDirectory);
+    } catch {
+      return refusedAnswer(
+        "policy",
+        "The worker working directory must stay inside this Work Project's folder.",
+      );
+    }
+
+    const providerInstanceId =
+      call.providerInstanceId === undefined
+        ? caller.providerInstanceId
+        : decodeProviderInstanceId(call.providerInstanceId);
+    const modelId =
+      call.modelId === undefined ? caller.modelId : decodeProviderModelId(call.modelId);
+
+    this.#options.counts.recordStart(String(caller.id), now);
+    if (decision.status === "propose") {
+      return this.#recordProposal(
+        caller,
+        call,
+        {
+          ...(call.providerInstanceId === undefined ? {} : { providerInstanceId, modelId }),
+          access: decision.level,
+          workingDirectory,
+          ...(workingFolderId === undefined ? {} : { workingFolderId }),
+        },
+        input.assignmentId,
+      );
+    }
+
+    return await this.#createWorkerDirectly({
+      windowId: input.windowId,
+      caller,
+      project,
+      bindingRevisionId: latestBinding.revisionId,
+      call,
+      access: decision.level,
+      providerInstanceId,
+      modelId,
+      workingDirectory,
+      ...(workingFolderId === undefined ? {} : { workingFolderId }),
+      ...(input.assignmentId === undefined ? {} : { assignmentId: input.assignmentId }),
+    });
+  }
+
+  /**
+   * Scans open workers of designated Work coordinators and records host-fact
+   * state notices when a worker settles, waits on the person, or finishes.
+   */
+  async sweep(): Promise<void> {
+    if (this.#sweeping) return;
+    this.#sweeping = true;
+    try {
+      const threads = this.#options.readThreads();
+      for (const coordinator of threads) {
+        if (!this.#readsAsCoordinator(coordinator)) continue;
+        for (const worker of threads) {
+          if (
+            String(worker.coordinatorThreadId) !== String(coordinator.id) ||
+            String(worker.projectId) !== String(coordinator.projectId)
+          ) {
+            continue;
+          }
+          const key = String(worker.id);
+          const next = this.#workerState(worker);
+          if (next === undefined) continue;
+          const previous = this.#lastState.get(key);
+          this.#lastState.set(key, next);
+          const turn = this.#options.latestTurnId(worker.id);
+          const previousTurn = this.#lastTurn.get(key);
+          this.#lastTurn.set(key, turn);
+          const finishedUnseen =
+            previous !== undefined &&
+            next !== "working" &&
+            turn !== undefined &&
+            turn !== previousTurn;
+          if (!coordinatorNoticeFor(previous, next) && !finishedUnseen) continue;
+          const pending =
+            this.#notices.get(String(coordinator.id)) ?? new Map<string, PendingWorkNotice>();
+          pending.set(key, { state: next, at: new Date(this.#options.now()).toISOString() });
+          this.#notices.set(String(coordinator.id), pending);
+          await this.#options.onWorkerNotice?.({
+            coordinatorThreadId: coordinator.id,
+            workerThreadId: worker.id,
+            state: next,
+          });
+        }
+      }
+    } finally {
+      this.#sweeping = false;
+    }
+  }
+
+  #recordProposal(
+    caller: WorkThread,
+    call: WorkCoordinatorStartInput,
+    workerOptions: NonNullable<WorkCoordinatorProposal["workerOptions"]>,
+    assignmentId: string | undefined,
+  ): ToolAnswer {
+    if (
+      this.#options.projection.countPendingProposals(caller.projectId) >=
+      MAX_PENDING_WORK_COORDINATOR_PROPOSALS
+    ) {
+      return refusedAnswer(
+        "unavailable",
+        "This Work Project already has the maximum number of unresolved worker proposals.",
+      );
+    }
+    const proposal = decodeWorkCoordinatorProposal({
+      id: decodeWorkCoordinatorProposalId(assignmentId ?? this.#options.uuid()),
+      projectId: caller.projectId,
+      coordinatorThreadId: caller.id,
+      title: call.title,
+      intent: call.prompt,
+      ...(call.rationale === undefined ? {} : { rationale: call.rationale }),
+      status: "pending",
+      proposedAt: decodeTimestamp(this.#options.clock()),
+      workerOptions,
+    });
+    try {
+      this.#appendProposal(proposal, 0, this.#agentActor(caller.id));
+    } catch {
+      return refusedAnswer("unavailable", "Work coordinator storage is unavailable.");
+    }
+    return {
+      result: {
+        status: "proposed",
+        proposalId: proposal.id,
+        message: "A person approves this worker before it starts.",
+      },
+      isError: false,
+    };
+  }
+
+  async #createWorkerDirectly(input: {
+    readonly windowId: WindowId;
+    readonly caller: WorkThread;
+    readonly project: Project;
+    readonly bindingRevisionId: CreateWorkThreadCommand["bindingRevisionId"];
+    readonly call: WorkCoordinatorStartInput;
+    readonly access: WorkCoordinatorWorkerLevel;
+    readonly providerInstanceId: WorkThread["providerInstanceId"];
+    readonly modelId: WorkThread["modelId"];
+    readonly workingDirectory: ThreadWorkingDirectory;
+    readonly workingFolderId?: WorkThread["workingFolderId"];
+    readonly assignmentId?: string;
+  }): Promise<ToolAnswer> {
+    const workerId = decodeWorkThreadId(input.assignmentId ?? this.#options.uuid());
+    const creation: CreateWorkThreadCommand = {
+      kind: "create-work-thread",
+      threadId: workerId,
+      projectId: input.caller.projectId,
+      title: input.call.title,
+      providerInstanceId: input.providerInstanceId,
+      modelId: input.modelId,
+      hostId: LOCAL_HOST_ID,
+      bindingRevisionId: input.bindingRevisionId,
+      workingDirectory: input.workingDirectory,
+      ...(input.workingFolderId === undefined ? {} : { workingFolderId: input.workingFolderId }),
+      access: input.access,
+    };
+    let created: Awaited<ReturnType<WorkCoordinatorServiceOptions["createThread"]>>;
+    try {
+      created = await this.#options.createThread(input.windowId, creation, {
+        actor: this.#agentActor(input.caller.id),
+        coordinatorThreadId: input.caller.id,
+        ...this.#inheritedMarkFor(input.caller.id, workerId),
+      });
+    } catch (error) {
+      const message =
+        error instanceof Error && error.message.trim() !== ""
+          ? error.message
+          : "The worker thread could not be created.";
+      return refusedAnswer("unavailable", message);
+    }
+    if (!("kind" in created)) {
+      return refusedAnswer("unavailable", created.message);
+    }
+    if (created.kind !== "thread-created") {
+      return refusedAnswer("unavailable", "The worker thread could not be created.");
+    }
+    const started = await this.#options.startHostTurn(created.thread.id, input.call.prompt);
+    return {
+      result: {
+        status: "started",
+        title: created.thread.title,
+        reference: `${String(created.thread.id)}@${String(input.caller.projectId)}`,
+        firstTurn: started.status === "started" ? "started" : "not-started",
+        ...(started.status === "refused" ? { firstTurnNote: started.message } : {}),
+      },
+      isError: false,
+    };
+  }
+
+  #replayAssignment(caller: WorkThread, assignmentId: string): ToolAnswer | undefined {
+    const existing = this.#readThreadByString(assignmentId);
+    if (
+      existing !== undefined &&
+      String(existing.coordinatorThreadId) === String(caller.id) &&
+      String(existing.projectId) === String(caller.projectId)
+    ) {
+      return {
+        result: {
+          status: "started",
+          title: existing.title,
+          reference: `${String(existing.id)}@${String(caller.projectId)}`,
+          firstTurn:
+            this.#options.latestTurnId(existing.id) === undefined ? "not-started" : "started",
+        },
+        isError: false,
+      };
+    }
+    let proposalId: ReturnType<typeof decodeWorkCoordinatorProposalId>;
+    try {
+      proposalId = decodeWorkCoordinatorProposalId(assignmentId);
+    } catch {
+      return undefined;
+    }
+    const proposal = this.#options.projection.readProposal(proposalId)?.proposal;
+    if (
+      proposal === undefined ||
+      String(proposal.coordinatorThreadId) !== String(caller.id) ||
+      String(proposal.projectId) !== String(caller.projectId)
+    ) {
+      return undefined;
+    }
+    if (proposal.status === "confirmed") {
+      return {
+        result: {
+          status: "started",
+          title: proposal.title,
+          reference: `${String(proposal.createdThreadId)}@${String(caller.projectId)}`,
+        },
+        isError: false,
+      };
+    }
+    if (proposal.status === "declined") {
+      return refusedAnswer("policy", "This assignment was declined.");
+    }
+    return { result: { status: "proposed", proposalId: proposal.id }, isError: false };
+  }
+
+  #readsAsCoordinator(thread: WorkThread): boolean {
+    const designation = this.#options.projection.readDesignation(thread.projectId);
+    return readsAsWorkCoordinator({
+      thread: {
+        id: thread.id,
+        projectId: thread.projectId,
+        lifecycle: thread.lifecycle,
+        coordinatorThreadId: thread.coordinatorThreadId,
+      },
+      designation,
+    });
+  }
+
+  #rosterOf(coordinator: WorkThread): ReadonlyArray<WorkThread> {
+    return this.#options
+      .readThreads()
+      .filter(
+        (worker) =>
+          worker.lifecycle !== "deleted" &&
+          String(worker.coordinatorThreadId) === String(coordinator.id) &&
+          String(worker.projectId) === String(coordinator.projectId),
+      )
+      .sort(
+        (left, right) =>
+          right.updatedAt.localeCompare(left.updatedAt) ||
+          String(left.id).localeCompare(String(right.id)),
+      );
+  }
+
+  #openWorkers(coordinator: WorkThread): ReadonlyArray<WorkThread> {
+    return this.#rosterOf(coordinator).filter(
+      (worker) =>
+        worker.lifecycle === "active" &&
+        worker.completedAt === undefined &&
+        worker.completionConfirmed !== true,
+    );
+  }
+
+  #startsInLastHour(coordinator: WorkThread, now: number): number {
+    const since = now - HOUR_MS;
+    const stored = this.#options.counts.startsSince(String(coordinator.id), since);
+    const created = this.#rosterOf(coordinator).filter(
+      (worker) => Date.parse(worker.createdAt) >= since,
+    ).length;
+    return Math.max(stored, created);
+  }
+
+  #workerState(worker: WorkThread): CoordinatorWorkerState | undefined {
+    if (worker.completionConfirmed === true) return "done";
+    if (worker.lifecycle !== "active" || worker.completedAt !== undefined) return "done";
+    return this.#options.threadState(worker.id);
+  }
+
+  #inheritedMarkFor(
+    coordinatorThreadId: WorkThreadId,
+    workerThreadId: WorkThreadId,
+  ): Pick<WorkThreadExecutionContext, "inheritedMark"> {
+    if (!this.#options.isMarked(String(coordinatorThreadId))) return {};
+    const inheritedMark: InheritedExternalContentMark = {
+      sourceLabel: "coordinator-start",
+      contentReference: `coordinator-start-${String(coordinatorThreadId)}-${String(workerThreadId)}`,
+    };
+    return { inheritedMark };
+  }
+
+  #recoverCreatedProposal(proposal: WorkCoordinatorProposal, version: number): boolean {
+    if (proposal.status !== "pending" || proposal.creationAttempt?.status !== "creating") {
+      return false;
+    }
+    const thread = this.#options.readThread(proposal.creationAttempt.threadId);
+    if (thread === undefined || String(thread.projectId) !== String(proposal.projectId)) {
+      return false;
+    }
+    try {
+      this.#appendProposal(
+        {
+          ...proposal,
+          status: "confirmed",
+          resolvedAt: decodeTimestamp(this.#options.clock()),
+          createdThreadId: thread.id,
+        },
+        version,
+        systemActor(),
+      );
+      return true;
+    } catch {
+      return false;
+    }
+  }
+
+  #designation(projectId: ProjectId): WorkCoordinatorDesignation {
+    return (
+      this.#options.projection.readDesignation(projectId) ?? {
+        kind: "none",
+        projectId,
+        updatedAt: decodeTimestamp(this.#options.clock()),
+      }
+    );
+  }
+
+  #requireProposal(proposalId: WorkCoordinatorProposal["id"]): WorkCoordinatorProposal {
+    const found = this.#options.projection.readProposal(proposalId);
+    if (found === undefined) throw this.#unavailable();
+    return found.proposal;
+  }
+
+  #appendDesignation(
+    projectId: ProjectId,
+    expectedVersion: number,
+    designation: WorkCoordinatorDesignation,
+    actor: EventActor,
+  ): "ok" | "conflict" {
+    const payload = { kind: "coordinator-designation-updated" as const, designation };
+    try {
+      this.#options.journal.append({
+        aggregate: {
+          aggregateType: WORK_COORDINATOR_AGGREGATE_TYPE,
+          aggregateId: String(projectId),
+        },
+        expectedVersion,
+        events: [
+          {
+            eventId: decodeEventId(this.#options.uuid()),
+            eventName: WORK_COORDINATOR_EVENT_NAMES.designationUpdated,
+            eventVersion: 1,
+            correlationId: decodeCorrelationId(this.#options.uuid()),
+            actor,
+            occurredAt: decodeTimestamp(this.#options.clock()),
+            payload,
+          },
+        ],
+      });
+    } catch (error) {
+      if (error instanceof ConcurrencyConflict) return "conflict";
+      throw this.#unavailable();
+    }
+    this.#options.projection.applyDesignation(payload, expectedVersion + 1);
+    return "ok";
+  }
+
+  #appendProposal(
+    proposal: WorkCoordinatorProposal,
+    expectedVersion: number,
+    actor: EventActor,
+  ): void {
+    const payload = { kind: "coordinator-proposal-updated" as const, proposal };
+    this.#options.journal.append({
+      aggregate: {
+        aggregateType: WORK_COORDINATOR_PROPOSAL_AGGREGATE_TYPE,
+        aggregateId: String(proposal.id),
+      },
+      expectedVersion,
+      events: [
+        {
+          eventId: decodeEventId(this.#options.uuid()),
+          eventName: WORK_COORDINATOR_EVENT_NAMES.proposalUpdated,
+          eventVersion: 1,
+          correlationId: decodeCorrelationId(this.#options.uuid()),
+          actor,
+          occurredAt: decodeTimestamp(this.#options.clock()),
+          payload,
+        },
+      ],
+    });
+    this.#options.projection.applyProposal(payload, expectedVersion + 1);
+  }
+
+  #agentActor(threadId: WorkThreadId): EventActor {
+    const thread = this.#options.readThread(threadId);
+    if (thread === undefined) return systemActor();
+    return {
+      kind: "agent",
+      actorId: decodeActorId(String(thread.id)),
+      providerInstanceId: decodeEventActorProviderInstanceId(String(thread.providerInstanceId)),
+      threadId: decodeEventActorThreadId(String(thread.id)),
+    };
+  }
+
+  #projectFacts(projectId: ProjectId): WorkCoordinatorProjectFacts | undefined {
+    const project = this.#options.readProject(projectId);
+    if (project === undefined) return undefined;
+    return { id: project.id, type: project.type, lifecycle: project.lifecycle };
+  }
+
+  #threadFacts(threadId: WorkThreadId): WorkCoordinatorThreadFacts | undefined {
+    const thread = this.#options.readThread(threadId);
+    if (thread === undefined) return undefined;
+    return {
+      id: thread.id,
+      projectId: thread.projectId,
+      lifecycle: thread.lifecycle,
+      coordinatorThreadId: thread.coordinatorThreadId,
+    };
+  }
+
+  #readThreadByString(threadId: string): WorkThread | undefined {
+    try {
+      return this.#options.readThread(decodeWorkThreadId(threadId));
+    } catch {
+      return undefined;
+    }
+  }
+
+  #decodeProjectId(input: unknown): ProjectId {
+    try {
+      return decodeProjectId(input);
+    } catch {
+      throw new WorkCoordinatorServiceError(
+        decodeWorkThreadFailure({ category: "invalid", message: "Project id is invalid." }),
+      );
+    }
+  }
+
+  #assertWindowAccess(authenticatedWindowId: WindowId, projectId: ProjectId): void {
+    if (!this.#options.canAccessProject(authenticatedWindowId, projectId)) {
+      throw new WorkCoordinatorServiceError(
+        decodeWorkThreadFailure({
+          category: "unauthorized",
+          message: "Window cannot access this Work Project.",
+        }),
+      );
+    }
+  }
+
+  #unavailable(): WorkCoordinatorServiceError {
+    return new WorkCoordinatorServiceError(
+      decodeWorkThreadFailure({
+        category: "unavailable",
+        message: "Work coordinator storage is unavailable.",
+      }),
+    );
+  }
+}
+
+function refusedAnswer(reason: string, message: string): ToolAnswer {
+  return { result: { status: "refused", reason, message }, isError: true };
+}
+
+function designationChanged(): WorkCoordinatorCommandOutcome {
+  return {
+    status: "refused",
+    reason: "designation-changed",
+    message: "The Work coordinator designation changed; reload and retry.",
+  };
+}
+
+function localPerson(): EventActor {
+  return { kind: "local-user", actorId: decodeActorId(OCTANT_LOCAL_ACTOR_ID) };
+}
+
+function systemActor(): EventActor {
+  return { kind: "system", actorId: decodeActorId(OCTANT_LOCAL_ACTOR_ID) };
+}

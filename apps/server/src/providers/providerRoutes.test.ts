@@ -706,6 +706,66 @@ describe("ProviderRoutes", () => {
     expect(execute).toHaveBeenCalledTimes(1);
   });
 
+  it("allows a Full person-paired device to toggle Claude artifacts under its device actor while refusing restricted, read-only, and hub-introduced sessions", async () => {
+    const execute = vi.fn(() => ({ kind: "provider-updated", instance: provider() }));
+    const route = routeFixture({ execute });
+    const dispatch = createAuthenticatedProductDispatch({
+      dispatch: (request) => route(request),
+    });
+    const body = JSON.stringify({
+      kind: "set-claude-artifact-delivery",
+      instanceId,
+      expectedVersion: 1,
+      enabled: true,
+    });
+    const pairedDeviceId = "80000000-0000-4000-8000-000000000042";
+    const basePrincipal = {
+      kind: "remote-device",
+      hostId: "local",
+      deviceId: pairedDeviceId,
+      credentialGeneration: 1,
+      origin: "https://remote.example",
+      protocolVersion: 1,
+      capabilityDigest: "a".repeat(64),
+      sessionId: "80000000-0000-4000-8000-000000000043",
+    } as const;
+    const remoteRequest = () =>
+      new Request("https://remote.example/api/providers/commands", {
+        method: "POST",
+        headers: { "content-type": "application/json" },
+        body,
+      });
+
+    for (const denied of [
+      basePrincipal,
+      { ...basePrincipal, admittedBy: "hub-roster" as const },
+      {
+        ...basePrincipal,
+        admittedBy: "host-person" as const,
+        accessLevel: "approve-and-steer" as const,
+      },
+      { ...basePrincipal, admittedBy: "host-person" as const, accessLevel: "read-only" as const },
+    ]) {
+      const dispatched = await dispatch({
+        request: remoteRequest(),
+        principal: denied as never,
+      });
+      expect(dispatched?.status).toBe(403);
+    }
+    expect(execute).not.toHaveBeenCalled();
+
+    const fullPerson = await dispatch({
+      request: remoteRequest(),
+      principal: { ...basePrincipal, admittedBy: "host-person" } as never,
+    });
+    expect(fullPerson?.status).toBe(200);
+    expect(execute).toHaveBeenCalledWith(
+      pairedDeviceId,
+      expect.objectContaining({ kind: "set-claude-artifact-delivery", enabled: true }),
+      expect.objectContaining({ kind: "remote-device", actorId: pairedDeviceId }),
+    );
+  });
+
   it("allows only the host's own person (local window or Full-paired device) to toggle Claude Code Mode and refuses narrower or unproved remote sessions", async () => {
     const execute = vi.fn(() => ({ kind: "provider-updated", instance: provider() }));
     const route = routeFixture({ execute });

@@ -904,10 +904,10 @@ export function createBrowserAppManagedTools(
       });
     }
     if (input.operation === "download-save") {
-      // A CLI in a terminal is not the person who would be asked, and a paired
-      // device is not at the computer the file would land on.
+      // A CLI in a terminal is not the person who would be asked, and a
+      // restricted or hub-introduced device cannot save downloads here.
       if (options.profileCaller === "terminal-grant") return failure("download-needs-a-person");
-      if (options.approvals?.isPairedDevice?.(options.windowId) === true) {
+      if (isRestrictedPairedDevice(options)) {
         return failure("download-needs-this-computer");
       }
       const approvals = options.approvals;
@@ -1110,10 +1110,11 @@ export function createBrowserAppManagedTools(
       request,
       capturedBy: "agent",
       refuseStaleRevision: true,
-      // Downloads are held only for a turn at this computer with a workspace to
-      // save into, where the question about saving one can be answered.
+      // Downloads are held only for a turn the host's person drives (a local
+      // window or Full person-paired device) with a workspace to save into,
+      // where the question about saving one can be answered.
       ...(options.profileCaller === "terminal-grant" ||
-      options.approvals?.isPairedDevice?.(options.windowId) === true ||
+      isRestrictedPairedDevice(options) ||
       (options.uploadRoot?.() === undefined && options.downloadPermission === undefined)
         ? {}
         : { holdDownloads: true, ...(fullAccess ? { fullAccess: true as const } : {}) }),
@@ -1142,7 +1143,7 @@ export function createBrowserAppManagedTools(
       saveDownload !== undefined &&
       landsIn !== undefined &&
       options.downloadPermission === undefined &&
-      options.approvals?.isPairedDevice?.(options.windowId) !== true
+      !isRestrictedPairedDevice(options)
         ? await landHeldDownloads(acted, (downloadId) =>
             saveDownload({
               windowId: options.windowId,
@@ -1270,16 +1271,18 @@ export function createBrowserAppManagedTools(
  * routine, a subagent, a terminal CLI, and a paired device have no one there,
  * or no one who can see the page.
  */
+function isRestrictedPairedDevice(options: BrowserAppManagedToolsOptions): boolean {
+  return options.approvals?.isRestrictedDevice !== undefined
+    ? options.approvals.isRestrictedDevice(options.windowId)
+    : options.approvals?.isPairedDevice?.(options.windowId) === true;
+}
+
 function signInRefusal(options: BrowserAppManagedToolsOptions): string | undefined {
   if (options.profileCaller === "terminal-grant") return "sign-in-needs-a-person";
   if (options.approvals?.isUnattendedScope?.(options.windowId) === true) {
     return "sign-in-needs-a-person";
   }
-  const isRestricted =
-    options.approvals?.isRestrictedDevice !== undefined
-      ? options.approvals.isRestrictedDevice(options.windowId)
-      : options.approvals?.isPairedDevice?.(options.windowId) === true;
-  if (isRestricted) {
+  if (isRestrictedPairedDevice(options)) {
     return "sign-in-needs-this-computer";
   }
   return undefined;

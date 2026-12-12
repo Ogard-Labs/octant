@@ -187,7 +187,11 @@ import { codeRepositoryTestDefinitionsMatch } from "./repositoryTestDiscoverySer
 import { ReviewFindingServiceError } from "./reviewFindingService";
 import type { ProjectForgeChoices } from "./standingMergeAllowance";
 
-import type { ServerTerminalLogin, ServerTerminalRefusal } from "../serverProjects/serverTerminal";
+import {
+  ServerTerminalRefusalError,
+  type ServerTerminalLogin,
+  type ServerTerminalRefusal,
+} from "../serverProjects/serverTerminal";
 import type { ProviderTerminalLaunch } from "../providers/providerTerminal";
 import { RUNNING_PROGRAM_SETTLE_MS } from "./runningProgramWatch";
 import { turnHoldsSandboxPolicy } from "../process/sandboxRuntimePolicy";
@@ -2336,7 +2340,7 @@ export class CodeOperationService {
     // cannot stand in its way: it needs the thread and a window that can open
     // it, and nothing about the folder.
     if (command.kind === "revoke-terminal-browser-grant") {
-      return this.#switchOffTerminalBrowserGrant(windowId, command);
+      return this.#switchOffTerminalBrowserGrant(windowId, command, options.actor);
     }
     // Settling a step only records the person's word about the remote, so,
     // like switching a grant off, it needs the thread and not the folder.
@@ -4611,6 +4615,7 @@ export class CodeOperationService {
   async #switchOffTerminalBrowserGrant(
     windowId: WindowId,
     command: Extract<CodeOperationCommand, { readonly kind: "revoke-terminal-browser-grant" }>,
+    actor?: EventActor,
   ): Promise<CodeOperationResult> {
     const stored = this.#options.authority.readThread(command.threadId);
     const thread =
@@ -4645,6 +4650,7 @@ export class CodeOperationService {
             windowId,
             threadId: thread.id,
             terminalId: command.terminalId,
+            ...(actor === undefined ? {} : { actor }),
           });
     let snapshot: CodeOperationTerminalSnapshot | undefined;
     try {
@@ -5075,6 +5081,7 @@ export class CodeOperationService {
                   windowId,
                   threadId: thread.id,
                   terminalId: command.terminalId,
+                  ...(personActor === undefined ? {} : { actor: personActor }),
                 });
           if (browserGrant.kind === "refused") {
             return this.#terminalUnavailable(
@@ -5160,6 +5167,9 @@ export class CodeOperationService {
         } catch (error) {
           this.#terminalOwners.delete(command.terminalId);
           this.#options.terminalBrowserGrants?.abandon(command.terminalId);
+          if (error instanceof ServerTerminalRefusalError) {
+            return this.#failed(command.operationId, "unavailable", error.message);
+          }
           // A host without bubblewrap refuses every terminal. The person can
           // fix that, so they get the reason rather than the generic failure.
           if (
@@ -5190,7 +5200,7 @@ export class CodeOperationService {
       }
       case "revoke-terminal-browser-grant":
         // Settled before any checkout is resolved; see `execute`.
-        return this.#switchOffTerminalBrowserGrant(windowId, command);
+        return this.#switchOffTerminalBrowserGrant(windowId, command, personActor);
       case "attach-terminal": {
         const owner = await this.#resolveTerminalOwner(command, windowId, thread, checkout);
         if (owner === "unauthorized")

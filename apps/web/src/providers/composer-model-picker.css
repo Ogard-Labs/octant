@@ -5,6 +5,50 @@
   height: 14px;
 }
 
+.composer-model-picker__trigger-level {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--oct-space-1);
+}
+
+.composer-effort-bars {
+  display: inline-flex;
+  align-items: flex-end;
+  gap: 2px;
+  height: 12px;
+  flex: none;
+}
+
+.composer-effort-bars > span {
+  display: block;
+  width: 2px;
+  border-radius: 1px;
+  background: color-mix(in oklab, var(--oct-fg) 22%, transparent);
+}
+
+.composer-effort-bars > span:nth-child(1) {
+  height: 4px;
+}
+
+.composer-effort-bars > span:nth-child(2) {
+  height: 7px;
+}
+
+.composer-effort-bars > span:nth-child(3) {
+  height: 9px;
+}
+
+.composer-effort-bars > span:nth-child(4) {
+  height: 12px;
+}
+
+.composer-effort-bars[data-bars="1"] > span:nth-child(1),
+.composer-effort-bars[data-bars="2"] > span:nth-child(-n + 2),
+.composer-effort-bars[data-bars="3"] > span:nth-child(-n + 3),
+.composer-effort-bars[data-bars="4"] > span {
+  background: var(--oct-fg);
+}
+
 .composer-model-picker__trigger--locked .composer-model-picker__chevron {
   opacity: 0.35;
 }

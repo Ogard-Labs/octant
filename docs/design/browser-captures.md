@@ -605,12 +605,15 @@ request, and only by choosing to.
   picker is the person's consent for the one folder.
 - **Paired devices.** A paired device reads and attaches the proof as a window
   does (maintainer decision, 2026-11-12). The host reads the proof for a
-  device its own person paired and refuses it to every other. The paired shell
-  has no pull-request form yet, so a form reached from a device that cannot read
-  the proof says "Browser proof can be attached only from a window on this
-  computer." and creates nothing until the person turns the choice off. "Save screenshots…" exists only where the desktop app's bridge
-  does. The product route classifier already lets a paired device send other
-  Code commands; this adds nothing to what it may do there.
+  device its own person paired and refuses it to every other. The paired Code
+  shell offers the **Pull request** tool with the same form and proof choice
+  for a Full person-paired device, and omits the proof option for every other
+  device; a form reached from a device that cannot read the proof says "Browser
+  proof can be attached only from a window on this computer." and creates
+  nothing until the person turns the choice off. "Save screenshots…" exists only
+  where the desktop app's bridge does. The product route classifier already lets
+  a paired device send other Code commands; this adds nothing to what it may do
+  there.
 - **Signed-in pages.** A capture or step of a page in a Project or Personal
   profile follows the capture rules: it is kept, names its profile, and is read
   by a local window or a person-paired device (hub-introduced devices stay

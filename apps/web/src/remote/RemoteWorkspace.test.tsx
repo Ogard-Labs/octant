@@ -1,3 +1,4 @@
+import type { ContextClient } from "@octant/client-runtime/context-client";
 import type { ReplicaSyncStatusClient } from "@octant/client-runtime/replica-sync-status-client";
 import type { ChatClient } from "@octant/client-runtime/chat-client";
 import type { CodeClient } from "@octant/client-runtime/code-client";
@@ -9,18 +10,32 @@ import type { WorkMutationClient } from "@octant/client-runtime/work-mutation-cl
 import type { WorkRequestClient } from "@octant/client-runtime/work-request-client";
 import type { WorkThreadClient } from "@octant/client-runtime/work-thread-client";
 import type { WorkTurnClient } from "@octant/client-runtime/work-turn-client";
+import { decodeChatBootstrap, decodeChatThreadView } from "@octant/contracts/chat";
+import {
+  decodeThreadExternalContentClearOutcome,
+  decodeThreadExternalContentState,
+  type ThreadExternalContentState,
+} from "@octant/contracts/content-provenance";
 import {
   decodeCodeThread,
+  decodeProjectMemoryProposal,
+  decodeProjectSummary,
+  decodeProjectTerminalResult,
   decodeProviderInstance,
   decodeProviderObservedState,
   decodeWorkThread,
   decodeWorkThreadBootstrap,
+  decodeWorkThreadTranscript,
+  decodeWorkThreadTranscriptWindow,
   type CodeBootstrap,
 } from "@octant/contracts";
+import { decodeCommandCredentialResult } from "@octant/contracts/command-credentials";
+import { defaultShellSettings } from "@octant/domain";
 import { act, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { describe, expect, it, vi } from "vitest";
 import { filesCloseScope, registerFilesCloseEntry } from "../code/filesCloseGuard";
+import { RemoteCodePullRequest } from "./RemoteThreadTools";
 import { RemoteCodeSurface, RemoteWorkspace } from "./RemoteWorkspace";
 import type { RemoteProductClients } from "./remoteProductClients";
 
@@ -605,6 +620,240 @@ describe("RemoteWorkspace", () => {
     );
   });
 
+  it("attaches Browser proof to a pull request from a Full paired browser and withholds proof from unauthorized sessions", async () => {
+    const { clients, code, coordinator } = coordinatorFixture();
+    const fullAccessThread = { ...coordinator, executionPolicy: "full-access" as const };
+    const createdCommands: Array<Record<string, unknown>> = [];
+    const executeOperation = vi.fn(async (command: Record<string, unknown>) => {
+      if (command.kind === "observe-pull-request") {
+        return { kind: "pull-request-review", state: "none" };
+      }
+      if (command.kind === "observe-git") {
+        return {
+          kind: "git-observed",
+          operationId: command.operationId,
+          status: [],
+          head: { kind: "branch", name: "octant/backlog" },
+        };
+      }
+      if (command.kind === "create-pull-request") {
+        createdCommands.push(command);
+        return {
+          kind: "pull-request-state",
+          operationId: command.operationId,
+          state: "created",
+          number: 42,
+          url: "https://github.com/octant/octant/pull/42",
+          headRepository: "octant/octant",
+          headBranch: "octant/backlog",
+          baseRepository: "octant/octant",
+          baseBranch: "main",
+        };
+      }
+      return { kind: "provider-turn-state", operationId: command.operationId, state: "running" };
+    });
+    const prCode = {
+      ...code,
+      bootstrap: vi.fn(async () => ({
+        ...(await code.bootstrap()),
+        threads: [fullAccessThread],
+      })),
+      navigation: vi.fn(async () => ({ threads: [fullAccessThread], activity: [], runtime: [] })),
+      thread: vi.fn(async () => ({
+        ...(await code.thread(coordinator.id)),
+        thread: fullAccessThread,
+      })),
+      executeOperation,
+    } as unknown as CodeClient;
+    const captureId = "c2000000-0000-4000-8000-000000000001";
+    const listSteps = vi.fn(async () => ({
+      steps: [
+        {
+          stepId: "c3000000-0000-4000-8000-000000000001",
+          threadId: String(coordinator.id),
+          operation: "click",
+          element: { role: "button", name: "Save" },
+          origin: "https://example.com",
+          path: "/settings",
+          changed: "The page's text changed.",
+          recordedAt: "2026-10-12T09:00:01.000Z",
+        },
+        {
+          stepId: "c3000000-0000-4000-8000-000000000002",
+          threadId: String(coordinator.id),
+          operation: "screenshot",
+          captureId,
+          origin: "https://example.com",
+          path: "/settings",
+          recordedAt: "2026-10-12T09:00:02.000Z",
+        },
+      ],
+    }));
+    const listCaptures = vi.fn(async () => ({
+      captures: [
+        {
+          captureId,
+          threadId: String(coordinator.id),
+          origin: "https://example.com",
+          url: "https://example.com/settings",
+          hash: "a".repeat(64),
+          size: 8,
+          mime: "image/png",
+          capturedAt: "2026-10-12T09:00:02.000Z",
+        },
+      ],
+    }));
+    const browserAutomation = {
+      listSteps,
+      listCaptures,
+      listPendingPrompts: vi.fn(async () => ({ prompts: [] })),
+    } as unknown as NonNullable<RemoteProductClients["browserAutomation"]>;
+
+    const { rerender } = render(
+      <RemoteWorkspace
+        actsAsHostPerson
+        clients={{ ...clients, code: prCode, browserAutomation }}
+        connected
+        mode="code"
+      />,
+    );
+
+    fireEvent.click(await screen.findByRole("button", { name: "Backlog coordinator" }));
+    const tools = await screen.findByRole("toolbar", { name: "Thread tools" });
+    fireEvent.click(within(tools).getByRole("button", { name: "Pull request" }));
+    const panel = await screen.findByRole("region", { name: "Pull request" });
+
+    const proofCheckbox = await within(panel).findByRole(
+      "checkbox",
+      { name: "Include Browser proof" },
+      { timeout: 5_000 },
+    );
+    fireEvent.click(proofCheckbox);
+    expect(
+      await within(panel).findByText(/Adds a “Browser check” section with 2 steps/),
+    ).toBeVisible();
+    // No desktop bridge in a paired browser, so saving screenshots to disk stays local-only.
+    expect(within(panel).queryByRole("button", { name: /Save screenshots/ })).toBeNull();
+
+    fireEvent.change(within(panel).getByLabelText("Pull request title"), {
+      target: { value: "Attach paired Browser proof" },
+    });
+    fireEvent.change(within(panel).getByLabelText("Pull request body"), {
+      target: { value: "Verified remotely." },
+    });
+    fireEvent.click(within(panel).getByRole("button", { name: "Create pull request" }));
+    await waitFor(() => expect(createdCommands).toHaveLength(1));
+    expect(createdCommands[0]?.body).toContain("Verified remotely.\n\n## Browser check\n");
+    expect(createdCommands[0]?.body).toContain(
+      '1. click button "Save" on https://example.com/settings',
+    );
+    expect(createdCommands[0]?.body).toContain("   - Screenshot: browser-check-01.png");
+
+    // An Approve-and-steer device can open Pull request on its Project but sees
+    // no Browser proof choice and makes no proof reads.
+    listSteps.mockClear();
+    listCaptures.mockClear();
+    const steerProjects = {
+      ...unused<ProjectClient>("project"),
+      bootstrap: async () => ({
+        active: [
+          {
+            id: coordinator.projectId,
+            type: "code",
+            name: "Backlog",
+            lifecycle: "active",
+            pinned: false,
+            rank: "0/1",
+            version: 1,
+            createdAt: now,
+            updatedAt: now,
+            binding: { canonicalRoot: "/repositories/backlog" },
+            bindingRevisionId: coordinator.bindingRevisionId,
+            codeAccessPersistence: "current-session",
+          },
+        ],
+        archived: [],
+        availability: [],
+        memory: [],
+      }),
+    } as unknown as ProjectClient;
+    rerender(
+      <RemoteWorkspace
+        clients={{ ...clients, project: steerProjects, code: prCode, browserAutomation }}
+        confirmsOwnActions
+        connected
+        mode="code"
+      />,
+    );
+    const restrictedPanel = await screen.findByRole("region", { name: "Pull request" });
+    await within(restrictedPanel).findByLabelText("Pull request title", undefined, {
+      timeout: 5_000,
+    });
+    expect(
+      within(restrictedPanel).queryByRole("checkbox", { name: "Include Browser proof" }),
+    ).toBeNull();
+    expect(listSteps).not.toHaveBeenCalled();
+    expect(listCaptures).not.toHaveBeenCalled();
+
+    // A read-only session is not offered the Pull request creation tool.
+    rerender(
+      <RemoteWorkspace
+        clients={{ ...clients, code: prCode, browserAutomation }}
+        connected
+        mode="code"
+        readOnly
+      />,
+    );
+    const readOnlyTools = await screen.findByRole("toolbar", { name: "Thread tools" });
+    expect(within(readOnlyTools).queryByRole("button", { name: "Pull request" })).toBeNull();
+  });
+
+  it("keeps the paired Pull request draft intact when activeView refreshes without changing thread or checkout", async () => {
+    const { coordinator } = coordinatorFixture();
+    let observeCalls = 0;
+    const executeOperation = vi.fn(async (command: Record<string, unknown>) => {
+      if (command.kind === "observe-pull-request") {
+        observeCalls += 1;
+        return { kind: "pull-request-review", state: "none" };
+      }
+      return {
+        kind: "git-observed",
+        operationId: command.operationId,
+        status: [],
+        head: { kind: "branch", name: "feature/paired-pr" },
+      };
+    });
+    const client = { executeOperation };
+    const controllerFor = (title: string) =>
+      ({
+        client,
+        activeView: {
+          thread: { ...coordinator, title, executionPolicy: "full-access" },
+          checkout: {
+            id: coordinator.checkoutId,
+            kind: "worktree",
+            head: { kind: "branch", name: "feature/paired-pr" },
+          },
+          extraRepositories: [],
+        },
+      }) as never;
+
+    const { rerender } = render(
+      <RemoteCodePullRequest controller={controllerFor("Initial title")} />,
+    );
+    const titleInput = (await screen.findByLabelText("Pull request title", undefined, {
+      timeout: 5_000,
+    })) as HTMLInputElement;
+    fireEvent.change(titleInput, { target: { value: "Keep this PR draft" } });
+
+    rerender(<RemoteCodePullRequest controller={controllerFor("Renamed elsewhere")} />);
+
+    expect((screen.getByLabelText("Pull request title") as HTMLInputElement).value).toBe(
+      "Keep this PR draft",
+    );
+    expect(observeCalls).toBe(1);
+  });
+
   it("approves a worker while its coordinator is selected and leaves the coordinator idle and sendable", async () => {
     const { clients, code, executeOperation, getWorkerId } = coordinatorFixture();
     render(<RemoteWorkspace actsAsHostPerson clients={clients} connected mode="code" />);
@@ -1140,5 +1389,1757 @@ describe("RemoteWorkspace", () => {
     expect(typeof personCanvas.revisePlanTask).toBe("function");
     expect(typeof personCanvas.restoreVersion).toBe("function");
     expect(typeof personCanvas.importHtml).toBe("function");
+  });
+
+  it("shows Server Project vitals in Thread tools for an authorized host-person session and hides them for restricted or read-only sessions", async () => {
+    const { clients, coordinator } = coordinatorFixture();
+    const resources = vi.fn(async () => ({
+      status: "ready" as const,
+      snapshot: {
+        cores: 16,
+        cpuPercent: 62,
+        memory: { usedBytes: 8_000_000_000, totalBytes: 32_000_000_000 },
+        sampledAt: now as never,
+      },
+    }));
+    const readServerProjects = vi.fn(async () => ({
+      projects: [
+        {
+          id: coordinator.projectId,
+          serverId: "80000000-0000-4000-8000-000000000088" as never,
+          name: "Build Box",
+          folder: "/srv/build",
+          boundAt: now as never,
+          actions: [],
+          actionsVersion: 0 as never,
+        },
+      ],
+    }));
+    const projectClient = {
+      ...unused<ProjectClient>("project"),
+      bootstrap: async () => ({
+        active: [],
+        archived: [],
+        availability: [],
+        memory: [],
+      }),
+    } as unknown as ProjectClient;
+    const projectTerminal: ProjectTerminalClient = {
+      execute: vi.fn(async () => ({
+        kind: "project-shells-running" as const,
+        projectId: coordinator.projectId,
+        shells: [],
+      })),
+    };
+    const serverClients: RemoteProductClients = {
+      ...clients,
+      project: projectClient,
+      projectTerminal,
+      serverProjects: {
+        read: readServerProjects,
+        resources,
+        command: vi.fn(),
+      },
+    };
+    const user = userEvent.setup();
+
+    const { unmount } = render(
+      <RemoteWorkspace actsAsHostPerson clients={serverClients} connected mode="code" />,
+    );
+    await user.click(await screen.findByRole("button", { name: "Backlog coordinator" }));
+    const toolbar = await screen.findByRole("toolbar", { name: "Thread tools" });
+    const vitalsButton = await within(toolbar).findByRole("button", { name: "Vitals" });
+    expect(resources).not.toHaveBeenCalled();
+
+    await user.click(vitalsButton);
+    const vitalsPanel = await screen.findByRole("region", { name: "Vitals" });
+    expect(await within(vitalsPanel).findByText("CPU · 16 cores")).toBeVisible();
+    expect(within(vitalsPanel).getByText("62%")).toBeVisible();
+    expect(resources).toHaveBeenCalledWith(String(coordinator.projectId), expect.any(AbortSignal));
+    unmount();
+
+    // Restricted sessions never read server Projects or expose Vitals; read-only
+    // host-person sessions may read catalog status for suspended notices but
+    // never expose Vitals or open SSH resource polls.
+    for (const props of [
+      { actsAsHostPerson: false, readOnly: false },
+      { actsAsHostPerson: false, readOnly: true },
+      { actsAsHostPerson: true, readOnly: true },
+    ]) {
+      readServerProjects.mockClear();
+      resources.mockClear();
+      const view = render(
+        <RemoteWorkspace
+          actsAsHostPerson={props.actsAsHostPerson}
+          clients={serverClients}
+          connected
+          mode="code"
+          readOnly={props.readOnly}
+        />,
+      );
+      await user.click(await screen.findByRole("button", { name: "Backlog coordinator" }));
+      const tools = await screen.findByRole("toolbar", { name: "Thread tools" });
+      expect(within(tools).queryByRole("button", { name: "Vitals" })).toBeNull();
+      if (!props.actsAsHostPerson) expect(readServerProjects).not.toHaveBeenCalled();
+      expect(resources).not.toHaveBeenCalled();
+      view.unmount();
+    }
+  });
+
+  it("shows Server Project vitals in Work Thread tools only for an authorized host-person session", async () => {
+    const workThread = hostCreatedThread();
+    const resources = vi.fn(async () => ({
+      status: "ready" as const,
+      snapshot: {
+        cores: 8,
+        cpuPercent: 27,
+        memory: { usedBytes: 3_000_000_000, totalBytes: 16_000_000_000 },
+        sampledAt: now as never,
+      },
+    }));
+    const readServerProjects = vi.fn(async () => ({
+      projects: [
+        {
+          id: workThread.projectId,
+          serverId: "80000000-0000-4000-8000-000000000088" as never,
+          name: "Work Box",
+          folder: "/srv/work",
+          mode: "work" as const,
+          workBindingRevisionId: "80000000-0000-4000-8000-000000000089" as never,
+          boundAt: now as never,
+          actions: [],
+          actionsVersion: 0 as never,
+        },
+      ],
+    }));
+    const baseWork = workClients({
+      bootstrap: async () => decodeWorkThreadBootstrap({ threads: [workThread] }),
+      navigation: async () => ({ threads: [workThread], runtime: [] }),
+    });
+    const workServerClients: RemoteProductClients = {
+      ...baseWork,
+      canvas: {
+        ...unused<RemoteProductClients["canvas"]>("canvas"),
+        threadReferenceCards: async () => ({ cards: [] }) as never,
+      },
+      project: {
+        ...unused<ProjectClient>("project"),
+        bootstrap: async () => ({
+          active: [],
+          archived: [],
+          availability: [],
+          memory: [],
+        }),
+      } as unknown as ProjectClient,
+      projectTerminal: {
+        execute: vi.fn(async () => ({
+          kind: "project-shells-running" as const,
+          projectId: workThread.projectId,
+          shells: [],
+        })),
+      },
+      workThread: {
+        ...baseWork.workThread,
+        readFollowUp: vi.fn(async () => ({ threadId: workThread.id, followUpVersion: 0 })),
+      } as unknown as WorkThreadClient,
+      workTurn: {
+        list: vi.fn(async () => ({ turns: [] })),
+        window: vi.fn(async () => ({ turns: [], hasEarlier: false })),
+        subscribe: vi.fn(async function* (_id: unknown, signal: AbortSignal) {
+          await new Promise<void>((resolve) =>
+            signal.addEventListener("abort", () => resolve(), { once: true }),
+          );
+          yield* [];
+        }),
+      } as unknown as WorkTurnClient,
+      workMutation: {
+        list: vi.fn(async () => ({ mutations: [] })),
+      } as unknown as WorkMutationClient,
+      workRequest: {
+        list: vi.fn(async () => ({ requests: [] })),
+      } as unknown as WorkRequestClient,
+      serverProjects: {
+        read: readServerProjects,
+        resources,
+        command: vi.fn(),
+      },
+    };
+    const user = userEvent.setup();
+
+    const { unmount } = render(
+      <RemoteWorkspace actsAsHostPerson clients={workServerClients} connected mode="work" />,
+    );
+    await user.click(await screen.findByRole("button", { name: "Host brief" }));
+    const toolbar = await screen.findByRole("toolbar", { name: "Thread tools" });
+    await user.click(await within(toolbar).findByRole("button", { name: "Vitals" }));
+    const vitalsPanel = await screen.findByRole("region", { name: "Vitals" });
+    expect(await within(vitalsPanel).findByText("CPU · 8 cores")).toBeVisible();
+    expect(within(vitalsPanel).getByText("27%")).toBeVisible();
+    expect(resources).toHaveBeenCalledWith(String(workThread.projectId), expect.any(AbortSignal));
+    unmount();
+
+    readServerProjects.mockClear();
+    resources.mockClear();
+    render(
+      <RemoteWorkspace
+        actsAsHostPerson={false}
+        clients={workServerClients}
+        connected
+        mode="work"
+        readOnly
+      />,
+    );
+    await user.click(await screen.findByRole("button", { name: "Host brief" }));
+    expect(screen.queryByRole("button", { name: "Vitals" })).toBeNull();
+    expect(readServerProjects).not.toHaveBeenCalled();
+    expect(resources).not.toHaveBeenCalled();
+  });
+
+  it("exposes session handoff start and imported history only for authorized host-person paired sessions", async () => {
+    const { clients, coordinator } = coordinatorFixture();
+    const localProject = {
+      id: coordinator.projectId,
+      type: "code" as const,
+      name: "Octant",
+      lifecycle: "active" as const,
+      pinned: false,
+      rank: "0/1",
+      version: 1,
+      createdAt: now,
+      updatedAt: now,
+      binding: { canonicalRoot: "/repositories/octant" },
+      bindingRevisionId: "32000000-0000-4000-8000-000000000009",
+      codeAccessPersistence: "current-session" as const,
+    };
+    const list = vi.fn(async () => [
+      {
+        provider: "claude" as const,
+        sessionId: "0b4c1f2e-1111-4111-8111-111111111111" as never,
+        title: "Handoff from terminal",
+        updatedAt: now as never,
+      },
+    ]);
+    const history = vi.fn(async () => ({
+      provider: "claude" as const,
+      sessionId: "0b4c1f2e-1111-4111-8111-111111111111" as never,
+      title: "Handoff from terminal",
+      updatedAt: now as never,
+      importedAt: now as never,
+      entries: [{ role: "user" as const, text: "Inspect paired browser controls" }],
+      truncated: false,
+    }));
+    const operationId = "71000000-0000-4000-8000-000000000401";
+    const promptId = "72000000-0000-4000-8000-000000000401";
+    const handoffCode = {
+      ...clients.code,
+      conversation: vi.fn(async () => ({
+        version: 3,
+        threadId: coordinator.id,
+        turns: [
+          {
+            operationId,
+            providerInstanceId: coordinator.providerInstanceId,
+            modelId: coordinator.modelId,
+            sessionId: "73000000-0000-4000-8000-000000000401",
+            prompt: { contentId: promptId, digest: "a".repeat(64), byteLength: 37 },
+            assistant: [],
+            status: "completed",
+            startedAt: now,
+            updatedAt: now,
+          },
+        ],
+        nextCursor: 0,
+        hasMore: false,
+      })),
+      operationContents: vi.fn(async () => ({
+        threadId: coordinator.id,
+        items: [
+          {
+            operationId,
+            contentId: promptId,
+            text: "Continue where this session left off.",
+          },
+        ],
+      })),
+    } as unknown as CodeClient;
+    const handoffClients: RemoteProductClients = {
+      ...clients,
+      code: handoffCode,
+      project: {
+        ...unused<ProjectClient>("project"),
+        bootstrap: async () => ({
+          active: [localProject],
+          archived: [],
+          availability: [{ projectId: localProject.id, status: "available", observedAt: now }],
+          memory: [],
+        }),
+      } as unknown as ProjectClient,
+      projectTerminal: {
+        execute: vi.fn(async () => ({
+          kind: "project-shells-running" as const,
+          projectId: coordinator.projectId,
+          shells: [],
+        })),
+      },
+      terminalSessions: { list, history },
+    };
+    const user = userEvent.setup();
+
+    const { unmount } = render(
+      <RemoteWorkspace actsAsHostPerson clients={handoffClients} connected mode="code" />,
+    );
+    await user.click(await screen.findByRole("button", { name: "Start from a terminal session" }));
+    await waitFor(() => expect(list).toHaveBeenCalledWith(localProject.id));
+    await user.click(await screen.findByRole("button", { name: /Handoff from terminal/ }));
+    expect(screen.getByText("Claude Code: Handoff from terminal")).toBeVisible();
+
+    await user.click(await screen.findByRole("button", { name: "Backlog coordinator" }));
+    await waitFor(() =>
+      expect(history).toHaveBeenCalledWith(String(coordinator.id), expect.anything()),
+    );
+    expect(
+      await screen.findByText("Started from a Claude Code session: Handoff from terminal"),
+    ).toBeVisible();
+    unmount();
+
+    // Restricted and read-only sessions hide the trigger and never call terminal-session routes.
+    for (const props of [
+      { actsAsHostPerson: false, readOnly: false },
+      { actsAsHostPerson: false, readOnly: true },
+      { actsAsHostPerson: true, readOnly: true },
+    ]) {
+      list.mockClear();
+      history.mockClear();
+      const view = render(
+        <RemoteWorkspace
+          actsAsHostPerson={props.actsAsHostPerson}
+          clients={handoffClients}
+          connected
+          mode="code"
+          readOnly={props.readOnly}
+        />,
+      );
+      await user.click(await screen.findByRole("button", { name: "Backlog coordinator" }));
+      expect(screen.queryByRole("button", { name: "Start from a terminal session" })).toBeNull();
+      expect(list).not.toHaveBeenCalled();
+      expect(history).not.toHaveBeenCalled();
+      view.unmount();
+    }
+  });
+
+  it("wakes a suspended cloud-machine server Project when a host-person-paired browser opens its Code thread, and never auto-wakes in read-only mode", async () => {
+    const { clients, coordinator } = coordinatorFixture();
+    const remoteCheckout = {
+      id: coordinator.checkoutId,
+      repositoryId: coordinator.repositoryId,
+      kind: "remote-root" as const,
+      availability: "available" as const,
+      head: { kind: "none" as const },
+      observedAt: now,
+    };
+    const code = {
+      ...clients.code,
+      bootstrap: vi.fn(async () => ({
+        ...(await clients.code.bootstrap()),
+        checkouts: [remoteCheckout],
+      })),
+      thread: vi.fn(async () => ({
+        thread: coordinator,
+        checkout: remoteCheckout,
+        lastSequence: 0,
+      })),
+    } as unknown as CodeClient;
+    let state: "suspended" | "running" = "suspended";
+    let resolveWake: (() => void) | undefined;
+    const cloudMachinesCommand = vi.fn(
+      async () =>
+        await new Promise<{ kind: "cloud-machines-updated"; view: { targets: []; machines: [] } }>(
+          (resolve) => {
+            resolveWake = () => {
+              state = "running";
+              resolve({ kind: "cloud-machines-updated", view: { targets: [], machines: [] } });
+            };
+          },
+        ),
+    );
+    const serverProjects = {
+      read: vi.fn(async () => ({
+        projects: [
+          {
+            id: coordinator.projectId,
+            serverId: "80000000-0000-4000-8000-000000000088" as never,
+            name: "Boat Box",
+            folder: "/home/user/repo",
+            boundAt: now as never,
+            cloudMachine: {
+              machineId: "80000000-0000-4000-8000-000000000095" as never,
+              targetId: "octant.boat/cloud-machine" as never,
+              state,
+              stateObservedAt: now as never,
+            },
+          },
+        ],
+      })),
+      cloudMachinesCommand,
+    } as unknown as NonNullable<RemoteProductClients["serverProjects"]>;
+    const project = {
+      ...unused<ProjectClient>("project"),
+      bootstrap: async () => ({ active: [], archived: [], availability: [], memory: [] }),
+    } as unknown as ProjectClient;
+
+    const projectTerminal = {
+      execute: vi.fn(async () => ({ kind: "project-shells-running" as const, shells: [] })),
+    } as unknown as ProjectTerminalClient;
+    const projectBrowser = unused<ProjectBrowserClient>("projectBrowser");
+
+    // Read-only paired view shows the suspended notice without sending a wake command.
+    const readOnlyView = render(
+      <RemoteWorkspace
+        actsAsHostPerson
+        clients={{ ...clients, code, project, projectTerminal, projectBrowser, serverProjects }}
+        connected
+        initialThread={{ mode: "code", threadId: String(coordinator.id) }}
+        mode="code"
+        readOnly
+      />,
+    );
+    expect(
+      (await screen.findAllByText("Boat Box is suspended. Resume it in Settings › Permissions."))
+        .length,
+    ).toBeGreaterThan(0);
+    expect(cloudMachinesCommand).not.toHaveBeenCalled();
+    readOnlyView.unmount();
+
+    // Writable host-person-paired browser wakes the suspended cloud machine once on open and clears once running.
+    const personView = render(
+      <RemoteWorkspace
+        actsAsHostPerson
+        clients={{
+          ...clients,
+          code,
+          project,
+          projectTerminal,
+          projectBrowser,
+          serverProjects,
+        }}
+        connected
+        initialThread={{ mode: "code", threadId: String(coordinator.id) }}
+        mode="code"
+      />,
+    );
+    await waitFor(() =>
+      expect(cloudMachinesCommand).toHaveBeenCalledWith({
+        kind: "wake-cloud-machine-for-project",
+        projectId: coordinator.projectId,
+      }),
+    );
+    expect(cloudMachinesCommand).toHaveBeenCalledTimes(1);
+    expect((await screen.findAllByText("Waking Boat Box…")).length).toBeGreaterThan(0);
+
+    resolveWake?.();
+
+    await waitFor(() => expect(screen.queryByText("Waking Boat Box…")).toBeNull());
+    personView.unmount();
+  });
+
+  it("reads expandable structured tool-call records for Full host-person Work threads and refuses reads when restricted or read-only", async () => {
+    const user = userEvent.setup();
+    const thread = hostCreatedThread();
+    const requestId = "20000000-0000-4000-8000-000000000091";
+    const transcript = {
+      threadId: thread.id,
+      turns: [
+        {
+          requestId,
+          threadId: thread.id,
+          projectId: thread.projectId,
+          status: "completed",
+          authority: {
+            providerInstanceId: thread.providerInstanceId,
+            modelId: thread.modelId,
+            permissionMode: "ask-first",
+          },
+          transcript: [
+            { role: "user", text: "Inspect the folder" },
+            { role: "assistant", text: "Checked the files." },
+          ],
+          acceptedAt: now,
+          updatedAt: now,
+          settledAt: now,
+          toolSteps: [
+            {
+              toolCallId: "call-1",
+              toolName: "Bash",
+              state: "completed",
+              summary: "exit 0",
+              updatedAt: now,
+            },
+          ],
+          toolStepsTruncated: false,
+          mutations: [],
+          requests: [],
+        },
+      ],
+      hasMoreBefore: false,
+      lastSequence: 1,
+    };
+    const readToolCallRecords = vi.fn(async () => ({
+      kind: "records" as const,
+      records: [
+        {
+          toolCallId: "call-1",
+          toolName: "Bash",
+          input: { text: "ls -la", truncated: false },
+          output: { text: "notes.md", truncated: true },
+          recordedAt: now as never,
+        },
+      ],
+    }));
+    const base = workClients(
+      {
+        bootstrap: async () => decodeWorkThreadBootstrap({ threads: [thread] }),
+        navigation: async () => ({ threads: [thread], runtime: [] }),
+      },
+      async () => ({ defaultLevel: "medium", threads: [] }),
+    );
+    const clients: RemoteProductClients = {
+      ...base,
+      canvas: {
+        ...unused<RemoteProductClients["canvas"]>("canvas"),
+        threadReferenceCards: async () => ({
+          mode: "work",
+          threadId: thread.id,
+          projectId: thread.projectId,
+          cards: [],
+        }),
+      },
+      projectTerminal: {
+        execute: async () =>
+          decodeProjectTerminalResult({
+            kind: "project-shells-running",
+            projectId: thread.projectId,
+            shells: [],
+          }),
+      },
+      project: {
+        ...unused<ProjectClient>("project"),
+        bootstrap: async () => ({
+          active: [
+            {
+              id: thread.projectId,
+              type: "work",
+              name: "Docs",
+              lifecycle: "active",
+              pinned: false,
+              rank: "0/1",
+              version: 1,
+              createdAt: now,
+              updatedAt: now,
+              binding: { canonicalRoot: "/docs" },
+              bindingRevisionId: "30000000-0000-4000-8000-000000000093",
+              developerTools: {
+                enabled: true,
+                changedBy: {
+                  kind: "local-user",
+                  actorId: "30000000-0000-4000-8000-000000000099",
+                },
+                changedAt: now,
+              },
+              actions: [
+                {
+                  id: "30000000-0000-4000-8000-000000000092",
+                  name: "Check docs",
+                  command: "ls",
+                  directory: ".",
+                },
+              ],
+            },
+          ],
+          archived: [],
+          availability: [],
+          memory: [],
+        }),
+      } as unknown as ProjectClient,
+      workTurn: {
+        ...unused<WorkTurnClient>("workTurn"),
+        transcript: async () => transcript as never,
+        window: async () => transcript as never,
+        subscribe: async function* () {
+          // settled transcript only
+        },
+      } as unknown as WorkTurnClient,
+      workRequest: {
+        ...unused<WorkRequestClient>("workRequest"),
+        list: async () => ({ requests: [] }) as never,
+      } as unknown as WorkRequestClient,
+      toolCallRecords: { readToolCallRecords },
+    };
+
+    const full = render(
+      <RemoteWorkspace
+        actsAsHostPerson
+        clients={clients}
+        connected
+        initialThread={{ mode: "work", threadId: String(thread.id) }}
+        mode="work"
+      />,
+    );
+    expect(await screen.findByText("Checked the files.")).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Check docs" })).toBeInTheDocument();
+    await user.click(await screen.findByRole("button", { name: "Bash, done" }));
+    expect(await screen.findByText("ls -la")).toBeVisible();
+    expect(screen.getByText("notes.md")).toBeVisible();
+    expect(readToolCallRecords).toHaveBeenCalledWith({
+      mode: "work",
+      threadId: String(thread.id),
+      turnId: requestId,
+    });
+    full.unmount();
+
+    // Restricted and read-only sessions never read tool-call records and hide Project tools.
+    for (const restrictedProps of [
+      { actsAsHostPerson: false, readOnly: false },
+      { actsAsHostPerson: true, readOnly: true },
+    ]) {
+      readToolCallRecords.mockClear();
+      const view = render(
+        <RemoteWorkspace
+          actsAsHostPerson={restrictedProps.actsAsHostPerson}
+          clients={clients}
+          connected
+          initialThread={{ mode: "work", threadId: String(thread.id) }}
+          mode="work"
+          readOnly={restrictedProps.readOnly}
+        />,
+      );
+      expect(await screen.findByText("Checked the files.")).toBeInTheDocument();
+      expect(screen.queryByRole("region", { name: "Project tools" })).toBeNull();
+      await user.click(await screen.findByRole("button", { name: "Bash, done" }));
+      expect(screen.getByText("exit 0")).toBeVisible();
+      expect(screen.queryByText("ls -la")).toBeNull();
+      expect(readToolCallRecords).not.toHaveBeenCalled();
+      view.unmount();
+    }
+  });
+
+  it("wires Project memory confirmation cards, one-use credential cards, and saved-command run approvals in a host-person paired Code thread and hides them when restricted", async () => {
+    const user = userEvent.setup();
+    const { clients, coordinator } = coordinatorFixture();
+    const proposalId = "70000000-0000-4000-8000-000000000501";
+    const credentialId = "70000000-0000-4000-8000-000000000502";
+    const commandRequestId = "70000000-0000-4000-8000-000000000503";
+    const bindingId = "70000000-0000-4000-8000-000000000504";
+
+    let memoryDecided = false;
+    const memoryProposal = decodeProjectMemoryProposal({
+      proposalId,
+      projectId: coordinator.projectId,
+      mode: "code",
+      threadId: coordinator.id,
+      change: {
+        kind: "create",
+        memoryKind: "decision",
+        content: "Prefer Bun workspaces.",
+      },
+      expectedVersion: 1,
+      requestedAt: now,
+    });
+    const listMemoryProposals = vi.fn(async () => (memoryDecided ? [] : [memoryProposal]));
+    const decideMemoryProposal = vi.fn(async () => {
+      memoryDecided = true;
+      return { kind: "project-memory-proposal-declined" as const };
+    });
+
+    let credentialSettled = false;
+    const credentialFetch = vi.fn(async (_url: RequestInfo | URL, init?: RequestInit) => {
+      if (init?.method === "POST") {
+        credentialSettled = true;
+        return Response.json({ status: "accepted" });
+      }
+      return Response.json({
+        requests: [
+          {
+            id: credentialId,
+            threadId: String(coordinator.id),
+            label: "Linear API key",
+            reason: "Verify Linear access",
+            consumer: "Linear",
+            destination: "https://api.linear.app",
+            actionLabel: "Check access",
+            state: credentialSettled ? ("used" as const) : ("pending" as const),
+          },
+        ],
+      });
+    });
+
+    const commandView = decodeCommandCredentialResult({
+      kind: "command-credential-view",
+      bindings: [],
+      requests: [
+        {
+          requestId: commandRequestId,
+          binding: {
+            kind: "command-credential-binding",
+            bindingId,
+            revision: 1,
+            definition: {
+              label: "Deploy check",
+              projectId: coordinator.projectId,
+              executable: "/usr/bin/client",
+              args: ["status"],
+              directory: "",
+              accountId: "a".repeat(26),
+              environment: [
+                {
+                  name: "API_TOKEN",
+                  vaultId: "v".repeat(26),
+                  itemId: "i".repeat(26),
+                  fieldId: "credential",
+                },
+              ],
+              timeoutMs: 1000,
+            },
+            executableDigest: "a".repeat(64),
+            credentialExecutable: "/usr/local/bin/op",
+            credentialExecutableDigest: "b".repeat(64),
+            credentialVersion: "2.33.0",
+          },
+          threadId: coordinator.id,
+          expiresAt: "2026-12-12T00:00:00.000Z",
+          executionPolicy: "approval-gated",
+          state: "pending",
+        },
+      ],
+      receipts: [],
+    });
+    const commandReceipt = decodeCommandCredentialResult({
+      kind: "command-credential-receipt",
+      requestId: commandRequestId,
+      status: "exited",
+      effect: "completed",
+      exitCode: 0,
+      output: "",
+      truncated: false,
+    });
+    const commandRead = vi.fn(async () => commandView);
+    const commandExecute = vi.fn(async () => commandReceipt);
+
+    const pairedProject: ProjectClient = {
+      ...unused<ProjectClient>("project"),
+      bootstrap: async () => ({
+        active: [],
+        archived: [],
+        availability: [],
+        memory: [],
+      }),
+      listMemoryProposals,
+      decideMemoryProposal,
+    };
+
+    const pairedClients = {
+      ...clients,
+      project: pairedProject,
+      credentialRequests: { baseUrl: "http://127.0.0.1", fetch: credentialFetch },
+      commandCredentials: { read: commandRead, execute: commandExecute },
+    };
+
+    // Restricted device receives none of the host-person cards and never polls them.
+    const restricted = render(
+      <RemoteCodeSurface
+        actsAsHostPerson={false}
+        clients={pairedClients}
+        connected
+        extensionClient={undefined}
+        followsContinuationLink={false}
+        hostName="Studio"
+        initialThreadId={coordinator.id}
+        onNavigate={() => undefined}
+        onOpenCanvas={() => undefined}
+        providerGroups={[]}
+      />,
+    );
+    await screen.findByTestId("watching-thread-bar");
+    expect(listMemoryProposals).not.toHaveBeenCalled();
+    expect(credentialFetch).not.toHaveBeenCalled();
+    expect(commandRead).not.toHaveBeenCalled();
+    restricted.unmount();
+
+    // Host-person Full paired browser renders and submits all three cards.
+    render(
+      <RemoteCodeSurface
+        actsAsHostPerson
+        clients={pairedClients}
+        connected
+        extensionClient={undefined}
+        followsContinuationLink={false}
+        hostName="Studio"
+        initialThreadId={coordinator.id}
+        onNavigate={() => undefined}
+        onOpenCanvas={() => undefined}
+        providerGroups={[]}
+      />,
+    );
+
+    const credentialForm = await screen.findByRole("form", { name: "Linear API key" });
+    await user.type(within(credentialForm).getByLabelText("Linear API key"), "paired-secret");
+    await user.click(within(credentialForm).getByRole("button", { name: "Check access" }));
+    await waitFor(() =>
+      expect(credentialFetch.mock.calls.some(([, init]) => init?.method === "POST")).toBe(true),
+    );
+
+    await waitFor(() => expect(listMemoryProposals).toHaveBeenCalled());
+    // PendingRequests shows one ask at a time: after submitting the credential card,
+    // the Project memory confirmation card advances into view.
+    expect(await screen.findByText("Prefer Bun workspaces.")).toBeInTheDocument();
+    await user.click(screen.getByRole("button", { name: "Save to memory" }));
+    await waitFor(() =>
+      expect(decideMemoryProposal).toHaveBeenCalledWith({
+        proposalId,
+        decision: "confirm",
+      }),
+    );
+
+    await waitFor(() => expect(commandRead).toHaveBeenCalled());
+    await user.click(screen.getByRole("button", { name: /Thread details|Thread info|Info/i }));
+    await user.click(screen.getByText(/Credential commands/i));
+    const approveRun = await screen.findByRole("button", { name: "Approve one run" });
+    await user.click(approveRun);
+    await waitFor(() =>
+      expect(commandExecute).toHaveBeenCalledWith({
+        kind: "approve",
+        requestId: commandRequestId,
+      }),
+    );
+  });
+
+  describe("outside-content taint mark and Review/Clear dialog", () => {
+    function markedOutsideContent(threadId: string, version = 4): ThreadExternalContentState {
+      return decodeThreadExternalContentState({
+        threadId,
+        externalContentIngested: true,
+        version,
+        ingestionCount: 2,
+        sources: [
+          {
+            sourceLabel: "web-fetch",
+            ingestionCount: 2,
+            firstIngestedAt: "2026-10-12T10:00:00.000Z",
+            lastIngestedAt: "2026-10-12T10:05:00.000Z",
+          },
+        ],
+      });
+    }
+
+    function fakeOutsideContentClient(threadId: string, version = 4) {
+      let current = markedOutsideContent(threadId, version);
+      const readExternalContent = vi.fn(async () => current);
+      const clearExternalContent = vi.fn(async (input: { readonly expectedVersion: number }) => {
+        current = decodeThreadExternalContentState({
+          threadId,
+          externalContentIngested: false,
+          version: input.expectedVersion + 1,
+          ingestionCount: 0,
+          sources: [],
+        });
+        return decodeThreadExternalContentClearOutcome({ kind: "cleared", state: current });
+      });
+      const hostPerson = {
+        externalContentAvailable: true,
+        readExternalContent,
+        clearExternalContent,
+        inspect: vi.fn(),
+        execute: vi.fn(),
+        readCompaction: vi.fn(),
+      } as unknown as ContextClient;
+      const restricted = {
+        ...hostPerson,
+        externalContentAvailable: false,
+      } as unknown as ContextClient;
+      return {
+        externalContent: restricted,
+        externalContentHostPerson: hostPerson,
+        readExternalContent,
+        clearExternalContent,
+      };
+    }
+
+    it("shows the mark in a host-person-paired Code thread, opens Review, and clears at the expected version", async () => {
+      const { clients, coordinator } = coordinatorFixture();
+      const taint = fakeOutsideContentClient(String(coordinator.id), 4);
+      const user = userEvent.setup();
+
+      render(
+        <RemoteWorkspace
+          actsAsHostPerson
+          clients={{
+            ...clients,
+            externalContent: taint.externalContent,
+            externalContentHostPerson: taint.externalContentHostPerson,
+          }}
+          connected
+          mode="code"
+        />,
+      );
+
+      await user.click(await screen.findByRole("button", { name: "Backlog coordinator" }));
+      const mark = await screen.findByRole("button", { name: "Outside content, review" });
+      expect(mark).toHaveTextContent("Outside content");
+      const row = await screen.findByRole("region", { name: "Outside content" });
+      expect(row).toHaveTextContent("Outside content · read 2 times");
+      expect(row).toHaveAttribute("data-effective", "true");
+      expect(taint.readExternalContent).toHaveBeenCalledWith(
+        { mode: "code", threadId: String(coordinator.id) },
+        expect.any(AbortSignal),
+      );
+
+      await user.click(mark);
+      const dialog = await screen.findByRole("dialog", { name: "Outside content in this thread" });
+      expect(within(dialog).getByText("Web pages")).toBeVisible();
+      expect(within(dialog).getByRole("button", { name: "Keep asking" })).toBeEnabled();
+      await user.click(within(dialog).getByRole("button", { name: "Clear mark" }));
+
+      await waitFor(() => expect(screen.queryByRole("dialog")).not.toBeInTheDocument());
+      expect(taint.clearExternalContent).toHaveBeenCalledWith({
+        mode: "code",
+        threadId: String(coordinator.id),
+        expectedVersion: 4,
+      });
+      expect(screen.queryByRole("button", { name: "Outside content, review" })).toBeNull();
+      expect(screen.queryByRole("region", { name: "Outside content" })).toBeNull();
+    });
+
+    it("keeps the outside-content row reachable to review and clear in a Full access paired Code thread", async () => {
+      const { clients, coordinator } = coordinatorFixture();
+      const fullAccessThread = decodeCodeThread({
+        ...coordinator,
+        executionPolicy: "full-access",
+      });
+      const code = {
+        ...clients.code,
+        bootstrap: vi.fn(async () => ({
+          ...(await clients.code.bootstrap()),
+          threads: [fullAccessThread],
+        })),
+        navigation: vi.fn(async () => ({ threads: [fullAccessThread], activity: [], runtime: [] })),
+        thread: vi.fn(async () => ({
+          ...(await clients.code.thread(coordinator.id)),
+          thread: fullAccessThread,
+        })),
+      } as unknown as CodeClient;
+      const taint = fakeOutsideContentClient(String(fullAccessThread.id), 6);
+      const user = userEvent.setup();
+
+      render(
+        <RemoteWorkspace
+          actsAsHostPerson
+          clients={{
+            ...clients,
+            code,
+            externalContent: taint.externalContent,
+            externalContentHostPerson: taint.externalContentHostPerson,
+          }}
+          connected
+          mode="code"
+        />,
+      );
+
+      await user.click(await screen.findByRole("button", { name: "Backlog coordinator" }));
+      const row = await screen.findByRole("region", { name: "Outside content" });
+      await waitFor(() => expect(row).toHaveAttribute("data-effective", "false"));
+      expect(screen.queryByRole("button", { name: "Outside content, review" })).toBeNull();
+
+      await user.click(within(row).getByRole("button", { name: "Review" }));
+      const dialog = await screen.findByRole("dialog", { name: "Outside content in this thread" });
+      expect(within(dialog).getByRole("button", { name: "Cancel" })).toBeEnabled();
+      expect(within(dialog).queryByRole("button", { name: "Keep asking" })).toBeNull();
+      await user.click(within(dialog).getByRole("button", { name: "Clear mark" }));
+
+      await waitFor(() => expect(screen.queryByRole("dialog")).not.toBeInTheDocument());
+      expect(taint.clearExternalContent).toHaveBeenCalledWith({
+        mode: "code",
+        threadId: String(fullAccessThread.id),
+        expectedVersion: 6,
+      });
+      expect(screen.queryByRole("region", { name: "Outside content" })).toBeNull();
+    });
+
+    it("shows and clears the outside-content mark in host-person-paired Chat and Work threads", async () => {
+      const user = userEvent.setup();
+      const chatThreadId = "22000000-0000-4000-8000-000000000001";
+      const providerId = "10000000-0000-4000-8000-000000000001";
+      const chatView = decodeChatThreadView({
+        thread: {
+          id: chatThreadId,
+          title: "Paired chat",
+          lifecycle: "active",
+          providerInstanceId: providerId,
+          modelId: "model-a",
+          researchEnabled: false,
+          researchRouting: "automatic",
+          personalityInstructions: "Be calm.",
+          version: 1,
+          createdAt: now,
+          updatedAt: now,
+        },
+        turns: [],
+        lastSequence: 0,
+        contents: [],
+        attachments: [],
+        citations: [],
+        workListVersion: 0,
+        followUpVersion: 0,
+        workItems: [],
+      });
+      const chatBootstrap = decodeChatBootstrap({
+        settings: {
+          defaultProviderInstanceId: providerId,
+          defaultModelId: "model-a",
+          defaultResearchEnabled: false,
+          defaultResearchRouting: "automatic",
+          defaultPersonalityInstructions: "Be calm.",
+          version: 1,
+          updatedAt: now,
+        },
+        threads: [chatView.thread],
+      });
+      const chatTaint = fakeOutsideContentClient(chatThreadId, 2);
+      const baseClients = workClients({
+        bootstrap: async () => decodeWorkThreadBootstrap({ threads: [] }),
+        navigation: async () => ({ threads: [], runtime: [] }),
+      });
+      const chatClients: RemoteProductClients = {
+        ...baseClients,
+        project: {
+          ...unused<ProjectClient>("project"),
+          bootstrap: async () => ({ active: [], archived: [], availability: [], memory: [] }),
+        } as unknown as ProjectClient,
+        canvas: {
+          ...unused<RemoteProductClients["canvas"]>("canvas"),
+          threadReferenceCards: async () => ({ cards: [] }) as never,
+        },
+        chat: {
+          ...unused<ChatClient>("chat"),
+          bootstrap: vi.fn(async () => chatBootstrap),
+          navigation: vi.fn(async () => ({ threads: [chatView.thread], runtime: [] })),
+          thread: vi.fn(async () => chatView),
+          threadWindow: undefined,
+          subscribe: vi.fn(async function* (_id: unknown, _cursor: unknown, signal: AbortSignal) {
+            await new Promise<void>((resolve) =>
+              signal.addEventListener("abort", () => resolve(), { once: true }),
+            );
+            yield* [];
+          }),
+        } as unknown as ChatClient,
+        externalContent: chatTaint.externalContent,
+        externalContentHostPerson: chatTaint.externalContentHostPerson,
+      };
+
+      const { unmount } = render(
+        <RemoteWorkspace actsAsHostPerson clients={chatClients} connected mode="chat" />,
+      );
+      await user.click(await screen.findByRole("button", { name: "Paired chat" }));
+      const chatMark = await screen.findByRole("button", { name: "Outside content, review" });
+      await user.click(chatMark);
+      const chatDialog = await screen.findByRole("dialog", {
+        name: "Outside content in this thread",
+      });
+      await user.click(within(chatDialog).getByRole("button", { name: "Clear mark" }));
+      await waitFor(() => expect(screen.queryByRole("dialog")).not.toBeInTheDocument());
+      expect(chatTaint.clearExternalContent).toHaveBeenCalledWith({
+        mode: "chat",
+        threadId: chatThreadId,
+        expectedVersion: 2,
+      });
+      unmount();
+
+      const workThread = hostCreatedThread();
+      const workTaint = fakeOutsideContentClient(String(workThread.id), 3);
+      const workBootstrap = decodeWorkThreadBootstrap({ threads: [workThread] });
+      const workTestClients: RemoteProductClients = {
+        ...workClients({
+          bootstrap: async () => workBootstrap,
+          navigation: async () => ({ threads: [workThread], runtime: [] }),
+        }),
+        project: {
+          ...unused<ProjectClient>("project"),
+          bootstrap: async () => ({ active: [], archived: [], availability: [], memory: [] }),
+        } as unknown as ProjectClient,
+        canvas: {
+          ...unused<RemoteProductClients["canvas"]>("canvas"),
+          threadReferenceCards: async () => ({ cards: [] }) as never,
+        },
+        workThread: {
+          ...unused<WorkThreadClient>("workThread"),
+          bootstrap: vi.fn(async () => workBootstrap),
+          navigation: vi.fn(async () => ({ threads: [workThread], runtime: [] })),
+        } as unknown as WorkThreadClient,
+        workTurn: {
+          ...unused<WorkTurnClient>("workTurn"),
+          transcript: vi.fn(async () =>
+            decodeWorkThreadTranscript({ threadId: workThread.id, turns: [] }),
+          ),
+          transcriptWindow: vi.fn(async () =>
+            decodeWorkThreadTranscriptWindow({
+              version: 1,
+              threadId: workThread.id,
+              turns: [],
+              liveCursor: 0,
+              hasEarlier: false,
+              hasLater: false,
+            }),
+          ),
+          subscribe: vi.fn(async function* (_id: unknown, _cursor: unknown, signal: AbortSignal) {
+            await new Promise<void>((resolve) =>
+              signal.addEventListener("abort", () => resolve(), { once: true }),
+            );
+            yield* [];
+          }),
+        } as unknown as WorkTurnClient,
+        workMutation: {
+          ...unused<WorkMutationClient>("workMutation"),
+          list: vi.fn(async () => ({ items: [] })),
+        } as unknown as WorkMutationClient,
+        workRequest: {
+          ...unused<WorkRequestClient>("workRequest"),
+          list: vi.fn(async () => ({
+            requests: [],
+            pendingApprovals: [],
+            pendingQuestions: [],
+          })),
+        } as unknown as WorkRequestClient,
+        externalContent: workTaint.externalContent,
+        externalContentHostPerson: workTaint.externalContentHostPerson,
+      };
+
+      render(<RemoteWorkspace actsAsHostPerson clients={workTestClients} connected mode="work" />);
+      await user.click(await screen.findByRole("button", { name: "Host brief" }));
+      const workMark = await screen.findByRole("button", { name: "Outside content, review" });
+      await user.click(workMark);
+      const workDialog = await screen.findByRole("dialog", {
+        name: "Outside content in this thread",
+      });
+      await user.click(within(workDialog).getByRole("button", { name: "Clear mark" }));
+      await waitFor(() => expect(screen.queryByRole("dialog")).not.toBeInTheDocument());
+      expect(workTaint.clearExternalContent).toHaveBeenCalledWith({
+        mode: "work",
+        threadId: String(workThread.id),
+        expectedVersion: 3,
+      });
+    });
+
+    it("neither fetches nor renders the outside-content mark or clear action for restricted, non-host-person, or read-only sessions", async () => {
+      const { clients, coordinator } = coordinatorFixture();
+      const user = userEvent.setup();
+      const cases = [
+        { label: "non-host-person", actsAsHostPerson: false, readOnly: false },
+        { label: "read-only", actsAsHostPerson: false, readOnly: true },
+        { label: "read-only-with-person-flag", actsAsHostPerson: true, readOnly: true },
+      ] as const;
+
+      for (const scenario of cases) {
+        const taint = fakeOutsideContentClient(String(coordinator.id), 4);
+        const { unmount } = render(
+          <RemoteWorkspace
+            actsAsHostPerson={scenario.actsAsHostPerson}
+            clients={{
+              ...clients,
+              project: {
+                ...unused<ProjectClient>("project"),
+                bootstrap: async () => ({ active: [], archived: [], availability: [], memory: [] }),
+              } as unknown as ProjectClient,
+              // Even if a caller passed an enabled client directly, non-host-person
+              // and read-only sessions must never query or render it.
+              externalContent: taint.externalContentHostPerson,
+              externalContentHostPerson: taint.externalContentHostPerson,
+            }}
+            connected
+            mode="code"
+            readOnly={scenario.readOnly}
+          />,
+        );
+
+        await user.click(await screen.findByRole("button", { name: "Backlog coordinator" }));
+        await screen.findByRole("region", { name: "Code thread" });
+        await act(async () => {
+          await Promise.resolve();
+        });
+        expect(taint.readExternalContent).not.toHaveBeenCalled();
+        expect(taint.clearExternalContent).not.toHaveBeenCalled();
+        expect(screen.queryByRole("button", { name: "Outside content, review" })).toBeNull();
+        expect(screen.queryByRole("region", { name: "Outside content" })).toBeNull();
+        unmount();
+      }
+    });
+  });
+
+  it("offers Terminal with Browser grant switch in a Full person-paired Code thread and hides it when restricted or read-only", async () => {
+    const { clients, coordinator } = coordinatorFixture();
+    const operations: Array<Record<string, unknown>> = [];
+    const executeOperation = vi.fn(
+      async (command: {
+        readonly kind: string;
+        readonly operationId: string;
+        readonly terminalId?: string;
+        readonly browserGrant?: "on";
+      }) => {
+        operations.push(command);
+        if (command.kind === "attach-terminal") {
+          return {
+            kind: "terminal-state",
+            operationId: command.operationId,
+            terminalId: command.terminalId,
+            state: "running",
+            browserGrant: {
+              status: "granted",
+              grantId: "77000000-0000-4000-8000-000000000001",
+              threadId: coordinator.id,
+              terminalId: command.terminalId,
+              issuedAt: now,
+            },
+          };
+        }
+        if (command.kind === "revoke-terminal-browser-grant") {
+          return {
+            kind: "terminal-state",
+            operationId: command.operationId,
+            terminalId: command.terminalId,
+            state: "running",
+            browserGrant: {
+              status: "revoked",
+              grantId: "77000000-0000-4000-8000-000000000001",
+              reason: "switched-off",
+            },
+          };
+        }
+        return {
+          kind: "terminal-state",
+          operationId: command.operationId,
+          terminalId: command.terminalId,
+          state: "running",
+        };
+      },
+    );
+    const terminalClients = {
+      ...clients,
+      code: {
+        ...clients.code,
+        executeOperation,
+        operationContent: vi.fn(async () => new Uint8Array()),
+        subscribeOperation: vi.fn(async function* (
+          _t: unknown,
+          _o: unknown,
+          _c: unknown,
+          signal?: AbortSignal,
+        ) {
+          await new Promise<void>((resolve) =>
+            signal?.addEventListener("abort", () => resolve(), { once: true }),
+          );
+          yield* [];
+        }),
+        watchTerminal: undefined,
+      } as unknown as CodeClient,
+    };
+
+    const user = userEvent.setup();
+    const { unmount } = render(
+      <RemoteCodeSurface
+        actsAsHostPerson
+        clients={terminalClients}
+        connected
+        extensionClient={undefined}
+        followsContinuationLink={false}
+        initialThreadId={coordinator.id}
+        onNavigate={() => undefined}
+        onOpenCanvas={() => undefined}
+        providerGroups={[]}
+      />,
+    );
+
+    const terminalButton = await screen.findByRole("button", { name: "Terminal" });
+    await user.click(terminalButton);
+    expect(await screen.findByText("Browser on")).toBeVisible();
+    await user.click(screen.getByRole("button", { name: "Switch off" }));
+    await waitFor(() =>
+      expect(operations).toContainEqual(
+        expect.objectContaining({ kind: "revoke-terminal-browser-grant" }),
+      ),
+    );
+    unmount();
+
+    // Restricted / hub-introduced and Read-only sessions never see the Terminal tool.
+    for (const props of [
+      { actsAsHostPerson: false, readOnly: false },
+      { actsAsHostPerson: true, readOnly: true },
+    ]) {
+      const restrictedRender = render(
+        <RemoteCodeSurface
+          actsAsHostPerson={props.actsAsHostPerson}
+          clients={{
+            ...terminalClients,
+            project: {
+              ...unused<ProjectClient>("project"),
+              bootstrap: async () => ({ active: [], archived: [], availability: [], memory: [] }),
+            } as unknown as ProjectClient,
+          }}
+          connected
+          extensionClient={undefined}
+          followsContinuationLink={false}
+          initialThreadId={coordinator.id}
+          onNavigate={() => undefined}
+          onOpenCanvas={() => undefined}
+          providerGroups={[]}
+          readOnly={props.readOnly}
+        />,
+      );
+      await waitFor(() => expect(screen.queryByRole("button", { name: "Review" })).toBeVisible());
+      expect(screen.queryByRole("button", { name: "Terminal" })).toBeNull();
+      restrictedRender.unmount();
+    }
+  });
+
+  it("reattaches to the Browser-granted replacement terminal when closing and reopening the Terminal tool", async () => {
+    const { clients, coordinator } = coordinatorFixture();
+    const terminals = new Map<
+      string,
+      { readonly state: "running" | "stopped"; readonly browserGranted: boolean }
+    >([[String(coordinator.id), { state: "running", browserGranted: false }]]);
+    const attachIds: Array<string> = [];
+    const executeOperation = vi.fn(
+      async (command: {
+        readonly kind: string;
+        readonly operationId: string;
+        readonly terminalId?: string;
+        readonly browserGrant?: string;
+      }) => {
+        const id = command.terminalId ?? String(coordinator.id);
+        if (command.kind === "stop-terminal") {
+          terminals.set(id, { state: "stopped", browserGranted: false });
+          return {
+            kind: "terminal-state",
+            operationId: command.operationId,
+            terminalId: id,
+            state: "stopped",
+          };
+        }
+        if (command.kind === "start-terminal") {
+          const granted = command.browserGrant === "on";
+          terminals.set(id, { state: "running", browserGranted: granted });
+          return {
+            kind: "terminal-state",
+            operationId: command.operationId,
+            terminalId: id,
+            state: "running",
+            ...(granted
+              ? {
+                  browserGrant: {
+                    status: "granted",
+                    terminalId: id,
+                    grantedAt: now,
+                  },
+                }
+              : {}),
+          };
+        }
+        if (command.kind === "attach-terminal") {
+          attachIds.push(id);
+          const entry = terminals.get(id) ?? { state: "stopped", browserGranted: false };
+          return {
+            kind: "terminal-state",
+            operationId: command.operationId,
+            terminalId: id,
+            state: entry.state,
+            ...(entry.browserGranted
+              ? {
+                  browserGrant: {
+                    status: "granted",
+                    terminalId: id,
+                    grantedAt: now,
+                  },
+                }
+              : {}),
+          };
+        }
+        return {
+          kind: "terminal-state",
+          operationId: command.operationId,
+          terminalId: id,
+          state: "running",
+        };
+      },
+    );
+    const terminalClients = {
+      ...clients,
+      code: {
+        ...clients.code,
+        executeOperation,
+        operationContent: vi.fn(async () => new Uint8Array()),
+        subscribeOperation: vi.fn(async function* (
+          _t: unknown,
+          _o: unknown,
+          _c: unknown,
+          signal?: AbortSignal,
+        ) {
+          await new Promise<void>((resolve) =>
+            signal?.addEventListener("abort", () => resolve(), { once: true }),
+          );
+          yield* [];
+        }),
+        watchTerminal: undefined,
+      } as unknown as CodeClient,
+    };
+
+    const user = userEvent.setup();
+    render(
+      <RemoteCodeSurface
+        actsAsHostPerson
+        clients={terminalClients}
+        connected
+        extensionClient={undefined}
+        followsContinuationLink={false}
+        initialThreadId={coordinator.id}
+        onNavigate={() => undefined}
+        onOpenCanvas={() => undefined}
+        providerGroups={[]}
+      />,
+    );
+
+    // Open Terminal -> switch Browser grant ON (creates replacement terminal ID).
+    await user.click(await screen.findByRole("button", { name: "Terminal" }));
+    await user.click(await screen.findByRole("button", { name: "More terminal actions" }));
+    await user.click(
+      await screen.findByRole("menuitem", { name: "Let this terminal use the Browser…" }),
+    );
+    await user.click(await screen.findByRole("button", { name: "Restart with the Browser" }));
+    expect(await screen.findByText("Browser on")).toBeVisible();
+    const grantedId = [...terminals.entries()].find(([, entry]) => entry.browserGranted)?.[0];
+    expect(grantedId).toBeDefined();
+    expect(grantedId).not.toBe(String(coordinator.id));
+
+    // Close and reopen the Terminal tool: it reattaches to the granted replacement shell.
+    await user.click(screen.getByRole("button", { name: "Close Terminal" }));
+    await user.click(screen.getByRole("button", { name: "Terminal" }));
+    expect(await screen.findByText("Browser on")).toBeVisible();
+    expect(screen.getByRole("button", { name: "Switch off" })).toBeVisible();
+    expect(attachIds.at(-1)).toBe(grantedId);
+  });
+
+  it("shows Browser downloads view and direct switch in paired Browser for Full host-person and hides them when restricted", async () => {
+    const { clients, coordinator } = coordinatorFixture();
+    let shellSettings = defaultShellSettings();
+    let shellVersion = 1;
+    const remoteFetch = vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
+      const path = new URL(String(input)).pathname;
+      if (path === "/api/shell/settings" && (init?.method ?? "GET") === "GET") {
+        return Response.json({ settings: shellSettings, version: shellVersion });
+      }
+      if (path === "/api/shell/settings" && init?.method === "POST") {
+        const body = JSON.parse(String(init.body)) as {
+          readonly settings: typeof shellSettings;
+        };
+        shellSettings = body.settings;
+        shellVersion += 1;
+        return Response.json({ settings: shellSettings, version: shellVersion });
+      }
+      return Response.json({});
+    });
+    const browserAutomation = {
+      resolve: vi.fn(async () => ({ threadId: coordinator.id, authority: {} })),
+      inspectThread: vi.fn(async () => ({
+        status: "idle",
+        threadId: coordinator.id,
+        evidence: [],
+      })),
+      inspect: vi.fn(async () => ({ status: "idle", threadId: coordinator.id, evidence: [] })),
+      create: vi.fn(async () => ({ status: "idle", threadId: coordinator.id, evidence: [] })),
+      releaseThread: vi.fn(async () => ({
+        status: "idle",
+        threadId: coordinator.id,
+        evidence: [],
+      })),
+      act: vi.fn(async () => ({ status: "idle", threadId: coordinator.id, evidence: [] })),
+      cancel: vi.fn(async () => ({ status: "idle", threadId: coordinator.id, evidence: [] })),
+      stop: vi.fn(async () => ({ status: "idle", threadId: coordinator.id, evidence: [] })),
+      listApprovals: vi.fn(async () => ({ approvals: [] })),
+      listCaptures: vi.fn(async () => ({ captures: [] })),
+      listSteps: vi.fn(async () => ({ steps: [] })),
+      listDownloads: vi.fn(async () => ({
+        downloads: [
+          {
+            kind: "saved" as const,
+            threadId: coordinator.id,
+            origin: "https://example.com",
+            path: "downloads/report.pdf",
+            sizeBytes: 2048,
+            mediaType: "application/pdf",
+            sha256: "a".repeat(64),
+            savedAt: now,
+          },
+        ],
+      })),
+    };
+    const user = userEvent.setup();
+    const { unmount } = render(
+      <RemoteCodeSurface
+        actsAsHostPerson
+        clients={{ ...clients, browserAutomation: browserAutomation as never }}
+        connected
+        extensionClient={undefined}
+        followsContinuationLink={false}
+        initialThreadId={coordinator.id}
+        onNavigate={() => undefined}
+        onOpenCanvas={() => undefined}
+        providerGroups={[]}
+        worktreePort={{
+          baseUrl: "http://127.0.0.1",
+          fetch: remoteFetch as never,
+          windowCapability: "",
+        }}
+      />,
+    );
+
+    await user.click(await screen.findByRole("button", { name: "Browser" }));
+    const toggle = await screen.findByRole("switch", { name: "Let agents download files" });
+    expect(toggle).toHaveAttribute("aria-checked", "false");
+    await user.click(toggle);
+    expect(screen.queryByRole("dialog")).toBeNull();
+    await waitFor(() => expect(toggle).toHaveAttribute("aria-checked", "true"));
+
+    const downloadsButton = await screen.findByRole("button", { name: "Downloads (1)" });
+    await user.click(downloadsButton);
+    expect(await screen.findByText("downloads/report.pdf")).toBeVisible();
+    expect(screen.getByText(/Saved · 2\.0 KB · application\/pdf/)).toBeVisible();
+    unmount();
+
+    render(
+      <RemoteCodeSurface
+        actsAsHostPerson={false}
+        clients={{
+          ...clients,
+          browserAutomation: browserAutomation as never,
+          project: {
+            ...unused<ProjectClient>("project"),
+            bootstrap: async () => ({ active: [], archived: [], availability: [], memory: [] }),
+          } as unknown as ProjectClient,
+        }}
+        connected
+        extensionClient={undefined}
+        followsContinuationLink={false}
+        initialThreadId={coordinator.id}
+        onNavigate={() => undefined}
+        onOpenCanvas={() => undefined}
+        providerGroups={[]}
+      />,
+    );
+    await waitFor(() => expect(screen.queryByRole("button", { name: "Review" })).toBeVisible());
+    expect(screen.queryByRole("button", { name: "Browser" })).toBeNull();
+  });
+
+  it("shows Chat Project Ask again only for a Full host-person paired browser", async () => {
+    const chatProject = decodeProjectSummary({
+      id: "80000000-0000-4000-8000-000000000077",
+      type: "chat",
+      name: "Chat Space",
+      lifecycle: "active",
+      pinned: false,
+      rank: "0/1",
+      version: 1,
+      createdAt: now,
+      updatedAt: now,
+      imageGenerationChoice: {
+        profileInstanceId: "a3000000-0000-4000-8000-000000000001",
+        modelId: "gpt-image-2",
+      },
+    });
+    const chatClients = {
+      ...workClients({
+        bootstrap: async () => decodeWorkThreadBootstrap({ threads: [] }),
+        navigation: async () => ({ threads: [], runtime: [] }),
+      }),
+      chat: {
+        ...unused<ChatClient>("chat"),
+        bootstrap: async () => ({ threads: [], runtime: [] }),
+        navigation: async () => ({ threads: [], runtime: [] }),
+      } as unknown as ChatClient,
+      project: {
+        ...unused<ProjectClient>("project"),
+        bootstrap: async () => ({
+          active: [chatProject],
+          archived: [],
+          availability: [],
+          memory: [],
+        }),
+        executeProject: vi.fn(),
+      } as unknown as ProjectClient,
+    };
+
+    const full = render(
+      <RemoteWorkspace actsAsHostPerson clients={chatClients} connected mode="chat" />,
+    );
+    expect(await screen.findByRole("button", { name: "Ask again" })).toBeVisible();
+    full.unmount();
+
+    render(
+      <RemoteWorkspace actsAsHostPerson={false} clients={chatClients} connected mode="chat" />,
+    );
+    await waitFor(() => expect(screen.getByText("No Chat threads yet")).toBeVisible());
+    expect(screen.queryByRole("button", { name: "Ask again" })).toBeNull();
+  });
+
+  it("offers Claude artifacts on a Work thread only for a Full host-person paired browser", async () => {
+    const claudeId = "10000000-0000-4000-8000-000000000055";
+    const claudeInstance = decodeProviderInstance({
+      id: claudeId,
+      driverKind: "claude",
+      displayName: "Claude personal",
+      enabled: true,
+      environmentPolicy: "inherit-host",
+      configuration: {
+        kind: "claude-agent-sdk",
+        binaryPath: "/usr/local/bin/claude",
+        authentication: "subscription",
+        artifactDelivery: true,
+      },
+      version: 1,
+      createdAt: now,
+      updatedAt: now,
+    });
+    const claudeObserved = decodeProviderObservedState({
+      instanceId: claudeId,
+      readiness: "ready",
+      processState: "running",
+      observedAt: now,
+      capabilities: {
+        streaming: "supported",
+        resume: "supported",
+        interruption: "supported",
+        approvals: "supported",
+        userQuestions: "supported",
+        reasoning: "supported",
+        usage: "supported",
+        toolActivity: "supported",
+        fileChanges: "supported",
+        diffs: "supported",
+        taskProgress: "supported",
+        nativeChildAgents: "unsupported",
+        harnessAutoReview: "supported",
+        nativeAttachments: "supported",
+        nativeWebResearch: "unsupported",
+        appManagedTools: "supported",
+        citations: "unsupported",
+        nativeArtifacts: { chat: "unsupported", work: "supported", code: "supported" },
+      },
+      models: [
+        {
+          id: "claude-sonnet-4-6",
+          displayName: "Claude Sonnet 4.6",
+          reasoning: "supported",
+          inputModalities: ["text"],
+          options: [],
+          source: "discovered",
+          verification: "verified",
+        },
+      ],
+    });
+    const thread = decodeWorkThread({
+      id: "20000000-0000-4000-8000-000000000055",
+      projectId: "30000000-0000-4000-8000-000000000055",
+      title: "Artifact brief",
+      lifecycle: "active",
+      providerInstanceId: claudeId,
+      modelId: "claude-sonnet-4-6",
+      version: 1,
+      createdAt: now,
+      updatedAt: now,
+    });
+    const workFixtureClients = {
+      ...workClients({
+        bootstrap: async () => decodeWorkThreadBootstrap({ threads: [thread] }),
+        navigation: async () => ({ threads: [thread], runtime: [] }),
+      }),
+      canvas: {
+        inventory: vi.fn(async () => ({ items: [] })),
+        get: vi.fn(),
+        history: vi.fn(),
+        threadReferenceCards: vi.fn(async () => ({ cards: [] })),
+      } as unknown as RemoteProductClients["canvas"],
+      project: {
+        ...unused<ProjectClient>("project"),
+        bootstrap: async () => ({ active: [], archived: [], availability: [], memory: [] }),
+      } as unknown as ProjectClient,
+      provider: {
+        bootstrap: async () => ({
+          instances: [claudeInstance],
+          defaults: { permissionPersistence: "current-session", version: 1 as never },
+          observedStates: [claudeObserved],
+        }),
+        execute: vi.fn(),
+        probe: vi.fn(),
+      } as unknown as ProviderClient,
+      workThread: {
+        ...unused<WorkThreadClient>("workThread"),
+        bootstrap: async () => decodeWorkThreadBootstrap({ threads: [thread] }),
+        navigation: async () => ({ threads: [thread], runtime: [] }),
+        read: async () => ({ thread, lastSequence: 0 }),
+        readFollowUp: async () => ({ threadId: thread.id, followUpVersion: 0 }),
+        execute: vi.fn(),
+      } as unknown as WorkThreadClient,
+      workTurn: {
+        ...unused<WorkTurnClient>("workTurn"),
+        transcript: async () => ({
+          threadId: thread.id,
+          turns: [],
+          hasMore: false,
+          liveCursor: 0,
+        }),
+        subscribe: async function* (_id: unknown, _cursor: unknown, signal?: AbortSignal) {
+          await new Promise<void>((resolve) =>
+            signal?.addEventListener("abort", () => resolve(), { once: true }),
+          );
+          yield* [];
+        },
+        readActive: async () => ({ turn: undefined }),
+      } as unknown as WorkTurnClient,
+      workMutation: {
+        ...unused<WorkMutationClient>("workMutation"),
+        list: async () => ({ mutations: [] }),
+      } as unknown as WorkMutationClient,
+      workRequest: {
+        ...unused<WorkRequestClient>("workRequest"),
+        list: async () => ({ requests: [] }),
+      } as unknown as WorkRequestClient,
+    };
+
+    const user = userEvent.setup();
+    const full = render(
+      <RemoteWorkspace
+        actsAsHostPerson
+        clients={workFixtureClients}
+        connected
+        initialThread={{ mode: "work", threadId: String(thread.id) }}
+        mode="work"
+      />,
+    );
+    await screen.findByLabelText("Bound provider and model");
+    await user.click(screen.getByRole("button", { name: "Add attachment or thread action" }));
+    expect(
+      await screen.findByRole("menuitem", { name: "Use Claude artifacts instead of Canvas" }),
+    ).toBeVisible();
+    full.unmount();
+
+    render(
+      <RemoteWorkspace
+        actsAsHostPerson={false}
+        clients={workFixtureClients}
+        connected
+        initialThread={{ mode: "work", threadId: String(thread.id) }}
+        mode="work"
+      />,
+    );
+    await screen.findByLabelText("Bound provider and model");
+    await user.click(screen.getByRole("button", { name: "Add attachment or thread action" }));
+    expect(await screen.findByRole("menuitem", { name: "Mark done" })).toBeVisible();
+    expect(
+      screen.queryByRole("menuitem", { name: "Use Claude artifacts instead of Canvas" }),
+    ).toBeNull();
   });
 });

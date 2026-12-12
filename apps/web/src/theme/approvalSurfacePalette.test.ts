@@ -8,14 +8,14 @@ describe("approvalSurfacePalette", () => {
     const resolved = resolveEffectiveTokens({ ...DEFAULT_THEME_SETTINGS, mode: "dark" }, false);
     expect(approvalSurfacePalette(resolved)).toEqual({
       mode: "dark",
-      surface: "#232323",
-      text: "#b8b8ba",
-      muted: "#9c9c9f",
-      border: "#303030",
-      control: "#2b2b2b",
-      controlHover: "#333333",
-      accent: "#5b9cf5",
-      accentForeground: "#141414",
+      surface: "#1b1b1e",
+      text: "#e2e2e6",
+      muted: "#a6a6ae",
+      border: "#28282d",
+      control: "#222226",
+      controlHover: "#2b2b30",
+      accent: "#1f6feb",
+      accentForeground: "#ffffff",
     });
   });
 

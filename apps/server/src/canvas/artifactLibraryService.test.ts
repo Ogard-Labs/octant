@@ -450,4 +450,55 @@ describe("reading the host's artifact library", () => {
     expect(onlyVideos.images).toBeUndefined();
     expect(onlyVideos.videos?.map((item) => item.prompt)).toEqual(["Checkout demo clip"]);
   });
+
+  it("omits scratch Projects from the library Project filter and leaves their artifacts without a Project name", () => {
+    const scratchProjectId = "20000000-0000-4000-8000-000000000099" as never;
+    const service = new ArtifactLibraryService({
+      projection: {
+        snapshot: () =>
+          new Map([
+            [
+              "10000000-0000-4000-8000-000000000099",
+              {
+                canvasId: "10000000-0000-4000-8000-000000000099",
+                currentVersion: {
+                  versionId: "30000000-0000-4000-8000-000000000099",
+                  sequence: 1,
+                  definition: {
+                    title: "Scratch diagram",
+                    blocks: [{ kind: "markdown", markdown: "Hello" }],
+                    provenance: {
+                      mode: "work",
+                      projectId: scratchProjectId,
+                    },
+                  },
+                },
+                versionCount: 1,
+                updatedAt: "2026-08-18T12:00:00.000Z",
+              },
+            ],
+          ]) as never,
+      },
+      projects: () => [
+        ...projects,
+        {
+          id: scratchProjectId,
+          name: "Draft diagram",
+          type: "work",
+          lifecycle: "active",
+          origin: "scratch",
+        },
+      ],
+      liveShares: () => new Set(),
+      clock: () => "2026-08-18T13:00:00.000Z" as never,
+    });
+
+    const listed = service.list({ tab: "all" } as never, localWindow);
+    expect(
+      listed.projects.some((project) => String(project.projectId) === String(scratchProjectId)),
+    ).toBe(false);
+    expect(listed.entries).toHaveLength(1);
+    expect(listed.entries[0]?.projectName).toBeUndefined();
+    expect(listed.entries[0]?.projectId).toBe(scratchProjectId);
+  });
 });

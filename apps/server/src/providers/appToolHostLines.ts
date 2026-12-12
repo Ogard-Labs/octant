@@ -31,7 +31,7 @@ export interface OfferedAppTool {
  */
 const GUIDE_LINES: Readonly<Record<string, string>> = {
   octant_agents:
-    "Delegate part of the task with octant_agents, on another provider or model when that suits it; steer running children with steer, and list targets with capabilities.",
+    "Unless asked to work alone, proactively delegate independent work in parallel for speed or quality when allowed. Prefer octant_agents for separate Code worktrees or another provider or model.",
   octant_android:
     "Boot and drive Android emulators with octant_android, which shows them in Octant's pane; never start an emulator window yourself.",
   octant_apple:
@@ -70,6 +70,8 @@ const GUIDE_LINES: Readonly<Record<string, string>> = {
     "When the person refers to earlier work, search what Octant remembers of their earlier threads with octant_past_threads.",
   octant_projects:
     "List, read, create, update, archive, or clone Octant Projects with octant_projects.",
+  octant_propose_plan:
+    "In Plan mode, submit your finished step-by-step plan with octant_propose_plan so the person can review and approve it before leaving Plan.",
   octant_propose_routine:
     "When something should run on a schedule or webhook, set up a routine with octant_propose_routine rather than a cron job or a loop.",
   octant_pull_request:

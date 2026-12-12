@@ -23,8 +23,8 @@
 
 /* The records drill-down: one list of timestamped, navigable rows. */
 .code-home-activity-records {
+  --octant-dialog-width: 560px;
   display: grid;
-  width: min(560px, calc(100vw - 32px));
   gap: var(--oct-space-2);
 }
 

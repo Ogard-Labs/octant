@@ -352,6 +352,14 @@ export const CodeDebugSessionStarted = Schema.Struct({
   checkoutId: CodeCheckoutId,
   configurationDigest: CodeDebugConfigurationDigest,
   network: Schema.Literals(["proxied", "allow"]),
+  /** Present for an attach session: the attached process id and its checked program path. */
+  attach: Schema.optional(
+    Schema.Struct({
+      pid: PositiveInt,
+      program: CodeProjectFilePath,
+      port: Schema.optional(Schema.Int.check(Schema.isBetween({ minimum: 1, maximum: 65_535 }))),
+    }),
+  ),
 });
 export type CodeDebugSessionStarted = typeof CodeDebugSessionStarted.Type;
 
@@ -385,6 +393,9 @@ export const CodeDebugConfigurationsRequest = Schema.Struct({
 });
 export type CodeDebugConfigurationsRequest = typeof CodeDebugConfigurationsRequest.Type;
 
+export const CodeDebugAdapterAttachMode = Schema.Literals(["process", "port"]);
+export type CodeDebugAdapterAttachMode = typeof CodeDebugAdapterAttachMode.Type;
+
 export const CodeDebugAdapterSummary = Schema.Struct({
   adapter: ExtensionComponentQualifiedId,
   displayName: boundedText(128),
@@ -395,6 +406,10 @@ export const CodeDebugAdapterSummary = Schema.Struct({
    */
   packageName: boundedText(128),
   packageVersion: ExtensionPackageVersion,
+  /** Present when the adapter declares an `attach` body (PID and/or loopback port). */
+  attachModes: Schema.optional(
+    Schema.Array(CodeDebugAdapterAttachMode).check(Schema.isMaxLength(2)),
+  ),
 });
 export type CodeDebugAdapterSummary = typeof CodeDebugAdapterSummary.Type;
 
@@ -416,9 +431,19 @@ export const CodeDebugLaunchFileReading = Schema.Union([
 ]);
 export type CodeDebugLaunchFileReading = typeof CodeDebugLaunchFileReading.Type;
 
+/** Refusals specific to attaching to a running process or loopback port. */
+export const CodeDebugAttachRefusalReason = Schema.Literals([
+  "full-access-required",
+  "attach-unsupported",
+  "target-not-found",
+  "target-prohibited",
+]);
+export type CodeDebugAttachRefusalReason = typeof CodeDebugAttachRefusalReason.Type;
+
 /** Every refusal a debug request can answer, in the order the host checks. */
 export const CodeDebugRefusalReason = Schema.Union([
   CodeDebugStartRefusalReason,
+  CodeDebugAttachRefusalReason,
   Schema.Literal("no-session"),
 ]);
 export type CodeDebugRefusalReason = typeof CodeDebugRefusalReason.Type;
@@ -432,6 +457,8 @@ const refused = Schema.Struct({
 export const CodeDebugRunningSession = Schema.Struct({
   sessionId: CodeDebugSessionId,
   name: CodeDebugConfigurationName,
+  /** True when the session attached to an already-running process (Stop detaches). */
+  attached: Schema.optional(Schema.Boolean),
 });
 export type CodeDebugRunningSession = typeof CodeDebugRunningSession.Type;
 
@@ -449,6 +476,12 @@ export const CodeDebugConfigurationsResult = Schema.Union([
      * debug panel; the host checks start authority again on every Start.
      */
     canStartUnconfirmed: Schema.optional(Schema.Boolean),
+    /**
+     * Whether the thread may attach to a running process now (at Full access on
+     * a macOS or Linux host with at least one attach-capable adapter). Advisory
+     * for the Run and debug panel; the host checks every rule on Attach.
+     */
+    canAttach: Schema.optional(Schema.Boolean),
     /**
      * The thread's running session, whoever started it, so a window that did
      * not press Start (the thread's agent did, or another window) shows it and
@@ -520,6 +553,58 @@ export const CodeDebugStartResult = Schema.Union([
   }),
 ]);
 export type CodeDebugStartResult = typeof CodeDebugStartResult.Type;
+
+export const CodeDebugAttachPort = Schema.Int.check(
+  Schema.isBetween({ minimum: 1, maximum: 65_535 }),
+);
+export type CodeDebugAttachPort = typeof CodeDebugAttachPort.Type;
+
+/** What a person or agent asks Octant to attach to: a process id or a loopback port. */
+export const CodeDebugAttachTarget = Schema.Union([
+  Schema.Struct({
+    kind: Schema.Literal("process"),
+    processId: PositiveInt,
+  }),
+  Schema.Struct({
+    kind: Schema.Literal("port"),
+    /** Optional loopback host (`127.0.0.1`, `::1`, or `localhost`); defaults to `127.0.0.1`. */
+    host: Schema.optional(boundedText(128)),
+    port: CodeDebugAttachPort,
+  }),
+]);
+export type CodeDebugAttachTarget = typeof CodeDebugAttachTarget.Type;
+
+/** A person's Attach at a local window, with the window's breakpoints for the thread. */
+export const CodeDebugAttachRequest = Schema.Struct({
+  ...threadScope,
+  adapter: ExtensionComponentQualifiedId,
+  target: CodeDebugAttachTarget,
+  breakpoints: Schema.Array(CodeDebugFileBreakpoints).check(
+    Schema.isMaxLength(MAX_CODE_DEBUG_BREAKPOINT_FILES),
+  ),
+});
+export type CodeDebugAttachRequest = typeof CodeDebugAttachRequest.Type;
+
+export const CodeDebugAttachResult = Schema.Union([
+  Schema.Struct({
+    status: Schema.Literal("attached"),
+    sessionId: CodeDebugSessionId,
+    name: CodeDebugConfigurationName,
+    pid: PositiveInt,
+    program: CodeProjectFilePath,
+    port: Schema.optional(CodeDebugAttachPort),
+  }),
+  refused,
+  Schema.Struct({
+    status: Schema.Literal("busy"),
+    reason: Schema.Literals(["thread-has-session", "host-limit"]),
+  }),
+  Schema.Struct({
+    status: Schema.Literal("failed"),
+    reason: Schema.Literals(["adapter-unverified", "launch-failed", "adapter-refused"]),
+  }),
+]);
+export type CodeDebugAttachResult = typeof CodeDebugAttachResult.Type;
 
 const programThread = { programThreadId: DebugReference };
 
@@ -803,6 +888,14 @@ export const decodeCodeDebugStartResult = Schema.decodeUnknownSync(
   CodeDebugStartResult,
   STRICT_DECODE_OPTIONS,
 );
+export const decodeCodeDebugAttachRequest = Schema.decodeUnknownSync(
+  CodeDebugAttachRequest,
+  STRICT_DECODE_OPTIONS,
+);
+export const decodeCodeDebugAttachResult = Schema.decodeUnknownSync(
+  CodeDebugAttachResult,
+  STRICT_DECODE_OPTIONS,
+);
 export const decodeCodeDebugSessionCall = Schema.decodeUnknownSync(
   CodeDebugSessionCall,
   STRICT_DECODE_OPTIONS,
@@ -856,6 +949,24 @@ export const CodeDebugSessionToolArguments = Schema.Union([
       ),
     ),
   }),
+  Schema.Struct({
+    operation: Schema.Literal("attach"),
+    adapterId: Schema.optional(ExtensionComponentQualifiedId),
+    processId: Schema.optional(PositiveInt),
+    port: Schema.optional(CodeDebugAttachPort),
+    host: Schema.optional(boundedText(128)),
+    breakpoints: Schema.optional(
+      Schema.Array(Schema.Struct(AgentFileBreakpoints)).check(
+        Schema.isMaxLength(MAX_CODE_DEBUG_AGENT_BREAKPOINT_FILES),
+      ),
+    ),
+  }).check(
+    Schema.makeFilter(
+      (args) =>
+        (args.processId !== undefined) !== (args.port !== undefined) &&
+        (args.host === undefined || args.port !== undefined),
+    ),
+  ),
   Schema.Struct({
     operation: Schema.Literal("breakpoints"),
     ...AgentFileBreakpoints,
@@ -916,7 +1027,7 @@ export const decodeCodeDebugToolArguments = Schema.decodeUnknownSync(
 
 export const CODE_DEBUG_TOOL_DEFINITION: ProviderToolDefinition = {
   name: CODE_DEBUG_TOOL_NAME,
-  description: `Debug a program of this checkout in this thread's one debug session, which the person also sees and can stop. configurations: what can be started, each with its digest, and whether a session runs. start: run one configuration by digest, with breakpoints set first. breakpoints: replace one file's breakpoint lines (an empty list clears them). continue, step-over, step-in, step-out, pause: control the program, then answer its state once it stops. state: running, stopped or ended, with new program output; waitSeconds waits for a stop. threads, stack, scopes, variables: read a stopped program, one level and at most ${MAX_CODE_DEBUG_AGENT_VARIABLES} variables per call. evaluate: run an expression in the stopped program. stop: end the session. Lines are one-based. Below Full access the person is asked before a session starts. Refused in Plan.`,
+  description: `Debug a program of this checkout in this thread's one debug session, which the person also sees and can stop. configurations: list startable configurations and attach-capable adapters, and whether a session runs. start: run one configuration by digest, with breakpoints set first. attach: attach at Full access to a running checkout process by processId or loopback port (optional adapterId). breakpoints: replace one file's breakpoint lines (empty clears). continue, step-over, step-in, step-out, pause: control the program and return state once stopped. state: running, stopped or ended, with output; waitSeconds waits for a stop. threads, stack, scopes, variables: read a stopped program, one level and at most ${MAX_CODE_DEBUG_AGENT_VARIABLES} variables per call. evaluate: run an expression in the stopped program. stop: end or detach the session. Lines are one-based. Below Full access start asks and attach is refused. Refused in Plan.`,
   inputSchema: {
     type: "object",
     properties: {
@@ -925,6 +1036,7 @@ export const CODE_DEBUG_TOOL_DEFINITION: ProviderToolDefinition = {
         enum: [
           "configurations",
           "start",
+          "attach",
           "breakpoints",
           "continue",
           "step-over",
@@ -941,9 +1053,24 @@ export const CODE_DEBUG_TOOL_DEFINITION: ProviderToolDefinition = {
         ],
       },
       configuration: { type: "string", description: "For start: a digest configurations listed." },
+      adapterId: {
+        type: "string",
+        description: "For attach: an attach-capable adapter id (default when only one exists).",
+      },
+      processId: { type: "integer", minimum: 1, description: "For attach: target PID." },
+      port: {
+        type: "integer",
+        minimum: 1,
+        maximum: 65_535,
+        description: "For attach: loopback port.",
+      },
+      host: {
+        type: "string",
+        description: "For port attach: loopback host (default 127.0.0.1).",
+      },
       breakpoints: {
         type: "array",
-        description: "For start: files and their breakpoint lines.",
+        description: "For start or attach: files and their breakpoint lines.",
         items: {
           type: "object",
           properties: {
