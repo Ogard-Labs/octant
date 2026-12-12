@@ -1609,9 +1609,9 @@ strong {
    column along the trailing inside edge of the thread pane so it shares the
    canvas calmly without floating over prose or bouncing the sidebar
    (maintainer decision, 2026-12-07). Narrow windows keep floating so the
-   308px column never crushes the thread, and FloatingEnvironment marks the
+   328px column never crushes the thread, and FloatingEnvironment marks the
    card pinned only in a pane that keeps the thread's text 360px beside it
-   (709px), since a split's pane is narrower than its window. */
+   (729px), since a split's pane is narrower than its window. */
 @media (min-width: 681px) {
   .workspace-pane:has(> .workspace-pane__environment > .floating-environment[data-pinned="true"]) {
     grid-template-columns: minmax(0, 1fr) auto;
@@ -1619,7 +1619,7 @@ strong {
 
   .workspace-pane:has(> .workspace-pane__environment > .floating-environment[data-pinned="true"])
     > .workspace-pane__header {
-    grid-column: 1 / -1;
+    grid-column: 1;
   }
 
   .workspace-pane:has(> .workspace-pane__environment > .floating-environment[data-pinned="true"])
@@ -1636,26 +1636,9 @@ strong {
     min-height: 0;
     max-height: none;
     grid-column: 2;
-    grid-row: -2 / -1;
+    grid-row: 1 / -1;
     border-left: 1px solid var(--octant-pane-line, var(--oct-border-soft));
     pointer-events: auto;
-  }
-
-  /* The column's line runs on up through the header's row to the sheet's top
-     edge, as every pane's leading line does; stopping under the header, it
-     read as a box hung from the header rather than a column of the sheet.
-     The header keeps the row and its controls; only the line crosses it. */
-  .workspace-pane
-    > .workspace-pane__environment:has(> .floating-environment[data-pinned="true"])::before {
-    position: absolute;
-    z-index: 4;
-    bottom: 100%;
-    left: -1px;
-    width: 1px;
-    height: var(--oct-pane-header-h);
-    background: var(--octant-pane-line, var(--oct-border-soft));
-    content: "";
-    pointer-events: none;
   }
 }
 
@@ -1672,7 +1655,7 @@ strong {
    not the window's: in a split a 400px pane took the 310px cap and left the
    transcript 50px wide. Below the pane width at which the capped clearance
    would leave the column under the thread text's 360px floor (a pane of about
-   710px) the panel takes none, and the card lies over the column as it does in
+   730px) the panel takes none, and the card lies over the column as it does in
    a narrow window: the third term is that step, 0 under the width and past the
    other two above it. With a 264px floor, panes from about 615px to 710px kept
    clear by squeezing the text to between 264px and 360px, too narrow to read
@@ -1685,7 +1668,7 @@ strong {
       > .workspace-pane__environment > .floating-environment:not([data-pinned="true"])
     )
     > .workspace-pane__panel {
-    --environment-card-clear: calc(308px + 10px + var(--oct-space-3));
+    --environment-card-clear: calc(328px + 10px + var(--oct-space-3));
     padding-inline-end: max(
       0px,
       min(
@@ -4928,17 +4911,16 @@ html[data-octant-increased-contrast="true"] .environment-checkout {
      alone it boxed the title and left the × outside. */
   position: relative;
 }
-/* Short tool names get the same comfortable measure in a wide panel. When
-   crowded, the strip scrolls before a tab loses its icon, label or close. */
+/* A tool is a parent of its pages. Give it a larger hit area and a
+   stronger selection, while keeping conversation tabs at their own size. */
 .side-panel-bar__tabs .content-tab {
   flex: 0 1 auto;
-  min-width: var(--tool-tab-floor, max(108px, 8em));
-  max-width: 200px;
-}
-.side-panel-bar__tabs .content-tab:has([role="tab"][aria-selected="true"]) {
-  flex-shrink: 0;
-  min-width: var(--tool-tab-floor, 112px);
-  max-width: min(100%, 200px);
+  width: 216px;
+  min-width: 108px;
+  max-width: 216px;
+  height: 32px;
+  color: var(--oct-fg-2);
+  --oct-wash-selected: var(--workspace-tool-selected);
 }
 :is(.workspace-content-tabs, .side-panel-bar__tabs) .content-tab:hover {
   color: var(--oct-fg);
@@ -4968,6 +4950,7 @@ html[data-octant-increased-contrast="true"] .environment-checkout {
   padding: 0 var(--oct-space-8) 0 var(--oct-space-2);
 }
 .side-panel-bar__tabs .content-tab > .content-tab__select {
+  height: 32px;
   justify-content: flex-start;
   gap: var(--oct-space-2);
   line-height: var(--oct-line-chrome);
@@ -5004,6 +4987,10 @@ html[data-octant-increased-contrast="true"] .environment-checkout {
   top: 50%;
   right: var(--oct-space-1);
   transform: translateY(-50%);
+}
+.side-panel-bar__tabs .content-tab > .content-tab__close {
+  width: 24px;
+  min-width: 24px;
 }
 /* A thread parked on the person: a small dot after the title, in the tab. */
 .content-tab__attention {

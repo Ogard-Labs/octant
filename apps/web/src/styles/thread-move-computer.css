@@ -20,10 +20,8 @@
 }
 
 .environment-move__row--host {
-  min-height: var(--oct-pane-header-h);
-  padding-inline-end: 0;
-  color: var(--oct-fg-strong);
-  font-weight: var(--oct-weight-medium);
+  color: var(--oct-fg);
+  font-weight: var(--oct-weight-regular);
 }
 
 button.environment-move__row {

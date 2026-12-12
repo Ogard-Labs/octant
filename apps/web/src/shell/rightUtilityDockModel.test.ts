@@ -168,8 +168,8 @@ describe("how wide the right utility dock is", () => {
 });
 
 describe("the Environment card's width", () => {
-  it("is 308px, and the dock reserves none of it", () => {
-    expect(ENVIRONMENT_CARD_WIDTH).toBe(308);
+  it("is 328px, and the dock reserves none of it", () => {
+    expect(ENVIRONMENT_CARD_WIDTH).toBe(328);
     // The dock's room is the workspace less the thread's minimum, with or
     // without a card over the stage.
     expect(dockWidthCeiling(1268, { tileColumns: 2, viewportWidth: 1400 })).toBe(

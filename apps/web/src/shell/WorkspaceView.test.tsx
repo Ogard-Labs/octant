@@ -1908,7 +1908,7 @@ describe("WorkspaceView subagent tray", () => {
         agentRunClient={agentRunClient()}
       />,
     );
-    const group = await screen.findByRole("group", { name: /Running/ }, { timeout: 5_000 });
+    const group = await screen.findByRole("group", { name: "Session" }, { timeout: 5_000 });
     expect(group.closest(".composer")).toBeNull();
     expect(await within(group).findByText("collect evidence")).toBeVisible();
   });
@@ -2449,7 +2449,9 @@ describe("WorkspaceView tab isolation", () => {
     const { rerender } = render(
       <WorkspaceView {...firstProps} browserAutomationClient={browserAutomationClient} />,
     );
-    expect(await screen.findByRole("button", { name: "More Browser actions" })).toBeVisible();
+    expect(
+      await screen.findByRole("button", { name: "More Browser actions" }, { timeout: 5_000 }),
+    ).toBeVisible();
 
     const secondProps = propsFor(secondTab);
     const secondLayout = {

@@ -1622,7 +1622,7 @@ function threadAsksFor(surface: WorkspaceTab, props: WorkspaceViewProps): ReactN
 /**
  * What the composer of a pane that shows a Chat, Work, or Code thread keeps
  * inside it, none of which asks: a harness lead's notes for its running turn
- * and its restart notice. Subagents live in Environment's Running group, and
+ * and its restart notice. Subagents live in Environment's Session group, and
  * waiting requests float above the composer.
  */
 function subagentsTrayFor(surface: WorkspaceTab, props: WorkspaceViewProps): ReactNode {

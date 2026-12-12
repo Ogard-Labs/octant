@@ -36,11 +36,12 @@ describe("which trailing icons the Browser toolbar folds into More", () => {
   });
 
   it("folds from the left until the address keeps its floor", () => {
-    const folded = foldedTrailing({ rowWidth: 310, visible: all, moreHasItems: true });
+    const folded = foldedTrailing({ rowWidth: 314, visible: all, moreHasItems: true });
     expect([...folded]).toEqual(["status", "hold", "extensions"]);
     const drawn = all.filter((each) => !folded.has(each.id)).map((each) => each.width);
-    expect(addressWidth(310, [...drawn, BROWSER_BUTTON_WIDTH])).toBeGreaterThanOrEqual(
-      BROWSER_ADDRESS_MIN_WIDTH,
+    expect(addressWidth(314, [...drawn, BROWSER_BUTTON_WIDTH])).toBe(BROWSER_ADDRESS_MIN_WIDTH);
+    expect(foldedTrailing({ rowWidth: 313, visible: all, moreHasItems: true }).has("profile")).toBe(
+      true,
     );
   });
 
@@ -48,34 +49,34 @@ describe("which trailing icons the Browser toolbar folds into More", () => {
     const counted = [item("extensions", BROWSER_COUNTED_BUTTON_WIDTH), item("profile")];
     // The count makes the button 12px wider, so it folds at a width where a bare one fits.
     const bare = [item("extensions"), item("profile")];
-    expect(foldedTrailing({ rowWidth: 328, visible: bare, moreHasItems: true }).size).toBe(0);
+    expect(foldedTrailing({ rowWidth: 354, visible: bare, moreHasItems: true }).size).toBe(0);
     expect(
-      foldedTrailing({ rowWidth: 328, visible: counted, moreHasItems: true }).has("extensions"),
+      foldedTrailing({ rowWidth: 354, visible: counted, moreHasItems: true }).has("extensions"),
     ).toBe(true);
   });
 
   it("keeps the address at its floor at the narrowest page-open dock by folding the profile into More", () => {
     const folded = foldedTrailing({
-      rowWidth: 288,
+      rowWidth: 280,
       visible: [item("profile")],
       moreHasItems: true,
     });
     expect([...folded]).toEqual(["profile"]);
-    expect(addressWidth(288, [BROWSER_BUTTON_WIDTH])).toBeGreaterThanOrEqual(
+    expect(addressWidth(280, [BROWSER_BUTTON_WIDTH])).toBeGreaterThanOrEqual(
       BROWSER_ADDRESS_MIN_WIDTH,
     );
   });
 
   it("draws the profile alone, with no More menu, at the narrowest dock with no page", () => {
     expect([
-      ...foldedTrailing({ rowWidth: 288, visible: [item("profile")], moreHasItems: false }),
+      ...foldedTrailing({ rowWidth: 280, visible: [item("profile")], moreHasItems: false }),
     ]).toEqual([]);
   });
 
   it("does not fold other icons because a signed-in profile has a name", () => {
     // The name shrinks first, so the profile counts as its icon.
     const named = [item("hold"), item("profile", 106)];
-    expect(foldedTrailing({ rowWidth: 340, visible: named, moreHasItems: true }).size).toBe(0);
+    expect(foldedTrailing({ rowWidth: 354, visible: named, moreHasItems: true }).size).toBe(0);
   });
 
   it("applies only the count limit while the width is unknown", () => {

@@ -12,21 +12,19 @@ export const BROWSER_ADDRESS_MIN_WIDTH = 120;
 /** Most trailing icons the row draws besides the More menu. */
 export const BROWSER_TRAILING_LIMIT = 3;
 
-// The row's measures, from its CSS: 28px buttons (`--oct-rail-button-h`), 4px
-// gaps (`--oct-space-1`), a 6px start inset and a 4px end inset, three history
-// buttons before the address.
-export const BROWSER_BUTTON_WIDTH = 28;
-const GAP = 4;
-const INSETS = 10;
-const HISTORY = 3;
+// Match browser-workspace.css. The three 28px history buttons share a
+// 90px capsule, centred with 3px at each end. It takes a single gap.
+export const BROWSER_BUTTON_WIDTH = 32;
+const GAP = 8;
+const INSETS = 16;
+const HISTORY_WIDTH = 3 * 28 + 6;
 /** The extensions button with the agent's count beside its icon. */
-export const BROWSER_COUNTED_BUTTON_WIDTH = 40;
+export const BROWSER_COUNTED_BUTTON_WIDTH = 44;
 
 /** The address field's width when controls of these widths (the More menu included) follow it. */
 export function addressWidth(rowWidth: number, trailing: ReadonlyArray<number>): number {
-  const items = HISTORY + 1 + trailing.length;
-  const widths = HISTORY * BROWSER_BUTTON_WIDTH + trailing.reduce((sum, width) => sum + width, 0);
-  return rowWidth - INSETS - widths - (items - 1) * GAP;
+  const widths = trailing.reduce((sum, width) => sum + width, 0);
+  return rowWidth - INSETS - HISTORY_WIDTH - widths - (1 + trailing.length) * GAP;
 }
 
 /**

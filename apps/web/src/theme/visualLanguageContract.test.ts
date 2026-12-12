@@ -514,7 +514,7 @@ describe("the public-block visual language", () => {
     expect(shell).not.toMatch(/sheet-shape|sheet-notch|notch-line|window-controls-reach/);
   });
 
-  it("makes every header on the sheet one 32px row, with the pane's body and its fill where the sheet says", () => {
+  it("keeps compact pane headers and separates the tool and navigation rows", () => {
     const read = (file: string) =>
       readFileSync(join(webRoot, file), "utf8")
         .replace(/\/\*[\s\S]*?\*\//g, "")
@@ -531,29 +531,22 @@ describe("the public-block visual language", () => {
     for (const [source, selector] of [
       [shell, ".shell-frame .workspace-pane__header"],
       [dock, ".dock-tile__bar"],
-      [dock, ".side-panel-bar"],
       [dock, ".bottom-utility-panel__toolbar"],
-      [browser, ".browser-workspace__chrome"],
       [start, ".start-quick-tools__head"],
     ] as const) {
       expect(rule(source, selector), selector).toMatch(
         /(?:min-)?height:\s*var\(--oct-pane-header-h\)/,
       );
     }
-    // The side panel's tab bar in the sheet's top row is the sheet's own
-    // header: no fill. Over the tools its rule is its own last pixel row, as
-    // every tool row's is, so it is 32px with its rule like every header.
-    expect(rule(dock, ".side-panel-bar")).not.toMatch(/background|box-shadow|border/);
+    expect(rule(dock, ".side-panel-bar")).toContain("height: 42px;");
+    expect(rule(browser, ".browser-workspace__chrome")).toContain("44px");
     const barRule = rule(
       dock,
       ".side-panel-bar:has(+ .right-utility-dock__content > .dock-tiles)::after",
     );
     expect(barRule).toMatch(/bottom: 0;/);
     expect(barRule).toMatch(/border-bottom: 1px solid var\(--octant-pane-line\);/);
-    // Environment is a card under the top row, not a column of the sheet, and
-    // it has no title row of its own: Pin and Close end its first section's
-    // caption row, so nothing of it stands in the sheet's header row.
-    expect(dock).not.toContain(".floating-environment__head");
+    expect(rule(dock, ".floating-environment__controls")).toContain("height: 42px;");
     expect(dock).not.toContain("dock-env-strip");
     // A page has no header in that row: its own header stands a gap under it,
     // over the page's scroller, so rows are cut where the header ends. A
@@ -2186,6 +2179,7 @@ describe("the public-block visual language", () => {
         ".code-project-views__inline",
         ".dock-browser-pages",
         ".panel-tabs",
+        ".pr-detail__tablist",
         ".setnav",
         ".settings-view__outline ul",
         ".sidebar-rail__scroll",

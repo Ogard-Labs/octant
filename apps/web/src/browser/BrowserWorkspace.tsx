@@ -2078,7 +2078,7 @@ export function BrowserWorkspace(props: BrowserWorkspaceProps) {
                   title: "Use the page yourself. The agent can take it back when it needs it",
                 } as const)
               : undefined;
-  // 16 in the more menu's rows and on the toolbar's 28px buttons alike.
+  // 16 in the more menu's rows and on the toolbar's buttons alike.
   const holdIcon = (hold: "hand-back" | "take-over" | "reclaim") =>
     hold === "hand-back" ? (
       <Undo2 aria-hidden="true" size={16} />
@@ -2262,7 +2262,7 @@ export function BrowserWorkspace(props: BrowserWorkspaceProps) {
       : []),
   ];
   // Trailing icons that do not fit move into the More menu, from the left of
-  // the list; the profile is last and stays.
+  // the list. Keep the profile visible until it too would crowd the address.
   const trailing: ReadonlyArray<BrowserToolbarTrailingItem> = [
     ...(personRecording && !recordingLost && props.client.takeCapture !== undefined
       ? [{ id: "recording" as const, width: BROWSER_BUTTON_WIDTH }]
@@ -2524,44 +2524,46 @@ export function BrowserWorkspace(props: BrowserWorkspaceProps) {
         ref={chrome}
         {...(activeContext ? { "data-page": "open" } : {})}
       >
-        <OctantIconButton
-          disabled={!nativeContext || !nativeState?.canGoBack}
-          label="Back"
-          onClick={() => nativeCommand("back")}
-          type="button"
-        >
-          <ArrowLeft aria-hidden="true" size={16} />
-        </OctantIconButton>
-        <OctantIconButton
-          disabled={!nativeContext || !nativeState?.canGoForward}
-          label="Forward"
-          onClick={() => nativeCommand("forward")}
-          type="button"
-        >
-          <ArrowRight aria-hidden="true" size={16} />
-        </OctantIconButton>
-        <OctantIconButton
-          disabled={!activeContext}
-          label={nativeState?.loading ? "Stop loading" : "Reload"}
-          onClick={() => {
-            if (nativeContext) {
-              nativeCommand(nativeState?.loading ? "stop" : "reload");
-            } else if (!nativeState?.loading) {
-              // Reload must use the committed page, not an unsubmitted omnibox draft.
-              const target = committedAddress ?? validTargetUrl(url);
-              if (target !== undefined) {
-                void act("navigate", { target });
+        <div className="browser-workspace__navigation" role="group" aria-label="Page navigation">
+          <OctantIconButton
+            disabled={!nativeContext || !nativeState?.canGoBack}
+            label="Back"
+            onClick={() => nativeCommand("back")}
+            type="button"
+          >
+            <ArrowLeft aria-hidden="true" size={16} />
+          </OctantIconButton>
+          <OctantIconButton
+            disabled={!nativeContext || !nativeState?.canGoForward}
+            label="Forward"
+            onClick={() => nativeCommand("forward")}
+            type="button"
+          >
+            <ArrowRight aria-hidden="true" size={16} />
+          </OctantIconButton>
+          <OctantIconButton
+            disabled={!activeContext}
+            label={nativeState?.loading ? "Stop loading" : "Reload"}
+            onClick={() => {
+              if (nativeContext) {
+                nativeCommand(nativeState?.loading ? "stop" : "reload");
+              } else if (!nativeState?.loading) {
+                // Reload must use the committed page, not an unsubmitted omnibox draft.
+                const target = committedAddress ?? validTargetUrl(url);
+                if (target !== undefined) {
+                  void act("navigate", { target });
+                }
               }
-            }
-          }}
-          type="button"
-        >
-          {nativeState?.loading ? (
-            <X aria-hidden="true" size={16} />
-          ) : (
-            <RotateCw aria-hidden="true" size={16} />
-          )}
-        </OctantIconButton>
+            }}
+            type="button"
+          >
+            {nativeState?.loading ? (
+              <X aria-hidden="true" size={16} />
+            ) : (
+              <RotateCw aria-hidden="true" size={16} />
+            )}
+          </OctantIconButton>
+        </div>
         <div className="browser-workspace__field">
           {committedAddress === undefined ? null : (
             <span
@@ -2593,7 +2595,9 @@ export function BrowserWorkspace(props: BrowserWorkspaceProps) {
                   setAddressTyped(true);
                   setUrl(event.target.value);
                 }}
-                placeholder="Enter an address"
+                placeholder={
+                  chromeWidth !== undefined && chromeWidth < 328 ? "Address" : "Enter an address"
+                }
                 spellCheck={false}
                 type="text"
                 unstyled
@@ -2880,6 +2884,7 @@ export function BrowserWorkspace(props: BrowserWorkspaceProps) {
                           <OctantButton
                             aria-label={`Open ${address}`}
                             disabled={starting}
+                            title={age === undefined ? address : `${address} · ${age}`}
                             onClick={() => {
                               setAddressTyped(true);
                               void start(page.url);
@@ -2907,11 +2912,7 @@ export function BrowserWorkspace(props: BrowserWorkspaceProps) {
                               <span className="browser-workspace__server-text">
                                 <span className="browser-workspace__server-name">{heading}</span>
                                 {showAddress ? (
-                                  <span className="browser-workspace__server-meta">
-                                    <span className="browser-workspace__server-address">
-                                      {address}
-                                    </span>
-                                  </span>
+                                  <span className="browser-workspace__server-meta">{address}</span>
                                 ) : null}
                               </span>
                               {age === undefined ? null : (
@@ -2967,9 +2968,7 @@ export function BrowserWorkspace(props: BrowserWorkspaceProps) {
                               <span className="browser-workspace__server-text">
                                 <span className="browser-workspace__server-name">{name}</span>
                                 <span className="browser-workspace__server-meta">
-                                  <span className="browser-workspace__server-address">
-                                    {address}
-                                  </span>
+                                  {address}
                                   {name === kind ? null : <span>{` · ${kind}`}</span>}
                                 </span>
                               </span>
@@ -2985,6 +2984,7 @@ export function BrowserWorkspace(props: BrowserWorkspaceProps) {
                 </section>
               ) : null}
               <p className="browser-workspace__local-note">
+                <ShieldCheck aria-hidden="true" size={16} />
                 {startNote(props.startFresh === true && threadHasSharedPage)}
               </p>
             </div>

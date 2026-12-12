@@ -29,7 +29,6 @@ describe("the Environment list's edges", () => {
     // 2026-12-09 it would stand 2px short of the edge.
     for (const selector of [
       ".environment-card__title-action",
-      ".environment-card__controls",
       ".environment-group__head-action:has(.environment-menu-trigger)",
     ]) {
       expect(rule(selector), selector).toMatch(
@@ -39,12 +38,8 @@ describe("the Environment list's edges", () => {
     expect(styles).not.toMatch(/var\(--oct-rail-button-h\) - var\(--oct-icon-lg\)/);
   });
 
-  it("draws rows at the menu row's 28px, comfortable or compact", () => {
-    expect(styles).toMatch(/--environment-row-h:\s*var\(--oct-menu-row-h\);/);
-    // Compact density takes room from rows that are taller than this; it
-    // never makes the Environment's taller than comfortable draws them.
-    const bridge = readFileSync(resolve(process.cwd(), "src/styles/octant-bridge.css"), "utf8");
-    expect(bridge).not.toMatch(/--environment-row-h:\s*32px/);
+  it("uses the adjustable navigation row height for inspector rows", () => {
+    expect(styles).toContain("--environment-row-h: var(--oct-nav-row-h)");
   });
 
   it("ends a menu row's chevron on the content edge, 12px in the meta ink", () => {

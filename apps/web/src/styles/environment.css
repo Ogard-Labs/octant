@@ -1,5 +1,5 @@
 /*
- * The Environment section is a flat list, like a native inspector: a muted
+ * The Environment section is a flat list, like a native inspector: a clear
  * section label, then rows of one grammar (a 16px glyph, the name, a plain
  * muted detail at the trailing edge), with a hairline between sections and
  * none between rows. A row has no rest fill; the pointer fills it. Every rule
@@ -18,11 +18,8 @@
 }
 
 .thread-environment-dock {
-  /* A row is the menu row's 28px, so the list reads at the pitch of the menus
-     it opens and a 28px row action fills its row (maintainer decision,
-     2026-12-10; the rows were 32px with 2px to spare round each action). */
-  --environment-row-h: var(--oct-menu-row-h);
-  --environment-row-inset: var(--oct-space-4);
+  --environment-row-h: var(--oct-nav-row-h);
+  --environment-row-inset: var(--oct-space-5);
   --environment-icon-size: 16px;
   --environment-tile-size: var(--environment-icon-size);
   /* The sheets and the move bar still paint a wash of the ink. */
@@ -122,18 +119,19 @@
 .environment-card {
   display: grid;
   min-width: 0;
-  gap: 0;
+  padding-top: var(--oct-space-4);
 }
 
 /* Keep the section rules on the same two edges as the icons and values. */
 .environment-list > .environment-card + .environment-card {
-  margin-top: var(--oct-space-3);
+  margin-top: var(--oct-space-5);
+  padding-top: 0;
 }
 
 .environment-list > .environment-card + .environment-card::before {
   content: "";
-  margin: 0 var(--environment-row-inset) var(--oct-space-2);
-  border-top: 1px solid var(--oct-border-faint);
+  margin: 0 var(--environment-row-inset) var(--oct-space-4);
+  border-top: 1px solid var(--oct-hairline);
 }
 
 .thread-environment-dock__header + .thread-environment-dock__body,
@@ -145,7 +143,7 @@
 
 /* A section whose rows all declined to render (no Project, no client) is gone,
    label and all, rather than an empty heading — unless its header carries a
-   reading of its own (such as Context tokens with no reported maximum). */
+   reading of its own. */
 .environment-card:not([data-has-header-meta="true"]):has(> .environment-card__rows:empty) {
   display: none;
 }
@@ -156,15 +154,16 @@
   gap: var(--oct-space-2);
   margin: 0;
   padding: var(--oct-space-1) var(--environment-row-inset);
-  color: var(--oct-meta);
-  font-size: var(--oct-type-meta);
+  color: var(--oct-fg-strong);
+  font-size: var(--oct-text-sm);
   font-weight: var(--oct-weight-medium);
-  /* A whole-pixel line: the inherited 1.5 gave 19.5px and a 27.5px caption. */
   line-height: var(--oct-line-meta);
 }
 
 .environment-card__count {
   color: var(--oct-meta);
+  font-size: var(--oct-type-meta);
+  font-weight: var(--oct-weight-regular);
   font-variant-numeric: tabular-nums;
 }
 
@@ -192,6 +191,7 @@
   display: flex;
   min-width: 0;
   min-height: var(--environment-row-h);
+  margin-bottom: var(--oct-space-1);
   align-items: center;
 }
 
@@ -215,33 +215,6 @@
 
 .environment-card__header-meta + .environment-card__title-action {
   margin-inline-start: 0;
-}
-
-/* The card's Pin and Close end the first section's opening row, on the edge
-   the caption row's own actions end on (FloatingEnvironment). */
-.environment-card__controls {
-  display: inline-flex;
-  flex: none;
-  align-items: center;
-  gap: 2px;
-  margin-inline-start: auto;
-  padding-inline-end: calc(
-    var(--environment-row-inset) - (var(--oct-rail-button-h) - var(--oct-icon-md)) / 2
-  );
-}
-
-.environment-card__controls:empty {
-  display: none;
-}
-
-.environment-card__title-action + .environment-card__controls {
-  margin-inline-start: 0;
-}
-
-/* Beside the card's controls a caption row's own action gives the trailing
-   inset to them, keeping the 2px step between neighbours. */
-.environment-card__title-action:has(+ .environment-card__controls:not(:empty)) {
-  padding-inline-end: 2px;
 }
 
 /* A refused pull or a paused background fetch says why in the same muted
@@ -360,6 +333,27 @@ button.environment-link:active {
 
 .environment-group__title {
   flex: 0 1 auto;
+}
+
+.environment-project {
+  display: flex;
+  min-width: 0;
+  align-items: center;
+}
+
+.environment-project:has(> .shell-icon-button) {
+  padding-inline-end: calc(
+    var(--environment-row-inset) - (var(--oct-rail-button-h) - var(--oct-icon-md)) / 2
+  );
+}
+
+.environment-project > .environment-row:not(:only-child) {
+  padding-inline-end: var(--oct-space-1);
+}
+
+.environment-project > .shell-icon-button {
+  flex: none;
+  color: var(--oct-meta);
 }
 
 /* The path follows the name on its line and is cut before the name is. It
@@ -575,7 +569,7 @@ html[data-octant-increased-contrast="true"]
   border-top-color: var(--octant-border-strong);
 }
 
-/* The sections in the card's head (Environment, Context, Changes) are
+/* The sections in the card's head are
    divided the same way, and take the same stronger line. */
 html[data-octant-increased-contrast="true"]
   .thread-environment-dock__header

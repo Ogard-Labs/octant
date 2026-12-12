@@ -27,7 +27,6 @@ const technicalMonoSelectors = new Set([
   ".dock-overview__diffstat",
   // A suggested server is named by its host and port, which the Browser opens
   // verbatim: an address, set in mono like the paths and branches above.
-  ".browser-workspace__server-address",
   // An archived thread's worktree row names its branch and its folder on
   // disk: the same code values, set in mono so a person can tell them apart.
   ".archived-worktrees__mono",
@@ -217,7 +216,6 @@ describe("interface typography contract", () => {
     const runs: ReadonlyArray<readonly [file: string, selector: string, size: string]> = [
       ["shell.css", ".sidebar-navigation__thread-checkout", "var(--oct-text-2xs)"],
       ["environment.css", ".environment-row__path", "var(--oct-text-2xs)"],
-      ["browser-workspace.css", ".browser-workspace__server-address", "var(--oct-text-2xs)"],
       ["surface.css", ".oct-meta.oct-meta--mono", "var(--oct-text-2xs)"],
       ["surface.css", ".oct-meta .oct-meta--mono", "var(--oct-text-2xs)"],
       ["environment.css", ".environment-git-group__mono", "var(--oct-text-2xs)"],
@@ -255,6 +253,9 @@ describe("interface typography contract", () => {
     );
     expect(caption.map((block) => block.declarations).join("\n")).toContain(
       "line-height: var(--oct-line-meta);",
+    );
+    expect(caption.map((block) => block.declarations).join("\n")).toContain(
+      "font-size: var(--oct-text-sm);",
     );
     const branch = cssBlocks(readFileSync(resolve(cssRoot, "shell.css"), "utf8")).find(
       (candidate) => candidate.selector.trim() === ".sidebar-navigation__thread-checkout",
@@ -315,15 +316,7 @@ describe("interface typography contract", () => {
       ],
       ["environment.css", "row-label", [".environment-row", ".environment-row__title"]],
       // The inspector pairs the caption and the live reading on one line.
-      [
-        "environment.css",
-        "meta",
-        [
-          ".environment-card__caption",
-          ".environment-card__header-meta",
-          ".environment-row__detail",
-        ],
-      ],
+      ["environment.css", "meta", [".environment-card__header-meta", ".environment-row__detail"]],
       ["environment-details.css", "section-head", [".environment-subagents__subheading"]],
       ["environment-details.css", "row-label", [".environment-thread-pr__title"]],
       ["environment-details.css", "meta", [".environment-thread-pr__meta"]],
@@ -357,7 +350,6 @@ describe("interface typography contract", () => {
     for (const [file, selector] of [
       ["surface.css", ".oct-nav-group"],
       ["octant.css", ".sidebar-section"],
-      ["environment.css", ".environment-card__caption"],
       ["settings.css", ".setgroup-head"],
     ] as const) {
       const declarations = cssBlocks(readFileSync(resolve(cssRoot, file), "utf8"))
