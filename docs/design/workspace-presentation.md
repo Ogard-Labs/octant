@@ -124,7 +124,7 @@ tab: drawn on the label alone it boxed the title and left the × outside. A tab 
 thread runs shows a spinner in place of its provider mark; one waiting on the
 person ends in a small dot in the warning ink. A tab picked for side by side (Cmd/Ctrl- or
 Shift-click) sits a step between the two, with a fainter edge. Dock tool tabs
-keep the bare recipe. Close controls retain their
+follow the [side panel recipe](#side-panel-tabs). Close controls retain their
 width; inactive controls appear on hover or keyboard focus and stay visible on
 touch devices. Thread tabs retain provider marks when enabled. The pane's drag
 handle stays quiet: an environment mark (a 20px neutral tile, laptop for this
@@ -866,7 +866,7 @@ below menus, popovers, tooltips and dialogs. It draws the composer's level, the 
 hairline inside its edge, with no shadow and no frost; reduced transparency and
 increased contrast give it the dense fill, and increased contrast the strong edge.
 It has no title row: **Pin Environment to thread** and **Close Environment** end
-the first section's caption row, each a 28px control with a 16px glyph, and the
+the computer row (or the Where caption when no computer is shown), each a 28px control with a 16px glyph, and the
 card's landmark is the region named Environment. The card stays open, pinned, until
 it is closed: by Close, by its button in the thread's header, or by Escape while
 focus is inside it (unless a menu inside handled the key first). Opening it moves no
@@ -878,7 +878,7 @@ focus, and no listener stands on the document. It is hidden in the narrow
 layout (`isNarrow`: windows 960px wide or less, where the dock becomes a sheet).
 
 Its content is a flat list that takes its own height (the card's body scrolls as
-one). The first section, captioned "Where", does not fold; it carries the thread's place as rows:
+one). The first section, named "Where", does not fold. It carries the thread's place as rows:
 the computer it runs on (and, where a thread can move, the row that moves it),
 the Project (folder icon, its name, then its folder
 path in muted ink, home shortened to `~`, the path cut before the name), the
@@ -1122,14 +1122,20 @@ its name truncating with an ellipsis only when space is genuinely tight, sizing
 naturally (`flex: 0 1 auto`, up to 200px, with inactive tabs yielding before the
 active tab), transparent at rest, a hover wash, the selected wash with a hairline
 edge in front, and a close that shows on the tab in front, on hover and on focus
-by opacity alone in reserved padding so labels never shift.
+by opacity alone in 32px of reserved padding so labels never shift.
+In a wide panel with up to three tools the tabs share a minimum width, up to
+160px each. A short divider separates neighbouring idle tabs. The selected
+label carries medium weight and the icon alone takes the theme accent in
+Colour. A matching shortcut in Environment (View changes for Review, or
+Agents) marks that same selection with `aria-current` and the same icon ink.
+In a split only the selected tool gets this cue. Mono keeps both icons neutral.
 The bar is the panel's top row, on the thread header's line and as tall, with
 no fill and no rule of its own, and it runs to the sheet's edge, where nothing
 stands any more. On a Mac its empty run moves the window, as the header's
 does, while the tabs, their closes and the + take a press. The tabs are a
 tablist named "Side panel" with one Tab stop: the arrows, Home and End move
 between tabs and bring one to the front, and a tab that does not fit scrolls
-into view as it is chosen. With no tool open the bar holds the + at the start
+into view as it is chosen or the panel narrows. With no tool open the bar holds the + at the start
 and the panel toggles at its end, over the centred **Open a tool** launcher
 listing every available tool for the thread (maintainer decision, 2026-12-06).
 
@@ -1192,7 +1198,9 @@ showed that one shell, so a "new" Terminal was a second view of the first.
 mark and its name, however many pages it holds; its pages stand under its address
 bar as a row of tabs, drawn only with two or more pages (maintainer decision,
 2026-12-10; it replaces the 2026-12-05 rule that every Browser page is a tab of
-the bar). A page tab is 160px wide with the page's favicon (the globe when it
+the bar). The row keeps its 32px height with Find, feedback or a notice open.
+Only the page takes the remaining height. A page tab is 160px wide, shrinking
+to 112px before the strip scrolls, with the page's favicon (the globe when it
 has none), its title ellipsized and a close; the row ends in a + that opens a
 new page, and the arrow keys, Home and End move between pages, with Delete,
 Backspace, Mod+W and a middle press closing one. Choosing the Browser's tab
@@ -1237,12 +1245,14 @@ hairlines with no inner card boxes, no card outlines, and no outer folding secti
 decision, 2026-12-06). A group with nothing to show is omitted with its heading.
 
 The card has no title row. Its name, "Environment", is its accessible name, and
-its Pin and Close stand at the end of the first group's caption row, 28px ghost
+its Pin and Close stand at the end of the first group's opening row, 28px ghost
 icon buttons with 16px glyphs, each named and reached by Tab; over content with
 no caption row they keep a row of their own at the card's top. The card wears
 the in-page card's recipe (`--octant-float-glass`, one hairline outline,
 `--oct-radius-lg`, no shadow and no blur; [Depth](../../DESIGN.md#depth)) wherever it
-stands, and tells no kind or state apart by colour. Floating, the thread's column
+stands. Inset rules run between the same 16px content edges as the rows.
+Captions and their readings share the meta size, with medium weight on the
+caption. Floating, the thread's column
 gives way at its end so it ends 12px before the card; the rule reads the pane's own
 width, so a pane too narrow to keep a 360px column beside the card (under about
 710px) gives no room and the card lies over the column, as in a window 680px wide
@@ -1257,11 +1267,15 @@ pointer say it opens; a row that opens a menu ends in a 12px chevron on the
 same edge. Pin and Close end on it too.
 The list keeps 8px under its last row.
 
-1. **Where** (caption "Where"): names what the thread works in. In the desktop app a Code thread's
+1. **Where** names what the thread works in. The computer name leads the group in
+   a 32px row with Pin and Close. The local badge appears only when it adds
+   information. Without a computer row the Where caption holds both controls.
+   The group keeps its accessible name in either case. In the desktop app a Code thread's
    **Open in** follows the computer as a row of the list, not a bordered split button: its
    label opens the checkout in the application last chosen from its chevron (else the first
-   detected one in Settings' order), and a 28px chevron trigger ending on the content edge
-   lists every detected enabled application; choosing one opens it and makes it the row's
+   detected one in Settings' order). The chevron ends on the content edge and its
+   target reaches the panel edge. Both actions share a hover fill with a short
+   divider. The menu lists every detected enabled application. Choosing one opens it and makes it the row's
    (maintainer request, 2026-12-07; as a row, 2026-12-10). With no application
    detected it is absent. The **Project row** shows the Project
    name and its home-relative folder in the mono face (with the gap after the name as its only
@@ -1292,8 +1306,8 @@ The list keeps 8px under its last row.
      nested disclosure; hiding them never stops or removes them).
    - **Computer use** (only while a session exists; offers Picture in Picture show/hide for its
      floating live activity card; hiding never stops the session, and approval/stop controls stay
-     on its card). The Browser has no preview card because its pages are tabs in the side panel
-     (see [Side panel tabs](#side-panel-tabs)).
+     on its card). A hidden active Browser can show a live preview over the thread
+     while its pages stay in the [side panel](#side-panel-tabs).
    - **Agents** (moved here from above the composer; maintainer decision, 2026-12-06): lists
      running subagents first — one compact row per active run with provider logo (or status mark
      when no provider was reported), title on one line, and ticking run time (or state word when
@@ -1306,9 +1320,10 @@ The list keeps 8px under its last row.
      provider reported, read through the same selector as the composer's ring: "N% used" with
      "used / maximum" at the right, one 4px meter (segmented by category in the categorical hues
      only when categories are reported), and one row per reported category (swatch, name, tokens,
-     percent). With used tokens but no named maximum it shows the used figure alone, with no
+     percent). The figures use right-aligned tabular digits. A reported estimate
+     carries ≈ and an accessible “Estimated” label. With used tokens but no named maximum it shows the used figure alone, with no
      percent and no meter; with nothing reported it is one meta line saying so, with no meter, no
-     zero and no summary. It never estimates. A **Compact session** button sits at its foot where
+     zero and no summary. The renderer never invents an estimate. A **Compact session** button sits at its foot where
      the thread offers one, through the composer's own confirmation and host path (maintainer
      request, 2026-11-16).
    - **Delivers**: one row that opens its choices as a menu.
@@ -1533,9 +1548,9 @@ profile's choices and its sign-out move into More as well. Back, forward and
 reload always stay. The row's inset follows the pane's bar: its first glyph
 stands on the bar's 12px lead inset and its last button ends 8px from the edge,
 as the bar's does, with 4px between controls. With no page open the row is the history buttons, the
-empty field and the profile icon, and the page under it offers **Open page** as
-a secondary button, never the accent fill, which was the loudest mark on an
-empty page.
+empty field and the profile icon. The page below lists recent pages and running
+local servers when available. Recent pages pair a title and address with the
+age at the trailing edge. With neither list the page centres **Start browser**.
 
 **Find on page.** **Find on page** in More, or ⌘/Ctrl+F with focus in the
 Browser pane or in the page itself, opens one row between the toolbar and the

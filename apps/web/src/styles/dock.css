@@ -762,14 +762,6 @@ html[data-octant-increased-contrast="true"] .floating-environment {
   }
 }
 
-.right-utility-dock__tool .browser-workspace {
-  grid-template-rows: minmax(var(--oct-pane-header-h), auto) minmax(0, 1fr);
-}
-
-.right-utility-dock__tool .browser-workspace--message {
-  grid-template-rows: minmax(var(--oct-pane-header-h), auto) auto minmax(0, 1fr);
-}
-
 /* The notice is body copy about what the tool cannot do; a header row holds
    the title alone, so the notice reads under it at the body's inset. */
 .right-utility-dock__tool .side-chat__notice {
@@ -950,6 +942,7 @@ html[data-octant-increased-contrast="true"] .floating-environment {
    is, as tall, with no fill. Tabs shrink together and their names ellipsize,
    as a browser's do; the bar never takes a second row. */
 .side-panel-bar {
+  container: side-panel-bar / inline-size;
   position: relative;
   display: flex;
   height: var(--oct-pane-header-h);
@@ -983,6 +976,14 @@ html[data-octant-increased-contrast="true"] .floating-environment {
   padding: 0;
   background: transparent;
   box-shadow: none;
+}
+
+/* Keep room for the +, Maximize and both panel toggles. On roomy bars a
+   small set of tools lines up with the Browser's page tabs below. */
+@container side-panel-bar (min-width: 560px) {
+  .side-panel-bar__tabs:not(:has(> :nth-child(4))) {
+    --tool-tab-floor: min(160px, round(down, (100cqi - 144px) / 3, 1px));
+  }
 }
 
 .side-panel-bar__tabs::after {

@@ -798,7 +798,9 @@ interface size.
   next. `--oct-type-section-head` (12px, 500, the meta ink) heads a group of
   rows; `--oct-type-row-label` (14px, 400, the primary ink) names a row;
   `--oct-type-meta` (13px, 400, the meta ink) is the line under or beside it.
-  Environment, the sidebar and Settings take these three sizes from the role
+  Environment pairs each group caption with its reading at the meta size,
+  distinguishing the caption by weight (500). Nested headings use the section
+  head role. Environment, the sidebar and Settings take these sizes from the role
   and never from a step, and a contract test holds them. Reading text (replies,
   documents) and titles keep their own sizes. _Why:_ before 2026-12-08 those
   surfaces drew the same three kinds of text at 13, 14 and 15px with no name
@@ -1653,8 +1655,8 @@ a pinned card docks as a column only in a pane of 709px or more: the thread's
 text never goes under 360px for it. It
 has no title row: its accessible name is "Environment", and Pin and Close (28px
 ghost icon buttons with 16px glyphs, each named and reached by Tab) end its
-first section's caption row. The card's content edge is inset from its trailing
-edge by the rows' inset, as the leading glyphs are from the other: every action's
+first row. The computer name leads that row when known, otherwise the Where
+caption does. Both content edges and the section rules are inset 16px. Every action's
 glyph (Close, a "+") ends on it, a row with no action
 runs its value to it, and a row with an action ends its value a gap before the
 action's glyph. The card wears the in-page card's recipe
@@ -1662,13 +1664,14 @@ action's glyph. The card wears the in-page card's recipe
 outline, `--oct-radius-lg`, no shadow and no blur, wherever it stands. It stays open until it is closed,
 by Close, by its button at the end of the thread's header or by Escape while
 focus is inside it; a press in the thread leaves it open, and opening it moves no focus. Its body
-is a flat list: a muted 12px section label, rows of a 16px muted icon, a 13px label
+is a flat list with medium captions at the meta size, rows of a 16px muted icon, a row label
 and a right-aligned muted plain-text detail (28px tall, the menu row's height,
 filled only by the pointer; a row that opens a menu ends in a 12px chevron in
 the meta ink on the content edge, and a row that opens a tool draws none, as the
 hover fill and the pointer already say it opens; maintainer decision,
 2026-12-10), and a hairline between sections and none
-between rows. Every row ends on one trailing edge, and a row's action is one
+between rows. The icon for a shortcut to the selected side panel tool follows
+the tool's icon colour. Every row ends on one trailing edge, and a row's action is one
 style: a 28px ghost icon button whose glyph ends on that edge.
 The list keeps 8px under its last row.
 
@@ -2496,17 +2499,20 @@ The folding order is in [Workspace: Tool lifecycles](docs/design/workspace-tool-
 
 The side panel's own tabs wear the pane tabs' visual recipe (28px, transparent
 at rest, hover wash, selected wash with a hairline edge in front, hover-reveal ×
-in reserved trailing padding with zero layout shift) while sizing naturally to
-their tool labels (`flex: 0 1 auto`, up to 200px, inactive tabs shrinking first
-only when space is tight so short names like Terminal, Review, and Files do not
-truncate prematurely). The Browser is one of those tabs;
-its pages are a 32px row of 160px page tabs under its address bar, drawn only
-with two or more pages, in the toolbar's inset with a hairline under it.
+in 32px of reserved trailing padding). Up to three tools share a minimum width
+on a wide bar. Elsewhere the labels size the tabs up to 200px. Idle tabs yield
+space first, then the strip scrolls to keep the selected tab and close in view.
+The selected label is medium weight. In Colour, the selected tool icon and the
+icon of its matching Environment shortcut take `--oct-accent-fg`. The label,
+close, other tools and status marks keep their own inks. Mono keeps both icons
+neutral. The Browser's pages are a 32px row of 112–160px page tabs under its
+address bar, drawn only with two or more pages, in the toolbar's inset with a
+hairline under it.
 In the Files pane, a top-level file already named in the pane's tab bar does not
 repeat its bare filename in a stacked sub-header bar underneath unless there is
 a nested directory path, read-only status, or a preview toggle to show.
 
-Panel tabs (the tool strip, the Browser's pages, a Code thread's open files)
+Inner panel tabs (the Browser's pages, a Code thread's open files)
 draw one recipe (`.content-tab`, with `PanelTabStrip` and `PanelTab` for a
 panel's own row): a 28px tab in the control radius with a leading mark (a
 tool's icon; a Browser page's 16px favicon, or the globe when it has none; a

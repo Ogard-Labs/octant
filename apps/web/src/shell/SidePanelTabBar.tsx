@@ -1,7 +1,5 @@
 import {
   Fragment,
-  useEffect,
-  useRef,
   useState,
   type DragEvent,
   type KeyboardEvent,
@@ -36,7 +34,7 @@ import { groupDockTools } from "./dockToolGroups";
 import type { DockToolButton } from "./dockToolButtonsModel";
 import type { DockUtilityLauncherReference } from "./DockUtilityLauncher";
 import { IconButton } from "./IconButton";
-import { revealInStrip } from "./PanelTabs";
+import { useSelectedTabStrip } from "./PanelTabs";
 import type { RightUtilityDockSurfaceId } from "./rightUtilityDockModel";
 
 /** One tab in the side panel's bar. */
@@ -97,23 +95,17 @@ const ADD_KEYS: Readonly<Partial<Record<RightUtilityDockSurfaceId, string>>> = {
 };
 
 /**
- * The side panel's one bar: every open tool is a tab (each Browser page and
- * each Terminal its own), and the + at its end lists every tool. It is the
+ * The side panel's one bar: one Browser for all its pages, one tab per
+ * Terminal, and the + at its end lists every tool. It is the
  * panel's top row, on the thread header's line. The tabs are a tablist whose
  * arrows, Home and End move between tabs; a tab is dragged to another place
  * (outside the narrow window's sheet), and its context menu (the menu key or
  * Shift+F10 from the keyboard) offers the same moves.
  */
 export function SidePanelTabBar(props: SidePanelTabBarProps) {
-  const strip = useRef<HTMLDivElement>(null);
+  const strip = useSelectedTabStrip(props.activeTabId);
   const [dragged, setDragged] = useState<string>();
   const [drop, setDrop] = useState<{ readonly tabId: string; readonly after: boolean }>();
-  useEffect(() => {
-    const node = strip.current;
-    const tab = node?.querySelector<HTMLElement>('[role="tab"][aria-selected="true"]');
-    if (node === null || node === undefined || tab === null || tab === undefined) return;
-    revealInStrip(node, tab.closest<HTMLElement>(".content-tab") ?? tab);
-  }, [props.activeTabId]);
   const roving = props.tabs.some((tab) => tab.id === props.activeTabId)
     ? props.activeTabId
     : props.tabs[0]?.id;

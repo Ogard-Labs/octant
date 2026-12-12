@@ -59,6 +59,8 @@ export interface DockToolButton {
 }
 
 export interface DockToolButtonsModel {
+  /** The selected tool in the visible side panel. A split can show two pressed buttons. */
+  readonly activeTool?: RightUtilityDockSurfaceId | undefined;
   /** The tools with a button of their own, in the row's order. */
   readonly buttons: ReadonlyArray<DockToolButton>;
   /** Every other tool the thread can use, in catalogue order, for the More menu. */
@@ -258,12 +260,16 @@ export function buildDockToolButtons(input: DockToolButtonsInput): DockToolButto
     return button === undefined ? [] : [button];
   });
   const more = described.filter((button) => !DOCK_TOOL_BUTTON_ORDER.includes(button.id));
+  const activeTool = described.find(
+    (button) => button.pressed && button.tabIds.some((id) => id === input.activeTabId),
+  )?.id;
   const environment =
     input.environmentSection === true && input.narrow !== true
       ? dedicated.find((button) => button.id === "environment")
       : undefined;
-  if (environment === undefined) return { buttons: dedicated, more };
+  if (environment === undefined) return { buttons: dedicated, more, activeTool };
   return {
+    activeTool,
     buttons: dedicated.filter((button) => button !== environment),
     more,
     environment,

@@ -2461,7 +2461,7 @@ export function BrowserWorkspace(props: BrowserWorkspaceProps) {
   return (
     <section
       aria-label="Browser automation"
-      className={`browser-workspace${notice === undefined && reopenLine === undefined ? "" : " browser-workspace--message"}${showFeedback || annotateTools.length > 0 ? " browser-workspace--feedback" : ""}${findShown ? " browser-workspace--find" : ""}`}
+      className="browser-workspace"
       onKeyDown={(event) => {
         // Find with focus in the pane is the page's find, never the thread's.
         // A dialog or menu opened from the pane is portaled elsewhere; its
@@ -2906,21 +2906,17 @@ export function BrowserWorkspace(props: BrowserWorkspaceProps) {
                               </span>
                               <span className="browser-workspace__server-text">
                                 <span className="browser-workspace__server-name">{heading}</span>
-                                {showAddress || age !== undefined ? (
+                                {showAddress ? (
                                   <span className="browser-workspace__server-meta">
-                                    {showAddress ? (
-                                      <span className="browser-workspace__server-address">
-                                        {address}
-                                      </span>
-                                    ) : null}
-                                    {showAddress && age !== undefined ? (
-                                      <span>{` · ${age}`}</span>
-                                    ) : age !== undefined ? (
-                                      <span>{age}</span>
-                                    ) : null}
+                                    <span className="browser-workspace__server-address">
+                                      {address}
+                                    </span>
                                   </span>
                                 ) : null}
                               </span>
+                              {age === undefined ? null : (
+                                <span className="browser-workspace__server-age">{age}</span>
+                              )}
                             </span>
                           </OctantButton>
                         </li>

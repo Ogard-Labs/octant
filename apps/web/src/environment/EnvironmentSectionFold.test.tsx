@@ -37,6 +37,27 @@ describe("the Context group", () => {
     expect(screen.queryByRole("button", { name: "Context" })).toBeNull();
   });
 
+  it("shows each category's tokens and share of the window without a hover", () => {
+    render(
+      <Context
+        fallback={{
+          limits: [],
+          contextTokens: 12_000,
+          contextWindow: 100_000,
+          contextBreakdown: {
+            parts: [
+              { kind: "system-tools", tokens: 8_000, accuracy: "provider-reported" },
+              { kind: "messages", tokens: 4_000, accuracy: "provider-reported" },
+            ],
+          },
+        }}
+      />,
+    );
+    const rows = screen.getAllByRole("listitem");
+    expect(rows[0]).toHaveTextContent(/System tools\s*8K\s*8%/);
+    expect(rows[1]).toHaveTextContent(/Messages\s*4K\s*4%/);
+  });
+
   it("shows the used figure and no share or meter when the provider names no maximum", () => {
     render(<Context fallback={{ limits: [], contextTokens: 5_000 }} />);
     expect(screen.getByText("5K used")).toBeVisible();

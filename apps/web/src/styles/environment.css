@@ -22,7 +22,7 @@
      it opens and a 28px row action fills its row (maintainer decision,
      2026-12-10; the rows were 32px with 2px to spare round each action). */
   --environment-row-h: var(--oct-menu-row-h);
-  --environment-row-inset: var(--oct-space-3);
+  --environment-row-inset: var(--oct-space-4);
   --environment-icon-size: 16px;
   --environment-tile-size: var(--environment-icon-size);
   /* The sheets and the move bar still paint a wash of the ink. */
@@ -125,7 +125,17 @@
   gap: 0;
 }
 
-.environment-list > .environment-card + .environment-card,
+/* Keep the section rules on the same two edges as the icons and values. */
+.environment-list > .environment-card + .environment-card {
+  margin-top: var(--oct-space-3);
+}
+
+.environment-list > .environment-card + .environment-card::before {
+  content: "";
+  margin: 0 var(--environment-row-inset) var(--oct-space-2);
+  border-top: 1px solid var(--oct-border-faint);
+}
+
 .thread-environment-dock__header + .thread-environment-dock__body,
 .thread-environment-dock__body > * + * {
   margin-top: var(--oct-space-2);
@@ -147,7 +157,7 @@
   margin: 0;
   padding: var(--oct-space-1) var(--environment-row-inset);
   color: var(--oct-meta);
-  font-size: var(--oct-type-section-head);
+  font-size: var(--oct-type-meta);
   font-weight: var(--oct-weight-medium);
   /* A whole-pixel line: the inherited 1.5 gave 19.5px and a 27.5px caption. */
   line-height: var(--oct-line-meta);
@@ -181,6 +191,7 @@
 .environment-card__head {
   display: flex;
   min-width: 0;
+  min-height: var(--environment-row-h);
   align-items: center;
 }
 
@@ -206,7 +217,7 @@
   margin-inline-start: 0;
 }
 
-/* The card's Pin and Close end the first section's caption row, on the edge
+/* The card's Pin and Close end the first section's opening row, on the edge
    the caption row's own actions end on (FloatingEnvironment). */
 .environment-card__controls {
   display: inline-flex;
@@ -560,7 +571,7 @@ button.environment-link:active {
 html[data-octant-increased-contrast="true"]
   .environment-list
   > .environment-card
-  + .environment-card {
+  + .environment-card::before {
   border-top-color: var(--octant-border-strong);
 }
 
@@ -572,23 +583,27 @@ html[data-octant-increased-contrast="true"]
   ~ .environment-card {
   border-top-color: var(--octant-border-strong);
 }
-/* The computer is the first row of the Environment section. Its own heading
-   still names the group for assistive technology and is not drawn. */
-.thread-environment-dock__computer {
-  display: grid;
-  min-width: 0;
-}
-
-.thread-environment-dock__computer > .environment-card > .environment-card__caption {
-  display: none;
-}
 
 /* Open in: a row of the list whose chevron, the one control that opens a
    menu, ends on the content edge as a row's own chevron does. */
 .environment-open-in {
   display: flex;
   min-width: 0;
-  align-items: center;
+  align-items: stretch;
+  border-radius: var(--oct-radius-sm);
+}
+
+/* Both actions share one wash. Only the focus edge belongs to a button. */
+.environment-open-in:is(:hover, :has([aria-expanded="true"])) {
+  background: var(--octant-control-hover);
+}
+
+.environment-open-in:has(> button:active) {
+  background: var(--octant-control-pressed);
+}
+
+.environment-open-in > button:is(:hover, :active, [aria-expanded="true"]) {
+  background: transparent;
 }
 
 .environment-open-in > .environment-row {
@@ -598,8 +613,21 @@ html[data-octant-increased-contrast="true"]
 }
 
 .environment-open-in__menu {
-  margin-inline-end: calc(var(--environment-row-inset) - (var(--oct-rail-button-h) - 12px) / 2);
+  --end-inset: calc(var(--environment-row-inset) - (var(--oct-rail-button-h) - 12px) / 2);
+  position: relative;
+  width: calc(var(--oct-rail-button-h) + var(--end-inset));
+  height: auto;
+  padding-inline: 0 var(--end-inset);
   color: var(--oct-meta);
+}
+
+.environment-open-in:is(:hover, :focus-within, :has([aria-expanded="true"]))
+  > .environment-open-in__menu::before {
+  position: absolute;
+  inset-inline-start: 0;
+  height: var(--oct-icon-md);
+  border-inline-start: 1px solid var(--oct-hairline);
+  content: "";
 }
 
 .environment-move__bar {

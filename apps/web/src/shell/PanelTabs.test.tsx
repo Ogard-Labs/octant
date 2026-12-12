@@ -90,24 +90,42 @@ describe("PanelTabStrip", () => {
     expect(screen.getByRole("button", { name: "Close Tab b" })).toBeInTheDocument();
   });
 
-  it("scrolls only the strip to bring a tab that is out of view into it", () => {
-    const rects = new Map<string, DOMRect>();
+  it("keeps the selected tab and its close in view as the panel narrows, scrolling only the strip", () => {
+    let width = 200;
+    let resize: (() => void) | undefined;
+    vi.stubGlobal(
+      "ResizeObserver",
+      class {
+        constructor(callback: () => void) {
+          resize = callback;
+        }
+        observe() {}
+        disconnect() {}
+      },
+    );
     const original = Element.prototype.getBoundingClientRect;
-    Element.prototype.getBoundingClientRect = function (this: Element) {
-      if (this.getAttribute("role") === "tablist")
-        return { left: 0, right: 100, top: 0, bottom: 36, width: 100, height: 36 } as DOMRect;
-      if (this.classList.contains("content-tab") && this.textContent?.includes("Tab b"))
-        return { left: 150, right: 250, top: 0, bottom: 28, width: 100, height: 28 } as DOMRect;
-      return rects.get("x") ?? original.call(this);
-    };
+    vi.spyOn(Element.prototype, "getBoundingClientRect").mockImplementation(
+      function (this: Element) {
+        if (this.getAttribute("role") === "tablist") return new DOMRect(0, 0, width, 32);
+        if (this.classList.contains("content-tab") && this.textContent?.includes("Tab b"))
+          return new DOMRect(150 - (this.parentElement?.scrollLeft ?? 0), 0, 100, 28);
+        return original.call(this);
+      },
+    );
+    const originalScroll = Element.prototype.scrollIntoView;
     const scrollIntoView = vi.fn();
     Element.prototype.scrollIntoView = scrollIntoView;
     try {
       strip();
+      expect(screen.getByRole("tablist").scrollLeft).toBe(50);
+      width = 100;
+      resize?.();
       expect(screen.getByRole("tablist").scrollLeft).toBe(150);
       expect(scrollIntoView).not.toHaveBeenCalled();
     } finally {
-      Element.prototype.getBoundingClientRect = original;
+      Element.prototype.scrollIntoView = originalScroll;
+      vi.restoreAllMocks();
+      vi.unstubAllGlobals();
     }
   });
 });

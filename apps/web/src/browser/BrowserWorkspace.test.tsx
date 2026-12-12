@@ -325,18 +325,25 @@ describe("BrowserWorkspace", () => {
     );
   });
 
-  it("lays the notes and the tool band under the page at their own heights, outranking the workspace's grid", () => {
+  it("keeps tabs, notices, notes and the tool band at their own heights while the page fills the rest", () => {
     const styles = readFileSync(resolve(process.cwd(), "src/styles/browser-feedback.css"), "utf8");
-    // The workspace's grid is declared at one class's weight in a later sheet,
-    // so the notes layout needs two: while the grid won, the row's 45% cap
-    // measured its own row and cut its text in half.
+    const workspace = readFileSync(
+      resolve(process.cwd(), "src/styles/browser-workspace.css"),
+      "utf8",
+    );
+    expect(workspace).toMatch(
+      /\.browser-workspace \{[^}]*display: flex;\s*flex-direction: column;/,
+    );
+    expect(workspace).toMatch(/\.browser-workspace > \* \{\s*flex: none;/);
+    for (const surface of ["start", "native", "remote", "markup-page"]) {
+      expect(workspace).toMatch(
+        new RegExp(`\\.browser-workspace__${surface}[^{}]*\\{\\s*flex: 1 1 0;`),
+      );
+    }
     const band = styles.match(/\n\.browser-annotate \{([^}]*)\}/)?.[1] ?? "";
     // One height whatever is armed or said, so a live page never resizes for a tool.
     expect(band).toMatch(/height:\s*44px/);
     expect(band).toMatch(/flex:\s*0 0 auto/);
-    expect(styles).toMatch(
-      /\.browser-workspace\.browser-workspace--feedback \{\s*display: flex;\s*flex-direction: column;/,
-    );
     const row = styles.match(/(?:^|\n)\.product-feedback \{([^}]*)\}/)?.[1] ?? "";
     expect(row).toMatch(/flex:\s*0 0 auto/);
     expect(row).toMatch(/max-height:\s*min\(45%, 420px\)/);
@@ -1583,11 +1590,9 @@ describe("BrowserWorkspace", () => {
       expect(
         await screen.findByText("This screenshot could not be kept: the picture is too large."),
       ).toBeVisible();
-      // The pane gives a notice its own row only under this class; without it
-      // the page picture is drawn over the notice.
-      expect(screen.getByRole("region", { name: "Browser automation" })).toHaveClass(
-        "browser-workspace--message",
-      );
+      expect(
+        screen.getByRole("application", { name: "Interactive headless Browser preview" }),
+      ).toBeVisible();
       expect(await moreActionNames()).toContain("Screenshot");
     });
 
@@ -4713,10 +4718,7 @@ describe("BrowserWorkspace reopening a page a restart took", () => {
     render(<BrowserWorkspace client={offered()} tab={tab} />);
     expect(await screen.findByRole("button", { name: "Reopen page" })).toBeInTheDocument();
     expect(screen.getByRole("button", { name: "Dismiss" })).toBeInTheDocument();
-    // The line takes the pane's notice row, so the grid keeps a row for it.
-    expect(screen.getByRole("region", { name: "Browser automation" })).toHaveClass(
-      "browser-workspace--message",
-    );
+    expect(screen.getByRole("textbox", { name: "Browser URL" })).toBeVisible();
   });
 
   it("offers nothing when the host sent no offer", async () => {

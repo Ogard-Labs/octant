@@ -19,17 +19,26 @@
   text-align: left;
 }
 
-.environment-move__row:focus-visible .environment-move__name {
-  text-decoration: underline;
-  text-underline-offset: 4px;
+.environment-move__row--host {
+  min-height: var(--oct-pane-header-h);
+  padding-inline-end: 0;
+  color: var(--oct-fg-strong);
+  font-weight: var(--oct-weight-medium);
+}
+
+button.environment-move__row {
+  color: var(--oct-fg);
+  font-weight: var(--oct-weight-regular);
+}
+
+button.environment-move__row:hover {
+  background: var(--octant-control-hover);
 }
 
 .environment-move__name {
   flex: 1 1 auto;
   min-width: 0;
   overflow: hidden;
-  color: var(--oct-fg);
-  font-weight: var(--oct-weight-medium);
   text-overflow: ellipsis;
   white-space: nowrap;
 }

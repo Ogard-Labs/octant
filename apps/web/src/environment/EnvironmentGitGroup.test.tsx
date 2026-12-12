@@ -3,6 +3,8 @@ import { render, screen } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { describe, expect, it, vi } from "vitest";
 import { EnvironmentGitGroup } from "./EnvironmentGitGroup";
+import { PaneDockToolsContext } from "../shell/PaneDockTools";
+import { buildDockToolButtons } from "../shell/dockToolButtonsModel";
 
 const projectId = decodeProjectId("00000000-0000-4000-8000-000000000901");
 const observedAt = "2026-07-16T09:00:00.000Z" as CodeEnvironmentObservation["observedAt"];
@@ -26,6 +28,49 @@ function renderGroup(overrides: Partial<React.ComponentProps<typeof EnvironmentG
 }
 
 describe("EnvironmentGitGroup", () => {
+  it("marks View changes as current only while Review is in front in the visible side panel", () => {
+    const inspector = (activeTabId: string, panelShown = true) => (
+      <PaneDockToolsContext.Provider
+        value={{
+          sidePanelShown: panelShown,
+          onPress: vi.fn(),
+          onMenuAction: vi.fn(),
+          onTogglePanel: vi.fn(),
+          model: buildDockToolButtons({
+            surfaces: [
+              { id: "review", label: "Review" },
+              { id: "files", label: "Files" },
+            ],
+            tabs: [
+              { id: "diff", surface: "review" },
+              { id: "tree", surface: "files" },
+            ],
+            shownTabIds: ["diff", "tree"],
+            activeTabId,
+            dockOpen: true,
+            dockPresentedOpen: true,
+            panelShown,
+            bottomHeld: [],
+            bottomPresentedOpen: false,
+          }),
+        }}
+      >
+        <EnvironmentGitGroup
+          observation={readyObservation}
+          onOpenChanges={vi.fn()}
+          status="ready"
+        />
+      </PaneDockToolsContext.Provider>
+    );
+    const { rerender } = render(inspector("diff"));
+    const changes = screen.getByRole("button", { name: "View changes" });
+    expect(changes).toHaveAttribute("aria-current", "true");
+    rerender(inspector("tree"));
+    expect(changes).not.toHaveAttribute("aria-current");
+    rerender(inspector("diff", false));
+    expect(changes).not.toHaveAttribute("aria-current");
+  });
+
   it("says what the checkout holds and names a worktree that lives somewhere else", () => {
     renderGroup();
 
