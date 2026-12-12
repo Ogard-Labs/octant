@@ -55,7 +55,7 @@ function deepenedInLight(lightFill: string, darkFill: string, ink: string = DARK
  * as a mode-only override.
  */
 export const ACCENT_SWATCHES = [
-  { id: "blue", label: "Blue", ...deepenedInLight("#4a8ae2", "#5b9cf5") },
+  { id: "blue", label: "Cobalt", ...deepenedInLight("#0169cc", "#1f6feb", LIGHT_INK) },
   { id: "sky", label: "Sky", ...deepenedInLight("#0094c9", "#38b2e8") },
   { id: "teal", label: "Teal", ...deepenedInLight("#009b8c", "#2fb5a5") },
   { id: "green", label: "Green", ...deepenedInLight("#1a9f36", "#3fb950") },

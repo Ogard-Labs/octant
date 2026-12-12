@@ -329,6 +329,14 @@ html[data-octant-density="compact"] {
   --oct-composer-prompt-pad: 8px;
 }
 
+html[data-octant-density="spacious"] {
+  --oct-nav-row-h: 36px;
+  --oct-thread-gutter: 48px;
+  --oct-settings-section-row-h: 60px;
+  --oct-settings-row-pad: 16px;
+  --oct-composer-prompt-pad: 16px;
+}
+
 /* ─── text smoothing ────────────────────────────────────────────────
    Smooth is the default: grayscale smoothing draws calm, even edges. The
    weights under it are the plain 400, 500 and 600 (maintainer decision,

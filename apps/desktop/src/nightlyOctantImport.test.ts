@@ -316,13 +316,16 @@ describe("running the maintenance command", () => {
   });
 
   it("reports a timed-out run only after the process has exited", async () => {
+    // Allow enough startup budget on loaded CI runners for the child to write
+    // its PID before timeout; empty stdout parses to 0, where process.kill(0, 0)
+    // signals the test runner's own process group instead of the child.
     const run = await runMaintenanceProcess(
-      node("console.log(process.pid); setInterval(() => {}, 1000)"),
-      300,
+      node("process.stdout.write(`${process.pid}\\n`); setInterval(() => {}, 10_000)"),
+      1_500,
     );
     expect(run.exitCode).toBeNull();
     const pid = Number(run.stdout.trim());
-    expect(Number.isInteger(pid)).toBe(true);
+    expect(Number.isInteger(pid) && pid > 0).toBe(true);
     expect(() => process.kill(pid, 0)).toThrow();
   });
 });
