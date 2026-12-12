@@ -2098,9 +2098,10 @@ describe("Chat draft reasoning", () => {
       />,
     );
     await user.click(screen.getByRole("button", { name: "Provider and model" }));
-    await user.click(screen.getByRole("button", { name: /^Effort: / }));
-    await user.click(await screen.findByRole("menuitemradio", { name: "High" }));
-    expect(screen.getByRole("button", { name: "Effort: High" })).toBeVisible();
+    const effort = await screen.findByRole("group", { name: "Effort" });
+    const high = within(effort).getByRole("button", { name: "High" });
+    await user.click(high);
+    expect(high).toHaveAttribute("aria-pressed", "true");
     await user.keyboard("{Escape}");
     await user.type(screen.getByRole("textbox", { name: "First message" }), "Hello");
     await user.click(screen.getByRole("button", { name: "Create thread" }));

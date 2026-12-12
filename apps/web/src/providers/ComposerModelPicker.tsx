@@ -34,6 +34,7 @@ import { OctantListbox, OctantListboxOption } from "../ui/base/OctantListbox";
 import { OctantMenu } from "../ui/base/OctantMenu";
 import { OctantPopover } from "../ui/base/OctantPopover";
 import { OctantSwitch } from "../ui/base/OctantSwitch";
+import { OctantToggleGroup, OctantToggleGroupItem } from "../ui/base/OctantToggleGroup";
 import { OctantTooltip } from "../ui/base/OctantTooltip";
 import { rememberModelChoice } from "./modelChoiceMemory";
 import { readRecentModels, rememberModel } from "./modelRecents";
@@ -412,7 +413,10 @@ export function ComposerModelPicker(props: ComposerModelPickerProps) {
   useEffect(() => {
     if (!open || !focusReasoning) return;
     const frame = requestAnimationFrame(() => {
-      reasoningElement.current?.querySelector<HTMLElement>("button")?.focus();
+      const target =
+        reasoningElement.current?.querySelector<HTMLElement>('button[aria-pressed="true"]') ??
+        reasoningElement.current?.querySelector<HTMLElement>("button");
+      target?.focus();
       setFocusReasoning(false);
     });
     return () => cancelAnimationFrame(frame);
@@ -1149,9 +1153,9 @@ export function ComposerModelPicker(props: ComposerModelPickerProps) {
           ...(levelOption === undefined
             ? []
             : [
-                // The effort chord opens the picker with focus on this row.
+                // The effort chord opens the picker with focus on the active segment.
                 <div key={`level:${levelOption.id}`} ref={reasoningElement}>
-                  <SettingMenuRow
+                  <EffortSegmentRow
                     disabled={controlsDisabled}
                     items={[
                       { value: DEFAULT_LEVEL_ID, label: DEFAULT_LEVEL_LABEL },
@@ -1608,6 +1612,55 @@ function SettingMenuRow(props: {
       triggerLabel={`${props.label}: ${chosen}`}
       value={value}
     />
+  );
+}
+
+/**
+ * Inline segmented effort buttons in the picker footer so switching model and
+ * effort takes a single click without opening a nested menu popup.
+ */
+function EffortSegmentRow(props: {
+  readonly label: string;
+  readonly value: string;
+  readonly items: ReadonlyArray<{ readonly value: string; readonly label: string }>;
+  readonly disabled: boolean;
+  readonly onChoose: (value: string) => void;
+}) {
+  const [pending, setPending] = useState<string | undefined>();
+  const previousDisabled = useRef(props.disabled);
+  useEffect(() => setPending(undefined), [props.value]);
+  useEffect(() => {
+    if (previousDisabled.current && !props.disabled) setPending(undefined);
+    previousDisabled.current = props.disabled;
+  }, [props.disabled]);
+  const value = pending ?? props.value;
+  return (
+    <div className="composer-model-picker__effort-row">
+      <span className="composer-model-picker__effort-label">{props.label}</span>
+      <OctantToggleGroup<string>
+        aria-label={props.label}
+        className="composer-model-picker__effort-segments"
+        disabled={props.disabled}
+        onValueChange={(next) => {
+          const chosen = next[0];
+          if (chosen === undefined) return;
+          setPending(chosen);
+          props.onChoose(chosen);
+        }}
+        value={[value]}
+      >
+        {props.items.map((item) => (
+          <OctantToggleGroupItem
+            className="composer-model-picker__effort-segment"
+            disabled={props.disabled}
+            key={item.value}
+            value={item.value}
+          >
+            {item.label}
+          </OctantToggleGroupItem>
+        ))}
+      </OctantToggleGroup>
+    </div>
   );
 }
 

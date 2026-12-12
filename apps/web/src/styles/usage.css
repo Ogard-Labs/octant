@@ -172,6 +172,64 @@
   border-bottom: 1px solid var(--oct-hairline);
 }
 
+/* Compact Cobalt SVG activity bar chart directly above the Activity breakdown
+   table, matching Home > Today's visual language without adding a card wrapper. */
+.usage-activity-chart {
+  display: grid;
+  min-width: 0;
+  gap: var(--oct-space-1);
+  padding: var(--oct-space-2) 0 var(--oct-space-3);
+}
+
+.usage-activity-chart__meta {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: var(--oct-space-2);
+}
+
+.usage-activity-chart__peak {
+  font-variant-numeric: tabular-nums;
+}
+
+.usage-activity-chart__svg {
+  display: block;
+  width: 100%;
+  height: 76px;
+  overflow: visible;
+}
+
+.usage-activity-chart__guide,
+.usage-activity-chart__baseline {
+  stroke: var(--oct-hairline);
+  stroke-width: 1;
+  vector-effect: non-scaling-stroke;
+}
+
+.usage-activity-chart__bar {
+  fill: var(--oct-accent);
+}
+
+.usage-activity-chart__bar--empty {
+  fill: var(--oct-hairline);
+}
+
+.usage-activity-chart__axis {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  color: var(--oct-meta);
+  font-size: var(--oct-text-2xs);
+  font-variant-numeric: tabular-nums;
+}
+
+.usage-activity-chart__axis > :nth-child(2) {
+  text-align: center;
+}
+
+.usage-activity-chart__axis > :last-child {
+  text-align: end;
+}
+
 /* Latency is shared with the standalone Usage route and carries its own
    heading; inside the dashboard it takes the section-label role. */
 .usage-dashboard__section > h3 {

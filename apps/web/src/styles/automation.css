@@ -8,6 +8,23 @@
    (the suite asserts it). Motion is limited to color transitions and
    respects prefers-reduced-motion. */
 
+/* Match Inbox, Projects, and Agents on a left-aligned destination reading
+   measure; open to full width when the split detail pane is visible. */
+.automation-center {
+  --oct-surface-measure: 1240px;
+}
+
+.automation-center > :is(.surface__head, .surface__body) > .surface__inner {
+  width: min(100% - var(--oct-surface-gutter) * 2, var(--oct-surface-measure));
+  margin-inline: var(--oct-surface-gutter) auto;
+}
+
+.automation-center:has(.automation-center__body[data-detail-open="true"])
+  > :is(.surface__head, .surface__body)
+  > .surface__inner {
+  width: calc(100% - var(--oct-surface-gutter) * 2);
+}
+
 .automation-center__notice {
   display: flex;
   align-items: center;
@@ -190,6 +207,16 @@
 .automation-row__runs {
   display: flex;
   gap: var(--oct-space-1);
+}
+
+.automation-row__no-runs {
+  display: inline-flex;
+  align-items: center;
+  color: var(--oct-meta);
+}
+
+.automation-row__no-runs-dash {
+  opacity: 0.65;
 }
 
 .automation-row__run {

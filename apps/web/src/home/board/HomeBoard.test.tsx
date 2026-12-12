@@ -875,6 +875,31 @@ describe("Home's figures and chart", () => {
     expect(usage.list).toHaveBeenCalledTimes(1);
   });
 
+  it("fills a reached plan usage limit across the track instead of drawing an empty bar", async () => {
+    const usage = planUsage([{ name: "Personal", windows: { five_hour: 1, seven_day: 0.35 } }]);
+    render(
+      <PlanUsageProvider client={usage.client} instances={usage.instances}>
+        <HomeBoard
+          counts={COUNTS}
+          generation={0}
+          placements={[{ id: "usage", size: "small" }]}
+          pullRequestsPart={false}
+          sources={boardSources()}
+        />
+      </PlanUsageProvider>,
+    );
+
+    await waitFor(() => expect(tile("usage").dataset.state).toBe("ready"));
+    const meters = within(tile("usage")).getAllByRole("meter");
+    const spent = meters.find((meter) => meter.getAttribute("data-level") === "spent");
+    const ok = meters.find((meter) => meter.getAttribute("data-level") === "ok");
+    expect(spent).toBeDefined();
+    expect(ok).toBeDefined();
+    expect(spent?.getAttribute("aria-valuetext")).toBe("limit reached");
+    expect(spent?.querySelector<HTMLElement>(".home-meter__fill")?.style.width).toBe("100%");
+    expect(ok?.querySelector<HTMLElement>(".home-meter__fill")?.style.width).toBe("65%");
+  });
+
   it("draws today's turns in the person's own hours", async () => {
     const diagnostics = vi.fn(async () =>
       turnsReport([
@@ -1147,10 +1172,10 @@ describe("Home board's stylesheet", () => {
 
   it("gives each widget size one fixed height and lays the board in four, two or one columns by its own width", () => {
     const { row, gap, head, slot } = {
-      row: 192,
+      row: 164,
       gap: 16,
-      head: 40,
-      slot: 48,
+      head: 36,
+      slot: 40,
     };
     // The geometry the domain promises a tile is the one the sheet draws.
     expect(HOME_TILE_GEOMETRY.small).toMatchObject({ rows: 1, slots: 3 });

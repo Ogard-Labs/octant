@@ -9,6 +9,20 @@
   display: contents;
 }
 
+/* Light mode: step the opaque Home page ground to the inset surface token and
+   keep cards on the workspace paper token with a slightly firmer hairline so
+   cards separate crisply off the page ground without adding drop shadows. */
+:root[data-octant-theme-mode="light"] .shell:not(.shell--material-translucent) .home-page,
+:root[data-octant-theme-mode="light"] .home-page:not(.shell-frame *) {
+  background: var(--octant-surface-inset);
+}
+
+:root[data-octant-theme-mode="light"] .home-board {
+  --octant-float-glass: var(--octant-workspace);
+  --octant-float: var(--octant-workspace);
+  --oct-hairline: color-mix(in oklab, var(--octant-border) 72%, var(--octant-border-strong));
+}
+
 /* Pieces follow the tile's own width, never its size's name: a Wide tile on
    a phone is narrower than a Small one on a wide board. */
 .home-tile {
@@ -235,7 +249,7 @@
 .home-slot-row,
 .home-tile__custom > .running-services__row[data-slot-row] {
   display: grid;
-  height: 48px;
+  height: 40px;
   grid-template-columns: minmax(0, 1fr) auto;
   align-items: center;
   gap: var(--oct-space-2);
@@ -291,7 +305,7 @@
 .home-tile__custom > .pending-request[data-presentation="slot"] {
   position: relative;
   display: grid;
-  height: 48px;
+  height: 40px;
   grid-template-columns: 16px minmax(0, 1fr) auto;
   align-items: center;
   gap: var(--oct-space-2);
@@ -347,7 +361,7 @@
    the tile's whole width; side by side in a Small tile both names were cut
    to "Clau…". Three or four take two columns, which is what fits the body. */
 .home-figures[data-piece="meters"] {
-  gap: var(--oct-space-3) var(--oct-space-4);
+  gap: var(--oct-space-2) var(--oct-space-4);
 }
 
 .home-figures[data-piece="meters"]:is([data-count="1"], [data-count="2"]) {
@@ -371,7 +385,7 @@
 .home-figure__value {
   display: flex;
   min-width: 0;
-  height: 28px;
+  height: 26px;
   align-items: center;
   color: var(--oct-fg-strong);
   font-size: var(--oct-text-xl);
@@ -405,24 +419,39 @@
 }
 
 /* A meter: the window and what is left of it, one 6px track with an optional
-   even-pace marker, and its reset. */
+   even-pace marker, and its reset. Healthy usage uses the accent so Usage
+   matches the Today bar chart below it; critically low and exhausted windows
+   shift to a danger tint, and a reached limit fills the whole track so it
+   never reads as 0% used. */
 .home-meter {
-  --home-meter-level: color-mix(in oklab, var(--oct-fg) 54%, transparent);
+  --home-meter-level: var(--oct-accent);
   display: grid;
   min-width: 0;
   gap: var(--oct-space-1);
 }
 
 .home-meter[data-level="near"] {
-  --home-meter-level: var(--oct-fg-strong);
+  --home-meter-level: color-mix(in oklab, var(--oct-danger-fg) 72%, var(--octant-warning-text));
 }
 
 .home-meter[data-level="spent"] {
-  --home-meter-level: var(--octant-warning-text);
+  --home-meter-level: var(--oct-danger-fg);
+}
+
+.home-meter[data-level="spent"] .home-meter__track {
+  background: var(--oct-danger-soft);
+}
+
+:root[data-octant-style="mono"] .home-meter {
+  --home-meter-level: color-mix(in oklab, var(--oct-fg) 54%, transparent);
 }
 
 :root[data-octant-style="mono"] .home-meter:not([data-level="ok"]) {
   --home-meter-level: var(--oct-fg-strong);
+}
+
+:root[data-octant-style="mono"] .home-meter[data-level="spent"] .home-meter__track {
+  background: color-mix(in oklab, var(--oct-fg) 10%, transparent);
 }
 
 .home-meter__head {
@@ -512,7 +541,7 @@
    stands in for it: "8turns today" otherwise. */
 .home-chart__headline {
   display: flex;
-  height: 28px;
+  height: 26px;
   align-items: baseline;
   gap: var(--oct-space-1);
 }

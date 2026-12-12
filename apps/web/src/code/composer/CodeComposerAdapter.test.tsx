@@ -2,7 +2,7 @@ import { nativeFolderTransfer } from "../../composer/folderDrop.test-fixture";
 import { decodeProviderInstance, decodeProviderModelId } from "@octant/contracts";
 import { decodeExtensionSelection } from "@octant/contracts/extensions";
 import type { PickerGroup } from "@octant/domain";
-import { fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { act, useState } from "react";
 import type { NewTaskCreateFromSelection } from "../../composer/useNewTaskPrompt";
 import userEvent from "@testing-library/user-event";
@@ -690,9 +690,10 @@ describe("CodeComposerAdapter", () => {
       />,
     );
     await user.click(screen.getByRole("button", { name: "Provider and model" }));
-    await user.click(screen.getByRole("button", { name: /^Effort: / }));
-    await user.click(await screen.findByRole("menuitemradio", { name: "High" }));
-    expect(screen.getByRole("button", { name: "Effort: High" })).toBeVisible();
+    const effort = await screen.findByRole("group", { name: "Effort" });
+    const high = within(effort).getByRole("button", { name: "High" });
+    await user.click(high);
+    expect(high).toHaveAttribute("aria-pressed", "true");
     await user.keyboard("{Escape}");
     await user.type(screen.getByRole("textbox", { name: "First message" }), "Fix search");
     await user.click(screen.getByRole("button", { name: "Create thread" }));

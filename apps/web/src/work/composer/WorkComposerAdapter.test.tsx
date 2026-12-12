@@ -1,7 +1,7 @@
 import { nativeFolderTransfer } from "../../composer/folderDrop.test-fixture";
 import { decodeHostId, LOCAL_HOST_ID } from "@octant/contracts/host";
 import { decodeProviderInstanceId, decodeProviderModelId } from "@octant/contracts/providers";
-import { fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { renderToStaticMarkup } from "react-dom/server";
@@ -100,8 +100,8 @@ describe("WorkComposerAdapter", () => {
     );
     const { rerender } = render(composer);
     await user.click(screen.getByRole("button", { name: "Provider and model" }));
-    await user.click(screen.getByRole("button", { name: /^Effort: / }));
-    await user.click(await screen.findByRole("menuitemradio", { name: "High" }));
+    const effort = await screen.findByRole("group", { name: "Effort" });
+    await user.click(within(effort).getByRole("button", { name: "High" }));
     await user.keyboard("{Escape}");
     await user.type(screen.getByLabelText("First message"), "Draft the brief");
     await user.click(screen.getByRole("button", { name: "Create thread" }));
@@ -119,7 +119,11 @@ describe("WorkComposerAdapter", () => {
     rerender(composer);
     await user.click(screen.getByRole("button", { name: "Provider and model" }));
     // Returning to this model restores its last supported effort choice.
-    expect(screen.getByRole("button", { name: "Effort: High" })).toBeVisible();
+    expect(
+      within(await screen.findByRole("group", { name: "Effort" })).getByRole("button", {
+        name: "High",
+      }),
+    ).toHaveAttribute("aria-pressed", "true");
   });
 
   it("renders with project folder context", () => {

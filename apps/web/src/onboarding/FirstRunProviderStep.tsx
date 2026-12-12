@@ -199,7 +199,7 @@ export const FirstRunProviderStep = forwardRef<HTMLButtonElement, FirstRunProvid
         </div>
 
         {/* The verdict speaks for the whole list rather than for one provider
-            in it, so it stands above the framed card of rows. */}
+            in it, so it stands directly above the hairline-divided rows. */}
         <section aria-label="Provider readiness" className="first-run__readiness">
           <p className="first-run__summary" data-overall={readiness.overall} role="status">
             <SummaryIcon aria-hidden="true" className="first-run__summary-icon" size={16} />
@@ -208,70 +208,68 @@ export const FirstRunProviderStep = forwardRef<HTMLButtonElement, FirstRunProvid
           </p>
 
           {ordered.length > 0 ? (
-            <div className="settings-card-section settings-card-section--open">
-              <ul className="setgroup first-run__providers" role="list">
-                {shown.map((provider) => {
-                  const tone = providerStateTone(provider.state);
-                  const installable =
-                    provider.installation === "not-installed"
-                      ? installableDriverKind(provider.driverKind)
-                      : undefined;
-                  return (
-                    <li
-                      className="setrow first-run__provider first-run__provider--with-glyph"
-                      data-state={provider.state}
-                      key={String(provider.instanceId)}
-                    >
-                      <span aria-hidden="true" className="first-run__provider-glyph">
-                        <ProviderGlyph
-                          displayName={provider.displayName}
-                          driverKind={provider.driverKind}
-                          size={20}
-                        />
+            <ul className="first-run__providers first-run__providers--flat" role="list">
+              {shown.map((provider) => {
+                const tone = providerStateTone(provider.state);
+                const installable =
+                  provider.installation === "not-installed"
+                    ? installableDriverKind(provider.driverKind)
+                    : undefined;
+                return (
+                  <li
+                    className="setrow first-run__provider first-run__provider--with-glyph"
+                    data-state={provider.state}
+                    key={String(provider.instanceId)}
+                  >
+                    <span aria-hidden="true" className="first-run__provider-glyph">
+                      <ProviderGlyph
+                        displayName={provider.displayName}
+                        driverKind={provider.driverKind}
+                        size={20}
+                      />
+                    </span>
+                    <span className="setrow-label">{provider.displayName}</span>
+                    <p className="setrow-hint">
+                      <span
+                        className="prov-state"
+                        {...(tone === undefined ? {} : { "data-tone": tone })}
+                      >
+                        {provider.label}
                       </span>
-                      <span className="setrow-label">{provider.displayName}</span>
-                      <p className="setrow-hint">
-                        <span
-                          className="prov-state"
-                          {...(tone === undefined ? {} : { "data-tone": tone })}
-                        >
-                          {provider.label}
-                        </span>
-                      </p>
-                      {installable === undefined ||
-                      props.onInstallProviderCli === undefined ? null : (
-                        <InstallRuntime
-                          driverKind={installable}
-                          onInstall={props.onInstallProviderCli}
-                          onInstalled={async () => {
+                    </p>
+                    {installable === undefined ||
+                    props.onInstallProviderCli === undefined ? null : (
+                      <InstallRuntime
+                        driverKind={installable}
+                        onInstall={props.onInstallProviderCli}
+                        onInstalled={async () => {
+                          setHeldOrder(ordered.map((row) => String(row.instanceId)));
+                          // Look first: the scan points a provider whose saved
+                          // runtime is gone at the one just installed, and the
+                          // switch is refused while its saved runtime is missing.
+                          await props.onRescan();
+                          props.onSetProviderEnabled?.(provider.instanceId, true);
+                        }}
+                        onStop={props.onStopProviderCliInstall}
+                        provider={provider}
+                      />
+                    )}
+                    {props.onSetProviderEnabled === undefined ? null : (
+                      <div className="setrow-control">
+                        <OctantSwitch
+                          checked={provider.state !== "disabled"}
+                          label={`Enable ${provider.displayName}, ${provider.label}`}
+                          onCheckedChange={(enabled) => {
                             setHeldOrder(ordered.map((row) => String(row.instanceId)));
-                            // Look first: the scan points a provider whose saved
-                            // runtime is gone at the one just installed, and the
-                            // switch is refused while its saved runtime is missing.
-                            await props.onRescan();
-                            props.onSetProviderEnabled?.(provider.instanceId, true);
+                            props.onSetProviderEnabled?.(provider.instanceId, enabled);
                           }}
-                          onStop={props.onStopProviderCliInstall}
-                          provider={provider}
                         />
-                      )}
-                      {props.onSetProviderEnabled === undefined ? null : (
-                        <div className="setrow-control">
-                          <OctantSwitch
-                            checked={provider.state !== "disabled"}
-                            label={`Enable ${provider.displayName}, ${provider.label}`}
-                            onCheckedChange={(enabled) => {
-                              setHeldOrder(ordered.map((row) => String(row.instanceId)));
-                              props.onSetProviderEnabled?.(provider.instanceId, enabled);
-                            }}
-                          />
-                        </div>
-                      )}
-                    </li>
-                  );
-                })}
-              </ul>
-            </div>
+                      </div>
+                    )}
+                  </li>
+                );
+              })}
+            </ul>
           ) : null}
           {folded > 0 ? (
             <OctantButton
