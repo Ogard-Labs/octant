@@ -10,7 +10,7 @@ import type {
   GithubRecentRepositoryCommand,
   GithubRepositoryRow,
 } from "@octant/contracts";
-import { decodeGithubCatalogueReadResponse } from "@octant/contracts";
+import { decodeGithubCatalogueReadResponse, decodeUtcTimestamp } from "@octant/contracts";
 import { decideGithubCatalogueRead } from "@octant/domain";
 import {
   cacheBackoffHolds,
@@ -67,6 +67,7 @@ interface CataloguePort {
       readonly search?: string;
       readonly assignee?: "none";
       readonly closedReason?: "completed" | "not-planned";
+      readonly profile?: ResolvedGithubProfileTarget;
     },
     signal: AbortSignal,
   ): Promise<GhCatalogueResult<GhCataloguePageObservation<GhIssueObservationRow>>>;
@@ -76,6 +77,7 @@ interface CataloguePort {
       readonly name: string;
       readonly number: number;
       readonly includePullRequest?: boolean;
+      readonly profile?: ResolvedGithubProfileTarget;
     },
     signal: AbortSignal,
   ): Promise<GhCatalogueResult<GhIssueDetailObservation>>;
@@ -88,11 +90,17 @@ interface CataloguePort {
       readonly cursor?: string;
       readonly state: "open" | "closed" | "all";
       readonly match?: "title";
+      readonly profile?: ResolvedGithubProfileTarget;
     },
     signal: AbortSignal,
   ): Promise<GhCatalogueResult<GhCataloguePageObservation<GhSearchObservationRow>>>;
   readItem(
-    request: { readonly owner: string; readonly name: string; readonly number: number },
+    request: {
+      readonly owner: string;
+      readonly name: string;
+      readonly number: number;
+      readonly profile?: ResolvedGithubProfileTarget;
+    },
     signal: AbortSignal,
   ): Promise<GhCatalogueResult<GhSearchObservationRow>>;
   listPullRequests(
@@ -102,6 +110,7 @@ interface CataloguePort {
       readonly pageSize: number;
       readonly cursor?: string;
       readonly state: "open" | "closed" | "all";
+      readonly profile?: ResolvedGithubProfileTarget;
     },
     signal: AbortSignal,
   ): Promise<GhCatalogueResult<GhCataloguePageObservation<GhPullRequestObservationRow>>>;
@@ -111,12 +120,23 @@ interface CataloguePort {
       readonly name: string;
       readonly pageSize: number;
       readonly cursor?: string;
+      readonly profile?: ResolvedGithubProfileTarget;
     },
     signal: AbortSignal,
   ): Promise<GhCatalogueResult<GhCataloguePageObservation<GhProjectObservationRow>>>;
   listAssignedWork(
     signal: AbortSignal,
   ): Promise<GhCatalogueResult<readonly GhAssignedWorkObservationItem[]>>;
+}
+
+/**
+ * Server-side options for one read. `host` is the GitHub host of the
+ * repository being read, which the server takes from the repository's Project
+ * and never from the request: an Enterprise repository is read on its own
+ * host through that host's active `gh` profile.
+ */
+export interface GithubCatalogueReadOptions {
+  readonly host?: string | undefined;
 }
 
 interface CacheEntry {
@@ -136,6 +156,9 @@ export class GithubCatalogueService {
   readonly #resolveProfile:
     | ((ref: GithubProfileRef, signal: AbortSignal) => Promise<GithubProfileResolution>)
     | undefined;
+  readonly #hostProfile:
+    | ((host: string, signal: AbortSignal) => Promise<ResolvedGithubProfileTarget | undefined>)
+    | undefined;
   readonly #now: () => number;
   readonly #cacheTtlMs: number;
   readonly #cache = new Map<string, CacheEntry>();
@@ -154,6 +177,11 @@ export class GithubCatalogueService {
       ref: GithubProfileRef,
       signal: AbortSignal,
     ) => Promise<GithubProfileResolution>;
+    /** The active signed-in profile on a GitHub host other than github.com. */
+    readonly hostProfile?: (
+      host: string,
+      signal: AbortSignal,
+    ) => Promise<ResolvedGithubProfileTarget | undefined>;
     readonly now?: () => number;
     readonly cacheTtlMs?: number;
     readonly cacheStats?: CacheStatsRecorder;
@@ -161,6 +189,7 @@ export class GithubCatalogueService {
     this.#port = options.port;
     this.#snapshot = options.snapshot;
     this.#resolveProfile = options.resolveProfile;
+    this.#hostProfile = options.hostProfile;
     this.#now = options.now ?? Date.now;
     this.#cacheTtlMs = options.cacheTtlMs ?? DEFAULT_CACHE_TTL_MS;
     // Pacing is part of how this service treats a failing GitHub, so it holds a
@@ -171,6 +200,7 @@ export class GithubCatalogueService {
   async read(
     request: GithubCatalogueReadRequest,
     signal: AbortSignal,
+    options: GithubCatalogueReadOptions = {},
   ): Promise<GithubCatalogueReadResponse> {
     if (request.kind === "recent-repositories") {
       if (request.profile !== undefined) {
@@ -230,6 +260,24 @@ export class GithubCatalogueService {
         };
       }
       resolvedProfile = resolution.target;
+    } else if (
+      readsRepositoryOnItsHost(request.kind) &&
+      options.host !== undefined &&
+      options.host.toLowerCase() !== "github.com"
+    ) {
+      // github.com's sign-in says nothing about an Enterprise host, so the
+      // read goes to that host's own active profile or does not run at all.
+      const host = options.host.toLowerCase();
+      const profile = await this.#hostProfile?.(host, signal);
+      if (profile === undefined) {
+        return {
+          kind: "unavailable",
+          capability,
+          reason: "unauthorized",
+          remediation: `gh auth login --hostname ${host}`,
+        };
+      }
+      resolvedProfile = profile;
     } else {
       const snapshot = await this.#observeSnapshot(signal);
       const gate = decideGithubCatalogueRead({ capability, snapshot });
@@ -244,8 +292,19 @@ export class GithubCatalogueService {
     }
     const profileHost = resolvedProfile?.host.toLowerCase();
     const isPrimaryHost = profileHost === undefined || profileHost === "github.com";
-    const hostKey = isPrimaryHost ? "github-catalogue" : `github-catalogue:${profileHost}`;
-    const cacheKey = JSON.stringify({ ...request, refresh: undefined });
+    // github.com's answers are dropped when its account changes (see
+    // #observeSnapshot). Another host's read never passes through that check,
+    // so its answers and its rate-limit hold are kept per login: after
+    // `gh auth switch` on that host, the new login must not see the old one's.
+    const profileLogin = resolvedProfile?.login.toLowerCase();
+    const hostKey = isPrimaryHost
+      ? "github-catalogue"
+      : `github-catalogue:${profileHost}:${profileLogin}`;
+    const cacheKey = JSON.stringify({
+      ...request,
+      refresh: undefined,
+      ...(isPrimaryHost ? {} : { host: profileHost, login: profileLogin }),
+    });
     const refresh = request.kind === "repositories" && request.refresh === true;
     if (!refresh) {
       const cached = this.#cache.get(cacheKey);
@@ -460,6 +519,7 @@ export class GithubCatalogueService {
           name: request.name,
           number: request.number,
           ...(request.includePullRequest === true ? { includePullRequest: true } : {}),
+          ...(resolvedProfile === undefined ? {} : { profile: resolvedProfile }),
         },
         signal,
       );
@@ -506,6 +566,7 @@ export class GithubCatalogueService {
           ...(request.search === undefined ? {} : { search: request.search }),
           ...(request.assignee === undefined ? {} : { assignee: request.assignee }),
           ...(request.closedReason === undefined ? {} : { closedReason: request.closedReason }),
+          ...(resolvedProfile === undefined ? {} : { profile: resolvedProfile }),
         },
         signal,
       );
@@ -534,6 +595,7 @@ export class GithubCatalogueService {
           ...(request.cursor === undefined ? {} : { cursor: request.cursor }),
           state: request.state ?? DEFAULT_ISSUE_STATE,
           ...(request.match === undefined ? {} : { match: request.match }),
+          ...(resolvedProfile === undefined ? {} : { profile: resolvedProfile }),
         },
         signal,
       );
@@ -554,7 +616,12 @@ export class GithubCatalogueService {
     }
     if (request.kind === "item") {
       const result = await this.#port.readItem(
-        { owner: request.owner, name: request.name, number: request.number },
+        {
+          owner: request.owner,
+          name: request.name,
+          number: request.number,
+          ...(resolvedProfile === undefined ? {} : { profile: resolvedProfile }),
+        },
         signal,
       );
       if (result.kind !== "ok") return result;
@@ -582,6 +649,7 @@ export class GithubCatalogueService {
           pageSize: request.pageSize,
           ...(request.cursor === undefined ? {} : { cursor: request.cursor }),
           state: request.state ?? DEFAULT_ISSUE_STATE,
+          ...(resolvedProfile === undefined ? {} : { profile: resolvedProfile }),
         },
         signal,
       );
@@ -606,6 +674,7 @@ export class GithubCatalogueService {
         name: request.name,
         pageSize: request.pageSize,
         ...(request.cursor === undefined ? {} : { cursor: request.cursor }),
+        ...(resolvedProfile === undefined ? {} : { profile: resolvedProfile }),
       },
       signal,
     );
@@ -637,12 +706,21 @@ export class GithubCatalogueService {
     };
     const host = row.host ?? profile?.host;
     const accountLogin = row.accountLogin ?? profile?.login;
+    let pushedAt: ReturnType<typeof decodeUtcTimestamp> | undefined;
+    if (row.pushedAt !== undefined) {
+      try {
+        pushedAt = decodeUtcTimestamp(row.pushedAt);
+      } catch {
+        pushedAt = undefined;
+      }
+    }
     return {
       nodeId: row.nodeId,
       owner: row.owner,
       name: row.name,
       visibility: row.visibility,
       ...(row.defaultBranch === undefined ? {} : { defaultBranch: row.defaultBranch }),
+      ...(pushedAt === undefined ? {} : { pushedAt }),
       viewerPermission: row.viewerPermission,
       capabilities:
         snapshot === undefined
@@ -688,6 +766,18 @@ export class GithubCatalogueService {
       return { kind: "unavailable", capability, reason: "unavailable" };
     }
   }
+}
+
+/** Reads of one named repository, which live on that repository's own host. */
+function readsRepositoryOnItsHost(kind: GithubCatalogueReadRequest["kind"]): boolean {
+  return (
+    kind === "issues" ||
+    kind === "issue" ||
+    kind === "search" ||
+    kind === "item" ||
+    kind === "pull-requests" ||
+    kind === "projects"
+  );
 }
 
 function profileKey(profile: { readonly host: string; readonly login: string }): string {

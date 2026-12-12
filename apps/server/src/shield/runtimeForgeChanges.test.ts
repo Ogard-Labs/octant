@@ -26,6 +26,20 @@ describe("pushes and pull-request changes a provider runtime starts", () => {
     expect(record.mock.calls[1]?.[0]).not.toHaveProperty("hardLine");
   });
 
+  it("flags a Full access merge only where the Project does not let agents merge", () => {
+    const record = vi.fn();
+    const observe = (agentsMayMerge: boolean) =>
+      createRuntimeForgeChangeObserver({
+        branches: () => ({ ...branches(), agentsMayMerge }),
+        record,
+      }).observe({ threadId: "t", command: "gh pr merge 3 --squash", fullAccess: true });
+    observe(false);
+    observe(true);
+    expect(record).toHaveBeenCalledTimes(2);
+    expect(record.mock.calls[0]?.[0]).toMatchObject({ hardLine: "merge-not-asked" });
+    expect(record.mock.calls[1]?.[0]).not.toHaveProperty("hardLine");
+  });
+
   it("leaves the turn alone when the record cannot be kept", () => {
     const observer = createRuntimeForgeChangeObserver({
       branches,

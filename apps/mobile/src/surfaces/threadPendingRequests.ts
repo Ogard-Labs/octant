@@ -1,5 +1,5 @@
 import type { MobileRemoteTransport } from "@octant/client-runtime";
-import { decodeHostAnswer } from "@octant/contracts";
+import { APPROVAL_ANSWERS_READ, decodeHostAnswer } from "@octant/contracts";
 import {
   PENDING_REQUEST_APPROVAL_SUBJECTS_MEDIA_TYPE,
   PendingRequest,
@@ -27,9 +27,15 @@ async function fetchThreadPendingRequests(
       path,
       headers: { accept: PENDING_REQUEST_APPROVAL_SUBJECTS_MEDIA_TYPE },
     });
-  let response = await read(`/api/pending-requests?threadId=${encodeURIComponent(threadId)}`);
-  // An older host refuses the query: its route with 400, and its remote
-  // listener, which forwards no query on this read, with 404.
+  const thread = `threadId=${encodeURIComponent(threadId)}`;
+  // The phone shows Allow for this session, so it asks for what each
+  // approval can be answered with (`answers`).
+  let response = await read(`/api/pending-requests?${thread}&reads=${APPROVAL_ANSWERS_READ}`);
+  // An older host refuses a query it does not know: its route with 400, and
+  // its remote listener, which forwards no query on this read, with 404.
+  if (response.status === 400) {
+    response = await read(`/api/pending-requests?${thread}`);
+  }
   if (response.status === 400 || response.status === 404) {
     response = await read("/api/pending-requests");
   }

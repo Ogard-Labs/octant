@@ -1,7 +1,7 @@
 import { SpeechClientFailure } from "@octant/client-runtime/speech-client";
 import { useEffect, useRef, useState } from "react";
 import { OctantButton } from "../ui/base/OctantButton";
-import { Mic, Square } from "../ui/icons";
+import { Mic, Stop } from "../ui/icons";
 import { useSpeechCapability } from "./SpeechCapabilityContext";
 import { formatRecordingDuration, useVoiceRecorder, type VoiceRecording } from "./voiceRecorder";
 
@@ -81,9 +81,9 @@ export function MicrophoneTest() {
           variant={recording ? "destructive" : "secondary"}
         >
           {recording ? (
-            <Square aria-hidden="true" fill="currentColor" size={12} />
+            <Stop aria-hidden="true" size={16} weight="fill" />
           ) : (
-            <Mic aria-hidden="true" size={14} />
+            <Mic aria-hidden="true" size={16} />
           )}
           {recording ? "Stop" : clip === undefined ? "Record" : "Record again"}
         </OctantButton>

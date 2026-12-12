@@ -76,6 +76,37 @@ export interface NativeHarnessShellRun {
   readonly truncated: boolean;
   /** Why an `unavailable` command never ran, when Octant refused it on purpose. */
   readonly refusal?: { readonly reason: string; readonly message: string };
+  /**
+   * `false` on an `unavailable` run whose process never started. Absent, it
+   * may have run with an exit status Octant did not read or withheld.
+   */
+  readonly launched?: false;
+}
+
+/**
+ * Whether an `unavailable` run's command certainly never started: Octant
+ * refused it on purpose, or the shell knows it did not launch. Anything else
+ * may have run, and changed things, without an exit status anyone read.
+ */
+export function shellRunNeverStarted(run: NativeHarnessShellRun): boolean {
+  return run.status === "unavailable" && (run.launched === false || run.refusal !== undefined);
+}
+
+/**
+ * What a run with no exit status says: that it did not run only when that is
+ * certain, since a command whose exit status went unread may have run.
+ */
+export function unreadRunMessage(run: NativeHarnessShellRun, neverStarted: string): string {
+  return shellRunNeverStarted(run)
+    ? neverStarted
+    : "The command may have run, but its exit status could not be read.";
+}
+
+/** The answer for a run whose result a wrapper holds back, keeping that it never started. */
+export function withheldShellRun(run: NativeHarnessShellRun): NativeHarnessShellRun {
+  return shellRunNeverStarted(run)
+    ? { status: "unavailable", output: "", truncated: false, launched: false }
+    : { status: "unavailable", output: "", truncated: false };
 }
 
 export interface NativeHarnessShellPort {

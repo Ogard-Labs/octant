@@ -9,6 +9,7 @@ import type {
   DesktopInputEvent,
   DesktopLease,
   DesktopLeaseId,
+  DesktopLeaseMode,
   DesktopMachine,
   DesktopPaneAnswer,
   DesktopPaneRequest,
@@ -18,7 +19,7 @@ import type {
   LeasableDesktopProvider,
 } from "@octant/contracts";
 import { decodeDesktopPaneRequest } from "@octant/contracts";
-import { Clock, Monitor, Power, RotateCw } from "../ui/icons";
+import { Clock, Keyboard, Power, RotateCw } from "../ui/icons";
 import { useDockBarControls, type DockBarItem } from "../shell/dockBarControls";
 import { useCallback, useEffect, useId, useRef, useState } from "react";
 import { samePollingData } from "../polling/samePollingData";
@@ -27,6 +28,7 @@ import { DeviceSpinner } from "../device/DeviceStage";
 import { OctantButton, OctantIconButton } from "../ui/base/OctantButton";
 import { OctantConfirmDialog } from "../ui/base/OctantConfirmDialog";
 import { OctantDialogPresence } from "../ui/base/OctantDialogPresence";
+import { notifyDesktopLeasesChanged } from "../composer/ComposerDesktopDestination";
 import { HostDisplayPane } from "./HostDisplayPane";
 import { DesktopPreview } from "./DesktopPreview";
 import {
@@ -87,9 +89,11 @@ type Shown =
 export function DesktopPane(props: {
   readonly client: DesktopPaneClient;
   readonly threadId: string;
+  readonly mode?: DesktopLeaseMode;
   readonly now?: () => number;
 }) {
-  const { client, threadId } = props;
+  const { client, threadId, mode } = props;
+  const modeField = mode === "work" ? { mode: "work" as const } : {};
   const now = props.now ?? Date.now;
   const [overview, setOverview] = useState<DesktopOverview>();
   const [failure, setFailure] = useState<string>();
@@ -110,8 +114,13 @@ export function DesktopPane(props: {
   }, []);
 
   const ask = useCallback(
-    (request: DesktopPaneRequest) => client.request(decodeDesktopPaneRequest(request)),
-    [client],
+    (request: DesktopPaneRequest) =>
+      client.request(
+        decodeDesktopPaneRequest(
+          mode === "work" && "threadId" in request ? { ...request, mode: "work" } : request,
+        ),
+      ),
+    [client, mode],
   );
 
   const refresh = useCallback(async () => {
@@ -221,6 +230,13 @@ export function DesktopPane(props: {
       } finally {
         if (mounted.current) setPending(undefined);
         void refresh();
+        if (
+          request.kind === "acquire" ||
+          request.kind === "release" ||
+          request.kind === "retry-release"
+        ) {
+          notifyDesktopLeasesChanged(threadId);
+        }
       }
     },
     [ask, refresh],
@@ -326,7 +342,12 @@ export function DesktopPane(props: {
       />
       <div className="desktop-pane__notices">
         {overview?.hostDisplay && (
-          <HostDisplayPane key={threadId} client={client} threadId={threadId} />
+          <HostDisplayPane
+            key={`${mode ?? "code"}:${threadId}`}
+            client={client}
+            {...modeField}
+            threadId={threadId}
+          />
         )}
         {notice === undefined ? null : (
           <DeviceLine
@@ -337,7 +358,7 @@ export function DesktopPane(props: {
             }}
           />
         )}
-        {selected?.state === "ready" ? (
+        {mode !== "work" && selected?.state === "ready" ? (
           <DesktopPreview
             key={`${threadId}:${selected.leaseId}`}
             client={client}
@@ -349,6 +370,7 @@ export function DesktopPane(props: {
       <div className="device-stage desktop-pane__stage">
         <DesktopStage
           client={client}
+          {...modeField}
           onLost={lost}
           onReadable={readable}
           onRetry={(lease) =>
@@ -659,6 +681,7 @@ export function stateWords(state: DesktopPaneState, now: number): string {
 function DesktopStage(props: {
   readonly client: DesktopPaneClient;
   readonly threadId: string;
+  readonly mode?: DesktopLeaseMode;
   readonly state: DesktopPaneState;
   readonly view: OpenView | undefined;
   readonly providers: DesktopOverview["providers"];
@@ -765,6 +788,7 @@ function DesktopStage(props: {
         <DesktopScreen
           client={props.client}
           key={String(props.view.viewId)}
+          {...(props.mode === undefined ? {} : { mode: props.mode })}
           onLost={props.onLost}
           onReadable={props.onReadable}
           threadId={props.threadId}
@@ -804,7 +828,7 @@ function DesktopCard(props: {
             size="sm"
             type="button"
           >
-            {props.action.icon === "reconnect" ? <RotateCw aria-hidden="true" size={14} /> : null}
+            {props.action.icon === "reconnect" ? <RotateCw aria-hidden="true" size={16} /> : null}
             {props.action.busy === true ? "Working…" : props.action.label}
           </OctantButton>
         </div>
@@ -821,11 +845,12 @@ function DesktopCard(props: {
 function DesktopScreen(props: {
   readonly client: DesktopPaneClient;
   readonly threadId: string;
+  readonly mode?: DesktopLeaseMode;
   readonly view: OpenView;
   readonly onLost: (reason?: string) => void;
   readonly onReadable: () => void;
 }) {
-  const { client, threadId, view, onLost, onReadable } = props;
+  const { client, threadId, mode, view, onLost, onReadable } = props;
   const [picture, setPicture] = useState<string>();
   const [natural, setNatural] = useState<{ readonly width: number; readonly height: number }>();
   const [focused, setFocused] = useState(false);
@@ -849,7 +874,10 @@ function DesktopScreen(props: {
         const started = Date.now();
         let answer: DesktopFrameAnswer;
         try {
-          answer = await client.frame({ threadId, ...view }, controller.signal);
+          answer = await client.frame(
+            { threadId, ...(mode === "work" ? { mode: "work" } : {}), ...view },
+            controller.signal,
+          );
         } catch {
           if (!stopped) onLostRef.current("This computer could not be reached.");
           return;
@@ -900,7 +928,7 @@ function DesktopScreen(props: {
       controller.abort();
       if (shown !== undefined) URL.revokeObjectURL(shown);
     };
-  }, [client, threadId, view]);
+  }, [client, mode, threadId, view]);
 
   // Input: in order, one at a time. A pointer move still waiting at the end
   // of the queue is replaced by the newest one rather than queued; once any
@@ -925,7 +953,15 @@ function DesktopScreen(props: {
         if (slot !== undefined && waitingMove.current === slot) waitingMove.current = undefined;
         const outgoing = slot?.event ?? event;
         const answer = await client
-          .request(decodeDesktopPaneRequest({ kind: "input", threadId, ...view, event: outgoing }))
+          .request(
+            decodeDesktopPaneRequest({
+              kind: "input",
+              threadId,
+              ...(mode === "work" ? { mode: "work" } : {}),
+              ...view,
+              event: outgoing,
+            }),
+          )
           .catch(() => undefined);
         if (answer === undefined) onLostRef.current("This computer could not be reached.");
         else if (answer.status === "refused" && answer.reason === "session-readable") {
@@ -937,7 +973,7 @@ function DesktopScreen(props: {
         }
       });
     },
-    [client, threadId, view],
+    [client, mode, threadId, view],
   );
 
   const typed = useRef("");
@@ -1110,7 +1146,7 @@ function DesktopScreen(props: {
       <p className="device-stage__caption desktop-pane__caption" id={captionId}>
         {focused ? (
           <>
-            <Monitor aria-hidden="true" size={12} /> Keys go to the desktop. Press{" "}
+            <Keyboard aria-hidden="true" size={16} /> Keys go to the desktop. Press{" "}
             {isApple() ? "⌘" : "Ctrl"}+Esc to leave.
           </>
         ) : (

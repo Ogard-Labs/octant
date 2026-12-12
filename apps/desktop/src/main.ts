@@ -8,6 +8,11 @@ import {
   createDesktopFilesClose,
   shouldPreflightNativeQuit,
 } from "./desktopFilesClose";
+import {
+  chooseQuestionWindow,
+  createDesktopWindowAsk,
+  noticeInWindowOrNative,
+} from "./desktopWindowAsk";
 import { maintenanceCommandSpawnSpec, readHostStartupRefusal } from "./hostRecovery";
 import { showHostRecovery } from "./hostRecoveryWindow";
 import {
@@ -91,7 +96,8 @@ import { randomBytes, randomUUID } from "node:crypto";
 import { existsSync, readFileSync } from "node:fs";
 import { mkdir, readFile, rename, writeFile } from "node:fs/promises";
 import { dirname, join, resolve } from "node:path";
-import { homedir, release as systemRelease } from "node:os";
+import { homedir, networkInterfaces, release as systemRelease } from "node:os";
+import { lookup as lookupHost } from "node:dns/promises";
 import { fileURLToPath } from "node:url";
 import {
   app,
@@ -112,7 +118,9 @@ import {
   shell,
   systemPreferences,
   Tray,
+  webContents as electronWebContents,
   WebContentsView,
+  webFrameMain,
   type IpcMainInvokeEvent,
   type MenuItemConstructorOptions,
   type WebContents,
@@ -136,6 +144,8 @@ import {
   ApiKeyPoolError,
   listApiKeys,
   prepareBrowserDownloadHoldRoot,
+  BROWSER_RECORDING_ENCODER_PAGE,
+  BROWSER_RECORDING_ENCODER_URL,
   moveApiKey,
   removeApiKey,
   renameApiKey,
@@ -160,7 +170,10 @@ import {
   KEYRING_ADVICE_MARKER,
   MAX_PROVIDER_CREDENTIAL_BYTES,
   PROVIDER_INSTANCE_ID_PATTERN,
+  decodeBrowserSurfaceFindRequest,
+  decodeBrowserSurfaceZoomRequest,
   decodeCodeCheckoutOpenRequest,
+  decodeTerminalPathOpenRequest,
   decodeCodeExternalEditorRequest,
 } from "./ipcChannels";
 import type {
@@ -192,6 +205,7 @@ import {
   takeReplacedProcessId,
   waitForReplacedProcessExit,
 } from "./portableImageUpdate";
+import { createPackagedWindowsInstallerPort } from "./windowsInstallerUpdate";
 import { createQuitShortcutGuard } from "./quitShortcutGuard";
 import {
   buildApplicationMenuTemplate,
@@ -216,8 +230,23 @@ import {
   type BrowserSurfaceViewPort,
   type ReturnTypeOfBrowserSurfaceHost,
 } from "./browserSurfaceHost";
+import {
+  answerPasskeyAccounts,
+  choosePasskeyAccount,
+  passkeyPlatformOptions,
+} from "./browserPasskeyCeremony";
+import {
+  serveSystemPasskeys,
+  browserPageView,
+  systemPasskeyCeremonies,
+} from "./browserSystemPasskeys";
 import { startBrowserRuntimeBroker, type BrowserRuntimeBroker } from "./browserRuntimeBroker";
 import { createBrowserProfileStore } from "./browserProfileStore";
+import {
+  createSafariCookieSource,
+  MACOS_FULL_DISK_ACCESS_SETTINGS_URL,
+  macAppBundlePath,
+} from "./safariCookieImport";
 import {
   createExtensionPopupHost,
   type ExtensionPopupShellWindow,
@@ -230,7 +259,10 @@ import { createExtensionTabsService } from "./browserExtensionTabs";
 import { openCodeExternalEditorFromServer } from "./codeExternalEditor";
 import {
   detectOpenInApplications,
+  launchFileInApplication,
+  printedPathKind,
   launchOpenInApplication,
+  openTerminalPathInApplicationFromServer,
   openCodeCheckoutInApplicationFromServer,
 } from "./openInApplications";
 import { createNativePreviewHandoffExecutor, openPreviewHandoffFromServer } from "./previewHandoff";
@@ -261,7 +293,11 @@ import {
   resolveDesktopCredentialBackend,
   type DesktopCredentialBackend,
 } from "./desktopCredentialStore";
-import { browserProfilePartition, ringForVersion } from "@octant/domain";
+import {
+  browserProfilePartition,
+  resolveUpdateInstallReadiness,
+  ringForVersion,
+} from "@octant/domain";
 import { keyringAdvice } from "@octant/domain/keyring-advice";
 import {
   HostIdentitySigningFailure,
@@ -335,6 +371,7 @@ import { createHostTrayImage, hostTrayIconFileName, shouldPresentHostTray } from
 import { ShutdownBatchOwner } from "./shutdownBatchOwner";
 import {
   MOVE_THREADS_FIRST_RESPONSE,
+  askQuitConfirmation,
   buildQuitConfirmation,
   evaluateQuitRequest,
 } from "./quitGuard";
@@ -362,6 +399,7 @@ import {
   CODE_FILE_HELPER_FILENAME,
   SANDBOX_SCOPE_FILENAME,
   SPEECH_HELPER_FILENAME,
+  BROWSER_PASSKEY_BRIDGE_PRELOAD_FILENAME,
   CODE_APPROVAL_PRELOAD_FILENAME,
   DESKTOP_PRELOAD_FILENAME,
   EXTENSION_BRIDGE_PRELOAD_FILENAME,
@@ -433,14 +471,21 @@ import {
 import {
   closeCanvasPrototypesWith,
   createCanvasPrototypeSurface,
+  createCanvasPrototypeSurfaces,
   spawnCanvasPrototypeHost,
   type CanvasPrototypeOwner,
   type CanvasPrototypeOwnerContentsPort,
-  type CanvasPrototypeSurface,
+  type CanvasPrototypeSurfaces,
 } from "./canvasPrototypeSurface";
-import { CANVAS_PROTOTYPE_HOST_SWITCH } from "./canvasPrototypeProtocol";
+import {
+  CANVAS_PROTOTYPE_HOST_SWITCH,
+  canvasPrototypeRoutesArguments,
+  pinConnectorAppHosts,
+  remoteOctantServerHost,
+} from "./canvasPrototypeProtocol";
 import {
   createRemoteServerPages,
+  validateRemotePortForwardId,
   validateRemotePortForwardOpenRequest,
   pageAccessHeader,
   pageNavigation,
@@ -1374,6 +1419,15 @@ async function writeDesktopBridgeProjection(): Promise<void> {
 
 const BRIDGE_SECRET_PATTERN = /^[A-Za-z0-9_-]{43}$/;
 
+async function readStoredDesktopBridgeSecretAsync(directory: string): Promise<string | undefined> {
+  try {
+    const secret = (await readFile(resolve(directory, "octant-bridge-secret"), "utf8")).trim();
+    return BRIDGE_SECRET_PATTERN.test(secret) ? secret : undefined;
+  } catch {
+    return undefined;
+  }
+}
+
 function readStoredDesktopBridgeSecret(directory: string): string | undefined {
   try {
     const secret = readFileSync(resolve(directory, "octant-bridge-secret"), "utf8").trim();
@@ -1383,10 +1437,12 @@ function readStoredDesktopBridgeSecret(directory: string): string | undefined {
   }
 }
 
+/** The packaged app's runtime manifest; a development run has none. */
+const packagedRuntimeManifest: unknown = app.isPackaged
+  ? JSON.parse(readFileSync(join(app.getAppPath(), "package.json"), "utf8"))
+  : undefined;
 const applicationIdentity = app.isPackaged
-  ? desktopIdentityForPackage(
-      JSON.parse(readFileSync(join(app.getAppPath(), "package.json"), "utf8")),
-    )
+  ? desktopIdentityForPackage(packagedRuntimeManifest)
   : desktopIdentity("stable");
 app.setName(applicationIdentity.productName);
 isolateEachCanvasFrameDocument(app.commandLine);
@@ -1637,11 +1693,12 @@ let browserRuntimeBroker: BrowserRuntimeBroker | undefined;
 let computerUseService: ComputerUseDesktopService | undefined;
 let managedToolService: ManagedToolService | undefined;
 let browserSurfaceHost: ReturnTypeOfBrowserSurfaceHost | undefined;
+let browserSystemPasskeyCeremonies: ReturnType<typeof systemPasskeyCeremonies> | undefined;
 // Stores, native sessions and their owner survive a backend restart together.
 let browserProfileStore: ReturnType<typeof createBrowserProfileStore> | undefined;
 let browserExtensionPopupHost: ReturnType<typeof createExtensionPopupHost> | undefined;
 let browserExtensionBridge: ReturnType<typeof createExtensionBridge> | undefined;
-let canvasPrototypeSurface: CanvasPrototypeSurface | undefined;
+let canvasPrototypeSurface: CanvasPrototypeSurfaces | undefined;
 let appUpdateService: ReturnType<typeof createAppUpdateService> | undefined;
 let nightlyInstallerInstance: ReturnType<typeof createNightlyInstaller> | undefined;
 let credentialBackendPromise: Promise<DesktopCredentialBackend> | undefined;
@@ -1699,6 +1756,47 @@ interface DesktopWindowContext extends DesktopWindowIdentity {
   readonly refreshAuthorityAfterHostRestart: (host: LocalHostDescriptor) => Promise<void>;
 }
 const desktopWindows = createDesktopWindowContextRegistry<BrowserWindow, DesktopWindowContext>();
+
+/**
+ * The passkey account choice on one Browser partition's session. Electron
+ * reports the frame that asked; it is resolved here to the Browser page and,
+ * for a page in a visible Stable window, to that window as the choice's parent.
+ */
+function guardBrowserPasskeys(partition: string): void {
+  answerPasskeyAccounts(session.fromPartition(partition), {
+    pageOf: (frame) => {
+      const live = liveWebFrame(frame);
+      const contents = live === undefined ? null : electronWebContents.fromFrame(live);
+      return contents === null || contents === undefined
+        ? undefined
+        : browserSurfaceHost?.passkeyPageOf(contents.id);
+    },
+    chooseAccount: (request) =>
+      choosePasskeyAccount(request, {
+        windowOf: (windowId) => {
+          const window = desktopWindows
+            .active()
+            .find((context) => context.windowId === windowId)?.window;
+          return window?.isVisible() === true ? window : undefined;
+        },
+        show: (parent, choice) => {
+          const options = { ...choice, buttons: [...choice.buttons], type: "none" as const };
+          return parent === undefined
+            ? dialog.showMessageBox(options)
+            : dialog.showMessageBox(parent, options);
+        },
+      }),
+  });
+}
+
+/** Electron's frame, looked up again by its ids so a gone frame reads as gone. */
+function liveWebFrame(frame: unknown) {
+  if (typeof frame !== "object" || frame === null) return undefined;
+  const { processId, routingId } = frame as { processId?: unknown; routingId?: unknown };
+  return typeof processId === "number" && typeof routingId === "number"
+    ? webFrameMain.fromId(processId, routingId)
+    : undefined;
+}
 /**
  * The unsaved-Files close exchange every owned window shares. Ordinary window
  * closes ask the window's own renderer; an interactive Quit asks every window
@@ -1715,6 +1813,11 @@ const filesClose = createDesktopFilesClose({
       log: writeDiagnostic,
     }),
 });
+/**
+ * Questions the host puts in a window instead of a native sheet. Each caller
+ * keeps its native dialog as the fallback for a window that cannot answer.
+ */
+const windowAsk = createDesktopWindowAsk();
 /** The window set an interactive Quit's Files preflight approved. */
 let interactiveQuitWindows: ReadonlyArray<BrowserWindow> | undefined;
 // A retained-host window close keeps its old direct path — no dialog — but
@@ -2074,15 +2177,26 @@ async function startDesktopCredentialBroker(): Promise<CredentialBroker | undefi
     createDesktopBrowserCredentialFill({ stores: linkedStores, surface: () => browserSurfaceHost }),
     backend.webSearchCredentials,
     backend.threadSecretCredentials,
+    backend.cloudMachineCredentials,
   );
 }
 
 async function resolveExistingHostAttachment(startingChild?: ChildProcess) {
   if (desktopWindowsHost !== undefined)
     return await attachWindowsDesktopHost(desktopWindowsHost, startingChild);
+  // While our own spawned server child is still starting up, skip probing for
+  // a competing host on every poll tick; if another owner wins, our child exits
+  // and this check runs immediately on exit.
+  if (
+    startingChild !== undefined &&
+    startingChild.exitCode === null &&
+    startingChild.signalCode === null
+  ) {
+    return undefined;
+  }
   return await resolveStableHostAttachment({
     readReceipt: () => readHostInfoReceipt(desktopPosixHostPaths()),
-    readBridgeSecret: () => readStoredDesktopBridgeSecret(desktopDataDirectory),
+    readBridgeSecret: () => readStoredDesktopBridgeSecretAsync(desktopDataDirectory),
     probeReceipt: (receipt) =>
       probeHostInfoReceipt({
         receipt,
@@ -2213,11 +2327,16 @@ async function startDesktopOwnedHost(): Promise<LocalHostDescriptor> {
     desktopWindowsHost?.startup.servicePolicy ??
       new ServicePolicyStore({ path: desktopPosixHostPaths().servicePolicyPath }),
   );
-  if (desktopWindowsHost === undefined) await prepareHostRuntimePaths(desktopPosixHostPaths());
   const root = repositoryRoot();
-  const portReservation = await reserveLoopbackPort(
-    resolveConfiguredServerPort(process.env, desktopHostStartup.serverPort),
-  );
+  // Prepare runtime paths, reserve a collision-free loopback port, and clear
+  // the browser download hold folder concurrently before broker startup.
+  const [, portReservation, browserDownloadRoot] = await Promise.all([
+    desktopWindowsHost === undefined
+      ? prepareHostRuntimePaths(desktopPosixHostPaths())
+      : Promise.resolve(),
+    reserveLoopbackPort(resolveConfiguredServerPort(process.env, desktopHostStartup.serverPort)),
+    prepareBrowserDownloadHoldRoot("desktop").catch(() => undefined),
+  ]);
   const serverUrl = resolveManagedServerUrl({
     needsServerStart: true,
     activeServerUrl: undefined,
@@ -2241,17 +2360,14 @@ async function startDesktopOwnedHost(): Promise<LocalHostDescriptor> {
   });
   desktopHostLaunch = launch;
   try {
-    // Files held for the agent are cleared when the app starts; if the folder
-    // cannot be made private, an agent's downloads simply stay blocked.
-    const browserDownloadRoot = await prepareBrowserDownloadHoldRoot("desktop").catch(
-      () => undefined,
-    );
     browserSurfaceHost ??= createBrowserSurfaceHost({
       ...(browserDownloadRoot === undefined ? {} : { downloadRoot: browserDownloadRoot }),
       personDownloadsFolder: app.getPath("downloads"),
       isOwnerWindowAvailable: (windowId) =>
         desktopWindows.hasWindowId(windowId) || nightlyWindowLeases?.hasWindow(windowId) === true,
       isEmbeddedOwner: (windowId) => nightlyWindowLeases?.hasWindow(windowId) === true,
+      // macOS only: elsewhere Chromium hands passkeys to the system itself.
+      ...(process.platform === "darwin" ? { guardPasskeySession: guardBrowserPasskeys } : {}),
       clipboard: { writeText: (text) => clipboard.writeText(text) },
       createView: (options) => {
         const stored = storedBrowserProfileOfPartitionFolder(
@@ -2259,22 +2375,60 @@ async function startDesktopOwnedHost(): Promise<LocalHostDescriptor> {
         );
         if (stored?.kind === "account" && !profileStore.hasAccountProfile(stored.profileId))
           throw new Error("The named account profile is not registered on this host.");
-        if (
-          options.owner.kind === "execution" ||
-          nightlyWindowLeases?.hasWindow(options.owner.windowId) === true
-        )
+        const pageView = browserPageView({
+          manifest: packagedRuntimeManifest,
+          platform: process.platform,
+          owner: options.owner.kind === "execution" ? "execution" : "window",
+          shownInNightly:
+            options.owner.kind !== "execution" &&
+            nightlyWindowLeases?.hasWindow(options.owner.windowId) === true,
+        });
+        if (pageView.kind === "offscreen" || options.owner.kind === "execution")
           return createOffscreenBrowserSurface(options);
-        return new WebContentsView({
-          webPreferences: { partition: options.partition, ...options.webPreferences },
-        }) as unknown as BrowserSurfaceViewPort;
+        const windowId = options.owner.windowId;
+        // A Stable window's page in an entitled macOS build: its top frame
+        // (subframes run no preload) gets the bridge to the system sheet.
+        const systemPasskeys = pageView.systemPasskeys;
+        const view = new WebContentsView({
+          webPreferences: {
+            partition: options.partition,
+            ...options.webPreferences,
+            ...(systemPasskeys
+              ? {
+                  preload: resolve(
+                    dirname(fileURLToPath(import.meta.url)),
+                    BROWSER_PASSKEY_BRIDGE_PRELOAD_FILENAME,
+                  ),
+                }
+              : {}),
+          },
+        });
+        if (systemPasskeys) {
+          const stopServing = serveSystemPasskeys(view.webContents, {
+            windowOf: () =>
+              desktopWindows
+                .active()
+                .find((context) => context.windowId === windowId)
+                ?.window.getNativeWindowHandle(),
+            ceremonies: (browserSystemPasskeyCeremonies ??= systemPasskeyCeremonies()),
+          });
+          view.webContents.once("destroyed", stopServing);
+        }
+        return view as unknown as BrowserSurfaceViewPort;
       },
+      openRecordingEncoder: openBrowserRecordingEncoder,
     });
     const surfaceHost = browserSurfaceHost;
+    const passkeyKeychainGroup = passkeyPlatformOptions(packagedRuntimeManifest, process.platform)
+      ?.touchID.keychainAccessGroup;
     const profileStore = (browserProfileStore ??= createBrowserProfileStore({
       partitionsDirectory: browserProfilesDirectory(),
       sessionFor: (partition) => session.fromPartition(partition),
       closeProfilePages: (profile) => surfaceHost.closeProfileContexts(profile),
       onExtensionSession: (profile) => browserExtensionBridge?.attachProfile(profile),
+      safariCookies: createSafariCookieSource({ home: homedir() }),
+      platform: process.platform,
+      ...(passkeyKeychainGroup === undefined ? {} : { passkeyKeychainGroup }),
     }));
     const extensionPreloadPath = resolve(
       dirname(fileURLToPath(import.meta.url)),
@@ -2358,14 +2512,15 @@ async function startDesktopOwnedHost(): Promise<LocalHostDescriptor> {
         : undefined;
     if (nextSimulatorHelpers !== undefined)
       launch.acquired({ simulatorHelpers: nextSimulatorHelpers });
-    // Start independent local HTTP brokers concurrently so cold launch pays
-    // the slowest broker rather than the sum of all four, waiting for all
-    // broker startups to settle before any rollback begins.
+    // Start all independent local HTTP brokers (including credentials) concurrently
+    // so cold launch pays the slowest broker rather than the sum of all five, waiting
+    // for all broker startups to settle before any rollback begins.
     const {
       browserBroker: nextBrowserRuntimeBroker,
       computerBroker: nextComputerBroker,
       simulatorBroker: nextDeviceBroker,
       avdBroker: nextServeAvdBroker,
+      credentialBroker: nextCredentialBroker,
     } = await startDesktopHostBrokers(launch, {
       startBrowserBroker: () => startBrowserRuntimeBroker(surfaceHost, profileStore, appIsQuitting),
       startComputerBroker: () => startComputerUseBroker(nextComputerService),
@@ -2374,10 +2529,12 @@ async function startDesktopOwnedHost(): Promise<LocalHostDescriptor> {
           ? undefined
           : () => startSimulatorDeviceBroker(nextSimulatorHelpers),
       startAvdBroker: () => startServeAvdBroker(nextManagedToolService),
+      startCredentialBroker: startDesktopCredentialBroker,
     });
-    const { broker, server: child } = await startDesktopHostServer(launch, {
-      startBroker: startDesktopCredentialBroker,
-      startServer: (broker) => {
+    const { server: child } = await startDesktopHostServer(launch, {
+      startBroker: async () => undefined,
+      startServer: () => {
+        const broker = nextCredentialBroker;
         const sandboxScopePath = resolveDesktopNativeHelperPath(
           {
             packaged: app.isPackaged,
@@ -2475,7 +2632,7 @@ async function startDesktopOwnedHost(): Promise<LocalHostDescriptor> {
     // pipe() honours backpressure while process.stderr is healthy and falls
     // back to tail-only draining if process.stderr closes with EPIPE.
     forwardStderrWithTail(child.stderr, process.stderr, serverStderr);
-    credentialBroker = broker;
+    credentialBroker = nextCredentialBroker;
     browserRuntimeBroker = nextBrowserRuntimeBroker;
     computerUseService = nextComputerService;
     managedToolService = nextManagedToolService;
@@ -2674,10 +2831,10 @@ const desktopBackendSupervisor = createDesktopBackendSupervisor({
   reportFatal: (error) => {
     keepAwakeController?.hostStopped();
     desktopRemoteUpdateController?.hostStopped();
-    showNoticeWithoutBlocking(
-      mainWindow,
+    showHostNotice(
       "Octant could not restart its local server",
       formatDesktopStartupFailure(error),
+      "danger",
     );
     hostLifecycle.setActivity({
       activeAgentCount: 0,
@@ -2732,18 +2889,12 @@ async function createWindow(stillRequested: () => boolean): Promise<void> {
       : { developmentUrl: process.env.OCTANT_WEB_URL }),
   });
   markHostInteraction("server", "renderer-preconnect-started");
-  if (host.ownership === "desktop-owned") {
-    await writeDesktopBridgeProjection();
-  }
-  ensureHostTray();
-  ensureKeepAwake();
-  ensureDesktopRemoteUpdate();
-  // Host admission already proved readiness. Menu-bar activity and fleet data
-  // may refresh beside native state and window authority preparation instead
-  // of adding another loopback round trip to first paint.
-  void refreshHostActivity().catch((error: unknown) => {
-    logQuitProblem(`Octant could not refresh host activity at launch: ${String(error)}`);
-  });
+  // Overlap bridge-secret disk projection with loading native window state and
+  // registering window authority; background pollers and tray start once the
+  // window reaches `ready-to-show` so startup never contends with first paint.
+  const bridgeProjectionReady =
+    host.ownership === "desktop-owned" ? writeDesktopBridgeProjection() : Promise.resolve();
+  void bridgeProjectionReady.catch(() => undefined);
 
   nativeStateStore = stateStore;
   const state = await loadedState;
@@ -2774,12 +2925,15 @@ async function createWindow(stillRequested: () => boolean): Promise<void> {
   let rendererIdentity: string | undefined;
   await projectWindowLifecycle.open({
     register: async () => {
-      const authority = await createProjectWindowAuthority({
-        desktopBridgeSecret,
-        serverUrl,
-        windowId: state.windowId,
-        appQuitting: appIsQuitting,
-      });
+      const [authority] = await Promise.all([
+        createProjectWindowAuthority({
+          desktopBridgeSecret,
+          serverUrl,
+          windowId: state.windowId,
+          appQuitting: appIsQuitting,
+        }),
+        bridgeProjectionReady,
+      ]);
       rendererIdentity = authority.rendererIdentity;
       return authority;
     },
@@ -3013,6 +3167,7 @@ async function createWindow(stillRequested: () => boolean): Promise<void> {
         markHostInteraction("native-window", "ready-to-show");
         if (state.maximized) window.maximize();
         window.show();
+        schedulePostShowBackgroundServices();
       });
       reportWindowFullScreen(window);
       reportWindowActive(window);
@@ -3092,6 +3247,7 @@ async function createWindow(stillRequested: () => boolean): Promise<void> {
         hostLifecycle.onLastWindowClosed();
       });
       filesClose.install(window);
+      windowAsk.install(window);
       installIpcHandlers();
     },
     load: async (window) => {
@@ -3440,6 +3596,7 @@ async function openSecondaryProjectWindow(target: ProjectWindowTarget): Promise<
           void closeAuthority().finally(() => secondaryWindowLifecycles.delete(lifecycle));
         });
         filesClose.install(window);
+        windowAsk.install(window);
         installIpcHandlers();
       },
       load: async (window) => {
@@ -3569,15 +3726,13 @@ function updateHostTray(): void {
           )
             .then((result) => {
               if (result === "offer-window-unavailable")
-                showNoticeWithoutBlocking(
-                  mainWindow,
+                showHostNotice(
                   "Octant could not open that thread",
                   "The window that raised this offer is no longer available.",
                 );
             })
             .catch(() => {
-              showNoticeWithoutBlocking(
-                mainWindow,
+              showHostNotice(
                 "Octant could not open that thread",
                 "Open Octant and choose the thread from the sidebar.",
               );
@@ -3620,8 +3775,8 @@ function ensureHostTray(): void {
   updateHostTray();
   if (hostStatusPoll === undefined) {
     // The tray is often the only visible surface, so it cannot stop probing
-    // when every window is closed. It can probe less often: 2 s while a window
-    // is visible, 10 s when the app is only in the menu bar.
+    // when every window is closed. Probe every 5 s while a window is visible,
+    // and every 15 s when the app is only in the menu bar.
     let idleTicks = 0;
     let probing = false;
     hostStatusPoll = setInterval(() => {
@@ -3630,14 +3785,14 @@ function ensureHostTray(): void {
         idleTicks = 0;
       } else {
         idleTicks += 1;
-        if (idleTicks % 5 !== 0) return;
+        if (idleTicks % 3 !== 0) return;
       }
       if (probing) return;
       probing = true;
       void refreshHostActivity().finally(() => {
         probing = false;
       });
-    }, 2_000);
+    }, 5_000);
     hostStatusPoll.unref?.();
   }
 }
@@ -3820,8 +3975,7 @@ async function runMenuBarAction(
       requestInteractiveQuit();
     }
   } catch {
-    showNoticeWithoutBlocking(
-      mainWindow,
+    showHostNotice(
       "Octant host action unavailable",
       "The selected host action was not authorized or could not be completed.",
     );
@@ -4113,6 +4267,9 @@ function installIpcHandlers(): void {
   ipcMain.handle(IPC_CHANNELS.filesCloseReply, (event, payload: unknown) =>
     filesClose.reply(ownedTopLevelWindowContext(event).window, payload),
   );
+  ipcMain.handle(IPC_CHANNELS.windowAskReply, (event, payload: unknown) =>
+    windowAsk.reply(ownedTopLevelWindowContext(event).window, payload),
+  );
   ipcMain.handle(IPC_CHANNELS.menuBarOpenThread, (event, value: unknown) => {
     const { window } = ownedTopLevelWindowContext(event);
     const thread = decodeMenuBarOpenThread(value);
@@ -4239,6 +4396,37 @@ function installIpcHandlers(): void {
           applicationId,
           checkoutRoot,
           exists: existsSync,
+          homeDirectory: homedir(),
+          platform: process.platform,
+          ...(process.env.PATH === undefined ? {} : { pathEnv: process.env.PATH }),
+          shell,
+          spawn: (executable, arguments_, options) => spawn(executable, [...arguments_], options),
+        }),
+    });
+  });
+  ipcMain.handle(IPC_CHANNELS.openTerminalPathInApplication, async (event, request: unknown) => {
+    const context = ownedWindowContext(event);
+    if (activeServerUrl === undefined) {
+      throw new Error("Octant Open in is unavailable.");
+    }
+    let openRequest: ReturnType<typeof decodeTerminalPathOpenRequest>;
+    try {
+      openRequest = decodeTerminalPathOpenRequest(request);
+    } catch {
+      throw new Error("Octant rejected an invalid Open in request.");
+    }
+    return await openTerminalPathInApplicationFromServer({
+      serverUrl: activeServerUrl,
+      brokerHeaders: desktopBrokerHeaders,
+      windowId: context.windowId,
+      request: openRequest,
+      fetch: globalThis.fetch,
+      launch: ({ applicationId, file }) =>
+        launchFileInApplication({
+          applicationId,
+          file,
+          exists: existsSync,
+          kindOf: printedPathKind,
           homeDirectory: homedir(),
           platform: process.platform,
           ...(process.env.PATH === undefined ? {} : { pathEnv: process.env.PATH }),
@@ -4442,13 +4630,42 @@ function installIpcHandlers(): void {
     );
     return { windowId: context.windowId };
   });
+  ipcMain.handle(IPC_CHANNELS.browserSurfaceFind, async (event, value: unknown) => {
+    const context = ownedTopLevelWindowContext(event);
+    const request = decodeBrowserSurfaceFindRequest(value);
+    // Find text and counts are the person's: the host answers only the window
+    // and thread that own the page, and the counts come back on this window's
+    // own find channel, never through the server or to an agent.
+    await browserSurfaceHost?.find(
+      request.contextId,
+      { windowId: context.windowId, threadId: request.threadId },
+      request.find,
+    );
+  });
+  ipcMain.handle(IPC_CHANNELS.browserSurfaceZoom, async (event, value: unknown) => {
+    const context = ownedTopLevelWindowContext(event);
+    const request = decodeBrowserSurfaceZoomRequest(value);
+    // The page's zoom is the person's, like find: only the owning window and
+    // thread may step it, and its level returns in that window's own state.
+    await browserSurfaceHost?.zoom(
+      request.contextId,
+      { windowId: context.windowId, threadId: request.threadId },
+      request.zoom,
+    );
+  });
   ipcMain.handle(IPC_CHANNELS.browserSurfacePoint, (event, value: unknown) => {
     const context = ownedTopLevelWindowContext(event);
     if (
-      !isStrictRecord(value, ["contextId", "threadId", "enabled", "requestId"]) ||
+      !isStrictRecord(
+        value,
+        typeof value === "object" && value !== null && "forPick" in value
+          ? ["contextId", "threadId", "enabled", "requestId", "forPick"]
+          : ["contextId", "threadId", "enabled", "requestId"],
+      ) ||
       typeof value.enabled !== "boolean" ||
       typeof value.requestId !== "string" ||
-      !UUID_PATTERN.test(value.requestId)
+      !UUID_PATTERN.test(value.requestId) ||
+      ("forPick" in value && value.forPick !== true)
     ) {
       throw new Error("Octant rejected an invalid Browser selection request.");
     }
@@ -4462,6 +4679,7 @@ function installIpcHandlers(): void {
       { windowId: context.windowId, threadId: request.threadId },
       value.enabled,
       value.requestId,
+      value.forPick === true,
     );
   });
   ipcMain.handle(IPC_CHANNELS.browserSurfaceTab, async (event, value: unknown) => {
@@ -4633,15 +4851,21 @@ function installIpcHandlers(): void {
   });
   ipcMain.handle(IPC_CHANNELS.viewMenuShortcuts, (event, value: unknown) => {
     ownedTopLevelWindowContext(event);
-    const sidebar =
-      typeof value === "object" && value !== null
-        ? Reflect.get(value, "toggle-sidebar")
-        : undefined;
+    const chord = (command: "toggle-sidebar" | "toggle-terminal") => {
+      const reported =
+        typeof value === "object" && value !== null ? Reflect.get(value, command) : undefined;
+      return typeof reported === "string" && reported.length <= 64 ? reported : undefined;
+    };
     // A chord the menu cannot show leaves the item without one; nothing else is read.
     const next: ViewMenuShortcuts = {
-      "toggle-sidebar": typeof sidebar === "string" && sidebar.length <= 64 ? sidebar : undefined,
+      "toggle-sidebar": chord("toggle-sidebar"),
+      "toggle-terminal": chord("toggle-terminal"),
     };
-    if (next["toggle-sidebar"] === viewMenuShortcuts["toggle-sidebar"]) return;
+    if (
+      next["toggle-sidebar"] === viewMenuShortcuts["toggle-sidebar"] &&
+      next["toggle-terminal"] === viewMenuShortcuts["toggle-terminal"]
+    )
+      return;
     viewMenuShortcuts = next;
     installApplicationMenu();
   });
@@ -4761,6 +4985,13 @@ function installIpcHandlers(): void {
     registerRemoteServerPageSigner(signer);
     return await remoteServerPages().openForward(signer.id, request);
   });
+  ipcMain.handle(IPC_CHANNELS.remotePortForwardClose, (event, forwardId: unknown) => {
+    ownedTopLevelWindowContext(event);
+    return remoteServerPages().closeForward(
+      event.sender.id,
+      validateRemotePortForwardId(forwardId),
+    );
+  });
   ipcMain.handle(IPC_CHANNELS.remoteServerPageForgetHost, async (event, hostId: unknown) => {
     ownedTopLevelWindowContext(event);
     if (typeof hostId !== "string" || !UUID_PATTERN.test(hostId)) {
@@ -4778,9 +5009,12 @@ function installIpcHandlers(): void {
     ownedTopLevelWindowContext(event);
     await shell.openExternal(validateExternalBrowserUrl(value));
   });
-  ipcMain.handle(IPC_CHANNELS.canvasPrototypeSurface, async (event) => {
+  ipcMain.handle(IPC_CHANNELS.canvasPrototypeSurface, async (event, request: unknown) => {
     ownedTopLevelWindowContext(event);
-    return await desktopCanvasPrototypeSurface().prepare(canvasPrototypeOwner(event.sender));
+    return await desktopCanvasPrototypeSurface().prepare(
+      canvasPrototypeOwner(event.sender),
+      request,
+    );
   });
   ipcMain.handle(IPC_CHANNELS.canvasPrototypeOpen, async (event, request: unknown) => {
     ownedTopLevelWindowContext(event);
@@ -4794,6 +5028,18 @@ function installIpcHandlers(): void {
     ownedTopLevelWindowContext(event);
     canvasPrototypeSurface?.drawn(canvasPrototypeOwner(event.sender), surfaceId);
   });
+  ipcMain.handle(
+    IPC_CHANNELS.canvasPrototypeAppResult,
+    (event, surfaceId: unknown, id: unknown, payload: unknown) => {
+      ownedTopLevelWindowContext(event);
+      canvasPrototypeSurface?.answerAppCall(
+        canvasPrototypeOwner(event.sender),
+        surfaceId,
+        id,
+        payload,
+      );
+    },
+  );
   ipcMain.handle(IPC_CHANNELS.canvasPrototypeInput, (event, surfaceId: unknown, input: unknown) => {
     ownedTopLevelWindowContext(event);
     canvasPrototypeSurface?.input(canvasPrototypeOwner(event.sender), surfaceId, input);
@@ -4862,14 +5108,27 @@ function installIpcHandlers(): void {
       throw new Error("Octant rejected an invalid window to capture.");
     return await windowCapture.capture(windowId);
   });
+  ipcMain.handle(IPC_CHANNELS.openFullDiskAccessSettings, async (event) => {
+    ownedTopLevelWindowContext(event);
+    if (process.platform !== "darwin") return;
+    await shell.openExternal(MACOS_FULL_DISK_ACCESS_SETTINGS_URL);
+  });
+  ipcMain.handle(IPC_CHANNELS.revealAppInFinder, async (event) => {
+    ownedTopLevelWindowContext(event);
+    if (process.platform !== "darwin") return;
+    shell.showItemInFolder(macAppBundlePath(process.execPath));
+  });
   ipcMain.handle(IPC_CHANNELS.selectRuntimeBinary, async (event) => {
     return await ownedWindowContext(event).runtimeBinaryPicker(event);
   });
   ipcMain.handle(IPC_CHANNELS.saveSupportBundle, async (event) => {
     return await ownedWindowContext(event).supportBundleSaver(event);
   });
-  ipcMain.handle(IPC_CHANNELS.saveBrowserProofScreenshots, async (event, pictures: unknown) => {
-    return await ownedWindowContext(event).browserProofSaver(event, pictures);
+  ipcMain.handle(IPC_CHANNELS.saveBrowserProofScreenshots, async (event, files: unknown) => {
+    return await ownedWindowContext(event).browserProofSaver.choose(event, files);
+  });
+  ipcMain.handle(IPC_CHANNELS.writeBrowserProofScreenshot, async (event, picture: unknown) => {
+    return await ownedWindowContext(event).browserProofSaver.write(event, picture);
   });
   ipcMain.handle(IPC_CHANNELS.sidebarMaterialPreference, (event, preference: unknown) => {
     const context = ownedWindowContext(event);
@@ -5124,15 +5383,66 @@ export function planHostQuitAfterLastClient(state: {
   };
 }
 
+/**
+ * Stops the desktop-owned Windows host before handing off to the verified
+ * per-user installer so installed executables and native modules are not held
+ * open. Separately managed hosts are never stopped here.
+ */
+async function stopOwnedHostForWindowsUpdate(): Promise<
+  | (() => void)
+  | {
+      readonly kind: "wait";
+      readonly activeAgentCount: number;
+      readonly activityUnconfirmed: boolean;
+    }
+  | undefined
+> {
+  // Recheck host activity right before stopping: Authenticode verification can
+  // take up to three minutes, during which a new agent turn may have started.
+  const readiness = resolveUpdateInstallReadiness(
+    await workInFlight({
+      refreshActivity: refreshHostActivity,
+      snapshot: hostLifecycle.snapshot,
+    }),
+  );
+  if (readiness.kind === "wait") return readiness;
+  disposeKeepAwake();
+  disposeDesktopRemoteUpdate();
+  if (hostLifecycle.snapshot().ownership === "managed") return undefined;
+  const release = await hostLifecycle.holdStartsStopped();
+  const retained = desktopHostLaunch;
+  if (retained !== undefined) {
+    try {
+      await closeDesktopHostLaunch(retained);
+    } catch (error) {
+      release();
+      throw error;
+    }
+  }
+  return release;
+}
+
 function appUpdates(): ReturnType<typeof createAppUpdateService> {
-  appUpdateService ??= createAppUpdateService({
+  if (appUpdateService !== undefined) return appUpdateService;
+  const quitForUpdate = () => {
+    markNativeUpdateQuit();
+    app.quit();
+  };
+  const windowsInstaller = createPackagedWindowsInstallerPort({
+    platform: process.platform,
+    packaged: app.isPackaged,
+    productName: applicationIdentity.productName,
+    executablePath: process.execPath,
+    environment: process.env,
+    beforeLaunch: stopOwnedHostForWindowsUpdate,
+    quit: quitForUpdate,
+  });
+  appUpdateService = createAppUpdateService({
     updater: electronAutoUpdater,
     portableImage: createPortableImagePort({
-      quit: () => {
-        markNativeUpdateQuit();
-        app.quit();
-      },
+      quit: quitForUpdate,
     }),
+    ...(windowsInstaller === undefined ? {} : { windowsInstaller }),
     feedBaseUrl: resolveUpdateFeedBaseUrl(process.env),
     app: {
       version: app.getVersion() as AppVersion,
@@ -5464,25 +5774,52 @@ function canvasFrameGuardWebContents(window: BrowserWindow): CanvasFrameGuardWeb
 }
 
 /**
- * The prototype host, started when the first window prepares it. The packaged
- * app always runs its own entry, so the host is the same executable started
- * with the host's switch; unpackaged, Electron is told which entry to run.
+ * The prototype hosts, each started when the first window prepares it: the
+ * no-route host, and one for each set of hosts a connector app's page
+ * declared, judged to lead to the public internet and started with the
+ * routes argument pinning each to its judged address. The packaged app
+ * always runs its own entry, so a host is the same executable started with
+ * the host's switch; unpackaged, Electron is told which entry to run.
  */
-function desktopCanvasPrototypeSurface(): CanvasPrototypeSurface {
+function desktopCanvasPrototypeSurface(): CanvasPrototypeSurfaces {
   if (canvasPrototypeSurface !== undefined) return canvasPrototypeSurface;
   const entry = fileURLToPath(new URL("./entry.mjs", import.meta.url));
-  const surface = createCanvasPrototypeSurface({
-    launchHost: () =>
-      spawnCanvasPrototypeHost({
-        executable: process.execPath,
-        args: app.isPackaged
-          ? [CANVAS_PROTOTYPE_HOST_SWITCH]
-          : [entry, CANVAS_PROTOTYPE_HOST_SWITCH],
+  const surface = createCanvasPrototypeSurfaces({
+    // The machine's own interface addresses are read on every judgement, as
+    // the Allow network proxy reads them, since a laptop's networks change.
+    // A server the desktop reaches on another computer is reserved too, by
+    // its name and the addresses that name leads to, so an app's page never
+    // gets a direct route to it; when that name does not resolve, no app with
+    // declared hosts runs.
+    pin: async (hosts) =>
+      await pinConnectorAppHosts(hosts, {
+        lookup: async (host) =>
+          (await lookupHost(host, { all: true, verbatim: true })).map((entry) => entry.address),
+        server: remoteOctantServerHost(activeServerUrl),
+        reserved: () => ({
+          addresses: Object.values(networkInterfaces()).flatMap((entries) =>
+            (entries ?? []).map((entry) => entry.address),
+          ),
+          hosts: [],
+        }),
       }),
-    serverUrl: () => activeServerUrl,
-    fetch: globalThis.fetch,
-    brokerHeaders: desktopBrokerHeaders,
-    platform: process.platform,
+    surfaceFor: (routes) =>
+      createCanvasPrototypeSurface({
+        routes,
+        launchHost: () =>
+          spawnCanvasPrototypeHost({
+            executable: process.execPath,
+            args: [
+              ...(app.isPackaged ? [] : [entry]),
+              CANVAS_PROTOTYPE_HOST_SWITCH,
+              ...canvasPrototypeRoutesArguments(routes),
+            ],
+          }),
+        serverUrl: () => activeServerUrl,
+        fetch: globalThis.fetch,
+        brokerHeaders: desktopBrokerHeaders,
+        platform: process.platform,
+      }),
   });
   app.on("will-quit", () => surface.stop());
   canvasPrototypeSurface = surface;
@@ -5613,6 +5950,41 @@ async function shutdownSecondaryProjectWindows(): Promise<void> {
   for (const lifecycle of lifecycles) secondaryWindowLifecycles.delete(lifecycle);
 }
 
+/**
+ * Tells a person something went wrong while the app keeps running: a notice in
+ * the notice stack of the window they are looking at when that window can draw
+ * it, otherwise the native notice (a sheet on a visible window, or a small
+ * window of its own). A window that does not acknowledge in time never leaves
+ * the person without the notice.
+ */
+function showHostNotice(
+  title: string,
+  message: string,
+  tone: "warning" | "danger" = "warning",
+): void {
+  void noticeInWindowOrNative({
+    window: windowForQuestion("notice"),
+    notice: { title, detail: message, tone },
+    notify: windowAsk.notify,
+    native: () => showNoticeWithoutBlocking(mainWindow, title, message),
+  });
+}
+
+/**
+ * The window a question for the whole app goes to, if any window should be
+ * asked at all (see `chooseQuestionWindow`); otherwise the native fallback.
+ */
+function windowForQuestion(purpose: "quit" | "notice"): BrowserWindow | undefined {
+  const focused = BrowserWindow.getFocusedWindow();
+  return chooseQuestionWindow({
+    open: desktopWindows.active().map(({ window }) => window),
+    focused,
+    main: mainWindow,
+    appActive: focused !== null,
+    purpose,
+  });
+}
+
 async function confirmQuitWithActiveWork(
   snapshot: ReturnType<typeof hostLifecycle.snapshot>,
 ): Promise<boolean> {
@@ -5623,17 +5995,35 @@ async function confirmQuitWithActiveWork(
     ...copy,
     buttons: [...copy.buttons],
   };
-  const result =
-    mainWindow === undefined
-      ? await dialog.showMessageBox(options)
-      : await dialog.showMessageBox(mainWindow, options);
+  const response = await askQuitConfirmation({
+    copy,
+    askWindow: (question) => {
+      const window = windowForQuestion("quit");
+      return window === undefined
+        ? Promise.resolve({ status: "unavailable" })
+        : windowAsk.ask(window, {
+            title: question.title,
+            message: question.message,
+            detail: question.detail,
+            buttons: question.buttons,
+            cancelId: question.cancelId,
+          });
+    },
+    // A window-less box would block an update restart or the system's exit.
+    nativeAllowed: () => !quittingForNativeUpdate && !systemShuttingDown(),
+    askNative: async () =>
+      (mainWindow === undefined
+        ? await dialog.showMessageBox(options)
+        : await dialog.showMessageBox(mainWindow, options)
+      ).response,
+  });
   // Move threads first… opens Prepare to shut down instead of quitting; it
   // ends with Quit Octant, which comes back through this same confirmation.
-  if (offerMove && result.response === MOVE_THREADS_FIRST_RESPONSE) {
+  if (offerMove && response === MOVE_THREADS_FIRST_RESPONSE) {
     openPrepareToShutDown({ fromQuit: true });
     return false;
   }
-  return result.response === 1;
+  return response === 1;
 }
 
 /**
@@ -5925,6 +6315,29 @@ function disposeDesktopRemoteUpdate(): void {
   controller?.dispose();
 }
 
+let deferredDesktopPeerOwnership: (() => void) | undefined;
+let postShowBackgroundServicesStarted = false;
+
+/**
+ * Starts non-critical background pollers, the menu-bar tray, and packaged peer
+ * ownership once the first window is visible (deferred off the cold-start path
+ * so native bundle validation and loopback polls never delay first paint).
+ */
+function schedulePostShowBackgroundServices(): void {
+  if (postShowBackgroundServicesStarted || preparingQuit || quitPrepared) return;
+  postShowBackgroundServicesStarted = true;
+  setImmediate(() => {
+    if (preparingQuit || quitPrepared) return;
+    ensureHostTray();
+    ensureKeepAwake();
+    ensureDesktopRemoteUpdate();
+    deferredDesktopPeerOwnership?.();
+    void refreshHostActivity().catch((error: unknown) => {
+      logQuitProblem(`Octant could not refresh host activity at launch: ${String(error)}`);
+    });
+  });
+}
+
 let keepHostAfterWindowClose = false;
 function rememberBackgroundHost(state: BackgroundHostState): BackgroundHostState {
   if (state.status === "available" && state.failure !== "background-service") {
@@ -6210,6 +6623,7 @@ function installApplicationMenu(): void {
     appName: app.name,
     developerTools,
     viewShortcuts: viewMenuShortcuts,
+    pageIsInert: windowAsk.dialogOpen,
     onViewCommand: (command: ViewMenuCommand) => {
       const window = BrowserWindow.getFocusedWindow() ?? mainWindow;
       if (window === undefined || window.isDestroyed()) return;
@@ -6297,6 +6711,11 @@ function startDesktopInstance(): void {
   void app
     .whenReady()
     .then(async () => {
+      // Touch ID with Octant's Keychain group alone, and only in a macOS build
+      // signed with that group; without the call no platform passkey request
+      // is served.
+      const passkeys = passkeyPlatformOptions(packagedRuntimeManifest, process.platform);
+      if (passkeys !== undefined) app.configureWebAuthn(passkeys);
       systemShuttingDown = watchSystemShutdown({
         powerMonitor,
         onSessionEnd: (listener) =>
@@ -6323,19 +6742,11 @@ function startDesktopInstance(): void {
             logQuitProblem(`Octant could not read its startup setting: ${String(error)}`);
           });
       }
-      if (withoutWindow) {
-        if (process.platform === "darwin") app.dock?.hide();
-        // The background service's host has no Nightly client to wait for: it
-        // runs until an explicit quit. Only a Nightly-owned launch arms the
-        // first-window grace that stops the host when no client arrives.
-        const waitForFirstNightlyWindow =
-          launch.backgroundService === true
-            ? () => {}
-            : desktopClientLifetime.firstNightlyWindowWait();
-        await startHostFromMenu();
-        waitForFirstNightlyWindow();
-      }
-      if (!preparingQuit && !quitPrepared && applicationIdentity.flavor === "stable") {
+      let peerOwnershipStarted = false;
+      const ensureDesktopPeerOwnership = async (): Promise<void> => {
+        if (peerOwnershipStarted || preparingQuit || quitPrepared) return;
+        if (applicationIdentity.flavor !== "stable") return;
+        peerOwnershipStarted = true;
         const linux = app.isPackaged && process.platform === "linux";
         if (linux) await prepareLinuxPeerEndpoint();
         const native = loadDesktopPeerStatus({
@@ -6380,12 +6791,35 @@ function startDesktopInstance(): void {
               },
             });
         }
+      };
+      deferredDesktopPeerOwnership = () => {
+        void ensureDesktopPeerOwnership().catch((error: unknown) => {
+          logQuitProblem(`Octant could not register desktop peer status: ${String(error)}`);
+        });
+      };
+      if (withoutWindow) {
+        if (process.platform === "darwin") app.dock?.hide();
+        // The background service's host has no Nightly client to wait for: it
+        // runs until an explicit quit. Only a Nightly-owned launch arms the
+        // first-window grace that stops the host when no client arrives.
+        const waitForFirstNightlyWindow =
+          launch.backgroundService === true
+            ? () => {}
+            : desktopClientLifetime.firstNightlyWindowWait();
+        await startHostFromMenu();
+        waitForFirstNightlyWindow();
+        await ensureDesktopPeerOwnership();
       }
       installApplicationMenu();
       // macOS can emit activate during the initial launch. Once the host is
       // ready, a Dock reopen is an explicit request for a window.
       app.on("activate", requestActiveWindow);
-      if (!withoutWindow || windowRequestedBeforeReady) await requestActiveWindow();
+      if (!withoutWindow || windowRequestedBeforeReady) {
+        await requestActiveWindow();
+        // Ensure peer ownership and background services still start even if
+        // `requestActiveWindow()` exited early without emitting `ready-to-show`.
+        schedulePostShowBackgroundServices();
+      }
     })
     .catch(handleFatalStartup);
 }
@@ -6472,3 +6906,64 @@ app.on("will-quit", () => {
   remoteServerPagesInstance?.stop();
   desktopClientLifetime.dispose();
 });
+
+/**
+ * A hidden view on an in-memory session of its own, for one recording's video
+ * encoder. The session answers the encoder's one address itself and refuses
+ * every other request, so the page has no network, and its only script is the
+ * encoder's, handed in over the view's own debugger.
+ */
+let recordingEncoderSession: Electron.Session | undefined;
+async function openBrowserRecordingEncoder() {
+  if (recordingEncoderSession === undefined) {
+    const encoderSession = session.fromPartition("octant-recording-encoder", { cache: false });
+    encoderSession.webRequest.onBeforeRequest((details, callback) => {
+      callback({ cancel: details.url !== BROWSER_RECORDING_ENCODER_URL });
+    });
+    encoderSession.protocol.handle("https", (request) =>
+      request.url === BROWSER_RECORDING_ENCODER_URL
+        ? new Response(BROWSER_RECORDING_ENCODER_PAGE, {
+            headers: { "content-type": "text/html; charset=utf-8" },
+          })
+        : Response.error(),
+    );
+    encoderSession.setPermissionRequestHandler((_contents, _permission, callback) =>
+      callback(false),
+    );
+    recordingEncoderSession = encoderSession;
+  }
+  const view = new WebContentsView({
+    webPreferences: {
+      session: recordingEncoderSession,
+      sandbox: true,
+      contextIsolation: true,
+      nodeIntegration: false,
+      webSecurity: true,
+      allowRunningInsecureContent: false,
+      backgroundThrottling: false,
+    },
+  });
+  const contents = view.webContents;
+  const close = () => {
+    try {
+      if (contents.debugger.isAttached()) contents.debugger.detach();
+    } catch {
+      // A view that already went away has nothing left to detach.
+    }
+    if (!contents.isDestroyed()) contents.close();
+  };
+  try {
+    await contents.loadURL(BROWSER_RECORDING_ENCODER_URL);
+    contents.debugger.attach("1.3");
+  } catch {
+    close();
+    return undefined;
+  }
+  return {
+    protocol: {
+      send: (method: string, parameters?: Record<string, unknown>): Promise<unknown> =>
+        contents.debugger.sendCommand(method, parameters),
+    },
+    close,
+  };
+}

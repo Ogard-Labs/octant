@@ -8,6 +8,7 @@ import type { GithubAuthenticationSnapshot, GithubCapabilityKind } from "@octant
 import { decideGithubCatalogueRead } from "@octant/domain";
 import { decodeActivityRecord, type ActivityRecord } from "@octant/contracts/code-home-activity";
 import type { GhHomeActivityPort, GhHomeActivityRow } from "../../github/ghHomeActivityPort";
+import type { ResolvedGithubProfileTarget } from "../../github/ghProfileEnvironment";
 
 type ActivityDelivery = Exclude<ActivityRecord, { kind: "runs" }>;
 
@@ -33,6 +34,20 @@ export function contributeGithubActivity(
     readonly capabilitySnapshot: (signal: AbortSignal) => Promise<GithubAuthenticationSnapshot>;
     readonly effective: () => boolean;
     readonly observe: Pick<GhHomeActivityPort, "observe">["observe"] | undefined;
+    /** The active signed-in profile on a GitHub host other than github.com. */
+    readonly hostProfile?: (
+      host: string,
+      signal: AbortSignal,
+    ) => Promise<ResolvedGithubProfileTarget | undefined>;
+    /**
+     * The active profile on a host in state ready alone. Beside an exported
+     * token, github.com's stored login must pass what it passes without one:
+     * a login in plain-text storage is refused either way.
+     */
+    readonly readyProfile?: (
+      host: string,
+      signal: AbortSignal,
+    ) => Promise<ResolvedGithubProfileTarget | undefined>;
   },
 ) {
   const account = async (
@@ -55,9 +70,24 @@ export function contributeGithubActivity(
     // A disconnected or insecure account is a labeled non-connection; a live
     // account that cannot be observed is a read failure, never a connection
     // claim.
-    if (snapshot.state === "insecure-storage" || snapshot.state === "external-token") {
-      return { status: "insecure-storage" };
+    if (snapshot.state === "external-token") {
+      // An exported token (GH_TOKEN and its siblings) is never read, but it
+      // hides none of gh's stored logins: Home's reads run gh without it, as
+      // the github.com login gh holds. With none stored, nothing is read.
+      let stored: ResolvedGithubProfileTarget | undefined;
+      try {
+        stored = await ports.readyProfile?.("github.com", signal);
+      } catch {
+        stored = undefined;
+      }
+      if (!ports.effective() || signal.aborted) {
+        return { status: "unavailable", reason: "not-connected" };
+      }
+      return stored === undefined
+        ? { status: "insecure-storage" }
+        : { status: "connected", account: stored.login.toLowerCase() };
     }
+    if (snapshot.state === "insecure-storage") return { status: "insecure-storage" };
     if (snapshot.state === "unauthorized") return { status: "disconnected" };
     if (snapshot.state === "unavailable") return { status: "unavailable", reason: "read-failed" };
     if (snapshot.state === "rate-limited") {
@@ -78,11 +108,47 @@ export function contributeGithubActivity(
     return { status: "connected", account: login };
   };
 
+  const hostAccount: NonNullable<IntegrationActivitySource["hostAccount"]> = async (
+    host,
+    signal,
+  ) => {
+    if (!ports.effective() || signal.aborted) return undefined;
+    let profile: ResolvedGithubProfileTarget | undefined;
+    try {
+      profile = await ports.hostProfile?.(host.toLowerCase(), signal);
+    } catch {
+      return undefined;
+    }
+    if (!ports.effective() || signal.aborted) return undefined;
+    return profile?.login.toLowerCase();
+  };
+
   const readRepository: IntegrationActivitySource["readRepository"] = async (input) => {
     if (!ports.effective() || input.signal.aborted) {
       return { status: "unavailable", reason: "not-connected" };
     }
     if (ports.observe === undefined) return { status: "unavailable", reason: "not-checked" };
+    // A repository on another GitHub host is read there, as the account gh
+    // is signed in as on that host, and only that account's deliveries count.
+    const host = input.host?.toLowerCase() ?? "github.com";
+    let profile: ResolvedGithubProfileTarget | undefined;
+    if (host !== "github.com") {
+      try {
+        profile = await ports.hostProfile?.(host, input.signal);
+      } catch {
+        profile = undefined;
+      }
+      // One Enterprise host without a sign-in is one repository Home cannot
+      // read, not a lost GitHub connection: the read goes on for the others.
+      // A sign-in that changed since the host asked is read as neither.
+      if (profile === undefined || profile.login.toLowerCase() !== input.account) {
+        return { status: "unavailable", reason: "read-failed" };
+      }
+      if (!ports.effective() || input.signal.aborted) {
+        return { status: "unavailable", reason: "read-failed" };
+      }
+    }
+    const account = profile === undefined ? input.account : profile.login.toLowerCase();
     const result = await ports.observe({
       owner: input.owner,
       name: input.name,
@@ -90,6 +156,7 @@ export function contributeGithubActivity(
       since: input.since,
       until: input.until,
       signal: input.signal,
+      ...(profile === undefined ? {} : { profile }),
     });
     // Rows gathered before a mid-read disable or abort never leave the source.
     if (!ports.effective() || input.signal.aborted) {
@@ -114,8 +181,8 @@ export function contributeGithubActivity(
           : row.kind === "issues-closed"
             ? row.closedBy
             : row.publishedBy;
-      if (actor.toLowerCase() !== input.account) continue;
-      const record = forgeRecordOf(row, repositoryKey);
+      if (actor.toLowerCase() !== account) continue;
+      const record = forgeRecordOf(row, repositoryKey, host);
       if (record !== undefined) records.push(record);
     }
     if (result.status === "ready") return { status: "ready", records };
@@ -126,24 +193,28 @@ export function contributeGithubActivity(
     };
   };
 
-  return host.registerActivitySource?.({ account, readRepository });
+  return host.registerActivitySource?.({ account, hostAccount, readRepository });
 }
 
 /**
  * Normalizes one observed forge row into a validated activity record; the
- * identity matches the journal's own `owner/name#number` form so the same
+ * identity matches the journal's own `[host/]owner/name#number` form so the same
  * delivery cannot count twice across sources. Releases key on their stable
  * numeric release id, not the mutable tag.
  */
 function forgeRecordOf(
   row: GhHomeActivityRow,
   repositoryKey: string,
+  host: string,
 ): ActivityDelivery | undefined {
   const [repositoryOwner, repositoryName] = repositoryKey.split("/");
   if (repositoryOwner === undefined || repositoryName === undefined) return undefined;
   // GitHub omits fractional seconds; the contract's timestamp form needs them.
   const instant = (value: string): string => new Date(value).toISOString();
   // Runs are journal-local; a forged row is always a delivery record.
+  // A host other than github.com leads the id, as it leads the journal's
+  // identity for the same delivery; github.com ids keep their stored form.
+  const idKey = host === "github.com" ? repositoryKey : `${host}/${repositoryKey}`;
   const deliver = (value: unknown): ActivityDelivery | undefined => {
     const record = decodeActivityRecord(value);
     return record.kind === "runs" ? undefined : record;
@@ -153,30 +224,32 @@ function forgeRecordOf(
       return deliver({
         kind: "prs-merged",
         occurredAt: instant(row.mergedAt),
-        id: `${repositoryKey}#${row.number}`,
+        id: `${idKey}#${row.number}`,
         label: row.title === "" ? `${repositoryKey}#${row.number}` : row.title,
         repositoryOwner,
         repositoryName,
         number: row.number,
         mergedBy: row.mergedBy,
+        ...(host === "github.com" ? {} : { host }),
       });
     }
     if (row.kind === "issues-closed") {
       return deliver({
         kind: "issues-closed",
         occurredAt: instant(row.closedAt),
-        id: `${repositoryKey}#${row.number}`,
+        id: `${idKey}#${row.number}`,
         label: row.title === "" ? `${repositoryKey}#${row.number}` : row.title,
         repositoryOwner,
         repositoryName,
         number: row.number,
+        ...(host === "github.com" ? {} : { host }),
       });
     }
-    if (!isCanonicalReleaseHref(row.url, repositoryKey)) return undefined;
+    if (!isCanonicalReleaseHref(row.url, repositoryKey, host)) return undefined;
     return deliver({
       kind: "releases-published",
       occurredAt: instant(row.publishedAt),
-      id: `${repositoryKey}/releases/${row.releaseId}`,
+      id: `${idKey}/releases/${row.releaseId}`,
       label: row.name === "" ? row.tag : row.name,
       tag: row.tag,
       url: row.url,
@@ -187,12 +260,12 @@ function forgeRecordOf(
 }
 
 /**
- * A release link is trusted only when it is a canonical github.com release
- * tag URL for the authorized repository: exact https host, no credentials,
+ * A release link is trusted only when it is a canonical release tag URL on
+ * the repository's own GitHub host: exact https host, no credentials,
  * and an `/{owner}/{repo}/releases/tag/…` path. Anything else — an
  * attacker-influenced or third-party URL — is dropped, never shown.
  */
-function isCanonicalReleaseHref(url: string, repositoryKey: string): boolean {
+function isCanonicalReleaseHref(url: string, repositoryKey: string, host: string): boolean {
   let parsed: URL;
   try {
     parsed = new URL(url);
@@ -201,7 +274,7 @@ function isCanonicalReleaseHref(url: string, repositoryKey: string): boolean {
   }
   if (
     parsed.protocol !== "https:" ||
-    parsed.hostname !== "github.com" ||
+    parsed.host !== host ||
     parsed.username !== "" ||
     parsed.password !== ""
   ) {

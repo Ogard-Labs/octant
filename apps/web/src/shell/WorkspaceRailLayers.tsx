@@ -168,7 +168,7 @@ export interface WorkspaceRailLayersProps {
   readonly serverUrl: string;
   readonly windowCapability?: string;
   readonly automationCenterVisible: boolean;
-  readonly automationEditorCatalog: AutomationEditorCatalog;
+  readonly automationEditorCatalog?: AutomationEditorCatalog;
   readonly automationClient: AutomationClient;
   readonly environmentNames: ReadonlyMap<string, string>;
   readonly localHostId: string;
@@ -454,7 +454,7 @@ export function WorkspaceRailLayers(props: WorkspaceRailLayersProps) {
           </LazyRailSurface>
         </div>
       ) : null}
-      {props.automationCenterVisible ? (
+      {props.automationCenterVisible && props.automationEditorCatalog !== undefined ? (
         <div className="automation-center-layer">
           <LazyRailSurface label="Automations">
             <AutomationCenter

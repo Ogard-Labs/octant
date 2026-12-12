@@ -1,29 +1,33 @@
 import type { FolderBrowseClient } from "@octant/client-runtime/folder-browse-client";
+import type { GithubRepositoryRow } from "@octant/contracts";
 import type { CodeCheckoutId, CodeRelativePath, CodeThreadId } from "@octant/contracts/code";
 import type { OctantMode } from "@octant/contracts/modes";
 import type { FirstRunOnboardingStatus } from "@octant/contracts/shell";
 import type { ProjectId } from "@octant/contracts/projects";
-import { lazy, Suspense, useEffect, useRef } from "react";
+import { Suspense, useEffect, useRef } from "react";
+import { lazyOr } from "../lib/lazyOr";
 import type { FirstRunOnboardingProps } from "../onboarding/FirstRunOnboarding";
+import type { ThreadSearchOverlayProps } from "./ThreadSearchOverlay";
+import type { CodeSearchDialogProps } from "../code/CodeSearchDialog";
 
 // First run is shown once per install; its wizard stays out of the first bundle.
-const ThreadSearchOverlay = lazy(() =>
-  import("./ThreadSearchOverlay").then((module) => ({ default: module.ThreadSearchOverlay })),
+const ThreadSearchOverlay = lazyOr<ThreadSearchOverlayProps>(
+  async () => (await import("./ThreadSearchOverlay")).ThreadSearchOverlay,
+  () => null,
 );
-const FirstRunOnboarding = lazy(() =>
-  import("../onboarding/FirstRunOnboarding").then((module) => ({
-    default: module.FirstRunOnboarding,
-  })),
+const FirstRunOnboarding = lazyOr<FirstRunOnboardingProps>(
+  async () => (await import("../onboarding/FirstRunOnboarding")).FirstRunOnboarding,
+  () => null,
 );
 // Quick-open mounts only while a Code thread is in view, so a window that
 // never shows one never loads it.
-const CodeSearchDialog = lazy(() =>
-  import("../code/CodeSearchDialog").then((module) => ({ default: module.CodeSearchDialog })),
+const CodeSearchDialog = lazyOr<CodeSearchDialogProps>(
+  async () => (await import("../code/CodeSearchDialog")).CodeSearchDialog,
+  () => null,
 );
 import { CommandPalette } from "../palette/CommandPalette";
 import type { ProjectCreateGithubSource } from "../projects/ProjectCreateDialog";
-import { ProjectCreateDialog } from "./deferredSurfaces";
-import { WhatsNewAfterUpdate } from "../settings/WhatsNewAfterUpdate";
+import { ProjectCreateDialog, WhatsNewAfterUpdate } from "./deferredSurfaces";
 import type { WhatsNewController } from "../settings/useWhatsNewAfterUpdate";
 import type { OctantHostBridge } from "./hostBridge";
 import type { ThreadSearchListingStatus } from "./ThreadSearchOverlay";
@@ -46,6 +50,7 @@ export interface ShellDialogHostProps {
   readonly createOpen: boolean;
   readonly createInitialSource?: "folder" | "github";
   readonly createInitialGithubMode?: "single" | "bulk";
+  readonly createInitialGithubRepository?: GithubRepositoryRow;
   readonly folderBrowseClient: FolderBrowseClient;
   readonly github?: ProjectCreateGithubSource;
   readonly hostId: string;
@@ -132,6 +137,9 @@ export function ShellDialogHost(props: ShellDialogHostProps) {
               {...(props.createInitialGithubMode === undefined
                 ? {}
                 : { initialGithubMode: props.createInitialGithubMode })}
+              {...(props.createInitialGithubRepository === undefined
+                ? {}
+                : { initialGithubRepository: props.createInitialGithubRepository })}
               mode={props.mode}
               onClose={props.onCloseCreate}
               onCreate={props.onCreateProject}
@@ -218,7 +226,15 @@ export function ShellDialogHost(props: ShellDialogHostProps) {
           </Suspense>
         ) : null}
       </OctantDialogPresence>
-      <WhatsNewAfterUpdate controller={props.whatsNew} />
+      {/* Mounted only while an announcement is due or the notes are open, so
+          the dialogs' chunk stays out of every launch that shows neither. */}
+      <OctantDialogPresence>
+        {props.whatsNew.announcements !== undefined || props.whatsNew.notesOpen ? (
+          <Suspense fallback={null}>
+            <WhatsNewAfterUpdate controller={props.whatsNew} />
+          </Suspense>
+        ) : null}
+      </OctantDialogPresence>
       <GuidedTour
         blocked={
           props.tourBlocked ||

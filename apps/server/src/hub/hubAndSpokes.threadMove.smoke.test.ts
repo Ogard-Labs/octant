@@ -18,7 +18,11 @@ import {
   type OwnerUnlockChoice,
   type SoftwareAuthenticator,
 } from "./hubOwner.test-support";
-import type { ThreadMoveDestinationHost, ThreadMoveSourceHost } from "./threadMoveService";
+import type {
+  ContinuationStart,
+  ThreadMoveDestinationHost,
+  ThreadMoveSourceHost,
+} from "./threadMoveService";
 
 const cleanups: Array<() => Promise<void> | void> = [];
 afterEach(async () => {
@@ -59,7 +63,7 @@ function leavingThreads(folder: string) {
             status: "found",
             title: "Plan the trip",
             busy: turn.running,
-            delegated: false,
+            limited: false,
             repositoryRemotes: [],
           }
         : { status: "missing" },
@@ -104,7 +108,7 @@ function leavingThreads(folder: string) {
         thread,
         title: thread === THREAD ? "Plan the trip" : "Pack the bags",
         busy: false,
-        delegated: false,
+        limited: false,
         open: true,
         lastActivityAt: Date.now(),
         repositoryRemotes: [],
@@ -117,6 +121,10 @@ function arrivingThreads() {
   const opened: string[] = [];
   const received = new Map<string, string>();
   const active: string[] = [];
+  const continued: Array<{
+    readonly thread: MovedThreadReference;
+    readonly continuation?: string;
+  }> = [];
   const destination: ThreadMoveDestinationHost = {
     acceptsProject: (placement) => placement.mode === "chat",
     arrive: async ({ parts }) => {
@@ -141,7 +149,29 @@ function arrivingThreads() {
     pack: async () => ({ status: "refused", reason: "refused" }),
     erase: async () => ({ worktreeKept: false }),
   };
-  return { hosts: { source, destination }, opened, received, active };
+  // What this computer's turn admission answers next; a turn starts once the list is empty.
+  const admissions: Array<ContinuationStart> = [];
+  const continueMoved = async (input: {
+    readonly thread: MovedThreadReference;
+    readonly continuation: string | undefined;
+  }): Promise<ContinuationStart> => {
+    const answer = admissions.shift() ?? { status: "started", turnId: "turn" };
+    if (answer.status === "started") {
+      continued.push({
+        thread: input.thread,
+        ...(input.continuation === undefined ? {} : { continuation: input.continuation }),
+      });
+    }
+    return answer;
+  };
+  return {
+    hosts: { source, destination, continueMoved },
+    opened,
+    received,
+    active,
+    continued,
+    admissions,
+  };
 }
 
 async function joinHub(
@@ -419,6 +449,87 @@ describe("moving a thread between two of the person's computers", () => {
     expect(atHub.opened).toEqual([CONVERSATION]);
     expect(atHub.active).toEqual([ARRIVED.threadId]);
     expect(hub.threadMoveRecords).toEqual(["moved-in", "move-committed"]);
+  }, 60_000);
+
+  it("starts one turn on the hub with all of a 120,000-character continuation an agent's move carried", async () => {
+    const { hub, laptop, leaving, atHub } = await startWorld();
+    // Three bytes a character in UTF-8, ending in a mark a cut would lose.
+    const continuation = `${"続".repeat(119_999)}.`;
+
+    const outcome = await laptop.threadMoves.start({
+      thread: THREAD,
+      targetMemberId: hub.hostId,
+      request: { continuation },
+      principal: window,
+    });
+
+    expect(outcome).toEqual({ status: "moved", destination: ARRIVED, worktreeKept: false });
+    expect(leaving.erased).toEqual([THREAD.threadId]);
+    await vi.waitFor(() => expect(atHub.continued).toHaveLength(1));
+    expect(atHub.continued[0]?.thread).toEqual(ARRIVED);
+    expect(atHub.continued[0]?.continuation).toBe(continuation);
+  }, 60_000);
+
+  it("keeps an agent's note on the hub while the moved thread is busy, and starts its turn for that move once it is free", async () => {
+    const { hub, laptop, atHub } = await startWorld();
+    atHub.admissions.push({ status: "busy" });
+
+    await laptop.threadMoves.start({
+      thread: THREAD,
+      targetMemberId: hub.hostId,
+      request: { continuation: "Run the tests." },
+      principal: window,
+    });
+
+    await vi.waitFor(() =>
+      expect(hub.threadMoves.continuationOf(ARRIVED.threadId)).toEqual({
+        memberId: laptop.hostId,
+        status: "waiting",
+        text: "Run the tests.",
+      }),
+    );
+    expect(atHub.continued).toEqual([]);
+    // As when the hub starts again, or its next offer after the turn ends.
+    hub.threadMoves.resumeContinuations();
+    await vi.waitFor(() => expect(atHub.continued).toHaveLength(1));
+    await vi.waitFor(() =>
+      expect(hub.threadMoves.continuationOf(ARRIVED.threadId)).toBeUndefined(),
+    );
+    expect(hub.threadMoveRecords).toContain("move-continued");
+  }, 60_000);
+
+  it("keeps an agent's note for the person when the hub will not start its turn, until they dismiss it", async () => {
+    const { hub, laptop, atHub } = await startWorld();
+    atHub.admissions.push({ status: "refused" });
+
+    await laptop.threadMoves.start({
+      thread: THREAD,
+      targetMemberId: hub.hostId,
+      request: { continuation: "Run the tests." },
+      principal: window,
+    });
+
+    await vi.waitFor(() =>
+      expect(hub.threadMoves.continuationOf(ARRIVED.threadId)?.status).toBe("refused"),
+    );
+    expect(hub.threadMoveRecords).toContain("move-continued");
+    hub.threadMoves.resumeContinuations();
+    expect(atHub.continued).toEqual([]);
+    expect(hub.threadMoves.dismissContinuation(ARRIVED.threadId)).toBe(true);
+    expect(hub.threadMoves.continuationOf(ARRIVED.threadId)).toBeUndefined();
+  }, 60_000);
+
+  it("starts no turn for a move a person started", async () => {
+    const { hub, laptop, leaving, atHub, laptopUnlock } = await startWorld();
+    const started = await laptop.threadMovesFromWindow.start({
+      thread: THREAD,
+      destinationMemberId: decodeMemberId(hub.hostId),
+      timing: "now",
+      unlock: await unlockAtWindow(laptop, hub, laptopUnlock),
+    });
+    expect(started).toEqual({ status: "started" });
+    await vi.waitFor(() => expect(leaving.erased).toEqual([THREAD.threadId]));
+    expect(atHub.continued).toEqual([]);
   }, 60_000);
 
   it("refuses every move once a window on the hub turns Accept moved threads off", async () => {

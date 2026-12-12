@@ -5,6 +5,7 @@ const MAX_RECENT_PAGES = 8;
 export interface RecentBrowserPage {
   readonly url: string;
   readonly openedAt: string;
+  readonly title?: string;
 }
 
 /**
@@ -37,13 +38,22 @@ export function readRecentBrowserPages(
     if (raw === null) return [];
     const parsed: unknown = JSON.parse(raw);
     if (!Array.isArray(parsed)) return [];
-    return parsed.filter(
-      (entry): entry is RecentBrowserPage =>
-        typeof entry === "object" &&
-        entry !== null &&
-        typeof (entry as { url?: unknown }).url === "string" &&
-        typeof (entry as { openedAt?: unknown }).openedAt === "string",
-    );
+    const pages: RecentBrowserPage[] = [];
+    for (const entry of parsed) {
+      if (typeof entry !== "object" || entry === null) continue;
+      const candidate = entry as { url?: unknown; openedAt?: unknown; title?: unknown };
+      if (typeof candidate.url !== "string" || typeof candidate.openedAt !== "string") continue;
+      const cleanTitle =
+        typeof candidate.title === "string" && candidate.title.trim() !== ""
+          ? candidate.title.trim()
+          : undefined;
+      pages.push({
+        url: candidate.url,
+        openedAt: candidate.openedAt,
+        ...(cleanTitle === undefined ? {} : { title: cleanTitle }),
+      });
+    }
+    return pages;
   } catch {
     return [];
   }
@@ -54,9 +64,18 @@ export function recordRecentBrowserPage(
   url: string,
   storage: Storage | undefined = rendererStorage(),
   now: Date = new Date(),
+  title?: string,
 ): ReadonlyArray<RecentBrowserPage> {
-  const existing = readRecentBrowserPages(storage).filter((entry) => entry.url !== url);
-  const next = [{ url, openedAt: now.toISOString() }, ...existing].slice(0, MAX_RECENT_PAGES);
+  const previous = readRecentBrowserPages(storage);
+  const prior = previous.find((entry) => entry.url === url);
+  const existing = previous.filter((entry) => entry.url !== url);
+  const cleanTitle = title !== undefined && title.trim() !== "" ? title.trim() : prior?.title;
+  const entry: RecentBrowserPage = {
+    url,
+    openedAt: now.toISOString(),
+    ...(cleanTitle === undefined ? {} : { title: cleanTitle }),
+  };
+  const next = [entry, ...existing].slice(0, MAX_RECENT_PAGES);
   if (storage === undefined) return next;
   try {
     storage.setItem(STORAGE_KEY, JSON.stringify(next));

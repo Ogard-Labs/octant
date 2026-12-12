@@ -166,6 +166,8 @@ function createHandler(
     readonly listTargets?: AgentRunRouteDependencies["listTargets"];
     readonly reasoning?: string;
     readonly processes?: AgentRunProcessSupervisorPort;
+    /** Whether a Work run's Project binding still holds; absent, every one does. */
+    readonly workBindingCurrent?: () => boolean;
     readonly authorizeCancellation?: (input: { readonly run: AgentRun }) => boolean;
     readonly authorizeCreation?: () => boolean;
     readonly authorizeParentThread?: (input: {
@@ -196,6 +198,12 @@ function createHandler(
     readonly readObservations?: AgentRunRouteDependencies["readObservations"];
     readonly liveTurnConnection?: AgentRunRouteDependencies["liveTurnConnection"];
     readonly drainRefusal?: () => string | undefined;
+    readonly shieldReviewsHelper?: AgentRunRouteDependencies["shieldReviewsHelper"];
+    /** The parent's live grant and whether it runs at Auto, read on every check. */
+    readonly parentGrant?: () => {
+      readonly live: AgentRunAuthority;
+      readonly reviewed: boolean;
+    };
   } = {},
 ) {
   const directory = mkdtempSync(join(tmpdir(), "octant-agentrun-routes-"));
@@ -243,6 +251,9 @@ function createHandler(
     capacity: options.capacity ?? createInMemoryCapacityPort(),
     worktree: { isVerifiedIsolation: () => false, isParentCheckout: () => true },
     approvals: { isCurrent: () => true },
+    ...(options.workBindingCurrent === undefined
+      ? {}
+      : { workBinding: { isCurrent: options.workBindingCurrent } }),
     processes: options.processes ?? {
       start: () => undefined,
       stop: async () => undefined,
@@ -300,10 +311,16 @@ function createHandler(
               executionPolicy: "plan" as const,
               permissionPersistence: "current-session" as const,
             };
+    const grant = options.parentGrant?.();
     return {
       parentMode,
-      parentAuthority,
-      liveAuthority: parentAuthority,
+      // A live grant the test sets is held to the mode's own ceiling, Full access.
+      parentAuthority:
+        grant === undefined
+          ? parentAuthority
+          : { ...parentAuthority, executionPolicy: "full-access" },
+      liveAuthority: grant?.live ?? parentAuthority,
+      ...(grant?.reviewed === true ? { parentReviewed: true } : {}),
       workspaceParent: {
         threadId: String(ids.thread),
         mode: parentMode,
@@ -377,6 +394,9 @@ function createHandler(
       ? {}
       : { onExecutionAccepted: options.onExecutionAccepted }),
     ...(options.drainRefusal === undefined ? {} : { drainRefusal: options.drainRefusal }),
+    ...(options.shieldReviewsHelper === undefined
+      ? {}
+      : { shieldReviewsHelper: options.shieldReviewsHelper }),
     authorizeCancellation: ({ run }) => options.authorizeCancellation?.({ run }) ?? true,
     authorizeParentThread: (input) => options.authorizeParentThread?.(input) ?? true,
     resolveCenterContext:
@@ -2619,6 +2639,193 @@ describe("agentRunRoutes", () => {
     expect(body.run.lifecycleStatus).toBe("starting");
   });
 
+  it("retries a helper at Accept edits under its Auto parent, and refuses it once the parent drops to Ask first", async () => {
+    const askFirst: AgentRunAuthority = {
+      filesystem: true,
+      shell: false,
+      git: false,
+      network: false,
+      tools: true,
+      subagents: true,
+      executionPolicy: "approval-gated",
+      permissionPersistence: "current-session",
+    };
+    const helper: AgentRunAuthority = { ...askFirst, executionPolicy: "auto-accept-edits" };
+    // Admitted at its own level, as the delegation tool admits a helper it narrowed.
+    let grant: { live: AgentRunAuthority; reviewed: boolean } = { live: helper, reviewed: false };
+    const { handler, token, persistence, orchestration, create } = createHandler({
+      parentMode: "work",
+      workspace: workspaceStub("work"),
+      parentGrant: () => grant,
+    });
+    const run = await startedRun(create, { ...creationBody(), role: "research" });
+    expect(run.authority).toEqual(helper);
+    const retry = async () => {
+      const current = persistence.getById(run.id);
+      if (current === undefined) throw new Error("Missing run");
+      if (current.lifecycleStatus !== "failed")
+        persistence.applyCommand({
+          kind: "fail-agent-run",
+          runId: run.id,
+          expectedVersion: current.version,
+          recoveryReason: "provider-unavailable",
+        });
+      return handler(
+        new Request("http://127.0.0.1/api/agent-runs/retry", {
+          method: "POST",
+          headers: { "content-type": "application/json", "x-octant-window-capability": token },
+          body: JSON.stringify({
+            runId: run.id,
+            expectedVersion: persistence.getById(run.id)?.version,
+          }),
+        }),
+      );
+    };
+
+    grant = { live: askFirst, reviewed: false };
+    expect((await retry())?.status).toBe(409);
+    expect(persistence.getById(run.id)?.lifecycleStatus).toBe("failed");
+    // The service answers a lowered parent as a refused command, not a throw.
+    const failed = persistence.getById(run.id);
+    if (failed === undefined) throw new Error("Missing run");
+    expect(orchestration.retry(run.id, failed.version, askFirst)).toMatchObject({
+      kind: "run-command-failed",
+      reason: "unsupported-transition",
+    });
+    expect(await orchestration.resume(run.id, failed.version, askFirst)).toMatchObject({
+      kind: "run-command-failed",
+      reason: "unsupported-transition",
+    });
+
+    grant = { live: askFirst, reviewed: true };
+    const accepted = await retry();
+    expect(accepted?.status).toBe(200);
+    expect(await accepted?.json()).toMatchObject({ run: { lifecycleStatus: "starting" } });
+  });
+
+  it("refuses a retry or resume of a helper Shield reviews when Shield cannot review it now, before anything is journaled", async () => {
+    const auto: AgentRunAuthority = {
+      filesystem: true,
+      shell: false,
+      git: false,
+      network: false,
+      tools: true,
+      subagents: true,
+      executionPolicy: "approval-gated",
+      permissionPersistence: "current-session",
+      reviewer: "octant-shield",
+    };
+    let reviews = false;
+    const judged: string[] = [];
+    const { handler, token, persistence, orchestration, create } = createHandler({
+      parentMode: "work",
+      workspace: workspaceStub("work"),
+      parentGrant: () => ({ live: auto, reviewed: true }),
+      shieldReviewsHelper: (parentThreadId) => {
+        judged.push(String(parentThreadId));
+        return reviews;
+      },
+    });
+    const helper = async (requestId: string) => {
+      const run = await startedRun(create, { ...creationBody(), role: "research", requestId });
+      expect(run.authority.reviewer).toBe("octant-shield");
+      return run;
+    };
+    // One helper each for Retry, Resume and a follow-up.
+    const failed = await helper("33333333-3333-4333-8333-333333333331");
+    persistence.applyCommand({
+      kind: "fail-agent-run",
+      runId: failed.id,
+      expectedVersion: persistence.getById(failed.id)?.version ?? failed.version,
+      recoveryReason: "provider-unavailable",
+    });
+    const interrupted = await helper("33333333-3333-4333-8333-333333333332");
+    persistence.applyCommand({
+      kind: "interrupt-agent-run",
+      runId: interrupted.id,
+      expectedVersion: persistence.getById(interrupted.id)?.version ?? interrupted.version,
+      recoveryReason: "restart-without-resumable-execution",
+    });
+    const completed = await helper("33333333-3333-4333-8333-333333333333");
+    orchestration.onSessionSettled({
+      runId: completed.id,
+      outcome: { kind: "completed", responseText: "Done" },
+    });
+    const send = (run: AgentRun, path: "retry" | "resume", message?: string) =>
+      handler(
+        new Request(`http://127.0.0.1/api/agent-runs/${path}`, {
+          method: "POST",
+          headers: { "content-type": "application/json", "x-octant-window-capability": token },
+          body: JSON.stringify({
+            runId: run.id,
+            expectedVersion: persistence.getById(run.id)?.version,
+            ...(message === undefined ? {} : { message }),
+          }),
+        }),
+      );
+
+    for (const [run, path, message] of [
+      [failed, "retry", undefined],
+      [interrupted, "resume", undefined],
+      [completed, "resume", "Now the tests."],
+    ] as const) {
+      const before = persistence.getById(run.id);
+      const refused = await send(run, path, message);
+      expect(refused?.status).toBe(409);
+      expect(await refused?.json()).toMatchObject({
+        kind: "run-command-failed",
+        reason: "reviewer-unavailable",
+      });
+      // Nothing journaled: the run is as it was.
+      expect(persistence.getById(run.id)).toEqual(before);
+    }
+    expect(judged).toHaveLength(3);
+    expect(new Set(judged)).toEqual(new Set([String(failed.parentThreadId)]));
+
+    reviews = true;
+    const accepted = await send(failed, "retry");
+    expect(accepted?.status).toBe(200);
+  });
+
+  it("refuses a retry or resume whose workspace no longer holds as a refused command, and leaves the run failed", async () => {
+    let bindingCurrent = true;
+    const { handler, token, persistence, orchestration, create } = createHandler({
+      parentMode: "work",
+      workspace: workspaceStub("work"),
+      workBindingCurrent: () => bindingCurrent,
+    });
+    const run = await startedRun(create, { ...creationBody(), role: "research" });
+    persistence.applyCommand({
+      kind: "fail-agent-run",
+      runId: run.id,
+      expectedVersion: persistence.getById(run.id)?.version ?? run.version,
+      recoveryReason: "provider-unavailable",
+    });
+    // The person rebinds the Work Project, so the run's binding is no longer current.
+    bindingCurrent = false;
+    const failed = persistence.getById(run.id);
+    if (failed === undefined) throw new Error("Missing run");
+
+    const response = await handler(
+      new Request("http://127.0.0.1/api/agent-runs/retry", {
+        method: "POST",
+        headers: { "content-type": "application/json", "x-octant-window-capability": token },
+        body: JSON.stringify({ runId: run.id, expectedVersion: failed.version }),
+      }),
+    );
+
+    expect(response?.status).toBe(409);
+    expect(await response?.json()).toMatchObject({
+      kind: "run-command-failed",
+      reason: "unsupported-transition",
+    });
+    expect(persistence.getById(run.id)?.lifecycleStatus).toBe("failed");
+    expect(await orchestration.resume(run.id, failed.version, run.authority)).toMatchObject({
+      kind: "run-command-failed",
+      reason: "unsupported-transition",
+    });
+  });
+
   it("requires an authorized explicit message to resume a completed child at a new generation", async () => {
     let authorized = true;
     const resume = vi.fn();
@@ -2690,17 +2897,21 @@ describe("agentRunRoutes", () => {
     async (removed, duringPreflight) => {
       let revoked = !duringPreflight;
       const resume = vi.fn();
+      const judgedAt: Array<string | undefined> = [];
       const { handler, token, persistence, orchestration, create } = createHandler({
         reasoning: "high",
-        listTargets: () => [
-          {
-            providerInstanceId: revoked && removed === "provider" ? "unavailable" : ids.provider,
-            modelIds: revoked && removed === "model" ? [] : ["gpt-4o"],
-            reasoningByModel: { "gpt-4o": revoked && removed === "reasoning" ? [] : ["high"] },
-            displayName: "Fixture",
-            driverKind: "openai",
-          },
-        ],
+        listTargets: (_parent, executionPolicy) => {
+          judgedAt.push(executionPolicy);
+          return [
+            {
+              providerInstanceId: revoked && removed === "provider" ? "unavailable" : ids.provider,
+              modelIds: revoked && removed === "model" ? [] : ["gpt-4o"],
+              reasoningByModel: { "gpt-4o": revoked && removed === "reasoning" ? [] : ["high"] },
+              displayName: "Fixture",
+              driverKind: "openai",
+            },
+          ];
+        },
         processes: {
           start: vi.fn(),
           resume,
@@ -2745,6 +2956,8 @@ describe("agentRunRoutes", () => {
       });
       expect(resume).not.toHaveBeenCalled();
       expect(persistence.getById(run.id)).toEqual(delivered.run);
+      // Judged at the helper's own level, as delegate judged it.
+      expect(judgedAt.at(-1)).toBe(run.authority.executionPolicy);
     },
   );
 

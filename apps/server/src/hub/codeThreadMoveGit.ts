@@ -439,6 +439,31 @@ export async function repositoryRemotes(repositoryRoot: string): Promise<Readonl
   return urls;
 }
 
+/**
+ * The remote a checkout's new branches start from (`origin`, else its only
+ * remote) and that remote's default branch as the clone recorded it.
+ * Undefined when the checkout names neither, so nothing is guessed.
+ */
+export async function defaultRemoteBranch(
+  repositoryRoot: string,
+): Promise<{ readonly remoteName: string; readonly baseBranch: string } | undefined> {
+  const names = (await git(repositoryRoot, ["remote"]).catch(() => ""))
+    .split("\n")
+    .filter((name) => name.length > 0);
+  const [only] = names;
+  const remoteName = names.includes("origin") ? "origin" : names.length === 1 ? only : undefined;
+  if (remoteName === undefined) return undefined;
+  const head = await git(repositoryRoot, [
+    "symbolic-ref",
+    "--short",
+    "-q",
+    `refs/remotes/${remoteName}/HEAD`,
+  ]).catch(() => "");
+  const prefix = `${remoteName}/`;
+  if (!head.startsWith(prefix) || head.length === prefix.length) return undefined;
+  return { remoteName, baseBranch: head.slice(prefix.length) };
+}
+
 /** The staged version of a file, or nothing when the index holds none or it is too large to read. */
 async function stagedText(
   root: string,

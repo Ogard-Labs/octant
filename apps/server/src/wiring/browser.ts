@@ -31,6 +31,7 @@ import {
   type EventActor,
   type ProjectId,
   type RememberedBrowserTransfer,
+  type ShellSettings,
   type StoredBrowserProfile,
   sameToolActionAuthority,
   type WindowId,
@@ -54,6 +55,7 @@ import { decodeCodeEvidenceReference } from "@octant/contracts/code-operations";
 import { ProductFeedbackService } from "../browser/productFeedbackService";
 import { createProductFeedbackThreadScope } from "../browser/productFeedbackThreadScope";
 import { isRoutineHostScope } from "../routineHostScope";
+import { isCoordinatorHostTurn } from "./threadSecrets";
 import { BrowserExtensionService } from "../browser/browserExtensionService";
 import { BrowserProfileService } from "../browser/browserProfileService";
 import {
@@ -92,7 +94,10 @@ import {
   workThreadAccessOf,
   type AppToolThreadLevel,
 } from "@octant/domain";
-import { prepareBrowserDownloadHoldRoot } from "@octant/host-runtime";
+import {
+  prepareBrowserDownloadHoldRoot,
+  type BrowserComponentReadBudget,
+} from "@octant/host-runtime";
 import { createBrowserDownloadJournal } from "../browser/browserDownloadJournal";
 import type { ServerStart } from "./serverShape";
 import type { AuthorityWiring } from "./authority";
@@ -143,7 +148,14 @@ export type BrowserDependencies = Pick<ServerStart, "options" | "persistence"> &
     | "resolveProjectStrict"
     | "resolveThreadStrict"
     | "workThreadProjection"
-  >;
+  > & {
+    /**
+     * True when the thread currently runs a host-scope turn that is NOT an
+     * admitted local coordinator/worker turn (e.g. a routine or peer-member
+     * thread action), so Browser's service layer keeps it unattended.
+     */
+    readonly hasUnattendedHostTurn?: (threadId: string) => boolean;
+  };
 
 export function wireBrowser(deps: BrowserDependencies) {
   const {
@@ -796,7 +808,18 @@ export function wireBrowser(deps: BrowserDependencies) {
         },
       ),
       recordExternalContentIngestion: (input) => externalContentIngestionStore.record(input),
-      isUnattendedScope: isRoutineHostScope,
+      isUnattendedScope: (windowId, threadId) => {
+        if (!isRoutineHostScope(windowId)) return false;
+        if (threadId === undefined) return true;
+        const key = String(threadId);
+        if (deps.hasUnattendedHostTurn?.(key) === true) return true;
+        try {
+          const thread = persistence.readCodeThread(decodeCodeThreadId(key));
+          return thread === undefined || !isCoordinatorHostTurn(windowId, thread);
+        } catch {
+          return true;
+        }
+      },
       // The person's "Let agents download files" switch, read each time: it
       // lives in shell settings, which only a local window writes.
       agentDownloadsEnabled: () =>
@@ -805,6 +828,12 @@ export function wireBrowser(deps: BrowserDependencies) {
         browserTransferLimits(persistence.readShellSettings()?.settings ?? defaultShellSettings()),
       waitLimitMs: browserWaitLimitMs,
       strict: resolveThreadStrict,
+      recordingFrameRate: () =>
+        (persistence.readShellSettings()?.settings ?? defaultShellSettings())
+          .browserRecordingFrameRate,
+      recordingSizeLimitMegabytes: () =>
+        (persistence.readShellSettings()?.settings ?? defaultShellSettings())
+          .browserRecordingSizeLimitMegabytes,
       downloads: createBrowserDownloadJournal({
         journal: persistence.journal,
         connection: persistence.connection,
@@ -896,6 +925,7 @@ export function wireBrowser(deps: BrowserDependencies) {
       record: (record, actor) => credentialUseJournal.record(record, actor),
       now: processAuthorityTime,
       uuid: randomUUID,
+      strict: (threadId) => resolveThreadStrict(String(threadId)),
     });
     const browserExtensionService = new BrowserExtensionService({
       dataDirectory: persistence.dataDirectory,
@@ -988,7 +1018,12 @@ export function wireBrowser(deps: BrowserDependencies) {
             ...(input.expectedObservationRevision === undefined
               ? {}
               : { expectedObservationRevision: input.expectedObservationRevision }),
-            ...(input.withMarkup === true ? { withMarkup: true } : {}),
+            ...feedbackPointRead({
+              withMarkup: input.withMarkup === true,
+              // Only a pick asks; a note keeps the sign-in check whatever the level.
+              strict: input.withMarkup !== true || resolveThreadStrict(input.threadId),
+              settings: persistence.readShellSettings()?.settings ?? defaultShellSettings(),
+            }),
             ...(input.current === undefined ? {} : { current: input.current }),
             ...(input.signal === undefined ? {} : { signal: input.signal }),
           })) ?? { status: "unavailable" },
@@ -1257,4 +1292,30 @@ export function createBrowserRememberCallbacks(input: {
   };
 
   return { rememberBrowserOrigin, rememberBrowserProfileSite, rememberBrowserTransfer };
+}
+
+/**
+ * What the feedback service's point read asks the Browser for. Only the
+ * element picker reads markup; its component read is held to the person's
+ * Settings › Limits values, and outside Strict a sign-in field does not refuse
+ * it. Under Strict, and for every note, the all-frame sign-in check stays.
+ */
+export function feedbackPointRead(input: {
+  readonly withMarkup: boolean;
+  readonly strict: boolean;
+  readonly settings: Pick<ShellSettings, "pickComponentPropertyReads" | "pickComponentDepth">;
+}): {
+  readonly withMarkup?: true;
+  readonly componentRead?: BrowserComponentReadBudget;
+  readonly readsSignInPages?: true;
+} {
+  if (!input.withMarkup) return {};
+  return {
+    withMarkup: true,
+    componentRead: {
+      propertyReads: input.settings.pickComponentPropertyReads,
+      depth: input.settings.pickComponentDepth,
+    },
+    ...(input.strict ? {} : { readsSignInPages: true }),
+  };
 }

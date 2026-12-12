@@ -42,11 +42,16 @@ import {
   buildAutomationRunForOccurrence,
 } from "./automationRunIdentity";
 import type { AutomationFileObservationDecision } from "./automationFileSourceState";
-import type { AutomationEventObservation } from "./automationEventSourceState";
+import {
+  checkpointWithPendingDigests,
+  journaledEventCheckpoint,
+  type AutomationEventObservation,
+} from "./automationEventSourceState";
 import { automationChatSubmissionId, automationCodeOperationId } from "./automationRunIdentity";
 import { automationDispatchPromptText } from "./automationFileContext";
 import {
   automationFollowUpTurnPrompt,
+  automationRunsInThread,
   automationThreadFinishedTargetReference,
   automationThreadFinishedTurnPrompt,
   decodeAutomationFinishWaitRecord,
@@ -118,7 +123,11 @@ export interface AutomationSchedulerPassSummary {
 export interface AutomationSchedulerServiceOptions {
   readonly store: Pick<
     AutomationEventStore,
-    "appendOccurrenceLedger" | "appendRunCreated" | "appendRunStatusChanged" | "replayEach"
+    | "appendOccurrenceLedger"
+    | "appendRunCreated"
+    | "appendRunStatusChanged"
+    | "replayEach"
+    | "transaction"
   >;
   readonly projection: AutomationProjection;
   readonly dispatch: AutomationDispatchPort;
@@ -286,15 +295,24 @@ export class AutomationSchedulerService {
       checkpoint.observationRevision !== input.previousObservationRevision + 1 ||
       checkpoint.automaticStarts !==
         (previous?.automaticStarts ?? 0) + (input.decision.kind === "claim" ? 1 : 0) ||
-      checkpoint.automaticStarts > definition.trigger.automaticStartLimit
+      // Only a claim spends the allowance. A look that stops for Review
+      // after the person lowered the allowance below the starts already used
+      // still commits, so the routine shows it needs Review.
+      (input.decision.kind === "claim" &&
+        definition.trigger.automaticStartLimit !== undefined &&
+        checkpoint.automaticStarts > definition.trigger.automaticStartLimit)
     )
       return "stale";
     const at = this.#now();
+    // A pending event's data is journaled on the look that first records it;
+    // later looks, and the claimed run's copy of the checkpoint, carry its digest.
+    const journaled = journaledEventCheckpoint(checkpoint, previous);
+    const withDigests = checkpointWithPendingDigests(checkpoint);
     const events: AutomationOccurrenceLedgerEvent[] = [
       {
         kind: "event-source-observed",
         definitionRevision: definition.definitionRevision,
-        checkpoint,
+        checkpoint: journaled,
         at,
       },
     ];
@@ -305,16 +323,23 @@ export class AutomationSchedulerService {
         kind: "integration-event",
         automationId: definition.id,
         definitionRevision: definition.definitionRevision,
-        source: input.decision.receipt,
+        source: { ...input.decision.receipt, checkpoint: withDigests },
       };
       run = buildAutomationRunForOccurrence({ definition, occurrence, now: at });
-      this.#store.appendRunCreated({ run });
       events.push({ kind: "occurrence-claimed", occurrence, runId: run.id, at });
     }
-    this.#store.appendOccurrenceLedger({
-      automationId: definition.id,
-      expectedVersion: definition.version,
-      events,
+    // The run's copy holds a delivery first seen on this look by digest only,
+    // so a run journaled without its look would lose that delivery's data.
+    // One unit: both records commit, or neither does and the source still
+    // holds the delivery for the next look.
+    const claimed = run;
+    this.#store.transaction(() => {
+      if (claimed !== undefined) this.#store.appendRunCreated({ run: claimed });
+      this.#store.appendOccurrenceLedger({
+        automationId: definition.id,
+        expectedVersion: definition.version,
+        events,
+      });
     });
     if (run !== undefined)
       this.#offer(
@@ -512,9 +537,12 @@ export class AutomationSchedulerService {
       String(turn.authority.projectId) !== String(snapshot.projectId) ||
       String(turn.authority.hostId) !== String(snapshot.hostId) ||
       String(turn.authority.bindingRevisionId) !== String(snapshot.binding.bindingRevisionId) ||
-      String(turn.authority.providerInstanceId) !==
-        String(snapshot.executionProfile.providerInstanceId) ||
-      String(turn.authority.modelId) !== String(snapshot.executionProfile.modelId)
+      // An in-thread run follows its thread's provider and model, which the
+      // person may have changed since the routine was saved.
+      (!automationRunsInThread(snapshot) &&
+        (String(turn.authority.providerInstanceId) !==
+          String(snapshot.executionProfile.providerInstanceId) ||
+          String(turn.authority.modelId) !== String(snapshot.executionProfile.modelId)))
     )
       return;
     const lifecycle =
@@ -551,7 +579,7 @@ export class AutomationSchedulerService {
             automationThreadFinishedTargetReference(run.occurrence),
           )
         : snapshot.targetPolicy === "same-thread"
-          ? automationFollowUpTurnPrompt(snapshot.taskPrompt)
+          ? automationFollowUpTurnPrompt(automationDispatchPromptText(run))
           : automationDispatchPromptText(run);
     if (
       String(thread.id) !== String(run.threadId) ||
@@ -561,8 +589,9 @@ export class AutomationSchedulerService {
       String(turn.checkoutId) !== String(thread.checkoutId) ||
       String(turn.operationId) !== String(automationCodeOperationId(run)) ||
       String(turn.sessionId) !== String(run.firstTurnRequestId) ||
-      String(turn.providerInstanceId) !== String(snapshot.executionProfile.providerInstanceId) ||
-      String(turn.modelId) !== String(snapshot.executionProfile.modelId) ||
+      (!automationRunsInThread(snapshot) &&
+        (String(turn.providerInstanceId) !== String(snapshot.executionProfile.providerInstanceId) ||
+          String(turn.modelId) !== String(snapshot.executionProfile.modelId))) ||
       observed.prompt !== prompt
     )
       return;
@@ -628,7 +657,7 @@ export class AutomationSchedulerService {
           ? {
               failure: {
                 reason: "runtime-failed",
-                message: `The routine's ${mode} turn failed. Open its thread for details.`,
+                message: `The automation's ${mode} turn failed. Open its thread for details.`,
               },
             }
           : {}),
@@ -656,6 +685,10 @@ export class AutomationSchedulerService {
       run.occurrence.definitionRevision === definition.definitionRevision
     ) {
       const previous = this.#projection.getEventSource(definition.id);
+      // A claim and its look commit as one unit, so a run without its look
+      // comes from a journal written before digests: its copy still carries
+      // each pending event's data. A digest no earlier look matches is a lost
+      // window that waits for Review, as on any look.
       const checkpoint = run.occurrence.source.checkpoint;
       if (
         (previous?.observationRevision ?? 0) === checkpoint.observationRevision - 1 &&
@@ -664,7 +697,7 @@ export class AutomationSchedulerService {
         events.push({
           kind: "event-source-observed",
           definitionRevision: definition.definitionRevision,
-          checkpoint,
+          checkpoint: journaledEventCheckpoint(checkpoint, previous),
           at: out.now,
         });
       else if (
@@ -835,8 +868,9 @@ export class AutomationSchedulerService {
       run.definitionSnapshot.targetPolicy === "same-thread" &&
       run.cancellationTombstone === undefined
     ) {
-      // A follow-up whose thread is busy waits here, and its dispatch up to
-      // the intent is synchronous, so a pass never sees one mid-dispatch.
+      // A follow-up whose thread is busy waits here. Its dispatch from the move
+      // to dispatching up to the intent is synchronous, so a pass never sees
+      // one midway; only a look at its thread's folder comes before the move.
       // It is offered again on every pass rather than through the lease: a
       // turn can run for hours, and a lease recovery would journal two rows
       // every few minutes for a run that has not changed.
@@ -889,6 +923,19 @@ export class AutomationSchedulerService {
       const claim = current.runtimeLaunchClaim;
       if (claim !== undefined && out.nowMs < parseUtc(claim.leaseExpiresAt)) {
         this.#addWake(out, parseUtc(claim.leaseExpiresAt));
+        return;
+      }
+      if (claim === undefined && current.definitionSnapshot.targetPolicy === "same-thread") {
+        // An in-thread run that recorded its thread but has not begun its
+        // launch waits for that thread or for capacity and journals nothing
+        // while it waits, so it is offered on every pass, as the wait before
+        // its thread is recorded is.
+        try {
+          this.#dispatch.offer({ definition, run: current });
+        } catch {
+          // The waiting run is durable; the next pass offers it again.
+        }
+        this.#addWake(out, out.nowMs + FOLLOW_UP_BUSY_RECHECK_MS);
         return;
       }
       this.#offer(definition, current);
@@ -1171,10 +1218,18 @@ export class AutomationSchedulerService {
 
   #offer(definition: AutomationDefinition, run: AutomationRun): void {
     const key = `${String(run.id)}:${run.lifecycle}:${run.version}`;
-    if (this.#offered.has(key)) return;
+    // A run that recorded its thread and holds no live launch claim (recovery
+    // offers it only then) is offered on every pass: one that waits for
+    // provider capacity journals nothing while it waits, so its version never
+    // changes, and offering each version once left it waiting until a restart.
+    const awaitsLaunch =
+      run.lifecycle === "dispatching" &&
+      run.dispatchIntent !== undefined &&
+      run.firstTurnAcceptance === undefined;
+    if (this.#offered.has(key) && !awaitsLaunch) return;
     this.#offered.add(key);
     try {
-      this.#dispatch.offer({ definition, run });
+      this.#dispatch.offer({ definition, run, dispatchThrew: () => this.#offered.delete(key) });
     } catch {
       // The claim is durable; a lost notification re-offers after restart.
       this.#offered.delete(key);

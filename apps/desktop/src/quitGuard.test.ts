@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from "vitest";
-import { buildQuitConfirmation, evaluateQuitRequest } from "./quitGuard";
+import { askQuitConfirmation, buildQuitConfirmation, evaluateQuitRequest } from "./quitGuard";
 import type { LocalHostSnapshot } from "./hostLifecycle";
 
 function snapshot(activeAgentCount: number): LocalHostSnapshot {
@@ -116,5 +116,79 @@ describe("desktop quit guard", () => {
       "Cancel",
       "Quit and stop work",
     ]);
+  });
+
+  describe("asking the window", () => {
+    const copy = buildQuitConfirmation(snapshot(1), { offerMove: true });
+
+    it.each([0, 1, 2])(
+      "returns the button %i the window reported without a native dialog",
+      async (index) => {
+        const askNative = vi.fn(async () => 9);
+        await expect(
+          askQuitConfirmation({
+            copy,
+            askWindow: async () => ({ status: "answered", index }),
+            askNative,
+            nativeAllowed: () => true,
+          }),
+        ).resolves.toBe(index);
+        expect(askNative).not.toHaveBeenCalled();
+      },
+    );
+
+    it("shows the native dialog with the same copy when no window can answer", async () => {
+      const askNative = vi.fn(async () => 1);
+      await expect(
+        askQuitConfirmation({
+          copy,
+          askWindow: async () => ({ status: "unavailable" }),
+          askNative,
+          nativeAllowed: () => true,
+        }),
+      ).resolves.toBe(1);
+      expect(askNative).toHaveBeenCalledWith(copy);
+    });
+
+    it("falls back to the native dialog when asking the window throws", async () => {
+      const askNative = vi.fn(async () => 0);
+      await expect(
+        askQuitConfirmation({
+          copy,
+          askWindow: async () => {
+            throw new Error("window gone");
+          },
+          askNative,
+          nativeAllowed: () => true,
+        }),
+      ).resolves.toBe(0);
+      expect(askNative).toHaveBeenCalledOnce();
+    });
+
+    it("treats a window lost after it showed the question as Cancel, never as a native quit", async () => {
+      const askNative = vi.fn(async () => 1);
+      await expect(
+        askQuitConfirmation({
+          copy,
+          askWindow: async () => ({ status: "lost" }),
+          askNative,
+          nativeAllowed: () => true,
+        }),
+      ).resolves.toBe(copy.cancelId);
+      expect(askNative).not.toHaveBeenCalled();
+    });
+
+    it("cancels instead of opening a window-less native box while an update or the system is quitting", async () => {
+      const askNative = vi.fn(async () => 1);
+      await expect(
+        askQuitConfirmation({
+          copy,
+          askWindow: async () => ({ status: "unavailable" }),
+          askNative,
+          nativeAllowed: () => false,
+        }),
+      ).resolves.toBe(copy.cancelId);
+      expect(askNative).not.toHaveBeenCalled();
+    });
   });
 });

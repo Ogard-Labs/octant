@@ -1,0 +1,35 @@
+/* The hover card of a pull request named in thread text; the reference itself
+   is drawn by ui/inline-reference.css. */
+
+.pr-preview-card {
+  display: grid;
+  gap: var(--oct-space-1);
+  max-width: 300px;
+  padding: var(--oct-space-2) var(--oct-space-3);
+}
+
+.pr-preview-card__head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--oct-space-2);
+}
+
+.pr-preview-card__repo {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.pr-preview-card__title {
+  margin: 0;
+  color: var(--oct-fg);
+  font-size: var(--oct-text-detail);
+  font-weight: var(--oct-weight-medium);
+  line-height: var(--oct-leading-tight);
+}
+
+.pr-preview-card__meta {
+  margin: 0;
+}

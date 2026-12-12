@@ -2,7 +2,7 @@ import type { AgentRunClient } from "@octant/client-runtime/agent-run-client";
 import { act, cleanup, render, screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { ThreadSubagentsTray } from "./ComposerSubagentsTray";
+import { EnvironmentSubagents } from "../environment/EnvironmentSubagents";
 import { observedChildFixture } from "./agentActivityFixtures";
 import { TurnActivityRows } from "../transcript/TurnActivityRows";
 import { ReplyDetailContext } from "../transcript/replyDetail";
@@ -132,21 +132,21 @@ describe("TurnSubagentRows", () => {
     expect(await screen.findByRole("listitem")).toHaveTextContent("Inspect parser");
   });
 
-  it("reads the thread's subagents once for the composer's tray and the transcript's rows", async () => {
+  it("reads the thread's subagents once for Environment's Agents and the transcript's rows", async () => {
     const pane = client([
       run("90000000-0000-4000-8000-000000000001", { lifecycleStatus: "running" }),
     ]);
-    const trayOwn = client([]);
+    const environmentOwn = client([]);
     render(
       <ThreadSubagentsProvider client={pane.client} threadId={threadId}>
         <TurnSubagentRows window={{ from: "2026-11-17T09:59:00.000Z" }} />
-        <ThreadSubagentsTray client={trayOwn.client} threadId={threadId} />
+        <EnvironmentSubagents client={environmentOwn.client} threadId={threadId} />
       </ThreadSubagentsProvider>,
     );
     await screen.findByRole("list", { name: "Agents" });
-    expect(await screen.findByRole("button", { name: /Agents,/ })).toBeVisible();
+    expect(await screen.findByRole("list", { name: "Running agents" })).toBeVisible();
     expect(pane.parentSummary).toHaveBeenCalled();
-    expect(trayOwn.parentSummary).not.toHaveBeenCalled();
+    expect(environmentOwn.parentSummary).not.toHaveBeenCalled();
   });
 
   it("opens the subagent's conversation when its row is clicked or Enter is pressed on it", async () => {

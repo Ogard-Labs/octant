@@ -17,6 +17,8 @@ import {
   ThreadWakeupService,
   type ThreadWakeupLimits,
   type ThreadWakeupModePort,
+  type ThreadWakeupServiceOptions,
+  type PullRequestMergeObservation,
 } from "./threadWakeupService";
 
 const START = Date.parse("2026-11-14T12:00:00.000Z");
@@ -97,10 +99,12 @@ function service(
   hostStartedAt = new Date(time.now()),
   limits?: ThreadWakeupLimits,
   refusesNewTurns?: () => boolean,
+  readPullRequest?: ThreadWakeupServiceOptions["readPullRequest"],
 ) {
   return new ThreadWakeupService({
     ...(limits === undefined ? {} : { limits: () => limits }),
     ...(refusesNewTurns === undefined ? {} : { refusesNewTurns }),
+    ...(readPullRequest === undefined ? {} : { readPullRequest, bindingCurrent: () => true }),
     journal,
     clock: () => new Date(time.now()),
     uuid: () => crypto.randomUUID(),
@@ -124,6 +128,304 @@ function journaledChanges(journal: Journal): string[] {
 }
 
 describe("thread wake-ups", () => {
+  const mergeRequest = {
+    mode: "code" as const,
+    threadId,
+    repository: "team/project",
+    number: 12,
+    baseBranch: "main",
+    prompt: "Pull the update, rebuild and repeat the assessment.",
+  };
+  const target = { pullRequestId: "PR_abcd", bindingKey: "project-checkout" };
+  const merged = {
+    ...target,
+    status: "merged" as const,
+    baseBranch: "main",
+    mergeCommit: "a".repeat(40),
+  };
+
+  it("keeps a named pull request waiting across restart and resumes its thread once after merge", async () => {
+    const time = fakeTime();
+    const { journal } = openJournal(time.now);
+    let observation: PullRequestMergeObservation = { ...target, status: "open" };
+    const observe = vi.fn(async () => observation);
+    const code = port();
+    const makeService = () =>
+      service(time, journal, code, new Date(time.now()), undefined, undefined, observe);
+    const before = makeService();
+    before.start();
+    const armed = await before.schedulePullRequestMerge(mergeRequest);
+    if (armed.status !== "scheduled") throw new Error("Expected a merge watch");
+    expect(armed.wakeup.humanSchedule).toContain("team/project#12");
+    await time.advanceTo(START + 60_000);
+    expect(code.startTurn).not.toHaveBeenCalled();
+    before.stop();
+    observation = merged;
+    const after = makeService();
+    after.start();
+    await time.advanceTo(START + 120_000);
+    await time.advanceTo(START + 240_000);
+    expect(code.startTurn).toHaveBeenCalledOnce();
+    expect(code.startTurn).toHaveBeenCalledWith(
+      threadId,
+      expect.stringContaining(merged.mergeCommit),
+      armed.wakeup.id,
+      expect.any(Function),
+    );
+    expect(code.startTurn).toHaveBeenCalledWith(
+      threadId,
+      expect.stringContaining(mergeRequest.prompt),
+      armed.wakeup.id,
+      expect.any(Function),
+    );
+    expect(after.list("code", threadId)).toEqual([]);
+  });
+
+  it.each([true, false])(
+    "finishes launching an admitted Work turn only while its binding stays current (current: %s)",
+    async (stillBound) => {
+      const time = fakeTime();
+      const { journal } = openJournal(time.now);
+      const providerReady = Promise.withResolvers<void>();
+      const send = vi.fn();
+      let bound = true;
+      const work = port({
+        startTurn: async (_id, prompt, submissionId, current) => {
+          // Work records acceptance before its provider is ready to receive the prompt.
+          void providerReady.promise.then(() => {
+            if (current?.()) send(prompt);
+          });
+          return wakeupTurnOutcome(Promise.resolve({ kind: "accepted" }), String(submissionId));
+        },
+      });
+      const wakeups = new ThreadWakeupService({
+        journal,
+        clock: () => new Date(time.now()),
+        uuid: () => crypto.randomUUID(),
+        ports: { work, code: port() },
+        schedule: time.schedule,
+        unschedule: time.unschedule,
+        readPullRequest: async () => merged,
+        bindingCurrent: () => bound,
+      });
+      wakeups.start();
+      await wakeups.schedulePullRequestMerge({ ...mergeRequest, mode: "work" });
+      await flush();
+      expect(journaledChanges(journal)).toEqual(["scheduled", "fired"]);
+      expect(send).not.toHaveBeenCalled();
+      bound = stillBound;
+      providerReady.resolve();
+      await flush();
+      expect(send).toHaveBeenCalledTimes(stillBound ? 1 : 0);
+      wakeups.stop();
+    },
+  );
+
+  it("stopping a watch during a forge read prevents a late merge from starting its turn", async () => {
+    const time = fakeTime();
+    const { journal } = openJournal(time.now);
+    const code = port();
+    const pending = Promise.withResolvers<PullRequestMergeObservation>();
+    const observe = vi
+      .fn<NonNullable<ThreadWakeupServiceOptions["readPullRequest"]>>()
+      .mockResolvedValueOnce({ ...target, status: "open" })
+      .mockImplementation(() => pending.promise);
+    const wakeups = service(
+      time,
+      journal,
+      code,
+      new Date(time.now()),
+      undefined,
+      undefined,
+      observe,
+    );
+    wakeups.start();
+    const armed = await wakeups.schedulePullRequestMerge(mergeRequest);
+    if (armed.status !== "scheduled") throw new Error("Expected a merge watch");
+    await time.advanceTo(START + 60_000);
+    expect(observe).toHaveBeenCalledTimes(2);
+    wakeups.cancel(armed.wakeup.id);
+    pending.resolve(merged);
+    await flush();
+    expect(code.startTurn).not.toHaveBeenCalled();
+    expect(time.pendingTimers()).toBe(0);
+  });
+
+  it("replays the same admitted submission when the host crashes before recording delivery", async () => {
+    const time = fakeTime();
+    const { journal, connection } = openJournal(time.now);
+    connection.exec("CREATE TABLE admitted_watches (id TEXT PRIMARY KEY)");
+    const startTurn = vi.fn<ThreadWakeupModePort["startTurn"]>(
+      async (_thread, _prompt, submissionId) => {
+        if (!submissionId) throw new Error("The continuation needs a stable submission id");
+        connection.prepare("INSERT OR IGNORE INTO admitted_watches VALUES (?)").run(submissionId);
+        return { status: "started", turnId: submissionId };
+      },
+    );
+    const observe = vi
+      .fn<NonNullable<ThreadWakeupServiceOptions["readPullRequest"]>>()
+      .mockResolvedValueOnce({ ...target, status: "open" })
+      .mockResolvedValue(merged);
+    const makeService = () =>
+      service(
+        time,
+        journal,
+        port({ startTurn }),
+        new Date(time.now()),
+        undefined,
+        undefined,
+        observe,
+      );
+    const before = makeService();
+    before.start();
+    const armed = await before.schedulePullRequestMerge(mergeRequest);
+    if (armed.status !== "scheduled") throw new Error("Expected a watch");
+    const fault = vi.spyOn(journal, "append").mockImplementationOnce(() => {
+      throw new Error("Delivery receipt could not commit");
+    });
+    try {
+      await time.advanceTo(START + 60_000);
+      expect(fault).toHaveBeenCalledOnce();
+      expect(journaledChanges(journal)).toEqual(["scheduled"]);
+      expect(time.pendingTimers()).toBe(1);
+      before.stop();
+      expect(time.pendingTimers()).toBe(0);
+      const after = makeService();
+      after.start();
+      await flush();
+      expect(startTurn.mock.calls.map((call) => call[2])).toEqual([
+        armed.wakeup.id,
+        armed.wakeup.id,
+      ]);
+      expect(connection.prepare("SELECT id FROM admitted_watches").all()).toEqual([
+        { id: armed.wakeup.id },
+      ]);
+      expect(journaledChanges(journal)).toEqual(["scheduled", "fired"]);
+      expect(after.list("code", threadId)).toEqual([]);
+      expect(time.pendingTimers()).toBe(0);
+      after.stop();
+    } finally {
+      fault.mockRestore();
+      connection.close();
+    }
+  });
+
+  it("ignores a forge response to the stopped host even after the watch is rearmed on restart", async () => {
+    const time = fakeTime();
+    const { journal } = openJournal(time.now);
+    const code = port();
+    const pending = Promise.withResolvers<PullRequestMergeObservation>();
+    const observe = vi
+      .fn<NonNullable<ThreadWakeupServiceOptions["readPullRequest"]>>()
+      .mockResolvedValueOnce({ ...target, status: "open" })
+      .mockImplementationOnce(() => pending.promise)
+      .mockResolvedValue({ ...target, status: "open" });
+    const wakeups = service(
+      time,
+      journal,
+      code,
+      new Date(time.now()),
+      undefined,
+      undefined,
+      observe,
+    );
+    wakeups.start();
+    await wakeups.schedulePullRequestMerge(mergeRequest);
+    await time.advanceTo(START + 60_000);
+    wakeups.stop();
+    wakeups.start();
+    await flush();
+    pending.resolve(merged);
+    await flush();
+    expect(code.startTurn).not.toHaveBeenCalled();
+    expect(time.pendingTimers()).toBe(1);
+    wakeups.stop();
+    expect(time.pendingTimers()).toBe(0);
+  });
+
+  it("does not arm a watch from a tool read that outlived its host session", async () => {
+    const time = fakeTime();
+    const { journal } = openJournal(time.now);
+    const read = Promise.withResolvers<PullRequestMergeObservation>();
+    const wakeups = service(
+      time,
+      journal,
+      port(),
+      new Date(time.now()),
+      undefined,
+      undefined,
+      () => read.promise,
+    );
+    wakeups.start();
+    const arming = wakeups.schedulePullRequestMerge(mergeRequest);
+    wakeups.stop();
+    wakeups.start();
+    read.resolve(merged);
+    expect(await arming).toMatchObject({ status: "refused" });
+    expect(journaledChanges(journal)).toEqual([]);
+    expect(time.pendingTimers()).toBe(0);
+  });
+
+  it("resumes an already merged assignment when a busy thread is ready using the same submission identity", async () => {
+    const time = fakeTime();
+    const { journal } = openJournal(time.now);
+    const startTurn = vi
+      .fn<ThreadWakeupModePort["startTurn"]>()
+      .mockResolvedValueOnce({ status: "busy" })
+      .mockResolvedValue({ status: "started", turnId: "assessment" });
+    const observe = vi.fn(async () => merged);
+    const wakeups = service(
+      time,
+      journal,
+      port({ startTurn }),
+      new Date(time.now()),
+      undefined,
+      undefined,
+      observe,
+    );
+    wakeups.start();
+    const armed = await wakeups.schedulePullRequestMerge(mergeRequest);
+    if (armed.status !== "scheduled") throw new Error("Expected a merge watch");
+    await flush();
+    await time.advanceTo(START + 15_000);
+    expect(startTurn.mock.calls.map((call) => call[2])).toEqual([armed.wakeup.id, armed.wakeup.id]);
+    expect(wakeups.list("code", threadId)).toEqual([]);
+  });
+
+  it.each([
+    { ...target, status: "closed" as const },
+    { ...merged, baseBranch: "release" },
+    { ...merged, pullRequestId: "PR_replacement" },
+    { ...merged, bindingKey: "changed-checkout" },
+    { status: "refused" as const, reason: "Project access revoked" },
+  ])(
+    "ends a watch whose condition or authority no longer permits the follow-up ($status)",
+    async (observation) => {
+      const time = fakeTime();
+      const { journal } = openJournal(time.now);
+      const code = port();
+      const observe = vi
+        .fn<NonNullable<ThreadWakeupServiceOptions["readPullRequest"]>>()
+        .mockResolvedValueOnce({ ...target, status: "open" })
+        .mockResolvedValue(observation);
+      const wakeups = service(
+        time,
+        journal,
+        code,
+        new Date(time.now()),
+        undefined,
+        undefined,
+        observe,
+      );
+      wakeups.start();
+      await wakeups.schedulePullRequestMerge(mergeRequest);
+      await time.advanceTo(START + 60_000);
+      expect(code.startTurn).not.toHaveBeenCalled();
+      expect(wakeups.list("code", threadId)).toEqual([]);
+      expect(journaledChanges(journal)).toEqual(["scheduled", "ended"]);
+    },
+  );
+
   it("records a wake-up the agent asks for, shows it in its thread, and starts the thread's turn at the due time", async () => {
     const time = fakeTime();
     const { journal } = openJournal(time.now);

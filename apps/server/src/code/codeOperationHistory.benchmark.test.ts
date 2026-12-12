@@ -2,12 +2,8 @@ import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
-import {
-  CodeOperationEventFrame,
-  decodeCodeOperationId,
-  decodeCodeThreadId,
-  decodeEventActor,
-} from "@octant/contracts";
+import { decodeCodeOperationId, decodeCodeThreadId, decodeEventActor } from "@octant/contracts";
+import { CodeOperationEventFrame } from "@octant/contracts/code-operation-events";
 import { AggregateHeadsProjection } from "../persistence/aggregateHeadsProjection";
 import { EventRegistry } from "../persistence/eventRegistry";
 import { Journal } from "../persistence/journal";

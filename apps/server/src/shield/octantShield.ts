@@ -3,6 +3,8 @@ import {
   MAX_SHIELD_REASON_LENGTH,
   SHIELD_WATCHER_LABELS,
   type GuardrailLevel,
+  type ProviderInstanceId,
+  type ProviderModelId,
   type SafeNetworkPlace,
   type ShieldDecision,
   type ShieldModelChoice,
@@ -80,8 +82,30 @@ export interface ShieldSpendPort {
  * another reviewer, Plan, Full access), and the prompt goes where it went
  * before Shield existed.
  */
+/**
+ * The provider instance and model a helper runs on. Shield reviews a helper
+ * through that runtime's approvals, so whether it can is judged there, not on
+ * the parent's runtime.
+ */
+export interface ShieldHelperRuntime {
+  readonly providerInstanceId: ProviderInstanceId;
+  readonly modelId: ProviderModelId;
+}
+
 export interface ShieldThreadFacts {
-  readonly reviewing: (threadId: string) =>
+  /**
+   * With `asAuto`, whether Shield would review a helper of the thread were the
+   * thread at Auto, for a helper that recorded Shield as its reviewer under a
+   * parent at Full access. With `runtime`, the prompt is a helper's on that
+   * runtime: a helper's session has no reviewer of the provider's own, so the
+   * person's choice resolves as on a provider without one, at whatever level
+   * the parent holds.
+   */
+  readonly reviewing: (
+    threadId: string,
+    asAuto?: boolean,
+    runtime?: ShieldHelperRuntime,
+  ) =>
     | {
         readonly projectId?: string | undefined;
         readonly level: GuardrailLevel;
@@ -144,6 +168,17 @@ export interface ShieldReviewRequest {
   readonly alsoTainted?: boolean | undefined;
   /** What the Watcher found in what a subagent read, beside its parent's. */
   readonly alsoWatcherLabels?: ReadonlyArray<ShieldWatcherLabel> | undefined;
+  /**
+   * A subagent that recorded Shield as its reviewer: Shield answers it as it
+   * would its parent at Auto, whatever level the parent holds above that.
+   */
+  readonly asAuto?: true | undefined;
+  /**
+   * A helper's own runtime, on which Shield is judged. Its session carries no
+   * reviewer of the provider's own, so where the person chose the provider's
+   * own reviewer, Shield answers the helper instead of the person.
+   */
+  readonly runtime?: ShieldHelperRuntime | undefined;
   readonly signal?: AbortSignal | undefined;
 }
 
@@ -167,6 +202,11 @@ export interface ShieldTranscriptRecord {
  */
 export interface ShieldReviewPort {
   readonly review: (request: ShieldReviewRequest) => Promise<ShieldDecision | undefined>;
+  /**
+   * Whether Shield would review this thread's prompts were it at Auto, or,
+   * given a helper's runtime, that helper's prompts on it.
+   */
+  readonly reviewsAsAuto?: (threadId: string, runtime?: ShieldHelperRuntime) => boolean;
   readonly recordOnTranscript?: (input: ShieldTranscriptRecord) => void;
 }
 
@@ -194,13 +234,20 @@ export class OctantShield {
     return this.#options.facts.reviewing(threadId) !== undefined;
   }
 
+  /** Whether Shield would answer this thread's prompts were it at Auto. */
+  reviewsAsAuto(threadId: string, runtime?: ShieldHelperRuntime): boolean {
+    return this.#options.facts.reviewing(threadId, true, runtime) !== undefined;
+  }
+
   /**
    * Shield's decision on one pending call, or undefined when Shield is not
    * this thread's reviewer, so the caller asks as it always did.
    */
   async review(request: ShieldReviewRequest): Promise<ShieldDecision | undefined> {
     const facts = this.#options.facts;
-    const reviewing = facts.reviewing(request.threadId);
+    const currentReviewer = () =>
+      facts.reviewing(request.threadId, request.asAuto === true, request.runtime);
+    const reviewing = currentReviewer();
     if (reviewing === undefined) return undefined;
     const nowMs = this.#options.nowMs ?? Date.now;
     const startedAt = nowMs();
@@ -354,6 +401,11 @@ export class OctantShield {
         },
       );
     }
+    // The model call can take seconds. A verdict is applied only under the
+    // authority that holds when it is applied: once the person lowered the
+    // thread off Auto meanwhile, Shield is no longer its reviewer and the
+    // person decides.
+    if (currentReviewer() === undefined) return undefined;
     return decide(answer.verdict, "model", answer.reason, { model: model.model });
   }
 }

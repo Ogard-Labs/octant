@@ -124,18 +124,20 @@
 .oct-icon-button:active {
   transition-duration: 0s;
 }
+/* The primary action is the strong ink as a fill with the page colour on it,
+   as in the app; the accent marks a choice and never fills a button. */
 .oct-button--primary {
-  background: var(--octant-accent);
-  color: var(--octant-primary-foreground);
+  background: var(--octant-text-strong);
+  color: var(--oct-bg);
 }
 .oct-button--primary:hover {
-  background: color-mix(in srgb, var(--octant-accent) 88%, transparent);
+  background: color-mix(in srgb, var(--octant-text-strong) 85%, transparent);
 }
 .oct-button--primary:active {
-  background: var(--octant-accent);
+  background: color-mix(in srgb, var(--octant-text-strong) 75%, transparent);
 }
 .oct-button--primary:focus-visible {
-  outline-color: var(--oct-focus-edge-on-accent);
+  outline-color: color-mix(in srgb, var(--oct-bg) 62%, transparent);
 }
 .oct-button--ghost {
   background: transparent;
@@ -182,11 +184,7 @@
 .oct-icon-button svg {
   width: var(--oct-icon-md);
   height: var(--oct-icon-md);
-  fill: none;
-  stroke: currentColor;
-  stroke-width: 1.5;
-  stroke-linecap: round;
-  stroke-linejoin: round;
+  fill: currentColor;
 }
 
 /* ── Field ─────────────────────────────────────────────────────────────
@@ -280,8 +278,8 @@
 
 /* ── Menu ──────────────────────────────────────────────────────────────
    A floating surface, frosted over whatever is behind it: the float fill
-   at partial strength over a blur, and the pop shadow, which draws the one
-   outer hairline and the lift (the menu sets no border). Rows are at the shared menu row height, standing in from the
+   at partial strength over a blur, the card's one hairline outline, and the
+   pop shadow, which is only the lift (the menu sets no border). Rows are at the shared menu row height, standing in from the
    edge by the menu inset, at the control radius. A reduced-transparency
    preference puts the opaque float fill back. */
 .oct-menu {
@@ -294,6 +292,8 @@
   backdrop-filter: var(--octant-float-blur);
   -webkit-backdrop-filter: var(--octant-float-blur);
   box-shadow: var(--octant-shadow-pop);
+  outline: 1px solid var(--oct-hairline);
+  outline-offset: -1px;
 }
 @media (prefers-reduced-transparency: reduce) {
   .oct-menu {
@@ -317,13 +317,9 @@
 }
 .oct-menu__row svg {
   flex: none;
-  width: var(--oct-icon-sm);
-  height: var(--oct-icon-sm);
-  fill: none;
-  stroke: currentColor;
-  stroke-width: 1.5;
-  stroke-linecap: round;
-  stroke-linejoin: round;
+  width: var(--oct-icon-md);
+  height: var(--oct-icon-md);
+  fill: currentColor;
 }
 .oct-menu__rule {
   height: 1px;
@@ -397,11 +393,7 @@
 .oct-nav-row__icon svg {
   width: var(--oct-icon-md);
   height: var(--oct-icon-md);
-  fill: none;
-  stroke: currentColor;
-  stroke-width: 1.5;
-  stroke-linecap: round;
-  stroke-linejoin: round;
+  fill: currentColor;
 }
 .oct-nav-row:hover {
   background: var(--oct-fg-soft);

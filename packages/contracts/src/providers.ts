@@ -15,6 +15,7 @@ import { ExtensionNpmSource } from "./extensionIdentity";
 import { OctantMode } from "./modes";
 import { ThreadForgeReferences, ThreadPublishedPage } from "./threadToolSteps";
 import { MAX_TOOL_CALL_CONTENT_EVENT_CHARACTERS } from "./threadToolCallRecords";
+import { MAX_THREAD_PLAN_STEPS } from "./threadPlan";
 import {
   ACP_AGENT_KINDS,
   AcpAgentAuthentication,
@@ -1182,6 +1183,8 @@ export const ClaudeResumeIdentityRecord = Schema.Struct({
   projectRoot: Schema.NonEmptyString.check(Schema.isMaxLength(16 * 1024)),
   modelId: ProviderModelId,
   authentication: ClaudeAuthentication,
+  /** Recorded when the session opened with Code Mode offered and not refused on init. */
+  codeMode: Schema.optional(Schema.Literal(true)),
 });
 export type ClaudeResumeIdentityRecord = typeof ClaudeResumeIdentityRecord.Type;
 /** An absent identity is the durable record that a resume identity was removed. */
@@ -1264,6 +1267,14 @@ export const ClaudeProviderConfiguration = Schema.Struct({
    * new account never carries it.
    */
   artifactDelivery: Schema.optional(Schema.Literal(true)),
+  /**
+   * The person enabled Claude Code's experimental Code Mode for this account:
+   * its Work and Code sessions outside Plan and Strict pass
+   * `CLAUDE_CODE_EXPERIMENTAL_CODE_MODE=1` in flag settings on Claude Code
+   * 2.1.330 or later. Absent is off. Only `set-claude-code-mode` changes it;
+   * a configuration change or a new account never carries it.
+   */
+  codeMode: Schema.optional(Schema.Literal(true)),
 }).check(
   Schema.makeFilter(
     (configuration) =>
@@ -2985,11 +2996,29 @@ export const ProviderNativeAnchor = Schema.Trimmed.check(
 );
 export type ProviderNativeAnchor = typeof ProviderNativeAnchor.Type;
 
+/** A single step proposed by a provider for the thread's structured plan. */
+export const ProviderProposedPlanStep = Schema.Struct({
+  title: Schema.Trimmed.check(Schema.isNonEmpty(), Schema.isMaxLength(512)),
+  rationale: Schema.optional(Schema.Trimmed.check(Schema.isNonEmpty(), Schema.isMaxLength(2_048))),
+});
+export type ProviderProposedPlanStep = typeof ProviderProposedPlanStep.Type;
+
+/** A structured thread plan a provider proposes before leaving Plan mode. */
+export const ProviderProposedPlan = Schema.Struct({
+  title: Schema.Trimmed.check(Schema.isNonEmpty(), Schema.isMaxLength(512)),
+  steps: Schema.Array(ProviderProposedPlanStep).check(
+    Schema.isMinLength(1),
+    Schema.isMaxLength(MAX_THREAD_PLAN_STEPS),
+  ),
+});
+export type ProviderProposedPlan = typeof ProviderProposedPlan.Type;
+
 /** The most of a plan a runtime may put before the person when it asks to leave Plan. */
 export const MAX_PROVIDER_PLAN_CHARACTERS = 32_768;
 export const ProviderLevelChangeRequest = Schema.Struct({
   kind: Schema.Literals(["enter-plan", "exit-plan"]),
   plan: Schema.optional(Schema.String.check(Schema.isMaxLength(MAX_PROVIDER_PLAN_CHARACTERS))),
+  structuredPlan: Schema.optional(ProviderProposedPlan),
 });
 export type ProviderLevelChangeRequest = typeof ProviderLevelChangeRequest.Type;
 
@@ -3273,6 +3302,13 @@ export const ProviderRuntimeEvent = Schema.Union([
      * from the thread's next session.
      */
     levelChange: Schema.optional(ProviderLevelChangeRequest),
+    /**
+     * The driver can keep an allow of this ask for the provider session, so
+     * the runtime does not ask again for what that answer covers: `offered`
+     * beside a one-call allow, `only` when the runtime offers no one-call
+     * allow. Absent where a kept answer would change no later ask.
+     */
+    sessionAnswer: Schema.optional(Schema.Literals(["offered", "only"])),
   }),
   Schema.Struct({
     ...ProviderRuntimeEventFields,
@@ -3550,6 +3586,10 @@ export const decodeProviderTurnInput = Schema.decodeUnknownSync(
 );
 export const decodeProviderToolAnswer = Schema.decodeUnknownSync(
   ProviderToolAnswer,
+  STRICT_DECODE_OPTIONS,
+);
+export const decodeProviderProposedPlan = Schema.decodeUnknownSync(
+  ProviderProposedPlan,
   STRICT_DECODE_OPTIONS,
 );
 export const decodeProviderRuntimeEvent = Schema.decodeUnknownSync(

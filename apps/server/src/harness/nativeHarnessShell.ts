@@ -12,7 +12,11 @@ import type {
   ToolEgressLaunchEnd,
   ToolEgressLaunchStart,
 } from "./nativeHarnessEgressRules";
-import type { NativeHarnessShellPort, NativeHarnessShellRun } from "./nativeHarnessTools";
+import {
+  withheldShellRun,
+  type NativeHarnessShellPort,
+  type NativeHarnessShellRun,
+} from "./nativeHarnessTools";
 
 export interface SandboxedProcessPort {
   executeShellScript(
@@ -78,6 +82,12 @@ export interface NativeHarnessShellOptions {
     command: string,
     scriptFolder: string,
   ) => Promise<HarnessServerAccess | undefined>;
+  /**
+   * Opens Full access scoped SSH wrappers (registered aliases via Octant's
+   * host-key-bound signer, falling back to `~/.ssh/config` and preserving
+   * `SSH_AUTH_SOCK` for unregistered hosts) when a command runs unconfined.
+   */
+  readonly fullAccessServerAccess?: (cwd: string) => Promise<HarnessServerAccess | undefined>;
 }
 
 /** A command's open way to its servers, closed when the command ends. */
@@ -133,7 +143,7 @@ export function createNativeHarnessShell(
         input.confirmedHosts,
       );
       if (started.status === "refused") {
-        return { status: "unavailable", output: "", truncated: false };
+        return { status: "unavailable", output: "", truncated: false, launched: false };
       }
       const proxy = started.launch.proxy;
       let run: NativeHarnessShellRun;
@@ -146,9 +156,7 @@ export function createNativeHarnessShell(
         ended = await started.launch.finish();
       }
       // The model never reads output the journal has not marked.
-      return ended.status === "summarized"
-        ? run
-        : { status: "unavailable", output: "", truncated: false };
+      return ended.status === "summarized" ? run : withheldShellRun(run);
     },
   };
 }
@@ -160,13 +168,16 @@ async function runScript(
 ): Promise<NativeHarnessShellRun> {
   const sandboxPolicy = options.sandboxPolicy?.() ?? sandboxToolPolicy();
   const fileName = options.scriptFileName === undefined ? "command.sh" : options.scriptFileName();
-  if (fileName === undefined) return { status: "unavailable", output: "", truncated: false };
+  if (fileName === undefined)
+    return { status: "unavailable", output: "", truncated: false, launched: false };
   const directory = await mkdtemp(join(options.scriptDirectory, "octant-harness-"));
   const script = join(directory, fileName);
   // Opened in the command's own script folder, which it reads and cannot write.
   const servers: HarnessServerAccess | undefined =
     egressProxy === undefined
-      ? undefined
+      ? sandboxPolicy === undefined
+        ? await options.fullAccessServerAccess?.(input.cwd).catch(() => undefined)
+        : undefined
       : sandboxPolicy?.policy.hostServices === "blocked"
         ? undefined
         : await options.serverAccess?.(input.command, directory).catch(() => undefined);
@@ -177,7 +188,7 @@ async function runScript(
         ? await options.googleCliCredentials?.(directory, input.signal)
         : undefined;
     if (google?.status === "refused")
-      return { status: "unavailable", output: google.message, truncated: false };
+      return { status: "unavailable", output: google.message, truncated: false, launched: false };
     const credentials = google;
     await writeFile(script, options.scriptText?.(input.command) ?? `${input.command}\n`, {
       mode: 0o600,
@@ -221,9 +232,14 @@ async function runScript(
                 ...(servers.relaySockets === undefined
                   ? {}
                   : { relaySockets: servers.relaySockets }),
-                socketDirectory: servers.socketDirectory,
-                agentSocket: servers.agentSocket,
+                ...(servers.socketDirectory === undefined
+                  ? {}
+                  : { socketDirectory: servers.socketDirectory }),
+                ...(servers.agentSocket === undefined ? {} : { agentSocket: servers.agentSocket }),
                 ...(servers.keySockets === undefined ? {} : { keySockets: servers.keySockets }),
+                ...(servers.preservePersonAuthSock === true
+                  ? { preservePersonAuthSock: true }
+                  : {}),
               },
             }),
       },
@@ -262,7 +278,11 @@ function shellRunOf(result: RepositoryTestProcessResult): NativeHarnessShellRun 
     case "cancelled":
       return { status: "cancelled", output, truncated };
     case "unavailable":
-      return { status: "unavailable", output: "", truncated: false };
+      // A command that started keeps what it printed, so a failed check can
+      // say why; one that never started has nothing to show.
+      return result.launched === true
+        ? { status: "unavailable", output, truncated }
+        : { status: "unavailable", output: "", truncated: false, launched: false };
   }
 }
 

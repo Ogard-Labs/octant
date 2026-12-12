@@ -1,20 +1,17 @@
-/* The start screen's plan usage line, just above the box at its right edge:
-   what is left of each plan window, in words. It has no fill or edge of its
-   own. Where the thread runs moved to the row under the box (maintainer
-   request, 2026-11-29), so this line holds the usage alone. Its height is
-   reserved whether or not the chosen provider reports a window, so switching
-   Chat and a folder (each may pick another provider) never moves the box. */
+/* The start screen's plan usage strip, centered quietly beneath the composer
+   (and beneath its suggestion chips when shown). Reserving min-height keeps
+   switching between providers with and without reported windows steady. */
 .composer-start {
   display: flex;
   align-items: center;
-  justify-content: flex-end;
+  justify-content: center;
   min-width: 0;
-  min-height: var(--oct-space-5);
+  min-height: var(--oct-space-6);
 }
 
 .composer-start__usage {
   display: flex;
   flex: 0 1 auto;
-  justify-content: flex-end;
+  justify-content: center;
   min-width: 0;
 }

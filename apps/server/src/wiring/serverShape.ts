@@ -1,3 +1,4 @@
+import type { networkInterfaces } from "node:os";
 import type {
   WindowsAuthorityStateFiles,
   WindowsSqliteStores,
@@ -138,6 +139,12 @@ export interface StartOctantServerOptions {
   /** Internal native-profile storage; absent until Windows host composition supplies it. */
   readonly serverIdentityFiles?: WindowsServerIdentityFiles;
   readonly listenerTlsFiles?: WindowsListenerTlsFiles;
+  /**
+   * The network interfaces the private listener serves addresses from;
+   * `os.networkInterfaces` unless a test pins them, since a machine's own
+   * LAN addresses would otherwise add listeners the test did not ask for.
+   */
+  readonly listenerNetworkInterfaces?: () => ReturnType<typeof networkInterfaces>;
   readonly authorityStateFiles?: WindowsAuthorityStateFiles;
   readonly rosterSigningKeyFile?: WindowsRosterSigningKeyFile;
   readonly usageCacheFile?: WindowsSqliteStores["usageCache"];
@@ -206,7 +213,8 @@ export interface StartOctantServerOptions {
   readonly claudeSdk?: ClaudeAgentSdkPort;
   readonly claudeResumeIdentityStore?: ClaudeResumeIdentityStore;
   readonly isProjectConfinedPath?: (projectRoot: string, absolutePath: string) => boolean;
-  readonly gitEnvironmentPort?: Pick<GitEnvironmentPort, "observe" | "close">;
+  readonly gitEnvironmentPort?: Pick<GitEnvironmentPort, "observe" | "close"> &
+    Partial<Pick<GitEnvironmentPort, "commitsBehind" | "remoteDefaultBranch">>;
   readonly codeService?: CodeRouteService;
   readonly codeOperationRuntime?: CodeOperationRuntime;
   readonly computerUseRuntime?: ComputerUseRuntime;

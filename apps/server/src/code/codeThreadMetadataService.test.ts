@@ -214,12 +214,146 @@ describe("Pull requests and issues a thread's tool calls wrote to", () => {
     ),
   ];
 
+  const enterpriseFrames = (references: ReadonlyArray<Record<string, unknown>>) => [
+    frame(
+      {
+        kind: "tool-activity",
+        toolCallId: "call-enterprise",
+        toolName: "Bash",
+        state: "completed",
+        forgeReferences: references,
+      } as never,
+      "2026-11-24T09:00:00.000Z",
+      1,
+    ),
+  ];
+  const ownEnterprise = { host: "ghe.example.com", owner: "acme", name: "site" };
+
+  it("links a thread to the Enterprise pull request its agent created", () => {
+    const created = { forge: "github", kind: "pull-request", action: "created", number: 9 };
+    // An address on the host, and a gh command that let gh choose the host
+    // in the thread's own repository.
+    for (const reference of [
+      { ...created, host: "ghe.example.com", owner: "acme", repository: "site" },
+      { ...created, owner: "acme", repository: "site" },
+    ]) {
+      expect(
+        pullRequestIdentitiesFromHistory(
+          { status: "ok", frames: enterpriseFrames([reference]) },
+          ownEnterprise,
+        ),
+      ).toEqual([
+        {
+          number: 9,
+          observedAt: "2026-11-24T09:00:00.000Z",
+          repository: { host: "ghe.example.com", owner: "acme", name: "site" },
+        },
+      ]);
+    }
+  });
+
+  it("does not place a github.com pull request in a thread bound to the same-named Enterprise repository", () => {
+    const known = pullRequestIdentitiesFromHistory(
+      {
+        status: "ok",
+        frames: enterpriseFrames([
+          {
+            forge: "github",
+            kind: "pull-request",
+            action: "created",
+            host: "github.com",
+            owner: "acme",
+            repository: "site",
+            number: 9,
+          },
+          // gh chose the host for a repository that is not the thread's own.
+          {
+            forge: "github",
+            kind: "issue",
+            action: "commented",
+            owner: "other",
+            repository: "docs",
+            number: 4,
+          },
+        ]),
+      },
+      ownEnterprise,
+    );
+    expect(known.map((entry) => entry.repository?.host)).toEqual(["github.com"]);
+    expect(
+      touchedIssuesFromHistory(
+        {
+          status: "ok",
+          frames: enterpriseFrames([
+            {
+              forge: "github",
+              kind: "issue",
+              action: "commented",
+              owner: "acme",
+              repository: "site",
+              number: 4,
+            },
+            {
+              forge: "github",
+              kind: "issue",
+              action: "commented",
+              owner: "other",
+              repository: "docs",
+              number: 4,
+            },
+          ]),
+        },
+        ownEnterprise,
+      ).map((issue) => (issue.forge === "github" ? (issue.host ?? "github.com") : "")),
+      // Newest first: the later reference in the call is listed first.
+    ).toEqual(["github.com", "ghe.example.com"]);
+  });
+
+  it("leaves out an issue in the thread's own repository until its Project's host is known", () => {
+    const frames = enterpriseFrames([
+      {
+        forge: "github",
+        kind: "issue",
+        action: "commented",
+        owner: "acme",
+        repository: "site",
+        number: 4,
+      },
+      {
+        forge: "github",
+        kind: "issue",
+        action: "commented",
+        owner: "other",
+        repository: "docs",
+        number: 5,
+      },
+    ]);
+    const unresolved = { host: undefined, owner: "acme", name: "site" };
+    expect(
+      touchedIssuesFromHistory({ status: "ok", frames }, unresolved).map((issue) =>
+        issue.forge === "github"
+          ? `${issue.host ?? "github.com"}/${issue.owner}#${issue.number}`
+          : "",
+      ),
+    ).toEqual(["github.com/other#5"]);
+  });
+
+  it("reads tool calls journaled before hosts were recorded as before", () => {
+    // References without a host, read with no own repository: github.com, as always.
+    expect(
+      pullRequestIdentitiesFromHistory({ status: "ok", frames: toolFrames() })[0]?.repository,
+    ).toEqual({ host: "github.com", owner: "acme", name: "site" });
+    expect(touchedIssuesFromHistory({ status: "ok", frames: toolFrames() })[1]).not.toHaveProperty(
+      "host",
+    );
+  });
+
   it("links the pull request a tool call merged, in the repository the call named", () => {
     expect(pullRequestIdentitiesFromHistory({ status: "ok", frames: toolFrames() })).toEqual([
       {
         number: 7,
         observedAt: "2026-11-24T08:00:00.000Z",
-        repository: { owner: "acme", name: "site" },
+        repository: { host: "github.com", owner: "acme", name: "site" },
       },
     ]);
   });
@@ -255,7 +389,7 @@ describe("Pull requests and issues a thread's tool calls wrote to", () => {
       {
         number: 12,
         observedAt: "2026-11-24T08:03:00.000Z",
-        repository: { owner: "acme", name: "docs" },
+        repository: { host: "github.com", owner: "acme", name: "docs" },
         viewedOnly: true,
       },
     ];

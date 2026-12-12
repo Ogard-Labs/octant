@@ -1,12 +1,13 @@
 import { nativeFolderTransfer } from "../../composer/folderDrop.test-fixture";
 import { decodeHostId, LOCAL_HOST_ID } from "@octant/contracts/host";
 import { decodeProviderInstanceId, decodeProviderModelId } from "@octant/contracts/providers";
-import { fireEvent, render, screen, waitFor, within } from "@testing-library/react";
+import { fireEvent, render, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { renderToStaticMarkup } from "react-dom/server";
 import { fitAttachmentImage } from "../../composer/attachmentImageFit";
-import { WorkComposerAdapter } from "./WorkComposerAdapter";
+import { writeComposerSendKey } from "../../composer/composerSendKey";
+import { WorkComposerAdapter, type WorkDraftStartStay } from "./WorkComposerAdapter";
 import type { ProjectId } from "@octant/contracts/projects";
 import type { PickerGroup } from "@octant/domain";
 import { decodeExtensionSelection } from "@octant/contracts/extensions";
@@ -14,7 +15,9 @@ import {
   createNewTaskDrafts,
   NewTaskDraftsContext,
   NewTaskDraftScopeContext,
+  type NewTaskCreateFromSelection,
 } from "../../composer/useNewTaskPrompt";
+import { useState } from "react";
 
 vi.mock("../../composer/attachmentImageFit", async (importOriginal) => ({
   ...(await importOriginal<typeof import("../../composer/attachmentImageFit")>()),
@@ -97,8 +100,8 @@ describe("WorkComposerAdapter", () => {
     );
     const { rerender } = render(composer);
     await user.click(screen.getByRole("button", { name: "Provider and model" }));
-    const level = screen.getByRole("group", { name: "Effort level" });
-    await user.click(within(level).getByRole("button", { name: "High" }));
+    await user.click(screen.getByRole("button", { name: /^Effort: / }));
+    await user.click(await screen.findByRole("menuitemradio", { name: "High" }));
     await user.keyboard("{Escape}");
     await user.type(screen.getByLabelText("First message"), "Draft the brief");
     await user.click(screen.getByRole("button", { name: "Create thread" }));
@@ -116,7 +119,7 @@ describe("WorkComposerAdapter", () => {
     rerender(composer);
     await user.click(screen.getByRole("button", { name: "Provider and model" }));
     // Returning to this model restores its last supported effort choice.
-    expect(screen.getByRole("button", { name: "High" })).toHaveAttribute("aria-pressed", "true");
+    expect(screen.getByRole("button", { name: "Effort: High" })).toBeVisible();
   });
 
   it("renders with project folder context", () => {
@@ -128,7 +131,7 @@ describe("WorkComposerAdapter", () => {
         projectRoot="/home/user/docs"
       />,
     );
-    expect(html).toContain("What should we work on in ");
+    expect(html).toContain("What should we build in ");
     expect(html).not.toContain("What are we working on?");
     expect(html).toContain("My Docs");
     expect(html).not.toContain("Octant Work");
@@ -163,23 +166,31 @@ describe("WorkComposerAdapter", () => {
     expect(html).not.toContain("Attach folder");
   });
 
-  it("carries host and Project context at the start of the row under the composer's box", () => {
+  it("carries host and Project context in the integrated top strip inside the composer's box", () => {
     const { container } = render(<WorkComposerAdapter {...baseProps} hosts={twoHosts} />);
     const frame = container.querySelector(".composer");
+    const surface = container.querySelector(".thread-composer__surface");
+    const topContext = container.querySelector(".composer-top-context");
     const tray = container.querySelector(".composer-tray");
     const row = container.querySelector(".composer-row");
 
     expect(frame).not.toBeNull();
     expect(tray).not.toBeNull();
-    if (frame === null || tray === null || row === null) {
+    if (
+      frame === null ||
+      surface === null ||
+      topContext === null ||
+      tray === null ||
+      row === null
+    ) {
       throw new Error("Composer stack is incomplete.");
     }
-    // The chips lead the row under the box the person types in.
-    expect(container.querySelector(".composer-under")?.firstElementChild).toBe(tray);
-    expect(container.querySelector(".thread-composer__surface")?.contains(tray)).toBe(false);
+    // Destination context sits in the integrated top strip above the prompt.
+    expect(surface.contains(tray)).toBe(true);
+    expect(topContext.contains(tray)).toBe(true);
     expect(
       tray.compareDocumentPosition(screen.getByRole("textbox", { name: "First message" })) &
-        Node.DOCUMENT_POSITION_PRECEDING,
+        Node.DOCUMENT_POSITION_FOLLOWING,
     ).toBeTruthy();
     expect(tray.textContent).toContain("No folder");
     expect(tray.querySelector(".host-selector--environment")).not.toBeNull();
@@ -235,6 +246,11 @@ import { act } from "react";
 import type { ComposerInputElement } from "../../composer/ComposerInput";
 
 describe("WorkComposerAdapter interactions", () => {
+  afterEach(() => {
+    vi.mocked(fitAttachmentImage).mockImplementation(async (file) => file);
+    writeComposerSendKey("enter");
+  });
+
   it("attaches a 40 KiB paste on the Work start screen as a text file", async () => {
     render(<WorkComposerAdapter {...baseProps} />);
     const prompt = screen.getByRole("textbox", { name: "First message" });
@@ -511,6 +527,232 @@ describe("WorkComposerAdapter interactions", () => {
     expect(onCreateThread.mock.calls[0]?.[4]).toEqual([
       expect.objectContaining({ kind: "plugin" }),
     ]);
+  });
+
+  it("⌘↩ on the Work start composer starts the thread in the background and leaves a fresh draft", async () => {
+    const user = userEvent.setup();
+    const onCreateThread = vi.fn(
+      (
+        _prompt: string,
+        _images: unknown,
+        _mentions: unknown,
+        _computerUse: unknown,
+        _extensions: unknown,
+        _options: unknown,
+        stay?: WorkDraftStartStay,
+      ) => {
+        stay?.report({
+          status: "started",
+          threadId: `work-${String(onCreateThread.mock.calls.length)}`,
+        });
+        return true;
+      },
+    );
+    const issue: NewTaskCreateFromSelection = {
+      kind: "github",
+      request: { owner: "octo", name: "repo", number: 12 },
+      label: "octo/repo#12",
+    };
+    function Harness() {
+      const [source, setSource] = useState<NewTaskCreateFromSelection | undefined>(issue);
+      return (
+        <>
+          <output aria-label="Create from">{source?.label ?? "none"}</output>
+          <WorkComposerAdapter
+            {...baseProps}
+            onCreateThread={onCreateThread}
+            projectId={"00000000-0000-0000-0000-000000000001" as ProjectId}
+            projectName="My Docs"
+            projectRoot="/home/user/docs"
+            providerGroups={[visionProviderGroup()]}
+            selectedProviderInstanceId={decodeProviderInstanceId(
+              "80000000-0000-4000-8000-0000000000a1",
+            )}
+            selectedModelId={decodeProviderModelId("model-one")}
+            stashSource={{ current: source, change: setSource }}
+            startsInBackground
+          />
+        </>
+      );
+    }
+    render(<Harness />);
+
+    const file = new File([new Uint8Array([137, 80, 78])], "brief.png", { type: "image/png" });
+    await user.upload(screen.getByLabelText("Choose attachment file"), file);
+    const prompt = screen.getByRole("textbox", { name: "First message" });
+    await user.type(prompt, "Draft first brief");
+    await user.keyboard("{Meta>}{Enter}{/Meta}");
+
+    await waitFor(() => expect(onCreateThread).toHaveBeenCalledTimes(1));
+    expect(onCreateThread.mock.calls[0]?.[0]).toBe("Draft first brief");
+    expect(onCreateThread.mock.calls[0]?.[1]).toEqual([file]);
+    expect(onCreateThread.mock.calls[0]?.[6]).toMatchObject({
+      report: expect.any(Function),
+      source: issue,
+    });
+    expect(prompt).toHaveValue("");
+    expect(screen.queryByAltText("brief.png")).toBeNull();
+    expect(screen.getByRole("status", { name: "Create from" })).toHaveTextContent("none");
+    expect(screen.getAllByText("My Docs").length).toBeGreaterThan(0);
+    expect(await screen.findByText(/Model One: started\./)).toBeInTheDocument();
+
+    // A second start keeps the Project and does not carry the cleared source.
+    await user.type(prompt, "Draft second brief");
+    await user.keyboard("{Meta>}{Enter}{/Meta}");
+    await waitFor(() => expect(onCreateThread).toHaveBeenCalledTimes(2));
+    expect(onCreateThread.mock.calls[1]?.[0]).toBe("Draft second brief");
+    expect(onCreateThread.mock.calls[1]?.[1]).toEqual([]);
+    expect(onCreateThread.mock.calls[1]?.[6]).not.toHaveProperty("source");
+    await waitFor(() => expect(screen.getAllByText(/Model One: started\./)).toHaveLength(2));
+  });
+
+  it("with ⌘↩ always, ⌘⇧↩ starts a Work thread and stays", async () => {
+    writeComposerSendKey("mod-enter");
+    const user = userEvent.setup();
+    const onCreateThread = vi.fn(
+      (
+        _prompt: string,
+        _images: unknown,
+        _mentions: unknown,
+        _computerUse: unknown,
+        _extensions: unknown,
+        _options: unknown,
+        stay?: WorkDraftStartStay,
+      ) => {
+        stay?.report({ status: "started", threadId: "work-1" });
+        return true;
+      },
+    );
+    render(
+      <WorkComposerAdapter
+        {...baseProps}
+        onCreateThread={onCreateThread}
+        projectId={"00000000-0000-0000-0000-000000000001" as ProjectId}
+        projectName="My Docs"
+        startsInBackground
+      />,
+    );
+
+    const prompt = screen.getByRole("textbox", { name: "First message" });
+    await user.type(prompt, "Draft brief");
+    await user.keyboard("{Enter}");
+    expect(onCreateThread).not.toHaveBeenCalled();
+
+    await user.keyboard("{Meta>}{Shift>}{Enter}{/Shift}{/Meta}");
+    await waitFor(() => expect(onCreateThread).toHaveBeenCalledTimes(1));
+    expect(onCreateThread.mock.calls[0]?.[6]).toMatchObject({ report: expect.any(Function) });
+    expect(prompt).toHaveValue("");
+  });
+
+  it("restores the Work prompt, files, and source when start-and-stay creates nothing, unless the next draft began", async () => {
+    const user = userEvent.setup();
+    let refuse: () => void = () => undefined;
+    const onCreateThread = vi.fn(
+      (
+        _prompt: string,
+        _images: unknown,
+        _mentions: unknown,
+        _computerUse: unknown,
+        _extensions: unknown,
+        _options: unknown,
+        stay?: WorkDraftStartStay,
+      ) =>
+        new Promise<boolean>((resolve) => {
+          refuse = () => {
+            stay?.report({ status: "refused", reason: "The provider is not signed in." });
+            resolve(false);
+          };
+        }),
+    );
+    const issue: NewTaskCreateFromSelection = {
+      kind: "github",
+      request: { owner: "octo", name: "repo", number: 12 },
+      label: "octo/repo#12",
+    };
+    function Harness() {
+      const [source, setSource] = useState<NewTaskCreateFromSelection | undefined>(issue);
+      return (
+        <>
+          <output aria-label="Create from">{source?.label ?? "none"}</output>
+          <WorkComposerAdapter
+            {...baseProps}
+            onCreateThread={onCreateThread}
+            projectId={"00000000-0000-0000-0000-000000000001" as ProjectId}
+            projectName="My Docs"
+            providerGroups={[visionProviderGroup()]}
+            selectedProviderInstanceId={decodeProviderInstanceId(
+              "80000000-0000-4000-8000-0000000000a1",
+            )}
+            selectedModelId={decodeProviderModelId("model-one")}
+            stashSource={{ current: source, change: setSource }}
+            startsInBackground
+          />
+        </>
+      );
+    }
+    render(<Harness />);
+
+    const file = new File([new Uint8Array([137, 80, 78])], "brief.png", { type: "image/png" });
+    await user.upload(screen.getByLabelText("Choose attachment file"), file);
+    const prompt = screen.getByRole("textbox", { name: "First message" });
+    await user.type(prompt, "Draft brief");
+    await user.keyboard("{Meta>}{Enter}{/Meta}");
+    await waitFor(() => expect(onCreateThread).toHaveBeenCalledTimes(1));
+    expect(prompt).toHaveValue("");
+    expect(screen.getByRole("status", { name: "Create from" })).toHaveTextContent("none");
+
+    await act(async () => refuse());
+    await waitFor(() => expect(prompt).toHaveValue("Draft brief"));
+    expect(screen.getByAltText("brief.png")).toBeInTheDocument();
+    expect(screen.getByRole("status", { name: "Create from" })).toHaveTextContent("octo/repo#12");
+    expect(await screen.findByText(/The provider is not signed in\./)).toBeInTheDocument();
+
+    // A refusal that arrives once the person began the next prompt leaves it alone.
+    await user.clear(prompt);
+    await user.type(prompt, "Try again");
+    await user.keyboard("{Meta>}{Enter}{/Meta}");
+    await waitFor(() => expect(onCreateThread).toHaveBeenCalledTimes(2));
+    await user.type(prompt, "Next brief");
+    await act(async () => refuse());
+    await waitFor(() =>
+      expect(screen.getAllByText(/The provider is not signed in\./)).toHaveLength(2),
+    );
+    expect(prompt).toHaveValue("Next brief");
+    expect(screen.getByRole("status", { name: "Create from" })).toHaveTextContent("none");
+
+    // A refusal that arrives once the person staged a file for the next draft without typing text leaves it alone.
+    await user.clear(prompt);
+    await user.type(prompt, "Try third");
+    await user.keyboard("{Meta>}{Enter}{/Meta}");
+    await waitFor(() => expect(onCreateThread).toHaveBeenCalledTimes(3));
+    const nextFile = new File([new Uint8Array([137, 80, 78])], "next.png", { type: "image/png" });
+    await user.upload(screen.getByLabelText("Choose attachment file"), nextFile);
+    await act(async () => refuse());
+    await waitFor(() =>
+      expect(screen.getAllByText(/The provider is not signed in\./)).toHaveLength(3),
+    );
+    expect(prompt).toHaveValue("");
+    expect(screen.getByAltText("next.png")).toBeInTheDocument();
+    expect(screen.queryByAltText("brief.png")).toBeNull();
+  });
+
+  it("does not start and stay on Work when the create path cannot carry it", async () => {
+    const user = userEvent.setup();
+    const onCreateThread = vi.fn();
+    render(
+      <WorkComposerAdapter
+        {...baseProps}
+        onCreateThread={onCreateThread}
+        projectId={"00000000-0000-0000-0000-000000000001" as ProjectId}
+        projectName="My Docs"
+      />,
+    );
+
+    const prompt = screen.getByRole("textbox", { name: "First message" });
+    await user.type(prompt, "Normal send");
+    await user.keyboard("{Meta>}{Enter}{/Meta}");
+    await waitFor(() => expect(onCreateThread).toHaveBeenCalledTimes(1));
+    expect(onCreateThread).toHaveBeenCalledWith("Normal send", [], []);
   });
 });
 

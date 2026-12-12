@@ -77,6 +77,7 @@ export function providerSettingsViewProps(
     onRetry: controller.retry,
     onSetEnabled: controller.setEnabled,
     onSetClaudeArtifactDelivery: controller.setClaudeArtifactDelivery,
+    onSetClaudeCodeMode: controller.setClaudeCodeMode,
     onSetProviderNativeSetup: controller.setProviderNativeSetup,
     onSetProviderOwnMemory: controller.setProviderOwnMemory,
     onAcpAgentStep: controller.acpAgentStep,

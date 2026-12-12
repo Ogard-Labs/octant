@@ -27,7 +27,7 @@ import { createThreadMessageQueueClient } from "../messageQueue/threadMessageQue
 import type { ThreadUtilityDockContentProps } from "../shell/dockModuleContext";
 import { isAuthorizedCanvasDocument } from "../shell/dockToolAvailability";
 import { PaneBar } from "../shell/PaneBar";
-import { Compass, PenLine } from "../ui/icons";
+import { Compass, SquarePen } from "../ui/icons";
 import { OctantAlert } from "../ui/base/OctantAlert";
 import { OctantEmpty } from "../ui/base/OctantEmpty";
 import { OctantButton } from "../ui/base/OctantButton";
@@ -356,7 +356,7 @@ export default function ArtifactsModule(props: Props) {
               type="button"
               variant="secondary"
             >
-              <PenLine aria-hidden="true" size={12} />
+              <SquarePen aria-hidden="true" size={16} />
               New design
             </OctantButton>
           ) : null}
@@ -413,7 +413,7 @@ export default function ArtifactsModule(props: Props) {
               type="button"
               variant="secondary"
             >
-              <PenLine aria-hidden="true" size={12} />
+              <SquarePen aria-hidden="true" size={16} />
               {creatingDesign ? "Creating design…" : "New design"}
             </OctantButton>
           }
@@ -459,7 +459,7 @@ export default function ArtifactsModule(props: Props) {
             type="button"
             variant="secondary"
           >
-            <PenLine aria-hidden="true" size={12} />
+            <SquarePen aria-hidden="true" size={16} />
             New design
           </OctantButton>
         ) : null}

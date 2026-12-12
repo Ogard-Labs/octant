@@ -1,6 +1,7 @@
 import type { ActiveMemoryEntry, ProjectId, ProjectSummary } from "@octant/contracts/projects";
 import { useId, useState } from "react";
 import { OctantButton } from "../ui/base/OctantButton";
+import { X } from "../ui/icons";
 import { OctantDialog } from "../ui/base/OctantDialog";
 import { OctantSelectField } from "../ui/base/OctantSelect";
 
@@ -54,7 +55,7 @@ export function MemoryTransferDialog(props: MemoryTransferDialogProps) {
           type="button"
           variant="ghost"
         >
-          ×
+          <X aria-hidden="true" size={16} />
         </OctantButton>
       </div>
       <p id={descriptionId}>

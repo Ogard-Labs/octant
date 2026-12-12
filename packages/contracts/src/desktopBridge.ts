@@ -2,6 +2,7 @@ import type { HumanBrowserRequest, HumanBrowserResult } from "./browserPresentat
 import type { FleetActivityThread } from "./fleetActivity";
 import type { OpenInApplicationId } from "./shell";
 import type { DeviceAccessLevel } from "./remoteAccess";
+import type { HostKeepAwakeStatus } from "./hostResourceBudgetSnapshot";
 
 /**
  * The payload types of the desktop's contextBridge seam: one set of shapes the
@@ -69,13 +70,11 @@ export interface BackgroundHostChange {
 }
 
 /**
- * Live status of the desktop app's prevent-app-suspension assertion.
- * Active summaries are built strictly from work counts — never thread titles.
+ * Live status of the desktop app's prevent-app-suspension assertion; the same
+ * shape as the host's own hold. Active summaries are built strictly from work
+ * counts — never thread titles.
  */
-export type KeepAwakeStatus =
-  | { readonly state: "active"; readonly summary: string }
-  | { readonly state: "idle"; readonly reason: "disabled" | "on-battery" | "no-work" }
-  | { readonly state: "unavailable" };
+export type KeepAwakeStatus = HostKeepAwakeStatus;
 
 export type BoundProjectType = "work" | "code";
 export type ProviderCredentialStatus = "stored" | "missing" | "unavailable";
@@ -142,9 +141,40 @@ export interface CodeCheckoutOpenRequest {
   readonly applicationId: OpenInApplicationId;
 }
 
+/**
+ * A path a terminal printed, to open at its line in an editor. `place` names
+ * the folder a relative path starts in; the host resolves that folder. A
+ * Project place may name its terminal, whose start folder the host knows.
+ */
+export interface TerminalPathOpenRequest {
+  readonly applicationId: OpenInApplicationId;
+  readonly place:
+    | Readonly<{ kind: "code-thread"; threadId: string }>
+    | Readonly<{ kind: "project"; projectId: string; terminalId?: string }>;
+  readonly path: string;
+  readonly line?: number;
+  readonly column?: number;
+}
+
+/**
+ * What became of a printed path: opened, or refused by the host because it
+ * names nothing, or, under Strict, leads outside the bound folders.
+ */
+export type TerminalPathOpenOutcome =
+  | Readonly<{ status: "opened" }>
+  | Readonly<{ status: "refused"; reason: "missing" | "outside-folder" }>;
+
+/** A repository a link names; `host` is github.com unless the link said otherwise. */
+export type LinkedRepository = Readonly<{ host: string; owner: string; name: string }>;
+
+/**
+ * A desktop link, decoded by the main process. A link only opens or fills:
+ * the New thread, thread and pull request forms put a prompt in a draft or a
+ * composer and never send it.
+ */
 export type CodeDeepLink =
   | Readonly<{ kind: "project"; projectId: string }>
-  | Readonly<{ kind: "thread"; threadId: string }>
+  | Readonly<{ kind: "thread"; mode: "code" | "work" | "chat"; threadId: string; prompt?: string }>
   | Readonly<{ kind: "diff"; threadId: string; checkoutId: string }>
   | Readonly<{ kind: "test"; threadId: string; testRunId: string }>
   | Readonly<{
@@ -156,7 +186,24 @@ export type CodeDeepLink =
       line: number;
       column: number;
     }>
-  | Readonly<{ kind: "new-thread"; projectId: string; checkoutId: string }>;
+  | Readonly<{
+      kind: "new-thread";
+      mode: "code" | "work" | "chat";
+      projectId?: string;
+      repo?: LinkedRepository;
+      prompt?: string;
+      provider?: string;
+      model?: string;
+      branch?: string;
+    }>
+  | Readonly<{
+      kind: "pull-request";
+      repo: LinkedRepository;
+      number: number;
+      prompt?: string;
+      provider?: string;
+      model?: string;
+    }>;
 
 export type ProjectWindowTarget =
   | Readonly<{ kind: "project"; projectId: string }>
@@ -209,12 +256,16 @@ export type AttentionReason =
   | "turn-finished"
   | "approval-required"
   | "question-asked"
-  | "follow-up-due";
+  | "follow-up-due"
+  | "turn-failed"
+  | "usage-limited";
 
 export interface AttentionNotificationRequest {
   readonly reason: AttentionReason;
   readonly threadTitle: string;
   readonly detail?: string;
+  /** Octant plays its own sound for this banner; show it without the system sound. */
+  readonly silent?: true;
 }
 
 /**
@@ -301,6 +352,11 @@ export interface BrowserSurfaceState {
    */
   readonly tabs?: ReadonlyArray<BrowserSurfaceTabState>;
   readonly activeTabId?: string;
+  /**
+   * The zoom of the page in front, 0.25 to 5. A page keeps its zoom until its
+   * tab closes; older hosts report none, read as 100%.
+   */
+  readonly zoomFactor?: number;
 }
 
 export type BrowserSurfaceTabCommand =
@@ -337,6 +393,42 @@ export interface BrowserSurfaceTabIcon {
   readonly sleeping?: boolean;
 }
 
+/**
+ * The longest text the Browser's find row sends. The row's field takes the
+ * same bound, so the person never meets a refusal the field did not show.
+ */
+export const MAX_BROWSER_FIND_TEXT = 512;
+
+/**
+ * What the person asks of find on their own Browser page. `next` steps to the
+ * following match of the text already searched instead of starting over.
+ */
+export type BrowserSurfaceFindRequest =
+  | {
+      readonly kind: "search";
+      readonly text: string;
+      readonly forward: boolean;
+      readonly next: boolean;
+    }
+  | { readonly kind: "stop" };
+
+/**
+ * What the host tells the owning window about find on its page. Person-only:
+ * it crosses that window's own IPC and never joins an observation, a tool
+ * result, a log, or anything the server or an agent can see.
+ */
+export type BrowserSurfaceFindEvent =
+  | { readonly contextId: string; readonly kind: "open" }
+  /** The host ended the search: the page navigated, reloaded, or left the front. */
+  | { readonly contextId: string; readonly kind: "ended" }
+  | {
+      readonly contextId: string;
+      readonly kind: "matches";
+      /** The 1-based match in view; 0 when there is none. */
+      readonly active: number;
+      readonly total: number;
+    };
+
 /** What the owning window asks for its tabs' icons: what it already holds. */
 export interface BrowserSurfaceTabIconsRequest {
   readonly contextId: string;
@@ -351,12 +443,29 @@ export type CanvasPrototypeSurfacePreparation =
   | { readonly status: "ready" }
   | { readonly status: "unavailable"; readonly reason: string };
 
+/**
+ * Which prototype host to prepare: the no-route host, or for a connector
+ * app's page with declared hosts, the host that routes exactly those.
+ */
+export interface CanvasPrototypeSurfaceRequest {
+  readonly connectorAppHosts?: ReadonlyArray<string>;
+}
+
 export interface CanvasPrototypeOpenRequest {
   readonly surfaceId: string;
   readonly src: string;
   readonly width: number;
   readonly height: number;
   readonly scaleFactor: number;
+  /**
+   * A connector app's page: the hosts and permissions the host's answer
+   * declared for it. The main process checks both before it routes a host or
+   * grants a permission.
+   */
+  readonly connectorApp?: {
+    readonly hosts: ReadonlyArray<string>;
+    readonly permissions: ReadonlyArray<"camera" | "microphone" | "geolocation" | "clipboardWrite">;
+  };
 }
 
 export type CanvasPrototypeOpenResult =
@@ -390,6 +499,23 @@ export interface PrivateListenerPublicStatus {
   /** The self-made certificate's key pin, which a pairing code carries; null otherwise. */
   readonly tlsPin: string | null;
   readonly errorCode?: PrivateListenerControlFailureCode;
+  /** Every private address this computer has, the primary first, and whether each is served. */
+  readonly addresses?: ReadonlyArray<PrivateListenerAddressStatus>;
+}
+
+/**
+ * One private address of this computer. `served` is served now; `not-named`
+ * is left out because a pasted certificate does not name it; `not-served` is
+ * not served yet: the listener is off, or the address did not bind and is
+ * tried again.
+ */
+export interface PrivateListenerAddressStatus {
+  readonly address: string;
+  /** Null while the listener is off, before a port is chosen. */
+  readonly origin: string | null;
+  readonly addressClass: PrivateListenerExposureClass;
+  readonly primary: boolean;
+  readonly serving: "served" | "not-named" | "not-served";
 }
 
 /**
@@ -524,9 +650,43 @@ export type PairedComputerAnswer =
       readonly httpStatus: number;
       readonly headers: ReadonlyArray<readonly [string, string]>;
       readonly body: Uint8Array;
+      /** The hub's relay carried the answer; a diagnosis then names the relay route. */
+      readonly relayed?: true;
+      /** The computer's other origin that answered, when it was not the one asked. */
+      readonly dialledOrigin?: string;
     }
   | { readonly status: "refused"; readonly message: string }
-  | { readonly status: "unreachable"; readonly message: string };
+  | {
+      readonly status: "unreachable";
+      readonly message: string;
+      /** The connection stage that stopped the request and its outcome code; never an address. */
+      readonly failure?: PairedComputerFailure;
+      /** The request failed inside the hub's relay. */
+      readonly relayed?: true;
+      /** How each of the computer's routes failed, when more than one was tried; never an address. */
+      readonly routes?: ReadonlyArray<PairedComputerRouteFailure>;
+    };
+
+/** One route to a paired computer that was tried and failed, by kind and address class. */
+export interface PairedComputerRouteFailure {
+  readonly route: "direct" | "relay";
+  readonly addressClass: "lan-private" | "tailscale" | "name" | "other" | "unknown";
+  readonly failure?: PairedComputerFailure;
+}
+
+/** Stage names a connection report uses, as codes. */
+export type PairedComputerFailureStage =
+  | "address"
+  | "reach"
+  | "relay"
+  | "certificate"
+  | "identity"
+  | "session";
+
+export interface PairedComputerFailure {
+  readonly stage: PairedComputerFailureStage;
+  readonly reason: string;
+}
 
 /** The window's guest key, the member id it chose, and its label, for its introduction to the hub. */
 export interface HubWindowIntroductionRequest {

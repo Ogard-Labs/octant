@@ -2,7 +2,6 @@ import { describe, expect, it } from "vitest";
 import {
   AutomationDefinitionSnapshot,
   AUTOMATION_THREAD_FINISHED_READS_FLAG,
-  automationLevelFitsTrigger,
   automationThreadFinishedTargetReference,
   automationThreadFinishedTurnPrompt,
   decodeAutomationDefinitionDraft,
@@ -103,29 +102,21 @@ function baseDraft(overrides: Record<string, unknown> = {}) {
 }
 
 describe("thread-finished automation contracts", () => {
-  it("accepts thread-finished triggers with same-thread and new-thread Work/Code routines and refuses unattended Full access", () => {
+  it("accepts thread-finished triggers with same-thread and new-thread Work/Code routines at any level", () => {
     const sameThread = decodeAutomationDefinitionDraft(baseDraft());
     expect(sameThread.trigger.kind).toBe("thread-finished");
     expect(sameThread.targetPolicy).toBe("same-thread");
-    expect(automationLevelFitsTrigger(sameThread)).toBe(true);
 
     const newThread = decodeAutomationDefinitionDraft(baseDraft({ targetPolicy: "new-thread" }));
     expect(newThread.targetPolicy).toBe("new-thread");
-    expect(automationLevelFitsTrigger(newThread)).toBe(true);
 
+    // A routine runs at the level it was given, a thread-finished one included.
     expect(
-      automationLevelFitsTrigger(
-        decodeAutomationDefinitionDraft(baseDraft({ projectLevel: "opted-in" })),
-      ),
-    ).toBe(false);
-    expect(
-      automationLevelFitsTrigger(
-        decodeAutomationDefinitionDraft(baseDraft({ runLevel: "full-access" })),
-      ),
-    ).toBe(false);
-    expect(
-      automationLevelFitsTrigger(decodeAutomationDefinitionDraft(baseDraft({ runLevel: "auto" }))),
-    ).toBe(false);
+      decodeAutomationDefinitionDraft(baseDraft({ projectLevel: "opted-in" })).projectLevel,
+    ).toBe("opted-in");
+    expect(decodeAutomationDefinitionDraft(baseDraft({ runLevel: "full-access" })).runLevel).toBe(
+      "full-access",
+    );
     expect(AutomationDefinitionSnapshot).toBeDefined();
   });
 

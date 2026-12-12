@@ -11,7 +11,11 @@ import { CodeProjectFilePath, CodeTerminalId, CodeTestRunId, CodeThreadId } from
 import { WorkThreadId } from "./workThreads";
 import {
   BrowserContextId,
+  BrowserRecordingFrameRate,
+  BrowserRecordingSizeLimitMegabytes,
   BrowserThreadId,
+  DEFAULT_BROWSER_RECORDING_FRAME_RATE,
+  DEFAULT_BROWSER_RECORDING_SIZE_LIMIT_MEGABYTES,
   DEFAULT_BROWSER_TRANSFER_FILE_LIMIT_MEGABYTES,
   MAX_BROWSER_HELD_DOWNLOADS,
   MAX_BROWSER_HELD_DOWNLOAD_LIMIT,
@@ -26,8 +30,14 @@ import {
   MAX_BROWSER_CAPTURES_PER_THREAD,
 } from "./browserCapture";
 import { StoredBrowserProfile } from "./browserProfiles";
+import {
+  DEFAULT_PICK_COMPONENT_DEPTH,
+  DEFAULT_PICK_COMPONENT_PROPERTY_READS,
+  MAX_PICK_COMPONENT_DEPTH_SETTING,
+  MAX_PICK_COMPONENT_PROPERTY_READS_SETTING,
+} from "./productFeedback";
 import { HomeActivityCustomization } from "./codeHomeActivity";
-import { HomeWidgetId, HomeWidgetSize } from "./homeWidgets";
+import { HomeCustomWidgets, HomeWidgetId, HomeWidgetSize } from "./homeWidgets";
 import {
   CODE_PROJECT_PULL_REQUEST_AUTO_FIX_MAX_ATTEMPTS,
   CODE_PROJECT_PULL_REQUEST_WATCH_LIFETIME_DAYS,
@@ -250,6 +260,13 @@ export type ModeSwitcherPresentation = typeof ModeSwitcherPresentation.Type;
 export const SidebarSearchPresentation = Schema.Literals(["icon", "field"]);
 export type SidebarSearchPresentation = typeof SidebarSearchPresentation.Type;
 
+/**
+ * How plan usage shows at the icon rail's foot: a ring round the account face,
+ * a Usage button above it, or not at all.
+ */
+export const SidebarUsagePresentation = Schema.Literals(["ring", "button", "hidden"]);
+export type SidebarUsagePresentation = typeof SidebarUsagePresentation.Type;
+
 /** What a collapsed sidebar becomes: an icon rail, or hidden outright. */
 /**
  * Where the icon rail shows: beside the open sidebar and in its place when it
@@ -382,6 +399,13 @@ export const HomeCardCustomization = Schema.Struct({
    * and is what Reset writes; `[]` is an empty board the person chose.
    */
   board: Schema.optional(Schema.NullOr(HomeBoardPlacements)),
+  /**
+   * Personal widgets created via "Make a widget" or pinned from a Canvas
+   * block ("Pin to Home"), listed in the gallery's Yours section. Absent on
+   * stores written before personal widgets shipped; absent in a replacement
+   * keeps what is stored so older clients do not drop saved widgets.
+   */
+  customWidgets: Schema.optional(HomeCustomWidgets),
 }).check(
   Schema.makeFilter(
     (customization) =>
@@ -581,24 +605,35 @@ export const SidebarRowLayouts = Schema.Struct({
 );
 export type SidebarRowLayouts = typeof SidebarRowLayouts.Type;
 
+/**
+ * The row a new install draws (maintainer decision, 2026-12-07): a quiet line
+ * of where the thread lives and how it stands (its state in a word with its
+ * mark, and the age), then the title, then a quiet line of what it carries
+ * with the provider's mark at the end. A Projects row sits under its Project's
+ * heading, so its first line is the title with the state, over the same quiet
+ * line.
+ */
+const DEFAULT_ROW_CARRIES: SidebarRowLines["bottom"] = [
+  { kind: "field", field: "environment", display: "icon-and-name" },
+  { kind: "field", field: "running-terminals" },
+  { kind: "field", field: "running-subagents" },
+  { kind: "field", field: "linked-issues" },
+  { kind: "field", field: "pull-request", display: "icon-and-number" },
+  { kind: "field", field: "branch", display: "icon-and-name" },
+  { kind: "spacer" },
+  { kind: "field", field: "provider" },
+];
+
 export const DEFAULT_SIDEBAR_ROW_LAYOUTS: SidebarRowLayouts = {
   projects: {
     lines: {
       top: [
         { kind: "field", field: "title", display: "one-line" },
         { kind: "spacer" },
-        { kind: "field", field: "time-and-status" },
+        { kind: "field", field: "time-and-status", display: "with-label" },
       ],
-      middle: [
-        { kind: "field", field: "branch", display: "icon-and-name" },
-        { kind: "field", field: "pull-request" },
-        { kind: "field", field: "linked-issues" },
-        { kind: "spacer" },
-        { kind: "field", field: "running-terminals" },
-        { kind: "field", field: "running-subagents" },
-        { kind: "field", field: "provider" },
-      ],
-      bottom: [{ kind: "field", field: "live-step" }],
+      middle: DEFAULT_ROW_CARRIES,
+      bottom: [],
     },
     rowHeight: "fit",
   },
@@ -607,17 +642,14 @@ export const DEFAULT_SIDEBAR_ROW_LAYOUTS: SidebarRowLayouts = {
       top: [
         { kind: "field", field: "title", display: "one-line" },
         { kind: "spacer" },
-        { kind: "field", field: "time-and-status" },
+        { kind: "field", field: "time-and-status", display: "with-label" },
       ],
       middle: [
         { kind: "field", field: "project-icon" },
         { kind: "field", field: "project-name" },
-        { kind: "spacer" },
-        { kind: "field", field: "running-terminals" },
-        { kind: "field", field: "running-subagents" },
-        { kind: "field", field: "provider" },
+        ...DEFAULT_ROW_CARRIES,
       ],
-      bottom: [{ kind: "field", field: "live-step" }],
+      bottom: [],
     },
     rowHeight: "fit",
   },
@@ -1148,11 +1180,18 @@ export const ShellSettings = Schema.Struct({
    */
   sidebarMoreEnabled: Schema.Boolean.pipe(Schema.withDecodingDefaultType(Effect.succeed(true))),
   /**
-   * Whether Inbox, Running, To review, and Done today sit in the sidebar as
-   * count tiles. Off keeps the plain Inbox and Board rows. A store persisted
-   * before the tiles shipped decodes to on.
+   * Chose whether the sidebar drew four count tiles. The tiles were deleted on
+   * 2026-12-07 and nothing reads this any more; it stays so a stored settings
+   * event decodes to what it did, and a store that holds it loads without a
+   * warning.
    */
   sidebarCountTiles: Schema.Boolean.pipe(Schema.withDecodingDefaultType(Effect.succeed(true))),
+  /**
+   * Whether the Status list groups its threads under headings (Needs you,
+   * Ready for review, Waiting, Idle, Working). Absent or off lists them in one
+   * run, what waits on the person first (maintainer decision, 2026-12-07).
+   */
+  sidebarListHeadings: Schema.optional(Schema.Boolean),
   /**
    * Whether the spend ceiling row shows on threads and Projects. A ceiling that
    * is set always shows, so this only hides the way to set the first one. A
@@ -1165,6 +1204,14 @@ export const ShellSettings = Schema.Struct({
    */
   sidebarSearchPresentation: SidebarSearchPresentation.pipe(
     Schema.withDecodingDefaultType(Effect.succeed("icon" as const)),
+  ),
+  /**
+   * Plan usage at the icon rail's foot: a ring round the account face, a
+   * Usage button above it, or neither. A store persisted before the choice
+   * decodes to the ring, which is what the rail drew before it.
+   */
+  sidebarUsagePresentation: SidebarUsagePresentation.pipe(
+    Schema.withDecodingDefaultType(Effect.succeed("ring" as const)),
   ),
   /**
    * What Hide sidebar leaves behind: a narrow rail of icons, or nothing (the
@@ -1427,6 +1474,26 @@ export const ShellSettings = Schema.Struct({
     Schema.check(Schema.isBetween({ minimum: 1, maximum: MAX_BROWSER_WAIT_LIMIT_MINUTES_SETTING })),
     Schema.withDecodingDefaultType(Effect.succeed(DEFAULT_BROWSER_WAIT_LIMIT_MINUTES)),
   ),
+  /** Frames a second a Browser recording takes, 30 or 60. */
+  browserRecordingFrameRate: BrowserRecordingFrameRate.pipe(
+    Schema.withDecodingDefaultType(Effect.succeed(DEFAULT_BROWSER_RECORDING_FRAME_RATE)),
+  ),
+  /** How large a Browser recording may grow before it stops, in MiB: 50, 100 or 200. */
+  browserRecordingSizeLimitMegabytes: BrowserRecordingSizeLimitMegabytes.pipe(
+    Schema.withDecodingDefaultType(Effect.succeed(DEFAULT_BROWSER_RECORDING_SIZE_LIMIT_MEGABYTES)),
+  ),
+  /** Own property lists the Browser picker may ask for on one picked element. */
+  pickComponentPropertyReads: Schema.Int.pipe(
+    Schema.check(
+      Schema.isBetween({ minimum: 1, maximum: MAX_PICK_COMPONENT_PROPERTY_READS_SETTING }),
+    ),
+    Schema.withDecodingDefaultType(Effect.succeed(DEFAULT_PICK_COMPONENT_PROPERTY_READS)),
+  ),
+  /** Objects the Browser picker may follow from a picked element's node. */
+  pickComponentDepth: Schema.Int.pipe(
+    Schema.check(Schema.isBetween({ minimum: 1, maximum: MAX_PICK_COMPONENT_DEPTH_SETTING })),
+    Schema.withDecodingDefaultType(Effect.succeed(DEFAULT_PICK_COMPONENT_DEPTH)),
+  ),
   /** The longest one `wait` on a child run may block, in seconds. */
   childRunWaitLimitSeconds: Schema.Int.pipe(
     Schema.check(
@@ -1467,6 +1534,16 @@ export const ShellSettings = Schema.Struct({
    */
   agentRoutinesStartActiveAtFullAccess: Schema.Boolean.pipe(
     Schema.withDecodingDefaultType(Effect.succeed(true)),
+  ),
+  /**
+   * "Confirm automations an agent repeats in its own thread": a routine an agent
+   * sets up to run each time in its own thread waits for the person's card.
+   * Off by default, since such a routine runs at the level of the turn that
+   * set it up and acts on nothing that turn could not; Plan still refuses it
+   * and Strict still asks.
+   */
+  agentInThreadRoutinesWaitForCard: Schema.Boolean.pipe(
+    Schema.withDecodingDefaultType(Effect.succeed(false)),
   ),
   /**
    * The release ring to follow, once someone has chosen one.
@@ -1832,17 +1909,23 @@ const CodeTestWorkspaceTab = Schema.Struct({
 });
 const CodeGitWorkspaceTab = codeThreadSurface("code-git");
 /**
- * A Code thread's pull request tab. Without `pullRequest` it is the thread's
- * own delivery pull request, observed from its checkout. With it, it is one
- * pull request the thread worked on, drawn with the Pull requests page's
- * reading view; the identity only names it, and every read of it still goes
- * through the host's window-authorized pull-request routes.
+ * A pull request tab in Code. Without `pullRequest` it is the thread's own
+ * delivery pull request, observed from its checkout. With `pullRequest` it is
+ * one pull request drawn with the Pull requests page's reading view — either
+ * linked to a thread (`threadId` present) or opened standalone from Home, the
+ * Pull requests list, or a thread without one (`threadId` absent). The identity
+ * only names it; every read still goes through the host's window-authorized
+ * pull-request routes.
  */
 const CodePrWorkspaceTab = Schema.Struct({
   kind: Schema.Literal("code-pr"),
-  ...CodeWorkspaceTabFields,
+  id: WorkspaceTabId,
+  threadId: Schema.optional(CodeThreadId),
+  mode: Schema.Literal("code"),
+  title: NonEmptyTrimmedString,
+  hostId: Schema.optional(HostId),
   pullRequest: Schema.optional(ThreadBoardPullRequestIdentity),
-});
+}).check(Schema.makeFilter((tab) => tab.threadId !== undefined || tab.pullRequest !== undefined));
 const CodeLocalReviewWorkspaceTab = codeThreadSurface("code-local-review");
 const AppleWorkbenchWorkspaceTab = Schema.Struct({
   kind: Schema.Literal("apple-workbench"),

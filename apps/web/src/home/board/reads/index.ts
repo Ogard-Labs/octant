@@ -3,15 +3,21 @@ import { DEFAULT_HOME_ACTIVITY } from "@octant/domain/activity-range-policy";
 import { activityRangeLabel } from "../../ActivityRangeField";
 import { useHomeActivityReading } from "../../CodeHomeActivity";
 import type { HomeTileAction, HomeWidgetReading } from "../reading";
-import { useAutomationsReading } from "./automations";
+import { useAutomationsReading, useRoutinesDueTodayReading } from "./automations";
+import { useBranchesToPushReading } from "./branchesToPush";
 import { useComputersReading } from "./computers";
 import { useHandoversReading } from "./handovers";
 import { useNewIssuesReading, useOpenIssuesReading } from "./issues";
 import { useFailingChecksReading, usePullRequestsReading } from "./pullRequests";
+import { useYourRepositoriesReading } from "./repositories";
 import { useWaitingRequestsReading } from "./requests";
 import { useLocalServersReading } from "./services";
 import type { HomeBoardSources, HomeSharedReads } from "./sources";
-import { useRecentThreadsReading, useWorkingThreadsReading } from "./threads";
+import {
+  usePinnedThreadsReading,
+  useRecentThreadsReading,
+  useWorkingThreadsReading,
+} from "./threads";
 import { useTurnsByHourReading } from "./turns";
 import { usePlanWindowsReading } from "./usage";
 
@@ -36,6 +42,10 @@ export const HOME_READS: { readonly [Read in HomeWidgetRead]: HomeReadHook } = {
   automations: useAutomationsReading,
   handovers: useHandoversReading,
   "failing-checks": useFailingChecksReading,
+  "your-repositories": useYourRepositoriesReading,
+  "branches-to-push": useBranchesToPushReading,
+  "routines-due-today": useRoutinesDueTodayReading,
+  "pinned-threads": usePinnedThreadsReading,
 };
 
 /**
@@ -67,7 +77,17 @@ export function homeReadSeeAll(
       case "computers":
         return sources.computers.onOpenAll;
       case "automations":
+      case "routines-due-today":
         return sources.automations?.onOpenAll;
+      case "your-repositories":
+        return sources.repositories.onOpenAll;
+      case "branches-to-push":
+        return sources.branchesToPush.availability.status === "available" &&
+          sources.branchesToPush.read !== undefined
+          ? openOnHome
+          : undefined;
+      case "pinned-threads":
+        return sources.pinnedThreads.onOpenList;
       case "plan-usage":
       case "turns-by-hour":
         return sources.onOpenUsage;

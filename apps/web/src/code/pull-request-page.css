@@ -82,14 +82,23 @@
   padding: var(--oct-space-2) 0 var(--oct-space-1);
 }
 
-.pr-page__list-title {
+.pr-page__list-title:not(.oct-page-title) {
   flex: 1 1 auto;
   min-width: 0;
   margin: 0;
   overflow: hidden;
-  color: var(--oct-fg);
+  color: var(--oct-fg-strong);
   font-size: var(--oct-text-detail);
   font-weight: var(--oct-weight-strong);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.pr-page__list-title.oct-page-title {
+  flex: 1 1 auto;
+  min-width: 0;
+  margin: 0;
+  overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
 }
@@ -184,15 +193,34 @@
   font-variant-numeric: tabular-nums;
 }
 
+/* Keep work-list.css's -8px inline bleed so row content aligns flush with the
+   search field and filter chips while hover washes extend past the text rail. */
 .pr-page .work-list__list {
   --work-list-gap: 4px;
 
   gap: var(--work-list-gap);
-  margin: 0;
 }
 
+/* Place the attention chip on its own line below metadata so long pills such as
+   "Checks failing" never squeeze the repo/author line to "o... · ...". */
 .pr-page .work-list__row {
+  grid-template-areas:
+    "state title number"
+    "state meta number"
+    ". status status";
   padding: var(--oct-space-2) var(--oct-space-2);
+}
+
+.pr-page .work-list__status-cell {
+  justify-self: start;
+}
+
+.pr-page .work-list__status-cell:empty {
+  display: none;
+}
+
+.pr-page .work-list__number {
+  align-self: start;
 }
 
 .pr-page .work-list__row:hover {
@@ -290,6 +318,7 @@
    glass that paint was a slab on the sheet (2026-12-03). The scroller's own
    edge cuts the text where the bar ends, and nothing is painted. */
 .pr-detail {
+  position: relative;
   container: pr-detail / inline-size;
   display: flex;
   min-width: 0;
@@ -326,8 +355,85 @@
 
 .pr-detail__bar {
   flex: 0 0 auto;
+  min-height: var(--oct-toolbar-h);
   align-items: center;
   padding-block: var(--oct-space-2);
+  border-bottom: 1px solid var(--oct-hairline);
+}
+
+.pr-detail__bar-lead {
+  display: flex;
+  min-width: 0;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--oct-space-3);
+}
+
+.pr-detail__tab-count {
+  margin-inline-start: var(--oct-space-1);
+  color: var(--oct-meta);
+  font-size: var(--oct-text-2xs);
+  font-variant-numeric: tabular-nums;
+}
+
+/* The checks, said once beside the tabs with a proportional SVG donut ring. */
+.pr-detail__checks-summary {
+  display: inline-flex;
+  min-width: 0;
+  align-items: center;
+  gap: var(--oct-space-2);
+  margin: 0;
+  overflow: hidden;
+  color: var(--oct-meta);
+  font-size: var(--oct-text-xs);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+/* Overhang the trigger's trailing padding and border into the bar's right
+   gutter so the status words stay flush with the reading column's right edge. */
+.pr-detail__checks-summary:has(> .pr-detail__checks-trigger:last-child) {
+  margin-inline-end: calc(-1 * (var(--oct-space-2) + 1px));
+}
+
+.pr-detail__checks-summary svg,
+.pr-checks-donut {
+  flex: 0 0 auto;
+}
+
+.pr-detail__checks-trigger {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--oct-space-1);
+  height: 24px;
+  padding: 0 var(--oct-space-2);
+  border: 1px solid transparent;
+  border-radius: var(--oct-radius-sm);
+  background: transparent;
+  color: inherit;
+  font: inherit;
+  line-height: 1.2;
+  white-space: nowrap;
+}
+
+.pr-detail__checks-trigger:hover,
+.pr-detail__checks-trigger:focus-visible,
+.pr-detail__checks-trigger[aria-expanded="true"] {
+  border-color: var(--oct-border-soft);
+  background: var(--oct-wash-hover);
+  color: var(--oct-fg);
+}
+
+.pr-detail__checks-summary [data-tone="good"] {
+  color: var(--oct-pr-open);
+}
+
+.pr-detail__checks-summary [data-tone="bad"] {
+  color: var(--oct-pr-closed);
+}
+
+.pr-detail__checks-summary [data-tone="wait"] {
+  color: var(--oct-in-progress);
 }
 
 /* 1012px of columns plus 2 x 96px of margin: wider than this, centring would
@@ -393,33 +499,47 @@
   gap: 2px;
 }
 
-/* One split button: both parts share the small button's height and radius, and
-   a 1px line inside the accent fill divides the narrow chevron from the label. */
+/* One split button: both halves keep the shared small button's padding-box clip
+   and border height so they align 1:1 with sibling buttons (Open chat) and meet
+   flush with no vertical seam; a 1px hairline inside the solid ink fill parts
+   the chevron from the label. */
 .pr-detail__split {
   display: inline-flex;
   align-items: center;
 }
 
 .pr-detail__split > :first-child {
+  border-inline-end: 0;
   border-start-end-radius: 0;
   border-end-end-radius: 0;
 }
 
 .pr-detail__split > :last-child {
-  width: 20px;
+  position: relative;
+  width: 22px;
   padding: 0;
+  border-inline-start: 0;
   border-start-start-radius: 0;
   border-end-start-radius: 0;
-  border-inline-start-color: color-mix(in oklch, var(--primary-foreground) 28%, var(--primary));
-  background-clip: border-box;
+}
+
+.pr-detail__split > :last-child::before {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  left: 0;
+  width: 1px;
+  background: color-mix(in oklch, var(--background) 28%, var(--oct-fg-strong));
+  content: "";
+  pointer-events: none;
 }
 
 .pr-detail__notice {
   margin: 0 var(--oct-space-6) var(--oct-space-3);
 }
 
-/* The title block, the status column and the content share one grid, so the
-   status column can sit beside the pull request or fold under its title. */
+/* The status column and the content share one grid, so the status column can
+   sit beside the pull request or fold above it. */
 /* The scroller. Its text fades out over the gap under the bar, as a page's
    rows do under its header (surface.css). */
 .pr-detail__body {
@@ -430,56 +550,123 @@
     "head status"
     "content status";
   align-items: start;
-  padding-block: var(--oct-space-4) var(--oct-space-8);
+  padding-block: var(--oct-space-5) var(--oct-space-8);
   mask-image: linear-gradient(to bottom, transparent, black var(--oct-space-3));
 }
 
+/* Editorial PR header inside the scrollable reading canvas: tinted state
+   capsule, 28px display title, and one clean metadata strip. */
 .pr-detail__head {
-  display: grid;
   grid-area: head;
+  display: grid;
   gap: var(--oct-space-2);
   min-width: 0;
   max-width: 720px;
-  padding-bottom: var(--oct-space-4);
+  padding-bottom: var(--oct-space-5);
+  margin-bottom: var(--oct-space-4);
+  border-bottom: 1px solid var(--oct-hairline);
 }
 
 .pr-detail__kicker {
   display: flex;
   align-items: center;
   gap: var(--oct-space-2);
-  margin: 0;
-}
-
-.pr-detail .pr-detail__title {
-  overflow: visible;
-  white-space: normal;
-  text-overflow: clip;
-  overflow-wrap: anywhere;
-}
-
-.pr-detail__meta {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: var(--oct-space-1) var(--oct-space-2);
+  min-width: 0;
   margin: 0;
   color: var(--oct-meta);
   font-size: var(--oct-text-xs);
 }
 
-/* The dot closes the item before it: opening the next one, it led the wrapped
-   line ("· branch → main") once the author and the age filled the first. */
-.pr-detail__meta > span:not(:last-child)::after {
-  content: "·";
-  margin-inline-start: var(--oct-space-2);
+.pr-detail__ref {
+  display: inline-flex;
+  min-height: 24px;
+  align-items: center;
+  gap: var(--oct-space-1);
+  border-radius: var(--oct-radius-sm);
+  color: var(--oct-meta);
+  text-decoration: none;
+}
+
+.pr-detail__ref:hover {
+  color: var(--oct-fg);
+}
+
+/* Editorial PR headline: large display step with crisp tight tracking so the
+   PR title owns the canvas. */
+.pr-detail .pr-detail__title {
+  margin: 0;
+  overflow: visible;
+  color: var(--oct-fg-strong);
+  font-size: var(--oct-text-2xl);
+  font-weight: var(--oct-weight-strong);
+  letter-spacing: -0.02em;
+  line-height: 1.2;
+  text-wrap: wrap;
+  white-space: normal;
+  text-overflow: clip;
+  overflow-wrap: anywhere;
+}
+
+.pr-detail__meta-strip {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--oct-space-2) var(--oct-space-3);
+  margin: 0;
+  color: var(--oct-meta);
+  font-size: var(--oct-text-xs);
+}
+
+.pr-detail__meta-sep {
+  color: var(--oct-meta);
+}
+
+.pr-detail__author {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--oct-space-2);
+  color: var(--oct-fg-strong);
+  font-weight: var(--oct-weight-medium);
+}
+
+.pr-detail__initial {
+  display: inline-grid;
+  width: 20px;
+  height: 20px;
+  place-items: center;
+  border-radius: var(--oct-radius-pill);
+  background: var(--oct-fill-3);
+  color: var(--oct-fg-strong);
+  font-size: var(--oct-text-2xs);
+  font-weight: var(--oct-weight-medium);
+  line-height: 1;
 }
 
 .pr-detail__branches {
   display: inline-flex;
+  min-width: 0;
+  flex-wrap: wrap;
   align-items: center;
   gap: var(--oct-space-1);
-  min-width: 0;
+  color: var(--oct-meta);
+}
+
+.pr-detail__branches code {
+  padding: 0;
+  border-radius: 0;
+  background: transparent;
+  color: var(--oct-fg);
+  font-family: var(--oct-font-mono);
+  font-size: var(--oct-text-xs);
   overflow-wrap: anywhere;
+}
+
+.pr-detail__diffsize {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--oct-space-2);
+  margin-inline-start: auto;
+  font-variant-numeric: tabular-nums;
 }
 
 .pr-detail__content {
@@ -494,26 +681,115 @@
 
 .pr-detail__prose {
   font-size: var(--oct-text-detail);
-  line-height: 1.6;
+  line-height: 1.7;
   overflow-wrap: anywhere;
 }
 
-/* A description's own headings are section labels in the body, not page titles. */
+/* Native disclosures parsed from GitHub <details><summary> blocks. */
+.pr-md {
+  display: grid;
+  gap: var(--oct-space-3);
+}
+
+.pr-md__disclosure {
+  display: grid;
+  gap: var(--oct-space-2);
+}
+
+.pr-md__disclosure-trigger {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--oct-space-1);
+  justify-self: start;
+  padding: var(--oct-space-1) var(--oct-space-2);
+  margin-inline-start: calc(-1 * var(--oct-space-2));
+  border-radius: var(--oct-radius-sm);
+  color: var(--oct-fg);
+  font-size: var(--oct-text-xs);
+  font-weight: var(--oct-weight-medium);
+}
+
+.pr-md__disclosure-trigger:hover {
+  background: var(--oct-wash-hover);
+}
+
+.pr-md__disclosure-label {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--oct-space-1);
+}
+
+.pr-md__disclosure-chevron {
+  flex: none;
+  color: var(--oct-meta);
+  transition: transform var(--oct-motion-fast) var(--oct-ease-standard);
+}
+
+.pr-md__disclosure-trigger[aria-expanded="true"] .pr-md__disclosure-chevron {
+  transform: rotate(90deg);
+}
+
+.pr-md__disclosure-body {
+  padding-inline-start: var(--oct-space-4);
+  border-inline-start: 2px solid var(--oct-hairline);
+}
+
+/* Styled placeholder for markdown images without unclicked remote fetches. */
+.pr-detail__prose .markdown-image {
+  display: inline-flex;
+  align-items: center;
+  padding: 2px var(--oct-space-2);
+  border: 1px solid var(--oct-hairline);
+  border-radius: var(--oct-radius-sm);
+  background: var(--oct-wash-hover);
+  color: var(--oct-meta);
+  font-size: var(--oct-text-xs);
+}
+
+/* The Description disclosure: quiet text, the link variant's zero padding
+   (the ghost variant fills while expanded), that folds the prose away. */
+.pr-detail__disclosure {
+  height: 24px;
+  padding-inline: 0;
+  margin-block-end: var(--oct-space-1);
+  font-size: var(--oct-text-xs);
+}
+
+.pr-detail__disclosure[aria-expanded="true"] svg {
+  transform: rotate(90deg);
+}
+
+/* A description's own headings step down in size, so a long description has a
+   visible outline and still sits under the page title. */
 .pr-detail__prose :is(h1, h2, h3, h4) {
   margin: var(--oct-space-5) 0 var(--oct-space-2);
-  font-size: var(--oct-text-detail);
+  font-size: var(--oct-text-sm);
   font-weight: var(--oct-weight-strong);
   letter-spacing: normal;
   line-height: 1.4;
 }
 
-.pr-detail__prose :is(h1, h2, h3, h4):first-child {
+.pr-detail__prose h1 {
+  margin: var(--oct-space-6) 0 var(--oct-space-2);
+  font-size: var(--oct-text-lg);
+}
+
+.pr-detail__prose h2 {
+  margin: var(--oct-space-5) 0 var(--oct-space-2);
+  font-size: var(--oct-text-base);
+}
+
+.pr-detail__prose h3 {
+  margin: var(--oct-space-4) 0 var(--oct-space-1);
+}
+
+.pr-detail__prose > :first-child {
   margin-top: 0;
 }
 
 /* The base reset strips markers; a description's lists keep theirs. */
 .pr-detail__prose > * + * {
-  margin-top: var(--oct-space-2);
+  margin-top: var(--oct-space-3);
 }
 
 .pr-detail__prose :is(ul, ol) {
@@ -530,8 +806,96 @@
   list-style: decimal;
 }
 
+/* A bold lead-in on an item reads as the item's name. */
+.pr-detail__prose li > strong:first-child {
+  color: var(--oct-fg-strong);
+}
+
 .pr-detail__prose li::marker {
   color: var(--oct-muted);
+}
+
+.pr-detail__prose li > :is(ul, ol) {
+  margin-top: var(--oct-space-1);
+}
+
+.pr-detail__prose :not(pre) > code {
+  padding: 0 4px;
+  border-radius: var(--oct-radius-sm);
+  background: var(--oct-wash-hover);
+  font-family: var(--oct-font-mono);
+  font-size: var(--oct-text-xs);
+}
+
+.pr-detail__prose blockquote {
+  margin: var(--oct-space-3) 0;
+  padding: var(--oct-space-1) 0 var(--oct-space-1) var(--oct-space-3);
+  border-inline-start: 2px solid var(--oct-border);
+  color: var(--oct-muted);
+}
+
+.pr-detail__prose blockquote > p {
+  margin: 0;
+}
+
+.pr-detail__prose hr {
+  margin: var(--oct-space-4) 0;
+  border: 0;
+  border-top: 1px solid var(--oct-border);
+}
+
+/* A table has one hairline rim with the small corner, as every in-page table. */
+.pr-detail__prose .markdown-table-wrap {
+  overflow-x: auto;
+  margin: var(--oct-space-3) 0;
+  border: 1px solid var(--oct-hairline);
+  border-radius: var(--oct-radius-sm);
+}
+
+.pr-detail__prose table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: var(--oct-text-xs);
+  line-height: 1.5;
+}
+
+.pr-detail__prose th,
+.pr-detail__prose td {
+  padding: var(--oct-space-2) var(--oct-space-3);
+  border-bottom: 1px solid var(--oct-hairline);
+  text-align: left;
+  vertical-align: top;
+}
+
+.pr-detail__prose th {
+  background: var(--oct-wash-hover);
+  color: var(--oct-meta);
+  font-size: var(--oct-text-xs);
+  font-weight: var(--oct-weight-strong);
+}
+
+.pr-detail__prose tbody tr:last-child td {
+  border-bottom: 0;
+}
+
+.pr-detail__prose input[type="checkbox"] {
+  margin-inline-end: var(--oct-space-2);
+  vertical-align: middle;
+}
+
+/* Calm, still placeholders for unknown body lines while detail arrives behind
+   held header and status facts. */
+.pr-detail__placeholders {
+  display: grid;
+  gap: var(--oct-space-2);
+  padding-top: var(--oct-space-1);
+}
+
+.pr-detail__placeholder {
+  display: block;
+  height: 12px;
+  border-radius: var(--oct-radius-sm);
+  background: var(--oct-wash-hover);
 }
 
 .pr-detail__quiet {
@@ -548,21 +912,58 @@
 
 /* ── Status column ─────────────────────────────────────────────────── */
 
+/* Short rows of facts: a 16px icon, a label on a fixed 104px column, then the
+   value, so every value starts at one edge. Each group lays its icon, label and
+   values on the shared columns; anything that is not a labelled fact (the
+   stack, the switches, the freshness line) spans all three. */
 .pr-detail__status {
   position: sticky;
   /* Where it stands at rest, under the scroller's own padding. */
   top: var(--oct-space-4);
   display: grid;
   grid-area: status;
-  gap: var(--oct-space-5);
+  grid-template-columns: 16px 104px minmax(0, 1fr);
+  align-items: start;
+  column-gap: var(--oct-space-2);
+  row-gap: 0;
   min-width: 0;
   padding-top: var(--oct-space-1);
 }
 
+.pr-detail__status > * {
+  grid-column: 1 / -1;
+}
+
 .pr-detail__group {
   display: grid;
-  gap: var(--oct-space-2);
+  grid-template-columns: subgrid;
   min-width: 0;
+  min-height: 32px;
+}
+
+/* The icon and the label share the value's first 32px row. */
+.pr-detail__group > .pr-detail__fact-icon {
+  grid-row: 1;
+  grid-column: 1;
+  align-self: start;
+  margin-block: 8px;
+  color: var(--oct-meta);
+}
+
+.pr-detail__group > h2 {
+  grid-row: 1;
+  grid-column: 2;
+}
+
+.pr-detail__group > :not(h2, .pr-detail__fact-icon) {
+  grid-column: 3;
+  min-width: 0;
+}
+
+/* Each value sits in a 32px row; a list of values keeps its 24px lines under
+   one 4px margin above and below. */
+.pr-detail__group > :is(.pr-detail__line, .pr-detail__list, .pr-detail__quiet) {
+  margin-block: 4px;
 }
 
 .pr-detail .pr-detail__status h2,
@@ -575,6 +976,24 @@
   font-size: var(--oct-text-xs);
   font-weight: var(--oct-weight-regular);
   line-height: var(--oct-line-chrome-sm);
+}
+
+/* A label sits on the first line of its value: a value line is 24px, the
+   height of the link-buttons among them. */
+.pr-detail .pr-detail__group > h2 {
+  color: var(--oct-meta);
+  font-size: var(--oct-text-detail);
+  line-height: 32px;
+}
+
+/* A reviewer's verdict follows the name, not the far edge of a wide panel. */
+.pr-detail__group .pr-detail__name {
+  flex: 0 1 auto;
+}
+
+.pr-detail__group > .pr-detail__line,
+.pr-detail__group > .pr-detail__list > li {
+  min-height: 24px;
 }
 
 .pr-detail__line {
@@ -591,16 +1010,16 @@
 
 .pr-detail__line[data-tone="good"] svg,
 .pr-detail__list [data-tone="good"] {
-  color: var(--oct-success-fg);
+  color: var(--oct-pr-open);
 }
 
 .pr-detail__line[data-tone="bad"] svg,
 .pr-detail__list [data-tone="bad"] {
-  color: var(--oct-danger-fg);
+  color: var(--oct-pr-closed);
 }
 
 .pr-detail__list [data-tone="wait"] {
-  color: var(--oct-warn-fg);
+  color: var(--oct-in-progress);
 }
 
 .pr-detail__line[data-tone="quiet"] svg,
@@ -647,26 +1066,82 @@
 }
 
 .pr-detail__state[data-state="approved"] {
-  color: var(--oct-success-fg);
+  color: var(--oct-pr-open);
 }
 
 .pr-detail__state[data-state="changes-requested"] {
-  color: var(--oct-danger-fg);
+  color: var(--oct-pr-closed);
 }
 
+/* A link-button among the facts: a real 24px button with the shared focus
+   edge, its words on the value column's edge. As a bare button its words were
+   centred in a full-width box, and a linked thread's title stood away from
+   the column as if a glyph were missing before it. */
 .pr-detail__link {
   justify-self: start;
-  padding: 0;
-  border: 0;
-  background: transparent;
-  color: var(--oct-muted);
-  font: inherit;
+  justify-content: flex-start;
+  max-width: 100%;
+  height: 24px;
+  min-height: 24px;
+  /* The inset focus edge needs room beside the first and last letter; the
+     margin puts the words back on the column's edge and centres the button in
+     its 32px row. */
+  margin: 4px 0 4px calc(-1 * var(--oct-space-1));
+  padding: 0 var(--oct-space-1);
   font-size: var(--oct-text-xs);
-  cursor: default;
+  font-weight: var(--oct-weight-regular);
 }
 
-.pr-detail__link:hover {
-  color: var(--oct-fg);
+/* The wide layout (not the side panel, a pane of 760px or more) has the room
+   for stacked facts: the icon and the label on one line, the values under the
+   label with 12px between facts. Everywhere else the rows stay inline. */
+@container pr-detail (min-width: 760px) {
+  .pr-detail:is([data-layout="page"], [data-layout="enterprise"]) .pr-detail__status {
+    grid-template-columns: 16px minmax(0, 1fr);
+    row-gap: var(--oct-space-3);
+  }
+
+  .pr-detail:is([data-layout="page"], [data-layout="enterprise"]) .pr-detail__group {
+    min-height: 0;
+  }
+
+  .pr-detail:is([data-layout="page"], [data-layout="enterprise"])
+    .pr-detail__group
+    > .pr-detail__fact-icon {
+    margin-block: 4px;
+  }
+
+  .pr-detail:is([data-layout="page"], [data-layout="enterprise"]) .pr-detail__group > h2 {
+    line-height: 24px;
+  }
+
+  .pr-detail:is([data-layout="page"], [data-layout="enterprise"])
+    .pr-detail__group
+    > :not(h2, .pr-detail__fact-icon) {
+    grid-column: 2;
+    grid-row: auto;
+  }
+
+  .pr-detail:is([data-layout="page"], [data-layout="enterprise"])
+    .pr-detail__group
+    > :is(.pr-detail__line, .pr-detail__list, .pr-detail__quiet) {
+    margin-block: 0;
+  }
+
+  .pr-detail:is([data-layout="page"], [data-layout="enterprise"])
+    .pr-detail__group
+    > .pr-detail__link {
+    margin-block: 0;
+  }
+}
+
+/* A link-button inside a list already stands in the list's own 24px line. */
+.pr-detail__list .pr-detail__link {
+  margin-block: 0;
+}
+
+.pr-detail__list .pr-checks-popover__details {
+  margin-inline-start: auto;
 }
 
 /* Switch rows: a name and its switch; the sentence is a tooltip and is still
@@ -722,20 +1197,122 @@
 }
 
 .pr-detail__timeline {
-  gap: var(--oct-space-4);
+  position: relative;
+  gap: var(--oct-space-3);
   margin-bottom: var(--oct-space-6);
+  padding-inline-start: var(--oct-space-5);
+  border-inline-start: 1px solid var(--oct-hairline);
 }
 
-.pr-detail__timeline > li {
+.pr-detail__timeline-item {
+  position: relative;
   display: grid;
   gap: var(--oct-space-1);
+  padding-bottom: var(--oct-space-3);
+  border-bottom: 1px solid var(--oct-hairline);
+}
+
+.pr-detail__timeline-item:last-child {
+  padding-bottom: 0;
+  border-bottom: 0;
+}
+
+.pr-detail__timeline-dot {
+  position: absolute;
+  top: var(--oct-space-2);
+  left: calc(-1 * var(--oct-space-5) - 4px);
+  width: 8px;
+  height: 8px;
+  border-radius: var(--oct-radius-pill);
+  background: var(--oct-meta);
+  box-shadow: 0 0 0 2px var(--octant-panel-opaque, var(--oct-bg));
+}
+
+.pr-detail__timeline-dot[data-tone="good"] {
+  background: var(--oct-pr-open);
+}
+
+.pr-detail__timeline-dot[data-tone="bad"] {
+  background: var(--oct-pr-closed);
+}
+
+.pr-comment {
+  display: grid;
+  gap: var(--oct-space-2);
+  min-width: 0;
+}
+
+.pr-comment__trigger {
+  width: 100%;
+  padding: var(--oct-space-1) var(--oct-space-2);
+  margin-inline: calc(-1 * var(--oct-space-2));
+  border-radius: var(--oct-radius-sm);
+  text-align: left;
+}
+
+.pr-comment__trigger:hover {
+  background: var(--oct-wash-hover);
+}
+
+.pr-comment__head {
+  display: flex;
+  min-width: 0;
+  align-items: center;
+  gap: var(--oct-space-2);
+}
+
+.pr-comment__avatar {
+  display: inline-grid;
+  flex: none;
+  width: 20px;
+  height: 20px;
+  place-items: center;
+  border-radius: var(--oct-radius-pill);
+  background: var(--oct-fill-3);
+  color: var(--oct-fg-strong);
+  font-size: var(--oct-text-2xs);
+  font-weight: var(--oct-weight-medium);
+  line-height: 1;
+}
+
+.pr-comment__author {
+  flex: none;
+  color: var(--oct-fg-strong);
+  font-size: var(--oct-text-xs);
+  font-weight: var(--oct-weight-medium);
+}
+
+.pr-comment__preview {
+  flex: 1 1 auto;
+  min-width: 0;
+  overflow: hidden;
+  color: var(--oct-meta);
+  font-size: var(--oct-text-xs);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.pr-comment__chevron {
+  flex: none;
+  margin-inline-start: auto;
+  color: var(--oct-meta);
+  transition: transform var(--oct-motion-fast) var(--oct-ease-standard);
+}
+
+.pr-comment__trigger[aria-expanded="true"] .pr-comment__chevron {
+  transform: rotate(90deg);
+}
+
+.pr-comment__body {
+  padding-inline-start: var(--oct-space-7);
 }
 
 .pr-detail__who {
   display: flex;
-  align-items: baseline;
+  align-items: center;
   gap: var(--oct-space-2);
   margin: 0;
+  padding-block: var(--oct-space-1);
 }
 
 .pr-detail .code-pr-actions {
@@ -745,6 +1322,37 @@
   padding: 0;
   border: 0;
   background: transparent;
+}
+
+/* Side panel keeps one column at every width, so the pull request reads in
+   order beside the thread even when the user widens the panel. */
+.pr-detail[data-layout="side-panel"] .pr-detail__body {
+  grid-template-columns: minmax(0, 1fr);
+  grid-template-areas:
+    "head"
+    "status"
+    "content";
+  padding-inline: var(--oct-space-4);
+}
+
+.pr-detail[data-layout="side-panel"] .pr-detail__status {
+  position: static;
+  margin-bottom: var(--oct-space-3);
+  padding-bottom: var(--oct-space-3);
+  border-bottom: 1px solid var(--oct-hairline);
+}
+
+.pr-detail[data-layout="side-panel"] .pr-detail__body:not([data-tab="summary"]) .pr-detail__status {
+  display: none;
+}
+
+.pr-detail[data-layout="side-panel"] .pr-detail__bar {
+  grid-template-columns: minmax(0, 1fr) auto;
+  padding-inline: var(--oct-space-4);
+}
+
+.pr-detail[data-layout="side-panel"] .pr-detail__notice {
+  margin-inline: var(--oct-space-4);
 }
 
 /* Narrower than a pane that fits the column: the status column folds under the
@@ -759,13 +1367,12 @@
     padding-inline: var(--oct-space-4);
   }
 
-  /* Folded, the status sits in columns under the title instead of one tall stack. */
+  /* Folded, the facts sit under the title, still one label and value grid. */
   .pr-detail__status {
     position: static;
-    grid-template-columns: repeat(auto-fit, minmax(190px, 1fr));
-    align-items: start;
-    gap: var(--oct-space-4) var(--oct-space-6);
-    padding-bottom: var(--oct-space-5);
+    margin-bottom: var(--oct-space-3);
+    padding-bottom: var(--oct-space-3);
+    border-bottom: 1px solid var(--oct-hairline);
   }
 
   /* Folded, the status belongs to Summary; the other tabs open on their content. */
@@ -783,10 +1390,8 @@
   }
 }
 
-/* Under 480px the tabs and the actions no longer fit side by side: at 320px
-   the action icons sat on top of "Changes". The actions take the row under
-   the tabs and wrap there. */
-@container pr-detail (max-width: 479px) {
+/* Under 640px the tabs and the action cluster collide: wrap the bar into two rows. */
+@container pr-detail (max-width: 639px) {
   .pr-detail__bar {
     grid-template-columns: minmax(0, 1fr);
     row-gap: var(--oct-space-1);
@@ -799,10 +1404,161 @@
   }
 }
 
+/* Under 480px the four tabs leave no room for the checks words: wrap the lead row. */
+@container pr-detail (max-width: 479px) {
+  .pr-detail__bar-lead {
+    flex-wrap: wrap;
+    gap: var(--oct-space-1);
+  }
+
+  .pr-detail__checks-summary:has(> .pr-detail__checks-trigger:last-child) {
+    margin-inline-end: 0;
+  }
+}
+
+/* ── Issue detail ──────────────────────────────────────────────────── */
+
+/* The Issues detail shares the pane's stylesheet but keeps the layout it had
+   before the pull request page's header moved out of the body: its title block
+   is the first row of the body's grid, its facts are label and value rows with
+   no icon column, and its bar is the plain action row. */
+.github-issue-browser__detail .pr-detail__bar {
+  padding-block: var(--oct-space-2);
+  border-bottom: 0;
+}
+
+.github-issue-browser__detail .pr-detail__body {
+  grid-template-areas:
+    "head status"
+    "content status";
+}
+
+.github-issue-browser__detail .pr-detail__head {
+  display: grid;
+  grid-area: head;
+  grid-template-columns: minmax(0, 1fr);
+  gap: var(--oct-space-2);
+  max-width: 720px;
+  padding-block: 0 var(--oct-space-4);
+  padding-inline: 0;
+}
+
+.github-issue-browser__detail .pr-detail__head > * {
+  grid-column: auto;
+}
+
+.github-issue-browser__detail .pr-detail__title {
+  text-wrap: balance;
+}
+
+.github-issue-browser__detail .pr-detail__meta {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--oct-space-1) var(--oct-space-2);
+  margin: 0;
+  color: var(--oct-meta);
+  font-size: var(--oct-text-xs);
+}
+
+/* The dot closes the item before it, so a wrapped line never leads with it. */
+.github-issue-browser__detail .pr-detail__meta > span:not(:last-child)::after {
+  content: "·";
+  margin-inline-start: var(--oct-space-2);
+}
+
+.github-issue-browser__detail .pr-detail__status {
+  grid-template-columns: max-content minmax(0, 1fr);
+  column-gap: var(--oct-space-4);
+  row-gap: var(--oct-space-3);
+}
+
+.github-issue-browser__detail .pr-detail__group {
+  min-height: 0;
+  row-gap: var(--oct-space-1);
+}
+
+.github-issue-browser__detail .pr-detail__group > h2 {
+  grid-column: 1;
+  line-height: 24px;
+}
+
+.github-issue-browser__detail .pr-detail__group > :not(h2) {
+  grid-column: 2;
+}
+
+.github-issue-browser__detail .pr-detail__group > :is(.pr-detail__line, .pr-detail__list) {
+  margin-block: 0;
+}
+
+@container pr-detail (max-width: 759px) {
+  .github-issue-browser__detail .pr-detail__body {
+    grid-template-columns: minmax(0, 1fr);
+    grid-template-areas:
+      "head"
+      "status"
+      "content";
+  }
+
+  .github-issue-browser__detail .pr-detail__body .pr-detail__status {
+    position: static;
+  }
+}
+
 .pr-page__watch-row {
   display: grid;
   grid-template-columns: minmax(0, 1fr) auto;
   align-items: center;
+}
+
+/* Reserve the two-control rail width across open and merged rows so PR numbers
+   stay aligned on one vertical spine even when watch is hidden on merged PRs. */
+.pr-page__row-controls {
+  display: inline-flex;
+  min-width: calc(var(--oct-space-6) * 2 + 2px);
+  align-items: center;
+  justify-content: flex-end;
+  gap: 2px;
+}
+
+.pr-page__row-more {
+  display: inline-flex;
+  flex: 0 0 auto;
+  align-items: center;
+  justify-content: center;
+  width: 24px;
+  height: 24px;
+  padding: 0;
+  border: 0;
+  border-radius: var(--oct-radius-sm);
+  background: transparent;
+  color: var(--oct-meta);
+  opacity: 0;
+}
+
+.pr-page__row-more:hover {
+  background: var(--oct-wash-hover);
+  color: var(--oct-fg);
+}
+
+.pr-page__watch-row:hover .pr-page__row-more,
+.pr-page__watch-row:focus-within .pr-page__row-more,
+.pr-page__row-more[aria-expanded="true"] {
+  opacity: 1;
+}
+
+@media (hover: none) {
+  .pr-page__row-more {
+    opacity: 1;
+  }
+}
+
+.pr-page__row-checks {
+  grid-column: 1 / -1;
+  display: flex;
+  align-items: center;
+  padding: 0 var(--oct-space-2) var(--oct-space-2)
+    calc(var(--oct-space-2) + 16px + var(--oct-space-3));
 }
 
 .pr-page__watch-progress {
@@ -817,4 +1573,198 @@
   gap: var(--oct-space-2);
   max-height: 40dvh;
   overflow-y: auto;
+}
+
+/* ── Scannable 2-line PR list rows, Pin toggle & collapsible categories ── */
+
+.pr-page .work-list__title {
+  -webkit-line-clamp: 2;
+  color: var(--oct-fg-strong);
+}
+
+.pr-page__category-group {
+  display: grid;
+  min-width: 0;
+  gap: var(--oct-space-1);
+}
+
+.pr-page__category-trigger {
+  display: flex;
+  width: 100%;
+  min-height: var(--oct-space-7);
+  align-items: center;
+  gap: var(--oct-space-2);
+  padding: 0 var(--oct-space-1);
+  border-radius: var(--oct-radius-sm);
+  color: var(--oct-meta);
+  list-style: none;
+  cursor: default;
+}
+
+.pr-page__category-trigger:hover {
+  background: var(--oct-wash-hover);
+  color: var(--oct-fg);
+}
+
+.pr-page__category-head {
+  display: flex;
+  flex: 1 1 auto;
+  min-width: 0;
+  align-items: center;
+  gap: var(--oct-space-2);
+}
+
+/* Layout-only hover reveal for the row Pin button; OctantIconButton owns paint. */
+.pr-page__row-pin {
+  opacity: 0;
+}
+
+.pr-page__watch-row:hover .pr-page__row-pin,
+.pr-page__watch-row:focus-within .pr-page__row-pin,
+.pr-page__row-pin[data-pinned="true"] {
+  opacity: 1;
+}
+
+@media (hover: none) {
+  .pr-page__row-pin {
+    opacity: 1;
+  }
+}
+
+/* ── Floating Ask about this pull request bar ───────────────────────── */
+
+.pr-detail__body[data-has-ask="true"] {
+  padding-bottom: 84px;
+}
+
+.pr-detail__ask {
+  position: sticky;
+  z-index: 4;
+  bottom: var(--oct-space-4);
+  display: flex;
+  justify-content: center;
+  padding: 0 var(--oct-space-6);
+  pointer-events: none;
+}
+
+.pr-detail__ask-form {
+  display: flex;
+  width: min(100%, 620px);
+  align-items: center;
+  gap: var(--oct-space-2);
+  padding: var(--oct-space-1) var(--oct-space-2) var(--oct-space-1) var(--oct-space-3);
+  border: 1px solid var(--oct-hairline-strong);
+  border-radius: var(--oct-radius-lg);
+  background: var(--octant-float);
+  box-shadow: var(--octant-shadow-pop);
+  pointer-events: auto;
+}
+
+.pr-detail__ask-icon {
+  flex: none;
+  color: var(--oct-meta);
+}
+
+.pr-detail__ask-input {
+  flex: 1 1 auto;
+  min-width: 0;
+  height: var(--oct-rail-button-h);
+  color: var(--oct-fg-strong);
+  font-size: var(--oct-text-detail);
+}
+
+.pr-detail__ask-input::placeholder {
+  color: var(--oct-meta);
+}
+
+.pr-detail__ask-form > button[data-size="icon-sm"] {
+  flex: none;
+}
+
+/* ── Privacy-safe PR screenshot chips & click-to-zoom lightbox ──────── */
+
+.pr-md__images {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--oct-space-2);
+  margin-top: var(--oct-space-3);
+}
+
+.pr-md__image-label {
+  max-width: 24ch;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.octant-dialog__popup.pr-lightbox {
+  --octant-dialog-width: min(960px, 92vw);
+  --octant-dialog-height: min(760px, 88vh);
+  padding: 0;
+  overflow: hidden;
+}
+
+.pr-lightbox__frame {
+  display: grid;
+  grid-template-rows: auto minmax(0, 1fr);
+  width: 100%;
+  height: 100%;
+  min-height: 0;
+}
+
+.pr-lightbox__head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--oct-space-3);
+  padding: var(--oct-space-2) var(--oct-space-3) var(--oct-space-2) var(--oct-space-4);
+  border-bottom: 1px solid var(--oct-hairline);
+}
+
+.pr-lightbox__caption {
+  display: flex;
+  min-width: 0;
+  align-items: baseline;
+  gap: var(--oct-space-2);
+}
+
+.pr-lightbox__title {
+  margin: 0;
+  overflow: hidden;
+  color: var(--oct-fg-strong);
+  font-size: var(--oct-text-sm);
+  font-weight: var(--oct-weight-medium);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.pr-lightbox__counter {
+  flex: none;
+  color: var(--oct-meta);
+  font-size: var(--oct-text-xs);
+  font-variant-numeric: tabular-nums;
+}
+
+.pr-lightbox__actions {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  gap: var(--oct-space-1);
+}
+
+.pr-lightbox__stage {
+  display: grid;
+  place-items: center;
+  min-height: 240px;
+  padding: var(--oct-space-4);
+  overflow: auto;
+  background: var(--octant-surface-inset);
+}
+
+.pr-lightbox__img {
+  display: block;
+  max-width: 100%;
+  max-height: 70vh;
+  object-fit: contain;
+  border-radius: var(--oct-radius-sm);
 }

@@ -32,7 +32,6 @@ import {
 } from "@octant/client-runtime/remote-listener-tls-node";
 import {
   REMOTE_RELAY_ADDRESS_PATH,
-  createRelayFallbackFetch,
   relayAddressFromResponse,
   relayRouteFor,
 } from "@octant/client-runtime/paired-host-relay";
@@ -47,6 +46,19 @@ import {
   ListenerTrustRefused,
   type ListenerOriginTrust,
 } from "@octant/client-runtime/remote-listener-trust";
+import {
+  carriedByRelay,
+  hostConnectionFailureOf,
+  hostRouteFailuresOf,
+  type HostConnectionFailure,
+  type HostRouteFailure,
+} from "@octant/client-runtime/host-connection-diagnosis";
+import {
+  REMOTE_ROUTES_PATH,
+  dialledOriginOf,
+  hostRoutesFromResponse,
+} from "@octant/client-runtime/host-routes";
+import { createRouteFallbackFetch } from "@octant/client-runtime/host-route-choice";
 import type { PairedComputerPins } from "./pairedComputers";
 
 export const PAIRED_COMPUTER_REQUEST_LIMITS = {
@@ -95,11 +107,15 @@ export const PAIRED_COMPUTER_ALLOWED_REQUESTS: ReadonlyArray<{
   { method: "GET", path: "/api/remote/auth/device" },
   // Where the computer's hub relay is; the computer answers it only at home.
   { method: "GET", path: REMOTE_RELAY_ADDRESS_PATH },
+  // Every private address the computer serves now.
+  { method: "GET", path: REMOTE_ROUTES_PATH },
   { method: "POST", path: "/api/remote/auth/sign-out" },
   { method: "POST", path: "/api/remote/auth/rotate-key" },
   { method: "POST", path: "/api/remote/auth/revoke-self" },
   { method: "POST", path: "/api/server-proxy/grants" },
+  { method: "GET", path: "/api/server-proxy/forwards" },
   { method: "POST", path: "/api/server-proxy/forwards" },
+  { method: "POST", path: "/api/server-proxy/forwards/close" },
   { method: "GET", path: "/api/host/resources" },
   { method: "POST", path: "/api/code/local-servers/commands" },
   { method: "POST", path: "/api/code/desktops" },
@@ -122,6 +138,8 @@ export const PAIRED_COMPUTER_ALLOWED_REQUESTS: ReadonlyArray<{
   ...[
     "/api/chat/commands",
     "/api/work/threads/commands",
+    "/api/work/coordinator/commands",
+    "/api/work/coordinator/proposals/commands",
     "/api/work/turns",
     "/api/work/turns/cancel",
     "/api/work/turns/rewind",
@@ -140,6 +158,7 @@ export const PAIRED_COMPUTER_ALLOWED_REQUESTS: ReadonlyArray<{
     "/api/work/turns/transcript/:id",
     "/api/work/turns/window/:id",
     "/api/work/turns/stream/:id",
+    "/api/work/coordinator/:id",
     "/api/code/content/:id",
     "/api/chat/attachments/:id",
   ].map((path) => ({ method: "GET" as const, path })),
@@ -160,6 +179,13 @@ export const PAIRED_COMPUTER_ALLOWED_REQUESTS: ReadonlyArray<{
   { method: "POST", path: "/api/code/commands" },
   { method: "POST", path: "/api/code/evidence/batch" },
   { method: "PUT", path: "/api/code/evidence" },
+  // Restoring a cleaned-up worktree before the next turn on a paired Code
+  // thread; the remote host admits only its own person's device.
+  { method: "POST", path: "/api/code/cleaned-up-worktrees/restore" },
+  // Coordinator proposals on a paired Code thread: reading a Project's pending
+  // proposals (keyed by Project UUID) and approving or declining one.
+  { method: "GET", path: "/api/code/planner/:id" },
+  { method: "POST", path: "/api/code/planner/proposals/commands" },
   { method: "GET", path: "/api/projects/bootstrap" },
   // Choosing a folder on that computer and making a Code Project from it, as
   // its own person; the host refuses any other device.
@@ -170,7 +196,19 @@ export const PAIRED_COMPUTER_ALLOWED_REQUESTS: ReadonlyArray<{
   { method: "POST", path: "/api/projects/repository-bootstrap/clone/cancel" },
   { method: "POST", path: "/api/projects/repository-bootstrap/land-files" },
   { method: "POST", path: "/api/projects/commands" },
+  // Project memory confirmation cards, one-use credential cards, and saved-command
+  // run approvals for a person-paired Full session; the remote host refuses any
+  // restricted, guest, or agent session and keeps binding save/remove local-only.
+  { method: "GET", path: "/api/projects/memory/proposals" },
+  { method: "POST", path: "/api/projects/memory/proposals/decide" },
+  { method: "GET", path: "/api/credential-requests" },
+  { method: "POST", path: "/api/credential-requests" },
+  { method: "GET", path: "/api/secret-stores/command-bindings" },
+  { method: "POST", path: "/api/secret-stores/command-bindings" },
   { method: "GET", path: "/api/providers/bootstrap" },
+  // Reading already-observed provider usage limits from a directly paired
+  // computer for the pooled Limits view; never triggers a remote refresh.
+  { method: "GET", path: "/api/provider-usage-limits" },
   // Provider CLI updates and version checks on person-paired computers; the
   // remote host refuses every restricted or hub-introduced device itself.
   {
@@ -178,14 +216,42 @@ export const PAIRED_COMPUTER_ALLOWED_REQUESTS: ReadonlyArray<{
     path: "/api/providers/commands",
     timeoutMs: PAIRED_COMPUTER_REQUEST_LIMITS.providerCommandTimeoutMs,
   },
+  // Organization and subscription sign-in on person-paired computers; the
+  // remote host refuses every restricted, read-only, or hub-introduced device.
+  { method: "POST", path: "/api/providers/oauth" },
+  { method: "POST", path: "/api/providers/device-sign-in/begin" },
+  { method: "POST", path: "/api/providers/device-sign-in/poll" },
+  // Saved Project terminal actions and terminal shells on person-paired computers;
+  // the remote host refuses every restricted, read-only, or hub-introduced device.
+  { method: "POST", path: "/api/code/project-terminals" },
+  // Structured tool-call records for Chat and Work threads on person-paired
+  // computers; the remote host refuses restricted and hub-introduced devices.
+  { method: "POST", path: "/api/threads/tool-call-records" },
+  // Artifact sync status, replica store, replica membership, and artifact mirror
+  // administration; the remote host enforces Full host-person standing on mutations
+  // and membership reads.
+  { method: "GET", path: "/api/replica-sync/status" },
+  { method: "GET", path: "/api/replica-store/settings" },
+  { method: "POST", path: "/api/replica-store/commands" },
+  { method: "GET", path: "/api/replica-membership/state" },
+  { method: "POST", path: "/api/replica-membership/commands" },
+  { method: "GET", path: "/api/artifacts/mirror" },
+  { method: "POST", path: "/api/artifacts/mirror" },
   // Intent-only host-owned Octant updates on person-paired computers; the
   // remote host refuses every restricted, hub-introduced, or agent session.
   { method: "POST", path: "/api/host-control/update" },
+  // Reading confirmed thread-purge tombstones so locally stashed drafts and
+  // attachments are cleared when their remote source thread is purged; writing
+  // retention policy or requesting purges remains refused here.
+  { method: "GET", path: "/api/host-control/thread-retention" },
   { method: "GET", path: "/api/pending-requests" },
   { method: "GET", path: "/api/active-work" },
   // Listing and answering a thread's MCP tool approvals, which Needs you opens
   // there; the host answers only its own person's device.
   { method: "POST", path: "/api/extensions/tool-approvals" },
+  // Listing and answering a thread's secret cards from a paired computer; the
+  // host admits only its own person's device and keeps linked stores off it.
+  { method: "POST", path: "/api/thread-secrets/paired" },
   { method: "POST", path: "/api/hub/guest", hubMemberOnly: true },
 ];
 
@@ -240,9 +306,19 @@ export type PairedComputerAnswer =
       readonly httpStatus: number;
       readonly headers: ReadonlyArray<readonly [string, string]>;
       readonly body: Uint8Array;
+      readonly relayed?: true;
+      /** The computer's other origin that answered, when it was not the one asked. */
+      readonly dialledOrigin?: string;
     }
   | { readonly status: "refused"; readonly message: string }
-  | { readonly status: "unreachable"; readonly message: string };
+  | {
+      readonly status: "unreachable";
+      readonly message: string;
+      readonly failure?: HostConnectionFailure;
+      readonly relayed?: true;
+      /** How each route failed, when more than one was tried. */
+      readonly routes?: ReadonlyArray<HostRouteFailure>;
+    };
 
 const NOT_PAIRED = "Octant isn't paired with that computer.";
 
@@ -276,16 +352,23 @@ export async function requestPairedComputer(input: {
   if (pin === undefined) return { status: "refused", message: NOT_PAIRED };
 
   const trust = input.pins.trustFor(origin, pairing);
-  const hostId = input.pins.hostIdFor(origin);
+  // A pairing open at an address another computer still names as a route is
+  // a new computer's, so it carries nothing recorded for that other one.
+  const recorded = !(pairing && input.pins.pairingOpenAt(origin));
+  const hostId = recorded ? input.pins.hostIdFor(origin) : undefined;
   if (trust === undefined) return { status: "refused", message: NOT_PAIRED };
+  // The computer's pairing, trust and key transitions are kept under the
+  // origin it was paired on, whichever of its routes a request goes to.
+  const primary = recorded ? input.pins.primaryFor(origin) : undefined;
   const fetchFor =
     input.fetchFor ??
     ((o, t) =>
       createListenerFetch({
         origin: o,
+        ...(primary === undefined || o === primary ? {} : { pairedOrigin: primary }),
         trust: t,
         ...(hostId === undefined ? {} : { hostId }),
-        ...(input.pins.pinFor(o) === undefined
+        ...(!recorded || input.pins.pinFor(o) === undefined
           ? {}
           : {
               onTrust: (previous: ListenerOriginTrust, next: ListenerOriginTrust) =>
@@ -293,7 +376,7 @@ export async function requestPairedComputer(input: {
             }),
       }));
   const onTrust =
-    input.pins.pinFor(origin) === undefined
+    !recorded || input.pins.pinFor(origin) === undefined
       ? undefined
       : (previous: ListenerOriginTrust, next: ListenerOriginTrust) =>
           input.pins.rememberTrust(origin, previous, next);
@@ -313,41 +396,58 @@ export async function requestPairedComputer(input: {
   // a computer not yet recorded has no relay choice. The hello does: it is a
   // live session's first call as much as a pairing's.
   const pathname = new URL(path, origin).pathname;
+  // A session lives on the route it was made on, so a request to another of
+  // the computer's origins goes to that route alone. A request to the primary
+  // tries each route, then the relay.
   const neverRelayed =
+    !recorded ||
     input.pins.pinFor(origin) === undefined ||
+    primary !== origin ||
     pathname === "/api/remote/pairing" ||
     pathname.startsWith("/api/remote/pairing/");
   const away = input.pins.relayAwayFor(origin);
-  const direct = fetchFor(origin, trust);
-  const transport =
+  // Which path answered last is the one the reply came from.
+  const directFor = (route: string): ListenerFetch => {
+    const through = fetchFor(route, trust);
+    return (url, init) => {
+      relayed = false;
+      return through(url, init);
+    };
+  };
+  const relayedThrough =
     neverRelayed || admitRelay === undefined || hostId === undefined
-      ? direct
-      : createRelayFallbackFetch({
+      ? undefined
+      : (): ListenerFetch | undefined => {
+          const route = relayRouteFor({
+            choice: input.pins.relayFor(origin),
+            signer: {
+              targetMemberId: hostId,
+              admit: (payload) => admitRelay(origin, payload),
+            },
+          });
+          if (route === undefined) return undefined;
+          const through = relayedFetchFor(
+            origin,
+            input.pins.trustFor(origin, false) ?? trust,
+            route,
+          );
+          return (url, init) => {
+            relayed = true;
+            return through(url, init);
+          };
+        };
+  // The relay runs inside the route fallback, so a failure still names how
+  // each of the computer's addresses failed before the hub was tried.
+  const transport =
+    primary === undefined || primary !== origin
+      ? directFor(origin)
+      : createRouteFallbackFetch({
+          primary,
+          routes: input.pins.routesFor(origin),
+          directFor,
+          memory: input.pins.routeMemoryFor(origin),
+          ...(relayedThrough === undefined ? {} : { relayed: relayedThrough }),
           ...(away === undefined ? {} : { away }),
-          // Which path answered last is the one the reply came from.
-          direct: (url, init) => {
-            relayed = false;
-            return direct(url, init);
-          },
-          relayed: () => {
-            const route = relayRouteFor({
-              choice: input.pins.relayFor(origin),
-              signer: {
-                targetMemberId: hostId,
-                admit: (payload) => admitRelay(origin, payload),
-              },
-            });
-            if (route === undefined) return undefined;
-            const through = relayedFetchFor(
-              origin,
-              input.pins.trustFor(origin, false) ?? trust,
-              route,
-            );
-            return (url, init) => {
-              relayed = true;
-              return through(url, init);
-            };
-          },
         });
   const signal = AbortSignal.timeout(timeoutMs);
   let response: Response;
@@ -360,10 +460,26 @@ export async function requestPairedComputer(input: {
       signal,
     });
   } catch (error) {
+    // Only the stage and its code cross to the window, never an address.
+    const failure = hostConnectionFailureOf(error);
+    const routeFailures = hostRouteFailuresOf(error);
+    const withFailure = {
+      ...(failure === undefined ? {} : { failure }),
+      ...(carriedByRelay(error) ? { relayed: true as const } : {}),
+      ...(routeFailures === undefined ? {} : { routes: routeFailures }),
+    };
     if (error instanceof ListenerTrustRefused) {
-      return { status: "unreachable", message: LISTENER_TRUST_REFUSAL_COPY[error.reason] };
+      return {
+        status: "unreachable",
+        message: LISTENER_TRUST_REFUSAL_COPY[error.reason],
+        ...withFailure,
+      };
     }
-    return { status: "unreachable", message: "Octant couldn't reach that computer." };
+    return {
+      status: "unreachable",
+      message: "Octant couldn't reach that computer.",
+      ...withFailure,
+    };
   }
   const eventBatch =
     path.split("?", 1)[0]?.endsWith("/events") === true ||
@@ -392,11 +508,27 @@ export async function requestPairedComputer(input: {
     );
     if (learned !== "unchanged") input.pins.rememberRelayAddress(origin, learned);
   }
+  // The computer's routes are kept from its own answer, wherever it came from:
+  // each address is judged again before it is dialled.
+  if (method === "GET" && path === REMOTE_ROUTES_PATH) {
+    const learned = await hostRoutesFromResponse(
+      new Response(new Uint8Array(read), { status: response.status }),
+    );
+    if (learned !== "unchanged") input.pins.rememberRoutes(origin, learned);
+  }
+  const dialled = dialledOriginOf(response);
   const answered: Array<readonly [string, string]> = [];
   response.headers.forEach((value, name) => {
     if (!WITHHELD_RESPONSE_HEADER.test(name)) answered.push([name, value]);
   });
-  return { status: "answered", httpStatus: response.status, headers: answered, body: read };
+  return {
+    status: "answered",
+    httpStatus: response.status,
+    headers: answered,
+    body: read,
+    ...(relayed ? { relayed: true as const } : {}),
+    ...(dialled === undefined || dialled === origin ? {} : { dialledOrigin: dialled }),
+  };
 }
 
 type DecodedRequest =

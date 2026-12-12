@@ -1,8 +1,7 @@
 import { readFileSync } from "node:fs";
 import { resolve } from "node:path";
 import { render, screen } from "@testing-library/react";
-import userEvent from "@testing-library/user-event";
-import { describe, expect, it, vi } from "vitest";
+import { describe, expect, it } from "vitest";
 import { WindowChrome } from "./WindowChrome";
 
 it("holds no controls at the sheet's corner and lets every press through to the header", () => {
@@ -309,15 +308,11 @@ describe("WindowChrome", () => {
     }
   });
 
-  it("keeps shell separators and authority notices visually quiet", () => {
+  it("keeps shell separators visually quiet", () => {
     expect(cssRule(".workspace-split")).toContain("background: transparent;");
     expect(cssRule(".workspace-split__resize")).toContain("background: transparent;");
     expect(cssRule(".workspace-split__resize::before")).toContain(
       "background: var(--octant-border);",
-    );
-    expect(cssRule(".workspace-cross-context-banner")).toContain("box-shadow: none;");
-    expect(cssRule(".workspace-cross-context-banner")).toContain(
-      "background: var(--octant-floating);",
     );
   });
 
@@ -331,11 +326,58 @@ describe("WindowChrome", () => {
     expect(activeMode).toContain("var(--oct-selection)");
     expect(activeMode).not.toContain("box-shadow");
     expect(activeMode).not.toMatch(/--octant-accent|purple/i);
-    // The Project header is a quiet section label, so its active state is
-    // carried by ink alone rather than a filled chip.
-    expect(cssRule('.project-row[data-active="true"]')).toContain("color: var(--oct-fg);");
-    expect(cssRule('.project-row[data-active="true"]')).not.toMatch(/accent|purple|background/i);
+    // A selected Project row takes the sidebar's one selected look, the same
+    // neutral wash and hairline as a selected thread (2026-12-07), and never
+    // the theme's accent.
+    const activeProject = cssRule('.project-row[data-active="true"]');
+    expect(activeProject).toContain("color: var(--oct-fg-strong);");
+    expect(activeProject).toContain("background: var(--oct-wash-selected);");
+    expect(activeProject).not.toContain("box-shadow: inset 0 0 0 1px");
+    expect(activeProject).not.toMatch(/accent|purple/i);
     expect(styles).not.toMatch(/\.project-row__mark\[data-type=/);
+  });
+
+  it("draws one borderless selected look on a thread row, a destination row, a Project row, a foot row, a rail face and Navigator", () => {
+    const systemStyles = readFileSync(
+      resolve(process.cwd(), "src/styles/octant.css"),
+      "utf8",
+    ).replace(/\/\*[\s\S]*?\*\//g, "");
+    const selectedRule = (source: string, selector: string): string => {
+      const match = [...source.matchAll(/([^{}]+)\{([^{}]*)\}/gs)].find((each) =>
+        selectorList(each[1]).includes(selector),
+      );
+      expect(match, `missing CSS rule for ${selector}`).toBeDefined();
+      return match?.[2] ?? "";
+    };
+    const looks = [
+      selectedRule(styles, '.sidebar-navigation__thread[aria-current="page"]'),
+      selectedRule(systemStyles, '.sidebar-item[aria-current="page"]'),
+      selectedRule(styles, '.project-row[data-active="true"]'),
+      selectedRule(styles, '.sidebar-rail__button[aria-current="page"] .sidebar-rail__face'),
+    ];
+    for (const look of looks) {
+      expect(look).toMatch(/(?:background|--sidebar-rail-fill): var\(--oct-wash-selected\);/);
+      expect(look).not.toContain("box-shadow");
+    }
+    // A foot row (Working, Snoozed, Settled) is a list row: no fill or rim of
+    // its own at rest, which read as selected, and no second selected rule.
+    expect(styles).not.toMatch(/\.sidebar-live-dock \.sidebar-navigation__thread[^{,]*\{/);
+    // Under Increased contrast the Project row keeps the same look as a
+    // thread row; it once dropped the rim for the hover fill.
+    expect(styles).not.toMatch(/increased-contrast="true"\] \.project-row\[data-active/);
+    // Navigator's quiet resting fill never outlasts the selected look: the
+    // face's own rule sets no fill, and the resting fill stands aside while
+    // Navigator is the current place.
+    expect(
+      selectedRule(styles, '.sidebar-rail__button[data-rail-item="navigator"] .sidebar-rail__face'),
+    ).not.toContain("--sidebar-rail-fill");
+    const resting = [...styles.matchAll(/([^{}]+)\{([^{}]*)\}/gs)].find(
+      (each) =>
+        (each[1] ?? "").includes('[data-rail-item="navigator"]') &&
+        (each[2] ?? "").includes("--sidebar-rail-fill"),
+    );
+    expect(resting?.[1]).toContain('[aria-current="page"]');
+    expect(resting?.[1]).toContain(":not(");
   });
 
   it("draws every control in the window row as one ghost button, New thread among them", () => {
@@ -346,7 +388,7 @@ describe("WindowChrome", () => {
     expect(cssRule(".window-chrome__button")).toContain("border: 1px solid transparent;");
     expect(cssRule(".window-controls .window-chrome__button")).toContain("color: var(--oct-fg-2);");
     expect(cssRule(".window-controls .window-chrome__button")).not.toMatch(/background|border/);
-    expect(cssRule(".workspace-pane__provider")).toContain("width: 14px;");
+    expect(cssRule(".workspace-pane__provider")).toContain("width: 16px;");
   });
 
   it("names a Project in the primary ink and reserves status ink for active work", () => {
@@ -358,16 +400,21 @@ describe("WindowChrome", () => {
     expect(projectName).toContain("font-weight: var(--oct-weight-regular);");
     expect(projectName).not.toMatch(/text-transform|letter-spacing|mono/);
     // A thread row spends colour on its state mark and the Project's mark only:
-    // a running turn's spinner and age take the accent, a wait on the person
+    // a running turn's spinner and age take the in-progress blue, which the
+    // accent swatch does not move, a wait on the person
     // the warning tone, and the title is the one name in the row: regular in
     // the reading ink, one step down when the thread is idle, and the strong
     // ink at medium weight on the selected row alone.
-    expect(cssRule('.sidebar-navigation__thread-state[data-activity="working"]')).toContain(
-      "var(--octant-accent-text)",
+    expect(cssRule('.sidebar-navigation__thread-state-word[data-activity="working"]')).toContain(
+      "var(--oct-in-progress)",
     );
-    expect(cssRule('.sidebar-navigation__thread-state[data-activity="attention"]')).toContain(
-      "var(--oct-warn-fg)",
+    expect(cssRule('.sidebar-navigation__thread-state-word[data-activity="attention"]')).toContain(
+      "var(--octant-warning-text)",
     );
+    // The time beside the word is a time: muted ink, regular weight.
+    const stateTime = cssRule(".sidebar-navigation__thread-state-time");
+    expect(stateTime).toContain("color: var(--oct-meta);");
+    expect(stateTime).toContain("font-weight: var(--oct-weight-regular);");
     expect(cssRule(".sidebar-navigation__thread-title")).toContain("color: var(--oct-fg);");
     expect(cssRule(".sidebar-navigation__thread-title")).not.toContain("font-weight");
     expect(
@@ -465,7 +512,8 @@ describe("WindowChrome", () => {
     // normal thread row while remaining keyboard reachable.
     const more = cssRule(".project-threads__more");
     expect(more).toContain("min-height: var(--oct-space-6);");
-    expect(more).toContain("font-size: var(--oct-text-xs);");
+    // Its size is the sidebar's meta role (13px at the default size).
+    expect(more).toContain("font-size: var(--oct-type-meta);");
     // It recedes by its role colour alone: a dimmed meta ink fell under 4.5:1.
     expect(more).toContain("color: var(--oct-meta);");
     expect(more).not.toContain("opacity");
@@ -503,14 +551,14 @@ describe("WindowChrome", () => {
   });
 
   it("keeps semantic shell borders and controls restrained", () => {
-    expect(cssRule(":root")).toContain("--octant-border: #303030;");
-    expect(cssRule(":root")).toContain("--octant-border-strong: #4d4d4d;");
+    expect(cssRule(":root")).toContain("--octant-border: #28282d;");
+    expect(cssRule(":root")).toContain("--octant-border-strong: #43434a;");
     // The window's controls stand on the ground over the rail and the list:
     // the sheet's inset down and one header tall, so they centre where the
     // sheet's headers do, with nothing drawn round them.
     const controls = cssRule(".shell-frame > .window-controls");
     expect(controls).not.toMatch(/background|border|box-shadow/);
-    expect(controls).toContain("top: var(--octant-panel-gap-top, 0px);");
+    expect(controls).toContain("top: var(--octant-window-row-top, 0px);");
     expect(controls).toContain("height: var(--oct-pane-header-h);");
     // The rail and the list start under that row.
     expect(cssRule(".shell-frame > .sidebar")).toContain("padding: var(--oct-window-row-h) 0 0;");
@@ -538,8 +586,8 @@ describe("WindowChrome", () => {
     // The frame and the sheet are painted from three surfaces on the shell
     // root, so reduced transparency makes those opaque rather than
     // repainting each column.
-    expect(reducedTransparency).toContain(
-      ":is(.shell, .shell.shell--material-translucent[data-octant-sidebar-vibrancy])",
+    expect(reducedTransparency.replace(/\s+/g, " ")).toContain(
+      ":is( .shell, .shell.shell--sidebar-translucent, .shell.shell--material-translucent[data-octant-sidebar-vibrancy] )",
     );
     expect(reducedTransparency).toContain("--octant-window-surface: var(--octant-ground-opaque);");
     expect(reducedTransparency).toContain("--octant-sheet-surface: var(--octant-workspace);");
@@ -556,7 +604,6 @@ describe("WindowChrome", () => {
       "--octant-text-muted: var(--octant-text-muted-high-contrast);",
     );
     expect(increasedContrast).toContain("border-color: var(--octant-border-strong);");
-    expect(increasedContrast).toContain("background: var(--octant-control-hover);");
     expect(increasedContrast).not.toContain("box-shadow: inset 0 0 0 1px");
   });
 
@@ -591,9 +638,9 @@ describe("WindowChrome", () => {
     expect(cssRule(".octant-dialog__popup")).not.toContain("border-left: 1px solid");
     // The wash behind a modal is the system scrim token rather than a literal.
     expect(cssRule(".octant-dialog__backdrop")).toContain("var(--oct-scrim)");
-    expect(cssRule(".project-dialog")).toContain("width: min(100%, 380px)");
+    expect(cssRule(".project-dialog")).toContain("--octant-dialog-width: 380px");
     expect(cssRule(".project-dialog")).toContain("padding: var(--oct-space-4)");
-    expect(cssRule(".project-dialog h1")).toContain("font-size: var(--oct-text-base)");
+    expect(cssRule(".project-dialog h1")).toContain("font-size: var(--oct-text-lg)");
   });
 
   it("gives every popup one lit edge and the floating fill", () => {
@@ -657,9 +704,6 @@ describe("WindowChrome", () => {
     expect(increasedContrastRules()).toContain(".environment-checkout");
     const environmentContrast = increasedContrastRules(environmentStyles);
     expect(environmentContrast).toMatch(/\.environment-card\s+\+\s+\.environment-card/);
-    expect(
-      cssRule('html[data-octant-increased-contrast="true"] .project-row[data-active="true"]'),
-    ).toContain("background: var(--octant-control-hover);");
     expect(cssRule('.workspace-pane[data-active="true"] .workspace-pane__header')).toContain(
       "box-shadow: none;",
     );
@@ -805,7 +849,7 @@ describe("WindowChrome", () => {
     // It takes the sheet's own colour, so the veil is not a darker slab on it.
     // Under Glass the sheet is clear, so the veil is the window's one coat.
     expect(flattened).toContain(
-      "--octant-thread-veil: color-mix( in srgb, var(--octant-veil-surface, var(--octant-sheet-page)) var(--octant-reading-surface-keep, 94%), transparent );",
+      "--octant-thread-veil: color-mix( in srgb, var(--octant-veil-surface, var(--octant-sheet-page)) var(--octant-reading-surface-keep, 82%), transparent );",
     );
     // The thread's own container stays clear under the veil and under Glass,
     // or it paints a solid slab over both.
@@ -855,24 +899,32 @@ describe("WindowChrome", () => {
     );
   });
 
-  it("keeps glass on input surfaces over a ground and washes under window glass, without enclosing agent replies", () => {
+  it("keeps translucent surfaces over a ground and washes under window glass, without enclosing agent replies", () => {
     const systemStyles = readFileSync(resolve(process.cwd(), "src/styles/octant.css"), "utf8")
       .replace(/\/\*[\s\S]*?\*\//g, "")
       .replace(/\s+/g, " ");
-    const ground =
+    const bubble =
       systemStyles.match(
-        /\.shell--app-backdrop:not\(\.shell--material-translucent\) :is\(\.turn-user \.bubble, \.composer:not\(\.composer--carded\)\) \{([^}]*)\}/,
+        /\.shell--app-backdrop:not\(\.shell--material-translucent\) \.turn-user \.bubble \{([^}]*)\}/,
       )?.[1] ?? "";
-    // The floor goes under the tint, as on Zen's cards: without it body text
+    // The floor goes under the tint on user bubbles: without it body text
     // over a white photo falls under 3:1.
-    expect(ground).toContain("background-color: var(--oct-glass-floor);");
-    expect(ground).toContain("background-image: linear-gradient(var(--oct-glass-thick)");
-    expect(ground).toContain("backdrop-filter: blur(var(--oct-glass-blur-thick))");
+    expect(bubble).toContain("background-color: var(--oct-glass-floor);");
+    expect(bubble).toContain("background-image: linear-gradient(var(--oct-glass-thick)");
+    expect(bubble).toContain("backdrop-filter: blur(var(--oct-glass-blur-thick))");
+    const composer =
+      systemStyles.match(
+        /\.shell--app-backdrop:not\(\.shell--material-translucent\) :is\(\.thread-composer__surface, \.composer:not\(\.composer--carded\)\) \{([^}]*)\}/,
+      )?.[1] ?? "";
+    expect(composer).toContain(
+      "background-color: color-mix(in srgb, var(--octant-card) 68%, transparent);",
+    );
+    expect(composer).toContain("backdrop-filter: blur(var(--oct-glass-blur-thick))");
     expect(systemStyles).not.toMatch(/\.composer-frame[^{]*\{[^}]*(background|box-shadow)/);
-    // Under window glass the box is the control wash and the message and notice
-    // are the card wash, none with a blur.
+    // Under window glass the composer stays translucent and the user bubble uses
+    // the card wash, neither with a blur.
     expect(systemStyles).toMatch(
-      /\.shell--material-translucent :is\(\.thread-composer__surface, \.composer:not\(\.composer--carded\)\) \{ background: var\(--octant-control\); backdrop-filter: none;/,
+      /\.shell--material-translucent :is\(\.thread-composer__surface, \.composer:not\(\.composer--carded\)\) \{ background: color-mix\(in srgb, var\(--octant-card\) 68%, transparent\); backdrop-filter: none;/,
     );
     expect(systemStyles).toMatch(
       /\.shell--material-translucent \.turn-user \.bubble \{ background: var\(--octant-card\); backdrop-filter: none;/,
@@ -1047,18 +1099,14 @@ describe("WindowChrome", () => {
     expect(cssRule(".workspace-pane__close")).toContain("margin-inline-start: auto");
   });
 
-  it("keeps the first pane's title clear of the window's controls and no other pane's", () => {
-    // Only the pane at the sheet's top-left shares its row with them: the
-    // second pane of a split, beside or under it, keeps nothing.
-    expect(cssRule(".workspace-pane__header")).toMatch(
-      /--pane-header-start:\s*calc\(\s*var\(--octant-window-controls-reach, 0px\) \+ var\(--pane-header-inset\)\s*\);/,
+  it("clears the floating window controls on the leading pane header when the sidebar is hidden", () => {
+    expect(cssRule(".workspace-pane__header")).toContain(
+      "padding: 2px 0 2px var(--pane-header-inset);",
     );
-    expect(cssRule(".workspace-split > :last-child")).toContain(
-      "--octant-window-controls-reach: 0px;",
+    expect(styles).not.toMatch(/window-controls-reach|pane-header-start/);
+    expect(styles).toMatch(
+      /shell--sidebar-collapsed[\s\S]*?\.workspace-pane\[data-top-left-pane="true"\][\s\S]*?\.workspace-pane__header/,
     );
-    // One reading for both hosts and both header kinds, so a host cannot keep
-    // a start of its own for a hidden sidebar.
-    expect(styles).not.toMatch(/shell--sidebar-collapsed[^{]*\.workspace-pane__header/);
   });
 
   it("keeps the window controls above the pane header rather than tied with it", () => {

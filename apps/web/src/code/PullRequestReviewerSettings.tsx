@@ -20,7 +20,7 @@ import {
 } from "@octant/domain/pull-request-review-policy";
 import { useEffect, useId, useState } from "react";
 import { OctantAlert } from "../ui/base/OctantAlert";
-import { OctantBadge } from "../ui/base/OctantBadge";
+import { OctantStatusChip } from "../ui/base/OctantStatusChip";
 import { OctantSelectField } from "../ui/base/OctantSelect";
 import { OctantSwitch } from "../ui/base/OctantSwitch";
 import "./pull-request-reviewer.css";
@@ -145,7 +145,7 @@ export function PullRequestReviewStatusBanner(props: PullRequestReviewStatusBann
     return (
       <OctantAlert className="pr-reviewer-banner" tone="warning">
         <div className="pr-reviewer-finding__badges">
-          <OctantBadge variant="warning">Stale review</OctantBadge>
+          <OctantStatusChip tone="neutral">Stale review</OctantStatusChip>
           <strong>PR head moved while the review was running</strong>
         </div>
         <p className="pr-reviewer-settings__hint">
@@ -167,7 +167,7 @@ export function PullRequestReviewStatusBanner(props: PullRequestReviewStatusBann
     return (
       <OctantAlert className="pr-reviewer-banner" tone="warning">
         <div className="pr-reviewer-finding__badges">
-          <OctantBadge variant="warning">Reviewer unavailable</OctantBadge>
+          <OctantStatusChip tone="neutral">Reviewer unavailable</OctantStatusChip>
           <strong>{headline}</strong>
         </div>
         <p className="pr-reviewer-settings__hint">
@@ -182,7 +182,7 @@ export function PullRequestReviewStatusBanner(props: PullRequestReviewStatusBann
     return (
       <OctantAlert className="pr-reviewer-banner" tone="warning">
         <div className="pr-reviewer-finding__badges">
-          <OctantBadge variant="destructive">Review failed</OctantBadge>
+          <OctantStatusChip tone="negative">Review failed</OctantStatusChip>
           <strong>Pull request review did not complete</strong>
         </div>
         <p className="pr-reviewer-settings__hint">
@@ -196,7 +196,7 @@ export function PullRequestReviewStatusBanner(props: PullRequestReviewStatusBann
     return (
       <OctantAlert className="pr-reviewer-banner" tone="warning">
         <div className="pr-reviewer-finding__badges">
-          <OctantBadge variant="warning">Reviewer unavailable</OctantBadge>
+          <OctantStatusChip tone="neutral">Reviewer unavailable</OctantStatusChip>
           <strong>{REFUSAL_HEADLINES[effective.unavailableReason]}</strong>
         </div>
         <p className="pr-reviewer-settings__hint">

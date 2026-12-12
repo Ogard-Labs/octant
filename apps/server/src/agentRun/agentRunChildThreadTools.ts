@@ -1,0 +1,83 @@
+import type { CodeThread, WorkThread } from "@octant/contracts";
+import { workAccessOfPosture } from "@octant/domain";
+import type { AppManagedToolSet } from "../providers/appManagedToolSet";
+import type {
+  AskOnCallerThread,
+  CodeThreadsToolsFor,
+  WorkThreadsToolsFor,
+} from "../siblingThreads/threadsToolCaller";
+import { whileChildHolds, type AgentRunChildToolHost } from "./agentRunChildTools";
+
+/**
+ * `octant_threads` for a Work or Code helper. A helper has no thread of its
+ * own, so the tool acts as its parent thread: the parent's Project, window and
+ * Strict decide what it may reach and when it asks, and it reads with the
+ * scope the parent's turn has. What is the helper's own is its level, which a
+ * launch is judged against and which leaves Plan with nothing to act on, and
+ * its model, which receives what it reads.
+ */
+export function childThreadsTools(input: {
+  readonly host: AgentRunChildToolHost;
+  readonly work?: {
+    readonly build: WorkThreadsToolsFor;
+    readonly readThread: (threadId: string) => WorkThread | undefined;
+  };
+  readonly code?: {
+    readonly build: CodeThreadsToolsFor;
+    readonly readThread: (threadId: string) => CodeThread | undefined;
+  };
+}): AppManagedToolSet | undefined {
+  const { host } = input;
+  const windowId = host.window();
+  if (windowId === undefined || host.projectId === undefined) return undefined;
+  const readPosture = () => host.executionPolicy;
+  // Judged at the call: a helper whose window was revoked since it started
+  // has nobody to ask, and the action that would ask is refused.
+  const askApproval: AskOnCallerThread = async (summary, signal) => {
+    if (!host.attended()) return "unavailable";
+    return await host.ask({ summary, approvalClass: "threads.manage", signal });
+  };
+  const hubReads = host.parentReadsHub();
+  // A helper has no Auto of its own: an approval-gated helper of an Auto
+  // parent launches as Ask first.
+  const callerAccess = () => workAccessOfPosture(host.executionPolicy);
+  const reader = host.target;
+  switch (host.mode) {
+    case "work": {
+      const thread = input.work?.readThread(host.parentThreadId);
+      if (input.work === undefined || thread === undefined) return undefined;
+      return whileChildHolds(
+        host,
+        input.work.build({
+          windowId,
+          thread,
+          readPosture,
+          askApproval,
+          hubReads,
+          callerAccess,
+          reader,
+          helper: true,
+        }),
+      );
+    }
+    case "code": {
+      const thread = input.code?.readThread(host.parentThreadId);
+      if (input.code === undefined || thread === undefined) return undefined;
+      return whileChildHolds(
+        host,
+        input.code.build({
+          windowId,
+          thread,
+          readPosture,
+          askApproval,
+          hubReads,
+          callerAccess,
+          reader,
+          helper: true,
+        }),
+      );
+    }
+    case "chat":
+      return undefined;
+  }
+}

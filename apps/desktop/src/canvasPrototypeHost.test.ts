@@ -1,8 +1,21 @@
 import { readFileSync } from "node:fs";
 import { CANVAS_DESIGN_BRIDGE_CHANNEL } from "@octant/contracts/canvas";
+import {
+  CONNECTOR_APP_CALL_PAYLOAD_MAX_BYTES,
+  CONNECTOR_APP_RESULT_PAYLOAD_MAX_BYTES,
+} from "@octant/contracts/connector-apps";
 import { describe, expect, it, vi } from "vitest";
 import {
+  admittedConnectorAppHosts,
+  canvasPrototypeRoutesArguments,
+  canvasPrototypeRoutesFromArguments,
+  pinConnectorAppHosts,
+  remoteOctantServerHost,
+} from "./canvasPrototypeProtocol";
+import {
   CANVAS_PROTOTYPE_HOST_CHROMIUM_SWITCHES,
+  canvasPrototypeHostChromiumSwitches,
+  CANVAS_PROTOTYPE_APP_RESULT_CHANNEL,
   CANVAS_PROTOTYPE_PAGE_BRIDGE_CHANNEL,
   CANVAS_PROTOTYPE_SCHEME,
   createCanvasPrototypeHost,
@@ -22,33 +35,53 @@ const surfaceId = "11111111-1111-4111-8111-111111111111";
 const address = `${CANVAS_PROTOTYPE_SCHEME}://page/${surfaceId}`;
 
 function fakeSession(
-  input: { readonly routes?: Record<string, string>; readonly resolves?: boolean } = {},
+  input: {
+    readonly routes?: Record<string, string>;
+    readonly resolves?: boolean;
+    /** What the session's resolver answers for a declared host. */
+    readonly pins?: Record<string, ReadonlyArray<string>>;
+  } = {},
 ) {
   let serve: ((request: Request) => Promise<Response>) | undefined;
+  let permitted: Parameters<CanvasPrototypeHostSessionPort["answerAsked"]>[0] | undefined;
   const session = {
     setProxy: vi.fn<CanvasPrototypeHostSessionPort["setProxy"]>(async () => undefined),
     resolveProxy: vi.fn<CanvasPrototypeHostSessionPort["resolveProxy"]>(
       async (url) => input.routes?.[url] ?? NO_ROUTE,
     ),
-    resolveHost: vi.fn<CanvasPrototypeHostSessionPort["resolveHost"]>(async () => {
+    resolveHost: vi.fn<CanvasPrototypeHostSessionPort["resolveHost"]>(async (name) => {
+      const pinned = input.pins?.[name];
+      if (pinned !== undefined) return { endpoints: pinned.map((address) => ({ address })) };
       if (input.resolves === true) return { endpoints: [{ address: "127.0.0.1" }] };
       throw new Error("net::ERR_NAME_NOT_RESOLVED");
     }),
-    refuseEverythingAsked: vi.fn(),
+    answerAsked: vi.fn<CanvasPrototypeHostSessionPort["answerAsked"]>((answer) => {
+      permitted = answer;
+    }),
     serve: vi.fn((handler: (request: Request) => Promise<Response>) => {
       serve = handler;
     }),
   } satisfies CanvasPrototypeHostSessionPort;
-  return { session, answer: (request: Request) => serve?.(request) };
+  return {
+    session,
+    answer: (request: Request) => serve?.(request),
+    /** What the session answers a page that asks for a permission; refused before it is set. */
+    asks: (contentsId: number, permission: string, mediaTypes: ReadonlyArray<string> = []) =>
+      permitted?.(contentsId, permission, mediaTypes) ?? false,
+  };
 }
 
+let lastContentsId = 0;
+
 function fakePage() {
+  lastContentsId += 1;
   let navigate: ((event: CanvasPrototypeCancellable) => void) | undefined;
   let gone: (() => void) | undefined;
   let bridge: ((payload: unknown) => void) | undefined;
   let paint: ((paint: CanvasPrototypePaint) => void) | undefined;
   const inputs: Array<CanvasPrototypeInput> = [];
   const port = {
+    contentsId: lastContentsId,
     onPaint: (listener: (painted: CanvasPrototypePaint) => void) => {
       paint = listener;
     },
@@ -66,6 +99,7 @@ function fakePage() {
     refuseNonProxiedUdp: vi.fn(),
     refuseUnloadPrompts: vi.fn(),
     load: vi.fn(),
+    answerAppCall: vi.fn<CanvasPrototypeHostPagePort["answerAppCall"]>(),
     input: (input: CanvasPrototypeInput) => inputs.push(input),
     setSize: vi.fn(),
     close: vi.fn(),
@@ -135,7 +169,7 @@ describe("the prototype host process", () => {
     expect(made.session.resolveProxy).toHaveBeenCalledWith("https://example.com/");
     expect(made.session.resolveProxy).toHaveBeenCalledWith("http://127.0.0.1:9/");
     expect(made.session.resolveHost).toHaveBeenCalledWith("localhost");
-    expect(made.session.refuseEverythingAsked).toHaveBeenCalledOnce();
+    expect(made.session.answerAsked).toHaveBeenCalledOnce();
     expect(sent).toEqual([{ kind: "ready" }]);
   });
 
@@ -166,6 +200,270 @@ describe("the prototype host process", () => {
       expect(leaking.sent[0]?.kind).toBe("unavailable");
       expect(routed.session.serve).not.toHaveBeenCalled();
     }
+  });
+});
+
+describe("a prototype host started for a connector app's declared hosts", () => {
+  const declared = ["api.example.com", "cdn.example.com"];
+  const pinned = [
+    { host: "api.example.com", address: "93.184.215.14" },
+    { host: "cdn.example.com", address: "2606:4700::6810:84e5" },
+  ];
+  const routesArgument = (entries: string) => [`--octant-canvas-prototype-routes=${entries}`];
+
+  it("a connector app's page resolves only its declared hosts, each to its pinned address, and every other page still has no route", () => {
+    expect(canvasPrototypeHostChromiumSwitches([])).toBe(CANVAS_PROTOTYPE_HOST_CHROMIUM_SWITCHES);
+    expect(
+      canvasPrototypeHostChromiumSwitches(pinned).map(([name, value]) => `--${name}=${value}`),
+    ).toEqual([
+      "--proxy-server=socks5://127.0.0.1:1",
+      "--proxy-bypass-list=<-loopback>;api.example.com;cdn.example.com",
+      "--host-resolver-rules=MAP api.example.com 93.184.215.14, MAP cdn.example.com [2606:4700::6810:84e5], MAP * ~NOTFOUND",
+      "--webrtc-ip-handling-policy=disable_non_proxied_udp",
+    ]);
+    // The app starts the host for those hosts with them, and every other host with none.
+    expect(canvasPrototypeRoutesArguments([])).toEqual([]);
+    expect(canvasPrototypeRoutesFromArguments(["--octant-canvas-prototype-host"])).toEqual([]);
+    const routed = ["entry.mjs", "--octant-canvas-prototype-host"];
+    routed.push(...canvasPrototypeRoutesArguments([...pinned].reverse()));
+    expect(canvasPrototypeRoutesFromArguments(routed)).toEqual(pinned);
+    // The host judges a pin again: a host pinned to an address the internet
+    // does not route, or named twice, or with no address, does not start.
+    for (const entries of [
+      "api.example.com=127.0.0.1",
+      "api.example.com=192.168.1.1",
+      "api.example.com=::1",
+      "api.example.com=0x7f.1",
+      "api.example.com",
+      "api.example.com=93.184.215.14=1",
+      "api.example.com=93.184.215.14,api.example.com=93.184.215.15",
+      "router.local=93.184.215.14",
+    ]) {
+      expect(canvasPrototypeRoutesFromArguments(routesArgument(entries)), entries).toBeUndefined();
+    }
+  });
+
+  it("a declared host that resolves to a loopback or private address is refused, and a public one is pinned to the address judged", async () => {
+    const reserved = () => ({ addresses: ["93.184.215.200"], hosts: [] });
+    const judge = (answers: Record<string, ReadonlyArray<string>>) =>
+      pinConnectorAppHosts(declared, {
+        lookup: async (host) => answers[host] ?? [],
+        reserved,
+        timeoutMs: 20,
+      });
+    await expect(
+      judge({
+        "api.example.com": ["2606:4700::6810:84e4", "93.184.215.14"],
+        "cdn.example.com": ["2606:4700::6810:84e5"],
+      }),
+    ).resolves.toEqual({ kind: "pinned", routes: pinned });
+    for (const [answer, reason] of [
+      [["127.0.0.1"], "private-address"],
+      [["10.0.0.7"], "private-address"],
+      [["93.184.215.14", "169.254.169.254"], "private-address"],
+      [["::1"], "private-address"],
+      [["fd00::1"], "private-address"],
+      [["93.184.215.200"], "octant-address"],
+      [[], "unresolvable"],
+    ] as const) {
+      await expect(
+        judge({ "api.example.com": ["93.184.215.14"], "cdn.example.com": answer }),
+        String(answer),
+      ).resolves.toEqual({ kind: "refused", host: "cdn.example.com", reason });
+    }
+    // A name that never answers is refused at the bound, and one that fails is unresolvable.
+    await expect(
+      pinConnectorAppHosts(["api.example.com"], {
+        lookup: () => new Promise(() => {}),
+        reserved,
+        timeoutMs: 20,
+      }),
+    ).resolves.toMatchObject({ kind: "refused", reason: "unresolvable" });
+    await expect(
+      pinConnectorAppHosts(["api.example.com"], {
+        lookup: async () => {
+          throw new Error("ENOTFOUND");
+        },
+        reserved,
+      }),
+    ).resolves.toMatchObject({ kind: "refused", reason: "unresolvable" });
+  });
+
+  it("refuses a declared host that names the remote Octant server the desktop reaches, or leads to its address", async () => {
+    expect(remoteOctantServerHost("http://127.0.0.1:3773/")).toBeUndefined();
+    expect(remoteOctantServerHost("http://localhost:3773/")).toBeUndefined();
+    expect(remoteOctantServerHost("http://[::1]:3773/")).toBeUndefined();
+    expect(remoteOctantServerHost(undefined)).toBeUndefined();
+    expect(remoteOctantServerHost("https://Octant.Example.com./")).toBe("octant.example.com");
+    expect(remoteOctantServerHost("https://93.184.215.9/")).toBe("93.184.215.9");
+
+    const judge = (host: string) =>
+      pinConnectorAppHosts([host], {
+        lookup: async () => ["93.184.215.9"],
+        reserved: () => ({ addresses: ["93.184.215.9"], hosts: ["octant.example.com"] }),
+      });
+    await expect(judge("octant.example.com")).resolves.toEqual({
+      kind: "refused",
+      host: "octant.example.com",
+      reason: "octant-address",
+    });
+    await expect(judge("another-name.example.com")).resolves.toMatchObject({
+      kind: "refused",
+      reason: "octant-address",
+    });
+  });
+
+  it("refuses every declared host when the remote Octant server's name fails to resolve or does not answer in time", async () => {
+    const reserved = () => ({ addresses: [], hosts: [] });
+    const answers = (server: () => Promise<ReadonlyArray<string>>) => (host: string) =>
+      host === "octant.example.com" ? server() : Promise.resolve(["93.184.215.14"]);
+    for (const server of [
+      () => Promise.reject(new Error("ENOTFOUND")),
+      () => new Promise<ReadonlyArray<string>>(() => {}),
+      () => Promise.resolve([]),
+    ]) {
+      await expect(
+        pinConnectorAppHosts(["api.example.com"], {
+          lookup: answers(server),
+          reserved,
+          server: "octant.example.com",
+          timeoutMs: 20,
+        }),
+      ).resolves.toEqual({
+        kind: "refused",
+        host: "octant.example.com",
+        reason: "server-unresolvable",
+      });
+    }
+    // A declared host leading to the address the server's name answers is refused.
+    await expect(
+      pinConnectorAppHosts(["api.example.com"], {
+        lookup: answers(() => Promise.resolve(["93.184.215.14"])),
+        reserved,
+        server: "octant.example.com",
+        timeoutMs: 20,
+      }),
+    ).resolves.toEqual({ kind: "refused", host: "api.example.com", reason: "octant-address" });
+  });
+
+  it("refuses to route a host that is not a plain host name, or more than 32", () => {
+    expect(
+      admittedConnectorAppHosts(["cdn.example.com", "api.example.com", "api.example.com"]),
+    ).toEqual(declared);
+    for (const name of [
+      "*.example.com",
+      "example.com:443",
+      "https://example.com",
+      "Example.com",
+      "localhost",
+      "app.localhost",
+      "octant-no-route.invalid",
+      "router.local",
+      "127.0.0.1",
+      "[::1]",
+      "example",
+      "exa mple.com",
+      "-bad.example.com",
+      `${"a".repeat(64)}.example.com`,
+      `${"a.".repeat(127)}com`,
+    ]) {
+      expect(admittedConnectorAppHosts([name]), name).toBeUndefined();
+      expect(
+        canvasPrototypeRoutesFromArguments(routesArgument(`${name}=93.184.215.14`)),
+        name,
+      ).toBe(undefined);
+    }
+    const many = Array.from({ length: 33 }, (_, index) => `h${String(index)}.example.com`);
+    expect(admittedConnectorAppHosts(many)).toBeUndefined();
+    expect(admittedConnectorAppHosts(many.slice(0, 32))).toHaveLength(32);
+    expect(admittedConnectorAppHosts("api.example.com")).toBeUndefined();
+    for (const argv of [
+      ["--octant-canvas-prototype-routes="],
+      ["--octant-canvas-prototype-routes"],
+      [
+        "--octant-canvas-prototype-routes=a.example.com",
+        "--octant-canvas-prototype-routes=b.example.com",
+      ],
+    ]) {
+      expect(canvasPrototypeRoutesFromArguments(argv)).toBeUndefined();
+    }
+  });
+
+  it("says it is ready only after reading back that its declared hosts go direct to their pins and nothing else does", async () => {
+    const direct = { "https://api.example.com/": "DIRECT", "https://cdn.example.com/": "DIRECT" };
+    const pins = {
+      "api.example.com": ["93.184.215.14"],
+      "cdn.example.com": ["2606:4700:0:0:0:0:6810:84e5"],
+    };
+    const made = fakeSession({ routes: direct, pins });
+    const sent: Array<CanvasPrototypeHostEvent> = [];
+    const started = createCanvasPrototypeHost({
+      session: made.session,
+      routes: pinned,
+      send: (event) => sent.push(event),
+      createPage: () => fakePage().port,
+    });
+    await started.start();
+    expect(made.session.setProxy).toHaveBeenCalledWith({
+      proxyRules: "socks5://127.0.0.1:1",
+      proxyBypassRules: "<-loopback>,api.example.com,cdn.example.com",
+    });
+    expect(made.session.resolveProxy).toHaveBeenCalledWith("https://octant-no-route.invalid/");
+    expect(made.session.resolveProxy).toHaveBeenCalledWith("http://127.0.0.1:9/");
+    expect(made.session.resolveHost).toHaveBeenCalledWith("localhost");
+    expect(made.session.resolveHost).toHaveBeenCalledWith("api.example.com");
+    expect(sent).toEqual([{ kind: "ready" }]);
+
+    // A declared host the proxy does not let through, or that resolves to
+    // anything but its pin, is a host that does not run.
+    for (const session of [
+      fakeSession({ routes: { "https://api.example.com/": "DIRECT" }, pins }),
+      fakeSession({ routes: direct }),
+      fakeSession({
+        routes: direct,
+        pins: { ...pins, "api.example.com": ["93.184.215.14", "127.0.0.1"] },
+      }),
+    ]) {
+      const refused: Array<CanvasPrototypeHostEvent> = [];
+      await createCanvasPrototypeHost({
+        session: session.session,
+        routes: pinned,
+        send: (event) => refused.push(event),
+        createPage: () => fakePage().port,
+      }).start();
+      expect(refused).toEqual([
+        { kind: "unavailable", reason: expect.stringMatching(/declared hosts/) },
+      ]);
+      expect(session.session.serve).not.toHaveBeenCalled();
+    }
+  });
+});
+
+describe("a page's permissions in the prototype host", () => {
+  it("grants a connector app's page only the permissions it declared, and every other page none", async () => {
+    const made = fakeSession();
+    const { host: started, pages } = host(made.session);
+    await started.start();
+    started.receive({ ...open, permissions: ["camera", "clipboardWrite"] });
+    started.receive({ ...open, surfaceId: "22222222-2222-4222-8222-222222222222" });
+    const app = pages[0]?.port.contentsId ?? -1;
+    const design = pages[1]?.port.contentsId ?? -1;
+
+    expect(made.asks(app, "media", ["video"])).toBe(true);
+    expect(made.asks(app, "clipboard-sanitized-write")).toBe(true);
+    // A microphone it did not declare, alone or with the camera, is refused.
+    expect(made.asks(app, "media", ["audio"])).toBe(false);
+    expect(made.asks(app, "media", ["video", "audio"])).toBe(false);
+    expect(made.asks(app, "media", [])).toBe(false);
+    for (const permission of ["geolocation", "clipboard-read", "notifications", "openExternal"]) {
+      expect(made.asks(app, permission)).toBe(false);
+    }
+    expect(made.asks(design, "media", ["video"])).toBe(false);
+    expect(made.asks(design, "clipboard-sanitized-write")).toBe(false);
+
+    // A closed page's permissions go with it.
+    started.receive({ kind: "close", surfaceId });
+    expect(made.asks(app, "media", ["video"])).toBe(false);
   });
 });
 
@@ -334,6 +632,49 @@ describe("the page's preload", () => {
     const source = readFileSync(new URL("./canvasPrototypePreload.ts", import.meta.url), "utf8");
     expect(source).toContain(`const PAGE_CHANNEL = "${CANVAS_DESIGN_BRIDGE_CHANNEL}";`);
     expect(source).toContain(`const HOST_CHANNEL = "${CANVAS_PROTOTYPE_PAGE_BRIDGE_CHANNEL}";`);
+    expect(source).toContain(
+      `const APP_RESULT_CHANNEL = "${CANVAS_PROTOTYPE_APP_RESULT_CHANNEL}";`,
+    );
+    expect(source).toContain(
+      `const MAX_CALL_BYTES = ${String(CONNECTOR_APP_CALL_PAYLOAD_MAX_BYTES / 1024)} * 1024;`,
+    );
+  });
+});
+
+describe("a connector app page's tool calls", () => {
+  const call = { channel: CANVAS_DESIGN_BRIDGE_CHANNEL, type: "app-call", id: 1, payload: "{}" };
+
+  it("a forged, oversized or non-app page's call message is ignored", async () => {
+    const { host: started, sent, pages } = host();
+    await started.start();
+    // A design page is not an app: its call never leaves the host, and an
+    // answer sent for it reaches nothing.
+    started.receive(open);
+    sent.length = 0;
+    pages[0]?.bridge(call);
+    started.receive({ kind: "app-result", surfaceId, id: 1, payload: '{"refused":"declined"}' });
+    expect(sent).toEqual([]);
+    expect(pages[0]?.port.answerAppCall).not.toHaveBeenCalled();
+    started.receive({ kind: "close", surfaceId });
+
+    started.receive({ ...open, connectorApp: true });
+    sent.length = 0;
+    pages[1]?.bridge(call);
+    expect(sent).toEqual([{ kind: "bridge", surfaceId, payload: call }]);
+    // An answer over the bound, or with a forged id, is not posted into the page.
+    started.receive({ kind: "app-result", surfaceId, id: -1, payload: "{}" });
+    started.receive({
+      kind: "app-result",
+      surfaceId,
+      id: 2,
+      payload: "x".repeat(CONNECTOR_APP_RESULT_PAYLOAD_MAX_BYTES + 1),
+    });
+    expect(pages[1]?.port.answerAppCall).not.toHaveBeenCalled();
+    started.receive({ kind: "app-result", surfaceId, id: 1, payload: '{"refused":"declined"}' });
+    expect(pages[1]?.port.answerAppCall).toHaveBeenCalledWith({
+      id: 1,
+      payload: '{"refused":"declined"}',
+    });
   });
 });
 

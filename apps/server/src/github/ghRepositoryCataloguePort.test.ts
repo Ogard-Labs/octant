@@ -64,6 +64,38 @@ describe("readRepository", () => {
     expect(run.mock.calls[0]?.[0]).toEqual(["api", "repos/octant/octant"]);
   });
 
+  it("parses pushed_at into canonical UTC ISO timestamps and omits missing or null values", async () => {
+    const run = vi.fn(async () => ({
+      exitCode: 0,
+      stdout: JSON.stringify([
+        repositoryItem({ node_id: "R_1", name: "pushed", pushed_at: "2026-12-05T14:30:00Z" }),
+        repositoryItem({ node_id: "R_2", name: "empty-repo", pushed_at: null }),
+        repositoryItem({ node_id: "R_3", name: "bad-date", pushed_at: "not-a-date" }),
+      ]),
+    }));
+    const port = new GhRepositoryCataloguePort({ command: { run } });
+    const result = await port.listRepositories({ pageSize: 10 }, new AbortController().signal);
+    expect(result).toEqual({
+      kind: "ok",
+      value: {
+        hasNextPage: false,
+        rows: [
+          expect.objectContaining({
+            nodeId: "R_1",
+            name: "pushed",
+            pushedAt: "2026-12-05T14:30:00.000Z",
+          }),
+          expect.objectContaining({ nodeId: "R_2", name: "empty-repo" }),
+          expect.objectContaining({ nodeId: "R_3", name: "bad-date" }),
+        ],
+      },
+    });
+    if (result.kind === "ok") {
+      expect(result.value.rows[1]?.pushedAt).toBeUndefined();
+      expect(result.value.rows[2]?.pushedAt).toBeUndefined();
+    }
+  });
+
   it("refuses an invalid owner or name before spawning gh", async () => {
     const run = vi.fn();
     const port = new GhRepositoryCataloguePort({ command: { run } });

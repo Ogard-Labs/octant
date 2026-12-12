@@ -1,3 +1,5 @@
+import { getDefaultToken } from "@octant/theme";
+
 /**
  * The frame kit: the first-party stylesheet a design drawn in the workspace
  * theme receives ahead of its own styles. It reads only the semantic tokens
@@ -440,14 +442,17 @@ export const DESIGN_FRAME_THEME_TOKENS: ReadonlyArray<string> = [
   "--oct-bg",
   "--oct-surface",
   "--oct-surface-warm",
+  "--oct-fg-strong",
   "--oct-fg",
   "--oct-fg-2",
   "--oct-fg-soft",
+  "--oct-fg-faint",
   "--oct-muted",
   "--oct-meta",
   "--oct-border",
   "--oct-border-soft",
   "--oct-selection",
+  "--oct-focus-edge",
   "--oct-accent",
   "--oct-accent-fg",
   "--oct-accent-on",
@@ -496,6 +501,181 @@ export const DESIGN_FRAME_THEME_TOKENS: ReadonlyArray<string> = [
   "--oct-radius-md",
   "--oct-radius-pill",
 ];
+
+/**
+ * Frame tokens the app no longer defines under the frame's name, mapped to
+ * the app role each is read from. The frame keeps its own names, which the
+ * kit and designs already saved use; the app's warning tokens were folded
+ * into its themed warning roles, and reading the old names returned nothing,
+ * so a frame fell back to the default theme's warning colour.
+ */
+export const DESIGN_FRAME_THEME_TOKEN_SOURCES: ReadonlyMap<string, string> = new Map([
+  ["--oct-warn", "--octant-warning-text"],
+  ["--oct-warn-fg", "--octant-warning-text"],
+  ["--oct-warn-soft", "--octant-warning-surface"],
+]);
+
+/**
+ * Semantic CSS variable aliases mapped onto Octant's `--oct-*` tokens so
+ * self-contained HTML visuals can style controls, cards, statuses, and charts
+ * without hardcoding light or dark colours.
+ */
+export const DESIGN_VISUAL_THEME_ALIASES: ReadonlyArray<readonly [name: string, value: string]> = [
+  ["--background", "var(--oct-bg)"],
+  ["--foreground", "var(--oct-fg)"],
+  ["--card", "var(--oct-surface)"],
+  ["--card-foreground", "var(--oct-fg)"],
+  ["--popover", "var(--oct-surface)"],
+  ["--popover-foreground", "var(--oct-fg)"],
+  ["--secondary", "var(--oct-surface-warm)"],
+  ["--secondary-foreground", "var(--oct-fg)"],
+  ["--muted", "var(--oct-surface-warm)"],
+  ["--muted-foreground", "var(--oct-muted)"],
+  ["--border", "var(--oct-border)"],
+  ["--ring", "var(--oct-focus-edge, var(--oct-accent))"],
+  ["--primary", "var(--oct-accent)"],
+  ["--primary-foreground", "var(--oct-accent-on)"],
+  ["--accent", "var(--oct-accent-fg)"],
+  ["--accent-foreground", "var(--oct-accent-fg)"],
+  ["--accent-surface", "var(--oct-accent-soft)"],
+  ["--destructive", "var(--oct-danger-fg)"],
+  ["--destructive-foreground", "var(--oct-danger-fg)"],
+  ["--destructive-surface", "var(--oct-danger-soft)"],
+  ["--warning", "var(--oct-warn-fg)"],
+  ["--warning-foreground", "var(--oct-warn-fg)"],
+  ["--warning-surface", "var(--oct-warn-soft)"],
+  ["--success", "var(--oct-success-fg)"],
+  ["--success-foreground", "var(--oct-success-fg)"],
+  ["--success-surface", "var(--oct-success-soft)"],
+  ["--info", "var(--oct-accent-fg)"],
+  ["--info-foreground", "var(--oct-accent-fg)"],
+  ["--info-surface", "var(--oct-accent-soft)"],
+  ["--code-background", "var(--oct-surface-warm)"],
+  ["--chart-1", "var(--oct-series-1)"],
+  ["--chart-2", "var(--oct-series-2)"],
+  ["--chart-3", "var(--oct-series-3)"],
+  ["--chart-4", "var(--oct-series-4)"],
+  ["--chart-5", "var(--oct-series-5)"],
+  ["--chart-6", "var(--oct-series-6)"],
+  ["--radius", "var(--oct-radius-md)"],
+  ["--font-sans", "var(--oct-font-body)"],
+  ["--font-mono", "var(--oct-font-mono)"],
+];
+
+/**
+ * The default Octant workspace theme tokens for a given scheme, used by
+ * headless previews and whenever a running document design is opened without
+ * caller-supplied computed tokens.
+ */
+export function defaultWorkspaceFrameTheme(scheme: "light" | "dark"): DesignFrameThemeValues {
+  const token = (id: string) => getDefaultToken(id, scheme);
+  const bg = token("workspace");
+  const fg = token("text-primary");
+  const fgStrong = token("text-strong");
+  const danger = token("danger-text");
+  const accent = token("accent");
+  const accentText = token("accent-text");
+  return {
+    scheme,
+    tokens: [
+      ["--oct-bg", bg],
+      ["--oct-surface", token("floating")],
+      ["--oct-surface-warm", token("control")],
+      ["--oct-fg-strong", fgStrong],
+      ["--oct-fg", fg],
+      ["--oct-fg-2", token("text-secondary")],
+      ["--oct-fg-soft", `color-mix(in oklab, ${fgStrong} 7%, transparent)`],
+      ["--oct-fg-faint", token("text-faint")],
+      ["--oct-muted", token("text-secondary")],
+      ["--oct-meta", token("text-muted")],
+      ["--oct-border", token("border")],
+      ["--oct-border-soft", `color-mix(in oklab, ${token("border")} 55%, ${bg})`],
+      ["--oct-selection", token("selection")],
+      ["--oct-focus-edge", `color-mix(in srgb, ${fg} 62%, transparent)`],
+      ["--oct-accent", accent],
+      ["--oct-accent-fg", accentText],
+      ["--oct-accent-on", token("accent-foreground")],
+      ["--oct-accent-soft", `color-mix(in oklab, ${accentText} 14%, transparent)`],
+      ["--oct-success", token("success-text")],
+      ["--oct-success-fg", token("success-text")],
+      ["--oct-success-soft", token("success-surface")],
+      ["--oct-warn", token("warning-text")],
+      ["--oct-warn-fg", token("warning-text")],
+      ["--oct-warn-soft", token("warning-surface")],
+      ["--oct-danger", danger],
+      ["--oct-danger-fg", danger],
+      ["--oct-danger-soft", `color-mix(in oklab, ${danger} 20%, transparent)`],
+      ["--oct-series-1", token("palette-orange")],
+      ["--oct-series-2", token("palette-teal")],
+      ["--oct-series-3", token("palette-pink")],
+      ["--oct-series-4", token("palette-purple")],
+      ["--oct-series-5", token("palette-green")],
+      ["--oct-series-6", token("palette-blue")],
+      ["--oct-font-body", "system-ui, -apple-system, BlinkMacSystemFont, sans-serif"],
+      ["--oct-font-mono", "ui-monospace, SFMono-Regular, Menlo, Monaco, monospace"],
+      ["--oct-text-xs", "0.75rem"],
+      ["--oct-text-sm", "0.8125rem"],
+      ["--oct-text-base", "0.875rem"],
+      ["--oct-text-lg", "1.0625rem"],
+      ["--oct-text-xl", "1.25rem"],
+      ["--oct-text-2xl", "1.5rem"],
+      ["--oct-text-3xl", "2rem"],
+      ["--oct-leading-body", "1.55"],
+      ["--oct-leading-tight", "1.2"],
+      ["--oct-leading-heading", "1.25"],
+      ["--oct-leading-snug", "1.4"],
+      ["--oct-leading-code", "1.5"],
+      ["--oct-weight-medium", "500"],
+      ["--oct-weight-strong", "600"],
+      ["--oct-tracking-tight", "-0.01em"],
+      ["--oct-tracking-snug", "-0.005em"],
+      ["--oct-tracking-wide", "0.04em"],
+      ["--oct-space-1", "4px"],
+      ["--oct-space-2", "8px"],
+      ["--oct-space-3", "12px"],
+      ["--oct-space-4", "16px"],
+      ["--oct-space-6", "24px"],
+      ["--oct-space-8", "32px"],
+      ["--oct-radius-sm", "6px"],
+      ["--oct-radius-md", "8px"],
+      ["--oct-radius-pill", "999px"],
+    ],
+  };
+}
+
+/**
+ * Emits the `<style>` elements that theme a workspace design frame: validated
+ * `--oct-*` tokens, semantic visual-surface aliases, root background/gutter,
+ * and the first-party frame kit. Every token is allowlisted and value-checked
+ * so caller-supplied theme values can never escape a CSS declaration.
+ */
+export function renderWorkspaceThemeStyleTags(
+  theme: DesignFrameThemeValues | undefined,
+  options: {
+    readonly transparentRoot: boolean;
+    readonly inlineVisualGutter?: boolean;
+  },
+): string {
+  const scheme = theme?.scheme === "dark" ? "dark" : "light";
+  const fallback = defaultWorkspaceFrameTheme(scheme);
+  const merged = new Map<string, string>(fallback.tokens);
+  for (const [name, value] of theme?.tokens ?? []) {
+    if (DESIGN_FRAME_THEME_TOKENS.includes(name) && designFrameTokenValueIsSafe(value)) {
+      merged.set(name, value);
+    }
+  }
+  const declarations = [
+    ...[...merged.entries()].map(([name, value]) => `${name}: ${value};`),
+    ...DESIGN_VISUAL_THEME_ALIASES.map(([name, value]) => `${name}: ${value};`),
+  ].join(" ");
+  const gutter =
+    options.inlineVisualGutter === true ? " html { padding: 8px; box-sizing: border-box; }" : "";
+  return [
+    `<style>:root { color-scheme: ${scheme}; ${declarations} }`,
+    `html { background: ${options.transparentRoot ? "transparent" : "var(--oct-bg)"}; }${gutter}</style>`,
+    `<style>${DESIGN_FRAME_KIT}</style>`,
+  ].join("");
+}
 
 /** The workspace's scheme and token values, as a themed frame is drawn with them. */
 export interface DesignFrameThemeValues {
@@ -586,14 +766,17 @@ const BRAND_BASE_TOKENS: ReadonlyArray<readonly [string, string]> = [
   ["--oct-bg", "#ffffff"],
   ["--oct-surface", "#f6f6f7"],
   ["--oct-surface-warm", "#f6f6f7"],
+  ["--oct-fg-strong", "#111113"],
   ["--oct-fg", "#18181b"],
   ["--oct-fg-2", "#3f3f46"],
   ["--oct-fg-soft", "#52525b"],
+  ["--oct-fg-faint", "#a1a1aa"],
   ["--oct-muted", "#52525b"],
   ["--oct-meta", "#71717a"],
   ["--oct-border", "#d4d4d8"],
   ["--oct-border-soft", "#e4e4e7"],
   ["--oct-selection", "rgb(37 99 235 / 0.25)"],
+  ["--oct-focus-edge", "color-mix(in srgb, #18181b 62%, transparent)"],
   ["--oct-accent", "#2563eb"],
   ["--oct-accent-fg", "#2563eb"],
   ["--oct-accent-on", "#ffffff"],

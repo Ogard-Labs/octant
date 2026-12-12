@@ -20,7 +20,6 @@ import {
 import type { ProjectClient } from "@octant/client-runtime/project-client";
 import { ChatClientFailure, type ChatClient } from "@octant/client-runtime/chat-client";
 import type { CodeClient } from "@octant/client-runtime/code-client";
-import type { ComputerUseClient } from "@octant/client-runtime/computer-use-client";
 import type { ContextClient } from "@octant/client-runtime/context-client";
 import type { ProviderClient } from "@octant/client-runtime/provider-client";
 import {
@@ -54,7 +53,6 @@ import {
   decodeCodeThread,
   decodeCodeThreadId,
 } from "@octant/contracts/code";
-import { decodeComputerUseSessionView } from "@octant/contracts/computer-use";
 
 /**
  * Shell settings for a host that has already resolved first run. These suites
@@ -321,6 +319,8 @@ export function chats(options: { readonly threadProjectId?: string } = {}): Chat
   const createdThread = { ...oldThread, id: createdChatThreadId, title: "Exact created chat" };
   let created = false;
   return {
+    attachment: vi.fn(async () => new Blob()),
+    attachmentThumbnail: vi.fn(async () => new Blob()),
     // A host from before thread windows: the client falls back to the whole read.
     threadWindow: vi.fn(async () => {
       throw new ChatClientFailure({ category: "unsupported", message: "Not found." }, 404);
@@ -679,46 +679,6 @@ export function providersWithChatOnlyModel(): ProviderClient {
     })),
     execute: vi.fn(),
     probe: vi.fn(),
-  };
-}
-
-export function computerUseClientWithSession(): ComputerUseClient {
-  const session = decodeComputerUseSessionView({
-    sessionId: "10000000-0000-4000-8000-000000000001",
-    threadId: String(codeThreadId),
-    requestedBy: {
-      kind: "local-user",
-      actorId: "30000000-0000-4000-8000-000000000001",
-    },
-    authority: {
-      hostId: "40000000-0000-4000-8000-000000000001",
-      mode: "code",
-      projectId: String(projectId),
-      providerInstanceId: "60000000-0000-4000-8000-000000000001",
-      extension: { kind: "core" },
-    },
-    state: "waiting-for-approval",
-    sequence: 1,
-    pendingApproval: {
-      approvalId: "70000000-0000-4000-8000-000000000001",
-      actionId: "80000000-0000-4000-8000-000000000001",
-      expiresAt: "2026-07-27T21:01:00.000Z",
-      summary: "click in Preview",
-    },
-    events: [
-      {
-        sequence: 1,
-        kind: "approval-requested",
-        occurredAt: "2026-07-27T21:00:00.000Z",
-        detail: "One-time approval is required.",
-      },
-    ],
-  });
-  return {
-    list: vi.fn(async () => [session]),
-    inspect: vi.fn(async () => session),
-    decide: vi.fn(async () => session),
-    stop: vi.fn(async () => session),
   };
 }
 
@@ -1122,11 +1082,15 @@ export function canvasFetchPassthrough(url: string): Response | undefined {
  * A window that puts back no thread opens Home when the host has threads.
  * Tests that start from New thread leave it by Back, which shows the New
  * thread under it as the window restored it.
+ *
+ * Home's page loads on demand. When no earlier test in the file has loaded it,
+ * the window shows "Opening Home" for longer than the one-second default wait:
+ * a Chat test run on its own failed here on every run.
  */
 export async function backFromLaunchHome(
   user: ReturnType<typeof userEvent.setup> = userEvent.setup(),
 ): Promise<void> {
-  const page = await screen.findByRole("region", { name: "Home" });
+  const page = await screen.findByRole("region", { name: "Home" }, { timeout: 10_000 });
   await user.click(within(page).getByRole("button", { name: "Back to workspace" }));
 }
 

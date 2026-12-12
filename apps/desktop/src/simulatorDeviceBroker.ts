@@ -24,9 +24,11 @@ const failure = (status: number) =>
 
 function result(reply: DeviceHelperReply): SimulatorDeviceInputResult {
   if (reply.status === "delivered") {
-    return reply.orientation === undefined
-      ? { kind: "delivered" }
-      : { kind: "delivered", orientation: reply.orientation };
+    return {
+      kind: "delivered",
+      ...(reply.orientation === undefined ? {} : { orientation: reply.orientation }),
+      ...(reply.ui === undefined ? {} : { ui: reply.ui }),
+    };
   }
   if (reply.status === "refused") {
     return { kind: "refused", reason: reply.code, message: reply.message };
@@ -114,6 +116,16 @@ export function createSimulatorInputDelivery(
     }
     if (command.kind === "read-orientation") {
       return result(await helpers.send(command.udid, { op: "orientation" }, budgetMs, cancelled));
+    }
+    if (command.kind === "describe-ui") {
+      return result(
+        await helpers.send(
+          command.udid,
+          { op: "describe-ui", timeoutMs: Math.min(budgetMs, 15_000) },
+          budgetMs,
+          cancelled,
+        ),
+      );
     }
     if (command.kind === "rotate") {
       const rotated = result(

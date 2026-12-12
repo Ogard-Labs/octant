@@ -1,6 +1,11 @@
 import type { DesktopHostRole, DesktopIdentity } from "@octant/host-runtime";
 import type { DesktopPeerPreflight } from "./desktopPeerStatus";
 import { parseCodeDeepLink } from "./codeDeepLinks";
+import {
+  CANVAS_PROTOTYPE_HOST_SWITCH,
+  CANVAS_PROTOTYPE_ROUTES_SWITCH,
+  canvasPrototypeRoutesArgument,
+} from "./canvasPrototypeSwitches";
 
 /** Until the typed client bridge exists, the host-owning module must never load in Nightly. */
 export async function launchDesktopApplication(
@@ -216,12 +221,21 @@ export function resolvePackagedDesktopLaunch(
       : { kind: "host-only" };
   // The Canvas prototype host is a child the host-owning desktop starts. Nightly
   // runs that desktop only as its own test host, never as a client of Octant.
-  if (
-    (identity.flavor === "stable" || hostRole.kind === "test-host") &&
-    args.length === 1 &&
-    args[0] === "--octant-canvas-prototype-host"
-  )
-    return { kind: "canvas" };
+  // A host started for a connector app's page also names its routes, in the
+  // one shape the host itself reads; anything else after the switch refuses.
+  if (args[0] === CANVAS_PROTOTYPE_HOST_SWITCH) {
+    if (identity.flavor !== "stable" && hostRole.kind !== "test-host") return refused;
+    if (args.length === 1) return { kind: "canvas" };
+    const routes = args[1];
+    if (
+      args.length === 2 &&
+      routes !== undefined &&
+      routes.startsWith(`${CANVAS_PROTOTYPE_ROUTES_SWITCH}=`) &&
+      (canvasPrototypeRoutesArgument([routes])?.length ?? 0) > 0
+    )
+      return { kind: "canvas" };
+    return refused;
+  }
   if (args[0] === DESKTOP_TERMINAL_SWITCH) {
     const terminalArgs = args.slice(1);
     if (

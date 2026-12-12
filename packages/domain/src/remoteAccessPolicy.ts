@@ -65,6 +65,50 @@ export function classifyRemoteListenerAddress(address: string): RemoteListenerAd
   return "public";
 }
 
+/** The shape `os.networkInterfaces()` returns, reduced to what address finding reads. */
+export type NetworkInterfaceMap = Readonly<
+  Record<
+    string,
+    | ReadonlyArray<{
+        readonly address: string;
+        readonly family: string | number;
+        readonly internal: boolean;
+      }>
+    | undefined
+  >
+>;
+
+export interface PrivateListenerAddress {
+  readonly address: string;
+  readonly addressClass: "lan-private" | "tailscale";
+}
+
+/**
+ * Every private LAN and Tailscale address this computer has, in interface
+ * order, each once. Loopback, link-local and public addresses are never
+ * listed: a link-local address names no route another device keeps, and the
+ * listener serves only private addresses.
+ */
+export function privateListenerAddresses(
+  interfaces: NetworkInterfaceMap,
+): ReadonlyArray<PrivateListenerAddress> {
+  const found = new Map<string, PrivateListenerAddress>();
+  for (const entries of Object.values(interfaces)) {
+    for (const entry of entries ?? []) {
+      const address = entry.address.toLowerCase();
+      if (entry.internal || address.includes("%") || isLinkLocalAddress(address)) continue;
+      const addressClass = classifyRemoteListenerAddress(address);
+      if (addressClass !== "lan-private" && addressClass !== "tailscale") continue;
+      if (!found.has(address)) found.set(address, { address, addressClass });
+    }
+  }
+  return [...found.values()];
+}
+
+function isLinkLocalAddress(address: string): boolean {
+  return /^fe[89ab][0-9a-f]:/.test(address) || address.startsWith("169.254.");
+}
+
 export type RemoteActionDecision =
   | { readonly kind: "remote-approvable" }
   | { readonly kind: "local-host-required" }

@@ -30,14 +30,23 @@ function extractNamedLayer(raw: string, name: string): { body: string; remainder
 }
 
 describe("OctantButton", () => {
-  it("renders the filled recipe on a default button without a site class", () => {
-    render(<OctantButton type="button">Save Project</OctantButton>);
+  it("draws the default button as the solid ink primary, never the accent fill", () => {
+    render(
+      <>
+        <OctantButton type="button">Save Project</OctantButton>
+        <OctantButton type="button" variant="solid">
+          Send
+        </OctantButton>
+      </>,
+    );
 
     const button = screen.getByRole("button", { name: "Save Project" });
     expect(button).toHaveAttribute("data-slot", "button");
     expect(button).toHaveAttribute("data-variant", "default");
-    expect(button).toHaveClass("bg-primary", "text-primary-foreground");
+    expect(button).toHaveClass("bg-(--oct-fg-strong)", "text-background");
+    expect(button.className).not.toContain("bg-primary");
     expect(button.className).not.toContain("project-button");
+    expect(button.className).toBe(screen.getByRole("button", { name: "Send" }).className);
   });
 
   it("keeps icon-only and ghost buttons without a fill", () => {
@@ -53,7 +62,9 @@ describe("OctantButton", () => {
     );
 
     expect(screen.getByRole("button", { name: "Cancel" })).toHaveAttribute("data-variant", "ghost");
-    expect(screen.getByRole("button", { name: "Cancel" }).className).not.toContain("bg-primary");
+    expect(screen.getByRole("button", { name: "Cancel" }).className).not.toContain(
+      "bg-(--oct-fg-strong)",
+    );
     expect(screen.getByRole("button", { name: "Cancel" }).className).toContain(
       "focus-visible:bg-(--oct-fill-4)",
     );

@@ -48,10 +48,18 @@ export interface PairedBrowserControlClient {
     readonly leaseId: PairedBrowserLeaseId;
     readonly onEvent: (event: PairedBrowserStreamEvent) => void;
     readonly signal?: AbortSignal;
-  }) => Promise<
-    { readonly status: "ended" } | Extract<PairedBrowserResponse, { readonly status: "refused" }>
-  >;
+  }) => Promise<PairedBrowserStreamOutcome>;
+  /** A view-only live picture of the thread's headless page; it holds nothing. */
+  readonly watch: (input: {
+    readonly threadId: string;
+    readonly onEvent: (event: PairedBrowserStreamEvent) => void;
+    readonly signal?: AbortSignal;
+  }) => Promise<PairedBrowserStreamOutcome>;
 }
+
+export type PairedBrowserStreamOutcome =
+  | { readonly status: "ended" }
+  | Extract<PairedBrowserResponse, { readonly status: "refused" }>;
 
 export function createPairedBrowserControlClient(
   transport: PairedBrowserTransport,
@@ -108,63 +116,99 @@ export function createPairedBrowserControlClient(
         };
       }
     },
-    stream: async ({ leaseId, onEvent, signal }) => {
-      const response = await transport.fetch("/api/browser/remote-control/stream", {
-        method: "POST",
-        headers: {
-          "content-type": "application/json",
-          accept: "application/x-ndjson",
-        },
-        body: JSON.stringify({ leaseId }),
-        ...(signal === undefined ? {} : { signal }),
-      });
-      const mediaType = response.headers.get("content-type")?.split(";", 1)[0]?.trim();
-      if (!response.ok || mediaType !== "application/x-ndjson" || response.body === null) {
-        const json: unknown = await response.json().catch(() => undefined);
-        try {
-          const decoded = decodePairedBrowserResponse(json);
-          if (decoded.status === "refused") return decoded;
-        } catch {
-          /* Fall back to HTTP status refusal. */
-        }
-        return {
-          status: "refused",
-          reason:
-            response.status === 403
-              ? "remote-control-not-person"
-              : response.status === 429
-                ? "rate-limited"
-                : "lease-ended",
-        };
-      }
-      const reader = response.body.getReader();
-      const decoder = new TextDecoder();
-      let buffer = "";
+    stream: ({ leaseId, onEvent, signal }) =>
+      readStream("/api/browser/remote-control/stream", { leaseId }, onEvent, signal),
+    watch: ({ threadId, onEvent, signal }) =>
+      readStream("/api/browser/remote-control/watch", { threadId }, onEvent, signal),
+  };
+
+  async function readStream(
+    path: string,
+    body: Readonly<Record<string, string>>,
+    onEvent: (event: PairedBrowserStreamEvent) => void,
+    signal: AbortSignal | undefined,
+  ): Promise<PairedBrowserStreamOutcome> {
+    const response = await transport.fetch(path, {
+      method: "POST",
+      headers: {
+        "content-type": "application/json",
+        accept: "application/x-ndjson",
+      },
+      body: JSON.stringify(body),
+      ...(signal === undefined ? {} : { signal }),
+    });
+    const mediaType = response.headers.get("content-type")?.split(";", 1)[0]?.trim();
+    if (!response.ok || mediaType !== "application/x-ndjson" || response.body === null) {
+      const json: unknown = await response.json().catch(() => undefined);
       try {
-        for (;;) {
-          const next = await reader.read();
-          if (next.done) break;
-          buffer += decoder.decode(next.value, { stream: true });
-          if (buffer.length > MAX_STREAM_LINE_BYTES) {
-            await reader.cancel();
+        const decoded = decodePairedBrowserResponse(json);
+        if (decoded.status === "refused") return decoded;
+      } catch {
+        /* Fall back to HTTP status refusal. */
+      }
+      return {
+        status: "refused",
+        reason:
+          response.status === 403
+            ? "remote-control-not-person"
+            : response.status === 429
+              ? "rate-limited"
+              : response.status === 404
+                ? "page-not-here"
+                : "lease-ended",
+      };
+    }
+    const reader = response.body.getReader();
+    const decoder = new TextDecoder();
+    let buffer = "";
+    const onAbort = () => {
+      void reader.cancel().catch(() => undefined);
+    };
+    if (signal !== undefined) {
+      if (signal.aborted) {
+        await reader.cancel().catch(() => undefined);
+        return { status: "ended" };
+      }
+      signal.addEventListener("abort", onAbort, { once: true });
+    }
+    try {
+      for (;;) {
+        if (signal?.aborted === true) return { status: "ended" };
+        const next = await reader.read();
+        if (next.done) break;
+        buffer += decoder.decode(next.value, { stream: true });
+        const lines = buffer.split("\n");
+        buffer = lines.pop() ?? "";
+        for (const line of lines) {
+          if (line.length > MAX_STREAM_LINE_BYTES) {
+            await reader.cancel().catch(() => undefined);
             return { status: "refused", reason: "lease-ended" };
           }
-          const lines = buffer.split("\n");
-          buffer = lines.pop() ?? "";
-          for (const line of lines) {
-            const trimmed = line.trim();
-            if (trimmed.length === 0) continue;
-            onEvent(decodePairedBrowserStreamEvent(JSON.parse(trimmed)));
-          }
+          const trimmed = line.trim();
+          if (trimmed.length === 0) continue;
+          onEvent(decodePairedBrowserStreamEvent(JSON.parse(trimmed)));
         }
-        const trailing = (buffer + decoder.decode()).trim();
-        if (trailing.length > 0) {
-          onEvent(decodePairedBrowserStreamEvent(JSON.parse(trailing)));
+        if (buffer.length > MAX_STREAM_LINE_BYTES) {
+          await reader.cancel().catch(() => undefined);
+          return { status: "refused", reason: "lease-ended" };
         }
-        return { status: "ended" };
-      } finally {
-        reader.releaseLock();
       }
-    },
-  };
+      const trailing = (buffer + decoder.decode()).trim();
+      if (trailing.length > MAX_STREAM_LINE_BYTES) {
+        return { status: "refused", reason: "lease-ended" };
+      }
+      if (trailing.length > 0) {
+        onEvent(decodePairedBrowserStreamEvent(JSON.parse(trailing)));
+      }
+      return { status: "ended" };
+    } finally {
+      signal?.removeEventListener("abort", onAbort);
+      await reader.cancel().catch(() => undefined);
+      try {
+        reader.releaseLock();
+      } catch {
+        // Cancellation may already release the reader.
+      }
+    }
+  }
 }

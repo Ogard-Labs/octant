@@ -275,7 +275,7 @@
 
 .goal-loop__state[data-status="awaiting-approval"] .goal-loop__status,
 .goal-loop__state[data-status="budget-limited"] .goal-loop__status {
-  color: var(--oct-warn-fg);
+  color: var(--octant-warning-text);
 }
 
 .goal-loop__actions {

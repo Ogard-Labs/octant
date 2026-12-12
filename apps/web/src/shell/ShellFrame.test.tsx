@@ -200,12 +200,15 @@ describe("the line the thread header's tool row stands on", () => {
     expect(host?.closest(".workspace-layer")).toBeNull();
     const place = squash(cssRule(".shell-frame > .shell-frame__environment"));
     expect(place).toContain("position:absolute;");
-    // 10px inside the sheet's right edge, 8px under its top row.
+    // 10px inside the sheet's right edge, 8px under its top row, wherever the
+    // sheet starts: a hidden sidebar's sheet starts a window row down.
     expect(place).toContain("right:calc(var(--octant-sheet-right,0px)+10px);");
-    expect(place).toContain("top:calc(var(--oct-window-row-h)+var(--oct-space-2));");
+    expect(place).toContain(
+      "top:calc(var(--octant-panel-gap-top,0px)+var(--oct-pane-header-h)+var(--oct-space-2));",
+    );
     // As tall as its content, down to 12px above the sheet's foot.
     expect(place).toContain(
-      "max-height:calc(100%-var(--oct-window-row-h)-var(--oct-space-2)-var(--octant-panel-gap,0px)-12px);",
+      "max-height:calc(100%-var(--octant-panel-gap-top,0px)-var(--oct-pane-header-h)-var(--oct-space-2)-var(--octant-panel-gap,0px)-12px);",
     );
     expect(place).toContain("z-index:var(--oct-z-sticky);");
     expect(place).toContain("pointer-events:none;");
@@ -268,82 +271,34 @@ describe("ShellFrame", () => {
     }
   });
 
-  describe("the notch the sheet steps aside with", () => {
+  describe("the seamless surface a hidden sidebar leaves", () => {
     const wide = shellStyles.slice(shellStyles.indexOf("--octant-panel-gap: var(--oct-space-1);"));
     /** Every rule from 681px whose body matches, as the selector a page is held to. */
     const selectorsOf = (body: RegExp) =>
       [...wide.matchAll(/([^{}]+)\{([^{}]*)\}/gs)]
         .filter((match) => body.test(match[2] ?? ""))
         .map((match) => (match[1] ?? "").trim().replace(/\s+/g, " "));
-    const stepped = (shell: Element | null) =>
-      selectorsOf(/--octant-sheet-shape:/).some((selector) => shell?.matches(selector) === true);
+    const flushToTop = (shell: Element | null) =>
+      selectorsOf(/--octant-panel-gap-top: 0px;/).some(
+        (selector) => shell?.matches(selector) === true,
+      );
 
     afterEach(() => {
       delete document.documentElement.dataset.octantNativeHost;
       vi.unstubAllGlobals();
     });
 
-    it("steps the sheet aside for the window controls when the sidebar is hidden on a Mac window, and not in full screen or under a system frame", () => {
+    it("runs the workspace flush to the top edge with no top bar while the sidebar is hidden, on every host", () => {
       stubWindowMedia(true);
       const { container, rerender } = render(frameFor(true, 232));
       const shell = container.querySelector(".shell-frame");
-      const line = container.querySelector(".shell-frame__notch-line");
-      const drawn = () =>
-        selectorsOf(/display: block;/).some((selector) => line?.matches(selector) === true);
-
-      // Windows, Linux and the browser client never carry the Mac window's
-      // mark, and a Mac window drops it for as long as it is in full screen.
-      // One switch, so nothing of the notch is left when it goes.
-      expect([stepped(shell), drawn()]).toEqual([false, false]);
+      expect(flushToTop(shell)).toBe(true);
       document.documentElement.dataset.octantNativeHost = "true";
-      expect([stepped(shell), drawn()]).toEqual([true, true]);
-      delete document.documentElement.dataset.octantNativeHost;
-      expect([stepped(shell), drawn()]).toEqual([false, false]);
-      document.documentElement.dataset.octantNativeHost = "true";
+      expect(flushToTop(shell)).toBe(true);
+      expect(container.querySelector(".shell-frame__notch-line")).toBeNull();
 
       rerender(frameFor(false, 232));
-      expect([stepped(shell), drawn()]).toEqual([false, false]);
-      // Nor at phone width, where the window has no sheet: the shape is said
-      // only from 681px, and the line is not drawn unless it is.
-      expect(shellStyles.match(/--octant-sheet-shape:/g)).toHaveLength(1);
-      expect(cssRule(".shell-frame__notch-line")).toContain("display: none;");
-    });
-
-    it("draws no notch while the sidebar slides, and draws it once the slide has ended on the rendered width", () => {
-      stubWindowMedia(false);
-      document.documentElement.dataset.octantNativeHost = "true";
-      const { container, rerender } = render(frameFor(false, 232));
-      const shell = container.querySelector(".shell-frame");
-
-      // Hiding, the sheet's edge has to pass the place first.
-      rerender(frameFor(true, 232));
-      expect(shell).toHaveAttribute("data-octant-sidebar-sliding", "true");
-      expect(stepped(shell)).toBe(false);
-      fireEvent.transitionEnd(shell as Element, { propertyName: "--octant-stage-gap-left" });
-      expect(stepped(shell)).toBe(false);
-      fireEvent.transitionEnd(shell as Element, {
-        propertyName: "--octant-rendered-sidebar-width",
-      });
-      expect(stepped(shell)).toBe(true);
-
-      // Showing, it is gone in the same change that lets the edge move.
-      rerender(frameFor(false, 232));
-      expect(shell).toHaveAttribute("data-octant-sidebar-sliding", "true");
-      expect(stepped(shell)).toBe(false);
-    });
-
-    it("keeps the sidebar's grab edge to the sheet's own left edge, under the window row", () => {
-      stubWindowMedia(true);
-      document.documentElement.dataset.octantNativeHost = "true";
-      const { container } = render(frameFor(true, 232, vi.fn()));
-      const handle = container.querySelector(".shell-frame__sidebar-resize");
-      // At the window's full height it was a dead stripe across the row, 3px
-      // from the window buttons, where the sheet no longer has an edge.
-      expect(
-        selectorsOf(/top: var\(--oct-window-row-h\);/).some(
-          (selector) => handle?.matches(selector) === true,
-        ),
-      ).toBe(true);
+      expect(flushToTop(shell)).toBe(false);
     });
   });
 
@@ -507,7 +462,7 @@ describe("ShellFrame", () => {
       "--octant-sidebar-width": "244px",
     });
     expect(shell).not.toHaveAttribute("data-client-frame");
-    expect(shell?.children).toHaveLength(8);
+    expect(shell?.children).toHaveLength(7);
     expect(shell?.children[0]).toHaveClass("shell-frame__window-row-drag");
     // After the drag layer, so each control subtracts itself from it.
     expect(shell?.children[1]).toBe(screen.getByRole("group", { name: "Window controls" }));
@@ -515,12 +470,8 @@ describe("ShellFrame", () => {
     expect(shell?.children[3]).toHaveClass("shell-frame__sidebar-resize");
     expect(shell?.children[4]).toBe(screen.getByRole("banner", { name: "Workspace actions" }));
     expect(shell?.children[5]).toHaveClass("workspace-layer");
-    // The line round the notch: drawn only, so no one hears or presses it.
-    expect(shell?.children[6]).toHaveClass("shell-frame__notch-line");
-    expect(shell?.children[6]).toHaveAttribute("aria-hidden", "true");
-    expect(shell?.children[6]).toBeEmptyDOMElement();
     // The card's place stands after the stage, so the card follows it in the keyboard's order.
-    expect(shell?.children[7]).toHaveClass("shell-frame__environment");
+    expect(shell?.children[6]).toHaveClass("shell-frame__environment");
     expect(screen.getAllByRole("banner")).toHaveLength(1);
     expect(screen.getAllByRole("main")).toHaveLength(1);
   });
@@ -551,6 +502,28 @@ describe("ShellFrame", () => {
     expect(screen.queryByText("Chrome")).not.toBeInTheDocument();
     expect(screen.queryByText("Sidebar")).not.toBeInTheDocument();
     expect(screen.queryByText("Workspace")).not.toBeInTheDocument();
+  });
+
+  it("limits translucency to the sidebar class when workspaceMaterial is opaque", () => {
+    const { container } = render(
+      <ShellFrame
+        chrome={<header>Chrome</header>}
+        contextSidebarWidth={360}
+        material="translucent"
+        onCommitSidebarWidth={vi.fn()}
+        onPreviewSidebarWidth={vi.fn()}
+        sidebar={<aside>Sidebar</aside>}
+        sidebarResizable={false}
+        sidebarWidth={232}
+        wideContextOpen={false}
+        workspace={<main>Workspace</main>}
+        workspaceMaterial="opaque"
+      />,
+    );
+
+    const shell = container.firstElementChild;
+    expect(shell).toHaveClass("shell", "shell-frame", "shell--sidebar-translucent");
+    expect(shell).not.toHaveClass("shell--material-translucent");
   });
 
   it("returns to the same first-run draft after Settings closes", () => {

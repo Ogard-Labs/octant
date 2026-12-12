@@ -15,7 +15,7 @@
 
 import { Schema } from "effect";
 import { GuidString, NonEmptyTrimmedString, STRICT_DECODE_OPTIONS } from "./schemaPrimitives";
-import { AgentRunResultDeliveryMark } from "./agentRun";
+import { AgentRunId, AgentRunResultDeliveryMark } from "./agentRun";
 import { FollowUpSuggestedBy } from "./followUpSuggestions";
 import { UtcTimestamp } from "./events";
 import { personDecides } from "./hostAnswer";
@@ -406,9 +406,64 @@ export const SideTaskReportDeliveryMark = Schema.Struct({
 });
 export type SideTaskReportDeliveryMark = typeof SideTaskReportDeliveryMark.Type;
 
+/** The most remote helper results one delivery turn carries. */
+export const MAX_DELEGATION_RESULT_DELIVERY_BATCH_SIZE = 16;
+
+/**
+ * The mark a delivery turn carries when it brought the results of helpers the
+ * thread started on other members: which delegation requests it delivered, so
+ * replaying or retrying the admission never mints a second turn. A remote
+ * helper is not a managed run here, so the mark names the request, not a run.
+ */
+export const DelegationResultDeliveryMark = Schema.Struct({
+  kind: Schema.Literal("delegation-result"),
+  requestIds: Schema.Array(GuidString).check(
+    Schema.isMinLength(1),
+    Schema.isMaxLength(MAX_DELEGATION_RESULT_DELIVERY_BATCH_SIZE),
+    Schema.makeFilter((ids) => new Set(ids.map(String)).size === ids.length),
+  ),
+});
+export type DelegationResultDeliveryMark = typeof DelegationResultDeliveryMark.Type;
+
+/** The most helper questions one wake turn carries. */
+export const MAX_HELPER_QUESTION_DELIVERY_BATCH_SIZE = 16;
+
+/**
+ * One helper's pending question a turn told its parent about: the helper's
+ * run and the question's id on the parent's harness session.
+ */
+export const HelperQuestionRequest = Schema.Struct({
+  runId: AgentRunId,
+  requestId: GuidString,
+});
+export type HelperQuestionRequest = typeof HelperQuestionRequest.Type;
+
+export const HelperQuestionRequests = Schema.Array(HelperQuestionRequest).check(
+  Schema.isMinLength(1),
+  Schema.isMaxLength(MAX_HELPER_QUESTION_DELIVERY_BATCH_SIZE),
+  Schema.makeFilter(
+    (requests) =>
+      new Set(requests.map((request) => String(request.requestId))).size === requests.length,
+  ),
+);
+
+/**
+ * The mark a turn carries when the host woke the parent because its helpers
+ * wait on questions: which questions it told, so a retried admission never
+ * mints a second turn and no question wakes the parent twice. The question's
+ * text stays on the parent's session; the mark names only the ids.
+ */
+export const HelperQuestionDeliveryMark = Schema.Struct({
+  kind: Schema.Literal("helper-question"),
+  requests: HelperQuestionRequests,
+});
+export type HelperQuestionDeliveryMark = typeof HelperQuestionDeliveryMark.Type;
+
 /** What a journaled delivery turn may carry as its idempotency mark. */
 export const ThreadDeliveryMark = Schema.Union([
   AgentRunResultDeliveryMark,
   SideTaskReportDeliveryMark,
+  DelegationResultDeliveryMark,
+  HelperQuestionDeliveryMark,
 ]);
 export type ThreadDeliveryMark = typeof ThreadDeliveryMark.Type;

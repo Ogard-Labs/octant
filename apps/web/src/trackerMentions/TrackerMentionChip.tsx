@@ -1,11 +1,13 @@
 import type { TrackerMention } from "@octant/contracts";
 import { findTrackerMentionSpans, trackerMentionLabel } from "@octant/domain";
 import { useContext, useState } from "react";
+import { pullRequestStateMark, type PullRequestStateKind } from "../code/pullRequestState";
 import type { ComposerInputElement } from "../composer/ComposerInput";
 import { openExternalUrl } from "../shell/openExternalUrl";
 import { ThreadReferencesContext } from "../threadReferences/ThreadReferences";
 import { OctantButton } from "../ui/base/OctantButton";
 import { OctantPopover } from "../ui/base/OctantPopover";
+import { INLINE_REFERENCE_CLASS, InlineReferenceFace } from "../ui/InlineReference";
 import { mentionedPullRequestIdentity } from "./mentionedPullRequestIdentity";
 import { trackerMentionFacts } from "./trackerMentionFacts";
 import {
@@ -47,6 +49,20 @@ function withoutReference(draft: string, url: string) {
 }
 
 /**
+ * The state a `#` search reported for a pull request. An issue has none here,
+ * and a chip read after a reload knows only what its reference says.
+ */
+function heldPullRequestState(
+  kind: TrackerMention["kind"],
+  state: string | undefined,
+): PullRequestStateKind | undefined {
+  if (kind !== "pull-request") return undefined;
+  return state === "open" || state === "draft" || state === "merged" || state === "closed"
+    ? state
+    : undefined;
+}
+
+/**
  * A pull request or issue named in text: one chip with its card. The card's
  * facts are what a `#` search in this window already said of the item, so
  * opening it asks no tracker anything.
@@ -61,6 +77,10 @@ export function TrackerMentionChip(props: TrackerMentionChipProps) {
   const title = facts?.title ?? props.title;
   const state = facts === undefined ? undefined : trackerMentionStateText(facts.state);
   const linear = mention.source === "linear";
+  // A pull request whose state this window holds draws that state's glyph in
+  // its colour, as the same pull request does in the reply beside it.
+  const heldState = heldPullRequestState(mention.kind, facts?.state);
+  const pullRequestMark = heldState === undefined ? undefined : pullRequestStateMark(heldState);
   // A pull request of a Project this window holds opens in Octant's pane.
   function openItem() {
     const identity = mentionedPullRequestIdentity(mention.url, references?.projects ?? []);
@@ -97,12 +117,30 @@ export function TrackerMentionChip(props: TrackerMentionChipProps) {
       sideOffset={8}
       title={`${kind} details`}
       trigger={
-        <>
-          <TrackerMentionIcon kind={mention.kind} />
-          <span className="composer-chip__text">{`${label} ${props.title}`}</span>
-        </>
+        composer === undefined ? (
+          <InlineReferenceFace
+            glyph={
+              pullRequestMark === undefined ? (
+                <TrackerMentionIcon kind={mention.kind} />
+              ) : (
+                <pullRequestMark.Icon aria-hidden="true" size={16} />
+              )
+            }
+            label={`${label} ${props.title}`}
+            {...(pullRequestMark === undefined ? {} : { pullRequestState: pullRequestMark.tone })}
+          />
+        ) : (
+          <>
+            <TrackerMentionIcon kind={mention.kind} />
+            <span className="composer-chip__text">{`${label} ${props.title}`}</span>
+          </>
+        )
       }
-      triggerClassName="composer-chip__button tracker-mention"
+      // In the prompt the chip is one unit for the caret and stays boxed; in a
+      // sent message it is a reference in a sentence.
+      triggerClassName={
+        composer === undefined ? INLINE_REFERENCE_CLASS : "composer-chip__button tracker-mention"
+      }
       triggerLabel={[`${kind} ${label}: ${title}`, state].filter(Boolean).join(", ")}
     >
       <p className="tracker-mention-card__kind">

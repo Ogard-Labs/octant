@@ -135,18 +135,18 @@
   flex: 1;
   padding: var(--oct-space-2) var(--oct-space-4) var(--oct-space-3);
   overflow: hidden;
-  /* The engine themes its cells on the workspace ground; the padding around
-     them paints the same colour so a session never sits in a lighter frame. */
-  background: var(--octant-workspace);
+  /* The engine themes its cells on the terminal well; the padding around
+     them paints the same colour so a session never sits in a mismatched frame. */
+  background: var(--octant-terminal-well);
 }
 
 .code-terminal-pane {
   position: relative;
 }
 
-/* Names the chord out of the terminal. It keeps its row so focusing the
-   terminal never moves the output, and is drawn only while the terminal
-   holds the keyboard; it stays in the accessible description either way. */
+/* Names the chord out of the terminal or editor. It keeps its row so focusing
+   never moves the output, and is drawn only while the widget holds the
+   keyboard; it stays in the accessible description either way. */
 .terminal-leave-hint {
   flex: none;
   margin: 0;
@@ -157,21 +157,24 @@
   opacity: 0;
 }
 
+.code-terminal-pane .terminal-leave-hint {
+  background: var(--octant-terminal-well);
+}
+
 .terminal-leave-hint[data-visible="true"] {
   opacity: 1;
 }
 
-/* Under Glass the terminal is a grey plate, the page colour with 12% of the
+/* Under Glass the terminal is a lifted plate, the terminal well with 12% of the
    ink; the runtime paints the cells the same mix, so the frame and the cells
-   stay one colour. The page colour alone made a black slab in the frosted
-   dock on an OLED preset. */
+   stay one colour. */
 html:not([data-octant-reduced-transparency="true"])
   .shell--material-translucent
   :is(
     .code-terminal-pane > :is([aria-label="Repository terminal"], [aria-label="Project terminal"]),
-    .terminal-leave-hint
+    .code-terminal-pane .terminal-leave-hint
   ) {
-  background: color-mix(in srgb, var(--octant-workspace), var(--octant-text-strong) 12%);
+  background: color-mix(in srgb, var(--octant-terminal-well), var(--octant-text-strong) 12%);
 }
 
 /* The code editor and the terminal draw their scrollbars as elements of their
@@ -194,6 +197,26 @@ html:not([data-octant-reduced-transparency="true"])
   clip-path: inset(
     0 calc(var(--oct-space-1) / 2) 0 calc(100% - var(--oct-space-2)) round var(--oct-radius-pill)
   );
+}
+
+/* Under forced colours a plain pane's scrollbar falls back to the system's
+   (styles.css). Neither editor nor terminal offers a forced-colours option and
+   both inject their theme slider rules after this stylesheet, so override them
+   here with system palette colours so thumbs stay distinguishable on Canvas. */
+@media (forced-colors: active) {
+  .monaco-scrollable-element > .scrollbar > .slider,
+  .xterm .xterm-scrollable-element > .scrollbar > .slider {
+    forced-color-adjust: none;
+    background: CanvasText !important;
+  }
+
+  .monaco-scrollable-element > .scrollbar > .slider:hover,
+  .monaco-scrollable-element > .scrollbar > .slider.active,
+  .xterm .xterm-scrollable-element > .scrollbar > .slider:hover,
+  .xterm .xterm-scrollable-element > .scrollbar > .slider.active {
+    forced-color-adjust: none;
+    background: Highlight !important;
+  }
 }
 
 /* Where the actions menu floats (nothing hosts it), the output keeps clear of
@@ -559,9 +582,9 @@ html:not([data-octant-reduced-transparency="true"])
 
 .code-editor-pane__warning {
   padding: var(--oct-space-3) var(--oct-space-4);
-  color: var(--oct-warn-fg);
-  background: var(--oct-warn-soft);
-  border-bottom: 1px solid color-mix(in oklab, var(--oct-warn) 45%, transparent);
+  color: var(--oct-fg);
+  background: var(--oct-fg-soft);
+  border-bottom: 1px solid var(--oct-hairline);
 }
 
 .code-editor-pane__warning p {
@@ -740,10 +763,22 @@ html[data-octant-increased-contrast="true"] .code-editor-pane__warning {
 }
 
 .code-project-views__filter {
+  position: relative;
   width: var(--oct-rail-button-h);
   min-height: var(--oct-rail-button-h);
   color: var(--octant-text-muted);
   border-radius: var(--oct-radius-sm);
+}
+
+.code-project-views__filter-dot {
+  position: absolute;
+  top: var(--oct-space-1);
+  right: var(--oct-space-1);
+  width: 6px;
+  height: 6px;
+  border-radius: var(--oct-radius-pill);
+  background: var(--octant-accent);
+  pointer-events: none;
 }
 
 .code-project-views__filter:hover,
@@ -782,20 +817,27 @@ html[data-octant-increased-contrast="true"] .code-editor-pane__warning {
   min-width: 0;
   align-items: center;
   justify-content: flex-start;
-  gap: var(--oct-space-2);
+  gap: var(--oct-space-1);
   /* The menu trigger's 1px transparent border is inside its edge: it comes out
-     of the inset so the glyph column starts at the rows' x. */
-  padding: 0 calc(var(--oct-nav-inset) - 1px);
-  color: var(--octant-text-secondary);
+     of the inset so the glyph column starts at the rows' x, with compact
+     trailing space so "All Projects" fits whole beside the mode switch. */
+  padding: 0 var(--oct-space-1) 0 calc(var(--oct-nav-inset) - 1px);
+  color: var(--oct-fg-strong);
   font-size: var(--oct-text-detail);
-  font-weight: var(--oct-weight-medium);
+  font-weight: var(--oct-weight-strong);
   text-align: start;
 }
 
-.code-project-views__trigger > span:last-child {
+.code-project-views__name {
+  min-width: 0;
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
+}
+
+.code-project-views__chevron {
+  flex: none;
+  color: var(--oct-meta);
 }
 
 .code-project-views__inline {
@@ -805,13 +847,7 @@ html[data-octant-increased-contrast="true"] .code-editor-pane__warning {
   align-items: center;
   justify-content: flex-start;
   gap: 2px;
-  /* The first button is centred on the column the navigation rows' 16px icons
-     stand on (the nav inset plus half the icon), so the folder glyph and the
-     glyphs of the rows below it share one centre line. */
-  padding: 0 4px 0 calc(var(--oct-nav-inset) - (var(--oct-rail-button-h) - var(--oct-icon-md)) / 2);
-  /* The views share one row with the filter and the list switch. Wrapping
-     them stacked a narrow sidebar's toolbar into three ragged rows, so the
-     views scroll sideways instead, without a scrollbar over the glyphs. */
+  padding: 0 var(--oct-space-1) 0 calc(var(--oct-nav-inset) - var(--oct-space-2));
   overflow-x: auto;
   scrollbar-width: none;
 }
@@ -825,30 +861,43 @@ html[data-octant-increased-contrast="true"] .code-editor-pane__warning {
 }
 
 .code-project-views__inline-button {
-  width: 28px;
-  min-height: 28px;
+  display: inline-flex;
+  align-items: center;
+  gap: var(--oct-space-1);
+  height: var(--oct-tray-segment-h);
+  min-height: var(--oct-tray-segment-h);
+  padding: 0 var(--oct-space-2);
   border-radius: var(--oct-radius-sm);
-  color: var(--octant-text-muted);
+  color: var(--oct-meta);
+  font-size: var(--oct-text-xs);
+  font-weight: var(--oct-weight-medium);
+  line-height: 1;
+}
+
+.code-project-views__inline-label {
+  max-width: 96px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 
 .code-project-views__inline-button:focus-visible {
-  background-color: var(--oct-fill-4);
+  background-color: var(--oct-wash-hover);
+  color: var(--oct-fg);
 }
 
 .code-project-views__inline-button:hover {
-  color: var(--octant-text-primary);
-  background: var(--oct-fill-4);
+  color: var(--oct-fg);
+  background: var(--oct-wash-hover);
 }
 .code-project-views__inline-button:active {
   background: var(--oct-wash-pressed);
 }
 
-/* The chosen view keeps its own colour: the rail is glyphs only, so colour is
-   the fastest way to read which one is showing. */
+/* Borderless selected pill matching the sidebar's clean selection wash. */
 .code-project-views__inline-button[aria-pressed="true"] {
-  color: var(--octant-text-primary);
-  background: var(--oct-fill-2);
-  box-shadow: inset 0 0 0 1px var(--octant-border-subtle);
+  color: var(--oct-fg-strong);
+  background: var(--oct-wash-selected);
 }
 
 .code-project-views__glyph {
@@ -871,10 +920,10 @@ html[data-octant-increased-contrast="true"] .code-editor-pane__warning {
 }
 
 .code-project-views__new {
-  width: 28px;
-  min-height: 28px;
+  width: var(--oct-tray-segment-h);
+  min-height: var(--oct-tray-segment-h);
   border-radius: var(--oct-radius-sm);
-  color: var(--octant-text-muted);
+  color: var(--oct-meta);
 }
 
 /* The bare variant draws nothing, so these take the ghost hover and focus fill themselves. */
@@ -972,8 +1021,8 @@ html[data-octant-increased-contrast="true"] .code-editor-pane__warning {
 .code-thread-workspace__error {
   margin: 0;
   padding: var(--oct-space-3) clamp(20px, 4vw, 48px);
-  color: var(--oct-warn-fg);
-  background: var(--oct-warn-soft);
+  color: var(--oct-fg);
+  background: var(--oct-fg-soft);
   border-bottom: 1px solid var(--oct-border);
   font-size: var(--oct-text-sm);
 }
@@ -1003,7 +1052,7 @@ html[data-octant-increased-contrast="true"] .code-editor-pane__warning {
 }
 
 .code-project-pull-requests__status[data-state="stale"] {
-  color: var(--oct-warning-text, var(--oct-muted));
+  color: var(--oct-meta);
 }
 
 .code-project-pull-requests__search input {
@@ -1276,7 +1325,7 @@ html[data-octant-increased-contrast="true"] .code-editor-pane__warning {
   cursor: default;
 }
 
-/* Meta on the lit row steps up to the secondary ink (see `.oct-menu-option`). */
+/* Meta on the lit row steps up to the primary ink (see `.oct-menu-option`). */
 .code-where__row:is(button):not(:disabled):hover,
 .code-where__row:is(button)[aria-expanded="true"] {
   --octant-text-muted: var(--octant-text-primary);
@@ -1355,11 +1404,12 @@ html[data-octant-increased-contrast="true"] .code-editor-pane__warning {
 /* The small dialogs a row opens: a title, one line of what it is for, the
    fields, and Done at the trailing edge. */
 .code-where-dialog {
-  width: min(380px, calc(100vw - 32px));
+  --octant-dialog-width: 380px;
 }
 
 .code-where-dialog__title {
   margin: 0;
+  color: var(--oct-fg-strong);
   font-size: var(--oct-text-lg);
   font-weight: var(--oct-weight-strong);
 }
@@ -1475,7 +1525,7 @@ html[data-octant-increased-contrast="true"] .code-editor-pane__warning {
    findings marks trail and shorten first. It never wraps to a second line. */
 .code-diff-pane__status {
   display: flex;
-  height: 32px;
+  height: var(--oct-pane-header-h);
   flex: none;
   align-items: center;
   justify-content: space-between;
@@ -1516,7 +1566,7 @@ html[data-octant-increased-contrast="true"] .code-editor-pane__warning {
   white-space: nowrap;
 }
 
-/* The 12px glyph keeps its size when the pane is narrow: left to shrink it
+/* The 16px glyph keeps its size when the pane is narrow: left to shrink it
    measured 9.5px wide. */
 .review-status-chip > svg {
   flex: none;
@@ -1559,7 +1609,7 @@ html[data-octant-increased-contrast="true"] .code-editor-pane__warning {
 
 .code-diff-pane__file-status[data-change="modified"],
 .code-diff-pane__file-status[data-change="renamed"] {
-  color: var(--oct-warn-fg);
+  color: var(--oct-meta);
 }
 
 /* The path as one left-to-right run, isolated from the box that cuts it. */

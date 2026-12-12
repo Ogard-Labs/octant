@@ -1,4 +1,4 @@
-import { UsageLimitDefaults, type PersonSentTurns } from "../usage/usageLimitDefaults";
+import { storedUsageLimitDefaultRecords, UsageLimitDefaults } from "../usage/usageLimitDefaults";
 import { usageLimitDefaultCommands } from "../usage/usageLimitDefaultCommands";
 import { readAggregateVersion } from "../persistence/chatProjection";
 import { randomUUID } from "node:crypto";
@@ -84,15 +84,25 @@ import type { ServerStart } from "./serverShape";
 import type { AuthorityWiring } from "./authority";
 import type { FoundationsWiring } from "./foundations";
 import type { AgentRunsWiring } from "./agentRuns";
+import type { HarnessStateWiring } from "./harnessState";
+import {
+  createChatHelperQuestionDeliveryPort,
+  createCodeHelperQuestionDeliveryPort,
+  createWorkHelperQuestionDeliveryPort,
+  HelperQuestionDeliveryService,
+  turnTakesHelperQuestion,
+} from "../agentRun/helperQuestionDeliveryService";
+import {
+  journalHelperQuestionSteered,
+  steeredRecordTurnKey,
+} from "../agentRun/helperQuestionSteeredRecord";
 import type { WorkspaceWiring } from "./workspace";
 import type { CodeRuntimeWiring } from "./codeRuntime";
 import type { ChatWiring } from "./chat";
 import type { WorkWiring } from "./work";
 
-export type ContinuationDependencies = Pick<ServerStart, "persistence"> & {
-  /** The turns a person sent, which alone the usage-limit defaults cover. */
-  readonly personSentTurns: PersonSentTurns;
-} & Pick<
+export type ContinuationDependencies = Pick<ServerStart, "persistence"> &
+  Pick<
     AuthorityWiring,
     | "agentRunParentAuthority"
     | "agentRunPersistence"
@@ -107,6 +117,11 @@ export type ContinuationDependencies = Pick<ServerStart, "persistence"> & {
     | "externalContentIngestionStore"
     | "sideTaskReports"
     | "threadUnfinishedWorkHost"
+    | "helperQuestions"
+  > &
+  Pick<
+    HarnessStateWiring,
+    "nativeHarnessQuestions" | "onHarnessQuestionAsked" | "onHarnessQuestionSettled"
   > &
   Pick<WorkspaceWiring, "contextHarness"> &
   Pick<
@@ -116,6 +131,7 @@ export type ContinuationDependencies = Pick<ServerStart, "persistence"> & {
     | "coordinatorService"
     | "coordinatorWakes"
     | "routeCodeService"
+    | "pullRequestMergeObserver"
     | "codeThreadWakeupPort"
   > &
   Pick<ChatWiring, "chatAttemptsCutOffByRestart" | "chatService"> &
@@ -166,6 +182,8 @@ export function wireContinuation(deps: ContinuationDependencies) {
       clock: () => new Date(),
       uuid: randomUUID,
       ports: { work: workThreadWakeupPort, code: codeThreadWakeupPort },
+      readPullRequest: deps.pullRequestMergeObserver.readPullRequest,
+      bindingCurrent: deps.pullRequestMergeObserver.bindingCurrent,
       refusesNewTurns: () => hostDrain.refusal() !== undefined,
       limits: () => {
         const settings = persistence.readShellSettings()?.settings ?? defaultShellSettings();
@@ -249,7 +267,16 @@ export function wireContinuation(deps: ContinuationDependencies) {
             : { stageEvidence: routeCodeService.stageEvidence }),
           ...(routeCodeService.executeOperation === undefined
             ? {}
-            : { executeOperation: routeCodeService.executeOperation }),
+            : (() => {
+                const execute = routeCodeService.executeOperation;
+                return {
+                  executeOperation: (
+                    windowId: Parameters<typeof execute>[0],
+                    command: Parameters<typeof execute>[1],
+                    options?: Parameters<typeof execute>[2],
+                  ) => execute(windowId, command, { ...options, coordinatorHostTurn: true }),
+                };
+              })()),
         },
         agentRun: {
           readRun: (runId) => agentRunPersistence.getById(runId),
@@ -278,9 +305,10 @@ export function wireContinuation(deps: ContinuationDependencies) {
       }),
     );
     usageResumeService.start();
-    // The person's usage-limit defaults: arm the resume or the snooze on a
-    // stop the person's own send hit, through each mode's ordinary command,
-    // as the host. The resume then fires through the scheduler above.
+    // The person's usage-limit defaults: arm the resume or the snooze on
+    // every usage-limited stop, whoever started the turn, through each mode's
+    // ordinary command, as the host. The resume then fires through the
+    // scheduler above.
     const usageLimitDefaults = new UsageLimitDefaults({
       settings: () => {
         const settings = persistence.readShellSettings()?.settings ?? defaultShellSettings();
@@ -289,7 +317,10 @@ export function wireContinuation(deps: ContinuationDependencies) {
           snoozeUntilReset: settings.usageLimitSnoozeUntilResetByDefault === true,
         };
       },
-      personSent: (mode, key) => deps.personSentTurns.sent(mode, key),
+      // A default the person cancelled stays cancelled across a restart.
+      records: storedUsageLimitDefaultRecords(deps.persistence.connection, () =>
+        new Date().toISOString(),
+      ),
       isStale: (error) =>
         typeof error === "object" &&
         error !== null &&
@@ -351,6 +382,24 @@ export function wireContinuation(deps: ContinuationDependencies) {
       usageLimitDefaults.onCommittedAppend(append),
     );
     yield* Effect.addFinalizer(() => Effect.sync(() => unsubscribeUsageLimitDefaults()));
+    // The parent's newest turn, as its steered records name it: a Chat turn
+    // id, a Work request id, or a Code operation id.
+    const newestTurnKey = (mode: string, threadId: string): string | undefined => {
+      const key =
+        mode === "chat"
+          ? persistence.readChatThreadView(decodeChatThreadId(threadId))?.turns.at(-1)?.id
+          : mode === "work"
+            ? workTurnProjection.latestForThread(decodeWorkThreadId(threadId))?.requestId
+            : mode === "code"
+              ? persistence.journal.latestThreadEvents({
+                  aggregateType: "code-operation",
+                  threadId,
+                  kind: "conversation-turn-started",
+                  limit: 1,
+                })[0]?.aggregateId
+              : undefined;
+      return key === undefined ? undefined : String(key);
+    };
     // A finished subagent run owes its parent thread a journaled turn carrying
     // its result. The service watches committed appends and dispatches through
     // each mode's ordinary turn admission — the mark on that turn is what
@@ -374,19 +423,7 @@ export function wireContinuation(deps: ContinuationDependencies) {
           const run = runs[0];
           if (run === undefined) return;
           const threadId = String(run.parentThreadId);
-          const turnKey =
-            run.workspaceReceipt.mode === "chat"
-              ? persistence.readChatThreadView(decodeChatThreadId(threadId))?.turns.at(-1)?.id
-              : run.workspaceReceipt.mode === "work"
-                ? workTurnProjection.latestForThread(decodeWorkThreadId(threadId))?.requestId
-                : run.workspaceReceipt.mode === "code"
-                  ? persistence.journal.latestThreadEvents({
-                      aggregateType: "code-operation",
-                      threadId,
-                      kind: "conversation-turn-started",
-                      limit: 1,
-                    })[0]?.aggregateId
-                  : undefined;
+          const turnKey = newestTurnKey(run.workspaceReceipt.mode, threadId);
           if (turnKey === undefined) return;
           const record = journalAgentResultSteered(persistence.journal, {
             runs,
@@ -428,7 +465,15 @@ export function wireContinuation(deps: ContinuationDependencies) {
             : { stageEvidence: routeCodeService.stageEvidence }),
           ...(routeCodeService.executeOperation === undefined
             ? {}
-            : { executeOperation: routeCodeService.executeOperation }),
+            : (() => {
+                const execute = routeCodeService.executeOperation;
+                return {
+                  executeOperation: (
+                    windowId: Parameters<typeof execute>[0],
+                    command: Parameters<typeof execute>[1],
+                  ) => execute(windowId, command, { coordinatorHostTurn: true }),
+                };
+              })()),
         }),
       },
       onError: (message, error) => console.error(`[agent-run-delivery] ${message}`, error),
@@ -443,6 +488,150 @@ export function wireContinuation(deps: ContinuationDependencies) {
       }),
     );
     agentResultDeliveryService.start();
+    // The turn as `wait` records it: a Work turn by its turn id, which its
+    // steered records name by request id instead.
+    const helperQuestionTurn = (run: AgentRun): string | undefined => {
+      const threadId = String(run.parentThreadId);
+      const live = deps.liveTurns.connection(threadId);
+      if (!turnTakesHelperQuestion(live)) return undefined;
+      return run.workspaceReceipt.mode === "work"
+        ? workTurnProjection.latestForThread(decodeWorkThreadId(threadId))?.turnId
+        : newestTurnKey(run.workspaceReceipt.mode, threadId);
+    };
+    // A helper's question reaches its parent agent: steered into a running
+    // turn that takes a note, or as one wake turn once the parent is idle.
+    const helperQuestionDelivery = new HelperQuestionDeliveryService({
+      getRun: (runId) => agentRunPersistence.getById(runId),
+      pending: (threadId, requestId) => deps.nativeHarnessQuestions.owns(threadId, requestId),
+      note: (run, requestId) => deps.helperQuestions.question(run, requestId),
+      markParent: (run, requestId) => deps.helperQuestions.markQuestion(run, requestId),
+      steerableTurn: helperQuestionTurn,
+      reportedInTurn: (entry, turnKey) =>
+        deps.helperQuestions.reportedInTurn(entry.run, entry.requestId, turnKey),
+      steer: async (entry, turnKey, message) => {
+        const threadId = String(entry.run.parentThreadId);
+        const live = deps.liveTurns.connection(threadId);
+        const steer = live?.connection.steer;
+        if (live === undefined || steer === undefined || !turnTakesHelperQuestion(live))
+          return "not-steered";
+        // The pass read its turn before it marked and composed this note; a
+        // turn that ended since would file the note under the wrong turn.
+        const liveTurn = helperQuestionTurn(entry.run);
+        if (liveTurn === undefined) return "not-steered";
+        if (liveTurn !== turnKey) return "turn-changed";
+        // The runtime frames a host-relayed helper's words apart from the person's.
+        const outcome = await Effect.runPromise(
+          steer({ sessionId: live.sessionId, message, source: "agent-result" }).pipe(
+            Effect.catch(() => Effect.succeed("unsupported" as const)),
+          ),
+        );
+        if (outcome !== "steered") return "not-steered";
+        const recordKey = steeredRecordTurnKey(
+          entry.run.workspaceReceipt.mode,
+          turnKey,
+          entry.run.workspaceReceipt.mode === "work"
+            ? workTurnProjection.listForThread(decodeWorkThreadId(threadId)).map((turn) => ({
+                turnId: String(turn.turnId),
+                requestId: String(turn.requestId),
+              }))
+            : [],
+        );
+        if (recordKey === undefined) return "steered";
+        try {
+          const record = journalHelperQuestionSteered(persistence.journal, {
+            threadId: entry.run.parentThreadId,
+            turnKey: recordKey,
+            runId: entry.run.id,
+            requestId: entry.requestId,
+            steeredAt: new Date().toISOString(),
+            uuid: randomUUID,
+            actorId: OCTANT_LOCAL_ACTOR_ID,
+          });
+          // Work keeps its turns in memory; the journal rebuilds them at start.
+          if (entry.run.workspaceReceipt.mode === "work")
+            workTurnProjection.applySteeredQuestion(record);
+        } catch (error) {
+          // The runtime already took the note; only the transcript line is lost.
+          console.error("[helper-question] The steered note was not recorded.", error);
+        }
+        return "steered";
+      },
+      ports: {
+        chat: createChatHelperQuestionDeliveryPort({
+          readThread: (threadId) => persistence.readChatThread(threadId),
+          chat: chatService,
+        }),
+        work: createWorkHelperQuestionDeliveryPort({
+          uuid: randomUUID,
+          isEnabled: () =>
+            enabledModes(
+              persistence.readShellSettings()?.settings ?? defaultShellSettings(),
+            ).includes("work"),
+          readThread: (threadId) => workThreadProjection.read(threadId),
+          startFirstTurn: (windowId, input) => workTurnService.startFirstTurn(windowId, input),
+          turnDeliveryMarks: (threadId) =>
+            workTurnProjection
+              .listForThread(decodeWorkThreadId(threadId))
+              .flatMap((turn) => (turn.delivery === undefined ? [] : [turn.delivery])),
+        }),
+        code: createCodeHelperQuestionDeliveryPort({
+          uuid: randomUUID,
+          isEnabled: () =>
+            enabledModes(
+              persistence.readShellSettings()?.settings ?? defaultShellSettings(),
+            ).includes("code"),
+          readThread: (threadId) => persistence.readCodeThread(threadId),
+          turnDeliveryMarks: (threadId) => {
+            const history = deps.codeBoardEventStore.historyForThread(decodeCodeThreadId(threadId));
+            if (history.status !== "ok") return undefined;
+            return history.frames.flatMap(({ event }) =>
+              event.kind === "conversation-turn-started" && event.delivery !== undefined
+                ? [event.delivery]
+                : [],
+            );
+          },
+          busy: (threadId) =>
+            deps.codeOperationRuntime?.turnInProgress?.(String(threadId)) === true ||
+            contextHarness.compactionRunning(
+              decodeContextSubjectRef({ aggregateType: "code-thread", aggregateId: threadId }),
+            ),
+          ...(routeCodeService.stageEvidence === undefined
+            ? {}
+            : { stageEvidence: routeCodeService.stageEvidence }),
+          ...(routeCodeService.executeOperation === undefined
+            ? {}
+            : (() => {
+                const execute = routeCodeService.executeOperation;
+                return {
+                  executeOperation: (
+                    windowId: Parameters<typeof execute>[0],
+                    command: Parameters<typeof execute>[1],
+                  ) => execute(windowId, command, { coordinatorHostTurn: true }),
+                };
+              })()),
+        }),
+      },
+      clock: () => new Date(),
+      onError: (message, error) => console.error(`[helper-question] ${message}`, error),
+    });
+    deps.onHarnessQuestionAsked(({ threadId, question }) => {
+      if (question.source !== undefined)
+        helperQuestionDelivery.asked({
+          threadId,
+          runId: question.source.runId,
+          requestId: String(question.id),
+        });
+    });
+    deps.onHarnessQuestionSettled((input) => helperQuestionDelivery.settled(input));
+    const unsubscribeHelperQuestions = persistence.journal.subscribeCommitted((append) =>
+      helperQuestionDelivery.onCommittedAppend(append),
+    );
+    yield* Effect.addFinalizer(() =>
+      Effect.sync(() => {
+        unsubscribeHelperQuestions();
+        helperQuestionDelivery.stop();
+      }),
+    );
     // A turn that ends in a side-task child owes its offering thread a
     // journaled turn carrying the report. The service watches committed
     // appends and dispatches through each mode's ordinary turn admission —
@@ -519,7 +708,15 @@ export function wireContinuation(deps: ContinuationDependencies) {
               : { stageEvidence: routeCodeService.stageEvidence }),
             ...(routeCodeService.executeOperation === undefined
               ? {}
-              : { executeOperation: routeCodeService.executeOperation }),
+              : (() => {
+                  const execute = routeCodeService.executeOperation;
+                  return {
+                    executeOperation: (
+                      windowId: Parameters<typeof execute>[0],
+                      command: Parameters<typeof execute>[1],
+                    ) => execute(windowId, command, { coordinatorHostTurn: true }),
+                  };
+                })()),
           }),
           (threadId) => codeTurnInProgress(threadId) || compacting("code-thread", threadId),
         ),
@@ -806,7 +1003,9 @@ export function continueChatTurns(deps: ChatRestartContinuationDependencies) {
               prompt,
               submissionId: decodeChatSubmissionId(continuation),
             },
-            { onTurnAccepted: () => resolve({ kind: "dispatched" }) },
+            {
+              onTurnAccepted: () => resolve({ kind: "dispatched" }),
+            },
           )
           .then(
             () => resolve({ kind: "dispatched" }),
@@ -964,11 +1163,12 @@ function continueCutOffWorkTurns(deps: WorkRestartContinuationDependencies) {
       const thread = deps.readThread(decodeWorkThreadId(turn.threadId));
       if (thread?.bindingRevisionId === undefined)
         return { kind: "refused", detail: "The thread has no bound project revision." };
+      const continuedTurnId = decodeWorkTurnId(restartContinuationId(`turn:${continuation}`));
       try {
         const result = await work.startFirstTurn(ROUTINE_HOST_SCOPE_ID, {
           kind: "start-work-thread-turn",
           requestId: decodeWorkTurnRequestId(continuation),
-          turnId: decodeWorkTurnId(restartContinuationId(`turn:${continuation}`)),
+          turnId: continuedTurnId,
           threadId: thread.id,
           prompt,
           authority: {
@@ -1071,9 +1271,36 @@ function continueAgentRuns(deps: ContinuationDependencies, quitByPerson: boolean
   });
 }
 
+export type CodeRestartContinuationDependencies = {
+  readonly persistence: Pick<
+    ContinuationDependencies["persistence"],
+    | "codeTurnsCutOffByRestart"
+    | "readCodeThread"
+    | "readCodeRuntimeWorks"
+    | "readCodeSettings"
+    | "connection"
+  >;
+  readonly codeBoardEventStore: Pick<
+    ContinuationDependencies["codeBoardEventStore"],
+    "providerSessionForThread"
+  >;
+  readonly codeOperationRuntime:
+    | Pick<NonNullable<ContinuationDependencies["codeOperationRuntime"]>, "settleCutOffTurns">
+    | undefined;
+  readonly routeCodeService: Pick<
+    ContinuationDependencies["routeCodeService"],
+    "bootstrap" | "stageEvidence" | "executeOperation"
+  >;
+  readonly threadMessageQueue: Pick<
+    ContinuationDependencies["threadMessageQueue"],
+    "read" | "execute"
+  >;
+  readonly liftRestartRecovery: ContinuationDependencies["liftRestartRecovery"];
+} & Parameters<typeof cutOffToolCallHold>[0];
+
 /** Continues the Code turns this start found cut off (docs/design/journal-and-replay.md, Code restart recovery). */
-function continueCodeTurns(
-  deps: ContinuationDependencies,
+export function continueCodeTurns(
+  deps: CodeRestartContinuationDependencies,
   quitByPerson: boolean,
 ): Promise<HostRestartRecovery | undefined> {
   const {
@@ -1119,14 +1346,18 @@ function continueCodeTurns(
           thread.id,
           prompt,
         );
-        const result = await routeCodeService.executeOperation(ROUTINE_HOST_SCOPE_ID, {
-          kind: "start-provider-turn",
-          operationId: continuation,
-          threadId: thread.id,
-          checkoutId: thread.checkoutId,
-          sessionId: decodeProviderSessionId(restartContinuationId(`session:${continuation}`)),
-          prompt: staged,
-        });
+        const result = await routeCodeService.executeOperation(
+          ROUTINE_HOST_SCOPE_ID,
+          {
+            kind: "start-provider-turn",
+            operationId: continuation,
+            threadId: thread.id,
+            checkoutId: thread.checkoutId,
+            sessionId: decodeProviderSessionId(restartContinuationId(`session:${continuation}`)),
+            prompt: staged,
+          },
+          { coordinatorHostTurn: true },
+        );
         return result.kind === "provider-turn-state" &&
           (result.state === "running" || result.state === "waiting" || result.state === "completed")
           ? { kind: "dispatched" as const }

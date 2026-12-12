@@ -407,10 +407,17 @@ img.zen-appearance__thumb {
 /* ─── the glass ────────────────────────────────────────────────────────
    Every pane on the desk is one material: clear glass standing on the
    ground. The ground reads through it blurred and a little richer in colour;
-   the pane's edge catches light, brightest along the top and the left as if
-   lit from there, with a faint glow just inside the rim that gives the pane
-   its thickness; a sheen runs corner to corner; and a long soft shadow lifts
-   it off the picture.
+   its edge is one outline, as the in-page card's is, drawn inside the edge
+   so it follows the corner; a sheen runs corner to corner; and a long soft
+   shadow lifts it off the picture. A rim lit along every side, with a glow
+   inside it and a brighter border, read as the glass the menus and cards had
+   dropped (maintainer request, 2026-12-09).
+
+   The outline is the ink at 20%, not the card's 8% hairline. A card stands on
+   the app's own surface; a pane stands on a picture, and there the hairline
+   measured 1.00 to 1.06:1 against a bright picture in light and was lost
+   over a mid-tone one in dark, so the pane's shape was its shadow alone
+   (maintainer decision, 2026-12-09).
 
    The pane's own body keeps a floor under its text whatever the picture is.
    A window carries a transcript and takes the fuller pour; the dock and the
@@ -421,6 +428,11 @@ img.zen-appearance__thumb {
 .zen-surface {
   --zen-glass-fill: var(--oct-glass-pane);
   --zen-glass-fill-clear: var(--oct-glass-pane-clear);
+  --zen-glass-edge: color-mix(
+    in oklab,
+    var(--octant-text-strong) calc(20% * var(--oct-contrast-scale, 1)),
+    transparent
+  );
   --zen-glass-sheen: linear-gradient(
     135deg,
     color-mix(in srgb, var(--oct-glass-specular) 20%, transparent),
@@ -428,12 +440,6 @@ img.zen-appearance__thumb {
     transparent 68%,
     color-mix(in srgb, var(--oct-glass-specular) 8%, transparent)
   );
-  --zen-glass-rim:
-    inset 0 1px 0 0 var(--oct-glass-specular),
-    inset 1px 0 0 0 color-mix(in srgb, var(--oct-glass-specular) 48%, transparent),
-    inset 0 -1px 0 0 color-mix(in srgb, var(--oct-glass-specular) 26%, transparent),
-    inset -1px 0 0 0 color-mix(in srgb, var(--oct-glass-specular) 16%, transparent),
-    inset 0 0 22px -8px color-mix(in srgb, var(--oct-glass-specular) 34%, transparent);
   --zen-glass-lift:
     0 30px 72px -30px color-mix(in srgb, var(--oct-scrim) 78%, transparent),
     0 6px 18px -8px color-mix(in srgb, var(--oct-scrim) 38%, transparent);
@@ -454,22 +460,36 @@ img.zen-appearance__thumb {
   --oct-fg-2: var(--octant-text-primary);
   --octant-text-muted: var(--octant-text-primary);
   --oct-meta: var(--octant-text-primary);
-  border-color: color-mix(in srgb, var(--oct-glass-stroke) 55%, transparent);
-  box-shadow: var(--zen-glass-rim), var(--zen-glass-lift);
+  border: 0;
+  box-shadow: var(--zen-glass-lift);
 }
 
-/* The window in front says so with a brighter rim and a stronger lift, not a
-   colour of its own. */
+/* The pane's edge is one outline. It weighs nothing, so a window the
+   keyboard is on (it takes focus to move and size it) wears the shared focus
+   edge in its place: at the weight of the rule above, the outline would
+   have replaced that edge. */
+:where(.zen-surface)
+  :where(
+    .zen-el,
+    .zen-research:not(.zen-research--collapsed),
+    .zen-bar,
+    .zen-pill,
+    .zen-surface__empty,
+    [data-slot="card"][data-variant="glass"]
+  ) {
+  outline: 1px solid var(--zen-glass-edge);
+  outline-offset: -1px;
+}
+
+/* The window in front says so with a stronger lift, not a colour or an edge
+   of its own. */
 .zen-surface .zen-el.zen-element--focused {
-  border-color: var(--oct-glass-stroke);
   box-shadow:
-    var(--zen-glass-rim),
-    inset 0 0 0 1px color-mix(in srgb, var(--oct-glass-specular) 22%, transparent),
     0 38px 88px -30px color-mix(in srgb, var(--oct-scrim) 90%, transparent),
     0 8px 22px -8px color-mix(in srgb, var(--oct-scrim) 46%, transparent);
 }
 
-/* The title bar is the top of the same pane: light pooling under the rim and
+/* The title bar is the top of the same pane: light pooling at its top and
    fading into the body, over a divider that is almost not there. */
 .zen-surface .zen-el .zen-el-head {
   border-bottom-color: color-mix(in srgb, var(--oct-glass-stroke) 45%, transparent);
@@ -574,7 +594,8 @@ img.zen-appearance__thumb {
 }
 
 /* Reduced transparency, increased contrast: an opaque pane with a plain edge.
-   The rim and the sheen are light on glass, and there is no glass. */
+   The sheen is light on glass, and there is no glass. Each of these settings
+   draws the outline in the strong line. */
 @media (prefers-reduced-transparency: reduce) {
   .zen-surface .zen-el,
   .zen-surface .zen-research:not(.zen-research--collapsed),
@@ -582,7 +603,6 @@ img.zen-appearance__thumb {
   .zen-surface .zen-pill,
   .zen-surface .zen-surface__empty,
   .zen-surface [data-slot="card"][data-variant="glass"] {
-    border-color: var(--oct-glass-stroke);
     background-color: var(--oct-surface);
     background-image: none;
     box-shadow: var(--zen-glass-lift);
@@ -601,12 +621,45 @@ html:is([data-octant-reduced-transparency="true"], [data-octant-increased-contra
     .zen-surface__empty,
     [data-slot="card"][data-variant="glass"]
   ) {
-  border-color: var(--octant-border-strong);
   background-color: var(--oct-surface);
   background-image: none;
   box-shadow: var(--zen-glass-lift);
   backdrop-filter: none;
   -webkit-backdrop-filter: none;
+}
+
+/* The app's own setting and increased contrast draw the pane's hairline in
+   the strong line, weightless as the hairline is, so a focus edge still wins. */
+:where(
+    html:is([data-octant-reduced-transparency="true"], [data-octant-increased-contrast="true"])
+      .zen-surface
+  )
+  :where(
+    .zen-el,
+    .zen-research:not(.zen-research--collapsed),
+    .zen-bar,
+    .zen-pill,
+    .zen-surface__empty,
+    [data-slot="card"][data-variant="glass"]
+  ) {
+  outline-color: var(--octant-border-strong);
+}
+
+/* The system's reduced-transparency setting alone asks for the same strong
+   line: the pane is opaque there too, and the activity overlay already draws
+   its strong edge under that setting. */
+@media (prefers-reduced-transparency: reduce) {
+  :where(.zen-surface)
+    :where(
+      .zen-el,
+      .zen-research:not(.zen-research--collapsed),
+      .zen-bar,
+      .zen-pill,
+      .zen-surface__empty,
+      [data-slot="card"][data-variant="glass"]
+    ) {
+    outline-color: var(--octant-border-strong);
+  }
 }
 
 /* The dock is a row of round icon keys, the way a system dock is: a word per

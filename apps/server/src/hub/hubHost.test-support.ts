@@ -19,8 +19,10 @@ import {
   type KeyObject,
 } from "node:crypto";
 import { mkdtempSync, rmSync } from "node:fs";
+import type { IncomingMessage } from "node:http";
 import { createServer as createHttpsServer, type Server } from "node:https";
 import { connect as connectTcp, type Socket } from "node:net";
+import type { Duplex } from "node:stream";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { vi } from "vitest";
@@ -29,6 +31,7 @@ import type {
   AppReleaseRing,
   HubDelegationRecordedPayload,
   HubMembershipChangedPayload,
+  HubThreadActionsGrantChangedPayload,
   HubSignInKind,
   PublicForwardAnswer,
   PublicForwardEnvelope,
@@ -61,6 +64,7 @@ import { FailoverService } from "./failoverService";
 import { createHubLinkRouteHandler } from "./hubLinkRoutes";
 import { HubWebhookService } from "./hubWebhookService";
 import { SpokeWebhookService } from "./spokeWebhookService";
+import { webhookBodyFiles } from "./webhookBodyFiles";
 import { sendWebhookDelivery, spokeWebhookHubPort } from "./webhookLinks";
 import { HubVisitorService } from "./hubVisitorService";
 import { SpokeVisitorService, type VisitorThreadSource } from "./spokeVisitorService";
@@ -69,7 +73,7 @@ import { HubRelayService, hubRelayAddress } from "./hubRelayService";
 import { hubPublicOrigin } from "./hubPublicOrigin";
 import { SpokeRelayService } from "./spokeRelayService";
 import type { PublicEntrance } from "./publicEntrance";
-import { forwardToActingHub } from "./publicEntranceForwarding";
+import { createForwardRelayToActingHub, forwardToActingHub } from "./publicEntranceForwarding";
 import { openRelayTunnel, spokeRelayHubPort } from "./relayLinks";
 import {
   WEBSOCKET_RELAY_MAX_MESSAGE_BYTES,
@@ -94,11 +98,23 @@ import { OwnerApprovalAnswerUnlock } from "./ownerApprovalAnswerUnlock";
 import { createHubStateStore, type HubStatePort } from "./hubStateStore";
 import { HubService, type HubHostIdentity, type HubPairingPort } from "./hubService";
 import { createPeerDelegationRouteHandler } from "./peerDelegationRoutes";
-import { PeerDelegationService, type PeerDelegationHost } from "./peerDelegationService";
+import {
+  PeerDelegationService,
+  type DelegatedThreadRequests,
+  type PeerDelegationHost,
+} from "./peerDelegationService";
 import { createHubMemberSenders } from "./memberSenders";
+import {
+  createPeerThreadActionsJournal,
+  type PeerThreadActionsJournal,
+} from "./peerThreadActionsJournal";
 import { createPeerThreadsJournal } from "./peerThreadsJournal";
 import { createPeerThreadsRouteHandler } from "./peerThreadsRoutes";
-import { PeerThreadsService, type PeerThreadsHostPort } from "./peerThreadsService";
+import {
+  PeerThreadsService,
+  type PeerThreadActionsHostPort,
+  type PeerThreadsHostPort,
+} from "./peerThreadsService";
 import { createRemoteThreadsClient, type RemoteThreadsPort } from "./remoteThreadsClient";
 import { createPinnedHubTransport, type HubNetwork, type HubTransport } from "./pinnedHubTransport";
 import { createRosterSigningKeyStore } from "./rosterSigningKey";
@@ -310,13 +326,19 @@ export interface HubTestHost {
   readonly schedulerPokes: { count: number };
   readonly state: HubStatePort;
   readonly records: HubMembershipChangedPayload[];
+  /** Changes to what members' agents may do here, kept apart from membership changes. */
+  readonly grantRecords: HubThreadActionsGrantChangedPayload[];
   /** This host's delegations, sent and received, as the delegation routes keep them. */
   readonly delegationState: DelegationStatePort;
   readonly delegationRecords: HubDelegationRecordedPayload[];
   /** The delegating side of this host: what its agents' remote child runs go through. */
   readonly delegating: DelegatingSpokeService;
+  /** A new sending service over the same saved state, as after this host restarts. */
+  readonly restartDelegating: () => DelegatingSpokeService;
   /** The cross-computer thread status/read/state client of this host. */
   readonly remoteThreads: RemoteThreadsPort;
+  /** This host's record of thread actions between members, both directions. */
+  readonly peerThreadActions: PeerThreadActionsJournal;
   readonly startPersonMemory: () => {
     readonly store: PersonMemoryStore;
     readonly network: PersonMemorySyncNetwork;
@@ -349,6 +371,18 @@ export interface HubTestHost {
   readonly forwardPublicRequest: (
     envelope: PublicForwardEnvelope,
   ) => Promise<PublicForwardAnswer | undefined>;
+  /** Forwards an admitted `/relay/v1` WebSocket upgrade to the acting hub over the signed private transport. */
+  readonly forwardPublicRelay: (request: IncomingMessage, socket: Duplex, head: Buffer) => void;
+}
+
+function isThreadActionsGrantChange(
+  change: HubMembershipChangedPayload | HubThreadActionsGrantChangedPayload,
+): change is HubThreadActionsGrantChangedPayload {
+  return (
+    change.change === "accept-thread-actions-changed" ||
+    change.change === "peer-thread-actions-changed" ||
+    change.change === "peer-grant-level-changed"
+  );
 }
 
 export async function startHubTestHost(input: {
@@ -365,11 +399,20 @@ export async function startHubTestHost(input: {
   readonly relayAddress?: () => RelayAddress | undefined;
   /** What a delegation to this host becomes; absent, this host has no Project open for delegated work. */
   readonly delegationHost?: PeerDelegationHost;
+  /** What a delegated thread here waits on its person for, and the answer to its question. */
+  readonly delegationRequests?: DelegatedThreadRequests;
+  /** The clock the received-delegation service reads, so a test can let its memory lapse. */
+  readonly delegationNow?: () => number;
   /** This host's active Projects, for the list a member asks for. */
   readonly delegationProjects?: () => ReadonlyArray<{
     readonly projectId: ProjectId;
     readonly name: string;
   }>;
+  /** Whether a Project here shares a repository with a member's remotes. */
+  readonly delegationSharesRepository?: (
+    projectId: ProjectId,
+    repositoryRemotes: ReadonlyArray<string>,
+  ) => Promise<boolean>;
   /** The threads this host can send and receive in a move; absent, it holds none. */
   readonly threadMoveHosts?: {
     readonly source: ThreadMoveSourceHost;
@@ -378,9 +421,13 @@ export async function startHubTestHost(input: {
     readonly projects?: ThreadMoveServiceOptions["projects"];
     /** Every thread here as Prepare to shut down reads it; absent, none. */
     readonly listThreads?: ThreadMovesFromWindowOptions["listThreads"];
+    /** The turn a move an agent asked for starts here once it commits; absent, none. */
+    readonly continueMoved?: ThreadMoveServiceOptions["continueMoved"];
   };
   /** This host's own rules for a parent thread; absent, it has no parent thread to delegate for. */
   readonly parent?: DelegatingParentPort;
+  /** Told when a remote helper's result is recorded, or the helper failed. */
+  readonly onDelegationResultOwed?: (parentThreadId: string) => void;
   /** Wraps the transport this host's delegating side sends through, so a test can lose an answer. */
   readonly delegatingTransport?: (transport: HubTransport) => HubTransport;
   /** Wraps the transport this host's hub side sends through, so a test can hold a roster publication in flight. */
@@ -423,6 +470,12 @@ export async function startHubTestHost(input: {
   readonly useNodeServe?: boolean;
   /** Asked-host thread provider for cross-computer thread status/read/state tests. */
   readonly peerThreadsHost?: PeerThreadsHostPort;
+  /** What this host does when another member's agent acts on a thread here. */
+  readonly peerThreadActionsHost?: Pick<PeerThreadActionsHostPort, "thread" | "run">;
+  /** What this host does to hold a member's threads when a launch outruns a lowered grant. */
+  readonly peerThreadsHoldMember?: (memberId: string) => Promise<void>;
+  /** How long this host's agents wait for an action on another computer to answer. */
+  readonly remoteThreadsActTimeoutMs?: number;
   /** When true, omits `/api/hub/peer/threads*` so the host behaves like an older build (404). */
   readonly peerThreadsDisabled?: boolean;
   /** Optional rate limit override for `/api/hub/peer/threads*`. */
@@ -535,6 +588,14 @@ export async function startHubTestHost(input: {
 
   const state = createHubStateStore(directory);
   const records: HubMembershipChangedPayload[] = [];
+  const grantRecords: HubThreadActionsGrantChangedPayload[] = [];
+  const keep = (change: HubMembershipChangedPayload | HubThreadActionsGrantChangedPayload) => {
+    if (isThreadActionsGrantChange(change)) {
+      grantRecords.push(change);
+    } else {
+      records.push(change);
+    }
+  };
   const transport = createPinnedHubTransport(input.network.networkFor(input.address));
   let gateway: RemoteGateway | undefined;
   const hubPairing = (): HubPairingPort | undefined => {
@@ -582,11 +643,12 @@ export async function startHubTestHost(input: {
     listener: () => listener,
     pairing: hubPairing,
     transport: input.hubTransport?.(transport) ?? transport,
-    record: (change) => {
-      records.push(change);
-    },
+    record: keep,
     onWindowAdmitted: (device) => {
       pairedDeviceAlerts.raise(device);
+    },
+    onMemberJoinedDevice: (deviceId) => {
+      pairedDeviceAlerts.dropDevice(deviceId);
     },
     now: Date.now,
   });
@@ -618,9 +680,7 @@ export async function startHubTestHost(input: {
         },
       };
     },
-    record: (change) => {
-      records.push(change);
-    },
+    record: keep,
     serverBuildVersion: "0.1.0",
     now: input.now ?? input.wakeClock ?? Date.now,
   });
@@ -636,6 +696,9 @@ export async function startHubTestHost(input: {
     transport: input.failoverTransport?.(transport) ?? transport,
     spoke,
     record: (change) => records.push(change),
+    onMemberJoinedDevice: (deviceId) => {
+      pairedDeviceAlerts.dropDevice(deviceId);
+    },
     now: Date.now,
     ...(input.hubLinkTimeoutMs === undefined ? {} : { linkTimeoutMs: input.hubLinkTimeoutMs }),
     noteHubWakeGeneration: (generation) => spokeWake.noteHubWakeGeneration(generation),
@@ -644,6 +707,7 @@ export async function startHubTestHost(input: {
       : { failoverAfterMs: () => input.failoverAfterMs }),
     handBackPublic: (link) =>
       handBackPublicQueue({ webhooks, link, identity, transport, now: Date.now }),
+    onStandInFrozen: () => relayHub.closeAll(),
   });
   const wakeNow = input.wakeClock ?? Date.now;
   const magicPackets: Uint8Array[] = [];
@@ -855,7 +919,7 @@ export async function startHubTestHost(input: {
     transport,
     now: wakeNow,
     standbyGranted,
-    own: () => ({ webhooks, visitors, spokeWebhooks, spokeVisitors }),
+    own: () => ({ webhooks, visitors, spokeWebhooks, spokeVisitors, relay: relayHub, spokeRelay }),
   };
   const servesPublicNow = () =>
     servesPublicEntrance({ hubEnabled: hub.status().enabled, state: state.load() });
@@ -882,6 +946,7 @@ export async function startHubTestHost(input: {
     hub: spokeWebhookHubPort(webhookLinks),
     record: (change) => records.push(change),
     now: wakeNow,
+    bodies: webhookBodyFiles(directory),
   });
   const visitorSource: VisitorThreadSource = {
     read: () => ({
@@ -928,17 +993,27 @@ export async function startHubTestHost(input: {
   });
   const relayHub = new HubRelayService({
     state,
-    serving: () => hub.status().enabled,
+    serving: servesPublicNow,
+    standingIn: () => !hub.status().enabled && servesPublicNow(),
     members: () => servingRosterMemberIds(state.load()),
-    hubMemberId: () => hub.hubMemberId(),
+    hubMemberId: () =>
+      hub.status().enabled
+        ? hub.hubMemberId()
+        : String(state.load().link?.hubMemberId ?? hub.hubMemberId()),
     openTunnel: (targetMemberId, fingerprint) =>
       openRelayTunnel(
-        { ...webhookLinks, selfMemberId: () => hub.hubMemberId(), network: input.network.network },
+        {
+          ...webhookLinks,
+          selfMemberId: () => hub.hubMemberId(),
+          network: input.network.networkFor(input.address),
+        },
         targetMemberId,
         fingerprint,
       ),
     record: (change) => records.push(change),
-    address: input.relayAddress ?? (() => hubRelayAddress(state.load(), hub.hubMemberId())),
+    address:
+      input.relayAddress ??
+      (() => (hub.status().enabled ? hubRelayAddress(state.load(), hub.hubMemberId()) : undefined)),
   });
   const spokeRelay = new SpokeRelayService({
     state,
@@ -954,6 +1029,14 @@ export async function startHubTestHost(input: {
     serve: (socket, facts) => gateway?.listener()?.serveRelayed(socket, facts) ?? false,
     record: (change) => records.push(change),
   });
+  const forwardRelay = createForwardRelayToActingHub({
+    state,
+    identity: () => identity,
+    now: Date.now,
+    followingStandby: () => failover.status().followingStandby,
+    network: input.network.networkFor(input.address),
+  });
+  input.cleanups.push(() => forwardRelay.closeAll());
   let attachedPublicEntrance: Pick<PublicEntrance, "dispatchForwarded"> | undefined;
   const hubLinkRoutes = createHubLinkRouteHandler({
     hub,
@@ -1065,6 +1148,7 @@ export async function startHubTestHost(input: {
       moveCommitted: recordStep("move-committed"),
       movedOut: recordStep("moved-out"),
       moveFailed: recordStep("move-failed"),
+      moveContinued: recordStep("move-continued"),
     },
     identity: () => identity,
     target: threadMoveSenders.target,
@@ -1072,6 +1156,9 @@ export async function startHubTestHost(input: {
     authenticate: threadMoveSenders.authenticate,
     ownerIsCurrent: threadMoveSenders.ownerIsCurrent,
     projects: input.threadMoveHosts?.projects ?? (() => []),
+    ...(input.threadMoveHosts?.continueMoved === undefined
+      ? {}
+      : { continueMoved: input.threadMoveHosts.continueMoved }),
     now: Date.now,
   });
   const threadMoveRoutes = createThreadMoveRouteHandler({ moves: threadMoves });
@@ -1123,25 +1210,34 @@ export async function startHubTestHost(input: {
       currentPeer: (memberId) => spoke.currentPeer(memberId),
       host: input.delegationHost ?? NO_DELEGATION_HOST,
       ...(input.delegationProjects === undefined ? {} : { projects: input.delegationProjects }),
+      ...(input.delegationSharesRepository === undefined
+        ? {}
+        : { sharesRepository: input.delegationSharesRepository }),
+      ...(input.delegationRequests === undefined ? {} : { requests: input.delegationRequests }),
       load: () => "busy",
       state: delegationState,
       record: (change) => delegationRecords.push(change),
-      now: Date.now,
+      now: input.delegationNow ?? Date.now,
     }),
   });
-  const delegating = new DelegatingSpokeService({
-    state: delegationState,
-    identity: () => identity,
-    target: (memberId) => spoke.memberTarget(memberId),
-    members: () => {
-      const status = spoke.status();
-      return status.membership === "member" ? status.acceptedMemberIds : [];
-    },
-    transport: input.delegatingTransport?.(transport) ?? transport,
-    parent: input.parent ?? NO_PARENT,
-    record: (change) => delegationRecords.push(change),
-    now: Date.now,
-  });
+  const startDelegating = () =>
+    new DelegatingSpokeService({
+      state: delegationState,
+      identity: () => identity,
+      target: (memberId) => spoke.memberTarget(memberId),
+      members: () => {
+        const status = spoke.status();
+        return status.membership === "member" ? status.acceptedMemberIds : [];
+      },
+      transport: input.delegatingTransport?.(transport) ?? transport,
+      parent: input.parent ?? NO_PARENT,
+      record: (change) => delegationRecords.push(change),
+      ...(input.onDelegationResultOwed === undefined
+        ? {}
+        : { onResultOwed: input.onDelegationResultOwed }),
+      now: Date.now,
+    });
+  const delegating = startDelegating();
   const memberSenders = createHubMemberSenders({ spoke, hub, now: Date.now });
   const peerThreadsJournal = createPeerThreadsJournal({
     journal,
@@ -1151,6 +1247,15 @@ export async function startHubTestHost(input: {
     uuid: randomUUID,
     clock: isoNow,
   });
+  const peerThreadActions = createPeerThreadActionsJournal({
+    journal,
+    connection,
+    hostId: () => String(hostId),
+    localActorId: randomUUID(),
+    uuid: randomUUID,
+    clock: isoNow,
+  });
+  const actionsHost = input.peerThreadActionsHost;
   const peerThreadsRoutes =
     input.peerThreadsDisabled === true || input.peerThreadsHost === undefined
       ? undefined
@@ -1158,9 +1263,22 @@ export async function startHubTestHost(input: {
           peerThreads: new PeerThreadsService({
             authenticate: memberSenders.authenticate,
             host: input.peerThreadsHost,
+            ...(actionsHost === undefined
+              ? {}
+              : {
+                  actions: {
+                    ...actionsHost,
+                    startedBy: peerThreadActions.startedBy,
+                    record: peerThreadActions.recordReceived,
+                  },
+                }),
             record: peerThreadsJournal,
             now: input.now ?? Date.now,
             clock: isoNow,
+            liveThreadActionLevel: memberSenders.threadActionsLevel,
+            ...(input.peerThreadsHoldMember === undefined
+              ? {}
+              : { holdMemberThreads: input.peerThreadsHoldMember }),
             ...(input.peerThreadsMaxPerMinute === undefined
               ? {}
               : { maxRequestsPerMinute: input.peerThreadsMaxPerMinute }),
@@ -1171,6 +1289,9 @@ export async function startHubTestHost(input: {
     identity: () => identity,
     transport,
     now: input.now ?? Date.now,
+    ...(input.remoteThreadsActTimeoutMs === undefined
+      ? {}
+      : { actTimeoutMs: input.remoteThreadsActTimeoutMs }),
   });
   let memory: PersonMemoryStore | undefined;
   let memoryRoute: ReturnType<typeof createPersonMemorySyncTransport>["route"] | undefined;
@@ -1230,6 +1351,10 @@ export async function startHubTestHost(input: {
       onDeviceRemoved: (deviceId) => {
         pairedDeviceAlerts.dropDevice(deviceId);
         void spokeRelay.deviceRemoved(deviceId);
+      },
+      onDeviceKeyRotated: () => {
+        spokeRelay.sweep();
+        void spokeRelay.publish().catch(() => undefined);
       },
       ...(input.productDispatch === undefined ? {} : { productDispatch: input.productDispatch }),
       serve,
@@ -1361,10 +1486,13 @@ export async function startHubTestHost(input: {
     schedulerPokes,
     state,
     records,
+    grantRecords,
     delegationState,
     delegationRecords,
     delegating,
+    restartDelegating: startDelegating,
     remoteThreads,
+    peerThreadActions,
     startPersonMemory,
     journal,
     connection,
@@ -1404,6 +1532,8 @@ export async function startHubTestHost(input: {
         transport,
         envelope,
         now: Date.now(),
+        followingStandby: failover.status().followingStandby,
       }),
+    forwardPublicRelay: forwardRelay.handle,
   };
 }

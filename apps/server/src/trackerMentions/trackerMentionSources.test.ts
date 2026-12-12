@@ -36,6 +36,33 @@ describe("what the # list reads from GitHub", () => {
     await expect(source.item({ ...repository, number: 7 }, signal)).resolves.toEqual(row);
   });
 
+  it("reads an Enterprise repository's issues on its own host", async () => {
+    const read = vi.fn(
+      async (): Promise<GithubCatalogueReadResponse> =>
+        ({
+          kind: "search",
+          page: {
+            rows: [],
+            sort: "updated-desc",
+            hasNextPage: false,
+            freshness: { status: "fresh" },
+          },
+        }) as GithubCatalogueReadResponse,
+    );
+    const source = githubTrackerSource({ catalogue: { read }, connected: () => true });
+
+    await source.search(
+      { ...repository, host: "github.acme.example", text: "login" },
+      new AbortController().signal,
+    );
+
+    expect(read).toHaveBeenCalledWith(
+      expect.objectContaining({ kind: "search", owner: "acme", name: "app" }),
+      expect.anything(),
+      { host: "github.acme.example" },
+    );
+  });
+
   it("offers nothing from a page kept from before a failed read", async () => {
     const source = github({ status: "stale", staleReason: "rate-limited" });
     const signal = new AbortController().signal;

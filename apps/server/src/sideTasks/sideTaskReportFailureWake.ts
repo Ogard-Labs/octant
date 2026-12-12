@@ -1,5 +1,6 @@
 /**
- * Ends a person's snooze when the turn a side task's report started fails. The
+ * Ends a person's snooze when the turn a side task's report, or a remote
+ * helper's result, started fails. The
  * report's turn runs under the snooze, so without this its failure would stay
  * hidden until the wake time. Each mode says in its own journal how a turn
  * ended: a turn the person stopped is not a failure. Chat records that as
@@ -11,7 +12,6 @@
  */
 import {
   decodeChatAttemptUpdated,
-  decodeCodeOperationEventFrame,
   decodeWorkTurnUpdated,
   type ChatThreadId,
   type CodeOperationId,
@@ -21,6 +21,7 @@ import {
   type WorkThreadId,
   type WorkTurnRequestId,
 } from "@octant/contracts";
+import { decodeCodeOperationEventFrame } from "@octant/contracts/code-operation-events";
 
 type ReadMark = ThreadDeliveryMark | undefined;
 
@@ -127,10 +128,15 @@ export class SideTaskReportFailureWake {
 
   #wakeFor(event: EventEnvelope): (() => void) | undefined {
     const ports = this.#ports;
-    const isReport = (mark: ReadMark): boolean => mark?.kind === "side-task-report";
+    // A remote helper's result and a helper's question keep the snooze as a
+    // report does, so their failed turn ends it the same way: otherwise the
+    // thread rests with a failed turn and an open question nobody is told of.
+    const keepsRest = (kind: string | undefined): boolean =>
+      kind === "side-task-report" || kind === "delegation-result" || kind === "helper-question";
+    const isReport = (mark: ReadMark): boolean => keepsRest(mark?.kind);
     if (event.eventName === "chat.turn-created@1") {
       const turn = (event.payload as ChatTurnPeek | undefined)?.turn;
-      if (turn?.delivery?.kind !== "side-task-report" || turn.id === undefined) return undefined;
+      if (!keepsRest(turn?.delivery?.kind) || turn?.id === undefined) return undefined;
       this.#startedHere.add(`chat-turn:${turn.id}`);
       for (const attempt of turn.attempts ?? [])
         if (attempt.id !== undefined) this.#startedHere.add(`chat:${attempt.id}`);
@@ -179,7 +185,7 @@ export class SideTaskReportFailureWake {
         return undefined;
       }
       if (peek?.event?.kind === "conversation-turn-started") {
-        if (operation !== undefined && peek.event.delivery?.kind === "side-task-report")
+        if (operation !== undefined && keepsRest(peek.event.delivery?.kind))
           this.#startedHere.add(`code:${operation}`);
         return undefined;
       }

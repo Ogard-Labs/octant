@@ -1,10 +1,11 @@
-import type { CanvasDefinition } from "@octant/contracts/canvas";
+import type { CanvasBlock, CanvasBlockId, CanvasDefinition } from "@octant/contracts/canvas";
 import { canvasDesignSystemStyle } from "./canvasDesignSystemStyle";
 import type { ReactNode } from "react";
-import { MessageSquare } from "../ui/icons";
+import { MessageSquare, Pin } from "../ui/icons";
 import type { CanvasActionBlock } from "@octant/contracts/canvas-actions";
 import { canvasReadingOrder, type CanvasReadingItem } from "@octant/domain/canvas-dashboard-layout";
 import { canvasBlockLabel } from "./canvasBlockLabel";
+import { isHomePinnableCanvasBlock } from "./homeCanvasPinning";
 import type { CanvasCommentMark } from "./canvasTools";
 import { CanvasBlockRenderer, type CanvasAttachElementCallback } from "./blocks/CanvasBlock";
 import type { CanvasPreviewStressState } from "./canvasPreviewState";
@@ -83,10 +84,20 @@ export interface CanvasDocumentProps {
    */
   readonly comments?: CanvasDocumentComments;
   /**
+   * Pin a displayable block from a saved Canvas to Home. Absent on ephemeral
+   * previews with no `canvasId` or read-only share surfaces.
+   */
+  readonly pinToHome?: CanvasDocumentHomePin;
+  /**
    * `thread` draws the document inside a conversation, where the frame around
    * it already names the Canvas, so the document drops its own title.
    */
   readonly placement?: "document" | "thread";
+}
+
+export interface CanvasDocumentHomePin {
+  readonly isPinned: (blockId: CanvasBlockId) => boolean;
+  readonly onPin: (block: CanvasBlock) => void;
 }
 
 export interface CanvasDocumentComments {
@@ -133,6 +144,7 @@ export function CanvasDocument({
   onQuickExport,
   choiceRuntime,
   comments,
+  pinToHome,
   placement = "document",
 }: CanvasDocumentProps) {
   // Action blocks are collected out of the inline flow into one panel so the
@@ -142,6 +154,12 @@ export function CanvasDocument({
     (block): block is CanvasActionBlock => block.kind === "action",
   );
   const content = definition.blocks.filter((block) => block.kind !== "action");
+  const isInlineVisual =
+    placement === "thread" &&
+    definition.blocks.length === 1 &&
+    definition.blocks[0]?.kind === "design" &&
+    definition.blocks[0].size === "document" &&
+    String(definition.blocks[0].blockId) === "inline-visual";
   const designSystemStyle = canvasDesignSystemStyle(definition.designSystem);
   // What comments add to a block: its marker in the margin and the marks
   // people drew on it.
@@ -180,6 +198,7 @@ export function CanvasDocument({
         {...(agentEditing === undefined ? {} : { agentEditing })}
         {...(inlineStudio ? { inlineStudio: true } : {})}
         {...(compactStudio ? { compactStudio: true } : {})}
+        {...(isInlineVisual ? { inlineVisual: true } : {})}
         {...(previewStress === undefined ? {} : { previewStress })}
         {...(onAttachElement === undefined ? {} : { onAttachElement })}
         {...(onQuickExport === undefined ? {} : { onQuickExport })}
@@ -202,6 +221,13 @@ export function CanvasDocument({
               },
             })}
       />
+      {pinToHome !== undefined && placement === "document" && isHomePinnableCanvasBlock(block) ? (
+        <PinToHomeButton
+          block={block}
+          onPin={() => pinToHome.onPin(block)}
+          pinned={pinToHome.isPinned(block.blockId)}
+        />
+      ) : null}
       {commentMarks(block)}
     </section>
   );
@@ -394,6 +420,29 @@ function BlockMark({ item }: { readonly item: CanvasBlockMark }) {
         height: `${String(mark.height)}%`,
       }}
     />
+  );
+}
+
+function PinToHomeButton(props: {
+  readonly block: CanvasBlock;
+  readonly pinned: boolean;
+  readonly onPin: () => void;
+}) {
+  const label = canvasBlockLabel(props.block);
+  return (
+    <OctantButton
+      aria-label={props.pinned ? `Pinned ${label} to Home` : `Pin ${label} to Home`}
+      className="canvas-block__pin-home"
+      data-pinned={props.pinned ? "true" : "false"}
+      onClick={props.onPin}
+      size="sm"
+      title={props.pinned ? "Pinned to Home" : "Pin to Home"}
+      type="button"
+      variant="outline"
+    >
+      <Pin aria-hidden="true" size={12} />
+      <span>{props.pinned ? "Pinned to Home" : "Pin to Home"}</span>
+    </OctantButton>
   );
 }
 

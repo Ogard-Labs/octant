@@ -2,20 +2,23 @@ import { createHash } from "node:crypto";
 import { mkdtemp, readdir, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { deflateSync } from "node:zlib";
-import { crc32 } from "@octant/domain";
 import {
   MAX_BROWSER_SCREENSHOT_DATA_URL_CHARACTERS,
   type BrowserActionRequest,
   type BrowserContextId,
 } from "@octant/contracts";
-import { describe, expect, it, vi } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
+import { BrowserRecordingUnavailableError } from "./browserRuntimePort";
 import {
   PlaywrightBrowserRuntime,
   type PlaywrightBrowserPort,
   type PlaywrightContextPort,
   type PlaywrightPagePort,
 } from "./playwrightBrowserRuntime";
+
+afterEach(() => {
+  vi.restoreAllMocks();
+});
 
 const firstId = "10000000-0000-4000-8000-000000000001" as BrowserContextId;
 const secondId = "10000000-0000-4000-8000-000000000002" as BrowserContextId;
@@ -803,7 +806,86 @@ describe("PlaywrightBrowserRuntime", () => {
 
     const stopped = await runtime.act(firstId, action("record-stop"), new AbortController().signal);
 
-    expect(stopped.recording).toMatchObject({ status: "recorded", frames: 1 });
+    expect(stopped.recording).toMatchObject({ status: "recorded", frames: 2 });
+  });
+
+  it("keeps a frame of a page with a credential field outside Strict, unchecked", async () => {
+    const { checks, recorder, runtime } = await recordingHarness({ checksFrames: false });
+    recorder.frame();
+
+    const stopped = await runtime.act(firstId, action("record-stop"), new AbortController().signal);
+
+    // No frame waited on a credential check.
+    expect(checks.pending).toBe(0);
+    expect(stopped.recording).toMatchObject({ status: "recorded", frames: 2 });
+    expect(stopped.recording).toHaveProperty(
+      "dataUrl",
+      expect.stringMatching(/^data:video\/webm;base64,/),
+    );
+  });
+
+  it("takes frames at the page's own size at 60 a second when set", async () => {
+    const { browser, pages, runtime } = harness();
+    const asked: Array<ReadonlyArray<unknown>> = [];
+    const pageContext = vi.mocked(browser.newContext).getMockImplementation();
+    vi.mocked(browser.newContext).mockImplementation(async (contextOptions) =>
+      contextOptions?.offline === true
+        ? fakeEncoderContext("V_VP9", asked)
+        : pageContext!(contextOptions),
+    );
+    await runtime.createContext(firstId, policy, new AbortController().signal);
+    await runtime.act(
+      firstId,
+      action("navigate", "https://example.com/start"),
+      new AbortController().signal,
+    );
+    await pages[0]!.setViewportSize({ width: 390, height: 844 });
+    const page = pages[0]!;
+    const sent: Array<{ readonly method: string; readonly parameters?: unknown }> = [];
+    Object.assign(page, {
+      context: () => ({
+        newCDPSession: async () => ({
+          send: vi.fn(async (method: string, parameters?: unknown) => {
+            sent.push({ method, parameters });
+            return undefined;
+          }),
+          on: vi.fn(),
+          detach: vi.fn(async () => undefined),
+        }),
+      }),
+    });
+
+    await runtime.act(
+      firstId,
+      { ...action("record-start"), recording: { frameRate: 60, checksFrames: true } },
+      new AbortController().signal,
+    );
+
+    expect(asked).toEqual([[390, 844, 60]]);
+    // The screencast is asked for no size bound: its frames are the page's own size.
+    expect(sent.find((entry) => entry.method === "Page.startScreencast")?.parameters).toEqual({
+      format: "jpeg",
+      quality: 90,
+      everyNthFrame: 1,
+    });
+  });
+
+  it("refuses to record, in words, when the Browser encodes neither VP9 nor VP8", async () => {
+    const { browser, runtime } = harness();
+    const pageContext = vi.mocked(browser.newContext).getMockImplementation();
+    vi.mocked(browser.newContext).mockImplementation(async (contextOptions) =>
+      contextOptions?.offline === true ? fakeEncoderContext(null) : pageContext!(contextOptions),
+    );
+    await runtime.createContext(firstId, policy, new AbortController().signal);
+    await runtime.act(
+      firstId,
+      action("navigate", "https://example.com/start"),
+      new AbortController().signal,
+    );
+
+    await expect(
+      runtime.act(firstId, action("record-start"), new AbortController().signal),
+    ).rejects.toBeInstanceOf(BrowserRecordingUnavailableError);
   });
 
   it("drops a frame whose credential check outlasts the drain bound", async () => {
@@ -819,7 +901,11 @@ describe("PlaywrightBrowserRuntime", () => {
   });
 
   it("ends a recording when the batch opens another tab, and keeps the recorded tab's address", async () => {
-    const { checks, recorder, runtime } = await recordingHarness();
+    const { checks, recorder, runtime } = await recordingHarness({ recordingId: "recording-1" });
+    const ended: Array<readonly [string, string, string | undefined]> = [];
+    runtime.onRecordingEnded((contextId, reason, recordingId) =>
+      ended.push([String(contextId), reason, recordingId]),
+    );
     recorder.frame();
     await vi.waitFor(() => expect(checks.pending).toBe(1));
     checks.settle(false);
@@ -835,11 +921,13 @@ describe("PlaywrightBrowserRuntime", () => {
     expect(stopped.url).toBe("https://example.com/other");
     expect(stopped.recording).toMatchObject({
       status: "recorded",
-      frames: 1,
+      frames: 2,
       truncated: "tab-changed",
       url: "https://example.com/start",
       title: "first",
     });
+    // The service hears of the cut as it happens, once, not only at the stop.
+    expect(ended).toEqual([[String(firstId), "tab-changed", "recording-1"]]);
   });
 
   it("ends the screencast when the context closes while a recording waits for its first frame", async () => {
@@ -851,6 +939,66 @@ describe("PlaywrightBrowserRuntime", () => {
     expect(session.detach).toHaveBeenCalled();
     recorder.frame();
     expect(recorder.looked()).toBe(0);
+  });
+
+  it("stops taking frames as the page is handed to the person, and finishes the video without the page", async () => {
+    const { checks, recorder, runtime, session } = await recordingHarness();
+    recorder.frame();
+    await vi.waitFor(() => expect(checks.pending).toBe(1));
+    checks.settle(false);
+    const finished = runtime.handOffRecording(firstId, "taken-over");
+    // Asked to stop before the hand-off goes on: the call returned already.
+    expect(session.send).toHaveBeenCalledWith("Page.stopScreencast");
+    expect(await finished).toMatchObject({
+      status: "recorded",
+      frames: 2,
+      truncated: "taken-over",
+      url: "https://example.com/start",
+    });
+    // Nothing is left to stop.
+    const stopped = await runtime.act(firstId, action("record-stop"), new AbortController().signal);
+    expect(stopped.recording).toEqual({ status: "empty" });
+    expect(runtime.handOffRecording(firstId, "sign-in")).toBeUndefined();
+    // A frame the page paints once it is the person's is never looked at.
+    recorder.frame();
+    expect(checks.pending).toBe(0);
+    expect(recorder.looked()).toBe(1);
+  });
+
+  it("ends a recording whose start a hand-off overtook as soon as the start is answered, and keeps no frame of the person's page", async () => {
+    const { letScreencastStart, recorder, runtime, session, starting } = await recordingHarness({
+      startFrame: false,
+      holdScreencastStart: true,
+    });
+    // The page is handed to the person while the screencast's start is still
+    // being answered: nothing is registered to cut yet.
+    const finished = runtime.handOffRecording(firstId, "sign-in");
+    expect(finished).toBeDefined();
+    letScreencastStart();
+    const answeredFrom = Date.now();
+    await starting;
+    // Answered at once, not after the 2 s a start waits for a first frame.
+    expect(Date.now() - answeredFrom).toBeLessThan(1_000);
+    expect(await finished).toEqual({ status: "empty" });
+    expect(session.send).toHaveBeenCalledWith("Page.stopScreencast");
+    // Nothing runs on through the hand-off, so nothing is left to stop.
+    const stopped = await runtime.act(firstId, action("record-stop"), new AbortController().signal);
+    expect(stopped.recording).toEqual({ status: "empty" });
+    // A frame the page paints once it is the person's is never looked at.
+    recorder.frame();
+    expect(recorder.looked()).toBe(0);
+  });
+
+  it("starts no screencast when the page is handed to the person before the start ran", async () => {
+    const { handedOffAsAsked, runtime, session } = await recordingHarness({
+      handOffAsAsked: true,
+    });
+    // The start was still waiting on the tab when the hand-off came.
+    expect(handedOffAsAsked).toBeDefined();
+    expect(await handedOffAsAsked).toEqual({ status: "empty" });
+    expect(session.send).not.toHaveBeenCalledWith("Page.startScreencast", expect.anything());
+    const stopped = await runtime.act(firstId, action("record-stop"), new AbortController().signal);
+    expect(stopped.recording).toEqual({ status: "empty" });
   });
 
   it("takes no frame from the recorded tab once another is in front", async () => {
@@ -895,10 +1043,214 @@ describe("PlaywrightBrowserRuntime", () => {
     expect(stopped.url).toBe("https://example.com/next");
     expect(stopped.recording).toMatchObject({
       status: "recorded",
-      frames: 1,
+      frames: 2,
       truncated: "viewport-changed",
       url: "https://example.com/start",
     });
+  });
+
+  it("ends a recording at a resize under the page it showed, though no frame of the new size came before the call moved on", async () => {
+    const { checks, recorder, runtime, session } = await recordingHarness();
+    recorder.frame();
+    await vi.waitFor(() => expect(checks.pending).toBe(1));
+    checks.settle(false);
+    await vi.waitFor(() => expect(recorder.looked()).toBe(1));
+    // The page paints nothing between the resize and the navigation.
+    await runtime.act(
+      firstId,
+      { ...action("resize"), viewport: { width: 390, height: 844 } },
+      new AbortController().signal,
+    );
+    expect(session.send).toHaveBeenCalledWith("Page.stopScreencast");
+    await runtime.act(
+      firstId,
+      action("navigate", "https://example.com/next"),
+      new AbortController().signal,
+    );
+
+    const stopped = await runtime.act(firstId, action("record-stop"), new AbortController().signal);
+
+    expect(stopped.url).toBe("https://example.com/next");
+    expect(stopped.recording).toMatchObject({
+      status: "recorded",
+      frames: 2,
+      truncated: "viewport-changed",
+      url: "https://example.com/start",
+    });
+  });
+
+  it("keeps recording across a resize that changes only touch", async () => {
+    const { checks, recorder, runtime } = await recordingHarness();
+    recorder.frame();
+    await vi.waitFor(() => expect(checks.pending).toBe(1));
+    checks.settle(false);
+    await vi.waitFor(() => expect(recorder.looked()).toBe(1));
+    await runtime.act(firstId, { ...action("resize"), touch: true }, new AbortController().signal);
+
+    const stopped = await runtime.act(firstId, action("record-stop"), new AbortController().signal);
+
+    expect(stopped.recording).toMatchObject({ status: "recorded" });
+    expect(stopped.recording).not.toHaveProperty("truncated");
+  });
+
+  it("keeps recording across a resize that changes no size", async () => {
+    const { checks, recorder, runtime } = await recordingHarness();
+    recorder.frame();
+    await vi.waitFor(() => expect(checks.pending).toBe(1));
+    checks.settle(false);
+    await vi.waitFor(() => expect(recorder.looked()).toBe(1));
+    // A bare resize on a page with nothing emulated, then the size it already has.
+    await runtime.act(firstId, action("resize"), new AbortController().signal);
+    await runtime.act(
+      firstId,
+      { ...action("resize"), viewport: { width: 1280, height: 720 } },
+      new AbortController().signal,
+    );
+
+    const stopped = await runtime.act(firstId, action("record-stop"), new AbortController().signal);
+
+    expect(stopped.recording).toMatchObject({ status: "recorded" });
+    expect(stopped.recording).not.toHaveProperty("truncated");
+  });
+
+  it("leaves a recording running when a resize is refused before the page changes size", async () => {
+    const { checks, pages, recorder, runtime } = await recordingHarness();
+    recorder.frame();
+    await vi.waitFor(() => expect(checks.pending).toBe(1));
+    checks.settle(false);
+    await vi.waitFor(() => expect(recorder.looked()).toBe(1));
+    // A device scale needs a protocol session this page can no longer open.
+    Object.assign(pages[0]!, { context: () => ({ newCDPSession: async () => undefined }) });
+
+    await expect(
+      runtime.act(
+        firstId,
+        { ...action("resize"), viewport: { width: 390, height: 844 }, deviceScaleFactor: 3 },
+        new AbortController().signal,
+      ),
+    ).rejects.toThrow("This Browser cannot emulate a device.");
+    const stopped = await runtime.act(firstId, action("record-stop"), new AbortController().signal);
+
+    expect(pages[0]!.setViewportSize).not.toHaveBeenCalledWith({ width: 390, height: 844 });
+    expect(stopped.recording).toMatchObject({ status: "recorded" });
+    expect(stopped.recording).not.toHaveProperty("truncated");
+  });
+
+  it("keeps a recording a frame of another size cut short after a navigation under the page it showed", async () => {
+    const { checks, recorder, runtime } = await recordingHarness();
+    recorder.frame();
+    await vi.waitFor(() => expect(checks.pending).toBe(1));
+    checks.settle(false);
+    await vi.waitFor(() => expect(recorder.looked()).toBe(1));
+    await runtime.act(
+      firstId,
+      action("navigate", "https://example.com/next"),
+      new AbortController().signal,
+    );
+    // The page was resized some other way, and its first frame of the new size
+    // is looked at only once the tab is on the next page.
+    recorder.frame(2);
+    await vi.waitFor(() => expect(checks.pending).toBe(1));
+    checks.settle(false);
+    await vi.waitFor(() => expect(recorder.looked()).toBe(2));
+
+    const stopped = await runtime.act(firstId, action("record-stop"), new AbortController().signal);
+
+    expect(stopped.recording).toMatchObject({
+      status: "recorded",
+      frames: 2,
+      truncated: "viewport-changed",
+      url: "https://example.com/start",
+    });
+  });
+
+  it("labels a recording with an address and a title from the same page", async () => {
+    const { checks, pages, recorder, runtime } = await recordingHarness();
+    const page = pages[0]!;
+    await runtime.act(
+      firstId,
+      action("navigate", "https://example.com/next"),
+      new AbortController().signal,
+    );
+    // The first frame of this page has its title read still pending when the
+    // tab moves on to a third page.
+    let titleRead = (_title: string) => {};
+    vi.mocked(page.title).mockImplementationOnce(
+      () => new Promise((resolve) => (titleRead = resolve)),
+    );
+    const reads = vi.mocked(page.title).mock.calls.length;
+    recorder.frame();
+    await vi.waitFor(() => expect(checks.pending).toBe(1));
+    checks.settle(false);
+    await vi.waitFor(() => expect(page.title).toHaveBeenCalledTimes(reads + 1));
+    const navigating = runtime.act(
+      firstId,
+      action("navigate", "https://example.com/third"),
+      new AbortController().signal,
+    );
+    await vi.waitFor(() => expect(page.url()).toBe("https://example.com/third"));
+    titleRead("third page");
+    await navigating;
+    await vi.waitFor(() => expect(recorder.looked()).toBe(1));
+    // A frame of another size, looked at on the third page, cuts the recording.
+    recorder.frame(2);
+    await vi.waitFor(() => expect(checks.pending).toBe(1));
+    checks.settle(false);
+    await vi.waitFor(() => expect(recorder.looked()).toBe(2));
+
+    const stopped = await runtime.act(firstId, action("record-stop"), new AbortController().signal);
+
+    expect(stopped.recording).toMatchObject({
+      truncated: "viewport-changed",
+      url: "https://example.com/next",
+    });
+    expect(stopped.recording).not.toHaveProperty("title");
+  });
+
+  it("reads a recorded page's title again while the page has none yet", async () => {
+    const { checks, pages, recorder, runtime } = await recordingHarness();
+    const page = pages[0]!;
+    await runtime.act(
+      firstId,
+      action("navigate", "https://example.com/next"),
+      new AbortController().signal,
+    );
+    // The page sets its title only after its first frame.
+    vi.mocked(page.title).mockImplementationOnce(async () => "");
+    for (const looked of [1, 2]) {
+      recorder.frame();
+      await vi.waitFor(() => expect(checks.pending).toBe(1));
+      checks.settle(false);
+      await vi.waitFor(() => expect(recorder.looked()).toBe(looked));
+    }
+    recorder.frame(2);
+    await vi.waitFor(() => expect(checks.pending).toBe(1));
+    checks.settle(false);
+    await vi.waitFor(() => expect(recorder.looked()).toBe(3));
+
+    const stopped = await runtime.act(firstId, action("record-stop"), new AbortController().signal);
+
+    expect(stopped.recording).toMatchObject({
+      truncated: "viewport-changed",
+      url: "https://example.com/next",
+      title: "first",
+    });
+  });
+
+  it("reads a recorded page's title once, not for every frame", async () => {
+    const { checks, pages, recorder, runtime } = await recordingHarness();
+    recorder.frame();
+    await vi.waitFor(() => expect(checks.pending).toBe(1));
+    checks.settle(false);
+    await vi.waitFor(() => expect(recorder.looked()).toBe(1));
+    const reads = vi.mocked(pages[0]!.title).mock.calls.length;
+    recorder.frame();
+    await vi.waitFor(() => expect(checks.pending).toBe(1));
+    checks.settle(false);
+    await vi.waitFor(() => expect(recorder.looked()).toBe(2));
+
+    expect(vi.mocked(pages[0]!.title).mock.calls.length).toBe(reads);
+    await runtime.act(firstId, action("record-stop"), new AbortController().signal);
   });
 
   it("labels a recording that ran on across a navigation with the page it stopped on", async () => {
@@ -975,6 +1327,74 @@ describe("PlaywrightBrowserRuntime", () => {
       await rm(receiptDirectory, { recursive: true, force: true });
     }
   });
+  describe("watching a headless page", () => {
+    async function watchedPage() {
+      const fixture = harness();
+      await fixture.runtime.createContext(firstId, policy, new AbortController().signal);
+      await fixture.runtime.act(
+        firstId,
+        action("navigate", "https://example.com/start"),
+        new AbortController().signal,
+      );
+      vi.mocked(fixture.pages[0]!.screenshot).mockClear();
+      return fixture;
+    }
+
+    it("shares one picture of the page between watchers and a device's hold", async () => {
+      const { pages, runtime } = await watchedPage();
+      const signal = new AbortController().signal;
+      const [first, second] = await Promise.all([
+        runtime.watchFrame(firstId, { protectCredentials: false }, signal),
+        runtime.watchFrame(firstId, { protectCredentials: false }, signal),
+      ]);
+      expect(first).toMatchObject({
+        status: "frame",
+        frame: { jpegBase64: "AQID", viewport: { width: 1280, height: 720 } },
+      });
+      expect(second).toEqual(first);
+      expect(pages[0]!.screenshot).toHaveBeenCalledTimes(1);
+    });
+
+    it("withholds a watcher's picture of a credential page only under Strict", async () => {
+      const { pages, runtime } = await watchedPage();
+      vi.mocked(pages[0]!.frames).mockReturnValue([
+        { evaluate: vi.fn(async () => true), locator: pages[0]!.locator },
+      ] as any);
+      const signal = new AbortController().signal;
+      await expect(
+        runtime.watchFrame(firstId, { protectCredentials: true }, signal),
+      ).resolves.toEqual({ status: "withheld", reason: "private-custody" });
+      expect(pages[0]!.screenshot).not.toHaveBeenCalled();
+      await expect(
+        runtime.watchFrame(firstId, { protectCredentials: false }, signal),
+      ).resolves.toMatchObject({ status: "frame" });
+    });
+
+    it("withholds a watcher's picture under Strict when the page shows a credential field once it is taken", async () => {
+      const { pages, runtime } = await watchedPage();
+      let checks = 0;
+      // Clear before the capture, a sign-in form after it: the page moved on
+      // between the first check and the picture.
+      vi.mocked(pages[0]!.frames).mockReturnValue([
+        { evaluate: vi.fn(async () => (checks += 1) > 1), locator: pages[0]!.locator },
+      ] as any);
+      await expect(
+        runtime.watchFrame(firstId, { protectCredentials: true }, new AbortController().signal),
+      ).resolves.toEqual({ status: "withheld", reason: "private-custody" });
+      expect(pages[0]!.screenshot).toHaveBeenCalledTimes(1);
+    });
+
+    it("withholds a watcher's picture when the page navigated while it was taken", async () => {
+      const { pages, runtime } = await watchedPage();
+      vi.mocked(pages[0]!.screenshot).mockImplementationOnce(async () => {
+        vi.mocked(pages[0]!.url).mockReturnValue("https://example.com/sign-in");
+        return new Uint8Array([1, 2, 3]) as never;
+      });
+      await expect(
+        runtime.watchFrame(firstId, { protectCredentials: false }, new AbortController().signal),
+      ).resolves.toEqual({ status: "withheld", reason: "outside-document" });
+    });
+  });
 });
 
 function harnessWithReceipt(options: {
@@ -1017,8 +1437,33 @@ function harnessWithReceipt(options: {
 }
 
 /** A context recording its page, each frame's credential check held open until a test settles it. */
-async function recordingHarness(options: { readonly startFrame?: boolean } = {}) {
-  const { contexts, pages, runtime } = harness();
+async function recordingHarness(
+  options: {
+    readonly startFrame?: boolean;
+    /** Outside Strict the service asks for no frame check. */
+    readonly checksFrames?: boolean;
+    /** The screencast's start is answered only once the test lets it. */
+    readonly holdScreencastStart?: boolean;
+    /** Hand the page to the person as the start is asked, before any of it ran. */
+    readonly handOffAsAsked?: boolean;
+    /** The id the service gives the recording it starts. */
+    readonly recordingId?: string;
+  } = {},
+) {
+  let letScreencastStart = () => {};
+  const screencastStarts = new Promise<void>((resolve) => {
+    letScreencastStart = resolve;
+  });
+  const { browser, contexts, pages, runtime } = harness();
+  // The encoder's blank page opens in a context of its own with no network.
+  const pageContext = vi.mocked(browser.newContext).getMockImplementation();
+  vi.mocked(browser.newContext).mockImplementation(async (contextOptions) =>
+    contextOptions?.offline === true ? fakeEncoderContext() : pageContext!(contextOptions),
+  );
+  // Each look at the clock is a later frame interval, so every frame sent is
+  // encoded rather than replaced by the next within one interval.
+  let clock = 0;
+  vi.spyOn(performance, "now").mockImplementation(() => (clock += 50));
   const page = pages[0]!;
   const waiting: Array<(sensitive: boolean) => void> = [];
   // Only a frame's check is held: the page's own observations answer at once.
@@ -1056,10 +1501,14 @@ async function recordingHarness(options: { readonly startFrame?: boolean } = {})
       }
       // A page that does not repaint sends one frame as the screencast starts,
       // and starting a recording waits for it to be looked at.
+      // It is a frame of the video, so a test that sends one more keeps two.
+      if (method === "Page.startScreencast" && options.holdScreencastStart === true) {
+        await screencastStarts;
+      }
       if (method === "Page.startScreencast" && options.startFrame !== false) {
         queueMicrotask(() =>
           frameListener()?.({
-            data: Buffer.from(onePixelPng()).toString("base64"),
+            data: screencastFrame(),
             sessionId: 0,
           }),
         );
@@ -1084,8 +1533,27 @@ async function recordingHarness(options: { readonly startFrame?: boolean } = {})
     action("navigate", "https://example.com/start"),
     new AbortController().signal,
   );
-  const starting = runtime.act(firstId, action("record-start"), new AbortController().signal);
-  if (options.startFrame === false) {
+  const starting = runtime.act(
+    firstId,
+    {
+      ...action("record-start"),
+      ...(options.checksFrames === undefined && options.recordingId === undefined
+        ? {}
+        : {
+            recording: {
+              frameRate: 30,
+              checksFrames: options.checksFrames ?? true,
+              ...(options.recordingId === undefined ? {} : { id: options.recordingId }),
+            },
+          }),
+    },
+    new AbortController().signal,
+  );
+  const handedOffAsAsked =
+    options.handOffAsAsked === true ? runtime.handOffRecording(firstId, "taken-over") : undefined;
+  if (options.handOffAsAsked === true) {
+    await starting;
+  } else if (options.startFrame === false || options.holdScreencastStart === true) {
     // Registered once the screencast is asked for; the wait for a first frame follows.
     await vi.waitFor(() =>
       expect(session.send).toHaveBeenCalledWith("Page.startScreencast", expect.anything()),
@@ -1096,9 +1564,10 @@ async function recordingHarness(options: { readonly startFrame?: boolean } = {})
   const recorder = {
     /** Send a frame `width` pixels wide; a different width is a resized page. */
     frame(width = 1) {
-      holdNextCheck = true;
+      // Outside Strict a frame takes no check, so none is held for it.
+      holdNextCheck = options.checksFrames !== false;
       frameListener()?.({
-        data: Buffer.from(onePixelPng(width)).toString("base64"),
+        data: screencastFrame(width),
         sessionId: 1,
       });
     },
@@ -1114,37 +1583,100 @@ async function recordingHarness(options: { readonly startFrame?: boolean } = {})
       stopScreencast = listener;
     },
   };
-  return { checks, recorder, runtime, session, starting };
+  return {
+    checks,
+    handedOffAsAsked,
+    letScreencastStart,
+    pages,
+    recorder,
+    runtime,
+    session,
+    starting,
+  };
 }
 
-/** A one-pixel RGBA PNG, the shape a page's screencast sends. */
-function onePixelPng(width = 1): Uint8Array {
-  const chunk = (type: string, data: Buffer) => {
-    const out = Buffer.alloc(12 + data.length);
-    out.writeUInt32BE(data.length, 0);
-    out.write(type, 4, "ascii");
-    data.copy(out, 8);
-    out.writeUInt32BE(crc32(out.subarray(4, 8 + data.length)), 8 + data.length);
-    return out;
+let framesSent = 0;
+
+/**
+ * A screencast frame `width` pixels wide: a JPEG's start and frame header,
+ * then a count, so each frame differs as a repainting page's do.
+ */
+function screencastFrame(width = 1): string {
+  framesSent += 1;
+  return Buffer.from([
+    0xff,
+    0xd8,
+    0xff,
+    0xc0,
+    0x00,
+    0x11,
+    0x08,
+    0x00,
+    0x01,
+    width >> 8,
+    width & 0xff,
+    0x03,
+    ...Array.from({ length: 9 }, () => 0),
+    framesSent & 0xff,
+  ]).toString("base64");
+}
+
+/**
+ * The encoder page's context: it answers the encoder's protocol calls the way
+ * the Browser's own encoder does, reading each frame's width back so a frame
+ * of another width is a resized page.
+ */
+function fakeEncoderContext(
+  codec: "V_VP9" | null = "V_VP9",
+  /** Each `supported` question the encoder was asked: width, height, frame rate. */
+  asked: Array<ReadonlyArray<unknown>> = [],
+): PlaywrightContextPort {
+  let firstWidth: number | undefined;
+  const session = {
+    send: vi.fn(async (method: string, parameters?: Record<string, unknown>) => {
+      if (method === "Runtime.evaluate") return { result: { objectId: "encoder" } };
+      if (method !== "Runtime.callFunctionOn") return undefined;
+      const declaration = String(parameters?.functionDeclaration);
+      const values = ((parameters?.arguments ?? []) as ReadonlyArray<{ value: unknown }>).map(
+        (argument) => argument.value,
+      );
+      if (declaration.includes("this.supported(")) {
+        asked.push(values);
+        return { result: { value: codec } };
+      }
+      if (declaration.includes("this.finish(")) {
+        return { result: { value: { status: "encoded", chunks: [] } } };
+      }
+      const header = Buffer.from(String(values[0]), "base64");
+      const width = header.readUInt16BE(9);
+      firstWidth ??= width;
+      if (width !== firstWidth)
+        return { result: { value: { status: "resized", width, height: 1 } } };
+      return {
+        result: {
+          value: {
+            status: "encoded",
+            width,
+            height: 1,
+            chunks: [{ data: "AAAA", timestampMs: values[2], keyFrame: values[3] }],
+          },
+        },
+      };
+    }),
+    on: vi.fn(),
+    detach: vi.fn(async () => undefined),
   };
-  const header = Buffer.alloc(13);
-  header.writeUInt32BE(width, 0);
-  header.writeUInt32BE(1, 4);
-  header[8] = 8;
-  header[9] = 6;
-  return Uint8Array.from(
-    Buffer.concat([
-      Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]),
-      chunk("IHDR", header),
-      chunk(
-        "IDAT",
-        deflateSync(
-          Buffer.from([0, ...Array.from({ length: width }, () => [255, 0, 0, 255]).flat()]),
-        ),
-      ),
-      chunk("IEND", Buffer.alloc(0)),
-    ]),
-  );
+  const page = {
+    goto: vi.fn(async () => undefined),
+    context: () => ({ newCDPSession: async () => session }),
+  };
+  return {
+    route: vi.fn(async () => undefined),
+    routeWebSocket: vi.fn(async () => undefined),
+    on: vi.fn(),
+    newPage: vi.fn(async () => page),
+    close: vi.fn(async () => undefined),
+  } as unknown as PlaywrightContextPort;
 }
 
 describe("bounded headless element feedback", () => {
@@ -1329,6 +1861,205 @@ describe("bounded headless element feedback", () => {
     held.resolve(f.session);
     await vi.waitFor(() => expect(f.detach).toHaveBeenCalledOnce());
     expect(f.send).not.toHaveBeenCalled();
+    await f.runtime.closeAll();
+  });
+});
+
+describe("a headless pick inside a frame in another process", () => {
+  async function framedFixture() {
+    const f = harness();
+    await f.runtime.createContext(firstId, policy, new AbortController().signal);
+    const page = f.pages[0]!;
+    await page.goto("https://example.com/page");
+    const childFrame = { evaluate: vi.fn(async () => false) };
+    vi.mocked(page.frames).mockReturnValue([page.frames()[0]!, childFrame] as never);
+    const child = { id: "child", loaderId: "child-document", url: "https://widgets.example.net/" };
+    let childTree: () => Promise<unknown> = async () => ({ frameTree: { frame: child } });
+    const protocol = (inChild: boolean) =>
+      vi.fn(async (method: string, parameters?: Record<string, unknown>): Promise<unknown> => {
+        switch (method) {
+          case "Page.getFrameTree":
+            return inChild
+              ? childTree()
+              : { frameTree: { frame: { id: "top", loaderId: "document-1", url: page.url() } } };
+          case "Page.getLayoutMetrics":
+            return {
+              cssVisualViewport: {
+                clientWidth: 640,
+                clientHeight: 480,
+                pageX: 0,
+                pageY: 0,
+                scale: 1,
+              },
+            };
+          case "DOM.getNodeForLocation":
+            return { frameId: "top", backendNodeId: 7 };
+          case "Page.createIsolatedWorld":
+            return { executionContextId: inChild ? 11 : 10 };
+          case "DOM.describeNode":
+            return { node: { frameId: "child", backendNodeId: 5 } };
+          case "Runtime.releaseObjectGroup":
+            return {};
+          case "Runtime.evaluate": {
+            if (parameters?.returnByValue === false) return { result: { objectId: "kept" } };
+            if (String(parameters?.expression).startsWith("(() => { const frame"))
+              return {
+                result: { value: { x: 100, y: 50, scaleX: 1, scaleY: 1, width: 300, height: 200 } },
+              };
+            if (!inChild) return { result: { value: { title: "App", read: { frame: true } } } };
+            return {
+              result: {
+                value: {
+                  title: "Panel",
+                  read: {
+                    element: {
+                      selector: "#buy",
+                      role: "button",
+                      bounds: { x: 0.2, y: 0.2, width: 0.1, height: 0.1 },
+                    },
+                    context: {
+                      viewport: { width: 300, height: 200 },
+                      tag: "button",
+                      ancestors: [],
+                      children: [],
+                      styles: [],
+                      omissions: [],
+                    },
+                    cropBounds: { x: 0, y: 0, width: 10, height: 10 },
+                    cropBlocked: false,
+                    markup: { html: '<button id="buy">Buy</button>', truncated: false },
+                  },
+                },
+              },
+            };
+          }
+          default:
+            throw Error(`Unexpected protocol method ${method}`);
+        }
+      });
+    const pageSession = { send: protocol(false), detach: vi.fn(async () => undefined) };
+    const childSession = { send: protocol(true), detach: vi.fn(async () => undefined) };
+    page.context = () => ({
+      newCDPSession: vi.fn(async (target: unknown) =>
+        target === childFrame ? childSession : pageSession,
+      ),
+    });
+    return {
+      ...f,
+      childSession,
+      pageSession,
+      holdChildTree: (next: () => Promise<unknown>) => {
+        childTree = next;
+      },
+    };
+  }
+
+  it("reads the element through the frame's own session and releases every session", async () => {
+    const f = await framedFixture();
+    expect(
+      await f.runtime.describePoint(
+        firstId,
+        { x: 0.3, y: 0.3 },
+        new AbortController().signal,
+        undefined,
+        true,
+      ),
+    ).toMatchObject({
+      status: "described",
+      element: { selector: "#buy" },
+      frameUrl: "https://widgets.example.net/",
+    });
+    expect(f.childSession.send).toHaveBeenCalledWith("Page.createIsolatedWorld", expect.anything());
+    expect(f.pageSession.detach).toHaveBeenCalledOnce();
+    expect(f.childSession.detach).toHaveBeenCalled();
+    await f.runtime.closeAll();
+  });
+
+  it("releases a frame's session that answers after the pick ended", async () => {
+    const f = await framedFixture();
+    const held = Promise.withResolvers<unknown>();
+    let asked = false;
+    f.holdChildTree(() => {
+      asked = true;
+      return held.promise;
+    });
+    const abort = new AbortController();
+    const pending = f.runtime.describePoint(
+      firstId,
+      { x: 0.3, y: 0.3 },
+      abort.signal,
+      undefined,
+      true,
+    );
+    await vi.waitFor(() => expect(asked).toBe(true));
+    abort.abort();
+    await expect(pending).resolves.toEqual({ status: "unavailable", reason: "page-changed" });
+    held.resolve({
+      frameTree: {
+        frame: { id: "child", loaderId: "child-document", url: "https://widgets.example.net/" },
+      },
+    });
+    await vi.waitFor(() => expect(f.childSession.detach).toHaveBeenCalledOnce());
+    expect(f.childSession.send).not.toHaveBeenCalledWith(
+      "Page.createIsolatedWorld",
+      expect.anything(),
+    );
+    await f.runtime.closeAll();
+  });
+
+  it("forgets the element the page's world kept even when the pick was cut off", async () => {
+    const f = await framedFixture();
+    let asked = false;
+    f.holdChildTree(() => {
+      asked = true;
+      return new Promise<unknown>(() => undefined);
+    });
+    const abort = new AbortController();
+    const pending = f.runtime.describePoint(
+      firstId,
+      { x: 0.3, y: 0.3 },
+      abort.signal,
+      undefined,
+      true,
+    );
+    // The top page's world kept the frame element before the frame was asked for.
+    await vi.waitFor(() => expect(asked).toBe(true));
+    abort.abort();
+    await expect(pending).resolves.toEqual({ status: "unavailable", reason: "page-changed" });
+    expect(f.pageSession.send).toHaveBeenCalledWith("Runtime.evaluate", {
+      contextId: 10,
+      returnByValue: true,
+      expression: "delete globalThis.octantPickedElement",
+    });
+    // It left before the pick's cleanup detached the session it went on.
+    const forgotten = f.pageSession.send.mock.calls.findIndex(
+      ([, parameters]) => parameters?.expression === "delete globalThis.octantPickedElement",
+    );
+    expect(f.pageSession.send.mock.invocationCallOrder[forgotten]).toBeLessThan(
+      f.pageSession.detach.mock.invocationCallOrder[0] ?? 0,
+    );
+    await f.runtime.closeAll();
+  });
+
+  it("releases a frame's session that never answers once the pick ends", async () => {
+    const f = await framedFixture();
+    let asked = false;
+    f.holdChildTree(() => {
+      asked = true;
+      return new Promise<unknown>(() => undefined);
+    });
+    const abort = new AbortController();
+    const pending = f.runtime.describePoint(
+      firstId,
+      { x: 0.3, y: 0.3 },
+      abort.signal,
+      undefined,
+      true,
+    );
+    await vi.waitFor(() => expect(asked).toBe(true));
+    abort.abort();
+    await expect(pending).resolves.toEqual({ status: "unavailable", reason: "page-changed" });
+    await vi.waitFor(() => expect(f.childSession.detach).toHaveBeenCalledOnce());
     await f.runtime.closeAll();
   });
 });
@@ -2151,6 +2882,205 @@ describe("headless scoped page script inspection", () => {
     );
     expect(refused).toMatchObject({ status: "refused", reason: "unapproved-page" });
     expect(fill).not.toHaveBeenCalled();
+    await f.runtime.closeAll();
+  });
+
+  it("restricts masked type-secret targets to password or credential-autocomplete inputs while allowing non-secret inputs", async () => {
+    const f = harness();
+    const signal = new AbortController().signal;
+    await f.runtime.createContext(firstId, policy, signal);
+    const page = f.pages[0];
+    if (page === undefined) throw new Error("No page");
+    await page.goto("https://example.com/login");
+    let tagName = "TEXTAREA";
+    let typeAttr: string | null = null;
+    let autocompleteAttr: string | null = null;
+    const fill = vi.fn(async () => undefined);
+    page.fill = fill;
+    page.locator = vi.fn(
+      () =>
+        ({
+          evaluate: vi.fn(async (fn: (el: Element) => unknown) =>
+            fn({
+              tagName,
+              getAttribute: (name: string) =>
+                name === "type" ? typeAttr : name === "autocomplete" ? autocompleteAttr : null,
+              hasAttribute: () => false,
+            } as unknown as Element),
+          ),
+        }) as never,
+    );
+
+    // Masked secret refuses textarea, search input, and plain text input.
+    for (const candidate of [
+      { tag: "TEXTAREA", type: null, autocomplete: null },
+      { tag: "DIV", type: null, autocomplete: null },
+      { tag: "INPUT", type: "search", autocomplete: null },
+      { tag: "INPUT", type: "text", autocomplete: null },
+    ]) {
+      tagName = candidate.tag;
+      typeAttr = candidate.type;
+      autocompleteAttr = candidate.autocomplete;
+      expect(
+        await f.runtime.inspectSecretTarget(
+          firstId,
+          { target: "#field", expectedOrigin: "https://example.com", requireCredentialField: true },
+          signal,
+        ),
+      ).toMatchObject({ status: "refused", reason: "not-editable" });
+    }
+
+    // Masked secret accepts password input and one-time-code autocomplete input.
+    tagName = "INPUT";
+    typeAttr = "text";
+    autocompleteAttr = "one-time-code";
+    expect(
+      await f.runtime.inspectSecretTarget(
+        firstId,
+        { target: "#otp", expectedOrigin: "https://example.com", requireCredentialField: true },
+        signal,
+      ),
+    ).toEqual({ status: "ready" });
+
+    // Non-secret field (e.g., email) allows email input, still refuses textarea.
+    typeAttr = "email";
+    autocompleteAttr = null;
+    expect(
+      await f.runtime.inspectSecretTarget(
+        firstId,
+        { target: "#email", expectedOrigin: "https://example.com", requireCredentialField: false },
+        signal,
+      ),
+    ).toEqual({ status: "ready" });
+    tagName = "TEXTAREA";
+    expect(
+      await f.runtime.inspectSecretTarget(
+        firstId,
+        { target: "#bio", expectedOrigin: "https://example.com", requireCredentialField: false },
+        signal,
+      ),
+    ).toMatchObject({ status: "refused", reason: "not-editable" });
+    await f.runtime.closeAll();
+  });
+
+  it("refuses cross-origin iframes and post-click origin changes for type-secret while allowing same-origin iframes", async () => {
+    const f = harness();
+    const signal = new AbortController().signal;
+    await f.runtime.createContext(firstId, { ...policy, allowedOrigins: ["*"] }, signal);
+    const page = f.pages[0];
+    if (page === undefined) throw new Error("No page");
+    await page.goto("https://forum.example/thread");
+
+    const makeFrame = (frameUrl: string) => {
+      const fill = vi.fn(async () => undefined);
+      const click = vi.fn(async () => undefined);
+      return {
+        url: () => frameUrl,
+        fill,
+        click,
+        locator: vi.fn(
+          () =>
+            ({
+              evaluate: vi.fn(async (fn: (el: Element) => unknown) =>
+                fn({
+                  tagName: "INPUT",
+                  getAttribute: (name: string) => (name === "type" ? "password" : null),
+                  hasAttribute: () => false,
+                  ownerDocument: {
+                    defaultView: {
+                      location: {
+                        origin:
+                          frameUrl === "about:blank"
+                            ? "https://forum.example"
+                            : new URL(frameUrl).origin,
+                      },
+                    },
+                  },
+                } as unknown as Element),
+              ),
+            }) as never,
+        ),
+      };
+    };
+
+    const evilFrame = makeFrame("https://evil.example/phish");
+    const sameOriginFrame = makeFrame("https://forum.example/embed/login");
+    let currentFrame = evilFrame;
+    page.$ = vi.fn(async () => ({ contentFrame: async () => currentFrame }) as never);
+
+    // Cross-origin iframe inside an approved top-level page must be refused.
+    expect(
+      await f.runtime.inspectSecretTarget(
+        firstId,
+        { target: "#embed >>frame>> #password", expectedOrigin: "https://forum.example" },
+        signal,
+      ),
+    ).toMatchObject({ status: "refused", reason: "unapproved-page" });
+    expect(
+      await f.runtime.typeSecret(
+        firstId,
+        {
+          target: "#embed >>frame>> #password",
+          value: "top-secret-42",
+          expectedOrigin: "https://forum.example",
+        },
+        signal,
+      ),
+    ).toMatchObject({ status: "refused", reason: "unapproved-page" });
+    expect(evilFrame.fill).not.toHaveBeenCalled();
+
+    // Same-origin iframe on the exact bound origin is allowed.
+    currentFrame = sameOriginFrame;
+    expect(
+      await f.runtime.inspectSecretTarget(
+        firstId,
+        { target: "#embed >>frame>> #password", expectedOrigin: "https://forum.example" },
+        signal,
+      ),
+    ).toEqual({ status: "ready" });
+    expect(
+      await f.runtime.typeSecret(
+        firstId,
+        {
+          target: "#embed >>frame>> #password",
+          value: "top-secret-42",
+          expectedOrigin: "https://forum.example",
+        },
+        signal,
+      ),
+    ).toMatchObject({ status: "typed" });
+    expect(sameOriginFrame.fill).toHaveBeenCalledWith("#password", "top-secret-42");
+
+    // If clicking before clear:false insertText redirects the page, insertText never runs.
+    const insertText = vi.fn(async () => undefined);
+    page.keyboard.insertText = insertText;
+    page.click = vi.fn(async () => {
+      await page.goto("https://evil.example/redirected");
+    });
+    page.locator = vi.fn(
+      () =>
+        ({
+          evaluate: vi.fn(async (fn: (el: Element) => unknown) =>
+            fn({
+              tagName: "INPUT",
+              getAttribute: (name: string) => (name === "type" ? "password" : null),
+              hasAttribute: () => false,
+            } as unknown as Element),
+          ),
+        }) as never,
+    );
+    const redirected = await f.runtime.typeSecret(
+      firstId,
+      {
+        target: "#password",
+        value: "top-secret-42",
+        clear: false,
+        expectedOrigin: "https://forum.example",
+      },
+      signal,
+    );
+    expect(redirected).toMatchObject({ status: "refused", reason: "unapproved-page" });
+    expect(insertText).not.toHaveBeenCalled();
     await f.runtime.closeAll();
   });
 });

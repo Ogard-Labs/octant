@@ -4,6 +4,9 @@ import {
   rememberSentResultQuotes,
   resultQuotePlaces,
 } from "../composer/resultQuoteDraft";
+import type { ComposerNoticeItem } from "../composer/ComposerNotice";
+import { ComposerNoticeCard } from "../composer/ComposerNoticeCard";
+import { useThreadNotices } from "../shell/threadNotices";
 import { threadDraftScope, typedClaimFor } from "@octant/client-runtime/typed-composer-text";
 import type { ServiceOfferClient } from "@octant/client-runtime/service-offer-client";
 import { settledThreadNotice } from "../composer/settledThreadNotice";
@@ -12,7 +15,7 @@ import {
   ProjectMemoryProposalPrompt,
   type ProjectMemoryProposalClient,
 } from "../projects/ProjectMemoryProposalPrompt";
-import { ToolCatalogContinuation } from "../providers/ToolCatalogContinuation";
+import { toolCatalogContinuationNotice } from "../providers/ToolCatalogContinuation";
 import { ContinueElsewhere } from "../continuity/ContinueElsewhere";
 import { ThreadInfo } from "../composer/ThreadInfo";
 import { ThreadAccountControl } from "../providers/ThreadAccountControl";
@@ -72,7 +75,14 @@ import { useThreadMessageQueue } from "../messageQueue/useThreadMessageQueue";
 import { ThreadMessageQueue } from "../messageQueue/ThreadMessageQueue";
 import type { ThreadMessageQueueClient } from "../messageQueue/threadMessageQueueClient";
 import { ComposerPoolControl } from "../providers/ComposerPoolControl";
-import { pendingThreadHandoffNotice } from "../providers/conversationHandoff";
+import {
+  accountMoveContinuesOn,
+  accountMoveCopiesSession,
+  chatSessionTail,
+  pendingThreadHandoff,
+  undeliveredHandoff,
+} from "../providers/conversationHandoff";
+import { useHostProviderAccounts } from "../providers/hostProviderAccounts";
 import {
   ChatComposer,
   type ChatComposerAttachmentCapability,
@@ -87,6 +97,7 @@ import { attemptCanForceStop } from "./attemptForceStop";
 import { ChatThreadActionsMenu } from "./ChatThreadActionsMenu";
 import { ThreadReplyDetailMenu } from "../transcript/ThreadReplyDetail";
 import { ThreadTranscriptScope } from "../transcript/ThreadTranscriptScope";
+import type { CitedFile } from "../markdown/citedFile";
 import { ChatPendingQuestions, ChatTranscript, type ChatTranscriptProps } from "./ChatTranscript";
 import { PendingRequests } from "../transcript/PendingRequests";
 import { canvasCardsForShownRun, madeInShownRun } from "./chatTranscriptWindow";
@@ -163,11 +174,12 @@ import {
 } from "../polling/ThreadActivityRevisions";
 import { samePollingData } from "../polling/samePollingData";
 import { useVisibleRefresh } from "../polling/useVisibleRefresh";
-import { OctantAlert } from "../ui/base/OctantAlert";
 import { OctantDialogPresence } from "../ui/base/OctantDialogPresence";
 import {
   ThreadConnectionLostContext,
+  onAnotherComputer,
   ThreadConnectionNotice,
+  useWindowSaysConnection,
 } from "../transcript/ThreadConnectionNotice";
 
 export interface ChatWorkspaceProps {
@@ -211,6 +223,8 @@ export interface ChatWorkspaceProps {
   readonly imageGenerationProfiles?: ReadonlyArray<ImageGenerationProfileView>;
   readonly hostId?: HostId;
   readonly onOpenCanvas?: (card: CanvasThreadReferenceCard) => void;
+  /** Opens a file cited in a reply in this thread's read-only Files preview. */
+  readonly onOpenCitedFile?: (file: CitedFile) => void;
   /** Told which Canvas the host wrote when the thread is handed off. */
   readonly onThreadHandedOff?: (threadId: string, outcome: ThreadHandOffOutcome) => void;
   /** The Chat Projects a No-project thread may be filed into, and how to make a new one. */
@@ -326,20 +340,65 @@ export function ChatWorkspace(props: ChatWorkspaceProps) {
         });
   // The next message starts a new session with the conversation handed over as
   // text when the selected provider keeps its own session and the conversation
-  // so far is not in one of its sessions; the person hears that before sending.
-  const latestTurn = view?.turns.at(-1);
-  const handoffNotice =
+  // so far is not in one of its sessions; the person sees that boundary above
+  // the composer before sending.
+  const sessionTail = chatSessionTail(view?.turns ?? []);
+  // A branch whose turns are all copies of its original's has no session of
+  // its own: its first message starts one from text, and no move copies one.
+  const branchWithoutOwnTurn =
+    view?.thread.branchedFrom !== undefined &&
+    sessionTail.turn !== undefined &&
+    sessionTail.turn.sequence <= view.thread.branchedFrom.carriedTurnCount;
+  const sessionAttempt = sessionTail.attempt;
+  const undelivered = undeliveredHandoff(
+    sessionAttempt && {
+      handoff: sessionAttempt.handoff,
+      completed: sessionAttempt.outcome === "completed",
+    },
+  );
+  // The session the next message would take up, which is also the one a move
+  // to another account could copy: the latest attempt's own, started, whole,
+  // and not one a rewind left holding removed turns.
+  const continuableSession =
+    sessionAttempt === undefined ||
+    sessionAttempt.resumeCursor === undefined ||
+    branchWithoutOwnTurn ||
+    sessionTail.rewound ||
+    undelivered !== undefined
+      ? undefined
+      : sessionAttempt;
+  const pendingHandoff =
     view === undefined || props.providerGroups === undefined
       ? undefined
-      : pendingThreadHandoffNotice({
+      : pendingThreadHandoff({
           groups: props.providerGroups,
           selected: view.thread,
-          latest: latestTurn?.attempts.at(-1),
-          branchWithoutSession:
-            view.thread.branchedFrom !== undefined &&
-            latestTurn !== undefined &&
-            latestTurn.sequence <= view.thread.branchedFrom.carriedTurnCount,
+          latest: sessionAttempt,
+          copyWithoutSession: branchWithoutOwnTurn ? "branch" : undefined,
+          undelivered,
+          // Queued, streaming, or parked and still holding the thread.
+          turnGoing:
+            sessionAttempt !== undefined &&
+            (sessionAttempt.outcome === "queued" ||
+              sessionAttempt.outcome === "streaming" ||
+              (sessionAttempt.outcome === "waiting" &&
+                !parkedStopReleased(view.thread, String(sessionAttempt.id)))),
+          noSessionToCopy: continuableSession === undefined,
+          modelPool: view.thread.multiModelPool,
         });
+  const hostAccounts = useHostProviderAccounts();
+  // The dialog promises a copied session only where the host will try one.
+  const moveCopiesSession = accountMoveCopiesSession({
+    groups: props.providerGroups ?? [],
+    accounts: hostAccounts,
+    sessionAccountId: continuableSession?.providerInstanceId,
+    targets: accountMoveTargets,
+  });
+  const moveContinuesOn = accountMoveContinuesOn({
+    session: continuableSession,
+    modelId: view?.thread.modelId,
+    targets: accountMoveTargets,
+  });
   const [canvasPanelOpen, setCanvasPanelOpen] = useState(false);
   const [browserApprovals, setBrowserApprovals] = useState<ReadonlyArray<BrowserToolApproval>>([]);
   const [toolApprovalBusy, setToolApprovalBusy] = useState(false);
@@ -371,6 +430,12 @@ export function ChatWorkspace(props: ChatWorkspaceProps) {
     readonly text: string;
     readonly lastTurnIdAtSend: string;
   }>();
+  // The message the person just sent is drawn before the host has a turn for it.
+  const messageCrossing =
+    pendingUserMessage !== undefined &&
+    view !== undefined &&
+    pendingUserMessage.threadId === String(view.thread.id) &&
+    String(view.turns.at(-1)?.id ?? "") === pendingUserMessage.lastTurnIdAtSend;
   // Every upload still in flight, so the composer's busy state describes the
   // whole batch a multi-image paste starts. Releasing Send when the first one
   // lands would let a later arrival join the pending list after the turn was
@@ -594,6 +659,9 @@ export function ChatWorkspace(props: ChatWorkspaceProps) {
     threadIds.some((threadId) => String(threadId) === String(pageThread.threadId))
       ? threadIds
       : [...threadIds, pageThread.threadId];
+  const threadNotices = useThreadNotices(
+    activeThreadId === undefined ? "" : String(activeThreadId),
+  );
   const threadDropKey = useComposerThreadDropRegistration({
     enabled: threadMentions.composer !== undefined,
     ...(activeThreadId === undefined ? {} : { currentThreadId: String(activeThreadId) }),
@@ -886,6 +954,8 @@ export function ChatWorkspace(props: ChatWorkspaceProps) {
   };
   takeOfferedFile.current = attachChatFile;
   const connectionLost = props.controller.status === "disconnected";
+  const anotherComputer = onAnotherComputer(props.hostId);
+  const windowSaysConnection = useWindowSaysConnection(anotherComputer);
   const canvasClient = props.canvasClient;
   const imageClient = props.imageGenerationClient ?? props.imageResults;
   // A Canvas sits inline after the turn that wrote it, in whichever run the
@@ -1041,6 +1111,7 @@ export function ChatWorkspace(props: ChatWorkspaceProps) {
   const typedScope = threadDraftScope("chat", String(thread.id));
   const stash: ComposerStashBinding = {
     typedScope,
+    link: thread,
     submission: stashSubmission,
     target: {
       location: {
@@ -1652,6 +1723,26 @@ export function ChatWorkspace(props: ChatWorkspaceProps) {
                 }),
         });
 
+  // While the connection is lost, the failure the controller recorded is that
+  // loss, which the notice at the top already says. When tools changed, the card
+  // above the composer carries the explanation and the way on instead of
+  // repeating it.
+  const paneNotices: ReadonlyArray<ComposerNoticeItem> = [
+    ...(props.controller.errorMessage === undefined ||
+    connectionLost ||
+    (!readOnly && props.controller.toolCatalogHandoffRequired === true)
+      ? []
+      : [
+          {
+            key: "error",
+            tone: "danger" as const,
+            role: "alert" as const,
+            text: props.controller.errorMessage,
+          },
+        ]),
+    ...threadNotices,
+  ];
+
   const sideChatNotice = sideChatDraftNotice({
     count: props.controller.draftSideChatReturns?.length ?? 0,
     invalid: props.controller.draftSideChatReturnsInvalid === true,
@@ -1661,21 +1752,16 @@ export function ChatWorkspace(props: ChatWorkspaceProps) {
   return (
     <ThreadTranscriptScope thread={{ mode: "chat", threadId: String(view.thread.id) }}>
       <ThreadConnectionLostContext value={connectionLost}>
-        <section aria-label="Chat workspace" className="chat-workspace">
-          <ThreadConnectionNotice connected={!connectionLost} onRetry={props.controller.retry} />
-          {/* While the connection is lost, the failure the controller recorded is
-          that loss, which the notice above already says. */}
-          {props.controller.errorMessage === undefined || connectionLost ? null : (
-            <OctantAlert className="chat-workspace__error" tone="danger">
-              {props.controller.errorMessage}
-            </OctantAlert>
-          )}
-          {!readOnly && props.controller.toolCatalogHandoffRequired === true ? (
-            <ToolCatalogContinuation
-              disabled={connectionLost || props.controller.pendingDraft.trim().length === 0}
-              onContinue={() => void submitTurn(props.controller.pendingDraft, true)}
-            />
-          ) : null}
+        <section
+          aria-label="Chat workspace"
+          className="chat-workspace"
+          {...(connectionLost && windowSaysConnection ? { "data-connection-lost": "true" } : {})}
+        >
+          <ThreadConnectionNotice
+            anotherComputer={anotherComputer}
+            connected={!connectionLost}
+            onRetry={props.controller.retry}
+          />
           <div className="chat-workspace__conversation">
             <header className="chat-workspace__header">
               <h1 className="sr-only">{view.thread.title}</h1>
@@ -1715,6 +1801,8 @@ export function ChatWorkspace(props: ChatWorkspaceProps) {
                           id: group.instance.id,
                           name: group.instance.displayName,
                         })),
+                        copiesSession: moveCopiesSession,
+                        continuesOn: moveContinuesOn,
                         onMove: async (providerInstanceId: ProviderInstanceId) => {
                           const result = await props.controller.execute({
                             kind: "move-chat-thread-account",
@@ -1857,6 +1945,11 @@ export function ChatWorkspace(props: ChatWorkspaceProps) {
               />
             )}
             <ChatTranscript
+              readAttachment={props.controller.readAttachment}
+              readAttachmentThumbnail={props.controller.readAttachmentThumbnail}
+              {...(props.onOpenCitedFile === undefined
+                ? {}
+                : { onOpenCitedFile: props.onOpenCitedFile })}
               serverUrl={props.serverUrl}
               windowCapability={props.windowCapability}
               {...(props.onReturnSideChatReply === undefined
@@ -1866,6 +1959,7 @@ export function ChatWorkspace(props: ChatWorkspaceProps) {
                 ? {}
                 : { sideChatReturnPending: props.sideChatReturnPending })}
               {...(canvasClient === undefined ? {} : { canvasPreview: drawCanvasPreview })}
+              connectorAppClient={canvasClient}
               {...(canvasClient === undefined
                 ? {}
                 : {
@@ -1934,9 +2028,7 @@ export function ChatWorkspace(props: ChatWorkspaceProps) {
                     ),
                   })}
               busy={isSending || branchPending}
-              {...(pendingUserMessage !== undefined &&
-              pendingUserMessage.threadId === String(view.thread.id) &&
-              String(view.turns.at(-1)?.id ?? "") === pendingUserMessage.lastTurnIdAtSend
+              {...(pendingUserMessage !== undefined && messageCrossing
                 ? { pendingUserMessage: pendingUserMessage.text }
                 : {})}
               {...(readOnly || activeAttempt === undefined
@@ -2228,6 +2320,7 @@ export function ChatWorkspace(props: ChatWorkspaceProps) {
               turnActive={turnActive}
             />
           </PendingRequests>
+          {readOnly ? <ComposerNoticeCard idPrefix="chat-read-only" notices={paneNotices} /> : null}
           <ChatComposer
             typedScope={typedScope}
             recall={promptsToRecall(
@@ -2244,6 +2337,13 @@ export function ChatWorkspace(props: ChatWorkspaceProps) {
             readOnly={readOnly}
             benchmarkProjectId={view.thread.projectId}
             notices={[
+              ...paneNotices,
+              !readOnly && props.controller.toolCatalogHandoffRequired === true
+                ? toolCatalogContinuationNotice({
+                    disabled: connectionLost || props.controller.pendingDraft.trim().length === 0,
+                    onContinue: () => void submitTurn(props.controller.pendingDraft, true),
+                  })
+                : undefined,
               settledThreadNotice({
                 settledAt: thread.completedAt,
                 onUnsettle: readOnly
@@ -2638,6 +2738,16 @@ export function ChatWorkspace(props: ChatWorkspaceProps) {
                 pool={view.thread.multiModelPool}
               />
             }
+            // A message already on its way is crossing the boundary: drawn
+            // under it, the line still said "your next message".
+            {...(pendingHandoff === undefined || !providerState.selectionReady || messageCrossing
+              ? {}
+              : {
+                  pendingHandoff: {
+                    entry: pendingHandoff,
+                    providerGroups: props.providerGroups ?? [],
+                  },
+                })}
             provider={{
               options: chatStarted
                 ? providerState.providerOptions.filter(
@@ -2664,13 +2774,11 @@ export function ChatWorkspace(props: ChatWorkspaceProps) {
                             : sendNotice,
                           props.controller.draftStagedDropped,
                           props.controller.draftPersistError,
-                          handoffNotice,
                         ),
                       }
                     : composerNoticeProps(
                         props.controller.draftStagedDropped,
                         props.controller.draftPersistError,
-                        handoffNotice,
                       )
               : { sendDisabledReason: "Choose an available provider and model before sending." })}
           />
@@ -2691,12 +2799,10 @@ function composeComposerNotice(
   message: string | undefined,
   stagedDropped: boolean | undefined,
   persistError: string | undefined,
-  handoffNotice?: string,
 ): string {
   const parts: string[] = [];
   if (stagedDropped === true) parts.push(COMPOSER_STAGED_DROPPED_NOTE);
   if (persistError !== undefined) parts.push(persistError);
-  if (handoffNotice !== undefined) parts.push(handoffNotice);
   if (message !== undefined && message.trim() !== "") parts.push(message);
   return parts.join(" ");
 }
@@ -2704,14 +2810,8 @@ function composeComposerNotice(
 function composerNoticeProps(
   stagedDropped: boolean | undefined,
   persistError: string | undefined,
-  handoffNotice?: string,
 ): { readonly statusMessage?: string } {
-  const statusMessage = composeComposerNotice(
-    undefined,
-    stagedDropped,
-    persistError,
-    handoffNotice,
-  );
+  const statusMessage = composeComposerNotice(undefined, stagedDropped, persistError);
   return statusMessage.length === 0 ? {} : { statusMessage };
 }
 

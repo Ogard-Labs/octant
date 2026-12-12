@@ -83,6 +83,6 @@
 }
 
 .pr-guide__changed {
-  color: var(--oct-warn-fg);
+  color: var(--oct-fg-strong);
   font-size: var(--oct-text-xs);
 }

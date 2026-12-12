@@ -3,6 +3,7 @@ import { NonNegativeInt, STRICT_DECODE_OPTIONS } from "./schemaPrimitives";
 import { AggregateId, CorrelationId, UtcTimestamp } from "./events";
 import { ActiveWorkIssue, ActiveWorkPullRequest, MAX_ACTIVE_WORK_LINKS } from "./activeWork";
 import { HubMemberId } from "./hubAndSpokes";
+import { ProjectId } from "./projects";
 import {
   DEFAULT_SIBLING_THREAD_READS_PER_TURN,
   DEFAULT_SIBLING_THREAD_WAITS_PER_TURN,
@@ -54,6 +55,7 @@ export const ThreadsToolOperation = Schema.Literals([
   "worktree-status",
   "worktree-list",
   "move-to-worktree",
+  "move",
 ]);
 export type ThreadsToolOperation = typeof ThreadsToolOperation.Type;
 
@@ -184,10 +186,51 @@ export const SiblingThreadRefuseReason = Schema.Literals([
 ]);
 export type SiblingThreadRefuseReason = typeof SiblingThreadRefuseReason.Type;
 
+const MayDoProjects = Schema.Union([
+  Schema.Literal("all"),
+  Schema.Array(ProjectId).check(Schema.isMaxLength(1_024)),
+]);
+
+/**
+ * What a caller's agents may do on another computer, as that computer's
+ * grant to this one says: Read threads with its depth, Start and steer
+ * threads with its Projects and level (`fullAccess` names the Projects where
+ * it is Full access), and the provider profiles a helper there may run. Each
+ * is absent when off. Project ids are that computer's.
+ */
+export const SiblingThreadMemberMayDo = Schema.Struct({
+  readThreads: Schema.optional(
+    Schema.Struct({
+      projects: MayDoProjects,
+      depth: Schema.Literals(["status", "status-and-text"]),
+    }),
+  ),
+  threadActions: Schema.optional(
+    Schema.Struct({
+      projects: MayDoProjects,
+      level: Schema.Literals(["plan", "ask-first", "auto-accept-edits", "auto", "full-access"]),
+      fullAccess: Schema.optional(MayDoProjects),
+    }),
+  ),
+  providerProfiles: Schema.optional(
+    Schema.Struct({
+      allowDefault: Schema.Boolean,
+      profileIds: Schema.Array(Schema.String.check(Schema.isMaxLength(128))).check(
+        Schema.isMaxLength(256),
+      ),
+    }),
+  ),
+});
+export type SiblingThreadMemberMayDo = typeof SiblingThreadMemberMayDo.Type;
+
 /** A connected hub member a caller may pass to `list` with `member`. */
 export const SiblingThreadMemberSummary = Schema.Struct({
   memberId: HubMemberId,
   name: Schema.Trimmed.check(Schema.isNonEmpty(), Schema.isMaxLength(128)),
+  /** Whether that computer answered just now; one that did not stays listed, and nothing is queued for it. */
+  reachable: Schema.Boolean,
+  /** What this computer's agents may do there; absent when it did not say. */
+  mayDo: Schema.optional(SiblingThreadMemberMayDo),
 });
 export type SiblingThreadMemberSummary = typeof SiblingThreadMemberSummary.Type;
 

@@ -7,21 +7,29 @@ describe("pull request state mark", () => {
     expect(pullRequestStateMark("open")).toEqual({
       label: "Open",
       tone: "open",
+      statusTone: "positive",
+      glyph: "pull-request",
       Icon: GitPullRequest,
     });
     expect(pullRequestStateMark("merged")).toEqual({
       label: "Merged",
       tone: "merged",
+      statusTone: "positive",
+      glyph: "pull-request-merged",
       Icon: GitMerge,
     });
     expect(pullRequestStateMark("closed")).toEqual({
       label: "Closed",
       tone: "closed",
+      statusTone: "negative",
+      glyph: "pull-request-closed",
       Icon: GitPullRequestClosed,
     });
     expect(pullRequestStateMark("draft")).toEqual({
       label: "Draft",
       tone: "draft",
+      statusTone: "neutral",
+      glyph: "pull-request-draft",
       Icon: GitPullRequestDraft,
     });
   });

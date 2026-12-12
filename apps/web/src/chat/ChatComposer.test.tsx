@@ -9,8 +9,9 @@ import { decodeChatAttachmentId, decodeProviderInstanceId } from "@octant/contra
 import type { PickerGroup } from "@octant/domain";
 import { useState, type ReactNode } from "react";
 import { CompactingThread } from "../context/compactionTestSupport";
-import { beforeEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { ChatComposer, type ChatComposerProps } from "./ChatComposer";
+import { writeComposerSendKey } from "../composer/composerSendKey";
 import { OctantCommandProvider } from "../palette/CommandRegistry";
 import type { OctantCommand } from "../palette/commandModel";
 import { SpeechCapabilityProvider } from "../voice/SpeechCapabilityContext";
@@ -58,13 +59,15 @@ function renderComposer(
 }
 
 describe("ChatComposer", () => {
+  afterEach(() => writeComposerSendKey("enter"));
+
   it("shows distinct glyphs beside staged filenames and keeps them removable", async () => {
     const user = userEvent.setup();
     const files = [
       { displayName: "notes.md", icon: "file-text" },
-      { displayName: "Script.TS", icon: "code-xml" },
-      { displayName: "theme.scss", icon: "code-xml" },
-      { displayName: "config.cjs", icon: "code-xml" },
+      { displayName: "Script.TS", icon: "code" },
+      { displayName: "theme.scss", icon: "code" },
+      { displayName: "config.cjs", icon: "code" },
       { displayName: "manual.rst", icon: "file-text" },
       { displayName: "favicon.ico", icon: "image" },
       { displayName: "budget.xlsx", icon: "file-spreadsheet" },
@@ -80,7 +83,7 @@ describe("ChatComposer", () => {
     files.forEach((file, index) => {
       expect(chips[index]).toHaveTextContent(file.displayName);
     });
-    const removeNotes = screen.getByRole("button", { name: "Remove notes.md attachment" });
+    const removeNotes = screen.getByRole("button", { name: "Remove notes.md" });
     await waitFor(() => {
       files.forEach((file, index) => {
         expect(chips[index]?.querySelector(`svg.octant-icon-${file.icon}`)).toHaveAttribute(
@@ -91,6 +94,44 @@ describe("ChatComposer", () => {
     });
     await user.click(removeNotes);
     expect(onRemoveAttachment).toHaveBeenCalledWith(files[0]?.id);
+  });
+
+  it("opens an attached picture in the viewer and a text file in the text preview", async () => {
+    const user = userEvent.setup();
+    const createObjectURL = vi.spyOn(URL, "createObjectURL").mockReturnValue("blob:shot");
+    vi.spyOn(URL, "revokeObjectURL").mockImplementation(() => undefined);
+    renderComposer({
+      pendingAttachments: [
+        {
+          id: decodeChatAttachmentId(crypto.randomUUID()),
+          displayName: "shot.png",
+          file: new File([new Uint8Array(4)], "shot.png", { type: "image/png" }),
+        },
+        {
+          id: decodeChatAttachmentId(crypto.randomUUID()),
+          displayName: "notes.txt",
+          file: new File(["first line"], "notes.txt", { type: "text/plain" }),
+        },
+      ],
+      onRemoveAttachment: vi.fn(),
+    });
+
+    const list = screen.getByRole("list", { name: "Attached files" });
+    expect(within(list).getAllByRole("listitem")[0]?.querySelector("img")).toHaveAttribute(
+      "src",
+      "blob:shot",
+    );
+    await user.click(screen.getByRole("button", { name: "Open shot.png" }));
+    expect(await screen.findByRole("dialog", { name: "Preview shot.png" })).toBeVisible();
+    await user.keyboard("{Escape}");
+    await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
+
+    await user.click(screen.getByRole("button", { name: "Open notes.txt" }));
+    const preview = await screen.findByRole("dialog", { name: "notes.txt" }, { timeout: 10_000 });
+    expect(await within(preview).findByTestId("preview-viewer-text")).toHaveTextContent(
+      "first line",
+    );
+    createObjectURL.mockRestore();
   });
 
   it("holds a send while the host compacts the session, from Enter and from the button", async () => {
@@ -145,22 +186,21 @@ describe("ChatComposer", () => {
       const toolbar = screen.getAllByRole("toolbar", { name: "Composer controls" })[1]!;
       const composer = toolbar.closest<HTMLElement>(".composer");
       expect(composer).not.toBeNull();
-      // Attach and the microphone ride the box beside the prompt, with send;
-      // the row under it holds neither.
-      const box = (composer as HTMLElement).querySelector<HTMLElement>(".composer-field");
-      expect(box).not.toBeNull();
-      const attach = within(box as HTMLElement).getByRole("button", { name: "Add attachment" });
-      const mic = within(box as HTMLElement).getByRole("button", { name: "Dictate message" });
+      // Attach and the microphone live on the bottom control row inside the
+      // composer box, keeping the prompt row full-width above them.
+      const surface = (composer as HTMLElement).querySelector<HTMLElement>(
+        ".thread-composer__surface",
+      );
+      expect(surface).not.toBeNull();
+      expect(surface).toContainElement(toolbar);
+      const attach = within(toolbar).getByRole("button", { name: "Add attachment" });
+      const mic = within(toolbar).getByRole("button", { name: "Dictate message" });
       expect(attach).toBeVisible();
-      expect(toolbar).not.toContainElement(attach);
-      expect(toolbar).not.toContainElement(mic);
       expect(
         within(composer as HTMLElement).getAllByRole("button", { name: "Dictate message" }),
       ).toHaveLength(1);
       await user.click(mic);
-      await user.click(
-        await within(box as HTMLElement).findByRole("button", { name: "Stop dictating" }),
-      );
+      await user.click(await within(toolbar).findByRole("button", { name: "Stop dictating" }));
       await waitFor(() => expect(onDraftChange).toHaveBeenCalledWith("Please fix the flaky test"));
       expect(props.onSend).not.toHaveBeenCalled();
     } finally {
@@ -267,6 +307,37 @@ describe("ChatComposer", () => {
     expect(onSend).not.toHaveBeenCalled();
     await user.keyboard("{Enter}");
     expect(onSend).toHaveBeenCalledWith("Reply");
+  });
+
+  it("with ⌘↩ always, Enter sends nothing and ⌘↩ sends", async () => {
+    writeComposerSendKey("mod-enter");
+    const user = userEvent.setup();
+    const onSend = vi.fn(async () => true);
+    renderComposer({ draft: "Reply", onSend });
+    await user.click(screen.getByLabelText("Message"));
+    await user.keyboard("{Enter}");
+    await user.keyboard("{Shift>}{Enter}{/Shift}");
+    expect(onSend).not.toHaveBeenCalled();
+    await user.keyboard("{Meta>}{Enter}{/Meta}");
+    expect(onSend).toHaveBeenCalledExactlyOnceWith("Reply");
+  });
+
+  it("with ⌘↩ for multi-line prompts, Enter sends a one-line prompt and ⌘↩ sends a two-line one", async () => {
+    writeComposerSendKey("mod-enter-multiline");
+    const user = userEvent.setup();
+    const onSend = vi.fn(async () => true);
+    const { props, rerender } = renderComposer({ draft: "One line", onSend });
+    await user.click(screen.getByLabelText("Message"));
+    await user.keyboard("{Enter}");
+    expect(onSend).toHaveBeenCalledExactlyOnceWith("One line");
+
+    onSend.mockClear();
+    rerender(<ChatComposer {...props} draft={"First\nSecond"} onSend={onSend} />);
+    await user.click(screen.getByLabelText("Message"));
+    await user.keyboard("{Enter}");
+    expect(onSend).not.toHaveBeenCalled();
+    await user.keyboard("{Meta>}{Enter}{/Meta}");
+    expect(onSend).toHaveBeenCalledExactlyOnceWith("First\nSecond");
   });
 
   it("offers Force stop beside Stop only when the workspace says Stop did not end the response", async () => {

@@ -174,6 +174,10 @@ export const HubMembershipChangedPayload = Schema.Struct({
   followReason: Schema.optional(HubFollowReason),
   /** For a webhook change: how many endpoints or deliveries it concerned, never a payload or a secret. */
   webhookCount: Schema.optional(NonNegativeInt),
+  /** For a webhook secret an agent set: the thread whose turn asked, and whether the person confirmed it on a card. */
+  webhookSecretAskedIn: Schema.optional(
+    Schema.Struct({ threadId: bounded(128), confirmedOnCard: Schema.Boolean }),
+  ),
   /** For a push forward or refusal: the size of the delivery request in bytes, never its content. */
   pushBytes: Schema.optional(NonNegativeInt),
   /** For a push refusal: why. */
@@ -457,10 +461,13 @@ export const decodeHubActProjectsRequest = Schema.decodeUnknownSync(
  * may read, and at what depth. Empty `projects` turns it off.
  */
 export const HubReadThreadsRequest = Schema.Struct({
-  projects: Schema.Array(ProjectId).check(
-    Schema.isMaxLength(1_024),
-    Schema.makeFilter(uniqueIds, { message: "Entries must not repeat." }),
-  ),
+  projects: Schema.Union([
+    Schema.Literal("all"),
+    Schema.Array(ProjectId).check(
+      Schema.isMaxLength(1_024),
+      Schema.makeFilter(uniqueIds, { message: "Entries must not repeat." }),
+    ),
+  ]),
   depth: PeerReadThreadsDepth,
 });
 export type HubReadThreadsRequest = typeof HubReadThreadsRequest.Type;
@@ -475,15 +482,76 @@ export const decodeHubReadThreadsRequest = Schema.decodeUnknownSync(
  */
 export const PeerReadThreadsRequest = Schema.Struct({
   memberId: HubMemberId,
-  projects: Schema.Array(ProjectId).check(
-    Schema.isMaxLength(1_024),
-    Schema.makeFilter(uniqueIds, { message: "Entries must not repeat." }),
-  ),
+  projects: Schema.Union([
+    Schema.Literal("all"),
+    Schema.Array(ProjectId).check(
+      Schema.isMaxLength(1_024),
+      Schema.makeFilter(uniqueIds, { message: "Entries must not repeat." }),
+    ),
+  ]),
   depth: PeerReadThreadsDepth,
 });
 export type PeerReadThreadsRequest = typeof PeerReadThreadsRequest.Type;
 export const decodePeerReadThreadsRequest = Schema.decodeUnknownSync(
   PeerReadThreadsRequest,
+  STRICT_DECODE_OPTIONS,
+);
+
+const ProjectChoice = Schema.Union([
+  Schema.Literal("all"),
+  Schema.Array(ProjectId).check(
+    Schema.isMaxLength(1_024),
+    Schema.makeFilter(uniqueIds, { message: "Entries must not repeat." }),
+  ),
+]);
+
+/**
+ * A spoke's per-member Start and steer threads item: every Project, named
+ * ones, or none (off), where that member's agents may start and steer threads.
+ */
+export const PeerThreadActionsRequest = Schema.Struct({
+  memberId: HubMemberId,
+  projects: ProjectChoice,
+});
+export type PeerThreadActionsRequest = typeof PeerThreadActionsRequest.Type;
+export const decodePeerThreadActionsRequest = Schema.decodeUnknownSync(
+  PeerThreadActionsRequest,
+  STRICT_DECODE_OPTIONS,
+);
+
+/**
+ * A spoke's per-member grant level: the highest level that member's agents
+ * may run threads at here. Full access names its Projects, or all of them.
+ */
+export const PeerGrantLevelRequest = Schema.Union([
+  Schema.Struct({
+    memberId: HubMemberId,
+    level: Schema.Literals(["plan", "approval-gated", "auto-accept-edits", "auto"]),
+  }),
+  Schema.Struct({
+    memberId: HubMemberId,
+    level: Schema.Literal("full-access"),
+    projects: Schema.Union([
+      Schema.Literal("all"),
+      Schema.Array(ProjectId).check(
+        Schema.isMinLength(1),
+        Schema.isMaxLength(1_024),
+        Schema.makeFilter(uniqueIds, { message: "Entries must not repeat." }),
+      ),
+    ]),
+  }),
+]);
+export type PeerGrantLevelRequest = typeof PeerGrantLevelRequest.Type;
+export const decodePeerGrantLevelRequest = Schema.decodeUnknownSync(
+  PeerGrantLevelRequest,
+  STRICT_DECODE_OPTIONS,
+);
+
+/** The hub's own switch: agents on its members may start and steer threads here. */
+export const HubAcceptThreadActionsRequest = Schema.Struct({ enabled: Schema.Boolean });
+export type HubAcceptThreadActionsRequest = typeof HubAcceptThreadActionsRequest.Type;
+export const decodeHubAcceptThreadActionsRequest = Schema.decodeUnknownSync(
+  HubAcceptThreadActionsRequest,
   STRICT_DECODE_OPTIONS,
 );
 

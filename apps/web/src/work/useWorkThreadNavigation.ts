@@ -10,6 +10,7 @@ import type { WorkThreadClient } from "@octant/client-runtime/work-thread-client
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useRetainedRecord } from "../polling/useRetainedRecord";
 import { documentIsVisible, scheduleVisibleInterval } from "../polling/documentVisibility";
+import { samePollingData } from "../polling/samePollingData";
 import type { ChatThreadNavigationItem } from "../shell/navigationModel";
 
 export type WorkThreadNavigationStatus = "loading" | "ready" | "unavailable";
@@ -25,16 +26,27 @@ export function buildWorkThreadNavigation(
     readonly turnStartedAt?: string | undefined;
     readonly liveStep?: ThreadLiveStep | undefined;
     readonly limited?: ThreadUsageLimited | undefined;
+    readonly latestTurnFailed?: true | undefined;
+    readonly stoppedTurnId?: string | undefined;
     readonly waitingSince?: string | undefined;
     readonly runningSubagentCount?: number | undefined;
     readonly runningTerminalCount?: number | undefined;
   }> = [],
+  coordinatorThreadIds: ReadonlyArray<WorkThread["id"]> = [],
 ): ReadonlyArray<ChatThreadNavigationItem> {
   const runtimeByThread = new Map(runtime.map((entry) => [String(entry.threadId), entry] as const));
+  const coordinatorSet = new Set(coordinatorThreadIds.map(String));
+  const titleByThread = new Map(
+    threads.map((thread) => [String(thread.id), thread.title] as const),
+  );
   return threads
     .filter((thread) => thread.lifecycle !== "archived" && thread.lifecycle !== "deleted")
     .map((thread) => {
       const live = runtimeByThread.get(String(thread.id));
+      const coordinatorId =
+        thread.coordinatorThreadId === undefined ? undefined : String(thread.coordinatorThreadId);
+      const coordinatorTitle =
+        coordinatorId === undefined ? undefined : titleByThread.get(coordinatorId);
       return {
         // A held turn is still executing while its approval or question waits
         // on the person, so attention outranks executing here.
@@ -50,6 +62,8 @@ export function buildWorkThreadNavigation(
         ...(live?.turnStartedAt === undefined ? {} : { turnStartedAt: live.turnStartedAt }),
         ...(live?.liveStep === undefined ? {} : { liveStep: live.liveStep }),
         ...(live?.limited === undefined ? {} : { limited: live.limited }),
+        ...(live?.latestTurnFailed === true ? { latestTurnFailed: true as const } : {}),
+        ...(live?.stoppedTurnId === undefined ? {} : { stopId: String(live.stoppedTurnId) }),
         ...(live?.waitingSince === undefined ? {} : { waitingSince: live.waitingSince }),
         ...(live?.runningSubagentCount !== undefined && live.runningSubagentCount > 0
           ? { runningSubagentCount: live.runningSubagentCount }
@@ -59,12 +73,20 @@ export function buildWorkThreadNavigation(
           : {}),
         projectId: String(thread.projectId),
         providerInstanceId: String(thread.providerInstanceId),
+        modelId: String(thread.modelId),
+        createdAt: thread.createdAt,
         updatedAt: thread.updatedAt,
         ...(thread.completedAt === undefined ? {} : { completedAt: thread.completedAt }),
         ...(thread.completionConfirmed === true ? { workDone: true } : {}),
         ...(thread.snooze === undefined ? {} : { snooze: thread.snooze }),
         ...(thread.restartContinuationOff === true ? { restartContinuationOff: true } : {}),
         ...(thread.messageWake === true ? { messageWake: true } : {}),
+        ...(coordinatorId === undefined && coordinatorSet.has(String(thread.id))
+          ? { coordinator: true }
+          : {}),
+        ...(coordinatorId === undefined ? {} : { coordinatorThreadId: coordinatorId }),
+        ...(coordinatorTitle === undefined ? {} : { coordinatorTitle }),
+        ...(thread.coordinatorWakeOff === true ? { coordinatorWakeOff: true } : {}),
       };
     });
 }
@@ -156,7 +178,9 @@ export function useWorkThreadNavigation(
         ) {
           return;
         }
-        setBootstrap(next);
+        setBootstrap((current) =>
+          current !== undefined && samePollingData(current, next) ? current : next,
+        );
       } catch {
         // A refresh that fails leaves the last list on screen.
       } finally {
@@ -196,7 +220,9 @@ export function useWorkThreadNavigation(
       .navigation()
       .then((next) => {
         if (!cancelled && mounted.current && request === requestGeneration.current) {
-          setBootstrap(next);
+          setBootstrap((current) =>
+            current !== undefined && samePollingData(current, next) ? current : next,
+          );
         }
       })
       .catch(() => undefined);
@@ -207,7 +233,12 @@ export function useWorkThreadNavigation(
   }, [options.changeRevision]);
 
   const navigation = useMemo(
-    () => buildWorkThreadNavigation(bootstrap?.threads ?? [], bootstrap?.runtime ?? []),
+    () =>
+      buildWorkThreadNavigation(
+        bootstrap?.threads ?? [],
+        bootstrap?.runtime ?? [],
+        bootstrap?.coordinatorThreadIds ?? [],
+      ),
     [bootstrap],
   );
 

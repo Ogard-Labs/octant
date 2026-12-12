@@ -15,7 +15,7 @@ import {
   type HandoverOutcome,
   type MovedThreadReference,
 } from "@octant/contracts";
-import { handoverBranch } from "@octant/domain";
+import { handoverBranch, remoteWithoutCredentials } from "@octant/domain";
 import { Schema } from "effect";
 import { redactHostSecrets } from "../process/secretRedaction";
 import {
@@ -238,7 +238,10 @@ export class ThreadHandovers {
     });
     if (pushed.status === "pushed" && destinationMemberId !== undefined) {
       const provider = this.#options.code.provider(thread.threadId);
-      const remoteUrl = planned.remoteUrl;
+      // The destination fetches through its own remote for that repository,
+      // so the notice names it without a token the clone's URL may hold.
+      const remoteUrl =
+        planned.remoteUrl === undefined ? undefined : remoteWithoutCredentials(planned.remoteUrl);
       if (remoteUrl !== undefined) {
         void this.#options.notify?.(destinationMemberId, {
           handoverId,
@@ -373,7 +376,7 @@ export class ThreadHandovers {
     if (thread.mode !== "code") return { status: "refused", reason: "refused" };
     const reading = await this.#options.source.read(thread);
     if (reading.status === "missing") return { status: "refused", reason: "refused" };
-    if (reading.delegated) return { status: "refused", reason: "delegated" };
+    if (reading.limited) return { status: "refused", reason: "delegated" };
     if (reading.busy) return { status: "refused", reason: "busy" };
     const root = await this.#options.code.checkoutRoot(thread.threadId);
     if (root === undefined) return { status: "refused", reason: "refused" };

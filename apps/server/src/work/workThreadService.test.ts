@@ -1240,6 +1240,7 @@ describe("WorkThreadService", () => {
       issueContext: {
         prepare: vi.fn(async () => ({
           status: "ready" as const,
+          host: "github.com",
           framed: {
             section: "workspace-context" as const,
             text: "framed",
@@ -3626,7 +3627,6 @@ describe("scheduling a Work thread's usage-limit resume", () => {
     const fixture = serviceFixture({ threads: [thread()], turns: [turn] });
     const defaults = new UsageLimitDefaults({
       settings: () => ({ resumeAtReset: true, snoozeUntilReset: true }),
-      personSent: () => true,
       providerInstanceOf: () => String(ids.provider),
       refusesHostContinuations: () => false,
       leftToAccountHandoff: () => false,
@@ -3817,6 +3817,7 @@ describe("scheduling a Work thread's usage-limit resume", () => {
         threadId: ids.thread,
         executing: false,
         limited: { resetsAt: "2026-07-19T13:00:00.000Z" },
+        stoppedTurnId: "72000000-0000-4000-8000-0000000000b2",
       },
     ]);
     expect((await fixture.service.bootstrap(ids.window)).runtime).toEqual(navigation.runtime);
@@ -3830,7 +3831,13 @@ describe("scheduling a Work thread's usage-limit resume", () => {
     });
 
     await expect(fixture.service.navigation(ids.window)).resolves.toMatchObject({
-      runtime: [{ awaitingInput: true, limited: {} }],
+      runtime: [
+        {
+          awaitingInput: true,
+          limited: {},
+          stoppedTurnId: "72000000-0000-4000-8000-0000000000b2",
+        },
+      ],
     });
   });
 
@@ -3872,6 +3879,77 @@ describe("scheduling a Work thread's usage-limit resume", () => {
 
     const navigation = await fixture.service.navigation(ids.window);
     expect(navigation.runtime).toEqual([{ threadId: ids.thread, executing: true }]);
+  });
+
+  const stoppedTurn = (
+    turnId: string,
+    status: "failed" | "cancelled" | "completed" | "running",
+    extra: object = {},
+  ) => {
+    const { failure: _limit, ...base } = usageLimitTurn();
+    return decodeWorkTurnState({
+      ...base,
+      requestId: `72000000-0000-4000-8000-0000000000${turnId}`,
+      turnId: `72000000-0000-4000-8000-0000000000${turnId}`,
+      status,
+      ...(status === "failed"
+        ? { failure: { category: "failed", message: "The provider refused the request." } }
+        : {}),
+      ...extra,
+    });
+  };
+
+  it("says a thread's latest turn failed, and which turn, until a retry or a later turn replaces it", async () => {
+    const failed = stoppedTurn("d1", "failed");
+    const fixture = serviceFixture({
+      threads: [thread()],
+      turns: [failed],
+      observeRuntime: () => ({ executing: false }),
+    });
+    expect((await fixture.service.navigation(ids.window)).runtime).toEqual([
+      {
+        threadId: ids.thread,
+        executing: false,
+        latestTurnFailed: true,
+        stoppedTurnId: "72000000-0000-4000-8000-0000000000d1",
+      },
+    ]);
+
+    const replaced = serviceFixture({
+      threads: [thread()],
+      turns: [failed, stoppedTurn("d2", "running")],
+      observeRuntime: () => ({ executing: true }),
+    });
+    expect((await replaced.service.navigation(ids.window)).runtime).toEqual([
+      { threadId: ids.thread, executing: true },
+    ]);
+  });
+
+  it("says nothing of failure for an interrupted, cancelled, completed or copied latest turn", async () => {
+    const interrupted = stoppedTurn("e1", "failed", {
+      failure: { category: "interrupted", message: "The host restarted during this turn." },
+    });
+    const copied = stoppedTurn("e2", "failed", {
+      carriedFrom: {
+        threadId: "72000000-0000-4000-8000-0000000000f1",
+        requestId: "72000000-0000-4000-8000-0000000000f2",
+      },
+    });
+    for (const turn of [
+      interrupted,
+      copied,
+      stoppedTurn("e3", "cancelled"),
+      stoppedTurn("e4", "completed"),
+    ]) {
+      const fixture = serviceFixture({
+        threads: [thread()],
+        turns: [turn],
+        observeRuntime: () => ({ executing: false }),
+      });
+      expect((await fixture.service.navigation(ids.window)).runtime).toEqual([
+        { threadId: ids.thread, executing: false },
+      ]);
+    }
   });
 
   it("refuses to hide a thread whose latest turn is not waiting on a usage limit", async () => {
@@ -4477,7 +4555,6 @@ describe("moving a Work thread to another account", () => {
     );
     const defaults = new UsageLimitDefaults({
       settings: () => ({ resumeAtReset: true, snoozeUntilReset: true }),
-      personSent: () => true,
       providerInstanceOf: () => String(ids.provider),
       refusesHostContinuations: () => false,
       leftToAccountHandoff: (stop) => {

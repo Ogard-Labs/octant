@@ -119,6 +119,71 @@ describe("Work turn attachment routes", () => {
     );
   });
 
+  it("hands a sent file's bytes back as data only to a window that may read its thread", async () => {
+    const stored = new TextEncoder().encode("<script>alert(1)</script>");
+    const readAttachment = vi.fn(async () => stored);
+    const route = routeFixture({ readAttachment });
+    const digest = "b".repeat(64);
+    const path = `/api/work/attachments/file?thread=${threadId}&attachment=${attachmentId}&byteLength=${String(stored.byteLength)}&digest=${digest}`;
+
+    const response = await route(request(path));
+    expect(response?.status).toBe(200);
+    // Whatever the file says it is, it is never served as a page or a script.
+    expect(response?.headers.get("content-type")).toBe("application/octet-stream");
+    expect(response?.headers.get("x-content-type-options")).toBe("nosniff");
+    expect(response?.headers.get("content-security-policy")).toBe("default-src 'none'; sandbox");
+    expect(response?.headers.get("content-disposition")).toBe("attachment");
+    expect(response?.headers.get("cache-control")).toBe("private, no-store");
+    expect(response?.headers.get("content-length")).toBe(String(stored.byteLength));
+    expect(new Uint8Array(await response!.arrayBuffer())).toEqual(stored);
+    expect(readAttachment).toHaveBeenCalledWith(windowId, threadId, {
+      attachmentId,
+      byteLength: stored.byteLength,
+      digest,
+    });
+
+    // A malformed reference, another method, an extra parameter, and a size
+    // past the attachment limit are refused before the store is read.
+    readAttachment.mockClear();
+    for (const refused of [
+      request(`${path}&size=small`),
+      request(path, { method: "POST" }),
+      request(path.replace(`digest=${digest}`, "digest=nothex")),
+      request(path.replace(/byteLength=\d+/, "byteLength=10485761")),
+      request(path.replace(`attachment=${attachmentId}`, "attachment=not-an-id")),
+    ]) {
+      expect((await route(refused))?.status).toBe(400);
+    }
+    expect(readAttachment).not.toHaveBeenCalled();
+
+    // No window capability, no read.
+    expect((await route(new Request(`http://127.0.0.1${path}`)))?.status).toBe(401);
+    expect(readAttachment).not.toHaveBeenCalled();
+
+    // A thread this window may not read is refused by the thread's own check.
+    readAttachment.mockRejectedValueOnce(
+      new WorkTurnServiceError({
+        category: "unauthorized",
+        message: "Work thread is unavailable for this window.",
+      }),
+    );
+    const unauthorized = await route(request(path));
+    expect(unauthorized?.status).toBe(401);
+    expect(unauthorized?.headers.get("content-type")).toBe("application/json");
+
+    // An id the thread never sent, or one another thread holds, is not in
+    // this thread's store and reads as unavailable.
+    readAttachment.mockRejectedValueOnce(
+      new WorkTurnServiceError({
+        category: "invalid",
+        message: "Work attachment is not available.",
+      }),
+    );
+    expect((await route(request(path)))?.status).toBe(400);
+
+    expect((await routeFixture()(request(path)))?.status).toBe(503);
+  });
+
   it("does not stage an attachment without a window capability", async () => {
     const stageAttachment = vi.fn();
     const route = routeFixture({ stageAttachment });

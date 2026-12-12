@@ -1,4 +1,5 @@
 import { decodeCodeLineAttributionQuery } from "@octant/contracts/code-operations";
+import type { ProjectForgeHost } from "../github/projectForgeHost";
 import { UsageLimitDefaults } from "../usage/usageLimitDefaults";
 import { usageLimitDefaultCommands } from "../usage/usageLimitDefaultCommands";
 import {
@@ -291,7 +292,7 @@ describe("CodeService reads", () => {
       settings: {
         defaultExecutionPolicy: "approval-gated",
         defaultPermissionPersistence: "current-session",
-        requireGitRepository: true,
+        requireGitRepository: false,
         defaultDiffLayout: "unified",
         // Always answered, so a window can tell this host from one that predates it.
         worktrees: { cleanup: {} },
@@ -492,6 +493,58 @@ describe("CodeService reads", () => {
     expect(later.checkouts).toContainEqual(
       expect.objectContaining({ id: ids.checkout, availability: "available" }),
     );
+  });
+
+  it("brings one thread's checkout back from Unavailable at once when the host looks again, even right after a window looked", async () => {
+    let at = Date.parse(now);
+    const unavailable = decodeCodeCheckoutIdentity({ ...checkout, availability: "unavailable" });
+    const fixture = serviceFixture({
+      threads: [thread()],
+      checkout: unavailable,
+      clock: () => new Date(at).toISOString(),
+    });
+    // A window just looked and the folder was still gone.
+    fixture.checkouts.observe.mockRejectedValueOnce(
+      new Error("Code Project binding is unavailable."),
+    );
+    await fixture.service.bootstrap(ids.window);
+    expect(fixture.checkouts.observe).toHaveBeenCalledTimes(1);
+    expect(fixture.persistence.journal.append).not.toHaveBeenCalled();
+
+    at += 5_000;
+    await fixture.service.recheckUnavailableCheckout(ids.window, ids.thread);
+    expect(fixture.checkouts.observe).toHaveBeenCalledTimes(2);
+    expect(fixture.persistence.journal.append).toHaveBeenCalledWith(
+      expect.objectContaining({
+        events: [
+          expect.objectContaining({
+            eventName: "code.checkout-observed@1",
+            payload: expect.objectContaining({
+              checkout: expect.objectContaining({ id: ids.checkout, availability: "available" }),
+            }),
+          }),
+        ],
+      }),
+    );
+  });
+
+  it("leaves a thread on its own checkout when the host looks again and its Project now uses another folder", async () => {
+    const unavailable = decodeCodeCheckoutIdentity({ ...checkout, availability: "unavailable" });
+    const superseding = decodeCodeCheckoutIdentity({
+      ...checkout,
+      id: "00000000-0000-4000-8000-000000001014",
+      availability: "available",
+    });
+    const fixture = serviceFixture({
+      threads: [thread()],
+      checkout: unavailable,
+      observedCheckout: superseding,
+    });
+
+    await fixture.service.recheckUnavailableCheckout(ids.window, ids.thread);
+
+    expect(fixture.checkouts.observe).toHaveBeenCalledTimes(1);
+    expect(fixture.persistence.journal.append).not.toHaveBeenCalled();
   });
 
   it("does not re-observe an available checkout during bootstrap", async () => {
@@ -731,6 +784,35 @@ describe("CodeService reads", () => {
       items: [issues[0]],
       hiddenCount: 0,
     });
+  });
+
+  it("shows a touched issue only on the host its Project resolved, and none before the host is known", async () => {
+    const onHost = (host: string | undefined) => ({
+      forge: "github" as const,
+      ...(host === undefined ? {} : { host }),
+      owner: "octant",
+      repository: "octant",
+      number: 3,
+      observedAt: "2026-11-24T09:00:00.000Z",
+    });
+    const issues = [onHost("github.acme.example"), onHost(undefined)];
+    const navigationOn = async (host: string | undefined) =>
+      (
+        await serviceFixture({
+          touchedIssues: {
+            issuesFor: () => issues,
+            linearConnected: () => false,
+            repositoryHost: () => host,
+          },
+        }).service.navigation(ids.window)
+      ).runtime[0]?.touchedIssues;
+
+    expect(await navigationOn("github.acme.example")).toEqual({
+      items: [issues[0]],
+      hiddenCount: 0,
+    });
+    expect(await navigationOn("github.com")).toEqual({ items: [issues[1]], hiddenCount: 0 });
+    expect(await navigationOn(undefined)).toBeUndefined();
   });
 
   it("keeps navigation rows without pull-request facts when the snapshot source fails or GitHub is revoked", async () => {
@@ -1345,6 +1427,62 @@ describe("CodeService commands", () => {
     expect((await start(rememberedFullAccessProject as Project)).executionPolicy).toBe(
       "full-access",
     );
+  });
+
+  it("starts a thread for a routine's window only when the host decided the launch", async () => {
+    const fixture = serviceFixture({ project: approvalGatedProject as Project });
+    const settings = (await fixture.service.bootstrap(ids.window)).settings;
+    fixture.persistence.readCodeSettings.mockReturnValue({
+      settings: {
+        ...settings,
+        defaultModel: { providerInstanceId: ids.provider, modelId: "model-a" },
+      },
+    } as never);
+    // The routine's scope reaches the Project as the host does.
+    fixture.access.canAccessProject.mockReturnValue(true);
+
+    // Code's own rule stands for anything else a routine's window asks.
+    await expect(
+      fixture.service.startProjectThread(ROUTINE_HOST_SCOPE_ID, {
+        projectId: ids.project,
+        title: "From a routine",
+        permissionMode: "ask-first",
+      }),
+    ).rejects.toMatchObject({ failure: { category: "unauthorized" } });
+
+    const started = await fixture.service.startProjectThread(ROUTINE_HOST_SCOPE_ID, {
+      projectId: ids.project,
+      title: "From a routine",
+      permissionMode: "ask-first",
+      launchDecidedByHost: true,
+    });
+    expect(started).toMatchObject({
+      projectId: ids.project,
+      title: "From a routine",
+      executionPolicy: "approval-gated",
+    });
+    // A routine's run is never the person: the journal names the host.
+    expect(fixture.persistence.journal.append).toHaveBeenCalledWith(
+      expect.objectContaining({
+        events: [
+          expect.objectContaining({
+            eventName: "code.thread-created@1",
+            actor: expect.objectContaining({ kind: "system" }),
+          }),
+        ],
+      }),
+    );
+
+    // The host's decision never reaches a Project the scope cannot.
+    fixture.access.canAccessProject.mockReturnValue(false);
+    await expect(
+      fixture.service.startProjectThread(ROUTINE_HOST_SCOPE_ID, {
+        projectId: ids.project,
+        title: "From a routine",
+        permissionMode: "ask-first",
+        launchDecidedByHost: true,
+      }),
+    ).rejects.toMatchObject({ failure: { category: "unauthorized" } });
   });
 
   it("starts no Project thread without a default Code model, or in a Project that is not a Code Project", async () => {
@@ -2757,7 +2895,7 @@ describe("CodeService commands", () => {
       threads: [],
       project: rememberedFullAccessProject,
       issueContext: {
-        prepare: vi.fn(async () => ({ status: "ready", framed: {} }) as never),
+        prepare: vi.fn(async () => ({ status: "ready", framed: {}, host: "github.com" }) as never),
         bindCreatedThread: vi.fn(() => ({ kind: "recorded" }) as never),
         peekFramedForFirstTurn: vi.fn(),
         consumeFramedForFirstTurn: vi.fn(),
@@ -2782,6 +2920,108 @@ describe("CodeService commands", () => {
       { forge: "github", owner: "octant", repository: "octant", number: 7 },
       "created-from",
     );
+  });
+
+  it("links a thread made from an Enterprise issue on the host the issue was read on", async () => {
+    const link = vi.fn(() => ({ status: "linked" as const, linkedIssues: [] }));
+    const fixture = serviceFixture({
+      threads: [],
+      project: rememberedFullAccessProject,
+      issueContext: {
+        prepare: vi.fn(
+          async () => ({ status: "ready", framed: {}, host: "github.example.com" }) as never,
+        ),
+        bindCreatedThread: vi.fn(() => ({ kind: "recorded" }) as never),
+        peekFramedForFirstTurn: vi.fn(),
+        consumeFramedForFirstTurn: vi.fn(),
+        takeFramedForFirstTurn: vi.fn(),
+      },
+      linkedIssues: { list: () => [], link, unlink: vi.fn(), resolveLinear: vi.fn() },
+    });
+
+    await fixture.service.execute(ids.window, {
+      kind: "create-code-thread",
+      thread: thread({ executionPolicy: "approval-gated" }),
+      issueContext: { owner: "octant", name: "octant", number: 7 },
+    } as never);
+
+    expect(link).toHaveBeenCalledWith(
+      String(ids.thread),
+      {
+        forge: "github",
+        owner: "octant",
+        repository: "octant",
+        number: 7,
+        host: "github.example.com",
+      },
+      "created-from",
+    );
+  });
+
+  it("links a person's GitHub reference on the thread's Project host, and unlinks a link as listed", async () => {
+    const link = vi.fn(() => ({ status: "linked" as const, linkedIssues: [] }));
+    const unlink = vi.fn(() => ({ status: "unlinked" as const, linkedIssues: [] }));
+    const githubHost = vi.fn(
+      async (_threadId: string, named: string | undefined): Promise<ProjectForgeHost> =>
+        named === undefined
+          ? { status: "host", host: "github.example.com" }
+          : named === "ghe.other.example"
+            ? { status: "signed-out", host: named }
+            : { status: "host", host: named },
+    );
+    const fixture = serviceFixture({
+      threads: [thread()],
+      linkedIssues: { list: () => [], link, unlink, githubHost, resolveLinear: vi.fn() },
+    });
+
+    await fixture.service.execute(ids.window, {
+      kind: "link-code-thread-issue",
+      threadId: ids.thread,
+      reference: "acme/widgets#12",
+    } as never);
+    const listed = { forge: "github", owner: "acme", repository: "widgets", number: 3 } as const;
+    await fixture.service.execute(ids.window, {
+      kind: "unlink-code-thread-issue",
+      threadId: ids.thread,
+      issue: listed,
+    } as never);
+
+    expect(githubHost).toHaveBeenCalledWith(String(ids.thread), undefined);
+    expect(link).toHaveBeenCalledWith(
+      String(ids.thread),
+      {
+        forge: "github",
+        owner: "acme",
+        repository: "widgets",
+        number: 12,
+        host: "github.example.com",
+      },
+      "person",
+      undefined,
+    );
+    expect(unlink).toHaveBeenCalledWith(String(ids.thread), listed, undefined);
+
+    // A pasted link keeps its own host; one nobody signed in to is refused.
+    await fixture.service.execute(ids.window, {
+      kind: "link-code-thread-issue",
+      threadId: ids.thread,
+      reference: "https://github.com/acme/widgets/issues/5",
+    } as never);
+    expect(link).toHaveBeenLastCalledWith(
+      String(ids.thread),
+      { forge: "github", owner: "acme", repository: "widgets", number: 5 },
+      "person",
+      undefined,
+    );
+    const refused = await fixture.service.execute(ids.window, {
+      kind: "link-code-thread-issue",
+      threadId: ids.thread,
+      reference: "https://ghe.other.example/acme/widgets/issues/5",
+    } as never);
+    expect(refused).toMatchObject({
+      outcome: { status: "refused", reason: "github-signed-out", host: "ghe.other.example" },
+    });
+    expect(link).toHaveBeenCalledTimes(2);
   });
 
   it("refuses a thread that starts from both an issue and a terminal session", async () => {
@@ -5086,6 +5326,120 @@ describe("CodeService managed thread creation", () => {
     expect(appended).toEqual(["code.checkout-observed@1", "code.thread-created@1"]);
   });
 
+  it("starts a Project thread on a new worktree from the base the launch names, from origin as that Project's own setting says", async () => {
+    const port = mockCreationPort();
+    const fixture = serviceFixture({
+      threads: [],
+      project: approvalGatedProject as Project,
+      managedThreadCreation: port as never,
+    });
+    const settings = (await fixture.service.bootstrap(ids.window)).settings;
+    fixture.persistence.readCodeSettings.mockReturnValue({
+      settings: {
+        ...settings,
+        defaultModel: { providerInstanceId: ids.provider, modelId: "model-a" },
+        worktrees: {
+          startFromOrigin: true,
+          byProject: { [String(ids.project)]: { startFromOrigin: false } },
+        },
+      },
+    } as never);
+
+    const thread = await fixture.service.startProjectThread(ids.window, {
+      projectId: ids.project,
+      title: "Review the upload fix",
+      permissionMode: "accept-edits",
+      worktree: { branch: "feature/managed", baseRef: "development" },
+    });
+
+    expect(port.prepare).toHaveBeenCalledWith(
+      expect.objectContaining({
+        projectId: ids.project,
+        branchIntent: "feature/managed",
+        sourceBranch: "development",
+        startFromOrigin: false,
+        executionPolicy: "auto-accept-edits",
+      }),
+      expect.anything(),
+    );
+    expect(thread).toMatchObject({
+      projectId: ids.project,
+      title: "Review the upload fix",
+      checkoutId: managedCheckoutId,
+      executionPolicy: "auto-accept-edits",
+      deliveryTarget: { branchIntent: "feature/managed" },
+    });
+  });
+
+  it("a launch onto a new worktree from a detached checkout starts it from the checkout's current commit", async () => {
+    const oid = "d".repeat(40);
+    const detached = decodeCodeCheckoutIdentity({ ...checkout, head: { kind: "detached", oid } });
+    const port = mockCreationPort();
+    const fixture = serviceFixture({
+      threads: [],
+      project: approvalGatedProject as Project,
+      observedCheckout: detached,
+      checkout: detached,
+      managedThreadCreation: port as never,
+    });
+    const settings = (await fixture.service.bootstrap(ids.window)).settings;
+    fixture.persistence.readCodeSettings.mockReturnValue({
+      settings: {
+        ...settings,
+        defaultModel: { providerInstanceId: ids.provider, modelId: "model-a" },
+        worktrees: { startFromOrigin: true },
+      },
+    } as never);
+
+    await fixture.service.startProjectThread(ids.window, {
+      projectId: ids.project,
+      title: "Try it from here",
+      worktree: {},
+    });
+
+    // No branch named the base, so the commit is the source: fetching
+    // `origin/<commit>` would fail, and the Project's default start-from-origin
+    // setting must not send it there.
+    expect(port.prepare).toHaveBeenCalledWith(
+      expect.objectContaining({ sourceRevision: oid, startFromOrigin: false }),
+      expect.anything(),
+    );
+  });
+
+  it("starts a new worktree whose base is a commit from that commit without asking the remote for it", async () => {
+    const oid = "e".repeat(40);
+    const port = mockCreationPort();
+    const fixture = serviceFixture({ threads: [], managedThreadCreation: port as never });
+
+    await fixture.service.execute(ids.window, {
+      ...managedCommand,
+      deliveryTarget: { ...managedCommand.deliveryTarget, proposedBaseBranch: oid },
+      sourceBranch: oid,
+      startFromOrigin: true,
+    });
+
+    expect(port.prepare).toHaveBeenCalledWith(
+      expect.objectContaining({ sourceRevision: oid, startFromOrigin: false }),
+      expect.anything(),
+    );
+  });
+
+  it("keeps a named branch base on the remote", async () => {
+    const port = mockCreationPort();
+    const fixture = serviceFixture({ threads: [], managedThreadCreation: port as never });
+
+    await fixture.service.execute(ids.window, managedCommand);
+
+    expect(port.prepare).toHaveBeenCalledWith(
+      expect.objectContaining({ sourceBranch: "development", startFromOrigin: true }),
+      expect.anything(),
+    );
+    expect(port.prepare).not.toHaveBeenCalledWith(
+      expect.objectContaining({ sourceRevision: expect.anything() }),
+      expect.anything(),
+    );
+  });
+
   it("binds a worktree made on a server as a remote-root checkout this host never resolves", async () => {
     const port = mockCreationPort({
       prepare: async () => ({
@@ -6630,7 +6984,9 @@ describe("CodeService.openCitedFile", () => {
       mkdirSync(join(root, "src"), { recursive: true });
       writeFileSync(join(root, "src", "app.ts"), "export {};\n");
       writeFileSync(join(parent, "concepts.html"), "<h1>Concepts</h1>\n");
-      const fixture = serviceFixture();
+      const fixture = serviceFixture({
+        content: { newContentId: () => randomUUID() },
+      });
       fixture.roots.resolve.mockResolvedValue({
         fileId: ids.file,
         rootPath: root,
@@ -6667,6 +7023,73 @@ describe("CodeService.openCitedFile", () => {
         actsAsHostPerson: false,
       });
       expect(restricted.result).toMatchObject({ status: "refused", reason: "person-only" });
+
+      const pngBytes = new Uint8Array([
+        0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, 0x00, 0x00, 0x00, 0x0d,
+      ]);
+      writeFileSync(join(parent, "preview.png"), pngBytes);
+      const image = await fixture.service.openCitedFile(ids.window, {
+        ...at,
+        path: join(parent, "preview.png"),
+        actsAsHostPerson: true,
+      });
+      expect(image.result).toMatchObject({
+        status: "host-image",
+        path: join(parent, "preview.png"),
+        mediaType: "image/png",
+      });
+      if (image.result.status !== "host-image") throw new Error("expected a host image");
+      const imageContent = await fixture.service.readContent(
+        ids.window,
+        image.result.content.contentId,
+      );
+      expect(Buffer.compare(imageContent.bytes, pngBytes)).toBe(0);
+    } finally {
+      rmSync(parent, { recursive: true, force: true });
+    }
+  });
+
+  it("under Strict opens a file only inside the thread's checkout or extra folders, links followed", async () => {
+    const parent = realpathSync(mkdtempSync(join(tmpdir(), "octant-code-cited-")));
+    try {
+      const root = join(parent, "checkout");
+      const extra = join(parent, "extra");
+      mkdirSync(root, { recursive: true });
+      mkdirSync(extra);
+      writeFileSync(join(extra, "notes.md"), "notes\n");
+      writeFileSync(join(parent, "trace.js"), "trace\n");
+      symlinkSync(join(parent, "trace.js"), join(extra, "link.js"));
+      let strict = true;
+      const fixture = serviceFixture({
+        content: { newContentId: () => randomUUID() },
+        threadStrict: () => strict,
+        resolveThreadExtraFolders: () => [extra],
+      });
+      fixture.roots.resolve.mockResolvedValue({
+        fileId: ids.file,
+        rootPath: root,
+        rootIdentity: { device: "7", inode: "8" },
+      });
+      const open = (path: string) =>
+        fixture.service.openCitedFile(ids.window, {
+          threadId: ids.thread,
+          checkoutId: checkout.id,
+          path,
+          actsAsHostPerson: true,
+        });
+
+      expect((await open(join(extra, "notes.md"))).result).toMatchObject({
+        status: "host-file",
+        path: join(extra, "notes.md"),
+      });
+      for (const path of [join(parent, "trace.js"), join(extra, "link.js"), "../trace.js"]) {
+        expect((await open(path)).result).toMatchObject({ status: "refused", reason: "strict" });
+      }
+      strict = false;
+      expect((await open("../trace.js")).result).toMatchObject({
+        status: "host-file",
+        path: join(parent, "trace.js"),
+      });
     } finally {
       rmSync(parent, { recursive: true, force: true });
     }
@@ -7603,6 +8026,8 @@ function serviceFixture(
     readonly isProviderModelAllowed?: CodeServiceOptions["isProviderModelAllowed"];
     readonly serverCheckout?: CodeServiceOptions["serverCheckout"];
     readonly readCodeFileReferencesByContentId?: CodePersistencePort["readCodeFileReferencesByContentId"];
+    readonly threadStrict?: CodeServiceOptions["threadStrict"];
+    readonly resolveThreadExtraFolders?: CodeServiceOptions["resolveThreadExtraFolders"];
   } = {},
 ) {
   const threads = options.threads ?? [thread()];
@@ -7697,6 +8122,10 @@ function serviceFixture(
   });
   const service = new CodeService({
     ...(options.moveHold === undefined ? {} : { moveHold: options.moveHold }),
+    ...(options.threadStrict === undefined ? {} : { threadStrict: options.threadStrict }),
+    ...(options.resolveThreadExtraFolders === undefined
+      ? {}
+      : { resolveThreadExtraFolders: options.resolveThreadExtraFolders }),
     ...(options.readLatestFinishedReceipt === undefined
       ? {}
       : { readLatestFinishedReceipt: options.readLatestFinishedReceipt }),
@@ -8605,7 +9034,11 @@ describe("scheduling a Code thread's usage-limit resume", () => {
     fixture.persistence.readCodeRuntimeWorks.mockReturnValue(waitingProviderWork());
 
     const parked = await fixture.service.navigation(ids.window);
-    expect(parked.runtime[0]).toMatchObject({ executing: false, limited: { resetsAt } });
+    expect(parked.runtime[0]).toMatchObject({
+      executing: false,
+      limited: { resetsAt },
+      stoppedTurnId: operationId,
+    });
     expect(parked.runtime[0]).not.toHaveProperty("awaitingInput");
 
     fixture.persistence.readCodeRuntimeWorks.mockReturnValue([
@@ -8623,6 +9056,72 @@ describe("scheduling a Code thread's usage-limit resume", () => {
     ]);
     const resumed = await fixture.service.navigation(ids.window);
     expect(resumed.runtime[0]).not.toHaveProperty("limited");
+  });
+
+  it("says a thread's latest turn failed until a retry or a later turn replaces it", async () => {
+    const providerTurn = (index: number, state: string) => ({
+      work: decodeCodeRuntimeWork({
+        id: testUuid(3110 + index),
+        threadId: ids.thread,
+        kind: "provider-turn",
+        state,
+        updatedAt: now,
+      }),
+      firstSequence: index + 1,
+    });
+    const fixture = serviceFixture({ threads: [thread()] });
+    fixture.persistence.readCodeRuntimeWorks.mockReturnValue([providerTurn(0, "failed")]);
+    expect((await fixture.service.navigation(ids.window)).runtime[0]).toMatchObject({
+      latestTurnFailed: true,
+      stoppedTurnId: testUuid(3110),
+    });
+    // A later turn that fails again is a new stop, named by its own turn.
+    fixture.persistence.readCodeRuntimeWorks.mockReturnValue([
+      providerTurn(0, "failed"),
+      providerTurn(1, "failed"),
+    ]);
+    expect((await fixture.service.navigation(ids.window)).runtime[0]).toMatchObject({
+      latestTurnFailed: true,
+      stoppedTurnId: testUuid(3111),
+    });
+
+    fixture.persistence.readCodeRuntimeWorks.mockReturnValue([
+      providerTurn(0, "failed"),
+      providerTurn(1, "running"),
+    ]);
+    expect((await fixture.service.navigation(ids.window)).runtime[0]).not.toHaveProperty(
+      "latestTurnFailed",
+    );
+    expect((await fixture.service.navigation(ids.window)).runtime[0]).not.toHaveProperty(
+      "stoppedTurnId",
+    );
+  });
+
+  it("says nothing of failure for an interrupted, cancelled, completed or copied latest turn", async () => {
+    const fixture = serviceFixture({ threads: [thread()] });
+    for (const state of ["interrupted", "completed"]) {
+      fixture.persistence.readCodeRuntimeWorks.mockReturnValue([
+        {
+          work: decodeCodeRuntimeWork({
+            id: testUuid(3120),
+            threadId: ids.thread,
+            kind: "provider-turn",
+            state,
+            updatedAt: now,
+          }),
+          firstSequence: 1,
+        },
+      ]);
+      expect((await fixture.service.navigation(ids.window)).runtime[0]).not.toHaveProperty(
+        "latestTurnFailed",
+      );
+    }
+    // A fork copies the source's conversation into provider context, never its
+    // works, so a forked thread has no failed turn of its own to report.
+    fixture.persistence.readCodeRuntimeWorks.mockReturnValue([]);
+    expect((await fixture.service.navigation(ids.window)).runtime[0]).not.toHaveProperty(
+      "latestTurnFailed",
+    );
   });
 
   it("marks the navigation row Limited when a running turn stops at a usage limit", async () => {
@@ -8680,7 +9179,6 @@ describe("scheduling a Code thread's usage-limit resume", () => {
     fixture.persistence.readCodeRuntimeWorks.mockReturnValue(waitingProviderWork());
     const defaults = new UsageLimitDefaults({
       settings: () => ({ resumeAtReset: true, snoozeUntilReset: false }),
-      personSent: () => true,
       providerInstanceOf: () => "provider",
       refusesHostContinuations: () => false,
       leftToAccountHandoff: () => false,

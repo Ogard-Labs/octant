@@ -11,6 +11,7 @@ import type {
 } from "@octant/contracts";
 import { DEFAULT_AGENT_RUN_CONCURRENCY, MAX_AGENT_RUN_RESULT_CHARACTERS } from "@octant/contracts";
 import {
+  agentRunExecutionRank,
   agentRunPoolRouteWaitingReason,
   agentRunResultReference,
   effectiveAgentRunExecutionTarget,
@@ -116,6 +117,7 @@ export interface AgentRunProcessSupervisorPort {
   readonly steer?: (input: {
     readonly runId: AgentRunId;
     readonly message: string;
+    readonly source?: "person" | "lead";
   }) => Promise<"steered" | "unsupported">;
 }
 
@@ -910,6 +912,21 @@ export class AgentRunOrchestrationService {
     liveAuthority: AgentRunAuthority,
     input?: { readonly ownerWindowId?: string },
   ): AgentRunCommandResult {
+    // Checked before the retry is journaled, so a refused retry leaves the
+    // run failed rather than queued under a grant that no longer holds it. A
+    // parent lowered below its helper is the person's answer, so it comes
+    // back as a refused command rather than an error.
+    const current = this.#persistence.getById(runId);
+    // A workspace that no longer holds (a rebound Work Project, a Code
+    // worktree that no longer verifies) is refused the same way, before the
+    // retry is journaled.
+    const refusal =
+      current === undefined
+        ? undefined
+        : (this.#authorityDrift(current.authority, liveAuthority) ??
+          this.#workspaceRefusal(current.workspaceReceipt));
+    if (refusal !== undefined)
+      return { kind: "run-command-failed", reason: "unsupported-transition", message: refusal };
     const retried = this.#persistence.applyCommand({
       kind: "retry-agent-run",
       runId,
@@ -1003,7 +1020,11 @@ export class AgentRunOrchestrationService {
         reason: "unsupported-transition",
         message: "The parent execution authority is no longer available.",
       };
-    this.#assertAuthorityWithinLiveAuthority(current.authority, authority);
+    const refusal =
+      this.#authorityDrift(current.authority, authority) ??
+      this.#workspaceRefusal(current.workspaceReceipt);
+    if (refusal !== undefined)
+      return { kind: "run-command-failed", reason: "unsupported-transition", message: refusal };
     // A person resuming the run is the release a restart waits for.
     const releasedRestartHold = this.#heldSinceRestart.delete(runId);
     if (waitingOnDependencies) {
@@ -1036,6 +1057,7 @@ export class AgentRunOrchestrationService {
     readonly runId: AgentRunId;
     readonly expectedVersion: number;
     readonly message: string;
+    readonly source?: "person" | "lead";
   }): Promise<AgentRunCommandResult> {
     const current = this.#persistence.getById(input.runId);
     if (current === undefined) {
@@ -1062,6 +1084,7 @@ export class AgentRunOrchestrationService {
     const outcome = await this.#processes.steer({
       runId: input.runId,
       message: input.message,
+      ...(input.source === undefined ? {} : { source: input.source }),
     });
     if (outcome !== "steered") {
       return {
@@ -1575,32 +1598,26 @@ export class AgentRunOrchestrationService {
   }
 
   #assertWorkspaceAllowed(workspace: AgentRun["workspaceReceipt"]): void {
-    if (workspace.kind === "chat-virtual") return;
+    const refusal = this.#workspaceRefusal(workspace);
+    if (refusal !== undefined) throw new AgentRunOrchestrationError("workspace-denied", refusal);
+  }
+
+  /** Why a run may not execute in its workspace now, or undefined when it may. */
+  #workspaceRefusal(workspace: AgentRun["workspaceReceipt"]): string | undefined {
+    if (workspace.kind === "chat-virtual") return undefined;
     if (workspace.kind === "work-root") {
-      if (this.#workBinding !== undefined && !this.#workBinding.isCurrent(workspace)) {
-        throw new AgentRunOrchestrationError(
-          "workspace-denied",
-          "Work AgentRun cannot escape the current Project binding.",
-        );
-      }
-      return;
+      return this.#workBinding !== undefined && !this.#workBinding.isCurrent(workspace)
+        ? "Work AgentRun cannot escape the current Project binding."
+        : undefined;
     }
     if (workspace.kind === "code-worktree") {
-      if (this.#worktree.isParentCheckout(workspace)) {
-        throw new AgentRunOrchestrationError(
-          "workspace-denied",
-          "AgentRun cannot execute in the parent checkout.",
-        );
-      }
-      if (!workspace.verified || !this.#worktree.isVerifiedIsolation(workspace)) {
-        throw new AgentRunOrchestrationError(
-          "workspace-denied",
-          "Code AgentRun requires a verified isolated worktree.",
-        );
-      }
-      return;
+      if (this.#worktree.isParentCheckout(workspace))
+        return "AgentRun cannot execute in the parent checkout.";
+      if (!workspace.verified || !this.#worktree.isVerifiedIsolation(workspace))
+        return "Code AgentRun requires a verified isolated worktree.";
+      return undefined;
     }
-    throw new AgentRunOrchestrationError("workspace-denied", "Unsupported AgentRun workspace.");
+    return "Unsupported AgentRun workspace.";
   }
 
   #assertLiveGrantWithinParentCeiling(
@@ -1614,13 +1631,7 @@ export class AgentRunOrchestrationService {
         "Live authority drifted wider than the parent AgentRun authority ceiling.",
       );
     }
-    const executionRank: Record<AgentRunAuthority["executionPolicy"], number> = {
-      plan: 0,
-      "approval-gated": 1,
-      "auto-accept-edits": 2,
-      "full-access": 3,
-    };
-    if (executionRank[live.executionPolicy] > executionRank[parentCeiling.executionPolicy]) {
+    if (agentRunExecutionRank(live) > agentRunExecutionRank(parentCeiling)) {
       throw new AgentRunOrchestrationError(
         "authority-drift",
         "Live authority drifted wider than the parent AgentRun execution policy ceiling.",
@@ -1638,34 +1649,23 @@ export class AgentRunOrchestrationService {
   }
 
   #assertAuthorityWithinLiveAuthority(effective: AgentRunAuthority, live: AgentRunAuthority): void {
+    const drift = this.#authorityDrift(effective, live);
+    if (drift !== undefined) throw new AgentRunOrchestrationError("authority-drift", drift);
+  }
+
+  /** Why the live grant no longer holds the admitted authority, if it does not. */
+  #authorityDrift(effective: AgentRunAuthority, live: AgentRunAuthority): string | undefined {
     const booleanKeys = ["filesystem", "shell", "git", "network", "tools", "subagents"] as const;
-    if (booleanKeys.some((key) => effective[key] && !live[key])) {
-      throw new AgentRunOrchestrationError(
-        "authority-drift",
-        "Live authority no longer permits the admitted AgentRun authority.",
-      );
-    }
-    const executionRank: Record<AgentRunAuthority["executionPolicy"], number> = {
-      plan: 0,
-      "approval-gated": 1,
-      "auto-accept-edits": 2,
-      "full-access": 3,
-    };
-    if (executionRank[effective.executionPolicy] > executionRank[live.executionPolicy]) {
-      throw new AgentRunOrchestrationError(
-        "authority-drift",
-        "Live authority no longer permits the admitted AgentRun execution policy.",
-      );
-    }
+    if (booleanKeys.some((key) => effective[key] && !live[key]))
+      return "Live authority no longer permits the admitted AgentRun authority.";
+    if (agentRunExecutionRank(effective) > agentRunExecutionRank(live))
+      return "Live authority no longer permits the admitted AgentRun execution policy.";
     if (
       effective.permissionPersistence === "project-default" &&
       live.permissionPersistence !== "project-default"
-    ) {
-      throw new AgentRunOrchestrationError(
-        "authority-drift",
-        "Live authority no longer permits the admitted AgentRun permission persistence.",
-      );
-    }
+    )
+      return "Live authority no longer permits the admitted AgentRun permission persistence.";
+    return undefined;
   }
 }
 

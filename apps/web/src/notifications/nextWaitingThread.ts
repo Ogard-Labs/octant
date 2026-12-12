@@ -2,9 +2,10 @@ import type { ThreadAttentionSignal } from "./threadAttention";
 
 /**
  * Approvals and questions stop an agent cold, so they come before a finished
- * turn nobody has looked at. A failed turn is not here: the host's thread
- * listing does not report one, and a status is never inferred from silence.
- * A due follow-up is a reminder, not a thread that is waiting.
+ * turn nobody has looked at. A failed or usage-limited turn is not here: the
+ * host's thread listing reports it and it raises a notification, but it is a
+ * stop, not a signal, so it is not in the jump order. A due follow-up is a
+ * reminder, not a thread that is waiting.
  */
 const WAITING_PRIORITY: Partial<Record<ThreadAttentionSignal["reason"], number>> = {
   "approval-required": 0,

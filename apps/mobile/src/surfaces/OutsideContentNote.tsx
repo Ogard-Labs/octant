@@ -13,18 +13,23 @@ function readTime(at: string | undefined): string | undefined {
   return Number.isNaN(parsed.getTime()) ? undefined : parsed.toLocaleString();
 }
 
-/** Why a marked thread asks for this one call and what marked it, ahead of the choices. */
+/**
+ * Why a marked thread asks for this one call and what marked it, ahead of the
+ * choices. It is neutral, as the desktop's Outside content mark is: it was
+ * amber, which read as one more thing waiting on the person beside the ask
+ * itself. The arrow into a box is the desktop's glyph for outside content.
+ */
 export function OutsideContentNote(props: { readonly outsideContent: ApprovalOutsideContent }) {
   const { colors } = useTheme();
   const { reason, rows, more } = approvalOutsideContentLines(props.outsideContent, readTime);
   return (
     <View
       accessibilityRole="alert"
-      style={[styles.note, { borderLeftColor: colors.warning }]}
+      style={[styles.note, { borderLeftColor: colors.hairlineStrong }]}
       testID="mobile-native-harness-approval-outside-content"
     >
       <View style={styles.lead}>
-        <Icon color={colors.warning} name="warning-outline" size={16} />
+        <Icon color={colors.textStrong} name="enter-outline" size={16} />
         <Text style={[mobileTypography.section, styles.leadText, { color: colors.textPrimary }]}>
           {MOBILE_COPY.outsideContentLead}
         </Text>

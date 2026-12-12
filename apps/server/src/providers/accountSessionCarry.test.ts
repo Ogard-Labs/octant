@@ -96,7 +96,7 @@ describe("carrying a session to another account of the same provider", () => {
       readInstance: (id) => instances.get(String(id)),
       resolveDriver: () => ({
         nativeSessions: {
-          list: () => Effect.succeed([]),
+          list: () => Effect.succeed({ sessions: [], more: false }),
           adopt,
           ...(carry === null || carry === undefined ? {} : { carry }),
         },
@@ -159,6 +159,24 @@ describe("carrying a session to another account of the same provider", () => {
       status: "text",
       cause: "provider-cannot-carry",
     });
+    expect(carried).toEqual([]);
+  });
+
+  it("keeps the text handoff between two accounts of a provider the shared rule does not name, though its driver could bring a session", async () => {
+    const otherCodex = decodeProviderInstanceId("80000000-0000-4000-8000-000000000934");
+    const account = instances.get(String(codex));
+    if (account === undefined) throw new Error("The Codex account fixture is missing.");
+    instances.set(String(otherCodex), { ...account, id: otherCodex });
+    const carry = carrier(() => Effect.die("never adopted"));
+
+    expect(carry.sameProvider(codex, otherCodex)).toBe(true);
+    expect(
+      await carry.carry({
+        ...request(otherCodex),
+        fromInstanceId: codex,
+        resumeCursor: { driverKind: "codex", value: nativeSessionId },
+      }),
+    ).toEqual({ status: "text", cause: "provider-cannot-carry" });
     expect(carried).toEqual([]);
   });
 

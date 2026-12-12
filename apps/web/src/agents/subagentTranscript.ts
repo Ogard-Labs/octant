@@ -29,6 +29,7 @@ export type SubagentTranscriptItem =
  */
 const SENT_KINDS: ReadonlyArray<{ readonly prefix: string; readonly label: string }> = [
   { prefix: "steering: ", label: "Your steering note" },
+  { prefix: "lead-steering: ", label: "From parent" },
   { prefix: "follow-up: ", label: "Your follow-up" },
   { prefix: "answer: ", label: "Your answer" },
 ];
@@ -43,10 +44,12 @@ export function subagentTranscript(
   entries: ReadonlyArray<AgentRunConversationEntry>,
 ): ReadonlyArray<SubagentTranscriptItem> {
   const items: SubagentTranscriptItem[] = [];
+  let lastWasNotice = false;
   for (const entry of entries) {
     const key = `${String(entry.generation ?? 1)}:${String(entry.sequence)}`;
     const last = items.at(-1);
     if (entry.kind === "tool" && entry.tool !== undefined) {
+      lastWasNotice = false;
       const tool = entry.tool;
       const row: TurnActivityRow = {
         kind: "tool",
@@ -76,21 +79,32 @@ export function subagentTranscript(
       continue;
     }
     if (entry.kind === "assistant") {
-      if (last?.kind === "reply") {
+      if (last?.kind === "reply" && !lastWasNotice) {
         replaceItem(items, last, { ...last, text: last.text + entry.text });
         continue;
       }
+      lastWasNotice = false;
       items.push({ kind: "reply", key, text: entry.text });
       continue;
     }
     if (entry.childActivity === undefined) {
       if (entry.text.startsWith("task: ")) continue;
+      if (entry.text.startsWith("notice: ")) {
+        const noticeText = entry.text.slice("notice: ".length);
+        if (noticeText.trim().length > 0) {
+          lastWasNotice = true;
+          items.push({ kind: "reply", key, text: noticeText });
+        }
+        continue;
+      }
       if (entry.text.startsWith("resume: ")) {
+        lastWasNotice = false;
         items.push({ kind: "status", key, text: "Resumed." });
         continue;
       }
       const sent = SENT_KINDS.find((candidate) => entry.text.startsWith(candidate.prefix));
       if (sent !== undefined) {
+        lastWasNotice = false;
         items.push({
           kind: "message",
           key,
@@ -101,6 +115,7 @@ export function subagentTranscript(
       }
     }
     if (entry.text.trim().length === 0) continue;
+    lastWasNotice = false;
     items.push({ kind: "status", key, text: entry.text });
   }
   return items;

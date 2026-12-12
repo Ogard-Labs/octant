@@ -495,3 +495,137 @@ it.each(["routine", "child"] as const)(
     }
   },
 );
+
+it.each(["routine", "child"] as const)(
+  "lets a %s execution's page run a declared tool with no card outside Strict, and refuses it under Strict or with Strict unread",
+  async (kind) => {
+    const windowId = decodeWindowId("10000000-0000-4000-8000-000000000021");
+    const parentThreadId = "33333333-3333-4333-8333-333333333354";
+    const projectId = "40000000-0000-4000-8000-000000000021";
+    const childRunId = "20000000-0000-4000-8000-000000000022";
+    const reviewCommand = decodeBrowserSessionGrantsCommand({
+      kind: "review",
+      grantee:
+        kind === "child"
+          ? { kind: "child", runId: childRunId }
+          : { kind: "routine", routineId: "20000000-0000-4000-8000-000000000021" },
+      profile: { kind: "personal" },
+      origins: ["https://example.com"],
+      durationMinutes: 15,
+    });
+    if (reviewCommand.kind !== "review") throw Error("Expected review command");
+    const target: BrowserSessionTarget = {
+      grantee: reviewCommand.grantee,
+      label: kind === "child" ? "Child check" : "Nightly check",
+      modelId: decodeProviderModelId("example-model"),
+      authority: decodeToolActionAuthority({
+        hostId: "30000000-0000-4000-8000-000000000021",
+        mode: "work",
+        projectId,
+        providerInstanceId: "50000000-0000-4000-8000-000000000021",
+        extension: { kind: "core" },
+      }),
+    };
+    const page = { url: "https://example.com", title: "Shop", snapshot: "Shop" };
+    const act = vi.fn(async (_context: unknown, request: { readonly kind: string }) =>
+      request.kind === "page-tools"
+        ? {
+            ...page,
+            pageTools: {
+              mode: "list",
+              tools: [{ name: "filter", description: "Narrow the list", parameters: [] }],
+              truncated: false,
+              withheld: 0,
+            },
+          }
+        : request.kind === "page-tool-call"
+          ? { ...page, pageToolCall: { mode: "call" as const, status: "submitted" as const } }
+          : page,
+    );
+    const runtime: BrowserRuntimePort = {
+      available: async () => true,
+      nativeAvailable: async () => true,
+      createContext: vi.fn(async () => "native-live" as const),
+      inspectTarget: async () => ({ sensitive: false }),
+      act,
+      closeContext: vi.fn(async () => {}),
+      closeAll: vi.fn(async () => {}),
+    };
+    let children: BrowserDelegatedChildren | undefined;
+    const grants = new BrowserSessionGrants({
+      now: Date.now,
+      uuid: () => crypto.randomUUID(),
+      isLocalWindow: () => true,
+      canReview: () => true,
+      targets: () => [{ target, revision: "one" }],
+      current: () => ({ target, revision: "one" }),
+      profileLabel: async () => "Personal",
+      record: () => {},
+      onRevoked: (id) => {
+        void children?.revoke(id);
+      },
+    });
+    let strict: () => boolean = () => false;
+    children = new BrowserDelegatedChildren({
+      runtime,
+      grants,
+      strict: () => strict(),
+      now: Date.now,
+      uuid: () => crypto.randomUUID(),
+      recordExternalContentIngestion: () => ({
+        kind: "ignored" as const,
+        reason: "not-tainting" as const,
+      }),
+    });
+    const tools = children.tools({
+      target,
+      ...(kind === "child"
+        ? { strictThreadId: parentThreadId }
+        : {
+            executionId: "90000000-0000-4000-8000-000000000021",
+            contentThreadId: decodeBrowserThreadId(parentThreadId),
+          }),
+      executionPolicy: "approval-gated",
+      current: () => target,
+    });
+    const callTool = () =>
+      tools.execute({
+        name: "octant_browser",
+        inputJson: JSON.stringify({ operation: "page-tool-call", name: "filter", arguments: {} }),
+      });
+    const calls = () => act.mock.calls.filter(([, request]) => request.kind === "page-tool-call");
+    try {
+      const review = await grants.execute(windowId, reviewCommand);
+      if (review.kind !== "browser-session-review") throw Error("Expected review");
+      const granted = await grants.execute(windowId, { kind: "grant", reviewId: review.reviewId });
+      if (granted.kind !== "browser-session-granted") throw Error("Expected grant");
+      expect(
+        await tools.execute({
+          name: "octant_browser",
+          inputJson: JSON.stringify({
+            operation: "navigate",
+            url: "https://example.com/shop",
+            profile: "personal",
+          }),
+        }),
+      ).toMatchObject({ isError: false });
+
+      expect(await callTool()).toMatchObject({ isError: false });
+      expect(calls()).toHaveLength(1);
+
+      // Under Strict the call asks, and nobody is there to answer.
+      strict = () => true;
+      expect(await callTool()).toMatchObject({ isError: true });
+      // A Strict that cannot be read counts as Strict.
+      strict = () => {
+        throw new Error("Strict is unreadable");
+      };
+      expect(await callTool()).toMatchObject({ isError: true });
+      expect(calls()).toHaveLength(1);
+    } finally {
+      await tools.close?.();
+      grants.close();
+      await children.close();
+    }
+  },
+);

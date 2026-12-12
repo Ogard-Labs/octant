@@ -1,9 +1,16 @@
 import { decodePaneId } from "@octant/contracts/shell";
 import { render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
+import type { ReactElement } from "react";
 import { describe, expect, it, vi } from "vitest";
+import { EnvironmentCard, HostTower, PanelBottom, Rows2 } from "../ui/icons";
 import type { DockToolButton, DockToolButtonsModel } from "./dockToolButtonsModel";
-import { PaneDockToolGroup, PaneDockToolsContext, type PaneDockTools } from "./PaneDockTools";
+import {
+  PaneDockToolGroup,
+  PaneDockToolsContext,
+  SidePanelWindowToggles,
+  type PaneDockTools,
+} from "./PaneDockTools";
 import { SidePanelAddMenu } from "./SidePanelTabBar";
 
 const paneId = decodePaneId("10000000-0000-4000-8000-000000000002");
@@ -36,7 +43,8 @@ function header(tools: Partial<PaneDockTools> = {}, active = true) {
   // A pane at rest draws its own thread's controls, here a Code thread's.
   const value: PaneDockTools = {
     model: model(),
-    sidePanelShown: true,
+    activePaneId: paneId,
+    sidePanelShown: false,
     bottomPanelShown: false,
     onPress: vi.fn(),
     onMenuAction: vi.fn(),
@@ -46,28 +54,29 @@ function header(tools: Partial<PaneDockTools> = {}, active = true) {
   render(
     <PaneDockToolsContext.Provider value={value}>
       <PaneDockToolGroup active={active} paneId={paneId} threadMode="code" />
+      <SidePanelWindowToggles />
     </PaneDockToolsContext.Provider>,
   );
   return value;
 }
 
 describe("the thread's own controls at the end of its header", () => {
-  it("ends with Environment, then the side panel's toggle and the bottom panel's", () => {
+  it("ends with Environment, then bottom panel on the left of side panel while the side panel is hidden", () => {
     header();
     expect(screen.getAllByRole("button").map((item) => item.getAttribute("aria-label"))).toEqual([
       "Environment",
-      "Hide side panel",
       "Show bottom panel",
+      "Show side panel",
     ]);
     expect(screen.getByRole("button", { name: "Environment" })).toHaveAttribute(
       "aria-pressed",
       "true",
     );
-    expect(screen.getByRole("button", { name: "Hide side panel" })).toHaveAttribute(
-      "aria-expanded",
-      "true",
-    );
     expect(screen.getByRole("button", { name: "Show bottom panel" })).toHaveAttribute(
+      "aria-expanded",
+      "false",
+    );
+    expect(screen.getByRole("button", { name: "Show side panel" })).toHaveAttribute(
       "aria-expanded",
       "false",
     );
@@ -76,9 +85,46 @@ describe("the thread's own controls at the end of its header", () => {
     expect(screen.queryByRole("button", { name: "Terminal" })).toBeNull();
   });
 
+  it("draws Environment as the toolbox and the bottom panel as its own outline, so the tower stays the computer", () => {
+    header();
+    const drawn = (name: string) => screen.getByRole("button", { name }).querySelector("svg");
+    const markup = (node: ReactElement) => {
+      const { container, unmount } = render(node);
+      const html = container.querySelector("svg")?.innerHTML;
+      unmount();
+      return html;
+    };
+    expect(drawn("Environment")?.innerHTML).toBe(markup(<EnvironmentCard size={16} />));
+    expect(drawn("Environment")?.innerHTML).not.toBe(markup(<HostTower size={16} />));
+    expect(drawn("Show bottom panel")?.innerHTML).toBe(markup(<PanelBottom size={16} />));
+    expect(drawn("Show bottom panel")?.innerHTML).not.toBe(markup(<Rows2 size={16} />));
+  });
+
+  it("moves bottom panel (left) and side panel (right) to the side panel bar while expanded, keeping Environment on the thread header", async () => {
+    const tools = header({ sidePanelShown: true });
+    const headerTools = document.querySelector<HTMLElement>(".workspace-pane__header-tools");
+    const sideBarToggles = document.querySelector<HTMLElement>(".side-panel-bar__toggles");
+    expect(headerTools).not.toBeNull();
+    expect(sideBarToggles).not.toBeNull();
+    expect(
+      within(headerTools as HTMLElement)
+        .getAllByRole("button")
+        .map((item) => item.getAttribute("aria-label")),
+    ).toEqual(["Environment"]);
+    expect(
+      within(sideBarToggles as HTMLElement)
+        .getAllByRole("button")
+        .map((item) => item.getAttribute("aria-label")),
+    ).toEqual(["Show bottom panel", "Hide side panel"]);
+    const side = screen.getByRole("button", { name: "Hide side panel" });
+    expect(side).toHaveAttribute("aria-expanded", "true");
+    await userEvent.click(side);
+    expect(tools.onTogglePanel).toHaveBeenCalledWith(paneId, "side", side, false);
+  });
+
   it("hands each press to the shell with its pane, its panel and the button", async () => {
     const tools = header();
-    const side = screen.getByRole("button", { name: "Hide side panel" });
+    const side = screen.getByRole("button", { name: "Show side panel" });
     await userEvent.click(side);
     expect(tools.onTogglePanel).toHaveBeenCalledWith(paneId, "side", side, false);
     const bottom = screen.getByRole("button", { name: "Show bottom panel" });
@@ -95,7 +141,7 @@ describe("the thread's own controls at the end of its header", () => {
     vi.spyOn(performance, "now").mockReturnValue(250);
     try {
       const tools = header();
-      const side = screen.getByRole("button", { name: "Hide side panel" });
+      const side = screen.getByRole("button", { name: "Show side panel" });
       await userEvent.click(side);
       expect(tools.onTogglePanel).toHaveBeenCalledWith(paneId, "side", side, false);
     } finally {
@@ -163,6 +209,48 @@ describe("the thread's own controls at the end of its header", () => {
     expect(environment).toHaveAttribute("aria-description", "Available once the task starts");
     await userEvent.click(environment);
     expect(tools.onPress).not.toHaveBeenCalled();
+  });
+});
+
+describe("the side panel's Maximize button", () => {
+  it("leads the bar's panel toggles and says Restore while the panel is maximized", async () => {
+    const user = userEvent.setup();
+    const onToggleSidePanelMaximized = vi.fn();
+    header({ sidePanelShown: true, onToggleSidePanelMaximized });
+    const bar = document.querySelector<HTMLElement>(".side-panel-bar__toggles");
+    if (bar === null) throw new Error("No panel toggles");
+    const names = within(bar)
+      .getAllByRole("button")
+      .map((each) => each.getAttribute("aria-label"));
+    expect(names).toEqual(["Maximize panel", "Show bottom panel", "Hide side panel"]);
+    expect(screen.getByRole("button", { name: "Maximize panel" })).toHaveAttribute(
+      "aria-pressed",
+      "false",
+    );
+    await user.click(screen.getByRole("button", { name: "Maximize panel" }));
+    expect(onToggleSidePanelMaximized).toHaveBeenCalledTimes(1);
+  });
+
+  it("is a pressed Restore button while the panel is maximized", () => {
+    header({
+      sidePanelShown: true,
+      sidePanelMaximized: true,
+      onToggleSidePanelMaximized: vi.fn(),
+    });
+    expect(screen.getByRole("button", { name: "Restore panel" })).toHaveAttribute(
+      "aria-pressed",
+      "true",
+    );
+  });
+
+  it("offers no Maximize in the narrow sheet", () => {
+    header({ sidePanelShown: true, narrow: true, onToggleSidePanelMaximized: vi.fn() });
+    expect(screen.queryByRole("button", { name: /Maximize panel|Restore panel/ })).toBeNull();
+  });
+
+  it("offers no Maximize while the panel has no tool to maximize", () => {
+    header({ sidePanelShown: true });
+    expect(screen.queryByRole("button", { name: /Maximize panel|Restore panel/ })).toBeNull();
   });
 });
 

@@ -1,0 +1,215 @@
+// What an agent may set on a webhook routine besides its endpoint: the
+// conditions, folding, maximum age and replay key a person sets in the
+// editor. They become the Webhook source's trigger keys, so the spoke reads
+// them exactly as it reads a person's.
+
+import {
+  AUTOMATION_WEBHOOK_CONDITION_FILTER_PREFIX,
+  AUTOMATION_WEBHOOK_CONDITIONS_MAX,
+  AUTOMATION_WEBHOOK_FOLD_SECONDS_MAX,
+  AUTOMATION_WEBHOOK_MAX_AGE_MINUTES_MAX,
+  AUTOMATION_WEBHOOK_FOLD_BY_FILTER,
+  AUTOMATION_WEBHOOK_FOLD_SECONDS_FILTER,
+  AUTOMATION_WEBHOOK_MAX_AGE_FILTER,
+  AUTOMATION_WEBHOOK_REPLAY_KEY_FILTER,
+} from "@octant/contracts";
+import { readWebhookRoutineRules } from "@octant/domain";
+
+const FILTER_VALUE_MAX = 256;
+
+const SCALAR_INPUTS = [
+  { input: "webhookFoldSeconds", key: AUTOMATION_WEBHOOK_FOLD_SECONDS_FILTER, type: "integer" },
+  { input: "webhookFoldBy", key: AUTOMATION_WEBHOOK_FOLD_BY_FILTER, type: "string" },
+  { input: "webhookMaxAgeMinutes", key: AUTOMATION_WEBHOOK_MAX_AGE_FILTER, type: "integer" },
+  { input: "webhookReplayKey", key: AUTOMATION_WEBHOOK_REPLAY_KEY_FILTER, type: "string" },
+] as const;
+
+export const WEBHOOK_ROUTINE_INPUT_NAMES: ReadonlyArray<string> = [
+  "webhookConditions",
+  ...SCALAR_INPUTS.map((entry) => entry.input),
+];
+
+/**
+ * The tool schema's properties for the five inputs. The proposal tool
+ * describes them once; an update takes the same names, where `null` clears a
+ * value and an empty `webhookConditions` clears every condition, and its help
+ * says so, so the update schema carries only their types.
+ */
+export function webhookRoutineInputProperties(clearable: boolean): Record<string, unknown> {
+  if (clearable) {
+    return {
+      webhookConditions: { type: "array", items: { type: "string" } },
+      webhookFoldSeconds: { type: ["integer", "null"] },
+      webhookFoldBy: { type: ["string", "null"] },
+      webhookMaxAgeMinutes: { type: ["integer", "null"] },
+      webhookReplayKey: { type: ["string", "null"] },
+    };
+  }
+  return {
+    webhookConditions: {
+      type: "array",
+      items: { type: "string" },
+      maxItems: AUTOMATION_WEBHOOK_CONDITIONS_MAX,
+      description:
+        '"<expr> is a, b|is-not a, b|starts-with x|exists"; expr body.a.b (b[] each), headers.x or query.x; all must hold',
+    },
+    webhookFoldSeconds: {
+      type: "integer",
+      minimum: 1,
+      maximum: AUTOMATION_WEBHOOK_FOLD_SECONDS_MAX,
+    },
+    webhookFoldBy: { type: "string" },
+    webhookMaxAgeMinutes: {
+      type: "integer",
+      minimum: 1,
+      maximum: AUTOMATION_WEBHOOK_MAX_AGE_MINUTES_MAX,
+    },
+    webhookReplayKey: { type: "string", description: "{{body.id}}; seen in 7d: no run" },
+  };
+}
+
+export type WebhookRoutineInputs =
+  | { readonly status: "none" }
+  | {
+      readonly status: "read";
+      /** The routine's trigger keys with these inputs applied. */
+      readonly apply: (
+        filters: Readonly<Record<string, string>>,
+      ) => Readonly<Record<string, string>>;
+    }
+  | { readonly status: "invalid"; readonly message: string };
+
+/** Reads the five inputs from a tool call's fields; it does not judge their grammar. */
+export function readWebhookRoutineInputs(
+  fields: ReadonlyMap<string, unknown>,
+): WebhookRoutineInputs {
+  if (!WEBHOOK_ROUTINE_INPUT_NAMES.some((name) => fields.has(name))) return { status: "none" };
+  const changes = new Map<string, string | undefined>();
+  let conditions: ReadonlyArray<string> | undefined;
+  const rawConditions = fields.get("webhookConditions");
+  if (rawConditions !== undefined && rawConditions !== null) {
+    if (
+      !Array.isArray(rawConditions) ||
+      rawConditions.length > AUTOMATION_WEBHOOK_CONDITIONS_MAX ||
+      !rawConditions.every(
+        (entry): entry is string =>
+          typeof entry === "string" &&
+          entry.trim() !== "" &&
+          entry.trim().length <= FILTER_VALUE_MAX,
+      )
+    ) {
+      return {
+        status: "invalid",
+        message: `webhookConditions is a list of at most ${AUTOMATION_WEBHOOK_CONDITIONS_MAX} conditions, each "<expression> <test>".`,
+      };
+    }
+    conditions = rawConditions.map((entry) => entry.trim());
+  } else if (rawConditions === null) {
+    conditions = [];
+  }
+  for (const { input, key, type } of SCALAR_INPUTS) {
+    const raw = fields.get(input);
+    if (raw === undefined) continue;
+    if (raw === null) {
+      changes.set(key, undefined);
+      continue;
+    }
+    if (type === "integer" ? !Number.isInteger(raw) : typeof raw !== "string") {
+      return {
+        status: "invalid",
+        message: `${input} is ${type === "integer" ? "a whole number" : "text"}, or null to clear it.`,
+      };
+    }
+    const value = String(raw).trim();
+    if (value.length > FILTER_VALUE_MAX) {
+      return { status: "invalid", message: `${input} is at most ${FILTER_VALUE_MAX} characters.` };
+    }
+    changes.set(key, value === "" ? undefined : value);
+  }
+  return {
+    status: "read",
+    apply: (filters) => {
+      const next: Record<string, string> = {};
+      for (const [key, value] of Object.entries(filters)) {
+        if (conditions !== undefined && key.startsWith(AUTOMATION_WEBHOOK_CONDITION_FILTER_PREFIX))
+          continue;
+        if (changes.has(key)) continue;
+        next[key] = value;
+      }
+      conditions?.forEach((condition, index) => {
+        next[`${AUTOMATION_WEBHOOK_CONDITION_FILTER_PREFIX}${index + 1}`] = condition;
+      });
+      for (const [key, value] of changes) if (value !== undefined) next[key] = value;
+      return next;
+    },
+  };
+}
+
+/** Why the Webhook source would not bind these keys, named by the tool input that set them. */
+export function webhookRoutineKeysRefusal(
+  filters: Readonly<Record<string, string>>,
+): { readonly reason: string; readonly message: string } | undefined {
+  const reading = readWebhookRoutineRules(filters);
+  if (reading.status === "read") return undefined;
+  const input = inputNameOf(reading.key);
+  return {
+    reason: reading.kind,
+    message:
+      reading.kind === "unknown-key"
+        ? `${input} is not a key the Webhook source reads.`
+        : reading.kind === "never-present"
+          ? `${input} ${neverPresentText(reading.key, filters[reading.key] ?? "", reading.reason)}`
+          : `${input} cannot be read: "${filters[reading.key] ?? ""}". ${GRAMMAR}`,
+  };
+}
+
+const GRAMMAR =
+  'Conditions are "<expression> <test>", expressions body.<path>, headers.<name> or query.<name>, and a replay key holds at least one {{expression}}.';
+
+function neverPresentText(key: string, value: string, reason: string): string {
+  return `"${value}" can never ${key.startsWith(AUTOMATION_WEBHOOK_CONDITION_FILTER_PREFIX) ? "hold" : "fill"}: ${reason}.`;
+}
+
+/** Why a Save of these keys from the routine editor is refused, in the words of what the person typed. */
+export function webhookRoutineSaveRefusal(
+  filters: Readonly<Record<string, string>>,
+): string | undefined {
+  const reading = readWebhookRoutineRules(filters);
+  if (reading.status === "read") return undefined;
+  const value = filters[reading.key] ?? "";
+  return reading.kind === "unknown-key"
+    ? `The Webhook source does not read ${reading.key}.`
+    : reading.kind === "never-present"
+      ? neverPresentText(reading.key, value, reading.reason)
+      : `"${value}" cannot be read. ${GRAMMAR}`;
+}
+
+/** The lines a person's card shows for these keys, so it shows exactly what will run. */
+export function webhookRoutineKeysSummary(
+  filters: Readonly<Record<string, string>>,
+): ReadonlyArray<string> {
+  const lines: string[] = [];
+  for (const [key, value] of Object.entries(filters)) {
+    if (key.startsWith(AUTOMATION_WEBHOOK_CONDITION_FILTER_PREFIX))
+      lines.push(`Only when: ${value}`);
+  }
+  const labels: ReadonlyArray<readonly [string, string]> = [
+    [AUTOMATION_WEBHOOK_FOLD_SECONDS_FILTER, "Fold deliveries within (seconds)"],
+    [AUTOMATION_WEBHOOK_FOLD_BY_FILTER, "Fold by"],
+    [AUTOMATION_WEBHOOK_MAX_AGE_FILTER, "Skip deliveries older than (minutes)"],
+    [AUTOMATION_WEBHOOK_REPLAY_KEY_FILTER, "Replay key"],
+  ];
+  for (const [key, label] of labels) {
+    const value = filters[key];
+    if (value !== undefined) lines.push(`${label}: ${value}`);
+  }
+  return lines;
+}
+
+function inputNameOf(key: string): string {
+  if (key.startsWith(AUTOMATION_WEBHOOK_CONDITION_FILTER_PREFIX)) {
+    const index = Number(key.slice(AUTOMATION_WEBHOOK_CONDITION_FILTER_PREFIX.length));
+    return Number.isInteger(index) && index >= 1 ? `webhookConditions[${index - 1}]` : key;
+  }
+  return SCALAR_INPUTS.find((entry) => entry.key === key)?.input ?? key;
+}

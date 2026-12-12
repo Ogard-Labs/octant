@@ -3,7 +3,11 @@ import { GuidString } from "./schemaPrimitives";
 
 const id = GuidString;
 const port = Schema.Int.check(Schema.isBetween({ minimum: 1024, maximum: 65535 }));
-const fields = { threadId: id, leaseId: id };
+const fields = {
+  threadId: id,
+  leaseId: id,
+  mode: Schema.optional(Schema.Literals(["work", "code"])),
+};
 const grant = Schema.Struct({
   grantId: id,
   port,

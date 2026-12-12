@@ -46,7 +46,7 @@
 }
 
 .extensions-settings__section--attention .extensions-settings__body {
-  color: var(--oct-warn-fg);
+  color: var(--octant-warning-text);
 }
 
 /* A section's body is the Settings kit card: the 16px card radius, one
@@ -211,7 +211,7 @@
 }
 
 .extensions-settings .extcard-right > .badge-warn {
-  color: var(--oct-warn-fg);
+  color: var(--octant-warning-text);
 }
 
 .extensions-settings__search,
@@ -364,7 +364,7 @@
 }
 
 .extensions-settings__effective[data-blocked="true"] {
-  color: var(--oct-warn-fg);
+  color: var(--oct-fg);
 }
 
 .extensions-settings__preview {
@@ -437,7 +437,7 @@
 }
 
 .extensions-settings__compatibility dd[data-blocked="true"] {
-  color: var(--oct-warn-fg);
+  color: var(--oct-fg);
 }
 
 /* An outside driver's publisher keys, and the actions that change its pin. */
@@ -498,7 +498,7 @@
   display: block;
   margin: var(--oct-space-2) 0 0;
   padding: 0;
-  color: var(--oct-warn-fg);
+  color: var(--oct-fg);
   font-size: var(--oct-text-detail);
   line-height: 1.45;
 }
@@ -515,7 +515,7 @@
   padding: 0;
   list-style: none;
   font-size: var(--oct-text-xs);
-  color: var(--oct-warn-fg);
+  color: var(--oct-meta);
 }
 
 .extensions-settings__body > .extensions-settings__diagnostics,
@@ -551,7 +551,7 @@
 /* The row's second line carries a problem when there is one, in the warning
    ink, so the list needs no separate status column. */
 .extensions-settings__cards .extcard[data-unavailable="true"] > .extcard-src {
-  color: var(--oct-warn-fg);
+  color: var(--oct-meta);
 }
 
 .extensions-settings__cards .extcard[data-unavailable="true"] > .extcard-name {
@@ -685,7 +685,7 @@
 }
 
 .connection-status__reason {
-  color: var(--oct-warn-fg);
+  color: var(--oct-fg);
   font-size: var(--oct-text-xs);
   overflow-wrap: anywhere;
 }
@@ -822,7 +822,7 @@
 }
 
 .safe-networks__refused-mark {
-  color: var(--oct-warn-fg);
+  color: var(--oct-fg);
   font-size: var(--oct-text-xs);
 }
 
@@ -1116,6 +1116,8 @@
 
 .member-install__actions {
   display: flex;
+  flex-wrap: wrap;
+  justify-content: flex-end;
   gap: var(--oct-space-2);
 }
 

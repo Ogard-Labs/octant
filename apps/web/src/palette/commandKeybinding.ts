@@ -11,6 +11,7 @@ const COMMAND_KEYBINDING_ACTIONS: Readonly<Partial<Record<string, OctantKeybindi
   "thread:new:chat": "new-thread",
   "thread:new:work": "new-thread",
   "thread:new:code": "new-thread",
+  "thread:new:coordinator": "new-coordinator",
   "thread:next-waiting": "next-waiting-thread",
   "thread:search": "thread-search",
   "workspace:zen-mode": "zen-mode",

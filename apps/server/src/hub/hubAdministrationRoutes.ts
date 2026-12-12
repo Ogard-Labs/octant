@@ -16,6 +16,9 @@ import {
   decodeHubActProjectsRequest,
   decodeHubReadThreadsRequest,
   decodePeerReadThreadsRequest,
+  decodePeerThreadActionsRequest,
+  decodePeerGrantLevelRequest,
+  decodeHubAcceptThreadActionsRequest,
   HubMemberId,
   decodeHubGrant,
   decodeHubWindowGuestRequest,
@@ -92,6 +95,8 @@ const decodeHubMemberId = Schema.decodeUnknownSync(HubMemberId);
 
 export const HUB_ADMINISTRATION_ROUTES = {
   status: "/api/desktop/hub/status",
+  /** Reads connected hub members' plan-limit readings when this computer is the hub. */
+  usage: "/api/desktop/hub/usage",
   enable: "/api/desktop/hub/enable",
   disable: "/api/desktop/hub/disable",
   joinCode: "/api/desktop/hub/join-codes",
@@ -148,6 +153,9 @@ export const HUB_ADMINISTRATION_ROUTES = {
   readThreads: "/api/desktop/hub/read-threads",
   /** A spoke's own window names the Projects here one other member may read threads in, and at what depth. */
   peerReadThreads: "/api/desktop/hub/peer-read-threads",
+  peerThreadActions: "/api/desktop/hub/peer-thread-actions",
+  peerGrantLevel: "/api/desktop/hub/peer-grant-level",
+  acceptThreadActions: "/api/desktop/hub/accept-thread-actions",
   /** A spoke's own window enters or clears this computer's hardware address. */
   wakeHardwareAddress: "/api/desktop/hub/wake/hardware-address",
   /** The hub's push switch: only a window on the hub turns it on or off. */
@@ -238,6 +246,11 @@ export interface HubAdministrationRouteOptions {
   /** The hub's device relay and this host's own relay list; absent, their routes answer unavailable. */
   readonly relay?: Pick<HubRelayService, "status" | "setEnabled">;
   readonly spokeRelay?: Pick<SpokeRelayService, "view" | "allow">;
+  /**
+   * Runs once a member's level or Projects for its agents changed here: holds
+   * each thread its agents started to the grant as it now stands.
+   */
+  readonly peerGrantChanged?: (memberId: string) => Promise<void>;
   readonly maxRequestBodySize?: number;
   readonly now?: () => number;
 }
@@ -281,6 +294,15 @@ export function createHubAdministrationRouteHandler(
       return failure(error instanceof WindowAuthorityError ? "unauthorized" : "invalid", 401);
     }
 
+    if (route === HUB_ADMINISTRATION_ROUTES.usage) {
+      if (request.method !== "GET") return failure("invalid", 400);
+      const outcome = await options.hub.readMembersUsage();
+      if (outcome.status === "refused") {
+        return Response.json(outcome, { status: 409 });
+      }
+      return Response.json({ members: outcome.members });
+    }
+
     if (route === HUB_ADMINISTRATION_ROUTES.status) {
       if (request.method !== "GET") return failure("invalid", 400);
       return Response.json({
@@ -289,6 +311,7 @@ export function createHubAdministrationRouteHandler(
           owners: options.hub.listOwners(),
           ownerCandidates: options.hub.ownerCandidates(),
           acceptMovedThreads: options.hub.acceptsMovedThreads(),
+          acceptThreadActions: options.hub.acceptsThreadActions(),
           actProjects: options.hub.ownActProjects() ?? [],
           readThreads: options.hub.ownReadThreads() ?? null,
         },
@@ -438,11 +461,19 @@ export function createHubAdministrationRouteHandler(
         }
         case HUB_ADMINISTRATION_ROUTES.alertDismiss: {
           const value = decodeOwnerAlertRequest(parseJson(request, body.text));
-          return outcome(options.spoke.dismissAlert(String(value.alertId), WINDOW_PRINCIPAL));
+          return outcome(
+            options.hub.status().enabled
+              ? options.hub.dismissAlert(String(value.alertId), WINDOW_PRINCIPAL)
+              : options.spoke.dismissAlert(String(value.alertId), WINDOW_PRINCIPAL),
+          );
         }
         case HUB_ADMINISTRATION_ROUTES.alertRemove: {
           const value = decodeOwnerAlertRequest(parseJson(request, body.text));
-          return outcome(options.spoke.removeFromAlert(String(value.alertId), WINDOW_PRINCIPAL));
+          return outcome(
+            options.hub.status().enabled
+              ? await options.hub.removeFromAlert(String(value.alertId), WINDOW_PRINCIPAL)
+              : options.spoke.removeFromAlert(String(value.alertId), WINDOW_PRINCIPAL),
+          );
         }
         case HUB_ADMINISTRATION_ROUTES.grant: {
           return outcome(
@@ -540,6 +571,32 @@ export function createHubAdministrationRouteHandler(
               WINDOW_PRINCIPAL,
             ),
           );
+        }
+        case HUB_ADMINISTRATION_ROUTES.peerThreadActions: {
+          const value = decodePeerThreadActionsRequest(parseJson(request, body.text));
+          const changed = options.spoke.setPeerThreadActions(
+            { memberId: String(value.memberId), projects: value.projects },
+            WINDOW_PRINCIPAL,
+          );
+          if (changed.status === "changed")
+            await options.peerGrantChanged?.(String(value.memberId));
+          return outcome(changed);
+        }
+        case HUB_ADMINISTRATION_ROUTES.peerGrantLevel: {
+          const value = decodePeerGrantLevelRequest(parseJson(request, body.text));
+          const changed = options.spoke.setPeerGrantLevel(
+            value.level === "full-access"
+              ? { memberId: String(value.memberId), level: value.level, projects: value.projects }
+              : { memberId: String(value.memberId), level: value.level },
+            WINDOW_PRINCIPAL,
+          );
+          if (changed.status === "changed")
+            await options.peerGrantChanged?.(String(value.memberId));
+          return outcome(changed);
+        }
+        case HUB_ADMINISTRATION_ROUTES.acceptThreadActions: {
+          const value = decodeHubAcceptThreadActionsRequest(parseJson(request, body.text));
+          return outcome(options.hub.setAcceptThreadActions(value.enabled, WINDOW_PRINCIPAL));
         }
         case HUB_ADMINISTRATION_ROUTES.push: {
           const value = decodeHubPushSwitchRequest(parseJson(request, body.text));

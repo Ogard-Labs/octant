@@ -1,4 +1,5 @@
 import {
+  MAX_PROVIDER_TOOL_RESULT_BYTES,
   decodeProject,
   decodeProviderInstance,
   decodeProviderModel,
@@ -12,6 +13,7 @@ import {
   agentRunEligibleTargets,
   agentRunTargetAvailability,
   helperRunRefusalOf,
+  budgetedAgentRunChildren,
 } from "./agentRunDelegation";
 
 const timestamp = "2026-07-14T09:00:00.000Z";
@@ -366,5 +368,106 @@ describe("agentRunTargetAvailability", () => {
       { displayName: "OpenCode", reason: "tools-unsupported" },
     ]);
     expect(availability().targets).toEqual([]);
+  });
+});
+
+describe("budgetedAgentRunChildren", () => {
+  it("keeps a status answer within the tool budget when local children already fill it", () => {
+    const filler = "x".repeat(MAX_PROVIDER_TOOL_RESULT_BYTES - 120);
+    const row = <T>(value: T, waiting = false) => ({ full: value, bare: value, waiting });
+
+    const answered = budgetedAgentRunChildren([row({ task: filler })], { status: "ok" }, [
+      row({
+        requestId: "request-1",
+        memberId: "member-1",
+        state: "running",
+        resultAvailable: false,
+      }),
+    ]);
+
+    expect(Buffer.byteLength(JSON.stringify(answered), "utf8")).toBeLessThanOrEqual(
+      MAX_PROVIDER_TOOL_RESULT_BYTES,
+    );
+    expect(answered.bounds.truncated).toBe(true);
+  });
+
+  it("keeps a helper on another member that waits on a person there when local words would fill the answer", () => {
+    const words = "x".repeat(MAX_PROVIDER_TOOL_RESULT_BYTES - 120);
+    const local: { runId: string; task: string; waitingOn?: { words: string } } = {
+      runId: "run-1",
+      task: "Look",
+    };
+    const remoteRunning = {
+      requestId: "request-1",
+      memberId: "member-1",
+      state: "running",
+      resultAvailable: false,
+    };
+    const remoteWaiting = {
+      requestId: "request-2",
+      memberId: "member-1",
+      state: "waiting-for-approval",
+      resultAvailable: false,
+      waitingOn: { kind: "person-at-member" },
+    };
+
+    const answered = budgetedAgentRunChildren(
+      [{ full: { ...local, waitingOn: { words } }, bare: local, waiting: true }],
+      { status: "ok" },
+      [
+        { full: remoteRunning, bare: remoteRunning, waiting: false },
+        { full: remoteWaiting, bare: remoteWaiting, waiting: true },
+      ],
+    );
+
+    expect(Buffer.byteLength(JSON.stringify(answered), "utf8")).toBeLessThanOrEqual(
+      MAX_PROVIDER_TOOL_RESULT_BYTES,
+    );
+    expect(answered.remoteChildren).toEqual([remoteRunning, remoteWaiting]);
+    expect(answered.children).toEqual([local]);
+    expect(answered.bounds).toEqual({
+      truncated: false,
+      returnedChildren: 1,
+      omittedChildren: 0,
+      omittedRemoteChildren: 0,
+    });
+  });
+
+  it("stays within the bound and counts what it leaves out when even the waiting rows' least forms overflow", () => {
+    const waitingRemote = Array.from({ length: 4_096 }, (_, index) => {
+      const row = {
+        requestId: `00000000-0000-4000-8000-${String(index).padStart(12, "0")}`,
+        memberId: "00000000-0000-4000-8000-000000000999",
+        state: "waiting-for-approval",
+        resultAvailable: false,
+        waitingOn: { kind: "person-at-member" },
+      };
+      return { full: row, bare: row, waiting: true };
+    });
+
+    const answered = budgetedAgentRunChildren([], { status: "ok" }, waitingRemote);
+
+    expect(Buffer.byteLength(JSON.stringify(answered), "utf8")).toBeLessThanOrEqual(
+      MAX_PROVIDER_TOOL_RESULT_BYTES,
+    );
+    expect(answered.bounds.truncated).toBe(true);
+    expect(
+      (answered.remoteChildren?.length ?? 0) + (answered.bounds.omittedRemoteChildren ?? 0),
+    ).toBe(4_096);
+    expect(answered.remoteChildren?.[0]).toEqual(waitingRemote[0]?.bare);
+  });
+
+  it("drops this host's children before a remote helper waiting on its person", () => {
+    const filler = "x".repeat(MAX_PROVIDER_TOOL_RESULT_BYTES - 120);
+    const row = <T>(value: T, waiting = false) => ({ full: value, bare: value, waiting });
+
+    const answered = budgetedAgentRunChildren([row({ task: filler })], { status: "ok" }, [
+      row({ requestId: "request-1", waitingOn: { kind: "approval", requestId: "a-1" } }, true),
+    ]);
+
+    expect(answered.remoteChildren).toEqual([
+      { requestId: "request-1", waitingOn: { kind: "approval", requestId: "a-1" } },
+    ]);
+    expect(answered.bounds).toMatchObject({ omittedChildren: 1, omittedRemoteChildren: 0 });
   });
 });

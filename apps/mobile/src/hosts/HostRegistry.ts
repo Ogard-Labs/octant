@@ -1,3 +1,5 @@
+import { hostRoutesOf, isPrivateListenerOrigin } from "@octant/client-runtime/host-routes";
+
 export interface MobileHostRegistration {
   readonly hostId: string;
   readonly origin: string;
@@ -5,6 +7,12 @@ export interface MobileHostRegistration {
   readonly keyId: string;
   readonly credentialGeneration: number;
   readonly hostKeyFingerprint: string;
+  /**
+   * Every private address the host serves, primary first, as it last
+   * answered. Absent on a host paired before hosts served several; its one
+   * origin is then its only route.
+   */
+  readonly routes?: ReadonlyArray<string>;
 }
 
 export interface MobileHostRegistryStorage {
@@ -25,6 +33,12 @@ export interface MobileHostRegistry {
   readonly upsert: (registration: MobileHostRegistration) => Promise<void>;
   readonly remove: (hostId: string) => Promise<void>;
   readonly get: (hostId: string) => Promise<MobileHostRegistration | undefined>;
+  /** Keeps the routes a host named, in place of the ones kept before. */
+  readonly rememberRoutes: (origin: string, routes: ReadonlyArray<string>) => Promise<void>;
+  /** The host an origin belongs to, and its routes, primary first. */
+  readonly routesFor: (
+    origin: string,
+  ) => Promise<{ readonly primary: string; readonly routes: ReadonlyArray<string> } | undefined>;
 }
 
 function isRegistration(value: unknown): value is MobileHostRegistration {
@@ -39,7 +53,10 @@ function isRegistration(value: unknown): value is MobileHostRegistration {
     typeof entry.keyId === "string" &&
     typeof entry.credentialGeneration === "number" &&
     Number.isFinite(entry.credentialGeneration) &&
-    typeof entry.hostKeyFingerprint === "string"
+    typeof entry.hostKeyFingerprint === "string" &&
+    (entry.routes === undefined ||
+      (Array.isArray(entry.routes) &&
+        entry.routes.every((route: unknown) => typeof route === "string")))
   );
 }
 
@@ -97,12 +114,61 @@ export function createMobileHostRegistry(storage: MobileHostRegistryStorage): Mo
       const read = await readAll();
       return read.kind === "ok" ? read.hosts.find((host) => host.hostId === hostId) : undefined;
     },
+    async routesFor(origin) {
+      const read = await readAll();
+      if (read.kind !== "ok") return undefined;
+      // A route two hosts still name belongs to neither, so a request there
+      // never carries one host's pin and pairing to another.
+      const holders = read.hosts.filter((each) => each.routes?.includes(origin) === true);
+      const host =
+        read.hosts.find((each) => each.origin === origin) ??
+        (holders.length === 1 ? holders[0] : undefined);
+      return host === undefined ? undefined : { primary: host.origin, routes: hostRoutesOf(host) };
+    },
+    rememberRoutes(origin, routes) {
+      return serialised(async () => {
+        const read = await readAll();
+        if (read.kind !== "ok") return;
+        const index = read.hosts.findIndex((host) => host.origin === origin);
+        const host = read.hosts[index];
+        if (host === undefined) return;
+        // Another host's own origin is never taken as a route, and an address
+        // this host now answers on leaves any other host's routes: a private
+        // address moves between machines when the network hands it out again.
+        const next = hostRoutesOf({
+          origin: host.origin,
+          routes: routes.filter(
+            (route) =>
+              isPrivateListenerOrigin(route) &&
+              !read.hosts.some((other) => other !== host && other.origin === route),
+          ),
+        });
+        const hosts = read.hosts.map((each) => {
+          const kept =
+            each === host
+              ? next
+              : hostRoutesOf(each).filter((route, at) => at === 0 || !next.includes(route));
+          return JSON.stringify(kept) === JSON.stringify(hostRoutesOf(each))
+            ? each
+            : { ...each, routes: kept };
+        });
+        if (hosts.every((each, at) => each === read.hosts[at])) return;
+        await writeAll(hosts);
+      });
+    },
     upsert(registration) {
       return serialised(async () => {
         const hosts = hostsOrEmpty(await readAll());
         const index = hosts.findIndex((host) => host.hostId === registration.hostId);
+        const held = hosts[index];
         if (index >= 0) {
-          hosts[index] = registration;
+          // A refreshed record of the same pairing keeps the routes learned for it.
+          hosts[index] =
+            registration.routes === undefined &&
+            held?.routes !== undefined &&
+            held.origin === registration.origin
+              ? { ...registration, routes: held.routes }
+              : registration;
         } else {
           hosts.push(registration);
         }

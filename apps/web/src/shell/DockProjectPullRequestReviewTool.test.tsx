@@ -16,6 +16,10 @@ import { render, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { describe, expect, it, vi } from "vitest";
 import { ProjectReviewModule } from "../dockModules/ProjectReviewModule";
+import {
+  PullRequestCatalogContext,
+  type PullRequestCatalog,
+} from "../code/PullRequestReferenceCatalog";
 import { DockProjectPullRequestReviewTool } from "./DockProjectPullRequestReviewTool";
 
 const projectId = decodeProjectId("10000000-0000-4000-8000-000000000001");
@@ -74,8 +78,16 @@ describe("DockProjectPullRequestReviewTool", () => {
           resolve = done;
         }),
     );
+    const emptyCached = decodeCodeProjectPullRequestDetailView({
+      version: 1,
+      query,
+      detail: { state: "empty" },
+      freshness: { status: "empty" },
+      linkedThreads: [],
+      generatedAt: "2026-08-22T08:00:00.000Z",
+    });
     const { container } = render(
-      <ProjectReviewModule load={async () => detailView()} query={query} refresh={refresh} />,
+      <ProjectReviewModule load={async () => emptyCached} query={query} refresh={refresh} />,
     );
     const frames: Array<string> = [];
     const record = () => {
@@ -122,7 +134,7 @@ describe("DockProjectPullRequestReviewTool", () => {
     const load = vi.fn(async () => detailView());
     render(<DockProjectPullRequestReviewTool load={load} query={query} refresh={refresh} />);
     await waitFor(() => expect(refresh).toHaveBeenCalledTimes(1));
-    expect(load).not.toHaveBeenCalled();
+    expect(load).toHaveBeenCalledWith(query);
     expect(await screen.findByText("Adds manual refresh.", { selector: "p" })).toBeVisible();
     expect(screen.getByText(/Review data is read-only/)).toBeVisible();
     expect(screen.queryByRole("button", { name: /merge/i })).toBeNull();
@@ -576,5 +588,145 @@ describe("DockProjectPullRequestReviewTool", () => {
         await screen.findByText(/not connected to that repository, so these actions are off/),
       ).toBeVisible();
     });
+  });
+
+  it("shows a pull request's title and state on the first frame when the list already holds it", async () => {
+    const catalog: PullRequestCatalog = {
+      connectedRepositories: new Map([["octant/octant", projectId]]),
+      entriesByKey: new Map([
+        [
+          "octant/octant#12",
+          {
+            identity: query,
+            title: "List active pull requests",
+            state: "open",
+            checks: "passing",
+            review: "approved",
+            updatedAt: "2026-08-22T08:00:00.000Z",
+          },
+        ],
+      ]),
+      entriesByProjectNumber: new Map(),
+    };
+    const emptyLoad = vi.fn(async () =>
+      decodeCodeProjectPullRequestDetailView({
+        version: 1,
+        query,
+        detail: { state: "empty" },
+        freshness: { status: "empty" },
+        linkedThreads: [],
+        generatedAt: "2026-08-22T08:00:00.000Z",
+      }),
+    );
+    const pendingRefresh = vi.fn(() => new Promise<ReturnType<typeof detailView>>(() => undefined));
+
+    render(
+      <PullRequestCatalogContext value={catalog}>
+        <DockProjectPullRequestReviewTool
+          layout="side-panel"
+          load={emptyLoad}
+          query={query}
+          repositoryHost="github.com"
+          refresh={pendingRefresh}
+        />
+      </PullRequestCatalogContext>,
+    );
+
+    // First frame already shows title and state from held catalog, never "Loading pull request".
+    expect(screen.getByRole("heading", { name: "List active pull requests" })).toBeVisible();
+    expect(screen.getByText("Open")).toBeVisible();
+    expect(screen.queryByText("Loading pull request")).toBeNull();
+    expect(emptyLoad).toHaveBeenCalledWith(query);
+    expect(pendingRefresh).toHaveBeenCalledWith(query);
+  });
+
+  it("shows the unavailable state instead of empty provisional fields when initial refresh fails", async () => {
+    const catalog: PullRequestCatalog = {
+      connectedRepositories: new Map([["octant/octant", projectId]]),
+      entriesByKey: new Map([
+        [
+          "octant/octant#12",
+          {
+            identity: query,
+            title: "List active pull requests",
+            state: "open",
+            checks: "passing",
+            review: "approved",
+            updatedAt: "2026-08-22T08:00:00.000Z",
+          },
+        ],
+      ]),
+      entriesByProjectNumber: new Map(),
+    };
+    const emptyLoad = vi.fn(async () =>
+      decodeCodeProjectPullRequestDetailView({
+        version: 1,
+        query,
+        detail: { state: "empty" },
+        freshness: { status: "empty" },
+        linkedThreads: [],
+        generatedAt: "2026-08-22T08:00:00.000Z",
+      }),
+    );
+    const unavailableRefresh = vi.fn(async () =>
+      decodeCodeProjectPullRequestDetailView({
+        version: 1,
+        query,
+        detail: { state: "unavailable" },
+        freshness: {
+          status: "stale",
+          staleReason: "refresh-failed",
+        },
+        linkedThreads: [],
+        generatedAt: "2026-08-22T08:01:00.000Z",
+      }),
+    );
+
+    render(
+      <PullRequestCatalogContext value={catalog}>
+        <DockProjectPullRequestReviewTool
+          layout="side-panel"
+          load={emptyLoad}
+          query={query}
+          repositoryHost="github.com"
+          refresh={unavailableRefresh}
+        />
+      </PullRequestCatalogContext>,
+    );
+
+    expect(
+      await screen.findByText("GitHub could not return detail for this pull request."),
+    ).toBeVisible();
+    expect(screen.queryByText("No description provided.")).toBeNull();
+  });
+
+  it("keeps the page's content while a refresh runs", async () => {
+    const user = userEvent.setup();
+    let resolveSecond: (view: ReturnType<typeof detailView>) => void = () => undefined;
+    const refresh = vi
+      .fn<() => Promise<ReturnType<typeof detailView>>>()
+      .mockResolvedValueOnce(detailView("Initial description."))
+      .mockImplementationOnce(
+        () =>
+          new Promise<ReturnType<typeof detailView>>((done) => {
+            resolveSecond = done;
+          }),
+      );
+    render(
+      <DockProjectPullRequestReviewTool
+        layout="page"
+        load={async () => detailView("Initial description.")}
+        query={query}
+        refresh={refresh}
+      />,
+    );
+
+    expect(await screen.findByText("Initial description.")).toBeVisible();
+    await user.click(screen.getByRole("button", { name: "Refresh detail" }));
+    expect(screen.getByText("Initial description.")).toBeVisible();
+    expect(screen.queryByText("Loading pull request")).toBeNull();
+
+    resolveSecond(detailView("Updated description."));
+    expect(await screen.findByText("Updated description.")).toBeVisible();
   });
 });

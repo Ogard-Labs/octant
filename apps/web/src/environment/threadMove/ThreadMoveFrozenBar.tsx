@@ -6,23 +6,6 @@ import { formatBytes } from "./threadMoveSize";
 import type { ThreadMoveClient } from "./threadMoveClient";
 
 /**
- * What holds a thread so that its composer gives way to the frozen bar:
- * moving away, set to move once its turn ends, waiting for an owner phone to
- * confirm the move, handed over through its branch, or arriving here and not
- * yet committed. A failed move holds nothing; its notice sits in the
- * Environment and the composer returns.
- */
-export function holdsThread(status: ThreadMoveThreadStatus | undefined): boolean {
-  return (
-    status?.sending !== undefined ||
-    status?.waiting !== undefined ||
-    status?.waitingForPhone !== undefined ||
-    status?.handedOver !== undefined ||
-    status?.arriving !== undefined
-  );
-}
-
-/**
  * The bar that takes the composer's place while a move holds the thread. The
  * host already refuses every command on a held thread; the bar says what
  * holds it and offers the one action that releases it, instead of a composer
@@ -88,7 +71,9 @@ export function ThreadMoveFrozenBar(props: {
             className="thread-move-frozen__progress"
             role="progressbar"
           >
-            <span style={{ width: `${String(value)}%` }} />
+            <span
+              style={{ transform: `scaleX(${String(Math.max(0, Math.min(100, value)) / 100)})` }}
+            />
           </div>
         }
         title={`Moving to ${sending.destinationName}`}
@@ -215,7 +200,7 @@ function FrozenBarFrame(props: {
 }) {
   return (
     <section aria-label="This thread is held by a move" className="composer thread-move-frozen">
-      <div className="thread-move-frozen__surface">
+      <div className="thread-move-frozen__surface octant-card">
         {props.progress}
         <div className="thread-move-frozen__body">
           <div className="thread-move-frozen__text">

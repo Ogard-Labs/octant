@@ -25,7 +25,7 @@
   min-width: 0;
   flex: 1 1 auto;
   margin: 0;
-  color: var(--oct-fg);
+  color: var(--oct-fg-strong);
   font-size: var(--oct-text-sm);
   font-weight: var(--oct-weight-medium);
   text-overflow: ellipsis;
@@ -37,8 +37,12 @@
   font-weight: var(--oct-weight-regular);
 }
 
+.home-tile > .home-tile__head {
+  border-bottom: 1px solid var(--oct-border-faint);
+}
+
 /* Three digits wide whatever it says, blank while loading, so See all after
-   it never moves. */
+   it never moves. Once ready with items, reads as a quiet pill. */
 .home-tile__count {
   min-width: 3ch;
   flex: 0 0 auto;
@@ -46,6 +50,26 @@
   font-size: var(--oct-text-xs);
   font-variant-numeric: tabular-nums;
   text-align: end;
+}
+
+.home-tile__count[data-has-count="true"] {
+  display: inline-flex;
+  min-width: 22px;
+  height: 20px;
+  align-items: center;
+  justify-content: center;
+  padding: 0 var(--oct-space-2);
+  border-radius: var(--oct-radius-sm);
+  /* A count says how many, never where they stand: one neutral chip for
+     every tile, so amber is left to what waits on the person. */
+  background: var(--oct-fg-soft);
+  color: var(--oct-fg-strong);
+  font-weight: var(--oct-weight-medium);
+  text-align: center;
+}
+
+.home-tile__slot:not(.home-tile__sentence):has(> .home-tile__face, > .home-tile__custom):hover {
+  background: var(--oct-wash-hover);
 }
 
 .home-tile__see-all {
@@ -72,20 +96,40 @@
   color: var(--oct-meta);
 }
 
-.home-tile__row-glyph[data-tone="positive"] {
-  color: var(--oct-success-fg);
+/* The tones of the shared status table: amber only for what waits on the
+   person, the one blue for work under way. */
+.home-tile__row-glyph[data-tone="held"] {
+  color: var(--octant-warning-text);
 }
 
-.home-tile__row-glyph[data-tone="warning"] {
-  color: var(--oct-warn-fg);
+.home-tile__row-glyph[data-tone="progress"] {
+  color: var(--oct-in-progress);
+}
+
+.home-tile__row-glyph[data-tone="positive"] {
+  color: var(--oct-success-fg);
 }
 
 .home-tile__row-glyph[data-tone="negative"] {
   color: var(--oct-danger-fg);
 }
 
-.home-tile__row-glyph[data-tone="running"] {
-  color: var(--oct-accent-fg);
+/* A pull request's glyph shows its own state only, in the pull-request inks
+   the sidebar and Environment use; its checks and review are in its word. */
+.home-tile__row-glyph[data-pr-state="open"] {
+  color: var(--oct-pr-open);
+}
+
+.home-tile__row-glyph[data-pr-state="draft"] {
+  color: var(--oct-pr-draft);
+}
+
+.home-tile__row-glyph[data-pr-state="merged"] {
+  color: var(--oct-pr-merged);
+}
+
+.home-tile__row-glyph[data-pr-state="closed"] {
+  color: var(--oct-pr-closed);
 }
 
 .home-tile__row-title,
@@ -105,6 +149,38 @@
   display: inline-flex;
   align-items: center;
   gap: var(--oct-space-1);
+}
+
+.home-tile__more {
+  display: inline-flex;
+  flex: 0 0 auto;
+  align-items: center;
+  justify-content: center;
+  width: 24px;
+  height: 24px;
+  padding: 0;
+  border: 0;
+  border-radius: var(--oct-radius-sm);
+  background: transparent;
+  color: var(--oct-meta);
+  opacity: 0;
+}
+
+.home-tile__more:hover {
+  background: var(--oct-wash-hover);
+  color: var(--oct-fg);
+}
+
+.home-tile__slot:hover .home-tile__more,
+.home-tile__slot:focus-within .home-tile__more,
+.home-tile__more[aria-expanded="true"] {
+  opacity: 1;
+}
+
+@media (hover: none) {
+  .home-tile__more {
+    opacity: 1;
+  }
 }
 
 /* See all for a list with no page of its own: every row, drawn as in a slot,
@@ -213,12 +289,13 @@
    row with one answer lines up with a row with two. An answer is a full
    28px button at least 72px wide, so it reads as a button and not a tag. */
 .home-tile__custom > .pending-request[data-presentation="slot"] {
+  position: relative;
   display: grid;
   height: 48px;
   grid-template-columns: 16px minmax(0, 1fr) auto;
   align-items: center;
   gap: var(--oct-space-2);
-  padding: 0;
+  padding: 0 0 0 var(--oct-space-2);
 }
 
 .pending-request__slot-text {
@@ -258,7 +335,9 @@
   padding: var(--oct-space-2) var(--oct-space-3);
 }
 
-@container home-tile (width >= 30rem) {
+/* Stay 2x2 on two-column Wide tiles (~520-560px) so four labeled KPIs never
+   clip to "Pull requests me..."; open to four across only on full-width tiles. */
+@container home-tile (width >= 44rem) {
   .home-figures[data-piece="counts"][data-count="4"] {
     grid-template-columns: repeat(4, minmax(0, 1fr));
   }
@@ -267,6 +346,10 @@
 /* One or two meters stack, so a window's name and what is left of it share
    the tile's whole width; side by side in a Small tile both names were cut
    to "Clau…". Three or four take two columns, which is what fits the body. */
+.home-figures[data-piece="meters"] {
+  gap: var(--oct-space-3) var(--oct-space-4);
+}
+
 .home-figures[data-piece="meters"]:is([data-count="1"], [data-count="2"]) {
   grid-template-columns: minmax(0, 1fr);
 }
@@ -290,7 +373,7 @@
   min-width: 0;
   height: 28px;
   align-items: center;
-  color: var(--oct-fg);
+  color: var(--oct-fg-strong);
   font-size: var(--oct-text-xl);
   font-variant-numeric: tabular-nums;
   font-weight: var(--oct-weight-medium);
@@ -321,26 +404,31 @@
   margin-block: 4px;
 }
 
-/* A meter: the window and what is left of it, one track, and its reset. */
+/* A meter: the window and what is left of it, one 6px track with an optional
+   even-pace marker, and its reset. */
 .home-meter {
-  --home-meter-level: color-mix(in oklab, var(--oct-fg) 50%, transparent);
+  --home-meter-level: color-mix(in oklab, var(--oct-fg) 54%, transparent);
   display: grid;
   min-width: 0;
   gap: var(--oct-space-1);
 }
 
 .home-meter[data-level="near"] {
-  --home-meter-level: var(--oct-warn-fg);
+  --home-meter-level: var(--oct-fg-strong);
 }
 
 .home-meter[data-level="spent"] {
-  --home-meter-level: var(--oct-danger-fg);
+  --home-meter-level: var(--octant-warning-text);
+}
+
+:root[data-octant-style="mono"] .home-meter:not([data-level="ok"]) {
+  --home-meter-level: var(--oct-fg-strong);
 }
 
 .home-meter__head {
   display: flex;
   min-width: 0;
-  align-items: baseline;
+  align-items: center;
   justify-content: space-between;
   gap: var(--oct-space-2);
 }
@@ -350,6 +438,7 @@
   min-width: 0;
   color: var(--oct-fg);
   font-size: var(--oct-text-detail);
+  font-weight: var(--oct-weight-medium);
   text-overflow: ellipsis;
   white-space: nowrap;
 }
@@ -361,23 +450,29 @@
   font-variant-numeric: tabular-nums;
 }
 
-.home-meter:not([data-level="ok"]) .home-meter__standing {
-  color: var(--home-meter-level);
-}
-
 .home-meter__track {
+  position: relative;
   display: block;
-  height: 4px;
-  overflow: hidden;
+  height: 6px;
   border-radius: var(--oct-radius-pill);
-  background: color-mix(in oklab, var(--oct-fg) 12%, transparent);
+  background: color-mix(in oklab, var(--oct-fg) 10%, transparent);
 }
 
-.home-meter__track > span {
+.home-meter__fill {
   display: block;
   height: 100%;
   border-radius: inherit;
   background: var(--home-meter-level);
+}
+
+.home-meter__pace {
+  position: absolute;
+  inset-block: -2px;
+  width: 2px;
+  border-radius: 1px;
+  background: color-mix(in oklab, var(--oct-fg-strong) 65%, transparent);
+  pointer-events: none;
+  transform: translateX(-50%);
 }
 
 .home-meter__note {
@@ -423,7 +518,7 @@
 }
 
 .home-chart__total {
-  color: var(--oct-fg);
+  color: var(--oct-fg-strong);
   font-size: var(--oct-text-xl);
   font-variant-numeric: tabular-nums;
   font-weight: var(--oct-weight-medium);
@@ -445,12 +540,16 @@
   align-items: flex-end;
   gap: 2px;
   border-bottom: 1px solid var(--oct-hairline);
+  background-image: linear-gradient(to bottom, var(--oct-hairline) 1px, transparent 1px);
+  background-position: 0 50%;
+  background-repeat: no-repeat;
+  background-size: 100% 1px;
 }
 
 .home-chart__bar {
   min-width: 1px;
   flex: 1 1 0;
-  border-radius: 2px 2px 0 0;
+  border-radius: 3px 3px 0 0;
   background: var(--oct-accent);
 }
 
@@ -462,4 +561,12 @@
   color: var(--oct-meta);
   font-size: var(--oct-text-2xs);
   font-variant-numeric: tabular-nums;
+}
+
+/* A pinned Canvas block rendered read-only inside the tile's fixed box. */
+.home-canvas-block {
+  overflow: hidden;
+  min-width: 0;
+  min-height: 0;
+  padding: var(--oct-space-2) var(--oct-space-3);
 }

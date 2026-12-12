@@ -37,14 +37,42 @@ export function usePullRequestsReading(
     const view = loaded.value;
     const model = buildPullRequestCard({ rows: view.rows, viewerLogin });
     const rows: ReadonlyArray<HomeBoardRow> = [
-      ...model.everyWaiting.map((row) =>
-        boardRowOf(
-          pullRequestListRow(row, now, () => onOpenRow(row)),
-          REVIEW_REQUESTED_CHIP,
-        ),
-      ),
-      ...model.everyYours.map((row) =>
-        boardRowOf(pullRequestListRow(row, now, () => onOpenRow(row))),
+      ...model.everyWaiting.map((row): HomeBoardRow => {
+        const listRow = pullRequestListRow(row, now, () => onOpenRow(row));
+        // The chip says in words what its colour means. A failure (failing
+        // checks, changes requested) says that word in the negative chip;
+        // otherwise the pull request waits on the person's review, a held state
+        // in a quiet chip. A red "Waiting on your review" told the failure by
+        // colour alone, under words that meant something else.
+        const failed = listRow.tone === "negative";
+        const base = boardRowOf(listRow, failed ? listRow.label : REVIEW_REQUESTED_CHIP);
+        return {
+          ...base,
+          tone: failed ? "negative" : "held",
+          pullRequest: {
+            identity: {
+              projectId: row.projectId,
+              repositoryOwner: row.repositoryOwner,
+              repositoryName: row.repositoryName,
+              number: row.number,
+            },
+            title: row.title,
+          },
+        };
+      }),
+      ...model.everyYours.map(
+        (row): HomeBoardRow => ({
+          ...boardRowOf(pullRequestListRow(row, now, () => onOpenRow(row))),
+          pullRequest: {
+            identity: {
+              projectId: row.projectId,
+              repositoryOwner: row.repositoryOwner,
+              repositoryName: row.repositoryName,
+              number: row.number,
+            },
+            title: row.title,
+          },
+        }),
       ),
     ];
     const reach = pullRequestSnapshotReach(view);

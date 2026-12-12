@@ -3,7 +3,12 @@ import { act, createElement } from "react";
 import { createRoot } from "react-dom/client";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { MobileRemoteTransport } from "@octant/client-runtime";
-import { drawableProjectIcon, forgetProjectIcons, useProjectIcon } from "./projectIcons";
+import {
+  drawableProjectIcon,
+  drawnProjectIconTypes,
+  forgetProjectIcons,
+  useProjectIcon,
+} from "./projectIcons";
 
 const read = vi.hoisted(() => vi.fn());
 vi.mock("react-native", () => ({ Platform: { OS: "ios" } }));
@@ -29,6 +34,11 @@ describe("which Project icons a phone draws", () => {
       /^data:image\/x-icon;base64,/,
     );
     expect(drawableProjectIcon(found("image/x-icon", ico), "android")).toBeUndefined();
+  });
+
+  it("names PNG everywhere and ICO only where the system reads one", () => {
+    expect(drawnProjectIconTypes("ios")).toEqual(["image/png", "image/x-icon"]);
+    expect(drawnProjectIconTypes("android")).toEqual(["image/png"]);
   });
 
   it("never draws an SVG, which is markup from a repository", () => {
@@ -78,6 +88,13 @@ describe("when a Project's icon is asked for", () => {
     read.mockResolvedValueOnce({ status: "found", mediaType: "image/png", bytes: png });
     await act(async () => vi.advanceTimersByTimeAsync(1_000));
     expect(read).toHaveBeenCalledTimes(2);
+    expect(drawn).toMatch(/^data:image\/png;base64,/);
+  });
+
+  it("asks for the types this phone draws, so an SVG's neighbour comes in its place", async () => {
+    read.mockResolvedValueOnce({ status: "found", mediaType: "image/png", bytes: png });
+    await act(async () => root.render(createElement(Row)));
+    expect(read).toHaveBeenCalledWith(transport, "project-1", ["image/png", "image/x-icon"]);
     expect(drawn).toMatch(/^data:image\/png;base64,/);
   });
 

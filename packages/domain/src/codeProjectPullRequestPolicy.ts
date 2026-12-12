@@ -20,7 +20,10 @@ export interface CodeProjectLinkedThreadFact {
   readonly pullRequestNumbers?: ReadonlyArray<{
     readonly number: number;
     readonly observedAt: string;
-    readonly repository?: CodeProjectPullRequestRepositoryIdentity;
+    readonly repository?: CodeProjectPullRequestRepositoryIdentity & {
+      /** The repository's host; a pull request on another host than the Project's is not its. */
+      readonly host?: string;
+    };
     /** Set when every record of the pull request in the journal is a read. */
     readonly viewedOnly?: true;
   }>;

@@ -649,7 +649,12 @@ export const MAX_CODE_THREAD_TOUCHED_ISSUES = 100;
 export interface CodeThreadKnownPullRequest {
   readonly number: number;
   readonly observedAt: string;
-  readonly repository?: { readonly owner: string; readonly name: string };
+  readonly repository?: {
+    /** The host the tool call named, or where a call that named none was placed. */
+    readonly host: string;
+    readonly owner: string;
+    readonly name: string;
+  };
   /** Set when every record of the pull request in the journal is a read. */
   readonly viewedOnly?: true;
 }
@@ -665,6 +670,8 @@ export interface CodeThreadKnownPullRequest {
  */
 export function pullRequestIdentitiesFromHistory(
   history: CodeThreadOperationHistory,
+  /** The thread's own repository, where a reference that names no host is placed. */
+  own?: { readonly host: string; readonly owner: string; readonly name: string },
 ): ReadonlyArray<CodeThreadKnownPullRequest> {
   if (history.status !== "ok") return [];
   const latest = new Map<string, CodeThreadKnownPullRequest>();
@@ -675,7 +682,7 @@ export function pullRequestIdentitiesFromHistory(
     const key =
       entry.repository === undefined
         ? `#${String(entry.number)}`
-        : `${entry.repository.owner.toLowerCase()}/${entry.repository.name.toLowerCase()}#${String(entry.number)}`;
+        : `${entry.repository.host}/${entry.repository.owner.toLowerCase()}/${entry.repository.name.toLowerCase()}#${String(entry.number)}`;
     if (evidence === "worked") worked.add(key);
     latest.delete(key);
     latest.set(key, worked.has(key) ? entry : { ...entry, viewedOnly: true });
@@ -694,7 +701,11 @@ export function pullRequestIdentitiesFromHistory(
           {
             number: reference.number,
             observedAt: frame.occurredAt,
-            repository: { owner: reference.owner, name: reference.repository },
+            repository: {
+              host: placedHost(reference, own),
+              owner: reference.owner,
+              name: reference.repository,
+            },
           },
           reference.action === "viewed" ? "viewed" : "worked",
         );
@@ -720,6 +731,35 @@ export function pullRequestIdentitiesFromHistory(
     .reverse()
     .sort((left, right) => right.observedAt.localeCompare(left.observedAt))
     .slice(0, MAX_CODE_THREAD_KNOWN_PULL_REQUESTS);
+}
+
+/**
+ * The host of a GitHub reference. One that names none was made by a `gh`
+ * command that let gh choose: it is the thread's own repository when its
+ * owner and name are that repository's, and github.com otherwise, which is
+ * how every reference journaled before hosts were recorded reads.
+ */
+function isOwn(
+  reference: { readonly owner: string; readonly repository: string },
+  own: { readonly owner: string; readonly name: string } | undefined,
+): boolean {
+  return (
+    own !== undefined &&
+    own.owner.toLowerCase() === reference.owner.toLowerCase() &&
+    own.name.toLowerCase() === reference.repository.toLowerCase()
+  );
+}
+
+export function placedHost(
+  reference: {
+    readonly host?: string | undefined;
+    readonly owner: string;
+    readonly repository: string;
+  },
+  own: { readonly host: string; readonly owner: string; readonly name: string } | undefined,
+): string {
+  if (reference.host !== undefined) return reference.host;
+  return own !== undefined && isOwn(reference, own) ? own.host : "github.com";
 }
 
 /** A pull request Octant's own operations handled for a thread, where they ran. */
@@ -761,6 +801,8 @@ export function ownPullRequestsFromHistory(
 export type CodeThreadTouchedIssue = (
   | {
       readonly forge: "github";
+      /** The issue's Enterprise host; absent means github.com. */
+      readonly host?: string;
       readonly owner: string;
       readonly repository: string;
       readonly number: number;
@@ -779,6 +821,12 @@ export type CodeThreadTouchedIssue = (
  */
 export function touchedIssuesFromHistory(
   history: CodeThreadOperationHistory,
+  /**
+   * The thread's own repository, where an issue reference that names no host
+   * is placed. Its host is undefined until the Project's remotes resolve one;
+   * a reference to it is left out until then rather than linked on github.com.
+   */
+  own?: { readonly host: string | undefined; readonly owner: string; readonly name: string },
 ): ReadonlyArray<CodeThreadTouchedIssue> {
   if (history.status !== "ok") return [];
   const latest = new Map<string, CodeThreadTouchedIssue>();
@@ -787,9 +835,14 @@ export function touchedIssuesFromHistory(
     if (event.kind !== "tool-activity") continue;
     for (const reference of event.forgeReferences ?? []) {
       if (reference.kind !== "issue") continue;
+      const host =
+        reference.forge !== "github"
+          ? undefined
+          : (reference.host ?? (isOwn(reference, own) ? own?.host : "github.com"));
+      if (reference.forge === "github" && host === undefined) continue;
       const key =
         reference.forge === "github"
-          ? `github:${reference.owner.toLowerCase()}/${reference.repository.toLowerCase()}#${String(reference.number)}`
+          ? `github:${host ?? ""}/${reference.owner.toLowerCase()}/${reference.repository.toLowerCase()}#${String(reference.number)}`
           : `linear:${reference.identifier}`;
       const previous = latest.get(key);
       const title = reference.title ?? previous?.title;
@@ -809,6 +862,7 @@ export function touchedIssuesFromHistory(
         reference.forge === "github"
           ? {
               forge: "github" as const,
+              ...(host === undefined || host === "github.com" ? {} : { host }),
               owner: reference.owner,
               repository: reference.repository,
               number: reference.number,

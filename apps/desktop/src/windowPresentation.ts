@@ -269,8 +269,24 @@ export function createWindowPresentationController(
     }
     return presentation;
   };
-  const refresh = () => {
+  let lastPublished:
+    | {
+        readonly material: WindowPresentation["material"];
+        readonly windowMaterial: WindowPresentation["windowMaterial"];
+        readonly glassRefusal: WindowPresentation["glassRefusal"];
+      }
+    | undefined;
+  const applyAndPublish = (force: boolean) => {
     let presentation = resolve();
+    if (
+      !force &&
+      lastPublished !== undefined &&
+      lastPublished.material === presentation.material &&
+      lastPublished.windowMaterial === presentation.windowMaterial &&
+      lastPublished.glassRefusal === presentation.glassRefusal
+    ) {
+      return presentation;
+    }
     // Glass that will not attach once is not tried again for this window: the
     // window keeps sidebar vibrancy, which every supported macOS draws, and
     // the renderer only ever hears about the material that is really there.
@@ -279,12 +295,21 @@ export function createWindowPresentationController(
       presentation = resolve();
       options.window.applyWindowMaterial(presentation.windowMaterial);
     }
+    lastPublished = {
+      material: presentation.material,
+      windowMaterial: presentation.windowMaterial,
+      glassRefusal: presentation.glassRefusal,
+    };
     options.window.publishResolvedMaterial(presentation.material);
     options.window.publishWindowMaterial(presentation.windowMaterial);
     options.window.publishGlassRefusal(presentation.glassRefusal);
     return presentation;
   };
-  options.nativeTheme.on("updated", refresh);
+  const refresh = () => applyAndPublish(true);
+  const handleNativeThemeUpdated = () => {
+    applyAndPublish(false);
+  };
+  options.nativeTheme.on("updated", handleNativeThemeUpdated);
   refresh();
   return {
     refresh,
@@ -292,9 +317,9 @@ export function createWindowPresentationController(
       if (input.sidebarMaterial !== undefined) sidebarMaterial = input.sidebarMaterial;
       if (input.performanceSafe !== undefined) performanceSafe = input.performanceSafe;
       if (input.sidebarVibrancyMode !== undefined) sidebarVibrancyMode = input.sidebarVibrancyMode;
-      return refresh();
+      return applyAndPublish(true);
     },
-    dispose: () => options.nativeTheme.off("updated", refresh),
+    dispose: () => options.nativeTheme.off("updated", handleNativeThemeUpdated),
   };
 }
 

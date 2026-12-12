@@ -2,6 +2,7 @@ import { Bell, Check, Plus, Settings, Trash2 } from "../ui/icons";
 import { useRef, useState, type ReactNode } from "react";
 import { IconButton } from "../shell/IconButton";
 import { OctantBadge } from "../ui/base/OctantBadge";
+import { OctantStatusChip } from "../ui/base/OctantStatusChip";
 import { OctantKbd } from "../ui/base/OctantKbd";
 import { OctantSpinner } from "../ui/base/OctantSpinner";
 import { OctantStatusDot } from "../ui/base/OctantStatusDot";
@@ -21,6 +22,7 @@ import {
   useOctantListbox,
 } from "../ui/base/OctantListbox";
 import { OctantNumberStepper } from "../ui/base/OctantNumberStepper";
+import { OctantSplitButton } from "../ui/base/OctantSplitButton";
 import { OctantRadioGroup, OctantRadioGroupItem } from "../ui/base/OctantRadioGroup";
 import { OctantSelectField, type OctantSelectOption } from "../ui/base/OctantSelect";
 import { OctantCollapsible } from "../ui/base/OctantCollapsible";
@@ -151,6 +153,27 @@ function Buttons() {
           adapters={["OctantButton"]}
         />
       ))}
+      <Specimen
+        adapters={["OctantSplitButton"]}
+        note="one height, one seam, only the outside corners rounded"
+        props={`groupLabel onClick menu={{ items, onValueChange, triggerLabel, value }}`}
+      >
+        <OctantSplitButton
+          groupLabel="Open checkout in an application"
+          menu={{
+            items: [
+              { label: "VS Code", value: "vscode" },
+              { label: "Finder", value: "finder" },
+            ],
+            onValueChange: () => undefined,
+            triggerLabel: "Choose the application to open in",
+            value: "vscode",
+          }}
+          onClick={() => undefined}
+        >
+          Open in VS Code
+        </OctantSplitButton>
+      </Specimen>
     </>
   );
 }
@@ -160,7 +183,7 @@ function IconButtons() {
     <>
       <Specimen
         adapters={["OctantIconButton"]}
-        props={`<IconButton icon={Settings} label="Settings" /> (shell/IconButton.tsx, 16px icon, stroke 1.5)`}
+        props={`<IconButton icon={Settings} label="Settings" /> (shell/IconButton.tsx, 16px glyph, in a header or toolbar as well)`}
       >
         <div className="gallery-row">
           <IconButton icon={Settings} label="Settings" />
@@ -494,16 +517,13 @@ function Labels() {
     <>
       <Specimen
         adapters={["OctantSpinner"]}
-        props={`size={12 | 14 | 16 | 20}; label names the wait when no word beside it does`}
+        props={`size={16}; label names the wait when no word beside it does`}
         note="the one spinner; it turns slowly under reduced motion"
       >
         <div className="gallery-row">
-          <OctantSpinner size={12} />
-          <OctantSpinner size={14} />
           <OctantSpinner />
-          <OctantSpinner size={20} />
           <span className="oct-row-detail">
-            <OctantSpinner size={14} /> Loading issues
+            <OctantSpinner size={16} /> Loading issues
           </span>
         </div>
       </Specimen>
@@ -545,25 +565,37 @@ function Labels() {
       </Specimen>
       <Specimen
         adapters={["OctantBadge"]}
-        props={`variant="default | secondary | destructive | outline | dashed | success | warning"`}
+        props={`variant="default | secondary | destructive | outline | dashed | success"`}
         wide
       >
         <div className="gallery-row">
-          {(
-            [
-              "default",
-              "secondary",
-              "destructive",
-              "outline",
-              "dashed",
-              "success",
-              "warning",
-            ] as const
-          ).map((variant) => (
-            <OctantBadge key={variant} variant={variant}>
-              {variant}
-            </OctantBadge>
-          ))}
+          {(["default", "secondary", "destructive", "outline", "dashed", "success"] as const).map(
+            (variant) => (
+              <OctantBadge key={variant} variant={variant}>
+                {variant}
+              </OctantBadge>
+            ),
+          )}
+        </div>
+      </Specimen>
+      <Specimen
+        adapters={["OctantStatusChip"]}
+        props={`tone="held | progress | positive | negative | neutral"; glyph`}
+        note="the one status chip; only positive and negative ink the word"
+        wide
+      >
+        <div className="gallery-row">
+          <OctantStatusChip glyph="check" tone="positive">
+            Passed
+          </OctantStatusChip>
+          <OctantStatusChip glyph="cross" tone="negative">
+            Failing
+          </OctantStatusChip>
+          <OctantStatusChip glyph="spinner" tone="progress">
+            Running
+          </OctantStatusChip>
+          <OctantStatusChip tone="held">Needs you</OctantStatusChip>
+          <OctantStatusChip tone="neutral">Draft</OctantStatusChip>
         </div>
       </Specimen>
       <Specimen

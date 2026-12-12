@@ -1,4 +1,5 @@
 import {
+  AUTOMATION_WEBHOOK_INTEGRATION_ID,
   AutomationEventSourceObserved,
   type AutomationEventSourceCheckpoint,
   AutomationFileSourceObserved,
@@ -45,6 +46,10 @@ import {
 } from "@octant/domain";
 import { Schema } from "effect";
 import { validateAutomationFileCheckpoint } from "./automationFileSourceState";
+import {
+  checkpointWithoutPendingData,
+  restoredEventCheckpoint,
+} from "./automationEventSourceState";
 import { ReplayEventInvalid } from "../persistence/journalErrors";
 import type { Projection } from "../persistence/projection";
 import type { SqliteConnection } from "../persistence/sqlitePort";
@@ -148,6 +153,9 @@ export interface AutomationRunPage {
   readonly nextCursor?: string;
 }
 
+/** A summary carries an event's data only up to the size every source but a webhook keeps. */
+const SUMMARY_EVENT_DATA_MAX = 2_048;
+
 /**
  * Rebuildable in-memory Automation projection. Replays journaled definition
  * and run events into bounded, sanitized query state: summaries never carry
@@ -173,6 +181,8 @@ export class AutomationProjection implements Projection {
   ];
   readonly #fileSources = new Map<AutomationId, AutomationFileSourceCheckpoint>();
   readonly #eventSources = new Map<AutomationId, AutomationEventSourceCheckpoint>();
+  /** Per routine since it was last armed: events its source left out while it watched. */
+  readonly #eventSourceNotRun = new Map<AutomationId, number>();
   readonly #finishWaits = new Map<AutomationId, AutomationFinishWaitRecord>();
   readonly #definitions = new Map<AutomationId, AutomationDefinition>();
   readonly #runs = new Map<AutomationRunId, AutomationRun>();
@@ -186,6 +196,7 @@ export class AutomationProjection implements Projection {
   clear(): void {
     this.#fileSources.clear();
     this.#eventSources.clear();
+    this.#eventSourceNotRun.clear();
     this.#finishWaits.clear();
     this.#definitions.clear();
     this.#runs.clear();
@@ -215,7 +226,11 @@ export class AutomationProjection implements Projection {
               payload.checkpoint.automaticStarts > previous.automaticStarts + 1))
         )
           throw invalidFileSourceFrame(event);
-        this.#eventSources.set(payload.automationId, payload.checkpoint);
+        this.#setEventSource(
+          payload.automationId,
+          restoredEventCheckpoint(payload.checkpoint, previous),
+          previous,
+        );
         this.#definitions.set(payload.automationId, {
           ...definition,
           version: event.aggregateVersion,
@@ -226,7 +241,7 @@ export class AutomationProjection implements Projection {
       case AUTOMATION_DEFINITION_CREATED: {
         const payload = decodeDefinitionCreated(event.payload);
         if (!this.#definitions.has(payload.automation.id) && payload.eventSource !== undefined)
-          this.#eventSources.set(payload.automation.id, payload.eventSource);
+          this.#setEventSource(payload.automation.id, payload.eventSource, undefined);
         if (!this.#definitions.has(payload.automation.id) && payload.fileSource !== undefined) {
           validateFileSourceFrame(payload.fileSource, event);
           this.#fileSources.set(payload.automation.id, payload.fileSource);
@@ -260,7 +275,11 @@ export class AutomationProjection implements Projection {
         const existing = this.#definitions.get(payload.automation.id);
         if (existing !== undefined && existing.version >= payload.automation.version) return;
         if (payload.eventSource !== undefined)
-          this.#eventSources.set(payload.automation.id, payload.eventSource);
+          this.#setEventSource(
+            payload.automation.id,
+            payload.eventSource,
+            this.#eventSources.get(payload.automation.id),
+          );
         const previous = this.#fileSources.get(payload.automation.id);
         if (payload.fileSource !== undefined) {
           validateFileSourceFrame(payload.fileSource, event);
@@ -358,6 +377,51 @@ export class AutomationProjection implements Projection {
 
   getFileSource(automationId: AutomationId): AutomationFileSourceCheckpoint | undefined {
     return this.#fileSources.get(automationId);
+  }
+
+  /**
+   * How many events the routine's source covered and left out while it
+   * watched (a webhook delivery that did not match, was too old, a replay, or
+   * folded into a later one, or a waiting one its edited conditions no longer
+   * take) since the routine was last armed.
+   */
+  getEventSourceNotRun(automationId: AutomationId): number | undefined {
+    return this.#eventSourceNotRun.get(automationId);
+  }
+
+  #setEventSource(
+    automationId: AutomationId,
+    checkpoint: AutomationEventSourceCheckpoint,
+    previous: AutomationEventSourceCheckpoint | undefined,
+  ): void {
+    this.#eventSources.set(automationId, checkpoint);
+    if (!checkpoint.baselineReady) {
+      this.#eventSourceNotRun.set(automationId, 0);
+      return;
+    }
+    if (previous?.baselineReady !== true) return;
+    const seen = new Set(checkpoint.seen);
+    const before = new Set(previous.observedWindow ?? []);
+    const window = new Set(checkpoint.observedWindow ?? []);
+    const waiting = new Set(checkpoint.pending.map((event) => event.id));
+    const left =
+      (checkpoint.phase === "watching"
+        ? // A source that reads back holds a waiting event in pending alone,
+          // so a new event waiting its turn is not one left out.
+          [...window].filter((id) => !seen.has(id) && !waiting.has(id) && !before.has(id)).length
+        : 0) +
+      // A waiting event the source still covers but no longer offered was
+      // dropped because the routine's current filters no longer take it, on
+      // any look, a held one included; one that was claimed is offered, so it
+      // is seen.
+      previous.pending.filter(
+        (event) => window.has(event.id) && !waiting.has(event.id) && !seen.has(event.id),
+      ).length;
+    if (left > 0)
+      this.#eventSourceNotRun.set(
+        automationId,
+        (this.#eventSourceNotRun.get(automationId) ?? 0) + left,
+      );
   }
 
   getEventSource(automationId: AutomationId): AutomationEventSourceCheckpoint | undefined {
@@ -560,14 +624,22 @@ export class AutomationProjection implements Projection {
         ? {}
         : {
             latestEventRun: {
-              event: eventReceipt.event,
+              // A webhook delivery's data, up to 120,000 characters, stays
+              // with the run; another source's small data is what Home reads
+              // to find the routine already at work on a failing branch.
+              event:
+                eventReceipt.event.data.length > SUMMARY_EVENT_DATA_MAX ||
+                (definition.trigger.kind === "integration-event" &&
+                  definition.trigger.integrationId === AUTOMATION_WEBHOOK_INTEGRATION_ID)
+                  ? { ...eventReceipt.event, data: "" }
+                  : eventReceipt.event,
               runId: latestEventRun.id,
               lifecycle: latestEventRun.lifecycle,
             },
           }),
       ...(definition.trigger.kind !== "integration-event" || eventSource === undefined
         ? {}
-        : { eventSource }),
+        : { eventSource: checkpointWithoutPendingData(eventSource) }),
       id: definition.id,
       displayName: definition.displayName,
       hostId: definition.hostId,

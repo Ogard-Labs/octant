@@ -16,7 +16,7 @@ import {
 import { decodeExtensionEffectiveSnapshot } from "@octant/contracts/extension-rpc";
 import { AGENT_PLUGINS_MCP_SCHEMA } from "@octant/plugin-host/agent-plugins";
 import type { AgentPluginMcpSession } from "./agentPluginMcpClient";
-import { connectAgentPluginMcpSession } from "./agentPluginMcpClient";
+import { connectAgentPluginMcpSession, McpHttpStatusError } from "./agentPluginMcpClient";
 import {
   AgentPluginMcpSessionManager,
   type AgentPluginMcpSessionManagerOptions,
@@ -111,6 +111,11 @@ function session(): AgentPluginMcpSession {
     transport: "streamable-http",
     name: "remote",
     tools: [{ name: "lookup", inputSchema: { type: "object" } }],
+    readAppPage: vi.fn(async () => ({
+      status: "refused" as const,
+      reason: "not-an-app-address" as const,
+    })),
+    readResource: vi.fn(async () => ({ contents: [] })),
     callTool: vi.fn(async () => ({ content: [{ type: "text", text: "fixture result" }] })),
     close: vi.fn(async () => undefined),
   };
@@ -186,6 +191,34 @@ describe("MCP authentication retirement", () => {
     expect(rejected).not.toHaveBeenCalled();
     expect(recordExternalContentIngestion).not.toHaveBeenCalled();
     expect(subject.sessions().map((record) => record.session)).toEqual([transport]);
+  });
+
+  it("a connector app's resource read refused with 401 marks the connection's sign-in as needing a refresh", async () => {
+    const transport = session();
+    vi.mocked(transport.readResource).mockRejectedValue(new McpHttpStatusError(401));
+    connect.mockResolvedValue(transport);
+    const rejected = vi.fn(async () => undefined);
+    const subject = manager(async () => true, {
+      isUserAddedSource: () => true,
+      bindUserAddedAuthentication: async () => ({ check: async () => "unchanged", rejected }),
+    });
+    await subject.reconcile(effective());
+    const [record] = subject.sessions();
+    if (record === undefined) throw new Error("Expected a session");
+    expect(
+      await subject.readResourceForApp({
+        thread: { id: THREAD } as never,
+        extensionId: String(record.extensionId),
+        componentId: String(record.componentId),
+        version: record.version,
+        digest: record.digest,
+        uri: "ui://remote/data.json",
+        maxBytes: 1024,
+        mark: false,
+      }),
+    ).toEqual({ kind: "refused", reason: "connector-not-connected" });
+    expect(rejected).toHaveBeenCalledOnce();
+    expect(subject.sessions()).toEqual([]);
   });
 
   it("suppresses an old credential check completing after replacement without retiring the replacement", async () => {

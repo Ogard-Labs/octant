@@ -135,7 +135,7 @@ html[data-octant-reduced-motion="true"] .design-studio__agent-dot {
   margin: 0;
   padding: var(--oct-space-2) var(--oct-space-3);
   border-bottom: 1px solid var(--oct-border);
-  background: color-mix(in srgb, var(--oct-warning-fg, currentColor) 10%, var(--oct-surface));
+  background: color-mix(in srgb, currentColor 10%, var(--oct-surface));
   font-size: var(--oct-text-xs);
 }
 

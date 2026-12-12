@@ -1,4 +1,5 @@
 import { Schema } from "effect";
+import { IntegrationPullRequestId } from "./integration";
 import { PositiveInt, STRICT_DECODE_OPTIONS } from "./schemaPrimitives";
 import { CodeThreadId } from "./code";
 import { UtcTimestamp } from "./events";
@@ -8,6 +9,7 @@ import {
   GithubRepositoryOwner,
 } from "./githubCatalogue";
 import { ProjectId } from "./projects";
+import { GithubRepositoryHost } from "./githubOnboarding";
 
 const encoder = new TextEncoder();
 
@@ -57,9 +59,7 @@ export const PullRequestLinkId = Schema.String.pipe(
 export type PullRequestLinkId = typeof PullRequestLinkId.Type;
 
 /** Strict GitHub GraphQL / REST node identity for a pull request on github.com. */
-export const GithubPullRequestNodeId = Schema.String.check(
-  Schema.makeFilter((value) => /^[A-Za-z0-9+/=_-]{1,128}$/.test(value)),
-);
+export const GithubPullRequestNodeId = IntegrationPullRequestId;
 export type GithubPullRequestNodeId = typeof GithubPullRequestNodeId.Type;
 
 /** Which automated pull-request switch was reconciled during duplicate link merging. */
@@ -77,7 +77,8 @@ export const CODE_PULL_REQUEST_LINK_DISPLAY_UPDATED = "code.pull-request-link-di
 export const CODE_PULL_REQUEST_LINK_MERGED_INTO = "code.pull-request-link-merged-into@1";
 
 /**
- * First journal record of a linked github.com pull request.
+ * First journal record of a linked pull request on github.com or a GitHub
+ * Enterprise host.
  *
  * `pullRequestNodeId` and `baseRepositoryNodeId` (always the base repository,
  * never a fork's head repository) are recorded whenever GitHub supplied them,
@@ -89,7 +90,7 @@ export const CodePullRequestLinkCreated = Schema.Struct({
   linkId: PullRequestLinkId,
   projectId: ProjectId,
   threadIds: uniqueArray(CodeThreadId, MAX_CODE_PULL_REQUEST_LINK_THREADS),
-  host: Schema.Literal("github.com"),
+  host: GithubRepositoryHost,
   repositoryOwner: GithubRepositoryOwner,
   repositoryName: GithubRepositoryName,
   number: PositiveInt,

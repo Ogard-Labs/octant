@@ -39,6 +39,8 @@ export interface ProjectAgentToolDeps {
   readonly hostId?: HostId;
   readonly uuid?: () => string;
   readonly readPosture?: () => ProviderExecutionPolicy | undefined;
+  /** Whether the turn's thread runs under Strict; absent reads as Strict. */
+  readonly readStrict?: () => boolean;
   readonly bootstrap: (windowId: WindowId) => Promise<ProjectBootstrap>;
   readonly readProject: (projectId: ProjectId) => Project | undefined;
   readonly executeProject: (
@@ -393,6 +395,7 @@ export function createProjectAgentTools(deps: ProjectAgentToolDeps): AppManagedT
       mode: "code",
       inPlan: () => deps.readPosture?.() === "plan",
       fullAccess: () => deps.readPosture?.() === "full-access",
+      ...(deps.readStrict === undefined ? {} : { strict: deps.readStrict }),
       allowed: () => true,
     },
     ...(deps.askConfirm === undefined ? {} : { confirm: deps.askConfirm }),

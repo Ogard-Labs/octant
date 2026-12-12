@@ -53,6 +53,10 @@ import {
   TRIGGER_MAINTAINED_TABLES,
 } from "./octantImportTables";
 import { readProject } from "./projectProjection";
+import {
+  readThreadConnectorAppNotes,
+  writeThreadConnectorAppNote,
+} from "./threadConnectorAppNoteStore";
 import { listPendingUsageResumes, readUsageResumeState } from "./usageResumeProjection";
 import { THREAD_RETENTION_AGGREGATE_ID } from "./threadRetentionProjection";
 import { readDeviceRegistrations, readHostIdentity } from "./remoteAccessProjection";
@@ -523,6 +527,61 @@ describe("importing Octant's data into Nightly", () => {
     expect(titleIn(paths.nightly, newer.copyThreadId)).toBe(
       "Renamed in Octant a third time (from Octant)",
     );
+  });
+
+  it("re-importing a thread brings its app notes up to date, and a held-back thread keeps its own", () => {
+    const note = (store: Store, threadId: string, toolCallId: string, text: string) =>
+      writeThreadConnectorAppNote(store.connection, {
+        mode: "chat",
+        threadId,
+        turnId: "turn-1",
+        toolCallId,
+        serverName: "files",
+        extensionId: "0c7a0000-0000-4000-8000-000000000901",
+        componentId: "files",
+        text,
+        recordedAt: now,
+      });
+    const notesIn = (folder: string, threadId: string) => {
+      const store = openStore(folder);
+      try {
+        return readThreadConnectorAppNotes(store.connection, "chat", threadId).map(
+          (row) => row.text,
+        );
+      } finally {
+        store.close();
+      }
+    };
+    const paths = folders();
+    let octant = openStore(paths.octant);
+    createThread(octant, ids.shared, "Shared");
+    createThread(octant, ids.octantOnly, "Octant only");
+    note(octant, ids.octantOnly, "call-1", "First note");
+    note(octant, ids.octantOnly, "call-2", "Note Octant removes later");
+    note(octant, ids.shared, "call-1", "Shared note");
+    octant.close();
+    imported(runImport(paths));
+    expect(notesIn(paths.nightly, ids.octantOnly)).toEqual([
+      "First note",
+      "Note Octant removes later",
+    ]);
+
+    const nightly = openStore(paths.nightly);
+    renameThread(nightly, ids.shared, "Renamed in Nightly");
+    note(nightly, ids.shared, "call-1", "Nightly's own note");
+    nightly.close();
+    octant = openStore(paths.octant);
+    renameThread(octant, ids.octantOnly, "Continued in Octant");
+    note(octant, ids.octantOnly, "call-1", "First note, revised");
+    note(octant, ids.octantOnly, "call-2", "");
+    renameThread(octant, ids.shared, "Renamed in Octant");
+    note(octant, ids.shared, "call-1", "Octant's revised shared note");
+    octant.close();
+
+    imported(runImport(paths));
+
+    expect(notesIn(paths.nightly, ids.octantOnly)).toEqual(["First note, revised"]);
+    expect(notesIn(paths.nightly, ids.shared)).toEqual(["Nightly's own note"]);
   });
 
   it("brings a conflicting thread's content and files with its copy under the copy's own ids", () => {

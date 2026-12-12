@@ -25,11 +25,12 @@ it("draws a system symbol for every icon the app names", () => {
   const missing = new Set<string>();
   for (const path of sources(root)) {
     if (path.endsWith("symbols.ts")) continue;
-    for (const [, name] of readFileSync(path, "utf8").matchAll(
-      /(?:icon|selectedIcon|name|Icon)(?:=\{?|: )[^\n]*?"([a-z]+(?:-[a-z]+)*)"/g,
-    ))
-      if (name !== undefined && name.includes("-") && name in glyphs && !(name in SYSTEM_SYMBOLS))
-        missing.add(name);
+    // Every hyphenated icon name in a file, not only the first one on a line
+    // after an `icon` or `name` key: names chosen in a ternary or a table
+    // (`name={recording ? "stop-circle" : …}`, `input: "help-circle-outline"`)
+    // were missed and fell back to the other icon set on iOS.
+    for (const [, name] of readFileSync(path, "utf8").matchAll(/"([a-z]+(?:-[a-z]+)+)"/g))
+      if (name !== undefined && name in glyphs && !(name in SYSTEM_SYMBOLS)) missing.add(name);
   }
   expect([...missing]).toEqual([]);
 });

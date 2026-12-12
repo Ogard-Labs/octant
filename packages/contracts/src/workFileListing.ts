@@ -5,6 +5,7 @@ import {
   PositiveInt,
   STRICT_DECODE_OPTIONS,
 } from "./schemaPrimitives";
+import { CodeEvidenceReference, PreviewableImageMediaType } from "./code";
 import { UtcTimestamp } from "./events";
 import { PreviewHostId, PreviewOpaqueRef, PreviewTargetId } from "./previews";
 import { ProjectId } from "./projects";
@@ -123,6 +124,93 @@ export const WorkFileListingResult = Schema.Union([
   }),
 ]);
 export type WorkFileListingResult = typeof WorkFileListingResult.Type;
+
+/**
+ * A path a Project terminal printed, resolved to the preview a click on it
+ * opens. The host resolves it inside the Project's bound folder and answers
+ * `refused` for anything outside it or missing; like a listing, the answer
+ * names the file only relative to that folder.
+ */
+export const WorkFilePrintedPathResult = Schema.Union([
+  Schema.Struct({
+    status: Schema.Literal("resolved"),
+    path: NonEmptyTrimmedString,
+    preview: WorkFileListingPreview,
+    previewHostId: PreviewHostId,
+  }),
+  Schema.Struct({
+    status: Schema.Literal("refused"),
+    reason: Schema.Literals(["outside-folder", "missing", "no-preview"]),
+  }),
+  Schema.Struct({
+    status: Schema.Literal("failed"),
+    failure: WorkFileListingFailure,
+  }),
+]);
+export type WorkFilePrintedPathResult = typeof WorkFilePrintedPathResult.Type;
+
+export const decodeWorkFilePrintedPathResult = Schema.decodeUnknownSync(
+  WorkFilePrintedPathResult,
+  STRICT_DECODE_OPTIONS,
+);
+
+/**
+ * Answer to opening a path a Work reply cited. A path inside the Project's
+ * main folder or extra folders resolves to the same path-free preview token a
+ * folder listing mints; a path elsewhere on the host opens read-only under the
+ * same host-person, Strict, and protected-files rules Code enforces.
+ */
+export const WorkCitedFileResult = Schema.Union([
+  Schema.Struct({
+    status: Schema.Literal("project-file"),
+    path: NonEmptyTrimmedString,
+    preview: WorkFileListingPreview,
+    previewHostId: PreviewHostId,
+  }),
+  Schema.Struct({
+    status: Schema.Literal("host-file"),
+    path: Schema.String,
+    content: CodeEvidenceReference,
+  }),
+  Schema.Struct({
+    status: Schema.Literal("host-image"),
+    path: Schema.String,
+    mediaType: PreviewableImageMediaType,
+    content: CodeEvidenceReference,
+  }),
+  Schema.Struct({
+    status: Schema.Literal("host-read-only"),
+    path: Schema.String,
+    byteLength: NonNegativeInt,
+    reason: Schema.Literals(["binary", "oversized"]),
+  }),
+  Schema.Struct({
+    status: Schema.Literal("refused"),
+    reason: Schema.Literals([
+      "not-found",
+      "not-a-file",
+      "protected",
+      "person-only",
+      "on-server",
+      "no-preview",
+      "unreadable",
+      "strict",
+    ]),
+    message: Schema.String,
+  }),
+]);
+export type WorkCitedFileResult = typeof WorkCitedFileResult.Type;
+
+export const WorkCitedFileResultEnvelope = Schema.Struct({
+  kind: Schema.Literal("work-cited-file-result"),
+  result: WorkCitedFileResult,
+});
+export type WorkCitedFileResultEnvelope = typeof WorkCitedFileResultEnvelope.Type;
+
+export const decodeWorkCitedFileResultEnvelope = Schema.decodeUnknownSync(
+  WorkCitedFileResultEnvelope,
+  STRICT_DECODE_OPTIONS,
+);
 
 export const decodeWorkFileListingEntry = Schema.decodeUnknownSync(
   WorkFileListingEntry,

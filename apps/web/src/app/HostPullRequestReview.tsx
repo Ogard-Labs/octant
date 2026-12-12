@@ -10,7 +10,13 @@ import {
 
 export interface HostPullRequestReviewProps extends Pick<
   DockProjectPullRequestReviewToolProps,
-  "layout" | "onMerge" | "onOpenChat" | "onOpenLinkedThread" | "onUnlinkFromThread" | "query"
+  | "layout"
+  | "onMerge"
+  | "onOpenChat"
+  | "onOpenLinkedThread"
+  | "onUnlinkFromThread"
+  | "query"
+  | "repositoryHost"
 > {
   readonly codeClient: CodeClient;
   readonly onSendLineNotes: NonNullable<DockProjectPullRequestReviewToolProps["onSendLineNotes"]>;

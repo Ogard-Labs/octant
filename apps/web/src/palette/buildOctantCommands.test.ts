@@ -137,6 +137,21 @@ describe("the Reply detail commands", () => {
   });
 });
 
+describe("New coordinator", () => {
+  it("offers its own Code action alongside New thread", () => {
+    const onNewCoordinator = vi.fn();
+    const commands = buildOctantCommands(sources({ activeMode: "code", onNewCoordinator }));
+    const command = commands.find((candidate) => candidate.title === "New coordinator");
+    if (command?.action.kind !== "run") throw new Error("Expected a coordinator action");
+    command.action.run();
+    expect(onNewCoordinator).toHaveBeenCalledOnce();
+    expect(commands.map((entry) => entry.title)).toContain("New Code thread");
+    expect(
+      buildOctantCommands(sources({ activeMode: "work" })).map((entry) => entry.title),
+    ).not.toContain("New coordinator");
+  });
+});
+
 describe("the Navigator command", () => {
   it("opens Navigator, and is offered only in a window that has one", () => {
     const onOpenNavigator = vi.fn();

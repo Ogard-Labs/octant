@@ -61,6 +61,19 @@ export interface ProviderUsageLimitsServiceOptions {
    * that hold limits, a failed refresh's last good reading included.
    */
   readonly persistEntries?: (entries: ReadonlyArray<ProviderUsageLimitsEntry>) => void;
+  /**
+   * Called, once a scheduled pass has finished without being stopped, with
+   * each provider's own reading from it, without the runtime evidence merged in
+   * for display, so the capacity scheduler takes the facts a Chat turn reads.
+   * Only a Chat turn refreshed them before, so on a host that ran only routines
+   * a fact that had gone stale held work until the person sent a Chat turn.
+   * The pass a person asked for is not passed on itself: for Claude it reads
+   * plan usage, a costlier source a Chat turn never reads. For providers read
+   * through the shared account-usage cache, that pass writes the cache, so the
+   * next scheduled pass hands the same reading on. A failure here never fails
+   * the usage reading; it is logged once.
+   */
+  readonly observedProviderFacts?: (limits: ProviderServiceLimits) => void;
   readonly now: () => UtcTimestamp;
   readonly refreshIntervalMs?: number;
   readonly refreshTimeoutMs?: number;
@@ -69,8 +82,10 @@ export interface ProviderUsageLimitsServiceOptions {
   readonly onStop?: () => void;
 }
 
-const DEFAULT_REFRESH_INTERVAL_MS = 5 * 60_000;
-const DEFAULT_REFRESH_TIMEOUT_MS = 15_000;
+/** How often each provider's usage is read on the host's own schedule. */
+export const DEFAULT_REFRESH_INTERVAL_MS = 5 * 60_000;
+/** How long a scheduled pass waits for a provider's reading. */
+export const DEFAULT_REFRESH_TIMEOUT_MS = 15_000;
 
 /**
  * Where an entry's runtime evidence sits. `runtime-only` entries are nothing
@@ -112,6 +127,7 @@ export class ProviderUsageLimitsService {
   #inFlightOnDemand = false;
   #refreshAbortController: AbortController | undefined;
   #scheduleHandle: ReturnType<typeof setInterval> | undefined;
+  #handOnFailureLogged = false;
 
   constructor(options: ProviderUsageLimitsServiceOptions) {
     this.#options = options;
@@ -183,10 +199,14 @@ export class ProviderUsageLimitsService {
     const instances = this.#options.listInstances();
     this.#pruneRuntimeOrigins(instances);
     this.#settleRestored(observedAt);
+    const observedFacts: Array<ProviderServiceLimits> = [];
     const next = await Promise.all(
-      instances.map((instance) => this.#observe(instance, observedAt, signal, onDemand)),
+      instances.map((instance) =>
+        this.#observe(instance, observedAt, signal, onDemand, observedFacts),
+      ),
     );
     if (signal.aborted) return this.#snapshot(this.#options.now());
+    if (!onDemand) this.#handOn(observedFacts);
     const before = new Map(this.#entries);
     this.#entries.clear();
     for (const entry of next) this.#entries.set(String(entry.providerInstanceId), entry);
@@ -201,6 +221,7 @@ export class ProviderUsageLimitsService {
     observedAt: UtcTimestamp,
     refreshSignal: AbortSignal,
     onDemand: boolean,
+    observedFacts: Array<ProviderServiceLimits>,
   ): Promise<ProviderUsageLimitsEntry> {
     const key = String(instance.id);
     const previous = this.#entries.get(key);
@@ -265,6 +286,7 @@ export class ProviderUsageLimitsService {
           limits: runtimeLimits,
         };
       }
+      observedFacts.push(observation.limits);
       if (runtimeLimits?.rateLimitWindows === undefined) {
         this.#runtimeOrigins.delete(key);
       } else {
@@ -597,6 +619,23 @@ export class ProviderUsageLimitsService {
         : withoutStaleLimits;
     }
     return undefined;
+  }
+
+  #handOn(observedFacts: ReadonlyArray<ProviderServiceLimits>): void {
+    const handOn = this.#options.observedProviderFacts;
+    if (handOn === undefined) return;
+    for (const limits of observedFacts) {
+      try {
+        handOn(limits);
+      } catch (error) {
+        if (this.#handOnFailureLogged) continue;
+        this.#handOnFailureLogged = true;
+        console.warn("Provider usage reading could not refresh capacity facts.", {
+          providerInstanceId: String(limits.providerInstanceId),
+          error: error instanceof Error ? error.message : String(error),
+        });
+      }
+    }
   }
 
   #pruneRuntimeOrigins(instances: ReadonlyArray<ProviderInstance>): void {

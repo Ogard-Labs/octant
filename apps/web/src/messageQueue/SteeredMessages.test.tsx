@@ -21,6 +21,28 @@ describe("a message the person sent while the turn ran", () => {
     expect(message).toHaveTextContent("Use the staging database instead.");
   });
 
+  it("names the agent that started the thread as the writer of a follow-up it steered in", () => {
+    render(
+      <SteeredMessages
+        steered={[
+          {
+            messageId: "92000000-0000-4000-8000-000000000042",
+            body: "Skip the drafts.",
+            steeredAt: decodeUtcTimestamp("2026-11-21T12:00:00.000Z"),
+            sentBy: "peer-agent",
+          },
+        ]}
+      />,
+    );
+    const message = screen.getByRole("article", {
+      name: "A follow-up from the agent that started this thread, sent while the turn ran",
+    });
+    expect(message).toHaveTextContent(
+      "Sent by the agent that started this thread, while the turn ran",
+    );
+    expect(screen.queryByRole("article", { name: /^Your message/ })).toBeNull();
+  });
+
   it("shows nothing for a turn that took no message", () => {
     const { container } = render(<SteeredMessages steered={undefined} />);
     expect(container).toBeEmptyDOMElement();

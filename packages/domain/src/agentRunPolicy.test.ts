@@ -10,8 +10,11 @@ import {
   AGENT_RUN_MAX_ACTIVE_GLOBAL,
   AGENT_RUN_MAX_ACTIVE_PER_PARENT,
   AGENT_RUN_POOL_WAITING_REASON,
+  AGENT_RUN_HELPER_LEVELS,
   AgentRunPolicyRejected,
   acknowledgeAgentRunResult,
+  agentRunExecutionRank,
+  agentRunHelperCeiling,
   agentRunPoolRouteWaitingReason,
   agentRunResultReference,
   applyAgentRunLifecycleTransition,
@@ -23,6 +26,7 @@ import {
   createAgentRunFromRequest,
   effectiveAgentRunExecutionTarget,
   evaluateAgentRunCommand,
+  narrowAgentRunGrant,
   validateAgentRunPoolRoute,
   validateFallbackSelection,
 } from "./agentRunPolicy";
@@ -939,5 +943,272 @@ describe("completed child follow-ups", () => {
       evaluateAgentRunCommand(completed, { ...command, generation: 2 }, now as never).resultDelivery
         ?.outcome,
     ).toBe("delivered");
+  });
+});
+
+describe("a helper started at a level up to its parent's", () => {
+  const grantAt = (executionPolicy: AgentRunAuthority["executionPolicy"]): AgentRunAuthority => ({
+    ...parentAuthority,
+    executionPolicy,
+  });
+
+  it("starts a helper in Plan under a Full access parent, with no shell, Git or network", () => {
+    expect(
+      narrowAgentRunGrant({ grant: grantAt("full-access"), level: "plan", parentReviewed: false }),
+    ).toEqual({
+      status: "narrowed",
+      authority: {
+        ...grantAt("full-access"),
+        shell: false,
+        git: false,
+        network: false,
+        executionPolicy: "plan",
+      },
+    });
+  });
+
+  it("refuses a helper level above its parent's", () => {
+    expect(
+      narrowAgentRunGrant({
+        grant: grantAt("approval-gated"),
+        level: "auto-accept-edits",
+        parentReviewed: false,
+      }),
+    ).toEqual({ status: "refused", reason: "level-above-parent" });
+    expect(
+      narrowAgentRunGrant({ grant: grantAt("approval-gated"), level: "auto", parentReviewed: true })
+        .status,
+    ).toBe("narrowed");
+    expect(
+      narrowAgentRunGrant({
+        grant: grantAt("approval-gated"),
+        level: "full-access",
+        parentReviewed: true,
+      }),
+    ).toEqual({ status: "refused", reason: "level-above-parent" });
+    expect(
+      narrowAgentRunGrant({
+        grant: grantAt("plan"),
+        level: "approval-gated",
+        parentReviewed: false,
+      }),
+    ).toEqual({ status: "refused", reason: "level-above-parent" });
+  });
+
+  it("keeps the parent's reviewer for a helper started at approval-gated under Auto", () => {
+    // Only the execution policy narrows; the reviewer is the parent's, read when the helper asks.
+    expect(
+      narrowAgentRunGrant({
+        grant: grantAt("approval-gated"),
+        level: "approval-gated",
+        parentReviewed: true,
+      }),
+    ).toEqual({ status: "narrowed", authority: grantAt("approval-gated") });
+  });
+
+  it("starts a helper at Full access under a Full access parent", () => {
+    expect(
+      narrowAgentRunGrant({
+        grant: grantAt("full-access"),
+        level: "full-access",
+        parentReviewed: false,
+      }),
+    ).toEqual({ status: "narrowed", authority: grantAt("full-access") });
+  });
+
+  it("starts a helper at Auto under an Auto parent with the parent's reviewer", () => {
+    expect(
+      narrowAgentRunGrant({
+        grant: grantAt("approval-gated"),
+        level: "auto",
+        parentReviewed: true,
+      }),
+    ).toEqual({ status: "narrowed", authority: grantAt("approval-gated") });
+  });
+
+  it("starts a helper at Accept edits under a Full access parent", () => {
+    expect(
+      narrowAgentRunGrant({
+        grant: grantAt("full-access"),
+        level: "auto-accept-edits",
+        parentReviewed: false,
+      }),
+    ).toEqual({ status: "narrowed", authority: grantAt("auto-accept-edits") });
+  });
+
+  it("never gives a helper more than its parent holds, at any level", () => {
+    const fullCeiling: AgentRunAuthority = { ...grantAt("full-access"), subagents: true };
+    for (const executionPolicy of [
+      "plan",
+      "approval-gated",
+      "auto-accept-edits",
+      "full-access",
+    ] as const) {
+      for (const parentReviewed of [false, true]) {
+        for (const level of AGENT_RUN_HELPER_LEVELS) {
+          for (const reviewer of [undefined, "octant-shield"] as const) {
+            const grant = { ...grantAt(executionPolicy), git: false };
+            const narrowed = narrowAgentRunGrant({
+              grant,
+              level,
+              parentReviewed,
+              ...(reviewer === undefined ? {} : { reviewer }),
+            });
+            if (narrowed.status !== "narrowed") continue;
+            const helper = narrowed.authority;
+            // Ask first answered by a reviewer is Auto, which ranks below Full access.
+            const parentRank =
+              parentReviewed && executionPolicy === "approval-gated"
+                ? agentRunExecutionRank({ ...grant, reviewer: "octant-shield" })
+                : agentRunExecutionRank(grant);
+            expect(agentRunExecutionRank(helper)).toBeLessThanOrEqual(parentRank);
+            for (const key of ["filesystem", "shell", "git", "network", "tools"] as const) {
+              if (helper[key]) expect(grant[key]).toBe(true);
+            }
+            // The rechecks a running helper meets hold it to the same grant.
+            expect(
+              clampAgentRunAuthority({
+                parentAuthority: fullCeiling,
+                liveParentGrant: agentRunHelperCeiling({ grant, parentReviewed, helper }),
+                requestedAuthority: helper,
+              }),
+            ).toEqual(helper);
+          }
+        }
+      }
+    }
+  });
+
+  it("refuses a helper its recorded reviewer answers for once its parent ranks below Auto", () => {
+    const atAuto = narrowAgentRunGrant({
+      grant: grantAt("full-access"),
+      level: "auto",
+      parentReviewed: false,
+      reviewer: "octant-shield",
+    });
+    if (atAuto.status !== "narrowed") throw new Error("The helper should start.");
+    // A parent lowered to Auto still ranks it, with the reviewer it recorded.
+    expect(
+      clampAgentRunAuthority({
+        parentAuthority: grantAt("full-access"),
+        liveParentGrant: agentRunHelperCeiling({
+          grant: grantAt("approval-gated"),
+          parentReviewed: true,
+          helper: atAuto.authority,
+        }),
+        requestedAuthority: atAuto.authority,
+      }),
+    ).toEqual(atAuto.authority);
+    for (const helper of [atAuto.authority]) {
+      for (const lowered of [
+        { grant: grantAt("approval-gated"), parentReviewed: false },
+        { grant: grantAt("auto-accept-edits"), parentReviewed: false },
+        { grant: grantAt("plan"), parentReviewed: true },
+      ]) {
+        expect(() =>
+          clampAgentRunAuthority({
+            parentAuthority: grantAt("full-access"),
+            liveParentGrant: agentRunHelperCeiling({ ...lowered, helper }),
+            requestedAuthority: helper,
+          }),
+        ).toThrow(AgentRunPolicyRejected);
+      }
+    }
+  });
+
+  it("starts Accept edits under an Auto parent with no reviewer of its own", () => {
+    for (const reviewer of [undefined, "octant-shield"] as const) {
+      const started = narrowAgentRunGrant({
+        grant: grantAt("approval-gated"),
+        level: "auto-accept-edits",
+        parentReviewed: true,
+        ...(reviewer === undefined ? {} : { reviewer }),
+      });
+      expect(started).toEqual({ status: "narrowed", authority: grantAt("auto-accept-edits") });
+      if (started.status !== "narrowed") return;
+      // Resumed under the same Auto parent, it still fits.
+      expect(
+        clampAgentRunAuthority({
+          parentAuthority: grantAt("full-access"),
+          liveParentGrant: agentRunHelperCeiling({
+            grant: grantAt("approval-gated"),
+            parentReviewed: true,
+            helper: started.authority,
+          }),
+          requestedAuthority: started.authority,
+        }),
+      ).toEqual(started.authority);
+    }
+  });
+
+  it("keeps a helper at Auto under an Auto parent as the parent's own grant, following it down", () => {
+    const started = narrowAgentRunGrant({
+      grant: grantAt("approval-gated"),
+      level: "auto",
+      parentReviewed: true,
+      reviewer: "octant-shield",
+    });
+    // No reviewer of its own: the parent's reviewer answers while the parent is at Auto.
+    expect(started).toEqual({ status: "narrowed", authority: grantAt("approval-gated") });
+    if (started.status !== "narrowed") return;
+    // The parent drops to Ask first: the helper is not stopped; its person answers.
+    expect(
+      clampAgentRunAuthority({
+        parentAuthority: grantAt("full-access"),
+        liveParentGrant: agentRunHelperCeiling({
+          grant: grantAt("approval-gated"),
+          parentReviewed: false,
+          helper: started.authority,
+        }),
+        requestedAuthority: started.authority,
+      }),
+    ).toEqual(started.authority);
+  });
+
+  it("starts a helper at Auto under a Full access parent only with a reviewer it records", () => {
+    expect(
+      narrowAgentRunGrant({ grant: grantAt("full-access"), level: "auto", parentReviewed: false }),
+    ).toEqual({ status: "refused", reason: "reviewer-unavailable" });
+    expect(
+      narrowAgentRunGrant({
+        grant: grantAt("full-access"),
+        level: "auto",
+        parentReviewed: false,
+        reviewer: "octant-shield",
+      }),
+    ).toEqual({
+      status: "narrowed",
+      authority: { ...grantAt("approval-gated"), reviewer: "octant-shield" },
+    });
+  });
+
+  it("records no reviewer on a helper at Ask first, Plan, or Full access", () => {
+    for (const level of ["plan", "approval-gated", "full-access"] as const) {
+      const narrowed = narrowAgentRunGrant({
+        grant: grantAt("full-access"),
+        level,
+        parentReviewed: false,
+        reviewer: "octant-shield",
+      });
+      if (narrowed.status !== "narrowed") throw new Error(narrowed.reason);
+      expect(narrowed.authority.reviewer).toBeUndefined();
+    }
+  });
+
+  it("keeps the narrower level when the helper is resumed", () => {
+    const narrowed = narrowAgentRunGrant({
+      grant: grantAt("full-access"),
+      level: "plan",
+      parentReviewed: false,
+    });
+    if (narrowed.status !== "narrowed") throw new Error(narrowed.reason);
+    // A resume clamps the recorded authority to the parent's live grant, which never widens it.
+    expect(
+      clampAgentRunAuthority({
+        parentAuthority: grantAt("full-access"),
+        liveParentGrant: grantAt("full-access"),
+        requestedAuthority: narrowed.authority,
+      }),
+    ).toMatchObject({ executionPolicy: "plan", shell: false, git: false, network: false });
   });
 });

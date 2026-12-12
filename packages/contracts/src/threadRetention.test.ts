@@ -1,4 +1,6 @@
+import { Schema } from "effect";
 import { describe, expect, it } from "vitest";
+import { decodeHostAnswer } from "./hostAnswer";
 import {
   decodePurgeThreadsRequest,
   decodeRetentionScope,
@@ -6,6 +8,7 @@ import {
   decodeSetThreadRetentionRequest,
   decodeThreadPurgeReport,
   decodeThreadRetentionRefusal,
+  ThreadPurgeReport,
 } from "./threadRetention";
 
 const timestamp = "2026-08-19T12:00:00.000Z";
@@ -120,6 +123,45 @@ describe("ThreadPurgeReport", () => {
     expect(report.purged).toHaveLength(1);
     expect(report.retained).toContain("other-threads");
     expect(report.deleted).toContain("thread-journal");
+  });
+});
+
+describe("files a purge kept", () => {
+  const report = (kept: object) => ({
+    operation: "purge-threads",
+    scope: { kind: "host" },
+    purged: [],
+    alreadyPurged: [],
+    retained: ["other-threads"],
+    delinked: [],
+    deleted: [],
+    occurredAt: timestamp,
+    ...kept,
+  });
+  const file = {
+    folder: "/Users/a/Mirrors",
+    path: "plan.md",
+    reason: "mirror-folder-through-link",
+  };
+
+  it("names at most the listed limit and counts every kept file", () => {
+    expect(decodeThreadPurgeReport(report({ keptFiles: [file], keptFileCount: 9 }))).toMatchObject({
+      keptFiles: [file],
+      keptFileCount: 9,
+    });
+    expect(() =>
+      decodeThreadPurgeReport(report({ keptFiles: Array.from({ length: 51 }, () => file) })),
+    ).toThrow();
+  });
+
+  it("still decodes for a client built before the report named kept files", () => {
+    const {
+      keptFiles: _listed,
+      keptFileCount: _counted,
+      ...olderFields
+    } = ThreadPurgeReport.fields;
+    const older = decodeHostAnswer(Schema.Struct(olderFields));
+    expect(older(report({ keptFiles: [file], keptFileCount: 9 }))).not.toHaveProperty("keptFiles");
   });
 });
 

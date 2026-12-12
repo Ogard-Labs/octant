@@ -349,6 +349,18 @@ export class BrowserDelegatedChildren {
                 : String(this.#options.grants.ownerWindowFor(grantId)) === String(windowId))
             );
           };
+          const strictOf = this.#options.strict;
+          const readStrict =
+            strictOf === undefined
+              ? undefined
+              : () => {
+                  const live = input.current();
+                  const projectId = live?.authority.projectId ?? current.authority.projectId;
+                  return strictOf({
+                    ...(strictThreadId === undefined ? {} : { threadId: strictThreadId }),
+                    ...(projectId === undefined ? {} : { projectId }),
+                  });
+                };
           const service = new BrowserAutomationService({
             ...(binding === undefined
               ? {}
@@ -377,20 +389,7 @@ export class BrowserDelegatedChildren {
             ...(this.#options.waitLimitMs === undefined
               ? {}
               : { waitLimitMs: this.#options.waitLimitMs }),
-            ...(this.#options.strict === undefined
-              ? {}
-              : {
-                  strict: () => {
-                    const live = input.current();
-                    const projectId = live?.authority.projectId ?? current.authority.projectId;
-                    return (
-                      this.#options.strict?.({
-                        ...(strictThreadId === undefined ? {} : { threadId: strictThreadId }),
-                        ...(projectId === undefined ? {} : { projectId }),
-                      }) ?? true
-                    );
-                  },
-                }),
+            ...(readStrict === undefined ? {} : { strict: readStrict }),
             ...(this.#options.downloads === undefined
               ? {}
               : {
@@ -422,6 +421,9 @@ export class BrowserDelegatedChildren {
           const managed = createBrowserAppManagedTools({
             windowId,
             threadId,
+            // The owning or parent thread's Strict, so the run's page tools,
+            // uploads and saves ask exactly where that thread's would.
+            ...(readStrict === undefined ? {} : { strict: readStrict }),
             mode: current.authority.mode,
             modelId: current.modelId,
             executionPolicy: input.executionPolicy,

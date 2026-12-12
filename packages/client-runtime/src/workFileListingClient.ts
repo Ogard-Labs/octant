@@ -1,6 +1,9 @@
 import {
   type ProjectId,
+  WorkCitedFileResultEnvelope,
+  type WorkCitedFileResult,
   WorkFileListingResult,
+  WorkFilePrintedPathResult,
   type WorkThreadId,
   decodeHostAnswer,
 } from "@octant/contracts";
@@ -21,6 +24,24 @@ export interface WorkFileListingQuery {
 
 export interface WorkFileListingClient {
   list(query: WorkFileListingQuery, signal?: AbortSignal): Promise<WorkFileListingResult>;
+  /**
+   * Resolves a path a Project terminal printed to the preview a click opens.
+   * The host confines it to the Project's folder; the client names no root.
+   */
+  /** `terminalId` names the terminal that printed it; a relative path starts in its folder. */
+  resolvePrinted?(
+    projectId: ProjectId,
+    path: string,
+    terminalId?: string,
+  ): Promise<WorkFilePrintedPathResult>;
+  /** Resolves a path a Work reply cited inside the Project or read-only on the host. */
+  openCitedFile?(
+    projectId: ProjectId,
+    threadId: WorkThreadId,
+    path: string,
+  ): Promise<WorkCitedFileResult>;
+  /** Reads staged bytes for a read-only cited host file outside the Project. */
+  citedContent?(contentId: string): Promise<Uint8Array>;
 }
 
 export class WorkFileListingClientFailure extends Error {
@@ -71,6 +92,75 @@ export function createWorkFileListingClient(
         );
       }
       return decodeHostAnswer(WorkFileListingResult)(body);
+    },
+    async resolvePrinted(projectId, path, terminalId) {
+      const url = new URL("/api/work/files/printed-path", options.baseUrl);
+      url.searchParams.set("projectId", String(projectId));
+      url.searchParams.set("path", path);
+      if (terminalId !== undefined) url.searchParams.set("terminalId", terminalId);
+      let response: Response;
+      try {
+        response = await fetch(url.toString(), {
+          method: "GET",
+          headers: { "x-octant-window-capability": options.windowCapability },
+        });
+      } catch {
+        throw new WorkFileListingClientFailure("Work files are unavailable.", 0);
+      }
+      const body: unknown = await response.json().catch(() => ({}));
+      if (!response.ok) {
+        throw new WorkFileListingClientFailure(
+          messageFrom(body, "Work files are unavailable."),
+          response.status,
+        );
+      }
+      return decodeHostAnswer(WorkFilePrintedPathResult)(body);
+    },
+    async openCitedFile(projectId, threadId, path) {
+      const url = new URL("/api/work/files/cited", options.baseUrl);
+      url.searchParams.set("projectId", String(projectId));
+      url.searchParams.set("threadId", String(threadId));
+      url.searchParams.set("path", path);
+      let response: Response;
+      try {
+        response = await fetch(url.toString(), {
+          method: "GET",
+          headers: { "x-octant-window-capability": options.windowCapability },
+        });
+      } catch {
+        throw new WorkFileListingClientFailure("Work files are unavailable.", 0);
+      }
+      const body: unknown = await response.json().catch(() => ({}));
+      if (!response.ok) {
+        throw new WorkFileListingClientFailure(
+          messageFrom(body, "Work files are unavailable."),
+          response.status,
+        );
+      }
+      return decodeHostAnswer(WorkCitedFileResultEnvelope)(body).result;
+    },
+    async citedContent(contentId) {
+      const url = new URL(
+        `/api/work/files/cited-content/${encodeURIComponent(contentId)}`,
+        options.baseUrl,
+      );
+      let response: Response;
+      try {
+        response = await fetch(url.toString(), {
+          method: "GET",
+          headers: { "x-octant-window-capability": options.windowCapability },
+        });
+      } catch {
+        throw new WorkFileListingClientFailure("Work cited file content is unavailable.", 0);
+      }
+      if (!response.ok) {
+        const body: unknown = await response.json().catch(() => ({}));
+        throw new WorkFileListingClientFailure(
+          messageFrom(body, "Work cited file content is unavailable."),
+          response.status,
+        );
+      }
+      return new Uint8Array(await response.arrayBuffer());
     },
   };
 }

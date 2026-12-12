@@ -38,15 +38,9 @@ describe("window glass", () => {
     const readers = shell.match(/var\(--octant-sheet-veil/g) ?? [];
     expect(readers).toHaveLength(1);
     expect(shell).not.toContain(".sidebar::before");
-    // Where the sheet steps aside for the window's controls the veil is cut
-    // away, so what is under them is the window's one ground. The ground painted
-    // over the sheet there would be a second, and read as a darker patch.
-    expect(shell).toMatch(
-      /\.shell-frame > \.workspace-layer \{[^}]*mask: var\(--octant-sheet-shape, none\);/,
-    );
-    for (const [, body = ""] of shell.matchAll(/notch-line[^{]*\{([^}]*)\}/g)) {
-      expect(body).not.toMatch(/background|box-shadow|backdrop-filter/);
-    }
+    // With the sidebar hidden the sheet starts under the window's controls, so
+    // nothing is cut from it for them and the ground there is the window's one.
+    expect(shell).not.toMatch(/sheet-shape|notch-line/);
     // A bar inside the sheet takes next to nothing over the veil, so it does
     // not read as a second, darker coat.
     expect(rule).toContain("--octant-bar-keep: 90%;");
@@ -87,10 +81,16 @@ describe("window glass", () => {
       expect(css).not.toContain("--octant-frost");
       expect(css).not.toMatch(/\.home-tile[^{]*\{[^}]*(backdrop-filter|box-shadow)/);
     }
-    // The tile's edge is a hairline that takes no room.
-    expect(surface).toMatch(
-      /\.home-tile \{[^}]*outline: 1px solid var\(--oct-hairline\); outline-offset: -1px;/,
+    // The tile is the one in-page card, whose edge is a hairline that takes
+    // no room and which draws no frost of its own.
+    expect(read("home/board/HomeTile.tsx")).toContain('className="home-tile octant-card"');
+    const card = read("styles/components.css")
+      .replace(/\/\*[\s\S]*?\*\//g, "")
+      .replace(/\s+/g, " ");
+    expect(card).toMatch(
+      /\.octant-card \{[^}]*outline: 1px solid var\(--oct-hairline\); outline-offset: -1px;/,
     );
+    expect(card).not.toMatch(/\.octant-card[^{]*\{[^}]*(backdrop-filter|box-shadow: var)/);
     // New thread's suggestions are the plain chips of every start screen,
     // flat on the sheet.
     expect(shell).not.toContain("code-home__suggestions");
@@ -116,7 +116,7 @@ describe("window glass", () => {
       (match) => match[1],
     );
     expect(grounds).toEqual([
-      "color-mix( in srgb, var(--octant-workspace) 80%, var(--octant-sidebar-opaque) )",
+      "color-mix( in srgb, var(--octant-workspace) 35%, var(--octant-sidebar-opaque) )",
       "color-mix( in srgb, var(--octant-sidebar-opaque) 97%, var(--octant-text-strong) )",
     ]);
     const mix = (a: string, share: number, b: string) =>
@@ -134,15 +134,15 @@ describe("window glass", () => {
         const role = (name: string) => tokens[name] ?? "";
         const ground =
           mode === "dark"
-            ? mix(role("workspace"), 0.8, role("sidebar"))
+            ? mix(role("workspace"), 0.35, role("sidebar"))
             : mix(role("sidebar"), 0.97, role("text-strong"));
         const sheet = mix(role("workspace"), mode === "dark" ? 0.98 : 0.995, role("text-strong"));
         // The sheet is lighter than what it lies on, on a true-black page too.
         expect(tone(sheet), `${preset.id} ${mode}`).toBeGreaterThan(tone(ground));
         if (preset.id !== mode) continue;
         // The design's pair, at the default theme.
-        expect(ground).toEqual(mode === "dark" ? [0x18, 0x18, 0x18] : [0xf3, 0xf3, 0xf3]);
-        expect(sheet).toEqual(mode === "dark" ? [0x1e, 0x1e, 0x1e] : [0xfe, 0xfe, 0xfe]);
+        expect(ground).toEqual(mode === "dark" ? [0x0d, 0x0d, 0x0f] : [0xf1, 0xf1, 0xf0]);
+        expect(sheet).toEqual(mode === "dark" ? [0x17, 0x17, 0x19] : [0xfe, 0xfe, 0xfe]);
       }
     }
   });
@@ -153,7 +153,7 @@ describe("window glass", () => {
       /html:is\(\[data-octant-reduced-transparency="true"\], \[data-octant-increased-contrast="true"\]\)\s*:is\(\.shell, \.shell\[data-octant-sidebar-vibrancy\]\) \{([^}]*)\}/.exec(
         shell,
       )?.[1] ?? "",
-      /@media \(prefers-reduced-transparency: reduce\) \{\s*:is\(\.shell, [^)]*\) \{([^}]*)\}/.exec(
+      /@media \(prefers-reduced-transparency: reduce\) \{\s*:is\(\s*\.shell,\s*[^)]*\) \{([^}]*)\}/.exec(
         shell,
       )?.[1] ?? "",
     ];
@@ -201,6 +201,35 @@ describe("window glass", () => {
     );
   });
 
+  it("gives meta the secondary ink under Glass and idle thread titles the reading ink, so the two steps stay apart", () => {
+    // The thin-Glass attribute used to stand in for this; the stylesheet now
+    // states it directly.
+    const shell = flatten(read("styles/shell.css"));
+    const glass =
+      /html\[data-octant-host-vibrancy="active"\]\s*:is\(\s*\.shell\.shell--material-translucent[^{]*\{([^}]*)\}/.exec(
+        shell,
+      )?.[1] ?? "";
+    expect(glass).toContain("--oct-meta: var(--octant-text-secondary);");
+    expect(glass).not.toContain("--octant-text-secondary: var(--octant-text-primary)");
+    const idle =
+      /html\[data-octant-host-vibrancy="active"\]\s*:where\([^{]*\.sidebar-navigation__thread\[data-idle="true"\]:not\(\[aria-current="page"\]\)\s*\.sidebar-navigation__thread-title\s*\{([^}]*)\}/.exec(
+        shell,
+      )?.[1] ?? "";
+    expect(idle).toContain("color: var(--oct-fg);");
+  });
+
+  it("keeps the ask cards' meta on the reading ink in dark while the other floats step down to secondary", () => {
+    const styles = read("styles.css");
+    const dark =
+      /--octant-float-meta: var\(--octant-text-secondary\);\s*--octant-ask-meta: var\(--octant-text-primary\);/;
+    expect(styles).toMatch(dark);
+    expect(styles).toMatch(/--octant-ask-meta: var\(--octant-text-muted\);/);
+    const components = read("styles/components.css");
+    expect(components).toMatch(
+      /\.ask-card:not\(\.canvas-choice \*\)\s*\{[^}]*--octant-float-meta: var\(--octant-ask-meta\);/,
+    );
+  });
+
   it("draws a float on host glass dense and without a backdrop filter", () => {
     const css = read("styles.css");
     const rule =
@@ -209,31 +238,38 @@ describe("window glass", () => {
     expect(rule).toContain("--octant-float-blur: none;");
   });
 
-  it("lights every float's top edge under Glass only, and never under reduced transparency or increased contrast", () => {
+  it("lights no surface's top edge under Glass: a composer notice and the activity overlay draw no lit line, as a menu draws none", () => {
     const css = read("styles.css");
     const glass =
       /html\[data-octant-host-vibrancy="active"\]:not\(([^)]*)\)\s*\{([^}]*)\}/.exec(css) ?? [];
     expect(glass[1]).toContain('[data-octant-reduced-transparency="true"]');
     expect(glass[1]).toContain('[data-octant-increased-contrast="true"]');
-    expect(glass[2]).toContain("--octant-float-rim: inset 0 1px 0 var(--octant-float-rim-lit);");
-    const lit = [...css.matchAll(/--octant-float-rim:\s*([^;]*);/g)].map((match) => match[1]);
-    expect(lit).toEqual(["0 0 transparent", "inset 0 1px 0 var(--octant-float-rim-lit)"]);
+    // After the menus lost their lit edge (2026-12-09), a composer notice
+    // still lit its top line under Glass and read as the glass the product
+    // had dropped. No slot for that line is left to light.
+    expect(css).not.toContain("--octant-float-rim");
     for (const pop of css.matchAll(/--octant-shadow-pop:\s*([^;]*);/g)) {
-      expect(pop[1]?.trim().startsWith("var(--octant-float-rim),")).toBe(true);
+      expect(pop[1]).not.toContain("inset");
     }
-    // A composer notice floats on its own soft shadow and carries the same rim.
+    // A composer notice floats on its own soft shadow alone.
     const notice =
       /\.callout\.composer-notice,\s*\.thread-column > \.callout\s*\{([^}]*)\}/.exec(
         read("styles/octant.css"),
       )?.[1] ?? "";
-    expect(notice).toContain("box-shadow: var(--octant-float-rim), var(--oct-shadow-float);");
-    // The picture-in-picture draws one lit line under Glass, not its own on top of the rim.
+    expect(notice).toContain("box-shadow: var(--oct-shadow-float);");
+    expect(notice).not.toMatch(/inset|\brim\b/);
+    // The picture-in-picture draws no highlight in any mode, and no Glass rule
+    // gives it one.
+    const components = read("styles/components.css");
     const pip =
-      /html\[data-octant-host-vibrancy="active"\]:not\([^)]*\)\s*:is\(([^)]*)\)\s*\{([^}]*)\}/.exec(
-        read("styles/components.css"),
-      ) ?? [];
-    expect(pip[1]).toContain(".thread-activity-pip__card");
-    expect(pip[2]?.trim()).toBe("box-shadow: var(--octant-shadow-pop);");
+      /\n\.thread-activity-pip__card,\s*\.thread-activity-pip__collapsed-controls\s*\{([^}]*)\}/.exec(
+        components,
+      )?.[1] ?? "";
+    expect(pip).toContain("box-shadow: var(--octant-shadow-pop);");
+    expect(pip).not.toMatch(/glass-highlight|glass-border|inset/);
+    expect(components).not.toMatch(
+      /html\[data-octant-host-vibrancy="active"\][^{]*thread-activity-pip__card[^{]*\{/,
+    );
   });
 
   it("draws a float dense and without a backdrop filter in the desktop app whether Glass is on or off, full screen included", () => {
@@ -266,16 +302,20 @@ describe("window glass", () => {
     expect(css).not.toMatch(/html\[data-octant-native-host="true"\][^{]*body \{/);
   });
 
-  it("draws a person's message and a glass card near opaque with no blur in the desktop app, and the composer only while Glass is off", () => {
+  it("lets the background shine through the composer and keeps user bubbles legible in the desktop app, with no blur", () => {
     const css = read("styles/octant.css");
-    const rule =
-      /html\[data-octant-desktop-window="true"\]\s*:is\([\s\S]*?\)\s*\{([^}]*)\}/.exec(css)?.[1] ??
-      "";
-    expect(rule).toContain("color-mix(in srgb, var(--octant-float) 96%, transparent)");
-    expect(rule).toContain("backdrop-filter: none;");
-    const selectors =
-      /html\[data-octant-desktop-window="true"\]\s*:is\(([\s\S]*?)\)\s*\{/.exec(css)?.[1] ?? "";
-    expect(selectors).toContain(".turn-user .bubble");
+    const bubble =
+      /html\[data-octant-desktop-window="true"\]:not\([\s\S]*?\)\s*\.shell--app-backdrop\s*\.turn-user\s*\.bubble\s*\{([^}]*)\}/.exec(
+        css,
+      )?.[1] ?? "";
+    expect(bubble).toContain("color-mix(in srgb, var(--octant-card) 84%, transparent)");
+    expect(bubble).toContain("backdrop-filter: none;");
+    const desktopComposer =
+      /html\[data-octant-desktop-window="true"\]:not\([\s\S]*?\)\s*\.shell--app-backdrop:not\(\.shell--material-translucent\)\s*:is\(\.thread-composer__surface, \.composer:not\(\.composer--carded\)\)\s*\{([^}]*)\}/.exec(
+        css,
+      )?.[1] ?? "";
+    expect(desktopComposer).toContain("color-mix(in srgb, var(--octant-card) 72%, transparent)");
+    expect(desktopComposer).toContain("backdrop-filter: none;");
     // A glass card and Zen's panes are dense too, except on a Zen ground the
     // pane draws behind itself: a picture it blurs, or a colour that is
     // already smooth.
@@ -289,17 +329,13 @@ describe("window glass", () => {
     expect(frost).toMatch(
       /html\[data-octant-desktop-window="true"\]:where\( :not\(\[data-octant-reduced-transparency="true"\], \[data-octant-increased-contrast="true"\]\) \) \.zen-surface:is\(\[data-glass-ground="picture"\], \[data-glass-ground="smooth"\]\) :is\( \.zen-el,[^{]*\{[^}]*var\(--zen-frost-image\);[^}]*backdrop-filter: none;/,
     );
-    // The composer is dense only on a window with no Glass; under Glass it is an
-    // ink wash on the coat that follows the glass level.
-    expect(selectors).toMatch(
-      /\.shell--app-backdrop:not\(\.shell--material-translucent\)\s*:is\(\.thread-composer__surface/,
-    );
-    expect(selectors).not.toMatch(/\.shell--app-backdrop\s*:is\(\.thread-composer__surface/);
+    // Under Glass, the composer stays softly translucent without backdrop blur.
     const wash =
       /\.shell--material-translucent\s*:is\(\.thread-composer__surface, \.composer:not\(\.composer--carded\)\) \{([^}]*)\}/.exec(
         css,
       )?.[1] ?? "";
-    expect(wash).toContain("background: var(--octant-control);");
+    expect(wash).toContain("color-mix(in srgb, var(--octant-card) 68%, transparent)");
+    expect(wash).toContain("backdrop-filter: none;");
     expect(read("styles/octant-bridge.css")).toMatch(
       /--octant-control: color-mix\(in srgb, var\(--octant-text-strong\) 7%, transparent\);/,
     );
@@ -315,13 +351,14 @@ describe("window glass", () => {
     // the pane's share, and no blur.
     expect(rule).toMatch(/\) 50%, transparent \)/);
     expect(rule).not.toContain("backdrop-filter");
-    // A card that asks is a floating panel, as the Environment card is: the
-    // float token everywhere (96% in the desktop app, with Glass on and off,
-    // over a ground and not), never the see-through fill.
-    // The material's own rule, after a comment, not a list that names the card.
+    // A card that asks is drawn as the composer's box is, with the shared
+    // elevated material, and keeps the float token everywhere (96% in the
+    // desktop app, with Glass on and off, over a ground and not), never the
+    // see-through fill. The material's own rule, after a comment, not a list
+    // that names the card.
     const card = /\*\/ \.ask-card:not\(\.canvas-choice \*\) \{([^}]*)\}/.exec(css)?.[1] ?? "";
     expect(card).toContain("background: var(--octant-float-glass);");
-    expect(card).toContain("box-shadow: var(--octant-shadow-pop);");
+    expect(card).toContain("box-shadow: var(--octant-shadow-card-float);");
     expect(css).not.toMatch(
       /\.shell--material-translucent:not\(\.shell--app-backdrop\) :is\([^)]*\.ask-card/,
     );
@@ -342,7 +379,7 @@ describe("window glass", () => {
     // One rule softens the window for both: Settings in every window that
     // shows it as a sheet (the Mac window's mark is absent in full screen, on
     // Windows and Linux and in a browser), a dialog where the mark is set.
-    const softened = String.raw`html:not\(([^)]*)\):is\(\s*:has\(\.octant-sheet__popup\[data-open\]\),\s*\[data-octant-native-host="true"\]:has\(\.octant-dialog__popup\[data-open\]\)\s*\)\s*\.shell-frame\s*:is\(([^)]*)\)\s*\{([^}]*)\}`;
+    const softened = String.raw`html:not\(([^)]*)\):is\(\s*\[data-octant-sheet-open="true"\],\s*\[data-octant-native-host="true"\]\[data-octant-dialog-open="true"\]\s*\)\s*\.shell-frame\s*:is\(([^)]*)\)\s*\{([^}]*)\}`;
     const modalFade = new RegExp(String.raw`\n${softened}`).exec(css);
     // The content layers blur past reading; the ground and frame stay.
     for (const layer of [
@@ -378,12 +415,12 @@ describe("window glass", () => {
     // rule and its system override name the open sheet, and neither names a
     // page or a mark on the sheet. The one other rule that names it draws a
     // dialog over it solid (below).
-    expect(css.match(/\.octant-sheet__popup\[data-open\]/g) ?? []).toHaveLength(3);
+    expect(css.match(/\[data-octant-sheet-open="true"\]/g) ?? []).toHaveLength(3);
     // The sheet is not one of the layers blurred behind a dialog, so a dialog
     // opened over it cannot be the thinned fill: Settings' rows read through
     // every line of the thread rows editor at 66%.
     const overSheet =
-      /:has\(\.octant-sheet__popup\[data-open\]\)\s*\.octant-dialog__popup\.octant-dialog__popup \{([^}]*)\}/.exec(
+      /\[data-octant-sheet-open="true"\]:not\([^)]*\)\s*\.octant-dialog__popup\.octant-dialog__popup \{([^}]*)\}/.exec(
         css,
       )?.[1] ?? "";
     expect(overSheet).toContain("background: var(--octant-float);");
@@ -410,7 +447,7 @@ describe("window glass", () => {
     // and carries a `:has()` more: the solid rule repeats that form, or the
     // sheet is 96% over a ground and the page's text reads through it.
     expect(css).toMatch(
-      /:has\(\.shell-frame > \.app-backdrop\)\s*\.octant-sheet__popup\.octant-sheet__popup \{/,
+      /\[data-octant-app-backdrop="true"\]:not\([^)]*\)\s*\.octant-sheet__popup\.octant-sheet__popup \{/,
     );
   });
 
@@ -434,7 +471,7 @@ describe("window glass", () => {
     // Where a ground is drawn a modal is the dense float, so the ground does not
     // run across its rows and swatches; the glass coat alone keeps the lighter fill.
     const dense =
-      /:has\(\.shell-frame > \.app-backdrop\)\s*:is\(\.octant-sheet__popup, \.octant-dialog__popup\)\s*\{([^}]*)\}/.exec(
+      /\[data-octant-app-backdrop="true"\]:not\([^)]*\)\s*:is\(\.octant-sheet__popup, \.octant-dialog__popup\)\s*\{([^}]*)\}/.exec(
         components,
       )?.[1] ?? "";
     expect(dense).toContain("color-mix(in srgb, var(--octant-float) 96%, transparent)");
@@ -458,21 +495,30 @@ describe("window glass", () => {
     expect(shell).toMatch(
       /html:is\(\[data-octant-reduced-transparency="true"\], \[data-octant-increased-contrast="true"\]\)\s*:is\(\.shell, \.shell\[data-octant-sidebar-vibrancy\]\) \{[^}]*--octant-panel-surface: var\(--octant-panel-opaque\);/,
     );
+    // Sidebar-only transparency tints only the window ground behind the
+    // sidebar/rail and leaves the workspace sheet opaque.
+    const sidebarOnly = /\.shell\.shell--sidebar-translucent \{([^}]*)\}/.exec(shell)?.[1] ?? "";
+    expect(sidebarOnly).toContain("--octant-window-surface: var(");
+    expect(sidebarOnly).toContain("--octant-sidebar-translucent");
+    expect(sidebarOnly).not.toContain("--octant-sheet-surface");
+    expect(shell).toMatch(
+      /@media \(prefers-reduced-transparency: reduce\) \{\s*:is\([\s\S]*?\.shell\.shell--sidebar-translucent[\s\S]*?\) \{[^}]*--octant-window-surface: var\(--octant-ground-opaque\);/,
+    );
     expect(read("styles/octant-bridge.css")).toContain(
       'html:not([data-octant-reduced-transparency="true"], [data-octant-increased-contrast="true"])',
     );
   });
 
-  it("keeps the ground a whisper behind the sidebar's words, and out of it under reduced transparency and increased contrast", () => {
+  it("keeps the ground subtle behind threads and sidebar text, and opaque under reduced transparency and increased contrast", () => {
     const shell = read("styles/shell.css");
-    // A surface that holds running text keeps 94% of its own colour over the
-    // ground (82% and 80% let a photo run through the letters), one variable
-    // for the list and the reading veil; the empty areas keep the ground whole.
+    // A thread pane keeps a uniform 82% veil so the background shows smoothly
+    // with no center-column seam; the sidebar keeps 90% for crisp row text.
     const keep = /--octant-reading-surface-keep:\s*(\d+)%;/.exec(shell)?.[1];
-    expect(Number(keep)).toBeGreaterThanOrEqual(94);
-    expect(shell).toContain("--octant-sidebar-keep: var(--octant-reading-surface-keep);");
+    expect(Number(keep)).toBe(82);
+    const sidebarKeep = /--octant-sidebar-keep:\s*(\d+)%;/.exec(shell)?.[1];
+    expect(Number(sidebarKeep)).toBeGreaterThanOrEqual(90);
     expect(read("styles/surface.css")).toMatch(
-      /--octant-thread-veil: color-mix\(\s*in srgb,\s*var\(--octant-veil-surface, var\(--octant-sheet-page\)\)\s*var\(--octant-reading-surface-keep, 94%\),\s*transparent\s*\);/,
+      /--octant-thread-veil: color-mix\(\s*in srgb,\s*var\(--octant-veil-surface, var\(--octant-sheet-page\)\)\s*var\(--octant-reading-surface-keep, 82%\),\s*transparent\s*\);/,
     );
     expect(shell).toMatch(
       /html:is\(\[data-octant-reduced-transparency="true"\], \[data-octant-increased-contrast="true"\]\)\s*:is\(\.shell, \.shell\[data-octant-sidebar-vibrancy\]\) \{[^}]*--octant-reading-surface-keep: 100%;/,
@@ -486,7 +532,7 @@ describe("window glass", () => {
       /html:is\(\[data-octant-reduced-transparency="true"\], \[data-octant-increased-contrast="true"\]\)\s*:is\(\.shell, \.shell\[data-octant-sidebar-vibrancy\]\) \{[^}]*--octant-sidebar-keep: 100%;/,
     );
     expect(shell).toMatch(
-      /@media \(prefers-reduced-transparency: reduce\) \{\s*:is\(\.shell, [^)]*\) \{[^}]*--octant-sidebar-keep: 100%;/,
+      /@media \(prefers-reduced-transparency: reduce\) \{\s*:is\(\s*\.shell,\s*[^)]*\) \{[^}]*--octant-sidebar-keep: 100%;/,
     );
   });
 
@@ -539,11 +585,8 @@ describe("window glass", () => {
     expect(shape).toContain("bottom: var(--octant-panel-gap);");
     expect(shape).toContain("left: var(--octant-sheet-left);");
     expect(shape).toContain("border-radius: var(--oct-radius-md);");
-    // The notch included, from the one definition the stage is cut by, so the
-    // picture cannot show behind the window's controls.
-    expect(shape).toContain("mask: var(--octant-sheet-shape, none);");
-    expect(read("styles/shell.css").match(/--octant-sheet-shape:/g)).toHaveLength(1);
-    expect(surface).not.toContain("--octant-sheet-shape:");
+    // The sheet's box alone: it has no cut for the window's controls.
+    expect(shape).not.toContain("mask");
     // It lies on the sheet's colour, so the sheet is still a step over the
     // ground around it where the picture is dark or has faded out. Under Glass
     // it lays none.
@@ -568,7 +611,7 @@ describe("window glass", () => {
     }
   });
 
-  it("runs a ground that goes under the sidebar from the window's own edges, unframed, with the sheet cut out of what quiets it", () => {
+  it("runs a ground that goes under an open sidebar from the window's own edges, unframed, with the sheet cut out of what quiets it", () => {
     const guarded =
       /@media \(min-width: 681px\) and \(prefers-reduced-transparency: no-preference\) \{(.*?\} )\} /.exec(
         flatten(read("styles/surface.css")),
@@ -582,7 +625,7 @@ describe("window glass", () => {
       expect(rule.slice(0, rule.indexOf("{")).split(guard).length, rule).toBeGreaterThan(1);
     }
     const under =
-      /\.shell-frame:not\(\.shell--sidebar-collapsed, \.shell--material-translucent\) > \.app-backdrop\[data-placement="welcome"\], \.shell--app-backdrop-sidebar\.shell-frame:not\(\.shell--material-translucent\) > \.app-backdrop\[data-placement="shell"\] \{([^}]*)\}/.exec(
+      /\.shell-frame:not\(\.shell--sidebar-collapsed, \.shell--material-translucent\) > \.app-backdrop\[data-placement="welcome"\], \.shell--app-backdrop-sidebar\.shell-frame:not\( \.shell--material-translucent, \.shell--sidebar-collapsed \) > \.app-backdrop\[data-placement="shell"\] \{([^}]*)\}/.exec(
         surface,
       )?.[1] ?? "";
     expect(under).toContain("inset: 0;");
@@ -591,47 +634,34 @@ describe("window glass", () => {
     // The hole is the sheet's box and corners, so no square corner of the
     // picture shows outside the sheet and no edge shows beside the rail.
     const hole =
-      /\.shell--app-backdrop-sidebar\.shell-frame:not\(\.shell--material-translucent\) > \.app-backdrop\[data-placement="shell"\]::after \{([^}]*)\}/.exec(
+      /\.shell--app-backdrop-sidebar\.shell-frame:not\( \.shell--material-translucent, \.shell--sidebar-collapsed \) > \.app-backdrop\[data-placement="shell"\]::after \{([^}]*)\}/.exec(
         surface,
       )?.[1] ?? "";
     expect(hole).toContain(
       "inset: var(--octant-panel-gap-top) var(--octant-sheet-right) var(--octant-panel-gap) var(--octant-sheet-left);",
     );
     expect(hole).toContain("border-radius: var(--oct-radius-md);");
-    // A shadow is cast by a box, so the notch is washed on its own: the ground's
-    // colour once, in the hole that shadow leaves and everywhere but the sheet.
-    const cut =
-      /\.shell--app-backdrop-sidebar\.shell-frame:not\(\.shell--material-translucent\) > \.app-backdrop\[data-placement="shell"\]::before \{([^}]*)\}/.exec(
-        surface,
-      )?.[1] ?? "";
-    expect(cut).toContain(/inset: [^;]*;/.exec(hole)?.[0]);
-    expect(cut).toContain("border-radius: var(--oct-radius-md);");
     const wash =
       /color-mix\( ?in srgb, var\(--octant-ground-opaque\) var\(--octant-sidebar-keep\), transparent ?\)/;
     expect(hole).toMatch(wash);
-    expect(cut).toMatch(wash);
-    expect(cut).toContain(
-      "mask: linear-gradient(currentColor, currentColor) exclude, var(--octant-sheet-shape, linear-gradient(currentColor, currentColor));",
-    );
     // Under Glass a wash of the ground would be a second coat, so there the
     // picture itself is masked down under the sidebar.
     const glass =
-      /\.shell--material-translucent\.shell-frame\.shell--app-backdrop-sidebar > \.app-backdrop\[data-placement="shell"\] > \* \{([^}]*)\}/.exec(
+      /\.shell--material-translucent\.shell-frame\.shell--app-backdrop-sidebar:not\( \.shell--sidebar-collapsed \) > \.app-backdrop\[data-placement="shell"\] > \* \{([^}]*)\}/.exec(
         surface,
       )?.[1] ?? "";
     expect(glass).toContain(
       "color-mix(in srgb, currentColor calc(100% - var(--octant-sidebar-keep)), transparent) var(--octant-sheet-left)",
     );
     expect(glass).not.toContain("box-shadow");
-    // The notch is cut from that picture by the same shape, which lies in the
-    // sheet's box: the ground starts at the window's edge, and says so by its
-    // padding.
+    // The ground starts at the window's edge, and says where the sheet lies by
+    // its padding.
     const reach =
-      /\.shell--material-translucent\.shell-frame\.shell--app-backdrop-sidebar > \.app-backdrop\[data-placement="shell"\] \{([^}]*)\}/.exec(
+      /\.shell--material-translucent\.shell-frame\.shell--app-backdrop-sidebar:not\( \.shell--sidebar-collapsed \) > \.app-backdrop\[data-placement="shell"\] \{([^}]*)\}/.exec(
         surface,
       )?.[1] ?? "";
     expect(reach).toContain("padding-left: var(--octant-sheet-left);");
-    expect(reach).toMatch(/mask: [^;]*, var\(--octant-sheet-shape, /);
+    expect(reach).not.toContain("mask");
   });
 
   it("runs a start screen's one ground under the sidebar only with the window opaque and the sidebar open", () => {
@@ -671,51 +701,30 @@ describe("the ground behind a thread and Home", () => {
   const threadPane =
     '.workspace-pane:is([data-surface-kind="thread"], [data-surface-kind="side-chat"])';
 
-  it("lays a feathered plate behind a thread's text column only, and the whole of its header row on the veil, with no blur", () => {
+  it("uses one uniform edge-to-edge veil across a thread pane with no vertical mid-thread gradient plate", () => {
     const surface = flat(read("styles/surface.css"));
-    const plate =
-      /\.shell--app-backdrop\.shell-frame:not\( :has\( \.primary-workspace-layer > :is\(([^)]*)\) \) \) (\.workspace-pane:is\([^)]*\)):not\( :has\(> \.workspace-content-view:not\(\[hidden\]\)\) \) \{([^}]*)\}/.exec(
-        surface,
-      );
-    // Not under a destination page, and not while the pane shows a picture or
-    // a capture in the thread's place, whose content runs the pane's width.
-    expect(plate?.[1]).toContain(".agents-center-layer");
-    expect(plate?.[2]).toBe(threadPane);
-    const rule = plate?.[3] ?? "";
-    // Clear at both edges, the plate's colour across the column and its pad,
-    // easing out over the feather; the column is the one the text is laid in.
-    expect(rule).toMatch(/linear-gradient\( to right, transparent calc\(/);
-    expect(rule).toContain("var(--oct-thread-column)");
-    expect(rule).toContain("var(--octant-reading-plate-pad)");
-    expect(rule).toContain("var(--octant-reading-plate-feather)");
-    expect(rule.match(/ transparent calc\(/g)).toHaveLength(2);
-    // The header runs the pane's width with its title 20px from the edge, far
-    // outside the column, so the row is one strip of the veil over the plate.
-    expect(rule).toMatch(
-      /background-image: linear-gradient\(var\(--octant-thread-veil\), var\(--octant-thread-veil\)\), linear-gradient\( to right,/,
-    );
-    expect(rule).toContain("background-position: 0 0, 0 var(--oct-pane-header-h);");
-    expect(rule).toContain(
-      "background-size: 100% var(--oct-pane-header-h), 100% calc(100% - var(--oct-pane-header-h));",
-    );
-    expect(rule).toContain("background-repeat: no-repeat;");
-    expect(rule).not.toMatch(/backdrop-filter|filter:/);
-    // The plate's measures come from the spacing scale.
     const shell = read("styles/shell.css");
-    expect(shell).toContain("--octant-reading-plate-pad: var(--oct-space-6);");
-    expect(shell).toContain("--octant-reading-plate-feather: var(--oct-space-12);");
+    // No center-column reading plate gradient or feather variables that cut a
+    // vertical band through the thread.
+    expect(surface).not.toContain("--octant-reading-plate-pad");
+    expect(surface).not.toContain("--octant-reading-plate-feather");
+    expect(shell).not.toContain("--octant-reading-plate-pad");
+    expect(shell).not.toContain("--octant-reading-plate-feather");
+    expect(surface).not.toContain(
+      `linear-gradient( to right, transparent calc(50% - var(--oct-thread-column)`,
+    );
+    expect(surface).not.toContain(threadPane);
   });
 
-  it("widens the plate to the whole pane with no feather where transparency is reduced or contrast increased", () => {
+  it("keeps the reading keep at 100% where transparency is reduced or contrast increased", () => {
     const shell = read("styles/shell.css");
     for (const block of [
       /html:is\(\[data-octant-reduced-transparency="true"\], \[data-octant-increased-contrast="true"\]\)\s*:is\(\.shell, \.shell\[data-octant-sidebar-vibrancy\]\) \{([^}]*)\}/,
-      /@media \(prefers-reduced-transparency: reduce\) \{\s*:is\(\.shell, [^)]*\) \{([^}]*)\}/,
+      /@media \(prefers-reduced-transparency: reduce\) \{\s*:is\(\s*\.shell,\s*[^)]*\) \{([^}]*)\}/,
     ]) {
       const body = block.exec(shell)?.[1] ?? "";
       expect(body).toContain("--octant-reading-surface-keep: 100%;");
-      expect(body).toContain("--octant-reading-plate-pad: 50%;");
-      expect(body).toContain("--octant-reading-plate-feather: 0px;");
+      expect(body).toContain("--octant-sidebar-keep: 100%;");
     }
   });
 
@@ -743,7 +752,7 @@ describe("the ground behind a thread and Home", () => {
       '@media (prefers-reduced-transparency: no-preference) { html:not([data-octant-reduced-transparency="true"], [data-octant-increased-contrast="true"]) .shell--app-backdrop.shell--material-translucent.shell-frame .workspace-pane:not([data-surface-kind="welcome"], [data-surface-kind="draft-thread"]) { --octant-veil-surface: var(--octant-workspace); } }',
     );
     expect(surface).toContain(
-      "--octant-thread-veil: color-mix( in srgb, var(--octant-veil-surface, var(--octant-sheet-page)) var(--octant-reading-surface-keep, 94%), transparent );",
+      "--octant-thread-veil: color-mix( in srgb, var(--octant-veil-surface, var(--octant-sheet-page)) var(--octant-reading-surface-keep, 82%), transparent );",
     );
   });
 
@@ -785,21 +794,21 @@ describe("the ground behind a thread and Home", () => {
     const surface = flat(read("styles/surface.css"));
     expect(surface).not.toContain("dock-env-strip");
     expect(surface).not.toMatch(/\.floating-environment[^{]*\{[^}]*--octant-panel-surface/);
-    // It joins the float recipe, so the frosted fill, the dense float under
-    // reduced transparency and increased contrast, and the system's own
-    // fallback all reach it as they reach a menu.
+    // It wears the in-page card's look (dock.css), not the float's shadow and
+    // frost, but takes the floats' fallbacks: the dense float under reduced
+    // transparency and increased contrast, and the system's own setting.
     const components = flat(read("styles/components.css"));
-    expect(components).toMatch(
-      /\.thread-info__panel, \.floating-environment, [^{]*\{ background: var\(--octant-float-glass\);/,
+    expect(components).not.toMatch(
+      /\.floating-environment, [^{]*\{ background: var\(--octant-float-glass\);/,
     );
-    // Every list that names the thread's info panel as a float names the card
-    // after it: the glass, the three fallbacks (reduced transparency, increased
-    // contrast, the system's setting), the forced-colours edge and the strong
-    // border.
+    // Every other list that names the thread's info panel as a float names
+    // the card after it: the three fallbacks (reduced transparency, increased
+    // contrast, the system's setting), the forced-colours edge, the strong
+    // border and the float's roles.
     const lists = components.match(/\.thread-info__panel, /g) ?? [];
     expect(lists.length).toBeGreaterThanOrEqual(7);
     expect(components.match(/\.thread-info__panel, \.floating-environment, /g) ?? []).toHaveLength(
-      lists.length,
+      lists.length - 1,
     );
     // A tile in the dock keeps the solid pane fill.
     expect(read("styles/dock.css")).toMatch(
@@ -819,7 +828,7 @@ describe("the ground behind a thread and Home", () => {
       .split(/[{}]/)
       .filter((part) => part.includes(".floating-environment, "));
     const environments = (part: string) => count(part, /\.floating-environment, /g);
-    expect(parts.reduce((sum, part) => sum + environments(part), 0)).toBeGreaterThanOrEqual(7);
+    expect(parts.reduce((sum, part) => sum + environments(part), 0)).toBeGreaterThanOrEqual(6);
     expect(parts.filter((part) => count(part, /\.home-gallery,/g) !== environments(part))).toEqual(
       [],
     );

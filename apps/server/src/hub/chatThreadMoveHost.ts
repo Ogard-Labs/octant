@@ -155,8 +155,8 @@ export function createChatThreadMoveHost(options: ChatThreadMoveHostOptions): {
         status: "found",
         title: view.thread.title,
         busy: options.isBusy(view),
-        // A Chat thread is never delegated between computers.
-        delegated: false,
+        // No other computer's agent reaches a Chat thread, so none is limited.
+        limited: false,
         repositoryRemotes: [],
       };
     },
@@ -216,7 +216,7 @@ export function createChatThreadMoveHost(options: ChatThreadMoveHostOptions): {
       placement.mode === "chat" &&
       (placement.destinationProjectId === undefined ||
         options.activeChatProject(placement.destinationProjectId)),
-    arrive: async ({ thread: planned, offer, parts }) => {
+    arrive: async ({ thread: planned, offer, parts, unlocked }) => {
       if (planned.mode !== "chat") return { status: "refused", reason: "transfer-failed" };
       const bundle = offer.manifest.parts.find((part) => part.kind === "thread-bundle");
       const path = bundle === undefined ? undefined : parts.get(bundle.partId);
@@ -279,7 +279,7 @@ export function createChatThreadMoveHost(options: ChatThreadMoveHostOptions): {
         ...(offer.destinationProjectId === undefined
           ? {}
           : { projectId: decodeProjectId(offer.destinationProjectId) }),
-        externalContentIngested: conversation.externalContentIngested,
+        externalContentIngested: conversation.externalContentIngested || !unlocked,
         ...(unsentAttachments.length === 0 ? {} : { unsentAttachments }),
         turns: conversation.turns.map((turn, index) => ({
           userText: turn.userText,

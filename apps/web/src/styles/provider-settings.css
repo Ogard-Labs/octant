@@ -37,7 +37,7 @@
 }
 
 .prov-state[data-tone="warn"] {
-  color: var(--oct-warn-fg);
+  color: var(--octant-warning-text);
 }
 
 .prov-state[data-tone="danger"] {
@@ -492,7 +492,8 @@
 
 .endpoint-add__title {
   margin: 0;
-  font-size: var(--oct-text-base);
+  color: var(--oct-fg-strong);
+  font-size: var(--oct-text-lg);
   font-weight: var(--oct-weight-strong);
 }
 

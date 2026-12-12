@@ -8,7 +8,7 @@ import type {
 } from "@octant/contracts/pull-request-guide";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { OctantAlert } from "../ui/base/OctantAlert";
-import { OctantBadge } from "../ui/base/OctantBadge";
+import { OctantStatusChip } from "../ui/base/OctantStatusChip";
 import { OctantButton } from "../ui/base/OctantButton";
 import { OctantKbd } from "../ui/base/OctantKbd";
 import "./pull-request-guide.css";
@@ -231,7 +231,7 @@ export default function PullRequestGuideTab(props: PullRequestGuideTabProps) {
                   <span className="pr-guide__number">{index + 1}</span>
                   <strong>{stop.title}</strong>
                   {stop.needsDecision ? (
-                    <OctantBadge variant="warning">Needs your decision</OctantBadge>
+                    <OctantStatusChip tone="held">Needs your decision</OctantStatusChip>
                   ) : null}
                 </p>
                 {stop.why.length === 0 ? null : <p className="pr-guide__why">{stop.why}</p>}

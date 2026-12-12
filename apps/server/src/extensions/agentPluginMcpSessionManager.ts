@@ -1,8 +1,9 @@
-import { constants } from "node:fs";
+import { constants, realpathSync } from "node:fs";
 import { createHash, randomUUID } from "node:crypto";
-import { access, open } from "node:fs/promises";
-import { homedir } from "node:os";
-import { basename, delimiter, isAbsolute, join, relative } from "node:path";
+import { access, mkdtemp, open, realpath, rm, stat } from "node:fs/promises";
+import { homedir, tmpdir } from "node:os";
+import { basename, delimiter, isAbsolute, join, relative, win32 } from "node:path";
+import { windowsNativePath } from "@octant/domain/windows-confinement-policy";
 import type { AnySchema, ValidateFunction } from "ajv";
 import type { AgentPluginsMcpLaunchSpec } from "@octant/plugin-host/agent-plugins";
 import type {
@@ -19,6 +20,11 @@ import {
   type ShieldWatcherLabel,
   type WindowId,
 } from "@octant/contracts";
+import {
+  CONNECTOR_APP_TOOL_RESULT_MAX_BYTES,
+  type ConnectorAppToolCallOutcome,
+  type ConnectorAppToolCallRefusal,
+} from "@octant/contracts/connector-apps";
 import type { ExtensionToolReach } from "@octant/domain/extension-tool-grant-policy";
 import { watchedTextOf, watchOutsideContent } from "@octant/domain/shield-watcher-policy";
 import {
@@ -27,9 +33,18 @@ import {
   McpJsonRpcError,
   type AgentPluginMcpSession,
   type AgentPluginMcpStdioProcessPort,
+  type McpAppPageRead,
+  type McpToolAudience,
   type McpToolDefinition,
 } from "./agentPluginMcpClient";
-import { prepareAgentPluginMcpRuntime } from "./agentPluginMcpRuntime";
+import {
+  connectorAppPageDigest,
+  type ConnectorAppCapture,
+} from "../persistence/threadConnectorAppStore";
+import {
+  approvedWindowsMcpHostDirectories,
+  prepareAgentPluginMcpRuntime,
+} from "./agentPluginMcpRuntime";
 import { startHostAllowListProxy } from "./hostAllowListProxy";
 import { frameExternalContentForModel } from "../context/externalContentFraming";
 import { recordShieldWatcherLabels } from "../providers/appManagedToolTaint";
@@ -95,6 +110,8 @@ export interface ExtensionToolCall {
   readonly reach: ExtensionToolReach;
   /** True when the catalog lists this tool as ask-every-call. */
   readonly askEveryCall?: boolean;
+  /** The tool marks itself read-only; only an app's call reads it. */
+  readonly readOnly?: true;
   readonly providerToolName: string;
   readonly mcpToolName: string;
   readonly inputJson: string;
@@ -164,9 +181,13 @@ export interface AgentPluginMcpSessionManagerOptions {
   readonly idleTimeoutMs?: number;
   readonly stdioSupervisor?: Pick<ExtensionSupervisor, "startInteractive">;
   readonly baseEnv?: Readonly<Record<string, string>>;
-  /** The host platform; the macOS profile is the one that cannot run a launcher script. */
+  /** The host platform; determines which confinement profile and executable checks apply. */
   readonly platform?: NodeJS.Platform;
+  /** Creates a fresh private temporary directory for a confined Windows MCP launch. */
+  readonly createTemporaryDirectory?: () => Promise<string>;
   readonly authorizeToolCall?: (call: ExtensionToolCall) => Promise<boolean>;
+  /** Decides a call a connector app's page asked for; without it every such call is declined. */
+  readonly authorizeAppToolCall?: (call: ExtensionToolCall) => Promise<boolean>;
   readonly authorizeGoogleToolCall?: (
     call: ExtensionToolCall,
     approval: GoogleToolApproval,
@@ -214,7 +235,9 @@ export class AgentPluginMcpSessionManager {
   readonly #stdioSupervisor: Pick<ExtensionSupervisor, "startInteractive"> | undefined;
   readonly #baseEnv: Readonly<Record<string, string>>;
   readonly #platform: NodeJS.Platform;
+  readonly #createTemporaryDirectory: (() => Promise<string>) | undefined;
   readonly #authorizeToolCall: AgentPluginMcpSessionManagerOptions["authorizeToolCall"];
+  readonly #authorizeAppToolCall: AgentPluginMcpSessionManagerOptions["authorizeAppToolCall"];
   readonly #authorizeGoogleToolCall: AgentPluginMcpSessionManagerOptions["authorizeGoogleToolCall"];
   readonly #connectorCallsOff: AgentPluginMcpSessionManagerOptions["connectorCallsOff"];
   readonly #connectorResultSource: AgentPluginMcpSessionManagerOptions["connectorResultSource"];
@@ -293,9 +316,11 @@ export class AgentPluginMcpSessionManager {
     this.#toolCallTimeoutMs = boundedTimeout(options.toolCallTimeoutMs, 30_000, 60_000);
     this.#idleTimeoutMs = boundedTimeout(options.idleTimeoutMs, 5 * 60_000, 30 * 60_000);
     this.#stdioSupervisor = options.stdioSupervisor;
-    this.#baseEnv = options.baseEnv ?? approvedAgentPluginMcpBaseEnvironment();
     this.#platform = options.platform ?? process.platform;
+    this.#baseEnv = options.baseEnv ?? approvedAgentPluginMcpBaseEnvironment(this.#platform);
+    this.#createTemporaryDirectory = options.createTemporaryDirectory;
     this.#authorizeToolCall = options.authorizeToolCall;
+    this.#authorizeAppToolCall = options.authorizeAppToolCall;
     this.#authorizeGoogleToolCall = options.authorizeGoogleToolCall;
     this.#connectorCallsOff = options.connectorCallsOff;
     this.#connectorResultSource = options.connectorResultSource;
@@ -464,7 +489,8 @@ export class AgentPluginMcpSessionManager {
           return { result: { error: "extension-tool-authority-mismatch" }, isError: true };
         }
         const tool = record.tools.find((candidate) => candidate.listed.name === indexed.toolName);
-        if (tool === undefined) {
+        // A tool offered to its app alone was never in the model's definitions.
+        if (tool === undefined || !offeredTo(tool.listed, "model")) {
           return { result: { error: "extension-tool-unavailable" }, isError: true };
         }
         let args: unknown;
@@ -655,13 +681,37 @@ export class AgentPluginMcpSessionManager {
             };
           }
           const framed = this.#taintToolResult(thread.id, result, connectorSource);
-          return record.session.googleApproval &&
+          if (
+            record.session.googleApproval &&
             typeof result === "object" &&
             result !== null &&
             "isError" in result &&
             result.isError === true
-            ? { ...framed, isError: true }
-            : framed;
+          )
+            return { ...framed, isError: true };
+          // The app is read inside the call's own timeout; a page that cannot
+          // be read or kept leaves the call's result as it is.
+          // Only a call that succeeded keeps its app: a result the server
+          // marked as an error draws nothing.
+          const resultIsError =
+            typeof result === "object" &&
+            result !== null &&
+            "isError" in result &&
+            result.isError === true;
+          const connectorApp =
+            framed.isError === true || resultIsError || tool.listed.app === undefined
+              ? undefined
+              : await this.#readConnectorApp({
+                  sessionKey: indexed.sessionKey,
+                  thread,
+                  record,
+                  tool: tool.listed,
+                  inputJson,
+                  result,
+                  signal: controller.signal,
+                  ...(connectorSource === undefined ? {} : { connectorSource }),
+                });
+          return connectorApp === undefined ? framed : { ...framed, connectorApp };
         } catch (error) {
           if (!this.#currentRecord(indexed.sessionKey, record))
             return {
@@ -689,21 +739,7 @@ export class AgentPluginMcpSessionManager {
               isError: true,
             };
           }
-          if (controller.signal.aborted) {
-            await this.#close(indexed.sessionKey, record);
-            const desired = this.#desired.get(indexed.sessionKey);
-            if (
-              desired !== undefined &&
-              record.authenticationGeneration === this.#authenticationGeneration(record) &&
-              !this.#sessions.has(indexed.sessionKey)
-            ) {
-              this.#failures.set(indexed.sessionKey, {
-                target: desired,
-                reason: "MCP tool transport closed; authority reconciliation is required.",
-                at: this.#now().toISOString(),
-              });
-            }
-          }
+          if (controller.signal.aborted) await this.#retireAborted(indexed.sessionKey, record);
           return {
             result: {
               error: timedOut ? "MCP tool call timed out." : "MCP tool call failed.",
@@ -715,6 +751,402 @@ export class AgentPluginMcpSessionManager {
           signal?.removeEventListener("abort", onCallerAbort);
         }
       },
+    };
+  }
+
+  /**
+   * A call whose transport was aborted leaves the session in an unknown
+   * state: it is closed, and comes back only through reconciliation.
+   */
+  async #retireAborted(sessionKey: string, record: AgentPluginMcpSessionRecord): Promise<void> {
+    await this.#close(sessionKey, record);
+    const desired = this.#desired.get(sessionKey);
+    if (
+      desired !== undefined &&
+      record.authenticationGeneration === this.#authenticationGeneration(record) &&
+      !this.#sessions.has(sessionKey)
+    ) {
+      this.#failures.set(sessionKey, {
+        target: desired,
+        reason: "MCP tool transport closed; authority reconciliation is required.",
+        at: this.#now().toISOString(),
+      });
+    }
+  }
+
+  /**
+   * A tool call a connector app's page asked for, on the live session of the
+   * thread's scope that runs the package version and digest the app came
+   * from. The host never connects for an app. The call is judged by
+   * `authorizeAppToolCall`, checked for connection access and authentication
+   * as a model's call is, and dispatched under the same timeout. Its result
+   * marks the thread and passes the Watcher, and goes back to the page as the
+   * server sent it: it never reaches the model.
+   */
+  async callToolForApp(input: {
+    readonly windowId: WindowId;
+    readonly thread: ExtensionToolThread;
+    readonly extensionId: string;
+    readonly componentId: string;
+    readonly version: string;
+    readonly digest: string;
+    readonly name: string;
+    readonly inputJson: string;
+    readonly signal?: AbortSignal;
+  }): Promise<ConnectorAppToolCallOutcome> {
+    const refused = (reason: ConnectorAppToolCallRefusal): ConnectorAppToolCallOutcome => ({
+      kind: "refused",
+      reason,
+    });
+    const { thread, signal } = input;
+    const found = [...this.#sessions].find(
+      ([key, candidate]) => appOwns(candidate, input) && this.#currentRecord(key, candidate),
+    );
+    if (found === undefined) return refused("connector-not-connected");
+    const [sessionKey, record] = found;
+    const tool = record.tools.find((candidate) => candidate.listed.name === input.name);
+    if (tool === undefined || !offeredTo(tool.listed, "app")) {
+      return refused("tool-not-offered-to-apps");
+    }
+    let args: unknown;
+    try {
+      args = input.inputJson.trim() === "" ? {} : JSON.parse(input.inputJson);
+    } catch {
+      return refused("input-invalid");
+    }
+    if (!tool.validateInput(args)) return refused("input-invalid");
+    const definitionDigest = record.toolDefinitionDigests.get(input.name);
+    const authorize = this.#authorizeAppToolCall;
+    if (authorize === undefined || definitionDigest === undefined) return refused("declined");
+    const call: ExtensionToolCall = {
+      thread,
+      windowId: input.windowId,
+      extensionId: record.extensionId,
+      packageId: record.packageId,
+      componentId: record.componentId,
+      serverName: record.serverName,
+      version: record.version,
+      digest: record.digest,
+      definitionDigest,
+      reach: record.reach,
+      ...(tool.listed.readOnly === true ? { readOnly: true } : {}),
+      providerToolName: tool.providerDefinition.name,
+      mcpToolName: input.name,
+      inputJson: input.inputJson,
+      ...(signal === undefined ? {} : { signal }),
+    };
+    const approved = await this.#whileAuthorizing(sessionKey, record, authorize, call);
+    if (!this.#currentRecord(sessionKey, record)) return refused("connector-not-connected");
+    if (!approved || signal?.aborted) return refused("declined");
+    if (record.authentication !== undefined) {
+      const authentication = await record.authentication
+        .check()
+        .catch(() => "unavailable" as const);
+      if (authentication !== "unchanged") {
+        if (this.#currentRecord(sessionKey, record))
+          await this.invalidateAuthentication(record.extensionId, record.componentId);
+        return refused("connector-not-connected");
+      }
+    }
+    if (
+      (await this.#connectorCallsOff?.(record)) === true ||
+      !this.#currentRecord(sessionKey, record)
+    )
+      return refused("connector-not-connected");
+    this.#touchIdle(sessionKey);
+    const controller = new AbortController();
+    const onCallerAbort = () => controller.abort();
+    if (signal?.aborted) controller.abort();
+    else signal?.addEventListener("abort", onCallerAbort, { once: true });
+    let timedOut = false;
+    const timeout = setTimeout(() => {
+      timedOut = true;
+      controller.abort();
+    }, this.#toolCallTimeoutMs);
+    timeout.unref?.();
+    try {
+      const connectorSource = await this.#connectorResultSource?.(record);
+      if (controller.signal.aborted) return refused("declined");
+      const result = await record.session.callTool(input.name, args, controller.signal);
+      if (!this.#currentRecord(sessionKey, record) || isMcpInputRequired(result)) {
+        return refused("failed");
+      }
+      const resultJson = JSON.stringify(result);
+      if (typeof resultJson !== "string") return refused("failed");
+      if (Buffer.byteLength(resultJson, "utf8") > CONNECTOR_APP_TOOL_RESULT_MAX_BYTES) {
+        return refused("result-too-large");
+      }
+      if (!this.#markAppResult(thread.id, result, resultJson, connectorSource, "mcp-app-call")) {
+        return refused("failed");
+      }
+      const isError =
+        typeof result === "object" && result !== null && "isError" in result
+          ? result.isError === true
+          : false;
+      return { kind: "result", resultJson, isError };
+    } catch (error) {
+      if (error instanceof McpHttpStatusError && error.status === 401) {
+        const rejected = record.authentication?.rejected().catch(() => undefined);
+        await this.invalidateAuthentication(record.extensionId, record.componentId);
+        await rejected;
+        return refused("connector-not-connected");
+      }
+      // Stopping the app's call (Stop, its view closing, its request
+      // withdrawn) sent the server `notifications/cancelled` for that request
+      // alone, so the thread's session keeps serving the model. A call the
+      // server left unanswered past the timeout retires the session, as a
+      // model's call does: a server that stopped answering is not trusted on.
+      if (timedOut && !(error instanceof McpJsonRpcError)) {
+        await this.#retireAborted(sessionKey, record);
+      }
+      return refused(timedOut ? "timed-out" : "failed");
+    } finally {
+      clearTimeout(timeout);
+      signal?.removeEventListener("abort", onCallerAbort);
+    }
+  }
+
+  /**
+   * The package an app came from, while it is still enabled for the thread's
+   * scope at the version and digest the app ran under; a live session is not
+   * needed. An app's message and saves are asked under its package's name.
+   */
+  appPackage(input: AppSessionMatch): { readonly packageId: string } | undefined {
+    const target = [...this.#desired.values()].find((candidate) => appOwns(candidate, input));
+    return target === undefined ? undefined : { packageId: target.packageId };
+  }
+
+  /**
+   * The connection an app's outside content is recorded under, as its call
+   * results and reads are, so a note names the connector that wrote it.
+   */
+  async appContentSource(
+    target: ConnectorAccessTarget,
+  ): Promise<ContentProvenance["connectorSource"]> {
+    return await this.#connectorResultSource?.(target);
+  }
+
+  /**
+   * Reads a resource of the app's own server through the live session of the
+   * thread's scope that runs the package the app came from, under the tool
+   * call timeout; the host never connects for an app and never asks. The
+   * whole `resources/read` result is bounded by `maxBytes`. With `mark` it
+   * is outside content the page reads, recorded as an ingestion and read by
+   * the Watcher; a file the person saves is read without one.
+   */
+  async readResourceForApp(
+    input: AppSessionMatch & {
+      readonly uri: string;
+      readonly maxBytes: number;
+      readonly mark: boolean;
+      readonly signal?: AbortSignal;
+    },
+  ): Promise<
+    | { readonly kind: "read"; readonly result: unknown; readonly resultJson: string }
+    | { readonly kind: "refused"; readonly reason: ConnectorAppToolCallRefusal }
+  > {
+    const refused = (reason: ConnectorAppToolCallRefusal) => ({ kind: "refused", reason }) as const;
+    const found = [...this.#sessions].find(
+      ([key, candidate]) => appOwns(candidate, input) && this.#currentRecord(key, candidate),
+    );
+    if (found === undefined) return refused("connector-not-connected");
+    const [sessionKey, record] = found;
+    // As for an app's tool call: a connection whose account changed or whose
+    // sign-in lapsed reads nothing until it is signed in again.
+    if (record.authentication !== undefined) {
+      const authentication = await record.authentication
+        .check()
+        .catch(() => "unavailable" as const);
+      if (authentication !== "unchanged") {
+        if (this.#currentRecord(sessionKey, record))
+          await this.invalidateAuthentication(record.extensionId, record.componentId);
+        return refused("connector-not-connected");
+      }
+    }
+    if (
+      (await this.#connectorCallsOff?.(record)) === true ||
+      !this.#currentRecord(sessionKey, record)
+    )
+      return refused("connector-not-connected");
+    this.#touchIdle(sessionKey);
+    const controller = new AbortController();
+    const onCallerAbort = () => controller.abort();
+    if (input.signal?.aborted) controller.abort();
+    else input.signal?.addEventListener("abort", onCallerAbort, { once: true });
+    let timedOut = false;
+    const timeout = setTimeout(() => {
+      timedOut = true;
+      controller.abort();
+    }, this.#toolCallTimeoutMs);
+    timeout.unref?.();
+    try {
+      const connectorSource = input.mark ? await this.#connectorResultSource?.(record) : undefined;
+      // Base64 takes four characters for three bytes, and JSON adds its envelope.
+      const result = await record.session.readResource(
+        input.uri,
+        Math.ceil((input.maxBytes * 4) / 3) + 64 * 1024,
+        controller.signal,
+      );
+      if (!this.#currentRecord(sessionKey, record)) return refused("failed");
+      const resultJson = JSON.stringify(result);
+      if (typeof resultJson !== "string") return refused("failed");
+      if (Buffer.byteLength(resultJson, "utf8") > input.maxBytes) {
+        return refused("result-too-large");
+      }
+      if (
+        input.mark &&
+        !this.#markAppResult(
+          input.thread.id,
+          result,
+          resultJson,
+          connectorSource,
+          "mcp-app-resource",
+        )
+      ) {
+        return refused("failed");
+      }
+      return { kind: "read", result, resultJson };
+    } catch (error) {
+      // As for an app's tool call, a refused sign-in is marked for a refresh
+      // so the connection asks to be signed in again rather than reconnecting.
+      if (error instanceof McpHttpStatusError && error.status === 401) {
+        const rejected = record.authentication?.rejected().catch(() => undefined);
+        await this.invalidateAuthentication(record.extensionId, record.componentId);
+        await rejected;
+        return refused("connector-not-connected");
+      }
+      // As for an app's tool call: a stopped read was cancelled alone, and
+      // only a server silent past the timeout retires the session.
+      if (timedOut && !(error instanceof McpJsonRpcError)) {
+        await this.#retireAborted(sessionKey, record);
+      }
+      return refused(timedOut ? "timed-out" : "failed");
+    } finally {
+      clearTimeout(timeout);
+      input.signal?.removeEventListener("abort", onCallerAbort);
+    }
+  }
+
+  /**
+   * An app's call result or resource read is outside content although the
+   * model never reads it: it is recorded as an ingestion and read by the
+   * Watcher, as a model's call's result is. False when the journal refused
+   * either mark.
+   */
+  #markAppResult(
+    threadId: ExtensionToolThread["id"],
+    result: unknown,
+    body: string,
+    connectorSource: ContentProvenance["connectorSource"],
+    sourceLabel: "mcp-app-call" | "mcp-app-resource",
+  ): boolean {
+    const record = this.#recordExternalContentIngestion;
+    if (record === undefined) return false;
+    const digest = createHash("sha256")
+      .update(connectorSource === undefined ? body : JSON.stringify([connectorSource, body]))
+      .digest("hex");
+    try {
+      const ingested = record({
+        threadId,
+        provenance: {
+          origin: "tool-result",
+          sourceLabel,
+          ...(connectorSource === undefined ? {} : { connectorSource }),
+        },
+        contentReference: `${sourceLabel}-${digest}`,
+        correlationId: this.#uuid(),
+        authorized: true,
+      });
+      if (ingested.kind === "refused") return false;
+    } catch {
+      return false;
+    }
+    const labels = watchOutsideContent(watchedTextOf(result));
+    return recordShieldWatcherLabels({
+      record,
+      threadId,
+      uuid: () => this.#uuid(),
+      labels,
+      digest,
+    });
+  }
+
+  /**
+   * Reads the app page a successful call's tool names and marks the thread:
+   * the page is outside content even though the model never reads it. A
+   * page that is refused, cannot be read, or whose ingestion is refused
+   * keeps no app.
+   */
+  async #readConnectorApp(input: {
+    readonly sessionKey: string;
+    readonly thread: ExtensionToolThread;
+    readonly record: AgentPluginMcpSessionRecord;
+    readonly tool: McpToolDefinition;
+    readonly inputJson: string;
+    readonly result: unknown;
+    readonly signal: AbortSignal;
+    readonly connectorSource?: ContentProvenance["connectorSource"];
+  }): Promise<ConnectorAppCapture | undefined> {
+    const app = input.tool.app;
+    const record = this.#recordExternalContentIngestion;
+    if (app === undefined || record === undefined) return undefined;
+    let read: McpAppPageRead;
+    try {
+      read = await input.record.session.readAppPage(app.resourceUri, input.signal);
+    } catch {
+      return undefined;
+    }
+    if (read.status !== "read") return undefined;
+    // The session may have retired, or its connector been switched off,
+    // while the page was read; then nothing it returned is kept.
+    if (
+      !this.#currentRecord(input.sessionKey, input.record) ||
+      (await this.#connectorCallsOff?.(input.record)) === true
+    )
+      return undefined;
+    let resultJson: string | undefined;
+    try {
+      resultJson = JSON.stringify(input.result);
+    } catch {
+      return undefined;
+    }
+    if (typeof resultJson !== "string") return undefined;
+    const pageDigest = connectorAppPageDigest(read.html);
+    // A journal that cannot take the mark keeps no app, and the call's own
+    // result, whose side effect already ran, stands.
+    let ingested: ReturnType<typeof record>;
+    try {
+      ingested = record({
+        threadId: input.thread.id,
+        provenance: {
+          origin: "tool-result",
+          sourceLabel: "mcp-app",
+          ...(input.connectorSource === undefined
+            ? {}
+            : { connectorSource: input.connectorSource }),
+        },
+        contentReference: `mcp-app-${pageDigest}`,
+        correlationId: this.#uuid(),
+        authorized: true,
+      });
+    } catch {
+      return undefined;
+    }
+    if (ingested.kind === "refused") return undefined;
+    return {
+      pageDigest,
+      html: read.html,
+      extensionId: input.record.extensionId,
+      componentId: input.record.componentId,
+      packageVersion: input.record.version,
+      packageDigest: input.record.digest,
+      serverName: input.record.serverName,
+      toolName: input.tool.name,
+      resourceUri: app.resourceUri,
+      domains: read.domains,
+      permissions: read.permissions,
+      inputJson: input.inputJson.trim() === "" ? "{}" : input.inputJson,
+      resultJson,
     };
   }
 
@@ -1060,10 +1492,15 @@ export class AgentPluginMcpSessionManager {
     )
       return;
     const launch =
-      withSecrets.transport === "stdio" && !isAbsolute(withSecrets.command)
+      withSecrets.transport === "stdio" &&
+      !isAbsoluteForPlatform(withSecrets.command, this.#platform)
         ? {
             ...withSecrets,
-            command: await resolveApprovedExecutable(withSecrets.command, this.#baseEnv.PATH),
+            command: await resolveApprovedExecutable(
+              withSecrets.command,
+              this.#baseEnv.PATH,
+              this.#platform,
+            ),
           }
         : withSecrets;
     if (
@@ -1103,6 +1540,9 @@ export class AgentPluginMcpSessionManager {
                 supervisor: this.#stdioSupervisor,
                 target,
                 platform: this.#platform,
+                ...(this.#createTemporaryDirectory === undefined
+                  ? {}
+                  : { createTemporaryDirectory: this.#createTemporaryDirectory }),
                 ...(target.egressHosts === undefined ? {} : { egressHosts: target.egressHosts }),
                 ...(target.exclusive === true
                   ? {
@@ -1376,8 +1816,39 @@ export class AgentPluginMcpSessionManager {
   #definitions(
     records: ReadonlyArray<AgentPluginMcpSessionRecord>,
   ): ReadonlyArray<ProviderToolDefinition> {
-    return records.flatMap((record) => record.tools.map((tool) => tool.providerDefinition));
+    // A tool offered to its app alone is never offered to the model.
+    return records.flatMap((record) =>
+      record.tools.flatMap((tool) =>
+        offeredTo(tool.listed, "model") ? [tool.providerDefinition] : [],
+      ),
+    );
   }
+}
+
+/** The package, version and thread scope a kept app came from. */
+interface AppSessionMatch {
+  readonly thread: ExtensionToolThread;
+  readonly extensionId: string;
+  readonly componentId: string;
+  readonly version: string;
+  readonly digest: string;
+}
+
+/** Whether a session or its target runs the package an app came from, for its thread. */
+function appOwns(candidate: AgentPluginMcpSessionKey, app: AppSessionMatch): boolean {
+  return (
+    candidate.extensionId === app.extensionId &&
+    candidate.componentId === app.componentId &&
+    candidate.version === app.version &&
+    candidate.digest === app.digest &&
+    String(candidate.scope.threadId) === String(app.thread.id) &&
+    String(candidate.scope.projectId ?? "") === String(app.thread.projectId ?? "")
+  );
+}
+
+/** Who a listed tool is offered to; a tool that names no audience is offered to both. */
+function offeredTo(tool: McpToolDefinition, audience: McpToolAudience): boolean {
+  return (tool.offeredTo ?? ["model", "app"]).includes(audience);
 }
 
 function duplicatedMcpToolNames(tools: ReadonlyArray<McpToolDefinition>): ReadonlySet<string> {
@@ -1677,15 +2148,54 @@ async function prepareMcpTool(
   }
 }
 
-export function approvedAgentPluginMcpBaseEnvironment(): Readonly<Record<string, string>> {
+export function approvedAgentPluginMcpBaseEnvironment(
+  platform: NodeJS.Platform = process.platform,
+  environment: Readonly<Record<string, string | undefined>> = process.env,
+): Readonly<Record<string, string>> {
+  if (platform === "win32") {
+    const rawSystemRoot = Object.entries(environment).find(
+      ([key, value]) => key.toUpperCase() === "SYSTEMROOT" && value !== undefined && value !== "",
+    )?.[1];
+    const systemRoot =
+      rawSystemRoot === undefined
+        ? "C:\\Windows"
+        : (windowsNativePath(rawSystemRoot) ?? "C:\\Windows");
+    return {
+      PATH: approvedWindowsMcpHostDirectories(environment).join(";"),
+      SystemRoot: systemRoot,
+    };
+  }
   return {
     HOME: homedir(),
     PATH: ["/opt/homebrew/bin", "/usr/local/bin", "/usr/bin", "/bin"].join(delimiter),
   };
 }
 
-async function resolveApprovedExecutable(command: string, approvedPath: string | undefined) {
-  if (isAbsolute(command)) return command;
+function isAbsoluteForPlatform(path: string, platform: NodeJS.Platform): boolean {
+  return platform === "win32" ? windowsNativePath(path) !== undefined : isAbsolute(path);
+}
+
+async function resolveApprovedExecutable(
+  command: string,
+  approvedPath: string | undefined,
+  platform: NodeJS.Platform = process.platform,
+) {
+  if (isAbsoluteForPlatform(command, platform)) return command;
+  if (platform === "win32") {
+    const exeName = /\.exe$/iu.test(command) ? command : `${command}.exe`;
+    for (const directory of (approvedPath ?? "").split(";")) {
+      const normalizedDirectory = windowsNativePath(directory);
+      if (normalizedDirectory === undefined) continue;
+      const candidate = win32.join(normalizedDirectory, exeName);
+      try {
+        const meta = await stat(candidate);
+        if (meta.isFile()) return candidate;
+      } catch {
+        // Continue through the fixed, reviewed Windows search path.
+      }
+    }
+    throw new Error(`MCP stdio executable ${command} is unavailable on the approved host path.`);
+  }
   for (const directory of (approvedPath ?? "").split(delimiter)) {
     if (!isAbsolute(directory)) continue;
     const candidate = join(directory, command);
@@ -1761,13 +2271,14 @@ function supervisedStdioProcessPort(input: {
   readonly supervisor: Pick<ExtensionSupervisor, "startInteractive">;
   readonly target: AgentPluginMcpSessionKey;
   readonly platform: NodeJS.Platform;
+  readonly createTemporaryDirectory?: () => Promise<string>;
   readonly egressHosts?: ReadonlyArray<string>;
   /** Returns a release, or undefined when another process already holds the one slot. */
   readonly exclusive?: { readonly acquire: () => (() => void) | undefined };
 }): AgentPluginMcpStdioProcessPort {
   return {
     start: async (launch, signal) => {
-      if (!isAbsolute(launch.command)) {
+      if (!isAbsoluteForPlatform(launch.command, input.platform)) {
         throw new Error("MCP stdio command was not resolved before supervisor admission.");
       }
       const pluginRoot = launch.env.PLUGIN_ROOT;
@@ -1775,15 +2286,27 @@ function supervisedStdioProcessPort(input: {
       if (
         typeof pluginRoot !== "string" ||
         typeof pluginData !== "string" ||
-        !isAbsolute(pluginRoot) ||
-        !isAbsolute(pluginData)
+        !isAbsoluteForPlatform(pluginRoot, input.platform) ||
+        !isAbsoluteForPlatform(pluginData, input.platform)
       ) {
         throw new Error("MCP stdio sandbox roots are unavailable.");
+      }
+      if (input.platform === "win32") {
+        if (input.egressHosts !== undefined) {
+          throw new Error(
+            "Windows AppContainer confinement does not support host loopback egress proxies for MCP servers.",
+          );
+        }
+        if (!/\.exe$/iu.test(launch.command)) {
+          throw new Error(
+            "Windows confinement starts only a .exe program; scripts and .cmd shims are not launched.",
+          );
+        }
       }
       if (input.platform === "darwin" && isSandboxedPythonLauncher(launch.command, launch.args)) {
         throw new Error(pythonLauncherRefusal(launch.name, launch.command));
       }
-      const insidePlugin = isContainedPath(pluginRoot, launch.command);
+      const insidePlugin = isContainedPathForPlatform(pluginRoot, launch.command, input.platform);
       if (
         (insidePlugin || input.platform === "darwin") &&
         (await startsWithShebang(launch.command))
@@ -1800,35 +2323,101 @@ function supervisedStdioProcessPort(input: {
           "This connector keeps one login for the whole computer and is already running for another thread. It frees up when that thread's connection closes.",
         );
       }
+      let windowsTemporaryDirectory: string | undefined;
+      const removeWindowsTemporaryDirectory = async () => {
+        if (windowsTemporaryDirectory === undefined) return;
+        const directory = windowsTemporaryDirectory;
+        windowsTemporaryDirectory = undefined;
+        if (process.platform === "win32" || input.createTemporaryDirectory === undefined) {
+          await rm(directory, {
+            recursive: true,
+            force: true,
+            ...(process.platform === "win32" ? { maxRetries: 10, retryDelay: 100 } : {}),
+          }).catch(() => undefined);
+        }
+      };
       let proxy: Awaited<ReturnType<typeof startHostAllowListProxy>> | undefined;
       try {
+        if (input.platform === "win32") {
+          windowsTemporaryDirectory =
+            input.createTemporaryDirectory !== undefined
+              ? await input.createTemporaryDirectory()
+              : await createWindowsMcpTemporaryDirectory();
+        }
         proxy =
           input.egressHosts === undefined
             ? undefined
-            : await startHostAllowListProxy({ allowedHosts: input.egressHosts });
+            : await startHostAllowListProxy({
+                allowedHosts: input.egressHosts,
+                ...(input.platform === "linux" ? { transport: "unix-socket" as const } : {}),
+              });
       } catch (error) {
-        // No process started, so the one slot must not stay taken.
+        // No process started, so the one slot and temp folder must not stay taken.
+        await removeWindowsTemporaryDirectory();
         release?.();
         throw error;
       }
       const proxyAddress =
         proxy === undefined ? undefined : `http://127.0.0.1:${String(proxy.port)}`;
+      const entryPoint = insidePlugin
+        ? launch.command
+        : input.platform === "win32"
+          ? win32.join(pluginRoot, input.target.configurationEntryPoint)
+          : join(pluginRoot, input.target.configurationEntryPoint);
+      const sandbox =
+        input.platform === "win32" && windowsTemporaryDirectory !== undefined
+          ? ({
+              kind: "windows-appcontainer",
+              scope: input.target.scope,
+              allowRead:
+                isContainedPathForPlatform(pluginData, launch.cwd, "win32") ||
+                isContainedPathForPlatform(pluginRoot, launch.cwd, "win32")
+                  ? [pluginRoot]
+                  : [pluginRoot, launch.cwd],
+              allowWrite: [pluginData],
+              temporaryDirectory: windowsTemporaryDirectory,
+              allowNetwork: false,
+            } as const)
+          : input.platform === "linux"
+            ? ({
+                kind: "linux-bubblewrap",
+                scope: input.target.scope,
+                allowRead: [pluginRoot, pluginData, launch.cwd],
+                allowWrite: [pluginData],
+                allowNetwork: false,
+                ...(proxy?.endpoint?.kind === "unix-socket"
+                  ? { egressProxySocketPath: proxy.endpoint.path }
+                  : {}),
+              } as const)
+            : ({
+                kind: "macos-seatbelt",
+                scope: input.target.scope,
+                allowRead: [pluginRoot, pluginData, launch.cwd],
+                allowWrite: [pluginData],
+                allowNetwork: false,
+                ...(proxy === undefined ? {} : { allowLoopbackPorts: [proxy.port] }),
+              } as const);
       const runtime: ExtensionRuntimeStartInput = {
         extensionId: input.target.extensionId,
         packageId: input.target.packageId,
         componentId: input.target.componentId,
         version: input.target.version,
         digest: input.target.digest,
-        entryPoint: isContainedPath(pluginRoot, launch.command)
-          ? launch.command
-          : join(pluginRoot, input.target.configurationEntryPoint),
+        entryPoint,
         command: launch.command,
         args: launch.args,
         cwd: launch.cwd,
         env: {
           ...launch.env,
           HOME: pluginData,
-          TMPDIR: pluginData,
+          TMPDIR: windowsTemporaryDirectory ?? pluginData,
+          ...(windowsTemporaryDirectory === undefined
+            ? {}
+            : {
+                USERPROFILE: pluginData,
+                TEMP: windowsTemporaryDirectory,
+                TMP: windowsTemporaryDirectory,
+              }),
           ...(proxyAddress === undefined
             ? {}
             : {
@@ -1841,26 +2430,21 @@ function supervisedStdioProcessPort(input: {
         approved: true,
         authority: { kind: "trusted-extension", extensionId: input.target.extensionId },
         readiness: "spawn",
-        sandbox: {
-          kind: "macos-seatbelt",
-          scope: input.target.scope,
-          allowRead: [pluginRoot, pluginData, launch.cwd],
-          allowWrite: [pluginData],
-          allowNetwork: false,
-          ...(proxy === undefined ? {} : { allowLoopbackPorts: [proxy.port] }),
-        },
+        sandbox,
       };
       let started: Awaited<ReturnType<typeof input.supervisor.startInteractive>>;
       try {
         started = await input.supervisor.startInteractive(runtime, signal);
       } catch (error) {
         await proxy?.stop();
+        await removeWindowsTemporaryDirectory();
         release?.();
         throw error;
       }
       if (started.process.stdin === undefined || started.process.stdout === undefined) {
         await started.process.stop().catch(() => undefined);
         await proxy?.stop();
+        await removeWindowsTemporaryDirectory();
         release?.();
         throw new Error("Supervised MCP process did not expose stdio.");
       }
@@ -1872,18 +2456,27 @@ function supervisedStdioProcessPort(input: {
             await started.process.stop();
           } finally {
             await proxy?.stop();
+            await removeWindowsTemporaryDirectory();
             release?.();
           }
         },
         once: (_event, listener) =>
           started.process.once("exit", () => {
             void proxy?.stop();
+            void removeWindowsTemporaryDirectory();
             release?.();
             listener();
           }),
       };
     },
   };
+}
+
+async function createWindowsMcpTemporaryDirectory(): Promise<string> {
+  const base =
+    process.platform === "win32" ? realpathSync.native(tmpdir()) : await realpath(tmpdir());
+  const created = await mkdtemp(join(base, "octant-mcp-tmp-"));
+  return process.platform === "win32" ? realpathSync.native(created) : created;
 }
 
 /**
@@ -1954,7 +2547,18 @@ function authorityScopeKey(scope: ExtensionEffectiveSnapshot["scope"]): string {
   ].join("\u0000");
 }
 
-function isContainedPath(root: string, candidate: string): boolean {
+function isContainedPathForPlatform(
+  root: string,
+  candidate: string,
+  platform: NodeJS.Platform,
+): boolean {
+  if (platform === "win32") {
+    const normalizedRoot = windowsNativePath(root);
+    const normalizedCandidate = windowsNativePath(candidate);
+    if (normalizedRoot === undefined || normalizedCandidate === undefined) return false;
+    const child = win32.relative(normalizedRoot.toLowerCase(), normalizedCandidate.toLowerCase());
+    return child === "" || (!win32.isAbsolute(child) && !child.split("\\").includes(".."));
+  }
   if (!isAbsolute(root) || !isAbsolute(candidate)) return false;
   const child = relative(root, candidate);
   return child === "" || (!isAbsolute(child) && !child.split(/[\\/]/).includes(".."));

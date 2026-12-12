@@ -63,10 +63,13 @@ export function GlassSurface(props: GlassSurfaceProps) {
     <View style={[chrome, props.style]} testID={props.testID}>
       {/* The outer chrome already carries the fill and shadow; clipping sits
           here so rounded children stay inside the border without clipping the
-          outer iOS drop shadow. */}
+          outer iOS drop shadow. It does not grow: React Native keeps Yoga's
+          old stretch, where a growing child makes its parent take all the
+          height left to it, so the offline demo's banner filled an Android
+          phone's screen and left the app no room. A caller that sizes the
+          surface makes its content fill it through `contentStyle`. */}
       <View
         style={[
-          styles.fill,
           { borderRadius: radius, overflow: "hidden" },
           flat ? { backgroundColor: fill } : null,
           props.contentStyle,
@@ -77,9 +80,3 @@ export function GlassSurface(props: GlassSurfaceProps) {
     </View>
   );
 }
-
-const styles = StyleSheet.create({
-  fill: {
-    flexGrow: 1,
-  },
-});

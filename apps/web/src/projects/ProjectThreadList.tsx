@@ -21,13 +21,16 @@ import {
   CircleCheck,
   Check,
   Clock,
+  FolderPlus,
   GitBranch,
+  GitFork,
   GitPullRequest,
-  MoreHorizontal,
+  Ellipsis,
   Pin,
   PinOff,
   RotateCcw,
   Undo2,
+  Worktree,
 } from "../ui/icons";
 import { resolveSnoozePresets } from "@octant/domain";
 import { answerThreadRowAsk, ThreadRowAskContext } from "./threadRowAsk";
@@ -139,6 +142,24 @@ export function ProjectThreadStatus(props: ProjectThreadStatusProps) {
  */
 export { threadRowShortAge };
 
+const THREAD_UPDATED_FORMAT = new Intl.DateTimeFormat(undefined, {
+  dateStyle: "medium",
+  timeStyle: "short",
+});
+const THREAD_SNOOZE_FORMAT = new Intl.DateTimeFormat(undefined, {
+  year: "numeric",
+  month: "numeric",
+  day: "numeric",
+  hour: "numeric",
+  minute: "2-digit",
+  second: "2-digit",
+});
+
+function formatThreadTimestamp(value: string, formatter: Intl.DateTimeFormat): string {
+  const date = new Date(value);
+  return Number.isNaN(date.getTime()) ? date.toLocaleString() : formatter.format(date);
+}
+
 export function threadRowAgeFact(
   thread: {
     readonly wakeLabel?: string;
@@ -155,7 +176,7 @@ export function threadRowAgeFact(
       label: thread.wakeLabel,
       ...(thread.snooze === undefined
         ? {}
-        : { title: `Wakes ${new Date(thread.snooze.until).toLocaleString()}` }),
+        : { title: `Wakes ${formatThreadTimestamp(thread.snooze.until, THREAD_SNOOZE_FORMAT)}` }),
       wakes: true,
     };
   }
@@ -164,7 +185,7 @@ export function threadRowAgeFact(
   if (label === undefined || thread.updatedAt === undefined) return undefined;
   // The tooltip and the spoken label carry the full moment, which the one
   // short word at the row's edge cannot.
-  const title = `Updated ${new Date(thread.updatedAt).toLocaleString(undefined, { dateStyle: "medium", timeStyle: "short" })}`;
+  const title = `Updated ${formatThreadTimestamp(thread.updatedAt, THREAD_UPDATED_FORMAT)}`;
   return { label, title };
 }
 
@@ -173,6 +194,7 @@ interface ThreadRowInfoCardProps {
   readonly lineageParentTitle?: string;
   readonly projectName: string | undefined;
   readonly thread: ChatThreadNavigationItem;
+  readonly threadInView?: boolean;
 }
 
 interface LoadedThreadRowInfoCard {
@@ -217,6 +239,7 @@ export function ThreadRowInfoPopup(props: {
   readonly lineageParentTitle?: string;
   readonly projectName: string | undefined;
   readonly thread: ChatThreadNavigationItem;
+  readonly threadInView?: boolean;
 }) {
   return (
     <OctantPreviewCard
@@ -232,6 +255,7 @@ export function ThreadRowInfoPopup(props: {
               : { lineageParentTitle: props.lineageParentTitle })}
             projectName={props.projectName}
             thread={props.thread}
+            {...(props.threadInView === true ? { threadInView: true } : {})}
           />
         </Suspense>
       }
@@ -281,20 +305,30 @@ export function ThreadRowActionsGutter(props: {
       ? []
       : [
           {
-            icon: <Check aria-hidden="true" size={14} />,
+            icon: <Check aria-hidden="true" size={16} />,
             label: "Allow once",
             value: "allow-once",
           },
-          { icon: <Ban aria-hidden="true" size={14} />, label: "Deny", value: "deny" },
+          { icon: <Ban aria-hidden="true" size={16} />, label: "Deny", value: "deny" },
         ]),
+    ...(props.actions.onTurnIntoProject !== undefined &&
+    props.actions.canTurnIntoProject?.(threadId, props.thread.projectId) !== false
+      ? [
+          {
+            icon: <FolderPlus aria-hidden="true" size={16} />,
+            label: "Turn into project…",
+            value: "turn-into-project",
+          } as const,
+        ]
+      : []),
     ...(props.actions.onPinThread === undefined
       ? []
       : [
           {
             icon: pinned ? (
-              <PinOff aria-hidden="true" size={14} />
+              <PinOff aria-hidden="true" size={16} />
             ) : (
-              <Pin aria-hidden="true" size={14} />
+              <Pin aria-hidden="true" size={16} />
             ),
             label: pinLabel,
             value: "pin",
@@ -305,7 +339,7 @@ export function ThreadRowActionsGutter(props: {
       : [
           {
             destructive: true,
-            icon: <Archive aria-hidden="true" size={14} />,
+            icon: <Archive aria-hidden="true" size={16} />,
             label: "Archive thread",
             value: "archive",
           } as const,
@@ -314,7 +348,7 @@ export function ThreadRowActionsGutter(props: {
       ? []
       : [
           {
-            icon: <CircleCheck aria-hidden="true" size={14} />,
+            icon: <CircleCheck aria-hidden="true" size={16} />,
             label: "Mark thread done",
             value: "mark-done",
           } as const,
@@ -324,7 +358,7 @@ export function ThreadRowActionsGutter(props: {
         ? []
         : [
             {
-              icon: <RotateCcw aria-hidden="true" size={14} />,
+              icon: <RotateCcw aria-hidden="true" size={16} />,
               label: "Un-settle thread",
               value: "reopen",
             } as const,
@@ -333,7 +367,7 @@ export function ThreadRowActionsGutter(props: {
         ? []
         : [
             {
-              icon: <Check aria-hidden="true" size={14} />,
+              icon: <Check aria-hidden="true" size={16} />,
               label: "Settle thread",
               value: "complete",
             } as const,
@@ -343,7 +377,7 @@ export function ThreadRowActionsGutter(props: {
         ? []
         : [
             {
-              icon: <BellRing aria-hidden="true" size={14} />,
+              icon: <BellRing aria-hidden="true" size={16} />,
               label: "Wake thread",
               value: "wake",
             } as const,
@@ -352,12 +386,12 @@ export function ThreadRowActionsGutter(props: {
         ? []
         : snoozePresets.map((preset) => ({
             description: preset.whenLabel,
-            icon: <Clock aria-hidden="true" size={14} />,
+            icon: <Clock aria-hidden="true" size={16} />,
             label: `Snooze · ${preset.label}`,
             value: `snooze:${preset.id}`,
           }))),
     ...pullRequestDestinations.map((destination) => ({
-      icon: <GitPullRequest aria-hidden="true" size={14} />,
+      icon: <GitPullRequest aria-hidden="true" size={16} />,
       label: destination.label,
       value: destination.key,
     })),
@@ -373,7 +407,7 @@ export function ThreadRowActionsGutter(props: {
           type="button"
           variant="bare"
         >
-          {pinned ? <PinOff aria-hidden="true" size={14} /> : <Pin aria-hidden="true" size={14} />}
+          {pinned ? <PinOff aria-hidden="true" size={16} /> : <Pin aria-hidden="true" size={16} />}
         </OctantIconButton>
       )}
       {settled && props.actions.onReopenThread !== undefined ? (
@@ -385,7 +419,7 @@ export function ThreadRowActionsGutter(props: {
           type="button"
           variant="bare"
         >
-          <Undo2 aria-hidden="true" size={14} />
+          <Undo2 aria-hidden="true" size={16} />
         </OctantIconButton>
       ) : !settled && props.actions.onCompleteThread !== undefined ? (
         <OctantIconButton
@@ -396,7 +430,7 @@ export function ThreadRowActionsGutter(props: {
           type="button"
           variant="bare"
         >
-          <Check aria-hidden="true" size={14} />
+          <Check aria-hidden="true" size={16} />
         </OctantIconButton>
       ) : props.actions.onArchiveThread === undefined ? null : (
         <OctantIconButton
@@ -407,7 +441,7 @@ export function ThreadRowActionsGutter(props: {
           type="button"
           variant="bare"
         >
-          <Archive aria-hidden="true" size={14} />
+          <Archive aria-hidden="true" size={16} />
         </OctantIconButton>
       )}
       {overflowItems.length === 0 ? null : (
@@ -416,6 +450,13 @@ export function ThreadRowActionsGutter(props: {
           onValueChange={(value) => {
             if (answers !== undefined && (value === "allow-once" || value === "deny")) {
               void answerThreadRowAsk(answers, value === "allow-once");
+            }
+            if (value === "turn-into-project") {
+              props.actions.onTurnIntoProject?.(
+                threadId,
+                props.thread.title,
+                props.thread.projectId,
+              );
             }
             if (value === "pin") props.actions.onPinThread?.(threadId, !pinned);
             if (value === "archive") props.actions.onArchiveThread?.(threadId);
@@ -428,7 +469,7 @@ export function ThreadRowActionsGutter(props: {
             pullRequestDestinations.find((destination) => destination.key === value)?.run();
           }}
           selectionMode="action"
-          trigger={<MoreHorizontal aria-hidden="true" size={14} />}
+          trigger={<Ellipsis aria-hidden="true" size={16} />}
           triggerClassName="sidebar-navigation__thread-action sidebar-navigation__thread-action--overflow"
           triggerLabel="Thread actions"
           value=""
@@ -487,7 +528,7 @@ function ThreadLineagePopover(props: {
       open={open}
       side="bottom"
       title="Fork lineage"
-      trigger={<GitBranch aria-hidden="true" size={12} />}
+      trigger={<GitFork aria-hidden="true" size={16} />}
       triggerClassName="sidebar-navigation__thread-lineage"
       triggerLabel="Fork lineage"
       triggerVariant="ghost-icon"
@@ -696,8 +737,12 @@ const ProjectThreadRow = memo(function ProjectThreadRow(props: ProjectThreadRowP
     rowLayout === undefined
       ? shows.pullRequest
       : sidebarRowLayoutHasField(rowLayout, "linked-issues");
+  // A row names the computer its thread runs on only when that is not this
+  // one: every local row saying "This computer" said nothing.
   const showsEnvironment =
-    rowLayout !== undefined && sidebarRowLayoutHasField(rowLayout, "environment");
+    rowLayout !== undefined &&
+    sidebarRowLayoutHasField(rowLayout, "environment") &&
+    environment.kind === "remote";
   const showsTerminals =
     rowLayout === undefined || sidebarRowLayoutHasField(rowLayout, "running-terminals");
   const showsSubagents =
@@ -825,19 +870,25 @@ const ProjectThreadRow = memo(function ProjectThreadRow(props: ProjectThreadRowP
       />
     </OctantButton>
   );
+  const threadInView = props.activeThreadId === rowId;
   const wrappedRow = (
     <ThreadRowInfoPopup
       actions={props.actions}
       {...(parentTitle === undefined ? {} : { lineageParentTitle: parentTitle })}
       projectName={projectName}
       thread={props.thread}
+      {...(threadInView ? { threadInView: true } : {})}
     >
       {row}
     </ThreadRowInfoPopup>
   );
   if (!hasMenu) {
     return (
-      <div className="sidebar-navigation__thread-row">
+      <div
+        className="sidebar-navigation__thread-row"
+        data-has-actions={inlineActions ? "true" : undefined}
+        data-has-lineage={lineageMark === undefined ? undefined : "true"}
+      >
         {lineageMark}
         {wrappedRow}
         {inlineActions ? (
@@ -855,6 +906,7 @@ const ProjectThreadRow = memo(function ProjectThreadRow(props: ProjectThreadRowP
       projectName={projectName}
       row={row}
       thread={props.thread}
+      {...(threadInView ? { threadInView: true } : {})}
     />
   );
 });
@@ -944,8 +996,8 @@ export function ProjectThreadRows(props: ProjectThreadRowsProps) {
     };
     update();
     // A sibling project block can grow without resizing this list or the
-    // scroller viewport, and without firing scroll when scrollTop is 0.
-    scrollElement.addEventListener("scroll", update, { passive: true });
+    // scroller viewport; ignore mutations strictly inside this list so
+    // virtualized row recycling does not re-trigger its own observer.
     const observer = typeof ResizeObserver === "undefined" ? undefined : new ResizeObserver(update);
     const observeLayout = () => {
       observer?.observe(list);
@@ -958,7 +1010,8 @@ export function ProjectThreadRows(props: ProjectThreadRowsProps) {
     const mutations =
       typeof MutationObserver === "undefined"
         ? undefined
-        : new MutationObserver(() => {
+        : new MutationObserver((records) => {
+            if (records.every((record) => list.contains(record.target))) return;
             observeLayout();
             update();
           });
@@ -966,7 +1019,6 @@ export function ProjectThreadRows(props: ProjectThreadRowsProps) {
     return () => {
       observer?.disconnect();
       mutations?.disconnect();
-      scrollElement.removeEventListener("scroll", update);
     };
   }, [threads.length, virtualized]);
 
@@ -1067,6 +1119,7 @@ export function ThreadRowContextMenu(props: {
   readonly projectName: string | undefined;
   readonly row: ReactElement;
   readonly thread: ChatThreadNavigationItem;
+  readonly threadInView?: boolean;
   readonly className?: string;
 }) {
   const [open, setOpen] = useState(false);
@@ -1076,7 +1129,11 @@ export function ThreadRowContextMenu(props: {
   // Each opening, so a menu that failed to load says so again when reopened.
   const [asked, setAsked] = useState(0);
   return (
-    <div className={["sidebar-navigation__thread-row", props.className].filter(Boolean).join(" ")}>
+    <div
+      className={["sidebar-navigation__thread-row", props.className].filter(Boolean).join(" ")}
+      data-has-actions={props.inlineActions ? "true" : undefined}
+      data-has-lineage={props.leading === undefined ? undefined : "true"}
+    >
       {props.leading}
       <OctantContextMenuRoot
         onOpenChange={(next) => {
@@ -1094,6 +1151,7 @@ export function ThreadRowContextMenu(props: {
             : { lineageParentTitle: props.lineageParentTitle })}
           projectName={props.projectName}
           thread={props.thread}
+          {...(props.threadInView === true ? { threadInView: true } : {})}
         >
           <OctantContextMenuTrigger aria-expanded={open} aria-haspopup="menu" render={props.row} />
         </ThreadRowInfoPopup>
@@ -1411,9 +1469,7 @@ export function CoordinatorWorkerCounts(props: {
               className="sidebar-navigation__thread-status"
               data-activity={status}
             >
-              {Icon === undefined ? null : (
-                <Icon aria-hidden="true" className="size-(--oct-icon-xs)" size={12} />
-              )}
+              {Icon === undefined ? null : <Icon aria-hidden="true" size={16} />}
             </span>
             <span aria-hidden="true">{counts[status]}</span>
           </span>
@@ -1445,7 +1501,11 @@ function ProjectCheckoutGroup(props: {
     >
       <div aria-hidden="true" className="project-checkout__row">
         <span className="project-checkout__glyph">
-          <GitBranch aria-hidden="true" size={12} />
+          {props.group.kind === "primary" ? (
+            <GitBranch aria-hidden="true" size={16} />
+          ) : (
+            <Worktree aria-hidden="true" size={16} />
+          )}
         </span>
         {props.group.branch === undefined ? null : (
           <span className="project-checkout__branch" title={props.group.branch}>

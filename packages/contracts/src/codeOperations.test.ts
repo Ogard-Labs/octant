@@ -8,9 +8,7 @@ import {
   MAX_CODE_CONVERSATION_PAGE_SIZE,
   MAX_CODE_TURN_CHANGED_PATHS,
   decodeCodeOperationCommand,
-  decodeCodeOperationEventFrame,
   decodeCodeEvidenceBatchRequest,
-  decodeCodeOperationStreamFrame,
   decodeCodeOperationApprovalReceipt,
   decodeCodeOperationApprovalRequest,
   decodeCodeOperationResult,
@@ -39,7 +37,12 @@ import {
   MAX_CODE_EVIDENCE_BATCH_ITEMS,
   MAX_CODE_TERMINAL_LIVE_FRAME_BYTES,
 } from "./codeOperations";
+import {
+  decodeCodeOperationEventFrame,
+  decodeCodeOperationStreamFrame,
+} from "./codeOperationEvents";
 import { MAX_THREAD_MENTIONS_PER_TURN } from "./threadMentionIdentity";
+import { MAX_THREAD_MESSAGE_QUEUE_PROMPT_CHARACTERS } from "./threadMessageQueue";
 
 const ids = {
   operation: "10000000-0000-4000-8000-000000000001",
@@ -370,6 +373,13 @@ describe("Code operation contracts", () => {
         dirty: "refuse",
       },
       {
+        kind: "pull-git",
+        ...scope,
+        gitOperationId: ids.git,
+        expectedStateToken: "a".repeat(64),
+        expectedHeadOid: "b".repeat(40),
+      },
+      {
         kind: "push-git",
         ...scope,
         gitOperationId: ids.git,
@@ -469,6 +479,43 @@ describe("Code operation contracts", () => {
 
     expect(commands.map((command) => decodeCodeOperationCommand(command))).toEqual(commands);
     expect(commands.map((command) => command.kind)).toEqual(CODE_OPERATION_COMMAND_KINDS);
+  });
+
+  it("refuses a reason on an approval, or one longer than a message may be", () => {
+    const answer = (decision: "approved" | "denied", reason: string) => ({
+      kind: "answer-provider-approval",
+      ...scope,
+      approvalId: ids.approval,
+      decision,
+      reason,
+    });
+    expect(decodeCodeOperationCommand(answer("denied", "Use the staging bucket."))).toMatchObject({
+      reason: "Use the staging bucket.",
+    });
+    expect(() => decodeCodeOperationCommand(answer("approved", "Go ahead."))).toThrow();
+    expect(() => decodeCodeOperationCommand(answer("denied", ""))).toThrow();
+    expect(
+      decodeCodeOperationCommand(
+        answer("denied", "a".repeat(MAX_THREAD_MESSAGE_QUEUE_PROMPT_CHARACTERS)),
+      ),
+    ).toMatchObject({ decision: "denied" });
+    expect(() =>
+      decodeCodeOperationCommand(
+        answer("denied", "a".repeat(MAX_THREAD_MESSAGE_QUEUE_PROMPT_CHARACTERS + 1)),
+      ),
+    ).toThrow();
+  });
+
+  it("keeps an answer for the session only on an allow", () => {
+    const answer = (decision: "approved" | "denied") => ({
+      kind: "answer-provider-approval",
+      ...scope,
+      approvalId: ids.approval,
+      decision,
+      keepForSession: true,
+    });
+    expect(decodeCodeOperationCommand(answer("approved"))).toMatchObject({ keepForSession: true });
+    expect(() => decodeCodeOperationCommand(answer("denied"))).toThrow();
   });
 
   it("rejects authority escape hatches, secrets, absolute paths, and unbounded payloads", () => {
@@ -1136,6 +1183,9 @@ describe("Code operation contracts", () => {
     } as const;
     expect(decodeCodeConversationPage(page)).toEqual(page);
     expect(
+      decodeCodeConversationPage({ ...page, rewoundAfterSession: true }).rewoundAfterSession,
+    ).toBe(true);
+    expect(
       decodeCodeConversationPage({
         ...page,
         turns: [{ ...page.turns[0]!, executionPolicy: "plan" }],
@@ -1168,6 +1218,12 @@ describe("Code operation contracts", () => {
       },
     } as const;
     expect(decodeCodeConversationWindow(window)).toEqual(window);
+    // Thread state on the newest page: the conversation was rewound after its
+    // latest session was recorded.
+    expect(
+      decodeCodeConversationWindow({ ...window, rewoundAfterSession: true }).rewoundAfterSession,
+    ).toBe(true);
+    expect(() => decodeCodeConversationWindow({ ...window, rewoundAfterSession: false })).toThrow();
     // Every wire struct is strict: an older client refuses a field it does not
     // know, so the window carries no cursor and the forward page no bounds.
     for (const excess of [{ nextCursor: 3 }, { hasMore: true }]) {

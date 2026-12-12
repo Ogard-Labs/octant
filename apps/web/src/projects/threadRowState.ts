@@ -11,44 +11,21 @@ import {
   type ChatThreadNavigationItem,
   type ThreadRowActivity,
 } from "../shell/navigationModel";
-import {
-  CircleAlert,
-  CircleCheck,
-  CircleHelp,
-  CirclePause,
-  Clock,
-  ClockFading,
-  LoaderCircle,
-  Shield,
-} from "../ui/icons";
+import { ASK_PRESENTATION, THREAD_STATUS_PRESENTATION } from "@octant/theme/status-presentation";
+import { STATUS_GLYPH_ICONS } from "../ui/StatusGlyph";
 import type { IconComponent } from "../ui/icons";
 import type { SidebarThreadRowState } from "./SidebarThreadRowContent";
 import { threadRowAwaitsWord } from "./threadRowAsk";
 import { threadRowShortAge } from "./threadRowShortAge";
 
 /**
- * The mark a Project heading's roll-up wears for one status. `unread` and
- * `idle` have none there; a thread's own row draws its marks from
- * `threadRowState`, which gives Ready a check mark and a wait on the person a
- * shield or a question mark.
+ * The mark a Project heading's roll-up wears for one status, the same glyph
+ * the status has on a thread's own row. `unread` has none there: a heading
+ * that marked every finished turn would mark most Projects.
  */
 export function sidebarThreadStatusIcon(status: SidebarThreadStatus): IconComponent | undefined {
-  switch (status) {
-    case "working":
-      return LoaderCircle;
-    // A thread that waits on the person is paused, not failing: the alert
-    // mark is kept for a usage limit, which the person cannot answer.
-    case "attention":
-      return CirclePause;
-    case "limited":
-      return CircleAlert;
-    case "waiting":
-      return ClockFading;
-    case "woke":
-      return Clock;
-    default:
-      return undefined;
-  }
+  if (status === "unread") return undefined;
+  return STATUS_GLYPH_ICONS[THREAD_STATUS_PRESENTATION[status].glyph];
 }
 
 export interface ThreadRowStateReading {
@@ -77,6 +54,15 @@ const AGE_UNITS: Readonly<Record<string, string>> = {
   w: "week",
   y: "year",
 };
+
+/**
+ * How long until a usage limit resets, in the words the row's accessible name
+ * uses ("2 hours"). Nothing when the host named no reset or it has passed.
+ */
+export function limitResetsInWords(resetsAt: string | undefined, now: number): string | undefined {
+  const age = limitedAge(resetsAt, now);
+  return age === undefined ? undefined : spokenAge(age);
+}
 
 /** "5m" as "5 minutes", for a name read aloud; anything else is kept as it is. */
 function spokenAge(age: string): string {
@@ -144,13 +130,12 @@ export function threadRowState(props: {
   const followUp = props.followUp === true ? ["Follow-up"] : [];
   const named = SIDEBAR_THREAD_STATUS_LABEL[status];
   // The word the row ends its second line with: what the thread waits for, or
-  // the status's own name; a finished turn nobody has looked at reads Ready.
+  // the status's word in the shared table; a finished turn nobody has looked
+  // at reads Ready.
   const word =
     status === "attention"
       ? threadRowAwaitsWord(props.awaitingKind)
-      : status === "unread"
-        ? "Ready"
-        : named;
+      : THREAD_STATUS_PRESENTATION[status].label;
   const age =
     status === "working"
       ? shortAgeSince(props.startedAt, now)
@@ -184,14 +169,11 @@ export function threadRowState(props: {
       text,
       word,
       ...(age === undefined ? {} : { age }),
-      icon:
+      tone: THREAD_STATUS_PRESENTATION[status].tone,
+      glyph:
         status === "attention"
-          ? props.awaitingKind === "user-input"
-            ? CircleHelp
-            : Shield
-          : status === "unread"
-            ? CircleCheck
-            : sidebarThreadStatusIcon(status),
+          ? ASK_PRESENTATION[props.awaitingKind ?? "approval"].glyph
+          : THREAD_STATUS_PRESENTATION[status].glyph,
     },
     label,
   };

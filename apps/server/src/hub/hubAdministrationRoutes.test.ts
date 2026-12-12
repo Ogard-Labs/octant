@@ -34,6 +34,7 @@ async function setup(
     Parameters<typeof createHubAdministrationRouteHandler>[0],
     "visitors" | "spokeVisitors"
   > = {},
+  peerGrantChanged?: (memberId: string) => Promise<void>,
 ) {
   const host = await startHubTestHost({
     name: "Mac mini",
@@ -51,6 +52,7 @@ async function setup(
     spoke: host.spoke,
     ...(delegationAccepting === undefined ? {} : { delegationAccepting }),
     ...visitorServices,
+    ...(peerGrantChanged === undefined ? {} : { peerGrantChanged }),
     pairedMergeUnlock: host.pairedMergeUnlock,
     ownerApprovalAnswerUnlock: host.ownerApprovalAnswerUnlock,
     failover: host.failover,
@@ -472,6 +474,63 @@ describe("hub administration over the loopback channel", () => {
       }),
     );
     expect(malformed?.status).toBe(400);
+  });
+
+  it("holds a member's threads to its grant after each change the person makes to it, and only after a change", async () => {
+    const network = new HubTestNetwork();
+    const held: string[] = [];
+    const { host, handle } = await setup(undefined, network, undefined, {}, async (memberId) => {
+      held.push(memberId);
+    });
+    const hub = await startHubTestHost({
+      name: "Hub",
+      address: "100.101.102.1",
+      network,
+      cleanups,
+    });
+    hub.hub.enable({ kind: "local-window" });
+    const laptop = await startHubTestHost({
+      name: "Laptop",
+      address: "100.101.102.2",
+      network,
+      cleanups,
+    });
+    for (const spoke of [host, laptop]) {
+      const minted = hub.hub.mintJoinCode({ owner: false });
+      if (minted.status !== "minted") throw new Error(minted.status);
+      const started = await spoke.spoke.startJoin({ code: minted.code });
+      if (started.status !== "awaiting-approval") throw new Error(started.status);
+      const [pending] = hub.administration.listPendingPairings();
+      if (pending === undefined) throw new Error("expected pending pairing");
+      hub.administration.approvePairing({ ticketId: pending.ticketId });
+      const finished = await spoke.spoke.finishJoin({ kind: "local-window" });
+      if (finished.status !== "joined") throw new Error(finished.status);
+    }
+    await vi.waitFor(() => {
+      const joined = host.spoke.status();
+      if (joined.membership !== "member") throw new Error("not yet joined");
+      expect(joined.acceptedMemberIds).toContain(laptop.hostId);
+    });
+
+    const lowered = await handle(
+      post(HUB_ADMINISTRATION_ROUTES.peerGrantLevel, { memberId: laptop.hostId, level: "plan" }),
+    );
+    expect(lowered?.status).toBe(200);
+    expect(held).toEqual([laptop.hostId]);
+    const off = await handle(
+      post(HUB_ADMINISTRATION_ROUTES.peerThreadActions, { memberId: laptop.hostId, projects: [] }),
+    );
+    expect(off?.status).toBe(200);
+    expect(held).toEqual([laptop.hostId, laptop.hostId]);
+    // A change refused changes no grant, and holds nothing.
+    const stranger = await handle(
+      post(HUB_ADMINISTRATION_ROUTES.peerGrantLevel, {
+        memberId: "44444444-4444-4444-8444-444444444444",
+        level: "plan",
+      }),
+    );
+    expect(stranger?.status).not.toBe(200);
+    expect(held).toHaveLength(2);
   });
 
   it("refuses to turn the hub role on while the listener has a public address", async () => {
@@ -922,5 +981,204 @@ describe("who may set the standby order, promote a standby, and accept a new hub
     expect(clearPeer?.status).toBe(200);
     const afterClear = spokeHost.spoke.status();
     expect(afterClear.membership === "member" ? afterClear.peerReadThreads : []).toEqual([]);
+  });
+
+  it("reads spoke usage limits only when the hub role is on, preserves stale cache while offline, and clears cache on refusal", async () => {
+    const network = new HubTestNetwork();
+    const { host: hubHost, handle: hubHandle } = await setup(undefined, network);
+    const spokeHost = await startHubTestHost({
+      name: "Laptop",
+      address: "100.101.102.104",
+      network,
+      cleanups,
+    });
+    const spokeAuthority = new WindowAuthorityStore();
+    spokeAuthority.register({ windowId, capability, now: Date.now() });
+    const spokeHandle = createHubAdministrationRouteHandler({
+      desktopBridgeSecret: secret,
+      windowAuthorityStore: spokeAuthority,
+      hub: spokeHost.hub,
+      spoke: spokeHost.spoke,
+      pairedMergeUnlock: spokeHost.pairedMergeUnlock,
+      ownerApprovalAnswerUnlock: spokeHost.ownerApprovalAnswerUnlock,
+      failover: spokeHost.failover,
+      wake: spokeHost.wake,
+      spokeWake: spokeHost.spokeWake,
+      push: spokeHost.push,
+      spokePush: spokeHost.spokePush,
+      provision: spokeHost.provision,
+      spokeProvision: spokeHost.spokeProvision,
+      signIn: spokeHost.signIn,
+      spokeSignIn: spokeHost.spokeSignIn,
+      certificate: new TailscaleCertificateService({
+        setting: createTailscaleCertificateSetting(spokeHost.directory),
+        daemon: unreachableTailscaleDaemon,
+        sink: {
+          install: async () => ({ status: "refused", kind: "could-not-apply" }),
+          remove: async () => ({ status: "removed" }),
+          holdsCertificate: () => false,
+        },
+        listener: () => spokeHost.listener,
+        now: Date.now,
+      }),
+    });
+    const readUsage = (handle: typeof hubHandle) =>
+      handle(
+        new Request(`http://127.0.0.1${HUB_ADMINISTRATION_ROUTES.usage}`, {
+          headers: {
+            "x-octant-desktop-secret": secret,
+            "x-octant-window-capability": capability,
+          },
+        }),
+      );
+
+    // Hub role off refuses usage reads (a spoke or standby never serves hub usage).
+    expect((await readUsage(hubHandle))?.status).toBe(409);
+    expect((await readUsage(spokeHandle))?.status).toBe(409);
+
+    expect((await hubHandle(post(HUB_ADMINISTRATION_ROUTES.enable)))?.status).toBe(200);
+    const code = hubHost.hub.mintJoinCode({ owner: false });
+    if (code.status !== "minted") throw new Error("expected minted code");
+    expect((await spokeHost.spoke.startJoin({ code: code.code })).status).toBe("awaiting-approval");
+    const [pending] = hubHost.administration.listPendingPairings();
+    if (pending === undefined) throw new Error("expected pending pairing");
+    hubHost.administration.approvePairing({ ticketId: pending.ticketId });
+    expect((await spokeHost.spoke.finishJoin({ kind: "local-window" })).status).toBe("joined");
+
+    // Default hub grant has Usage unticked -> refused with no fake zeros.
+    const defaultAnswer = await readUsage(hubHandle);
+    expect(defaultAnswer?.status).toBe(200);
+    expect(await defaultAnswer?.json()).toEqual({
+      members: [
+        {
+          memberId: spokeHost.hostId,
+          name: "Laptop",
+          freshness: "refused",
+        },
+      ],
+    });
+
+    // Ticking Usage allows reading the spoke's live limits snapshot.
+    spokeHost.spoke.setGrant(
+      { items: ["roster", "usage"], actProjects: [] },
+      { kind: "local-window" },
+    );
+    const readyAnswer = await readUsage(hubHandle);
+    expect(readyAnswer?.status).toBe(200);
+    const readyBody = (await readyAnswer?.json()) as {
+      readonly members: ReadonlyArray<{
+        readonly memberId: string;
+        readonly freshness: string;
+        readonly limits?: { readonly entries: unknown[] };
+      }>;
+    };
+    expect(readyBody.members).toEqual([
+      expect.objectContaining({
+        memberId: spokeHost.hostId,
+        freshness: "ready",
+        limits: expect.objectContaining({ entries: expect.any(Array) }),
+      }),
+    ]);
+
+    // When the spoke is offline, the last verified reading stays honestly marked stale.
+    network.stop(spokeHost.address);
+    const staleAnswer = await readUsage(hubHandle);
+    expect(staleAnswer?.status).toBe(200);
+    expect(await staleAnswer?.json()).toEqual({
+      members: [
+        expect.objectContaining({
+          memberId: spokeHost.hostId,
+          freshness: "stale",
+          limits: expect.objectContaining({ entries: expect.any(Array) }),
+        }),
+      ],
+    });
+
+    // Bringing the spoke back with Usage unticked immediately clears the cached reading.
+    network.start(spokeHost.address);
+    spokeHost.spoke.setGrant({ items: ["roster"], actProjects: [] }, { kind: "local-window" });
+    const clearedAnswer = await readUsage(hubHandle);
+    expect(clearedAnswer?.status).toBe(200);
+    expect(await clearedAnswer?.json()).toEqual({
+      members: [
+        {
+          memberId: spokeHost.hostId,
+          name: "Laptop",
+          freshness: "refused",
+        },
+      ],
+    });
+  });
+
+  it("reports hub new-member alerts in status and settles dismiss and remove from the hub window", async () => {
+    const network = new HubTestNetwork();
+    const { host: hubHost, handle: hubHandle } = await setup(undefined, network);
+    const spokeA = await startHubTestHost({
+      name: "Spoke A",
+      address: "100.101.102.131",
+      network,
+      cleanups,
+    });
+    const spokeB = await startHubTestHost({
+      name: "Spoke B",
+      address: "100.101.102.132",
+      network,
+      cleanups,
+    });
+    await hubHandle(post(HUB_ADMINISTRATION_ROUTES.enable));
+
+    for (const spoke of [spokeA, spokeB]) {
+      const minted = hubHost.hub.mintJoinCode({ owner: false });
+      if (minted.status !== "minted") throw new Error(minted.status);
+      await spoke.spoke.startJoin({ code: minted.code });
+      const [pending] = hubHost.administration.listPendingPairings();
+      if (pending === undefined) throw new Error("expected pending pairing");
+      hubHost.administration.approvePairing({ ticketId: pending.ticketId });
+      const finished = await spoke.spoke.finishJoin({ kind: "local-window" });
+      expect(finished.status).toBe("joined");
+    }
+
+    const readStatus = async () =>
+      (await (
+        await hubHandle(
+          new Request(`http://127.0.0.1${HUB_ADMINISTRATION_ROUTES.status}`, {
+            headers: {
+              "x-octant-desktop-secret": secret,
+              "x-octant-window-capability": capability,
+            },
+          }),
+        )
+      )?.json()) as {
+        readonly hub: {
+          readonly alerts: ReadonlyArray<{
+            readonly alertId: string;
+            readonly name: string;
+            readonly privateAddress?: string;
+          }>;
+        };
+      };
+
+    const initial = await readStatus();
+    expect(initial.hub.alerts).toMatchObject([
+      { name: "Spoke A", privateAddress: "100.101.102.131" },
+      { name: "Spoke B", privateAddress: "100.101.102.132" },
+    ]);
+
+    const dismissed = await hubHandle(
+      post(HUB_ADMINISTRATION_ROUTES.alertDismiss, { alertId: initial.hub.alerts[0]?.alertId }),
+    );
+    expect(dismissed?.status).toBe(200);
+    expect((await readStatus()).hub.alerts.map((alert) => alert.name)).toEqual(["Spoke B"]);
+
+    const removed = await hubHandle(
+      post(HUB_ADMINISTRATION_ROUTES.alertRemove, { alertId: initial.hub.alerts[1]?.alertId }),
+    );
+    expect(removed?.status).toBe(200);
+    expect((await readStatus()).hub.alerts).toEqual([]);
+    expect(
+      hubHost.hub
+        .status()
+        .roster?.roster.members.some((member) => String(member.memberId) === spokeB.hostId),
+    ).toBe(false);
   });
 });

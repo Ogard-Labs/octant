@@ -1,4 +1,3 @@
-import type { PersonSentTurns } from "../usage/usageLimitDefaults";
 import { hostAttachmentPicturesUnder } from "../image/attachmentPicture";
 import { randomUUID } from "node:crypto";
 import { assistantTranscript } from "../chat/assistantTranscript";
@@ -85,8 +84,6 @@ export type ZenDependencies = Pick<ServerStart, "persistence"> &
     readonly navigatorStopSlot: NavigatorStopSlot;
     /** The member's Act item for its hub, bound by the hub side after this is built. */
     readonly hubActScopeSlot: HubActScopeSlot;
-    /** Where the route records a turn the person sent, for the usage-limit defaults. */
-    readonly personSentTurns: PersonSentTurns;
   };
 
 /** What a caller sees before the host's thread view is bound: no thread at all. */
@@ -376,6 +373,7 @@ export function wireZen(deps: ZenDependencies) {
       callerMode: "work",
       windowId,
       widerView: true,
+      hubReads: true,
       callerProviderInstanceId: thread.providerInstanceId,
       callerModelId: thread.modelId,
       fallback: NO_THREADS,
@@ -526,7 +524,6 @@ export function wireZen(deps: ZenDependencies) {
   const workTurnRoutes = createWorkTurnRouteHandler({
     service: workTurnService,
     attachmentPictures: hostAttachmentPicturesUnder(persistence.dataDirectory),
-    notePersonSentTurn: (turnId) => deps.personSentTurns.note("work", turnId),
     windowAuthorityStore,
     maxJsonBodySize: MAX_JSON_REQUEST_BODY_SIZE,
     hubActScope: hubActScopeSlot.current,

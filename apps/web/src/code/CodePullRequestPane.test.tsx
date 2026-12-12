@@ -6,7 +6,7 @@ import type { BrowserThreadId } from "@octant/contracts";
 import type { OctantHostBridge } from "../shell/hostBridge";
 import { describe, expect, it, vi } from "vitest";
 import { CodePullRequestPane } from "./CodePullRequestPane";
-import { codeClient, ids, scope } from "./CodeDeliveryPane.test-fixtures";
+import { codeClient, gitObservation, ids, scope } from "./CodeDeliveryPane.test-fixtures";
 
 function observedReview(
   overrides: Partial<Extract<CodePullRequestReview, { state: "observed" }>> = {},
@@ -40,6 +40,233 @@ function observedReview(
 }
 
 describe("CodePullRequestPane", () => {
+  it("one action commits staged files, pushes and creates, and stops at the first failure", async () => {
+    const git = {
+      observation: gitObservation,
+      deliveryBranch: "feature/delivery",
+      baseBranch: "development",
+      remote: "origin",
+      createGitOperationId: () => ids.git as never,
+    };
+    const run = (pushState: "completed" | "rejected") => {
+      const client = codeClient();
+      client.executeOperation = vi.fn(async (command: { readonly kind: string }) =>
+        command.kind === "observe-git"
+          ? gitObservation
+          : command.kind === "commit-git" || command.kind === "push-git"
+            ? ({
+                kind: "git-mutation-state",
+                operationId: ids.operation,
+                gitOperationId: ids.git,
+                mutation: command.kind === "commit-git" ? "commit" : "push",
+                state: command.kind === "push-git" ? pushState : "completed",
+              } as never)
+            : ({
+                kind: "pull-request-state",
+                operationId: ids.operation,
+                state: "created",
+                number: 183,
+                url: "https://github.com/octant/octant/pull/183",
+                headRepository: "octant/octant",
+                headBranch: "feature/delivery",
+                baseRepository: "octant/octant",
+                baseBranch: "development",
+              } as never),
+      ) as never;
+      const view = render(
+        <CodePullRequestPane
+          client={client}
+          createOperationId={() => ids.operation as never}
+          executionPolicy="full-access"
+          git={git}
+          scope={scope}
+        />,
+      );
+      fireEvent.change(screen.getByLabelText("Pull request title"), {
+        target: { value: "Deliver Code panes" },
+      });
+      fireEvent.change(screen.getByLabelText("Pull request body"), {
+        target: { value: "Adds the panes." },
+      });
+      // The unstaged file stays out, and the form says so.
+      expect(screen.getByText(/Unstaged and untracked files are left out/)).toBeVisible();
+      fireEvent.click(screen.getByRole("button", { name: "Commit, push and create pull request" }));
+      return { client, view };
+    };
+
+    const ok = run("completed");
+    expect(await screen.findByRole("link", { name: "Open pull request #183" })).toBeVisible();
+    const kinds = (ok.client.executeOperation as ReturnType<typeof vi.fn>).mock.calls.map(
+      ([command]) => (command as { readonly kind: string }).kind,
+    );
+    expect(kinds).toEqual([
+      "observe-git",
+      "commit-git",
+      "observe-git",
+      "push-git",
+      "create-pull-request",
+    ]);
+    expect(ok.client.executeOperation).toHaveBeenCalledWith(
+      expect.objectContaining({
+        kind: "commit-git",
+        message: "Deliver Code panes\n\nAdds the panes.",
+        stagedSummary: [{ path: "src/staged.ts", index: "M", worktree: " " }],
+      }),
+    );
+    expect(ok.client.executeOperation).toHaveBeenCalledWith(
+      expect.objectContaining({
+        kind: "push-git",
+        remote: "origin",
+        localRef: "refs/heads/feature/delivery",
+        remoteRef: "refs/heads/feature/delivery",
+        authorization: { kind: "full-access" },
+      }),
+    );
+    ok.view.unmount();
+
+    const refused = run("rejected");
+    expect(
+      await screen.findByText(
+        /Committed the staged files\. The push did not complete\..*No pull request was opened\./,
+      ),
+    ).toBeVisible();
+    expect(refused.client.executeOperation).not.toHaveBeenCalledWith(
+      expect.objectContaining({ kind: "create-pull-request" }),
+    );
+  });
+
+  it("retries after a commit that landed by pushing with the checkout's new state, never committing twice", async () => {
+    const committed: typeof gitObservation = {
+      ...gitObservation,
+      head: { kind: "branch", name: "feature/delivery", oid: "c".repeat(40) },
+      stateToken: "d".repeat(64),
+      status: [{ path: "src/changed.ts", index: " ", worktree: "M" }],
+    } as never;
+    const observations = [gitObservation, committed, committed];
+    let pushes = 0;
+    const client = codeClient();
+    client.executeOperation = vi.fn(async (command: { readonly kind: string }) =>
+      command.kind === "observe-git"
+        ? (observations.shift() ?? committed)
+        : command.kind === "commit-git" || command.kind === "push-git"
+          ? ({
+              kind: "git-mutation-state",
+              operationId: ids.operation,
+              gitOperationId: ids.git,
+              mutation: command.kind === "commit-git" ? "commit" : "push",
+              state: command.kind === "push-git" && (pushes += 1) === 1 ? "rejected" : "completed",
+            } as never)
+          : ({
+              kind: "pull-request-state",
+              operationId: ids.operation,
+              state: "created",
+              number: 184,
+              url: "https://github.com/octant/octant/pull/184",
+              headRepository: "octant/octant",
+              headBranch: "feature/delivery",
+              baseRepository: "octant/octant",
+              baseBranch: "development",
+            } as never),
+    ) as never;
+    render(
+      <CodePullRequestPane
+        client={client}
+        createOperationId={() => ids.operation as never}
+        executionPolicy="full-access"
+        git={{
+          observation: gitObservation,
+          deliveryBranch: "feature/delivery",
+          baseBranch: "development",
+          remote: "origin",
+          createGitOperationId: () => ids.git as never,
+        }}
+        scope={scope}
+      />,
+    );
+    fireEvent.change(screen.getByLabelText("Pull request title"), {
+      target: { value: "Deliver Code panes" },
+    });
+    const button = screen.getByRole("button", { name: "Commit, push and create pull request" });
+    fireEvent.click(button);
+    expect(await screen.findByText(/Committed the staged files\./)).toBeVisible();
+    fireEvent.click(button);
+    expect(await screen.findByRole("link", { name: "Open pull request #184" })).toBeVisible();
+    const calls = (client.executeOperation as ReturnType<typeof vi.fn>).mock.calls.map(
+      ([command]) => command as { readonly kind: string; readonly expectedStateToken?: string },
+    );
+    expect(calls.filter((command) => command.kind === "commit-git")).toHaveLength(1);
+    expect(calls.filter((command) => command.kind === "push-git").at(-1)).toMatchObject({
+      expectedStateToken: "d".repeat(64),
+      expectedHeadOid: "c".repeat(40),
+    });
+  });
+
+  it("commits nothing when what is staged changed after the form named it", async () => {
+    const moreStaged: typeof gitObservation = {
+      ...gitObservation,
+      status: [...gitObservation.status, { path: "src/agent.ts", index: "A", worktree: " " }],
+    } as never;
+    const client = codeClient();
+    client.executeOperation = vi.fn(async () => moreStaged) as never;
+    render(
+      <CodePullRequestPane
+        client={client}
+        createOperationId={() => ids.operation as never}
+        executionPolicy="full-access"
+        git={{
+          observation: gitObservation,
+          deliveryBranch: "feature/delivery",
+          baseBranch: "development",
+          remote: "origin",
+          createGitOperationId: () => ids.git as never,
+        }}
+        scope={scope}
+      />,
+    );
+    fireEvent.change(screen.getByLabelText("Pull request title"), {
+      target: { value: "Deliver Code panes" },
+    });
+    fireEvent.click(screen.getByRole("button", { name: "Commit, push and create pull request" }));
+    expect(
+      await screen.findByText(/What is staged changed since this form was shown/),
+    ).toBeVisible();
+    const kinds = (client.executeOperation as ReturnType<typeof vi.fn>).mock.calls.map(
+      ([command]) => (command as { readonly kind: string }).kind,
+    );
+    expect(kinds).toEqual(["observe-git"]);
+  });
+
+  it("says approval is unavailable, and sends nothing, when a gated thread has no way to ask", async () => {
+    const client = codeClient();
+    client.executeOperation = vi.fn(async () => gitObservation) as never;
+    render(
+      <CodePullRequestPane
+        client={client}
+        createOperationId={() => ids.operation as never}
+        executionPolicy="approval-gated"
+        git={{
+          observation: gitObservation,
+          deliveryBranch: "feature/delivery",
+          baseBranch: "development",
+          remote: "origin",
+          createGitOperationId: () => ids.git as never,
+        }}
+        scope={scope}
+      />,
+    );
+    fireEvent.change(screen.getByLabelText("Pull request title"), {
+      target: { value: "Deliver Code panes" },
+    });
+    fireEvent.click(screen.getByRole("button", { name: "Commit, push and create pull request" }));
+    expect(
+      await screen.findByText("Approval is unavailable here, so nothing was committed or pushed."),
+    ).toBeVisible();
+    const kinds = (client.executeOperation as ReturnType<typeof vi.fn>).mock.calls.map(
+      ([command]) => (command as { readonly kind: string }).kind,
+    );
+    expect(kinds).toEqual(["observe-git"]);
+  });
+
   it("creates with a stable idempotency key and renders retry-safe existing metadata", async () => {
     const client = codeClient();
     client.executeOperation = vi.fn(

@@ -1,10 +1,13 @@
 import type {
+  CodeThreadId,
   ThreadBoardPullRequestChecksSummary,
+  ThreadBoardPullRequestIdentity,
   ThreadBoardPullRequestState,
 } from "@octant/contracts";
 import { GitPullRequest } from "../ui/icons";
 import { pullRequestStateMark } from "./pullRequestState";
 import { OctantButton } from "../ui/base/OctantButton";
+import { PullRequestContextMenu, usePullRequestActions } from "./PullRequestActionsMenu";
 
 export interface PullRequestChipProps {
   readonly number: number;
@@ -18,6 +21,13 @@ export interface PullRequestChipProps {
    * mark inside whatever row already owns the click.
    */
   readonly onOpen?: () => void;
+  /** Full pull request identity, enabling the shared right-click and keyboard context menu. */
+  readonly pullRequest?: ThreadBoardPullRequestIdentity;
+  readonly title?: string;
+  readonly threadId?: CodeThreadId;
+  readonly linkedToThread?: boolean;
+  /** Stops contextmenu from opening an outer surface menu (such as the pane header). */
+  readonly stopContextMenuPropagation?: boolean;
 }
 
 /**
@@ -37,6 +47,7 @@ function checksNote(
 }
 
 export function PullRequestChip(props: PullRequestChipProps) {
+  const pullRequestActions = usePullRequestActions();
   const { label } = pullRequestStateMark(props.state);
   const note = props.showState === true ? checksNote(props.state, props.checks) : undefined;
   const chip = (
@@ -46,26 +57,65 @@ export function PullRequestChip(props: PullRequestChipProps) {
       data-pr-state={props.state}
       title={`Pull request #${props.number} · ${label}`}
     >
-      <GitPullRequest aria-hidden="true" size={12} />#{props.number}
+      <GitPullRequest aria-hidden="true" size={16} />#{props.number}
       {props.showState === true ? ` ${label}` : null}
       {note === undefined ? null : <span className="pull-request-chip__checks">{note}</span>}
     </span>
   );
-  if (props.onOpen === undefined) return chip;
+  const pullRequest = props.pullRequest;
+  const handleOpen =
+    pullRequest !== undefined && pullRequestActions !== undefined
+      ? () => pullRequestActions.openInSidePanel(pullRequest, props.title)
+      : props.onOpen;
+  const element =
+    handleOpen === undefined ? (
+      chip
+    ) : (
+      <OctantButton
+        aria-label={`Pull request #${props.number} · ${label}`}
+        className="pull-request-chip-button"
+        onClick={handleOpen}
+        onKeyDown={(event) => {
+          if (
+            props.pullRequest !== undefined &&
+            pullRequestActions !== undefined &&
+            (event.key === "ContextMenu" || (event.shiftKey && event.key === "F10"))
+          ) {
+            event.preventDefault();
+            event.stopPropagation();
+            const rect = event.currentTarget.getBoundingClientRect();
+            event.currentTarget.dispatchEvent(
+              new MouseEvent("contextmenu", {
+                bubbles: true,
+                cancelable: true,
+                clientX: rect.left + rect.width / 2,
+                clientY: rect.bottom,
+              }),
+            );
+          }
+        }}
+        // The pane header's grip starts a surface drag on pointerdown. A press
+        // that begins on this control must not become that drag, or the capture
+        // retargets the release and the click never reaches the chip.
+        onPointerDown={(event) => event.stopPropagation()}
+        size="sm"
+        type="button"
+        variant="ghost"
+      >
+        {chip}
+      </OctantButton>
+    );
+  if (props.pullRequest === undefined || pullRequestActions === undefined) return element;
   return (
-    <OctantButton
-      aria-label={`Pull request #${props.number} · ${label}`}
-      className="pull-request-chip-button"
-      onClick={props.onOpen}
-      // The pane header's grip starts a surface drag on pointerdown. A press
-      // that begins on this control must not become that drag, or the capture
-      // retargets the release and the click never reaches the chip.
-      onPointerDown={(event) => event.stopPropagation()}
-      size="sm"
-      type="button"
-      variant="ghost"
+    <PullRequestContextMenu
+      linkedToThread={props.linkedToThread}
+      pullRequest={props.pullRequest}
+      render={<span className="inline-flex" />}
+      stopPropagation={props.stopContextMenuPropagation}
+      {...(props.threadId === undefined ? {} : { threadId: props.threadId })}
+      {...(props.title === undefined ? {} : { title: props.title })}
     >
-      {chip}
-    </OctantButton>
+      {element}
+    </PullRequestContextMenu>
   );
 }

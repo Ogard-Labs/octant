@@ -3,12 +3,16 @@ import {
   rememberSentResultQuotes,
   resultQuotePlaces,
 } from "../composer/resultQuoteDraft";
+import { ComposerNoticeCard } from "../composer/ComposerNoticeCard";
+import { useThreadNotices } from "../shell/threadNotices";
 import { threadDraftScope, typedClaimFor } from "@octant/client-runtime/typed-composer-text";
 import type { ServiceOfferClient } from "@octant/client-runtime/service-offer-client";
 import { settledThreadNotice } from "../composer/settledThreadNotice";
 import {
   ThreadConnectionLostContext,
+  onAnotherComputer,
   ThreadConnectionNotice,
+  useWindowSaysConnection,
 } from "../transcript/ThreadConnectionNotice";
 import { AgentTurnSender, useAgentTurnSenders } from "../agentAccess/agentThreadAttribution";
 import {
@@ -21,13 +25,14 @@ import {
   type ProjectMemoryProposalClient,
 } from "../projects/ProjectMemoryProposalPrompt";
 import { useDroppedFolderMentions } from "../composer/useDroppedFolderMentions";
-import { TOOL_CATALOG_CONTINUATION_COPY } from "../providers/ToolCatalogContinuation";
+import { toolCatalogContinuationNotice } from "../providers/ToolCatalogContinuation";
 import { ContinueElsewhere } from "../continuity/ContinueElsewhere";
 import { useContinuationInputPolicy } from "../continuity/useContinuationInputPolicy";
 import { ConversationInputs } from "../continuity/ConversationInputs";
 import { sideChatDraftNotice } from "../composer/sideChatDraftNotice";
 import { serverCodeThreadProviderGroups } from "../code/composer/serverCodeComposer";
 import { serverCodeProjectFor, useServerCodeProjects } from "../projects/serverProjectEntries";
+import { useCloudMachineProjectWake } from "../projects/useCloudMachineProjectWake";
 import { threadCompactionSubject } from "../context/CompactionDivider";
 import { useComposerCompacting } from "../context/composerContextMeterScope";
 import { ComposerAttachButton, type ComposerThreadAction } from "../composer/ComposerAttachButton";
@@ -35,6 +40,7 @@ import {
   decodeWorkAttachmentId,
   decodeWorkQuestionnaireResponse,
   type WorkRequestResolution,
+  type ApprovalDeclineReasonOutcome,
   decodeWorkAttachmentMediaType,
   decodeThreadWorkingDirectory,
   decodeWorkMutationRequestId,
@@ -46,6 +52,7 @@ import {
   type UsageResumeThreadState,
   type WorkAccess,
   type WorkAttachmentId,
+  type WorkAttachmentReference,
   type WorkRequest,
   type WorkThread,
   type WorkThreadId,
@@ -100,7 +107,7 @@ import type {
   ThreadMentionClient,
 } from "@octant/client-runtime";
 import { announceShellSettingsWritten } from "../shell/shellSettingsNotifications";
-import { Check, FileText, FolderOpen } from "../ui/icons";
+import { Check, FileText, Folder, X } from "../ui/icons";
 import {
   Fragment,
   useCallback,
@@ -121,6 +128,13 @@ import {
 } from "../composer/composerThreadDraftStore";
 import { useComposerThreadDraft } from "../composer/useComposerThreadDraft";
 import { useThreadMessageQueue } from "../messageQueue/useThreadMessageQueue";
+import { sendDeclineReasonAsMessage, withKeptText } from "../messageQueue/declineReasons";
+import {
+  declineWaitingApprovals,
+  textOnlyPrompt,
+  type ApprovalDecline,
+  type WaitingApprovalsDeclined,
+} from "@octant/client-runtime";
 import { ThreadMessageQueue } from "../messageQueue/ThreadMessageQueue";
 import { ThreadBackgroundWork } from "../code/ThreadBackgroundWork";
 import {
@@ -136,6 +150,11 @@ import { ThreadReplyDetailMenu } from "../transcript/ThreadReplyDetail";
 import { ThreadTranscriptScope } from "../transcript/ThreadTranscriptScope";
 import { OctantButton } from "../ui/base/OctantButton";
 import { OctantDialogPresence } from "../ui/base/OctantDialogPresence";
+import type { DesktopPaneClient } from "@octant/client-runtime/desktop-pane-client";
+import {
+  ComposerDesktopDestination,
+  useThreadDesktopDestination,
+} from "../composer/ComposerDesktopDestination";
 import { ThreadComposer } from "../composer/ThreadComposer";
 import { ThreadInfo } from "../composer/ThreadInfo";
 import { ThreadAccountControl } from "../providers/ThreadAccountControl";
@@ -189,6 +208,8 @@ import { PathMentionTypeahead } from "../code/CodePathMentionPicker";
 import { selectedModelReadsImages, useWorkComposerImages } from "./composer/useWorkComposerImages";
 import { useSeesImages } from "../harness/useSeesImages";
 import { DescribedImagesNote } from "../harness/DescribedImagesNote";
+import { SentAttachmentStrip } from "../composer/SentAttachmentStrip";
+import { attachmentOpenKind } from "../composer/attachmentOpenKind";
 import { threadImageOfferKey, type ThreadImageVerdict } from "../composer/threadImageOffers";
 import { useThreadImageOffers } from "../composer/useThreadImageOffers";
 import { WorkImageAttachmentChips } from "./composer/WorkImageAttachmentChips";
@@ -210,8 +231,12 @@ import { TrackerReferenceText } from "../tracker/TrackerReferenceText";
 import { SentMessageText } from "../transcript/SentMessageText";
 import { ChildResultCards, SteeredChildResults } from "../agents/ChildResultCards";
 import { SideTaskReportCards } from "../agents/SideTaskReportCards";
+import { RemoteHelperResultCards } from "../agents/RemoteHelperResultCards";
+import { HelperQuestionCards, SteeredHelperQuestions } from "../agents/HelperQuestionCards";
 import { SteeredMessages } from "../messageQueue/SteeredMessages";
 import { AssistantMessageBody } from "../transcript/AssistantMessageBody";
+import type { CitedFile } from "../markdown/citedFile";
+import { MarkdownFileActionsContext } from "../markdown/markdownLinkActions";
 import {
   documentIsVisible,
   scheduleVisibleInterval,
@@ -232,6 +257,8 @@ import {
   ThreadSecrets,
 } from "../credentials/threadSecretSurfaces";
 import { TranscriptWindow } from "../transcript/TranscriptWindow";
+import type { TranscriptOutlinePreview } from "../transcript/TranscriptOutline";
+import type { TerminalSessionClient } from "@octant/client-runtime/terminal-session-client";
 import { ImportedTerminalHistory } from "../terminalSessions/ImportedTerminalHistory";
 import {
   LoadEarlierMessages,
@@ -277,13 +304,16 @@ import {
 import { TurnLoopStallNotice } from "../transcript/TurnLoopStallNotice";
 import {
   TranscriptHandoff,
+  handoffEndpointLabel,
   resolveTranscriptHandoff,
   type TranscriptHandoffEntry,
 } from "../transcript/TranscriptHandoff";
+import { useHostProviderAccounts } from "../providers/hostProviderAccounts";
 import { HarnessRetryStatus, type HarnessRetryStreamEvent } from "../transcript/HarnessRetryStatus";
 import {
-  pendingThreadHandoffNotice,
+  pendingThreadHandoff,
   threadHandoffDisclosure,
+  undeliveredHandoff,
 } from "../providers/conversationHandoff";
 import { providerModelLabel } from "../providers/providerModelLabel";
 import { providerInstanceLabel, usageLimitStripNotice } from "../transcript/usageLimitStrip";
@@ -302,12 +332,35 @@ import {
 } from "../composer/useComposerAtMenu";
 import { useComposerSuggestionInput } from "../composer/useComposerSuggestionInput";
 import { ComposerInput, type ComposerInputElement } from "../composer/ComposerInput";
+import { useComposerSendKeys } from "../composer/composerSendKey";
+import { useQueueComposerKeys } from "../messageQueue/useQueueComposerKeys";
 
-/** Only the person's messages carry a time here; the rows after one share it. */
+/** A person's message opens a turn, which the turn rail marks. */
+function opensWorkTurn(row: WorkTranscriptRow): boolean {
+  return row.kind === "message" && row.entry.role === "user";
+}
+
+/** The turn's prompt, and the first reply text after it before the next prompt. */
+function workTurnPreview(
+  rows: ReadonlyArray<WorkTranscriptRow>,
+  index: number,
+): TranscriptOutlinePreview {
+  const opening = rows[index];
+  const prompt = opening?.kind === "message" ? opening.entry.text : "";
+  for (let next = index + 1; next < rows.length; next += 1) {
+    const row = rows[next];
+    if (row?.kind !== "message") continue;
+    if (row.entry.role === "user") break;
+    if (row.entry.text.trim() !== "") return { prompt, reply: row.entry.text };
+  }
+  return { prompt };
+}
+
 function workRowKey(row: WorkTranscriptRow): string {
   return row.key;
 }
 
+/** Only the person's messages carry a time here; the rows after one share it. */
 function workRowHappenedAt(row: WorkTranscriptRow): string | undefined {
   return row.kind === "message" ? row.at : undefined;
 }
@@ -350,6 +403,7 @@ type WorkTranscriptRow =
       readonly kind: "steered";
       readonly key: string;
       readonly steered: NonNullable<WorkTurnState["steeredResults"]>;
+      readonly questions: NonNullable<WorkTurnState["steeredQuestions"]>;
     }
   | {
       readonly kind: "steered-messages";
@@ -430,6 +484,12 @@ interface WorkNewestTurns {
   readonly turns: ReadonlyArray<WorkTurnState>;
   readonly liveCursor: number;
   readonly hasEarlier: boolean;
+  /**
+   * Whether the host says the thread was rewound and has accepted no turn
+   * since. Absent from a read that does not say: a live snapshot, or a host
+   * without the window route.
+   */
+  readonly rewound?: boolean;
 }
 
 /**
@@ -442,6 +502,13 @@ interface WorkLoadedTurns {
   readonly turns: ReadonlyArray<WorkTurnState>;
   readonly hasEarlier: boolean;
   readonly offerEarlier: boolean;
+  /**
+   * The newest turn (`newestWorkTurnKey`) when the host last said the thread
+   * was rewound with nothing accepted since. A turn accepted later starts a
+   * session of its own, so the mark counts only while the thread still ends
+   * in that turn, without waiting for the next read to clear it.
+   */
+  readonly rewoundAfter?: string;
 }
 
 const NO_LOADED_TURNS: WorkLoadedTurns = {
@@ -452,6 +519,26 @@ const NO_LOADED_TURNS: WorkLoadedTurns = {
 };
 
 const workTurnKey = (turn: WorkTurnState) => String(turn.requestId);
+
+/** The thread's newest turn, or the empty key of a thread that holds none. */
+function newestWorkTurnKey(turns: ReadonlyArray<WorkTurnState>): string {
+  const newest = turns.at(-1);
+  return newest === undefined ? "" : workTurnKey(newest);
+}
+
+/** The rewind mark after a newest read; a read that does not say keeps the one held. */
+function rewoundAfterRead(
+  held: string | undefined,
+  newest: WorkNewestTurns,
+): Pick<WorkLoadedTurns, "rewoundAfter"> {
+  const mark =
+    newest.rewound === undefined
+      ? held
+      : newest.rewound
+        ? newestWorkTurnKey(newest.turns)
+        : undefined;
+  return mark === undefined ? {} : { rewoundAfter: mark };
+}
 
 /** Clients that already answered 404 for the window route; asked once per client. */
 const clientsWithoutWorkWindow = new WeakSet<WorkTurnClient>();
@@ -469,7 +556,12 @@ async function readNewestWorkTurns(
         { limit: WORK_TRANSCRIPT_PAGE_TURNS },
         signal,
       );
-      return { turns: window.turns, liveCursor: window.liveCursor, hasEarlier: window.hasEarlier };
+      return {
+        turns: window.turns,
+        liveCursor: window.liveCursor,
+        hasEarlier: window.hasEarlier,
+        rewound: window.rewoundSinceLatestTurn === true,
+      };
     } catch (error) {
       if (!(error instanceof WorkTurnClientFailure && error.status === 404)) throw error;
       clientsWithoutWorkWindow.add(client);
@@ -491,13 +583,65 @@ function withNewestWorkTurns(
       turns: newest.turns,
       hasEarlier: newest.hasEarlier,
       offerEarlier: newest.hasEarlier,
+      ...rewoundAfterRead(undefined, newest),
     };
   }
   const refreshed = refreshNewestTurns(current.turns, newest.turns, workTurnKey);
   const turns = samePollingData(current.turns, refreshed.turns) ? current.turns : refreshed.turns;
   const hasEarlier = refreshed.kind === "spliced" ? current.hasEarlier : newest.hasEarlier;
-  if (turns === current.turns && hasEarlier === current.hasEarlier) return current;
-  return { threadKey, turns, hasEarlier, offerEarlier: current.offerEarlier || hasEarlier };
+  const rewound = rewoundAfterRead(current.rewoundAfter, newest);
+  if (
+    turns === current.turns &&
+    hasEarlier === current.hasEarlier &&
+    rewound.rewoundAfter === current.rewoundAfter
+  )
+    return current;
+  return {
+    threadKey,
+    turns,
+    hasEarlier,
+    offerEarlier: current.offerEarlier || hasEarlier,
+    ...rewound,
+  };
+}
+
+/**
+ * A sent Work message's files, each a chip that opens what it names. A
+ * picture opens in the viewer from the picture the host makes of it; any
+ * other file is read as data through the thread's own check, so text and code
+ * open in the text preview and the rest offer Download.
+ */
+function WorkSentAttachments(props: {
+  readonly attachments: ReadonlyArray<WorkAttachmentReference> | undefined;
+  readonly client: Pick<WorkTurnClient, "attachmentPicture" | "attachmentFile"> | undefined;
+  readonly threadId: WorkThreadId;
+}) {
+  const { attachments, client, threadId } = props;
+  const entries = useMemo(
+    () =>
+      (attachments ?? []).map((attachment) => {
+        const picture =
+          attachmentOpenKind(attachment.displayName, attachment.mediaType) === "picture";
+        return {
+          id: String(attachment.attachmentId),
+          name: attachment.displayName,
+          mediaType: attachment.mediaType,
+          bytes: attachment.byteLength,
+          read:
+            client === undefined
+              ? undefined
+              : picture
+                ? () => client.attachmentPicture(threadId, attachment, "large")
+                : () => client.attachmentFile(threadId, attachment),
+          thumbnail:
+            client !== undefined && picture
+              ? () => client.attachmentPicture(threadId, attachment, "small")
+              : undefined,
+        };
+      }),
+    [attachments, client, threadId],
+  );
+  return <SentAttachmentStrip attachments={entries} />;
 }
 
 /**
@@ -643,6 +787,12 @@ function WorkToolGroup(props: {
         ? { workedFor }
         : {})}
       {...(toolCallRecords === undefined ? {} : { toolCallRecords })}
+      connectorApps={{
+        client: canvasClient,
+        mode: "work",
+        threadId,
+        turnId: String(props.turn.requestId),
+      }}
       subagents={subagents}
       {...(canvasClient === undefined
         ? {}
@@ -695,6 +845,10 @@ function turnHeaderOutcome(turn: WorkTurnState): TurnHeaderOutcome {
 
 export interface WorkThreadWorkspaceProps {
   readonly readOnly?: boolean;
+  /** Set when this view runs in a paired browser rather than a local desktop window. */
+  readonly pairedDevice?: boolean;
+  /** True when the host says this paired browser acts as the host's own person (Full). */
+  readonly actsAsHostPerson?: boolean;
   readonly title: string;
   readonly threadId: WorkThreadId;
   /**
@@ -715,6 +869,7 @@ export interface WorkThreadWorkspaceProps {
   readonly turnClient?: WorkTurnClient;
   readonly requestClient?: WorkRequestClient;
   readonly browserAutomationClient?: BrowserAutomationClient;
+  readonly desktopPaneClient?: Pick<DesktopPaneClient, "request">;
   readonly mutationClient?: WorkMutationClient;
   readonly providerGroups?: ReadonlyArray<PickerGroup>;
   readonly threadMentionClient?: ThreadMentionClient;
@@ -732,6 +887,8 @@ export interface WorkThreadWorkspaceProps {
   readonly windowCapability?: string;
   /** The session's port to the host this device acts as the person on, for its secret cards. */
   readonly pairedThreadSecrets?: PairedThreadSecretsPort | undefined;
+  /** Imported terminal session history over the paired session; absent builds one from serverUrl. */
+  readonly terminalSessionClient?: TerminalSessionClient;
   readonly messageQueueClient?: ThreadMessageQueueClient;
   /** The thread's live tasks and outside sessions; absent builds one from the server address. */
   readonly sessionClient?: ThreadSessionClient<WorkThreadId>;
@@ -753,6 +910,12 @@ export interface WorkThreadWorkspaceProps {
   readonly onThreadUpdated?: (thread: WorkThread) => void;
   /** Opens a thread this one made, such as a fork; absent, Fork from here is not offered. */
   readonly onOpenWorkThread?: (thread: WorkThread) => void;
+  /** Worker cards and waiting worker asks shown at the end of a coordinator's transcript. */
+  readonly coordinatorWorkers?: ReactNode;
+  /** Coordinator proposal cards and worker asks shown in the stack above the composer. */
+  readonly coordinatorAsks?: ReactNode;
+  /** Opens a file cited in a reply in this thread's Files tool. */
+  readonly onOpenCitedFile?: (file: CitedFile) => void;
   readonly draftStore?: ComposerThreadDraftStore;
 }
 
@@ -1020,7 +1183,8 @@ async function consumeWorkTurnStream(input: {
       await waitForWorkStreamReconnect(input.signal, retryMs);
     }
   } finally {
-    flushPending();
+    if (input.active() && !input.signal.aborted) flushPending();
+    else clearBeat();
   }
 }
 
@@ -1050,6 +1214,7 @@ async function waitForWorkStreamReconnect(signal: AbortSignal, delayMs: number):
 function withoutHostTools(props: WorkThreadWorkspaceProps): WorkThreadWorkspaceProps {
   const {
     browserAutomationClient: _browser,
+    desktopPaneClient: _desktop,
     extensionClient: _extensions,
     fileMentionClient: _files,
     imageGenerationClient: _images,
@@ -1065,11 +1230,30 @@ function withoutHostTools(props: WorkThreadWorkspaceProps): WorkThreadWorkspaceP
   };
 }
 
+/** Shown when a message sent now could not decline the approvals it found. */
+const APPROVALS_NOT_DECLINED =
+  "A waiting approval could not be declined, or a new one arrived, so this message was not sent. It is kept here.";
+/** Shown when the draft changed while the waiting approvals were declined. */
+const DRAFT_CHANGED_WHILE_DECLINING =
+  "The waiting approvals were declined, but the message changed meanwhile, so it was not sent. Send it again when it is ready.";
+/** Shown when a queued message the agent took as a reason could not leave the queue. */
+const DELIVERED_STILL_QUEUED =
+  "The agent already has this message as its reason. Remove it from the queue so it is not sent again.";
+
 export function WorkThreadWorkspace(given: WorkThreadWorkspaceProps) {
   const [projectId, setProjectId] = useState<ProjectId | undefined>(given.initialThread?.projectId);
   const serverWorkProject = serverCodeProjectFor(useServerCodeProjects().workProjects, projectId);
   const props = serverWorkProject === undefined ? given : withoutHostTools(given);
   const readOnly = props.readOnly === true;
+  const onOpenCitedFile = props.onOpenCitedFile;
+  const fileActions = useMemo(
+    () => (onOpenCitedFile === undefined ? undefined : { openCitedFile: onOpenCitedFile }),
+    [onOpenCitedFile],
+  );
+  const cloudMachineWakeNotice = useCloudMachineProjectWake({
+    project: serverWorkProject,
+    autoWake: !readOnly,
+  });
   const [thread, setThread] = useState<WorkThread | undefined>(props.initialThread);
   const [lessonSource, setLessonSource] = useState<{
     readonly threadId: string;
@@ -1077,6 +1261,7 @@ export function WorkThreadWorkspace(given: WorkThreadWorkspaceProps) {
   }>();
   const repoLesson = props.serviceOfferClient?.repoLesson;
   const continuation = useContinuationInputPolicy("work", String(props.threadId), props.serverUrl);
+  const hostAccounts = useHostProviderAccounts();
   // A Work turn keeps the turn id its sender chose, which is how a turn an
   // outside agent sent is named for that agent.
   const agentTurnSender = useAgentTurnSenders();
@@ -1173,6 +1358,8 @@ export function WorkThreadWorkspace(given: WorkThreadWorkspaceProps) {
   );
   const [status, setStatus] = useState<string | undefined>(undefined);
   const [errorMessage, setErrorMessage] = useState<string | undefined>(undefined);
+  // Retry now restarts the transcript read instead of waiting out its back-off.
+  const [reloadToken, setReloadToken] = useState(0);
   const [toolCatalogHandoffRequired, setToolCatalogHandoffRequired] = useState(false);
   const [creating, setCreating] = useState(false);
   const [pendingUserTurn, setPendingUserTurn] = useState<{
@@ -1195,6 +1382,17 @@ export function WorkThreadWorkspace(given: WorkThreadWorkspaceProps) {
   const typedScope = threadDraftScope("work", String(props.threadId));
   const currentThreadKeyRef = useRef(String(props.threadId));
   currentThreadKeyRef.current = String(props.threadId);
+  const desktopDestination = useThreadDesktopDestination({
+    client: props.desktopPaneClient,
+    threadId: String(props.threadId),
+    mode: "work",
+    enabled:
+      props.desktopPaneClient !== undefined &&
+      !readOnly &&
+      thread !== undefined &&
+      thread.lifecycle === "active" &&
+      thread.completedAt === undefined,
+  });
   const mentionListId = useId();
   const fileMentionListId = useId();
   const trimmed = prompt.trim();
@@ -1202,11 +1400,13 @@ export function WorkThreadWorkspace(given: WorkThreadWorkspaceProps) {
   const [deliveryChanging, setDeliveryChanging] = useState(false);
   const [confirmArtifacts, setConfirmArtifacts] = useState(false);
   // The account must allow Claude artifacts for the thread to choose them; a
-  // thread that already chose them can always go back to Canvas.
+  // thread that already chose them can always go back to Canvas. On a paired
+  // browser, only a Full host-person session may choose hosted artifacts.
   const artifactsChoosable =
     thread !== undefined &&
     thread.lifecycle === "active" &&
     props.readOnly !== true &&
+    (props.pairedDevice !== true || props.actsAsHostPerson === true) &&
     threadMayChooseArtifacts(props.providerGroups ?? [], thread.providerInstanceId, "work");
   const [accessChanging, setAccessChanging] = useState(false);
   // Work and Code share one set of levels; the composer moves this thread to
@@ -1271,14 +1471,53 @@ export function WorkThreadWorkspace(given: WorkThreadWorkspaceProps) {
   };
   // The next turn starts a new session with the conversation handed over as
   // text when the selected provider keeps its own session and the latest turn
-  // ran on another provider; the person hears that before sending.
-  const handoffNotice =
+  // ran on another provider, or is a fork's copy of a turn that ran in its
+  // source; the person sees that boundary above the composer before sending.
+  const latestTurn = turns.at(-1);
+  const rewoundSinceLatestTurn =
+    loaded.rewoundAfter !== undefined && loaded.rewoundAfter === newestWorkTurnKey(turns);
+  const undelivered = undeliveredHandoff(
+    latestTurn && { handoff: latestTurn.handoff, completed: latestTurn.status === "completed" },
+  );
+  // The session the next turn would take up, which is also the one a move to
+  // another account could copy: the latest turn's own (not a fork's copy),
+  // started, whole, not one a rewind left holding removed turns, and run in
+  // the folder and binding the next turn will run in.
+  const continuableSession =
+    thread === undefined ||
+    latestTurn === undefined ||
+    latestTurn.carriedFrom !== undefined ||
+    latestTurn.resumeCursor === undefined ||
+    latestTurn.providerSessionId === undefined ||
+    rewoundSinceLatestTurn ||
+    undelivered !== undefined ||
+    String(latestTurn.authority.bindingRevisionId) !== String(thread.bindingRevisionId) ||
+    String(latestTurn.authority.workingDirectory) !== String(thread.workingDirectory ?? ".")
+      ? undefined
+      : latestTurn.authority;
+  const latestStatus = latestTurn?.status;
+  // A turn parked on a usage limit stops holding the thread once it has moved
+  // off that account: the host records the released stop on the move, and the
+  // queue reads the same record.
+  const latestStopReleased =
+    thread !== undefined &&
+    latestTurn !== undefined &&
+    parkedStopReleased(thread, String(latestTurn.turnId));
+  const turnRunning =
+    latestStatus === "accepted" ||
+    latestStatus === "running" ||
+    (latestStatus === "waiting" && !latestStopReleased);
+  const pendingHandoff =
     thread === undefined
       ? undefined
-      : pendingThreadHandoffNotice({
+      : pendingThreadHandoff({
           groups: props.providerGroups ?? [],
           selected: thread,
-          latest: turns.at(-1)?.authority,
+          latest: latestTurn?.authority,
+          copyWithoutSession: latestTurn?.carriedFrom === undefined ? undefined : "fork",
+          undelivered,
+          turnGoing: turnRunning,
+          noSessionToCopy: continuableSession === undefined,
         });
   const {
     serverUrl,
@@ -1302,6 +1541,7 @@ export function WorkThreadWorkspace(given: WorkThreadWorkspaceProps) {
         : undefined),
     [givenUnifiedWaitsClient, givenSessionClient, serverUrl, windowCapability],
   );
+  const sendKeys = useComposerSendKeys();
   const messageQueue = useThreadMessageQueue({
     mode: "work",
     hostId: props.hostId,
@@ -1323,19 +1563,7 @@ export function WorkThreadWorkspace(given: WorkThreadWorkspaceProps) {
     windowCapability: props.windowCapability,
     client: props.messageQueueClient,
   });
-  const latestTurn = turns.at(-1);
-  const latestStatus = latestTurn?.status;
-  // A turn parked on a usage limit stops holding the thread once it has moved
-  // off that account: the host records the released stop on the move, and the
-  // queue reads the same record.
-  const latestStopReleased =
-    thread !== undefined &&
-    latestTurn !== undefined &&
-    parkedStopReleased(thread, String(latestTurn.turnId));
-  const turnRunning =
-    latestStatus === "accepted" ||
-    latestStatus === "running" ||
-    (latestStatus === "waiting" && !latestStopReleased);
+  const queueKeys = useQueueComposerKeys(messageQueue);
   // A rewind or fork acts on settled turns only, so either waits while any
   // turn of the thread is still going.
   const anyTurnActive = turns.some(
@@ -1385,6 +1613,7 @@ export function WorkThreadWorkspace(given: WorkThreadWorkspaceProps) {
         turns: newest.turns,
         hasEarlier: newest.hasEarlier,
         offerEarlier: newest.hasEarlier,
+        ...rewoundAfterRead(undefined, newest),
       });
     } catch (error) {
       setRewind({
@@ -1536,26 +1765,39 @@ export function WorkThreadWorkspace(given: WorkThreadWorkspaceProps) {
       );
     }
   }, [props.threadId, props.turnClient, stoppableTurn, forceStop.requestStop]);
-  const answerWorkRequest = useCallback(
-    async (request: WorkRequest, resolution: WorkRequestResolution, secretAnswer?: string) => {
+  const resolveWorkRequest = useCallback(
+    async (
+      request: WorkRequest,
+      resolution: WorkRequestResolution,
+      beside: {
+        readonly secretAnswer?: string;
+        readonly declineReason?: string;
+        readonly keepForSession?: true;
+      } = {},
+    ): Promise<false | { readonly declineReason?: ApprovalDeclineReasonOutcome }> => {
       const requestClient = props.requestClient;
       if (requestClient === undefined) return false;
       const threadKey = String(props.threadId);
       try {
-        await requestClient.execute({
+        const result = await requestClient.execute({
           kind: "resolve-work-request",
           requestId: request.requestId,
           expectedVersion: request.version,
           resolution,
-          // A secret question's answer rides beside its resolution, never in it.
-          ...(secretAnswer === undefined ? {} : { secretAnswer }),
+          // A secret question's answer and a decline reason ride beside the
+          // resolution, never in it.
+          ...(beside.secretAnswer === undefined ? {} : { secretAnswer: beside.secretAnswer }),
+          ...(beside.declineReason === undefined ? {} : { declineReason: beside.declineReason }),
+          ...(beside.keepForSession === true ? { keepForSession: true } : {}),
         });
         if (currentThreadKeyRef.current !== threadKey) return false;
         setStatus(undefined);
         setPendingRequests((current) =>
           current.filter((candidate) => String(candidate.requestId) !== String(request.requestId)),
         );
-        return true;
+        const declineReason =
+          result.kind === "work-request-resolved" ? result.declineReason : undefined;
+        return declineReason === undefined ? {} : { declineReason };
       } catch (error) {
         if (currentThreadKeyRef.current !== threadKey) return false;
         // The host's refusal says why, as when the thread's permissions changed
@@ -1571,6 +1813,109 @@ export function WorkThreadWorkspace(given: WorkThreadWorkspaceProps) {
     },
     [props.requestClient, props.threadId],
   );
+  const answerWorkRequest = useCallback(
+    async (request: WorkRequest, resolution: WorkRequestResolution, secretAnswer?: string) =>
+      (await resolveWorkRequest(
+        request,
+        resolution,
+        secretAnswer === undefined ? {} : { secretAnswer },
+      )) !== false,
+    [resolveWorkRequest],
+  );
+  // A reason the runtime did not take with the denial follows as the next
+  // message; one the queue refuses waits in the composer.
+  const declineWorkApproval = async (request: WorkRequest, reason: string) => {
+    const threadKey = String(props.threadId);
+    const answered = await resolveWorkRequest(
+      request,
+      { kind: "approval", approved: false },
+      { declineReason: reason },
+    );
+    if (answered === false) return false;
+    if (answered.declineReason !== "delivered")
+      await sendDeclineReasonAsMessage({
+        queue: messageQueue,
+        mode: "work",
+        reason,
+        keepInComposer: (text) => {
+          if (currentThreadKeyRef.current !== threadKey) return;
+          // Read from the store: the person may have typed while the denial
+          // and the queue answered, after this render captured its text.
+          const next = withKeptText(composerDraft.readFor(threadKey)?.text ?? "", text);
+          composerDraft.setDraft(next, next.length);
+        },
+      });
+    return true;
+  };
+
+  // A message sent now declines the approvals the stack shows, read again
+  // after its declines to see whether a new one arrived. Held in a ref so the
+  // send path reads the requests as they are when it runs.
+  const pendingRequestsRef = useRef(pendingRequests);
+  pendingRequestsRef.current = pendingRequests;
+  const declineForMessageRef = useRef<
+    (reason: string | undefined) => Promise<WaitingApprovalsDeclined>
+  >(async () => "none");
+  declineForMessageRef.current = (reason) =>
+    declineWaitingApprovals({
+      waiting: () =>
+        readOnly || props.requestClient === undefined
+          ? []
+          : pendingRequestsRef.current.flatMap((request) =>
+              request.status === "pending" && request.detail.kind === "approval"
+                ? [
+                    {
+                      id: String(request.requestId),
+                      takesReason: request.detail.answers?.reason === true,
+                    },
+                  ]
+                : [],
+            ),
+      reason,
+      decline: async (approval, declineReason): Promise<ApprovalDecline> => {
+        const request = pendingRequestsRef.current.find(
+          (candidate) => String(candidate.requestId) === approval.id,
+        );
+        // Answered meanwhile, here or elsewhere: nothing is left to decline.
+        if (request === undefined) return "not-delivered";
+        const answered = await resolveWorkRequest(
+          request,
+          { kind: "approval", approved: false },
+          declineReason === undefined ? {} : { declineReason },
+        );
+        if (answered === false) return false;
+        return answered.declineReason === "delivered" ? "delivered" : "not-delivered";
+      },
+    });
+  // Send now on a queued message declines the waiting approvals first, as a
+  // message sent now from the composer does; one the agent took as its
+  // reason leaves the queue instead of being sent again.
+  const sendingQueuedNow = useRef(false);
+  const sendQueuedNow = async (messageId: string) => {
+    // One Send now at a time: a second press would decline the same
+    // approvals again.
+    if (sendingQueuedNow.current) return;
+    sendingQueuedNow.current = true;
+    try {
+      const item = messageQueue.snapshot?.items.find((entry) => entry.messageId === messageId);
+      const declined = await declineForMessageRef.current(
+        item?.payload === undefined ? undefined : textOnlyPrompt(item.payload),
+      );
+      if (declined === "refused") {
+        setStatus(APPROVALS_NOT_DECLINED);
+        return;
+      }
+      const changed = await messageQueue.change(
+        declined === "delivered" ? { kind: "remove", messageId } : { kind: "send-now", messageId },
+      );
+      // The agent has the words already; left queued, they would reach it twice.
+      if (declined === "delivered" && changed === "refused") {
+        setStatus(DELIVERED_STILL_QUEUED);
+      }
+    } finally {
+      sendingQueuedNow.current = false;
+    }
+  };
 
   const dismissWorkRequest = useCallback(
     async (request: WorkRequest) => {
@@ -1658,6 +2003,7 @@ export function WorkThreadWorkspace(given: WorkThreadWorkspaceProps) {
                   turns: newest.turns,
                   hasEarlier: newest.hasEarlier,
                   offerEarlier: current.offerEarlier || newest.hasEarlier,
+                  ...rewoundAfterRead(current.rewoundAfter, newest),
                 },
           );
           setEarlierState("idle");
@@ -1706,6 +2052,7 @@ export function WorkThreadWorkspace(given: WorkThreadWorkspaceProps) {
     textarea: () => textareaRef.current,
     disabled: creating || completionLocked,
   });
+  const threadNotices = useThreadNotices(String(props.threadId));
   const threadDropKey = useComposerThreadDropRegistration({
     enabled: threadMentions.composer !== undefined,
     currentThreadId: String(props.threadId),
@@ -1724,6 +2071,7 @@ export function WorkThreadWorkspace(given: WorkThreadWorkspaceProps) {
   const fileMentionOpen = fileMentions.open && !mention.open;
   const stash: ComposerStashBinding = {
     typedScope,
+    link: thread,
     submission: stashSubmission,
     target: {
       location: {
@@ -1873,7 +2221,7 @@ export function WorkThreadWorkspace(given: WorkThreadWorkspaceProps) {
           turn.handoff === undefined
             ? undefined
             : threadHandoffDisclosure(turn.handoff, (selection) =>
-                providerModelLabel(groups, selection),
+                handoffEndpointLabel(groups, hostAccounts, selection),
               ),
       });
       const head: WorkTranscriptRow = {
@@ -1909,11 +2257,15 @@ export function WorkThreadWorkspace(given: WorkThreadWorkspaceProps) {
         });
       }
       if (!headPlaced) rows.push(head);
-      if (turn.steeredResults !== undefined && turn.steeredResults.length > 0) {
+      if (
+        (turn.steeredResults !== undefined && turn.steeredResults.length > 0) ||
+        (turn.steeredQuestions !== undefined && turn.steeredQuestions.length > 0)
+      ) {
         rows.push({
           kind: "steered",
           key: `${String(turn.requestId)}-steered`,
-          steered: turn.steeredResults,
+          steered: turn.steeredResults ?? [],
+          questions: turn.steeredQuestions ?? [],
         });
       }
       if (turn.steeredMessages !== undefined && turn.steeredMessages.length > 0) {
@@ -1981,6 +2333,7 @@ export function WorkThreadWorkspace(given: WorkThreadWorkspaceProps) {
     activePendingUserText,
     finishedReceipts,
     firstPageSettled,
+    hostAccounts,
     loadedTurnIds,
     props.providerGroups,
     sideTasks,
@@ -2013,6 +2366,7 @@ export function WorkThreadWorkspace(given: WorkThreadWorkspaceProps) {
             : (await props.threadClient.bootstrap(streamAbort.signal)).threads.find(
                 (candidate) => String(candidate.id) === String(props.threadId),
               );
+        if (cancelled || requestGeneration !== transcriptGeneration.current) return;
         if (thread === undefined) {
           composerDraft.purge(String(props.threadId));
           setErrorMessage("This thread is no longer available.");
@@ -2102,6 +2456,7 @@ export function WorkThreadWorkspace(given: WorkThreadWorkspaceProps) {
     props.threadClient,
     props.threadId,
     props.turnClient,
+    reloadToken,
   ]);
 
   useEffect(() => {
@@ -2159,28 +2514,70 @@ export function WorkThreadWorkspace(given: WorkThreadWorkspaceProps) {
     };
   }, [projectId, props.changeRevision, props.requestClient, props.threadId, props.turnClient]);
 
+  const schedulePendingRequestRefreshRef = useRef<(() => void) | undefined>(undefined);
   useEffect(() => {
-    if (
-      props.changeRevision === undefined ||
-      props.changeRevision <= 0 ||
-      props.requestClient === undefined ||
-      projectId === undefined
-    )
+    const requestClient = props.requestClient;
+    if (requestClient === undefined || projectId === undefined) {
+      schedulePendingRequestRefreshRef.current = undefined;
       return;
-    let cancelled = false;
+    }
+    let active = true;
+    let inFlight = false;
+    let dirty = false;
+    let lastStartedAt = Number.NEGATIVE_INFINITY;
+    let timer: ReturnType<typeof setTimeout> | undefined;
     const refreshAbort = new AbortController();
-    void props.requestClient
-      .list(projectId, props.threadId, refreshAbort.signal)
-      .then((next) => {
-        if (cancelled) return;
-        const pending = next.requests.filter((request) => request.status === "pending");
-        setPendingRequests((current) => (samePollingData(current, pending) ? current : pending));
-      })
-      .catch(() => undefined);
+
+    // Bounded throttle + dirty-rerun loop: continuous 200ms changeRevision ticks
+    // from another streaming Work thread coalesce without aborting in-flight reads
+    // or starving newly requested user input.
+    const run = () => {
+      if (!active) return;
+      if (inFlight) {
+        dirty = true;
+        return;
+      }
+      const elapsed = Date.now() - lastStartedAt;
+      if (elapsed < 250) {
+        if (timer === undefined) {
+          timer = setTimeout(() => {
+            timer = undefined;
+            run();
+          }, 250 - elapsed);
+        }
+        return;
+      }
+      dirty = false;
+      inFlight = true;
+      lastStartedAt = Date.now();
+      void requestClient
+        .list(projectId, props.threadId, refreshAbort.signal)
+        .then((next) => {
+          if (!active) return;
+          const pending = next.requests.filter((request) => request.status === "pending");
+          setPendingRequests((current) => (samePollingData(current, pending) ? current : pending));
+        })
+        .catch(() => undefined)
+        .finally(() => {
+          inFlight = false;
+          if (active && dirty) run();
+        });
+    };
+
+    schedulePendingRequestRefreshRef.current = run;
     return () => {
-      cancelled = true;
+      active = false;
+      if (schedulePendingRequestRefreshRef.current === run) {
+        schedulePendingRequestRefreshRef.current = undefined;
+      }
+      if (timer !== undefined) clearTimeout(timer);
       refreshAbort.abort();
     };
+  }, [projectId, props.requestClient, props.threadId]);
+
+  useEffect(() => {
+    if (props.changeRevision === undefined || props.changeRevision <= 0) return;
+    schedulePendingRequestRefreshRef.current?.();
   }, [projectId, props.changeRevision, props.requestClient, props.threadId]);
 
   const browserApprovalRevision = useThreadActivityRevision("toolApprovals");
@@ -2556,6 +2953,46 @@ export function WorkThreadWorkspace(given: WorkThreadWorkspaceProps) {
             await discardUploadedAttachments();
             return false;
           }
+          // A message going into a paused or held queue is not sent now: the
+          // queue keeps it, so it declines nothing.
+          const queueHeld =
+            messageQueue.snapshot?.paused === true ||
+            messageQueue.snapshot?.holdReason !== undefined;
+          if (timing !== "next-turn" && !queueHeld) {
+            const textOnly =
+              orderedAttachmentIds.length === 0 &&
+              threadMentionIds.length === 0 &&
+              fileMentionPaths.length === 0 &&
+              sideChatReturns.length === 0 &&
+              extensionSelections.length === 0 &&
+              desktopDestination.selectionForSend === undefined &&
+              continuation.policy !== "text-only";
+            const declined = await declineForMessageRef.current(textOnly ? promptText : undefined);
+            if (currentThreadKeyRef.current !== sendingThreadId) {
+              await discardUploadedAttachments();
+              return false;
+            }
+            const unchanged = composerDraft.revisionFor(sendingThreadId) === draftRevision;
+            if (declined === "delivered") {
+              // The host journaled the message on the asking turn already.
+              retireStashRecovery?.();
+              continuation.reset();
+              if (unchanged) {
+                composerDraft.clear();
+                threadMentions.clear();
+                fileMentions.clear();
+                extensionDraft.clear();
+              }
+              return true;
+            }
+            if (declined === "refused" || (declined === "declined" && !unchanged)) {
+              await discardUploadedAttachments();
+              setStatus(
+                declined === "refused" ? APPROVALS_NOT_DECLINED : DRAFT_CHANGED_WHILE_DECLINING,
+              );
+              return false;
+            }
+          }
           const result = await messageQueue.enqueue(
             {
               mode: "work",
@@ -2568,6 +3005,9 @@ export function WorkThreadWorkspace(given: WorkThreadWorkspaceProps) {
               ...(sideChatReturns.length === 0 ? {} : { sideChatReturns }),
               fileMentionPaths,
               extensionSelections,
+              ...(desktopDestination.selectionForSend === undefined
+                ? {}
+                : { computerUseDestination: desktopDestination.selectionForSend }),
               ...typedClaimFor(typedScope, promptText),
             },
             (messageId) => {
@@ -2596,6 +3036,9 @@ export function WorkThreadWorkspace(given: WorkThreadWorkspaceProps) {
             ? { contextInputPolicy: continuation.policy }
             : {}),
           ...(extensionSelections.length === 0 ? {} : { extensionSelections }),
+          ...(desktopDestination.selectionForSend === undefined
+            ? {}
+            : { computerUseDestination: desktopDestination.selectionForSend }),
           requestId: decodeWorkTurnRequestId(globalThis.crypto.randomUUID()),
           threadId: props.threadId,
           turnId: pendingTurnId,
@@ -2665,6 +3108,7 @@ export function WorkThreadWorkspace(given: WorkThreadWorkspaceProps) {
     [
       continuation.policy,
       composerDraft,
+      desktopDestination.selectionForSend,
       fileMentions,
       images,
       projectId,
@@ -2875,9 +3319,11 @@ export function WorkThreadWorkspace(given: WorkThreadWorkspaceProps) {
     if (slash.handleKeyDown(event)) return;
     if (mention.handleKeyDown(event)) return;
     if (fileMentions.handleKeyDown(event)) return;
-    if (event.key === "Enter" && !event.shiftKey) {
+    if (queueKeys.takeKey(event, { connectionLost, sendNow: sendQueuedNow })) return;
+    const intent = sendKeys.intentOf(event, prompt);
+    if (intent !== undefined) {
       event.preventDefault();
-      void submit(event.metaKey || event.ctrlKey);
+      void submit(intent === "send-other");
     }
   }
 
@@ -2934,7 +3380,7 @@ export function WorkThreadWorkspace(given: WorkThreadWorkspaceProps) {
   const placeControl = (
     <>
       <span className="composer-place__icon">
-        <FolderOpen aria-hidden="true" size={16} />
+        <Folder aria-hidden="true" size={16} />
       </span>
       {projectLabel === undefined ? null : (
         <span className="composer-place__name" title={folderRepeatsProject ? path : projectLabel}>
@@ -3024,7 +3470,7 @@ export function WorkThreadWorkspace(given: WorkThreadWorkspaceProps) {
       ? [
           {
             label: "Mark done",
-            icon: <Check aria-hidden="true" size={14} />,
+            icon: <Check aria-hidden="true" size={16} />,
             disabled: completing || providerChanging || creating,
             onSelect: () => void confirmCompletion(),
           },
@@ -3067,6 +3513,20 @@ export function WorkThreadWorkspace(given: WorkThreadWorkspaceProps) {
               approved: decision === "approved",
             });
           }}
+          {...(request.detail.answers?.reason === true
+            ? { declineWithReason: (reason: string) => declineWorkApproval(request, reason) }
+            : {})}
+          {...(request.detail.answers?.session === undefined
+            ? {}
+            : {
+                onAllowForSession: async () =>
+                  (await resolveWorkRequest(
+                    request,
+                    { kind: "approval", approved: true },
+                    { keepForSession: true },
+                  )) !== false,
+                sessionOnly: request.detail.answers.session === "only",
+              })}
           summary={`${request.detail.action}: ${request.detail.description}`}
           {...(thread === undefined ? {} : { reason: approvalReason(workModeOf(thread.access)) })}
           {...(levelChange === undefined
@@ -3195,12 +3655,22 @@ export function WorkThreadWorkspace(given: WorkThreadWorkspaceProps) {
         });
 
   const connectionLost = errorMessage === WORK_TRANSCRIPT_RECONNECTING_MESSAGE;
+  const anotherComputer = onAnotherComputer(props.hostId);
+  const windowSaysConnection = useWindowSaysConnection(anotherComputer);
 
   return (
     <ThreadTranscriptScope thread={{ mode: "work", threadId: String(props.threadId) }}>
       <ThreadConnectionLostContext value={connectionLost}>
-        <section aria-label="Thread workspace" className="work-thread-workspace">
-          <ThreadConnectionNotice connected={!connectionLost} />
+        <section
+          aria-label="Thread workspace"
+          className="work-thread-workspace"
+          {...(connectionLost && windowSaysConnection ? { "data-connection-lost": "true" } : {})}
+        >
+          <ThreadConnectionNotice
+            anotherComputer={anotherComputer}
+            connected={!connectionLost}
+            onRetry={() => setReloadToken((token) => token + 1)}
+          />
           <h1 className="sr-only">{props.title}</h1>
           <OctantDialogPresence>
             {!readOnly && confirmArtifacts ? (
@@ -3246,6 +3716,8 @@ export function WorkThreadWorkspace(given: WorkThreadWorkspaceProps) {
               itemAt={workRowHappenedAt}
               itemKey={workRowKey}
               items={transcriptRows}
+              outlineMarks={opensWorkTurn}
+              outlinePreview={workTurnPreview}
               loadResultRow={() => {
                 if (!firstPageSettled) return true;
                 if (!loaded.hasEarlier || earlierState === "failed") return false;
@@ -3258,6 +3730,9 @@ export function WorkThreadWorkspace(given: WorkThreadWorkspaceProps) {
                 <>
                   <ImportedTerminalHistory
                     threadId={String(props.threadId)}
+                    {...(props.terminalSessionClient === undefined
+                      ? {}
+                      : { client: props.terminalSessionClient })}
                     {...(props.serverUrl === undefined ? {} : { serverUrl: props.serverUrl })}
                     {...(props.windowCapability === undefined
                       ? {}
@@ -3353,14 +3828,28 @@ export function WorkThreadWorkspace(given: WorkThreadWorkspaceProps) {
                   if (row.entry.role === "user") {
                     if (row.delivered === true) {
                       const reportDelivery = row.turn.delivery?.kind === "side-task-report";
+                      const remoteDelivery = row.turn.delivery?.kind === "delegation-result";
+                      const questionDelivery = row.turn.delivery?.kind === "helper-question";
                       return withRowHandoff(
                         row.handoff,
                         <article
-                          aria-label={reportDelivery ? "Report from side task" : "Agent results"}
+                          aria-label={
+                            reportDelivery
+                              ? "Report from side task"
+                              : remoteDelivery
+                                ? "Results from agents on other members"
+                                : questionDelivery
+                                  ? "Questions from agents"
+                                  : "Agent results"
+                          }
                           className="turn-child-result"
                         >
                           {reportDelivery ? (
                             <SideTaskReportCards text={row.entry.text} />
+                          ) : remoteDelivery ? (
+                            <RemoteHelperResultCards text={row.entry.text} />
+                          ) : questionDelivery ? (
+                            <HelperQuestionCards text={row.entry.text} />
                           ) : (
                             <ChildResultCards
                               rowKey={row.key}
@@ -3381,7 +3870,7 @@ export function WorkThreadWorkspace(given: WorkThreadWorkspaceProps) {
                             <TrackerReferenceText asParagraph text={followUpPrompt} />
                           </div>
                           {row.at === undefined ? null : (
-                            <TurnTime at={row.at} copyValue={followUpPrompt} />
+                            <TurnTime at={row.at} copyValue={followUpPrompt} linkMode="work" />
                           )}
                         </article>,
                       );
@@ -3405,9 +3894,14 @@ export function WorkThreadWorkspace(given: WorkThreadWorkspaceProps) {
                               threadMentionIds={row.turn.threadMentionIds}
                               trackerMentions={row.turn.trackerMentions}
                             />
+                            <WorkSentAttachments
+                              attachments={row.turn.attachments}
+                              client={props.turnClient}
+                              threadId={props.threadId}
+                            />
                           </div>
                           {row.at === undefined ? null : (
-                            <TurnTime at={row.at} copyValue={row.entry.text} />
+                            <TurnTime at={row.at} copyValue={row.entry.text} linkMode="work" />
                           )}
                           <AgentTurnSender agentName={sentBy} />
                         </TurnActionMenu>
@@ -3491,7 +3985,9 @@ export function WorkThreadWorkspace(given: WorkThreadWorkspaceProps) {
                           />
                         )}
                         {row.entry.text === "" ? null : (
-                          <AssistantMessageBody body={row.entry.text} streaming={row.streaming} />
+                          <MarkdownFileActionsContext.Provider value={fileActions}>
+                            <AssistantMessageBody body={row.entry.text} streaming={row.streaming} />
+                          </MarkdownFileActionsContext.Provider>
                         )}
                         {row.turn.transcript.findLast((entry) => entry.role === "assistant") ===
                         row.entry
@@ -3559,7 +4055,7 @@ export function WorkThreadWorkspace(given: WorkThreadWorkspaceProps) {
                       <ul className="work-thread-workspace__file-list">
                         {row.wrote.paths.map((path) => (
                           <li className="work-thread-workspace__file" key={path}>
-                            <FileText aria-hidden="true" size={14} />
+                            <FileText aria-hidden="true" size={16} />
                             <span>{path}</span>
                           </li>
                         ))}
@@ -3600,11 +4096,14 @@ export function WorkThreadWorkspace(given: WorkThreadWorkspaceProps) {
                 }
                 if (row.kind === "steered") {
                   return (
-                    <SteeredChildResults
-                      rowKey={row.key}
-                      providerGroups={props.providerGroups}
-                      steered={row.steered}
-                    />
+                    <>
+                      <SteeredChildResults
+                        rowKey={row.key}
+                        providerGroups={props.providerGroups}
+                        steered={row.steered}
+                      />
+                      <SteeredHelperQuestions steered={row.questions} />
+                    </>
                   );
                 }
                 if (row.kind === "tasks") {
@@ -3685,6 +4184,7 @@ export function WorkThreadWorkspace(given: WorkThreadWorkspaceProps) {
                       )}
                     </div>
                   )}
+                  {props.coordinatorWorkers}
                 </>
               }
             />
@@ -3877,10 +4377,24 @@ export function WorkThreadWorkspace(given: WorkThreadWorkspaceProps) {
               threadKind="work-thread"
               turnActive={turnRunning}
             />
+            {readOnly ? null : props.coordinatorAsks}
           </PendingRequests>
+          {readOnly ? (
+            <ComposerNoticeCard idPrefix="work-read-only" notices={threadNotices} />
+          ) : null}
           <ThreadComposer
             readOnly={readOnly}
             stash={readOnly ? undefined : stash}
+            // A message already on its way is crossing the boundary: drawn
+            // under it, the line still said "your next message".
+            {...(pendingHandoff === undefined || completionLocked || turnRunning || creating
+              ? {}
+              : {
+                  pendingHandoff: {
+                    entry: pendingHandoff,
+                    providerGroups: props.providerGroups ?? [],
+                  },
+                })}
             queue={
               <>
                 <ThreadBackgroundWork
@@ -3906,7 +4420,9 @@ export function WorkThreadWorkspace(given: WorkThreadWorkspaceProps) {
                 />
                 <ThreadMessageQueue
                   connectionLost={connectionLost}
+                  onRegisterEditLast={queueKeys.registerEditLast}
                   queue={messageQueue}
+                  sendNow={sendQueuedNow}
                   showUnavailable={queueFollowUp}
                 />
               </>
@@ -3973,6 +4489,8 @@ export function WorkThreadWorkspace(given: WorkThreadWorkspaceProps) {
                         modelId={thread.modelId}
                         usageLimitHandoff={thread.usageLimitHandoff}
                         disabled={creating || completionLocked}
+                        continuableSession={continuableSession}
+                        sessionAccountId={continuableSession?.providerInstanceId}
                         onMove={async (providerInstanceId) => {
                           const result = await props.threadClient.execute({
                             kind: "move-work-thread-account",
@@ -4033,7 +4551,7 @@ export function WorkThreadWorkspace(given: WorkThreadWorkspaceProps) {
                           type="button"
                           variant="bare"
                         >
-                          ×
+                          <X aria-hidden="true" size={12} />
                         </OctantButton>
                       </li>
                     ))}
@@ -4212,6 +4730,10 @@ export function WorkThreadWorkspace(given: WorkThreadWorkspaceProps) {
               // the model's name, the approval control, then the context ring.
               approval: (
                 <>
+                  <ComposerDesktopDestination
+                    disabled={creating || completionLocked}
+                    state={desktopDestination}
+                  />
                   {thread === undefined ? null : (
                     <PermissionModePicker
                       autoSupported={autoSupported}
@@ -4342,10 +4864,13 @@ export function WorkThreadWorkspace(given: WorkThreadWorkspaceProps) {
                 : turnRunning
                   ? { text: "Submit adds this message to the queue" }
                   : props.turnClient === undefined
-                    ? { text: "Enter saves a Markdown artifact · Shift+Enter for a new line" }
+                    ? {
+                        text: `${sendKeys.hintsFor(prompt).send} saves a Markdown artifact · ${sendKeys.hintsFor(prompt).newLine} for a new line`,
+                      }
                     : undefined
             }
             notices={[
+              ...threadNotices,
               ...(folderDrops.notice === undefined ? [] : [folderDrops.notice]),
               ...(projectTrustNotice === undefined ? [] : [projectTrustNotice]),
               ...(images.message === undefined
@@ -4373,7 +4898,10 @@ export function WorkThreadWorkspace(given: WorkThreadWorkspaceProps) {
                       text: composerDraft.persistError,
                     },
                   ]),
-              ...(errorMessage === undefined || connectionLost
+              ...(cloudMachineWakeNotice === undefined ? [] : [cloudMachineWakeNotice]),
+              ...(errorMessage === undefined ||
+              connectionLost ||
+              (!readOnly && toolCatalogHandoffRequired)
                 ? []
                 : [
                     {
@@ -4383,29 +4911,15 @@ export function WorkThreadWorkspace(given: WorkThreadWorkspaceProps) {
                       text: errorMessage,
                     },
                   ]),
-              ...(toolCatalogHandoffRequired
+              ...(!readOnly && toolCatalogHandoffRequired
                 ? [
-                    {
-                      key: "tool-catalog",
-                      tone: "warning" as const,
-                      text: TOOL_CATALOG_CONTINUATION_COPY,
-                      action: (
-                        <OctantButton
-                          disabled={!canSubmit || queueFollowUp || creating}
-                          onClick={() => void sendWorkTurn(false, true)}
-                          size="sm"
-                          type="button"
-                        >
-                          Continue with updated tools
-                        </OctantButton>
-                      ),
-                    },
+                    toolCatalogContinuationNotice({
+                      disabled: !canSubmit || queueFollowUp || creating,
+                      onContinue: () => void sendWorkTurn(false, true),
+                    }),
                   ]
                 : []),
               ...(usageLimitNotice === undefined ? [] : [usageLimitNotice]),
-              ...(handoffNotice === undefined || completionLocked || turnRunning
-                ? []
-                : [{ key: "handoff", tone: "neutral" as const, text: handoffNotice }]),
               // A settled thread says when, with the way back; a task marked
               // Done says so below instead, and its Reopen also un-settles it.
               ...(completionLocked

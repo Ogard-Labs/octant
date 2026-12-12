@@ -223,6 +223,74 @@ describe("WorkFileListingService", () => {
     expect(result.listing.entries[1]).toMatchObject({ path: "stale.txt", origin: "untouched" });
   });
 
+  it("a printed path inside the Project's folder resolves to its preview, and one outside resolves to nothing", async () => {
+    const filesystem = workFilesystemFixture(root);
+    await seed(filesystem, [`${root}/notes/plan.md`, "/elsewhere/secrets.txt", "/home/me/todo.md"]);
+    filesystem.putSymlink(`${root}/escape.txt`, "/elsewhere/secrets.txt");
+    const minted: Array<string> = [];
+    const service = new WorkFileListingService({
+      filesystem,
+      artifactsForProject: () => [],
+      previewRefs: {
+        hostId: decodePreviewHostId("00000000-0000-4000-8000-0000000009f1"),
+        mint: (_project, path) => {
+          minted.push(path);
+          const id = "00000000-0000-4000-8000-000000000001";
+          return { targetId: decodePreviewTargetId(id), opaqueRef: decodePreviewOpaqueRef(id) };
+        },
+      },
+      clock: () => "2026-09-04T10:00:00.000Z",
+    });
+    const resolve = (path: string) =>
+      service.resolvePrinted({ projectId, rootPath: root, homeDirectory: "/home/me", path });
+
+    for (const printed of ["notes/plan.md", "./notes/../notes/plan.md", `${root}/notes/plan.md`]) {
+      await expect(resolve(printed)).resolves.toEqual({
+        status: "resolved",
+        path: "notes/plan.md",
+        preview: {
+          targetId: "00000000-0000-4000-8000-000000000001",
+          opaqueRef: "00000000-0000-4000-8000-000000000001",
+        },
+        previewHostId: "00000000-0000-4000-8000-0000000009f1",
+      });
+    }
+    // A path that leaves the folder, by `..`, absolutely, or from home, is not
+    // opened, and neither is a link out of it or a file that is not there.
+    for (const printed of ["../elsewhere/secrets.txt", "/elsewhere/secrets.txt", "~/todo.md"]) {
+      await expect(resolve(printed)).resolves.toEqual({
+        status: "refused",
+        reason: "outside-folder",
+      });
+    }
+    await expect(resolve("escape.txt")).resolves.toEqual({ status: "refused", reason: "missing" });
+    await expect(resolve("notes/gone.md")).resolves.toEqual({
+      status: "refused",
+      reason: "missing",
+    });
+    await expect(resolve("notes")).resolves.toEqual({ status: "refused", reason: "missing" });
+    expect(minted).toEqual(["notes/plan.md", "notes/plan.md", "notes/plan.md"]);
+
+    // A shell that started in a subfolder prints paths relative to it; that
+    // start does not widen the folder a path may resolve inside.
+    const fromNotes = (path: string) =>
+      service.resolvePrinted({
+        projectId,
+        rootPath: root,
+        startedIn: `${root}/notes`,
+        homeDirectory: "/home/me",
+        path,
+      });
+    await expect(fromNotes("plan.md")).resolves.toMatchObject({
+      status: "resolved",
+      path: "notes/plan.md",
+    });
+    await expect(fromNotes("../../elsewhere/secrets.txt")).resolves.toEqual({
+      status: "refused",
+      reason: "outside-folder",
+    });
+  });
+
   it("gives each listed file a token to open it by, and never a path to name", async () => {
     const filesystem = workFilesystemFixture(root);
     await seed(filesystem, [`${root}/summary.md`]);

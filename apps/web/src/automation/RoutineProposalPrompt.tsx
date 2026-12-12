@@ -16,6 +16,7 @@ import { AskAnswer, AskWell, OctantApprovalCard } from "../ui/base/OctantApprova
 import {
   automationMissedRunPolicyLabel,
   automationModeLabel,
+  automationRunLevelPhrase,
   formatAutomationInstant,
 } from "./automationCenterModel";
 import { routineScheduleLabel } from "./routinePresentation";
@@ -135,7 +136,19 @@ export function RoutineProposalPrompt(props: {
     }
     return <RoutineChangeCard {...card} request={pending} />;
   }
-  const followUp = pending.targetPolicy === "same-thread";
+  const inThisThread = pending.targetPolicy === "same-thread";
+  const followUp = inThisThread && pending.trigger.kind === "once";
+  // The level is the proposing turn's, stored on the proposal. A Chat thread has
+  // nothing to change, so it has none. Without one, a run in this thread takes
+  // the thread's level when it runs and a new thread asks first.
+  const levelClause =
+    pending.mode === "chat"
+      ? ""
+      : pending.runLevel !== undefined
+        ? `, ${automationRunLevelPhrase(pending.runLevel)}`
+        : inThisThread
+          ? ", at this thread's level when it runs"
+          : ", asking first";
   const schedule =
     pending.trigger.kind === "weekly-local"
       ? `${routineScheduleLabel(pending.trigger)} (${pending.trigger.timeZone})`
@@ -162,16 +175,15 @@ export function RoutineProposalPrompt(props: {
         <>
           <p className="oct-row-detail">
             {followUp
-              ? pending.mode === "chat"
-                ? // A Chat thread has nothing to change, so there is nothing to ask before.
-                  `Once, ${formatAutomationInstant(pending.firstRunAt)}. It sends this prompt as a new turn in this thread, and is skipped if the thread is busy or archived by then.`
-                : `Once, ${formatAutomationInstant(pending.firstRunAt)}. It sends this prompt as a new turn in this thread, asks before it changes anything, and is skipped if the thread is busy, done, or archived by then.`
-              : `${schedule} · First run ${formatAutomationInstant(pending.firstRunAt)} · ${automationMissedRunPolicyLabel(pending.missedRunPolicy)}. Each run starts a new ${automationModeLabel(pending.mode)} thread in this Project with this prompt, and asks before it changes anything.`}
+              ? `Once, ${formatAutomationInstant(pending.firstRunAt)}. It sends this prompt as a new turn in this thread${levelClause}, and is skipped if the thread is busy, ${pending.mode === "chat" ? "or archived" : "done, or archived"} by then.`
+              : inThisThread
+                ? `${schedule} · First run ${formatAutomationInstant(pending.firstRunAt)} · ${automationMissedRunPolicyLabel(pending.missedRunPolicy)}. Each run is a new turn in this thread${pending.sessionPolicy === "fresh-each-run" ? " on a fresh session" : ""} with this prompt${levelClause}.${pending.playbookName === undefined ? "" : ` Each run first starts the playbook ${pending.playbookName}.`}`
+                : `${schedule} · First run ${formatAutomationInstant(pending.firstRunAt)} · ${automationMissedRunPolicyLabel(pending.missedRunPolicy)}. Each run starts a new ${automationModeLabel(pending.mode)} thread in this Project with this prompt${levelClause}.`}
           </p>
           <AskWell label="The prompt it would send" text={pending.taskPrompt} />
         </>
       }
-      detail={followUp ? "Follow-up here" : "Automation"}
+      detail={followUp ? "Follow-up here" : inThisThread ? "Runs in this thread" : "Automation"}
       error={message}
       kind="proposal"
       label={followUp ? "Follow-up proposal" : "Automation proposal"}
@@ -210,10 +222,10 @@ function RoutineFinishWaitCard(
     proposal.action === "same-thread"
       ? proposal.mode === "chat"
         ? "It sends this prompt as a new turn in this thread."
-        : "It sends this prompt as a new turn in this thread, and asks before it changes anything."
+        : "It sends this prompt as a new turn in this thread, at this thread's level when it runs."
       : proposal.action === "run-routine"
-        ? "It runs that automation once more, asking before it changes anything."
-        : `It starts a new ${automationModeLabel(proposal.mode)} thread in this Project with this prompt, and asks before it changes anything.`;
+        ? "It runs that automation once more, at the level it already has."
+        : `It starts a new ${automationModeLabel(proposal.mode)} thread in this Project with this prompt, asking first.`;
   return (
     <OctantApprovalCard
       actions={

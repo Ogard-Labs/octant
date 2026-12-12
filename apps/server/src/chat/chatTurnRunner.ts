@@ -1,3 +1,4 @@
+import { readConnectorAppNotes } from "../persistence/threadConnectorAppNoteStore";
 import {
   MAX_QUESTION_OPTIONS,
   NativeHarnessAskUserArguments,
@@ -56,6 +57,7 @@ import {
   INITIAL_TURN_LOOP_STATE,
   isNativeHarnessDriverKind,
   markThreadToolStepCanvasPreview,
+  markThreadToolStepConnectorApp,
   markThreadToolStepOutsideContent,
   observeTurnMetrics,
   observeTurnRuntimeEvent,
@@ -312,6 +314,11 @@ export interface ChatTurnRunnerOptions {
     readonly admit: SpendCeilingService["admit"];
     readonly settle: SpendCeilingService["settle"];
   };
+  /**
+   * The notes connector apps left for the model in a thread, framed as
+   * outside content, read as each turn's prompt is sent.
+   */
+  readonly connectorAppNotes?: (threadId: string) => ReadonlyArray<ProviderContextBlock>;
 }
 
 /**
@@ -450,6 +457,7 @@ export class ChatTurnRunner {
   readonly #appManagedToolDeadlineMs: number;
   readonly #maxStreamedOutputBytes: number;
   readonly #spendCeiling: ChatTurnRunnerOptions["spendCeiling"];
+  readonly #connectorAppNotes: ChatTurnRunnerOptions["connectorAppNotes"];
   readonly #openQuestions = new Map<string, OpenChatQuestion>();
   /** Kills one live attempt's own runtime process; present only for a connection that offers it. */
   readonly #forceStops = new Map<string, () => Promise<boolean>>();
@@ -457,6 +465,7 @@ export class ChatTurnRunner {
   constructor(options: ChatTurnRunnerOptions) {
     this.#capacityScheduler = options.capacityScheduler;
     this.#spendCeiling = options.spendCeiling;
+    this.#connectorAppNotes = options.connectorAppNotes;
     this.#contextHarness = options.contextHarness;
     this.#maxEvents = options.maxEvents;
     const fixedLimitMs = options.timeoutMs ?? DEFAULT_STALLED_TURN_LIMIT_MS;
@@ -522,6 +531,7 @@ export class ChatTurnRunner {
     const stalledTurnLimitMs = this.#stalledTurnLimitMs;
     const providerToolCallPauseLimitMs = this.#providerToolCallPauseLimitMs;
     const appManagedToolDeadlineMs = this.#appManagedToolDeadlineMs;
+    const connectorAppNotes = this.#connectorAppNotes;
     const streamedOutput = makeStreamedOutputBudget(this.#maxStreamedOutputBytes);
     const spendCeiling = this.#spendCeiling;
     const openQuestions = this.#openQuestions;
@@ -713,7 +723,9 @@ export class ChatTurnRunner {
         return yield* unmarked();
       }
 
-      capacityScheduler.updateProviderFacts({
+      // Facts a scheduled usage reading took after this turn read its own stay:
+      // the older ones are ignored rather than refused, which failed the turn.
+      capacityScheduler.observeProviderFacts({
         limits: input.serviceLimits,
         enforcement: { kind: "observable-api", maxObservableConcurrency: 2 },
       });
@@ -1707,6 +1719,24 @@ export class ChatTurnRunner {
                       execution.outsideContent.labels,
                     );
                   }
+                  // Only the digest reaches the step; the app itself is kept
+                  // beside the call's record, under the same setting.
+                  const connectorApp =
+                    execution.isError === true || execution.connectorApp === undefined
+                      ? undefined
+                      : input.toolCallRecords?.connectorApp({
+                          toolCallId: event.requestId,
+                          app: execution.connectorApp,
+                        });
+                  if (connectorApp !== undefined) {
+                    yield* foldToolSteps((before) =>
+                      markThreadToolStepConnectorApp(
+                        before,
+                        { toolCallId: event.requestId, toolName: event.toolName, connectorApp },
+                        stepLimit,
+                      ),
+                    );
+                  }
                   const canvasPreview = execution.canvasPreview;
                   if (execution.isError !== true && canvasPreview !== undefined) {
                     yield* foldToolSteps((before) =>
@@ -2018,11 +2048,12 @@ export class ChatTurnRunner {
                   context: input.context,
                 }).context
               : (input.context ?? []);
+          const notes = readConnectorAppNotes(connectorAppNotes, String(input.thread.id));
           yield* connection
             .send({
               sessionId: input.attempt.providerSessionId,
               prompt: input.prompt,
-              context: [...context],
+              context: [...context, ...notes],
               attachments: [...input.attachments],
               tools: [...(input.appManagedTools?.definitions ?? [])],
               ...providerWebSearchAtSend(input.appManagedTools, input.attempt.providerSessionId),

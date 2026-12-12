@@ -1,3 +1,4 @@
+import { existsSync } from "node:fs";
 import { PassThrough } from "node:stream";
 import { describe, expect, it, vi } from "vitest";
 import { decodeCanvasExportRenderedOutput } from "@octant/contracts/canvas-export";
@@ -154,18 +155,81 @@ describe("supervised Canvas export invocations", () => {
     });
     expect(stopped).toHaveBeenCalledTimes(1);
   });
+  it("admits Linux hosts under the same confined worker launch", async () => {
+    const { options, launches, stopped } = harness((_line, send) =>
+      send({ kind: "description", destination: { account: "Linux review" } }),
+    );
+    expect(await runCanvasExportWorker({ ...options, platform: "linux" }, input)).toMatchObject({
+      kind: "description",
+      destination: { account: "Linux review" },
+    });
+    expect(launches).toHaveLength(1);
+    expect(stopped).toHaveBeenCalledTimes(1);
+  });
   it("refuses changed authority and unsupported platforms before a process exists", async () => {
     const { options, launches } = harness(() => undefined);
     expect(await runCanvasExportWorker(options, { ...input, current: () => false })).toEqual({
       kind: "failed",
     });
-    expect(await runCanvasExportWorker({ ...options, platform: "linux" }, input)).toEqual({
-      kind: "failed",
-    });
     expect(await runCanvasExportWorker({ ...options, platform: "win32" }, input)).toEqual({
       kind: "failed",
     });
+    expect(
+      await runCanvasExportWorker(
+        { ...options, platform: "win32", windowsConfinementAvailable: false },
+        input,
+      ),
+    ).toEqual({
+      kind: "failed",
+    });
     expect(launches).toHaveLength(0);
+  });
+  it("runs a supervised Canvas export worker on Windows when Windows confinement is available and removes its temp folder", async () => {
+    const { options, launches, stopped } = harness((_line, send) =>
+      send({ kind: "description", destination: { account: "Windows Review" } }),
+    );
+    const result = await runCanvasExportWorker(
+      {
+        ...options,
+        platform: "win32",
+        windowsConfinementAvailable: true,
+        runtime: { kind: "electron-node", path: "C:\\Program Files\\Octant\\Octant.exe" },
+        workerEntryPoint: "C:\\Program Files\\Octant\\resources\\canvasExportWorker.mjs",
+        store: {
+          verifiedModuleEntry: async () => ({
+            packageRoot: "C:\\Plugins\\export-target",
+            entryPoint: "C:\\Plugins\\export-target\\export.mjs",
+          }),
+        },
+      },
+      input,
+    );
+    expect(result).toMatchObject({
+      kind: "description",
+      destination: { account: "Windows Review" },
+    });
+    expect(launches).toHaveLength(1);
+    expect(launches[0]).toMatchObject({
+      command: "C:\\Program Files\\Octant\\Octant.exe",
+      args: [
+        "C:\\Program Files\\Octant\\resources\\canvasExportWorker.mjs",
+        "C:\\Plugins\\export-target\\export.mjs",
+      ],
+      cwd: "C:\\Plugins\\export-target",
+      env: {},
+      sandbox: {
+        kind: "canvas-export",
+        runtime: "electron-node",
+        packageRoot: "C:\\Plugins\\export-target",
+      },
+    });
+    const tempDir =
+      launches[0]?.sandbox?.kind === "canvas-export"
+        ? launches[0].sandbox.temporaryDirectory
+        : undefined;
+    expect(tempDir).toBeDefined();
+    if (tempDir !== undefined) expect(existsSync(tempDir)).toBe(false);
+    expect(stopped).toHaveBeenCalledTimes(1);
   });
   it("refuses a receipt emitted after activation is revoked", async () => {
     let active = true;

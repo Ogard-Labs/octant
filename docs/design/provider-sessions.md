@@ -73,7 +73,23 @@ identity nor Project binding. The admission path still rechecks the thread's
 Project access (an inactive Project refuses and settles `failed`), mode, and
 posture exactly as for a person's retry, and a Work resume refuses while Work
 is turned off, since no window stands in for the mode switch; a Work continuation is journaled as
-the host's `system` actor. Any approval the resumed turn raises is offered the
+the host's `system` actor. A turn held apart from its thread keeps what was
+chosen for it when it is resumed; any other continuation follows its thread, as
+the next turn would. A turn is held when its level or Auto at its start
+differs from its thread's: a level chosen for one message, a routine's own
+level or Auto, a goal-loop round's or a delegation's ceiling that moved it off
+the thread's level, or a continuation of a held turn. Only a held turn
+journals the fact (a Code turn's start, the Auto it ran with beside its level;
+a Work turn's acceptance, its level), and its continuation runs at no higher
+level than that, clamped to the thread's level as it stands at the resume, and
+without Auto the stopped turn lacked for its whole run. A turn that followed
+its thread journals no fact, and its continuation takes the thread's level and
+Auto as they stand at the resume and while it runs, so a level the person
+raised after the stop applies. A held turn stopped before the fact was
+journaled resumes at its thread's level, as it used to. A held turn on a
+coordinator thread under Strict records the Plan it ran under, so its
+continuation stays read-only even if Strict is lifted before the resume; this
+only narrows, and a new message starts at the level chosen for it. Any approval the resumed turn raises is offered the
 way a routine's is: a browser-origin or extension-tool prompt goes to every
 local window that may drive that thread (one bound to the Project the prompt
 recorded; any local window for a Chat thread) and, once built, to the person's paired devices, and answering settles
@@ -95,14 +111,23 @@ runs the mode's ordinary `schedule-*-usage-resume` or
 version race to another write on the thread is tried once more. It arms each
 stopped turn (in Chat, each attempt) at most once, whatever reset it is
 journaled with later, so a default the person cancels stays cancelled, and
-only a stop that names a reset still ahead on a turn a person sent: the Chat,
-Work and Code routes record a turn when its sender is the person at a window
-or a device they paired (never an outside agent's grant or a device only the
-hub introduced), in the running host's memory, so a turn a routine, wake-up,
-agent, delivery or queued message started, or one sent before a restart, is
-never covered. A Chat retry continues the same turn, so Chat records the
-attempt the person's send or retry admitted: the scheduler's own retry is not
-one, and a default resume that stops again never arms another. The
+only a stop that names a reset still ahead. Both defaults arm on every such
+stop, whoever started the turn: the person, a queued message, a routine, a
+wake-up, an agent, a delivery, or the resume the scheduler itself starts
+(maintainer decision, 2026-12-07). The armed stops live in a host-local table
+(`usage_limit_default_store`: ids only, the newest 2,048, not journaled,
+excluded from an import, removed with a purged thread), so a default the person
+cancelled stays cancelled across a restart. A lost row only means a stop may be
+armed once more. Old stops are not rescanned at start-up. With the resume
+default on, every usage-limited stop may start one billed host turn at its
+reset, and a resumed turn that stops at the limit again arms one more at its
+own reset, so a thread that keeps reaching its limit is resumed at most once
+per reset until the person cancels or turns the default off. The bounds are
+unchanged: once per stopped turn or attempt, only for a reset still ahead,
+through ordinary admission and its spend ceiling, and never for a billing stop,
+an unknown reset, or an account that refuses host continuations. A Chat retry
+continues the same turn, so Chat arms per attempt: the scheduler's own retry is
+a new attempt, and its stop arms again. The
 resume is never armed on a provider account whose sign-in refuses the host's
 continuations. Neither default arms on a stop the thread's usage-limit account
 handoff owns: a move already released the stop, or the handoff would move the
@@ -903,7 +928,7 @@ the composer and sends nothing until the person does.
 Mistral Vibe outside its verified release reports no usage: the capability is
 declared `unsupported`, so its turns are recorded as unreported and no cache
 figure is invented. Every other ACP agent reads ACP's standard usage from its
-prompt reply ([Provider runtimes](provider-runtimes.md#usage-an-acp-agent-reports)).
+prompt reply ([Provider runtimes](runtime-acp.md#usage-an-acp-agent-reports)).
 Oh My Pi declares usage and tool activity `unsupported` for a different
 reason: its driver runs no turns, so no RPC event of its is read. Its RPC is
 Pi's, whose completed assistant messages carry usage, so turn execution, when
@@ -939,11 +964,15 @@ authentication, Project root, account directory history) still decide. A
 thread purge erases the identity of the session the thread recorded. A Work
 or Code thread started from a provider session begun outside Octant journals
 that session's earlier conversation once, bounded, under its own
-`native-session-history` aggregate in the adoption's unit, as the thread's
-record only: no turn, handoff, or usage read folds it, so it is never sent
-back to the provider, which already holds it, and is never billed; replay and
-thread search read it, and a thread purge erases it
-([Imported history](provider-runtimes.md#imported-history)). Codex restates the model and its
+`native-session-history` aggregate in the adoption's unit. Ordinary follow-up
+turns in the same native session and usage reads never fold it, so it is never
+sent back to the provider that already holds it and is never billed; fork,
+provider-switch, and rewind handoffs carry imported session messages (both
+adopted `native-session-history` and imported `thread-terminal-session`,
+including across same-Project fork ancestors) chronologically ahead of native
+turns within the shared handoff budget and with honest imported provenance.
+Replay and thread search read it, and a thread purge erases it
+([Imported history](runtime-claude.md#imported-history)). Codex restates the model and its
 reasoning effort on each turn, and Claude resumes the SDK session under the new
 model. Another model on any other driver still fails closed. A change of
 provider instance starts a new session with a provider-switch handoff in Code
@@ -1025,7 +1054,17 @@ is on (the provider of its last finished reply, or of a later switching turn
 whose handoff was journaled, which happens only once the new session is
 ready), or names another model of the same provider whose driver cannot carry
 the session on to it, the composer says the next message starts a new session with a
-handoff.
+handoff, as the transcript's own boundary drawn above the box
+([Thread view: Context handoffs](thread-view.md#context-handoffs)). A move to
+another account of a provider whose session can be copied between accounts
+(Claude Code) is the exception: the session may be copied into the new account
+on that turn, so the boundary says the conversation continues there and goes
+as text only when the copy cannot be made. Between two accounts of any other
+provider the host never tries a copy, and the boundary says a new session
+starts from text: the account session carrier keeps the text handoff for
+every provider `providerCopiesSessionBetweenAccounts` does not name, so what
+the window said beforehand and what the host does cannot drift apart when a
+driver learns to carry a session.
 
 **Fork handoff (Code).** A fork's first session (no session recorded on the
 fork yet) carries the source's conversation through the fork point, never
@@ -1087,7 +1126,7 @@ as the turn's `handoff`, and the transcript says what carried over and that
 the source's later replies (and, for text, its session, hidden reasoning and
 tool activity) did not. Codex from `0.143.0` forks and rewinds natively on a
 short-lived process of its own that closes before the copy is resumed
-([Provider runtimes: Codex](provider-runtimes.md#codex)), falling back
+([Provider runtimes: Codex](runtime-codex.md)), falling back
 to the text handoff on older releases, another folder or mode, a missing
 anchor, or a failed copy.
 

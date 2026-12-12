@@ -70,6 +70,44 @@ describe("native application menu", () => {
     expect(onQuit).toHaveBeenNthCalledWith(2, { viaShortcut: true });
   });
 
+  it("does nothing from Settings, View or the quit shortcut while a window question holds the page inert", () => {
+    let inert = true;
+    const onOpenSettings = vi.fn();
+    const onViewCommand = vi.fn();
+    const onQuit = vi.fn();
+    const template = buildApplicationMenuTemplate({
+      appName: "Octant",
+      onOpenSettings,
+      onQuit,
+      developerTools: true,
+      onViewCommand,
+      pageIsInert: () => inert,
+    });
+    const items = (label: string) => {
+      const menu = template.find((entry) => entry.label === label);
+      return Array.isArray(menu?.submenu) ? menu.submenu : [];
+    };
+    const settings = items("Octant").find((item) => item.label === "Settings…");
+    const quit = items("Octant").find((item) => item.label === "Quit Octant");
+    const sidebar = items("View").find((item) => item.label === "Show or hide the sidebar");
+    const press = () => {
+      settings?.click?.({} as never, {} as never, {} as never);
+      sidebar?.click?.({} as never, {} as never, {} as never);
+      quit?.click?.({} as never, {} as never, { triggeredByAccelerator: true } as never);
+    };
+
+    press();
+    expect(onOpenSettings).not.toHaveBeenCalled();
+    expect(onViewCommand).not.toHaveBeenCalled();
+    expect(onQuit).not.toHaveBeenCalled();
+
+    inert = false;
+    press();
+    expect(onOpenSettings).toHaveBeenCalledOnce();
+    expect(onViewCommand).toHaveBeenCalledWith("toggle-sidebar");
+    expect(onQuit).toHaveBeenCalledWith({ viaShortcut: true });
+  });
+
   it("retains the standard File, Edit, View, and Window menus", () => {
     const template = buildApplicationMenuTemplate({
       appName: "Octant",
@@ -90,7 +128,7 @@ describe("native application menu", () => {
       expect(roles).toContain(role);
   });
 
-  it("shows or hides the sidebar, the terminal and Environment from View, with only the sidebar's chord", () => {
+  it("shows or hides the sidebar, the terminal and Environment from View, with the sidebar's and the terminal's chords", () => {
     const onViewCommand = vi.fn();
     for (const template of [
       buildApplicationMenuTemplate({
@@ -112,12 +150,13 @@ describe("native application menu", () => {
       const items = Array.isArray(view?.submenu) ? view.submenu : [];
       expect(items.slice(0, 3).map((item) => [item.label, item.accelerator])).toEqual([
         ["Show or hide the sidebar", "CmdOrCtrl+\\"],
-        ["Show or hide the terminal", undefined],
+        ["Show or hide the terminal", "CmdOrCtrl+J"],
         ["Show or hide Environment", undefined],
       ]);
       // Shown, never registered: the page's listener alone runs the chord, so
       // a menu accelerator on Windows and Linux cannot toggle it a second time.
       expect(items[0]?.registerAccelerator).toBe(false);
+      expect(items[1]?.registerAccelerator).toBe(false);
       for (const item of items.slice(0, 3)) item.click?.({} as never, {} as never, {} as never);
     }
     expect(onViewCommand.mock.calls.map(([command]) => command)).toEqual([
@@ -218,6 +257,7 @@ describe("Windows and Linux menu", () => {
     expect(file.map((entry) => entry.label).filter(Boolean)).toEqual([
       "Settings…",
       "Prepare to shut down…",
+      "Close",
       "Quit Octant",
     ]);
     item("Settings…")?.click?.({} as never, {} as never, {} as never);
@@ -230,5 +270,24 @@ describe("Windows and Linux menu", () => {
     expect(onOpenSettings).toHaveBeenCalledOnce();
     expect(onPrepareToShutDown).toHaveBeenCalledOnce();
     expect(onQuit).toHaveBeenCalledWith({ viaShortcut: true });
+  });
+
+  it("on Windows and Linux, File › Close registers no Control+W", () => {
+    const template = buildWindowsLinuxMenuTemplate({
+      appName: "Octant",
+      onOpenSettings: vi.fn(),
+      onQuit: vi.fn(),
+      developerTools: false,
+      onViewCommand: vi.fn(),
+    });
+    const file = Array.isArray(template[0]?.submenu) ? template[0].submenu : [];
+    const close = file.find((entry) => entry.label === "Close");
+    // The `close` role would register Ctrl+W, which a shell reads as "delete
+    // the word before the caret".
+    expect(close?.role).toBeUndefined();
+    expect(close?.accelerator).toBeUndefined();
+    const window = { close: vi.fn() };
+    close?.click?.({} as never, window as never, {} as never);
+    expect(window.close).toHaveBeenCalledOnce();
   });
 });

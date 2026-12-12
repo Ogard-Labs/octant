@@ -47,6 +47,7 @@ import {
   clampAgentRunAuthority,
   effectiveAgentRunExecutionTarget,
 } from "@octant/domain/agent-run-policy";
+import { LEAD_STEER_PREFIX, MAX_STEER_DELIVERED_LENGTH } from "./agentRunDelegation";
 import type { ProviderConnection, ProviderDriver } from "@octant/provider-sdk/driver";
 import { Cause, Deferred, Effect, Exit, Fiber, Option, Scope, Stream } from "effect";
 import {
@@ -314,6 +315,13 @@ export interface AgentRunSessionRuntimeOptions {
    * its provider declared it, or on a later retry, still never runs there.
    */
   readonly helperRunRefusal?: (providerInstanceId: ProviderInstanceId) => string | undefined;
+  /**
+   * Why a helper that recorded a reviewer cannot run now, because that
+   * reviewer would not answer its prompts. Read in the resume preflight, so a
+   * resume the host makes on its own (after a restart or a usage limit) is
+   * refused before anything is journaled, as a person's Resume is.
+   */
+  readonly reviewerRefusal?: (run: AgentRun) => string | undefined;
   /** Resolves the configured driver for a provider instance, or undefined. */
   readonly resolveDriver: (
     providerInstanceId: ProviderInstanceId,
@@ -387,7 +395,7 @@ export interface AgentRunSessionRuntimeOptions {
   /** Input attribution for the bounded display history; it never exposes private cursors. */
   readonly onUserMessage?: (input: {
     readonly runId: AgentRunId;
-    readonly kind: "task" | "follow-up" | "resume" | "steering" | "answer";
+    readonly kind: "task" | "follow-up" | "resume" | "steering" | "lead-steering" | "answer";
     readonly text: string;
     readonly occurredAt: UtcTimestamp;
   }) => void;
@@ -473,7 +481,9 @@ interface SessionShutdown {
 
 interface LiveSession {
   readonly controller: AbortController;
-  steer: ((message: string) => Promise<"steered" | "unsupported">) | undefined;
+  steer:
+    | ((message: string, source?: "person" | "lead") => Promise<"steered" | "unsupported">)
+    | undefined;
   /** Resolves once the managed session ended, whether or not it settled. */
   readonly finished: Promise<void>;
   readonly shutdown: SessionShutdown;
@@ -532,6 +542,9 @@ export function createAgentRunSessionRuntime(
       );
     const refusal = options.helperRunRefusal?.(target.providerInstanceId);
     if (refusal !== undefined) throw new AgentRunSessionError("provider-unavailable", refusal);
+    const unreviewed = options.reviewerRefusal?.(run);
+    if (unreviewed !== undefined)
+      throw new AgentRunSessionError("provider-unavailable", unreviewed);
   };
 
   const savedConversation = (run: AgentRun): AgentRunSessionRecord => {
@@ -1217,7 +1230,7 @@ export function createAgentRunSessionRuntime(
             },
             onConnectionReady: (connection, providerSessionId) => {
               if (connection.steer === undefined) return;
-              live.steer = async (message) => {
+              live.steer = async (message, source) => {
                 if (
                   controller.signal.aborted ||
                   inputController.signal.aborted ||
@@ -1226,14 +1239,18 @@ export function createAgentRunSessionRuntime(
                   return "unsupported";
                 const steer = connection.steer;
                 if (steer === undefined) return "unsupported";
+                // Frame lead-sent steering so the child distinguishes an update
+                // from its parent agent from a direct note typed by the person.
+                const deliveredText =
+                  source === "lead" ? `${LEAD_STEER_PREFIX}${message}` : message;
                 const result = await Effect.runPromiseExit(
-                  steer({ sessionId: providerSessionId, message }).pipe(
+                  steer({ sessionId: providerSessionId, message: deliveredText }).pipe(
                     Effect.tap((acknowledgement) =>
                       Effect.sync(() => {
                         if (acknowledgement !== "steered") return;
                         options.onUserMessage?.({
                           runId: run.id,
-                          kind: "steering",
+                          kind: source === "lead" ? "lead-steering" : "steering",
                           text: message,
                           occurredAt: decodeUtcTimestamp(new Date().toISOString()),
                         });
@@ -1365,16 +1382,18 @@ export function createAgentRunSessionRuntime(
       startSession(run, undefined, prepareSession(run, undefined, input?.ownerWindowId)),
     resume: (run, input) =>
       startSession(run, input ?? {}, prepareSession(run, input ?? {}, input?.ownerWindowId)),
-    steer: async ({ runId, message }) => {
+    steer: async ({ runId, message, source }) => {
       const live = sessions.get(runId);
+      const deliveredLength =
+        source === "lead" ? LEAD_STEER_PREFIX.length + message.length : message.length;
       if (
         live === undefined ||
         live.controller.signal.aborted ||
         message.trim().length === 0 ||
-        message.length > 4096
+        deliveredLength > MAX_STEER_DELIVERED_LENGTH
       )
         return "unsupported";
-      return live.steer?.(message) ?? "unsupported";
+      return live.steer?.(message, source) ?? "unsupported";
     },
 
     stop: async (runId) => {
@@ -1442,6 +1461,9 @@ export function clampAgentRunSessionAuthority(run: AgentRun): AgentRunAuthority 
     subagents: resolution.effectivePermissions.subagents,
     executionPolicy: resolution.executionPolicy,
     permissionPersistence: resolution.permissionPersistence,
+    // The receipt records the policy, not who answers its prompts; a helper's
+    // reviewer is held to its parent's live level at every check instead.
+    ...(run.authority.reviewer === undefined ? {} : { reviewer: run.authority.reviewer }),
   };
   try {
     return clampAgentRunAuthority({

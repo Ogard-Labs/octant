@@ -1,7 +1,7 @@
 import { readFileSync } from "node:fs";
 import { resolve } from "node:path";
 import { NATIVE_TRAFFIC_LIGHT_LEADING_WIDTH } from "@octant/contracts/shell";
-import { act, render, screen, within } from "@testing-library/react";
+import { render, screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { WindowControls, type WindowControlsProps } from "./WindowControls";
@@ -48,6 +48,20 @@ afterEach(() => {
 });
 
 describe("WindowControls", () => {
+  it("offers coordinator creation from the keyboard with the sidebar hidden", async () => {
+    const user = userEvent.setup();
+    const onNewCoordinator = vi.fn();
+    const hidden = controls({ sidebarHidden: true, onNewCoordinator });
+    render(hidden.element);
+    screen.getByRole("button", { name: "New thread options" }).focus();
+    await user.keyboard("{ArrowDown}");
+    const item = await screen.findByRole("menuitem", { name: "New coordinator" });
+    expect(item).toHaveFocus();
+    await user.keyboard("{Enter}");
+    expect(onNewCoordinator).toHaveBeenCalledOnce();
+    expect(hidden.props.onNewThread).not.toHaveBeenCalled();
+  });
+
   it("keeps Hide sidebar, Back and Forward at one place in the window whether the sidebar is open or hidden", async () => {
     const user = userEvent.setup();
     const open = controls();
@@ -72,6 +86,28 @@ describe("WindowControls", () => {
     expect(shellStyles).not.toMatch(/shell--[a-z-]+[^{]*\.window-controls/);
     expect(cssRule(shellStyles, ".window-chrome__button")).toContain(
       "width: var(--oct-rail-button-h);",
+    );
+  });
+
+  it("lets Back and Forward give way in a window 840px or narrower while the sidebar is hidden and the side panel is open, and keeps every other control", () => {
+    const { rerender } = render(controls({ sidePanelOpen: true, sidebarHidden: true }).element);
+    expect(cluster()).toHaveAttribute("data-history-gives-way", "true");
+    // Only Back and Forward carry the mark the narrow window reads; Show
+    // sidebar, Search and New thread stay.
+    const marked = within(cluster())
+      .getAllByRole("button")
+      .filter((button) => button.classList.contains("window-controls__history"))
+      .map((button) => button.getAttribute("aria-label"));
+    expect(marked).toEqual(["Back", "Forward"]);
+    expect(names()).toEqual(["Show sidebar", "Back", "Forward", "Search", "New thread"]);
+    // With the sidebar open, or the side panel shut, they stay at every width.
+    rerender(controls({ sidePanelOpen: true }).element);
+    expect(cluster()).not.toHaveAttribute("data-history-gives-way");
+    rerender(controls({ sidebarHidden: true }).element);
+    expect(cluster()).not.toHaveAttribute("data-history-gives-way");
+    // The window's width is the stylesheet's to read, at 840px and under.
+    expect(shellStyles.replace(/\s+/g, " ")).toContain(
+      '@media (max-width: 840px) { .window-controls[data-history-gives-way="true"] > .window-controls__history { display: none; } }',
     );
   });
 
@@ -100,6 +136,17 @@ describe("WindowControls", () => {
     expect(props.onNewThread).toHaveBeenCalledOnce();
   });
 
+  it("keeps the collapsed window controls free of the mode switcher", () => {
+    render(controls({ sidebarHidden: true }).element);
+    expect(within(cluster()).queryByRole("group", { name: "Workspace mode" })).toBeNull();
+    expect(names()).toEqual(["Show sidebar", "Back", "Forward", "Search", "New thread"]);
+  });
+
+  it("draws New thread under the custom label it is given when collapsed", () => {
+    render(controls({ newThreadLabel: "New coordinator", sidebarHidden: true }).element);
+    expect(names()).toEqual(["Show sidebar", "Back", "Forward", "Search", "New coordinator"]);
+  });
+
   it("ends the window's controls with Recover Zen, announced as a status, in both sidebar states", async () => {
     const user = userEvent.setup();
     const onRecoverZen = vi.fn();
@@ -115,7 +162,7 @@ describe("WindowControls", () => {
     await user.click(screen.getByRole("button", { name: "Recover Zen" }));
     expect(onRecoverZen).toHaveBeenCalledOnce();
     expect(cssRule(shellStyles, ".window-controls__zen > .window-chrome__button")).toContain(
-      "color: var(--oct-warn-fg);",
+      "color: var(--octant-warning-text);",
     );
 
     rerender(controls().element);
@@ -166,7 +213,7 @@ describe("WindowControls", () => {
     const inset = 8;
     const button = token("--oct-rail-button-h");
     const back = inset + button + (token("--oct-rail-w") - button);
-    expect([back, back + button]).toEqual([52, 80]);
+    expect([back, back + button]).toEqual([56, 84]);
     // The sheet's edge, after the rail or 4px from the window's, lies between
     // two controls and under none of them.
     expect(inset + button).toBeLessThan(token("--oct-rail-w"));
@@ -181,91 +228,23 @@ describe("WindowControls", () => {
     ).toContain("margin-right: 0;");
   });
 
-  it("starts the first header after the notch on a Mac window, after the floating controls elsewhere, and no other header", () => {
-    // How far the controls reach over the sheet: their end and the 8px after
-    // it, less where the sheet starts. With the sidebar open the sheet starts
-    // past them, so nothing is kept.
-    expect(shellStyles.replace(/\s+/g, " ")).toContain(
-      "--octant-window-controls-reach: max( 0px, calc( var(--octant-window-chrome-leading-width) + var(--oct-space-2) - var(--octant-sheet-left) ) );",
+  it("runs the workspace flush to the top edge with no top bar while the sidebar is hidden", () => {
+    const wide = shellStyles.slice(shellStyles.indexOf("--octant-panel-gap: var(--oct-space-1);"));
+    expect(cssRule(wide, ".shell.shell--sidebar-collapsed.shell-frame")).toContain(
+      "--octant-panel-gap-top: 0px;",
     );
-    // The notch is cut exactly that far, so one number ends it and starts the
-    // title, whether the sheet steps aside or the controls lie on it.
-    expect(shellStyles).toContain(
-      "--octant-sheet-notch-width: var(--octant-window-controls-reach);",
+    // The controls keep their window-row top while the workspace extends to the top edge.
+    expect(cssRule(shellStyles, ".shell-frame > .window-controls")).toContain(
+      "top: var(--octant-window-row-top, 0px);",
     );
-    const header = cssRule(workspaceStyles, ".workspace-pane__header");
-    expect(header).toMatch(
-      /--pane-header-start: calc\( ?var\(--octant-window-controls-reach, 0px\) \+ var\(--pane-header-inset\) ?\);/,
+    expect(shellStyles).toMatch(
+      /\.shell\.shell-frame \{[^}]*--octant-window-row-top: var\(--oct-sheet-top\);/,
     );
-    expect(header).toContain("padding: 2px 0 2px var(--pane-header-start);");
-    expect(cssRule(workspaceStyles, ".workspace-split > :last-child")).toContain(
-      "--octant-window-controls-reach: 0px;",
+    expect(cssRule(workspaceStyles, ".workspace-pane__header")).toContain(
+      "padding: 2px 0 2px var(--pane-header-inset);",
     );
-  });
-
-  describe("the room it keeps", () => {
-    const LEADING = "--octant-window-chrome-leading-width";
-
-    /** Draws the cluster in a frame where its box is as wide as `width` says. */
-    function measured(initialWidth: number) {
-      let width = initialWidth;
-      let changed: () => void = () => undefined;
-      const observed: Array<ResizeObserverOptions | undefined> = [];
-      vi.stubGlobal(
-        "ResizeObserver",
-        class {
-          constructor(callback: () => void) {
-            changed = callback;
-          }
-          observe(_node: Element, options?: ResizeObserverOptions) {
-            observed.push(options);
-          }
-          disconnect() {}
-        },
-      );
-      vi.spyOn(HTMLElement.prototype, "getBoundingClientRect").mockImplementation(
-        function (this: HTMLElement) {
-          const own = this.classList.contains("window-controls") ? width : 0;
-          return { width: own, right: own } as DOMRect;
-        },
-      );
-      const frame = document.createElement("div");
-      frame.className = "shell-frame";
-      document.body.appendChild(frame);
-      const view = render(controls({ sidebarHidden: true }).element, {
-        container: frame.appendChild(document.createElement("div")),
-      });
-      return {
-        frame,
-        observed,
-        resize: (next: number) =>
-          act(() => {
-            width = next;
-            changed();
-          }),
-        leave: () => {
-          view.unmount();
-          frame.remove();
-        },
-      };
-    }
-
-    it("tells the first header where the window's controls end, and takes it back when they go", () => {
-      const { frame, leave } = measured(148);
-      expect(frame.style.getPropertyValue(LEADING)).toBe("148px");
-      leave();
-      expect(frame.style.getPropertyValue(LEADING)).toBe("");
-    });
-
-    it("follows the window into and out of full screen, where only the room before the controls changes", () => {
-      const { frame, leave, observed, resize } = measured(220);
-      expect(frame.style.getPropertyValue(LEADING)).toBe("220px");
-      // The controls keep their size there, so watching the content alone saw
-      // nothing change and the header kept the window buttons' room.
-      expect(observed).toEqual([{ box: "border-box" }]);
-      resize(148);
-      expect(frame.style.getPropertyValue(LEADING)).toBe("148px");
-      leave();
-    });
+    expect(`${shellStyles}${workspaceStyles}`).not.toMatch(
+      /window-controls-reach|sheet-notch|sheet-shape|notch-line/,
+    );
   });
 });

@@ -21,10 +21,11 @@ import {
   Forward,
   GitPullRequest,
   FolderInput,
+  FolderPlus,
   Hash,
   Mail,
   MailOpen,
-  Pencil,
+  Rename,
   Pin,
   PinOff,
   RotateCcw,
@@ -95,6 +96,9 @@ export function ThreadRowMenu(props: {
     props.thread.unread === true
       ? props.actions.onMarkThreadRead
       : props.actions.onMarkThreadUnread;
+  const canTurnIntoProject =
+    props.actions.onTurnIntoProject !== undefined &&
+    props.actions.canTurnIntoProject?.(threadId, props.thread.projectId) !== false;
   const hasLifecycleActions =
     readStateAction !== undefined ||
     (closed ? props.actions.onReopenThread : props.actions.onCompleteThread) !== undefined ||
@@ -156,7 +160,7 @@ export function ThreadRowMenu(props: {
               label="Rename"
               onClick={() => props.actions.onStartRenameThread?.(threadId)}
             >
-              <MenuContent icon={Pencil}>Rename</MenuContent>
+              <MenuContent icon={Rename}>Rename</MenuContent>
             </OctantContextMenuItem>
           )}
         </OctantContextMenuGroup>
@@ -284,6 +288,28 @@ export function ThreadRowMenu(props: {
           </OctantContextMenuGroup>
         </>
       )}
+      {canTurnIntoProject ? (
+        <>
+          {hasPlacementActions || hasLifecycleActions || pullRequestDestinations.length > 0 ? (
+            <OctantContextMenuSeparator />
+          ) : null}
+          <OctantContextMenuGroup>
+            <OctantContextMenuItem
+              className="thread-row-context-menu__item"
+              label="Turn into project…"
+              onClick={() =>
+                props.actions.onTurnIntoProject?.(
+                  String(props.thread.threadId),
+                  props.thread.title,
+                  props.thread.projectId,
+                )
+              }
+            >
+              <MenuContent icon={FolderPlus}>Turn into project…</MenuContent>
+            </OctantContextMenuItem>
+          </OctantContextMenuGroup>
+        </>
+      ) : null}
       {/* The rarer actions sit one level down so the list a person scans on
           every right-click stays short; Copy needs nothing from the host, so
           the submenu always has at least one item. */}

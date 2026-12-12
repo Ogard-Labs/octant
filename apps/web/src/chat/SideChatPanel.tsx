@@ -103,7 +103,7 @@ export function SideChatPanel(props: SideChatPanelProps) {
     >
       <header className="side-chat__header">
         <p className="side-chat__title">
-          {hosted ? null : <MessagesSquare aria-hidden="true" size={14} />}
+          {hosted ? null : <MessagesSquare aria-hidden="true" size={16} />}
           <span>
             {hosted
               ? props.sourceTitle === undefined

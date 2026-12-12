@@ -531,5 +531,28 @@ describe("DesktopBrowserRuntime", () => {
         expect(String(failure)).not.toContain(cookie.value);
       }
     });
+
+    it("queries Safari cookie access and imports Safari cookies through the desktop broker", async () => {
+      const fetch = vi
+        .fn()
+        .mockResolvedValueOnce(Response.json({ status: "full-disk-access-required" }))
+        .mockResolvedValueOnce(Response.json({ status: "imported", imported: 3, skipped: 1 }));
+      const runtime = new DesktopBrowserRuntime({
+        brokerUrl: "http://127.0.0.1:41234/",
+        token: "broker-token",
+        fetch,
+      });
+
+      expect(await runtime.profiles.safariCookieAccess?.()).toBe("full-disk-access-required");
+      expect(
+        await runtime.profiles.importSafariCookies?.({ kind: "personal" }, "github.com"),
+      ).toEqual({ status: "imported", imported: 3, skipped: 1 });
+      const secondCall = fetch.mock.calls[1] as unknown as [string, RequestInit];
+      expect(secondCall[0]).toBe("http://127.0.0.1:41234/v1/profiles/import-safari-cookies");
+      expect(JSON.parse(String(secondCall[1].body))).toEqual({
+        profile: { kind: "personal" },
+        site: "github.com",
+      });
+    });
   });
 });

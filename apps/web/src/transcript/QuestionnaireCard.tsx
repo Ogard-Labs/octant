@@ -371,12 +371,12 @@ function QuestionnaireEditor(props: QuestionnaireCardProps) {
             >
               <OctantTooltip compact label="One at a time">
                 <OctantToggleGroupItem aria-label="One at a time" value="paged">
-                  <Square size={14} />
+                  <Square size={16} />
                 </OctantToggleGroupItem>
               </OctantTooltip>
               <OctantTooltip compact label="All at once">
                 <OctantToggleGroupItem aria-label="All at once" value="all">
-                  <Rows2 size={14} />
+                  <Rows2 size={16} />
                 </OctantToggleGroupItem>
               </OctantTooltip>
             </OctantToggleGroup>

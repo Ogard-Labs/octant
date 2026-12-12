@@ -1,5 +1,5 @@
 import { useMemo } from "react";
-import { StyleSheet, View } from "react-native";
+import { StyleSheet, View, type TextStyle, type ViewStyle } from "react-native";
 import { Text } from "./Text";
 import { Icon } from "./Icon";
 import { PROVIDER_GLYPH_COLOR_FALLBACKS } from "@octant/theme";
@@ -56,6 +56,40 @@ function ProviderBadge(props: { readonly endpoint: MobileHandoffEndpoint }) {
       >
         {props.endpoint.monogram}
       </Text>
+    </View>
+  );
+}
+
+function HandoffEndpoint(props: {
+  readonly endpoint: MobileHandoffEndpoint;
+  readonly showMark: boolean;
+  readonly styles: {
+    readonly endpoint: ViewStyle;
+    readonly namedEndpoint: ViewStyle;
+    readonly account: TextStyle;
+    readonly model: TextStyle;
+  };
+  readonly textStyle: TextStyle;
+}) {
+  const { endpoint, styles, textStyle } = props;
+  const named = endpoint.named;
+  return (
+    <View style={named === undefined ? styles.endpoint : [styles.endpoint, styles.namedEndpoint]}>
+      {props.showMark ? <ProviderBadge endpoint={endpoint} /> : null}
+      {named === undefined ? (
+        <Text numberOfLines={1} style={textStyle}>
+          {endpoint.label}
+        </Text>
+      ) : (
+        <>
+          <Text numberOfLines={1} style={[textStyle, styles.account]}>
+            {named.account}
+          </Text>
+          <Text numberOfLines={1} style={[textStyle, styles.model]}>
+            {`· ${named.model}`}
+          </Text>
+        </>
+      )}
     </View>
   );
 }
@@ -124,6 +158,21 @@ export function TranscriptHandoffDivider(props: {
           gap: space.xs,
           maxWidth: 160,
         },
+        // An end that names its account holds two names, so it takes a row of
+        // its own when it must and shrinks to the row; the account gives way.
+        namedEndpoint: {
+          maxWidth: 320,
+          flexShrink: 1,
+        },
+        account: {
+          flexShrink: 1,
+        },
+        // The model never gives way to the account. Its own cap leaves the
+        // mark and a little of the account room in the narrowest row.
+        model: {
+          flexShrink: 0,
+          maxWidth: 200,
+        },
         fromModel: {
           fontSize: typography.meta.fontSize,
           lineHeight: 16,
@@ -167,19 +216,19 @@ export function TranscriptHandoffDivider(props: {
           </View>
           {route === undefined ? null : (
             <View style={styles.route}>
-              <View style={styles.endpoint}>
-                <ProviderBadge endpoint={route.from} />
-                <Text numberOfLines={1} style={styles.fromModel}>
-                  {route.from.label}
-                </Text>
-              </View>
+              <HandoffEndpoint
+                endpoint={route.from}
+                showMark
+                styles={styles}
+                textStyle={styles.fromModel}
+              />
               <Icon color={colors.textTertiary} name="arrow-forward" size={11} />
-              <View style={styles.endpoint}>
-                {route.showToMark ? <ProviderBadge endpoint={route.to} /> : null}
-                <Text numberOfLines={1} style={styles.toModel}>
-                  {route.to.label}
-                </Text>
-              </View>
+              <HandoffEndpoint
+                endpoint={route.to}
+                showMark={route.showToMark}
+                styles={styles}
+                textStyle={styles.toModel}
+              />
             </View>
           )}
         </View>

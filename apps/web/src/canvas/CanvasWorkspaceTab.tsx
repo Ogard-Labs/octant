@@ -1,7 +1,15 @@
 import "../styles/canvas-forms.css";
 import { OctantEmpty } from "../ui/base/OctantEmpty";
 import { useDockBarControls, useDockBarPlacement } from "../shell/dockBarControls";
-import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
+import {
+  useCallback,
+  useContext,
+  useEffect,
+  useMemo,
+  useRef,
+  useState,
+  type ReactNode,
+} from "react";
 import { CanvasDesignSystemPanel } from "./CanvasDesignSystemPanel";
 import type { CanvasClient } from "@octant/client-runtime/canvas-client";
 import type { ProjectId } from "@octant/contracts";
@@ -11,6 +19,7 @@ import {
   decodeCanvasBlockId,
   decodeCanvasPlanTaskId,
   decodeCanvasVersionId,
+  type CanvasBlock,
   type CanvasBlockId,
   type CanvasDefinition,
   type CanvasDesignAssetsOutcome,
@@ -52,7 +61,7 @@ import type {
   CanvasShareSnapshotRevokeRequest,
 } from "@octant/contracts/canvas-share-snapshot";
 import type { WorkspaceTab } from "@octant/contracts/shell";
-import { ChevronDown, Globe, MessageSquare, MoreHorizontal, X } from "../ui/icons";
+import { ChevronDown, Globe, MessageSquare, Ellipsis, X } from "../ui/icons";
 import { OctantButton } from "../ui/base/OctantButton";
 import { OctantDialog } from "../ui/base/OctantDialog";
 import { OctantMenu } from "../ui/base/OctantMenu";
@@ -120,6 +129,10 @@ import type { PlanTaskRuntime } from "./blocks/PlanBlock";
 import type { CanvasChoiceRuntime } from "./blocks/ChoiceBlock";
 import { canvasChoiceMessage, canvasDecisionFormMessage } from "./canvasChoiceMessage";
 import { createCanvasActionRuntime } from "./canvasActionRuntime";
+import { MAX_HOME_CARDS } from "@octant/contracts/shell";
+import { useHomePinning, type HomePinningPort } from "../home/homePinningContext";
+import { WindowNoticeContext } from "../shell/windowNotice";
+import { pinnedCanvasBlockDefaults } from "./homeCanvasPinning";
 import { CanvasView } from "./CanvasView";
 import { CanvasVersionCompare } from "./CanvasVersionCompare";
 import { CanvasWorkspaceTabActions } from "./CanvasWorkspaceTabActions";
@@ -172,6 +185,8 @@ export interface CanvasWorkspaceTabProps {
     readonly canvasId: CanvasId;
     readonly title: string;
   }) => void;
+  /** Pin displayable blocks of this saved Canvas onto the Home board. */
+  readonly homePinning?: HomePinningPort;
   /**
    * Opens a new-thread draft in the Canvas's own Project with a plan task
    * written into it. The person still sends it; nothing is created here.
@@ -191,6 +206,10 @@ function CanvasBarControls(props: { readonly children: ReactNode }) {
 
 export function CanvasWorkspaceTab(props: CanvasWorkspaceTabProps): ReactNode {
   const hosted = useDockBarPlacement() !== undefined;
+  const contextHomePinning = useHomePinning();
+  const homePinning = props.homePinning ?? contextHomePinning;
+  const emitWindowNotice = useContext(WindowNoticeContext);
+  const [homePinStatus, setHomePinStatus] = useState<string | undefined>(undefined);
   const [definition, setDefinition] = useState<CanvasDefinition | undefined>(undefined);
   const [message, setMessage] = useState("Loading canvas…");
   const [history, setHistory] = useState<ReadonlyArray<CanvasVersionHistoryEntry>>([]);
@@ -527,6 +546,41 @@ export function CanvasWorkspaceTab(props: CanvasWorkspaceTabProps): ReactNode {
     loadShares,
     loadExportOffers,
   ]);
+
+  const handlePinBlockToHome = useCallback(
+    (block: CanvasBlock) => {
+      if (homePinning === undefined || definition === undefined) return;
+      const defaults = pinnedCanvasBlockDefaults(block, definition.title);
+      const outcome = homePinning.pinCanvasBlock({
+        canvasId: props.tab.canvasId,
+        blockId: block.blockId,
+        ...defaults,
+      });
+      if (!outcome.placed) {
+        const detail = `Home holds ${String(MAX_HOME_CARDS)} widgets. ${defaults.title} was saved in Yours.`;
+        setHomePinStatus(detail);
+        emitWindowNotice?.({ title: "Saved to Yours", detail, tone: "neutral" });
+        return;
+      }
+      const detail = outcome.updated
+        ? `${defaults.title} is already pinned to Home.`
+        : `${defaults.title} was added to Home.`;
+      setHomePinStatus(detail);
+      emitWindowNotice?.({ title: "Pinned to Home", detail, tone: "success" });
+    },
+    [definition, emitWindowNotice, homePinning, props.tab.canvasId],
+  );
+
+  const pinToHome = useMemo(
+    () =>
+      homePinning === undefined || definition === undefined
+        ? undefined
+        : {
+            isPinned: (blockId: CanvasBlockId) => homePinning.isPinned(props.tab.canvasId, blockId),
+            onPin: handlePinBlockToHome,
+          },
+    [definition, handlePinBlockToHome, homePinning, props.tab.canvasId],
+  );
 
   // Softly refresh when the dock or workspace notices a newer version of the
   // same Canvas without clearing `definition` or unmounting `editSession`.
@@ -2141,7 +2195,7 @@ export function CanvasWorkspaceTab(props: CanvasWorkspaceTabProps): ReactNode {
       ) : null}
       {network.allowed === true ? (
         <OctantButton onClick={() => setDialog("network")} size="sm" type="button" variant="ghost">
-          <Globe aria-hidden="true" size={14} />
+          <Globe aria-hidden="true" size={16} />
           Network on
         </OctantButton>
       ) : null}
@@ -2219,7 +2273,7 @@ export function CanvasWorkspaceTab(props: CanvasWorkspaceTabProps): ReactNode {
           type="button"
           variant={commentsOpen ? "secondary" : "ghost"}
         >
-          <MessageSquare aria-hidden="true" size={14} />
+          <MessageSquare aria-hidden="true" size={16} />
           Comments
           {openThreads.length === 0 ? null : (
             <span className="canvas-workspace-tab__count">{openThreads.length}</span>
@@ -2259,7 +2313,7 @@ export function CanvasWorkspaceTab(props: CanvasWorkspaceTabProps): ReactNode {
             setDialog(chosen);
           }}
           selectionMode="action"
-          trigger={<MoreHorizontal aria-hidden="true" size={16} />}
+          trigger={<Ellipsis aria-hidden="true" size={16} />}
           triggerClassName="canvas-workspace-tab__overflow"
           triggerLabel="More Canvas actions"
           value=""
@@ -2692,6 +2746,7 @@ export function CanvasWorkspaceTab(props: CanvasWorkspaceTabProps): ReactNode {
                 }
               : {})}
             choiceRuntime={choiceRuntime}
+            {...(pinToHome === undefined ? {} : { pinToHome })}
             {...(commentsAvailable
               ? {
                   comments: {
@@ -2704,6 +2759,11 @@ export function CanvasWorkspaceTab(props: CanvasWorkspaceTabProps): ReactNode {
                 }
               : {})}
           />
+          {homePinStatus === undefined ? null : (
+            <p className="sr-only" role="status">
+              {homePinStatus}
+            </p>
+          )}
         </CanvasToolSurface>
         {commentsClient !== undefined && reviseBase !== null ? (
           <aside
@@ -2728,7 +2788,7 @@ export function CanvasWorkspaceTab(props: CanvasWorkspaceTabProps): ReactNode {
                 type="button"
                 variant="ghost"
               >
-                <X aria-hidden="true" size={14} />
+                <X aria-hidden="true" size={16} />
               </OctantButton>
             </div>
             <CanvasCommentsPanel

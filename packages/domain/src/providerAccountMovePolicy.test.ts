@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 import { decodeEventActor } from "@octant/contracts/events";
 import { decodeProviderInstanceId } from "@octant/contracts/providers";
 import {
+  accountMoveMayCopySession,
   decideProviderAccountMove,
   decideUsageLimitHandoff,
   decideUsageLimitHandoffSetting,
@@ -93,6 +94,37 @@ describe("moving a thread to another provider account", () => {
     });
     expect(refusal({ to: { ...work, enabled: true } })).toMatchObject({ reason: "same-account" });
     expect(refusal({ to: undefined })).toMatchObject({ reason: "account-missing" });
+  });
+});
+
+describe("whether a move to another account may keep the provider's own session", () => {
+  const codex = {
+    id: decodeProviderInstanceId("84000000-0000-4000-8000-0000000000b3"),
+    driverKind: "codex" as const,
+  };
+  const otherCodex = {
+    id: decodeProviderInstanceId("84000000-0000-4000-8000-0000000000b4"),
+    driverKind: "codex" as const,
+  };
+
+  it("may when another account of a provider whose sessions can be copied holds it", () => {
+    expect(accountMoveMayCopySession({ sessionAccount: work, targets: [personal] })).toBe(true);
+  });
+
+  it("does not when the thread's last reply ran on another provider, or on the only target", () => {
+    // Picking a Claude Code account after a Codex reply leaves the session
+    // with Codex: the next account has nothing of Claude Code's to take over.
+    expect(accountMoveMayCopySession({ sessionAccount: codex, targets: [personal] })).toBe(false);
+    expect(accountMoveMayCopySession({ sessionAccount: personal, targets: [personal] })).toBe(
+      false,
+    );
+  });
+
+  it("does not for a provider that hands a moved thread over as text, or with no session to copy", () => {
+    expect(accountMoveMayCopySession({ sessionAccount: codex, targets: [otherCodex] })).toBe(false);
+    expect(accountMoveMayCopySession({ sessionAccount: undefined, targets: [personal] })).toBe(
+      false,
+    );
   });
 });
 

@@ -1,10 +1,10 @@
 import { render, screen } from "@testing-library/react";
 import { lazy, Suspense } from "react";
 import { describe, expect, it, vi } from "vitest";
-import { couldNotLoad, LazyPartBoundary, WindowNoticeContext } from "./windowNotice";
+import { couldNotLoadNotice, LazyPartBoundary, WindowNoticeContext } from "./windowNotice";
 
 describe("a part of the window that loads on first use", () => {
-  it("says it could not load where thread notices appear, and leaves the rest drawn", async () => {
+  it("says it could not load in the notice stack, and leaves the rest drawn", async () => {
     const say = vi.fn();
     const Missing = lazy(() => Promise.reject(new Error("chunk failed")));
     vi.spyOn(console, "error").mockImplementation(() => {});
@@ -18,7 +18,9 @@ describe("a part of the window that loads on first use", () => {
         </LazyPartBoundary>
       </WindowNoticeContext.Provider>,
     );
-    await vi.waitFor(() => expect(say).toHaveBeenCalledWith(couldNotLoad("this thread's menu")));
+    await vi.waitFor(() =>
+      expect(say).toHaveBeenCalledWith(couldNotLoadNotice("this thread's menu")),
+    );
     expect(screen.getByText("Sidebar")).toBeVisible();
     expect(say).toHaveBeenCalledTimes(1);
   });
@@ -42,6 +44,6 @@ describe("a part of the window that loads on first use", () => {
     expect(say).toHaveBeenCalledTimes(1);
     rerender(menu(2));
     expect(say).toHaveBeenCalledTimes(2);
-    expect(say).toHaveBeenLastCalledWith(couldNotLoad("this Project's menu"));
+    expect(say).toHaveBeenLastCalledWith(couldNotLoadNotice("this Project's menu"));
   });
 });

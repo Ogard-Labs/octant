@@ -1,4 +1,4 @@
-import { CANVAS_PROTOTYPE_HOST_SWITCH } from "./canvasPrototypeProtocol";
+import { CANVAS_PROTOTYPE_HOST_SWITCH } from "./canvasPrototypeSwitches";
 import { installDesktopProcessErrorNet } from "./desktopProcessErrorNet";
 import {
   loadCanvasPrototypeHostRuntime,

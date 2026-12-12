@@ -8,6 +8,7 @@ import { describe, expect, it, vi } from "vitest";
 import { findComposerQuotes } from "../composer/composerQuote";
 import { appendTerminalSelection, CodeWorkspace } from "./CodeWorkspace";
 import { providerTerminalOffer } from "./providerTerminalOffer";
+import { writeTerminalSplits } from "./terminalSplits";
 import { codeClient, gitObservation, ids, terminalResult } from "./CodeDeliveryPane.test-fixtures";
 import { ServerCodeProjectsContext } from "../projects/serverProjectEntries";
 import { createTabActivationRegistry, TabActivationProvider } from "../shell/TabActivation";
@@ -132,6 +133,81 @@ describe("CodeWorkspace", () => {
     }
   });
 
+  it("wakes a suspended cloud-machine server Project when opening its Git or Terminal tab and loads automatically once awake", async () => {
+    const client = codeClient();
+    const serverProjectId = "77777777-7777-4777-8777-777777777777" as ProjectId;
+    const wakeCloudMachine = vi.fn();
+    const base = controller("approval-gated") as {
+      readonly activeView: { readonly checkout: object; readonly thread: object };
+    };
+    const server = {
+      ...base,
+      activeView: {
+        ...base.activeView,
+        checkout: { ...base.activeView.checkout, kind: "remote-root", head: { kind: "none" } },
+        thread: { ...base.activeView.thread, projectId: serverProjectId },
+      },
+    } as never;
+    const providerValue = (state: "suspended" | "running") => ({
+      refresh: () => undefined,
+      workProjects: [],
+      wakeCloudMachine,
+      cloudMachineWake:
+        state === "suspended" ? { [String(serverProjectId)]: { kind: "waking" as const } } : {},
+      projects: [
+        {
+          projectId: serverProjectId,
+          name: "Boat Box",
+          location: "203.0.113.55:/home/user",
+          cloudMachine: {
+            machineId: "88888888-8888-4888-8888-888888888888" as never,
+            targetId: "octant.boat/cloud-machine" as never,
+            state,
+            stateObservedAt: "2026-12-11T12:00:00.000Z" as never,
+          },
+        },
+      ],
+    });
+
+    const rendered = render(
+      <ServerCodeProjectsContext.Provider value={providerValue("suspended")}>
+        <CodeWorkspace
+          client={client}
+          controller={server}
+          createUuid={uuidFactory()}
+          tab={tab("code-git", "Git")}
+        />
+      </ServerCodeProjectsContext.Provider>,
+    );
+
+    await waitFor(() =>
+      expect(wakeCloudMachine).toHaveBeenCalledWith(serverProjectId, {
+        observedAt: "2026-12-11T12:00:00.000Z",
+      }),
+    );
+    expect(screen.getByText("Waking Boat Box…")).toBeVisible();
+    // Does not race observe-git against the still-suspended machine.
+    expect(client.executeOperation).not.toHaveBeenCalled();
+
+    rendered.rerender(
+      <ServerCodeProjectsContext.Provider value={providerValue("running")}>
+        <CodeWorkspace
+          client={client}
+          controller={server}
+          createUuid={uuidFactory()}
+          tab={tab("code-git", "Git")}
+        />
+      </ServerCodeProjectsContext.Provider>,
+    );
+
+    await waitFor(() =>
+      expect(client.executeOperation).toHaveBeenCalledWith(
+        expect.objectContaining({ kind: "observe-git" }),
+      ),
+    );
+    expect(screen.queryByText("Waking Boat Box…")).toBeNull();
+  });
+
   it("says a retired remote thread's Git and terminal tabs are no longer supported, and asks the host nothing", () => {
     const client = codeClient();
     const base = controller("approval-gated") as {
@@ -221,6 +297,87 @@ describe("CodeWorkspace", () => {
       ),
     );
     expect(await screen.findByRole("region", { name: "Repository terminal" })).toBeVisible();
+  });
+
+  it("split right starts a second shell beside the first", async () => {
+    sessionStorage.clear();
+    const client = codeClient();
+    (client.inspectTerminal as ReturnType<typeof vi.fn>).mockRejectedValue(terminalUnavailable());
+    (client.executeOperation as ReturnType<typeof vi.fn>).mockImplementation(async (command) => {
+      if (command.kind === "attach-terminal") {
+        return String(command.terminalId) === String(ids.thread)
+          ? { ...terminalResult, terminalId: command.terminalId }
+          : terminalUnavailableResult();
+      }
+      if (command.kind === "start-terminal") {
+        return { ...terminalResult, terminalId: command.terminalId };
+      }
+      return terminalUnavailableResult();
+    });
+    const { container } = render(
+      activated(
+        <CodeWorkspace
+          client={client}
+          controller={controller("full-access")}
+          createUuid={uuidFactory()}
+          tab={tab("code-terminal", "Terminal")}
+        />,
+      ),
+    );
+    await screen.findByRole("region", { name: "Repository terminal" });
+
+    fireEvent.contextMenu(screen.getByRole("region", { name: "Terminal pane" }));
+    fireEvent.click(await screen.findByRole("menuitem", { name: "Split right" }));
+
+    await waitFor(() =>
+      expect(screen.getAllByRole("region", { name: "Repository terminal" })).toHaveLength(2),
+    );
+    const starts = (client.executeOperation as ReturnType<typeof vi.fn>).mock.calls
+      .map(([command]) => command as { readonly kind: string; readonly terminalId?: unknown })
+      .filter((command) => command.kind === "start-terminal");
+    // The first shell was already running; only the split's own starts.
+    expect(starts).toHaveLength(1);
+    expect(String(starts[0]?.terminalId)).not.toBe(String(ids.thread));
+    const shells = container.querySelectorAll(".code-terminal-splits__shell");
+    expect(shells[0]).toHaveStyle({ left: "0%", width: "50%", height: "100%" });
+    expect(shells[1]).toHaveStyle({ left: "50%", top: "0%", width: "50%", height: "100%" });
+    sessionStorage.clear();
+  });
+
+  it("starts the tab's own shell, and no restored split's, when a reloaded tab comes forward", async () => {
+    sessionStorage.clear();
+    const splitShell = "d0000000-0000-4000-8000-0000000000f2";
+    writeTerminalSplits(String(TAB_ID), String(ids.thread), {
+      kind: "split",
+      direction: "right",
+      first: { kind: "shell", terminalId: String(ids.thread) },
+      second: { kind: "shell", terminalId: splitShell },
+    });
+    const client = codeClient();
+    (client.inspectTerminal as ReturnType<typeof vi.fn>).mockRejectedValue(terminalUnavailable());
+    (client.executeOperation as ReturnType<typeof vi.fn>).mockImplementation(async (command) =>
+      command.kind === "start-terminal"
+        ? { ...terminalResult, terminalId: command.terminalId }
+        : terminalUnavailableResult(),
+    );
+    render(
+      activated(
+        <CodeWorkspace
+          client={client}
+          controller={controller("full-access")}
+          createUuid={uuidFactory()}
+          tab={tab("code-terminal", "Terminal")}
+        />,
+      ),
+    );
+
+    expect(await screen.findByRole("region", { name: "Repository terminal" })).toBeVisible();
+    expect(await screen.findByRole("button", { name: "Start terminal" })).toBeVisible();
+    const starts = (client.executeOperation as ReturnType<typeof vi.fn>).mock.calls
+      .map(([command]) => command as { readonly kind: string; readonly terminalId?: unknown })
+      .filter((command) => command.kind === "start-terminal");
+    expect(starts.map((command) => String(command.terminalId))).toEqual([String(ids.thread)]);
+    sessionStorage.clear();
   });
 
   it("stays in the native connecting state while an accepted terminal start attaches", async () => {

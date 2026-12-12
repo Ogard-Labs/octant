@@ -1,5 +1,9 @@
+import { mkdtempSync, realpathSync, rmSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
 import { cleanedUpWorktreeSentence } from "@octant/domain/code-worktree-cleanup-policy";
 import {
+  AutomationRunReference,
   decodeAgentRun,
   decodeEventActor,
   decodeCodeCheckoutId,
@@ -7,7 +11,6 @@ import {
   decodeCodeEvidenceReference,
   decodeCodeOperationId,
   decodeSideTaskReportOwed,
-  decodeCodeOperationEventFrame,
   decodeProviderSessionId,
   type CodeOperationEventFrame,
   decodeCodeThread,
@@ -24,6 +27,7 @@ import {
   type WindowId,
   type CodeOperationId,
 } from "@octant/contracts";
+import { decodeCodeOperationEventFrame } from "@octant/contracts/code-operation-events";
 import { ROUTINE_HOST_SCOPE_ID } from "../routineHostScope";
 import type { SideTaskReportEntry } from "../sideTasks/sideTaskReportStore";
 import { SERVER_PROJECT_FILE_ATTACHMENT_REFUSAL } from "../attachments/attachedFiles";
@@ -84,6 +88,106 @@ const thread = (): CodeThread =>
   });
 
 describe("CodeOperationService", () => {
+  it("tells a window that attaches later which extra folder a restarted shell started in", async () => {
+    const extra = realpathSync(mkdtempSync(join(tmpdir(), "octant-terminal-extra-")));
+    try {
+      const snapshot = {
+        terminalId: ids.terminal,
+        status: "running" as const,
+        canRerun: false,
+        transcript: { chunks: [], byteLength: 0, truncated: false, characters: 0 },
+      };
+      const terminals = {
+        launch: vi.fn(async () => snapshot),
+        attach: vi.fn(() => snapshot),
+        observe: vi.fn(() => () => undefined),
+        write: vi.fn(),
+        resize: vi.fn(),
+        terminate: vi.fn(),
+      };
+      const service = new CodeOperationService({
+        authority: {
+          readThread: vi.fn(() => thread()),
+          readCheckout: vi.fn(() =>
+            decodeCodeCheckoutIdentity({
+              id: ids.checkout,
+              repositoryId: thread().repositoryId,
+              kind: "existing-worktree",
+              availability: "available",
+              head: { kind: "branch", name: "feature/exact", oid: "b".repeat(40) },
+              observedAt: "2026-07-21T10:00:00.000Z",
+            }),
+          ),
+          canAccessProject: vi.fn(async () => true),
+          approvalContextDigest: vi.fn(async () => "a".repeat(64)),
+          resolveCheckoutRoot: vi.fn(async () => ({
+            checkoutRoot: "/private/exact-checkout",
+            workingDirectory: "/private/exact-checkout",
+            extraFolders: [extra],
+            shell: "/bin/zsh",
+            credentialReferences: [],
+            environment: {},
+          })),
+        },
+        approvals: { validate: vi.fn(async () => true) },
+        terminals,
+        repositoryTests: {
+          discover: vi.fn(async () => []),
+          run: vi.fn(),
+          cancel: vi.fn(async () => false),
+        },
+        git: {
+          observe: vi.fn(),
+          stage: vi.fn(),
+          unstage: vi.fn(),
+          discard: vi.fn(),
+          commit: vi.fn(),
+          push: vi.fn(),
+        },
+        pullRequests: {
+          ensure: vi.fn(),
+          observeReview: vi.fn(async () => ({ status: "unavailable" as const })),
+        },
+        reviewFindings: { create: vi.fn(), changeState: vi.fn() },
+        turns: {
+          start: vi.fn(async () => ({ state: "running" as const })),
+          answerInput: vi.fn(),
+          answerApproval: vi.fn(),
+          cancel: vi.fn(),
+        },
+        evidence: { put: vi.fn() },
+        events: {
+          replay: vi.fn(() => ({ status: "ok" as const, frames: [], nextCursor: 0 })),
+          append: vi.fn(),
+          historyForThread: vi.fn(() => ({ status: "ok" as const, frames: [] })),
+          summaryForThread: vi.fn(() => ({ status: "ok" as const, frames: [] })),
+        },
+      } as never);
+      const scope = { threadId: ids.thread, checkoutId: ids.checkout, terminalId: ids.terminal };
+
+      await expect(
+        service.execute(ids.window, {
+          kind: "start-terminal",
+          operationId: ids.operation,
+          ...scope,
+          columns: 80,
+          rows: 24,
+          credentialRefs: [],
+          folder: extra,
+        }),
+      ).resolves.toMatchObject({ kind: "terminal-state", startedIn: extra });
+      await expect(
+        service.execute(ids.window, {
+          kind: "attach-terminal",
+          operationId: decodeCodeOperationId("47474747-4747-4474-8474-474747474747"),
+          ...scope,
+        }),
+      ).resolves.toMatchObject({ kind: "terminal-state", startedIn: extra });
+    } finally {
+      rmSync(extra, { recursive: true, force: true });
+    }
+  });
+
   it("uses authoritative window, thread, checkout, root, and credentials without returning them", async () => {
     let terminalOutputObserver: ((snapshot: any) => void) | undefined;
     const removeTerminalOutputObserver = vi.fn();
@@ -651,10 +755,10 @@ describe("CodeOperationService", () => {
     expect(turns.answerApproval).toHaveBeenCalledWith(
       expect.objectContaining({ approvalId: "50505050-5050-4050-8050-505050505050" }),
     );
-    // A request the host did not resolve to its own person has no answer kept.
-    expect(turns.answerApproval.mock.lastCall?.[0]).not.toHaveProperty("answeredByPerson");
-    // The person's answer is kept only while the request still speaks for them:
-    // a device lowered after its request arrived answers for this one call.
+    // A plain allow keeps nothing for the session.
+    expect(turns.answerApproval.mock.lastCall?.[0]).not.toHaveProperty("keepForSession");
+    // A standing Project answer is the person's only while the request still
+    // speaks for them: a device lowered after its request arrived answers once.
     for (const [current, kept] of [
       [false, false],
       [true, true],
@@ -677,7 +781,6 @@ describe("CodeOperationService", () => {
         { initiator: "user", admissionCurrent: () => current },
       );
       const answer = turns.answerApproval.mock.lastCall?.[0];
-      expect(answer?.answeredByPerson === true).toBe(kept);
       expect(answer?.rememberedForProjectBy !== undefined).toBe(kept);
     }
 
@@ -861,6 +964,109 @@ describe("CodeOperationService", () => {
       },
     });
     expect(terminals.terminate).toHaveBeenCalledWith(approvalTerminal);
+  });
+
+  /** A service that answers approvals on an approval-gated thread. */
+  const answering = () => {
+    const activeThread = decodeCodeThread({ ...thread(), executionPolicy: "approval-gated" });
+    const answerApproval = vi.fn(
+      async (_input: Record<string, unknown>): Promise<Record<string, unknown>> => ({
+        state: "running",
+      }),
+    );
+    const service = new CodeOperationService({
+      authority: {
+        readThread: vi.fn(() => activeThread),
+        readCheckout: vi.fn(() =>
+          decodeCodeCheckoutIdentity({
+            id: ids.checkout,
+            repositoryId: activeThread.repositoryId,
+            kind: "existing-worktree",
+            availability: "available",
+            head: { kind: "branch", name: "development", oid: "a".repeat(40) },
+            observedAt: "2026-07-21T10:00:00.000Z",
+          }),
+        ),
+        canAccessProject: vi.fn(async () => true),
+        approvalContextDigest: vi.fn(async () => "a".repeat(64)),
+        resolveCheckoutRoot: vi.fn(async () => ({
+          checkoutRoot: "/tmp/repo",
+          credentialReferences: [],
+        })),
+      } as never,
+      approvals: { validate: vi.fn(async () => false) },
+      terminals: {} as never,
+      repositoryTests: {} as never,
+      git: {} as never,
+      pullRequests: {} as never,
+      reviewFindings: {} as never,
+      turns: { start: vi.fn(), answerInput: vi.fn(), answerApproval, cancel: vi.fn() } as never,
+      evidence: { put: vi.fn(), read: vi.fn(async () => "prompt") } as never,
+      events: {
+        replay: vi.fn(() => ({ status: "ok" as const, frames: [], nextCursor: 0 })),
+        append: vi.fn(),
+      } as never,
+    });
+    return { service, answerApproval };
+  };
+
+  it("keeps a session answer from a device paired at Approve and steer and from a hub-introduced device within its Act item", async () => {
+    // Anyone the route let answer keeps a session answer, a device held at
+    // Approve and steer or one the hub introduced within its Act item as much
+    // as the person; the runtime decides whether the ask offered one.
+    const { service, answerApproval } = answering();
+    for (const initiator of ["agent", "user"] as const) {
+      await service.execute(
+        ids.window,
+        {
+          kind: "answer-provider-approval",
+          operationId: decodeCodeOperationId(
+            initiator === "agent"
+              ? "4e4e4e4e-4e4e-44e4-84e4-4e4e4e4e4e4e"
+              : "4f4f4f4f-4f4f-44f4-84f4-4f4f4f4f4f4f",
+          ),
+          threadId: ids.thread,
+          checkoutId: ids.checkout,
+          approvalId: "50505050-5050-4050-8050-505050505050",
+          decision: "approved",
+          keepForSession: true,
+        },
+        { initiator, admissionCurrent: () => false },
+      );
+      expect(answerApproval.mock.lastCall?.[0]).toMatchObject({ keepForSession: true });
+    }
+  });
+
+  it("hands on a reason from a device paired at Full or at Approve and steer, and from a hub-introduced device within its Act item", async () => {
+    // Anyone the route let answer hands on a reason: a device held below Full
+    // or one the hub introduced as much as the person.
+    const { service, answerApproval } = answering();
+    answerApproval.mockResolvedValue({ state: "running", declineReason: "delivered" });
+    for (const initiator of ["agent", "user"] as const) {
+      await expect(
+        service.execute(
+          ids.window,
+          {
+            kind: "answer-provider-approval",
+            operationId: decodeCodeOperationId(
+              initiator === "agent"
+                ? "4c4c4c4c-4c4c-44c4-84c4-4c4c4c4c4c4c"
+                : "4d4d4d4d-4d4d-44d4-84d4-4d4d4d4d4d4d",
+            ),
+            threadId: ids.thread,
+            checkoutId: ids.checkout,
+            approvalId: "50505050-5050-4050-8050-505050505050",
+            decision: "denied",
+            reason: "Use the staging bucket.",
+          },
+          { initiator },
+        ),
+      ).resolves.toMatchObject({ kind: "provider-turn-state", declineReason: "delivered" });
+      expect(answerApproval.mock.lastCall?.[0]).toMatchObject({
+        decision: "denied",
+        reason: "Use the staging bucket.",
+      });
+    }
   });
 
   it("recovers a stale running turn only while host admission remains current", async () => {
@@ -3425,7 +3631,234 @@ describe("CodeOperationService", () => {
         idempotencyKey: "server-pr-2",
       }),
     ).toMatchObject({ kind: "pull-request-state", state: "unavailable", failureCode: "no-remote" });
+
+    // A remote on a host that is no GitHub host is no remote to open a pull request on.
+    serverRemotes = [
+      {
+        name: "origin",
+        fetch: { kind: "network" as const, url: "git@gitlab.com:acme/site.git" },
+        push: { kind: "network" as const, url: "git@gitlab.com:acme/site.git" },
+      },
+    ];
+    expect(
+      await fixture.service.execute(ids.window, {
+        ...create,
+        operationId: decodeCodeOperationId("51515151-5151-4515-8515-515151515151"),
+        idempotencyKey: "server-pr-3",
+      }),
+    ).toMatchObject({ kind: "pull-request-state", state: "unavailable", failureCode: "no-remote" });
     expect(ensure).toHaveBeenCalledOnce();
+  });
+
+  it("opens a pull request from another local branch only when a worktree of the repository holds it", async () => {
+    const githubRemote = [
+      {
+        name: "origin",
+        fetch: { kind: "network" as const, url: "git@github.com:acme/site.git" },
+        push: { kind: "network" as const, url: "git@github.com:acme/site.git" },
+      },
+    ];
+    const branchWorktree = vi.fn(async ({ branch }: { readonly branch: string }) =>
+      branch === "stack-two" || branch === "trunk"
+        ? {
+            status: "checked-out" as const,
+            oid: "c".repeat(40),
+            worktreeRoot: "/worktrees/two",
+            defaultBranch: branch === "trunk" ? ("yes" as const) : ("no" as const),
+          }
+        : branch === "parked"
+          ? { status: "not-checked-out" as const }
+          : { status: "absent" as const },
+    );
+    const ensure = vi.fn(async () => ({
+      status: "created" as const,
+      draft: false,
+      pullRequest: {
+        number: 8,
+        url: "https://github.com/acme/site/pull/8",
+        state: "open" as const,
+        baseRepository: "acme/site",
+        baseBranch: "development",
+        headOwner: "acme",
+        headBranch: "stack-two",
+      },
+    }));
+    const fixture = providerTurnFixture({
+      git: { observeRemotes: vi.fn(async () => githubRemote), branchWorktree } as never,
+      pullRequests: { ensure } as never,
+      thread: decodeCodeThread({ ...thread(), executionPolicy: "full-access" }),
+    });
+    const create = (head: string, id: number) =>
+      ({
+        kind: "create-pull-request",
+        operationId: decodeCodeOperationId(
+          `61616161-6161-4616-8616-${String(id).padStart(12, "0")}`,
+        ),
+        threadId: ids.thread,
+        checkoutId: ids.checkout,
+        title: "Second layer",
+        body: "",
+        headBranch: head,
+        idempotencyKey: `named-head-${id}`,
+        authorization: { kind: "full-access" },
+      }) as const;
+
+    expect(await fixture.service.execute(ids.window, create("stack-two", 1))).toMatchObject({
+      kind: "pull-request-state",
+      state: "created",
+      number: 8,
+    });
+    expect(ensure).toHaveBeenCalledWith(
+      expect.objectContaining({ headBranch: "stack-two" }),
+      expect.anything(),
+    );
+    for (const [head, id] of [
+      ["development", 2],
+      ["parked", 3],
+      ["missing", 4],
+    ] as const) {
+      expect(await fixture.service.execute(ids.window, create(head, id))).toMatchObject({
+        kind: "operation-failed",
+        failure: { category: "unauthorized" },
+      });
+    }
+    expect(ensure).toHaveBeenCalledOnce();
+    // The default branch may be a head when it is not the base; its push is
+    // where the default-branch rule applies.
+    await fixture.service.execute(ids.window, create("trunk", 5));
+    expect(ensure).toHaveBeenLastCalledWith(
+      expect.objectContaining({ headBranch: "trunk" }),
+      expect.anything(),
+    );
+  });
+
+  it("pushes a named head that is the default branch only as the default-branch rule allows", async () => {
+    const forgeDefault = vi.fn<() => Promise<string | undefined>>(async () => undefined);
+    const run = async (options: {
+      readonly remoteHead: "yes" | "no" | "unknown";
+      readonly switchOn: boolean;
+      readonly approved: boolean;
+    }) => {
+      const push = vi.fn(async () => ({ status: "applied" as const }));
+      const fixture = providerTurnFixture({
+        git: {
+          branchWorktree: async () => ({
+            status: "checked-out" as const,
+            oid: "c".repeat(40),
+            worktreeRoot: "/worktrees/trunk",
+            defaultBranch: options.remoteHead,
+          }),
+          push,
+        } as never,
+        pullRequests: {
+          ensure: vi.fn(),
+          observeReview: vi.fn(),
+          actions: { defaultBranch: forgeDefault },
+        } as never,
+        projectForgeChoices: () =>
+          ({ defaultBranchPush: options.switchOn, comments: true }) as never,
+        thread: decodeCodeThread({ ...thread(), executionPolicy: "full-access" }),
+      });
+      await fixture.service.execute(
+        ids.window,
+        {
+          kind: "push-git",
+          operationId: decodeCodeOperationId("64646464-6464-4646-8646-646464646464"),
+          threadId: ids.thread,
+          checkoutId: ids.checkout,
+          gitOperationId: "65656565-6565-4656-8656-656565656565" as never,
+          remote: "origin",
+          localRef: "refs/heads/trunk",
+          remoteRef: "refs/heads/trunk",
+          expectedHeadOid: "c".repeat(40),
+          expectedStateToken: "b".repeat(64),
+          confirmation: { remote: "origin", refspec: "refs/heads/trunk:refs/heads/trunk" },
+          authorization: options.approved
+            ? { kind: "approved", approvalId: "approval" as never }
+            : { kind: "full-access" },
+        },
+        { pushesNamedHead: true },
+      );
+      return push.mock.calls.length > 0;
+    };
+    // Switch off: Full access alone does not push to the default branch.
+    expect(await run({ remoteHead: "yes", switchOn: false, approved: false })).toBe(false);
+    // Switch on: the thread's usual rule, which Full access satisfies.
+    expect(await run({ remoteHead: "yes", switchOn: true, approved: false })).toBe(true);
+    // Unless the push remote's HEAD names it, GitHub's answer decides: a HEAD
+    // naming another branch may only be what the remote said before a rename.
+    forgeDefault.mockResolvedValue("main");
+    expect(await run({ remoteHead: "unknown", switchOn: false, approved: false })).toBe(true);
+    expect(await run({ remoteHead: "no", switchOn: false, approved: false })).toBe(true);
+    forgeDefault.mockResolvedValue("trunk");
+    expect(await run({ remoteHead: "unknown", switchOn: false, approved: false })).toBe(false);
+    expect(await run({ remoteHead: "no", switchOn: false, approved: false })).toBe(false);
+    // Neither can tell: the push is treated as one to the default branch.
+    forgeDefault.mockResolvedValue(undefined);
+    expect(await run({ remoteHead: "unknown", switchOn: false, approved: false })).toBe(false);
+    expect(await run({ remoteHead: "no", switchOn: false, approved: false })).toBe(false);
+  });
+
+  it("pushes another worktree's branch only for a create from a named head, never forced", async () => {
+    const branchWorktree = vi.fn(async () => ({
+      status: "checked-out" as const,
+      oid: "c".repeat(40),
+      worktreeRoot: "/worktrees/two",
+      defaultBranch: "no" as const,
+    }));
+    const push = vi.fn(async () => ({ status: "applied" as const }));
+    const fixture = providerTurnFixture({
+      git: { branchWorktree, push } as never,
+      // GitHub names another branch as the default.
+      pullRequests: {
+        ensure: vi.fn(),
+        observeReview: vi.fn(),
+        actions: { defaultBranch: async () => "development" },
+      } as never,
+      thread: decodeCodeThread({ ...thread(), executionPolicy: "full-access" }),
+    });
+    const command = (id: number) =>
+      ({
+        kind: "push-git",
+        operationId: decodeCodeOperationId(
+          `62626262-6262-4626-8626-${String(id).padStart(12, "0")}`,
+        ),
+        threadId: ids.thread,
+        checkoutId: ids.checkout,
+        gitOperationId: `63636363-6363-4636-8636-${String(id).padStart(12, "0")}` as never,
+        remote: "origin",
+        localRef: "refs/heads/stack-two",
+        remoteRef: "refs/heads/stack-two",
+        expectedHeadOid: "c".repeat(40),
+        expectedStateToken: "b".repeat(64),
+        confirmation: { remote: "origin", refspec: "refs/heads/stack-two:refs/heads/stack-two" },
+        authorization: { kind: "full-access" },
+      }) as const;
+
+    // Any other push of a branch the thread does not own keeps its refusal.
+    expect(await fixture.service.execute(ids.window, command(1))).toMatchObject({
+      kind: "operation-failed",
+      failure: { category: "unauthorized" },
+    });
+    expect(push).not.toHaveBeenCalled();
+
+    await fixture.service.execute(ids.window, command(2), { pushesNamedHead: true });
+    expect(push).toHaveBeenCalledWith(
+      expect.objectContaining({
+        localRef: "refs/heads/stack-two",
+        namedHead: { branch: "stack-two", worktreeRoot: "/worktrees/two" },
+      }),
+    );
+    expect(push).toHaveBeenCalledWith(expect.not.objectContaining({ force: expect.anything() }));
+
+    expect(
+      await fixture.service.execute(
+        ids.window,
+        { ...command(3), force: { mode: "with-lease", expectedRemoteOid: "d".repeat(40) } },
+        { pushesNamedHead: true },
+      ),
+    ).toMatchObject({ kind: "operation-failed", failure: { category: "unauthorized" } });
+    expect(push).toHaveBeenCalledOnce();
   });
 
   it("records pull request and base repository node IDs on PR creation and forwards them to the link registry", async () => {
@@ -3641,6 +4074,123 @@ describe("CodeOperationService", () => {
         delivery: { kind: "side-task-report", reportIds: [crypto.randomUUID()] },
       }),
     ).resolves.toMatchObject({ kind: "operation-failed", failure: { category: "unauthorized" } });
+    expect(fixture.turns.start).not.toHaveBeenCalled();
+  });
+
+  it("refuses a window's turn that claims a remote result", async () => {
+    const owed = vi.fn(() => true);
+    const fixture = providerTurnFixture({
+      delegationResults: { owed, claim: () => true, delivered: () => undefined },
+    });
+    await expect(
+      fixture.service.execute(ids.window, {
+        ...startProviderTurn,
+        delivery: { kind: "delegation-result", requestIds: [crypto.randomUUID()] },
+      }),
+    ).resolves.toMatchObject({ kind: "operation-failed", failure: { category: "unauthorized" } });
+    expect(owed).not.toHaveBeenCalled();
+    expect(fixture.turns.start).not.toHaveBeenCalled();
+  });
+
+  it("refuses a window's turn that claims a helper question", async () => {
+    const ownQuestion = "d6a1b000-0000-4000-8000-0000000000e1";
+    const pending = vi.fn(
+      (parentThreadId: string, requests: ReadonlyArray<{ readonly requestId: string }>) =>
+        parentThreadId === String(ids.thread) &&
+        requests.every((request) => String(request.requestId) === ownQuestion),
+    );
+    const fixture = providerTurnFixture({
+      recordEvents: true,
+      helperQuestions: { pending, markRead: () => true },
+    });
+    const mark = (requestId: string) => ({
+      kind: "helper-question" as const,
+      requests: [{ runId: "d6a1b000-0000-4000-8000-0000000000e9", requestId }],
+    });
+    await expect(
+      fixture.service.execute(ids.window, { ...startProviderTurn, delivery: mark(ownQuestion) }),
+    ).resolves.toMatchObject({ kind: "operation-failed", failure: { category: "unauthorized" } });
+    expect(pending).not.toHaveBeenCalled();
+
+    // The host may wake the thread only for a question still waiting on it.
+    await expect(
+      fixture.service.execute(ROUTINE_HOST_SCOPE_ID, {
+        ...startProviderTurn,
+        operationId: decodeCodeOperationId("74747474-7474-4474-8474-7474747474e1"),
+        delivery: mark("d6a1b000-0000-4000-8000-0000000000e2"),
+      }),
+    ).resolves.toMatchObject({ kind: "operation-failed", failure: { category: "invalid" } });
+    expect(fixture.turns.start).not.toHaveBeenCalled();
+    await expect(
+      fixture.service.execute(ROUTINE_HOST_SCOPE_ID, {
+        ...startProviderTurn,
+        operationId: decodeCodeOperationId("74747474-7474-4474-8474-7474747474e2"),
+        delivery: mark(ownQuestion),
+      }),
+    ).resolves.toMatchObject({
+      kind: "provider-turn-state",
+      delivery: { kind: "helper-question" },
+    });
+  });
+
+  it("refuses a mark naming another thread's request", async () => {
+    const ownRequest = "d6a1b000-0000-4000-8000-0000000000d1";
+    const otherThreadsRequest = "d6a1b000-0000-4000-8000-0000000000d2";
+    const claim = vi.fn(() => true);
+    const settled = vi.fn();
+    const fixture = providerTurnFixture({
+      recordEvents: true,
+      delegationResults: {
+        owed: (parentThreadId, requestIds) =>
+          parentThreadId === String(ids.thread) &&
+          requestIds.every((requestId) => requestId === ownRequest),
+        claim,
+        delivered: settled,
+      },
+    });
+    const deliver = (operationId: string, requestIds: ReadonlyArray<string>) =>
+      fixture.service.execute(ROUTINE_HOST_SCOPE_ID, {
+        ...startProviderTurn,
+        operationId: decodeCodeOperationId(operationId),
+        delivery: { kind: "delegation-result", requestIds },
+      });
+
+    await expect(
+      deliver("74747474-7474-4474-8474-7474747474d1", [otherThreadsRequest]),
+    ).resolves.toMatchObject({ kind: "operation-failed", failure: { category: "invalid" } });
+    expect(claim).not.toHaveBeenCalled();
+    expect(settled).not.toHaveBeenCalled();
+    expect(fixture.turns.start).not.toHaveBeenCalled();
+
+    await expect(
+      deliver("74747474-7474-4474-8474-7474747474d2", [ownRequest]),
+    ).resolves.toMatchObject({
+      kind: "provider-turn-state",
+      delivery: { kind: "delegation-result", requestIds: [ownRequest] },
+    });
+    expect(claim).toHaveBeenCalledTimes(1);
+    // Settled as delivered only once the turn was journaled.
+    expect(settled).toHaveBeenCalledWith(String(ids.thread), [ownRequest]);
+  });
+
+  it("holds a remote result, without reopening the thread, while the person has marked it Done", async () => {
+    const onSideTaskReportAdmitted = vi.fn();
+    const claim = vi.fn(() => true);
+    const fixture = providerTurnFixture({
+      thread: { ...thread(), completedAt: "2026-07-21T10:00:00.000Z" } as CodeThread,
+      onSideTaskReportAdmitted,
+      delegationResults: { owed: () => true, claim, delivered: () => undefined },
+    });
+
+    const result = await fixture.service.execute(ROUTINE_HOST_SCOPE_ID, {
+      ...startProviderTurn,
+      delivery: { kind: "delegation-result", requestIds: [crypto.randomUUID()] },
+    });
+
+    // Not `invalid`: the delivery waits for the person to reopen the thread.
+    expect(result).toMatchObject({ kind: "operation-failed", failure: { category: "waiting" } });
+    expect(claim).not.toHaveBeenCalled();
+    expect(onSideTaskReportAdmitted).not.toHaveBeenCalled();
     expect(fixture.turns.start).not.toHaveBeenCalled();
   });
 
@@ -3953,6 +4503,183 @@ describe("CodeOperationService", () => {
     );
   });
 
+  it("runs a routine's turn at the level the routine was given, above its thread's", async () => {
+    const fixture = providerTurnFixture({
+      thread: decodeCodeThread({ ...thread(), executionPolicy: "approval-gated" }),
+    });
+
+    await expect(
+      fixture.service.execute(
+        ids.window,
+        { ...startProviderTurn, executionPolicy: "full-access" },
+        {
+          routineRun: Schema.decodeUnknownSync(AutomationRunReference)({
+            automationId: "00000000-0000-4000-8000-000000000a01",
+            runId: "00000000-0000-4000-8000-000000000a02",
+          }),
+        },
+      ),
+    ).resolves.toMatchObject({ kind: "provider-turn-state", state: "running" });
+
+    expect(fixture.turns.start).toHaveBeenCalledWith(
+      expect.objectContaining({
+        thread: expect.objectContaining({ executionPolicy: "full-access" }),
+      }),
+    );
+    expect(fixture.events.append).toHaveBeenCalledWith(
+      expect.objectContaining({
+        event: expect.objectContaining({
+          kind: "conversation-turn-started",
+          executionPolicy: "full-access",
+        }),
+      }),
+    );
+  });
+
+  it("runs a routine's turn at Auto or Ask first as it was given, whatever its thread's Auto", async () => {
+    const routineRun = Schema.decodeUnknownSync(AutomationRunReference)({
+      automationId: "00000000-0000-4000-8000-000000000a01",
+      runId: "00000000-0000-4000-8000-000000000a02",
+    });
+    for (const [threadAuto, routineAuto] of [
+      [true, false],
+      [false, true],
+    ] as const) {
+      const fixture = providerTurnFixture({
+        thread: decodeCodeThread({
+          ...thread(),
+          executionPolicy: "approval-gated",
+          autoApprove: threadAuto,
+        }),
+      });
+      await expect(
+        fixture.service.execute(
+          ids.window,
+          { ...startProviderTurn, executionPolicy: "approval-gated" },
+          { routineRun: routineAuto ? { ...routineRun, autoApprove: true } : routineRun },
+        ),
+      ).resolves.toMatchObject({ kind: "provider-turn-state", state: "running" });
+      expect(fixture.turns.start).toHaveBeenCalledWith(
+        expect.objectContaining({
+          thread: expect.objectContaining({
+            executionPolicy: "approval-gated",
+            autoApprove: routineAuto,
+          }),
+        }),
+      );
+    }
+  });
+
+  it("records the Auto a turn ran with only when the turn was held apart from its thread", async () => {
+    const routineRun = Schema.decodeUnknownSync(AutomationRunReference)({
+      automationId: "00000000-0000-4000-8000-000000000a01",
+      runId: "00000000-0000-4000-8000-000000000a02",
+    });
+    const cases = [
+      // A window that sends the thread's own level follows its thread.
+      { executionPolicy: "full-access", options: {}, recorded: undefined },
+      // A level chosen for one message holds the turn.
+      { executionPolicy: "approval-gated", options: {}, recorded: true },
+      // A routine given Ask first in an Auto thread holds it without Auto.
+      { executionPolicy: "approval-gated", options: { routineRun }, recorded: false },
+    ] as const;
+    for (const { executionPolicy, options, recorded } of cases) {
+      const fixture = providerTurnFixture({
+        thread: decodeCodeThread({
+          ...thread(),
+          executionPolicy: "full-access",
+          autoApprove: true,
+        }),
+      });
+      await expect(
+        fixture.service.execute(ids.window, { ...startProviderTurn, executionPolicy }, options),
+      ).resolves.toMatchObject({ kind: "provider-turn-state", state: "running" });
+      const start = fixture.events.append.mock.calls
+        .map(([input]) => (input as { readonly event: { readonly kind: string } }).event)
+        .find((event) => event.kind === "conversation-turn-started") as
+        | { readonly autoApprove?: boolean }
+        | undefined;
+      expect(start?.autoApprove).toBe(recorded);
+    }
+  });
+
+  it("holds a usage-limit continuation of a held turn without the Auto it lacked, for its whole run, and records it as held", async () => {
+    // The person turned Auto on, and set the thread to the stopped turn's
+    // level, after the stop: the continuation is still held.
+    const fixture = providerTurnFixture({
+      thread: decodeCodeThread({
+        ...thread(),
+        executionPolicy: "approval-gated",
+        autoApprove: true,
+      }),
+    });
+    await expect(
+      fixture.service.execute(
+        ids.window,
+        { ...startProviderTurn, executionPolicy: "approval-gated" },
+        { limitRecovery: true, continuesHeldTurn: { autoApprove: false } },
+      ),
+    ).resolves.toMatchObject({ kind: "provider-turn-state", state: "running" });
+    expect(fixture.turns.start).toHaveBeenCalledWith(
+      expect.objectContaining({
+        thread: expect.objectContaining({ autoApprove: false }),
+        withoutAuto: true,
+      }),
+    );
+    expect(fixture.events.append).toHaveBeenCalledWith(
+      expect.objectContaining({
+        event: expect.objectContaining({
+          kind: "conversation-turn-started",
+          executionPolicy: "approval-gated",
+          autoApprove: false,
+        }),
+      }),
+    );
+  });
+
+  it("lets a continuation of a turn that followed its thread take up the Auto the person turned on", async () => {
+    const fixture = providerTurnFixture({
+      thread: decodeCodeThread({
+        ...thread(),
+        executionPolicy: "approval-gated",
+        autoApprove: true,
+      }),
+    });
+    await expect(
+      fixture.service.execute(ids.window, startProviderTurn, { limitRecovery: true }),
+    ).resolves.toMatchObject({ kind: "provider-turn-state", state: "running" });
+    const input = fixture.turns.start.mock.calls.at(-1)?.[0] as
+      | { readonly thread: { readonly autoApprove?: boolean }; readonly withoutAuto?: true }
+      | undefined;
+    expect(input?.thread.autoApprove).toBe(true);
+    expect(input?.withoutAuto).toBeUndefined();
+  });
+
+  it("runs a routine's turn in a Plan thread as a Plan turn, whatever level the routine was given", async () => {
+    const fixture = providerTurnFixture({
+      thread: decodeCodeThread({ ...thread(), executionPolicy: "plan" }),
+    });
+
+    await expect(
+      fixture.service.execute(
+        ids.window,
+        { ...startProviderTurn, executionPolicy: "full-access" },
+        {
+          routineRun: Schema.decodeUnknownSync(AutomationRunReference)({
+            automationId: "00000000-0000-4000-8000-000000000a01",
+            runId: "00000000-0000-4000-8000-000000000a02",
+          }),
+        },
+      ),
+    ).resolves.toMatchObject({ kind: "provider-turn-state", state: "running" });
+
+    expect(fixture.turns.start).toHaveBeenCalledWith(
+      expect.objectContaining({
+        thread: expect.objectContaining({ executionPolicy: "plan" }),
+      }),
+    );
+  });
+
   it("keeps a Plan thread read-only even when the composer asks to write", async () => {
     const fixture = providerTurnFixture({
       thread: decodeCodeThread({ ...thread(), executionPolicy: "plan" }),
@@ -4085,6 +4812,91 @@ describe("CodeOperationService", () => {
         thread: expect.objectContaining({ executionPolicy: "plan" }),
       }),
     );
+  });
+
+  it("keeps a recorded start that ran without Auto without it when it is started again, whatever its thread's Auto", async () => {
+    const fixture = providerTurnFixture({
+      thread: decodeCodeThread({
+        ...thread(),
+        executionPolicy: "approval-gated",
+        autoApprove: true,
+      }),
+    });
+    fixture.events.replay.mockReturnValue({
+      status: "ok" as const,
+      frames: [
+        {
+          threadId: ids.thread,
+          operationId: startProviderTurn.operationId,
+          cursor: 1,
+          occurredAt: "2026-07-21T10:00:00.000Z",
+          event: {
+            kind: "conversation-turn-started" as const,
+            providerInstanceId: thread().providerInstanceId,
+            modelId: thread().modelId,
+            sessionId: startProviderTurn.sessionId,
+            prompt: startProviderTurn.prompt,
+            executionPolicy: "approval-gated" as const,
+            autoApprove: false,
+          },
+        },
+      ],
+      nextCursor: 1,
+    } as never);
+
+    await expect(fixture.service.execute(ids.window, startProviderTurn)).resolves.toMatchObject({
+      kind: "provider-turn-state",
+      state: "running",
+    });
+
+    expect(fixture.turns.start).toHaveBeenCalledWith(
+      expect.objectContaining({
+        thread: expect.objectContaining({ autoApprove: false }),
+        withoutAuto: true,
+      }),
+    );
+  });
+
+  it("records no held fact for a Strict coordinator's Plan turn or a routine run at its thread's own level", async () => {
+    const routineRun = Schema.decodeUnknownSync(AutomationRunReference)({
+      automationId: "00000000-0000-4000-8000-000000000a01",
+      runId: "00000000-0000-4000-8000-000000000a02",
+    });
+    for (const [fixture, options] of [
+      [
+        providerTurnFixture({
+          thread: decodeCodeThread({
+            ...thread(),
+            executionPolicy: "full-access",
+            coordinator: true,
+          }),
+          isCoordinatorThread: () => true,
+          threadStrict: () => true,
+        }),
+        {},
+      ],
+      [
+        providerTurnFixture({
+          thread: decodeCodeThread({ ...thread(), executionPolicy: "full-access" }),
+        }),
+        { routineRun },
+      ],
+    ] as const) {
+      await expect(
+        fixture.service.execute(
+          ids.window,
+          { ...startProviderTurn, executionPolicy: "full-access" },
+          options,
+        ),
+      ).resolves.toMatchObject({ kind: "provider-turn-state", state: "running" });
+      const start = fixture.events.append.mock.calls
+        .map(([input]) => (input as { readonly event: { readonly kind: string } }).event)
+        .find((event) => event.kind === "conversation-turn-started") as
+        | { readonly autoApprove?: boolean }
+        | undefined;
+      expect(start).toBeDefined();
+      expect(start?.autoApprove).toBeUndefined();
+    }
   });
 
   it("clamps a recorded Full-access turn to a later lower thread grant", async () => {
@@ -4227,6 +5039,8 @@ function providerTurnFixture(
       | "agentRuns"
       | "onSideTaskReportAdmitted"
       | "sideTaskReports"
+      | "delegationResults"
+      | "helperQuestions"
       | "consumeIssueContextFramed"
       | "carryAgentMessages"
       | "confirmAgentMessagesDelivered"
@@ -4242,6 +5056,7 @@ function providerTurnFixture(
       | "evidence"
       | "pullRequests"
       | "pullRequestLinks"
+      | "projectForgeChoices"
       | "recordReviewContent"
       | "resolvePullRequestLineNotesAuthorship"
     >
@@ -4344,6 +5159,171 @@ function providerTurnFixture(
   });
   return { service, turns, events, git, evidence };
 }
+
+describe("CodeOperationService pull", () => {
+  const pullCommand = {
+    kind: "pull-git",
+    operationId: ids.operation,
+    threadId: ids.thread,
+    checkoutId: ids.checkout,
+    gitOperationId: decodeCodeOperationId("54545454-5454-4545-8545-545454545454"),
+    expectedStateToken: "f".repeat(64),
+    expectedHeadOid: "a".repeat(40),
+  } as const;
+
+  function pullFixture(
+    input: {
+      readonly executionPolicy?: CodeThread["executionPolicy"];
+      readonly strict?: boolean;
+      readonly approved?: boolean;
+      readonly runningTurn?: boolean;
+    } = {},
+  ) {
+    const activeThread = decodeCodeThread({
+      ...thread(),
+      executionPolicy: input.executionPolicy ?? "auto-accept-edits",
+    });
+    const pull = vi.fn(async () => ({ status: "applied" as const, oid: "b".repeat(40) }));
+    const validate = vi.fn(async () => input.approved === true);
+    const service = new CodeOperationService({
+      authority: {
+        readThread: vi.fn(() => activeThread),
+        readCheckout: vi.fn(() =>
+          decodeCodeCheckoutIdentity({
+            id: ids.checkout,
+            repositoryId: activeThread.repositoryId,
+            kind: "existing-worktree",
+            availability: "available",
+            head: { kind: "branch", name: "development", oid: "a".repeat(40) },
+            observedAt: "2026-07-21T10:00:00.000Z",
+          }),
+        ),
+        canAccessProject: vi.fn(async () => true),
+        approvalContextDigest: vi.fn(async () => "a".repeat(64)),
+        resolveCheckoutRoot: vi.fn(async () => ({
+          checkoutRoot: "/tmp/repo",
+          credentialReferences: [],
+        })),
+      } as never,
+      approvals: { validate },
+      threadStrict: () => input.strict ?? true,
+      terminals: {} as never,
+      repositoryTests: {} as never,
+      git: { observe: vi.fn(), pull } as never,
+      pullRequests: {} as never,
+      reviewFindings: {} as never,
+      turns: {
+        start: vi.fn(),
+        answerInput: vi.fn(),
+        answerApproval: vi.fn(),
+        cancel: vi.fn(),
+        holdsTurn: () => input.runningTurn === true,
+        threadsWritingIn: () => [],
+        turnRunningIn: () => input.runningTurn === true,
+      },
+      evidence: { put: vi.fn(), read: vi.fn(async () => "prompt") } as never,
+      events: {
+        replay: vi.fn(() => ({ status: "ok" as const, frames: [], nextCursor: 0 })),
+        append: vi.fn(),
+      } as never,
+    });
+    return { service, pull, validate };
+  }
+
+  it("pulls on the person's click outside Strict with no card, while a turn runs, on the host's Git", async () => {
+    const { service, pull, validate } = pullFixture({ strict: false, runningTurn: true });
+    await expect(
+      service.execute(ids.window, pullCommand, { initiator: "user" }),
+    ).resolves.toMatchObject({
+      kind: "git-mutation-state",
+      mutation: "pull",
+      state: "completed",
+      headOid: "b".repeat(40),
+    });
+    expect(validate).not.toHaveBeenCalled();
+    expect(pull).toHaveBeenCalledWith(
+      expect.objectContaining({
+        checkoutRoot: "/tmp/repo",
+        remote: "origin",
+        expectedHeadOid: "a".repeat(40),
+        expectedStateToken: "f".repeat(64),
+        git: "host",
+      }),
+    );
+  });
+
+  it("needs the bound approval under Strict below Full access and then pulls on confined Git", async () => {
+    const waiting = pullFixture({ strict: true });
+    await expect(
+      waiting.service.execute(ids.window, pullCommand, { initiator: "user" }),
+    ).resolves.toMatchObject({
+      kind: "operation-failed",
+      failure: { category: "waiting", message: "Code operation requires approval." },
+    });
+    expect(waiting.pull).not.toHaveBeenCalled();
+
+    const approved = pullFixture({ strict: true, approved: true });
+    await expect(
+      approved.service.execute(ids.window, pullCommand, { initiator: "user" }),
+    ).resolves.toMatchObject({ kind: "git-mutation-state", mutation: "pull", state: "completed" });
+    expect(approved.pull).toHaveBeenCalledWith(expect.objectContaining({ git: "confined" }));
+  });
+
+  const folderPull = {
+    checkoutId: String(ids.checkout),
+    checkoutRoot: "/tmp/repo",
+    remote: "origin",
+    expectedHeadOid: "a".repeat(40),
+    expectedStateToken: "f".repeat(64),
+    git: "host" as const,
+    timeoutMs: 1_000,
+  };
+
+  it("leaves the Project folder for the next fetch while any turn runs in it", async () => {
+    const { service, pull } = pullFixture({ runningTurn: true, executionPolicy: "plan" });
+    await expect(service.pullProjectFolder(folderPull)).resolves.toEqual({
+      status: "turn-running",
+    });
+    expect(pull).not.toHaveBeenCalled();
+  });
+
+  it("takes the person's Pull queue without fetching again, and refuses the person's Pull while it runs", async () => {
+    const { service, pull } = pullFixture({ strict: false });
+    let finish: (() => void) | undefined;
+    pull.mockImplementationOnce(
+      () =>
+        new Promise((resolve) => {
+          finish = () => resolve({ status: "applied", oid: "b".repeat(40) });
+        }),
+    );
+    const automatic = service.pullProjectFolder(folderPull);
+    await Promise.resolve();
+    expect(pull).toHaveBeenCalledWith(
+      expect.objectContaining({ checkoutId: String(ids.checkout), fetched: true }),
+    );
+    await expect(
+      service.execute(ids.window, pullCommand, { initiator: "user" }),
+    ).resolves.toMatchObject({ kind: "operation-failed", failure: { category: "conflict" } });
+    await expect(service.pullProjectFolder(folderPull)).resolves.toEqual({ status: "busy" });
+    finish?.();
+    await expect(automatic).resolves.toEqual({ status: "applied" });
+  });
+
+  it("refuses a pull an agent sends, and any pull in Plan", async () => {
+    const agent = pullFixture({ strict: false });
+    await expect(agent.service.execute(ids.window, pullCommand)).resolves.toMatchObject({
+      kind: "operation-failed",
+      failure: { category: "unauthorized" },
+    });
+    expect(agent.pull).not.toHaveBeenCalled();
+
+    const plan = pullFixture({ strict: false, executionPolicy: "plan" });
+    await expect(
+      plan.service.execute(ids.window, pullCommand, { initiator: "user" }),
+    ).resolves.toMatchObject({ kind: "operation-failed" });
+    expect(plan.pull).not.toHaveBeenCalled();
+  });
+});
 
 describe("CodeOperationService branch switch", () => {
   const switchCommand = {
@@ -4905,22 +5885,20 @@ describe("CodeOperationService terminal readers", () => {
     expect(outputCursorsFor(events, String(abandoned[3]))).toEqual([1]);
   });
 
-  it("reports a shell that was never started as unavailable rather than journaling a failure", async () => {
+  it("answers that a shell was never started without writing to the thread's journal", async () => {
     const { events, service } = readerFixture();
     const result = await service.execute(ids.window, {
       kind: "attach-terminal",
       operationId: ids.operation,
       ...scope,
     });
-    // First open probes with an attach before starting; the answer is a state
-    // the surface can act on, not an operation-failed row on the journal.
+    // A window asks this when a thread opens and again while it stays in
+    // front, before any shell exists. The answer is a state the surface can
+    // act on. Nothing happened on the thread, so no row moves its activity
+    // sequence: a row here sent a thread the person had just read back to
+    // Ready for review.
     expect(result).toMatchObject({ kind: "terminal-state", state: "unavailable" });
-    expect(events.append).toHaveBeenCalledWith({
-      threadId: ids.thread,
-      operationId: ids.operation,
-      expectedCursor: 0,
-      event: { kind: "operation-result", result },
-    });
+    expect(events.append).not.toHaveBeenCalled();
   });
 
   it("waits for a starting shell to finish launching before attaching to it", async () => {

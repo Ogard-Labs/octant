@@ -22,19 +22,25 @@ import { CodeCheckoutBar } from "../code/CodeCheckoutBar";
 import { worktreeMoveRefusalMessage } from "../shell/WorkspaceView";
 import { CodeThreadEnvironment } from "./CodeThreadEnvironment";
 import { ThreadActivityPreviewContext } from "../threadActivity/ThreadActivityEnvironment";
+import {
+  ComposerContextMeterGate,
+  ComposerContextMeterProvider,
+} from "../context/composerContextMeterScope";
+import type { AgentRunClient } from "@octant/client-runtime/agent-run-client";
+import type { AutomationClient } from "@octant/client-runtime";
 
 const codeProjectId = decodeProjectId("00000000-0000-4000-8000-000000000901");
 const tabId = decodeWorkspaceTabId("30000000-0000-4000-8000-00000000000a");
 const codeThreadId = decodeCodeThreadId("00000000-0000-4000-8000-000000000701");
 
-function codeTab(): Extract<WorkspaceTab, { readonly mode: "code" }> {
+function codeTab(): Extract<WorkspaceTab, { readonly kind: "code-overview" }> {
   return decodeWorkspaceTab({
     kind: "code-overview",
     id: tabId,
     threadId: codeThreadId,
     mode: "code",
     title: "Issue 204",
-  }) as Extract<WorkspaceTab, { readonly mode: "code" }>;
+  }) as Extract<WorkspaceTab, { readonly kind: "code-overview" }>;
 }
 
 function codeProject(id: ProjectId = codeProjectId): ProjectSummary {
@@ -383,7 +389,7 @@ describe("CodeThreadEnvironment", () => {
     expect(screen.queryByRole("button", { name: /^Agents/ })).not.toBeInTheDocument();
   });
 
-  it("lists the connected Project's journaled pull requests beneath the environment facts", async () => {
+  it("leaves the Project's other open pull requests out of the panel and reaches them from Pull requests' More menu", async () => {
     const queryProjectPullRequests = vi.fn(async () =>
       decodeCodeProjectPullRequestView({
         version: 1,
@@ -423,13 +429,16 @@ describe("CodeThreadEnvironment", () => {
         generatedAt: "2026-08-21T12:05:00.000Z",
       }),
     );
+    const onOpenPullRequests = vi.fn();
     const pullRequestClient = {
       queryProjectPullRequests,
       refreshProjectPullRequests: vi.fn(),
     };
+    const user = userEvent.setup();
     render(
       <CodeThreadEnvironment
         environmentOpen
+        onOpenPullRequests={onOpenPullRequests}
         project={codeProject()}
         projectClient={projectClient(readyObservation())}
         pullRequestClient={pullRequestClient}
@@ -440,14 +449,17 @@ describe("CodeThreadEnvironment", () => {
     );
 
     await openEnvironment();
-    fireEvent.click(screen.getByRole("button", { name: /Pull requests/ }));
-    expect(await screen.findByText(/#42 Keep the environment useful/)).toBeVisible();
-    // The Environment reads the journaled snapshot only — never the live
-    // repository catalogue the old group used.
-    expect(queryProjectPullRequests).toHaveBeenCalledWith({ version: 1 });
+    await waitFor(() => expect(queryProjectPullRequests).toHaveBeenCalledWith({ version: 1 }));
+    // Other open pull requests in the Project stay in the Pull requests place.
+    expect(screen.queryByText(/Keep the environment useful/)).toBeNull();
+    await user.click(await screen.findByRole("button", { name: "More for pull requests" }));
+    await user.click(
+      await screen.findByRole("menuitem", { name: "All pull requests in this Project" }),
+    );
+    expect(onOpenPullRequests).toHaveBeenCalledOnce();
   });
 
-  it("lists this thread's pull requests in the Changes card and counts them in its folded summary", async () => {
+  it("lists this thread's pull requests in the Pull requests group with its count", async () => {
     const onOpenThreadPullRequest = vi.fn();
     const threadPullRequests = decodeThreadBoardPullRequestSummaries({
       items: [
@@ -482,12 +494,90 @@ describe("CodeThreadEnvironment", () => {
       </CodeThreadEnvironment>,
     );
     await openEnvironment();
-    const changes = screen.getByRole("group", { name: "Changes" });
-    fireEvent.click(within(changes).getByRole("button", { name: /^Pull request 12/ }));
+    const pullRequestsGroup = screen.getByRole("group", { name: "Pull requests 1" });
+    fireEvent.click(within(pullRequestsGroup).getByRole("button", { name: /^Pull request 12/ }));
     expect(onOpenThreadPullRequest).toHaveBeenCalledTimes(1);
-    // Folded, the section still says there is one.
-    fireEvent.click(within(changes).getByRole("button", { name: /^Changes/ }));
-    expect(within(changes).getByText(/· 1 PR$/)).toBeInTheDocument();
+  });
+
+  it("says how many commits the branch is behind and pulls it on the person's click", async () => {
+    const onPull = vi
+      .fn()
+      .mockResolvedValueOnce({
+        status: "refused",
+        message: "This branch and its remote have both moved on.",
+      })
+      .mockResolvedValueOnce({ status: "ok" });
+    const client = projectClient({ ...readyObservation(), commitsBehind: 3 });
+    render(
+      <CodeThreadEnvironment
+        environmentOpen
+        onPull={onPull}
+        project={codeProject()}
+        projectClient={client}
+        tab={codeTab()}
+      >
+        <div />
+      </CodeThreadEnvironment>,
+    );
+    await openEnvironment();
+    expect(screen.getByText("3 commits behind")).toBeVisible();
+
+    fireEvent.click(screen.getByRole("button", { name: "Pull" }));
+    await waitFor(() =>
+      expect(screen.getByText("This branch and its remote have both moved on.")).toBeVisible(),
+    );
+    fireEvent.click(screen.getByRole("button", { name: "Pull" }));
+    await waitFor(() => expect(onPull).toHaveBeenCalledTimes(2));
+    await waitFor(() =>
+      expect(screen.queryByText("This branch and its remote have both moved on.")).toBeNull(),
+    );
+    // Each pull reads the checkout again, so the count follows what Git did.
+    expect(vi.mocked(client.environmentForThread).mock.calls.length).toBeGreaterThan(1);
+  });
+
+  it("says so, and sent nothing, when Pull could not load", async () => {
+    const onPull = vi.fn(async () => {
+      throw new Error("Failed to fetch dynamically imported module");
+    });
+    render(
+      <CodeThreadEnvironment
+        environmentOpen
+        onPull={onPull}
+        project={codeProject()}
+        projectClient={projectClient({ ...readyObservation(), commitsBehind: 1 })}
+        tab={codeTab()}
+      >
+        <div />
+      </CodeThreadEnvironment>,
+    );
+    await openEnvironment();
+    fireEvent.click(screen.getByRole("button", { name: "Pull" }));
+    expect(
+      await screen.findByText("Pull could not load. Check the connection and try again."),
+    ).toBeVisible();
+  });
+
+  it("names a paused background fetch, and draws no behind row when nothing is behind", async () => {
+    render(
+      <CodeThreadEnvironment
+        environmentOpen
+        onPull={vi.fn()}
+        project={codeProject()}
+        projectClient={projectClient({
+          ...readyObservation(),
+          commitsBehind: 0,
+          backgroundFetchStopped: "auth-failed",
+        })}
+        tab={codeTab()}
+      >
+        <div />
+      </CodeThreadEnvironment>,
+    );
+    await openEnvironment();
+    expect(screen.queryByRole("button", { name: "Pull" })).toBeNull();
+    expect(
+      screen.getByText("Background fetch paused: the remote refused Git's credentials."),
+    ).toBeVisible();
   });
 
   it("opens Review from View changes without leaving the thread surface", async () => {
@@ -530,6 +620,31 @@ describe("CodeThreadEnvironment", () => {
     expect(screen.getByTitle(readyObservation().worktreeRoot)).toHaveTextContent(
       "Worktree…/.worktrees/issue-204",
     );
+  });
+
+  it("names the working folder and the branch's checkout apart when the thread works in the Project's own checkout", async () => {
+    render(
+      <CodeThreadEnvironment
+        environmentOpen
+        onExecute={vi.fn() as never}
+        project={codeProject()}
+        projectClient={projectClient({
+          ...readyObservation(),
+          worktreeRoot: readyObservation().repositoryRoot,
+          workingFolder: { id: "main" as never, label: "Main folder", kind: "main" },
+        })}
+        tab={codeTab()}
+      >
+        <div />
+      </CodeThreadEnvironment>,
+    );
+    await openEnvironment();
+    const folder = screen.getByRole("button", { name: /^Working folder/ });
+    const branch = screen.getByText("feature/issue-204").closest(".environment-row");
+    expect(folder).toHaveTextContent("Main folder");
+    // The branch row names the checkout the branch is on, not a folder.
+    expect(branch).toHaveTextContent("Main checkout");
+    expect(branch).not.toHaveTextContent("Main folder");
   });
 
   it("reports an unavailable identity when no project is bound to the tab", () => {
@@ -646,6 +761,30 @@ describe("CodeThreadEnvironment", () => {
       expectedVersion: 1,
       outcomeKind: "local-implementation",
     });
+  });
+
+  it("ends a row that opens a menu in a 12px chevron and leaves a row that opens a tool bare", async () => {
+    render(
+      <CodeThreadEnvironment
+        deliveryOutcome="opened-pr"
+        environmentOpen
+        onExecute={vi.fn(async () => ({ kind: "thread-updated" as const })) as never}
+        project={codeProject()}
+        projectClient={projectClient(readyObservation())}
+        tab={codeTab()}
+      >
+        <div />
+      </CodeThreadEnvironment>,
+    );
+    await openEnvironment();
+
+    const delivers = await screen.findByRole("button", { name: "Delivers, Opened PR" });
+    const mark = delivers.querySelector("svg.environment-row__menu-mark");
+    expect(mark).toHaveAttribute("width", "12");
+    expect(delivers.lastElementChild).toBe(mark);
+    // A row that opens another tool says so by its fill alone.
+    const changes = screen.queryByRole("button", { name: "View changes" });
+    expect(changes?.querySelector(".environment-row__menu-mark") ?? null).toBeNull();
   });
 
   it("keeps keyboard focus on the Working folder row when applying re-reads the checkout", async () => {
@@ -952,6 +1091,151 @@ describe("CodeThreadEnvironment", () => {
       expect(screen.getByRole("button", { name: "Create pull request" })).toBeVisible();
     });
 
+    it("keeps Create pull request available for unrelated linked pull requests and hides it only when this branch already has an open pull request", async () => {
+      const otherBranchPullRequests = decodeThreadBoardPullRequestSummaries({
+        items: [
+          {
+            identity: {
+              projectId: String(codeProjectId),
+              repositoryOwner: "acme",
+              repositoryName: "repo",
+              number: 99,
+            },
+            title: "Reviewed another branch",
+            state: "open",
+            checks: "passing",
+            review: "approved",
+            mergeability: "mergeable",
+            freshness: "fresh",
+            readyToMerge: true,
+          },
+        ],
+        hiddenCount: 0,
+      });
+      const withOtherBranchRow = {
+        queryProjectPullRequests: vi.fn(async () =>
+          decodeCodeProjectPullRequestView({
+            version: 1,
+            query: { version: 1 },
+            projects: [
+              {
+                kind: "connected",
+                projectId: String(codeProjectId),
+                projectName: "Octant",
+                repositoryOwner: "acme",
+                repositoryName: "repo",
+              },
+            ],
+            rows: [
+              {
+                projectId: String(codeProjectId),
+                projectName: "Octant",
+                repositoryOwner: "acme",
+                repositoryName: "repo",
+                number: 99,
+                title: "Reviewed another branch",
+                draft: false,
+                state: "open",
+                mergeability: "mergeable",
+                author: "henrikogaard",
+                baseBranch: "main",
+                headBranch: "feature/other-branch",
+                updatedAt: "2026-08-21T12:00:00.000Z",
+                checks: "passing",
+                review: "approved",
+                linkedThreads: [],
+              },
+            ],
+            repositoriesTruncated: false,
+            pullRequestsTruncated: false,
+            freshness: { status: "fresh" },
+            generatedAt: "2026-08-21T12:05:00.000Z",
+          }),
+        ),
+        refreshProjectPullRequests: vi.fn(),
+      };
+      const first = render(
+        <CodeThreadEnvironment
+          environmentOpen
+          onCreatePullRequest={vi.fn()}
+          onOpenGit={vi.fn()}
+          project={codeProject()}
+          projectClient={projectClient(readyObservation())}
+          pullRequestClient={withOtherBranchRow}
+          tab={codeTab()}
+          threadPullRequests={otherBranchPullRequests}
+        >
+          <div />
+        </CodeThreadEnvironment>,
+      );
+      await openEnvironment();
+      await waitFor(() =>
+        expect(withOtherBranchRow.queryProjectPullRequests).toHaveBeenCalledOnce(),
+      );
+      expect(screen.getByRole("button", { name: "Create pull request" })).toBeVisible();
+      first.unmount();
+
+      const withSameBranchRow = {
+        queryProjectPullRequests: vi.fn(async () =>
+          decodeCodeProjectPullRequestView({
+            version: 1,
+            query: { version: 1 },
+            projects: [
+              {
+                kind: "connected",
+                projectId: String(codeProjectId),
+                projectName: "Octant",
+                repositoryOwner: "acme",
+                repositoryName: "repo",
+              },
+            ],
+            rows: [
+              {
+                projectId: String(codeProjectId),
+                projectName: "Octant",
+                repositoryOwner: "acme",
+                repositoryName: "repo",
+                number: 100,
+                title: "Current checkout pull request",
+                draft: false,
+                state: "open",
+                mergeability: "mergeable",
+                author: "henrikogaard",
+                baseBranch: "main",
+                headBranch: "feature/issue-204",
+                updatedAt: "2026-08-21T12:00:00.000Z",
+                checks: "passing",
+                review: "approved",
+                linkedThreads: [],
+              },
+            ],
+            repositoriesTruncated: false,
+            pullRequestsTruncated: false,
+            freshness: { status: "fresh" },
+            generatedAt: "2026-08-21T12:05:00.000Z",
+          }),
+        ),
+        refreshProjectPullRequests: vi.fn(),
+      };
+      render(
+        <CodeThreadEnvironment
+          environmentOpen
+          onCreatePullRequest={vi.fn()}
+          onOpenGit={vi.fn()}
+          project={codeProject()}
+          projectClient={projectClient(readyObservation())}
+          pullRequestClient={withSameBranchRow}
+          tab={codeTab()}
+          threadPullRequests={otherBranchPullRequests}
+        >
+          <div />
+        </CodeThreadEnvironment>,
+      );
+      await waitFor(() =>
+        expect(screen.queryByRole("button", { name: "Create pull request" })).toBeNull(),
+      );
+    });
+
     it("offers neither row on a clean detached checkout or one that cannot be read", async () => {
       const clean = render(
         <CodeThreadEnvironment
@@ -987,12 +1271,11 @@ describe("CodeThreadEnvironment", () => {
       expect(screen.queryByRole("button", { name: "Create pull request" })).not.toBeInTheDocument();
     });
 
-    it("keeps New task in this Project in a menu on the title row that does not fold the section", async () => {
+    it("keeps New thread in this Project in Changes' More menu without a fold toggle", async () => {
       const user = userEvent.setup();
       await renderChanges(readyObservation());
       expect(screen.queryByRole("button", { name: "New thread in this Project" })).toBeNull();
-      const section = screen.getByRole("button", { name: /^Changes/ });
-      expect(section).toHaveAttribute("aria-expanded", "true");
+      expect(screen.queryByRole("button", { name: /^Changes/ })).toBeNull();
       await user.click(screen.getByRole("button", { name: "More for changes" }));
       expect(
         await screen.findByRole("menuitem", { name: "New thread in this Project" }),
@@ -1003,7 +1286,6 @@ describe("CodeThreadEnvironment", () => {
       expect(screen.queryByRole("menuitem", { name: "Switch branch…" })).toBeNull();
       expect(screen.queryByRole("menuitem", { name: "Move to Project…" })).toBeNull();
       await user.keyboard("{Escape}");
-      expect(section).toHaveAttribute("aria-expanded", "true");
     });
   });
 
@@ -1447,7 +1729,7 @@ describe("CodeThreadEnvironment branch and move actions", () => {
     expect(onSwitchBranch).not.toHaveBeenCalled();
   });
 
-  it("routes the connected repository to the Project's pull requests and hides it when unconnected", async () => {
+  it("offers All pull requests in this Project from Pull requests' More menu when connected and hides it when unconnected", async () => {
     const onOpenPullRequests = vi.fn();
     const connected = {
       ...codeProject(),
@@ -1466,7 +1748,10 @@ describe("CodeThreadEnvironment branch and move actions", () => {
     );
     await openEnvironment();
     const user = userEvent.setup();
-    await user.click(await screen.findByRole("button", { name: "Ogard-Labs/octant" }));
+    await user.click(await screen.findByRole("button", { name: "More for pull requests" }));
+    await user.click(
+      await screen.findByRole("menuitem", { name: "All pull requests in this Project" }),
+    );
     expect(onOpenPullRequests).toHaveBeenCalledOnce();
     first.unmount();
 
@@ -1481,7 +1766,7 @@ describe("CodeThreadEnvironment branch and move actions", () => {
         <div />
       </CodeThreadEnvironment>,
     );
-    expect(screen.queryByRole("button", { name: "Ogard-Labs/octant" })).toBeNull();
+    expect(screen.queryByRole("button", { name: "More for pull requests" })).toBeNull();
   });
 
   it("opens the shared move dialog from the Project row while another same-folder Code Project could take it", async () => {
@@ -1567,5 +1852,267 @@ describe("CodeThreadEnvironment branch and move actions", () => {
     );
     await openEnvironment();
     expect(projectRowElement(withoutList.container)?.tagName).toBe("P");
+  });
+
+  it("lists Environment's groups in the order where it runs, changes, pull requests, running, context", async () => {
+    const connectedProject = {
+      ...codeProject(),
+      connectedRepository: {
+        host: "github.com" as const,
+        owner: "Ogard-Labs",
+        repository: "octant",
+      },
+    } as ProjectSummary;
+    const pullRequestClient = {
+      queryProjectPullRequests: vi.fn(async () =>
+        decodeCodeProjectPullRequestView({
+          version: 1,
+          projects: [
+            {
+              projectId: codeProjectId,
+              projectName: "Octant",
+              kind: "connected",
+              repositoryOwner: "Ogard-Labs",
+              repositoryName: "octant",
+            },
+          ],
+          rows: [],
+          freshness: { status: "fresh", refreshedAt: "2026-07-23T19:57:00.000Z" },
+          truncated: false,
+        }),
+      ),
+      refreshProjectPullRequests: vi.fn(),
+    };
+    const agentRunClient = {
+      parentSummary: vi.fn(async () => ({
+        parentThreadId: String(codeThreadId) as never,
+        entries: [],
+      })),
+    } as unknown as AgentRunClient;
+    const { container } = render(
+      <ComposerContextMeterProvider
+        fallback={{ limits: [], contextTokens: 54_200, contextWindow: 258_000 }}
+        status="ready"
+        subjectKey="code-thread:order"
+      >
+        <ComposerContextMeterGate enabled>
+          <CodeThreadEnvironment
+            agentRunClient={agentRunClient}
+            environmentOpen
+            onOpenPullRequests={vi.fn()}
+            project={connectedProject}
+            projectClient={projectClient({
+              ...readyObservation(),
+              insertions: 84,
+              deletions: 61,
+              changedFileCount: 3,
+              commitsAhead: 2,
+            })}
+            pullRequestClient={pullRequestClient as never}
+            tab={codeTab()}
+            threadPullRequests={decodeThreadBoardPullRequestSummaries({
+              items: [
+                {
+                  identity: {
+                    projectId: codeProjectId,
+                    repositoryOwner: "Ogard-Labs",
+                    repositoryName: "octant",
+                    number: 3101,
+                  },
+                  title: "Move the phone app to the new tab bar",
+                  state: "open",
+                  checks: "pending",
+                  review: "none",
+                  mergeability: "mergeable",
+                  readyToMerge: false,
+                  freshness: "fresh",
+                },
+              ],
+              hiddenCount: 0,
+            })}
+          >
+            <div />
+          </CodeThreadEnvironment>
+        </ComposerContextMeterGate>
+      </ComposerContextMeterProvider>,
+    );
+    await openEnvironment();
+
+    const groups = Array.from(container.querySelectorAll("[data-environment-group]")).map((el) =>
+      el.getAttribute("data-environment-group"),
+    );
+    expect(groups).toEqual(["where", "changes", "pull-requests", "running", "context"]);
+    // Plain groups: no fold toggles on the five outer groups.
+    expect(container.querySelectorAll(".environment-card__toggle")).toHaveLength(0);
+  });
+
+  it("keeps every action the panel had", async () => {
+    const user = userEvent.setup();
+    const onMoveToProject = vi.fn();
+    const onOpenChanges = vi.fn();
+    const onOpenGit = vi.fn();
+    const onCreatePullRequest = vi.fn();
+    const onOpenPullRequests = vi.fn();
+    const onLinkIssue = vi.fn(async (): Promise<string | undefined> => undefined);
+    const onUnlinkIssue = vi.fn(async (): Promise<string | undefined> => undefined);
+    const onNewThreadInProject = vi.fn();
+    const onOpenWorktrees = vi.fn();
+    const onNewTaskOnBranch = vi.fn();
+    const onExecute = vi.fn(async () => ({ kind: "thread-updated" as const }));
+    const connectedProject = {
+      ...codeProject(),
+      connectedRepository: {
+        host: "github.com" as const,
+        owner: "Ogard-Labs",
+        repository: "octant",
+      },
+      extraFolders: [
+        decodeProjectExtraFolder({
+          canonicalRoot: "/Users/example/Dev/Repos/extra",
+          addedBy: { kind: "local-user", actorId: "30000000-0000-4000-8000-000000000102" },
+          addedAt: "2026-07-16T08:00:00.000Z",
+        }),
+      ],
+    } as ProjectSummary;
+    const sibling = {
+      ...codeProject(decodeProjectId("00000000-0000-4000-8000-000000000902")),
+      name: "Other",
+    } as ProjectSummary;
+    const pullRequestClient = {
+      queryProjectPullRequests: vi.fn(async () =>
+        decodeCodeProjectPullRequestView({
+          version: 1,
+          projects: [
+            {
+              projectId: codeProjectId,
+              projectName: "Octant",
+              kind: "connected",
+              repositoryOwner: "Ogard-Labs",
+              repositoryName: "octant",
+            },
+          ],
+          rows: [],
+          freshness: { status: "fresh", refreshedAt: "2026-07-23T19:57:00.000Z" },
+          truncated: false,
+        }),
+      ),
+      refreshProjectPullRequests: vi.fn(async () =>
+        decodeCodeProjectPullRequestView({
+          version: 1,
+          projects: [
+            {
+              projectId: codeProjectId,
+              projectName: "Octant",
+              kind: "connected",
+              repositoryOwner: "Ogard-Labs",
+              repositoryName: "octant",
+            },
+          ],
+          rows: [],
+          freshness: { status: "fresh", refreshedAt: "2026-07-23T20:00:00.000Z" },
+          truncated: false,
+        }),
+      ),
+    };
+    const automationClient = {
+      list: vi.fn(async () => ({ items: [] })),
+    } as unknown as AutomationClient;
+    const agentRunClient = {
+      parentSummary: vi.fn(async () => ({
+        parentThreadId: String(codeThreadId) as never,
+        entries: [],
+      })),
+    } as unknown as AgentRunClient;
+    const pullRequestReviewClient = {
+      readSettings: vi.fn(async () => ({
+        status: "ready" as const,
+        settings: { mode: "off" as const },
+      })),
+    };
+
+    render(
+      <ComposerContextMeterProvider
+        fallback={{ limits: [], contextTokens: 54_200, contextWindow: 258_000 }}
+        status="ready"
+        subjectKey="code-thread:actions"
+      >
+        <ComposerContextMeterGate enabled>
+          <CodeThreadEnvironment
+            agentRunClient={agentRunClient}
+            automationClient={automationClient}
+            checkoutKind="existing-worktree"
+            deliveryOutcome="opened-pr"
+            environmentOpen
+            onCreatePullRequest={onCreatePullRequest}
+            onExecute={onExecute as never}
+            onLinkIssue={onLinkIssue}
+            onMoveToProject={onMoveToProject}
+            onMoveToWorktree={vi.fn(async () => ({ status: "moved" as const, branch: "feat/a" }))}
+            onNewTaskOnBranch={onNewTaskOnBranch}
+            onNewThreadInProject={onNewThreadInProject}
+            onObserveBranchState={vi.fn()}
+            onOpenChanges={onOpenChanges}
+            onOpenGit={onOpenGit}
+            onOpenPullRequests={onOpenPullRequests}
+            onOpenWorktrees={onOpenWorktrees}
+            onSwitchBranch={vi.fn()}
+            onUnlinkIssue={onUnlinkIssue}
+            project={connectedProject}
+            projectClient={projectClient({
+              ...readyObservation(),
+              insertions: 12,
+              deletions: 4,
+              changedFileCount: 2,
+              commitsAhead: 2,
+            })}
+            projects={[connectedProject, sibling]}
+            pullRequestClient={pullRequestClient as never}
+            pullRequestReviewClient={pullRequestReviewClient as never}
+            tab={codeTab()}
+          >
+            <div />
+          </CodeThreadEnvironment>
+        </ComposerContextMeterGate>
+      </ComposerContextMeterProvider>,
+    );
+    await openEnvironment();
+
+    // Where it runs: Project, Working folder, Extra folders, Branch menu.
+    expect(screen.getByRole("button", { name: /^Working folder/ })).toBeVisible();
+    expect(screen.getByRole("button", { name: /^Extra folders/ })).toBeVisible();
+    expect(screen.getByRole("button", { name: "Branch feature/issue-204" })).toBeVisible();
+
+    // Changes: files changed -> Review, the commits-to-push row -> Git, Delivers,
+    // Create pull request, and Changes' More menu holding Link an issue and New
+    // thread in this Project.
+    await user.click(screen.getByRole("button", { name: "View changes" }));
+    expect(onOpenChanges).toHaveBeenCalledOnce();
+    await user.click(screen.getByRole("button", { name: "2 commits to push" }));
+    expect(onOpenGit).toHaveBeenCalledOnce();
+    expect(screen.getByRole("button", { name: /^Delivers/ })).toBeVisible();
+    await user.click(screen.getByRole("button", { name: "Create pull request" }));
+    expect(onCreatePullRequest).toHaveBeenCalledOnce();
+    await user.click(screen.getByRole("button", { name: "More for changes" }));
+    expect(await screen.findByRole("menuitem", { name: "Link an issue…" })).toBeVisible();
+    expect(screen.getByRole("menuitem", { name: "New thread in this Project" })).toBeVisible();
+    await user.keyboard("{Escape}");
+
+    // Pull requests: Refresh and More menu holding All pull requests in this Project
+    // and Pull request review settings.
+    await user.click(screen.getByRole("button", { name: "Refresh pull requests" }));
+    expect(pullRequestClient.refreshProjectPullRequests).toHaveBeenCalledOnce();
+    await user.click(screen.getByRole("button", { name: "More for pull requests" }));
+    expect(
+      await screen.findByRole("menuitem", { name: "All pull requests in this Project" }),
+    ).toBeVisible();
+    expect(screen.getByRole("menuitem", { name: "Pull request review settings" })).toBeVisible();
+    await user.keyboard("{Escape}");
+
+    // Running: Agents & Routines.
+    expect(screen.getByText("Agents")).toBeVisible();
+    expect(screen.getByText("Automations")).toBeVisible();
+
+    // Context: meter present.
+    expect(screen.getByRole("meter")).toBeVisible();
   });
 });

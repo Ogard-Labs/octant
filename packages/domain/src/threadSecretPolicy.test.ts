@@ -33,10 +33,22 @@ describe("the lifetimes a card offers", () => {
     });
   });
 
-  it.each([true, false])("never offers Remember for an account password (Strict %s)", (strict) => {
-    const offer = resolveThreadSecretOffer({ ...open, kind: "account-password", strict });
-    expect(offer).toMatchObject({ status: "offered" });
-    expect(offer.status === "offered" && offer.lifetimes).not.toContain("remember");
+  it.each([true, false])(
+    "caps an account password at 1 hour and starts on This turn (Strict %s)",
+    (strict) => {
+      expect(resolveThreadSecretOffer({ ...open, kind: "account-password", strict })).toEqual({
+        status: "offered",
+        lifetimes: ["this-command", "this-turn", "1-hour"],
+        defaultLifetime: "this-turn",
+      });
+    },
+  );
+
+  it("starts on This turn for a handle even outside Strict", () => {
+    expect(resolveThreadSecretOffer({ ...open, delivery: "handle" })).toMatchObject({
+      status: "offered",
+      defaultLifetime: "this-turn",
+    });
   });
 
   it("starts on the person's last choice for the name", () => {
@@ -53,8 +65,11 @@ describe("the lifetimes a card offers", () => {
       resolveThreadSecretOffer({ ...open, strict: true, lastLifetime: "remember" }),
     ).toMatchObject({ defaultLifetime: "this-turn" });
     expect(
+      resolveThreadSecretOffer({ ...open, kind: "account-password", lastLifetime: "24-hours" }),
+    ).toMatchObject({ defaultLifetime: "this-turn" });
+    expect(
       resolveThreadSecretOffer({ ...open, kind: "account-password", lastLifetime: "remember" }),
-    ).toMatchObject({ defaultLifetime: "24-hours" });
+    ).toMatchObject({ defaultLifetime: "this-turn" });
   });
 });
 
@@ -74,11 +89,12 @@ describe("the lifetime an answer asks for", () => {
       });
   });
 
-  it("refuses to remember an account password at any level", () => {
+  it("refuses 24 hours, until-archived, and remember for an account password at any level", () => {
     for (const strict of [true, false])
-      expect(
-        decideThreadSecretLifetime({ ...open, kind: "account-password", strict }, "remember"),
-      ).toEqual({ status: "refused", failure: "lifetime-not-offered" });
+      for (const lifetime of ["24-hours", "until-archived", "remember"] as const)
+        expect(
+          decideThreadSecretLifetime({ ...open, kind: "account-password", strict }, lifetime),
+        ).toEqual({ status: "refused", failure: "lifetime-not-offered" });
   });
 
   it("refuses any lifetime in Chat", () => {
@@ -102,6 +118,25 @@ describe("how a saved secret reaches its use", () => {
     expect(resolveThreadSecretDelivery(file)).toBe("file-and-environment");
     expect(resolveThreadSecretDelivery({ ...file, strict: true })).toBe("environment");
     expect(resolveThreadSecretDelivery({ ...file, commandsConfined: true })).toBe("environment");
+  });
+
+  it("writes no file for environment delivery or an account password when run-with-secret is available", () => {
+    expect(resolveThreadSecretDelivery({ ...file, requested: "environment" })).toBe("environment");
+    expect(resolveThreadSecretDelivery({ ...file, kind: "account-password" })).toBe("environment");
+    expect(
+      resolveThreadSecretDelivery({
+        ...file,
+        kind: "account-password",
+        hasRunWithSecret: true,
+      }),
+    ).toBe("environment");
+    expect(
+      resolveThreadSecretDelivery({
+        ...file,
+        kind: "account-password",
+        hasRunWithSecret: false,
+      }),
+    ).toBe("file-and-environment");
   });
 
   it("writes no file for a secret that lasts one command", () => {

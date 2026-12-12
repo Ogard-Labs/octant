@@ -42,6 +42,8 @@ export interface DockToolCapabilities {
   readonly addAgentInvoked: boolean;
   /** An existing Chat, Work, or Code thread, including one with zero children. */
   readonly hasExistingThread: boolean;
+  /** Whether Navigator is available on this host and may be added as a thread dock tab. */
+  readonly hasNavigator?: boolean;
   /**
    * The thread is a Code thread in a Project on one of the person's servers.
    * Absent for every other thread.
@@ -52,6 +54,10 @@ export interface DockToolCapabilities {
    * Absent for every other thread.
    */
   readonly serverWork?: boolean;
+  /** The active thread is a Chat thread (no bound Project folder). */
+  readonly chatMode?: boolean;
+  /** A cited file was opened in this thread during this session. */
+  readonly hasCitedFile?: boolean;
 }
 
 /**
@@ -63,6 +69,7 @@ export interface DockToolCapabilities {
  */
 const SERVER_CHECKOUT_TOOLS: ReadonlySet<RightUtilityDockSurfaceId> = new Set([
   "side-chat",
+  "navigator",
   "document",
   "artifacts",
   "plan",
@@ -82,6 +89,7 @@ const SERVER_CHECKOUT_TOOLS: ReadonlySet<RightUtilityDockSurfaceId> = new Set([
 const SERVER_WORK_TOOLS: ReadonlySet<RightUtilityDockSurfaceId> = new Set([
   "files",
   "side-chat",
+  "navigator",
   "document",
   "artifacts",
   "plan",
@@ -98,11 +106,16 @@ export function isDockToolLaunchable(
   surface: RightUtilityDockSurfaceId,
   capabilities: DockToolCapabilities,
 ): boolean {
+  // One pull request opens for a named identity, never blank from the + menu.
+  if (surface === "pull-request") return false;
+  // Chat has no bound Project folder, so Files opens only from a cited file.
+  if (surface === "files" && capabilities.chatMode === true) return false;
   if (capabilities.serverCheckout === true && !SERVER_CHECKOUT_TOOLS.has(surface)) return false;
   if (capabilities.serverWork === true && !SERVER_WORK_TOOLS.has(surface)) return false;
   if (surface === "plan") return capabilities.hasPlanArtifact === true;
   if (surface === "delivery") return capabilities.hasDelivery === true;
   if (surface === "document") return capabilities.hasWrittenDocument;
+  if (surface === "navigator") return capabilities.hasNavigator === true;
   // Always listed: a tool that comes and goes with the Project moved the
   // menu under the pointer. `dockToolUnavailableReason` draws it disabled.
   if (surface === "ios-simulator") return true;
@@ -120,11 +133,16 @@ export function isDockToolStillOpenable(
   surface: RightUtilityDockSurfaceId,
   capabilities: DockToolCapabilities,
 ): boolean {
+  if (surface === "pull-request") return true;
+  if (surface === "files" && capabilities.chatMode === true) {
+    return capabilities.hasCitedFile === true;
+  }
   if (capabilities.serverCheckout === true && !SERVER_CHECKOUT_TOOLS.has(surface)) return false;
   if (capabilities.serverWork === true && !SERVER_WORK_TOOLS.has(surface)) return false;
   if (surface === "plan") return capabilities.hasPlanArtifact !== false;
   if (surface === "delivery") return capabilities.hasDelivery !== false;
   if (surface === "document") return capabilities.hasWrittenDocument;
+  if (surface === "navigator") return capabilities.hasNavigator === true;
   if (surface === "ios-simulator") return capabilities.hasAppleSimulator;
   if (surface === "agents") {
     return (

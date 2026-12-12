@@ -132,6 +132,61 @@ export function ExtensionToolApprovalCard(props: ExtensionToolApprovalCardProps)
     );
   }
 
+  // A connector app's page asked, not the model. The host cannot tell a
+  // person's tap in the page from the page's own script, so the answer covers
+  // this call and is never kept, as on the desktop card.
+  if (pending.askedByApp === true) {
+    const appInput = pending.inputJson === "" ? "(empty input)" : pending.inputJson;
+    const appInputClamped =
+      appInput.split("\n").length > INPUT_LINES || appInput.length > INPUT_LINES * 40;
+    return (
+      <AskSlot>
+        <View
+          style={[styles.card, { borderColor: colors.border }]}
+          testID="mobile-extension-tool-approval"
+        >
+          <Text style={[mobileTypography.body, { color: colors.textPrimary }]}>
+            {`The app asks to run ${pending.mcpToolName}`}
+          </Text>
+          <Text style={[mobileTypography.caption, { color: colors.textSecondary }]}>
+            {`Server: ${pending.serverName}. The app in this thread asked for this call, not the model. Allowing runs it once.`}
+          </Text>
+          <Text
+            numberOfLines={expanded ? undefined : INPUT_LINES}
+            style={[mobileTypography.caption, { color: colors.textSecondary }]}
+            testID="mobile-extension-tool-approval-input"
+          >
+            {appInput}
+          </Text>
+          {appInputClamped ? (
+            <Pressable
+              accessibilityRole="button"
+              hitSlop={12}
+              onPress={() => setExpanded((open) => !open)}
+              testID="mobile-extension-tool-approval-show-all"
+            >
+              <Text style={[mobileTypography.caption, { color: colors.textPrimary }]}>
+                {expanded ? MOBILE_COPY.approvalShowLess : MOBILE_COPY.approvalShowAll}
+              </Text>
+            </Pressable>
+          ) : null}
+          {props.watchingOnly === true ? null : (
+            <ApprovalDecisionButtons
+              allowLabel="Allow once"
+              busy={busy}
+              denyLabel="Decline"
+              onAllow={() => void decide("approved")}
+              onDeny={() => void decide("denied")}
+            />
+          )}
+          {note === undefined ? null : (
+            <Text style={[mobileTypography.caption, { color: colors.textSecondary }]}>{note}</Text>
+          )}
+        </View>
+      </AskSlot>
+    );
+  }
+
   const covers = pending.answerCovers ?? "call";
   const googleApproval = pending.googleApproval;
   // Narrowing to one tool is recorded as a grant, which the host takes only
@@ -149,7 +204,12 @@ export function ExtensionToolApprovalCard(props: ExtensionToolApprovalCardProps)
         testID="mobile-extension-tool-approval"
       >
         <Text style={[mobileTypography.body, { color: colors.textPrimary }]}>
-          {googleApproval?.title ?? `Allow ${pending.mcpToolName}?`}
+          {googleApproval?.title ??
+            (pending.appAsks === "message"
+              ? "Send the app's message as yours?"
+              : pending.appAsks === "save-files"
+                ? "Save the app's files?"
+                : `Allow ${pending.mcpToolName}?`)}
         </Text>
         <Text style={[mobileTypography.caption, { color: colors.textSecondary }]}>
           {googleApproval === undefined

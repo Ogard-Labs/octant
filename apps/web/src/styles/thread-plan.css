@@ -225,14 +225,14 @@
 }
 
 .thread-task-viewer__steps > li[data-step-status="in-progress"] .thread-task-viewer__mark {
-  border-color: var(--octant-accent-text);
+  border-color: var(--oct-in-progress);
 }
 
 .thread-task-viewer__steps > li[data-step-status="in-progress"] .thread-task-viewer__mark::after {
   width: 7px;
   height: 7px;
   border-radius: 50%;
-  background: var(--octant-accent-text);
+  background: var(--oct-in-progress);
   content: "";
 }
 
@@ -397,7 +397,7 @@
 
 .thread-tasks__list > li[data-task-state="running"] .thread-tasks__mark,
 .thread-tasks__list > li[data-task-state="running"] .thread-tasks__mark > svg {
-  color: var(--octant-accent-text);
+  color: var(--oct-in-progress);
 }
 
 .thread-tasks__summary {

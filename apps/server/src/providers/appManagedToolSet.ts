@@ -6,6 +6,7 @@ import type {
   ThreadCanvasPreviewReceipt,
   ThreadRoutineReceipt,
 } from "@octant/contracts";
+import type { ConnectorAppCapture } from "../persistence/threadConnectorAppStore";
 
 export interface AppManagedToolSet {
   readonly definitions: ReadonlyArray<ProviderToolDefinition>;
@@ -59,6 +60,11 @@ export interface AppManagedToolSet {
     readonly routine?: ThreadRoutineReceipt;
     /** Set when the call previewed a Canvas; the tool row draws that version. */
     readonly canvasPreview?: ThreadCanvasPreviewReceipt;
+    /**
+     * Set when a connector's tool named an app and its page was read. The
+     * turn keeps it with the call and puts only its digest on the step.
+     */
+    readonly connectorApp?: ConnectorAppCapture;
   }>;
 }
 

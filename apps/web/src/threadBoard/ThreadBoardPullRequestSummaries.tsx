@@ -103,7 +103,7 @@ export function ThreadBoardPullRequestSummaries(props: ThreadBoardPullRequestSum
               type="button"
               variant="bare"
             >
-              <GitPullRequest aria-hidden="true" className="icon" size={12} />
+              <GitPullRequest aria-hidden="true" className="icon" size={16} />
               <span className="board-card-pr-title">{summary.title}</span>
               <span className="board-card-pr-meta">
                 {repo} #{summary.identity.number}

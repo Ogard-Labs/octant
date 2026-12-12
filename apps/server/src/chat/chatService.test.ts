@@ -1,4 +1,9 @@
-import { PersonSentTurns, UsageLimitDefaults } from "../usage/usageLimitDefaults";
+import { storedUsageLimitDefaultRecords, UsageLimitDefaults } from "../usage/usageLimitDefaults";
+import {
+  connectorAppKeeper,
+  connectorAppPageDigest,
+  readThreadConnectorApp,
+} from "../persistence/threadConnectorAppStore";
 import { HOST_DRAINING_REFUSAL, HostDrain } from "../hostDrain";
 import { createPersonMemoryAccess } from "../personMemory/personMemoryAccess";
 import { videoOfferDecisionRules } from "../video/videoOfferDecisionRules";
@@ -395,9 +400,6 @@ function openFixture(options?: {
     /** The outcome of the n-th turn the provider is sent, counting from zero. */
     | ((turnIndex: number) => "completed" | "waiting" | "interrupted" | "limited" | "failed");
   readonly usageLimitResetsAt?: string;
-  readonly providerNativeExecute?: (
-    input: import("./research/researchRouter").ResearchExecuteInput,
-  ) => Promise<import("./research/researchRouter").ProviderNativeResearchResultSet>;
   readonly resolveAppManagedTools?: (input: {
     readonly windowId: WindowId;
     readonly thread: ChatThread;
@@ -456,6 +458,7 @@ function openFixture(options?: {
     ) => ReadonlyArray<import("../sideTasks/sideTaskReportStore").SideTaskReportEntry>;
     readonly recordIngestion: () => boolean;
   };
+  readonly helperQuestions?: ChatServiceOptions["helperQuestions"];
   readonly gatherMultiModelRuntimeFacts?: (input: {
     readonly pool: import("@octant/contracts/multi-model-pool").MultiModelPool;
     readonly mode: import("@octant/contracts/modes").OctantMode;
@@ -812,9 +815,6 @@ function openFixture(options?: {
   };
   const researchRouter = new ResearchRouter({
     webSearch: { search: async () => ({ query: "x", backend: "searxng", results: [] }) },
-    ...(options?.providerNativeExecute === undefined
-      ? {}
-      : { providerNativeExecute: options.providerNativeExecute }),
   });
   const threadWork = new ThreadWorkService({
     persistence,
@@ -916,6 +916,7 @@ function openFixture(options?: {
       : { gatherMultiModelRuntimeFacts: options.gatherMultiModelRuntimeFacts }),
     ...(options?.agentRuns === undefined ? {} : { agentRuns: options.agentRuns }),
     ...(options?.sideTaskReports === undefined ? {} : { sideTaskReports: options.sideTaskReports }),
+    ...(options?.helperQuestions === undefined ? {} : { helperQuestions: options.helperQuestions }),
     ...(options?.unfinishedWork === undefined ? {} : { unfinishedWork: options.unfinishedWork }),
     ...(options?.issueContext === undefined ? {} : { issueContext: options.issueContext }),
     ...(options?.linearIssueContext === undefined
@@ -2203,6 +2204,7 @@ describe("ChatService", () => {
       issueContext: {
         prepare: async () => ({
           status: "ready" as const,
+          host: "github.com",
           framed: { section: "workspace-context" as const, text: "framed" },
         }),
         bindCreatedThread: () => {
@@ -6385,6 +6387,45 @@ describe("ChatService", () => {
     expect(service.read(created.thread.id).turns[0]).toEqual(first.turns[0]);
   });
 
+  it("starts a fresh-session Chat run on a clean provider session with no handoff", async () => {
+    for (const ownership of [
+      { nativeConversation: true },
+      { resumableHostConversation: true },
+      {},
+    ] as const) {
+      const { service, fakeDriver } = openFixture(ownership);
+      const created = await service.execute({
+        kind: "create-chat-thread",
+        hostId: "local",
+        title: "Fresh runs",
+      });
+      if (created.kind !== "thread-created") throw new Error("Expected thread.");
+      await service.execute({
+        kind: "send-chat-turn",
+        threadId: created.thread.id,
+        expectedVersion: created.thread.version,
+        prompt: "Remember this conversation",
+      });
+      const first = service.read(created.thread.id);
+      await service.execute({
+        kind: "send-chat-turn",
+        threadId: created.thread.id,
+        expectedVersion: first.thread.version,
+        prompt: "Check the inbox",
+        freshContext: true,
+      });
+      expect(fakeDriver.resumeInputs).toEqual([]);
+      expect(fakeDriver.sentTurns[1]?.sessionId).not.toBe(fakeDriver.sentTurns[0]?.sessionId);
+      // Nothing of the thread is handed over or rebuilt.
+      expect(JSON.stringify(fakeDriver.sentTurns[1]?.context)).not.toContain(
+        "Remember this conversation",
+      );
+      const fresh = service.read(created.thread.id).turns[1];
+      expect(fresh?.freshContext).toBe(true);
+      expect(fresh?.attempts[0]?.handoff).toBeUndefined();
+    }
+  });
+
   describe("a provider whose sessions the host can rebuild", () => {
     const historyIn = (
       turn: { readonly context?: ReadonlyArray<{ readonly kind: string }> } | undefined,
@@ -6853,11 +6894,9 @@ describe("ChatService", () => {
       turnOutcome: "limited",
       usageLimitResetsAt: "2099-07-19T13:00:00.000Z",
     });
-    const people = new PersonSentTurns();
     const armed: string[] = [];
     const defaults = new UsageLimitDefaults({
       settings: () => ({ resumeAtReset: true, snoozeUntilReset: false }),
-      personSent: (mode, key) => people.sent(mode, key),
       providerInstanceOf: (_mode, threadId) =>
         String(persistence.readChatThread(threadId as never)?.providerInstanceId),
       refusesHostContinuations: () => false,
@@ -6887,10 +6926,6 @@ describe("ChatService", () => {
       title: "Limited turn",
     });
     if (created.kind !== "thread-created") throw new Error("Expected thread.");
-    const person = {
-      onPersonTurnAdmitted: (turnId: string, attemptId: string) =>
-        people.note("chat", `${turnId}:${attemptId}`),
-    };
     const parked = (attempts: number) =>
       until(
         () =>
@@ -6898,58 +6933,65 @@ describe("ChatService", () => {
           service.read(created.thread.id).turns[0]?.attempts.at(-1)?.outcome === "waiting",
         { timeoutMs: 10_000 },
       );
-    return { service, created, person, armed, parked, unsubscribe };
+    return { service, created, armed, parked, unsubscribe };
   }
 
-  it("arms the default resume at reset only for a stop on a turn the person sent", async () => {
-    const run = async (personSends: boolean) => {
-      const { service, created, person, parked, unsubscribe } = await defaultArmingFixture();
-      await service.execute(
-        {
-          kind: "send-chat-turn",
-          threadId: created.thread.id,
-          expectedVersion: created.thread.version,
-          prompt: "Spend it",
-        },
-        personSends ? person : {},
-      );
-      await parked(1);
-      if (personSends) {
-        await until(() => service.read(created.thread.id).thread.usageResume !== undefined, {
-          timeoutMs: 10_000,
-        });
-      } else {
-        await new Promise((resolve) => setTimeout(resolve, 50));
-      }
-      unsubscribe();
-      return service.read(created.thread.id).thread.usageResume;
-    };
-
-    const armed = await run(true);
+  it("arms the default resume at reset for a stop on any turn, whoever sent it", async () => {
+    const { service, created, parked, unsubscribe } = await defaultArmingFixture();
+    // Sent with no person behind it, as a routine, a wake-up or a delivery sends one.
+    await service.execute({
+      kind: "send-chat-turn",
+      threadId: created.thread.id,
+      expectedVersion: created.thread.version,
+      prompt: "Spend it",
+    });
+    await parked(1);
+    await until(() => service.read(created.thread.id).thread.usageResume !== undefined, {
+      timeoutMs: 10_000,
+    });
+    unsubscribe();
+    const armed = service.read(created.thread.id).thread.usageResume;
     expect(armed?.status).toBe("scheduled");
     expect(armed?.record.origin).toBe("default");
-    // A turn the host sent (a routine, a wake-up, a delivery) is never covered.
-    expect(await run(false)).toBeUndefined();
   });
 
-  it("a host retry that hits the limit again does not arm the default", async () => {
-    const { service, created, person, armed, parked, unsubscribe } = await defaultArmingFixture();
-    await service.execute(
-      {
-        kind: "send-chat-turn",
-        threadId: created.thread.id,
-        expectedVersion: created.thread.version,
-        prompt: "Spend it",
-      },
-      person,
+  it("purging a thread removes the stops the usage-limit defaults armed in it", async () => {
+    const { service, persistence } = openFixture();
+    const armed = storedUsageLimitDefaultRecords(persistence.connection, () =>
+      new Date().toISOString(),
     );
+    const created = await service.execute({
+      kind: "create-chat-thread",
+      hostId: "local",
+      title: "Purged later",
+    });
+    if (created.kind !== "thread-created") throw new Error("Expected thread.");
+    armed.note("chat:stop", String(created.thread.id));
+    expect(armed.has("chat:stop")).toBe(true);
+
+    erasePurgedThread({
+      connection: persistence.connection,
+      mode: "chat",
+      threadId: String(created.thread.id) as never,
+    });
+    expect(armed.has("chat:stop")).toBe(false);
+  });
+
+  it("a host retry that hits the limit again arms the default once more", async () => {
+    const { service, created, armed, parked, unsubscribe } = await defaultArmingFixture();
+    await service.execute({
+      kind: "send-chat-turn",
+      threadId: created.thread.id,
+      expectedVersion: created.thread.version,
+      prompt: "Spend it",
+    });
     await parked(1);
     await until(() => armed.length === 1, { timeoutMs: 10_000 });
     const first = service.read(created.thread.id);
     const turn = first.turns[0];
     const attempt = turn?.attempts[0];
     if (turn === undefined || attempt === undefined) throw new Error("Expected the stop.");
-    // The scheduler's own retry at the reset, which carries no person.
+    // The scheduler's own retry at the reset.
     await service.execute(
       {
         kind: "retry-chat-turn",
@@ -6961,9 +7003,10 @@ describe("ChatService", () => {
       { limitRecovery: true },
     );
     await parked(2);
-    await new Promise((resolve) => setTimeout(resolve, 50));
+    await until(() => armed.length === 2, { timeoutMs: 10_000 });
     unsubscribe();
-    expect(armed).toEqual([String(attempt.id)]);
+    const retried = service.read(created.thread.id).turns[0]?.attempts[1];
+    expect(armed).toEqual([String(attempt.id), String(retried?.id)]);
   });
 
   it("withdraws the scheduled resume when the person cancels it", async () => {
@@ -7737,14 +7780,7 @@ describe("ChatService", () => {
           answerTool: () => Effect.void,
         }),
     } as unknown as ProviderDriver;
-    const { service, persistence } = openFixture({
-      driver,
-      providerNativeExecute: async () => ({
-        query: "x",
-        backend: "provider-native",
-        results: [],
-      }),
-    });
+    const { service, persistence } = openFixture({ driver });
     const created = await service.execute({
       kind: "create-chat-thread",
       hostId: "local",
@@ -9718,6 +9754,16 @@ describe("ChatService", () => {
       }
       return submit(request);
     });
+    const terminals = new Map<string, Array<string>>();
+    const recordTerminal = capacityScheduler.recordTerminal.bind(capacityScheduler);
+    vi.spyOn(capacityScheduler, "recordTerminal").mockImplementation((signal) => {
+      const ended = recordTerminal(signal);
+      terminals.set(String(signal.reservationId), [
+        ...(terminals.get(String(signal.reservationId)) ?? []),
+        ended.reservation.state,
+      ]);
+      return ended;
+    });
     const created = await service.execute({
       kind: "create-chat-thread",
       hostId: "local",
@@ -9771,8 +9817,10 @@ describe("ChatService", () => {
     // staying running until the host restarts. The provider was never confirmed
     // to have stopped, so `ambiguous` — not `reconciled` — is the honest one.
     expect(maintenanceReservationIds.length).toBeGreaterThan(0);
+    // The record itself may already be forgotten, since no bucket this
+    // provider reports counts ended work, so the end is read where it happened.
     for (const reservationId of maintenanceReservationIds) {
-      expect(capacityScheduler.getReservation(reservationId as never)?.state).toBe("ambiguous");
+      expect(terminals.get(reservationId)).toEqual(["ambiguous"]);
     }
   });
 
@@ -10954,6 +11002,369 @@ describe("ChatService", () => {
       if (restored.kind !== "thread-updated") throw new Error("Expected thread-updated result.");
       expect(restored.thread.multiModelPool).toBeUndefined();
     });
+
+    it("falls back cleanly to a ready equal- or lower-cost known model using the production probe without requiring higher-cost opt-in", async () => {
+      const backupProvider = "84000000-0000-4000-8000-000000000041";
+      const pricedModel = (id: string, displayName: string) => ({
+        id,
+        displayName,
+        contextLimit: 8_000,
+        reasoning: "supported" as const,
+        inputModalities: ["text", "document"] as const,
+        options: [],
+        source: "discovered" as const,
+        verification: "verified" as const,
+      });
+      const { service, fakeDriver } = openFixture({
+        probeFor: (id) => {
+          if (id === ids.provider) {
+            return probeFixture({
+              instanceId: decodeProviderInstanceId(ids.provider),
+              readiness: "unavailable",
+              models: [pricedModel("gpt-5.4", "GPT-5.4")],
+            } as unknown as Partial<ProviderProbeResult>);
+          }
+          if (id === backupProvider) {
+            return probeFixture({
+              instanceId: decodeProviderInstanceId(backupProvider),
+              readiness: "ready",
+              models: [pricedModel("gpt-5.4-mini", "GPT-5.4 Mini")],
+            } as unknown as Partial<ProviderProbeResult>);
+          }
+          return undefined;
+        },
+      });
+      const created = await service.execute({
+        kind: "create-chat-thread",
+        hostId: "local",
+        title: "Priced fallback",
+      });
+      if (created.kind !== "thread-created") throw new Error("Expected thread-created result.");
+      const updated = await service.execute({
+        kind: "select-chat-multi-model-pool",
+        threadId: created.thread.id,
+        expectedVersion: created.thread.version,
+        pool: pool({
+          candidates: [
+            poolCandidate("gpt-5.4"),
+            {
+              hostId: "local" as HostId,
+              providerInstanceId: backupProvider,
+              modelId: "gpt-5.4-mini",
+            } as MultiModelPoolCandidate,
+          ],
+          higherCostFallbackAllowed: false,
+        }),
+      });
+      if (updated.kind !== "thread-updated") throw new Error("Expected thread-updated result.");
+
+      const sent = await service.execute({
+        kind: "send-chat-turn",
+        threadId: updated.thread.id,
+        expectedVersion: updated.thread.version,
+        prompt: "Fall back to mini",
+      });
+      if (sent.kind !== "turn-created") throw new Error("Expected turn-created result.");
+      await until(
+        () => service.read(updated.thread.id).turns[0]?.attempts[0]?.outcome === "completed",
+      );
+
+      const view = service.read(updated.thread.id);
+      expect(String(view.turns[0]?.attempts[0]?.providerInstanceId)).toBe(backupProvider);
+      expect(view.turns[0]?.attempts[0]?.modelId).toBe("gpt-5.4-mini");
+      const receipt = view.routeDecisions?.[0]?.decision;
+      expect(receipt?.kind).toBe("selected");
+      if (receipt?.kind === "selected") {
+        expect(receipt.selectionKind).toBe("fallback");
+        expect(receipt.selectedCandidate.modelId).toBe("gpt-5.4-mini");
+        expect(receipt.eligibility[0]?.costRank).toBeGreaterThan(
+          receipt.eligibility[1]?.costRank ?? Number.POSITIVE_INFINITY,
+        );
+      }
+      expect(fakeDriver.sentTurns).toHaveLength(1);
+    });
+
+    it("blocks pricier or unpriced fallback on the production probe while higher-cost fallback is off, and succeeds once opted in", async () => {
+      const pricierProvider = "84000000-0000-4000-8000-000000000042";
+      const customProvider = "84000000-0000-4000-8000-000000000043";
+      const modelEntry = (id: string, displayName: string) => ({
+        id,
+        displayName,
+        contextLimit: 8_000,
+        reasoning: "supported" as const,
+        inputModalities: ["text", "document"] as const,
+        options: [],
+        source: "discovered" as const,
+        verification: "verified" as const,
+      });
+      const { service, fakeDriver } = openFixture({
+        driverKindFor: (id) => (id === customProvider ? "ollama" : "openai-compatible"),
+        probeFor: (id) => {
+          if (id === ids.provider) {
+            return probeFixture({
+              instanceId: decodeProviderInstanceId(ids.provider),
+              readiness: "unavailable",
+              models: [modelEntry("gpt-5.4-mini", "GPT-5.4 Mini")],
+            } as unknown as Partial<ProviderProbeResult>);
+          }
+          if (id === pricierProvider) {
+            return probeFixture({
+              instanceId: decodeProviderInstanceId(pricierProvider),
+              readiness: "ready",
+              models: [modelEntry("gpt-5.4", "GPT-5.4")],
+            } as unknown as Partial<ProviderProbeResult>);
+          }
+          if (id === customProvider) {
+            return probeFixture({
+              instanceId: decodeProviderInstanceId(customProvider),
+              readiness: "ready",
+              models: [modelEntry("gpt-5.4-nano", "Local Alias")],
+            } as unknown as Partial<ProviderProbeResult>);
+          }
+          return undefined;
+        },
+      });
+      const created = await service.execute({
+        kind: "create-chat-thread",
+        hostId: "local",
+        title: "Guarded fallback",
+      });
+      if (created.kind !== "thread-created") throw new Error("Expected thread-created result.");
+      const pricierCandidate = {
+        hostId: "local" as HostId,
+        providerInstanceId: pricierProvider,
+        modelId: "gpt-5.4",
+      } as MultiModelPoolCandidate;
+      const ollamaCandidate = {
+        hostId: "local" as HostId,
+        providerInstanceId: customProvider,
+        modelId: "gpt-5.4-nano",
+      } as MultiModelPoolCandidate;
+
+      const blockedPool = await service.execute({
+        kind: "select-chat-multi-model-pool",
+        threadId: created.thread.id,
+        expectedVersion: created.thread.version,
+        pool: pool({
+          candidates: [poolCandidate("gpt-5.4-mini"), pricierCandidate, ollamaCandidate],
+          higherCostFallbackAllowed: false,
+        }),
+      });
+      if (blockedPool.kind !== "thread-updated") throw new Error("Expected thread-updated result.");
+
+      await expect(
+        service.execute({
+          kind: "send-chat-turn",
+          threadId: blockedPool.thread.id,
+          expectedVersion: blockedPool.thread.version,
+          prompt: "Should wait without opt-in",
+        }),
+      ).rejects.toMatchObject({ failure: { category: "waiting" } });
+
+      const afterBlocked = service.read(blockedPool.thread.id);
+      const blockedDecision = afterBlocked.routeDecisions?.[0]?.decision;
+      expect(blockedDecision?.kind).toBe("waiting");
+      if (blockedDecision?.kind === "waiting") {
+        expect(blockedDecision.eligibility[1]?.reasons).toContain("cost-increase-not-permitted");
+        // Ollama models never inherit cloud API pricing even if a local alias matches a cloud name.
+        expect(blockedDecision.eligibility[2]?.costRank).toBeUndefined();
+        expect(blockedDecision.eligibility[2]?.reasons).toContain("cost-not-comparable");
+      }
+      expect(fakeDriver.sentTurns).toHaveLength(0);
+
+      // Once the user opts into higher-cost fallback, the ready backup serves the turn.
+      const optedInPool = await service.execute({
+        kind: "select-chat-multi-model-pool",
+        threadId: blockedPool.thread.id,
+        expectedVersion: afterBlocked.thread.version,
+        pool: pool({
+          candidates: [poolCandidate("gpt-5.4-mini"), pricierCandidate, ollamaCandidate],
+          higherCostFallbackAllowed: true,
+        }),
+      });
+      if (optedInPool.kind !== "thread-updated") throw new Error("Expected thread-updated result.");
+
+      const sent = await service.execute({
+        kind: "send-chat-turn",
+        threadId: optedInPool.thread.id,
+        expectedVersion: optedInPool.thread.version,
+        prompt: "Now allowed",
+      });
+      if (sent.kind !== "turn-created") throw new Error("Expected turn-created result.");
+      await until(
+        () => service.read(optedInPool.thread.id).turns[0]?.attempts[0]?.outcome === "completed",
+      );
+
+      const afterOptIn = service.read(optedInPool.thread.id);
+      expect(String(afterOptIn.turns[0]?.attempts[0]?.providerInstanceId)).toBe(pricierProvider);
+      expect(afterOptIn.turns[0]?.attempts[0]?.modelId).toBe("gpt-5.4");
+      expect(fakeDriver.sentTurns).toHaveLength(1);
+    });
+
+    it("still compares known model cost ranks when the primary provider is disabled so a cheaper ready backup can serve the turn", async () => {
+      const backupProvider = "84000000-0000-4000-8000-000000000044";
+      const modelEntry = (id: string, displayName: string) => ({
+        id,
+        displayName,
+        contextLimit: 8_000,
+        reasoning: "supported" as const,
+        inputModalities: ["text", "document"] as const,
+        options: [],
+        source: "discovered" as const,
+        verification: "verified" as const,
+      });
+      const { service } = openFixture({
+        providerEnabledFor: (id) => id !== ids.provider,
+        probeFor: (id) =>
+          id === backupProvider
+            ? probeFixture({
+                instanceId: decodeProviderInstanceId(backupProvider),
+                readiness: "ready",
+                models: [modelEntry("gpt-5.4-mini", "GPT-5.4 Mini")],
+              } as unknown as Partial<ProviderProbeResult>)
+            : undefined,
+      });
+      const created = await service.execute({
+        kind: "create-chat-thread",
+        hostId: "local",
+        title: "Disabled primary fallback",
+      });
+      if (created.kind !== "thread-created") throw new Error("Expected thread-created result.");
+      const updated = await service.execute({
+        kind: "select-chat-multi-model-pool",
+        threadId: created.thread.id,
+        expectedVersion: created.thread.version,
+        pool: pool({
+          candidates: [
+            poolCandidate("gpt-5.4"),
+            {
+              hostId: "local" as HostId,
+              providerInstanceId: backupProvider,
+              modelId: "gpt-5.4-mini",
+            } as MultiModelPoolCandidate,
+          ],
+          higherCostFallbackAllowed: false,
+        }),
+      });
+      if (updated.kind !== "thread-updated") throw new Error("Expected thread-updated result.");
+
+      const sent = await service.execute({
+        kind: "send-chat-turn",
+        threadId: updated.thread.id,
+        expectedVersion: updated.thread.version,
+        prompt: "Primary disabled",
+      });
+      if (sent.kind !== "turn-created") throw new Error("Expected turn-created result.");
+      await until(
+        () => service.read(updated.thread.id).turns[0]?.attempts[0]?.outcome === "completed",
+      );
+
+      const view = service.read(updated.thread.id);
+      expect(String(view.turns[0]?.attempts[0]?.providerInstanceId)).toBe(backupProvider);
+      expect(view.turns[0]?.attempts[0]?.modelId).toBe("gpt-5.4-mini");
+      expect(view.routeDecisions?.[0]?.decision).toMatchObject({
+        kind: "selected",
+        selectionKind: "fallback",
+      });
+    });
+
+    it("prices a deployment by its observed servedModelId rather than a cheaper-sounding alias", async () => {
+      const pricierAliasedProvider = "44444444-4444-4444-8444-444444444447" as ProviderInstanceId;
+      const unpricedAliasedProvider = "44444444-4444-4444-8444-444444444448" as ProviderInstanceId;
+      const { service, fakeDriver } = openFixture({
+        probeFor: (id) => {
+          if (id === pricierAliasedProvider) {
+            return probeFixture({
+              instanceId: decodeProviderInstanceId(pricierAliasedProvider),
+              readiness: "ready",
+              models: [
+                {
+                  id: decodeProviderModelId("gpt-5.4-mini"),
+                  servedModelId: "gpt-5.4-pro",
+                  displayName: "Aliased Pro Deployment",
+                  contextLimit: 8_000,
+                  reasoning: "supported" as const,
+                  inputModalities: ["text", "document"] as const,
+                  options: [],
+                  source: "discovered" as const,
+                  verification: "verified" as const,
+                },
+              ],
+            } as unknown as Partial<ProviderProbeResult>);
+          }
+          if (id === unpricedAliasedProvider) {
+            return probeFixture({
+              instanceId: decodeProviderInstanceId(unpricedAliasedProvider),
+              readiness: "ready",
+              models: [
+                {
+                  id: decodeProviderModelId("gpt-5.4-nano"),
+                  servedModelId: "custom-unpriced-v1",
+                  displayName: "Aliased Custom Deployment",
+                  contextLimit: 8_000,
+                  reasoning: "supported" as const,
+                  inputModalities: ["text", "document"] as const,
+                  options: [],
+                  source: "discovered" as const,
+                  verification: "verified" as const,
+                },
+              ],
+            } as unknown as Partial<ProviderProbeResult>);
+          }
+          return probeFixture({
+            instanceId: decodeProviderInstanceId(ids.provider),
+            readiness: "unavailable",
+            models: [],
+          } as unknown as Partial<ProviderProbeResult>);
+        },
+      });
+      const created = await service.execute({
+        kind: "create-chat-thread",
+        hostId: "local",
+        title: "Observed servedModelId cost rank",
+      });
+      if (created.kind !== "thread-created") throw new Error("Expected thread-created result.");
+      const updated = await service.execute({
+        kind: "select-chat-multi-model-pool",
+        threadId: created.thread.id,
+        expectedVersion: created.thread.version,
+        pool: pool({
+          candidates: [
+            poolCandidate("gpt-5.4"),
+            {
+              hostId: "local" as HostId,
+              providerInstanceId: pricierAliasedProvider,
+              modelId: "gpt-5.4-mini",
+            } as MultiModelPoolCandidate,
+            {
+              hostId: "local" as HostId,
+              providerInstanceId: unpricedAliasedProvider,
+              modelId: "gpt-5.4-nano",
+            } as MultiModelPoolCandidate,
+          ],
+          higherCostFallbackAllowed: false,
+        }),
+      });
+      if (updated.kind !== "thread-updated") throw new Error("Expected thread-updated result.");
+
+      await expect(
+        service.execute({
+          kind: "send-chat-turn",
+          threadId: updated.thread.id,
+          expectedVersion: updated.thread.version,
+          prompt: "Must block pricier and unpriced served models",
+        }),
+      ).rejects.toMatchObject({ failure: { category: "waiting" } });
+
+      const decision = service.read(updated.thread.id).routeDecisions?.[0]?.decision;
+      expect(decision?.kind).toBe("waiting");
+      if (decision?.kind === "waiting") {
+        expect(decision.eligibility[1]?.reasons).toContain("cost-increase-not-permitted");
+        expect(decision.eligibility[2]?.costRank).toBeUndefined();
+        expect(decision.eligibility[2]?.reasons).toContain("cost-not-comparable");
+      }
+      expect(fakeDriver.sentTurns).toHaveLength(0);
+    });
   });
 
   describe("rewinding and branching a conversation", () => {
@@ -11493,6 +11904,84 @@ describe("ChatService", () => {
           prompt: "Branch follow-up",
         }),
       ).resolves.toMatchObject({ kind: "turn-created" });
+    });
+
+    it("a branch keeps the apps of the calls it carries", async () => {
+      const { service, persistence } = openFixture();
+      const created = await service.execute({
+        kind: "create-chat-thread",
+        hostId: "local",
+        title: "Source",
+      });
+      if (created.kind !== "thread-created") throw new Error("Expected thread-created result.");
+      const first = await service.execute({
+        kind: "send-chat-turn",
+        threadId: created.thread.id,
+        expectedVersion: service.read(created.thread.id).thread.version,
+        prompt: "Carried question",
+      });
+      if (first.kind !== "turn-created") throw new Error("Expected turn-created result.");
+      await service.execute({
+        kind: "send-chat-turn",
+        threadId: created.thread.id,
+        expectedVersion: service.read(created.thread.id).thread.version,
+        prompt: "Later question",
+      });
+      const source = service.read(created.thread.id);
+      const keep = connectorAppKeeper({
+        connection: persistence.connection,
+        enabled: () => true,
+        clock: () => "2026-12-09T12:00:00.000Z",
+        redact: (text) => text,
+        namesProtectedPath: () => false,
+      });
+      const [carriedAttempt] = source.turns[0]!.attempts;
+      const [laterAttempt] = source.turns[1]!.attempts;
+      for (const attempt of [carriedAttempt!, laterAttempt!]) {
+        keep({
+          mode: "chat",
+          threadId: String(created.thread.id),
+          turnId: String(attempt.id),
+          toolCallId: "call-1",
+          app: {
+            pageDigest: connectorAppPageDigest("<p>app</p>"),
+            html: "<p>app</p>",
+            extensionId: "extension-1",
+            componentId: "weather",
+            packageVersion: "1.0.0",
+            serverName: "weather",
+            toolName: "forecast",
+            resourceUri: "ui://weather/forecast",
+            domains: { connect: [], resource: [], frame: [] },
+            permissions: [],
+            inputJson: "{}",
+            resultJson: "{}",
+          },
+        });
+      }
+
+      const branched = await service.execute({
+        kind: "branch-chat-thread",
+        threadId: created.thread.id,
+        expectedVersion: source.thread.version,
+        turnId: first.turn.id,
+        title: "Branch",
+      });
+      if (branched.kind !== "thread-created") throw new Error("Expected thread-created result.");
+      const branchAttempt = service.read(branched.thread.id).turns[0]!.attempts[0]!;
+      expect(
+        readThreadConnectorApp(persistence.connection, {
+          mode: "chat",
+          threadId: String(branched.thread.id),
+          turnId: String(branchAttempt.id),
+          toolCallId: "call-1",
+        }),
+      ).toMatchObject({ html: "<p>app</p>", serverName: "weather" });
+      expect(
+        persistence.connection
+          .prepare("SELECT count(*) AS apps FROM thread_connector_app_store WHERE thread_id = ?")
+          .get(String(branched.thread.id)),
+      ).toEqual({ apps: 1 });
     });
 
     it("refuses a stale branch without creating a thread", async () => {
@@ -13270,6 +13759,109 @@ describe("agent result delivery", () => {
     recorded = true;
     await deliver();
     expect(order).toEqual(["provider", "marked", "marked", "provider"]);
+  });
+
+  it("wakes a Chat parent for its helper's question only from the host, and only while it waits", async () => {
+    const ownQuestion = "00000000-0000-4000-8000-0000000000e1";
+    let waiting = true;
+    const pending = vi.fn(
+      (_threadId: string, requests: ReadonlyArray<{ readonly requestId: string }>) =>
+        waiting && requests.every((request) => String(request.requestId) === ownQuestion),
+    );
+    const fixture = openFixture({
+      helperQuestions: {
+        pending,
+        markRead: () => true,
+        note: () => "A helper you started waits on a question.",
+      },
+    });
+    const created = await fixture.service.execute({
+      kind: "create-chat-thread",
+      hostId: "local",
+      title: "Parent",
+    });
+    if (created.kind !== "thread-created") throw new Error("Expected thread-created result.");
+    const wake = (requestId: string) => ({
+      kind: "deliver-chat-helper-question",
+      threadId: created.thread.id,
+      expectedVersion: fixture.service.read(created.thread.id).thread.version,
+      requests: [{ runId: "00000000-0000-4000-8000-0000000000e9", requestId }],
+    });
+
+    await expect(
+      fixture.service.execute(wake(ownQuestion), { windowId: decodeWindowId(ids.actor) }),
+    ).rejects.toMatchObject({ failure: { category: "unauthorized" } });
+    expect(pending).not.toHaveBeenCalled();
+    await expect(
+      fixture.service.execute(wake("00000000-0000-4000-8000-0000000000e2")),
+    ).rejects.toMatchObject({ failure: { category: "invalid" } });
+    expect(fixture.service.read(created.thread.id).turns).toHaveLength(0);
+
+    const woken = await fixture.service.execute(wake(ownQuestion));
+    expect(woken).toMatchObject({
+      kind: "turn-created",
+      turn: { delivery: { kind: "helper-question" } },
+    });
+    // A retry answers the turn already journaled, even once the question settled.
+    waiting = false;
+    await expect(fixture.service.execute(wake(ownQuestion))).resolves.toMatchObject({
+      kind: "turn-created",
+      turn: { id: woken.kind === "turn-created" ? woken.turn.id : undefined },
+    });
+  });
+
+  it("holds a helper's question while its Chat parent is marked Done, and marks the parent only just before the wake journals", async () => {
+    const question = "00000000-0000-4000-8000-0000000000e3";
+    const order: string[] = [];
+    let marks = false;
+    const fixture = openFixture({
+      helperQuestions: {
+        pending: () => true,
+        markRead: () => {
+          order.push("marked");
+          return marks;
+        },
+        note: () => {
+          order.push("composed");
+          return "A helper you started waits on a question.";
+        },
+      },
+    });
+    const created = await fixture.service.execute({
+      kind: "create-chat-thread",
+      hostId: "local",
+      title: "Parent",
+    });
+    if (created.kind !== "thread-created") throw new Error("Expected thread-created result.");
+    const threadId = created.thread.id;
+    const wake = () =>
+      fixture.service.execute({
+        kind: "deliver-chat-helper-question",
+        threadId,
+        expectedVersion: fixture.service.read(threadId).thread.version,
+        requests: [{ runId: "00000000-0000-4000-8000-0000000000e9", requestId: question }],
+      });
+
+    await fixture.service.execute({
+      kind: "complete-chat-thread",
+      threadId,
+      expectedVersion: fixture.service.read(threadId).thread.version,
+    });
+    await expect(wake()).rejects.toMatchObject({ failure: { category: "waiting" } });
+    expect(order).toEqual([]);
+    expect(fixture.service.read(threadId).thread.completedAt).toBe(now);
+
+    await fixture.service.execute({
+      kind: "reopen-chat-thread",
+      threadId,
+      expectedVersion: fixture.service.read(threadId).thread.version,
+    });
+    await expect(wake()).rejects.toMatchObject({ failure: { category: "unavailable" } });
+    expect(fixture.service.read(threadId).turns).toHaveLength(0);
+
+    marks = true;
+    await expect(wake()).resolves.toMatchObject({ kind: "turn-created" });
+    expect(order).toEqual(["composed", "marked", "composed", "marked"]);
   });
 
   it("refuses a side-task report delivery the journaled entries do not owe", async () => {

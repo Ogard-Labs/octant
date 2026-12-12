@@ -5,6 +5,7 @@ import type {
   OutsideImageProviderConfiguration,
   OutsideVideoProviderConfiguration,
   OutsideProviderDriverListing,
+  ProviderCliInstallDriverKind,
   ProviderDriverKind,
   ProviderInstance,
   ProviderInstanceId,
@@ -34,7 +35,9 @@ import { OctantAlert } from "../../ui/base/OctantAlert";
 import { OctantButton } from "../../ui/base/OctantButton";
 import { ProviderGlyph } from "../ProviderGlyph";
 import { PROVIDER_LOGOS } from "../providerLogoPaths";
+import type { ProviderCliInstallOutcome } from "../providerCliInstallRequests";
 import type { TransientProviderCredential } from "../useProviderController";
+import { installableDriverKind, providerCliInstallSentence } from "../providerCliInstallCopy";
 import { OutsideDriverAddForm } from "./OutsideDriverAddForm";
 import {
   agentLoopLabel,
@@ -45,7 +48,6 @@ import {
   type ProviderCatalogStatus,
 } from "./providerCatalogPresentation";
 import "../../styles/provider-catalog.css";
-import { MARK_TICK_STROKE_WIDTH } from "../../ui/IconDefaults";
 
 /** Discovery as this window has it. Absent where the window cannot scan the host. */
 export interface ProviderCatalogDiscovery {
@@ -84,6 +86,14 @@ export interface ProviderCatalogViewProps {
   readonly listings?: ReadonlyArray<ProviderDriverCatalogListing>;
   /** The outside drivers the host admits, which a provider may be added from. */
   readonly outsideDrivers?: ReadonlyArray<OutsideProviderDriverListing>;
+  /**
+   * Installs a missing Claude Code or Codex on the host. Absent where this
+   * window may not, so the step keeps only Look again.
+   */
+  readonly onInstallCli?: (
+    driverKind: ProviderCliInstallDriverKind,
+  ) => Promise<ProviderCliInstallOutcome>;
+  readonly onStopCliInstall?: (driverKind: ProviderCliInstallDriverKind) => Promise<void>;
   /** Whether this window can put a key in the host's keychain. */
   readonly credentialManagementAvailable?: boolean;
   /** Adds a provider from an outside driver; the host creates it off. */
@@ -656,11 +666,7 @@ function SetupSteps(
           key={step.id}
         >
           <span aria-hidden="true" className="provider-catalog__step-marker">
-            {step.progress === "done" ? (
-              <Check size={14} strokeWidth={MARK_TICK_STROKE_WIDTH} />
-            ) : (
-              index + 1
-            )}
+            {step.progress === "done" ? <Check size={16} weight="fill" /> : index + 1}
           </span>
           <div className="provider-catalog__step-body">
             <span className="provider-catalog__step-title">
@@ -686,7 +692,7 @@ function SetupSteps(
       {props.entry.state.next.kind === "done" ? (
         <li className="provider-catalog__step" data-progress="done">
           <span aria-hidden="true" className="provider-catalog__step-marker">
-            <Check size={14} strokeWidth={MARK_TICK_STROKE_WIDTH} />
+            <Check size={16} weight="fill" />
           </span>
           <div className="provider-catalog__step-body">
             <p className="provider-catalog__sentence" role="status">
@@ -781,11 +787,27 @@ function CurrentStep(
           : `Octant has not looked for ${name} on this computer yet. Looking reads each runtime's version under confinement; it starts no session and changes nothing.`;
       action = scan("Look on this computer");
       break;
-    case "install":
-      sentence = `${name} is not in the places Octant looks. Octant does not install runtimes: install it from its maker, then look again. If it is installed somewhere unusual, add it with its path on Providers & Models.`;
+    case "install": {
+      const installable = installableDriverKind(entry.driverKind);
+      if (
+        installable !== undefined &&
+        discovery !== undefined &&
+        props.onInstallCli !== undefined
+      ) {
+        return (
+          <InstallRuntimeStep
+            {...props}
+            discovery={discovery}
+            driverKind={installable}
+            onInstall={props.onInstallCli}
+          />
+        );
+      }
+      sentence = `${name} is not in the places Octant looks. Octant installs only Claude Code and Codex itself, so install this one from its maker, then look again. If it is installed somewhere unusual, add it with its path on Providers & Models.`;
       action = scan("Look again");
       secondary = openProviders;
       break;
+    }
     case "add-detected": {
       const { candidate } = next;
       const connecting = discovery?.connectingPaths.has(candidate.binaryPath) === true;
@@ -945,6 +967,108 @@ function CurrentStep(
       )}
       <div aria-live="polite" className="provider-catalog__result">
         {failureText === undefined ? null : <OctantAlert tone="warning">{failureText}</OctantAlert>}
+      </div>
+    </div>
+  );
+}
+
+/**
+ * Install for a missing Claude Code or Codex: what runs and where it comes
+ * from, said before the click; Stop while it runs; and, once the host finds
+ * it, the same Add that a found runtime gets, which switches it on.
+ */
+function InstallRuntimeStep(
+  props: ProviderCatalogViewProps & {
+    readonly entry: CatalogEntry;
+    readonly discovery: ProviderCatalogDiscovery;
+    readonly driverKind: ProviderCliInstallDriverKind;
+    readonly onInstall: (
+      driverKind: ProviderCliInstallDriverKind,
+    ) => Promise<ProviderCliInstallOutcome>;
+  },
+) {
+  const { discovery, driverKind, entry } = props;
+  const [installing, setInstalling] = useState(false);
+  const [looking, setLooking] = useState(false);
+  const [failure, setFailure] = useState<string>();
+  const disabled = installing || looking || props.busy || props.status !== "ready";
+  const install = async () => {
+    setInstalling(true);
+    setFailure(undefined);
+    try {
+      const outcome = await props.onInstall(driverKind);
+      if (outcome.status === "failed") {
+        setFailure(outcome.message);
+        return;
+      }
+      const scanned = await discovery.onScan();
+      const candidate = scanned?.candidates.find((found) => found.driverKind === entry.driverKind);
+      if (candidate === undefined) {
+        setFailure(`${entry.name} is installed, but Octant cannot find it yet. Look again.`);
+        return;
+      }
+      if (!(await discovery.onConnect(candidate)))
+        setFailure(`Octant could not add ${entry.name}.`);
+    } catch {
+      setFailure(`Octant could not install ${entry.name}.`);
+    } finally {
+      setInstalling(false);
+    }
+  };
+  const lookAgain = async () => {
+    setLooking(true);
+    setFailure(undefined);
+    try {
+      const scanned = await discovery.onScan();
+      if (scanned === undefined || scanned.status === "failed" || scanned.status === "cancelled") {
+        setFailure(discovery.message ?? "Octant could not look on this computer.");
+      }
+    } finally {
+      setLooking(false);
+    }
+  };
+  return (
+    <div className="provider-catalog__current">
+      <p className="provider-catalog__sentence">
+        {entry.name} is not on this computer. {providerCliInstallSentence(driverKind, entry.name)}
+      </p>
+      <div className="provider-catalog__actions">
+        {installing ? (
+          <OctantButton
+            onClick={() => void props.onStopCliInstall?.(driverKind)}
+            size="sm"
+            type="button"
+            variant="secondary"
+          >
+            Stop
+          </OctantButton>
+        ) : (
+          <OctantButton
+            disabled={disabled}
+            onClick={() => void install()}
+            size="sm"
+            type="button"
+            variant="default"
+          >
+            {failure === undefined ? `Install ${entry.name}` : "Try again"}
+          </OctantButton>
+        )}
+        <OctantButton
+          disabled={disabled || discovery.scanning}
+          onClick={() => void lookAgain()}
+          size="sm"
+          type="button"
+          variant="ghost"
+        >
+          {looking ? "Looking…" : "Look again"}
+        </OctantButton>
+      </div>
+      <div aria-live="polite" className="provider-catalog__result">
+        {installing ? (
+          <p className="provider-catalog__sentence">Installing {entry.name}…</p>
+        ) : failure === undefined ? null : (
+          <OctantAlert tone="warning">{failure}</OctantAlert>
+        )}
       </div>
     </div>
   );

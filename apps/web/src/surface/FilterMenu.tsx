@@ -1,5 +1,5 @@
 import type { ReactNode } from "react";
-import { ListFilter } from "../ui/icons";
+import { Filter } from "../ui/icons";
 import { octantButtonClassName } from "../ui/base/OctantButton";
 import {
   OctantMenuGroup,
@@ -35,7 +35,7 @@ export function FilterMenu(props: {
         aria-label={props.count === 0 ? label : `${label}, ${String(props.count)} active`}
         className={octantButtonClassName({ variant: "ghost", size: "sm" })}
       >
-        <ListFilter aria-hidden="true" size={14} />
+        <Filter aria-hidden="true" size={16} />
         {label}
         {/* Always drawn, so the button keeps one width whether or not a filter is on. */}
         <span

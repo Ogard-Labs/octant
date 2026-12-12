@@ -18,8 +18,9 @@ import {
 } from "@octant/client-runtime";
 import type { HostHelloV1 } from "@octant/contracts/remote-access";
 import { createBrowserHostRegistryStorage } from "../host/browserHostRegistryStorage";
+import { REMOTE_WEB_BUILD_VERSION } from "./webBuildVersion";
 
-export const REMOTE_WEB_BUILD_VERSION = "0.1.0";
+export { REMOTE_WEB_BUILD_VERSION };
 const POLL_INTERVAL_MS = 1_000;
 
 type FailedCategory =

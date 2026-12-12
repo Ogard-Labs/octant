@@ -19,6 +19,8 @@ import type {
   CodeProjectPullRequestRow,
   CodeProjectPullRequestStackMergeCommand,
   CodeProjectPullRequestStackMergeOutcome,
+  CodeProjectPullRequestStackRebaseCommand,
+  CodeProjectPullRequestStackRebaseOutcome,
   CodeProjectPullRequestSwitchOutcome,
   CodeProjectPullRequestSwitchTarget,
   CodeProjectPullRequestSwitchesView,
@@ -29,7 +31,13 @@ import type {
 import { derivePullRequestStacks } from "@octant/domain/pull-request-stack-policy";
 import { useCallback, useEffect, useRef, useState } from "react";
 import type { CodeLineNotesSendResult } from "../code/CodeLineNotes";
+import {
+  pullRequestCatalogKey,
+  usePullRequestCatalog,
+  type HeldPullRequestFact,
+} from "../code/PullRequestReferenceCatalog";
 import type { CodeThreadRestOutcome } from "../code/useCodeController";
+import { githubPullRequestUrl } from "../threadBoard/githubPullRequestUrl";
 import type { ProjectPullRequestPersonAction } from "../code/ProjectPullRequestActions";
 import { ProjectPullRequestReviewPane } from "../code/ProjectPullRequestReviewPane";
 import { OctantAlert } from "../ui/base/OctantAlert";
@@ -42,11 +50,16 @@ export interface DockProjectPullRequestReviewToolProps {
   readonly refresh: (
     command: CodeProjectPullRequestDetailRefreshCommand,
   ) => Promise<CodeProjectPullRequestDetailView>;
-  /** `page` is the destination's reading pane; the dock keeps its one column. */
-  readonly layout?: "dock" | "page";
+  /** `page` is the wide reading pane; `side-panel` is the same reading view in one column. */
+  readonly layout?: "dock" | "page" | "side-panel";
+  /**
+   * The Project's GitHub host, for the link shown before the detail loads.
+   * Absent while it is not known: the view waits for the detail instead.
+   */
+  readonly repositoryHost?: string | undefined;
   readonly updatedAt?: string;
   readonly onOpenLinkedThread?: (thread: CodeProjectPullRequestLinkedThread) => void;
-  readonly onOpenChat?: (detail: CodeProjectPullRequestDetailObserved) => void;
+  readonly onOpenChat?: (detail: CodeProjectPullRequestDetailObserved, question?: string) => void;
   readonly onMerge?: (
     method: CodeProjectPullRequestMergeMethod,
     headSha: string,
@@ -58,6 +71,9 @@ export interface DockProjectPullRequestReviewToolProps {
   readonly mergeStack?: (
     command: CodeProjectPullRequestStackMergeCommand,
   ) => Promise<CodeProjectPullRequestStackMergeOutcome | OwnerUnlockNotGiven>;
+  readonly rebaseStack?: (
+    command: CodeProjectPullRequestStackRebaseCommand,
+  ) => Promise<CodeProjectPullRequestStackRebaseOutcome>;
   readonly loadActionContext?: (
     query: CodeProjectPullRequestActionContextQuery,
   ) => Promise<CodeProjectPullRequestActionContext>;
@@ -91,13 +107,146 @@ const SWITCHES_REFRESH_MS = 20_000;
 
 type DetailState =
   | { readonly status: "loading" }
-  | { readonly status: "ready"; readonly view: CodeProjectPullRequestDetailView }
-  | { readonly status: "refreshing"; readonly view: CodeProjectPullRequestDetailView }
+  | {
+      readonly status: "ready";
+      readonly view: CodeProjectPullRequestDetailView;
+      readonly provisional?: boolean;
+    }
+  | {
+      readonly status: "refreshing";
+      readonly view: CodeProjectPullRequestDetailView;
+      readonly provisional?: boolean;
+    }
   | {
       readonly status: "error";
       readonly message: string;
       readonly view?: CodeProjectPullRequestDetailView;
+      readonly provisional?: boolean;
     };
+
+function detailStateView(state: DetailState): CodeProjectPullRequestDetailView | undefined {
+  return state.status === "loading" ? undefined : state.view;
+}
+
+function detailStateProvisional(state: DetailState): boolean {
+  return state.status !== "loading" && state.provisional === true;
+}
+
+function provisionalState(view: CodeProjectPullRequestDetailView | undefined): DetailState {
+  return view === undefined
+    ? { status: "loading" }
+    : { status: "refreshing", view, provisional: true };
+}
+
+function provisionalViewFromFact(
+  query: CodeProjectPullRequestDetailQuery,
+  fact: HeldPullRequestFact,
+  host: string | undefined,
+): CodeProjectPullRequestDetailView | undefined {
+  const url = githubPullRequestUrl(query, host);
+  if (url === undefined) return undefined;
+  const pullRequestState =
+    fact.state === "draft" ||
+    fact.state === "open" ||
+    fact.state === "merged" ||
+    fact.state === "closed"
+      ? fact.state
+      : "open";
+  const repo = `${query.repositoryOwner}/${query.repositoryName}`;
+  return {
+    version: 1,
+    query,
+    detail: {
+      state: "observed",
+      freshness: "stale",
+      ambiguous: false,
+      staleSections: [],
+      number: query.number,
+      url: url as CodeProjectPullRequestDetailObserved["url"],
+      title: fact.title ?? "",
+      pullRequestState,
+      baseRepository: repo,
+      baseBranch: "",
+      headRepository: repo,
+      headBranch: "",
+      headSha: "",
+      author: "",
+      mergeability: "unknown",
+      matchesDeliveryBranch: false,
+      description: "",
+      diff: "",
+      diffTruncated: false,
+      commits: [],
+      files: [],
+      checks: [],
+      reviews: [],
+      comments: [],
+    },
+    freshness: { status: "empty" },
+    linkedThreads: [],
+    generatedAt: (fact.updatedAt ??
+      new Date().toISOString()) as CodeProjectPullRequestDetailView["generatedAt"],
+  };
+}
+
+function provisionalViewFromRow(
+  query: CodeProjectPullRequestDetailQuery,
+  row: CodeProjectPullRequestRow,
+  host: string | undefined,
+): CodeProjectPullRequestDetailView | undefined {
+  const pullRequestState = row.draft ? "draft" : row.state === "unknown" ? undefined : row.state;
+  if (pullRequestState === undefined) return undefined;
+  const repo = `${query.repositoryOwner}/${query.repositoryName}`;
+  const url = githubPullRequestUrl(query, host);
+  if (url === undefined) return undefined;
+  return {
+    version: 1,
+    query,
+    detail: {
+      state: "observed",
+      freshness: "stale",
+      ambiguous: false,
+      staleSections: [],
+      number: row.number,
+      url: url as CodeProjectPullRequestDetailObserved["url"],
+      title: row.title,
+      pullRequestState,
+      baseRepository: repo,
+      baseBranch: row.baseBranch,
+      headRepository: repo,
+      headBranch: row.headBranch,
+      headSha: "",
+      author: row.author,
+      mergeability: row.mergeability,
+      matchesDeliveryBranch: false,
+      description: "",
+      diff: "",
+      diffTruncated: false,
+      commits: [],
+      files: [],
+      checks: [],
+      reviews: [],
+      comments: [],
+    },
+    freshness: { status: "empty" },
+    linkedThreads: row.linkedThreads,
+    generatedAt: row.updatedAt as CodeProjectPullRequestDetailView["generatedAt"],
+  };
+}
+
+function matchingSnapshotRow(
+  rows: ReadonlyArray<CodeProjectPullRequestRow> | undefined,
+  query: CodeProjectPullRequestDetailQuery,
+): CodeProjectPullRequestRow | undefined {
+  if (rows === undefined) return undefined;
+  const repo = `${query.repositoryOwner}/${query.repositoryName}`.toLowerCase();
+  return rows.find(
+    (row) =>
+      row.number === query.number &&
+      String(row.projectId) === String(query.projectId) &&
+      `${row.repositoryOwner}/${row.repositoryName}`.toLowerCase() === repo,
+  );
+}
 
 /**
  * The stack the snapshot puts this pull request in, while its own fresh reading
@@ -122,15 +271,58 @@ function stackOf(
     : undefined;
 }
 
+/**
+ * Open pull requests in the same repository and Project whose base is one of
+ * the stack's branches but that are not themselves a layer: a rebase moves
+ * that branch under them, so the confirmation names them.
+ */
+function outsideChildrenOf(
+  rows: ReadonlyArray<CodeProjectPullRequestRow>,
+  layers: ReadonlyArray<CodeProjectPullRequestRow>,
+): ReadonlyArray<CodeProjectPullRequestRow> {
+  const [bottom] = layers;
+  if (bottom === undefined) return [];
+  const repository = `${bottom.repositoryOwner}/${bottom.repositoryName}`.toLowerCase();
+  const heads = new Set(layers.map((layer) => layer.headBranch));
+  const numbers = new Set(layers.map((layer) => layer.number));
+  return rows.filter(
+    (row) =>
+      String(row.projectId) === String(bottom.projectId) &&
+      `${row.repositoryOwner}/${row.repositoryName}`.toLowerCase() === repository &&
+      row.state === "open" &&
+      heads.has(row.baseBranch) &&
+      !numbers.has(row.number),
+  );
+}
+
 export function DockProjectPullRequestReviewTool(props: DockProjectPullRequestReviewToolProps) {
-  const [workspace, setWorkspace] = useState<DetailState>({ status: "loading" });
+  const repositoryHost = props.repositoryHost;
+  const catalog = usePullRequestCatalog();
+  const heldFact = catalog?.entriesByKey.get(
+    pullRequestCatalogKey(
+      props.query.repositoryOwner,
+      props.query.repositoryName,
+      props.query.number,
+    ),
+  );
+  const [workspace, setWorkspace] = useState<DetailState>(() =>
+    provisionalState(
+      heldFact === undefined
+        ? undefined
+        : provisionalViewFromFact(props.query, heldFact, repositoryHost),
+    ),
+  );
   const [switches, setSwitches] = useState<CodeProjectPullRequestSwitchesView>();
   const [snapshot, setSnapshot] = useState<CodeProjectPullRequestView>();
+  const loadRef = useRef(props.load);
   const refreshRef = useRef(props.refresh);
   const loadSwitchesRef = useRef(props.loadSwitches);
+  const heldFactRef = useRef(heldFact);
   useEffect(() => {
+    loadRef.current = props.load;
     refreshRef.current = props.refresh;
     loadSwitchesRef.current = props.loadSwitches;
+    heldFactRef.current = heldFact;
   });
   const target: CodeProjectPullRequestSwitchTarget = {
     projectId: props.query.projectId,
@@ -185,7 +377,8 @@ export function DockProjectPullRequestReviewTool(props: DockProjectPullRequestRe
     props.query.repositoryOwner,
   ]);
 
-  // Read again whenever the detail is, so the stack follows a refresh.
+  // Start reading the cached pull-request list in parallel with detail (never
+  // waiting on GitHub detail to finish) so stacks and list metadata land fast.
   const loadPullRequestsRef = useRef(props.loadPullRequests);
   useEffect(() => {
     loadPullRequestsRef.current = props.loadPullRequests;
@@ -193,11 +386,36 @@ export function DockProjectPullRequestReviewTool(props: DockProjectPullRequestRe
   const detailView = workspace.status === "ready" ? workspace.view : undefined;
   useEffect(() => {
     const load = loadPullRequestsRef.current;
-    if (load === undefined || detailView === undefined) return;
+    if (load === undefined) return;
     let active = true;
     load({ version: 1 }).then(
       (view) => {
-        if (active) setSnapshot(view);
+        if (!active) return;
+        setSnapshot(view);
+        const row = matchingSnapshotRow(view.rows, {
+          projectId,
+          repositoryOwner,
+          repositoryName,
+          number,
+        });
+        if (row === undefined) return;
+        setWorkspace((previous) => {
+          // Only seed or enrich while we do not yet hold real server detail.
+          if (previous.status === "loading" || detailStateProvisional(previous)) {
+            const provisional = provisionalViewFromRow(
+              { projectId, repositoryOwner, repositoryName, number },
+              row,
+              repositoryHost,
+            );
+            if (provisional === undefined) return previous;
+            return {
+              status: "refreshing",
+              view: provisional,
+              provisional: true,
+            };
+          }
+          return previous;
+        });
       },
       // Without the snapshot the pull request reads alone, as it did.
       () => undefined,
@@ -205,7 +423,7 @@ export function DockProjectPullRequestReviewTool(props: DockProjectPullRequestRe
     return () => {
       active = false;
     };
-  }, [detailView]);
+  }, [detailView, number, projectId, repositoryName, repositoryOwner]);
 
   async function applySwitch(
     run: () => Promise<CodeProjectPullRequestSwitchOutcome | OwnerUnlockNotGiven>,
@@ -230,36 +448,73 @@ export function DockProjectPullRequestReviewTool(props: DockProjectPullRequestRe
 
   useEffect(() => {
     let active = true;
-    setWorkspace({ status: "loading" });
-    refreshRef
-      .current({
-        projectId: props.query.projectId,
-        repositoryOwner: props.query.repositoryOwner,
-        repositoryName: props.query.repositoryName,
-        number: props.query.number,
-      })
-      .then(
-        (view) => {
-          if (active) setWorkspace({ status: "ready", view });
-        },
-        () => {
-          if (active) {
-            setWorkspace({
-              status: "error",
-              message: "Could not refresh this pull request from GitHub.",
-            });
+    let refreshSettled = false;
+    const targetQuery: CodeProjectPullRequestDetailQuery = {
+      projectId,
+      repositoryOwner,
+      repositoryName,
+      number,
+    };
+    const initialFact = heldFactRef.current;
+    setWorkspace(
+      provisionalState(
+        initialFact === undefined
+          ? undefined
+          : provisionalViewFromFact(targetQuery, initialFact, repositoryHost),
+      ),
+    );
+    // Ask the host's local detail cache immediately so a previously read pull
+    // request appears without waiting on GitHub.
+    loadRef.current(targetQuery).then(
+      (cachedView) => {
+        if (!active || refreshSettled) return;
+        if (cachedView.detail.state === "observed") {
+          setWorkspace({ status: "refreshing", view: cachedView, provisional: false });
+        }
+      },
+      () => undefined,
+    );
+    // Refresh from GitHub in the background without blanking held content.
+    refreshRef.current(targetQuery).then(
+      (view) => {
+        refreshSettled = true;
+        if (!active) return;
+        setWorkspace((previous) => {
+          if (view.detail.state === "observed") {
+            return { status: "ready", view, provisional: false };
           }
-        },
-      );
+          // Only retain already-observed server detail on a failed background
+          // refresh. A provisional view carries synthetic empty description and
+          // changes, so surfacing the server's unavailable/empty result avoids
+          // showing unobserved fields as empty.
+          const kept = detailStateProvisional(previous) ? undefined : detailStateView(previous);
+          if (kept !== undefined && kept.detail.state === "observed") {
+            return {
+              status: "ready",
+              view: { ...kept, freshness: view.freshness },
+              provisional: false,
+            };
+          }
+          return { status: "ready", view, provisional: false };
+        });
+      },
+      () => {
+        refreshSettled = true;
+        if (!active) return;
+        setWorkspace((previous) => {
+          const kept = detailStateProvisional(previous) ? undefined : detailStateView(previous);
+          return {
+            status: "error",
+            message: "Could not refresh this pull request from GitHub.",
+            ...(kept === undefined ? {} : { view: kept }),
+          };
+        });
+      },
+    );
     return () => {
       active = false;
     };
-  }, [
-    props.query.number,
-    props.query.projectId,
-    props.query.repositoryName,
-    props.query.repositoryOwner,
-  ]);
+  }, [number, projectId, repositoryName, repositoryOwner]);
 
   async function runRefresh(): Promise<void> {
     setWorkspace((previous) => {
@@ -298,7 +553,7 @@ export function DockProjectPullRequestReviewTool(props: DockProjectPullRequestRe
       {text}
     </p>
   );
-  const page = props.layout === "page";
+  const page = props.layout === "page" || props.layout === "side-panel";
 
   if (workspace.status === "loading") {
     return page ? (
@@ -352,6 +607,10 @@ export function DockProjectPullRequestReviewTool(props: DockProjectPullRequestRe
 
   const layers = stackOf(snapshot?.rows ?? [], props.query, view.detail);
   const mergeStack = props.mergeStack;
+  const rebaseStack = props.rebaseStack;
+  const matchedRow = matchingSnapshotRow(snapshot?.rows, props.query);
+  const updatedAt = props.updatedAt ?? matchedRow?.updatedAt ?? heldFact?.updatedAt;
+  const loadingDetails = workspace.status === "refreshing" && detailStateProvisional(workspace);
 
   return (
     <>
@@ -362,24 +621,24 @@ export function DockProjectPullRequestReviewTool(props: DockProjectPullRequestRe
       ) : null}
       <ProjectPullRequestReviewPane
         detail={view.detail}
+        loadingDetails={loadingDetails}
+        pullRequestTarget={{
+          projectId: props.query.projectId,
+          repositoryOwner: props.query.repositoryOwner,
+          repositoryName: props.query.repositoryName,
+          number: props.query.number,
+        }}
         {...(props.pullRequestReviewClient === undefined
           ? {}
-          : {
-              pullRequestReviewClient: props.pullRequestReviewClient,
-              pullRequestTarget: {
-                projectId: props.query.projectId,
-                repositoryOwner: props.query.repositoryOwner,
-                repositoryName: props.query.repositoryName,
-                number: props.query.number,
-              },
-            })}
+          : { pullRequestReviewClient: props.pullRequestReviewClient })}
         {...(props.layout === undefined ? {} : { layout: props.layout })}
-        {...(props.updatedAt === undefined ? {} : { updatedAt: props.updatedAt })}
+        {...(updatedAt === undefined ? {} : { updatedAt })}
         {...(layers === undefined
           ? {}
           : {
               stack: {
                 layers,
+                outsideChildren: outsideChildrenOf(snapshot?.rows ?? [], layers),
                 partial: snapshot?.pullRequestsTruncated === true,
                 readLayer: (layer: CodeProjectPullRequestRow) =>
                   props.refresh({
@@ -409,6 +668,31 @@ export function DockProjectPullRequestReviewTool(props: DockProjectPullRequestRe
                           repositoryOwner,
                           repositoryName,
                           method,
+                          confirmed: true,
+                          baseBranch: reviewed.destination,
+                          items: reviewed.layers.map(({ number: layer, headSha }) => ({
+                            number: layer,
+                            headSha,
+                          })),
+                        }),
+                    }),
+                ...(rebaseStack === undefined
+                  ? {}
+                  : {
+                      // The Confirm stack rebase click is the person's
+                      // confirmation of these heads and the branch the bottom
+                      // is rebased onto; the host checks both before any push.
+                      onRebaseStack: (reviewed: {
+                        readonly layers: ReadonlyArray<{
+                          readonly number: number;
+                          readonly headSha: string;
+                        }>;
+                        readonly destination: string;
+                      }) =>
+                        rebaseStack({
+                          projectId,
+                          repositoryOwner,
+                          repositoryName,
                           confirmed: true,
                           baseBranch: reviewed.destination,
                           items: reviewed.layers.map(({ number: layer, headSha }) => ({

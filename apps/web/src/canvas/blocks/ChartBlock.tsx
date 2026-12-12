@@ -1,5 +1,5 @@
 import "../../styles/canvas-inline.css";
-import { ArrowDownRight, ArrowUpRight, Minus } from "../../ui/icons";
+import { ArrowDown, ArrowUp, Minus } from "../../ui/icons";
 import { useId, useLayoutEffect, useRef, useState, type SVGAttributes } from "react";
 import type {
   CanvasChartBlock,
@@ -911,8 +911,7 @@ function TrendHeadline({ block }: { readonly block: CanvasChartBlock }) {
   const last = points[points.length - 1];
   if (first === undefined || last === undefined || points.length < 2) return null;
   const change = first.y === 0 ? undefined : ((last.y - first.y) / Math.abs(first.y)) * 100;
-  const Arrow =
-    change === undefined || change === 0 ? Minus : change > 0 ? ArrowUpRight : ArrowDownRight;
+  const Arrow = change === undefined || change === 0 ? Minus : change > 0 ? ArrowUp : ArrowDown;
   return (
     <div className="canvas-chart__headline">
       <span className="canvas-chart__headline-value">

@@ -113,7 +113,7 @@ export class AutomationFileSources {
     const authority = this.#options.authority(definition);
     if (authority === undefined)
       throw new AutomationFileSourceReviewError(
-        "The Project authority changed. Edit this routine first.",
+        "The Project authority changed. Edit this automation first.",
       );
     const protectedChoice = currentProtectedFilesChoice();
     const hint = source?.hints;
@@ -147,7 +147,7 @@ export class AutomationFileSources {
       });
       if (!current() || root.sourceIdentity !== command.sourceIdentity)
         throw new AutomationFileSourceReviewError(
-          "The input folder changed. Edit the routine before re-arming it.",
+          "The input folder changed. Edit the automation before re-arming it.",
         );
       const before = await this.#options.activity({
         definition,

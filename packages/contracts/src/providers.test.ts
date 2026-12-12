@@ -3385,6 +3385,22 @@ describe("provider runtime contracts", () => {
     ).toThrow();
   });
 
+  it("says it can keep a call for the session only where it keeps one", () => {
+    const ask = {
+      ...common,
+      kind: "approval-request",
+      requestId: "approval-1",
+      action: "write-file",
+      description: "Update src/index.ts",
+    } as const;
+    for (const sessionAnswer of ["offered", "only"] as const)
+      expect(decodeProviderRuntimeEvent({ ...ask, sessionAnswer })).toMatchObject({
+        sessionAnswer,
+      });
+    expect(decodeProviderRuntimeEvent(ask)).not.toHaveProperty("sessionAnswer");
+    expect(() => decodeProviderRuntimeEvent({ ...ask, sessionAnswer: "always" })).toThrow();
+  });
+
   it("carries a published page only as a plain https address, never a script or credentialed link", () => {
     const success = {
       ...common,
@@ -3901,5 +3917,59 @@ describe("provider runtime contracts", () => {
         }),
       ).toThrow();
     }
+  });
+
+  it("decodes structured provider-proposed plans on exit-plan level-change approvals and rejects malformed proposals", () => {
+    const validEvent = {
+      kind: "approval-request",
+      instanceId: ids.instance,
+      sessionId: ids.session,
+      correlationId: ids.correlation,
+      sequence: 4,
+      occurredAt,
+      requestId: "req-plan-1",
+      action: "ExitPlanMode",
+      description: "Approve the proposed plan before leaving Plan.",
+      levelChange: {
+        kind: "exit-plan",
+        structuredPlan: {
+          title: "Roll out structured plan approval",
+          steps: [
+            {
+              title: "Add structuredPlan to ProviderLevelChangeRequest",
+              rationale: "Carries a validated step list into ThreadPlan.",
+            },
+            { title: "Verify approval card transition and feedback" },
+          ],
+        },
+      },
+    } as const;
+    expect(decodeProviderRuntimeEvent(validEvent)).toEqual(validEvent);
+
+    expect(() =>
+      decodeProviderRuntimeEvent({
+        ...validEvent,
+        levelChange: {
+          kind: "exit-plan",
+          structuredPlan: {
+            title: "Empty plan",
+            steps: [],
+          },
+        },
+      }),
+    ).toThrow();
+
+    expect(() =>
+      decodeProviderRuntimeEvent({
+        ...validEvent,
+        levelChange: {
+          kind: "exit-plan",
+          structuredPlan: {
+            title: "Plan with extra status claim",
+            steps: [{ title: "Step", status: "done" }],
+          },
+        },
+      }),
+    ).toThrow();
   });
 });

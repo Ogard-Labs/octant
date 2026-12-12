@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 import {
+  decideStackRebase,
   decidePullRequestComment,
   decidePushBranch,
   decideRemotePullRequestMerge,
@@ -34,6 +35,69 @@ describe("push branch policy", () => {
         approvedForThisAct: true,
       }),
     ).toEqual({ decision: "refuse", reason: "lease-missing" });
+  });
+
+  it("pushes a verified named head as its own branch, never forced and never onto the base", () => {
+    const named = {
+      ...branches,
+      verifiedNamedHead: { branch: "feature/b", isDefaultBranch: false },
+      approvedForThisAct: false,
+    };
+    expect(decidePushBranch({ ...named, remoteBranch: "feature/b" })).toEqual({
+      decision: "allow",
+    });
+    expect(
+      decidePushBranch({
+        ...named,
+        remoteBranch: "feature/b",
+        force: { mode: "with-lease", expectedRemoteOid: "a".repeat(40) },
+      }),
+    ).toEqual({ decision: "refuse", reason: "not-own-branch" });
+    expect(decidePushBranch({ ...named, remoteBranch: "feature/c" })).toEqual({
+      decision: "refuse",
+      reason: "not-own-branch",
+    });
+    expect(
+      decidePushBranch({
+        ...branches,
+        verifiedNamedHead: { branch: "main", isDefaultBranch: false },
+        remoteBranch: "main",
+        approvedForThisAct: false,
+      }),
+    ).toEqual({ decision: "refuse", reason: "needs-the-persons-request" });
+  });
+
+  it("pushes a named head that is the default branch under the default-branch rule", () => {
+    const trunk = {
+      ...branches,
+      remoteBranch: "trunk",
+      verifiedNamedHead: { branch: "trunk", isDefaultBranch: true },
+    };
+    // Switch off: the person's answer for this one act, at every level.
+    expect(decidePushBranch({ ...trunk, approvedForThisAct: false })).toEqual({
+      decision: "refuse",
+      reason: "needs-the-persons-request",
+    });
+    expect(decidePushBranch({ ...trunk, approvedForThisAct: true })).toEqual({
+      decision: "allow",
+    });
+    // Switch on: the thread's usual push rule, which the host's gate applies.
+    expect(
+      decidePushBranch({
+        ...trunk,
+        approvedForThisAct: false,
+        defaultBranchAllowedByProject: true,
+      }),
+    ).toEqual({ decision: "allow" });
+    // Never forced, whatever was approved.
+    expect(
+      decidePushBranch({
+        ...trunk,
+        approvedForThisAct: true,
+        defaultBranchAllowedByProject: true,
+        force: { mode: "plain" },
+      }),
+    ).toEqual({ decision: "refuse", reason: "not-own-branch" });
   });
 
   it("refuses any push to a branch the thread does not own, however it was approved", () => {
@@ -117,7 +181,7 @@ describe("pull-request merge policy", () => {
     });
   });
 
-  it("refuses an agent merging on its own initiative", () => {
+  it("refuses an agent's merge that neither the person nor a stored choice allowed", () => {
     expect(
       decideRemotePullRequestMerge({
         caller: "agent-on-its-own",
@@ -236,5 +300,82 @@ describe("stack merge policy", () => {
       pr(i + 1, `b${i}`, i === 0 ? "main" : `b${i - 1}`),
     );
     expect(decideStackMerge(long)).toEqual({ decision: "refuse", reason: "too-long" });
+  });
+});
+
+describe("decideStackRebase", () => {
+  const layer = (
+    number: number,
+    headBranch: string,
+    baseBranch: string,
+    pushable = true,
+    crossRepository = false,
+  ) => ({
+    number,
+    headBranch,
+    baseBranch,
+    crossRepository,
+    pushable,
+  });
+  const main = { baseBranch: "main", defaultBranch: "main" } as const;
+
+  it("allows a chain of any length on the confirmed base whose heads can all be pushed", () => {
+    const items = Array.from({ length: 14 }, (_, index) =>
+      layer(index + 1, `layer-${index + 1}`, index === 0 ? "main" : `layer-${index}`),
+    );
+    expect(decideStackRebase({ ...main, items })).toEqual({ decision: "allow" });
+  });
+
+  it("refuses the whole stack when it is not one chain, sits on another base, or a head cannot be pushed", () => {
+    expect(decideStackRebase({ ...main, items: [] })).toEqual({
+      decision: "refuse",
+      reason: "empty",
+    });
+    expect(
+      decideStackRebase({
+        ...main,
+        items: [layer(1, "a", "main"), layer(1, "a", "main")],
+      }),
+    ).toEqual({ decision: "refuse", reason: "duplicate" });
+    expect(
+      decideStackRebase({ ...main, items: [layer(1, "a", "main"), layer(2, "b", "c")] }),
+    ).toEqual({ decision: "refuse", reason: "not-a-chain" });
+    expect(
+      decideStackRebase({ ...main, baseBranch: "release", items: [layer(1, "a", "main")] }),
+    ).toEqual({
+      decision: "refuse",
+      reason: "base-changed",
+    });
+    expect(
+      decideStackRebase({
+        ...main,
+        items: [layer(1, "a", "main"), layer(2, "b", "a", false)],
+      }),
+    ).toEqual({ decision: "refuse", reason: "head-not-pushable" });
+  });
+
+  it("lets only the top layer live in a fork, since a pull request's base is in the base repository", () => {
+    expect(
+      decideStackRebase({
+        ...main,
+        items: [layer(1, "a", "main"), layer(2, "b", "a", true, true)],
+      }),
+    ).toEqual({ decision: "allow" });
+    expect(
+      decideStackRebase({
+        ...main,
+        items: [layer(1, "a", "main", true, true), layer(2, "b", "a")],
+      }),
+    ).toEqual({ decision: "refuse", reason: "not-a-chain" });
+  });
+
+  it("keeps the default branch as the stack's trunk, never one of its layers", () => {
+    expect(
+      decideStackRebase({
+        baseBranch: "release",
+        defaultBranch: "main",
+        items: [layer(1, "main", "release")],
+      }),
+    ).toEqual({ decision: "refuse", reason: "not-a-chain" });
   });
 });

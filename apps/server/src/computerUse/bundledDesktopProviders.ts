@@ -5,8 +5,8 @@ import type { RegisteredDesktopProvider } from "./desktopLeaseService";
 export interface BundledDesktopProvidersInput {
   /** The host-local driver with whether its programs were ready as the host started; absent off Linux. */
   readonly hostLocal?: { readonly provider: DesktopProvider; readonly ready: boolean };
-  /** The cloud driver for an account the person keeps a key for. */
-  readonly cloud: DesktopProvider;
+  /** The cloud driver(s) for accounts the person keeps keys for. */
+  readonly cloud: DesktopProvider | ReadonlyArray<DesktopProvider>;
   /** The driver for the person's own daemon; absent where the host cannot reach one. */
   readonly daemon?: DesktopProvider;
   /** Whether the host has a credential store to keep a cloud account's key in. */
@@ -54,7 +54,11 @@ export function bundledDesktopProviders(
     if (input.hostLocal !== undefined) {
       entries.push({ provider: input.hostLocal.provider, effective: input.hostLocal.ready });
     }
-    for (const provider of [input.cloud, ...(input.daemon === undefined ? [] : [input.daemon])]) {
+    const cloudProviders = Array.isArray(input.cloud) ? input.cloud : [input.cloud];
+    for (const provider of [
+      ...cloudProviders,
+      ...(input.daemon === undefined ? [] : [input.daemon]),
+    ]) {
       const needsSetup = setup(provider);
       entries.push({
         provider,

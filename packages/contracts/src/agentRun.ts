@@ -146,6 +146,16 @@ export const AgentRunAuthority = Schema.Struct({
   subagents: Schema.Boolean,
   executionPolicy: ProviderExecutionPolicy,
   permissionPersistence: PermissionPersistence,
+  /**
+   * Who answers this helper's prompts before its person: set only for a
+   * helper started at Auto (Ask first with Octant Shield answering) under a
+   * Full access parent. Under an Auto parent a helper records none: the
+   * parent's reviewer answers while the parent is at Auto. An older build
+   * cannot replay a run that records it: its journal decoding rejects a field
+   * it does not know (`EventPayloadInvalid`), and no specification promises
+   * that an older build reads a newer journal.
+   */
+  reviewer: Schema.optional(Schema.Literal("octant-shield")),
 });
 export type AgentRunAuthority = typeof AgentRunAuthority.Type;
 
@@ -509,6 +519,39 @@ export const decodeAgentResultSteered = Schema.decodeUnknownSync(
 );
 
 /**
+ * A helper's pending question the host steered into its parent's running
+ * turn, as that turn carries it: the helper's run and the question's id. The
+ * question's text is already on the parent's session, so none is copied here.
+ */
+export const HelperQuestionSteeredIntoTurn = Schema.Struct({
+  runId: AgentRunId,
+  requestId: GuidString,
+  steeredAt: UtcTimestamp,
+});
+export type HelperQuestionSteeredIntoTurn = typeof HelperQuestionSteeredIntoTurn.Type;
+
+export const HelperQuestionsSteeredIntoTurn = Schema.Array(HelperQuestionSteeredIntoTurn).check(
+  Schema.isMaxLength(MAX_AGENT_RESULTS_STEERED_PER_TURN),
+);
+
+/**
+ * The journaled record of a helper's question steered into its parent's
+ * running turn (a Chat turn id, a Work request id, or a Code operation id).
+ * Host-authored; each mode's transcript read attaches it to the named turn.
+ */
+export const HelperQuestionSteered = Schema.Struct({
+  kind: Schema.Literal("helper-question-steered"),
+  threadId: AgentRunParentThreadId,
+  turnKey: Schema.Trimmed.check(Schema.isNonEmpty(), Schema.isMaxLength(128)),
+  ...HelperQuestionSteeredIntoTurn.fields,
+});
+export type HelperQuestionSteered = typeof HelperQuestionSteered.Type;
+export const decodeHelperQuestionSteered = Schema.decodeUnknownSync(
+  HelperQuestionSteered,
+  STRICT_DECODE_OPTIONS,
+);
+
+/**
  * How the host settled one finished run's result delivery. `delivered` means
  * a journaled turn now carries the result into the parent thread; `consumed`
  * means the parent's own managed tool already returned it; `invalidated`
@@ -744,6 +787,7 @@ export const AgentRunCommandResult = Schema.Union([
       "posture-rejected",
       "authority-widening",
       "fallback-forbidden",
+      "reviewer-unavailable",
     ]),
     message: NonEmptyTrimmedString,
   }),

@@ -14,3 +14,4 @@ export * from "./terminalColors";
 export * from "./presets";
 export * from "./customPreset";
 export * from "./provider-glyph-colors";
+export * from "./statusPresentation";

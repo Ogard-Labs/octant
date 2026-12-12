@@ -165,6 +165,9 @@ export const SELF_OBSERVED_AGGREGATE_TYPES: ReadonlySet<string> = new Set(["code
 export const COPIED_CONTENT_TABLES = [
   "chat_content_store",
   "thread_tool_call_record_store",
+  "thread_connector_app_page_store",
+  "thread_connector_app_store",
+  "thread_connector_app_note_store",
   "context_summary_content_store",
   "agent_run_content_store",
   "code_evidence_content_store",
@@ -190,9 +193,10 @@ export const JOURNAL_TABLES = [
 
 /**
  * Nightly's own state that never takes Octant's rows: host-bound records,
- * restart continuations and coordinator counts of Octant's running work
- * (in-flight work arrives settled), queued message bodies (queued messages
- * arrive cancelled), and one-shot host bookkeeping.
+ * restart continuations, the background tasks a restart cut off, what the
+ * usage-limit defaults remember, and coordinator counts of Octant's running
+ * work (in-flight work arrives settled), queued message bodies (queued
+ * messages arrive cancelled), and one-shot host bookkeeping.
  */
 export const EXCLUDED_TABLES = [
   "host_identity_projection",
@@ -204,6 +208,8 @@ export const EXCLUDED_TABLES = [
   "remote_clock_guard",
   "local_authority_clock_guard",
   "code_restart_continuation_store",
+  "thread_background_task_store",
+  "usage_limit_default_store",
   "coordinator_count_store",
   "coordinator_host_turn_store",
   "thread_message_queue_content",

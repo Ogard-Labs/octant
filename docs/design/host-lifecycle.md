@@ -142,14 +142,44 @@ in a packaged run) and is not reported as a failure to show. Every platform take
 message box without a window) runs a nested modal loop (`-[NSAlert runModal]`)
 on macOS, and a packaged launch was observed to stay in it for twenty seconds
 after a SIGTERM; other failures raised outside a live window, such as a failed
-host restart or a failed tray action, go to a sheet when the main window is
+host restart or a failed tray action, go first to the notice stack of the
+window chosen as below when it is visible and not minimised, as a notice with
+its own title and a warning or danger tone (maintainer request, 2026-12-10);
+the window acknowledges over the same window question channels within 2 seconds
+and a notice nobody acknowledged falls through, so a failure is never lost.
+A host notice stays in the stack until the person dismisses it (at most three
+are held, the oldest dropped), and one the desktop gave up on and showed
+natively is taken back by its request id so it never shows twice.
+Otherwise they go to a sheet when the main window is
 visible and not minimised (Electron attaches an async sheet to any parent with
 no visibility check, so a hidden window would hold it back) and otherwise to a
 small notice window with a Close button that closes only itself; at most one
 notice window exists, and a newer notice replaces its text. Nightly's
 reconnect failure shows one failure window and stops a Dock click from starting
 another reconnect beside it. A box shown from a live window as the answer to a person's
-action keeps its parent window and is unchanged.
+action keeps its parent window and is unchanged. A question that belongs to
+the app rather than to one thread, the quit confirmation, is not a sheet while
+a window can show it: the desktop sends the window its finished copy over the
+window question channels (`octant:window-ask:request` and `:reply`, one question
+per window), the window acknowledges within 2
+seconds that the dialog is on screen and then answers with the chosen button's
+index, and the person may take as long as they need. The window asked is the focused Octant window, else the main window, else the
+first ready one, and it must be visible, un-minimised and enabled (a window a
+native sheet holds disabled is not); a focused window that is not ready sends
+the question native rather than to another. A quit asks only while the app is
+active, while a notice is also drawn when it is not.
+The native dialog is the fallback, with the same copy, when no such window
+exists, the acknowledgement does not come, the send fails, or the renderer
+stops responding; a late or unacknowledged answer never counts, and a dialog
+or notice the desktop gives up on is taken back so the person never sees two.
+A window that closes, loses its render process or navigates while the quit
+question is open, shown or not, answers Cancel, because those paths also drop
+the quit's holds; a notice's window going only sends it native. The dialog
+stands in an element outside the page's `body`, so the page, and any overlay it
+opens meanwhile, stays inert, and no window keyboard shortcut runs while it is open (only the dialog's own keys, Escape, Tab, Enter, Space and the arrows, pass); if the renderer's host unmounts with the question
+open it answers Cancel; no native dialog opens while an update restart or the system is
+quitting, since a window-less box would block that exit. The Nightly client has no such
+channel and keeps the native dialog.
 
 Every app window confines top-level navigation, redirects, and opened windows to
 the exact packaged renderer asset or configured Vite development origin. Native
@@ -389,6 +419,20 @@ owner's cleanup rather than relying on the global net. `bun run style:check`
 refuses any other `uncaughtException` or `unhandledRejection` listener
 registration in shipped code outside that single module.
 
+## Host-owned folders outside the data directory
+
+The host makes one folder tree of its own outside its data directory:
+`~/.octant/scratch`, the [scratch folders](workspace.md#scratch-folders) of
+threads started with No project, while the data directory is the platform's
+usual one; a host with another data directory keeps them in
+`<data directory>/scratch-folders`. `@octant/host-runtime/paths` resolves it
+(`resolveScratchRoot`) and checks it before each use (`prepareScratchRoot`):
+no symbolic link on the path below the person's home folder (resolved first,
+since on some Linux systems `/home` is a link), each folder it makes 0700, and
+the root, its parent and each new folder owned by the person and the first
+two not writable by others. It is made on first
+use, not at host start.
+
 ## Host resources
 
 **Host resources.** `GET /api/host/resources` is a read-only snapshot of this
@@ -482,11 +526,16 @@ provider runtimes and trims caches under pressure.
 
 ## Keeping the computer awake while agents work
 
-While agent work runs, the desktop app (`apps/desktop`) holds a single
-`prevent-app-suspension` power-save assertion (`powerSaveBlocker.start('prevent-app-suspension')`)
-so idle system sleep does not cut off in-flight work. It never prevents display
-sleep, and the renderer holds no assertion of its own (maintainer decision,
-2026-11-19; built).
+While agent work runs, something keeps the computer from sleeping so idle
+system sleep does not cut off in-flight work. A host the desktop app owns relies
+on the desktop's hold: the desktop app (`apps/desktop`) holds a single
+`prevent-app-suspension` power-save assertion (`powerSaveBlocker.start('prevent-app-suspension')`),
+and the renderer holds none (maintainer decision, 2026-11-19; built). A host
+that runs without the desktop app (`octant server run`, a background service or
+a web host) holds its own inhibitor (maintainer decision, 2026-12-07; built). An
+attached desktop app may hold its own too; both follow one policy. Neither ever
+prevents display sleep, and neither needs a privileged helper: no `sudo`,
+polkit, sudoers change, UAC elevation or Windows service.
 
 - **Signal:** The local host serves `GET /api/desktop/agent-work` on loopback
   for the desktop bridge principal alone (`x-octant-desktop-secret`, no `Origin`,
@@ -495,30 +544,71 @@ sleep, and the renderer holds no assertion of its own (maintainer decision,
   Chat, Work, and Code turns, running child runs, and running coordinator
   workers), the earliest enabled routine `nextDueAt` (or `null`), and the host's
   observation timestamp — never thread titles, routine names, or paths. The
-  desktop polls it every 5 seconds while attached to a running host.
-- **When held and released:** The assertion is taken as soon as any turn, child
+  desktop polls it every 5 seconds while attached to a running host. The host's
+  own hold reads the same counts in process every 5 seconds.
+- **When held and released:** The hold is taken as soon as any turn, child
   run, or coordinator worker is running, or an enabled routine is due within the
-  next 5 minutes. It is released 10 seconds after the last work ends so a brief
-  gap between turns does not drop and re-take it, and released immediately when
-  the desktop quits, the host stops, the setting becomes Never, or the computer
-  switches to battery power under While on power.
-- **Setting and authority:** The choice (`While on power` default, `Always`,
+  next 5 minutes. It is released 60 seconds after the last work ends so a gap
+  between turns does not drop and re-take it, with no setting for the delay, and
+  released immediately when the desktop quits or the host stops or the setting
+  becomes Never. Under While on power, the desktop's hold is released as soon
+  as the computer switches to battery; the host's own hold within 30 seconds
+  (see below).
+- **Setting and authority:** The choice (`Always` default, `While on power`,
   `Never`) lives in the host resource policy inside the journaled
   `agent-run-settings` aggregate (`Settings > Host > Computer resources >
 Keep the computer awake while agents work`). Changes are journaled with who,
   when, and the old and new values, and are admitted only from a local window or
   a device the host's own person paired (`actsAsHostPerson`); a hub-introduced
-  or restricted device is refused. Old journals without a choice default to
-  `While on power`.
-- **Battery and platform limits:** `While on power` reads Electron's
-  `powerMonitor.isOnBatteryPower()` and watches `on-ac` and `on-battery` events;
-  when battery state cannot be read, the computer counts as on power. Linux and
-  Windows use the same Electron `powerSaveBlocker` API where supported. If
-  `powerSaveBlocker.isStarted(id)` is `false` immediately after `start` (or
-  `start` throws), the desktop reports `unavailable`, never `active`, and does
-  not try again until work next starts. Live status lines in Settings are built
-  strictly from work counts (for example, `Kept awake: 2 turns running` or
-  `Kept awake: routine due soon`) and never include thread titles.
+  or restricted device is refused. Journals without a choice read `Always`; a
+  saved choice is kept.
+- **The host's own inhibitor:** On macOS the host runs
+  `/usr/bin/caffeinate -i -w <host pid>`, which ends with the host. On Linux it
+  runs `systemd-inhibit --what=sleep --mode=block` around a `cat` that reads a
+  pipe, and release closes the pipe. It passes no `--no-ask-password`, which
+  systemd 252 and 255 (Debian 12, Ubuntu 24.04) refuse. It runs with no
+  terminal and no polkit agent, so nothing can prompt; if logind refuses the
+  lock, `systemd-inhibit` exits and the holder reads `unavailable` and backs
+  off. The inhibitor's stderr, and any stdout it printed before holding, is
+  kept (at most 2 KB each) and written to the host's log when a hold fails or
+  ends on its own. Inside WSL (a kernel release naming
+  Microsoft, read from `/proc/sys/kernel/osrelease`, not the environment, since
+  a systemd unit lacks the WSL variables) logind cannot keep Windows awake, so
+  the host runs the Windows hold through `powershell.exe` by WSL interop on
+  `PATH`. On Windows the host runs Windows' own PowerShell by absolute path from
+  `SystemRoot`, with Windows' own system variables (as the full-access shell
+  gets them) and none of Octant's secrets, which calls `SetThreadExecutionState(ES_CONTINUOUS |
+ES_SYSTEM_REQUIRED)` (never `ES_DISPLAY_REQUIRED`), says it holds, and waits
+  for the host's process to exit; release ends that PowerShell, and Windows
+  drops the hold when it exits, so a host that dies releases it too. Under WSL
+  the host's process id is a Linux one, so the hold reads its stdin until
+  release or the host's death closes it. PowerShell runs with
+  `-InputFormat None`, because Windows PowerShell 5.1 otherwise reads a
+  redirected stdin as input before running the command and never says it
+  holds. Other platforms report `unavailable`.
+- **Battery and platform limits:** On the desktop, `While on power` reads
+  Electron's `powerMonitor.isOnBatteryPower()` and watches `on-ac` and
+  `on-battery` events. The host's own hold reads battery state only under
+  `While on power` while work runs, at most every 30 seconds, so a switch to
+  battery releases it within 30 seconds: `pmset -g batt` on macOS; on Linux
+  and WSL, a `/sys/class/power_supply` battery of the computer itself (type
+  `Battery`, scope not `Device`, so a wireless mouse's does not count)
+  reading `Discharging` while no mains supply is online; and Windows'
+  `SystemInformation.PowerStatus.PowerLineStatus` on Windows (`Offline` is
+  battery), read from a shipped assembly so no C# compiler runs. Inside WSL,
+  `/sys/class/power_supply` usually lists no battery, so a WSL host counts as on
+  power. When battery state cannot be read, the computer counts as on power. A hold that does not
+  start (on the desktop, `powerSaveBlocker.isStarted(id)` is `false` after
+  `start`, or `start` throws; on the host, the inhibitor does not start, or
+  ends while held) reports `unavailable`, never `active`, and is tried again
+  while work continues: after 5 seconds, then with a doubling wait of at most 10
+  minutes. A hold that lasts 30 seconds resets the wait; one that ends sooner,
+  as `systemd-inhibit` does when logind refuses the lock, keeps it growing. Live status lines in Settings are
+  built strictly from work counts (for example, `Kept awake: 2 turns running` or
+  `Kept awake: routine due soon`) and never include thread titles. A window
+  with no desktop bridge shows the host's own status from the resource snapshot
+  (`GET /api/agent-run-settings/resources`, answered only to the host's own
+  person), as of the last load or Refresh load.
 - **Out of scope:** Closed-lid operation, Low Power Mode switching, privileged
   helpers or sudoers changes, Wi-Fi recovery, and pausing other apps.
 

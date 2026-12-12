@@ -1,7 +1,11 @@
 import { automationDispatchPromptText } from "./automationFileContext";
 import {
+  automationIsFollowUp,
+  automationRunsInThread,
   decodeAutomationCancelRunRequestId,
   decodeChatThreadId,
+  decodeProviderInstanceId,
+  decodeProviderModelId,
   personalSignInRefusals,
   type AutomationBlockReason,
   type AutomationDefinition,
@@ -71,6 +75,10 @@ export interface AutomationDispatchServiceOptions {
     readonly mode: AutomationRun["definitionSnapshot"]["mode"];
     readonly threadId: AutomationThreadId;
   }) => AutomationFollowUpThreadFacts;
+  /** Looks now at a thread's unreachable folder, so one put back counts before a pause. */
+  readonly recheckThreadFolder?: (
+    input: Parameters<NonNullable<AutomationDispatchServiceOptions["readFollowUpThread"]>>[0],
+  ) => Promise<void>;
   /** Settings' `followUpLatenessLimitHours`, read at each offer; absent is one day. */
   readonly followUpLatenessLimitHours?: () => number;
   readonly now: () => UtcTimestamp;
@@ -105,7 +113,18 @@ export interface AutomationDispatchServiceOptions {
   readonly personalSignInRefusals?: typeof personalSignInRefusals;
 }
 
-const DEFAULT_LAUNCH_CLAIM_LEASE_MS = 300_000;
+export const DEFAULT_LAUNCH_CLAIM_LEASE_MS = 300_000;
+
+/** A dispatch that threw after its launch returned, so the launch may have reached the provider. */
+class DispatchThrewAfterLaunch extends Error {
+  constructor(cause: unknown) {
+    super(cause instanceof Error ? cause.message : "Automation dispatch failed.", { cause });
+    this.name = "DispatchThrewAfterLaunch";
+  }
+}
+
+/** Consecutive offers of one run that threw before its launch returned, before the run fails. */
+const DISPATCH_THROWS_BEFORE_FAILING = 3;
 
 /**
  * A4 ordinary-thread dispatcher. Consumes durable scheduler offers, revalidates
@@ -125,6 +144,7 @@ export class AutomationDispatchService implements AutomationDispatchPort {
   readonly #refusesNewRuns: (() => boolean) | undefined;
   readonly #resolveFacts: AutomationDispatchServiceOptions["resolveFacts"];
   readonly #readFollowUpThread: AutomationDispatchServiceOptions["readFollowUpThread"];
+  readonly #recheckThreadFolder: AutomationDispatchServiceOptions["recheckThreadFolder"];
   readonly #followUpLatenessLimitHours: AutomationDispatchServiceOptions["followUpLatenessLimitHours"];
   readonly #now: () => UtcTimestamp;
   readonly #launchClaimLeaseMs: number;
@@ -145,6 +165,11 @@ export class AutomationDispatchService implements AutomationDispatchPort {
    * Restart recovery starts empty and fails closed.
    */
   readonly #confirmedScopes = new Map<string, WindowId>();
+  /**
+   * In-memory only: offers of each run that threw in a row. A dispatch that
+   * did not throw, or a restart, starts the count again.
+   */
+  readonly #consecutiveThrows = new Map<string, number>();
 
   constructor(options: AutomationDispatchServiceOptions) {
     this.#store = options.store;
@@ -156,6 +181,7 @@ export class AutomationDispatchService implements AutomationDispatchPort {
     this.#refusesNewRuns = options.refusesNewRuns;
     this.#resolveFacts = options.resolveFacts;
     this.#readFollowUpThread = options.readFollowUpThread;
+    this.#recheckThreadFolder = options.recheckThreadFolder;
     this.#followUpLatenessLimitHours = options.followUpLatenessLimitHours;
     this.#now = options.now;
     this.#launchClaimLeaseMs = options.launchClaimLeaseMs ?? DEFAULT_LAUNCH_CLAIM_LEASE_MS;
@@ -180,10 +206,45 @@ export class AutomationDispatchService implements AutomationDispatchPort {
     this.#schedule(async () => {
       try {
         await this.#dispatch(offer.definition.id, offer.run.id, offer.confirmedByWindowId);
+        this.#consecutiveThrows.delete(String(offer.run.id));
+      } catch (error) {
+        this.#recordDispatchThrew(offer.run.id, error);
+        offer.dispatchThrew?.();
       } finally {
         this.#inflight.delete(key);
       }
     });
+  }
+
+  /**
+   * An offer runs detached, so a dispatch that throws (a journal write refused
+   * for a reason other than a version conflict, or authority facts that could
+   * not be read) would be an unhandled rejection. It is caught here instead,
+   * and the run stays to be offered again, since one failed write or read may
+   * clear on the next pass and failing the run would end the occurrence, for
+   * example with its thread created but not yet adopted. Only when the same
+   * run throws on several offers in a row does it fail as `dispatch-failed`
+   * with the cause, so it does not retry for ever without saying why it does
+   * not start. A throw after its launch returned never fails the run here:
+   * that launch may have reached the provider, and lease recovery recovers it.
+   */
+  #recordDispatchThrew(runId: AutomationRun["id"], error: unknown): void {
+    if (error instanceof DispatchThrewAfterLaunch) return;
+    const key = String(runId);
+    const throws = (this.#consecutiveThrows.get(key) ?? 0) + 1;
+    if (throws < DISPATCH_THROWS_BEFORE_FAILING) {
+      this.#consecutiveThrows.set(key, throws);
+      return;
+    }
+    this.#consecutiveThrows.delete(key);
+    const run = this.#projection.getRun(runId);
+    if (run === undefined || run.firstTurnAcceptance !== undefined) return;
+    const cause = error instanceof Error && error.message !== "" ? error.message : "unknown error";
+    try {
+      this.#failRun(run, "dispatch-failed", `Octant could not start this run: ${cause}`);
+    } catch {
+      // The journal refuses writes, so nothing about the run can be recorded.
+    }
   }
 
   /** Test/helper entry: process one run to completion of the dispatch attempt. */
@@ -204,6 +265,7 @@ export class AutomationDispatchService implements AutomationDispatchPort {
     confirmedByWindowId?: WindowId,
   ): Promise<void> {
     const runKey = String(runId);
+    await this.#recheckUnreachableFolder(definitionId, runId);
     const definition = this.#projection.getDefinition(definitionId);
     let run = this.#projection.getRun(runId);
     if (definition === undefined || run === undefined) {
@@ -249,9 +311,28 @@ export class AutomationDispatchService implements AutomationDispatchPort {
     // here too: turn admission would refuse its first turn during a drain, and
     // that refusal fails the run for good.
     if (this.#refusesNewRuns?.() === true) return;
+    // A person may move a routine in a thread while a run claimed before the
+    // move waits. That run belongs to where the routine was, so it fails on
+    // its own and the routine stays on for its next run where it is now.
+    // Judged against the routine as it is now, its old Project would read as
+    // a thread gone elsewhere and pause the routine the person just moved. A
+    // run that already began its launch is recovered by its operation id.
+    if (
+      run.definitionSnapshot.targetPolicy === "same-thread" &&
+      run.runtimeLaunchClaim === undefined &&
+      routineMovedSince(definition, run)
+    ) {
+      this.#failRun(
+        run,
+        "project-mismatch",
+        "The automation was moved after this run was due, so this run did not start. Its next run goes where it runs now.",
+      );
+      return;
+    }
     if (run.dispatchIntent === undefined) {
-      const facts = this.#resolveFacts({ definition, run });
-      const revalidation = revalidateAutomationAuthority({ definition, run, facts });
+      const judged = this.#asLaunched(run, definition.originThreadId);
+      const facts = this.#resolveFacts({ definition, run: judged });
+      const revalidation = revalidateAutomationAuthority({ definition, run: judged, facts });
       if (revalidation.kind === "blocked") {
         this.#refuse(definition, run, revalidation.reason, revalidation.message);
         return;
@@ -302,15 +383,33 @@ export class AutomationDispatchService implements AutomationDispatchPort {
       if (created === undefined) return;
       run = this.#projection.getRun(runId);
       if (run === undefined || run.dispatchIntent === undefined) return;
-    } else if (!humanConfirmed) {
-      // A run that already recorded its thread before a restart is never
-      // recovered unattended on a personal sign-in that refuses unattended runs.
-      const facts = this.#resolveFacts({ definition, run });
-      const unattended = this.#personalSignInRefusals(
-        facts.providerInstance,
-      )?.refusesUnattendedRuns;
-      if (unattended !== undefined) {
-        this.#failRun(run, "provider-capability-mismatch", unattended);
+    } else {
+      if (!humanConfirmed) {
+        // A run that already recorded its thread before a restart is never
+        // recovered unattended on a personal sign-in that refuses unattended runs.
+        const facts = this.#resolveFacts({
+          definition,
+          run: this.#asLaunched(run, run.dispatchIntent.threadId),
+        });
+        const unattended = this.#personalSignInRefusals(
+          facts.providerInstance,
+        )?.refusesUnattendedRuns;
+        if (unattended !== undefined) {
+          this.#failRun(run, "provider-capability-mismatch", unattended);
+          return;
+        }
+      }
+      // A run that recorded its thread and then waited (for provider
+      // capacity, or across a restart) checks the thread again before it
+      // sends anything: the person may have archived it, moved it to another
+      // Project, or started a turn in it meanwhile. A run that already began
+      // its launch is not checked again; its launch is recovered by its
+      // operation id, and its own turn would read as a busy thread.
+      if (
+        run.definitionSnapshot.targetPolicy === "same-thread" &&
+        run.runtimeLaunchClaim === undefined &&
+        this.#originThreadReady(definition, run, run.dispatchIntent.threadId) === undefined
+      ) {
         return;
       }
     }
@@ -319,17 +418,23 @@ export class AutomationDispatchService implements AutomationDispatchPort {
     if (run === undefined || run.dispatchIntent === undefined) return;
     if (run.cancellationTombstone !== undefined) return;
 
+    // An in-thread run goes on the thread's current provider and model, which
+    // the person may have changed since the routine was saved.
+    const threadProfile = this.#inThreadProfile(run, run.dispatchIntent.threadId);
     // Check capacity before writing a launch claim so a run waiting on capacity
     // does not hold a 5-minute lease while doing no launch work.
     // The ordinary Chat turn path admits its own provider capacity, so a Chat
     // run reserving here too would take a second slot for one turn.
     const capacity =
       run.definitionSnapshot.mode === "chat"
-        ? ({ kind: "admitted", release: () => undefined } as const)
+        ? ({ kind: "admitted", release: (_launch: unknown) => undefined } as const)
         : this.#capacity.admit({
             reservationId: String(run.firstTurnRequestId),
-            providerInstanceId: String(run.definitionSnapshot.executionProfile.providerInstanceId),
-            modelId: String(run.definitionSnapshot.executionProfile.modelId),
+            providerInstanceId:
+              threadProfile?.providerInstanceId ??
+              String(run.definitionSnapshot.executionProfile.providerInstanceId),
+            modelId:
+              threadProfile?.modelId ?? String(run.definitionSnapshot.executionProfile.modelId),
             subjectThreadId: String(run.dispatchIntent.threadId),
           });
     if (capacity.kind === "waiting") {
@@ -337,14 +442,27 @@ export class AutomationDispatchService implements AutomationDispatchPort {
       return;
     }
 
+    // Only a launch that may have sent something counts against the
+    // provider's request window when its admission is returned.
+    let reachedProvider = false;
+    let launchReturned = false;
     try {
       const claim = this.#acquireLaunchClaim(run);
       if (claim === undefined) return;
       run = this.#projection.getRun(runId);
       if (run === undefined || run.runtimeLaunchClaim === undefined) return;
 
-      const launch = await this.#launchFirstTurn(run, turnScopeId);
+      const launch = await this.#launchFirstTurn(run, turnScopeId, threadProfile);
       if (launch.kind === "waiting-capacity") return;
+      launchReturned = true;
+      // A port answers every failure after it starts sending as a value (it
+      // throws only from local preparation), so a launch that threw, a run
+      // cancelled before its launch, a port's own refusal before sending, and
+      // the full provider above sent nothing.
+      reachedProvider = !(
+        launch.kind === "failed" &&
+        (launch.reason === "cancelled" || launch.sentNothing === true)
+      );
       if (launch.kind === "failed") {
         if (launch.reason === "cancelled") return;
         this.#failRun(run, launch.reason, launch.message);
@@ -356,8 +474,10 @@ export class AutomationDispatchService implements AutomationDispatchPort {
       run = this.#projection.getRun(runId);
       if (run === undefined || run.firstTurnAcceptance === undefined) return;
       this.#markRunning(run);
+    } catch (error) {
+      throw launchReturned ? new DispatchThrewAfterLaunch(error) : error;
     } finally {
-      capacity.release();
+      capacity.release({ reachedProvider });
     }
   }
 
@@ -382,35 +502,132 @@ export class AutomationDispatchService implements AutomationDispatchPort {
   }
 
   /**
+   * The run as its launch will send it. An in-thread run goes on its thread's
+   * current provider and model, so every check before the launch (authority
+   * revalidation, the personal sign-in check, capacity) judges those, not the
+   * ones saved with the routine: a thread the person switched to a personal
+   * sign-in that refuses unattended runs is refused, and a saved provider
+   * since removed does not pause a routine whose thread runs on another.
+   */
+  #asLaunched(run: AutomationRun, threadId: AutomationThreadId | undefined): AutomationRun {
+    const profile = threadId === undefined ? undefined : this.#inThreadProfile(run, threadId);
+    if (profile === undefined) return run;
+    let providerInstanceId;
+    let modelId;
+    try {
+      providerInstanceId = decodeProviderInstanceId(profile.providerInstanceId);
+      modelId = decodeProviderModelId(profile.modelId);
+    } catch {
+      // Thread facts carry ids this host recorded, so this is not expected;
+      // were it to happen, the saved provider is judged as before.
+      return run;
+    }
+    const snapshot = run.definitionSnapshot;
+    return {
+      ...run,
+      definitionSnapshot: {
+        ...snapshot,
+        executionProfile: { ...snapshot.executionProfile, providerInstanceId, modelId },
+      },
+    };
+  }
+
+  /** Looks once more at an unreachable folder before a run in a thread reads the thread. */
+  async #recheckUnreachableFolder(definitionId: AutomationId, runId: AutomationRun["id"]) {
+    const run = this.#projection.getRun(runId);
+    if (run?.definitionSnapshot.targetPolicy !== "same-thread" || run.runtimeLaunchClaim) return;
+    const threadId =
+      run.dispatchIntent?.threadId ?? this.#projection.getDefinition(definitionId)?.originThreadId;
+    if (threadId === undefined || this.#readFollowUpThread === undefined) return;
+    const target = { mode: run.definitionSnapshot.mode, threadId };
+    const thread = this.#readFollowUpThread(target);
+    // Only the routine's own Project's folder is looked at. A failed look
+    // leaves the folder as recorded, and the checks after it pause.
+    if (
+      thread.kind === "present" &&
+      thread.projectId === String(run.definitionSnapshot.projectId) &&
+      thread.checkoutUnavailable === true
+    )
+      await this.#recheckThreadFolder?.(target).catch(() => undefined);
+  }
+
+  /** The provider and model an in-thread run's thread has now; undefined for any other run. */
+  #inThreadProfile(
+    run: AutomationRun,
+    threadId: AutomationThreadId,
+  ): { readonly providerInstanceId: string; readonly modelId: string } | undefined {
+    const snapshot = run.definitionSnapshot;
+    if (!automationRunsInThread(snapshot) || this.#readFollowUpThread === undefined)
+      return undefined;
+    const thread = this.#readFollowUpThread({ mode: snapshot.mode, threadId });
+    return thread.kind === "present"
+      ? { providerInstanceId: thread.providerInstanceId, modelId: thread.modelId }
+      : undefined;
+  }
+
+  /**
    * A follow-up creates no thread: it goes back to the one it came from,
    * after that thread passes the follow-up's fire-time checks. A refusal
    * fails the run with its typed reason and the once trigger then ends the
    * routine, so a follow-up never runs twice and never waits paused.
    *
+   * An in-thread routine goes back to its thread on every run. A run that
+   * waited past the lateness limit fails alone and the routine stays
+   * enabled for its next run; a thread that is gone, archived, or done
+   * pauses the routine with the reason, as any refusal pauses a routine.
+   *
    * A busy thread is waited on: the run stays `dispatching` with no intent,
    * which is journaled, and the scheduler offers it again on every pass and
    * after a restart. Every check here runs again on each offer, so a thread
    * archived, or a follow-up cancelled or paused, during the wait is seen
-   * before anything is sent.
+   * before anything is sent. A thread another routine run has recorded and
+   * not yet started its turn in counts as busy too: the thread facts see a
+   * turn only once it starts, and two runs must not both record one thread.
    */
   #targetOriginThread(
     definition: AutomationDefinition,
     run: AutomationRun,
+  ): AutomationThreadId | undefined {
+    const threadId = this.#originThreadReady(definition, run, definition.originThreadId);
+    if (threadId === undefined) return undefined;
+    if (run.occurrence.kind === "thread-finished" && this.#admitCoordinatorWake !== undefined) {
+      const wake = this.#admitCoordinatorWake(String(threadId), Date.parse(this.#now()));
+      if (!wake.allowed) {
+        this.#failRun(run, "authority-mismatch", wake.message);
+        return undefined;
+      }
+    }
+    return this.#recordIntent(definition, run, threadId);
+  }
+
+  /**
+   * The fire-time checks of a run going back to its thread: the routine's
+   * lifecycle, the thread's state, Project and lateness, and whether another
+   * routine run holds the thread. Returns the thread when the run may go now;
+   * undefined when it waits or was refused, the refusal already recorded.
+   */
+  #originThreadReady(
+    definition: AutomationDefinition,
+    run: AutomationRun,
+    threadId: AutomationThreadId | undefined,
   ): AutomationThreadId | undefined {
     if (definition.lifecycle === "archived") {
       this.#cancelArchivedFollowUp(run);
       return undefined;
     }
     if (definition.lifecycle === "paused") return undefined;
-    const threadId = definition.originThreadId;
     const snapshot = run.definitionSnapshot;
     const latenessLimitHours = this.#followUpLatenessLimitHours?.();
+    const inThread = automationRunsInThread(snapshot);
     const decision = decideAutomationFollowUp({
       ...(latenessLimitHours === undefined ? {} : { latenessLimitHours }),
+      ...(inThread ? { inThread } : {}),
       projectId: String(snapshot.projectId),
       providerInstanceId: String(snapshot.executionProfile.providerInstanceId),
       modelId: String(snapshot.executionProfile.modelId),
-      scheduledAt: run.scheduledAt ?? run.claimedAt,
+      // An in-thread run counts from its claim, so a run claimed late under
+      // `run-once` still runs; the limit bounds only its wait for the thread.
+      scheduledAt: inThread ? run.claimedAt : (run.scheduledAt ?? run.claimedAt),
       now: this.#now(),
       thread:
         threadId === undefined || this.#readFollowUpThread === undefined
@@ -422,18 +639,47 @@ export class AutomationDispatchService implements AutomationDispatchPort {
         decision.kind === "blocked"
           ? decision
           : { reason: "thread-unavailable" as const, message: "The follow-up has no thread." };
-      this.#failRun(run, blocked.reason, blocked.message);
+      if (inThread && blocked.reason !== "follow-up-missed")
+        this.#failAndBlock(definition, run, blocked.reason, blocked.message);
+      else this.#failRun(run, blocked.reason, blocked.message);
       return undefined;
     }
     if (decision.kind === "waiting") return undefined;
-    if (run.occurrence.kind === "thread-finished" && this.#admitCoordinatorWake !== undefined) {
-      const wake = this.#admitCoordinatorWake(String(threadId), Date.parse(this.#now()));
-      if (!wake.allowed) {
-        this.#failRun(run, "authority-mismatch", wake.message);
-        return undefined;
-      }
+    if (this.#heldByAnotherRun(run, threadId)) return undefined;
+    return threadId;
+  }
+
+  /**
+   * True when another routine run has recorded this thread and not yet
+   * started its turn there. A run whose launch is under way always holds it,
+   * since its turn may be reaching the thread now. A run that has not begun
+   * its launch holds it only while its routine is enabled: a paused routine's
+   * run sends nothing until the person resumes it, and holding the thread
+   * meanwhile would leave every other routine there waiting until each of its
+   * runs is missed. Among runs that have not begun their launch, one that
+   * recorded the thread itself yields only to one that recorded it earlier,
+   * so two that both hold it never wait on each other.
+   */
+  #heldByAnotherRun(run: AutomationRun, threadId: AutomationThreadId): boolean {
+    const mine = run.dispatchIntent;
+    for (const definition of this.#projection.listDefinitions()) {
+      const other = this.#projection.activeRun(definition.id);
+      if (other === undefined || String(other.id) === String(run.id)) continue;
+      const intent = other.dispatchIntent;
+      if (intent === undefined || String(intent.threadId) !== String(threadId)) continue;
+      if (other.firstTurnAcceptance !== undefined || other.cancellationTombstone !== undefined)
+        continue;
+      if (other.runtimeLaunchClaim !== undefined) return true;
+      if (definition.lifecycle !== "enabled") continue;
+      if (
+        mine !== undefined &&
+        (intent.recordedAt > mine.recordedAt ||
+          (intent.recordedAt === mine.recordedAt && String(other.id) > String(run.id)))
+      )
+        continue;
+      return true;
     }
-    return this.#recordIntent(definition, run, threadId);
+    return false;
   }
 
   /**
@@ -562,7 +808,8 @@ export class AutomationDispatchService implements AutomationDispatchPort {
 
   async #launchFirstTurn(
     run: AutomationRun,
-    turnScopeId?: WindowId,
+    turnScopeId: WindowId | undefined,
+    threadProfile: { readonly providerInstanceId: string; readonly modelId: string } | undefined,
   ): Promise<
     | {
         readonly kind: "accepted";
@@ -572,8 +819,13 @@ export class AutomationDispatchService implements AutomationDispatchPort {
     | { readonly kind: "waiting-capacity"; readonly message: string }
     | {
         readonly kind: "failed";
-        readonly reason: "provider-launch-failed" | "recovery-failed" | "cancelled";
+        readonly reason:
+          | "provider-launch-failed"
+          | "recovery-failed"
+          | "playbook-not-started"
+          | "cancelled";
         readonly message: string;
+        readonly sentNothing?: true;
       }
   > {
     const intent = run.dispatchIntent;
@@ -612,6 +864,7 @@ export class AutomationDispatchService implements AutomationDispatchPort {
       firstTurnRequestId: run.firstTurnRequestId,
       promptDigest: intent.promptDigest,
       scopeId: turnScopeId ?? ROUTINE_HOST_SCOPE_ID,
+      ...(threadProfile === undefined ? {} : { threadProfile }),
     });
   }
 
@@ -694,7 +947,7 @@ export class AutomationDispatchService implements AutomationDispatchPort {
     reason: AutomationBlockReason,
     message: string,
   ): void {
-    if (run.definitionSnapshot.targetPolicy === "same-thread") this.#failRun(run, reason, message);
+    if (automationIsFollowUp(run.definitionSnapshot)) this.#failRun(run, reason, message);
     else this.#failAndBlock(definition, run, reason, message);
   }
 
@@ -783,4 +1036,18 @@ function sanitizeFailureMessage(message: string): string {
   const trimmed = message.replace(/\s+/g, " ").trim();
   if (trimmed.length === 0) return "Automation dispatch failed.";
   return trimmed.length <= 512 ? trimmed : `${trimmed.slice(0, 509)}...`;
+}
+
+/** Whether an in-thread routine now runs somewhere other than where this run was claimed for. */
+function routineMovedSince(definition: AutomationDefinition, run: AutomationRun): boolean {
+  const snapshot = run.definitionSnapshot;
+  const recorded = run.dispatchIntent?.threadId;
+  return (
+    String(snapshot.projectId) !== String(definition.projectId) ||
+    snapshot.mode !== definition.mode ||
+    definition.targetPolicy !== "same-thread" ||
+    (recorded !== undefined &&
+      definition.originThreadId !== undefined &&
+      String(recorded) !== String(definition.originThreadId))
+  );
 }

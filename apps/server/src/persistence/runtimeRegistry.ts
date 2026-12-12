@@ -91,8 +91,10 @@ import {
   CodeProjectPullRequestBackgroundRefreshChanged,
   CODE_PROJECT_PULL_REQUEST_ACTION_RECORDED,
   CODE_PROJECT_PULL_REQUEST_MERGE_RECORDED,
+  CODE_PROJECT_PULL_REQUEST_STACK_REBASE_RECORDED,
   CodeProjectPullRequestActionRecorded,
   CodeProjectPullRequestMergeRecorded,
+  CodeProjectPullRequestStackRebaseRecorded,
   CODE_PROJECT_PULL_REQUEST_MERGE_WHEN_READY_RECORDED,
   CodeProjectPullRequestMergeWhenReadyRecorded,
   CODE_PROJECT_PULL_REQUEST_AUTO_FIX_RECORDED,
@@ -117,6 +119,7 @@ import {
   ProjectDesignSystemChanged,
   ProjectLinearTargetChanged,
   WorkProjectDeveloperToolsChanged,
+  ScratchProjectPromoted,
   WorkProjectActionsChanged,
   WorkProjectPermissionModeChanged,
   WorkProjectAutoReviewerChanged,
@@ -133,6 +136,7 @@ import {
   ProjectExtraFolderAdded,
   ProjectExtraFolderRemoved,
   CodeProjectDesktopRecipeChanged,
+  WorkProjectDesktopRecipeChanged,
   CodeCheckoutObserved,
   CodeCheckoutRemoved,
   CODE_THREAD_MOVED_TO_WORKTREE,
@@ -149,7 +153,6 @@ import {
   CodePlannerProposalUpdated,
   CodeThreadFollowUpUpdated,
   PersistedCodeThreadFollowUpUpdated,
-  CodeOperationEventFrame,
   CodeSettingsUpdated,
   CodeThreadCreated,
   CodeProjectConversationBound,
@@ -161,6 +164,9 @@ import {
   WorkThreadUpdated,
   WorkThreadCompletionConfirmed,
   WorkSettingsUpdated,
+  WORK_COORDINATOR_EVENT_NAMES,
+  WorkCoordinatorDesignationUpdated,
+  WorkCoordinatorProposalUpdated,
   WorkTurnAccepted,
   WorkTurnLoopNoticed,
   WorkTurnLoopStopped,
@@ -236,6 +242,7 @@ import {
   AgentRunResultAcknowledged,
   AgentRunResultDeliverySettled,
   AgentResultSteered,
+  HelperQuestionSteered,
   ThreadMessageSteered,
   AgentRunStatusChanged,
   AutomationNotificationDeliveryRecorded,
@@ -271,6 +278,12 @@ import {
   HUB_DELEGATION_RECORDED,
   HUB_MEMBERSHIP_CHANGED,
   HUB_THREADS_READ,
+  HUB_THREAD_ACTION,
+  HUB_THREAD_ACTIONS_GRANT_CHANGED,
+  HubThreadActionPayload,
+  HubThreadActionsGrantChangedPayload,
+  THREAD_MEMBER_ACTION_SENT,
+  ThreadMemberActionSentPayload,
   HubDelegationRecordedPayload,
   HubMembershipChangedPayload,
   HubThreadsReadPayload,
@@ -373,6 +386,7 @@ import {
   SHIELD_FORGE_CHANGE_EVENT_NAMES,
   ShieldForgeChangeObservedPayload,
 } from "@octant/contracts";
+import { CodeOperationEventFrame } from "@octant/contracts/code-operation-events";
 import {
   VIDEO_JOB_PROVIDER_COPY_CHANGED,
   VIDEO_JOB_QUEUED,
@@ -559,6 +573,7 @@ import {
 import { AgentRunProjection } from "../agentRun/agentRunProjection";
 import { ActivityHistoryProjection } from "./activityHistoryProjection";
 import { AGENT_RESULT_STEERED } from "../agentRun/agentResultSteeredRecord";
+import { HELPER_QUESTION_STEERED } from "../agentRun/helperQuestionSteeredRecord";
 import { THREAD_MESSAGE_STEERED } from "../messageQueue/threadMessageSteeredRecord";
 import {
   AGENT_RUN_REQUESTED,
@@ -603,6 +618,15 @@ import { registerTodoEvents } from "../todos/todoStore";
 import { registerOctantInstructionsEvents } from "../octantInstructions/octantInstructionsStore";
 import { registerProtectedFilesEvents } from "../protectedFilesService";
 import { registerMcpPlanReadOnlyEvents } from "../providers/mcpPlanReadOnlyService";
+import {
+  PLAYBOOK_EVENT_NAMES,
+  PlaybookDeleted,
+  PlaybookLimitsSet,
+  PlaybookRunSettled,
+  PlaybookRunStarted,
+  PlaybookRunStepChanged,
+  PlaybookSaved,
+} from "@octant/contracts/playbook";
 import { registerBlockedToolsEvents } from "../providers/blockedToolsService";
 import { registerCanvasExportFolderEvents } from "../canvas/canvasExportFolderEventStore";
 import { registerCanvasNetworkAccessEvents } from "../canvas/canvasNetworkAccessService";
@@ -697,6 +721,11 @@ export function createPhase1RuntimeRegistries(): Phase1RuntimeRegistries {
     )
     .register("project.code-issue-updates-changed@1", 1, CodeProjectIssueUpdatesChanged)
     .register(CODE_PROJECT_PULL_REQUEST_MERGE_RECORDED, 1, CodeProjectPullRequestMergeRecorded)
+    .register(
+      CODE_PROJECT_PULL_REQUEST_STACK_REBASE_RECORDED,
+      1,
+      CodeProjectPullRequestStackRebaseRecorded,
+    )
     .register(GUARDRAIL_LEVEL_LOWERED, 1, GuardrailLevelLowered)
     .register(GUARDRAIL_ACCESS_RAISED, 1, GuardrailLevelChange)
     .register(GUARDRAIL_LEVEL_CHANGED, 1, GuardrailLevelChange)
@@ -721,6 +750,7 @@ export function createPhase1RuntimeRegistries(): Phase1RuntimeRegistries {
     .register(PROJECT_HOOK_RUN_RECORDED, 1, ProjectHookRun)
     .register("project.work-status-file-changed@1", 1, WorkProjectStatusFileChanged)
     .register("project.work-developer-tools-changed@1", 1, WorkProjectDeveloperToolsChanged)
+    .register("project.scratch-promoted@1", 1, ScratchProjectPromoted)
     .register("project.work-permission-mode-changed@1", 1, WorkProjectPermissionModeChanged)
     .register("project.work-auto-reviewer-changed@1", 1, WorkProjectAutoReviewerChanged)
     .register("project.work-actions-changed@1", 1, WorkProjectActionsChanged)
@@ -738,6 +768,7 @@ export function createPhase1RuntimeRegistries(): Phase1RuntimeRegistries {
     .register("project.extra-folder-added@1", 1, ProjectExtraFolderAdded)
     .register("project.extra-folder-removed@1", 1, ProjectExtraFolderRemoved)
     .register("project.code-desktop-recipe-changed@1", 1, CodeProjectDesktopRecipeChanged)
+    .register("project.work-desktop-recipe-changed@1", 1, WorkProjectDesktopRecipeChanged)
     .register("memory.entry-created@1", 1, MemoryEntryCreated)
     .register("memory.entry-superseded@1", 1, MemoryEntrySuperseded)
     .register("memory.entry-retracted@1", 1, MemoryEntryRetracted)
@@ -797,6 +828,12 @@ export function createPhase1RuntimeRegistries(): Phase1RuntimeRegistries {
     .register(THREAD_GOAL_EVENT_NAMES.updated, 1, ThreadGoalUpdated)
     .register(ZEN_FOCUS_ZONE_EVENT_NAMES.updated, 1, ZenFocusZoneRecorded)
     .register(THREAD_PLAN_EVENT_NAMES.updated, 1, ThreadPlanUpdated)
+    .register(PLAYBOOK_EVENT_NAMES.saved, 1, PlaybookSaved)
+    .register(PLAYBOOK_EVENT_NAMES.deleted, 1, PlaybookDeleted)
+    .register(PLAYBOOK_EVENT_NAMES.runStarted, 1, PlaybookRunStarted)
+    .register(PLAYBOOK_EVENT_NAMES.runStepChanged, 1, PlaybookRunStepChanged)
+    .register(PLAYBOOK_EVENT_NAMES.runSettled, 1, PlaybookRunSettled)
+    .register(PLAYBOOK_EVENT_NAMES.limitsSet, 1, PlaybookLimitsSet)
     .register(NAVIGATOR_ASSISTANT_EVENT_NAMES.threadBound, 1, NavigatorAssistantThreadBound)
     .register("chat.deletion-requested@1", 1, ChatDeletionRequested)
     .register("chat.deleted@1", 1, ChatDeleted)
@@ -963,6 +1000,7 @@ export function createPhase1RuntimeRegistries(): Phase1RuntimeRegistries {
     .register(AGENT_RUN_RESULT_ACKNOWLEDGED, 1, AgentRunResultAcknowledged)
     .register(AGENT_RUN_RESULT_DELIVERY_SETTLED, 1, AgentRunResultDeliverySettled)
     .register(AGENT_RESULT_STEERED, 1, AgentResultSteered)
+    .register(HELPER_QUESTION_STEERED, 1, HelperQuestionSteered)
     .register(THREAD_MESSAGE_STEERED, 1, ThreadMessageSteered)
     .register(AGENT_RUN_SETTINGS_UPDATED, 1, AgentRunPolicySettings)
     .register(AGENT_MESSAGE_EVENT_NAMES.sent, 1, AgentMessageSent)
@@ -988,6 +1026,8 @@ export function createPhase1RuntimeRegistries(): Phase1RuntimeRegistries {
     .register("work.thread-updated@1", 1, WorkThreadUpdated)
     .register("work.thread-completion-confirmed@1", 1, WorkThreadCompletionConfirmed)
     .register("work.settings-updated@1", 1, WorkSettingsUpdated)
+    .register(WORK_COORDINATOR_EVENT_NAMES.designationUpdated, 1, WorkCoordinatorDesignationUpdated)
+    .register(WORK_COORDINATOR_EVENT_NAMES.proposalUpdated, 1, WorkCoordinatorProposalUpdated)
     .register("work.turn-accepted@1", 1, WorkTurnAccepted)
     .register("work.turn-updated@1", 1, WorkTurnUpdated)
     .register("work.turn-loop-noticed@1", 1, WorkTurnLoopNoticed)
@@ -1074,6 +1114,9 @@ export function createPhase1RuntimeRegistries(): Phase1RuntimeRegistries {
     .register(OWNER_APPROVAL_AUDIT_EVENT, 1, OwnerApprovalAuditRecord)
     .register(HUB_DELEGATION_RECORDED, 1, HubDelegationRecordedPayload)
     .register(HUB_THREADS_READ, 1, HubThreadsReadPayload)
+    .register(HUB_THREAD_ACTION, 1, HubThreadActionPayload)
+    .register(HUB_THREAD_ACTIONS_GRANT_CHANGED, 1, HubThreadActionsGrantChangedPayload)
+    .register(THREAD_MEMBER_ACTION_SENT, 1, ThreadMemberActionSentPayload)
     .register(AGENT_ACCESS_EVENT_NAMES.grantCreated, 1, AgentGrantCreatedV1)
     .register(AGENT_ACCESS_EVENT_NAMES.grantChanged, 1, AgentGrantChangedV1)
     .register(AGENT_ACCESS_EVENT_NAMES.keyEnrolled, 1, AgentKeyEnrolledV1)

@@ -76,6 +76,8 @@ export interface ThreadPanesContentProps {
    */
   readonly tools: ReadonlyArray<ThreadTool>;
   readonly onOpenTool: (tool: ThreadTool) => void;
+  /** Opens the thread's Canvases and the host's Artifact library. */
+  readonly onOpenCanvases?: (() => void) | undefined;
   /** Opens a Code thread's linked pull request on the phone's shared PR page. */
   readonly onOpenPullRequest?: ((target: MobilePullRequestSwitchTarget) => void) | undefined;
 }
@@ -84,7 +86,7 @@ export interface ThreadPanesSheetProps extends ThreadPanesContentProps {
   readonly onClose: () => void;
 }
 
-export type ThreadTool = "terminal" | "page" | "import-html";
+export type ThreadTool = "actions" | "terminal" | "page" | "import-html";
 
 const VIEW_ICONS: Readonly<Partial<Record<RemoteThreadSurfaceKind, MobileIconName>>> = {
   browser: "globe-outline",
@@ -94,6 +96,7 @@ const VIEW_ICONS: Readonly<Partial<Record<RemoteThreadSurfaceKind, MobileIconNam
 const TOOL_ROWS: Readonly<
   Record<ThreadTool, { readonly label: string; readonly icon: MobileIconName }>
 > = {
+  actions: { label: MOBILE_COPY.projectActionsTitle, icon: "play-outline" },
   terminal: { label: MOBILE_COPY.projectTerminalTitle, icon: "terminal-outline" },
   page: { label: MOBILE_COPY.projectPageTitle, icon: "globe-outline" },
   "import-html": { label: MOBILE_COPY.canvasImportHtml, icon: "code-slash-outline" },
@@ -146,6 +149,20 @@ export function ThreadPanesContent(props: ThreadPanesContentProps) {
                 testID={`mobile-thread-view-${view.id}`}
               />
             ))}
+          </ListSection>
+        </View>
+      )}
+      {props.onOpenCanvases === undefined ? null : (
+        <View style={styles.views}>
+          <ListSection title={MOBILE_COPY.canvasSection}>
+            <ListRow
+              accessory="chevron"
+              icon="layers-outline"
+              label={MOBILE_COPY.canvasesTitle}
+              last
+              onPress={props.onOpenCanvases}
+              testID="mobile-thread-open-canvases"
+            />
           </ListSection>
         </View>
       )}
@@ -236,7 +253,7 @@ export function ThreadPanesSheet(props: ThreadPanesSheetProps) {
       size="full"
       testID="mobile-thread-panes"
       title={
-        props.views.length > 0 || props.tools.length > 0
+        props.views.length > 0 || props.tools.length > 0 || props.onOpenCanvases !== undefined
           ? MOBILE_COPY.threadViewsAndPanes
           : PANE_TITLES[active]
       }
@@ -380,15 +397,15 @@ function EnvironmentPane(props: {
 
       <ListSection title="Running">
         {servers === undefined ? (
-          <ListRow icon="server-outline" label="Local servers" value="Reading" />
+          <ListRow icon="radio-outline" label="Local servers" value="Reading" />
         ) : servers.status !== "ready" ? (
           <>
-            <ListRow icon="server-outline" label="Local servers" />
+            <ListRow icon="radio-outline" label="Local servers" />
             <ReadNote read={servers} />
           </>
         ) : servers.value.currentCheckout.length === 0 ? (
           <ListRow
-            icon="server-outline"
+            icon="radio-outline"
             label="Local servers"
             value={
               servers.value.other.length === 0 ? "None" : `${servers.value.other.length} other`
@@ -400,7 +417,7 @@ function EnvironmentPane(props: {
             return (
               <ListRow
                 detail={row.detail}
-                icon="server-outline"
+                icon="radio-outline"
                 key={String(listener.listenerId)}
                 label={row.label}
               />

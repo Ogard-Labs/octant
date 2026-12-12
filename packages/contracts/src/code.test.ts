@@ -398,15 +398,15 @@ describe("Code aggregate contracts", () => {
       version: 1,
       updatedAt: now,
     } as const;
-    // A store from before the Git requirement was a setting decodes to on.
+    // A store from before the Git requirement was a setting decodes to off.
     // A store from before the Review layout default existed decodes to unified.
     expect(decodeCodeSettings(settings)).toEqual({
       ...settings,
-      requireGitRepository: true,
+      requireGitRepository: false,
       defaultDiffLayout: "unified",
     });
-    expect(decodeCodeSettings({ ...settings, requireGitRepository: false })).toMatchObject({
-      requireGitRepository: false,
+    expect(decodeCodeSettings({ ...settings, requireGitRepository: true })).toMatchObject({
+      requireGitRepository: true,
     });
     // The bundled language server switch is on unless a person turned it off,
     // so a store from before it existed carries no value and reads as on.

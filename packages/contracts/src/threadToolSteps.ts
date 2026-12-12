@@ -1,5 +1,6 @@
 import { Schema } from "effect";
 import { GithubRepositoryName, GithubRepositoryOwner } from "./githubCatalogue";
+import { GithubRepositoryHost } from "./githubOnboarding";
 import { LinearIssueIdentifier, LinearIssueUrl } from "./linearIssues";
 
 const encoder = new TextEncoder();
@@ -106,6 +107,17 @@ export const ThreadCanvasPreviewReceipt = Schema.Struct({
 export type ThreadCanvasPreviewReceipt = typeof ThreadCanvasPreviewReceipt.Type;
 
 /**
+ * The interactive app a connector's tool named, kept on that call's step. Only
+ * the page's SHA-256 digest is journaled: the address, page, input and result
+ * live in the host's connector-app store, which no event carries and a rebuild
+ * does not touch.
+ */
+export const ThreadConnectorAppReceipt = Schema.Struct({
+  pageDigest: Schema.String.check(Schema.isPattern(/^[0-9a-f]{64}$/)),
+});
+export type ThreadConnectorAppReceipt = typeof ThreadConnectorAppReceipt.Type;
+
+/**
  * What a tool call did to a pull request or an issue. Every write is
  * recorded. `viewed` is a read of one pull request the call named (its view,
  * diff, checks or checkout): a thread asked to assess pull requests lists
@@ -138,6 +150,12 @@ export const ThreadGithubForgeReference = Schema.Struct({
   forge: Schema.Literal("github"),
   kind: Schema.Literals(["pull-request", "issue"]),
   action: ThreadForgeAction,
+  /**
+   * The host the call named: an address's, `--repo HOST/OWNER/REPO`'s, or
+   * `GH_HOST`'s. Absent when the call named none and gh chose the host; the
+   * server then reads it as the thread's own repository, or github.com.
+   */
+  host: Schema.optional(GithubRepositoryHost),
   owner: GithubRepositoryOwner,
   repository: GithubRepositoryName,
   number: Schema.Int.check(Schema.isBetween({ minimum: 1, maximum: 999_999_999 })),

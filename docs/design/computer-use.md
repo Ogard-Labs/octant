@@ -38,9 +38,9 @@ can request control, including one that has read hostile content. The
 selection used to be the person's intent for each send; these rules put that
 intent at the moment of action instead:
 
-- At Full access outside Strict, Computer use requires no first-action
-  approval (maintainer decision, 2026-11-19). Below Full access (and under
-  Strict at Full access), the first Computer action on each application in a
+- Outside Strict, Computer use requires no first-action approval at any
+  level (maintainer decisions, 2026-11-19 and 2026-12-07: Octant's own tools
+  show no card outside Strict). Under Strict, the first Computer action on each application in a
   thread asks once: no app grant exists until the person approves one. A
   thread grant lasts the thread and covers that application, owner, and
   authority only. It has no clock: it ends when the task is stopped, when the
@@ -83,8 +83,8 @@ every eligible Chat, Work, and Code turn, under the offer and approval rules in
 selection exists. The public plugin capability is bound to one task, window,
 provider, model, and access posture, and may pass the agent's one-line reason
 for an action to the host, which shows it on the approval and grants nothing
-for it. At Full access outside Strict no first-action approval is required;
-below Full access (and under Strict at Full access) the first action in each
+for it. Outside Strict no first-action approval is required at any level
+(maintainer decision, 2026-12-07); under Strict the first action in each
 application asks once and the grant lasts the thread, and the card offers
 **Remember for this Project** (journaled with actor and timestamp and
 forgettable in Settings › Computer use; maintainer decisions, 2026-11-12 and
@@ -101,11 +101,11 @@ visible text box labeled "Password", with `not-a-password-field` and no
 override), redeems the one-use handle in host memory, delivers the value only
 over the authenticated loopback broker and the driver's private Unix socket
 (never a CLI argument, environment variable, or file), and returns only `typed`,
-`refused`, or `cancelled` with no screenshot or value. Below Full access, and
-under Strict at Full access, each `type-secret` call waits for a one-time
+`refused`, or `cancelled` with no screenshot or value. Under Strict each
+`type-secret` call waits for a one-time
 approval naming the app, the window title, and the secret's label, without
-reusing app grants or offering **Remember for this Project**; at Full access
-outside Strict, no approval is asked. Disposable desktops do not yet support
+reusing app grants or offering **Remember for this Project**; outside Strict,
+at every level but Plan, no approval is asked (maintainer decision, 2026-12-07). Disposable desktops do not yet support
 `type-secret` and refuse it cleanly (deferred to a separate follow-up), and
 `reservedApps` remain blocked. Stop, cancellation, changed
 authority, or disable revokes
@@ -201,6 +201,11 @@ protected like one whose role or label says so. The driver
 never uses a standalone CuaDriver installation; it runs beside one, such as
 the driver Cua Spaces ships, on its own socket and profile. Plan refuses
 computer-use control.
+
+A session running for a thread the window is not showing is one card in the
+window's notice stack, at the window's top centre, with Approve, Deny, Stop and
+Open thread (maintainer request, 2026-12-10); it is not a panel of its own in a
+corner.
 
 A window lists, inspects, answers and stops the Computer use sessions its own
 turns started (`/api/computer-use/*`). A device the host's own person paired

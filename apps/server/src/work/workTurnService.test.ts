@@ -2,8 +2,11 @@ import { decodeProjectHookId } from "@octant/contracts";
 import {
   decodeSideTaskReportOwed,
   decodeStartWorkThreadTurnCommand,
+  decodeUtcTimestamp,
   PLAN_APPROVED_TURN_PROMPT,
 } from "@octant/contracts";
+import { UsageLimitDefaults } from "../usage/usageLimitDefaults";
+import { createRestartCutOffTasks } from "../providers/restartCutOffTasks";
 import { SERVER_ATTACHMENT_TRANSFER_REFUSAL } from "../serverProjects/serverAttachments";
 import { continueWorkTurns } from "../wiring/continuation";
 import { RESTART_CONTINUATION_PROMPT } from "../harness/restartContinuation";
@@ -1151,6 +1154,43 @@ describe("WorkTurnService", () => {
       });
     } finally {
       connection.close();
+    }
+  });
+
+  it("records a turn's level only when a ceiling or a held continuation sets it apart from its thread", async () => {
+    for (const [options, recorded] of [
+      // A round capped below the thread is held.
+      [{ accessCeiling: "ask-first" }, "ask-first"],
+      // A ceiling the thread already sits under leaves the turn on its thread.
+      [{ accessCeiling: "auto-accept-edits" }, undefined],
+      // A usage-limit continuation of a held turn stays held, even where the
+      // person has since set the thread to its level.
+      [{ accessCeiling: "auto-accept-edits", limitRecovery: true }, "auto-accept-edits"],
+      // One of a turn that followed its thread follows it too.
+      [{ limitRecovery: true }, undefined],
+    ] as const) {
+      const fixture = serviceFixture({
+        threadAccess: "auto-accept-edits",
+        turnRuntime: { run: async () => ({ kind: "completed", response: "Done" }) },
+      });
+      const requests: Array<
+        Parameters<WorkTurnServiceDependencies["persistence"]["journal"]["append"]>[0]
+      > = [];
+      fixture.persistence.journal.append.mockImplementation(
+        (
+          request: Parameters<WorkTurnServiceDependencies["persistence"]["journal"]["append"]>[0],
+        ) => {
+          requests.push(request);
+        },
+      );
+      await fixture.service.startFirstTurn(ids.window, startCommand(), options);
+      await fixture.waitForIdle();
+      const accepted = requests
+        .flatMap((request) => request.events)
+        .find((event) => event.eventName === "work.turn-accepted@1");
+      expect((accepted?.payload as { readonly access?: string } | undefined)?.access).toBe(
+        recorded,
+      );
     }
   });
 
@@ -2649,6 +2689,44 @@ describe("WorkTurnService", () => {
     );
   });
 
+  it("runs a routine's turn at the level it was given above its thread's and records the level it used", async () => {
+    const seen: Array<WorkAccess | undefined> = [];
+    const fixture = serviceFixture({
+      threadAccess: "ask-first",
+      turnRuntime: {
+        run: async (input) => {
+          seen.push(input.access);
+          return { kind: "completed", response: "Done" };
+        },
+      },
+    });
+    const result = await fixture.service.startFirstTurn(ids.window, startCommand(), {
+      runLevel: "full-access",
+    });
+    await fixture.waitForIdle();
+    expect(seen).toEqual(["full-access"]);
+    expect(result.kind === "accepted" && result.turn.capabilities).toMatchObject({
+      shell: "full-access",
+      confinement: "unconfined",
+    });
+  });
+
+  it("runs a routine's turn in a Plan thread as a Plan turn, whatever level the routine was given", async () => {
+    const seen: Array<WorkAccess | undefined> = [];
+    const fixture = serviceFixture({
+      threadAccess: "plan",
+      turnRuntime: {
+        run: async (input) => {
+          seen.push(input.access);
+          return { kind: "completed", response: "Done" };
+        },
+      },
+    });
+    await fixture.service.startFirstTurn(ids.window, startCommand(), { runLevel: "full-access" });
+    await fixture.waitForIdle();
+    expect(seen).toEqual(["plan"]);
+  });
+
   describe("a thread started from a session begun outside Octant", () => {
     const cursor = decodeProviderResumeCursor({ driverKind: "claude", value: "outside-cursor" });
     const withSessions = (
@@ -2658,10 +2736,13 @@ describe("WorkTurnService", () => {
         ...fallback,
         nativeSessions: {
           list: () =>
-            Effect.succeed([
-              { nativeSessionId: "outside-1", title: "Draft notes", lastModified: 1 },
-              { nativeSessionId: "../escape", lastModified: 2 },
-            ]),
+            Effect.succeed({
+              sessions: [
+                { nativeSessionId: "outside-1", title: "Draft notes", lastModified: 1 },
+                { nativeSessionId: "../escape", lastModified: 2 },
+              ],
+              more: false,
+            }),
           adopt,
         },
       }),
@@ -2669,10 +2750,13 @@ describe("WorkTurnService", () => {
 
     it("offers the provider's sessions for the folder the thread works in, and only well-formed ids", async () => {
       const list = vi.fn(() =>
-        Effect.succeed([
-          { nativeSessionId: "outside-1", title: "Draft notes", lastModified: 1 },
-          { nativeSessionId: "../escape", lastModified: 2 },
-        ]),
+        Effect.succeed({
+          sessions: [
+            { nativeSessionId: "outside-1", title: "Draft notes", lastModified: 1 },
+            { nativeSessionId: "../escape", lastModified: 2 },
+          ],
+          more: false,
+        }),
       );
       const fixture = serviceFixture({
         resolveDriver: (_id, fallback) => ({
@@ -2746,7 +2830,7 @@ describe("WorkTurnService", () => {
         resolveDriver: (_id, fallback) => ({
           ...fallback,
           nativeSessions: {
-            list: () => Effect.succeed([]),
+            list: () => Effect.succeed({ sessions: [], more: false }),
             adopt: () => Effect.succeed(cursor),
             history: () =>
               Effect.succeed({
@@ -2832,7 +2916,11 @@ describe("WorkTurnService", () => {
       const fixture = serviceFixture({
         resolveDriver: (_id, fallback) => ({
           ...fallback,
-          nativeSessions: { list: () => Effect.succeed([]), adopt, release },
+          nativeSessions: {
+            list: () => Effect.succeed({ sessions: [], more: false }),
+            adopt,
+            release,
+          },
         }),
         recordAdoptedSession: () => ({
           status: "refused",
@@ -2866,7 +2954,11 @@ describe("WorkTurnService", () => {
       const fixture = serviceFixture({
         resolveDriver: (_id, fallback) => ({
           ...fallback,
-          nativeSessions: { list: () => Effect.succeed([]), adopt, release },
+          nativeSessions: {
+            list: () => Effect.succeed({ sessions: [], more: false }),
+            adopt,
+            release,
+          },
         }),
         recordAdoptedSession,
       });
@@ -3765,6 +3857,141 @@ describe("WorkTurnService", () => {
     expect(later.filter((block) => block.kind === "instructions")).toEqual(
       opening.filter((block) => block.kind === "instructions"),
     );
+  });
+
+  it("lists the tasks a restart cut off in the next Work turn's instructions, once", async () => {
+    const contexts: Array<ReadonlyArray<ProviderContextBlock>> = [];
+    const note =
+      'Octant restarted. These background tasks were running when it stopped and may no longer be running: "bun run dev". This is a report, not a request: start one again only if still needed.';
+    let pending: string | undefined = note;
+    const delivered = vi.fn((threadId: string) => {
+      expect(threadId).toBe(String(ids.thread));
+      pending = undefined;
+    });
+    const fixture = serviceFixture({
+      restartCutOffNotes: { note: () => pending, delivered },
+      turnRuntime: {
+        run: async (input) => {
+          contexts.push(input.context ?? []);
+          return { kind: "completed", response: "Provider reply" };
+        },
+      },
+    });
+    await fixture.service.startFirstTurn(ids.window, startCommand());
+    await fixture.waitForIdle();
+    await fixture.service.startFirstTurn(ids.window, {
+      ...startCommand(),
+      requestId: decodeWorkTurnRequestId("aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaac"),
+      turnId: decodeWorkTurnId("bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbc"),
+      prompt: "Revise that",
+    });
+    await fixture.waitForIdle(decodeWorkTurnRequestId("aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaac"));
+
+    expect(contexts).toHaveLength(2);
+    const [first = [], second = []] = contexts;
+    expect(first).toContainEqual({ kind: "turn-instructions", text: note });
+    expect(second.some((block) => block.text === note)).toBe(false);
+    expect(delivered).toHaveBeenCalledOnce();
+  });
+
+  it.each([
+    ["an admission refused after the note was read", "refused"],
+    ["the runtime's own turn", "runtime"],
+  ] as const)("keeps the restart note through %s for the next admitted turn", async (_, first) => {
+    const contexts: Array<ReadonlyArray<ProviderContextBlock>> = [];
+    const note =
+      'Octant restarted. These background tasks were running when it stopped and may no longer be running: "bun run dev". This is a report, not a request: start one again only if still needed.';
+    let pending: string | undefined = note;
+    const read = vi.fn((_threadId: string) => pending);
+    const delivered = vi.fn((_threadId: string) => {
+      pending = undefined;
+    });
+    const fixture = serviceFixture({
+      restartCutOffNotes: { note: read, delivered },
+      turnRuntime: {
+        run: async (input) => {
+          contexts.push(input.context ?? []);
+          return { kind: "completed", response: "Provider reply" };
+        },
+      },
+    });
+    await expect(
+      fixture.service.startFirstTurn(
+        ids.window,
+        startCommand(),
+        // The admission goes stale once the turn has read the note.
+        first === "refused"
+          ? { admissionCurrent: () => read.mock.calls.length === 0 }
+          : { runtimeTurn: true },
+      ),
+    ).rejects.toBeDefined();
+    // The runtime's own turn never reads the note; a refused one read it and left it.
+    expect(read).toHaveBeenCalledTimes(first === "refused" ? 1 : 0);
+    expect(delivered).not.toHaveBeenCalled();
+    expect(contexts).toHaveLength(0);
+
+    const next = decodeWorkTurnRequestId("aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaad");
+    await fixture.service.startFirstTurn(ids.window, {
+      ...startCommand(),
+      requestId: next,
+      turnId: decodeWorkTurnId("bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbd"),
+    });
+    await fixture.waitForIdle(next);
+    expect(contexts).toHaveLength(1);
+    expect(contexts[0]).toContainEqual({ kind: "turn-instructions", text: note });
+    expect(delivered).toHaveBeenCalledExactlyOnceWith(String(ids.thread));
+  });
+
+  it("repeats the restart note on the thread's next turn when the delivered row cannot be cleared, and still starts both turns", async () => {
+    const directory = await mkdtemp(join(tmpdir(), "octant-work-restart-note-"));
+    attachmentRoots.push(directory);
+    const connection = openSqlite(join(directory, "octant.sqlite3"));
+    try {
+      applyMigrations(connection, MIGRATIONS, () => now);
+      createRestartCutOffTasks(connection, "work", () => now).record(String(ids.thread), {
+        tasks: [{ taskId: "t1", description: "bun run dev" }],
+        turnRunning: false,
+      });
+      const notes = createRestartCutOffTasks(connection, "work", () => now);
+      notes.markCutOffAtStart();
+      connection.exec(
+        `CREATE TRIGGER keep_cut_off_rows BEFORE DELETE ON thread_background_task_store
+         BEGIN SELECT RAISE(ABORT, 'storage unavailable'); END`,
+      );
+      const logged = vi.spyOn(console, "error").mockImplementation(() => undefined);
+      const contexts: Array<ReadonlyArray<ProviderContextBlock>> = [];
+      const fixture = serviceFixture({
+        restartCutOffNotes: notes,
+        turnRuntime: {
+          run: async (input) => {
+            contexts.push(input.context ?? []);
+            return { kind: "completed", response: "Provider reply" };
+          },
+        },
+      });
+      try {
+        await fixture.service.startFirstTurn(ids.window, startCommand());
+        await fixture.waitForIdle();
+        const next = decodeWorkTurnRequestId("aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaae");
+        await fixture.service.startFirstTurn(ids.window, {
+          ...startCommand(),
+          requestId: next,
+          turnId: decodeWorkTurnId("bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbe"),
+        });
+        await fixture.waitForIdle(next);
+      } finally {
+        logged.mockRestore();
+      }
+      expect(contexts).toHaveLength(2);
+      for (const context of contexts)
+        expect(
+          context.some(
+            (block) => block.kind === "turn-instructions" && block.text.includes('"bun run dev"'),
+          ),
+        ).toBe(true);
+    } finally {
+      connection.close();
+    }
   });
 
   it("hands the runtime the Project's extra folders and names them to the agent", async () => {
@@ -5453,6 +5680,53 @@ describe("WorkTurnService", () => {
     },
   );
 
+  it("starts a fresh-session Work run on a clean provider session with no handoff", async () => {
+    for (const nativeConversation of [true, false]) {
+      const run = vi.fn(async (input: Parameters<WorkTurnRuntimePort["run"]>[0]) => {
+        input.onSessionReady?.({
+          sessionId: input.providerSessionId,
+          resumeCursor: { driverKind: "pi" as const, value: String(input.providerSessionId) },
+        });
+        return { kind: "completed" as const, response: "Private earlier response" };
+      });
+      const fixture = serviceFixture({ nativeConversation, turnRuntime: { run } });
+      await fixture.service.startFirstTurn(ids.window, startCommand());
+      await fixture.waitForIdle();
+      const freshRequest = decodeWorkTurnRequestId("cccccccc-cccc-4ccc-8ccc-cccccccccccc");
+      await fixture.service.startFirstTurn(ids.window, {
+        ...startCommand(),
+        requestId: freshRequest,
+        turnId: decodeWorkTurnId("dddddddd-dddd-4ddd-8ddd-dddddddddddd"),
+        prompt: "Check the inbox",
+        freshContext: true,
+      });
+      await fixture.waitForIdle();
+      const first = run.mock.calls[0]?.[0];
+      const fresh = run.mock.calls[1]?.[0];
+      expect(fresh?.providerSessionId).not.toBe(first?.providerSessionId);
+      expect(fresh?.resumeCursor).toBeUndefined();
+      // Nothing of the thread is handed over or rebuilt.
+      expect(JSON.stringify(fresh?.context)).not.toContain("Private earlier response");
+      expect(JSON.stringify(fresh?.context)).not.toContain("Summarize the brief");
+      const accepted = fixture.projection.lookup(freshRequest);
+      expect(accepted).toMatchObject({ status: "completed", freshContext: true });
+      expect(accepted?.handoff).toBeUndefined();
+      // The person's next message continues the run's own session.
+      await fixture.service.startFirstTurn(ids.window, {
+        ...startCommand(),
+        requestId: decodeWorkTurnRequestId("eeeeeeee-eeee-4eee-8eee-eeeeeeeeeeee"),
+        turnId: decodeWorkTurnId("ffffffff-ffff-4fff-8fff-ffffffffffff"),
+        prompt: "What did you find?",
+      });
+      await fixture.waitForIdle();
+      if (nativeConversation)
+        expect(run.mock.calls[2]?.[0]).toMatchObject({
+          providerSessionId: fresh?.providerSessionId,
+          resumeCursor: { value: String(fresh?.providerSessionId) },
+        });
+    }
+  });
+
   it.each([
     ["completed", true],
     ["cancelled", true],
@@ -5806,6 +6080,27 @@ describe("WorkTurnService", () => {
         String(adopted.providerSessionId),
       );
       expect(run.mock.calls[1]?.[0].resumeCursor).toBeUndefined();
+    });
+
+    it("says on the newest page that the thread was rewound, until it accepts another turn", async () => {
+      const fixture = serviceFixture({
+        turnRuntime: { run: vi.fn(async () => ({ kind: "completed" as const, response: "Done" })) },
+      });
+      const newest = async () =>
+        (await fixture.service.transcriptWindow(ids.window, ids.thread, { limit: 30 }))
+          .rewoundSinceLatestTurn;
+      await fixture.service.startFirstTurn(ids.window, startCommand());
+      await fixture.waitForIdle();
+      expect(await newest()).toBeUndefined();
+
+      // The removed turn's session still holds it, so the next turn neither
+      // resumes it nor copies it to another account, and a window says so.
+      await fixture.service.rewindThread(ids.window, rewindFrom(ids.request));
+      expect(await newest()).toBe(true);
+
+      await fixture.service.startFirstTurn(ids.window, secondCommand());
+      await fixture.waitForIdle(secondRequest);
+      expect(await newest()).toBeUndefined();
     });
 
     it("refuses a turn whose thread a move froze while the turn was still being prepared", async () => {
@@ -6739,6 +7034,185 @@ describe("WorkTurnService", () => {
     ).rejects.toMatchObject({ failure: { category: "unauthorized" } });
   });
 
+  it("refuses a window's turn that claims a remote result", async () => {
+    const owed = vi.fn(() => true);
+    const { service } = serviceFixture({
+      delegationResults: { owed, claim: () => true, delivered: () => undefined },
+    });
+    await expect(
+      service.startFirstTurn(ids.window, {
+        ...startCommand(),
+        delivery: { kind: "delegation-result", requestIds: [crypto.randomUUID()] },
+      }),
+    ).rejects.toMatchObject({ failure: { category: "unauthorized" } });
+    // Refused before the delegating service was even asked.
+    expect(owed).not.toHaveBeenCalled();
+  });
+
+  it("refuses a window's turn that claims a helper question", async () => {
+    const ownQuestion = crypto.randomUUID();
+    const pending = vi.fn(
+      (parentThreadId: string, requests: ReadonlyArray<{ readonly requestId: string }>) =>
+        parentThreadId === String(ids.thread) &&
+        requests.every((request) => String(request.requestId) === ownQuestion),
+    );
+    const fixture = serviceFixture({ helperQuestions: { pending, markRead: () => true } });
+    const mark = (requestId: string) => ({
+      kind: "helper-question" as const,
+      requests: [{ runId: crypto.randomUUID(), requestId }],
+    });
+    await expect(
+      fixture.service.startFirstTurn(ids.window, {
+        ...startCommand(),
+        delivery: mark(ownQuestion),
+      }),
+    ).rejects.toMatchObject({ failure: { category: "unauthorized" } });
+    expect(pending).not.toHaveBeenCalled();
+
+    // The host may wake the thread only for a question still waiting on it.
+    await expect(
+      fixture.service.startFirstTurn(ROUTINE_HOST_SCOPE_ID, {
+        ...startCommand(),
+        delivery: mark(crypto.randomUUID()),
+      }),
+    ).rejects.toMatchObject({ failure: { category: "invalid" } });
+    expect(fixture.projection.listForThread(ids.thread)).toHaveLength(0);
+    await expect(
+      fixture.service.startFirstTurn(ROUTINE_HOST_SCOPE_ID, {
+        ...startCommand(),
+        delivery: mark(ownQuestion),
+      }),
+    ).resolves.toMatchObject({
+      kind: "accepted",
+      turn: { delivery: { kind: "helper-question" } },
+    });
+  });
+
+  it("refuses a mark naming another thread's request", async () => {
+    const ownRequest = crypto.randomUUID();
+    const otherThreadsRequest = crypto.randomUUID();
+    const claim = vi.fn(() => true);
+    const settled = vi.fn();
+    const fixture = serviceFixture({
+      delegationResults: {
+        owed: (parentThreadId, requestIds) =>
+          parentThreadId === String(ids.thread) &&
+          requestIds.every((requestId) => requestId === ownRequest),
+        claim,
+        delivered: settled,
+      },
+    });
+    const deliver = (requestId: string, turnId: string, requestIds: ReadonlyArray<string>) =>
+      fixture.service.startFirstTurn(ROUTINE_HOST_SCOPE_ID, {
+        ...startCommand(),
+        requestId: decodeWorkTurnRequestId(requestId),
+        turnId: decodeWorkTurnId(turnId),
+        delivery: { kind: "delegation-result", requestIds },
+      });
+    await expect(
+      deliver("cccccccc-cccc-4ccc-8ccc-ccccccccccc1", "dddddddd-dddd-4ddd-8ddd-ddddddddddd1", [
+        otherThreadsRequest,
+      ]),
+    ).rejects.toMatchObject({ failure: { category: "invalid" } });
+    expect(claim).not.toHaveBeenCalled();
+    expect(settled).not.toHaveBeenCalled();
+    expect(fixture.projection.listForThread(ids.thread)).toHaveLength(0);
+
+    // The thread's own owed result is taken, claimed once, and a retry answers the same turn.
+    const delivered = await deliver(
+      "cccccccc-cccc-4ccc-8ccc-ccccccccccc2",
+      "dddddddd-dddd-4ddd-8ddd-ddddddddddd2",
+      [ownRequest],
+    );
+    expect(delivered).toMatchObject({
+      kind: "accepted",
+      turn: { delivery: { kind: "delegation-result", requestIds: [ownRequest] } },
+    });
+    expect(claim).toHaveBeenCalledTimes(1);
+    // Settled as delivered only once the turn was journaled.
+    expect(settled).toHaveBeenCalledTimes(1);
+    expect(settled).toHaveBeenCalledWith(String(ids.thread), [ownRequest]);
+    if (delivered.kind !== "accepted") throw new Error(delivered.kind);
+    await fixture.waitForIdle();
+    await expect(
+      deliver("cccccccc-cccc-4ccc-8ccc-ccccccccccc3", "dddddddd-dddd-4ddd-8ddd-ddddddddddd3", [
+        ownRequest,
+      ]),
+    ).resolves.toMatchObject({ kind: "accepted", turn: { requestId: delivered.turn.requestId } });
+    expect(claim).toHaveBeenCalledTimes(1);
+  });
+
+  it("keeps a person's snooze when the host delivers a remote helper's result", async () => {
+    const requestId = crypto.randomUUID();
+    const onTurnRequested = vi.fn();
+    const onReportAdmitted = vi.fn();
+    const fixture = serviceFixture({
+      onTurnRequested,
+      onReportAdmitted,
+      delegationResults: { owed: () => true, claim: () => true, delivered: () => undefined },
+    });
+
+    const delivered = await fixture.service.startFirstTurn(ROUTINE_HOST_SCOPE_ID, {
+      ...startCommand(),
+      delivery: { kind: "delegation-result", requestIds: [requestId] },
+    });
+
+    expect(delivered.kind).toBe("accepted");
+    // Not the person asking: the rest changes only as an admitted report's does.
+    expect(onTurnRequested).not.toHaveBeenCalled();
+    expect(onReportAdmitted).toHaveBeenCalledTimes(1);
+    await fixture.waitForIdle();
+  });
+
+  it("keeps a person's snooze when the host wakes the thread for a helper's question", async () => {
+    const onTurnRequested = vi.fn();
+    const onReportAdmitted = vi.fn();
+    const fixture = serviceFixture({
+      onTurnRequested,
+      onReportAdmitted,
+      helperQuestions: { pending: () => true, markRead: () => true },
+    });
+
+    const delivered = await fixture.service.startFirstTurn(ROUTINE_HOST_SCOPE_ID, {
+      ...startCommand(),
+      delivery: {
+        kind: "helper-question",
+        requests: [{ runId: crypto.randomUUID(), requestId: crypto.randomUUID() }],
+      },
+    });
+
+    expect(delivered.kind).toBe("accepted");
+    expect(onTurnRequested).not.toHaveBeenCalled();
+    expect(onReportAdmitted).toHaveBeenCalledTimes(1);
+    await fixture.waitForIdle();
+  });
+
+  it("marks the thread for a helper's question just before the wake is journaled, and refuses the wake when it cannot", async () => {
+    const requests = [{ runId: crypto.randomUUID(), requestId: crypto.randomUUID() }];
+    let marks = true;
+    const markRead = vi.fn(() => marks);
+    const fixture = serviceFixture({ helperQuestions: { pending: () => true, markRead } });
+    const wake = (requestId: string) =>
+      fixture.service.startFirstTurn(ROUTINE_HOST_SCOPE_ID, {
+        ...startCommand(),
+        requestId: decodeWorkTurnRequestId(requestId),
+        turnId: decodeWorkTurnId(crypto.randomUUID()),
+        delivery: { kind: "helper-question", requests },
+      });
+
+    marks = false;
+    await expect(wake(crypto.randomUUID())).rejects.toMatchObject({
+      failure: { category: "unavailable" },
+    });
+    expect(fixture.projection.listForThread(ids.thread)).toHaveLength(0);
+
+    marks = true;
+    await expect(wake(crypto.randomUUID())).resolves.toMatchObject({ kind: "accepted" });
+    expect(markRead).toHaveBeenLastCalledWith(String(ids.thread), requests);
+    expect(markRead).toHaveBeenCalledTimes(2);
+    await fixture.waitForIdle();
+  });
+
   it("delivers a side-task report after a turn that waited on a usage limit was followed by a completed one", async () => {
     const report = owedSideTaskReport("work");
     let runs = 0;
@@ -7442,6 +7916,8 @@ function serviceFixture(
     readonly carryAgentMessages?: WorkTurnServiceDependencies["carryAgentMessages"];
     readonly confirmAgentMessagesDelivered?: WorkTurnServiceDependencies["confirmAgentMessagesDelivered"];
     readonly resolveAppManagedTools?: WorkTurnServiceDependencies["resolveAppManagedTools"];
+    readonly threadDesktopDestination?: WorkTurnServiceDependencies["threadDesktopDestination"];
+    readonly admitsComputerUseDestination?: WorkTurnServiceDependencies["admitsComputerUseDestination"];
     readonly spendCeiling?: WorkTurnServiceDependencies["spendCeiling"];
     readonly nativeHarness?: WorkTurnServiceDependencies["nativeHarness"];
     readonly octantInstructionBlocks?: WorkTurnServiceDependencies["octantInstructionBlocks"];
@@ -7466,6 +7942,8 @@ function serviceFixture(
     readonly onPlanApproved?: WorkTurnServiceDependencies["onPlanApproved"];
     readonly agentRuns?: WorkTurnServiceDependencies["agentRuns"];
     readonly sideTaskReports?: WorkTurnServiceDependencies["sideTaskReports"];
+    readonly delegationResults?: WorkTurnServiceDependencies["delegationResults"];
+    readonly helperQuestions?: WorkTurnServiceDependencies["helperQuestions"];
     readonly runningAccess?: RunningWorkTurnAccess;
     readonly toolStepSettings?: WorkTurnServiceDependencies["toolStepSettings"];
     /** Read on every thread read, so a test can mark and reactivate between turns. */
@@ -7482,6 +7960,7 @@ function serviceFixture(
     readonly recordAdoptedSession?: WorkTurnServiceDependencies["recordAdoptedSession"];
     readonly readImportedSessionHistory?: WorkTurnServiceDependencies["readImportedSessionHistory"];
     readonly stopKeptSession?: WorkTurnServiceDependencies["stopKeptSession"];
+    readonly restartCutOffNotes?: WorkTurnServiceDependencies["restartCutOffNotes"];
     /** Read on every thread read, so a test can adopt a session between reads. */
     readonly adoptedSession?: () => WorkThreadAdoptedSession | undefined;
   } = {},
@@ -7635,6 +8114,12 @@ function serviceFixture(
       ? {}
       : { resolveSideChatReturns: options.resolveSideChatReturns }),
     ...(options.serverProjects === undefined ? {} : { serverProjects: options.serverProjects }),
+    ...(options.threadDesktopDestination === undefined
+      ? {}
+      : { threadDesktopDestination: options.threadDesktopDestination }),
+    ...(options.admitsComputerUseDestination === undefined
+      ? {}
+      : { admitsComputerUseDestination: options.admitsComputerUseDestination }),
     ...(options.contextHarness === undefined ? {} : { contextHarness: options.contextHarness }),
     persistence: persistence as never,
     threads: threads as never,
@@ -7737,10 +8222,17 @@ function serviceFixture(
       ? {}
       : { readImportedSessionHistory: options.readImportedSessionHistory }),
     ...(options.stopKeptSession === undefined ? {} : { stopKeptSession: options.stopKeptSession }),
+    ...(options.restartCutOffNotes === undefined
+      ? {}
+      : { restartCutOffNotes: options.restartCutOffNotes }),
     ...(options.onTurnCancelled === undefined ? {} : { onTurnCancelled: options.onTurnCancelled }),
     ...(options.onPlanApproved === undefined ? {} : { onPlanApproved: options.onPlanApproved }),
     ...(options.agentRuns === undefined ? {} : { agentRuns: options.agentRuns }),
     ...(options.sideTaskReports === undefined ? {} : { sideTaskReports: options.sideTaskReports }),
+    ...(options.delegationResults === undefined
+      ? {}
+      : { delegationResults: options.delegationResults }),
+    ...(options.helperQuestions === undefined ? {} : { helperQuestions: options.helperQuestions }),
     ...(options.runningAccess === undefined ? {} : { runningAccess: options.runningAccess }),
     ...(options.toolStepSettings === undefined
       ? {}
@@ -8152,6 +8644,70 @@ describe("continuing a Work turn a restart cut off", () => {
     expect(second.cutOff).toEqual([]);
     expect(second.recovery).toEqual({ continued: [], held: [] });
     expect(continuations(second.host)).toHaveLength(1);
+  });
+
+  it("arms the resume for the continuation of a cut-off turn, and once more when that resume stops at the limit", async () => {
+    const connection = await hostStore();
+    const before = await runningTurn();
+    const resetsAt = decodeUtcTimestamp("2026-07-19T13:00:00.000Z");
+    // Both the continuation and the resume the default starts stop at the limit.
+    const run = vi.fn<WorkTurnRuntimePort["run"]>().mockResolvedValue({
+      kind: "waiting",
+      failure: {
+        category: "interrupted",
+        message: "Usage limit reached.",
+        usageLimit: { kind: "temporary", resetsAt },
+      },
+    });
+    const started = await hostStart([before], connection, {
+      fixture: { turnRuntime: { run } },
+    });
+    const [continued] = continuations(started.host);
+    await started.host.waitForIdle(continued?.requestId);
+    const limitedStop = (turnId: string) => {
+      const usageLimit = started.host.projection
+        .listForThread(ids.thread)
+        .find((turn) => String(turn.turnId) === turnId)?.failure?.usageLimit;
+      if (usageLimit === undefined) throw new Error("Expected a stop at the usage limit.");
+      return { mode: "work" as const, threadId: String(ids.thread), turnId, usageLimit };
+    };
+    const resumedTurnIds: string[] = [];
+    const resume = vi.fn(async () => {
+      // What the resume port starts at the reset: a host turn on the stopped
+      // thread, admitted as limit recovery (usageResumePorts.ts). Each resume
+      // is a turn of its own.
+      const nth = resumedTurnIds.length + 1;
+      const resumed = await started.host.service.startFirstTurn(
+        ROUTINE_HOST_SCOPE_ID,
+        {
+          ...startCommand(),
+          requestId: decodeWorkTurnRequestId(`cccccccc-cccc-4ccc-8ccc-ccccccccccc${nth}`),
+          turnId: decodeWorkTurnId(`dddddddd-dddd-4ddd-8ddd-ddddddddddd${nth}`),
+        },
+        { limitRecovery: true },
+      );
+      if (resumed.kind !== "accepted") throw new Error("Expected the resume to be admitted.");
+      await started.host.waitForIdle(resumed.turn.requestId);
+      resumedTurnIds.push(String(resumed.turn.turnId));
+    });
+    const defaults = new UsageLimitDefaults({
+      settings: () => ({ resumeAtReset: true, snoozeUntilReset: false }),
+      providerInstanceOf: () => "provider-1",
+      refusesHostContinuations: () => false,
+      leftToAccountHandoff: () => false,
+      clock: () => new Date("2026-07-19T12:00:00.000Z"),
+      scheduleResume: resume,
+      snoozeAtReset: async () => undefined,
+    });
+    await defaults.arm(limitedStop(String(continued?.turnId)));
+    await defaults.arm(limitedStop(String(continued?.turnId)));
+    expect(resume).toHaveBeenCalledOnce();
+    // The turn the default resume started is covered like any other: its own
+    // stop at the limit arms one more resume, at that stop's reset.
+    const [resumedTurnId] = resumedTurnIds;
+    expect(resumedTurnId).toBeDefined();
+    await defaults.arm(limitedStop(String(resumedTurnId)));
+    expect(resume).toHaveBeenCalledTimes(2);
   });
 
   /**
@@ -8571,5 +9127,69 @@ describe("Work Auto reviewer resolution and Strict outside-content withdrawal", 
         strict: false,
       }),
     ).toBe(true);
+  });
+
+  it("binds admitted Work desktop destinations, refuses stale or unadmitted explicit ones, and keeps implicit headless defaults safe in Plan", async () => {
+    const leaseA = "65000000-0000-4000-8000-0000000000a1";
+    const leaseEnded = "65000000-0000-4000-8000-0000000000a2";
+    const resolvedDestinations: Array<unknown> = [];
+    const run = vi.fn<WorkTurnRuntimePort["run"]>(async () => ({
+      kind: "completed",
+      response: "Done",
+    }));
+    const fixture = serviceFixture({
+      turnRuntime: { run },
+      threadDesktopDestination: () => ({ kind: "desktop-lease", leaseId: leaseA as never }),
+      admitsComputerUseDestination: ({ destination, turnAccess }) =>
+        turnAccess !== "plan" && String(destination.leaseId) === leaseA,
+      resolveAppManagedTools: (input) => {
+        resolvedDestinations.push(input.computerUseDestination);
+        return undefined;
+      },
+    });
+
+    // Explicit admitted lease binds to resolveAppManagedTools.
+    await fixture.service.startFirstTurn(ids.window, {
+      ...startCommand(),
+      computerUseDestination: { kind: "desktop-lease", leaseId: leaseA },
+    });
+    await fixture.waitForIdle();
+    expect(resolvedDestinations).toEqual([{ kind: "desktop-lease", leaseId: leaseA }]);
+
+    // Explicit ended or cross-thread lease is refused before starting a turn.
+    await expect(
+      fixture.service.startFirstTurn(ids.window, {
+        ...startCommand(),
+        requestId: "55000000-0000-4000-8000-0000000000e2",
+        turnId: "55000000-0000-4000-8000-0000000000f2",
+        computerUseDestination: { kind: "desktop-lease", leaseId: leaseEnded },
+      }),
+    ).rejects.toThrow(/selected desktop is not this thread's running desktop/i);
+
+    // Implicit headless default binds automatically outside Plan, and proceeds without Computer in Plan.
+    await fixture.service.startFirstTurn(ids.window, {
+      ...startCommand(),
+      requestId: "55000000-0000-4000-8000-0000000000e3",
+      turnId: "55000000-0000-4000-8000-0000000000f3",
+    });
+    await fixture.waitForIdle();
+    expect(resolvedDestinations.at(-1)).toEqual({ kind: "desktop-lease", leaseId: leaseA });
+
+    // In Plan mode, an implicit headless desktop does not block the turn (proceeds without Computer).
+    const planDestinations: Array<unknown> = [];
+    const planFixture = serviceFixture({
+      threadAccess: "plan",
+      turnRuntime: { run },
+      threadDesktopDestination: () => ({ kind: "desktop-lease", leaseId: leaseA as never }),
+      admitsComputerUseDestination: ({ destination, turnAccess }) =>
+        turnAccess !== "plan" && String(destination.leaseId) === leaseA,
+      resolveAppManagedTools: (input) => {
+        planDestinations.push(input.computerUseDestination);
+        return undefined;
+      },
+    });
+    await planFixture.service.startFirstTurn(ids.window, startCommand());
+    await planFixture.waitForIdle();
+    expect(planDestinations).toEqual([undefined]);
   });
 });

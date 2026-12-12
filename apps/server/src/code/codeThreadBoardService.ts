@@ -259,7 +259,7 @@ export class CodeThreadBoardService {
     const [pullRequestSnapshot, view, runtimeByIndex] = await Promise.all([
       pullRequestSnapshotPromise,
       this.#metadata.project(
-        boardThreads.map((entry) => ({
+        observable.map((entry) => ({
           thread: entry.thread,
           projectProjectionPresent: entry.projectProjectionPresent,
         })),

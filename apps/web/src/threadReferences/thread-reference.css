@@ -1,5 +1,6 @@
-/* A thread named in text, and the card it opens. Loaded with the chip's own
-   chunk, the first time a text names a thread. */
+/* A thread named in a prompt, and the card it opens; in reading text the
+   thread is drawn as a reference (ui/inline-reference.css). Loaded with the
+   chip's own chunk, the first time a text names a thread. */
 .thread-reference {
   max-width: 100%;
   vertical-align: baseline;
@@ -23,16 +24,30 @@
   background: var(--oct-fg-soft);
 }
 
-.thread-reference-dot {
-  width: 6px;
-  height: 6px;
+/* The thread's live state: its glyph in its tone, both from the shared status
+   table. It was a dot, so Working, Permission, Waiting and Ready differed by
+   colour alone; before that the dot was the accent, which marks a choice. */
+.thread-reference-state {
+  display: inline-flex;
   flex: none;
-  border-radius: var(--oct-radius-pill);
-  background: var(--octant-accent-text);
+  align-self: center;
+  color: var(--oct-meta);
 }
 
-.thread-reference-dot[data-status="attention"] {
-  background: var(--oct-warn-fg);
+.thread-reference-state[data-tone="held"] {
+  color: var(--octant-warning-text);
+}
+
+.thread-reference-state[data-tone="progress"] {
+  color: var(--oct-in-progress);
+}
+
+.thread-reference-state[data-tone="positive"] {
+  color: var(--oct-success-fg);
+}
+
+.thread-reference-state[data-tone="negative"] {
+  color: var(--oct-danger-fg);
 }
 
 /* The bare name of a thread in a sentence: the text's own weight, underlined

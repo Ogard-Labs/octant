@@ -1,0 +1,119 @@
+/* Links and references in reading text: a reply in any mode, a pull request's
+   description and comments, an issue's text, a document. Replies once drew a
+   link in the ink with a faint underline while a description drew it in the
+   accent, and each reference kind carried its own boxed chip, so one URL or
+   one pull request looked like a different thing depending on where it stood.
+   Loaded by the renderer and by each reference's own chunk. */
+
+/* The accent marks a choice, never a link: a link is the link blue (the ink
+   under Mono), underlined only when pointed at or focused. */
+.reading-link {
+  color: var(--oct-link);
+  text-decoration: none;
+}
+
+.reading-link:hover,
+.reading-link:focus-visible {
+  text-decoration: underline;
+  text-underline-offset: 2px;
+}
+
+/* Mono draws a link in the ink, so hue no longer sets it apart: there a link
+   is underlined at rest, faintly, and fully when approached. Without it a
+   link in a reply could not be found until the pointer crossed it. */
+:root[data-octant-style="mono"] .reading-link {
+  text-decoration: underline;
+  text-decoration-color: color-mix(in oklab, currentColor 45%, transparent);
+  text-underline-offset: 2px;
+}
+
+:root[data-octant-style="mono"] .reading-link:hover,
+:root[data-octant-style="mono"] .reading-link:focus-visible {
+  text-decoration-color: currentColor;
+}
+
+/* A reference stands in the sentence: no border, fill or ring at rest, the
+   label in the ink at weight 500 on the text's baseline, the glyph at the
+   text's size. Approached, it takes the hover wash. */
+.inline-reference {
+  display: inline-flex;
+  max-width: 100%;
+  height: auto;
+  align-items: baseline;
+  gap: 0.25em;
+  margin: 0;
+  padding: 0 2px;
+  border: 0;
+  border-radius: var(--oct-radius-sm);
+  background: none;
+  box-shadow: none;
+  color: var(--oct-fg);
+  font: inherit;
+  font-weight: var(--oct-weight-medium);
+  line-height: inherit;
+  text-decoration: none;
+  vertical-align: baseline;
+  white-space: nowrap;
+  cursor: pointer;
+}
+
+.inline-reference:hover,
+.inline-reference:focus-visible,
+.inline-reference[data-popup-open] {
+  background: var(--oct-fg-soft);
+}
+
+/* The app's focus edge is inset 2px, which is this reference's whole side
+   padding: it was drawn over the glyph and the label's last letter. Here it
+   stands on the reference's own edge. */
+.inline-reference:focus-visible {
+  outline-offset: 0;
+}
+
+.inline-reference__glyph {
+  display: inline-flex;
+  flex: none;
+  align-self: center;
+  color: var(--oct-meta);
+}
+
+/* A family glyph carries its own size and is never scaled; only a project's
+   own mark, which is not a drawing of the family, follows the text. */
+.inline-reference__glyph > :is(.project-mark, .project-icon) {
+  width: 1em;
+  height: 1em;
+}
+
+.inline-reference__glyph .project-mark__letters {
+  scale: 0.75;
+}
+
+/* A state colours the glyph and nothing else: the label stays in the ink. */
+.inline-reference__glyph[data-pr-state="open"] {
+  color: var(--oct-pr-open);
+}
+
+.inline-reference__glyph[data-pr-state="merged"] {
+  color: var(--oct-pr-merged);
+}
+
+.inline-reference__glyph[data-pr-state="closed"] {
+  color: var(--oct-pr-closed);
+}
+
+.inline-reference__glyph[data-pr-state="draft"],
+.inline-reference__glyph[data-pr-state="unknown"] {
+  color: var(--oct-pr-draft);
+}
+
+.inline-reference__label {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.inline-reference__meta {
+  color: var(--oct-meta);
+  font-size: var(--oct-text-xs);
+}

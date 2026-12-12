@@ -799,12 +799,29 @@ async function handlePurgeThreads(
   if (dependencies.threadRetention === undefined) {
     return failure("Thread retention is unavailable while the owner is starting.", 503, origin);
   }
-  const outcome = await dependencies.threadRetention.purge(
-    request,
-    caller.principalKind,
-    caller.actor,
-  );
-  return json(outcome, "kind" in outcome ? 403 : 200, origin);
+  try {
+    const outcome = await dependencies.threadRetention.purge(
+      request,
+      caller.principalKind,
+      caller.actor,
+    );
+    return json(outcome, "kind" in outcome ? 403 : 200, origin);
+  } catch (error) {
+    // A step that cannot finish stops the purge before that thread's removal
+    // (an unreadable delegation state file, attachments that would not go).
+    // Its own message says what stopped it and what to do; that message can
+    // name a file on this computer, so, as with the files a purge leaves, a
+    // paired device is told where to look and not the path.
+    return failure(
+      caller.principalKind !== "local-window"
+        ? "The purge stopped before it finished. Run it again on that computer to see why."
+        : error instanceof Error
+          ? error.message
+          : "The purge stopped before it finished.",
+      500,
+      origin,
+    );
+  }
 }
 
 function handleRestore(origin: string | null): Response {

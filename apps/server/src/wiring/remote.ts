@@ -6,7 +6,7 @@ import { createOwnerApprovalJournal } from "../hub/ownerApprovalJournal";
 import type { WorkRequestStateWiring } from "./workRequestState";
 import { CodeService } from "../code/codeService";
 import { randomUUID } from "node:crypto";
-import { homedir } from "node:os";
+import { homedir, networkInterfaces } from "node:os";
 import { join } from "node:path";
 import { readPrivateListener } from "../hub/privateListenerReading";
 import { createHeadlessBuilds, headlessBuildFeedFor } from "../shield/headlessBuilds";
@@ -14,8 +14,6 @@ import { MemberInstallService, MemberServerWork } from "../shield/memberInstall"
 import { createMemberInstallRouteHandler } from "../shield/memberInstallRoutes";
 import { MemberUpkeepService } from "../shield/memberUpkeep";
 import { hubMemberAt, readMemberHello, rosterListsListener } from "../hub/memberHello";
-import { keptKeyServerConnection } from "../shield/keptKeyServerConnection";
-import { makeServerSshKeysBrokerClient } from "../shield/sshKeyBrokerClient";
 import {
   type AgentRunId,
   AgentRunParentThreadId,
@@ -32,8 +30,10 @@ import {
   decodeCanvasVersionId,
   decodeWindowId,
   decodeProjectId,
+  decodeThreadMessageQueueCommand,
   decodeThreadMessageQueueScope,
   decodeWorkThreadId,
+  type EventActor,
   LOCAL_HOST_ID,
   HubMemberId,
   ThreadRetentionThreadId,
@@ -42,7 +42,7 @@ import {
   type HostRestartRecovery,
   type MovedThreadReference,
 } from "@octant/contracts";
-import { Schema } from "effect";
+import { Effect, Schema } from "effect";
 import { StableHostId } from "@octant/contracts/remote-access";
 import {
   decodeBrowserCaptureId,
@@ -57,7 +57,11 @@ import {
   recognizedManagedWorktreeSetRoots,
   type ManagedWorktreeSetReceiptStore,
 } from "../code/managedWorktreeSetReceiptStore";
-import { purgeThreadArtifacts, removeMirrorFiles } from "../persistence/threadArtifactPurge";
+import {
+  purgeThreadArtifacts,
+  removeMirrorFiles,
+  type MirrorFileCandidate,
+} from "../persistence/threadArtifactPurge";
 import { readHostIdentity, readRemoteAccessPaused } from "../persistence/remoteAccessProjection";
 import { AgentProfileService } from "../agentProfileService";
 import { createProvisionHostPorts } from "../hub/provisionHostPorts";
@@ -98,8 +102,10 @@ import {
   defaultShellSettings,
   enabledModes,
   isAgentRunActiveStatus,
+  privateListenerAddresses,
   readPairingCode,
   rosterMemberWebOrigin,
+  webhookNumbersKeepSenderText,
 } from "@octant/domain";
 import {
   createRemoteGateway,
@@ -130,18 +136,31 @@ import { appleSpeechOffered } from "../speech/appleSpeechEngine";
 import { HostMemoryLimitsService } from "../hostMemoryLimitsService";
 import { ThreadRetentionService } from "../threadRetentionService";
 import { createLiveHostExportService } from "../hostExportService";
-import { createAgentRemoteDelegation } from "../hub/agentRemoteDelegation";
+import { createAgentRemoteDelegation, heldToStartingMember } from "../hub/agentRemoteDelegation";
+import { plainComputerName } from "../siblingThreads/threadLifecycleService";
 import { createDelegationJournal } from "../hub/delegationJournal";
 import { createDelegationStateStore, delegationAcceptingSwitch } from "../hub/delegationStateStore";
 import { DelegatingSpokeService } from "../hub/delegatingSpokeService";
-import { PeerDelegationService } from "../hub/peerDelegationService";
+import {
+  DelegationResultDeliveryService,
+  createCodeDelegationResultDeliveryPort,
+  createWorkDelegationResultDeliveryPort,
+} from "../hub/delegationResultDeliveryService";
+import { PeerDelegationService, peerFollowUpNote } from "../hub/peerDelegationService";
 import { createPeerDelegationRouteHandler } from "../hub/peerDelegationRoutes";
 import { createWorkDelegationHost } from "../hub/workDelegationHost";
 import { MemberLoad } from "../hub/memberLoad";
 import { createCodeDelegationHost, delegationHostByProjectType } from "../hub/codeDelegationHost";
-import { createCodeDelegationServices } from "../hub/codeDelegationServices";
+import {
+  createCodeDelegationServices,
+  providerForDelegatedModel,
+} from "../hub/codeDelegationServices";
+import { createDelegatedThreadRequests } from "../hub/delegatedThreadRequests";
+import { turnTakesHelperQuestion } from "../agentRun/helperQuestionDeliveryService";
+import { journalThreadMessageSteered } from "../messageQueue/threadMessageSteeredRecord";
 import type { CodeRouteService } from "../codeRoutes";
 import { createHubAdministrationRouteHandler } from "../hub/hubAdministrationRoutes";
+import { holdMemberThreadsToGrant as holdThreadsToPeerGrant } from "../hub/peerGrantHold";
 import { createHubLinkRouteHandler } from "../hub/hubLinkRoutes";
 import { AgentAccessService } from "../agentAccess/agentAccessService";
 import { createAgentAccessAdministrationRouteHandler } from "../agentAccess/agentAccessAdministrationRoutes";
@@ -168,7 +187,7 @@ import { createOwnerPostureHost } from "../hub/ownerPostureHost";
 import { createOwnerThreadWakeHost } from "../hub/ownerThreadWakeHost";
 import { createPeerCredentialRouteHandler } from "../hub/peerCredentialRoutes";
 import { createChatThreadMoveHost } from "../hub/chatThreadMoveHost";
-import { createCodeThreadMoveHost } from "../hub/codeThreadMoveHost";
+import { createCodeThreadMoveHost, sharesRepository } from "../hub/codeThreadMoveHost";
 import { createWorkThreadMoveHost } from "../hub/workThreadMoveHost";
 import { workThreadFolderOf } from "../hub/workThreadMoveFolder";
 import { threadMoveHostsByMode } from "../hub/threadMoveHostsByMode";
@@ -185,6 +204,15 @@ import { removeMovedOutWorktree } from "../hub/codeThreadMoveGit";
 import { windowShowsDepartedThread } from "../hub/departedThreadWindow";
 import { createThreadMoveRouteHandler } from "../hub/threadMoveRoutes";
 import { createThreadMoveAdministrationRouteHandler } from "../hub/threadMoveAdministrationRoutes";
+import { createThreadMoveRequestRouteHandler } from "../hub/threadMoveRequestRoutes";
+import { ThreadMoveRequests, movedThreadContinuationPrompt } from "../hub/threadMoveRequests";
+import {
+  ACTING_FOR_ANOTHER_COMPUTER,
+  actsForAnotherComputer as actsForAnotherComputerHere,
+  ComputerLinkRequests,
+  NO_SUCH_COMPUTER,
+  forgetComputer,
+} from "../environment/computerLinkRequests";
 import { ThreadMoveService } from "../hub/threadMoveService";
 import { HandoverClaims, ThreadHandovers } from "../hub/threadHandovers";
 import { HandoverExchange } from "../hub/handoverExchange";
@@ -194,10 +222,18 @@ import {
   readHandoverNote,
   remoteNamedFor,
 } from "../hub/codeThreadHandoverGit";
-import { branchExists, remoteFetchUrl } from "../hub/codeThreadMoveGit";
+import {
+  branchExists,
+  defaultRemoteBranch,
+  remoteFetchUrl,
+  repositoryRemotes,
+} from "../hub/codeThreadMoveGit";
 import { createThreadMoveSenders } from "../hub/threadMoveSenders";
 import { createHubMemberSenders } from "../hub/memberSenders";
 import { createPersonMemorySyncTransport } from "../personMemory/personMemorySyncTransport";
+import { createPeerThreadActionsHost } from "../hub/peerThreadActionsHost";
+import type { WorkThreadActionsSlot } from "../siblingThreads/crossProjectLaunch";
+import { createPeerThreadActionsJournal } from "../hub/peerThreadActionsJournal";
 import { createPeerThreadsJournal } from "../hub/peerThreadsJournal";
 import { createPeerThreadsRouteHandler } from "../hub/peerThreadsRoutes";
 import { PeerThreadsService } from "../hub/peerThreadsService";
@@ -209,6 +245,7 @@ import {
 import { createThreadMoveTicketClient } from "../hub/threadMoveTicketClient";
 import {
   hostThreads,
+  queueSendsNext,
   ThreadMovesFromWindow,
   type ThreadWorkStop,
 } from "../hub/threadMovesFromWindow";
@@ -239,9 +276,10 @@ import {
   readTailscaleAddress,
 } from "../hub/tailscaleCliDaemon";
 import { PublicEntranceService } from "../hub/publicEntranceService";
-import { forwardToActingHub } from "../hub/publicEntranceForwarding";
+import { createForwardRelayToActingHub, forwardToActingHub } from "../hub/publicEntranceForwarding";
 import { HubWebhookService } from "../hub/hubWebhookService";
 import { SpokeWebhookService } from "../hub/spokeWebhookService";
+import { webhookBodyFiles } from "../hub/webhookBodyFiles";
 import { sendWebhookDelivery, spokeWebhookHubPort } from "../hub/webhookLinks";
 import { HubVisitorService } from "../hub/hubVisitorService";
 import { SpokeVisitorService } from "../hub/spokeVisitorService";
@@ -362,9 +400,13 @@ export type RemoteDependencies = {
   > &
   Pick<
     HarnessStateWiring,
-    "nativeHarnessSessions" | "serverAttachmentCleanup" | "serverConnection"
+    | "nativeHarnessApprovals"
+    | "nativeHarnessQuestions"
+    | "nativeHarnessSessions"
+    | "serverAttachmentCleanup"
+    | "serverConnection"
   > &
-  Pick<IntegrationsWiring, "agentMessageService" | "toolEgressRules"> &
+  Pick<IntegrationsWiring, "agentMessageService" | "githubAdmittedHosts" | "toolEgressRules"> &
   Pick<ComputerUseWiring, "webAssets"> &
   Pick<CodeWiring, "codeAttachments" | "codeProjectAccess" | "workAttachments"> &
   Pick<
@@ -381,7 +423,7 @@ export type RemoteDependencies = {
     | "providerUsageLimitsService"
     | "providerService"
   > &
-  Pick<WorkspaceWiring, "shellService" | "projectService"> &
+  Pick<WorkspaceWiring, "shellService" | "projectService" | "playbookService"> &
   Pick<
     BrowserWiring,
     | "browserUploadPermissions"
@@ -406,6 +448,7 @@ export type RemoteDependencies = {
     readonly navigatorStopSlot?: NavigatorStopSlot;
   } & Pick<
     WorkWiring,
+    | "workThreadWakeupPort"
     | "threadExportService"
     | "threadHandOffProvider"
     | "threadMessageQueue"
@@ -437,11 +480,27 @@ export type RemoteDependencies = {
     | "pushSenderService"
   > &
   Pick<RoutesWiring, "authenticatedProductDispatch"> &
-  Pick<FoundationsWiring, "workThreadProjection" | "workTurnProjection" | "resolveThreadStrict"> &
+  Pick<
+    FoundationsWiring,
+    | "workThreadProjection"
+    | "workTurnProjection"
+    | "resolveThreadStrict"
+    | "resolveProjectStrict"
+    | "codeBoardEventStore"
+  > &
   Pick<FoundationsWiring, "hostMemoryGuard" | "personDevices" | "providerRuntimeRegistry"> &
-  Pick<CodeRuntimeWiring, "codeOperationRuntime" | "codeService" | "onCodeTurnCancelled"> &
+  Pick<
+    CodeRuntimeWiring,
+    | "codeOperationRuntime"
+    | "codeService"
+    | "onCodeTurnCancelled"
+    | "codeThreadActionsFor"
+    | "codeThreadWakeupPort"
+  > &
   Pick<WorkRequestStateWiring, "workRequestRuntime" | "workRequestService"> & {
     readonly chatService: ChatService;
+    /** Work's thread actions and launch host, which another member's agent acts through here. */
+    readonly workThreadActionsSlot?: WorkThreadActionsSlot;
     /** The Code route service a delegated Code thread is created and started through. */
     readonly routeCodeService: Pick<
       CodeRouteService,
@@ -470,6 +529,8 @@ export type RemoteDependencies = {
     readonly restartRecovery: () => HostRestartRecovery | undefined;
     /** Drops any short-lived verified image read cached for a thread scope before purge. */
     readonly evictGeneratedImageScope?: (scopeId: ImageGenerationScopeId) => void;
+    /** Marks a thread's running turn as answered from outside a local window. */
+    readonly answeredElsewhere: (threadId: string) => void;
   };
 
 const decodeAgentRunParentThreadId = Schema.decodeUnknownSync(AgentRunParentThreadId);
@@ -512,10 +573,13 @@ export function wireRemote(deps: RemoteDependencies) {
     handle.unref?.();
     backgroundTimeouts.push(handle);
   };
+  /** Background services that hold their own timers or journal subscriptions. */
+  const backgroundStops: Array<() => void> = [];
   const stopBackgroundTimers = (): void => {
     backgroundClosed = true;
     for (const handle of backgroundIntervals.splice(0)) clearInterval(handle);
     for (const handle of backgroundTimeouts.splice(0)) clearTimeout(handle);
+    for (const stop of backgroundStops.splice(0)) stop();
   };
   const {
     browserUploadPermissions,
@@ -733,21 +797,44 @@ export function wireRemote(deps: RemoteDependencies) {
   // The public entrance is made with the hub services below; the gateway's pause
   // hook reaches it through this slot, since the gateway can be made first.
   let publicEntranceBound: PublicEntranceService | undefined;
-  let relaysBound: { readonly hub: HubRelayService; readonly spoke: SpokeRelayService } | undefined;
+  let relaysBound:
+    | {
+        readonly hub: HubRelayService;
+        readonly spoke: SpokeRelayService;
+        readonly closeForwarded?: () => void;
+      }
+    | undefined;
   const publicEntranceSlot = {
     bind: (service: PublicEntranceService) => {
       publicEntranceBound = service;
     },
-    bindRelays: (relays: { readonly hub: HubRelayService; readonly spoke: SpokeRelayService }) => {
+    bindRelays: (relays: {
+      readonly hub: HubRelayService;
+      readonly spoke: SpokeRelayService;
+      readonly closeForwarded?: () => void;
+    }) => {
       relaysBound = relays;
     },
     reconcile: () => {
       // A pause ends the relays already carrying, not only the next ones.
-      if (readRemoteAccessPaused(persistence.connection)) relaysBound?.hub.closeAll();
+      if (readRemoteAccessPaused(persistence.connection)) {
+        relaysBound?.hub.closeAll();
+        relaysBound?.closeForwarded?.();
+      }
       void publicEntranceBound?.reconcile().catch(() => undefined);
+    },
+    standInFrozen: () => {
+      relaysBound?.hub.closeAll();
     },
     deviceRemoved: (deviceId: string) =>
       void relaysBound?.spoke.deviceRemoved(deviceId).catch(() => undefined),
+    deviceKeyRotated: () => {
+      // Drain rather than immediately destroying so a device rotating its key
+      // over the hub relay still receives the rotation receipt before the old
+      // tunnel closes.
+      relaysBound?.spoke.sweep("after-response");
+      void relaysBound?.spoke.publish().catch(() => undefined);
+    },
   };
   const injectedRemoteListenerServices = options.remoteListener?.services;
   const resolveRemoteGatewayServices = (): Omit<RemoteGatewayServices, "config" | "serve"> => {
@@ -767,6 +854,9 @@ export function wireRemote(deps: RemoteDependencies) {
       onDeviceRemoved: (deviceId) => {
         pairedDeviceAlerts.dropDevice(deviceId);
         publicEntranceSlot.deviceRemoved(deviceId);
+      },
+      onDeviceKeyRotated: () => {
+        publicEntranceSlot.deviceKeyRotated();
       },
       hostId: identity.hostId,
       displayName: identity.displayName,
@@ -831,6 +921,8 @@ export function wireRemote(deps: RemoteDependencies) {
   });
   const privateListenerController = createPrivateListenerLifecycleController({
     hostId: () => String(resolveRemoteGatewayServices().hostId),
+    readAddresses: () =>
+      privateListenerAddresses((options.listenerNetworkInterfaces ?? networkInterfaces)()),
     allowKeyActivation: () =>
       !hubService.status().enabled && spokeLinkService.status().membership !== "member",
     createGateway: (config) => {
@@ -839,6 +931,7 @@ export function wireRemote(deps: RemoteDependencies) {
         ...services,
         ownerDeviceActsAsPerson: deps.personDevices.ownerDeviceActsAsPerson,
         listenerKeyTransition: () => listenerCertificates.transition(),
+        refreshRoutes: () => privateListenerController.refreshRoutes(),
         productDispatch: services.productDispatch ?? authenticatedProductDispatch,
         hubLink:
           services.hubLink ??
@@ -925,6 +1018,14 @@ export function wireRemote(deps: RemoteDependencies) {
       newDeviceId: alert.deviceId,
     });
   };
+  // A spoke or stand-in join first approves a pairing ticket (which raises a
+  // direct-pairing alert and pushes phones), then immediately promotes that
+  // device to a hub-member alert. Tracking cleared devices keeps one alert and
+  // one phone push per joining computer while preserving direct-pairing alerts.
+  const promotedJoinDevices = new Set<string>();
+  const promoteJoinedDeviceAlert = (deviceId: string): void => {
+    if (pairedDeviceAlerts.dropDevice(deviceId)) promotedJoinDevices.add(deviceId);
+  };
   let ownerBrowserAuthorityChanged: (() => void) | undefined;
   const writeHubMembership = createHubMembershipJournal({
     journal: persistence.journal,
@@ -940,20 +1041,33 @@ export function wireRemote(deps: RemoteDependencies) {
     } finally {
       ownerBrowserAuthorityChanged?.();
     }
-    // A spoke raised an alert for a member a newer roster added; every phone
-    // paired here hears of it, from this spoke's own alert, never the hub's word.
+    // A hub or spoke raised an alert for a newly added member; every phone
+    // paired here hears of it, except when the direct-pairing step of the same
+    // join already pushed that device.
     if (change.change === "new-member-alerted") {
-      const status = spokeLinkService.status();
-      const alert =
-        status.membership === "member"
-          ? status.alerts.find((entry) => String(entry.memberId) === String(change.memberId))
+      const promotedDeviceId =
+        change.actingPrincipal.kind === "remote-device"
+          ? String(change.actingPrincipal.deviceId)
           : undefined;
-      if (alert !== undefined) {
-        deps.threadNotifications.notifyDeviceJoined({
-          alertId: String(alert.alertId),
-          deviceName: alert.name,
-          joined: "hub",
-        });
+      const alreadyPushed =
+        promotedDeviceId !== undefined && promotedJoinDevices.delete(promotedDeviceId);
+      if (!alreadyPushed) {
+        const hubStatus = hubService.status();
+        const spokeStatus = spokeLinkService.status();
+        const alerts = hubStatus.enabled
+          ? hubStatus.alerts
+          : spokeStatus.membership === "member"
+            ? spokeStatus.alerts
+            : [];
+        const alert = alerts.find((entry) => String(entry.memberId) === String(change.memberId));
+        if (alert !== undefined) {
+          deps.threadNotifications.notifyDeviceJoined({
+            alertId: String(alert.alertId),
+            deviceName: alert.name,
+            joined: "hub",
+            ...(promotedDeviceId === undefined ? {} : { newDeviceId: promotedDeviceId }),
+          });
+        }
       }
     }
   };
@@ -995,6 +1109,7 @@ export function wireRemote(deps: RemoteDependencies) {
     transport: hubTransport,
     record: recordHubMembership,
     onWindowAdmitted: alertNewDevice,
+    onMemberJoinedDevice: promoteJoinedDeviceAlert,
     now: Date.now,
   });
   // Making a registered server an Octant computer: installed over its SSH
@@ -1012,22 +1127,11 @@ export function wireRemote(deps: RemoteDependencies) {
     ...(headlessFeed === undefined ? {} : { feed: headlessFeed }),
   });
   const memberServerWork = new MemberServerWork();
-  // A server that signs in with a key Octant keeps is reached with that key
-  // alone, as the harness's own SSH access does, never the person's agent.
-  const memberServerConnection = keptKeyServerConnection({
-    connection: deps.serverConnection,
-    servers: () => deps.shieldServerStore.servers(),
-    keys:
-      options.credentialBrokerUrl === undefined || options.credentialBrokerToken === undefined
-        ? undefined
-        : makeServerSshKeysBrokerClient({
-            url: options.credentialBrokerUrl,
-            token: options.credentialBrokerToken,
-          }),
-  });
+  // `deps.serverConnection` already wraps `octant-key` servers with
+  // `keptKeyServerConnection`, never falling back to the person's agent.
   const memberInstalls = new MemberInstallService({
     servers: () => deps.shieldServerStore.servers(),
-    connection: memberServerConnection,
+    connection: deps.serverConnection,
     builds: headlessBuilds,
     work: memberServerWork,
     hub: {
@@ -1121,7 +1225,7 @@ export function wireRemote(deps: RemoteDependencies) {
       ) === true;
   const memberUpkeep = new MemberUpkeepService({
     servers: () => deps.shieldServerStore.servers(),
-    connection: memberServerConnection,
+    connection: deps.serverConnection,
     builds: headlessBuilds,
     hub: {
       listed: (listener) => rosterListsListener(hubStateStore, listener),
@@ -1215,10 +1319,12 @@ export function wireRemote(deps: RemoteDependencies) {
     transport: hubTransport,
     spoke: spokeLinkService,
     record: recordHubMembership,
+    onMemberJoinedDevice: promoteJoinedDeviceAlert,
     now: Date.now,
     noteHubWakeGeneration: (generation) => spokeWakeService.noteHubWakeGeneration(generation),
     // Bound below, once the webhook receipt exists; a step-down before then has nothing queued.
     handBackPublic: (link) => handBackPublic(link),
+    onStandInFrozen: () => publicEntranceSlot.standInFrozen(),
   });
   scheduleBackgroundInterval(
     () => void failoverService.tick().catch(() => undefined),
@@ -1450,6 +1556,8 @@ export function wireRemote(deps: RemoteDependencies) {
   });
   const newDeviceAlertRoutes = createNewDeviceAlertRouteHandler({
     memberAlerts: () => {
+      const hubStatus = hubService.status();
+      if (hubStatus.enabled) return hubStatus.alerts;
       const status = spokeLinkService.status();
       return status.membership === "member" ? status.alerts : [];
     },
@@ -1498,6 +1606,12 @@ export function wireRemote(deps: RemoteDependencies) {
     record: recordHubMembership,
     now: Date.now,
   });
+  // Every supported runtime keeps a number's text; one that does not still
+  // reads deliveries, with plain numbers, so say it once rather than per delivery.
+  if (!webhookNumbersKeepSenderText())
+    console.warn(
+      "This runtime cannot keep a webhook number's exact text; ids past 2^53 lose their last digits in conditions, keys and placeholders.",
+    );
   const spokeWebhooks = new SpokeWebhookService({
     state: hubStateStore,
     publicGranted: () => spokeLinkService.hubMayUse("public").status === "allowed",
@@ -1512,12 +1626,18 @@ export function wireRemote(deps: RemoteDependencies) {
     }),
     record: recordHubMembership,
     now: Date.now,
+    bodies: webhookBodyFiles(providerDataDirectory),
   });
   webhookEventSourceSlot.bind(spokeWebhooks.eventSources());
   webhookEndpointSlot.bind({
     view: () => spokeWebhooks.view(),
     create: (input) => spokeWebhooks.create(input),
+    setSecret: (endpointId, secret, asked) => spokeWebhooks.setSecret(endpointId, secret, asked),
     remove: (endpointId) => spokeWebhooks.remove(endpointId),
+    endpointIds: (endpointId) => spokeWebhooks.endpointIds(endpointId),
+    deliveryLog: (endpointId) => spokeWebhooks.deliveryLog(endpointId),
+    deliveryDetail: (endpointId, deliveryId) =>
+      spokeWebhooks.deliveryDetail(endpointId, deliveryId),
     publicOrigin: () =>
       hubService.status().enabled
         ? hubPublicOrigin(
@@ -1587,6 +1707,8 @@ export function wireRemote(deps: RemoteDependencies) {
     visitors: hubVisitors,
     spokeWebhooks,
     spokeVisitors,
+    relay: hubRelay,
+    spokeRelay,
   });
   const hubVisitors = new HubVisitorService({
     state: hubStateStore,
@@ -1623,13 +1745,18 @@ export function wireRemote(deps: RemoteDependencies) {
     record: recordHubMembership,
     now: Date.now,
   });
-  // The device relay (decision H36): only the acting hub admits devices, by the
-  // keys each host listed, and every host serves a tunnel as its own listener.
+  // The device relay (decision H36): only the acting hub (or a standing-in
+  // standby whose person chose to serve) admits devices, by the keys each host
+  // listed, and every host serves a tunnel as its own listener.
   const hubRelay = new HubRelayService({
     state: hubStateStore,
-    serving: () => hubService.status().enabled,
+    serving: servesPublicNow,
+    standingIn: () => !hubService.status().enabled && servesPublicNow(),
     members: () => servingRosterMemberIds(hubStateStore.load()),
-    hubMemberId: () => hubService.hubMemberId(),
+    hubMemberId: () =>
+      hubService.status().enabled
+        ? hubService.hubMemberId()
+        : String(hubStateStore.load().link?.hubMemberId ?? hubService.hubMemberId()),
     openTunnel: (targetMemberId, fingerprint) =>
       openRelayTunnel(
         {
@@ -1637,6 +1764,7 @@ export function wireRemote(deps: RemoteDependencies) {
           identity: resolveHubIdentity,
           transport: hubTransport,
           now: Date.now,
+          own: () => ownPublic(),
           selfMemberId: () => hubService.hubMemberId(),
         },
         targetMemberId,
@@ -1664,6 +1792,8 @@ export function wireRemote(deps: RemoteDependencies) {
       identity: resolveHubIdentity,
       transport: hubTransport,
       now: Date.now,
+      own: () => ownPublic(),
+      standbyGranted,
     }),
     devices: () =>
       (currentRemoteGateway?.localDeviceAdministration()?.listDevices() ?? []).map((device) => ({
@@ -1676,7 +1806,17 @@ export function wireRemote(deps: RemoteDependencies) {
       currentRemoteGateway?.listener()?.serveRelayed(socket, facts) ?? false,
     record: recordHubMembership,
   });
-  publicEntranceSlot.bindRelays({ hub: hubRelay, spoke: spokeRelay });
+  const forwardRelay = createForwardRelayToActingHub({
+    state: hubStateStore,
+    identity: resolveHubIdentity,
+    now: Date.now,
+    followingStandby: () => failoverService.status().followingStandby,
+  });
+  publicEntranceSlot.bindRelays({
+    hub: hubRelay,
+    spoke: spokeRelay,
+    closeForwarded: () => forwardRelay.closeAll(),
+  });
   scheduleBackgroundInterval(() => void spokeRelay.look().catch(() => undefined), WEBHOOK_LOOK_MS);
   scheduleBackgroundInterval(
     () => void spokeVisitors.look().catch(() => undefined),
@@ -1684,12 +1824,14 @@ export function wireRemote(deps: RemoteDependencies) {
   );
   scheduleBackgroundInterval(() => void hubWebhooks.tick().catch(() => undefined), WEBHOOK_LOOK_MS);
   // A standby the hub took out of the order keeps no copy of a spoke's sealed
-  // secrets or grants; the spokes can no longer reach it to withdraw them.
+  // secrets, visitor grants, or relay device fingerprints; the spokes can no
+  // longer reach it to withdraw them.
   scheduleBackgroundInterval(() => {
     if (holdsPublicCopies({ hubEnabled: hubService.status().enabled, state: hubStateStore.load() }))
       return;
     hubWebhooks.forgetCopies();
     hubVisitors.forgetCopies();
+    hubRelay.forgetCopies();
   }, WEBHOOK_LOOK_MS);
   scheduleBackgroundInterval(
     () => void spokeWebhooks.look().catch(() => undefined),
@@ -1738,6 +1880,7 @@ export function wireRemote(deps: RemoteDependencies) {
         now: Date.now(),
         followingStandby: failoverService.status().followingStandby,
       }),
+    forwardRelay: forwardRelay.handle,
   });
   publicEntranceSlot.bind(publicEntrance);
   handBackPublic = (link) =>
@@ -1759,7 +1902,10 @@ export function wireRemote(deps: RemoteDependencies) {
     void publicEntrance
       .reconcile()
       .then((open) => {
-        if (!open) hubRelay.closeAll();
+        if (!open) {
+          hubRelay.closeAll();
+          forwardRelay.closeAll();
+        }
         hubRelay.sweep();
         return publicEntrance.refreshFunnelName();
       })
@@ -1767,7 +1913,10 @@ export function wireRemote(deps: RemoteDependencies) {
   };
   scheduleBackgroundInterval(reconcilePublicEntrance, PUBLIC_ENTRANCE_LOOK_MS);
   scheduleBackgroundTimeout(reconcilePublicEntrance, 0);
+  // Bound below, once the thread actions journal and the stop exist.
+  let holdMemberThreadsToGrant: ((memberId: string) => Promise<void>) | undefined;
   const hubAdministrationRoutes = createHubAdministrationRouteHandler({
+    peerGrantChanged: async (memberId) => await holdMemberThreadsToGrant?.(memberId),
     // Read at each request: the delegation state is opened below.
     delegationAccepting: {
       read: () => delegationAcceptingSwitch(delegationState).read(),
@@ -1824,6 +1973,12 @@ export function wireRemote(deps: RemoteDependencies) {
     signIn: signInService,
     spokeSignIn: spokeSignInService,
     readUsageLimits: () => deps.providerUsageLimitsService.snapshot(),
+    readUsageProviders: () =>
+      persistence.readProviderInstances().map((instance) => ({
+        id: String(instance.id),
+        displayName: instance.displayName,
+        driverKind: instance.driverKind,
+      })),
     publicEntrance,
     publicState: () => hubStateStore.load(),
     webhooks: hubWebhooks,
@@ -1848,68 +2003,192 @@ export function wireRemote(deps: RemoteDependencies) {
     uuid: randomUUID,
     clock: () => new Date().toISOString(),
   });
+  /**
+   * A delegated thread's newest turn: its id, and the key its transcript
+   * records steered words under (the Work turn's request, the Code turn).
+   */
+  const newestDelegatedTurn = (
+    mode: "work" | "code",
+    threadId: string,
+  ): { readonly turnId: string; readonly turnKey: string } | undefined => {
+    if (mode === "work") {
+      const turn = deps.workTurnProjection.latestForThread(decodeWorkThreadId(threadId));
+      return turn === undefined
+        ? undefined
+        : { turnId: String(turn.turnId), turnKey: String(turn.requestId) };
+    }
+    const started = persistence.journal.latestThreadEvents({
+      aggregateType: "code-operation",
+      threadId,
+      kind: "conversation-turn-started",
+      limit: 1,
+    })[0];
+    return started === undefined
+      ? undefined
+      : { turnId: String(started.aggregateId), turnKey: String(started.aggregateId) };
+  };
+  /**
+   * Steers the sender's follow-up into a delegated thread's running turn,
+   * framed as host-relayed words apart from the person's, and records it as
+   * the sender's agent. A turn under the provider's own reviewer takes none.
+   */
+  const steerDelegatedTurn =
+    (mode: "work" | "code") =>
+    async (threadId: string, turnId: string, message: string, sender: EventActor) => {
+      // The live turn must still be the delegated one: a person may have
+      // started their own since the host checked. The transcript key comes
+      // from the same read, so the line lands on the turn that was checked.
+      const newest = newestDelegatedTurn(mode, threadId);
+      if (newest === undefined || newest.turnId !== turnId) return "not-steered" as const;
+      const live = deps.liveTurns.connection(threadId);
+      const steer = live?.connection.steer;
+      if (live === undefined || steer === undefined || !turnTakesHelperQuestion(live))
+        return "not-steered" as const;
+      const outcome = await Effect.runPromise(
+        steer({
+          sessionId: live.sessionId,
+          message: peerFollowUpNote(message),
+          source: "agent-result",
+        }).pipe(Effect.catch(() => Effect.succeed("unsupported" as const))),
+      );
+      if (outcome !== "steered") return "not-steered" as const;
+      try {
+        const record = journalThreadMessageSteered(persistence.journal, {
+          mode,
+          threadId,
+          turnKey: newest.turnKey,
+          messageId: randomUUID(),
+          body: message,
+          steeredAt: new Date().toISOString(),
+          uuid: randomUUID,
+          actor: sender,
+        });
+        // Work keeps its turns in memory; the journal rebuilds them at start.
+        if (mode === "work") workTurnService.showSteeredMessage(record);
+      } catch (error) {
+        // The runtime already took the message; only the transcript line is lost.
+        console.error("[peer-delegation] The steered follow-up was not recorded.", error);
+      }
+      return "steered" as const;
+    };
+  // Each Project goes to the host for its type: Work as before, and Code
+  // only into a Project its person marked as taking delegated Code work.
+  const peerDelegationHost = delegationHostByProjectType({
+    readType: (projectId) => persistence.readProject(projectId)?.type,
+    work: createWorkDelegationHost({
+      readProject: (projectId) => persistence.readProject(projectId),
+      isWorkEnabled: () =>
+        enabledModes(persistence.readShellSettings()?.settings ?? defaultShellSettings()).includes(
+          "work",
+        ),
+      threads: {
+        execute: async (scope, command) =>
+          workThreadServiceWithWorkflows.execute(scope, command as never),
+        bootstrap: async (scope) => workThreadServiceWithWorkflows.bootstrap(scope),
+      },
+      turns: {
+        startFirstTurn: async (scope, command, startOptions) =>
+          workTurnService.startFirstTurn(scope, command, startOptions),
+        turns: async (scope, threadId) => workTurnService.turns(scope, threadId),
+        cancelFirstTurn: async (scope, command) => workTurnService.cancelFirstTurn(scope, command),
+      },
+      scope: ROUTINE_HOST_SCOPE_ID,
+      helperRunRefusal: (providerInstanceId) =>
+        personalSignInRefusals(providerInstanceNamed(providerInstanceId))?.refusesHelperRuns,
+      chooseProvider: (projectId, choice, instanceId) => {
+        const project = persistence.readProject(projectId);
+        return project === undefined
+          ? undefined
+          : providerForDelegatedModel({
+              project,
+              instances: persistence.readProviderInstances(),
+              providerOrder: persistence.readProviderDefaults().providerOrder ?? [],
+              catalogs: persistence.readProviderCatalogs?.() ?? [],
+              choice,
+              ...(instanceId === undefined ? {} : { instanceId }),
+            });
+      },
+      strict: (projectId) => deps.resolveProjectStrict(String(projectId)),
+      onDelegatedThreadCreated: withholdThreadFromPersonMemory,
+      readThread: (threadId) => {
+        let thread;
+        try {
+          thread = deps.workThreadProjection.read(decodeWorkThreadId(threadId));
+        } catch {
+          return undefined;
+        }
+        return thread === undefined
+          ? undefined
+          : {
+              projectId: thread.projectId,
+              bindingRevisionId: thread.bindingRevisionId,
+              workingDirectory: thread.workingDirectory,
+              providerInstanceId: String(thread.providerInstanceId),
+              modelId: String(thread.modelId),
+              done: thread.completionConfirmed === true || thread.completedAt !== undefined,
+              archived: thread.lifecycle !== "active",
+            };
+      },
+      steer: steerDelegatedTurn("work"),
+    }),
+    code: createCodeDelegationHost(
+      createCodeDelegationServices({
+        scope: ROUTINE_HOST_SCOPE_ID,
+        readProject: (projectId) => persistence.readProject(projectId),
+        readProviderInstances: () => persistence.readProviderInstances(),
+        readProviderDefaults: () => persistence.readProviderDefaults(),
+        readProviderCatalogs: () => persistence.readProviderCatalogs?.() ?? [],
+        remoteUrl: remoteFetchUrl,
+        admittedGithubHosts: () => deps.githubAdmittedHosts.current(),
+        defaultRemoteBranch,
+        strict: (projectId) => deps.resolveProjectStrict(String(projectId)),
+        code: deps.routeCodeService,
+        steer: steerDelegatedTurn("code"),
+      }),
+    ),
+    // A delegated thread's reads and stops go back to the host that made it.
+    codeThreads: {
+      has: (threadId) => {
+        try {
+          return persistence.readCodeThread(decodeCodeThreadId(threadId)) !== undefined;
+        } catch {
+          return false;
+        }
+      },
+    },
+  });
   const peerDelegationRoutes = createPeerDelegationRouteHandler({
     delegation: new PeerDelegationService({
       authenticate: (input) => spokeLinkService.authenticatePeer(input),
       currentPeer: (memberId) => spokeLinkService.currentPeer(memberId),
-      // Each Project goes to the host for its type: Work as before, and Code
-      // only into a Project its person marked as taking delegated Code work.
-      host: delegationHostByProjectType({
-        readType: (projectId) => persistence.readProject(projectId)?.type,
-        work: createWorkDelegationHost({
-          readProject: (projectId) => persistence.readProject(projectId),
-          isWorkEnabled: () =>
-            enabledModes(
-              persistence.readShellSettings()?.settings ?? defaultShellSettings(),
-            ).includes("work"),
-          threads: {
-            execute: async (scope, command) =>
-              workThreadServiceWithWorkflows.execute(scope, command as never),
-            bootstrap: async (scope) => workThreadServiceWithWorkflows.bootstrap(scope),
-          },
-          turns: {
-            startFirstTurn: async (scope, command, startOptions) =>
-              workTurnService.startFirstTurn(scope, command, startOptions),
-            turns: async (scope, threadId) => workTurnService.turns(scope, threadId),
-            cancelFirstTurn: async (scope, command) =>
-              workTurnService.cancelFirstTurn(scope, command),
-          },
-          scope: ROUTINE_HOST_SCOPE_ID,
-          helperRunRefusal: (providerInstanceId) =>
-            personalSignInRefusals(providerInstanceNamed(providerInstanceId))?.refusesHelperRuns,
-          onDelegatedThreadCreated: withholdThreadFromPersonMemory,
-        }),
-        code: createCodeDelegationHost(
-          createCodeDelegationServices({
-            scope: ROUTINE_HOST_SCOPE_ID,
-            readProject: (projectId) => persistence.readProject(projectId),
-            readProviderInstances: () => persistence.readProviderInstances(),
-            readProviderDefaults: () => persistence.readProviderDefaults(),
-            readProviderCatalogs: () => persistence.readProviderCatalogs?.() ?? [],
-            remoteUrl: remoteFetchUrl,
-            code: deps.routeCodeService,
-          }),
-        ),
-        // A delegated thread's reads and stops go back to the host that made it.
-        codeThreads: {
-          has: (threadId) => {
-            try {
-              return persistence.readCodeThread(decodeCodeThreadId(threadId)) !== undefined;
-            } catch {
-              return false;
-            }
-          },
-        },
-      }),
+      host: peerDelegationHost,
       projects: () =>
         persistence
           .readProjects()
           .filter((project) => project.lifecycle === "active")
           .map((project) => ({ projectId: project.id, name: project.name })),
+      sharesRepository: async (projectId, remotes) => {
+        const project = persistence.readProject(projectId);
+        return project?.type === "code"
+          ? sharesRepository(remotes, await repositoryRemotes(project.binding.canonicalRoot))
+          : false;
+      },
       state: delegationState,
       load: () => memberLoad.level(),
       record: recordDelegation,
       now: Date.now,
+      requests: createDelegatedThreadRequests({
+        approvals: deps.nativeHarnessApprovals,
+        questions: deps.nativeHarnessQuestions,
+        readSession: (threadId) => nativeHarnessSessions.read(threadId),
+        newestTurn: (threadId) => {
+          const view = nativeHarnessSessions.read(threadId);
+          if (view === undefined) return undefined;
+          return newestDelegatedTurn(view.session.mode === "work" ? "work" : "code", threadId)
+            ?.turnId;
+        },
+      }),
+      uuid: randomUUID,
     }),
   });
   const delegatingSpoke = new DelegatingSpokeService({
@@ -1956,17 +2235,104 @@ export function wireRemote(deps: RemoteDependencies) {
       },
     },
     record: recordDelegation,
+    onResultOwed: (parentThreadId) => delegationResultDelivery.notify(parentThreadId),
     now: Date.now,
   });
-  // An agent's helper request that names a member starts the same delegation.
-  remoteDelegationHolder.port = createAgentRemoteDelegation({
-    delegation: delegatingSpoke,
-    readProject: (projectId) => persistence.readProject(decodeProjectId(projectId)),
-    isWorkEnabled: () =>
-      enabledModes(persistence.readShellSettings()?.settings ?? defaultShellSettings()).includes(
-        "work",
-      ),
+  // A remote helper's recorded result, or a failed helper's notice, starts one
+  // turn in the parent that sent it, as a local helper's result does. The turn
+  // runs as the host, at the parent's own level, through each mode's ordinary
+  // admission, which claims each result just before the turn is journaled.
+  const delegationResultDelivery: DelegationResultDeliveryService =
+    new DelegationResultDeliveryService({
+      results: delegatingSpoke,
+      clock: () => new Date(),
+      ports: {
+        work: createWorkDelegationResultDeliveryPort({
+          uuid: randomUUID,
+          isEnabled: () =>
+            enabledModes(
+              persistence.readShellSettings()?.settings ?? defaultShellSettings(),
+            ).includes("work"),
+          readThread: (threadId) => deps.workThreadProjection.read(threadId),
+          listTurns: (threadId) => deps.workTurnProjection.listForThread(threadId),
+          startFirstTurn: (windowId, input) => deps.workTurnService.startFirstTurn(windowId, input),
+        }),
+        code: createCodeDelegationResultDeliveryPort({
+          uuid: randomUUID,
+          isEnabled: () =>
+            enabledModes(
+              persistence.readShellSettings()?.settings ?? defaultShellSettings(),
+            ).includes("code"),
+          readThread: (threadId) => persistence.readCodeThread(threadId),
+          busy: (threadId) =>
+            deps.codeOperationRuntime?.turnInProgress?.(String(threadId)) === true,
+          turnDeliveryMarks: (threadId) => {
+            const history = deps.codeBoardEventStore.historyForThread(decodeCodeThreadId(threadId));
+            if (history.status !== "ok") return undefined;
+            return history.frames.flatMap(({ event }) =>
+              event.kind === "conversation-turn-started" && event.delivery !== undefined
+                ? [event.delivery]
+                : [],
+            );
+          },
+          ...(deps.routeCodeService.stageEvidence === undefined
+            ? {}
+            : { stageEvidence: deps.routeCodeService.stageEvidence }),
+          ...(deps.routeCodeService.executeOperation === undefined
+            ? {}
+            : (() => {
+                const execute = deps.routeCodeService.executeOperation;
+                return {
+                  executeOperation: (
+                    windowId: Parameters<typeof execute>[0],
+                    command: Parameters<typeof execute>[1],
+                  ) => execute(windowId, command, { coordinatorHostTurn: true }),
+                };
+              })()),
+        }),
+      },
+      onError: (message, error) => console.error(`[delegation-result] ${message}`, error),
+    });
+  remoteDelegationHolder.results = {
+    owed: (parentThreadId, requestIds) => delegatingSpoke.resultsOwed(parentThreadId, requestIds),
+    claim: (parentThreadId, requestIds) =>
+      delegatingSpoke.claimResultDelivery(parentThreadId, requestIds),
+    delivered: (_parentThreadId, requestIds) => {
+      for (const requestId of requestIds)
+        delegatingSpoke.settleResultDelivery(requestId, "delivered");
+    },
+  };
+  const unsubscribeDelegationResultDelivery = persistence.journal.subscribeCommitted((append) =>
+    delegationResultDelivery.onCommittedAppend(append),
+  );
+  backgroundStops.push(() => {
+    unsubscribeDelegationResultDelivery();
+    delegationResultDelivery.stop();
   });
+  delegationResultDelivery.start();
+  // An agent's helper request that names a member starts the same delegation.
+  remoteDelegationHolder.port = heldToStartingMember(
+    createAgentRemoteDelegation({
+      delegation: delegatingSpoke,
+      readProject: (projectId) => persistence.readProject(decodeProjectId(projectId)),
+      isWorkEnabled: () =>
+        enabledModes(persistence.readShellSettings()?.settings ?? defaultShellSettings()).includes(
+          "work",
+        ),
+      providerKindOf: (providerInstanceId) => providerInstanceNamed(providerInstanceId)?.driverKind,
+      repositoryRemotes: async (projectId) => {
+        const project = persistence.readProject(decodeProjectId(projectId));
+        return project?.type === "code" ? repositoryRemotes(project.binding.canonicalRoot) : [];
+      },
+      grantOf: async (memberId) => {
+        const id = Schema.decodeUnknownOption(HubMemberId)(memberId);
+        if (id._tag === "None") return undefined;
+        const answer = await remoteThreadsClient.grant(id.value);
+        return answer.status === "granted" ? answer.response : undefined;
+      },
+    }),
+    (threadId) => peerThreadActionsJournal.startedBy(threadId),
+  );
   // A result arrives without anyone asking for it: the host reads each open
   // delegation now and then. With none sent, a pass reads nothing.
   scheduleBackgroundInterval(() => void delegatingSpoke.trackOpen().catch(() => undefined), 5_000);
@@ -2114,6 +2480,23 @@ export function wireRemote(deps: RemoteDependencies) {
         }),
     },
   };
+  // A thread limited to another member stays where its grant holds it: one
+  // that member's agent started here under a fence or that moved in from it
+  // without an owner's unlock (both read through the thread's start record),
+  // or one it delegated here below a Full access grant for that Project.
+  const threadIsLimited = (threadId: string): boolean => {
+    if (peerThreadActionsJournal.startedBy(threadId)?.fenced === true) return true;
+    const received = delegationState
+      .load()
+      .received.find((delegation) => delegation.threadId === threadId);
+    return (
+      received !== undefined &&
+      hubMemberSenders.threadLevelIn(
+        String(received.senderMemberId),
+        String(received.projectId),
+      ) !== "full-access"
+    );
+  };
   // The reader provider turns use for admitted inputs, so a move carries only
   // what a turn here could still be given.
   const movedInputSource = conversationInputSource(persistence, workThreadProjection);
@@ -2182,8 +2565,7 @@ export function wireRemote(deps: RemoteDependencies) {
   };
   const codeThreadMoveHost = createCodeThreadMoveHost({
     readThread: (threadId) => persistence.readCodeThread(threadId),
-    isDelegated: (threadId) =>
-      delegationState.load().received.some((received) => received.threadId === String(threadId)),
+    isLimited: (threadId) => threadIsLimited(String(threadId)),
     isBusy: (threadId) =>
       deps.liveTurns.read(String(threadId)) !== undefined || childWorkGoing(String(threadId)),
     checkoutRoot: codeCheckoutRoot,
@@ -2253,7 +2635,8 @@ export function wireRemote(deps: RemoteDependencies) {
         title: input.title,
         providerInstanceId: input.provider.providerInstanceId,
         modelId: input.provider.modelId,
-        executionPolicy: "approval-gated",
+        // A thread that may open no higher than Plan opens in Plan; every other move at asking first.
+        executionPolicy: input.opensAt === "plan" ? "plan" : "approval-gated",
         permissionPersistence: "current-session",
         deliveryTarget: {
           branchIntent: input.branchIntent,
@@ -2283,6 +2666,7 @@ export function wireRemote(deps: RemoteDependencies) {
         ? undefined
         : {
             title: thread.title,
+            access: thread.access,
             active: thread.lifecycle === "active",
             providerInstanceId: String(thread.providerInstanceId),
             modelId: String(thread.modelId),
@@ -2294,8 +2678,7 @@ export function wireRemote(deps: RemoteDependencies) {
       deps.liveTurns.read(String(threadId)) !== undefined ||
       workTurnService.isTurnStarting(threadId) ||
       childWorkGoing(String(threadId)),
-    isDelegated: (threadId) =>
-      delegationState.load().received.some((received) => received.threadId === String(threadId)),
+    isLimited: (threadId) => threadIsLimited(String(threadId)),
     providerDriverKind: (providerInstanceId) =>
       persistence
         .readProviderInstances()
@@ -2358,6 +2741,11 @@ export function wireRemote(deps: RemoteDependencies) {
           ...(input.workingDirectory === undefined
             ? {}
             : { workingDirectory: input.workingDirectory }),
+          // A limited arrival or an agent's move opens no higher than it may:
+          // Ask first, or Plan when that is as high as it may go.
+          ...(input.opensAt === undefined
+            ? {}
+            : { access: input.opensAt === "plan" ? ("plan" as const) : ("ask-first" as const) }),
         },
         input.inheritedMark === undefined ? undefined : { inheritedMark: input.inheritedMark },
       );
@@ -2393,6 +2781,14 @@ export function wireRemote(deps: RemoteDependencies) {
     code: codeThreadMoveHost,
     work: workThreadMoveHost,
   });
+  // The host turn a Work or Code thread takes for a move's continuation or a
+  // link card's answer; Chat takes neither.
+  const threadWakeupPortOf = (thread: MovedThreadReference) =>
+    thread.mode === "work"
+      ? deps.workThreadWakeupPort
+      : thread.mode === "code"
+        ? deps.codeThreadWakeupPort
+        : undefined;
   const threadMoveJournal = createThreadMoveJournal({
     journal: persistence.journal,
     connection: persistence.connection,
@@ -2421,6 +2817,36 @@ export function wireRemote(deps: RemoteDependencies) {
         .readProjects()
         .filter((project) => project.type === mode && project.lifecycle === "active")
         .map((project) => ({ projectId: project.id, title: project.name })),
+    // A move an agent asked for starts one host turn in the moved thread, at
+    // its own level, with what that agent wrote is left to do. The text was
+    // written on another computer, so the thread is marked before it reads it.
+    // A busy thread is offered it again after its turn; a refusal leaves the
+    // note on the thread's card.
+    continueMoved: async ({ thread, continuation, origin }) => {
+      const port = threadWakeupPortOf(thread);
+      // A thread gone since the move (archived, deleted) takes no turn, and
+      // is not offered one again.
+      if (port === undefined || !port.threadOpen(thread.threadId)) return { status: "refused" };
+      const marked = externalContentIngestionStore.record({
+        threadId: thread.threadId,
+        provenance: { origin: "tool-result", sourceLabel: "moved-thread-continuation" },
+        contentReference: `moved-thread-continuation-${String(origin.moveId)}`,
+        correlationId: randomUUID(),
+        authorized: true,
+      });
+      if (marked.kind !== "recorded" && marked.kind !== "already-recorded") {
+        return { status: "refused" };
+      }
+      const computer = hubMemberSenders
+        .listFullMembers()
+        .find((member) => String(member.memberId) === String(origin.memberId))?.name;
+      const started = await port.startTurn(
+        thread.threadId,
+        movedThreadContinuationPrompt({ computer, continuation }),
+        `${String(origin.moveId)}`,
+      );
+      return started.status === "refused" ? { status: "refused" } : started;
+    },
     now: Date.now,
   });
   const threadMoveRoutes = createThreadMoveRouteHandler({ moves: threadMoves });
@@ -2449,6 +2875,15 @@ export function wireRemote(deps: RemoteDependencies) {
     uuid: randomUUID,
     clock: () => new Date().toISOString(),
   });
+  const peerThreadActionsJournal = createPeerThreadActionsJournal({
+    journal: persistence.journal,
+    connection: persistence.connection,
+    hostId: () => String(resolveHubIdentity().hostId),
+    localActorId: OCTANT_LOCAL_ACTOR_ID,
+    uuid: randomUUID,
+    clock: () => new Date().toISOString(),
+    limitedArrival: (threadId) => threadMoveJournal.limitedArrival(threadId),
+  });
   const peerThreadsService = new PeerThreadsService({
     authenticate: hubMemberSenders.authenticate,
     host: {
@@ -2458,11 +2893,11 @@ export function wireRemote(deps: RemoteDependencies) {
           ? undefined
           : createPeerThreadsHostPort(host).readProject(projectId);
       },
-      listOpenThreads: async (projectIds) => {
+      listOpenThreads: async (admits) => {
         const host = deps.hostSiblingThreadsSlot?.currentHost();
         return host === undefined
           ? []
-          : await createPeerThreadsHostPort(host).listOpenThreads(projectIds);
+          : await createPeerThreadsHostPort(host).listOpenThreads(admits);
       },
       readOpenThread: (projectId, threadId) => {
         const host = deps.hostSiblingThreadsSlot?.currentHost();
@@ -2476,6 +2911,12 @@ export function wireRemote(deps: RemoteDependencies) {
           ? undefined
           : await createPeerThreadsHostPort(host).readTranscript(projectId, threadId);
       },
+      mayShareText: (projectId, threadId) => {
+        const host = deps.hostSiblingThreadsSlot?.currentHost();
+        return (
+          host !== undefined && createPeerThreadsHostPort(host).mayShareText(projectId, threadId)
+        );
+      },
       readThreadState: (projectId, threadId) => {
         const host = deps.hostSiblingThreadsSlot?.currentHost();
         return host === undefined
@@ -2483,9 +2924,29 @@ export function wireRemote(deps: RemoteDependencies) {
           : createPeerThreadsHostPort(host).readThreadState(projectId, threadId);
       },
     },
+    // Another member's agent starts and steers threads here through the same
+    // thread actions a Work turn uses on a thread in another Project.
+    actions: createPeerThreadActionsHost({
+      readCodeThread: (threadId) => persistence.readCodeThread(decodeCodeThreadId(threadId)),
+      readWorkThread: (threadId) => workThreadProjection.read(decodeWorkThreadId(threadId)),
+      journal: peerThreadActionsJournal,
+      code: () => deps.codeThreadActionsFor,
+      work: () => deps.workThreadActionsSlot?.current,
+      // A launch reads the target Project's own Strict, as a launch from a
+      // turn here does; an action on a thread reads that thread's.
+      strict: (target) =>
+        "threadId" in target
+          ? deps.resolveThreadStrict(target.threadId)
+          : deps.resolveProjectStrict(target.projectId),
+      recordExternalContentIngestion: (mark) => externalContentIngestionStore.record(mark),
+      uuid: randomUUID,
+      clock: () => new Date().toISOString(),
+    }),
     record: peerThreadsJournal,
     now: Date.now,
     clock: () => new Date().toISOString(),
+    liveThreadActionLevel: hubMemberSenders.threadActionsLevel,
+    holdMemberThreads: async (memberId) => await holdMemberThreadsToGrant?.(memberId),
   });
   const peerThreadsRoutes = createPeerThreadsRouteHandler({ peerThreads: peerThreadsService });
   const remoteThreadsClient = createRemoteThreadsClient({
@@ -2494,7 +2955,13 @@ export function wireRemote(deps: RemoteDependencies) {
     transport: hubTransport,
     now: Date.now,
   });
-  deps.hostSiblingThreadsSlot?.bindRemote(remoteThreadsClient);
+  deps.hostSiblingThreadsSlot?.bindRemote(remoteThreadsClient, {
+    recordSent: peerThreadActionsJournal.recordSent,
+    startedBy: peerThreadActionsJournal.startedBy,
+    threadActionsLevel: hubMemberSenders.threadActionsLevel,
+    moveDestinations: () => threadMoveRequests.candidates().length,
+    requestMove: (input) => threadMovesFromWindow.requestMove(input),
+  });
   // A person at a window starts a move from the thread's Environment tool.
   // Stop and move: the same Stop a person presses in each mode, then every
   // child run the thread started here and every child it delegated elsewhere.
@@ -2558,12 +3025,164 @@ export function wireRemote(deps: RemoteDependencies) {
       return { status: "refused" };
     }
   };
+  // A lowered grant holds every thread that member's agents started here to it.
+  holdMemberThreadsToGrant = async (memberId) => {
+    const actor = { kind: "system" as const, actorId: OCTANT_LOCAL_ACTOR_ID };
+    await holdThreadsToPeerGrant(
+      {
+        startedThreads: peerThreadActionsJournal.startedThreads,
+        thread: (threadId) => {
+          const code = persistence.readCodeThread(decodeCodeThreadId(threadId));
+          if (code !== undefined) {
+            return {
+              threadId,
+              mode: "code",
+              projectId: code.projectId,
+              level: workThreadAccessOfMode(permissionModeOf(code)),
+            };
+          }
+          const work = workThreadProjection.read(decodeWorkThreadId(threadId));
+          return work === undefined
+            ? undefined
+            : { threadId, mode: "work", projectId: work.projectId, level: work.access };
+        },
+        grantLevel: hubMemberSenders.threadActionsLevel,
+        setLevel: async (thread, level) => {
+          if (thread.mode === "code") {
+            const code = persistence.readCodeThread(decodeCodeThreadId(thread.threadId));
+            if (code === undefined) return;
+            await deps.codeService.execute(
+              ROUTINE_HOST_SCOPE_ID,
+              {
+                kind: "change-code-thread-access",
+                threadId: code.id,
+                expectedVersion: code.version,
+                permissionPersistence: code.permissionPersistence,
+                ...threadAccessOf(permissionModeOfWorkAccess(level)),
+              },
+              undefined,
+              { actor },
+            );
+            return;
+          }
+          const work = workThreadProjection.read(decodeWorkThreadId(thread.threadId));
+          if (work === undefined) return;
+          await workThreadService.execute(
+            ROUTINE_HOST_SCOPE_ID,
+            {
+              kind: "change-work-thread-access",
+              threadId: work.id,
+              expectedVersion: work.version,
+              access: level,
+            },
+            { actor },
+          );
+        },
+        stop: async (thread) => {
+          await stopThreadWork({ mode: thread.mode, threadId: thread.threadId });
+        },
+        pauseQueue: async (thread) => {
+          const scope = decodeThreadMessageQueueScope({
+            mode: thread.mode,
+            threadId: thread.threadId,
+          });
+          const queue = await threadMessageQueue.read(ROUTINE_HOST_SCOPE_ID, scope);
+          if (queue.status !== "ready" || queue.snapshot.paused) return;
+          await threadMessageQueue.execute(
+            ROUTINE_HOST_SCOPE_ID,
+            decodeThreadMessageQueueCommand({
+              kind: "pause",
+              scope,
+              requestId: randomUUID(),
+              expectedVersion: queue.snapshot.version,
+            }),
+          );
+        },
+      },
+      memberId,
+    );
+  };
   if (deps.navigatorStopSlot !== undefined) {
     deps.navigatorStopSlot.current = async (thread) =>
       (await stopThreadWork(thread)).status === "stopped";
   }
+  // An agent's request to move its own thread waits here as a card until a
+  // person accepts or declines it; nothing moves before then.
+  const threadMoveRequests = new ThreadMoveRequests({
+    state: deps.threadMoveState,
+    record: threadMoveJournal,
+    members: () => rosterMembers(),
+    selfMemberId: () => hubService.hubMemberId(),
+    now: Date.now,
+  });
+  // An agent's request that the person link a computer waits as a card in
+  // its thread; the person's answer reaches the thread as one host turn.
+  const computerLinks = new ComputerLinkRequests({
+    record: threadMoveJournal,
+    computers: () =>
+      threadMoveRequests
+        .candidates()
+        .map((member) => ({ memberId: String(member.memberId), name: member.name })),
+    levelOf: (memberId) => spokeLinkService.peerLevel(memberId),
+    threadOpen: (thread) => threadWakeupPortOf(thread)?.threadOpen(thread.threadId) === true,
+    deliver: async ({ thread, prompt, key, outsideText }) => {
+      const port = threadWakeupPortOf(thread);
+      if (port === undefined || !port.threadOpen(thread.threadId)) return { status: "refused" };
+      if (outsideText) {
+        const marked = externalContentIngestionStore.record({
+          threadId: thread.threadId,
+          provenance: { origin: "tool-result", sourceLabel: "linked-computer-name" },
+          contentReference: `linked-computer-name-${key}`,
+          correlationId: randomUUID(),
+          authorized: true,
+        });
+        if (marked.kind !== "recorded" && marked.kind !== "already-recorded") {
+          return { status: "refused" };
+        }
+      }
+      const started = await port.startTurn(thread.threadId, prompt, key);
+      return started.status === "busy" ? { status: "busy" } : started;
+    },
+    now: Date.now,
+  });
+  backgroundStops.push(() => computerLinks.close());
+  // A thread that works for another computer (one its agent started, a
+  // helper it delegated here, or a thread that moved in limited to it) acts
+  // under that computer's grant, which never covers who this computer trusts.
+  const actsForAnotherComputer = (threadId: string): Promise<boolean> =>
+    actsForAnotherComputerHere({
+      threadId,
+      startedByAnotherComputer: peerThreadActionsJournal.startedBy(threadId) !== undefined,
+      arrivedLimited: threadMoveJournal.limitedArrival(threadId) !== undefined,
+      received: delegationState.load().received,
+      readTurn: (thread, turn) => peerDelegationHost.readThread(thread, turn),
+    });
+  remoteDelegationHolder.computers = {
+    link: async (thread, request) => {
+      if (await actsForAnotherComputer(thread.threadId)) return ACTING_FOR_ANOTHER_COMPUTER;
+      const outcome = computerLinks.request({ thread, ...request });
+      return outcome.status === "pending"
+        ? { status: "pending", requestId: String(outcome.requestId) }
+        : NO_SUCH_COMPUTER;
+    },
+    forget: forgetComputer({
+      hub: hubService,
+      spoke: spokeLinkService,
+      state: hubStateStore,
+      record: threadMoveJournal,
+      actsForAnotherComputer,
+    }),
+  };
   const threadMovesFromWindow = new ThreadMovesFromWindow({
     moves: threadMoves,
+    requests: threadMoveRequests,
+    queueRuns: async (thread) => {
+      const queue = await threadMessageQueue.read(
+        ROUTINE_HOST_SCOPE_ID,
+        decodeThreadMessageQueueScope({ mode: thread.mode, threadId: thread.threadId }),
+      );
+      return queue.status === "ready" && queueSendsNext(queue.snapshot);
+    },
     stopWork: stopThreadWork,
     state: deps.threadMoveState,
     tickets: createThreadMoveTicketClient({
@@ -2611,7 +3230,7 @@ export function wireRemote(deps: RemoteDependencies) {
             title: entry.title,
             ...(projectName === undefined ? {} : { projectName }),
             busy: reading.status === "found" && reading.busy,
-            delegated: reading.status === "found" && reading.delegated,
+            limited: reading.status === "found" && reading.limited,
             // A thread its own host cannot read (being deleted) is not offered.
             open: entry.open && reading.status === "found",
             lastActivityAt: lastActivityAt(entry.thread.threadId),
@@ -2842,6 +3461,31 @@ export function wireRemote(deps: RemoteDependencies) {
     originName: () => resolveHubIdentity().displayName,
     clock: () => new Date().toISOString(),
   });
+  // A person's message cancels a move the agent asked for that still waits for the turn.
+  deps.threadMoveHolds.onPersonWrote((thread) => threadMovesFromWindow.personWrote(thread));
+  const threadMoveRequestRoutes = createThreadMoveRequestRouteHandler({
+    windowAuthorityStore,
+    requests: threadMoveRequests,
+    shownRequests: (thread) => threadMovesFromWindow.shownRequests(thread),
+    start: (request, actor) => threadMovesFromWindow.start(request, actor),
+    arrivals: threadMoveJournal,
+    continuations: {
+      continuationOf: (threadId) => threadMoves.continuationOf(threadId),
+      dismissContinuation: (threadId) => threadMoves.dismissContinuation(threadId),
+    },
+    links: computerLinks,
+    memberName: (memberId) =>
+      hubMemberSenders.listFullMembers().find((member) => String(member.memberId) === memberId)
+        ?.name,
+    authorizeThread: ({ thread, windowId }) =>
+      thread.mode !== "chat" &&
+      authorizeAgentRunParentThread({
+        persistence,
+        workThreadProjection,
+        parentThreadId: decodeAgentRunParentThreadId(thread.threadId),
+        windowId,
+      }),
+  });
   const threadMoveAdministrationRoutes = createThreadMoveAdministrationRouteHandler({
     desktopBridgeSecret: options.desktopBridgeSecret,
     windowAuthorityStore,
@@ -2872,6 +3516,10 @@ export function wireRemote(deps: RemoteDependencies) {
   // A move that was under way when this host stopped resumes from what its
   // destination holds; only a committed move erases the thread here.
   void threadMoves.recover().catch(() => undefined);
+  threadMoves.resumeContinuations();
+  // A kept first turn is offered again on a timer; shutdown ends the offers,
+  // and the next start offers each again.
+  backgroundStops.push(() => threadMoves.close());
   // A continued handover's report waits here until its source confirms the
   // erase, so a source that was offline still lets go of its frozen copy.
   void handoverExchange.deliverPendingReports().catch(() => undefined);
@@ -2881,27 +3529,36 @@ export function wireRemote(deps: RemoteDependencies) {
   );
   const ownerApprovals = createOwnerApprovalHost({
     hostMemberId: String(hubService.hubMemberId()),
-    pending: () => [
-      ...(deps.codeOperationRuntime?.ownerApprovals?.() ?? []),
-      ...deps.workRequestRuntime.ownerApprovals(
-        persistence
-          .readProjects()
-          .filter((project) => project.type === "work")
-          .flatMap((project) => deps.workRequestService.listPending(project.id)),
-        async (request, approved, current) =>
-          (
-            await deps.workRequestService.resolve(
-              {
-                kind: "resolve-work-request",
-                requestId: request.requestId,
-                expectedVersion: request.version,
-                resolution: { kind: "approval", approved },
-              },
-              current,
-            )
-          ).status === "ok",
-      ),
-    ],
+    // The hub owner answers away from this host's windows, so the turn the
+    // answer feeds keeps its finish-wait card.
+    pending: () =>
+      [
+        ...(deps.codeOperationRuntime?.ownerApprovals?.() ?? []),
+        ...deps.workRequestRuntime.ownerApprovals(
+          persistence
+            .readProjects()
+            .filter((project) => project.type === "work")
+            .flatMap((project) => deps.workRequestService.listPending(project.id)),
+          async (request, approved, current) =>
+            (
+              await deps.workRequestService.resolve(
+                {
+                  kind: "resolve-work-request",
+                  requestId: request.requestId,
+                  expectedVersion: request.version,
+                  resolution: { kind: "approval", approved },
+                },
+                current,
+              )
+            ).status === "ok",
+        ),
+      ].map((pending) => ({
+        ...pending,
+        answer: (approved, current, principal) => {
+          deps.answeredElsewhere(String(pending.threadId));
+          return pending.answer(approved, current, principal);
+        },
+      })),
     binding: (request) => {
       const file =
         request.action === undefined
@@ -3182,6 +3839,25 @@ export function wireRemote(deps: RemoteDependencies) {
       service: agentAccessService,
       windowAuthorityStore,
       stopRunningTurns: stopAgentGrantTurns,
+      memberStartedThreads: () => {
+        const names = new Map(
+          hubMemberSenders
+            .listFullMembers()
+            .map((member) => [String(member.memberId), member.name]),
+        );
+        return peerThreadActionsJournal.startedThreads().flatMap((started) => {
+          const name = names.get(started.memberId);
+          if (name === undefined) return [];
+          // The name fits the attribution label: one line, no slashes, 64
+          // characters in all; a name that does not would refuse the whole
+          // answer, and every label with it.
+          const plain = plainComputerName(name);
+          const fitted = plain.length > 52 ? `${plain.slice(0, 51).trimEnd()}…` : plain;
+          return fitted === ""
+            ? []
+            : [{ threadId: started.threadId, agentName: `an agent on ${fitted}` }];
+        });
+      },
     }),
   );
   const localDeviceAdministrationRoutes = createLocalDeviceAdministrationRouteHandler({
@@ -3390,9 +4066,19 @@ export function wireRemote(deps: RemoteDependencies) {
   // One diagnostics composer is shared by the owner control socket (through
   // the returned server shape) and the authenticated local host-control
   // routes, so the web Settings host card and `octant server status`
-  // can never disagree about the same host.
-  const composeHostDiagnostics = (): HostRuntimeDiagnostics => {
-    const status = persistence.status({ fresh: true });
+  // can never disagree about the same host. Routine status/control queries
+  // read the cached startup integrity inspection plus the live O(1) journal
+  // head instead of stalling the event loop for seconds on PRAGMA
+  // integrity_check; support bundle exports still request a fresh check.
+  const composeHostDiagnostics = (diagnosticsOptions?: {
+    readonly fresh?: boolean;
+  }): HostRuntimeDiagnostics => {
+    const status =
+      diagnosticsOptions?.fresh === true
+        ? persistence.status({ fresh: true })
+        : persistence.status();
+    const journalHead =
+      diagnosticsOptions?.fresh === true ? status.journalHead : persistence.journal.headSequence();
     const capabilities = [
       "local-loopback",
       ...persistence
@@ -3412,7 +4098,7 @@ export function wireRemote(deps: RemoteDependencies) {
       version: { server: version, wire: "1" },
       store: { state: status.state, integrity: status.integrity },
       replay: {
-        journalHead: status.journalHead,
+        journalHead,
         projections: status.projections.length,
       },
       clients: { connected: windowAuthorityStore.size() },
@@ -3445,6 +4131,7 @@ export function wireRemote(deps: RemoteDependencies) {
     // already happened; a settings write that loses a race is left to the
     // 500-entry bound rather than failing the purge.
     forgetThreadPresentation: (threads) => {
+      for (const thread of threads) deps.playbookService.forgetThread(String(thread.threadId));
       try {
         shellService.forgetThreadReplyDetails(
           threads.map((thread) => ({ mode: thread.mode, threadId: String(thread.threadId) })),
@@ -3474,8 +4161,13 @@ export function wireRemote(deps: RemoteDependencies) {
       // kept that no other Canvas names.
       void forgetPurgedCanvasImages(canvasIds);
     },
-    purgeCanvasFiles: (canvasIds) => removeMirrorFiles(persistence.connection, canvasIds),
+    purgeCanvasFiles: async (canvasIds) => {
+      const kept: MirrorFileCandidate[] = [];
+      await removeMirrorFiles(persistence.connection, canvasIds, (file) => kept.push(file));
+      return kept;
+    },
     forgetProjectData: (projectId) => {
+      deps.playbookService.forgetProject(projectId);
       // The erase took the Project's instructions from the journal; turns
       // stop receiving them now.
       octantInstructions.forgetProject(projectId);
@@ -3505,7 +4197,7 @@ export function wireRemote(deps: RemoteDependencies) {
       // Nothing is deleted or stopped until the thread's worktree receipts are
       // held (see `whileReceiptIdle`), so a wait that gives up leaves the thread
       // whole: its queue, its debug session and its remote children included.
-      await purgeThreadArtifacts({
+      const kept = await purgeThreadArtifacts({
         beforeRemoval: async () => {
           // A running debug session ends before the purge takes its records and
           // its checkout, so nothing it writes as it ends outlives the purge.
@@ -3592,6 +4284,7 @@ export function wireRemote(deps: RemoteDependencies) {
       ) {
         await languageService.removeCheckoutCache(purgedCheckoutId).catch(() => undefined);
       }
+      return kept;
     },
   });
   const hostRuntimePlatform =
@@ -3643,7 +4336,7 @@ export function wireRemote(deps: RemoteDependencies) {
       codeThreadPolicies: () =>
         persistence.readCodeThreads().map((thread) => thread.executionPolicy),
       platformCapabilities: options.platformCapabilities ?? [],
-      hostDiagnostics: composeHostDiagnostics,
+      hostDiagnostics: () => composeHostDiagnostics({ fresh: true }),
       hostHealth: () => {
         const statements = slowStatementTally.read();
         const lag = readEventLoopLagCounters();
@@ -3821,6 +4514,7 @@ export function wireRemote(deps: RemoteDependencies) {
     // listener's own handlers, so the alert read must be bound here too.
     newDeviceAlertRoutes,
     accessActivityRoutes,
+    threadMoveRequestRoutes,
   ]);
   return {
     childWorkGoing,
@@ -3836,6 +4530,7 @@ export function wireRemote(deps: RemoteDependencies) {
     },
     composeHostDiagnostics,
     threadMoveAdministrationRoutes,
+    threadMoveRequestRoutes,
     externalContentRoutes,
     hostControlRoutes,
     hostUpdateService,

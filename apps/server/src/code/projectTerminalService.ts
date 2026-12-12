@@ -46,13 +46,18 @@ import { WINDOWS_SANDBOX_OPERATION_REFUSAL } from "@octant/domain/guardrail-poli
 import type { Journal } from "../persistence/journal";
 import { LINUX_BUBBLEWRAP_MISSING_NOTICE } from "../process/linuxConfinement";
 import { ProcessConfinementError } from "../process/seatbeltProfile";
-import type { ServerTerminalLogin, ServerTerminalRefusal } from "../serverProjects/serverTerminal";
+import {
+  ServerTerminalRefusalError,
+  type ServerTerminalLogin,
+  type ServerTerminalRefusal,
+} from "../serverProjects/serverTerminal";
 import {
   MAX_RETAINED_ENDED_TERMINALS,
   type TerminalService,
   type TerminalSnapshot,
 } from "./terminalService";
 import { isTerminalReport } from "./terminalReports";
+import { RUNNING_PROGRAM_SETTLE_MS } from "./runningProgramWatch";
 import { defaultTerminalShell } from "./terminalShell";
 import type { WorktreePreparationService } from "./worktreePreparationService";
 
@@ -169,7 +174,8 @@ export interface ProjectTerminalServiceOptions {
   readonly terminals: Pick<
     TerminalService,
     "launch" | "observe" | "readSince" | "write" | "resize" | "terminate"
-  >;
+  > &
+    Partial<Pick<TerminalService, "runningProgram" | "settledRunningProgram">>;
   readonly readProject: (projectId: ProjectId) => Project | undefined;
   /**
    * The window's own Project binding for that Project's mode; see
@@ -251,8 +257,14 @@ const DEVICE_TERMINAL_COMMANDS: ReadonlySet<ProjectTerminalCommand["kind"]> = ne
 /** Where a server Project's terminal logs in. Canonical: docs/design/server-projects.md § Threads. */
 export interface ServerProjectTerminalTarget {
   readonly mode: "code" | "work";
-  /** Only a person's Work shell depends on this presentation choice. */
-  readonly interactiveAllowed?: boolean;
+  /** The Work Project's Developer tools switch. */
+  readonly developerTools?: boolean;
+  /**
+   * Strict for the Work Project now; absent counts as on. A person's Work
+   * shell needs Developer tools only under Strict: outside it the shell is
+   * theirs, as a terminal app's is (maintainer decision, 2026-12-08).
+   */
+  readonly strict?: boolean;
   /** The captured Work binding and registered server still identify the same login. */
   readonly current?: () => boolean;
   /** Derived from the Project, server, and folder, so a rebound Project ends its shells. */
@@ -290,6 +302,13 @@ interface Owner {
    * window or device that opened them.
    */
   readonly shared: boolean;
+  /**
+   * The folder a local shell started in, which a path it prints is relative
+   * to. Absent for a login on a server, whose folders are the server's.
+   */
+  readonly startedIn?: string;
+  /** The Work task a terminal was opened for, whose Strict value holds for it. */
+  readonly workThreadId?: string;
   /** Whoever typed into the shell last; the shell is their size. */
   typist: string;
   /** The size each window or device showing the shell last asked for. */
@@ -553,9 +572,20 @@ export class ProjectTerminalService {
     try {
       switch (command.kind) {
         case "attach":
-          return this.#view(command.terminalId, owner, 0);
+          // An attach names what runs now, read once if no window read the
+          // shell lately, as a close it may lead to asks from that name.
+          await this.#options.terminals.settledRunningProgram?.(
+            String(command.terminalId),
+            RUNNING_PROGRAM_SETTLE_MS,
+          );
+          return this.#view(command.terminalId, owner, 0, command.replayLines);
         case "read-output":
-          return this.#view(command.terminalId, owner, command.afterCharacters);
+          return this.#view(
+            command.terminalId,
+            owner,
+            command.afterCharacters,
+            command.replayLines,
+          );
         case "write":
           if (
             owner.action !== undefined &&
@@ -706,6 +736,39 @@ export class ProjectTerminalService {
       String(owner.projectId) === String(projectId) &&
       owner.authorized?.() !== false &&
       this.#authority(windowId, projectId).kind !== "refused"
+    );
+  }
+
+  /**
+   * The folder a shell this window can reach started in, so a relative path
+   * it printed is read from there. Undefined for a shell the window cannot
+   * reach, or a login on a server.
+   */
+  startedIn(
+    windowId: WindowId,
+    projectId: ProjectId,
+    terminalId: CodeTerminalId,
+  ): string | undefined {
+    if (!this.reaches(windowId, projectId, terminalId)) return undefined;
+    return this.#owners.get(String(terminalId))?.startedIn;
+  }
+
+  /**
+   * Whether Strict holds for a shell this window can reach, read now: its Work
+   * task's value for a terminal opened for one, else the Project's, which is
+   * also the answer for a terminal the window does not reach. Strict when
+   * nothing says otherwise.
+   */
+  strictFor(windowId: WindowId, projectId: ProjectId, terminalId: CodeTerminalId): boolean {
+    const owner = this.reaches(windowId, projectId, terminalId)
+      ? this.#owners.get(String(terminalId))
+      : undefined;
+    if (owner === undefined) return this.#options.strict?.({ projectId }) ?? true;
+    return (
+      this.#options.strict?.({
+        projectId,
+        ...(owner.workThreadId === undefined ? {} : { workThreadId: owner.workThreadId }),
+      }) ?? true
     );
   }
 
@@ -1408,6 +1471,7 @@ export class ProjectTerminalService {
       device,
       providerProgram === undefined ? undefined : providerProgram.name,
       action === undefined && providerProgram === undefined,
+      folder,
     );
   }
 
@@ -1424,10 +1488,10 @@ export class ProjectTerminalService {
     device?: { readonly actor: EventActorValue; readonly binding?: ProjectTerminalDeviceBinding },
   ): Promise<ProjectTerminalResult> {
     const work = authority.server.mode === "work";
-    if (work && authority.server.interactiveAllowed !== true)
+    if (work && !serverWorkShellAllowed(authority.server))
       return refused(
         "unavailable",
-        "Turn on this Work Project's Developer tools to open your terminal.",
+        "Under Strict, turn on this Work Project's Developer tools to open your terminal.",
       );
     if (command.folder !== undefined || (work && command.workThreadId !== undefined)) {
       return refused("unavailable", "That folder is not one of this Project's folders.");
@@ -1445,7 +1509,7 @@ export class ProjectTerminalService {
         this.#startingServerWork.get(String(command.terminalId))?.cancelled !== true &&
         fresh.kind === "allowed-on-server" &&
         fresh.server.mode === "work" &&
-        fresh.server.interactiveAllowed === true &&
+        serverWorkShellAllowed(fresh.server) &&
         authority.server.current?.() === true &&
         String(fresh.bindingRevisionId) === String(authority.bindingRevisionId)
       );
@@ -1494,8 +1558,13 @@ export class ProjectTerminalService {
         work,
         device,
       );
-    } catch {
-      return refused("unavailable", "The terminal could not start.");
+    } catch (error) {
+      return refused(
+        "unavailable",
+        error instanceof ServerTerminalRefusalError
+          ? error.message
+          : "The terminal could not start.",
+      );
     } finally {
       cancelled = this.#startingServerWork.get(String(command.terminalId))?.cancelled === true;
       this.#startingServerWork.delete(String(command.terminalId));
@@ -1568,7 +1637,7 @@ export class ProjectTerminalService {
         server: placed.login,
         admit: current,
       });
-    } catch {
+    } catch (error) {
       this.#safeJournalEnded(
         command.projectId,
         command.terminalId,
@@ -1578,7 +1647,9 @@ export class ProjectTerminalService {
       );
       return refused(
         "unavailable",
-        "The server action's start could not be confirmed. Inspect this run and the server before preparing another; nothing was retried.",
+        error instanceof ServerTerminalRefusalError
+          ? error.message
+          : "The server action's start could not be confirmed. Inspect this run and the server before preparing another; nothing was retried.",
       );
     }
     return this.#own(
@@ -1609,6 +1680,8 @@ export class ProjectTerminalService {
     programName?: string,
     /** A plain shell in a local Project, which the person's other windows and devices may pick up. */
     shared = false,
+    /** The folder a local shell started in. */
+    startedIn?: string,
   ): Promise<ProjectTerminalResult> {
     const personPairedDevice = this.#options.personPairedDevice;
     // A device's shell holds only while that device still acts as the person.
@@ -1639,6 +1712,8 @@ export class ProjectTerminalService {
             },
           }),
       shared,
+      ...(startedIn === undefined ? {} : { startedIn }),
+      ...(command.workThreadId === undefined ? {} : { workThreadId: command.workThreadId }),
       typist: openedBy,
       sizes: new Map([[openedBy, { columns: command.columns, rows: command.rows }]]),
     };
@@ -1913,9 +1988,23 @@ export class ProjectTerminalService {
     });
   }
 
-  #view(terminalId: CodeTerminalId, owner: Owner, afterCharacters?: number): ProjectTerminalResult {
-    const read = this.#options.terminals.readSince(String(terminalId), afterCharacters ?? 0);
+  #view(
+    terminalId: CodeTerminalId,
+    owner: Owner,
+    afterCharacters?: number,
+    replayLines?: number,
+  ): ProjectTerminalResult {
+    const read = this.#options.terminals.readSince(
+      String(terminalId),
+      afterCharacters ?? 0,
+      replayLines === undefined ? undefined : { replayLines },
+    );
     const snapshot = read.snapshot;
+    // Named only to a reader of this terminal's output, which this view already is.
+    const runningProgram =
+      snapshot.status === "running"
+        ? this.#options.terminals.runningProgram?.(String(terminalId))
+        : undefined;
     // The exit can be readable before the terminal observer records it, so a
     // dropped SSH connection is classified here too, from the same exit code.
     const uncertainty =
@@ -1935,6 +2024,7 @@ export class ProjectTerminalService {
         ...(snapshot.exitCode === undefined ? {} : { exitCode: snapshot.exitCode }),
         posture: owner.posture,
         ...(owner.action === undefined ? {} : { action: owner.action }),
+        ...(runningProgram === undefined ? {} : { runningProgram }),
       },
       ...(afterCharacters === undefined
         ? {}
@@ -1972,6 +2062,11 @@ function deviceBindingMatches(
  */
 function viewerKey(scopeId: WindowId, binding: ProjectTerminalDeviceBinding | undefined): string {
   return binding === undefined ? String(scopeId) : `${String(scopeId)}\n${binding.sessionId}`;
+}
+
+/** A person's server Work shell needs the Developer tools switch only under Strict. */
+function serverWorkShellAllowed(server: ServerProjectTerminalTarget): boolean {
+  return server.strict === false || server.developerTools === true;
 }
 
 function refused(

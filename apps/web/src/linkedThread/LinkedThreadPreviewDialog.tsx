@@ -3,6 +3,7 @@ import { useId } from "react";
 import { OctantButton } from "../ui/base/OctantButton";
 import { OctantDialog } from "../ui/base/OctantDialog";
 import { OctantAlert } from "../ui/base/OctantAlert";
+import { X } from "../ui/icons";
 
 export interface LinkedThreadPreviewDialogProps {
   readonly open: boolean;
@@ -44,7 +45,7 @@ export function LinkedThreadPreviewDialog(props: LinkedThreadPreviewDialogProps)
           type="button"
           variant="ghost"
         >
-          ×
+          <X aria-hidden="true" size={16} />
         </OctantButton>
       </div>
 

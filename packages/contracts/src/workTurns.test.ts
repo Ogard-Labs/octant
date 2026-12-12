@@ -75,6 +75,11 @@ describe("work turn handoff", () => {
     acceptedAt: now,
   } as const;
 
+  it("replays an older turn without the fresh-session field as continuing", () => {
+    expect(decodeWorkTurnAccepted(accepted).freshContext).toBeUndefined();
+    expect(decodeWorkTurnAccepted({ ...accepted, freshContext: true }).freshContext).toBe(true);
+  });
+
   it("journals the handoff with the acceptance of the turn that carried it", () => {
     expect(decodeWorkTurnAccepted({ ...accepted, handoff }).handoff).toEqual(handoff);
     expect(decodeWorkTurnAccepted(accepted).handoff).toBeUndefined();
@@ -338,6 +343,15 @@ describe("work turn contracts", () => {
     });
     expect(window.hasEarlier).toBe(true);
     expect(window.hasLater).toBe(false);
+    // The newest page says when the thread was rewound with no turn since.
+    expect(window.rewoundSinceLatestTurn).toBeUndefined();
+    expect(
+      decodeWorkThreadTranscriptWindow({ ...window, rewoundSinceLatestTurn: true })
+        .rewoundSinceLatestTurn,
+    ).toBe(true);
+    expect(() =>
+      decodeWorkThreadTranscriptWindow({ ...window, rewoundSinceLatestTurn: false }),
+    ).toThrow();
     for (const excess of [{ cursor: "next" }, { supersededTurnCount: 0 }]) {
       expect(() =>
         decodeWorkThreadTranscriptWindow({

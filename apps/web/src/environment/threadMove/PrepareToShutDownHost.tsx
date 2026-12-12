@@ -1,4 +1,5 @@
 import { useEffect, useState } from "react";
+import { scheduleVisibleInterval } from "../../polling/documentVisibility";
 import { hubAdministrationOf, ownerUnlockOf, type OctantHostBridge } from "../../shell/hostBridge";
 import { PrepareToShutDownDialog } from "./PrepareToShutDownDialog";
 import { threadMoveClientForBridge } from "./threadMoveClient";
@@ -62,11 +63,10 @@ export function PrepareToShutDownHost(props: {
         })
         .catch(() => undefined);
     };
-    read();
-    const timer = setInterval(read, STATUS_REFRESH_MS);
+    const stop = scheduleVisibleInterval(read, STATUS_REFRESH_MS, { runImmediately: true });
     return () => {
       stopped = true;
-      clearInterval(timer);
+      stop();
     };
     // The bridge's administration object is rebuilt each render; its request is stable.
   }, [hub?.hubAdministrationRequest, report]);

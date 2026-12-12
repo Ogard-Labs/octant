@@ -1,4 +1,4 @@
-import { Network, SquarePen } from "../ui/icons";
+import { HostTower, SquarePen } from "../ui/icons";
 import type { ProjectId } from "@octant/contracts/projects";
 import type { ChatThreadNavigationItem } from "../shell/navigationModel";
 import { OctantButton } from "../ui/base/OctantButton";
@@ -55,7 +55,7 @@ export function ServerProjectsSidebarGroup(props: {
                 type="button"
                 variant="bare"
               >
-                <Network aria-hidden="true" size={16} />
+                <HostTower aria-hidden="true" size={16} />
                 <span className="project-row__copy">
                   <span>
                     {project.name}
@@ -72,7 +72,7 @@ export function ServerProjectsSidebarGroup(props: {
                 type="button"
                 variant="ghost"
               >
-                <SquarePen aria-hidden="true" size={14} />
+                <SquarePen aria-hidden="true" size={16} />
               </OctantButton>
             </div>
             {threads.length === 0 ? null : (

@@ -2,6 +2,7 @@ import { appendToResultQuoteDraft } from "../composer/resultQuoteDraft";
 import { threadDraftScope } from "@octant/client-runtime/typed-composer-text";
 import { cleanedUpWorktreeSentence } from "@octant/domain";
 import { appendComposerQuote, TERMINAL_QUOTE_SOURCE } from "../composer/composerQuote";
+import type { DesktopPaneClient } from "@octant/client-runtime/desktop-pane-client";
 import type { ServiceOfferClient } from "@octant/client-runtime/service-offer-client";
 import { scheduleVisibleInterval } from "../polling/documentVisibility";
 import { checkoutUnreadableReason } from "./checkoutUnreadableReason";
@@ -39,9 +40,22 @@ import {
 } from "@octant/domain";
 import { providerTerminalOffer } from "./providerTerminalOffer";
 import { noteShellStarted } from "./terminalTabShells";
-import { FolderGit2, TriangleAlert } from "../ui/icons";
+import { TerminalTabCloseContext } from "./terminalTabClose";
+import { TerminalSplitView } from "./TerminalSplitView";
+import { DockTerminalProgramKeyContext } from "./terminalRunningPrograms";
+import { publishRunningProgram } from "./terminalShellPrograms";
+import { Folder, TriangleAlert } from "../ui/icons";
 import { documentIsVisible } from "../polling/documentVisibility";
-import { lazy, useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
+import {
+  lazy,
+  useCallback,
+  useContext,
+  useEffect,
+  useMemo,
+  useRef,
+  useState,
+  type ReactNode,
+} from "react";
 import { useTabActivatedThisSession } from "../shell/TabActivation";
 import { OctantEmpty } from "../ui/base/OctantEmpty";
 import { CodeGitPane } from "./CodeGitPane";
@@ -83,6 +97,8 @@ import { useAppleSimulatorScreen } from "../apple/useAppleSimulatorScreen";
 import { useAppleSimulatorLiveScreen } from "../apple/useAppleSimulatorLiveScreen";
 import { useAppleWorkbench } from "../apple/useAppleWorkbench";
 import { serverCodeProjectFor, useServerCodeProjects } from "../projects/serverProjectEntries";
+import { useCloudMachineProjectWakeStatus } from "../projects/useCloudMachineProjectWake";
+import { draftStoreProp, editorDraftsOf } from "../editor/editorDraftStore";
 
 const MonacoEditorPane = lazy(() =>
   import("./MonacoEditorPane").then((module) => ({ default: module.MonacoEditorPane })),
@@ -202,6 +218,7 @@ export interface CodeWorkspaceProps {
   readonly serviceOfferClient?: ServiceOfferClient;
   readonly imageGenerationProfiles?: ReadonlyArray<ImageGenerationProfileView>;
   readonly browserAutomationClient?: BrowserAutomationClient;
+  readonly desktopPaneClient?: Pick<DesktopPaneClient, "request">;
   readonly onOpenSettings?: () => void;
   readonly onOpenImageSettings?: () => void;
   readonly hostId?: HostId;
@@ -235,6 +252,8 @@ export interface CodeWorkspaceProps {
   readonly coordinatorProposals?: ReactNode;
   /** A coordinator thread's workers' pending requests, as rows at the end of its transcript. */
   readonly projectReport?: ReactNode;
+  /** The Project's display name for empty Project conversation hero framing. */
+  readonly projectName?: string;
   readonly coordinatorWorkerAsks?: ReactNode;
   /** A coordinator thread's workers, as cards in its transcript. */
   readonly coordinatorWorkers?: CoordinatorWorkersSource;
@@ -256,6 +275,16 @@ export function CodeWorkspace(props: CodeWorkspaceProps) {
     props.controller.activeView?.thread.id === props.tab.threadId
       ? props.controller.activeView
       : undefined;
+  const serverProject =
+    view?.checkout.kind === "remote-root"
+      ? serverCodeProjectFor(serverCodeProjects, view.thread.projectId)
+      : undefined;
+  // CodeThreadWorkspace owns wake-on-open for `code-overview`; other server
+  // thread tabs (Terminal, Git, Files, Tests) wake the machine directly and
+  // load automatically once running instead of failing into a suspended error.
+  const serverTabWakeStatus = useCloudMachineProjectWakeStatus({
+    project: props.tab.kind === "code-overview" ? undefined : serverProject,
+  });
   const hasComposerModeMenu = useHasComposerModeMenu(String(props.tab.threadId));
   const threadForModeMenu = view?.thread;
   const onOpenCodeThread = props.onOpenCodeThread;
@@ -274,6 +303,7 @@ export function CodeWorkspace(props: CodeWorkspaceProps) {
       : undefined;
 
   if (view === undefined) {
+    if (props.tab.threadId === undefined) return null;
     return (
       <CodeOverview
         controller={props.controller}
@@ -322,6 +352,9 @@ export function CodeWorkspace(props: CodeWorkspaceProps) {
         {...(props.browserAutomationClient === undefined
           ? {}
           : { browserAutomationClient: props.browserAutomationClient })}
+        {...(props.desktopPaneClient === undefined
+          ? {}
+          : { desktopPaneClient: props.desktopPaneClient })}
         {...(props.onOpenSettings === undefined ? {} : { onOpenSettings: props.onOpenSettings })}
         {...(props.onOpenImageSettings === undefined
           ? {}
@@ -347,6 +380,7 @@ export function CodeWorkspace(props: CodeWorkspaceProps) {
           ? {}
           : { coordinatorProposals: props.coordinatorProposals })}
         {...(props.projectReport === undefined ? {} : { projectReport: props.projectReport })}
+        {...(props.projectName === undefined ? {} : { projectName: props.projectName })}
         {...(props.coordinatorWorkerAsks === undefined
           ? {}
           : { coordinatorWorkerAsks: props.coordinatorWorkerAsks })}
@@ -376,9 +410,7 @@ export function CodeWorkspace(props: CodeWorkspaceProps) {
   // server. Its terminal is a login there, its file, Git, and test tabs read
   // and run there, and its pull request is opened from the branch it pushed
   // from there; the tabs this host does not offer for it yet say so.
-  const serverThread =
-    view.checkout.kind === "remote-root" &&
-    serverCodeProjectFor(serverCodeProjects, view.thread.projectId) !== undefined;
+  const serverThread = view.checkout.kind === "remote-root" && serverProject !== undefined;
   if (serverThread && !SERVER_THREAD_TABS.has(props.tab.kind)) {
     return (
       <OctantEmpty
@@ -399,6 +431,38 @@ export function CodeWorkspace(props: CodeWorkspaceProps) {
         message="This thread's checkout is a folder on a remote computer, which Octant no longer supports."
         state="neutral"
         title={`${props.tab.title} is not available here`}
+      />
+    );
+  }
+  const hasLoadedFile =
+    props.tab.kind === "code-file" && props.projections?.file?.path === props.tab.relativePath;
+  if (
+    serverThread &&
+    serverTabWakeStatus !== undefined &&
+    !hasLoadedFile &&
+    (props.tab.kind === "code-terminal" ||
+      props.tab.kind === "code-git" ||
+      props.tab.kind === "code-test" ||
+      props.tab.kind === "code-file")
+  ) {
+    return (
+      <OctantEmpty
+        {...(serverTabWakeStatus.action === undefined
+          ? {}
+          : { action: serverTabWakeStatus.action })}
+        eyebrow="Cloud computer"
+        {...(serverTabWakeStatus.kind === "waking" || serverTabWakeStatus.kind === "resuming"
+          ? {}
+          : { message: serverTabWakeStatus.text })}
+        role={serverTabWakeStatus.role}
+        state={serverTabWakeStatus.tone === "warning" ? "warning" : "loading"}
+        title={
+          serverTabWakeStatus.kind === "failed"
+            ? `${serverProject.name} could not be woken`
+            : serverTabWakeStatus.kind === "suspended"
+              ? `${serverProject.name} is suspended`
+              : serverTabWakeStatus.text
+        }
       />
     );
   }
@@ -426,7 +490,7 @@ export function CodeWorkspace(props: CodeWorkspaceProps) {
                 ? "Detached checkout"
                 : "Project folder"
           }
-          draftStore={props.controller.editorDrafts}
+          {...draftStoreProp(editorDraftsOf(props.controller))}
           onAddSelectionToChat={(prompt) =>
             props.controller.setPendingDraft(
               appendToResultQuoteDraft(
@@ -501,25 +565,49 @@ export function CodeWorkspace(props: CodeWorkspaceProps) {
           tab={props.tab}
         />
       );
-    case "code-terminal":
+    case "code-terminal": {
+      // A tab journaled before terminals carried identities of their own
+      // stays bound to the thread's original terminal, so an existing
+      // session reattaches to the same process it had.
+      const tabTerminalId = props.tab.terminalId ?? (scope.threadId as unknown as CodeTerminalId);
+      const terminalProjection = props.projections?.terminal;
       return (
-        <TerminalWorkspaceSurface
-          {...props}
-          nextUuid={nextUuid}
-          {...(onOpenModeMenu === undefined ? {} : { onOpenModeMenu })}
-          scope={scope}
-          // A tab journaled before terminals carried identities of their own
-          // stays bound to the thread's original terminal, so an existing
-          // session reattaches to the same process it had.
-          terminalId={props.tab.terminalId ?? (scope.threadId as unknown as CodeTerminalId)}
-          {...(props.projections?.terminal === undefined
-            ? {}
-            : { terminal: props.projections.terminal })}
-          checkoutAvailability={view.checkout.availability}
-          threadPolicy={view.thread.executionPolicy}
-          {...(serverThread ? {} : providerTerminalOffer(props.providerGroups, view.thread))}
+        <TerminalSplitView
+          createTerminalId={nextUuid}
+          primaryTerminalId={String(tabTerminalId)}
+          renderShell={(shell) => (
+            <TerminalWorkspaceSurface
+              {...props}
+              nextUuid={nextUuid}
+              {...(onOpenModeMenu === undefined ? {} : { onOpenModeMenu })}
+              scope={scope}
+              tabTerminalId={tabTerminalId}
+              terminalId={decodeCodeTerminalId(shell.terminalId)}
+              startsShell={shell.fresh}
+              {...(!shell.primary && !shell.fresh ? { restoredSplit: true } : {})}
+              // A provider program's tab splits into nothing: each split would
+              // start the program again rather than a shell.
+              {...(props.tab.kind === "code-terminal" && props.tab.program === "provider"
+                ? {}
+                : { onSplit: shell.onSplit })}
+              {...(shell.onCloseSplit === undefined ? {} : { onCloseSplit: shell.onCloseSplit })}
+              {...(!shell.primary || terminalProjection === undefined
+                ? {}
+                : { terminal: terminalProjection })}
+              checkoutAvailability={view.checkout.availability}
+              threadPolicy={view.thread.executionPolicy}
+              {...(view.thread.workingDirectory === undefined
+                ? {}
+                : { startsIn: String(view.thread.workingDirectory) })}
+              {...(serverThread
+                ? { onServer: true }
+                : providerTerminalOffer(props.providerGroups, view.thread))}
+            />
+          )}
+          tabId={String(props.tab.id)}
         />
       );
+    }
     case "code-test": {
       const tests = props.projections?.tests;
       if (tests === undefined) {
@@ -1347,6 +1435,7 @@ function GitWorkspaceSurface(
         : { onReviewPullRequest: () => props.onOpenSurface!("code-pr") })}
       {...(props.approvals?.git === undefined ? {} : { requestApproval: props.approvals.git })}
       scope={effectiveScope}
+      strict={props.controller.activeView?.thread.strict ?? props.strictDefault ?? true}
     />
   );
 }
@@ -1412,6 +1501,35 @@ function PullRequestWorkspaceSurface(
       reviewRequestRef.current += 1;
     };
   }, [observe]);
+  // The form commits what is staged and pushes the branch before it opens the
+  // pull request, so it reads the checkout as the Git pane does. A checkout
+  // that cannot be read leaves the form opening the pull request only.
+  const [gitObservation, setGitObservation] = useState<GitObservation>();
+  const gitRequestRef = useRef(0);
+  const observeGit = useCallback(async () => {
+    const requestId = (gitRequestRef.current += 1);
+    try {
+      const result = await props.client.executeOperation({
+        kind: "observe-git",
+        operationId: props.nextUuid() as never,
+        gitOperationId: props.nextUuid() as never,
+        maxDiffBytes: 1,
+        ...effectiveScope,
+      });
+      if (gitRequestRef.current !== requestId) return;
+      setGitObservation(result.kind === "git-observed" ? result : undefined);
+    } catch {
+      if (gitRequestRef.current === requestId) setGitObservation(undefined);
+    }
+  }, [props.client, props.nextUuid, effectiveScope]);
+  const createsPullRequest = review !== undefined && review.state !== "observed";
+  useEffect(() => {
+    setGitObservation(undefined);
+    if (createsPullRequest) void observeGit();
+    return () => {
+      gitRequestRef.current += 1;
+    };
+  }, [observeGit, createsPullRequest]);
 
   const picker =
     repositories.length > 1 ? (
@@ -1471,7 +1589,6 @@ function PullRequestWorkspaceSurface(
         createOperationId={() => props.nextUuid() as never}
         executionPolicy={policy}
         {...(props.onOpenModeMenu === undefined ? {} : { onOpenModeMenu: props.onOpenModeMenu })}
-        onRefresh={() => void observe()}
         {...(props.browserAutomationClient === undefined
           ? {}
           : {
@@ -1487,6 +1604,25 @@ function PullRequestWorkspaceSurface(
         {...(props.approvals?.pullRequest === undefined
           ? {}
           : { requestApproval: props.approvals.pullRequest })}
+        {...(gitObservation === undefined || activeView === undefined
+          ? {}
+          : {
+              git: {
+                observation: gitObservation,
+                deliveryBranch: activeView.thread.deliveryTarget.branchIntent,
+                baseBranch: activeView.thread.deliveryTarget.proposedBaseBranch,
+                remote: activeView.thread.deliveryTarget.remoteName,
+                createGitOperationId: () => props.nextUuid() as never,
+                refresh: observeGit,
+                ...(props.approvals?.git === undefined
+                  ? {}
+                  : { requestApproval: props.approvals.git }),
+              },
+            })}
+        onRefresh={() => {
+          void observe();
+          if (createsPullRequest) void observeGit();
+        }}
         scope={effectiveScope}
       />
     </>
@@ -1543,10 +1679,27 @@ function TerminalWorkspaceSurface(
     };
     readonly checkoutAvailability: "available" | "unavailable" | "waiting";
     readonly terminal?: TerminalResult;
+    /** The shell this surface shows: the tab's own, or one of its splits'. */
     readonly terminalId: CodeTerminalId;
+    /** The tab's own shell, under which every shell the tab starts is noted. */
+    readonly tabTerminalId: CodeTerminalId;
+    /** A split the person just made, whose shell starts without a second ask. */
+    readonly startsShell?: boolean;
+    /**
+     * A split that came back with the layout. Bringing its tab forward asks
+     * for the tab's own shell, not this one's: it reattaches a shell still
+     * running and starts none until the person asks.
+     */
+    readonly restoredSplit?: boolean;
+    readonly onSplit?: (direction: "right" | "down") => void;
+    readonly onCloseSplit?: () => void;
     readonly threadPolicy: ProviderExecutionPolicy;
+    /** The thread's working directory inside its checkout, where its shell starts. */
+    readonly startsIn?: string;
     /** The thread's provider's program, when it has one a terminal tab can open. */
     readonly providerProgramName?: string;
+    /** Set for a thread whose Project is on a server. */
+    readonly onServer?: boolean;
   },
 ) {
   const TERMINAL_REATTACH_INITIAL_MS = 500;
@@ -1561,9 +1714,16 @@ function TerminalWorkspaceSurface(
   );
   const [starting, setStarting] = useState(false);
   const startInFlight = useRef(false);
+  // The shell this view's own start asked for, whose opening it answers.
+  const [startedTerminalId, setStartedTerminalId] = useState<CodeTerminalId>();
   // Restoring a tab may attach a surviving process, but does not authorize a
   // new shell. Only this session's explicit tab activation may start one.
-  const activatedThisSession = useTabActivatedThisSession(props.tab.id);
+  const tabActivated = useTabActivatedThisSession(props.tab.id);
+  const activatedThisSession =
+    props.startsShell === true || (tabActivated && props.restoredSplit !== true);
+  const closeTab = useContext(TerminalTabCloseContext);
+  const dockProgramKey = useContext(DockTerminalProgramKeyContext);
+  const programKey = dockProgramKey?.(String(props.tab.id)) ?? String(props.tab.id);
   const autoStarted = useRef(false);
   const startRef = useRef<(terminalId?: CodeTerminalId) => Promise<void>>(async () => {});
   useEffect(() => {
@@ -1721,12 +1881,13 @@ function TerminalWorkspaceSurface(
       ...props.scope,
     } as const;
     setFailure(undefined);
+    setStartedTerminalId(requestedTerminalId);
     let attachingAcceptedStart = false;
     try {
       // Opening a terminal is the user's own act; the host authorizes it as
       // user-initiated without a prompt (Plan mode still refuses).
       const starting = props.client.executeOperation(command);
-      noteShellStarted(props.terminalId, {
+      noteShellStarted(props.tabTerminalId, {
         terminalId: requestedTerminalId,
         started: starting,
       });
@@ -1781,7 +1942,7 @@ function TerminalWorkspaceSurface(
         action={{
           label: "Use the Project's checkout",
           onClick: () => void rebindCheckout(),
-          glyph: FolderGit2,
+          glyph: Folder,
         }}
         // The same state, in the same words, as Files draws for this checkout:
         // the paragraph that used to stand here ran past the bottom panel's
@@ -1810,6 +1971,22 @@ function TerminalWorkspaceSurface(
         createOperationId={() => props.nextUuid() as never}
         executionPolicy={props.threadPolicy}
         offerBrowserGrant={!providerTab}
+        {...(props.onServer === true ? { onServer: true } : {})}
+        startedHere={
+          startedTerminalId !== undefined &&
+          String(startedTerminalId) === String(terminal.terminalId)
+        }
+        onOpeningDrawn={() => setStartedTerminalId(undefined)}
+        onRunningProgram={(program) =>
+          publishRunningProgram(programKey, program, String(terminal.terminalId))
+        }
+        {...(props.startsIn === undefined ? {} : { startsIn: props.startsIn })}
+        {...(props.onSplit === undefined ? {} : { onSplit: props.onSplit })}
+        {...(props.onCloseSplit === undefined
+          ? closeTab === undefined
+            ? {}
+            : { onCloseTab: closeTab }
+          : { onCloseSplit: props.onCloseSplit })}
         {...(providerTab && props.providerProgramName !== undefined
           ? { providerProgramName: props.providerProgramName }
           : {})}

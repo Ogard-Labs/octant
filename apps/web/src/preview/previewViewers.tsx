@@ -2,6 +2,8 @@ import "../styles/preview.css";
 import type { ReactNode } from "react";
 import type { PreviewChunk, PreviewKind } from "@octant/contracts/previews";
 import { Markdown } from "../markdown/Markdown";
+import { RenderedHtmlPreview, RenderedSvgPreview } from "./RenderedFilePreview";
+import { previewableTextFileKind } from "./renderedFileKind";
 
 /**
  * Closed viewer registry. Only text, markdown, and image kinds have native
@@ -15,6 +17,7 @@ export type PreviewViewerKind = "text" | "markdown" | "image";
 
 export interface PreviewViewerProps {
   readonly chunks: ReadonlyArray<PreviewChunk>;
+  readonly fileName?: string;
   readonly message?: string;
 }
 
@@ -35,21 +38,47 @@ export function selectPreviewViewer(kind: PreviewKind): PreviewViewerEntry | und
 
 function renderText(props: PreviewViewerProps): ReactNode {
   const text = collectText(props.chunks);
+  const previewKind =
+    props.fileName === undefined ? undefined : previewableTextFileKind(props.fileName);
+  if (previewKind === "html" && props.fileName !== undefined) {
+    return <RenderedHtmlPreview fileName={props.fileName} html={text} />;
+  }
+  if (previewKind === "svg" && props.fileName !== undefined) {
+    return <RenderedSvgPreview fileName={props.fileName} svg={text} />;
+  }
+  return <PreviewTextBody message={props.message} text={text} />;
+}
+
+function renderMarkdown(props: PreviewViewerProps): ReactNode {
+  return <PreviewMarkdownBody message={props.message} text={collectText(props.chunks)} />;
+}
+
+/**
+ * The text viewer's body on its own, for text the renderer already holds (an
+ * attachment's bytes) rather than a host preview's chunks.
+ */
+export function PreviewTextBody(props: {
+  readonly text: string;
+  readonly message?: string | undefined;
+}): ReactNode {
   return (
     <pre className="preview-viewer preview-viewer--text" data-testid="preview-viewer-text">
-      {text === "" ? (props.message ?? "Nothing to show.") : text}
+      {props.text === "" ? (props.message ?? "Nothing to show.") : props.text}
     </pre>
   );
 }
 
-function renderMarkdown(props: PreviewViewerProps): ReactNode {
-  const text = collectText(props.chunks);
+/** The markdown viewer's body on its own, as {@link PreviewTextBody}. */
+export function PreviewMarkdownBody(props: {
+  readonly text: string;
+  readonly message?: string | undefined;
+}): ReactNode {
   return (
     <div className="preview-viewer preview-viewer--markdown" data-testid="preview-viewer-markdown">
-      {text === "" ? (
+      {props.text === "" ? (
         <p role="status">{props.message ?? "Nothing to show."}</p>
       ) : (
-        <Markdown body={text} />
+        <Markdown body={props.text} />
       )}
     </div>
   );
@@ -72,7 +101,7 @@ function renderImage(props: PreviewViewerProps): ReactNode {
     // The data URL is constrained by the contract to data:image/...;base64,...
     // so this img never triggers a network or local-resource load.
     <img
-      alt={props.message ?? "Preview image"}
+      alt={props.fileName ?? props.message ?? "Preview image"}
       className="preview-viewer preview-viewer--image"
       data-testid="preview-viewer-image"
       src={dataUrl}

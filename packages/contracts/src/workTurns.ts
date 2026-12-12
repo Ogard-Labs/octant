@@ -14,7 +14,7 @@ import { SideChatDraftReturnReferences } from "./sideChatReturn";
 import { HarnessRetryEventFields } from "./harnessRetry";
 import { ProviderChildObservationState } from "./providers";
 import { Effect, Schema } from "effect";
-import { AgentResultsSteeredIntoTurn } from "./agentRun";
+import { AgentResultsSteeredIntoTurn, HelperQuestionsSteeredIntoTurn } from "./agentRun";
 import { CanvasContextSelection, MAX_CHAT_TURN_CANVAS_SELECTIONS } from "./canvasContext";
 import { ThreadDeliveryMark } from "./sideTasks";
 import { ThreadMessagesSteeredIntoTurn } from "./threadMessageSteering";
@@ -27,6 +27,7 @@ import {
   RewindConversationHandoff,
 } from "./contextHandoff";
 import { ExtensionSelection } from "./extensions";
+import { ComputerUseDestinationSelection } from "./desktopLease";
 import { AggregateVersion, UtcTimestamp } from "./events";
 import { HostId } from "./host";
 import { BindingRevisionId, ProjectId } from "./projects";
@@ -46,7 +47,7 @@ import { ThreadTaskProgressList } from "./threadTasks";
 import { ThreadToolStep, ThreadToolStepList } from "./threadToolStepList";
 import { ThreadWindowBoundsFields } from "./threadWindow";
 import { DescribedTurnImages } from "./imageDescription";
-import { WorkThreadId } from "./workThreads";
+import { WorkAccess, WorkThreadId } from "./workThreads";
 import { StrictKeptProtections } from "./strictNotice";
 import {
   TurnLoopNotice,
@@ -290,6 +291,8 @@ export type WorkExternalInputReceipt = typeof WorkExternalInputReceipt.Type;
 
 export const WorkTurnState = Schema.Struct({
   toolCatalogHandoff: Schema.optional(Schema.Boolean),
+  /** The turn started a clean provider session, with nothing of the thread handed over. */
+  freshContext: Schema.optional(Schema.Boolean),
   externalInput: Schema.optional(WorkExternalInputReceipt),
   inputReceipt: Schema.optional(ConversationInputReceipt),
   requestId: WorkTurnRequestId,
@@ -356,6 +359,8 @@ export const WorkTurnState = Schema.Struct({
   delivery: Schema.optional(ThreadDeliveryMark),
   /** Finished children's results steered into this turn while it ran, in arrival order. */
   steeredResults: Schema.optional(AgentResultsSteeredIntoTurn),
+  /** Helpers' questions steered into this turn while it ran, in arrival order. */
+  steeredQuestions: Schema.optional(HelperQuestionsSteeredIntoTurn),
   /** The person's messages steered into this turn while it ran, in arrival order. */
   steeredMessages: Schema.optional(ThreadMessagesSteeredIntoTurn),
   capabilities: WorkTurnCapabilityFacts,
@@ -374,6 +379,12 @@ export const StartWorkThreadTurnCommand = Schema.Struct({
   kind: Schema.Literal("start-work-thread-turn"),
   /** Explicit consent to a fresh native session with a bounded conversation handoff. */
   toolCatalogHandoff: Schema.optional(Schema.Boolean),
+  /**
+   * A clean provider session with no handoff: the turn sees none of the
+   * thread's earlier conversation. A routine's run asks for it when its
+   * routine starts each run fresh; later turns continue this turn's session.
+   */
+  freshContext: Schema.optional(Schema.Boolean),
   requestId: WorkTurnRequestId,
   threadId: WorkThreadId,
   turnId: WorkTurnId,
@@ -386,6 +397,8 @@ export const StartWorkThreadTurnCommand = Schema.Struct({
    */
   typedByPerson: Schema.optional(Schema.Literal(true)),
   computerUseSelection: Schema.optional(ExtensionSelection),
+  /** Where Computer acts for this turn: absent uses this host's screen or the thread's sole headless lease. */
+  computerUseDestination: Schema.optional(ComputerUseDestinationSelection),
   extensionSelections: Schema.optional(
     Schema.Array(ExtensionSelection).check(Schema.isMaxLength(32)),
   ),
@@ -509,6 +522,13 @@ export const WorkThreadTranscriptWindow = Schema.Struct({
   turns: Schema.Array(WorkTurnState).check(Schema.isMaxLength(MAX_WORK_TRANSCRIPT_TURNS)),
   liveCursor: NonNegativeInt,
   ...ThreadWindowBoundsFields,
+  /**
+   * The person rewound the thread and it has accepted no turn since. The
+   * session its last kept turn ran in still holds the removed turns, so the
+   * next turn neither resumes it nor copies it to another account: a window
+   * says so before the person sends. On the newest page only.
+   */
+  rewoundSinceLatestTurn: Schema.optional(Schema.Literal(true)),
 });
 export type WorkThreadTranscriptWindow = typeof WorkThreadTranscriptWindow.Type;
 
@@ -611,6 +631,7 @@ export const WorkTurnAccepted = Schema.Struct({
   inputReceipt: Schema.optional(ConversationInputReceipt),
   kind: Schema.Literal("turn-accepted"),
   toolCatalogHandoff: Schema.optional(Schema.Boolean),
+  freshContext: Schema.optional(Schema.Boolean),
   requestId: WorkTurnRequestId,
   threadId: WorkThreadId,
   turnId: WorkTurnId,
@@ -635,6 +656,12 @@ export const WorkTurnAccepted = Schema.Struct({
     Schema.Array(ExtensionSelection).check(Schema.isMaxLength(32)),
   ),
   capabilities: WorkTurnCapabilityFacts,
+  /**
+   * The level this turn ran at, recorded only when a routine's level or a
+   * caller's ceiling held it apart from its thread's (or it continues such a
+   * turn after a usage limit). Absent when it followed its thread.
+   */
+  access: Schema.optional(WorkAccess),
   /**
    * Present only on a turn the host itself accepted to deliver owed reports —
    * a finished subagent run's result or a side task's report — journaled so

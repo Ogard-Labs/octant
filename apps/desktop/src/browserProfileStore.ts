@@ -1,6 +1,6 @@
 import { randomUUID } from "node:crypto";
 import { readFileSync } from "node:fs";
-import { readdir, stat, mkdir, writeFile, rename, unlink } from "node:fs/promises";
+import { readdir, readFile, stat, mkdir, writeFile, rename, unlink } from "node:fs/promises";
 import { join } from "node:path";
 import {
   decodeProjectId,
@@ -13,6 +13,16 @@ import {
   type StoredBrowserProfile,
 } from "@octant/contracts";
 import { browserProfilePartition, storedBrowserProfileOfPartitionFolder } from "@octant/domain";
+import type {
+  SafariCookieAccess,
+  SafariCookieImportOutcome,
+  SafariCookieSource,
+} from "./safariCookieImport";
+import {
+  cleanupBrowserProfilePasskeys,
+  type BrowserProfilePasskeyCleanupResult,
+  type ProfilePasskeyKeychainRemover,
+} from "./browserProfilePasskeyCleanup";
 
 /** The part of an Electron session a stored profile's store needs. */
 export interface BrowserProfileSessionPort {
@@ -39,6 +49,7 @@ export interface BrowserProfileSessionPort {
   };
   clearStorageData(options?: { readonly storages?: ReadonlyArray<string> }): Promise<void>;
   clearCache(): Promise<void>;
+  clearAuthCache?(): Promise<void>;
   flushStorageData?(): void;
 }
 
@@ -53,6 +64,14 @@ export interface BrowserProfileStoreOptions {
    * session, so the app can attach what extension pages and workers there need.
    */
   readonly onExtensionSession?: (profile: StoredBrowserProfile) => void;
+  /** Probes and reads Safari's cookie container inside the desktop app's own TCC context. */
+  readonly safariCookies?: SafariCookieSource;
+  /** Host platform; defaults to `process.platform`. */
+  readonly platform?: NodeJS.Platform;
+  /** Octant's Touch ID passkey Keychain group, when this build is signed with it. */
+  readonly passkeyKeychainGroup?: string;
+  /** Optional scoped Keychain remover for profile-owned Touch ID passkeys. */
+  readonly removeKeychainPasskeys?: ProfilePasskeyKeychainRemover;
 }
 
 export interface StoredBrowserProfileSize {
@@ -72,11 +91,25 @@ export interface BrowserProfileStore {
   readonly hasAccountProfile: (profileId: string) => boolean;
   readonly list: (includeSizes?: boolean) => Promise<ReadonlyArray<StoredBrowserProfileSize>>;
   readonly clear: (profile: StoredBrowserProfile, scope: BrowserProfileClearScope) => Promise<void>;
+  /** Cleans up profile-scoped passkey and WebAuthn state without touching sibling profiles. */
+  readonly clearPasskeys: (
+    profile: StoredBrowserProfile,
+  ) => Promise<BrowserProfilePasskeyCleanupResult>;
   /** Sets each cookie in the profile's own session and counts what the session kept. */
   readonly importCookies: (
     profile: StoredBrowserProfile,
     cookies: ReadonlyArray<ImportedCookie>,
   ) => Promise<{ readonly imported: number; readonly skipped: number }>;
+  /** Reports whether Safari's cookie store is readable, needs Full Disk Access, or is absent. */
+  readonly safariCookieAccess: () => Promise<SafariCookieAccess>;
+  /**
+   * Reads Safari's cookies inside the desktop process and stores them straight
+   * into the chosen profile's session so cookies never cross loopback HTTP.
+   */
+  readonly importSafariCookies: (
+    profile: StoredBrowserProfile,
+    site?: string,
+  ) => Promise<SafariCookieImportOutcome>;
   /**
    * Makes the extensions loaded in a profile's session exactly the ones given.
    * Only a stored profile's session is ever asked: a Private page has none, so no
@@ -119,10 +152,18 @@ export interface LoadedExtensionIdentity {
   readonly seesTabAddresses: boolean;
 }
 
+interface ParsedExtensionManifest {
+  readonly seesTabAddresses: boolean;
+  readonly hasAction: boolean;
+  readonly popupPage: string | undefined;
+  readonly optionsPage: string | undefined;
+}
+
 interface LoadedExtension {
   readonly electronId: string;
   readonly path: string;
   readonly contentHash: string;
+  readonly manifest: ParsedExtensionManifest;
 }
 
 /**
@@ -179,11 +220,15 @@ export function createBrowserProfileStore(
     for (const entry of wanted) {
       if (here.has(entry.id)) continue;
       try {
-        const extension = await host.loadExtension(entry.path, { allowFileAccess: false });
+        const [extension, manifest] = await Promise.all([
+          host.loadExtension(entry.path, { allowFileAccess: false }),
+          readExtensionManifestAsync(entry.path),
+        ]);
         here.set(entry.id, {
           electronId: extension.id,
           path: entry.path,
           contentHash: entry.contentHash,
+          manifest,
         });
       } catch {
         // An extension Electron cannot load fails inside itself, as the design
@@ -236,7 +281,7 @@ export function createBrowserProfileStore(
     extensionPage(profile, extensionId, kind) {
       const extension = loaded.get(partitionFor(profile))?.get(extensionId);
       if (extension === undefined) return undefined;
-      const page = manifestPage(extension.path, kind);
+      const page = kind === "popup" ? extension.manifest.popupPage : extension.manifest.optionsPage;
       return page === undefined ? undefined : `chrome-extension://${extension.electronId}/${page}`;
     },
     extensionOfElectronId(profile, electronId) {
@@ -244,7 +289,7 @@ export function createBrowserProfileStore(
         if (extension.electronId !== electronId) continue;
         return {
           extensionId,
-          seesTabAddresses: manifestPermissions(extension.path).includes("tabs"),
+          seesTabAddresses: extension.manifest.seesTabAddresses,
         };
       }
       return undefined;
@@ -252,9 +297,8 @@ export function createBrowserProfileStore(
     extensionActionScope(profile, extensionId) {
       const extension = loaded.get(partitionFor(profile))?.get(extensionId);
       if (extension === undefined) return undefined;
-      const manifest = readManifest(extension.path);
-      if (typeof manifest?.action !== "object" || manifest.action === null) return undefined;
-      if (manifestPage(extension.path, "popup") !== undefined) return undefined;
+      if (!extension.manifest.hasAction) return undefined;
+      if (extension.manifest.popupPage !== undefined) return undefined;
       return `chrome-extension://${extension.electronId}/`;
     },
     async list(includeSizes = true) {
@@ -299,61 +343,108 @@ export function createBrowserProfileStore(
       await options.closeProfilePages(profile);
       const session = options.sessionFor(partitionFor(profile));
       await session.clearStorageData(scope === "cookies" ? { storages: ["cookies"] } : undefined);
-      if (scope === "all") await session.clearCache();
-      session.flushStorageData?.();
-    },
-    async importCookies(profile, cookies) {
-      const session = options.sessionFor(partitionFor(profile));
-      let imported = 0;
-      let skipped = 0;
-      for (const cookie of cookies) {
-        try {
-          await session.cookies?.set(cookieDetails(cookie));
-          if (session.cookies === undefined) skipped += 1;
-          else imported += 1;
-        } catch {
-          // The session refused this cookie. Which one, and why, is not
-          // reported: the error can name the cookie, and a count is enough.
-          skipped += 1;
-        }
+      if (scope === "all") {
+        await session.clearCache();
+        await session.clearAuthCache?.();
       }
       session.flushStorageData?.();
-      return { imported, skipped };
+    },
+    async clearPasskeys(profile) {
+      await options.closeProfilePages(profile);
+      const session = options.sessionFor(partitionFor(profile));
+      return cleanupBrowserProfilePasskeys({
+        partitionsDirectory: options.partitionsDirectory,
+        profile,
+        session,
+        ...(options.platform === undefined ? {} : { platform: options.platform }),
+        ...(options.passkeyKeychainGroup === undefined
+          ? {}
+          : { keychainAccessGroup: options.passkeyKeychainGroup }),
+        ...(options.removeKeychainPasskeys === undefined
+          ? {}
+          : { removeKeychainPasskeys: options.removeKeychainPasskeys }),
+      });
+    },
+    async importCookies(profile, cookies) {
+      return writeCookiesToSession(profile, cookies);
+    },
+    async safariCookieAccess() {
+      return options.safariCookies?.access() ?? "unavailable";
+    },
+    async importSafariCookies(profile, site) {
+      if (options.safariCookies === undefined) {
+        return { status: "refused", reason: "source-not-found" };
+      }
+      const read = options.safariCookies.read(site);
+      if (read.status === "refused") return read;
+      const stored = await writeCookiesToSession(profile, read.cookies);
+      return {
+        status: "imported",
+        imported: stored.imported,
+        skipped: read.skipped + stored.skipped,
+      };
     },
   });
-}
 
-function readManifest(folder: string): Record<string, unknown> | undefined {
-  try {
-    const manifest: unknown = JSON.parse(readFileSync(join(folder, "manifest.json"), "utf8"));
-    return typeof manifest === "object" && manifest !== null && !Array.isArray(manifest)
-      ? (manifest as Record<string, unknown>)
-      : undefined;
-  } catch {
-    return undefined;
+  async function writeCookiesToSession(
+    profile: StoredBrowserProfile,
+    cookies: ReadonlyArray<ImportedCookie>,
+  ): Promise<{ readonly imported: number; readonly skipped: number }> {
+    const session = options.sessionFor(partitionFor(profile));
+    let imported = 0;
+    let skipped = 0;
+    for (const cookie of cookies) {
+      try {
+        await session.cookies?.set(cookieDetails(cookie));
+        if (session.cookies === undefined) skipped += 1;
+        else imported += 1;
+      } catch {
+        // The session refused this cookie. Which one, and why, is not
+        // reported: the error can name the cookie, and a count is enough.
+        skipped += 1;
+      }
+    }
+    session.flushStorageData?.();
+    return { imported, skipped };
   }
 }
 
-function manifestPermissions(folder: string): ReadonlyArray<string> {
-  const permissions = readManifest(folder)?.permissions;
-  return Array.isArray(permissions)
-    ? permissions.filter((entry): entry is string => typeof entry === "string")
-    : [];
+const EMPTY_MANIFEST: ParsedExtensionManifest = {
+  seesTabAddresses: false,
+  hasAction: false,
+  popupPage: undefined,
+  optionsPage: undefined,
+};
+
+async function readExtensionManifestAsync(folder: string): Promise<ParsedExtensionManifest> {
+  try {
+    const raw = await readFile(join(folder, "manifest.json"), "utf8");
+    const manifest: unknown = JSON.parse(raw);
+    if (typeof manifest !== "object" || manifest === null || Array.isArray(manifest)) {
+      return EMPTY_MANIFEST;
+    }
+    const record = manifest as Record<string, unknown>;
+    const permissions = Array.isArray(record.permissions)
+      ? record.permissions.filter((entry): entry is string => typeof entry === "string")
+      : [];
+    const hasAction = typeof record.action === "object" && record.action !== null;
+    const action = hasAction ? (record.action as Record<string, unknown>) : {};
+    const ui =
+      typeof record.options_ui === "object" && record.options_ui !== null
+        ? (record.options_ui as Record<string, unknown>)
+        : {};
+    return {
+      seesTabAddresses: permissions.includes("tabs"),
+      hasAction,
+      popupPage: validManifestPage(action.default_popup),
+      optionsPage: validManifestPage(record.options_page ?? ui.page),
+    };
+  } catch {
+    return EMPTY_MANIFEST;
+  }
 }
 
-/** The popup or options page the extension's manifest names, as a path inside its folder. */
-function manifestPage(folder: string, kind: "popup" | "options"): string | undefined {
-  const record = readManifest(folder);
-  if (record === undefined) return undefined;
-  const action =
-    typeof record.action === "object" && record.action !== null
-      ? (record.action as Record<string, unknown>)
-      : {};
-  const ui =
-    typeof record.options_ui === "object" && record.options_ui !== null
-      ? (record.options_ui as Record<string, unknown>)
-      : {};
-  const page = kind === "popup" ? action.default_popup : (record.options_page ?? ui.page);
+function validManifestPage(page: unknown): string | undefined {
   return typeof page === "string" &&
     page !== "" &&
     !page.startsWith("/") &&

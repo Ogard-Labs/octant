@@ -5,10 +5,13 @@ import type {
   PullRequestGuideAnchor,
   PullRequestGuideView,
 } from "@octant/contracts/pull-request-guide";
-import { fonts, radii, space, typography, useTheme, withAlpha } from "../../design-system";
+import { ASK_PRESENTATION } from "@octant/theme/status-presentation";
+import { fonts, radii, space, typography, useTheme } from "../../design-system";
 import { MOBILE_COPY } from "../copy";
 import { formatScreenshotSafeLabel } from "../security/screenshotSafeLabel";
+import { Icon } from "../ui/Icon";
 import { ListNote, ListSection } from "../ui/NativeChrome";
+import { STATUS_GLYPH_ICONS, statusInk } from "../ui/statusPresentation";
 
 function anchorLabel(anchor: PullRequestGuideAnchor): string {
   return anchor.startLine === anchor.endLine
@@ -58,15 +61,13 @@ export function PullRequestGuideSection(props: {
           fontWeight: "600",
           flexShrink: 1,
         },
-        decisionBadge: {
-          paddingHorizontal: 8,
-          paddingVertical: 2,
-          borderRadius: radii.pill,
-          backgroundColor: withAlpha(colors.warning, 0.16),
-          color: colors.warning,
+        // A decision waits on the person, so its glyph is amber; the word
+        // beside it is not a chip, since no chip carries amber.
+        decision: { flexDirection: "row", alignItems: "center", gap: 4 },
+        decisionWord: {
+          color: colors.textSecondary,
           fontSize: typography.meta.fontSize,
           fontWeight: "600",
-          overflow: "hidden",
         },
         stopWhy: {
           color: colors.textSecondary,
@@ -101,7 +102,7 @@ export function PullRequestGuideSection(props: {
           <ActivityIndicator color={colors.accent} />
         </View>
       ) : props.error !== undefined && props.view === undefined ? (
-        <ListNote last testID="mobile-pr-guide-error" text={props.error} tone={colors.warning} />
+        <ListNote last testID="mobile-pr-guide-error" text={props.error} tone={colors.danger} />
       ) : props.view === undefined ? (
         <ListNote
           last
@@ -114,9 +115,9 @@ export function PullRequestGuideSection(props: {
           {props.view.stale ? (
             <ListNote
               last={guide === undefined && !props.view.running}
+              icon="warning-outline"
               testID="mobile-pr-guide-stale"
               text={MOBILE_COPY.pullRequestGuideStale}
-              tone={colors.warning}
             />
           ) : null}
           {props.view.running ? (
@@ -154,12 +155,19 @@ export function PullRequestGuideSection(props: {
                   <Text style={styles.stopIndex}>{`${index + 1}.`}</Text>
                   <Text style={styles.stopTitle}>{formatScreenshotSafeLabel(stop.title)}</Text>
                   {stop.needsDecision ? (
-                    <Text
-                      style={styles.decisionBadge}
-                      testID={`mobile-pr-guide-stop-decision-${index}`}
-                    >
-                      {MOBILE_COPY.pullRequestGuideNeedsDecision}
-                    </Text>
+                    <View style={styles.decision}>
+                      <Icon
+                        color={statusInk(ASK_PRESENTATION["user-input"].tone, colors)}
+                        name={STATUS_GLYPH_ICONS[ASK_PRESENTATION["user-input"].glyph]}
+                        size={14}
+                      />
+                      <Text
+                        style={styles.decisionWord}
+                        testID={`mobile-pr-guide-stop-decision-${index}`}
+                      >
+                        {MOBILE_COPY.pullRequestGuideNeedsDecision}
+                      </Text>
+                    </View>
                   ) : null}
                 </View>
                 {stop.why.trim().length > 0 ? (

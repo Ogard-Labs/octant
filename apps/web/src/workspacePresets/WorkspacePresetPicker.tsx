@@ -3,13 +3,13 @@ import type {
   WorkspacePresetSkillReport,
 } from "@octant/contracts/workspace-presets";
 import {
-  Code2,
+  Code,
   Files,
   Globe,
   type IconComponent,
   LayoutTemplate,
-  MessageSquare,
-  SquareTerminal,
+  MessageCircle,
+  Terminal,
 } from "../ui/icons";
 import { OctantButton } from "../ui/base/OctantButton";
 import { OctantAlert } from "../ui/base/OctantAlert";
@@ -25,11 +25,11 @@ export interface WorkspacePresetPickerProps {
 
 /** The words and tool glyph a person knows each pane by, never its raw id. */
 const PANE_FACES: Readonly<Record<WorkspacePreset["panes"][number], PaneFace>> = {
-  "code-overview": { label: "Overview", Icon: Code2 },
+  "code-overview": { label: "Overview", Icon: Code },
   browser: { label: "Browser", Icon: Globe },
-  "side-chat": { label: "Side chat", Icon: MessageSquare },
+  "side-chat": { label: "Side chat", Icon: MessageCircle },
   files: { label: "Files", Icon: Files },
-  "code-terminal": { label: "Terminal", Icon: SquareTerminal },
+  "code-terminal": { label: "Terminal", Icon: Terminal },
 };
 
 interface PaneFace {
@@ -74,7 +74,7 @@ export function WorkspacePresetPicker(props: WorkspacePresetPickerProps) {
                     return (
                       <span className="empty-start__pane" key={pane}>
                         {index === 0 ? null : <span aria-hidden="true">·</span>}
-                        <face.Icon aria-hidden={true} size={12} />
+                        <face.Icon aria-hidden={true} size={16} />
                         {face.label}
                       </span>
                     );

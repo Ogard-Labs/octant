@@ -47,7 +47,7 @@ export function ComboboxTrigger({
   return (
     <ComboboxPrimitive.Trigger
       className={cn(
-        "mr-1 inline-flex size-[round(1.714rem,2px)] cursor-default items-center justify-center rounded-sm text-muted-foreground outline-none hover:bg-accent hover:text-accent-foreground [&_svg]:pointer-events-none [&_svg]:size-(--oct-icon-md)",
+        "mr-1 inline-flex size-[round(1.714rem,2px)] cursor-default items-center justify-center rounded-sm text-muted-foreground outline-none hover:bg-accent hover:text-accent-foreground [&_svg]:pointer-events-none [&_svg:not([width])]:size-(--oct-icon-md)",
         className,
       )}
       data-slot="combobox-trigger"
@@ -127,7 +127,7 @@ export function ComboboxItemIndicator({
   return (
     <ComboboxPrimitive.ItemIndicator
       className={cn(
-        "ml-auto inline-flex size-(--oct-icon-sm) shrink-0 items-center justify-center text-foreground [&_svg]:size-(--oct-icon-sm)",
+        "ml-auto inline-flex size-(--oct-icon-md) shrink-0 items-center justify-center text-foreground [&_svg:not([width])]:size-(--oct-icon-md)",
         className,
       )}
       data-slot="combobox-item-indicator"

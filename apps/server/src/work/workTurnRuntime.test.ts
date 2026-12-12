@@ -1327,7 +1327,11 @@ describe("WorkTurnRuntime", () => {
         execute: async () => ({ result: { status: "ok" }, isError: false }) as const,
       },
       onToolSteps: (steps) => stepUpdates.push(steps),
-      toolCallRecords: { observe: (event) => observed.push(event), appTool },
+      toolCallRecords: {
+        observe: (event) => observed.push(event),
+        appTool,
+        connectorApp: () => undefined,
+      },
     });
 
     expect(outcome).toEqual({ kind: "completed", response: "" });
@@ -1441,7 +1445,7 @@ describe("WorkTurnRuntime", () => {
             : ({ result: { error: "exit 1" }, isError: true } as const),
       },
       onToolSteps: (steps) => stepUpdates.push(steps),
-      toolCallRecords: { observe: () => undefined, appTool },
+      toolCallRecords: { observe: () => undefined, appTool, connectorApp: () => undefined },
       toolEffects: {
         tools: (set) => set,
         observe: () => undefined,
@@ -1808,7 +1812,6 @@ describe("WorkTurnRuntime", () => {
 
   it("keeps the idle window open while a provider request awaits an answer", async () => {
     const queue = Effect.runSync(Queue.unbounded<ProviderRuntimeEvent>());
-    let releaseRequest: (() => void) | undefined;
     let settlementInput:
       | { readonly providerSessionId: string; readonly providerCallbackId: string }
       | undefined;
@@ -1817,46 +1820,16 @@ describe("WorkTurnRuntime", () => {
       start: (input) => Effect.succeed({ sessionId: input.sessionId }),
       resume: () => Effect.die("unused"),
       send: () =>
-        Effect.gen(function* () {
-          yield* Queue.offer(queue, {
-            instanceId: ids.provider,
-            sequence: 1,
-            correlationId: decodeCorrelationId(String(ids.project)),
-            occurredAt: decodeTimestamp("2026-08-11T12:00:00.000Z"),
-            kind: "approval-request",
-            sessionId: ids.session as never,
-            requestId: "call_1",
-            action: "Write a note",
-            description: "Save the provider's draft.",
-          });
-          setTimeout(() => {
-            void Effect.runPromise(
-              Queue.offer(queue, {
-                instanceId: ids.provider,
-                sequence: 2,
-                correlationId: decodeCorrelationId(String(ids.project)),
-                occurredAt: decodeTimestamp("2026-08-11T12:00:40.000Z"),
-                kind: "text-delta",
-                sessionId: ids.session as never,
-                text: "Still waiting.",
-              }),
-            );
-          }, 20);
-          setTimeout(() => {
-            releaseRequest?.();
-          }, 40);
-          setTimeout(() => {
-            void Effect.runPromise(
-              Queue.offer(queue, {
-                instanceId: ids.provider,
-                sequence: 3,
-                correlationId: decodeCorrelationId(String(ids.project)),
-                occurredAt: decodeTimestamp("2026-08-11T12:00:45.000Z"),
-                kind: "completed",
-                sessionId: ids.session as never,
-              }),
-            );
-          }, 45);
+        Queue.offer(queue, {
+          instanceId: ids.provider,
+          sequence: 1,
+          correlationId: decodeCorrelationId(String(ids.project)),
+          occurredAt: decodeTimestamp("2026-08-11T12:00:00.000Z"),
+          kind: "approval-request",
+          sessionId: ids.session as never,
+          requestId: "call_1",
+          action: "Write a note",
+          description: "Save the provider's draft.",
         }),
       interrupt: () => Effect.void,
       stop: () => Effect.void,
@@ -1864,7 +1837,7 @@ describe("WorkTurnRuntime", () => {
       answerUserInput: () => Effect.void,
       answerTool: () => Effect.void,
     };
-    const outcome = await new WorkTurnRuntime({ timeoutMs: 10 }).run({
+    const outcome = await new WorkTurnRuntime({ timeoutMs: 80 }).run({
       command: decodeStartWorkThreadTurnCommand({
         kind: "start-work-thread-turn",
         requestId: ids.request,
@@ -1894,8 +1867,39 @@ describe("WorkTurnRuntime", () => {
           providerSessionId: String(input.providerSessionId),
           providerCallbackId: input.providerCallbackId,
         };
-        releaseRequest = release;
-        return () => undefined;
+        // Wait past the 80 ms idle timeout only after the request hold is
+        // registered, then release and complete together so CI event-loop
+        // jitter cannot race the resumed idle timer.
+        const deltaTimer = setTimeout(() => {
+          void Effect.runPromise(
+            Queue.offer(queue, {
+              instanceId: ids.provider,
+              sequence: 2,
+              correlationId: decodeCorrelationId(String(ids.project)),
+              occurredAt: decodeTimestamp("2026-08-11T12:00:40.000Z"),
+              kind: "text-delta",
+              sessionId: ids.session as never,
+              text: "Still waiting.",
+            }),
+          );
+        }, 120);
+        const completeTimer = setTimeout(() => {
+          release();
+          void Effect.runPromise(
+            Queue.offer(queue, {
+              instanceId: ids.provider,
+              sequence: 3,
+              correlationId: decodeCorrelationId(String(ids.project)),
+              occurredAt: decodeTimestamp("2026-08-11T12:00:45.000Z"),
+              kind: "completed",
+              sessionId: ids.session as never,
+            }),
+          );
+        }, 180);
+        return () => {
+          clearTimeout(deltaTimer);
+          clearTimeout(completeTimer);
+        };
       },
     });
 

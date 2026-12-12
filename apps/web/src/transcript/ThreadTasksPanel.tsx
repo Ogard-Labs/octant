@@ -1,5 +1,5 @@
 import "../styles/thread-plan.css";
-import { Check, ChevronDown, Circle, CircleX, Clock3 } from "../ui/icons";
+import { Check, ChevronDown, Circle, CircleX, Clock } from "../ui/icons";
 import { useContext, useId, useState, type ReactNode } from "react";
 import { OctantButton } from "../ui/base/OctantButton";
 import { OctantSpinner } from "../ui/base/OctantSpinner";
@@ -38,15 +38,15 @@ export interface ThreadTasksPanelProps {
 function taskIcon(state: ThreadTaskRow["state"]): ReactNode {
   switch (state) {
     case "running":
-      return <OctantSpinner size={12} />;
+      return <OctantSpinner size={16} />;
     case "waiting":
-      return <Clock3 aria-hidden="true" size={12} />;
+      return <Clock aria-hidden="true" size={16} />;
     case "completed":
-      return <Check aria-hidden="true" size={12} />;
+      return <Check aria-hidden="true" size={16} />;
     case "failed":
-      return <CircleX aria-hidden="true" size={12} />;
+      return <CircleX aria-hidden="true" size={16} />;
     case "pending":
-      return <Circle aria-hidden="true" size={12} />;
+      return <Circle aria-hidden="true" size={16} />;
   }
 }
 

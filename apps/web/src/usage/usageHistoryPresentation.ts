@@ -1,5 +1,6 @@
 import { compactTokenCount } from "../context/contextInspectorModel";
-import { providerGlyphColor } from "../providers/ProviderGlyph";
+import { providerUsageColorForKind } from "@octant/theme";
+import { hasProviderLogo } from "../providers/ProviderGlyph";
 
 export type HistoryMetric = "tokens" | "cost";
 export type HistoryCostBasis = "apiEstimateUsd" | "providerRecordedUsd";
@@ -42,12 +43,24 @@ export function formatDay(day: string): string {
   }).format(new Date(`${day}T12:00:00Z`));
 }
 
-export function historyProviderName(key: string, fallback = key): string {
-  return key === "codex" ? "Codex" : key === "claude-code" ? "Claude Code" : fallback;
+export function historyProviderDriverKind(key: string): string {
+  return key === "claude-code" ? "claude" : key;
 }
 
-/** The provider's own colour, for the two histories whose provider is known. */
+export function historyProviderName(key: string, fallback = key): string {
+  return key === "codex"
+    ? "Codex"
+    : key === "claude-code"
+      ? "Claude Code"
+      : key === "opencode"
+        ? "OpenCode"
+        : key === "pi"
+          ? "Pi"
+          : fallback;
+}
+
+/** The provider's own colour whenever its driver identity is known. */
 export function historyProviderColor(key: string): string | undefined {
-  if (key === "codex") return providerGlyphColor("codex");
-  return key === "claude-code" ? providerGlyphColor("claude") : undefined;
+  const driver = historyProviderDriverKind(key);
+  return hasProviderLogo(driver) ? providerUsageColorForKind(driver) : undefined;
 }

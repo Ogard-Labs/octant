@@ -8,13 +8,13 @@ import {
   MAX_BROWSER_CAPTURE_BYTES,
   MAX_BROWSER_CAPTURES_PER_THREAD,
   MAX_BROWSER_RECORDING_BYTES,
-  MAX_BROWSER_RECORDINGS_PER_THREAD,
   MAX_BROWSER_STEPS_PER_THREAD,
   type BrowserCaptureOutcome,
   type BrowserThreadId,
   type CorrelationId,
   type ProviderInstanceId,
 } from "@octant/contracts";
+import { BROWSER_RECORDING_POSTER_MAX_BYTES } from "@octant/domain";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { Journal } from "../persistence/journal";
 import { applyMigrations, MIGRATIONS } from "../persistence/migrations";
@@ -39,10 +39,7 @@ const personActorId = "d0000000-0000-4000-8000-0000000000ff";
 const providerInstanceId = "d0000000-0000-4000-8000-0000000000aa" as ProviderInstanceId;
 const correlationId = "d0000000-0000-4000-8000-0000000000cc" as CorrelationId;
 
-/**
- * The person's setting in these tests: small enough to pass quickly, large
- * enough to hold the eight recordings a thread keeps beside its screenshots.
- */
+/** The person's setting in these tests: small enough to pass quickly. */
 const KEPT = 12;
 let capturesPerThread = KEPT;
 
@@ -82,6 +79,15 @@ function open(dataDirectory?: string) {
 
 function pngDataUrl(bytes: Uint8Array = PNG): string {
   return `data:image/png;base64,${Buffer.from(bytes).toString("base64")}`;
+}
+
+/** The start of a WebM file: an EBML header naming the "webm" DocType. */
+const WEBM = Buffer.from([
+  0x1a, 0x45, 0xdf, 0xa3, 0x87, 0x42, 0x82, 0x84, 0x77, 0x65, 0x62, 0x6d, 0x00,
+]);
+
+function webmDataUrl(bytes: Uint8Array = WEBM): string {
+  return `data:video/webm;base64,${Buffer.from(bytes).toString("base64")}`;
 }
 
 function request(overrides: Partial<KeepBrowserCaptureInput> = {}): KeepBrowserCaptureInput {
@@ -484,74 +490,118 @@ describe("BrowserCaptureService", () => {
     expect(journalRows(connection)).toEqual([]);
   });
 
-  it("keeps a recording past the screenshot envelope, with its facts, up to the recording bound", async () => {
+  it("keeps a WebM recording past the screenshot envelope, with its facts, up to the recording bound", async () => {
     const { connection, service } = open();
-    const facts = { frames: 30, durationMs: 7_500, truncated: "frame-limit" as const };
-    const animation = Buffer.concat([PNG, Buffer.alloc(MAX_BROWSER_CAPTURE_BYTES)]);
-    const outcome = await service.keep(
-      request({ dataUrl: pngDataUrl(animation), recording: facts }),
-    );
+    const facts = { frames: 30, durationMs: 7_500, truncated: "size-limit" as const };
+    const video = Buffer.concat([WEBM, Buffer.alloc(MAX_BROWSER_CAPTURE_BYTES)]);
+    const outcome = await service.keep(request({ dataUrl: webmDataUrl(video), recording: facts }));
     const captureId = kept(outcome);
     expect(outcome).toEqual({ status: "kept", captureId, recording: facts });
     const payload = JSON.parse(journalRows(connection)[0]?.payload_json ?? "{}") as Record<
       string,
       unknown
     >;
-    expect(payload).toMatchObject({ captureId, mime: "image/png", recording: facts });
+    expect(payload).toMatchObject({ captureId, mime: "video/webm", recording: facts });
     expect(service.list(threadA)[0]?.recording).toEqual(facts);
-    expect((await service.read(threadA, captureId))?.bytes.length).toBe(animation.length);
+    expect((await service.read(threadA, captureId))?.bytes.length).toBe(video.length);
 
-    const tooLong = Buffer.concat([PNG, Buffer.alloc(MAX_BROWSER_RECORDING_BYTES)]);
-    expect(await service.keep(request({ dataUrl: pngDataUrl(tooLong), recording: facts }))).toEqual(
-      { status: "not-kept", reason: "too-large" },
-    );
+    const tooLarge = Buffer.concat([WEBM, Buffer.alloc(MAX_BROWSER_RECORDING_BYTES)]);
     expect(
-      await service.keep(request({ dataUrl: "data:image/jpeg;base64,/9j/4AAQ", recording: facts })),
-    ).toEqual({ status: "not-kept", reason: "not-an-image" });
+      await service.keep(request({ dataUrl: webmDataUrl(tooLarge), recording: facts })),
+    ).toEqual({ status: "not-kept", reason: "too-large" });
+    // A recording is a video: a picture, or bytes that are not WebM, is refused.
+    expect(await service.keep(request({ recording: facts }))).toEqual({
+      status: "not-kept",
+      reason: "not-an-image",
+    });
+    expect(await service.keep(request({ dataUrl: webmDataUrl(PNG), recording: facts }))).toEqual({
+      status: "not-kept",
+      reason: "not-an-image",
+    });
+    // A screenshot is never a video.
+    expect(await service.keep(request({ dataUrl: webmDataUrl() }))).toEqual({
+      status: "not-kept",
+      reason: "not-an-image",
+    });
     expect(journalRows(connection)).toHaveLength(1);
   });
 
-  it("keeps a thread's newest eight recordings, dropping the oldest recording and its bytes, never a screenshot", async () => {
+  it("keeps a recording's poster beside it, never one that is not a small JPEG or a screenshot's, and drops it with the recording", async () => {
     const { connection, directory, service } = open();
+    const facts = { frames: 3, durationMs: 1_000 };
+    const jpeg = Buffer.from([0xff, 0xd8, 0xff, 0xe0, 0x00, 0x10, 0xff, 0xd9]);
+    const poster = `data:image/jpeg;base64,${jpeg.toString("base64")}`;
+    const withPoster = kept(
+      await service.keep(request({ dataUrl: webmDataUrl(), recording: facts, poster })),
+    );
+    expect([...((await service.readPoster(threadA, withPoster)) ?? [])]).toEqual([...jpeg]);
+    // The poster is never journaled: the event names the video alone.
+    expect(journalRows(connection)[0]?.payload_json).not.toContain("poster");
+
+    const notJpeg = kept(
+      await service.keep(
+        request({ dataUrl: webmDataUrl(), recording: facts, poster: pngDataUrl() }),
+      ),
+    );
+    const oversized = Buffer.concat([
+      jpeg.subarray(0, 4),
+      Buffer.alloc(BROWSER_RECORDING_POSTER_MAX_BYTES),
+      jpeg.subarray(-2),
+    ]);
+    const tooLarge = kept(
+      await service.keep(
+        request({
+          dataUrl: webmDataUrl(),
+          recording: facts,
+          poster: `data:image/jpeg;base64,${oversized.toString("base64")}`,
+        }),
+      ),
+    );
+    const screenshot = kept(await service.keep(request({ poster })));
+    const older = kept(await service.keep(request({ dataUrl: webmDataUrl(), recording: facts })));
+    for (const id of [notJpeg, tooLarge, screenshot, older]) {
+      expect(await service.readPoster(threadA, id)).toBeUndefined();
+    }
+    expect(await service.readPoster(threadB, withPoster)).toBeUndefined();
+
+    const posterFile = join(
+      directory,
+      "browser-capture-posters",
+      String(threadA),
+      `${withPoster}.jpg`,
+    );
+    expect(existsSync(posterFile)).toBe(true);
+    // Dropped from the window, the recording takes its poster with it.
+    capturesPerThread = 1;
+    kept(await service.keep(request()));
+    expect(existsSync(posterFile)).toBe(false);
+    // A poster left by a crash with no recording to go with it goes at recovery.
+    const orphan = join(
+      directory,
+      "browser-capture-posters",
+      String(threadA),
+      `${randomUUID()}.jpg`,
+    );
+    writeFileSync(orphan, jpeg);
+    await service.recover();
+    expect(existsSync(orphan)).toBe(false);
+  });
+
+  it("keeps a ninth recording and drops none: only the thread's capture setting bounds them", async () => {
+    const { service } = open();
     const facts = { frames: 4, durationMs: 1_000 };
     const firstShot = kept(await service.keep(request()));
     const recordings: string[] = [];
-    for (let index = 0; index < MAX_BROWSER_RECORDINGS_PER_THREAD; index += 1) {
-      recordings.push(kept(await service.keep(request({ recording: facts }))));
+    for (let index = 0; index < 9; index += 1) {
+      recordings.push(
+        kept(await service.keep(request({ dataUrl: webmDataUrl(), recording: facts }))),
+      );
     }
-    const lastShot = kept(await service.keep(request()));
-    expect(service.list(threadA)).toHaveLength(MAX_BROWSER_RECORDINGS_PER_THREAD + 2);
-
-    const ninth = kept(await service.keep(request({ recording: facts })));
     const listed = service.list(threadA).map((capture) => String(capture.captureId));
-    // The oldest recording is gone; every screenshot, older ones included, stays.
-    expect(listed).not.toContain(recordings[0]);
-    expect(listed).toEqual([ninth, lastShot, ...recordings.slice(1).reverse(), firstShot]);
-    expect(service.list(threadA).filter((capture) => capture.recording !== undefined)).toHaveLength(
-      MAX_BROWSER_RECORDINGS_PER_THREAD,
-    );
-    expect(await service.read(threadA, decodeBrowserCaptureId(recordings[0]))).toBeUndefined();
-    expect(
-      existsSync(join(captureDirectory(directory, threadA, recordings[0] ?? ""), "finalized.bin")),
-    ).toBe(false);
-    expect(await service.read(threadA, decodeBrowserCaptureId(firstShot))).toBeDefined();
-    // The journal keeps every event: the cap is a rule over it, not an event.
-    expect(journalRows(connection)).toHaveLength(MAX_BROWSER_RECORDINGS_PER_THREAD + 3);
-  });
-
-  it("finishes removing an evicted recording's bytes on recovery", async () => {
-    const { directory, service } = open();
-    const facts = { frames: 4, durationMs: 1_000 };
-    const oldest = kept(await service.keep(request({ recording: facts })));
-    for (let index = 0; index < MAX_BROWSER_RECORDINGS_PER_THREAD; index += 1) {
-      await service.keep(request({ recording: facts }));
+    expect(listed).toEqual([...recordings.reverse(), firstShot]);
+    for (const captureId of recordings) {
+      expect(await service.read(threadA, decodeBrowserCaptureId(captureId))).toBeDefined();
     }
-    // Put the bytes back, as if the host stopped before removing them.
-    const folder = captureDirectory(directory, threadA, oldest);
-    mkdirSync(folder, { recursive: true });
-    writeFileSync(join(folder, "finalized.bin"), PNG);
-    await service.recover();
-    expect(existsSync(join(folder, "finalized.bin"))).toBe(false);
   });
 
   it("refuses a page with no web origin", async () => {

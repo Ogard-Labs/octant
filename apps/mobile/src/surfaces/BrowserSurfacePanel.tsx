@@ -61,6 +61,7 @@ const WITHHELD_COPY: Readonly<Record<PairedBrowserWithheldReason, string>> = {
 /** What the panel says once this phone no longer holds the page. */
 export function pairedControlEndedMessage(reason: PairedBrowserEndReason): string {
   if (reason === "handed-back") return "Handed back to the agent.";
+  if (reason === "taken-over") return "Another of your devices took over the page.";
   // The host sends one reason whether the prompt was answered or its turn stopped.
   if (reason === "agent-sign-in")
     return "The sign-in request ended, so this phone no longer holds the page.";
@@ -71,11 +72,17 @@ export function BrowserSurfacePanel(props: BrowserSurfacePanelProps) {
   const { colors } = useTheme();
   const [view, setView] = useState<MobileBrowserSurfaceView | undefined>();
   const [busy, setBusy] = useState(false);
+  // A take-over waits for the agent's running step before the page is held.
+  const [takingOver, setTakingOver] = useState(false);
   const [message, setMessage] = useState<string | undefined>();
   const [frame, setFrame] = useState<{ readonly width: number; readonly height: number }>();
   const [pairedLease, setPairedLease] = useState<MobileBrowserSurfaceView["pairedLease"]>();
   const [liveFrame, setLiveFrame] = useState<PairedLiveFrame | undefined>();
   const [withheld, setWithheld] = useState<PairedBrowserWithheldReason | undefined>();
+  // The headless page's live picture while the panel is open and no hold is;
+  // watching holds nothing, so the agent keeps acting on the page.
+  const [watchedFrame, setWatchedFrame] = useState<string | undefined>();
+  const [watchAttempt, setWatchAttempt] = useState(0);
   const [appHidden, setAppHidden] = useState(() => AppState.currentState !== "active");
   const [typedText, setTypedText] = useState("");
   const [savedLoginOpen, setSavedLoginOpen] = useState(false);
@@ -91,7 +98,10 @@ export function BrowserSurfacePanel(props: BrowserSurfacePanelProps) {
     const subscription = AppState.addEventListener("change", (nextState) => {
       const hidden = nextState !== "active";
       setAppHidden(hidden);
-      if (hidden) setLiveFrame(undefined);
+      if (hidden) {
+        setLiveFrame(undefined);
+        setWatchedFrame(undefined);
+      }
     });
     return () => {
       subscription.remove();
@@ -168,6 +178,45 @@ export function BrowserSurfacePanel(props: BrowserSurfacePanelProps) {
     };
   }, [appHidden, pairedControl, pairedLease]);
 
+  const watching =
+    props.compact === undefined &&
+    props.actsAsHostPerson === true &&
+    props.mode !== "chat" &&
+    view?.presentation === "headless" &&
+    view.status === "showing" &&
+    pairedLease === undefined &&
+    !appHidden;
+  useEffect(() => {
+    setWatchedFrame(undefined);
+    if (!watching) return;
+    const abort = new AbortController();
+    let retry: ReturnType<typeof setTimeout> | undefined;
+    void pairedControl
+      .watch({
+        threadId: props.threadId,
+        signal: abort.signal,
+        onEvent: (event) => {
+          if (event.kind === "frame" && AppState.currentState === "active") {
+            setWatchedFrame(`data:image/jpeg;base64,${event.jpegBase64}`);
+          } else {
+            setWatchedFrame(undefined);
+          }
+        },
+      })
+      .catch(() => undefined)
+      .then(() => {
+        if (abort.signal.aborted) return;
+        // Refused or dropped: the polled still stands in, and the watch is
+        // tried again shortly.
+        setWatchedFrame(undefined);
+        retry = setTimeout(() => setWatchAttempt((value) => value + 1), 5_000);
+      });
+    return () => {
+      abort.abort();
+      if (retry !== undefined) clearTimeout(retry);
+    };
+  }, [pairedControl, props.threadId, watchAttempt, watching]);
+
   const sendPairedEvents = useCallback(
     async (events: ReadonlyArray<PairedBrowserInput>) => {
       if (pairedLease === undefined || events.length === 0) return;
@@ -191,6 +240,7 @@ export function BrowserSurfacePanel(props: BrowserSurfacePanelProps) {
   const takeOver = useCallback(async () => {
     if (props.actsAsHostPerson !== true) return;
     setBusy(true);
+    setTakingOver(true);
     setMessage(undefined);
     try {
       const next = await takeOverMobileBrowserSurface({
@@ -212,6 +262,7 @@ export function BrowserSurfacePanel(props: BrowserSurfacePanelProps) {
       );
     } finally {
       setBusy(false);
+      setTakingOver(false);
     }
   }, [props.actsAsHostPerson, props.threadId, props.transport, view?.action?.authority]);
 
@@ -342,8 +393,10 @@ export function BrowserSurfacePanel(props: BrowserSurfacePanelProps) {
 
   const status = view?.status ?? "waiting";
   const unavailable = status === "unavailable";
-  // Login permission belongs to a Work or Code task's page.
-  const savedLoginMode = props.mode === "chat" ? undefined : props.mode;
+  // Login permission belongs to a Work or Code task's page in the desktop's
+  // own Browser: the host has no brokered fill on a headless page.
+  const savedLoginMode =
+    props.mode === "chat" || view?.presentation === "headless" ? undefined : props.mode;
   const canHold =
     props.actsAsHostPerson === true &&
     props.compact === undefined &&
@@ -386,7 +439,7 @@ export function BrowserSurfacePanel(props: BrowserSurfacePanelProps) {
         : liveFrame?.src
       : appHidden
         ? undefined
-        : view?.screenshotDataUrl;
+        : (watchedFrame ?? view?.screenshotDataUrl);
 
   return (
     <View style={styles.panel} testID="mobile-browser-surface">
@@ -589,6 +642,11 @@ export function BrowserSurfacePanel(props: BrowserSurfacePanelProps) {
         </Text>
       )}
       {busy ? <ActivityIndicator color={colors.accent} /> : null}
+      {takingOver ? (
+        <Text style={styles.status} testID="mobile-browser-surface-taking-over">
+          Taking over after the agent's current step
+        </Text>
+      ) : null}
       {message === undefined ? null : <Text style={styles.message}>{message}</Text>}
       <Pressable onPress={() => void refresh()} testID="mobile-browser-surface-refresh">
         <Text style={styles.refresh}>Refresh</Text>

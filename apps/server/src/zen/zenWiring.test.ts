@@ -207,7 +207,6 @@ function createHarness(
     hostSiblingThreadsSlot: { currentHost: () => undefined },
     navigatorStopSlot: { current: undefined },
     hubActScopeSlot: { current: undefined },
-    personSentTurns: { note: () => {} },
   } as never);
 
   return {

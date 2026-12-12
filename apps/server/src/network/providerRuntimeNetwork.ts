@@ -700,8 +700,10 @@ export interface ProviderRuntimeServerFolder {
   readonly folder: string;
   /** Wrappers to put first on the launch's `PATH`. */
   readonly binDirectory: string;
-  /** The launch's `SSH_AUTH_SOCK`. */
+  /** The launch's `SSH_AUTH_SOCK` when confined. */
   readonly agentSocket: string;
+  /** Full access keeps the person's `SSH_AUTH_SOCK` intact for unregistered hosts. */
+  readonly preservePersonAuthSock?: boolean | undefined;
   readonly close: () => Promise<void>;
 }
 
@@ -710,35 +712,36 @@ export interface ProviderServerAccessPort {
    * Opens the launch's server folder for the Project that owns `root`.
    * Undefined when the Project has no server a runtime can reach.
    */
-  readonly open: (root: string) => Promise<ProviderRuntimeServerFolder | undefined>;
+  readonly open: (
+    root: string,
+    options?: { readonly mode?: "confined" | "full-access" },
+  ) => Promise<ProviderRuntimeServerFolder | undefined>;
 }
 
 /** What a launch adds: a folder to read, wrappers first on `PATH`, and its agent socket. */
 export type ProviderServerAccess = Pick<
   ProviderRuntimeServerFolder,
-  "folder" | "binDirectory" | "agentSocket"
+  "folder" | "binDirectory" | "agentSocket" | "preservePersonAuthSock"
 >;
 
 /**
- * Opens the folder for the life of the launch's scope, below Full access
- * only: at Full access the runtime uses the person's own SSH setup.
- * Anything that fails leaves the launch without it, as before.
+ * Opens the folder for the life of the launch's scope. Below Full access,
+ * runs in confined mode (registered servers only, scoped `SSH_AUTH_SOCK`).
+ * At Full access, runs in `"full-access"` mode so registered aliases route
+ * through Octant's host-key-bound signer while `~/.ssh/config` and the
+ * person's `SSH_AUTH_SOCK` remain intact for unregistered hosts.
  */
 export function acquireProviderServerAccess(
   port: ProviderServerAccessPort | undefined,
   input: { readonly root: string; readonly executionPolicy: ProviderExecutionPolicy },
 ): Effect.Effect<ProviderServerAccess | undefined, never, Scope.Scope> {
   // Plan runs no shell on any runtime, so it gets nothing to reach a server with.
-  if (
-    port === undefined ||
-    input.executionPolicy === "full-access" ||
-    input.executionPolicy === "plan" ||
-    input.root === ""
-  ) {
+  if (port === undefined || input.executionPolicy === "plan" || input.root === "") {
     return Effect.succeed(undefined);
   }
+  const mode = input.executionPolicy === "full-access" ? "full-access" : "confined";
   return Effect.acquireRelease(
-    Effect.promise(() => port.open(input.root).catch(() => undefined)),
+    Effect.promise(() => port.open(input.root, { mode }).catch(() => undefined)),
     (opened) => (opened === undefined ? Effect.void : Effect.promise(() => opened.close())),
   ).pipe(
     Effect.map((opened) =>
@@ -748,6 +751,7 @@ export function acquireProviderServerAccess(
             folder: opened.folder,
             binDirectory: opened.binDirectory,
             agentSocket: opened.agentSocket,
+            ...(opened.preservePersonAuthSock === true ? { preservePersonAuthSock: true } : {}),
           },
     ),
   );
@@ -768,7 +772,11 @@ export function serverAccessSeatbeltRules(
 
 const DEFAULT_PATH = "/usr/bin:/bin:/usr/sbin:/sbin";
 
-/** The launch's environment with the wrappers first on its `PATH` and the agent socket set. */
+/**
+ * The launch's environment with the wrappers first on its `PATH`, setting
+ * `SSH_AUTH_SOCK` when confined and keeping the person's own socket intact at
+ * Full access.
+ */
 export function withServerAccess(
   environment: NodeJS.ProcessEnv,
   servers: ProviderServerAccess | undefined,
@@ -779,6 +787,6 @@ export function withServerAccess(
     ...environment,
     // A launch with no `PATH` keeps the system's default after the wrappers.
     PATH: `${servers.binDirectory}:${path === undefined || path === "" ? DEFAULT_PATH : path}`,
-    SSH_AUTH_SOCK: servers.agentSocket,
+    ...(servers.preservePersonAuthSock === true ? {} : { SSH_AUTH_SOCK: servers.agentSocket }),
   };
 }

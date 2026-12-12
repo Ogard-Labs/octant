@@ -691,6 +691,48 @@ describe("runRemoteAccessCliCommand", () => {
     expect(test.sent[1]).toEqual({ path: "/api/desktop/private-listener/disable", method: "POST" });
   });
 
+  it("lists every address the host serves and any a pasted certificate leaves out", async () => {
+    const test = fixture(() => ({
+      status: 200,
+      body: {
+        status: {
+          enabled: true,
+          state: "ready",
+          hostname: "100.64.0.7",
+          port: 9443,
+          origin: "https://100.64.0.7:9443",
+          exposureClass: "tailscale",
+          certificateFingerprint: "a".repeat(64),
+          certificateReady: true,
+          certificateSource: "pasted",
+          tlsPin: null,
+          addresses: [
+            {
+              address: "100.64.0.7",
+              origin: "https://100.64.0.7:9443",
+              addressClass: "tailscale",
+              primary: true,
+              serving: "served",
+            },
+            {
+              address: "192.168.1.20",
+              origin: "https://192.168.1.20:9443",
+              addressClass: "lan-private",
+              primary: false,
+              serving: "not-named",
+            },
+          ],
+        },
+      },
+    }));
+    expect(await test.run({ action: "listener-status" })).toBe(0);
+    const printed = test.out.join("");
+    expect(printed).toContain("  100.64.0.7 tailscale primary served");
+    expect(printed).toContain(
+      "  192.168.1.20 lan-private not served: the certificate does not name it",
+    );
+  });
+
   it("names the failure a listener that could not come back reports", async () => {
     const test = fixture(() => ({
       status: 200,
@@ -925,7 +967,7 @@ describe("runServerPairing", () => {
     expect(run.asked).toEqual([]);
   });
 
-  it("enables nothing when several private addresses are found", async () => {
+  it("listens with the first private address as primary when several are found", async () => {
     const run = pairing({
       answer: "y",
       interfaces: {
@@ -933,9 +975,11 @@ describe("runServerPairing", () => {
         b: [{ address: "10.0.0.5", family: "IPv4", internal: false }],
       },
     });
-    expect(await run.run()).toBe(1);
-    expect(run.test.sent).toEqual([]);
-    expect(run.test.err.join("")).toContain("192.168.1.20, 10.0.0.5");
+    expect(await run.run()).toBe(0);
+    expect(run.test.sent[0]).toMatchObject({
+      path: "/api/desktop/private-listener/enable",
+      body: { hostname: "192.168.1.20", port: 8443 },
+    });
   });
 
   it("refuses a --hostname that is public before enabling anything", async () => {

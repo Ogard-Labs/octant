@@ -25,13 +25,18 @@ export default function DesktopModule(props: DesktopModuleProps) {
       return undefined;
     }
   }, [serverUrl, windowCapability]);
-  if (props.subject.mode !== "code") {
-    return unavailable("Desktop", "A disposable desktop opens from a Code thread.");
+  if (props.subject.mode !== "code" && props.subject.mode !== "work") {
+    return unavailable("Desktop", "A disposable desktop opens from a Code or Work thread.");
   }
   if (client === undefined) {
     return unavailable("Desktop", "This window has no connection to this computer's desktops.");
   }
   return (
-    <DesktopPane client={client} key={props.subject.threadId} threadId={props.subject.threadId} />
+    <DesktopPane
+      client={client}
+      key={`${props.subject.mode}:${props.subject.threadId}`}
+      mode={props.subject.mode}
+      threadId={props.subject.threadId}
+    />
   );
 }

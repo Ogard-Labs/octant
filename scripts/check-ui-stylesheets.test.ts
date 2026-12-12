@@ -136,6 +136,7 @@ describe("UI stylesheet check", () => {
           ".d { font-size: 11.5px; }",
           ".e { font-size: 0.875rem; }",
           ".f { font-size: inherit; }",
+          ".h { font-size: var(--oct-type-meta); }",
         ].join("\n"),
       }).map((finding) => `${String(finding.line)} ${finding.detail}`),
     ).toEqual([

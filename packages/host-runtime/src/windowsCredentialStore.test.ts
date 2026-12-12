@@ -79,6 +79,7 @@ describe("Windows provider credentials", () => {
       "ssh-key",
       "web-search-credential",
       "thread-secret-credential",
+      "cloud-machine-credential",
     ];
     for (const [purpose, namespace] of namespaces.entries()) {
       const { store, calls } = fixture(reply(), namespace);

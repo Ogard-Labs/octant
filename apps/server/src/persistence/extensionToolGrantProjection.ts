@@ -87,6 +87,7 @@ export function extensionToolGrantId(subject: ExtensionToolGrantSubject): string
 export class ExtensionToolGrantProjection implements Projection {
   readonly name = EXTENSION_TOOL_GRANT_PROJECTION;
   readonly dependencies: ReadonlyArray<string> = ["aggregate-heads"];
+  readonly aggregateTypes: ReadonlyArray<string> = [EXTENSION_TOOL_GRANT_AGGREGATE];
 
   reset(connection: SqliteConnection): void {
     connection.exec("DELETE FROM extension_tool_grant_projection;");

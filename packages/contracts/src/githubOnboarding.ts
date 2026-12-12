@@ -23,15 +23,35 @@ export const GithubHostname = Schema.String.check(
 );
 export type GithubHostname = typeof GithubHostname.Type;
 
+/**
+ * The host a GitHub repository lives on: a {@link GithubHostname}, with the
+ * port an HTTPS remote names, such as `ghe.example.com:8443`. `gh` is
+ * addressed with this whole value and matches its profiles against it.
+ */
+export const GithubRepositoryHost = Schema.String.check(
+  Schema.makeFilter((value) => {
+    const [name = "", port, ...rest] = value.split(":");
+    return (
+      rest.length === 0 &&
+      Schema.is(GithubHostname)(name) &&
+      (port === undefined || (/^[1-9]\d{0,4}$/.test(port) && Number(port) < 65_536))
+    );
+  }),
+);
+export type GithubRepositoryHost = typeof GithubRepositoryHost.Type;
+
 /** Strict `gh` account login, including GitHub Enterprise Managed User underscores. */
 export const GithubProfileLogin = safeText(128).check(
   Schema.makeFilter((value) => /^[A-Za-z0-9](?:[A-Za-z0-9_-]{0,126}[A-Za-z0-9])?$/.test(value)),
 );
 export type GithubProfileLogin = typeof GithubProfileLogin.Type;
 
-/** Identifies one signed-in `gh` profile on this host. */
+/**
+ * Identifies one signed-in `gh` profile on this host. Its host carries the
+ * port `gh auth login --hostname` was given, like a repository host.
+ */
 export const GithubProfileRef = Schema.Struct({
-  host: GithubHostname,
+  host: GithubRepositoryHost,
   login: GithubProfileLogin,
 });
 export type GithubProfileRef = typeof GithubProfileRef.Type;
@@ -47,7 +67,7 @@ export type GithubProfileState = typeof GithubProfileState.Type;
 
 /** One signed-in `gh` account observed on this host, across github.com and Enterprise hosts. */
 export const GithubConnectedProfile = Schema.Struct({
-  host: GithubHostname,
+  host: GithubRepositoryHost,
   login: GithubProfileLogin,
   active: Schema.Boolean,
   gitProtocol: Schema.Literals(["https", "ssh", "unknown"]),

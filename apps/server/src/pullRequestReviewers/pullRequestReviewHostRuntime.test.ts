@@ -9,7 +9,6 @@ import {
   decodeCodeCheckoutId,
   decodeCodeCheckoutIdentity,
   decodeCodeEvidenceReference,
-  decodeCodeOperationEventFrame,
   decodeCodeOperationId,
   decodeCodeProjectPullRequestRow,
   decodeCodeRelativePath,
@@ -33,6 +32,7 @@ import {
   type PullRequestReviewRoute,
   type PullRequestReviewTarget,
 } from "@octant/contracts";
+import { decodeCodeOperationEventFrame } from "@octant/contracts/code-operation-events";
 import type { ProviderDriver } from "@octant/provider-sdk/driver";
 import { Effect, Queue, Schema, Stream } from "effect";
 import { afterEach, describe, expect, it } from "vitest";

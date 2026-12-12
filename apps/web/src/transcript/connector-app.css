@@ -1,0 +1,62 @@
+/* A connector call's app under its tool row: Octant's own line names the
+   server and holds Run and Stop above the frame, which the page cannot reach
+   or draw over. */
+.connector-app {
+  display: flex;
+  flex-direction: column;
+  gap: var(--oct-space-2);
+  min-width: 0;
+  margin: var(--oct-space-1) 0 var(--oct-space-2);
+}
+
+.connector-app__bar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--oct-space-2);
+  min-width: 0;
+}
+
+.connector-app__label,
+.connector-app__note {
+  margin: 0;
+  color: var(--oct-meta);
+  font-size: var(--oct-text-detail);
+}
+
+.connector-app__label {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.connector-app__note--alone {
+  margin: var(--oct-space-1) 0 var(--oct-space-2);
+}
+
+.connector-app__frame {
+  display: block;
+  width: 100%;
+  border: 1px solid var(--oct-border-soft);
+  border-radius: var(--oct-radius-sm);
+  background: transparent;
+}
+
+.connector-app__errors {
+  margin: 0;
+  padding-left: var(--oct-space-4);
+}
+
+/* Full screen: the app's section is fixed over the whole window at the
+   overlay layer, its own line (the name, Exit full screen and Stop) first and
+   the page below it. This rule only lays it out; the view grants it and
+   returns it inline when a card asks, on Escape, or when focus leaves. */
+.connector-app--full-screen {
+  position: fixed;
+  inset: 0;
+  z-index: var(--oct-z-overlay);
+  margin: 0;
+  padding: var(--oct-space-3);
+  background: var(--oct-bg);
+}

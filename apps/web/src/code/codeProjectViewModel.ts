@@ -48,9 +48,11 @@ function defaultStorage(): Pick<Storage, "getItem" | "setItem"> | undefined {
   }
 }
 
+// "folder-git" is retired: a folder draws no Git glyph, so it would be a second
+// name for the "folder" drawing. A view saved with it reads as an unknown
+// icon, which falls back to "folder".
 export const CODE_PROJECT_VIEW_ICONS = [
   "folder",
-  "folder-git",
   "code",
   "terminal",
   "box",

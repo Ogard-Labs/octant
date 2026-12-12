@@ -63,10 +63,13 @@ function fixture() {
     decideForHostPerson: vi.fn(async () => ({ ...terminalView, state: "completed" as const })),
     stopForHostPerson: vi.fn(async () => ({ ...terminalView, state: "stopped" as const })),
   };
+  const answeredElsewhere = vi.fn((_threadId: string) => undefined);
   return {
     runtime,
+    answeredElsewhere,
     handle: createComputerUseRouteHandler({
       runtime,
+      answeredElsewhere,
       windowAuthorityStore: authorityStore,
       now: () => 1_001,
     }),
@@ -134,7 +137,7 @@ describe("computer-use lifecycle routes", () => {
   });
 
   it("admits Project-remembered approval from a person-paired device and refuses hub-introduced or unproved devices", async () => {
-    const { handle, runtime } = fixture();
+    const { handle, runtime, answeredElsewhere } = fixture();
     const decision = {
       ...scope,
       actionId: view.pendingApproval!.actionId,
@@ -151,6 +154,8 @@ describe("computer-use lifecycle routes", () => {
       deviceId: String(deviceId),
     });
     expect(runtime.decide).not.toHaveBeenCalled();
+    // The device's answer marks the turn, so its finish-wait keeps the card.
+    expect(answeredElsewhere).toHaveBeenCalledWith(String(scope.threadId));
 
     for (const admittedBy of ["hub-roster", undefined] as const) {
       expect(
@@ -158,6 +163,7 @@ describe("computer-use lifecycle routes", () => {
       ).toBe(403);
     }
     expect(runtime.decideForHostPerson).toHaveBeenCalledOnce();
+    expect(answeredElsewhere).toHaveBeenCalledOnce();
   });
 
   it("refuses to stop computer use for a device the hub's roster introduced, an unproved pairing, or a caller with no session", async () => {
@@ -201,7 +207,7 @@ describe("computer-use lifecycle routes", () => {
   });
 
   it("forwards exact one-time approval and immediate stop commands", async () => {
-    const { handle, runtime } = fixture();
+    const { handle, runtime, answeredElsewhere } = fixture();
     const decision = {
       ...scope,
       actionId: view.pendingApproval!.actionId,
@@ -211,6 +217,8 @@ describe("computer-use lifecycle routes", () => {
 
     expect((await handle(request("/api/computer-use/approvals", decision)))?.status).toBe(200);
     expect(runtime.decide).toHaveBeenCalledWith({ ownerWindowId: windowId, ...decision });
+    // A window's own answer leaves its turn free to arm with no card.
+    expect(answeredElsewhere).not.toHaveBeenCalled();
     expect((await handle(request("/api/computer-use/stop", scope)))?.status).toBe(200);
     expect(runtime.stop).toHaveBeenCalledWith({ ownerWindowId: windowId, ...scope });
   });

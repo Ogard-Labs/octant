@@ -232,12 +232,17 @@ export class AgentRunSessionStore {
         const current = this.#current(runId);
         if (current === undefined) return;
         const record = decodeConversationRecord(snapshot);
-        if (
-          encoder.encode(JSON.stringify(record.entries)).byteLength >
-          MAX_AGENT_RUN_CONVERSATION_BYTES
-        )
-          return;
-        this.#write(current, "managed-conversation", JSON.stringify(record));
+        const serializedEntries = JSON.stringify(record.entries);
+        if (Buffer.byteLength(serializedEntries) > MAX_AGENT_RUN_CONVERSATION_BYTES) return;
+        const staleField =
+          record.staleReason === undefined
+            ? ""
+            : `,"staleReason":${JSON.stringify(record.staleReason)}`;
+        this.#write(
+          current,
+          "managed-conversation",
+          `{"status":${JSON.stringify(record.status)},"entries":${serializedEntries},"truncated":${String(record.truncated)}${staleField}}`,
+        );
       },
       clear: (runId) => {
         this.#connection

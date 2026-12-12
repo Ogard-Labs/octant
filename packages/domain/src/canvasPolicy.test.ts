@@ -1761,6 +1761,43 @@ describe("design frames", () => {
     );
   });
 
+  it("admits a running document design in the workspace theme while still refusing device-size running designs with theme workspace", () => {
+    const valid = validateCanvasDefinition({
+      ...baseDefinition,
+      blocks: [
+        {
+          ...design([{ frameId: "page", html: "<button>Compare</button>" }]),
+          blockId: "inline-visual",
+          size: "document",
+          theme: "workspace",
+          runsScript: true,
+        },
+      ],
+    });
+    expect(valid.blocks[0]).toMatchObject({
+      blockId: "inline-visual",
+      size: "document",
+      theme: "workspace",
+      runsScript: true,
+    });
+
+    expectPolicyCode(
+      () =>
+        validateCanvasDefinition({
+          ...baseDefinition,
+          blocks: [
+            {
+              ...design([{ frameId: "screen", html: "<button>Tap</button>" }]),
+              size: "phone",
+              theme: "workspace",
+              runsScript: true,
+            },
+          ],
+        }),
+      "design-run-refused",
+    );
+  });
+
   it("refuses two frames with one id, since a link could only reach the first", () => {
     expect(
       refusalOf(

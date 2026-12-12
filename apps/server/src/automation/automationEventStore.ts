@@ -136,7 +136,7 @@ export function registerAutomationEvents(registry: EventRegistry): EventRegistry
     .register(AUTOMATION_RUN_RESULT_REPORTED, 1, AutomationRunResultReported);
 }
 
-type JournalPort = Pick<Journal, "append" | "replayAggregateType">;
+type JournalPort = Pick<Journal, "append" | "replayAggregateType" | "transaction">;
 
 export class AutomationEventStoreError extends Error {
   override readonly name = "AutomationEventStoreError";
@@ -548,6 +548,11 @@ export class AutomationEventStore {
       label: "Automation file source window change",
       ...(input.actor === undefined ? {} : { actor: input.actor }),
     });
+  }
+
+  /** Appends inside `body`, to any aggregate, commit or roll back together. */
+  transaction<A>(body: () => A): A {
+    return this.#journal.transaction(body);
   }
 
   /**

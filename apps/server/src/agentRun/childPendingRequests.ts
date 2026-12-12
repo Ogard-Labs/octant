@@ -1,5 +1,7 @@
 import { Schema } from "effect";
+import { validateQuestionnaireAnswer } from "@octant/domain";
 import {
+  decodeEventActor,
   decodePendingRequest,
   MAX_CHILD_PENDING_REQUEST_TASK_LENGTH,
   MAX_CODE_OPERATION_SUMMARY_BYTES,
@@ -15,6 +17,7 @@ import {
   type WindowWorkspace,
   WorkQuestionnaire,
 } from "@octant/contracts";
+import { recordHelperWordsIngestion } from "./agentRunDelegation";
 import type { NativeHarnessApprovalStore } from "../harness/nativeHarnessApprovals";
 import type { NativeHarnessQuestionStore } from "../harness/nativeHarnessQuestions";
 import { sanitizeRequestText, sanitizedQuestionnaire } from "../work/workRequestRuntime";
@@ -222,14 +225,21 @@ export async function listChildPendingRequests(
   return requests;
 }
 
-function pendingItem(
+/**
+ * The pending approval or question a live waiter stands for, as the session
+ * journaled it, or undefined when the session has no pending item by that id
+ * or the item names no run.
+ */
+export function pendingItem(
   view: NativeHarnessSessionView,
   wait: { readonly kind: "approval" | "question"; readonly id: string },
 ):
   | {
       readonly source: NativeHarnessInteractionSource;
       readonly text: string;
+      readonly options: ReadonlyArray<string>;
       readonly questionnaire?: Questionnaire;
+      readonly secret: boolean;
       readonly askedAt: UtcTimestamp;
     }
   | undefined {
@@ -243,11 +253,215 @@ function pendingItem(
   return {
     source: item.source,
     text: "summary" in item ? item.summary : item.prompt,
+    options: "options" in item ? item.options : [],
     ...("questionnaire" in item && item.questionnaire !== undefined
       ? { questionnaire: item.questionnaire }
       : {}),
+    secret: "secret" in item && item.secret === true,
     askedAt: item.askedAt,
   };
+}
+
+/**
+ * What a helper is waiting on its person for, as its parent agent may learn
+ * it. An approval and a secret question carry no text: an agent never sees an
+ * approval's request or a secret question's prompt.
+ */
+export type ChildWaitOnPerson =
+  | { readonly kind: "approval"; readonly requestId: string }
+  | { readonly kind: "question"; readonly requestId: string; readonly secret: true }
+  | {
+      readonly kind: "question";
+      readonly requestId: string;
+      readonly prompt: string;
+      readonly options: ReadonlyArray<string>;
+      readonly questionnaire?: Questionnaire;
+    };
+
+/**
+ * The approval or question `run` waits on now, read from the live waiters
+ * under its parent thread and the items its session journaled; undefined when
+ * it waits on nobody. The oldest request leads when it has several.
+ */
+export function childWaitsOnPerson(
+  sources: Pick<ChildPendingRequestSources, "approvals" | "questions" | "readSession">,
+  run: AgentRun,
+): ChildWaitOnPerson | undefined {
+  const parentThreadId = String(run.parentThreadId);
+  const waits = [
+    ...sources.approvals
+      .waiting()
+      .filter(({ threadId }) => threadId === parentThreadId)
+      .map(({ approvalId }) => ({ kind: "approval" as const, id: approvalId })),
+    ...sources.questions
+      .waiting()
+      .filter(({ threadId }) => threadId === parentThreadId)
+      .map(({ questionId }) => ({ kind: "question" as const, id: questionId })),
+  ];
+  if (waits.length === 0) return undefined;
+  const view = sources.readSession(parentThreadId);
+  if (view === undefined) return undefined;
+  const mode = run.routingReceipt.mode === "work" ? "work" : "code";
+  const items = waits
+    .map((wait) => ({ wait, item: pendingItem(view, wait) }))
+    .filter(
+      (
+        entry,
+      ): entry is {
+        readonly wait: (typeof waits)[number];
+        readonly item: NonNullable<ReturnType<typeof pendingItem>>;
+      } => entry.item !== undefined && String(entry.item.source.runId) === String(run.id),
+    )
+    .sort((left, right) => left.item.askedAt.localeCompare(right.item.askedAt));
+  const first = items[0];
+  if (first === undefined) return undefined;
+  const { wait, item } = first;
+  if (wait.kind === "approval") return { kind: "approval", requestId: wait.id };
+  if (item.secret) return { kind: "question", requestId: wait.id, secret: true };
+  const prompt = modeText(mode, "question", item.text);
+  const questionnaire = modeQuestionnaire(mode, item.questionnaire);
+  return {
+    kind: "question",
+    requestId: wait.id,
+    prompt: prompt ?? "Input requested",
+    options: item.options.flatMap((option) => modeText(mode, "question", option) ?? []),
+    ...(questionnaire === undefined ? {} : { questionnaire }),
+  };
+}
+
+/** One helper's pending question, as its parent agent may read it. A secret one carries no text. */
+export type HelperQuestionNote =
+  | {
+      readonly kind: "question";
+      readonly prompt: string;
+      readonly options: ReadonlyArray<string>;
+      /** A question set, answered only in its own JSON shape. */
+      readonly questionnaire?: Questionnaire;
+      /**
+       * A question set this mode cannot show (a Work set whose ids are not
+       * Work's), so only the person can answer it, on its card.
+       */
+      readonly questionSetWithheld?: true;
+    }
+  | { readonly kind: "secret" };
+
+/**
+ * The question `requestId` when it still waits, with a live waiter under the
+ * run's parent thread, and `run` asked it; undefined otherwise, an approval's
+ * id included.
+ */
+export function childQuestion(
+  sources: Pick<ChildPendingRequestSources, "questions" | "readSession">,
+  run: AgentRun,
+  requestId: string,
+): HelperQuestionNote | undefined {
+  const parentThreadId = String(run.parentThreadId);
+  const waits = sources.questions
+    .waiting()
+    .some(({ threadId, questionId }) => threadId === parentThreadId && questionId === requestId);
+  const view = waits ? sources.readSession(parentThreadId) : undefined;
+  const item =
+    view === undefined ? undefined : pendingItem(view, { kind: "question", id: requestId });
+  if (item === undefined || String(item.source.runId) !== String(run.id)) return undefined;
+  if (item.secret) return { kind: "secret" };
+  const mode = run.routingReceipt.mode === "work" ? "work" : "code";
+  const questionnaire = modeQuestionnaire(mode, item.questionnaire);
+  return {
+    kind: "question",
+    prompt: modeText(mode, "question", item.text) ?? "Input requested",
+    options: item.options.flatMap((option) => modeText(mode, "question", option) ?? []),
+    ...(questionnaire === undefined ? {} : { questionnaire }),
+    ...(questionnaire === undefined && item.questionnaire !== undefined
+      ? { questionSetWithheld: true as const }
+      : {}),
+  };
+}
+
+/**
+ * Marks the parent before a helper's question reaches its agent, in a wake's
+ * note or steered into a running turn, and only when the question's words are
+ * shown there: a secret question, or one that no longer waits, shows nothing
+ * of the helper's, so it leaves the parent as it was. Shown words are marked
+ * as a waited reply is, under the same Strict exemption for a helper that
+ * read nothing from outside.
+ */
+export function markHelperQuestionWords(
+  sources: Pick<ChildPendingRequestSources, "questions" | "readSession">,
+  run: AgentRun,
+  requestId: string,
+  gate: Parameters<typeof recordHelperWordsIngestion>[0],
+): boolean {
+  const note = childQuestion(sources, run, requestId);
+  if (note === undefined || note.kind === "secret") return true;
+  return recordHelperWordsIngestion(gate, run);
+}
+
+/**
+ * The parent's agent answers its own helper's pending question that is not a
+ * secret, recorded as that agent. There is no ask outside Strict: an answer
+ * changes nothing in the workspace or outside it. Under Strict the person is
+ * asked first, and with nobody to ask the answer is declined. An approval's
+ * id is not a question here, so the agent never sees or answers one.
+ */
+export async function answerChildQuestionAsAgent(
+  sources: Pick<ChildPendingRequestSources, "readSession"> & {
+    readonly questions: Pick<NativeHarnessQuestionStore, "waiting" | "answer">;
+    readonly strict: () => boolean;
+    readonly ask?: (
+      summary: string,
+      signal?: AbortSignal,
+    ) => Promise<"approved" | "denied" | "cancelled" | "expired">;
+    /** The provider the parent thread runs on, which the answer names. */
+    readonly providerInstanceId: (run: AgentRun) => string | undefined;
+    readonly uuid: () => string;
+  },
+  input: { readonly run: AgentRun; readonly requestId: string; readonly answer: string },
+  signal?: AbortSignal,
+): Promise<
+  | "answered"
+  | "request-not-found"
+  | "secret-question-forbidden"
+  | "question-set-withheld"
+  | "invalid-answer"
+  | "answer-unavailable"
+  | "declined"
+> {
+  const question = childQuestion(sources, input.run, input.requestId);
+  if (question === undefined) return "request-not-found";
+  if (question.kind === "secret") return "secret-question-forbidden";
+  // The agent cannot see this set's ids, so no answer of its own could fit.
+  if (question.questionSetWithheld === true) return "question-set-withheld";
+  // A question set takes only its own JSON shape; an answer that cannot
+  // settle it is refused before anyone is asked to allow it.
+  if (
+    question.questionnaire !== undefined &&
+    validateQuestionnaireAnswer(question.questionnaire, input.answer).status === "invalid"
+  )
+    return "invalid-answer";
+  // Resolved before the Strict ask, so the person is never asked to allow an
+  // answer that could not then be sent.
+  const providerInstanceId = sources.providerInstanceId(input.run);
+  if (providerInstanceId === undefined) return "answer-unavailable";
+  if (sources.strict()) {
+    const allowed = await sources.ask?.(
+      "Let this thread's agent answer its helper's question? Under Strict you are asked before it does.",
+      signal,
+    );
+    if (allowed !== "approved") return "declined";
+  }
+  const parentThreadId = String(input.run.parentThreadId);
+  const outcome = sources.questions.answer(
+    parentThreadId,
+    input.requestId,
+    input.answer,
+    decodeEventActor({
+      kind: "agent",
+      actorId: sources.uuid(),
+      providerInstanceId,
+      threadId: parentThreadId,
+    }),
+  );
+  return outcome === "answered" || outcome === "invalid-answer" ? outcome : "request-not-found";
 }
 
 /**

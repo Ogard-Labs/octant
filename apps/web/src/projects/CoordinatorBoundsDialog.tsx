@@ -262,7 +262,7 @@ export function CoordinatorBoundsDialog(props: {
                       type="button"
                       variant="ghost"
                     >
-                      <X aria-hidden="true" size={14} />
+                      <X aria-hidden="true" size={16} />
                     </OctantIconButton>
                   </li>
                 );

@@ -1,13 +1,16 @@
+import type { HomeCustomReadWidget, HomeCustomWidget } from "@octant/contracts/home-widgets";
 import type { HomeBoardPlacements, HomeCardCustomization } from "@octant/contracts/shell";
 import { DEFAULT_HOME_ACTIVITY } from "@octant/domain/activity-range-policy";
 import {
   addHomeWidget,
+  deleteCustomHomeWidget,
   homeBoardOf,
   isDefaultHomeBoard,
   moveHomeWidget,
   removeHomeWidget,
   resetHomeBoard,
   resizeHomeWidget,
+  saveCustomHomeWidget,
 } from "@octant/domain/home-board";
 import { useEffect, useRef, useState } from "react";
 import { useMinuteTick } from "../polling/useMinuteTick";
@@ -69,6 +72,40 @@ export function HomePage(props: HomePageProps) {
     if (next === placements) return;
     setPlacements(next);
     change({ ...choices, board: next });
+  };
+  const customWidgets = choices.customWidgets ?? [];
+  const createCustomWidget = (widget: HomeCustomReadWidget) => {
+    const result = saveCustomHomeWidget(
+      {
+        ...choices,
+        ...(choices.board === undefined || choices.board === null ? {} : { board: placements }),
+      },
+      boardWindow,
+      widget,
+    );
+    if (result.placed) {
+      setPlacements(homeBoardOf(result.customization, boardWindow));
+    }
+    change(result.customization);
+    return { placed: result.placed };
+  };
+  const addCustomWidget = (widget: HomeCustomWidget) => {
+    const added = addHomeWidget(placements, {
+      id: widget.id,
+      defaultSize: widget.defaultSize,
+    });
+    if (added.status === "added") arrange(added.board);
+  };
+  const deleteCustomWidget = (id: string) => {
+    const nextChoices = deleteCustomHomeWidget(
+      {
+        ...choices,
+        ...(choices.board === undefined || choices.board === null ? {} : { board: placements }),
+      },
+      id,
+    );
+    setPlacements((current) => removeHomeWidget(current, id));
+    change(nextChoices);
   };
   const [arranging, setArranging] = useState(false);
   const [galleryOpen, setGalleryOpen] = useState(false);
@@ -198,6 +235,7 @@ export function HomePage(props: HomePageProps) {
       <HomeBoard
         arranging={arranging ? arrangingBoard : undefined}
         counts={props.counts}
+        customWidgets={customWidgets}
         generation={generation}
         onAnswered={setUpdatedAt}
         placements={placements}
@@ -206,6 +244,7 @@ export function HomePage(props: HomePageProps) {
       />
       {arranging && galleryOpen ? (
         <HomeWidgetGallery
+          customWidgets={customWidgets}
           nameOf={(widget) => homeWidgetName(widget, props.sources)}
           onAdd={(widget) => {
             const added = addHomeWidget(placements, {
@@ -214,7 +253,10 @@ export function HomePage(props: HomePageProps) {
             });
             if (added.status === "added") arrange(added.board);
           }}
+          onAddCustomWidget={addCustomWidget}
           onClose={closeGallery}
+          onCreateCustomWidget={createCustomWidget}
+          onDeleteCustomWidget={deleteCustomWidget}
           placed={new Set(placements.map((placement) => placement.id))}
         />
       ) : null}

@@ -1,8 +1,11 @@
+import type { ComputerLinksPort } from "../environment/computerLinkRequests";
 import { isAgentRunActiveStatus } from "@octant/domain";
+import type { DelegationResultAdmission } from "../hub/delegationResultAdmission";
 import { appToolLevelForThread } from "../providers/providerNativeSetup";
 import {
   DEFAULT_HOST_RESOURCE_POLICY,
   decodeAgentRunParentThreadId,
+  type HostKeepAwakeStatus,
   type NativeHarnessSlotCandidate,
   type ProviderExecutionPolicy,
 } from "@octant/contracts";
@@ -17,6 +20,8 @@ import { mkdirSync } from "node:fs";
 import { join } from "node:path";
 import {
   type AgentRun,
+  type AgentRunId,
+  type HelperQuestionRequest,
   type AgentRunParentThreadId,
   type ChatThreadView,
   type CodeThreadId,
@@ -85,8 +90,18 @@ import {
 } from "../agentRun/agentRunParentContext";
 import { createAgentsManagedTools } from "../agentRun/agentRunManagedTools";
 import {
+  answerChildQuestionAsAgent,
+  childQuestion,
+  markHelperQuestionWords,
+  childWaitsOnPerson,
+} from "../agentRun/childPendingRequests";
+import { helperQuestionNote } from "../agentRun/helperQuestionDeliveryService";
+import { ChildQuestionReports } from "../agentRun/childQuestionReports";
+import {
+  agentRunReviewerUnavailable,
   agentRunTargetAvailability,
   helperRunRefusalOf,
+  REVIEWER_UNAVAILABLE_MESSAGE,
   recordAgentRunResultIngestion,
   type RemoteDelegationPort,
 } from "../agentRun/agentRunDelegation";
@@ -123,6 +138,7 @@ import { RuntimeOutsideContentMarks } from "../context/runtimeOutsideContentMark
 import { readThreadExternalContentTaint } from "../context/externalContentTaintProjection";
 import { defaultShellSettings, windowAdmitsProject } from "@octant/domain/shell-policy";
 import { outsideContentRefusesDelegation } from "@octant/domain/untrusted-content-policy";
+import type { NativeHarnessApprovalStore } from "../harness/nativeHarnessApprovals";
 import { NativeHarnessRouter } from "../harness/nativeHarnessRouter";
 import { NativeHarnessRoutingStore } from "../harness/nativeHarnessRoutingStore";
 import { ThreadFollowUpSuggestionStore } from "../followUps/threadFollowUpSuggestionStore";
@@ -143,6 +159,7 @@ import type { MultiModelCandidateRuntimeFacts } from "@octant/domain/multi-model
 import {
   activeChatTurns,
   browserToolTransport,
+  clampTurnAccessPosture,
   chatTurnAnsweredAttempt,
   modelCanTakeDelegatedWork,
   isNativeHarnessDriverKind,
@@ -150,6 +167,10 @@ import {
   type AppToolThreadLevel,
 } from "@octant/domain";
 import { type AppManagedToolSet, combineAppManagedToolSets } from "../providers/appManagedToolSet";
+import {
+  DEFAULT_REFRESH_INTERVAL_MS as PROVIDER_USAGE_READING_INTERVAL_MS,
+  DEFAULT_REFRESH_TIMEOUT_MS as PROVIDER_USAGE_READING_TIMEOUT_MS,
+} from "../providers/providerUsageLimitsService";
 import type { PersonMemoryTurnScope } from "../personMemory/personMemoryAccess";
 import { type ConfiguredProviderDriverOptions, makeConfiguredProviderDriver } from "./providers";
 import type { ServerStart } from "./serverShape";
@@ -798,7 +819,12 @@ export type AgentRunsDependencies = Pick<ServerStart, "options" | "persistence">
   > &
   Pick<
     HarnessStateWiring,
-    "agentRunInteractions" | "nativeHarnessApprovals" | "nativeHarnessSessions"
+    | "agentRunInteractions"
+    | "nativeHarnessApprovals"
+    | "nativeHarnessQuestions"
+    | "nativeHarnessSessions"
+    | "onHarnessQuestionSettled"
+    | "shieldHolder"
   > &
   Pick<
     FoundationsWiring,
@@ -820,7 +846,94 @@ export type AgentRunsDependencies = Pick<ServerStart, "options" | "persistence">
     readonly runningWorkTurnSandbox: (threadId: string) => boolean | undefined;
     /** Emits a live work-list refresh when a subagent's wait state changes without journaling. */
     readonly onAgentRunWaitStateChanged?: () => void;
+    /** The host's own keep-awake hold; absent when the desktop app owns the host. */
+    readonly hostKeepAwakeStatus?: () => HostKeepAwakeStatus;
   };
+
+type RemoteDelegationArgs<K extends keyof RemoteDelegationPort> = Parameters<
+  NonNullable<RemoteDelegationPort[K]>
+>;
+
+/**
+ * The port `octant_agents` holds to helpers on other members, forwarding to
+ * the one hub membership fills in later. Each method passes its arguments on
+ * whole: a forwarder that named them dropped one a later change added (the
+ * piece `wait` reads), and one that left a method out dropped it entirely
+ * (follow-up and answer answered not found outside the tests), so every
+ * method the port has is required here.
+ */
+export function forwardRemoteDelegation(holder: {
+  readonly port?: RemoteDelegationPort;
+}): Required<RemoteDelegationPort> {
+  return {
+    start: async (...args: RemoteDelegationArgs<"start">) =>
+      holder.port === undefined
+        ? {
+            status: "refused",
+            reason: "remote-delegation-unavailable",
+            message: "This host cannot start helpers on other members.",
+          }
+        : holder.port.start(...args),
+    listTargets: async (...args: RemoteDelegationArgs<"listTargets">) =>
+      (await holder.port?.listTargets?.(...args)) ?? [],
+    list: (...args: RemoteDelegationArgs<"list">) => holder.port?.list?.(...args) ?? [],
+    read: async (...args: RemoteDelegationArgs<"read">) =>
+      (await holder.port?.read?.(...args)) ?? { status: "not-found" },
+    collect: (...args: RemoteDelegationArgs<"collect">) => holder.port?.collect?.(...args),
+    cancel: async (...args: RemoteDelegationArgs<"cancel">) =>
+      (await holder.port?.cancel?.(...args)) ?? { status: "not-found" },
+    followUp: async (...args: RemoteDelegationArgs<"followUp">) =>
+      (await holder.port?.followUp?.(...args)) ?? { status: "not-found" },
+    answer: async (...args: RemoteDelegationArgs<"answer">) =>
+      (await holder.port?.answer?.(...args)) ?? { status: "not-found" },
+    questionOf: (...args: RemoteDelegationArgs<"questionOf">) => holder.port?.questionOf?.(...args),
+    markQuestionRead: (...args: RemoteDelegationArgs<"markQuestionRead">) =>
+      holder.port?.markQuestionRead?.(...args) ?? false,
+  };
+}
+
+/**
+ * How a Chat or Work turn asks its person through the host's card on the
+ * thread. Each kind of ask names its own class, since starting a marked
+ * thread's helper and letting the agent answer a helper's question (on this
+ * host or another member) are different things to allow, and each allows
+ * one thing, so no remembered class may answer it.
+ */
+export function agentsHostAsks(
+  approvals: Pick<NativeHarnessApprovalStore, "ask">,
+  card: {
+    readonly threadId: string;
+    readonly mode: OctantMode;
+    readonly projectId?: ProjectId;
+    readonly lead: NativeHarnessSlotCandidate;
+  },
+): Readonly<
+  Record<
+    "delegate" | "answer",
+    (
+      summary: string,
+      signal?: AbortSignal,
+    ) => Promise<"approved" | "denied" | "cancelled" | "expired">
+  >
+> {
+  const askAs =
+    (approvalClass: "agents.delegate" | "agents.answer") =>
+    async (summary: string, signal?: AbortSignal) => {
+      const outcome = await approvals.ask({
+        threadId: card.threadId,
+        mode: card.mode,
+        ...(card.projectId === undefined ? {} : { projectId: card.projectId }),
+        lead: card.lead,
+        toolName: "provider-action",
+        summary,
+        approvalClass,
+        singleUse: true,
+        signal,
+      });
+      return outcome === "too-many-waiting" ? ("denied" as const) : outcome;
+    };
+  return { delegate: askAs("agents.delegate"), answer: askAs("agents.answer") };
+}
 
 export function wireAgentRuns(deps: AgentRunsDependencies) {
   const inputSource = conversationInputSource(deps.persistence, deps.workThreadProjection);
@@ -840,8 +953,10 @@ export function wireAgentRuns(deps: AgentRunsDependencies) {
     isRestrictedDeviceScope,
     liveTurns,
     nativeHarnessApprovals,
+    nativeHarnessQuestions,
     nativeHarnessSessions,
     onAgentRunExecutionAccepted,
+    onHarnessQuestionSettled,
     options,
     persistence,
     personMemoryAccess,
@@ -978,6 +1093,10 @@ export function wireAgentRuns(deps: AgentRunsDependencies) {
     random: Math.random,
     maxRetryJitterMs: 250,
     ambiguousReservationTtlMs: 60_000,
+    // The usage reading's own schedule: a fact with no reset time holds only
+    // until the next reading would have arrived, one interval plus its timeout
+    // after the scheduler received it.
+    nextReadingDueMs: PROVIDER_USAGE_READING_INTERVAL_MS + PROVIDER_USAGE_READING_TIMEOUT_MS,
   });
   const spendCeilingHolder: { service?: SpendCeilingService } = {};
   // The coordinator service is built with the Code runtime, after this wiring.
@@ -985,6 +1104,8 @@ export function wireAgentRuns(deps: AgentRunsDependencies) {
   // coordinator.
   const coordinatorWorkersHolder: {
     read?: NonNullable<AgentRunRouteDependencies["coordinatorWorkers"]>;
+    /** Whether a thread is a coordinator; set with the service, read when a helper's tools are composed. */
+    isCoordinator?: (threadId: string) => boolean;
   } = {};
   // Read per call: the service is built after this wiring, before any child runs.
   const spendService = (): SpendCeilingService => {
@@ -1006,6 +1127,7 @@ export function wireAgentRuns(deps: AgentRunsDependencies) {
   });
   const agentRunLiveConversations = new AgentRunLiveConversationStore({
     persistence: agentRunSessionStore.conversations,
+    persistThrottleMs: 500,
   });
   const externalContentIngestionStore = new ExternalContentIngestionStore({
     journal: persistence.journal,
@@ -1149,6 +1271,35 @@ export function wireAgentRuns(deps: AgentRunsDependencies) {
     window: (run) => {
       const owner = agentRunRequestOwner(run);
       return owner === undefined ? undefined : decodeWindowId(owner);
+    },
+    // The question the parent's own turn asks (Work: `workPersonTurn`; Code:
+    // `personTurn || coordinatorOwnTurn`), asked of its parent thread.
+    parentReadsHub: (run, windowId) => {
+      if (isRestrictedDeviceScope(windowId)) return false;
+      const parentId = String(run.parentThreadId);
+      // A coordinator's own turn reads hub members on the routine's scope too,
+      // so only the person branch leaves that scope out.
+      const person =
+        !isRoutineHostScope(windowId) &&
+        (isPairedDeviceScope(windowId) ||
+          windowAuthorityStore.listWindowIds().some((id) => String(id) === String(windowId)));
+      const underRoutine = persistence.automationProjection
+        .listDefinitions()
+        .some(
+          (definition) =>
+            String(persistence.automationProjection.activeRun(definition.id)?.threadId ?? "") ===
+            parentId,
+        );
+      switch (run.routingReceipt.mode) {
+        case "work":
+          return person && !underRoutine;
+        case "code":
+          return (
+            person || (coordinatorWorkersHolder.isCoordinator?.(parentId) === true && !underRoutine)
+          );
+        case "chat":
+          return false;
+      }
     },
     windowCanAnswer: (windowId) =>
       !isRoutineHostScope(windowId) &&
@@ -1324,6 +1475,14 @@ export function wireAgentRuns(deps: AgentRunsDependencies) {
       },
       helperRunRefusal: (providerInstanceId) =>
         helperRunRefusalOf(persistence.readProviderInstance(providerInstanceId)),
+      reviewerRefusal: (run) =>
+        agentRunReviewerUnavailable(
+          run,
+          (target) =>
+            deps.shieldHolder.port?.reviewsAsAuto?.(String(run.parentThreadId), target) === true,
+        )
+          ? REVIEWER_UNAVAILABLE_MESSAGE
+          : undefined,
       // `configuredDriverOptions` is declared later in this scope; the closure
       // only runs when a child starts, long after boot, so the reference is safe.
       resolveDriver: (providerInstanceId, run) => {
@@ -1695,25 +1854,122 @@ export function wireAgentRuns(deps: AgentRunsDependencies) {
   });
   // Hub membership is wired after this scope, so a helper request that names a
   // target member reaches the delegating service through a holder wireRemote fills.
-  const remoteDelegationHolder: { port?: RemoteDelegationPort } = {};
-  const remoteDelegation: RemoteDelegationPort = {
-    start: async (input) =>
-      remoteDelegationHolder.port === undefined
-        ? {
-            status: "refused",
-            reason: "remote-delegation-unavailable",
-            message: "This host cannot start helpers on other members.",
-          }
-        : remoteDelegationHolder.port.start(input),
-    listTargets: async () => (await remoteDelegationHolder.port?.listTargets?.()) ?? [],
+  const remoteDelegationHolder: {
+    port?: RemoteDelegationPort;
+    results?: DelegationResultAdmission;
+    /** An agent's request to link a computer, and its forgetting one; filled with the hub side. */
+    computers?: ComputerLinksPort;
+  } = {};
+  // The Work and Code turn services are built before hub membership, so their
+  // check on a turn carrying remote results reaches it through the holder too;
+  // with no hub, nothing is owed and every such turn is refused.
+  const delegationResultAdmission: DelegationResultAdmission = {
+    owed: (parentThreadId, requestIds) =>
+      remoteDelegationHolder.results?.owed(parentThreadId, requestIds) === true,
+    claim: (parentThreadId, requestIds) =>
+      remoteDelegationHolder.results?.claim(parentThreadId, requestIds) === true,
+    delivered: (parentThreadId, requestIds) =>
+      remoteDelegationHolder.results?.delivered(parentThreadId, requestIds),
   };
+  const remoteDelegation = forwardRemoteDelegation(remoteDelegationHolder);
   const structuredOutputs = new StructuredOutputStore();
+  // Which parent turn `wait` told about which helper's pending question; a
+  // report ends when its question settles, however it settled.
+  const childQuestionReports = new ChildQuestionReports();
+  onHarnessQuestionSettled((input) => childQuestionReports.settle(input));
+  // The provider the parent thread runs on, which an agent's answer names.
+  const resolveAgentRunParentProvider = (run: AgentRun): string | undefined => {
+    const provider = readAgentRunLeadPersonMemoryScope(
+      persistence,
+      workThreadProjection,
+      run,
+      undefined,
+    )?.providerInstanceId;
+    return provider === undefined ? undefined : String(provider);
+  };
+  const childWaitReads = {
+    approvals: nativeHarnessApprovals,
+    questions: nativeHarnessQuestions,
+    readSession: (threadId: string) => nativeHarnessSessions.read(threadId),
+  };
+  // A helper's waiting question, as its parent agent and the turn admissions
+  // read it. The parent is marked before it reads the helper's words: just
+  // before a wake journals, or before a note is steered into a running turn.
+  // The store records a question once until the person clears the mark, and
+  // again after that, so nothing here remembers what it marked.
+  const markHelperQuestionRead = (run: AgentRun, requestId: string): boolean =>
+    markHelperQuestionWords(childWaitReads, run, requestId, {
+      strict: () => resolveThreadStrict(String(run.parentThreadId)),
+      // A child's own mark is kept under its run id, as Shield reads it.
+      childMarked: (child) => {
+        try {
+          return readThreadExternalContentTaint(persistence.connection, String(child.id))
+            .externalContentIngested;
+        } catch {
+          return true;
+        }
+      },
+      record: (child) =>
+        recordAgentRunResultIngestion(
+          (record) => externalContentIngestionStore.record(record),
+          child,
+          randomUUID,
+        ),
+    });
+  const helperQuestionOf = (requestRunId: string): AgentRun | undefined => {
+    try {
+      return agentRunPersistence.getById(requestRunId as AgentRunId);
+    } catch {
+      return undefined;
+    }
+  };
+  const helperQuestions = {
+    pending: (parentThreadId: string, requests: ReadonlyArray<HelperQuestionRequest>) =>
+      requests.every((request) => {
+        const run = helperQuestionOf(String(request.runId));
+        return (
+          run !== undefined &&
+          String(run.parentThreadId) === parentThreadId &&
+          childQuestion(childWaitReads, run, String(request.requestId)) !== undefined
+        );
+      }),
+    markRead: (parentThreadId: string, requests: ReadonlyArray<HelperQuestionRequest>) =>
+      requests.every((request) => {
+        const run = helperQuestionOf(String(request.runId));
+        return (
+          run !== undefined &&
+          String(run.parentThreadId) === parentThreadId &&
+          markHelperQuestionRead(run, String(request.requestId))
+        );
+      }),
+    // Composes a wake's note; the admission marks the parent before it journals.
+    note: (parentThreadId: string, requests: ReadonlyArray<HelperQuestionRequest>) =>
+      helperQuestionNote(
+        requests.flatMap((request) => {
+          const run = helperQuestionOf(String(request.runId));
+          if (run === undefined || String(run.parentThreadId) !== parentThreadId) return [];
+          const requestId = String(request.requestId);
+          return [{ run, requestId, note: childQuestion(childWaitReads, run, requestId) }];
+        }),
+      ),
+    question: (run: AgentRun, requestId: string) => childQuestion(childWaitReads, run, requestId),
+    markQuestion: markHelperQuestionRead,
+    reportedInTurn: (run: AgentRun, requestId: string, turnKey: string) =>
+      childQuestionReports.has({
+        parentThreadId: String(run.parentThreadId),
+        parentTurnId: turnKey,
+        runId: String(run.id),
+        requestId,
+      }),
+  };
   // Every turn's `octant_agents` tool set binds to the calling thread: the
   // delegation and the cancellation authority it petitions are the same ones
   // the Agents dock uses, so a tool call and a click are the same request.
   const agentsManagedToolsFor = (input: {
     readonly windowId: string;
     readonly parentThreadId: string;
+    /** The calling turn, which a `wait` that reports a helper's question is recorded against. */
+    readonly parentTurnId?: string;
     readonly mode: OctantMode;
     readonly projectId?: ProjectId;
     /**
@@ -1741,31 +1997,17 @@ export function wireAgentRuns(deps: AgentRunsDependencies) {
       }
     };
     const hostLead = input.askThroughHost?.lead;
-    const ask:
-      | ((
-          summary: string,
-          signal?: AbortSignal,
-        ) => Promise<"approved" | "denied" | "cancelled" | "expired">)
-      | undefined =
-      input.ask ??
-      (hostLead === undefined
+    const hostAsks =
+      hostLead === undefined
         ? undefined
-        : async (summary, signal) => {
-            const outcome = await nativeHarnessApprovals.ask({
-              threadId: input.parentThreadId,
-              mode: input.mode,
-              ...(input.projectId === undefined ? {} : { projectId: input.projectId }),
-              lead: hostLead,
-              toolName: "provider-action",
-              summary,
-              approvalClass: "agents.delegate",
-              // The thread has read outside content, so no remembered class
-              // may answer this and an "always" would be a lie.
-              singleUse: true,
-              signal,
-            });
-            return outcome === "too-many-waiting" ? ("denied" as const) : outcome;
+        : agentsHostAsks(nativeHarnessApprovals, {
+            threadId: input.parentThreadId,
+            mode: input.mode,
+            ...(input.projectId === undefined ? {} : { projectId: input.projectId }),
+            lead: hostLead,
           });
+    const ask = input.ask ?? hostAsks?.delegate;
+    const askToAnswer = input.ask ?? hostAsks?.answer;
     const askMarkedDelegation =
       ask === undefined
         ? undefined
@@ -1790,11 +2032,39 @@ export function wireAgentRuns(deps: AgentRunsDependencies) {
       parentThreadId: input.parentThreadId,
       // A child runs at most at its parent's live level, so a runtime whose
       // Octant tools are `mixed` is offered to a Full access parent only.
-      listTargets: () => agentRunTargetsFor(input.projectId, parentExecutionPolicy()).targets,
-      listUnavailableTargets: () =>
-        agentRunTargetsFor(input.projectId, parentExecutionPolicy()).unavailable,
+      // A helper at a chosen level is judged at that level, never above the
+      // parent's; a level above it is refused when the helper is admitted.
+      listTargets: (executionPolicy) => {
+        const parent = parentExecutionPolicy();
+        return agentRunTargetsFor(
+          input.projectId,
+          parent === undefined
+            ? executionPolicy
+            : clampTurnAccessPosture({
+                ...(executionPolicy === undefined ? {} : { requested: executionPolicy }),
+                thread: parent,
+              }),
+        ).targets;
+      },
+      listUnavailableTargets: (executionPolicy) => {
+        const parent = parentExecutionPolicy();
+        return agentRunTargetsFor(
+          input.projectId,
+          parent === undefined
+            ? executionPolicy
+            : clampTurnAccessPosture({
+                ...(executionPolicy === undefined ? {} : { requested: executionPolicy }),
+                thread: parent,
+              }),
+        ).unavailable;
+      },
       projectId: input.projectId,
       remote: remoteDelegation,
+      // Shield reviews a Code helper's prompts in its own worktree; a Work
+      // helper's prompts reach its person, so none keeps Shield.
+      shieldReviewsHelpers: (target) =>
+        input.mode === "code" &&
+        deps.shieldHolder.port?.reviewsAsAuto?.(input.parentThreadId, target) === true,
       routing: {
         router: { resolve: (request) => nativeHarnessRouter.resolve(request) },
         recordDecision: (parent, decision) => {
@@ -1875,6 +2145,29 @@ export function wireAgentRuns(deps: AgentRunsDependencies) {
         }
       },
       structuredOutputs,
+      childWaitsOnPerson: (run) => childWaitsOnPerson(childWaitReads, run),
+      ...(input.parentTurnId === undefined ? {} : { parentTurnId: input.parentTurnId }),
+      childQuestionReports,
+      // The agent answers its own helper's question that is not a secret,
+      // with no ask outside Strict: an answer changes nothing in the
+      // workspace or outside it. An approval's id is not a question here,
+      // so the agent never sees or answers one.
+      answerChildQuestion: (question, signal) =>
+        answerChildQuestionAsAgent(
+          {
+            ...childWaitReads,
+            strict: () => resolveThreadStrict(input.parentThreadId),
+            ...(askToAnswer === undefined ? {} : { ask: askToAnswer }),
+            providerInstanceId: resolveAgentRunParentProvider,
+            uuid: randomUUID,
+          },
+          question,
+          signal,
+        ),
+      // Under Strict the person is asked before the agent answers a helper's
+      // question on another member, as for a local helper's, in the same
+      // answer class: never as permission to delegate.
+      ...(askToAnswer === undefined ? {} : { askToAnswer }),
       uuid: randomUUID,
     });
   };
@@ -1974,15 +2267,22 @@ export function wireAgentRuns(deps: AgentRunsDependencies) {
               ),
       });
     },
-    listTargets: (parent) =>
+    // A retried or resumed helper is judged at its own level, never above
+    // the parent's live one, as `delegate` judged it.
+    listTargets: (parent, executionPolicy) =>
       agentRunTargetsFor(
         parent.parentRoute.projectId === undefined
           ? undefined
           : decodeProjectId(parent.parentRoute.projectId),
-        parent.liveAuthority.executionPolicy,
+        clampTurnAccessPosture({
+          ...(executionPolicy === undefined ? {} : { requested: executionPolicy }),
+          thread: parent.liveAuthority.executionPolicy,
+        }),
       ).targets,
     onExecutionAccepted: onAgentRunExecutionAccepted,
     drainRefusal: () => hostDrain.refusal(),
+    shieldReviewsHelper: (parentThreadId, target) =>
+      deps.shieldHolder.port?.reviewsAsAuto?.(String(parentThreadId), target) === true,
     windowAuthorityStore,
     persistence: agentRunPersistence,
     liveConversations: agentRunLiveConversations,
@@ -2065,7 +2365,11 @@ export function wireAgentRuns(deps: AgentRunsDependencies) {
   const agentRunSettingsRoutes = createAgentRunSettingsRouteHandler({
     windowAuthorityStore,
     store: agentRunSettingsStore,
-    resources: () => hostResourceBudget.snapshot(),
+    resources: () => {
+      const snapshot = hostResourceBudget.snapshot();
+      const keepAwake = deps.hostKeepAwakeStatus?.();
+      return keepAwake === undefined ? snapshot : { ...snapshot, keepAwake };
+    },
   });
   return {
     hostResourceBudget,
@@ -2098,6 +2402,8 @@ export function wireAgentRuns(deps: AgentRunsDependencies) {
     nativeHarnessRouter,
     nativeHarnessRoutingStore,
     remoteDelegationHolder,
+    delegationResultAdmission,
+    helperQuestions,
     runtimeOutsideContentMarks,
     sideTasks,
     sideTaskReports,

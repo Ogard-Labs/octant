@@ -1,6 +1,7 @@
 import { decodeCodeThreadId } from "@octant/contracts/code";
 import type { CodeThreadRestOutcome } from "../code/useCodeController";
 import type { ThreadCoordinatorActions } from "../projects/ThreadRowMenu";
+import { couldNotDo } from "../shell/windowNotice";
 import type { ShellActions } from "./shellActions";
 
 /**
@@ -17,11 +18,11 @@ export function codeThreadCoordinatorActions(
     | "setCodeThreadCoordinatorWake"
     | "setCodeThreadMessageWake"
     | "setCodeThreadRestartContinuation"
-    | "setThreadExportNotice"
+    | "setWindowNotice"
   >,
 ): Required<ThreadCoordinatorActions> {
   const noteRefusal = (outcome: CodeThreadRestOutcome): void => {
-    if (outcome.status === "refused") actions.setThreadExportNotice(outcome.message);
+    if (outcome.status === "refused") actions.setWindowNotice(couldNotDo(outcome.message));
   };
   return {
     onSetCoordinator: (threadId, coordinator, workerLevel) =>

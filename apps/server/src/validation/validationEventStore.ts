@@ -4,7 +4,6 @@ import {
   CorrelationId,
   EventActor,
   EventId,
-  ReplayCursor,
   decodeValidationEvidenceRecord,
   decodeValidationPlan,
   decodeValidationReport,
@@ -27,10 +26,9 @@ const decodeAggregateId = Schema.decodeUnknownSync(AggregateId);
 const decodeAggregateVersion = Schema.decodeUnknownSync(AggregateVersion);
 const decodeCorrelationId = Schema.decodeUnknownSync(CorrelationId);
 const decodeEventId = Schema.decodeUnknownSync(EventId);
-const decodeReplayCursor = Schema.decodeUnknownSync(ReplayCursor);
 const decodeActor = Schema.decodeUnknownSync(EventActor);
 
-type JournalPort = Pick<Journal, "append" | "replay">;
+type JournalPort = Pick<Journal, "append" | "replayAggregateType">;
 
 export class ValidationEventStoreError extends Error {
   override readonly name = "ValidationEventStoreError";
@@ -283,13 +281,14 @@ export class ValidationEventStore {
     const events: Array<EventEnvelope> = [];
     let afterSequence = 0;
     for (;;) {
-      const batch = this.#journal.replay(
-        decodeReplayCursor({ afterSequence, limit: JOURNAL_REPLAY_BATCH_SIZE }),
-      );
+      const batch = this.#journal.replayAggregateType({
+        aggregateType: VALIDATION_AGGREGATE_TYPE,
+        afterSequence,
+        limit: JOURNAL_REPLAY_BATCH_SIZE,
+      });
       if (batch.length === 0) break;
       for (const envelope of batch) {
         afterSequence = envelope.globalSequence;
-        if (envelope.aggregateType !== VALIDATION_AGGREGATE_TYPE) continue;
         events.push(envelope);
       }
       if (batch.length < JOURNAL_REPLAY_BATCH_SIZE) break;

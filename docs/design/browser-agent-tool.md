@@ -17,7 +17,7 @@ batched steps, waits, settling, dialogs, viewport size and device emulation
 (presets, touch, color scheme), the sign-in handoff, person and agent together
 (the person's input kept, Take over and Hand back), diagnostics with a
 cursor, and accessibility and performance audits are built on the headless
-and desktop Browsers, and so is recording a call as an animated PNG. Flows
+and desktop Browsers, and so is recording a call as a WebM video. Flows
 (recording a run,
 saving it in the Project, and replaying it by name) are built in Work and Code;
 the person can list and delete a Project's flows in Settings, and runs one by
@@ -40,7 +40,9 @@ the headless Browser ([Page-declared tools](#page-declared-tools)).
   (1–3), or explicit `x`/`y` coordinates; `type` accepts `clear: true`; `select`
   accepts single `value` or multi-select `values`; `scroll` targets the page or
   a specific container element; `record-start` and `record-stop` record
-  arbitrary multi-turn flows (up to 60s, 1280px, 3 MiB) alongside `record: true`
+  arbitrary multi-turn flows (a WebM video at the page's own size, up to the
+  person's recording size limit of 50, 100 or 200 MiB, no time limit, ending
+  when the page is handed to the person or the turn ends) alongside `record: true`
   on `steps` and `flow-run`. Invalid inputs return an actionable `message`
   alongside `error: "invalid-browser-input"`.
 - The always-visible description tells the model to take a snapshot after it
@@ -64,19 +66,18 @@ already open in the thread's own Browser, or the Project's saved flows, and
 sends no request; it refuses every other one as `plan-mode-read-only` before
 the page, the workspace, or the person is reached.
 
-| Verdict in Plan   | Operations                                                                                                                     | Why                                                                                                                                                                                                                                                                                                                             |
-| ----------------- | ------------------------------------------------------------------------------------------------------------------------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| Admitted: reads   | `status`, `snapshot`, `read-page`, `screenshot`, `diagnostics`, `audit`, `page-tools`, `tab-list`, `wait`, `flow-list`, `help` | Each reads what the open page or the Project already holds: tab/dialog status, the outline, text, pixels (kept as this thread's own capture), what the page already logged, accessibility findings or the browser's own record of the load, the tab list, a state the page reaches by itself, the saved flows, or static usage. |
-| Admitted          | `stop`                                                                                                                         | It closes only this thread's own Browser.                                                                                                                                                                                                                                                                                       |
-| Each step         | `steps`                                                                                                                        | Each step is admitted as a call of its own, so a batch of reads runs and the first step that would change something ends it.                                                                                                                                                                                                    |
-| Refused           | `navigate`, `tab-open`                                                                                                         | A request, a new page.                                                                                                                                                                                                                                                                                                          |
-| Refused           | `click`, `type`, `press`, `select`, `drag`, `hover`                                                                            | Input reaches the page; hover runs its handlers and opens menus.                                                                                                                                                                                                                                                                |
-| Refused           | `scroll`, `resize`                                                                                                             | The page moves or changes size and emulation, which it may answer with requests (more of the page, other images).                                                                                                                                                                                                               |
-| Refused           | `tab-switch`, `tab-close`                                                                                                      | Which page is shown changes, or a page closes.                                                                                                                                                                                                                                                                                  |
-| Refused           | `upload`, `download-save`, `sign-in`, `type-secret`, `run-script`, `page-tool-call`                                            | Files leave the workspace or enter it, the person acts on the page, a thread secret is filled into a field, arbitrary JavaScript runs, or a declared form is filled and submitted.                                                                                                                                              |
-| Refused           | `flow-save`, `flow-run`                                                                                                        | A save writes the Project's flows; a replay acts.                                                                                                                                                                                                                                                                               |
-| Refused           | `record-start` (host-issued for `record: true`)                                                                                | A recording is an artifact the thread keeps, and Plan only reads, so a `steps` with `record: true` answers `recording-refused` and runs nothing; a recorded `flow-run` is refused as a replay.                                                                                                                                  |
-| Admitted: cleanup | `record-stop` (host-issued)                                                                                                    | It ends a recording a call started before Plan began. It reaches the runtime in every posture, so the screencast never runs on to its own bound, and in Plan it keeps nothing: the answer says `recordingNotKept: plan-mode-read-only`.                                                                                         |
+| Verdict in Plan | Operations                                                                                                                     | Why                                                                                                                                                                                                                                                                                                                             |
+| --------------- | ------------------------------------------------------------------------------------------------------------------------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Admitted: reads | `status`, `snapshot`, `read-page`, `screenshot`, `diagnostics`, `audit`, `page-tools`, `tab-list`, `wait`, `flow-list`, `help` | Each reads what the open page or the Project already holds: tab/dialog status, the outline, text, pixels (kept as this thread's own capture), what the page already logged, accessibility findings or the browser's own record of the load, the tab list, a state the page reaches by itself, the saved flows, or static usage. |
+| Admitted        | `stop`                                                                                                                         | It closes only this thread's own Browser.                                                                                                                                                                                                                                                                                       |
+| Each step       | `steps`                                                                                                                        | Each step is admitted as a call of its own, so a batch of reads runs and the first step that would change something ends it.                                                                                                                                                                                                    |
+| Refused         | `navigate`, `tab-open`                                                                                                         | A request, a new page.                                                                                                                                                                                                                                                                                                          |
+| Refused         | `click`, `type`, `press`, `select`, `drag`, `hover`                                                                            | Input reaches the page; hover runs its handlers and opens menus.                                                                                                                                                                                                                                                                |
+| Refused         | `scroll`, `resize`                                                                                                             | The page moves or changes size and emulation, which it may answer with requests (more of the page, other images).                                                                                                                                                                                                               |
+| Refused         | `tab-switch`, `tab-close`                                                                                                      | Which page is shown changes, or a page closes.                                                                                                                                                                                                                                                                                  |
+| Refused         | `upload`, `download-save`, `sign-in`, `type-secret`, `run-script`, `page-tool-call`                                            | Files leave the workspace or enter it, the person acts on the page, a thread secret is filled into a field, arbitrary JavaScript runs, or a declared form is filled and submitted.                                                                                                                                              |
+| Refused         | `flow-save`, `flow-run`                                                                                                        | A save writes the Project's flows; a replay acts.                                                                                                                                                                                                                                                                               |
+| Admitted: reads | `record-start`, `record-stop` (host-issued around `record: true`, or asked directly)                                           | A recording is a read of the page, as a screenshot is, kept as this thread's own capture, so `record: true` on a `steps` batch of reads runs and keeps it. A recorded `flow-run` is refused before its recording starts, because the replay acts.                                                                               |
 
 - Every other gate applies to an admitted read unchanged: the thread's
   authority and model binding, the origin approval (a page this model or
@@ -92,10 +93,10 @@ the page, the workspace, or the person is reached.
   `apps/server/src/browser/browserToolOperations.ts`, keyed by the operations
   the definition advertises and the two the host issues around a recorded
   call, so a new operation does not compile until it takes a row. `audit`,
-  admitted exactly where `diagnostics` is, takes the `reads` row. A recording
-  does not follow `screenshot`: the thread keeps it as an artifact, so its
-  start is refused in Plan and the call it wraps never runs. A recording
-  already running when Plan begins is stopped and discarded.
+  admitted exactly where `diagnostics` is, takes the `reads` row, and so do
+  `record-start` and `record-stop`, which follow `screenshot`: a recording
+  running when Plan begins goes on, and its stop keeps it (maintainer
+  decision, 2026-12-07).
 
 ## Page snapshot
 
@@ -191,14 +192,17 @@ the page, the workspace, or the person is reached.
   unless it is a `read-page` or includes it. Each still reads the page's text
   for the hash. Neither records the page unless the call is a `steps` or
   `flow-run` that asks with `record: true`, and then only while that call runs.
-- **Recording a call.** `record: true` on `steps` or `flow-run` keeps a short
-  animated PNG of the page while the call runs, as a thread capture the person
-  can attach to a pull request; the model never receives the animation. It
-  needs a page already open and is admitted like a `screenshot`, except that
-  Plan refuses it ([Plan mode](#plan-mode)); a start that is refused answers `recording-refused` with the refusal, and the call does
+- **Recording a call.** `record: true` on `steps` or `flow-run` keeps a WebM
+  video of the page while the call runs, as a thread capture the person
+  can attach to a pull request; the model never receives the video. It
+  needs a page already open and is admitted like a `screenshot`, in Plan
+  too, where only a recorded `flow-run` is refused ([Plan mode](#plan-mode));
+  a start that is refused answers `recording-refused` with the refusal, and the call does
   not run. The call's answer carries `recording` (`captureId`, `frames`,
   `durationMs`, and `truncated` when a bound cut it short) or
-  `recordingNotKept` with the reason. Starting and ending a recording leave
+  `recordingNotKept` with the reason; while the person records the page, or
+  once they start recording it, the reason says so in words and nothing of the
+  agent's is kept ([Browser captures: Recordings](browser-captures.md#recordings)). Starting and ending a recording leave
   the observation revision where it was, so a batch's first step may name the
   revision the call before it returned, and the next call may name the one the
   batch returned. The bounds, the frames, the credential rule, and the
@@ -390,7 +394,13 @@ the page, the workspace, or the person is reached.
   `navigate` or `tab-open` under the context's allowlist, and a person's
   typed address within the exact scheme, host, and port they typed. An
   admitted page-started main navigation supersedes that named load, and a
-  main document commit ends it. A renderer start, a subframe, an
+  main document commit ends it. On desktop a named load first stops the
+  tab's page and waits, at most two seconds, for it to report stopping, so
+  that page's own abort is not taken for the new load's failure. While it
+  waits, the page's own top-level moves and redirects are refused and grant
+  no site: the named load replaces that page, and a page must not gain a site
+  from a person's typed address (the
+  [host-authority hard line](../architecture.md#hard-lines)). A renderer start, a subframe, an
   extension's load, a script, and a held or reopened page never borrow the
   named-load exception. On the headless Browser the tab's document guard
   does not pause a committed out-of-process frame's own moves or a
@@ -419,20 +429,35 @@ the page, the workspace, or the person is reached.
 
 ## Actions
 
-- `type-secret` fills a verified editable input (including password and login
-  fields, on both desktop and headless pages) with a one-use secret handle
-  returned by `octant_request_secret` (`delivery: "handle"`), without returning
-  the value, a screenshot, or page text to the model (maintainer decision,
-  2026-12-04). Available in attended Work and Code turns outside Plan; Chat,
-  Plan, routines, child runs, and terminal grants refuse it, and `steps` batches
-  refuse it. The host validates the handle and the target input before asking or
-  redeeming; below Full access and under Strict each `type-secret` asks the
-  person once naming the site origin and secret label (never remembered); at
-  Full access outside Strict no second typing prompt is required beyond the
-  person's secret-card answer and any profile site approval. The value is
-  redeemed once immediately before dispatch, never journaled or returned, and
-  released on completion. Notice: as with any website form, the page's own
-  scripts receive what is typed into its DOM.
+- `type-secret` fills a verified input (on both desktop and headless pages) with
+  a one-use `browser-type-secret` handle returned by `octant_request_secret`
+  (`delivery: "handle"`, `purpose: "browser-type-secret"`), without returning
+  the value, a screenshot, or page text to the model (maintainer decisions,
+  2026-12-04 and 2026-12-09). Available in attended Work and Code turns outside
+  Plan; Chat, Plan, routines, child runs, and terminal grants refuse it, and
+  `steps` batches refuse it. Each Browser handle is bound to the exact HTTP(S)
+  origin shown on the secret card; `type-secret` refuses any other top-level
+  origin (`origin-mismatch`), refuses cross-origin or opaque/sandboxed `<iframe>`
+  targets even when the top-level page matches (`unapproved-page`), and refuses
+  handles issued for another consumer (`other-purpose`). For masked fields
+  (`secret: true`, including any stored, remembered, multi-line, or
+  `account-password` value), both desktop and headless runtimes admit only
+  visible, enabled, non-readonly `<input type="password">` or
+  `<input type="text"|"tel"|"number">` carrying an explicit credential
+  `autocomplete` token (`current-password`, `new-password`, `one-time-code`,
+  `cc-number`, `cc-csc`) and refuse `<textarea>`, `contenteditable`,
+  `<input type="search">`, and plain `<input type="text">` with an actionable
+  note (re-checking origin and target immediately before typing on both desktop
+  and headless runtimes). For explicitly non-secret pasted single-line token
+  fields (`secret: false`, such as an email field in a multi-field card),
+  visible enabled non-button `<input>` controls are admitted while `<textarea>`
+  and `contenteditable` remain refused. Under Strict each `type-secret` asks the person once naming the site
+  origin and secret label (never remembered); outside Strict, at every level but
+  Plan (maintainer decision, 2026-12-07), no second typing prompt is required
+  beyond the person's secret-card answer and any profile site approval. The
+  value is redeemed once immediately before dispatch, never journaled or
+  returned, and released on completion. Notice: as with any website form, the
+  page's own scripts receive what is typed into its DOM.
 - `hover` moves the pointer over an element, for menus that open on hover.
 - `select` chooses one option of a list by its value or its label. A list with
   no such option refuses at once instead of waiting.
@@ -465,10 +490,11 @@ the page, the workspace, or the person is reached.
 
 ### Upload
 
-Below Full access a file leaves this computer through a page only after a
-person approves its file authority. Ordinary uploads use the thread's workspace
+Under Strict below Full access a file leaves this computer through a page only
+after a person approves its file authority. Ordinary uploads use the thread's workspace
 and an answer the person may remember for the site, folder and profile; a recurring routine may
-instead use the explicit manifest below. At Full access an upload does not ask
+instead use the explicit manifest below. At Full access, and outside Strict at
+every level but Plan (maintainer decision, 2026-12-07), an upload does not ask
 and the path checks below still hold
 ([the Full access rule](approvals.md#guardrail-levels-and-strict); maintainer
 request, 2026-11-12). An unanswered ask waits for its answer and never
@@ -498,7 +524,7 @@ expires into a refusal (maintainer decision, 2026-11-13).
   a later action, so the copies stay until the page's browsing context closes
   (at most 8 uploads' worth per context, the oldest deleted first), and are
   deleted then, or at once if the upload never reached the page.
-- For an ordinary upload below Full access, the person is asked, naming each file with its size and the site:
+- For an ordinary upload under Strict below Full access, the person is asked, naming each file with its size and the site:
   "Let the agent upload report.pdf (12 KB) to https://example.com?" The answer
   covers those files to that site once, or, with "Always allow", later uploads
   to that site from that folder in that profile: the remembered answer is
@@ -531,14 +557,10 @@ expires into a refusal (maintainer decision, 2026-11-13).
   treat as its root. Broader approved-folder selection belongs only to an
   explicit recurring manifest. At Full access the same agent already holds an
   unwrapped shell and an open network, so an ask on an upload protects nothing
-  the shell does not already reach; below it the ask stays and can be
+  the shell does not already reach; below it under Strict the ask stays and can be
   remembered per site, folder and profile.
 
 ### Recurring upload manifests
-
-Scope hold: upload manifests take no new scope until
-[the Full access rule](approvals.md#guardrail-levels-and-strict) is built
-(maintainer request, 2026-11-12).
 
 Settings › Data & storage › Recurring uploads lets a local person review a
 separate file permission for one enabled local Work/Code routine, its current
@@ -588,7 +610,7 @@ not establish packaged or personal-account acceptance.
 
 A file comes from a page into a thread's workspace only while a switch is on.
 At Full access the switch is on by default and a save does not ask; below Full
-access the person turns it on and answers for the file, an answer they may
+access the person turns it on, and under Strict answers for the file, an answer they may
 remember for the site, folder and profile, or separately reviews the bounded routine download manifest below
 ([the Full access rule](approvals.md#guardrail-levels-and-strict); maintainer
 request, 2026-11-12). At Full access a download is not kept waiting for a
@@ -608,8 +630,24 @@ window.
   before: the runtime cancels it, and the action's answer says nothing about
   it. For a thread at Full access a download is held whatever the switch says.
 - **Holding.** With the switch on, a download a page starts while an agent
-  action of the agent tool runs (the action and the settling after it) is held:
-  the runtime keeps the file in a private temporary folder of the host (never
+  action of the agent tool runs (the action and the settling after it) is held.
+  While a main-frame navigation the action started on the front page has
+  neither opened a page nor become a download, the headless runtime keeps
+  holding until one of them happens, for at most two seconds; a No Content
+  answer (how a refused hop is answered) or a navigation that fails for a
+  reason other than being aborted ends the wait at once. A link to a file ends
+  its navigation before the browser reports the download, so on a busy machine
+  the report could otherwise arrive after the action answered and the file
+  would be cancelled. A new tab the action opens is awaited the same way from
+  its first hop, until a download is reported on the page that opened it, the
+  tab shows a page at that address, or the two seconds pass; its closing does
+  not end the wait, because a tab that became a download closes before the
+  download may be reported. A new tab that ends on an error page or a No
+  Content answer waits the full two seconds. A page that closes ends its own
+  wait, and a cancelled action does not wait. A navigation aborted by the page
+  itself (a script stopping the load, or a removed frame) looks like one that
+  became a download, so it costs the full two seconds.
+  The runtime keeps a held file in a private temporary folder of the host (never
   the workspace) and cancels it as soon as more than 25 MB has arrived. At
   most 5 files are held per browsing context, the oldest discarded first. Both
   caps are Settings defaults the person can change (Settings › Permissions ›
@@ -627,10 +665,12 @@ window.
   still receives the file in its private temporary folder first, because the
   size cap and the type sniff need the bytes before they reach the workspace;
   a file over the cap is still stopped; a symbolic link on the path is still
-  refused; and the save is still journaled. A turn on a paired device, which
-  is not at the computer the file would land on, and a routine's manifest,
-  which names its own destination, save nothing this way. Below Full access
-  nothing changes: the file is held and `download-save` asks.
+  refused; and the save is still journaled. A turn on a restricted, below-Full,
+  or hub-introduced device, and a routine's manifest, which names its own
+  destination, save nothing this way; a Full person-paired device saves as a
+  local window does. Below Full access
+  nothing changes: the file is held, and `download-save` asks under Strict and
+  saves with no card outside it (maintainer decision, 2026-12-07).
 - **The person's own download.** A download the person starts in the Browser
   pane saves to the person's Downloads folder at every level, whatever the
   switch says; it never enters the workspace and the agent is told nothing
@@ -654,7 +694,7 @@ window.
   The headless runtime currently supplies no complete-chain receipt. Omitting
   it preserves ordinary per-file review and grants no recurring authority.
 - **Saving.** `download-save` names a reported `downloadId`. The server checks
-  the file, then, below Full access, asks the person: "Let the agent save report.pdf
+  the file, then, under Strict below Full access, asks the person: "Let the agent save report.pdf
   (1.2 MB, PDF) into this thread's workspace? Page: https://example.com.
   Download source: https://example.com → https://files.example.com." It
   names the file, its size, its type, the requesting page and the attested
@@ -702,9 +742,17 @@ window.
   runtime issued and the server resolves the rest, so no route and no paired
   device can name a host path or save a file. A CLI in a thread terminal and
   Plan mode refuse (`download-needs-a-person`, `plan-mode-read-only`), and
-  such a turn holds no download. A paired device's turn saves as a local
-  window's does (maintainer decision, 2026-11-12; not built yet: today it
-  refuses with `download-needs-this-computer`). A routine's or a subagent's turn follows upload: the question goes
+  such a turn holds no download. A Full person-paired device's turn holds and
+  saves downloads as a local window's does (maintainer decision, 2026-11-12),
+  while restricted, below-Full, and hub-introduced devices remain refused with
+  `download-needs-this-computer`. In a Full person-paired browser, the thread's
+  Browser panel shows the direct "Let agents download files" switch (over
+  `/api/shell/settings`) and the thread's journaled download receipts (over
+  `POST /api/browser/downloads`, admitted only for a local window or Full
+  person-paired device that can open the thread), and Computer settings ›
+  Permissions exposes the full Browser uploads and downloads settings and
+  Recurring downloads manifests; restricted, read-only, and hub-introduced
+  sessions see none of these controls and are refused on the routes. A routine's or a subagent's turn follows upload: the question goes
   to a window that can see the thread, and an unanswered question waits in Needs you and saves nothing until it is answered. A batch cannot hold `download-save`.
 - Rationale: an agent's download is a file written by a page into a folder the
   thread's own file tools and a shell can reach, so below Full access it keeps
@@ -838,7 +886,7 @@ runs, not when it was recorded.
   what each changed; a replay that finishes answers as a `steps` batch does. A
   replayed navigation still raises its origin approval, and the replay's own
   steps are recorded like any other operation of the agent. `flow-run` with
-  `record: true` keeps an animated recording of the replay, as a `steps` batch
+  `record: true` keeps a video recording of the replay, as a `steps` batch
   does ([Results](#results)); a saved flow never holds a recording.
 - **Who may.** The thread's own agent in Work and Code saves, lists, and runs. A
   paired device's turn saves and runs as a local window's does (maintainer
@@ -1101,8 +1149,8 @@ needed.
 
 - `sign-in` (with an optional `reason`, at most 300 characters) hands the open
   page to the person when it needs an account. It needs a page open already, in
-  the desktop app's own Browser: a headless page reaches the person only as a
-  picture, and typing into its password field is refused like any other
+  the desktop app's own Browser: a headless page reaches a window only as a
+  live view, and typing into its password field is refused like any other
   relayed typing, so there it is refused (`sign-in-needs-the-app-browser`).
 - The person sees a card in the thread: "The agent asks you to sign in on
   example.com", the reason, and **Continue** and **Cancel**. Work shows it with
@@ -1152,15 +1200,24 @@ needed.
   items saved for other sites. At most 20 are listed, with a mark when more
   exist, and only while the store is linked and unlocked; a locked or
   unlinked store is refused as such. A window may instead type the item's
-  three immutable ids. The review names the exact HTTPS origin and port, top
-  frame, profile, Project/task scope and the eight-hour end before **Allow
-  selected item** records permission.
-  **Revoke permission** removes it. This records no authentication result,
-  grants no iframe or script access. Saving permission fills nothing.
-  **Review login form** names the selected fields and exact submission/return
-  sites before separate **Fill selected fields** and **Submit sign-in form**
-  actions. Filled/authentication-required outcomes do not mean signed-in.
-  MFA, CAPTCHA, passkeys and ambiguous forms remain manual. Cancellation before
+  three immutable ids. Outside Strict (maintainer decision, 2026-12-09),
+  picking a matching login (or opening the dialog when one matches and no grant
+  exists yet) inspects the active top-frame form immediately and offers one
+  reviewed **Fill login** action (naming the exact HTTPS origin and port, top
+  frame, profile, scope defaulting to this thread and page, selected fields,
+  and submission/return sites) that stages and revalidates before saving the
+  eight-hour permission and filling under observation exclusion (revoking the
+  grant if commit does not complete), followed by **Submit sign-in form** (or
+  **Allow without filling** when no password form is visible yet). Under
+  Strict, the streamlined shortcut is refused (`unsupported`, dropping cleanly
+  to multi-step controls if toggled mid-flow) and the separate item review
+  (**Allow selected item**), form review (**Review login form**), **Fill
+  selected fields**, and **Submit sign-in form** actions remain unchanged.
+  **Revoke permission** removes any saved grant. Saving permission records no
+  authentication result and grants no iframe or script access. Filled/authentication-required outcomes do not mean signed-in.
+  MFA, CAPTCHA and ambiguous forms remain manual; a
+  [passkey](browser-profiles.md#passkeys) is finished by the person at the
+  macOS prompt. Cancellation before
   native commit prevents it; after start, the receipt states possible/completed
   effect, not undo. Exact approved SSO hops keep the same task/profile with a
   bounded top-frame/view-only admission, without widening agent origins. Its
@@ -1179,10 +1236,6 @@ The page is the person's as much as the agent's. Neither takes it from the
 other without saying so, and the server, not the pane, decides.
 
 ### Recurring download manifests
-
-Scope hold: download manifests take no new scope until
-[the Full access rule](approvals.md#guardrail-levels-and-strict) is built
-(maintainer request, 2026-11-12).
 
 Settings › Data & storage › Recurring downloads lets a local person review a
 separate file permission for one enabled local Work/Code routine, its current
@@ -1322,8 +1375,10 @@ packaged, personal-account or cross-platform acceptance evidence.
 
 ### A paired device holds the page
 
-Built (maintainer request, 2026-11-18). A device the host's own
-person paired takes over a page of the desktop's native Browser, drives it,
+Built (maintainer request, 2026-11-18; headless pages, the wait for the
+agent's step and the bounds below, 2026-12-07). A device the host's own
+person paired takes over a page of the desktop's native Browser or the
+headless Browser, drives it,
 and hands it back as a window of this computer does; it answers a `sign-in`
 card from that device; it opens and acts on profile pages
 ([Browser profiles: what a device sees](browser-profiles.md#what-a-paired-device-sees-of-a-signed-in-page));
@@ -1337,20 +1392,40 @@ control path was removed with this build.
   carries the host Browser; [Agent access](agent-access.md)), a routine, a
   subagent, a terminal CLI and a caller with no session are refused
   `remote-control-not-person` (403) before any page is touched. The route,
-  not the client, decides.
+  not the client, decides. This holds with Strict off: it protects the hard
+  line that a phone or web client never exceeds what the person allowed on
+  the host, and a device below Full was allowed less than the page's
+  controls.
 - **One page, one lease.** Take over from a device opens a lease bound to the
   thread, the Browser context, the tab, the top document, the profile, the
   page's origin policy version and the device's id, session and credential
   generation. It is the same sign-in hold (`waitingForPerson` is `take-over`),
   not a second mechanism. One controller holds a page at a time: a second
   device's take-over is refused `browser-page-held-elsewhere`, and the device
-  that holds it may hold no other page on the host. At most four leases are
-  live on a host at once. A lease never reaches another tab, another thread's
-  page, a headless page or a dedicated page; a tab the page opens is offered
-  to the device as a new take-over, not added to the lease.
+  that holds it may hold no other page on the host. A host has no cap on how
+  many pages devices hold at once. A lease never reaches another tab, another
+  thread's page, a Chat page or a dedicated page; a tab the page opens is
+  offered to the device as a new take-over, not added to the lease.
+- **A take-over waits for the agent's step.** Take over asked while the
+  agent's action runs on the page is not refused: the page is reserved at
+  once, the agent's next call is refused as for a held page, and the lease
+  starts when the running action ends. A device that goes away while it waits
+  gives the page back to the agent. The device says it is taking over after
+  the agent's current step.
 - **Local input wins.** A key, click or scroll at this computer ends the
   device's lease at the native boundary (**Reclaim locally**, as for the owner
-  path), and the hold stays the person's at the window. The toolbar there
+  path), and the hold stays the person's at the window. On a headless page,
+  which has no local input of its own, a relayed action from a window of this
+  computer ends the lease `reclaimed-locally` and then runs. Another device
+  the person paired at Full takes the page over the same way: its relayed
+  action ends the lease `taken-over`, the holding device says "Another of your
+  devices took over the page", and the action runs (maintainer decision,
+  2026-12-09). Both devices are the person, so no hard line is involved and
+  nothing is refused. Any other device's relayed action (one paired below
+  Full, or a hub-introduced device) is refused while the hold lasts, and the
+  holder keeps the page: the route tells the service whether the device is
+  the host's person. That refusal holds with Strict off, since a phone or web
+  client never exceeds what the person allowed on the host. The toolbar there
   names the device holding the page ("Held from" and the device's name).
 - **The agent stays paused while the lease is live.** The agent tool's next
   call does not take the page back from a live lease, unlike a window's
@@ -1371,11 +1446,15 @@ control path was removed with this build.
   mouse event, by the debugger (`Input.dispatchMouseEvent`, which the
   supported Electron runtime also reports through `before-mouse-event`) or by
   native injection. Every event that reaches the local gate during a lease is
-  therefore the person at the Mac, and reclaims.
+  therefore the person at the Mac, and reclaims. A headless page takes the
+  same commands on a debugger session of its own.
   - Pointer: touch `tap`, `long-press`, and `drag` (start, moves, end), with
     coordinates in the frame the device was shown; a paired browser with a
     mouse sends its clicks and drags as these. `scroll` carries deltas and is
-    dispatched as a touch scroll gesture.
+    dispatched as a touch scroll gesture on the desktop app's page and as a
+    wheel scroll gesture on a headless page: on hosted CI's Linux runner the
+    headless Browser finished a touch gesture without scrolling the page, and
+    a headless page has no `before-mouse-event` gate to trip.
   - Not offered: hover, a right or middle button and mouse-precise text
     selection, which only mouse events produce. A page that needs one shows
     "Finish this on the computer" on the device rather than falling back to
@@ -1394,10 +1473,14 @@ control path was removed with this build.
   frame it was aimed at. An event aimed at a frame older than the page's last
   navigation, tab change or viewport change is dropped and answered
   `stale-frame`, so a tap meant for one page never lands on the next.
-- **Frames back.** The host sends JPEG screencast frames of that one tab, at
-  most 1920 by 1200 and 4 MiB each, at most ten a second, fewer when the
-  device reads them slowly (a frame the device has not read is replaced, never
-  queued). Frames are person-only and volatile: they never enter agent
+- **Frames back.** The host sends JPEG frames of that one tab at the page's
+  own size, at most 7680 by 4320 and 16 MiB each, at most 30 a second, fewer
+  when the device reads them slowly (a frame the device has not read is
+  replaced, never queued). These are resource bounds on one stream, not
+  limits on the person: the largest frame a decoder takes in one piece, the
+  largest message the stream carries, and the screen's own rate, and they
+  apply with Strict off. A headless page's picture is taken at most once a
+  frame and shared by the lease and every watcher of the page. Frames are person-only and volatile: they never enter agent
   observations, captures, artifacts, the journal, an export or a log, and a
   client keeps none beyond the one it shows. The phone hides the frame when
   it goes to the background, so the app switcher's snapshot holds none.
@@ -1405,6 +1488,21 @@ control path was removed with this build.
   blanked) while brokered fill or a bounded page script holds the page's
   private custody, while a native permission or authentication prompt is
   over the page, and while the tab shows a page outside the lease's document.
+- **Watching a headless page.** The Browser pane of a window that may see the
+  thread, and a device the person paired, show the thread's headless page live
+  while the pane is visible, without taking it over. A watch holds nothing: it
+  is not an agent action, the agent keeps acting, and any number of windows and
+  devices watch the one shared picture alongside a lease. It reads the same
+  frames as a hold under the same frame rules, withheld while a page script
+  holds the page and, under Strict, while the page shows a credential field,
+  checked before and again after each picture is taken; a picture is sent
+  only of the document both checks saw;
+  outside Strict a watcher sees what the window shows. When the watch is
+  refused or drops, the pane shows its still picture and tries again shortly.
+  A native page is on screen at the window already and is not watched. A
+  device below Full, a hub-roster device, an agent grant and a caller with no
+  session are refused `remote-control-not-person`, with Strict off too: a
+  phone or web client never exceeds what the person allowed on the host.
 - **Clipboard.** The host's clipboard is the person's at this computer and
   never reaches a device: a copy in the page stays on the host, and no device
   request reads it. A paste on the device is the device's own clipboard,
@@ -1430,8 +1528,9 @@ control path was removed with this build.
 - **Credentials.** Octant's Browser offers no saved-password autofill of its
   own, so nothing autofills into a frame. Brokered 1Password fill is the
   person's act, and a device that acts as the person (paired at Full, or an
-  owner device the host honors) starts it on the page it holds as a window
-  does (maintainer decision, 2026-12-01): `/api/browser/credential-use`
+  owner device the host honors) starts it on the native page it holds as a
+  window does (maintainer decision, 2026-12-01); a headless page has no
+  brokered fill, held or not: `/api/browser/credential-use`
   answers it for the list of saved logins, **Login permission**, revoke,
   **Review login form**, **Fill selected fields** and **Submit sign-in
   form**. The paired browser shows the window's dialog with the list in place
@@ -1469,16 +1568,14 @@ control path was removed with this build.
   a changed session or a revoked device ends the review. A flow's steps never
   run while a lease holds the page.
 - **End on disconnect.** The lease lives only while the device's frame stream
-  is open. It ends when the stream closes and does not reopen within 30
-  seconds, when no input or frame read arrives for 60 seconds, when the
-  device is revoked or its session ends (at once, before another event is
-  dispatched), when the thread is archived or the page stops, and at host
-  restart, which restores no lease. An event already sent may have acted and
-  is never retried.
-- **Rate limits.** At most 60 events a request and 240 events a second per
-  lease, text at most 4,096 characters a minute per lease, and one frame
-  stream per lease; past a limit the request is answered 429 with
-  `Retry-After` and nothing in it is dispatched. A lease's requests share the
+  is open. It ends on Hand back, when the stream closes and does not reopen
+  within 30 seconds, when the device is revoked or its session ends (at once,
+  before another event is dispatched), when the thread is archived or the
+  page stops, and at host restart, which restores no lease. A lease with no
+  input has no idle end. An event already sent may have acted and is never
+  retried.
+- **Request shape.** At most 60 events a request and one frame stream per
+  lease. There is no input rate cap of its own; a lease's requests share the
   device's ordinary request budget.
 - **Journal.** Taking over from a device is journaled, unlike at a window,
   because every remote change names its principal: `browser.remote-hold-started@1`
@@ -1746,7 +1843,7 @@ Several threads of one Project may each drive their own page at the same time.
   page does not hold up another's click. Actions on the same page still run one
   at a time, in the order they were asked.
 - The person sees the pages in the Project browser dock's tab strip
-  ([Workspace](workspace.md#tool-lifecycles)): page title or
+  ([Workspace](workspace-tool-lifecycles.md)): page title or
   host, the owning thread's title, and an "Agent active" mark. The list is a
   server route (`/api/browser/project-agent-pages`) for a window that holds the
   Project; it names a thread's page only when the window also holds that
@@ -1776,7 +1873,9 @@ takes `source` and the
 profile and takes no additional script approval at Full access. Existing site,
 profile, model, window, Project and thread authority still apply. Headless,
 paired, routine, managed-subagent and terminal-grant callers are refused. Work
-below Full access asks Code's one-use script permission below (under
+below Full access outside Strict runs it with no card, as Code does
+(maintainer decision, 2026-12-07); where its Strict cannot be read it asks Code's one-use
+script permission below (under
 [Octant adds no restrictions of its own unless Strict is on](approvals.md#approval-policies);
 built): both tools ask through one shared function, so the card, who may be
 asked and what invalidates the answer cannot differ, and under the thread's
@@ -1786,7 +1885,8 @@ script only while the thread still holds the level its turn began with: a
 level changed mid-turn, either way, refuses the script and withholds a result
 already on its way. Scripts cannot enter `steps` or saved/replayed flows.
 
-Below Full access, a local Code or Work task may request a separate one-use
+Below Full access, unless the thread is outside Strict, a local Code or Work
+task may request a separate one-use
 script permission; the page's own site and profile approval must already
 stand. The prompt shows the exact source and HTTPS origin, names the task
 and selected profile, and explains that it grants the page's account authority,
@@ -1918,11 +2018,11 @@ outside content like every observation.
   Only the agent tool may send either action; a route that names no caller is
   refused.
 
-**Who is asked.** Below Full access every call asks the person: the card names
+**Who is asked.** Under Strict below Full access every call asks the person: the card names
 the site, the tool as the page named it and the arguments, and its answer
-covers that call once and is never remembered. At Full access a call runs
-without asking, unless it is one [the Full access
-rule](decisions.md#the-full-access-rule)'s existing closed list covers: paying,
+covers that call once and is never remembered. At Full access, and outside
+Strict (maintainer decision, 2026-12-07), a call runs without asking, unless it is one [the Full access
+rule](approvals.md#guardrail-levels-and-strict)'s existing closed list covers: paying,
 buying, or sending a message as the person. That entry is recognised in what
 the page declared (the tool's name and description and its parameters' names
 and descriptions name paying, buying, an order or a card, or sending, a
@@ -1985,17 +2085,18 @@ hold either way.
   document, and leaves the counters unread while someone else holds the
   developer tools.
 - Recording runs against real Chromium in both Browsers: the smoke test above
-  records a batch into an animated PNG with the frame count its answer names,
-  keeps the revision the batch answered with current, withholds a page with a
-  password field, keeps no frame of the error and blank pages a refused
-  off-origin link leaves, and refuses Plan and a page that is not open; the
+  records a batch into a WebM video the Browser's own encoder made, keeps the
+  revision the batch answered with current, under Strict withholds a page with a
+  password field and keeps no frame of the error and blank pages a refused
+  off-origin link leaves, and refuses a page that is not open, in Plan as
+  outside it; the
   desktop real-page test records the desktop Browser's actions through its own
   debugger attachment, lets the attachment go when the recording ends,
   withholds a credential page, and keeps no frame of a site the person took
-  the view to that the thread did not approve (both read each kept frame's
+  the view to that the thread did not approve (both read each encoded frame's
   pixels). `browserAppManagedTools.test.ts` covers the start, the stop after a
   failed step, a Browser that cannot record, and the `record` argument;
-  `browserRecording.test.ts` covers the animated PNG, its bounds, and which
+  `browserRecording.test.ts` covers the WebM file, its bound, and which
   frames may be kept.
 - `apps/server/src/browser/browserThreadOwnership.test.ts` covers one thread's
   page being out of reach of another thread, a subagent, and another thread's
@@ -2009,8 +2110,9 @@ hold either way.
   `browserToolPlanCalls.test-support.ts`, keyed like `BROWSER_OPERATION_EFFECT`:
   each read (`audit` included) runs on the open page without asking, each
   refused operation reaches neither the page nor the person, a recorded batch
-  or replay is refused before anything runs, a recording started before the
-  thread moved into Plan is stopped and keeps nothing, a batch stops at its first refused
+  of reads runs and keeps its recording, a recorded replay is refused before
+  anything runs, a recording started before the thread moved into Plan is
+  kept, a batch stops at its first refused
   step, and a read of a page the model was not approved for still asks.
   `terminalBrowserGrantService.test.ts` covers a terminal read in Plan.
   `browserFlowService.test.ts` covers saving, replacing, listing, deleting,
@@ -2050,10 +2152,12 @@ thread and is framed as evidence, never instructions.
   retains its existing behavior. Selection expires after 60 seconds, and a
   point read has a 10-second deadline. Navigation, replacement, credential
   observation pause, Stop or revoked authority prevents late fresh evidence.
-- Native and headless point reads share one fixed top-frame reader and capture
-  sequence. It rechecks approved origin, frame/loader/node identity, viewport
-  and credential protection across DOM and screenshot waits. It never enters
-  a child frame to inspect an element. A crop overlapping editable content or
+- Native and headless point reads share one fixed reader and capture
+  sequence. A note's read rechecks approved origin, frame/loader/node
+  identity, viewport and credential protection across DOM and screenshot
+  waits, and never enters a child frame to inspect an element. The element
+  picker's read differs in origin, credential and frame rules
+  ([Picking an element](browser-captures.md#picking-an-element)). A crop overlapping editable content or
   an uninspected iframe/embed region is withheld. Native protocol inspection
   also detects closed shadow roots on ordinary elements. Open shadow roots are
   walked independently of their host bounds, and overflowing contenteditable

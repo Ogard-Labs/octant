@@ -29,6 +29,9 @@ export const NIGHTLY_CLIENT_CHANNELS = {
   browserSurfaceAttach: "replaced",
   browserSurfaceBounds: "replaced",
   browserSurfaceCommand: "local",
+  browserSurfaceFind: "brokered",
+  browserSurfaceFindEvent: "brokered",
+  browserSurfaceZoom: "brokered",
   browserSurfaceDetach: "replaced",
   // Nightly has no native page view to capture; its card keeps the host's picture.
   browserSurfacePreview: "replaced",
@@ -49,6 +52,7 @@ export const NIGHTLY_CLIENT_CHANNELS = {
   canvasPrototypeResize: "brokered",
   canvasPrototypeClose: "brokered",
   canvasPrototypeDrawn: "brokered",
+  canvasPrototypeAppResult: "brokered",
   canvasPrototypeEvent: "brokered",
   appUpdateState: "local",
   appUpdateCheck: "local",
@@ -92,6 +96,7 @@ export const NIGHTLY_CLIENT_CHANNELS = {
   openCodeExternalEditor: "local",
   listOpenInApplications: "local",
   openCodeCheckoutInApplication: "local",
+  openTerminalPathInApplication: "local",
   openInNewWindow: "brokered",
   openSettings: "local",
   quitShortcutHint: "local",
@@ -121,9 +126,12 @@ export const NIGHTLY_CLIENT_CHANNELS = {
   saveSupportBundle: "local",
   downloadThreadVideoArchive: "local",
   saveBrowserProofScreenshots: "local",
+  writeBrowserProofScreenshot: "local",
   windowCaptureList: "local",
   windowCapturePermission: "local",
   windowCaptureTake: "local",
+  openFullDiskAccessSettings: "local",
+  revealAppInFinder: "local",
   setProviderCredential: "local",
   listProviderApiKeys: "local",
   addProviderApiKey: "local",
@@ -181,6 +189,10 @@ export const NIGHTLY_CLIENT_CHANNELS = {
   remoteServerPageSigned: "octant-only",
   remoteServerPageForgetHost: "octant-only",
   remotePortForwardOpen: "octant-only",
+  remotePortForwardClose: "octant-only",
+  // The Nightly client has no host dialogs of its own to move into the window.
+  windowAskRequest: "octant-only",
+  windowAskReply: "octant-only",
 } as const satisfies Readonly<Record<ChannelKey, NightlyChannelClass>>;
 
 const CLASS_BY_CHANNEL: ReadonlyMap<string, NightlyChannelClass> = new Map(

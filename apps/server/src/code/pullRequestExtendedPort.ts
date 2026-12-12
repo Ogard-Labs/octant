@@ -32,16 +32,24 @@ export interface ParsedPullRequestUrl {
   readonly url: string;
 }
 
-const GITHUB_PR_URL_PATTERN =
-  /^https:\/\/github\.com\/([A-Za-z0-9](?:[A-Za-z0-9-]{0,38}))\/([A-Za-z0-9._-]{1,100})\/pull\/(\d{1,9})(?:\/(?:files|commits|checks)?)?(?:[?#].*)?$/i;
+const PR_URL_PATH_PATTERN =
+  /^\/([A-Za-z0-9](?:[A-Za-z0-9-]{0,38}))\/([A-Za-z0-9._-]{1,100})\/pull\/(\d{1,9})(?:\/(?:files|commits|checks)?)?(?:[?#].*)?$/i;
 
 /**
- * Parses a canonical github.com pull-request URL into owner, repository, and
- * pull-request number. Rejects non-PR URLs and invalid numbers.
+ * Parses a pull-request URL on the Project's GitHub host (github.com unless
+ * the Project's repository lives on an Enterprise host) into owner,
+ * repository, and pull-request number. A URL on any other host is refused, so
+ * a github.com link never resolves against a same-named Enterprise
+ * repository. Rejects non-PR URLs and invalid numbers.
  */
-export function parseGithubPullRequestUrl(raw: string): ParsedPullRequestUrl | undefined {
+export function parseGithubPullRequestUrl(
+  raw: string,
+  host = "github.com",
+): ParsedPullRequestUrl | undefined {
   const trimmed = raw.trim();
-  const match = GITHUB_PR_URL_PATTERN.exec(trimmed);
+  const prefix = `https://${host}`;
+  if (trimmed.slice(0, prefix.length).toLowerCase() !== prefix.toLowerCase()) return undefined;
+  const match = PR_URL_PATH_PATTERN.exec(trimmed.slice(prefix.length));
   if (match?.[1] === undefined || match[2] === undefined || match[3] === undefined) {
     return undefined;
   }
@@ -51,7 +59,7 @@ export function parseGithubPullRequestUrl(raw: string): ParsedPullRequestUrl | u
     owner: match[1],
     repository: match[2],
     number,
-    url: `https://github.com/${match[1]}/${match[2]}/pull/${String(number)}`,
+    url: `https://${host}/${match[1]}/${match[2]}/pull/${String(number)}`,
   };
 }
 
@@ -150,6 +158,9 @@ export interface CodePullRequestExtendedPort {
       readonly threadId: CodeThreadId;
       readonly number?: number;
       readonly until?: PullRequestWatchUntil;
+      readonly current?: () => boolean;
+      readonly prompt?: string;
+      readonly base?: string;
     },
     signal?: AbortSignal,
   ) => Promise<PullRequestExtendedOutcome>;

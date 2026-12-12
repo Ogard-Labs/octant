@@ -19,11 +19,11 @@ import { decideStackMerge } from "@octant/domain/code-pull-request-action-policy
 import type { Journal } from "../persistence/journal";
 import { OCTANT_LOCAL_ACTOR_ID } from "../shellService";
 import type {
-  GhPullRequestActionContextResult,
-  GhPullRequestActionResult,
-  GhPullRequestIdentityRequest,
-  GhPullRequestSummaryResult,
-} from "./ghPullRequestActionPort";
+  ForgePullRequestActionContextResult,
+  ForgePullRequestActionResult,
+  ForgePullRequestIdentityRequest,
+  ForgePullRequestSummaryResult,
+} from "./forgePullRequestPorts";
 
 /** Who is asking: the person at a desktop window, or on a paired phone or web client. */
 export type CodeProjectPullRequestCaller = "local-window" | "remote-device";
@@ -63,79 +63,83 @@ function waitFor(milliseconds: number, signal: AbortSignal): Promise<void> {
 
 export interface CodeProjectPullRequestActionForge {
   editLabels(
-    request: GhPullRequestIdentityRequest & {
+    request: ForgePullRequestIdentityRequest & {
       readonly add: ReadonlyArray<string>;
       readonly remove: ReadonlyArray<string>;
     },
     signal: AbortSignal,
-  ): Promise<GhPullRequestActionResult>;
+  ): Promise<ForgePullRequestActionResult>;
   comment(
-    request: GhPullRequestIdentityRequest & { readonly body: string },
+    request: ForgePullRequestIdentityRequest & { readonly body: string },
     signal: AbortSignal,
-  ): Promise<GhPullRequestActionResult>;
+  ): Promise<ForgePullRequestActionResult>;
   replyToReviewThread(
-    request: GhPullRequestIdentityRequest & {
+    request: ForgePullRequestIdentityRequest & {
       readonly threadNodeId: string;
       readonly body: string;
     },
     signal: AbortSignal,
-  ): Promise<GhPullRequestActionResult>;
+  ): Promise<ForgePullRequestActionResult>;
   review(
-    request: GhPullRequestIdentityRequest & {
+    request: ForgePullRequestIdentityRequest & {
       readonly event: "comment" | "approve" | "request-changes";
       readonly headSha: string;
       readonly body?: string;
       readonly comments?: ReadonlyArray<CodeProjectPullRequestReviewLineComment>;
     },
     signal: AbortSignal,
-  ): Promise<GhPullRequestActionResult>;
+  ): Promise<ForgePullRequestActionResult>;
   requestReviewers(
-    request: GhPullRequestIdentityRequest & {
+    request: ForgePullRequestIdentityRequest & {
       readonly add: ReadonlyArray<string>;
       readonly remove: ReadonlyArray<string>;
     },
     signal: AbortSignal,
-  ): Promise<GhPullRequestActionResult>;
+  ): Promise<ForgePullRequestActionResult>;
   edit(
-    request: GhPullRequestIdentityRequest & {
+    request: ForgePullRequestIdentityRequest & {
       readonly title?: string;
       readonly body?: string;
     },
     signal: AbortSignal,
-  ): Promise<GhPullRequestActionResult>;
+  ): Promise<ForgePullRequestActionResult>;
   react(
-    request: GhPullRequestIdentityRequest & {
+    request: ForgePullRequestIdentityRequest & {
       readonly subjectId: string;
       readonly content: CodePullRequestReactionContent;
       readonly remove?: boolean;
     },
     signal: AbortSignal,
-  ): Promise<GhPullRequestActionResult>;
+  ): Promise<ForgePullRequestActionResult>;
   retarget(
-    request: GhPullRequestIdentityRequest & { readonly baseBranch: string },
+    request: ForgePullRequestIdentityRequest & { readonly baseBranch: string },
     signal: AbortSignal,
-  ): Promise<GhPullRequestActionResult>;
+  ): Promise<ForgePullRequestActionResult>;
   setState(
-    request: GhPullRequestIdentityRequest & { readonly state: "closed" | "open" },
+    request: ForgePullRequestIdentityRequest & { readonly state: "closed" | "open" },
     signal: AbortSignal,
-  ): Promise<GhPullRequestActionResult>;
+  ): Promise<ForgePullRequestActionResult>;
   summary(
-    request: GhPullRequestIdentityRequest,
+    request: ForgePullRequestIdentityRequest,
     signal: AbortSignal,
-  ): Promise<GhPullRequestSummaryResult>;
+  ): Promise<ForgePullRequestSummaryResult>;
   readContext(
-    request: GhPullRequestIdentityRequest,
+    request: ForgePullRequestIdentityRequest,
     signal: AbortSignal,
-  ): Promise<GhPullRequestActionContextResult>;
+  ): Promise<ForgePullRequestActionContextResult>;
 }
 
 export interface CodeProjectPullRequestActionAuthority {
+  /** The Project's repository host, resolved from its remotes; github.com when absent. */
+  repositoryHost?(projectId: CodeProjectPullRequestDetailQuery["projectId"]): string;
   authorizePullRequest(
     windowId: WindowId,
     target: CodeProjectPullRequestDetailQuery,
   ): Promise<
     | {
         readonly status: "authorized";
+        /** The Project's repository host, resolved from its remotes. */
+        readonly host: string;
         readonly linkedThreadIds: ReadonlyArray<string>;
         readonly canonicalTarget?: CodeProjectPullRequestDetailQuery;
       }
@@ -231,9 +235,12 @@ export class CodeProjectPullRequestActionService {
               command.body !== undefined
             ? Buffer.byteLength(command.body)
             : undefined;
+      const host = this.#authority.repositoryHost?.(command.projectId) ?? "github.com";
       this.#record(
         {
           projectId: command.projectId,
+          // Absent for github.com, as every record was before.
+          ...(host === "github.com" ? {} : { repositoryHost: host }),
           repositoryOwner: command.repositoryOwner,
           repositoryName: command.repositoryName,
           number: command.number,
@@ -279,6 +286,7 @@ export class CodeProjectPullRequestActionService {
             repositoryOwner: target.repositoryOwner,
             repositoryName: target.repositoryName,
           },
+          authorized.host,
           signal,
         );
       } catch (error) {
@@ -312,7 +320,12 @@ export class CodeProjectPullRequestActionService {
     }
     const target = authorized.canonicalTarget ?? query;
     return this.#forge.readContext(
-      { owner: target.repositoryOwner, name: target.repositoryName, number: query.number },
+      {
+        host: authorized.host,
+        owner: target.repositoryOwner,
+        name: target.repositoryName,
+        number: query.number,
+      },
       signal,
     );
   }
@@ -334,10 +347,12 @@ export class CodeProjectPullRequestActionService {
     if (first === undefined) return { status: "refused", reason: "empty" };
     // Every pull request must belong to the connected repository before any
     // is read, let alone merged.
+    let host = "github.com";
     for (const item of command.items) {
       const authorized = await this.#authority.authorizePullRequest(windowId, target(item.number));
       if (authorized.status !== "authorized")
         return { status: "refused", reason: "not-authorized" };
+      host = authorized.host;
     }
     const summaries: Array<{
       readonly number: number;
@@ -347,6 +362,7 @@ export class CodeProjectPullRequestActionService {
     for (const item of command.items) {
       const summary = await this.#forge.summary(
         {
+          host,
           owner: command.repositoryOwner,
           name: command.repositoryName,
           number: item.number,
@@ -383,6 +399,7 @@ export class CodeProjectPullRequestActionService {
     };
     for (const [index, item] of command.items.entries()) {
       const identity = {
+        host,
         owner: command.repositoryOwner,
         name: command.repositoryName,
         number: item.number,
@@ -449,7 +466,7 @@ export class CodeProjectPullRequestActionService {
   }
 
   /** Whether the forge shows the pull request merged, read a few times before saying no. */
-  async #landed(identity: GhPullRequestIdentityRequest, signal: AbortSignal): Promise<boolean> {
+  async #landed(identity: ForgePullRequestIdentityRequest, signal: AbortSignal): Promise<boolean> {
     for (let read = 0; read < STACK_LANDED_READS; read += 1) {
       if (read > 0 && !(await this.#waited(signal))) return false;
       const summary = await this.#forge.summary(identity, signal);
@@ -465,7 +482,7 @@ export class CodeProjectPullRequestActionService {
    * and decides; this only gives GitHub the time.
    */
   async #mergeabilityKnown(
-    identity: GhPullRequestIdentityRequest,
+    identity: ForgePullRequestIdentityRequest,
     baseBranch: string,
     wait: () => Promise<boolean>,
     signal: AbortSignal,
@@ -490,13 +507,13 @@ export class CodeProjectPullRequestActionService {
    * review for an older commit instead of refusing it.
    */
   async #review(
-    identity: GhPullRequestIdentityRequest,
+    identity: ForgePullRequestIdentityRequest,
     command: Extract<
       CodeProjectPullRequestActionCommand,
       { readonly kind: "approve" | "request-changes" | "review-comment" }
     >,
     signal: AbortSignal,
-  ): Promise<GhPullRequestActionResult> {
+  ): Promise<ForgePullRequestActionResult> {
     const summary = await this.#forge.summary(identity, signal);
     if (summary.status !== "read") return { status: "unavailable", reason: "unavailable" };
     if (summary.state === "merged") return { status: "refused", reason: "merged" };
@@ -536,10 +553,10 @@ export class CodeProjectPullRequestActionService {
    * request so concurrent edits on GitHub are never silently overwritten.
    */
   async #edit(
-    identity: GhPullRequestIdentityRequest,
+    identity: ForgePullRequestIdentityRequest,
     command: Extract<CodeProjectPullRequestActionCommand, { readonly kind: "edit" }>,
     signal: AbortSignal,
-  ): Promise<GhPullRequestActionResult> {
+  ): Promise<ForgePullRequestActionResult> {
     if (command.expectedBodySha256 !== undefined || command.expectedUpdatedAt !== undefined) {
       const summary = await this.#forge.summary(identity, signal);
       if (summary.status !== "read") return { status: "unavailable", reason: "unavailable" };
@@ -572,9 +589,11 @@ export class CodeProjectPullRequestActionService {
 
   #send(
     command: CodeProjectPullRequestActionCommand,
+    host: string,
     signal: AbortSignal,
-  ): Promise<GhPullRequestActionResult> {
+  ): Promise<ForgePullRequestActionResult> {
     const identity = {
+      host,
       owner: command.repositoryOwner,
       name: command.repositoryName,
       number: command.number,

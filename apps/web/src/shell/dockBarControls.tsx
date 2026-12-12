@@ -56,6 +56,12 @@ export interface DockBarMenu {
    * dot, and these words as its description.
    */
   readonly active?: string;
+  /**
+   * The tool's own context menu offers these same entries (the Terminal's
+   * does). Only then may a host leave out a bar that would hold this menu and
+   * nothing else: for any other tool that bar is the menu's only place.
+   */
+  readonly alsoInContextMenu?: boolean;
 }
 
 /**

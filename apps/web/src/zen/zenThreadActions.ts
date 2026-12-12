@@ -41,9 +41,9 @@ export function resolveZenTerminalPinTarget(
 
 /**
  * The Project whose terminal Zen's "This Project" opens: the window's Project
- * in the mode it is showing first, then its Project in the other mode. A Work
- * Project counts only once the person turned on its Developer tools, which is
- * what shows a Work Project's terminal.
+ * in the mode it is showing first, then its Project in the other mode. A local
+ * Work Project's terminal is offered whatever its Developer tools switch says:
+ * a terminal is the person's own surface, not authority the switch grants.
  */
 export function resolveZenProjectTerminalTarget(
   workspace: Pick<WindowWorkspace, "activeMode" | "contextByMode">,
@@ -58,8 +58,6 @@ export function resolveZenProjectTerminalTarget(
       (candidate) =>
         String(candidate.id) === String(projectId) &&
         candidate.lifecycle === "active" &&
-        (candidate.type === "code" ||
-          (candidate.type === "work" && candidate.developerTools?.enabled === true)) &&
         candidate.type === mode,
     );
     if (project !== undefined) return { projectId: project.id, name: project.name };

@@ -13,11 +13,12 @@ import {
   type CodeProjectPullRequestSwitchOutcome,
   type CodeProjectPullRequestSwitchesView,
   type CodeThreadId,
+  type PullRequestCheckCounts,
   type PullRequestReviewTarget,
 } from "@octant/contracts";
 import { useState } from "react";
 import { PullRequestControlsUnavailableError } from "@octant/client-runtime/code-client";
-import { type OctantBadgeProps } from "../ui/base/OctantBadge";
+import type { StatusTone } from "@octant/theme/status-presentation";
 import { OctantButton } from "../ui/base/OctantButton";
 import { OctantSwitch } from "../ui/base/OctantSwitch";
 import { PullRequestHandBackSwitch } from "./PullRequestReviewerSettings";
@@ -39,15 +40,15 @@ export const CHECK_STATE_LABELS: Record<
   unknown: "Unknown",
 };
 
-export const CHECK_STATE_VARIANTS: Record<
+export const CHECK_STATE_TONES: Record<
   CodeProjectPullRequestDetailObserved["checks"][number]["state"],
-  NonNullable<OctantBadgeProps["variant"]>
+  StatusTone
 > = {
-  success: "success",
-  failure: "destructive",
-  pending: "warning",
-  neutral: "secondary",
-  unknown: "secondary",
+  success: "positive",
+  failure: "negative",
+  pending: "progress",
+  neutral: "neutral",
+  unknown: "neutral",
 };
 
 export function PullRequestSwitches(props: {
@@ -170,7 +171,7 @@ export function PullRequestSwitches(props: {
       {confirmingMergeWhenReady ? (
         <div
           aria-label="Confirm Merge when ready"
-          className="code-pr-review__merge-confirmation"
+          className="code-pr-review__merge-confirmation octant-card"
           role="region"
           onKeyDown={(event) => {
             if (event.key === "Escape" && pending === undefined) {
@@ -408,6 +409,50 @@ export function freshnessCopy(freshness: CodeProjectPullRequestFreshness): strin
 export function formatUpdatedAt(value: string): string {
   const parsed = Date.parse(value);
   return Number.isFinite(parsed) ? new Date(parsed).toLocaleString() : value;
+}
+
+/**
+ * The one line the tab bar says about the checks. A failure wins over running
+ * checks, and running ones over a plain count, so the line names what a person
+ * would act on first.
+ */
+export function checksSummary(
+  checks: ReadonlyArray<{
+    readonly state: CodeProjectPullRequestDetailObserved["checks"][number]["state"];
+  }>,
+  options?: {
+    readonly checkCounts?: PullRequestCheckCounts | undefined;
+    readonly truncated?: boolean | undefined;
+  },
+): { readonly text: string; readonly state: "success" | "failure" | "pending" | "unknown" } {
+  if (checks.length === 0) return { text: "No checks", state: "unknown" };
+  const countedTotal = options?.checkCounts?.total;
+  const truncated = options?.truncated === true || (countedTotal ?? 0) > checks.length;
+  const failing = checks.filter((check) => check.state === "failure").length;
+  if (failing > 0) {
+    const label = truncated && failing === checks.length ? `${String(failing)}+` : String(failing);
+    return { text: `${label} failing`, state: "failure" };
+  }
+  const running = checks.filter((check) => check.state === "pending").length;
+  if (running > 0) {
+    const passed = checks.filter((check) => check.state === "success").length;
+    const denominator =
+      countedTotal !== undefined ? Math.max(running + passed, countedTotal) : checks.length;
+    const label = truncated && running === checks.length ? `${String(running)}+` : String(running);
+    return { text: `${label} of ${String(denominator)} running`, state: "pending" };
+  }
+  // GitHub's own rollup counts neutral and skipped checks as passed.
+  if (checks.every((check) => check.state === "success" || check.state === "neutral")) {
+    return { text: "All checks passed", state: "success" };
+  }
+  const total = Math.max(checks.length, countedTotal ?? 0);
+  return {
+    text:
+      truncated && (countedTotal ?? 0) <= checks.length
+        ? `${String(total)}+ checks`
+        : `${String(total)} checks`,
+    state: "unknown",
+  };
 }
 
 export function safeGithubUrl(value: string): string | undefined {

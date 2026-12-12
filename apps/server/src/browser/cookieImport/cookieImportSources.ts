@@ -57,11 +57,13 @@ export function publicCookieSources(
 /**
  * The profile folders a Chromium-family browser lists in its Local State, by
  * the names it shows. A profile id becomes part of a path, so only names a
- * browser makes are returned.
+ * browser makes are returned. When no profile subdirectory exists (such as
+ * older Opera installations that store profile data directly under the browser
+ * data directory), the data directory itself is offered as `Default`.
  */
 export function chromiumProfileFolders(
   directory: string,
-): ReadonlyArray<{ readonly id: string; readonly label: string }> {
+): ReadonlyArray<{ readonly id: string; readonly label: string; readonly path: string }> {
   const names = new Map<string, string>();
   try {
     const state: unknown = JSON.parse(readFileSync(join(directory, "Local State"), "utf8"));
@@ -83,18 +85,20 @@ export function chromiumProfileFolders(
       return [];
     }
   }
-  return folders
+  const subdirectories = folders
     .filter((id) => safeProfileId(id))
-    .map((id) => ({ id, label: names.get(id) ?? id }));
+    .map((id) => ({ id, label: names.get(id) ?? id, path: join(directory, id) }))
+    .filter((profile) => existsSync(profile.path));
+  if (subdirectories.length > 0) return subdirectories;
+  return [{ id: "Default", label: "Default", path: directory }];
 }
 
 function chromiumProfiles(directory: string): ReadonlyArray<InstalledCookieSourceProfile> {
   const profiles: InstalledCookieSourceProfile[] = [];
-  for (const { id, label } of chromiumProfileFolders(directory)) {
-    const cookiePath = [
-      join(directory, id, "Network", "Cookies"),
-      join(directory, id, "Cookies"),
-    ].find((candidate) => existsSync(candidate));
+  for (const { id, label, path } of chromiumProfileFolders(directory)) {
+    const cookiePath = [join(path, "Network", "Cookies"), join(path, "Cookies")].find((candidate) =>
+      existsSync(candidate),
+    );
     if (cookiePath !== undefined) profiles.push({ id, label, cookiePath });
   }
   return profiles;

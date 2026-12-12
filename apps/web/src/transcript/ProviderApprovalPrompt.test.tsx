@@ -45,11 +45,16 @@ describe("provider approval prompt", () => {
       within(card).getByText("This thread asks before it runs commands or changes files."),
     ).toBeTruthy();
     const well = within(card).getByRole("group", { name: "The call it asks about" });
-    // A short command fits its well, so nothing offers to show more of it.
-    expect(well.textContent).toBe("bun test apps/web/src/composer");
+    // A short command fits its well, so nothing offers to show more of it,
+    // while keeping a quiet Copy button for the command.
+    expect(well.querySelector("code")?.textContent).toBe("bun test apps/web/src/composer");
+    expect(within(well).queryByRole("button", { name: "Show all" })).toBeNull();
+    expect(within(well).getByRole("button", { name: "Copy the call it asks about" })).toBeVisible();
     // The command comes before the answers in the document, so a screen reader
     // meets it first; the stylesheet lays the card out in the same order.
-    const answers = within(card).getAllByRole("button");
+    const answers = Array.from(
+      card.querySelectorAll<HTMLButtonElement>(".ask-card__answers button"),
+    );
     expect(answers.map((button) => button.textContent)).toEqual([
       "Deny",
       "Remember for this Project",
@@ -73,7 +78,7 @@ describe("provider approval prompt", () => {
       answers.map((button) => [button.textContent, button.getAttribute("data-variant")]),
     ).toEqual([
       ["Deny", "outline"],
-      ["Remember for this Project", "ghost"],
+      ["Remember for this Project", "secondary"],
       ["Allow once", "solid"],
     ]);
     // Every answer is a full button, never the compact tag size, and none is
@@ -167,5 +172,187 @@ describe("provider approval prompt", () => {
     await user.click(screen.getByRole("button", { name: "Keep planning" }));
     expect(onAnswer).toHaveBeenCalledWith("denied");
     expect(screen.getByRole("button", { name: "Approve plan · Auto-accept edits" })).toBeTruthy();
+  });
+
+  it("offers a reason only where the ask says so", async () => {
+    const user = userEvent.setup();
+    const onAnswer = vi.fn();
+    const declineWithReason = vi.fn();
+    const { rerender } = render(
+      <ProviderApprovalPrompt onAnswer={onAnswer} summary="Run the composer tests?" />,
+    );
+    expect(screen.queryByRole("button", { name: "Decline with a reason" })).toBeNull();
+    rerender(
+      <ProviderApprovalPrompt
+        declineWithReason={declineWithReason}
+        onAnswer={onAnswer}
+        summary="Run the composer tests?"
+      />,
+    );
+    await user.click(screen.getByRole("button", { name: "Decline with a reason" }));
+    // The field hides the answers that would approve; Deny is the only submit.
+    const card = screen.getByRole("group", { name: "Provider approval" });
+    expect(
+      within(card)
+        .getAllByRole("button")
+        .map((button) => button.textContent),
+    ).toEqual(["Back", "Deny"]);
+    const field = screen.getByLabelText("Why you decline, for the agent");
+    expect(document.activeElement).toBe(field);
+    await user.type(field, "  Run only the web tests.  ");
+    await user.click(screen.getByRole("button", { name: "Deny" }));
+    expect(declineWithReason).toHaveBeenCalledExactlyOnceWith("Run only the web tests.");
+    expect(onAnswer).not.toHaveBeenCalled();
+  });
+
+  it("denies plainly when the reason is empty, and keeps nothing after Back", async () => {
+    const user = userEvent.setup();
+    const onAnswer = vi.fn();
+    const declineWithReason = vi.fn();
+    render(
+      <ProviderApprovalPrompt
+        declineWithReason={declineWithReason}
+        onAnswer={onAnswer}
+        summary="Run the composer tests?"
+      />,
+    );
+    await user.click(screen.getByRole("button", { name: "Decline with a reason" }));
+    await user.type(screen.getByLabelText("Why you decline, for the agent"), "Not now");
+    await user.click(screen.getByRole("button", { name: "Back" }));
+    expect(screen.getByRole("button", { name: "Approve" })).toBeTruthy();
+    await user.click(screen.getByRole("button", { name: "Decline with a reason" }));
+    expect(
+      (screen.getByLabelText("Why you decline, for the agent") as HTMLTextAreaElement).value,
+    ).toBe("");
+    await user.click(screen.getByRole("button", { name: "Deny" }));
+    expect(onAnswer).toHaveBeenCalledExactlyOnceWith("denied");
+    expect(declineWithReason).not.toHaveBeenCalled();
+  });
+
+  it("adds a line on Enter and never answers", async () => {
+    const user = userEvent.setup();
+    const onAnswer = vi.fn();
+    const declineWithReason = vi.fn();
+    const outside = vi.fn();
+    render(
+      <div onKeyDown={outside}>
+        <ProviderApprovalPrompt
+          declineWithReason={declineWithReason}
+          onAnswer={onAnswer}
+          summary="Run the composer tests?"
+        />
+      </div>,
+    );
+    await user.click(screen.getByRole("button", { name: "Decline with a reason" }));
+    const field = screen.getByLabelText("Why you decline, for the agent") as HTMLTextAreaElement;
+    await user.type(field, "First{Enter}Second{Shift>}{Enter}{/Shift}Third");
+    expect(field.value).toBe("First\nSecond\nThird");
+    expect(onAnswer).not.toHaveBeenCalled();
+    expect(declineWithReason).not.toHaveBeenCalled();
+    // No key in the field reaches the composer's or the window's shortcuts.
+    expect(outside).not.toHaveBeenCalled();
+  });
+
+  it("offers Allow for this session only where the ask says so", async () => {
+    const user = userEvent.setup();
+    const onAnswer = vi.fn();
+    const onAllowForSession = vi.fn();
+    const { rerender } = render(
+      <ProviderApprovalPrompt onAnswer={onAnswer} summary="Run the composer tests?" />,
+    );
+    expect(screen.queryByRole("button", { name: "Allow for this session" })).toBeNull();
+    rerender(
+      <ProviderApprovalPrompt
+        onAllowForSession={onAllowForSession}
+        onAnswer={onAnswer}
+        summary="Run the composer tests?"
+      />,
+    );
+    const answers = within(screen.getByRole("group", { name: "Provider approval" })).getAllByRole(
+      "button",
+    );
+    expect(
+      answers.map((button) => [button.textContent, button.getAttribute("data-ask-answer")]),
+    ).toEqual([
+      ["Deny", "way-out"],
+      ["Allow for this session", "quiet"],
+      ["Allow once", "proceed"],
+    ]);
+    await user.click(screen.getByRole("button", { name: "Allow once" }));
+    expect(onAnswer).toHaveBeenCalledExactlyOnceWith("approved");
+    await user.click(screen.getByRole("button", { name: "Allow for this session" }));
+    expect(onAllowForSession).toHaveBeenCalledOnce();
+  });
+
+  it("shows no Allow once where the agent offers only a session answer", async () => {
+    const user = userEvent.setup();
+    const onAnswer = vi.fn();
+    const onAllowForSession = vi.fn();
+    render(
+      <ProviderApprovalPrompt
+        onAllowForSession={onAllowForSession}
+        onAnswer={onAnswer}
+        sessionOnly
+        summary="Edit the file?"
+      />,
+    );
+    const answers = within(screen.getByRole("group", { name: "Provider approval" })).getAllByRole(
+      "button",
+    );
+    expect(
+      answers.map((button) => [button.textContent, button.getAttribute("data-ask-answer")]),
+    ).toEqual([
+      ["Deny", "way-out"],
+      ["Allow for this session", "proceed"],
+    ]);
+    await user.click(screen.getByRole("button", { name: "Allow for this session" }));
+    expect(onAllowForSession).toHaveBeenCalledOnce();
+    expect(onAnswer).not.toHaveBeenCalled();
+  });
+
+  it("offers Request changes on an exit-plan card with feedback, and omits it when entering Plan", async () => {
+    const user = userEvent.setup();
+    const onAnswer = vi.fn();
+    const declineWithReason = vi.fn();
+    const { rerender } = render(
+      <ProviderApprovalPrompt
+        declineWithReason={declineWithReason}
+        levelChange={{ to: "plan" }}
+        onAnswer={onAnswer}
+        summary="Agent asks to plan first."
+      />,
+    );
+    expect(screen.queryByRole("button", { name: "Request changes" })).toBeNull();
+
+    rerender(
+      <ProviderApprovalPrompt
+        declineWithReason={declineWithReason}
+        levelChange={{
+          to: "auto-accept-edits",
+          plan: "Roll out plan\n\n1. Read the files.\n2. Update tests.",
+        }}
+        onAnswer={onAnswer}
+        summary="Approve plan: Roll out plan"
+      />,
+    );
+    const card = screen.getByRole("group", { name: "Approve the plan" });
+    expect(
+      within(card)
+        .getAllByRole("button")
+        .map((button) => [button.textContent, button.getAttribute("data-ask-answer")]),
+    ).toEqual([
+      ["Keep planning", "way-out"],
+      ["Request changes", "quiet"],
+      ["Approve plan · Auto-accept edits", "proceed"],
+    ]);
+
+    await user.click(screen.getByRole("button", { name: "Request changes" }));
+    expect(screen.getByLabelText("Proposed plan").textContent).toContain("1. Read the files.");
+    const field = screen.getByLabelText("What should change in the plan");
+    expect(document.activeElement).toBe(field);
+    await user.type(field, "  Cover error rollback too.  ");
+    await user.click(screen.getByRole("button", { name: "Request changes" }));
+    expect(declineWithReason).toHaveBeenCalledExactlyOnceWith("Cover error rollback too.");
+    expect(onAnswer).not.toHaveBeenCalled();
   });
 });

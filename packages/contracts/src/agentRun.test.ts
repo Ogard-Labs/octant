@@ -169,6 +169,24 @@ describe("agentRun contracts", () => {
     expect(() => decodeAgentRunAuthority({ ...authority, extra: true })).toThrow();
   });
 
+  it("keeps every authority field, including the reviewer a helper at Auto records", () => {
+    const full = {
+      filesystem: true,
+      shell: true,
+      git: false,
+      network: true,
+      tools: true,
+      subagents: false,
+      executionPolicy: "approval-gated",
+      permissionPersistence: "current-session",
+      reviewer: "octant-shield",
+    } as const;
+    expect(decodeAgentRunAuthority(full)).toEqual(full);
+    expect(Object.keys(decodeAgentRunAuthority(full)).sort()).toEqual(Object.keys(full).sort());
+    // Only Octant Shield can review a helper's prompts on its parent's behalf.
+    expect(() => decodeAgentRunAuthority({ ...full, reviewer: "provider" })).toThrow();
+  });
+
   it("decodes workspace and routing receipts", () => {
     const workspace = decodeAgentRunWorkspaceReceipt({ kind: "chat-virtual", mode: "chat" });
     expect(workspace.kind).toBe("chat-virtual");

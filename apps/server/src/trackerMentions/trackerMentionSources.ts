@@ -20,20 +20,30 @@ export function githubTrackerSource(input: {
     readonly read: (
       request: GithubCatalogueReadRequest,
       signal: AbortSignal,
+      options?: { readonly host?: string },
     ) => Promise<GithubCatalogueReadResponse>;
   };
   readonly connected: () => boolean;
 }): TrackerMentionSearchSources["github"] {
+  // An Enterprise repository's reads go to its own host and its profile.
+  const read = (
+    request: GithubCatalogueReadRequest,
+    host: string | undefined,
+    signal: AbortSignal,
+  ) =>
+    host === undefined
+      ? input.catalogue.read(request, signal)
+      : input.catalogue.read(request, signal, { host });
   const repository = (named: { readonly owner: string; readonly name: string }) => ({
     owner: Schema.decodeUnknownSync(GithubRepositoryOwner)(named.owner),
     name: Schema.decodeUnknownSync(GithubRepositoryName)(named.name),
   });
   async function searchPage(
-    named: { readonly owner: string; readonly name: string },
+    named: { readonly owner: string; readonly name: string; readonly host?: string },
     signal: AbortSignal,
     text?: string,
   ) {
-    const response = await input.catalogue.read(
+    const response = await read(
       {
         kind: "search",
         ...repository(named),
@@ -43,6 +53,7 @@ export function githubTrackerSource(input: {
           : { query: text, match: "title", pageSize: PAGE_SIZE }),
         state: "all",
       },
+      named.host,
       signal,
     );
     return response.kind === "search" && response.page.freshness.status === "fresh"
@@ -54,8 +65,9 @@ export function githubTrackerSource(input: {
     search: (query, signal) => searchPage(query, signal, query.text),
     recent: (named, signal) => searchPage(named, signal),
     item: async (query, signal) => {
-      const response = await input.catalogue.read(
+      const response = await read(
         { kind: "item", ...repository(query), number: query.number },
+        query.host,
         signal,
       );
       return response.kind === "item" && response.freshness.status === "fresh"

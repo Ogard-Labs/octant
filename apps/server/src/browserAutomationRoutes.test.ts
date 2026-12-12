@@ -436,10 +436,12 @@ describe("browser automation routes", () => {
       ),
       decide: vi.fn(() => true),
     };
+    const answeredElsewhere = vi.fn((_threadId: string) => undefined);
     const approvalHandler = createBrowserAutomationRouteHandler({
       service: service as any,
       authority: { canAccessWindow: () => true, resolve: () => authority },
       approvals,
+      answeredElsewhere,
       windowAuthorityStore: store,
       maxRequestBodySize: 64_000,
     });
@@ -476,6 +478,8 @@ describe("browser automation routes", () => {
       },
       expect.objectContaining({ kind: "local-user" }),
     );
+    // A window answering its own turn leaves the turn free to arm with no card.
+    expect(answeredElsewhere).not.toHaveBeenCalled();
   });
 
   it("a hub-introduced device answers a Code or Work thread's Browser prompt only in a Project the member's Act item names", async () => {
@@ -738,6 +742,166 @@ describe("browser automation routes", () => {
     );
   });
 
+  it("names who relayed an action and whether the device is the host's person, so only a window or a Full device may take a held headless page by acting", async () => {
+    const body = JSON.stringify({
+      actionId: "70000000-0000-4000-8000-000000000001",
+      contextId,
+      correlationId: "80000000-0000-4000-8000-000000000001",
+      authority,
+      kind: "click",
+      point: { x: 0.5, y: 0.5 },
+    });
+    const fromWindow = new Request("http://127.0.0.1/api/browser/actions", {
+      method: "POST",
+      headers: { "content-type": "application/json", "x-octant-window-capability": capability },
+      body,
+    });
+    expect((await handler(fromWindow))?.status).toBe(200);
+    expect(service.act).toHaveBeenLastCalledWith(
+      expect.objectContaining({ relayedBy: { kind: "local-window" } }),
+    );
+
+    const fromDevice = (
+      admittedBy: "host-person" | "hub-roster",
+      accessLevel?: "approve-and-steer" | "read-only",
+    ) => {
+      const request = new Request("http://127.0.0.1/api/browser/actions", {
+        method: "POST",
+        headers: { "content-type": "application/json", "x-octant-window-capability": capability },
+        body,
+      });
+      bindPrincipalRouteContext(request, {
+        principal: createRemoteDevicePrincipal({
+          hostId: "local" as never,
+          deviceId: "90000000-0000-4000-8000-000000000001" as never,
+          credentialGeneration: 1,
+          origin: "https://octant.example",
+          protocolVersion: 1,
+          capabilityDigest: "a".repeat(64),
+          sessionId: "a1000000-0000-4000-8000-000000000001" as never,
+          admittedBy,
+          ...(accessLevel === undefined ? {} : { accessLevel }),
+        }),
+        scopeId: windowId,
+      });
+      return request;
+    };
+    // A Full device the person paired is the person: its action may take a
+    // held page over.
+    expect((await handler(fromDevice("host-person")))?.status).toBe(200);
+    expect(service.act).toHaveBeenLastCalledWith(
+      expect.objectContaining({
+        relayedBy: {
+          kind: "device",
+          deviceId: "90000000-0000-4000-8000-000000000001",
+          asPerson: true,
+        },
+      }),
+    );
+    // Approve and steer and a hub-introduced device are not, so the service
+    // refuses their action while another device holds the page.
+    for (const request of [
+      fromDevice("host-person", "approve-and-steer"),
+      fromDevice("hub-roster"),
+    ]) {
+      expect((await handler(request))?.status).toBe(200);
+      expect(service.act).toHaveBeenLastCalledWith(
+        expect.objectContaining({
+          relayedBy: {
+            kind: "device",
+            deviceId: "90000000-0000-4000-8000-000000000001",
+            asPerson: false,
+          },
+        }),
+      );
+    }
+    // No session and no window capability: refused before the service.
+    const calls = vi.mocked(service.act).mock.calls.length;
+    const unauthenticated = await handler(
+      new Request("http://127.0.0.1/api/browser/actions", {
+        method: "POST",
+        headers: { "content-type": "application/json" },
+        body,
+      }),
+    );
+    expect(unauthenticated?.status).toBe(401);
+    expect(vi.mocked(service.act).mock.calls.length).toBe(calls);
+  });
+
+  it("serves the watch to a local window and a person-paired device, and refuses a roster device, an agent grant, a device below Full and a caller with no session", async () => {
+    const watchHeadlessPage = vi.fn(() => ({
+      status: "watching" as const,
+      stream: new Response('{"kind":"frame"}\n').body as ReadableStream<Uint8Array>,
+    }));
+    const watching = createBrowserAutomationRouteHandler({
+      service: { ...service, watchHeadlessPage } as any,
+      authority: { canAccessWindow: () => true, resolve: () => authority },
+      windowAuthorityStore: store,
+      maxRequestBodySize: 64_000,
+    });
+    const watch = (
+      admittedBy?: "host-person" | "hub-roster",
+      origin = "https://octant.example",
+      accessLevel?: "approve-and-steer" | "read-only",
+    ) => {
+      const request = new Request("http://127.0.0.1/api/browser/remote-control/watch", {
+        method: "POST",
+        headers: { "content-type": "application/json", "x-octant-window-capability": capability },
+        body: JSON.stringify({ threadId }),
+      });
+      if (admittedBy !== undefined) {
+        bindPrincipalRouteContext(request, {
+          principal: createRemoteDevicePrincipal({
+            hostId: "local" as never,
+            deviceId: "90000000-0000-4000-8000-000000000001" as never,
+            credentialGeneration: 1,
+            origin,
+            protocolVersion: 1,
+            capabilityDigest: "a".repeat(64),
+            sessionId: "a1000000-0000-4000-8000-000000000001" as never,
+            admittedBy,
+            ...(accessLevel === undefined ? {} : { accessLevel }),
+          }),
+          scopeId: windowId,
+        });
+      }
+      return watching(request);
+    };
+
+    for (const response of [await watch(), await watch("host-person")]) {
+      expect(response?.status).toBe(200);
+      expect(response?.headers.get("content-type")).toBe("application/x-ndjson");
+      expect(await response?.text()).toBe('{"kind":"frame"}\n');
+    }
+    // A caller with no window capability and no session.
+    const unauthenticated = await watching(
+      new Request("http://127.0.0.1/api/browser/remote-control/watch", {
+        method: "POST",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify({ threadId }),
+      }),
+    );
+    for (const response of [
+      await watch("hub-roster"),
+      await watch("host-person", "octant-agent-access"),
+      await watch("host-person", "https://octant.example", "approve-and-steer"),
+      await watch("host-person", "https://octant.example", "read-only"),
+      unauthenticated,
+    ]) {
+      expect(response?.status).toBe(403);
+      expect(await response?.json()).toEqual({
+        status: "refused",
+        reason: "remote-control-not-person",
+      });
+    }
+    expect(watchHeadlessPage).toHaveBeenCalledTimes(2);
+
+    watchHeadlessPage.mockReturnValueOnce({ status: "refused" } as never);
+    const refused = await watch();
+    expect(refused?.status).toBe(404);
+    expect(await refused?.json()).toEqual({ status: "refused", reason: "page-not-here" });
+  });
+
   it("refuses a paired device that asks to record the host's page", async () => {
     for (const kind of ["record-start", "record-stop"]) {
       const request = new Request("http://127.0.0.1/api/browser/actions", {
@@ -910,6 +1074,11 @@ describe("browser automation routes", () => {
             ? { capture, bytes: Uint8Array.from([0x89, 0x50, 0x4e, 0x47]) }
             : undefined,
         ),
+        readPoster: vi.fn(async (_thread: unknown, id: unknown) =>
+          String(id) === captureId
+            ? Uint8Array.from([0xff, 0xd8, 0xff, 0xe0, 0xff, 0xd9])
+            : undefined,
+        ),
       };
       return {
         captures,
@@ -967,6 +1136,26 @@ describe("browser automation routes", () => {
       });
     });
 
+    it("serves a recording's poster when asked for it, and says when it has none", async () => {
+      const { captures, handler: capturing } = withCaptures();
+      const poster = await capturing(post("/image", { threadId, captureId, poster: true }));
+      expect(poster?.status).toBe(200);
+      expect(await poster?.json()).toEqual({
+        captureId,
+        dataUrl: `data:image/jpeg;base64,${Buffer.from([0xff, 0xd8, 0xff, 0xe0, 0xff, 0xd9]).toString("base64")}`,
+      });
+      expect(captures.read).not.toHaveBeenCalled();
+      const other = "c0000000-0000-4000-8000-0000000000ff";
+      const missing = await capturing(post("/image", { threadId, captureId: other, poster: true }));
+      expect(missing?.status).toBe(404);
+      // The poster is read under the same refusals as the capture itself.
+      const refused = withCaptures(false);
+      expect(
+        (await refused.handler(post("/image", { threadId, captureId, poster: true })))?.status,
+      ).toBe(403);
+      expect(refused.captures.readPoster).not.toHaveBeenCalled();
+    });
+
     it("lists a thread's steps for a window that can open the thread, and refuses everyone else", async () => {
       const allowed = withCaptures();
       const listed = await allowed.handler(
@@ -1014,6 +1203,54 @@ describe("browser automation routes", () => {
           deviceId: "90000000-0000-4000-8000-000000000001",
         }),
       );
+    });
+
+    it("lists a thread's journaled downloads for a local window or Full person-paired device and refuses restricted devices", async () => {
+      const downloadEntry = {
+        kind: "saved" as const,
+        threadId,
+        origin: "https://example.com",
+        path: "downloads/report.pdf",
+        sizeBytes: 128,
+        mediaType: "application/pdf",
+        sha256: "a".repeat(64),
+        savedAt: "2026-11-01T09:00:00.000Z",
+      };
+      const listDownloads = vi.fn(() => [downloadEntry]);
+      const downloadsRoute = createBrowserAutomationRouteHandler({
+        service: service as any,
+        listDownloads: listDownloads as never,
+        windowCanOpenThread: async () => true,
+        authority: {
+          canAccessWindow: () => true,
+          resolve: () => authority,
+        },
+        windowAuthorityStore: store,
+        maxRequestBodySize: 64_000,
+      });
+      const downloadsRequest = () =>
+        new Request("http://127.0.0.1/api/browser/downloads", {
+          method: "POST",
+          headers,
+          body: JSON.stringify({ threadId }),
+        });
+
+      const fromLocal = await downloadsRoute(downloadsRequest());
+      expect(fromLocal?.status).toBe(200);
+      expect(await fromLocal?.json()).toEqual({ downloads: [downloadEntry] });
+
+      const fromFullDevice = await downloadsRoute(
+        asPairedDevice(downloadsRequest(), "host-person"),
+      );
+      expect(fromFullDevice?.status).toBe(200);
+      expect(await fromFullDevice?.json()).toEqual({ downloads: [downloadEntry] });
+
+      // Unproved and hub-introduced paired devices are refused before listDownloads runs.
+      expect((await downloadsRoute(asPairedDevice(downloadsRequest())))?.status).toBe(403);
+      expect((await downloadsRoute(asPairedDevice(downloadsRequest(), "hub-roster")))?.status).toBe(
+        403,
+      );
+      expect(listDownloads).toHaveBeenCalledTimes(2);
     });
 
     it("refuses a caller with no window capability", async () => {
@@ -1167,7 +1404,48 @@ describe("browser automation routes", () => {
       );
     });
 
-    it("refuses to take a capture of anything but a screenshot", async () => {
+    it("keeps the person's recording through the take route", async () => {
+      const { handler: capturing } = withCaptures();
+      for (const kind of ["record-start", "record-stop"] as const) {
+        const response = await capturing(
+          post("/take", { threadId, request: { ...screenshotRequest, kind } }),
+        );
+        expect(response?.status).toBe(200);
+        expect(service.act).toHaveBeenLastCalledWith(
+          expect.objectContaining({
+            request: expect.objectContaining({ kind }),
+            capturedBy: "person",
+            capturedByActor: expect.objectContaining({ kind: "local-user" }),
+          }),
+        );
+      }
+    });
+
+    it("refuses a recording from a roster device and an agent grant", async () => {
+      const { handler: capturing } = withCaptures();
+      const body = { threadId, request: { ...screenshotRequest, kind: "record-start" } };
+      expect((await capturing(asPairedDevice(post("/take", body), "hub-roster")))?.status).toBe(
+        403,
+      );
+      const grant = post("/take", body);
+      bindPrincipalRouteContext(grant, {
+        principal: createRemoteDevicePrincipal({
+          hostId: "local" as never,
+          deviceId: "90000000-0000-4000-8000-000000000001" as never,
+          credentialGeneration: 1,
+          origin: "octant-agent-access",
+          protocolVersion: 1,
+          capabilityDigest: "a".repeat(64),
+          sessionId: "a1000000-0000-4000-8000-000000000001" as never,
+          admittedBy: "host-person",
+        }),
+        scopeId: windowId,
+      });
+      expect((await capturing(grant))?.status).toBe(403);
+      expect(service.act).not.toHaveBeenCalled();
+    });
+
+    it("refuses to take a capture of anything but a screenshot or a recording", async () => {
       const { handler: capturing } = withCaptures();
       const response = await capturing(
         post("/take", {
@@ -2104,6 +2382,7 @@ describe("browser automation routes", () => {
         request: Request,
         admittedBy?: "host-person" | "hub-roster",
         origin = "https://octant.example",
+        accessLevel?: "approve-and-steer" | "read-only",
       ) => {
         bindPrincipalRouteContext(request, {
           principal: createRemoteDevicePrincipal({
@@ -2115,6 +2394,7 @@ describe("browser automation routes", () => {
             capabilityDigest: "a".repeat(64),
             sessionId: "a1000000-0000-4000-8000-000000000001" as never,
             ...(admittedBy === undefined ? {} : { admittedBy }),
+            ...(accessLevel === undefined ? {} : { accessLevel }),
           }),
           scopeId: windowId,
         });
@@ -2159,7 +2439,34 @@ describe("browser automation routes", () => {
           status: "refused",
           reason: "remote-control-not-person",
         });
+
+        // A device the person paired below Full is held to its level.
+        for (const level of ["approve-and-steer", "read-only"] as const) {
+          const below = bindRemote(
+            new Request(`http://127.0.0.1${path}`, {
+              method: "POST",
+              headers: { "content-type": "application/json" },
+              body: JSON.stringify({ threadId }),
+            }),
+            "host-person",
+            "https://octant.example",
+            level,
+          );
+          const belowRes = await route(below);
+          expect(belowRes?.status).toBe(403);
+        }
+
+        // No window capability and no session.
+        const noSession = await route(
+          new Request(`http://127.0.0.1${path}`, {
+            method: "POST",
+            headers: { "content-type": "application/json" },
+            body: JSON.stringify({ threadId }),
+          }),
+        );
+        expect([401, 403]).toContain(noSession?.status);
       }
+      expect(pairedBrowserControl.takeOver).not.toHaveBeenCalled();
 
       // Person-paired device opens a lease, streams NDJSON, sends touch input, uploads file, and hands back.
       const takeOverReq = bindRemote(
@@ -2636,9 +2943,21 @@ describe("browser page offer routes", () => {
       })),
     };
     const approvals = {
-      list: vi.fn(() => []),
+      list: vi.fn(
+        () =>
+          [
+            {
+              approvalId,
+              threadId,
+              mode: "code",
+              origin: "https://example.com",
+              requestedAt: "2026-09-09T10:00:00.000Z",
+            },
+          ] as never,
+      ),
       decide: vi.fn(() => true),
     };
+    const answeredElsewhere = vi.fn((_threadId: string) => undefined);
     const pageOffers = {
       read: vi.fn(async () => undefined),
       claim: vi.fn(async () => ({ status: "refused" as const, reason: "not-offered" as const })),
@@ -2708,6 +3027,7 @@ describe("browser page offer routes", () => {
       uploadPermissions,
       sessionGrants,
       approvals,
+      answeredElsewhere,
       pageOffers,
       projectBrowsers,
       flows: { summaries: () => [], delete: () => true },
@@ -2783,6 +3103,8 @@ describe("browser page offer routes", () => {
         expect.objectContaining({ approvalId, decision: "approved", remember: true }),
         expectedActor,
       );
+      // The device's answer marks the turn it fed, so its finish-wait keeps the card.
+      expect(answeredElsewhere).toHaveBeenCalledWith(String(threadId));
 
       expect((await fromPaired("/api/browser/page-offer/release", command))?.status).toBe(200);
       expect(pageOffers.release).toHaveBeenLastCalledWith(windowId, command, expectedActor);

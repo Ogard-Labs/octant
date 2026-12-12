@@ -306,6 +306,10 @@ function fixture(
       workThread === undefined
         ? generate("chat", thread.id, message)
         : generate("work", workThread.id, message),
+    regenerate: (message = prompt) =>
+      workThread === undefined
+        ? generate.regenerate("chat", thread.id, message)
+        : generate.regenerate("work", workThread.id, message),
     readTitle: () =>
       workThread === undefined
         ? readChatThread(connection, thread.id)?.title
@@ -484,6 +488,16 @@ describe("Model-backed thread titles", () => {
     expect(test.readTitle()).toBe(prompt);
     expect(test.fetch).toHaveBeenCalledOnce();
     expect(test.readUsage()).toHaveLength(1);
+  });
+
+  it("regenerates a title for a thread that already has one, and leaves the rename to the caller", async () => {
+    const test = fixture();
+    await test.generate();
+    test.writeTitle("My release prep");
+    expect(await test.regenerate()).toBe("Fix launch retries");
+    expect(test.readTitle()).toBe("My release prep");
+    expect(test.fetch).toHaveBeenCalledTimes(2);
+    expect(test.readUsage()).toHaveLength(2);
   });
 
   it("keeps a manual rename made while the endpoint is answering", async () => {

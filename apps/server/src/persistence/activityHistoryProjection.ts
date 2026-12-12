@@ -5,7 +5,6 @@ import {
   decodeChatAttemptUpdated,
   decodeChatThreadCreated,
   decodeChatThreadUpdated,
-  decodeCodeOperationEventFrame,
   decodeCodeThreadCreated,
   decodeCodeThreadUpdated,
   decodeWorkTurnUpdated,
@@ -17,6 +16,7 @@ import {
   type OctantMode,
   type UtcTimestamp,
 } from "@octant/contracts";
+import { decodeCodeOperationEventFrame } from "@octant/contracts/code-operation-events";
 import {
   CODE_HOME_DELIVERY_OBSERVED,
   decodeActivityDeliveryObserved,
@@ -247,10 +247,14 @@ export class ActivityHistoryProjection implements Projection {
     connection: SqliteConnection,
     observation: ReturnType<typeof decodeActivityDeliveryObserved>,
   ): void {
-    const identity = `${observation.repositoryOwner.toLowerCase()}/${observation.repositoryName.toLowerCase()}#${observation.number}`;
+    // github.com's identity is unchanged, so stored facts still match; another
+    // host prefixes it, so the same name on two hosts is two facts.
+    const onHost = observation.host === undefined ? {} : { host: observation.host };
+    const identity = `${observation.host === undefined ? "" : `${observation.host}/`}${observation.repositoryOwner.toLowerCase()}/${observation.repositoryName.toLowerCase()}#${observation.number}`;
     const metadata =
       observation.kind === "prs-merged"
         ? {
+            ...onHost,
             repositoryOwner: observation.repositoryOwner,
             repositoryName: observation.repositoryName,
             number: observation.number,
@@ -258,6 +262,7 @@ export class ActivityHistoryProjection implements Projection {
             mergedBy: observation.mergedBy,
           }
         : {
+            ...onHost,
             repositoryOwner: observation.repositoryOwner,
             repositoryName: observation.repositoryName,
             number: observation.number,

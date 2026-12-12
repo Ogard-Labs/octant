@@ -6,37 +6,65 @@ import type { RemoteDeviceKeyStore } from "./remotePairingClient";
 import type { DeviceKeyStore, DevicePublicKey } from "./remoteConnection";
 
 const PEM_LINE_LENGTH = 64;
+const TEXT_ENCODER = new TextEncoder();
 
 export function createPairingDeviceKeyAdapter(
   store: RemoteDeviceKeyStore,
   deviceKeyId: string,
 ): DeviceKeyStore {
+  let cachedKeyPair: CryptoKeyPair | undefined;
+  let cachedPublicKey: DevicePublicKey | undefined;
+
+  const loadKeyPair = async (): Promise<CryptoKeyPair | undefined> => {
+    if (cachedKeyPair !== undefined) return cachedKeyPair;
+    const keyPair = await store.get(deviceKeyId);
+    if (keyPair !== undefined) cachedKeyPair = keyPair;
+    return keyPair;
+  };
+
+  const loadPublicKey = async (publicKey: CryptoKey): Promise<DevicePublicKey> => {
+    if (cachedPublicKey !== undefined) return cachedPublicKey;
+    const derived = await derivePublicKey(publicKey);
+    cachedPublicKey = derived;
+    return derived;
+  };
+
   return {
     async loadOrCreate(): Promise<DevicePublicKey> {
-      const keyPair = await store.get(deviceKeyId);
+      const keyPair = await loadKeyPair();
       if (keyPair === undefined) {
         throw new Error("Remote device key is missing; re-pairing is required.");
       }
-      return derivePublicKey(keyPair.publicKey);
+      return loadPublicKey(keyPair.publicKey);
     },
     async current(): Promise<DevicePublicKey | undefined> {
+      // Reconnect checks storage directly instead of trusting the in-memory
+      // cache so cleared browser storage fails closed with lost-key rather
+      // than reauthenticating with a stale CryptoKey handle.
       const keyPair = await store.get(deviceKeyId);
-      if (keyPair === undefined) return undefined;
-      return derivePublicKey(keyPair.publicKey);
+      if (keyPair === undefined) {
+        cachedKeyPair = undefined;
+        cachedPublicKey = undefined;
+        return undefined;
+      }
+      cachedKeyPair = keyPair;
+      return loadPublicKey(keyPair.publicKey);
     },
     async sign(payload: string): Promise<string> {
-      const keyPair = await store.get(deviceKeyId);
+      const keyPair = await loadKeyPair();
       if (keyPair === undefined) {
         throw new Error("Remote device key is missing; re-pairing is required.");
       }
       const signature = await crypto.subtle.sign(
         { name: "ECDSA", hash: "SHA-256" },
         keyPair.privateKey,
-        new TextEncoder().encode(payload),
+        TEXT_ENCODER.encode(payload),
       );
       return toBase64Url(new Uint8Array(signature));
     },
     async clear(): Promise<void> {
+      cachedKeyPair = undefined;
+      cachedPublicKey = undefined;
       await store.remove(deviceKeyId);
     },
   };

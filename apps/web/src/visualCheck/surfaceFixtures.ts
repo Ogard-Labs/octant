@@ -1,11 +1,13 @@
 import type { BrowserAutomationClient } from "@octant/client-runtime/browser-automation-client";
 import type { CodeClient } from "@octant/client-runtime/code-client";
 import type { CodeFileListingClient } from "@octant/client-runtime/code-file-listing-client";
+import type { BrowserCapture, BrowserThreadId } from "@octant/contracts";
 import type { CodeCheckoutId, CodeThreadId } from "@octant/contracts/code";
 import type { CodeOperationId, CodeOperationResult } from "@octant/contracts/code-operations";
 import type { WorkspaceTab } from "@octant/contracts/shell";
 import type { CodeDiffProjection } from "../code/CodeDiffPane";
 import type { CodeFilesViewerProps } from "../code/CodeFilesViewer";
+import type { OctantHostBridge } from "../shell/hostBridge";
 import { VISUAL_NOW } from "./fixtures";
 
 /**
@@ -309,6 +311,137 @@ export function browserClient(): BrowserAutomationClient {
     cancel: never,
     stop: never,
   } as unknown as BrowserAutomationClient;
+}
+
+/**
+ * A page's picture: a dark header, two lines of text and a blue button, as a
+ * 144 x 96 JPEG, the kind of poster the Browser draws from a recording's
+ * first kept frame.
+ */
+const PAGE_PICTURE =
+  "data:image/jpeg;base64,/9j/4AAQSkZJRgABAQAASABIAAD/4QCARXhpZgAATU0AKgAAAAgABAEaAAUAAAABAAAAPgEbAAUAAAABAAAARgEoAAMAAAABAAIAAIdpAAQAAAABAAAATgAAAAAAAABIAAAAAQAAAEgAAAABAAOgAQADAAAAAQABAACgAgAEAAAAAQAAAJCgAwAEAAAAAQAAAGAAAAAA/+0AOFBob3Rvc2hvcCAzLjAAOEJJTQQEAAAAAAAAOEJJTQQlAAAAAAAQ1B2M2Y8AsgTpgAmY7PhCfv/AABEIAGAAkAMBIgACEQEDEQH/xAAfAAABBQEBAQEBAQAAAAAAAAAAAQIDBAUGBwgJCgv/xAC1EAACAQMDAgQDBQUEBAAAAX0BAgMABBEFEiExQQYTUWEHInEUMoGRoQgjQrHBFVLR8CQzYnKCCQoWFxgZGiUmJygpKjQ1Njc4OTpDREVGR0hJSlNUVVZXWFlaY2RlZmdoaWpzdHV2d3h5eoOEhYaHiImKkpOUlZaXmJmaoqOkpaanqKmqsrO0tba3uLm6wsPExcbHyMnK0tPU1dbX2Nna4eLj5OXm5+jp6vHy8/T19vf4+fr/xAAfAQADAQEBAQEBAQEBAAAAAAAAAQIDBAUGBwgJCgv/xAC1EQACAQIEBAMEBwUEBAABAncAAQIDEQQFITEGEkFRB2FxEyIygQgUQpGhscEJIzNS8BVictEKFiQ04SXxFxgZGiYnKCkqNTY3ODk6Q0RFRkdISUpTVFVWV1hZWmNkZWZnaGlqc3R1dnd4eXqCg4SFhoeIiYqSk5SVlpeYmZqio6Slpqeoqaqys7S1tre4ubrCw8TFxsfIycrS09TV1tfY2dri4+Tl5ufo6ery8/T19vf4+fr/2wBDAAICAgICAgMCAgMEAwMDBAUEBAQEBQcFBQUFBQcIBwcHBwcHCAgICAgICAgKCgoKCgoLCwsLCw0NDQ0NDQ0NDQ3/2wBDAQICAgMDAwYDAwYNCQcJDQ0NDQ0NDQ0NDQ0NDQ0NDQ0NDQ0NDQ0NDQ0NDQ0NDQ0NDQ0NDQ0NDQ0NDQ0NDQ0NDQ3/3QAEAAn/2gAMAwEAAhEDEQA/APyvor7K/wCHfn7Xf/Qhf+VjSf8A5No/4d+ftd/9CF/5WNJ/+Ta9H2kO5y8r7HxrRX2V/wAO/P2u/wDoQv8AysaT/wDJtH/Dvz9rv/oQv/KxpP8A8m0e0h3DlfY+NaK+yv8Ah35+13/0IX/lY0n/AOTaP+Hfn7Xf/Qhf+VjSf/k2j2kO4cr7HxrRX2V/w78/a7/6EL/ysaT/APJtH/Dvz9rv/oQv/KxpP/ybR7SHcOV9j41or7K/4d+ftd/9CF/5WNJ/+TaP+Hfn7Xf/AEIX/lY0n/5No9pDuHK+x8a0V9lf8O/P2u/+hC/8rGk//JtH/Dvz9rv/AKEL/wArGk//ACbR7SHcOV9j41or7K/4d+ftd/8AQhf+VjSf/k2j/h35+13/ANCF/wCVjSf/AJNo9pDuHK+x8a0V9lf8O/P2u/8AoQv/ACsaT/8AJtH/AA78/a7/AOhC/wDKxpP/AMm0e0h3DlfY+NaK+yv+Hfn7Xf8A0IX/AJWNJ/8Ak2j/AId+ftd/9CF/5WNJ/wDk2j2kO4cr7H//0P3Yoor5I/am+J3jj4cf8Ix/whmpf2d/aP8AaH2n9xBPv8j7Ps/10cmMeY3TGc854xMIOT5UJuyufW9Ffkj/AMNOfHH/AKGX/wAkLL/5Ho/4ac+OP/Qy/wDkhZf/ACPW/wBVmR7VH63UV+SP/DTnxx/6GX/yQsv/AJHo/wCGnPjj/wBDL/5IWX/yPR9VmHtUfrdRX5I/8NOfHH/oZf8AyQsv/kej/hpz44/9DL/5IWX/AMj0fVZh7VH63UV+SP8Aw058cf8AoZf/ACQsv/kej/hpz44/9DL/AOSFl/8AI9H1WYe1R+t1Ffkj/wANOfHH/oZf/JCy/wDkej/hpz44/wDQy/8AkhZf/I9H1WYe1R+t1FfJH7LPxO8cfEf/AISf/hM9S/tH+zv7P+zfuIINnn/aN/8AqY4858teucY4xzn63rCcHF8rLTurhRRRUjCiiigD/9H92K4Lxv8ADHwP8R/sX/CZ6b/aP9neb9m/fzwbPP2b/wDUyR5z5a9c4xxjnPe15v8AEHQNW1z7B/ZcHn+T53mfOiY37MfeIznB6VMN97CZxv8AwzH8Dv8AoWv/ACfvf/kij/hmP4Hf9C1/5P3v/wAkVk/8IF4s/wCfH/yNF/8AF0f8IF4s/wCfH/yNF/8AF1vr/OTZdjW/4Zj+B3/Qtf8Ak/e//JFH/DMfwO/6Fr/yfvf/AJIrJ/4QLxZ/z4/+Rov/AIuj/hAvFn/Pj/5Gi/8Ai6Nf5wsuxrf8Mx/A7/oWv/J+9/8Akij/AIZj+B3/AELX/k/e/wDyRWT/AMIF4s/58f8AyNF/8XR/wgXiz/nx/wDI0X/xdGv84WXY1v8AhmP4Hf8AQtf+T97/APJFH/DMfwO/6Fr/AMn73/5IrJ/4QLxZ/wA+P/kaL/4uj/hAvFn/AD4/+Rov/i6Nf5wsuxrf8Mx/A7/oWv8Ayfvf/kij/hmP4Hf9C1/5P3v/AMkVk/8ACBeLP+fH/wAjRf8AxdH/AAgXiz/nx/8AI0X/AMXRr/OFl2PU/BHwx8D/AA4+2/8ACGab/Z39o+V9p/fzz7/I37P9dJJjHmN0xnPOeMd7Xzf/AMIF4s/58f8AyNF/8XR/wgXiz/nx/wDI0X/xdS6aerkM+kKK+b/+EC8Wf8+P/kaL/wCLo/4QLxZ/z4/+Rov/AIul7KP8w7s+kKKKKxGf/9L92K83+IOv6tof2D+y5/I87zvM+RHzs2Y+8DjGT0r0iipi7O7A+b/+E98Wf8/3/kGL/wCIo/4T3xZ/z/f+QYv/AIivpCitPax/lFZnzf8A8J74s/5/v/IMX/xFH/Ce+LP+f7/yDF/8RX0hRR7WP8oWZ83/APCe+LP+f7/yDF/8RR/wnviz/n+/8gxf/EV9IUUe1j/KFmfN/wDwnviz/n+/8gxf/EUf8J74s/5/v/IMX/xFfSFFHtY/yhZnzf8A8J74s/5/v/IMX/xFH/Ce+LP+f7/yDF/8RX0hRR7WP8oWZ83/APCe+LP+f7/yDF/8RXSeEfF3iHVPENpY3135sEvmbl8uNc7Y2YcqoPUCvbKKTqRatYLBRRRWQwooooA//9P92K+b/wBoL9oL/hRP9gf8SD+3P7c+2f8AL59k8n7J5P8A0xm3bvO9sbe+ePpCvzf/AOCgv/Mhf9xj/wBsq+v8PspwuZ5/h8FjYc1OXNdXavaEmtU090up4vEWLq4XL6leg7SVrPfeSXUP+Hgv/Uhf+Vj/AO4qP+Hgv/Uhf+Vj/wC4q/N+iv6Z/wCIUcK/9Av/AJPU/wDkz8w/1tzX/n7/AOSx/wAj9IP+Hgv/AFIX/lY/+4qP+Hgv/Uhf+Vj/AO4q/N+ij/iFHCv/AEC/+T1P/kw/1tzX/n7/AOSx/wAj9IP+Hgv/AFIX/lY/+4q+kP2ff2gv+F7f2/8A8SD+w/7D+x/8vn2vzvtfnf8ATGHbt8n3zu7Y5/E+v0g/4J9f8z7/ANwf/wBva+M8QfD7IMsyDEY3BYflqR5bPmm7XnFPRya2b6HtcO8RZhiswp0K9S8Xe6sltFvoj9IKKKK/mY/TwooooAKKKKACiiigAooooA//1P3Yr5v/AGgv2ff+F7f2B/xP/wCw/wCw/tn/AC5/a/O+1+T/ANNodu3yffO7tjn6QortynNsVlmKhjcFPlqRvZ2TtdNPRprZvoc2LwlLFUnQrq8Xuttnfofm/wD8O+v+p9/8o/8A920f8O+v+p9/8o//AN21+kFFfZ/8RX4q/wCgr/ySn/8AIHi/6pZV/wA+v/Jpf5n5v/8ADvr/AKn3/wAo/wD920f8O+v+p9/8o/8A921+kFFH/EV+Kv8AoK/8kp//ACAf6pZV/wA+v/Jpf5n5v/8ADvr/AKn3/wAo/wD9219Ifs+/s+/8KJ/t/wD4n/8Abn9ufY/+XP7J5P2Tzv8AptNu3ed7Y2988fSFFedm3iDn+Z4WeCxuI5qcrXXLBXs01qop7pdTpwnDuX4Wqq9CnaS2d291bqwooor4w9oKKKKACiiigAooooAKKKKAP//Z";
+
+const CAPTURES_THREAD = "c1000000-0000-4000-8000-000000000031" as BrowserThreadId;
+
+function keptCapture(
+  index: number,
+  title: string,
+  facts: Pick<BrowserCapture, "mime"> & Partial<BrowserCapture>,
+): BrowserCapture {
+  return {
+    captureId: `c2000000-0000-4000-8000-00000000003${String(index)}`,
+    threadId: CAPTURES_THREAD,
+    origin: "https://shop.example",
+    url: `https://shop.example/checkout/${String(index)}`,
+    title,
+    hash: "a".repeat(64),
+    size: 4_096,
+    capturedAt: VISUAL_NOW,
+    ...facts,
+  } as BrowserCapture;
+}
+
+/**
+ * A thread that kept a recording with its poster, an older recording kept
+ * before posters (its tile shows the play mark alone), and a screenshot.
+ */
+export const BROWSER_CAPTURES: {
+  readonly threadId: BrowserThreadId;
+  readonly captures: ReadonlyArray<BrowserCapture>;
+} = {
+  threadId: CAPTURES_THREAD,
+  captures: [
+    keptCapture(1, "Checkout", {
+      mime: "video/webm",
+      recording: { frames: 48, durationMs: 2_400 },
+    }),
+    keptCapture(2, "Cart", {
+      mime: "video/webm",
+      recording: { frames: 90, durationMs: 4_500 },
+    }),
+    keptCapture(3, "Order placed", { mime: "image/jpeg" }),
+  ],
+};
+
+/** The captures above; only the first recording has a poster. */
+export function browserCapturesClient(): BrowserAutomationClient {
+  const client: Pick<BrowserAutomationClient, "listCaptures" | "readCapture"> = {
+    listCaptures: async () => ({ captures: BROWSER_CAPTURES.captures }),
+    readCapture: async (input) => {
+      const recording = input.captureId === BROWSER_CAPTURES.captures[0]?.captureId;
+      const screenshot = input.captureId === BROWSER_CAPTURES.captures[2]?.captureId;
+      if ((input.poster === true && recording) || (input.poster !== true && screenshot))
+        return { captureId: input.captureId, dataUrl: PAGE_PICTURE };
+      throw new Error("No picture.");
+    },
+  };
+  return client as BrowserAutomationClient;
+}
+
+const BROWSER_CONTEXT_ID = "60000000-0000-4000-8000-000000000031";
+
+/** A thread whose Browser holds a live page on this desktop. */
+export function browserLivePageClient(): BrowserAutomationClient {
+  const running = async () => ({
+    status: "running",
+    threadId: SURFACE_IDS.thread,
+    evidence: [],
+    context: {
+      contextId: BROWSER_CONTEXT_ID,
+      threadId: SURFACE_IDS.thread,
+      actionId: "70000000-0000-4000-8000-000000000031",
+      correlationId: "80000000-0000-4000-8000-000000000031",
+      authority: {
+        hostId: "20000000-0000-4000-8000-000000000031",
+        mode: "work",
+        projectId: "30000000-0000-4000-8000-000000000031",
+        rootId: "40000000-0000-4000-8000-000000000031",
+        providerInstanceId: "50000000-0000-4000-8000-000000000031",
+        extension: { kind: "core" },
+      },
+      policy: {
+        profileMode: "isolated",
+        allowedOrigins: ["https://example.com"],
+        credentialFieldProtection: true,
+        maxConcurrentTabs: 1,
+        sessionTimeoutMs: 300_000,
+      },
+      state: "active",
+      createdAt: "2026-08-18T08:50:00.000Z",
+    },
+  });
+  return { ...browserClient(), inspectThread: running } as unknown as BrowserAutomationClient;
+}
+
+/**
+ * The desktop host's Browser bridge for a live page: the page itself is a
+ * native view the picture never shows, and the host asks for the find row as
+ * soon as the pane listens, as it does when Find is pressed inside the page.
+ */
+export function browserFindHostBridge(): OctantHostBridge {
+  const state = {
+    contextId: BROWSER_CONTEXT_ID,
+    url: "https://example.com/",
+    title: "Example Domain",
+    loading: false,
+    canGoBack: false,
+    canGoForward: false,
+    control: "idle",
+    tabs: [{ tabId: "tab-1", url: "https://example.com/", title: "Example Domain" }],
+    activeTabId: "tab-1",
+  } as const;
+  const idle = async () => undefined;
+  return {
+    getHostCapabilities: async () => ({ liveBrowserSupported: true }),
+    attachBrowserSurface: async () => state,
+    updateBrowserSurfaceBounds: idle,
+    detachBrowserSurface: idle,
+    findInBrowserSurface: idle,
+    subscribeBrowserSurfaceFind: (listener: (event: unknown) => void) => {
+      const timer = setTimeout(() => listener({ contextId: BROWSER_CONTEXT_ID, kind: "open" }));
+      return () => clearTimeout(timer);
+    },
+  } as unknown as OctantHostBridge;
 }
 
 export const BROWSER_TAB = {

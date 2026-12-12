@@ -64,7 +64,7 @@ function ThreadStatsDetail(props: {
                 type="button"
                 variant="ghost"
               >
-                <ChevronLeft aria-hidden="true" size={14} />
+                <ChevronLeft aria-hidden="true" size={16} />
               </OctantButton>
               <span aria-live="polite" className="thread-stats-detail__position">
                 Turn {position} of {turnCount}
@@ -77,7 +77,7 @@ function ThreadStatsDetail(props: {
                 type="button"
                 variant="ghost"
               >
-                <ChevronRight aria-hidden="true" size={14} />
+                <ChevronRight aria-hidden="true" size={16} />
               </OctantButton>
             </div>
           )}

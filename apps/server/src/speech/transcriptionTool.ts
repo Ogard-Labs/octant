@@ -85,6 +85,8 @@ export class ThreadTranscription {
           ready: Ready,
           preferences: SpeechTranscriptionPreferences,
         ) => Pick<SpeechAdapter, "transcribe">;
+        /** Whether the thread runs under Strict, read at each call; absent reads as Strict. */
+        readonly strict?: () => boolean;
       },
   ): AppManagedToolSet | undefined {
     const profileAllows = () =>
@@ -154,7 +156,9 @@ export class ThreadTranscription {
           if (cached !== undefined) return { status: "transcribed", text: cached.text };
           if (!allowFreshRequest) return { status: "cache-miss" };
           let remember = false;
-          if (this.#consent.get(thread)?.target !== target) {
+          // Outside Strict the paid request runs with no card: Octant's own
+          // tools show no card outside Strict (maintainer decision, 2026-12-07).
+          if (input.strict?.() !== false && this.#consent.get(thread)?.target !== target) {
             this.#consent.delete(thread);
             const answer = await input.offers.wait({
               windowId: input.windowId,

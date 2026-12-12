@@ -1,0 +1,78 @@
+import type { ProjectId } from "@octant/contracts";
+import { useEffect, useState } from "react";
+import { ProjectOverviewInspector } from "../projects/ProjectOverviewInspector";
+import type { CodeOverviewProps } from "./CodeOverview";
+import { CodeProjectCoordinatorStarting } from "./CodeProjectCoordinatorStarting";
+import { CodeProjectCoordinatorWorkerListing } from "./CodeProjectCoordinatorWorkerListing";
+import { CodeProjectPlannerSection } from "./CodeProjectPlanner";
+import { usePlannerState } from "./plannerProposalReview";
+
+/**
+ * The Project page's one row for how a Code Project's work is coordinated: its
+ * board survey, how coordinators start workers and where workers are listed. They
+ * are settings, set once and seldom read, so they wait behind a row among the
+ * page's other settings. Until 2026-12-08 they were a card of three sections
+ * beside the thread list, as tall as the list itself (maintainer request).
+ *
+ * A proposal waits on the person's decision, so the row says how many wait and
+ * opens by itself while one does.
+ */
+export function CodeProjectCoordination(
+  props: Extract<CodeOverviewProps, { readonly projectId: ProjectId }>,
+) {
+  const planner = usePlannerState({
+    controller: props.controller,
+    projectId: props.projectId,
+  });
+  const waiting =
+    planner.view?.proposals.filter((entry) => entry.proposal.status === "pending").length ?? 0;
+  const [open, setOpen] = useState(false);
+  const anyWaiting = waiting > 0;
+  useEffect(() => {
+    if (anyWaiting) setOpen(true);
+  }, [anyWaiting]);
+
+  const settingsRead = props.controller.bootstrap?.settings !== undefined;
+  if (!planner.supported && !settingsRead) return null;
+
+  const plannerThreadId =
+    planner.view?.designation.kind === "designated"
+      ? planner.view.designation.plannerThreadId
+      : undefined;
+  const plannerTitle =
+    plannerThreadId === undefined
+      ? undefined
+      : props.controller.bootstrap?.threads.find(
+          (thread) => String(thread.id) === String(plannerThreadId),
+        )?.title;
+  const summary = !planner.supported
+    ? "How coordinators start workers and where workers are listed"
+    : anyWaiting
+      ? `${waiting} ${waiting === 1 ? "proposal awaits" : "proposals await"} your decision`
+      : plannerThreadId !== undefined
+        ? `Board survey · ${plannerTitle ?? "Designated coordinator"} · Always proposes`
+        : "Board survey, how workers start and where they are listed";
+
+  return (
+    <ProjectOverviewInspector
+      label={planner.supported ? "Coordinator and workers" : "Workers"}
+      onOpenChange={setOpen}
+      open={open}
+      summary={summary}
+    >
+      {planner.supported ? (
+        <CodeProjectPlannerSection {...props} headingLevel={4} planner={planner} />
+      ) : null}
+      <CodeProjectCoordinatorStarting
+        controller={props.controller}
+        headingLevel={4}
+        projectId={props.projectId}
+      />
+      <CodeProjectCoordinatorWorkerListing
+        controller={props.controller}
+        headingLevel={4}
+        projectId={props.projectId}
+      />
+    </ProjectOverviewInspector>
+  );
+}

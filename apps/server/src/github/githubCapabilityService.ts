@@ -84,7 +84,10 @@ export class GithubCapabilityService {
         return decodeProfilesOrUnavailable(classifyGithubProfiles({ unavailable: true }));
       }
       return decodeProfilesOrUnavailable(
-        classifyGithubProfiles({ profiles: observation.profiles }),
+        classifyGithubProfiles({
+          profiles: observation.profiles,
+          ...(observation.externalToken === true ? { externalToken: true } : {}),
+        }),
       );
     }
     const fallback = await this.#port.observe(signal);
@@ -145,6 +148,34 @@ export class GithubCapabilityService {
       target: { host: matched.host, login: matched.login, active: matched.active },
     };
   }
+  /**
+   * The active signed-in profile on one GitHub host, which `gh` itself uses
+   * for that host. A profile whose git protocol is SSH or whose token sits in
+   * plain-text storage still reads, as it does for `gh` on its own. An ambient
+   * token hides none of the stored profiles: the reads that take this profile
+   * run `gh` without the token, so the stored login is the one they use.
+   */
+  async activeProfileOn(
+    host: string,
+    signal: AbortSignal,
+    /** Only a profile in state ready, for a read that refuses the others. */
+    options?: { readonly readyOnly?: boolean },
+  ): Promise<ResolvedGithubProfileTarget | undefined> {
+    const listed = await this.profiles(signal);
+    if (listed.status !== "ready" && listed.status !== "external-token") return undefined;
+    const matched = listed.profiles.find(
+      (profile) =>
+        profile.active &&
+        profile.host.toLowerCase() === host.toLowerCase() &&
+        (profile.state === "ready" ||
+          (options?.readyOnly !== true &&
+            (profile.state === "non-https" || profile.state === "insecure-storage"))),
+    );
+    return matched === undefined
+      ? undefined
+      : { host: matched.host, login: matched.login, active: true };
+  }
+
   async execute(
     command: GithubAuthenticationCommand,
     signal: AbortSignal,

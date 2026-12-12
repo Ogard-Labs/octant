@@ -149,14 +149,12 @@
   font-size: var(--oct-text-xs);
 }
 
+/* The in-page card (`.octant-card`); this lays it out. */
 .code-pr-review__merge-confirmation {
   display: grid;
   gap: 8px;
   margin: 12px 0;
   padding: 12px;
-  border: 1px solid var(--oct-border);
-  border-radius: var(--oct-radius-sm);
-  background: var(--oct-surface);
 }
 
 .code-pr-review__merge-confirmation p,
@@ -242,13 +240,30 @@
 .code-pr-review__files > li,
 .code-pr-review__checks > li {
   display: flex;
-  align-items: baseline;
+  align-items: center;
   justify-content: space-between;
   gap: 12px;
 }
 
+.code-pr-review__check-name {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.code-pr-review__check-trailing {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  gap: var(--oct-space-2);
+}
+
+.code-pr-review__prose {
+  line-height: 1.7;
+}
+
 .code-pr-review__prose > * + * {
-  margin-top: var(--oct-space-2);
+  margin-top: var(--oct-space-3);
 }
 
 .code-pr-review__prose :is(h2, h3, h4) {
@@ -297,12 +312,6 @@
 
 .code-pr-review__prose li + li {
   margin-top: var(--oct-space-1);
-}
-
-.code-pr-review__prose a {
-  color: var(--oct-accent-fg);
-  text-decoration: underline;
-  text-underline-offset: 2px;
 }
 
 .code-pr-review__prose hr {

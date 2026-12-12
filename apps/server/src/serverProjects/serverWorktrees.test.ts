@@ -15,7 +15,7 @@ import {
 import {
   listServerWorktreeRefs,
   serverCurrentBranch,
-  serverPullRequestRepository,
+  serverPullRequestTarget,
   withServerWorktreeCreation,
 } from "./serverWorktrees";
 import {
@@ -219,19 +219,40 @@ describe.skipIf(!canRunThrowawaySshd)("a worktree on a server", () => {
       checkoutId: derived.checkout.id,
       deliveryTarget: { remoteName: "origin", proposedBaseRepository: "local/Site" },
     } as unknown as CodeThread;
-    expect(await serverPullRequestRepository(options(), thread)).toBe("acme/site");
-    // A repository the person named is theirs to keep.
+    const none = new Set<string>();
+    expect(await serverPullRequestTarget(options(), thread, none)).toEqual({
+      source: "remote",
+      repository: "acme/site",
+      host: "github.com",
+    });
+    // A repository the person named is theirs to keep, on the Project's host.
     expect(
-      await serverPullRequestRepository(options(), {
-        ...thread,
-        deliveryTarget: { ...thread.deliveryTarget, proposedBaseRepository: "acme/fork" },
-      }),
-    ).toBe("acme/fork");
+      await serverPullRequestTarget(
+        options(),
+        {
+          ...thread,
+          deliveryTarget: { ...thread.deliveryTarget, proposedBaseRepository: "acme/fork" },
+        },
+        none,
+      ),
+    ).toEqual({ source: "proposed", repository: "acme/fork" });
     expect(
-      await serverPullRequestRepository(
+      await serverPullRequestTarget(
         options(() => sshd.closedAlias),
         thread,
+        none,
       ),
-    ).toBe("local/Site");
+    ).toEqual({ source: "proposed", repository: "local/Site" });
+    // A remote on a host nobody signed in to names no host: the caller refuses.
+    git("remote", "set-url", "origin", "git@ghe.example.com:acme/site.git");
+    expect(await serverPullRequestTarget(options(), thread, none)).toEqual({
+      source: "remote",
+      repository: "local/Site",
+    });
+    expect(await serverPullRequestTarget(options(), thread, new Set(["ghe.example.com"]))).toEqual({
+      source: "remote",
+      repository: "acme/site",
+      host: "ghe.example.com",
+    });
   }, 30_000);
 });

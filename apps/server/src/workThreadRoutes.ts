@@ -2,13 +2,24 @@ import {
   WorkThreadFailure as WorkThreadFailureSchema,
   decodeWorkBoardQuery,
   decodeWorkBoardView,
+  decodeWorkCoordinatorCommand,
+  decodeWorkCoordinatorCommandOutcome,
+  decodeWorkCoordinatorProposalCommand,
+  decodeWorkCoordinatorProposalOutcome,
+  decodeWorkCoordinatorView,
   decodeWorkThreadBootstrap,
   decodeWorkThreadNavigation,
   decodeWorkThreadCommand,
   decodeWorkThreadCommandResult,
   decodeWorkTranscriptSearch,
+  type EventActor,
   type WorkBoardQuery,
   type WorkBoardView,
+  type WorkCoordinatorCommand,
+  type WorkCoordinatorCommandOutcome,
+  type WorkCoordinatorProposalCommand,
+  type WorkCoordinatorProposalOutcome,
+  type WorkCoordinatorView,
   type WorkThreadBootstrap,
   type WorkThreadNavigation,
   type WorkThreadCommand,
@@ -52,6 +63,17 @@ export interface WorkThreadRouteService {
   readonly navigation: (
     authenticatedWindowId: WindowId,
   ) => Promise<WorkThreadNavigation> | WorkThreadNavigation;
+  readonly listActiveThreads?: (
+    authenticatedWindowId: WindowId,
+  ) => ReadonlyArray<WorkThreadNavigation["threads"][number]>;
+  readonly runningThreads?: (authenticatedWindowId: WindowId) => Promise<
+    ReadonlyArray<{
+      readonly threadId: string;
+      readonly title: string;
+      readonly projectId: WorkThreadNavigation["threads"][number]["projectId"];
+      readonly turnStartedAt?: string;
+    }>
+  >;
   readonly execute: (
     authenticatedWindowId: WindowId,
     command: unknown,
@@ -66,6 +88,20 @@ export interface WorkThreadRouteService {
     authenticatedWindowId: WindowId,
     query: string,
   ) => Promise<WorkTranscriptSearch> | WorkTranscriptSearch;
+  readonly readCoordinator?: (
+    authenticatedWindowId: WindowId,
+    projectId: string,
+  ) => Promise<WorkCoordinatorView> | WorkCoordinatorView;
+  readonly executeCoordinator?: (
+    authenticatedWindowId: WindowId,
+    command: WorkCoordinatorCommand,
+    actor?: EventActor,
+  ) => Promise<WorkCoordinatorCommandOutcome> | WorkCoordinatorCommandOutcome;
+  readonly executeCoordinatorProposal?: (
+    authenticatedWindowId: WindowId,
+    command: WorkCoordinatorProposalCommand,
+    actor?: EventActor,
+  ) => Promise<WorkCoordinatorProposalOutcome> | WorkCoordinatorProposalOutcome;
 }
 
 export interface WorkThreadRouteDependencies {
@@ -86,7 +122,8 @@ export function createWorkThreadRouteHandler(dependencies: WorkThreadRouteDepend
       url.pathname !== "/api/work/navigation" &&
       url.pathname !== "/api/work/board" &&
       url.pathname !== "/api/work/transcript-search" &&
-      !url.pathname.startsWith("/api/work/threads")
+      !url.pathname.startsWith("/api/work/threads") &&
+      !url.pathname.startsWith("/api/work/coordinator")
     ) {
       return undefined;
     }
@@ -114,7 +151,24 @@ export function createWorkThreadRouteHandler(dependencies: WorkThreadRouteDepend
     const isCommands = url.pathname === "/api/work/threads/commands";
     const isBoard = url.pathname === "/api/work/board";
     const isTranscriptSearch = url.pathname === "/api/work/transcript-search";
-    if (!isBootstrap && !isNavigation && !isCommands && !isBoard && !isTranscriptSearch) {
+    const isCoordinatorCommands = url.pathname === "/api/work/coordinator/commands";
+    const isCoordinatorProposalCommands =
+      url.pathname === "/api/work/coordinator/proposals/commands";
+    const coordinatorMatch = /^\/api\/work\/coordinator\/([^/]+)$/.exec(url.pathname);
+    const coordinatorProjectId =
+      coordinatorMatch !== null && !isCoordinatorCommands
+        ? decodeURIComponent(coordinatorMatch[1] ?? "")
+        : undefined;
+    if (
+      !isBootstrap &&
+      !isNavigation &&
+      !isCommands &&
+      !isBoard &&
+      !isTranscriptSearch &&
+      !isCoordinatorCommands &&
+      !isCoordinatorProposalCommands &&
+      coordinatorProjectId === undefined
+    ) {
       return undefined;
     }
 
@@ -167,6 +221,25 @@ export function createWorkThreadRouteHandler(dependencies: WorkThreadRouteDepend
           origin,
         );
       }
+      if (coordinatorProjectId !== undefined) {
+        if (request.method !== "GET" || url.search !== "") {
+          throw new WorkThreadRouteRejected("Work coordinator request is invalid.", 400);
+        }
+        if (dependencies.service.readCoordinator === undefined) {
+          return failureResponse(
+            { category: "unavailable", message: "Work coordinator is unavailable." },
+            503,
+            origin,
+          );
+        }
+        return jsonResponse(
+          decodeWorkCoordinatorView(
+            await dependencies.service.readCoordinator(authenticatedWindowId, coordinatorProjectId),
+          ),
+          200,
+          origin,
+        );
+      }
       if (isTranscriptSearch) {
         if (request.method !== "GET" || [...url.searchParams.keys()].some((key) => key !== "q")) {
           throw new WorkThreadRouteRejected("Work thread request is invalid.", 400);
@@ -199,6 +272,95 @@ export function createWorkThreadRouteHandler(dependencies: WorkThreadRouteDepend
         throw new WorkThreadRouteRejected(
           "Work thread requests cannot supply window identity.",
           400,
+        );
+      }
+      if (isCoordinatorCommands) {
+        if (refusesWorkCoordinatorAction(request)) {
+          return failureResponse(
+            { category: "unauthorized", message: WORK_COORDINATOR_PERSON_ONLY },
+            403,
+            origin,
+          );
+        }
+        if (dependencies.service.executeCoordinator === undefined) {
+          return failureResponse(
+            { category: "unavailable", message: "Work coordinator is unavailable." },
+            503,
+            origin,
+          );
+        }
+        let coordinatorCommand: WorkCoordinatorCommand;
+        try {
+          coordinatorCommand = decodeWorkCoordinatorCommand(value);
+        } catch {
+          throw new WorkThreadRouteRejected("Work coordinator command is invalid.", 400);
+        }
+        return jsonResponse(
+          decodeWorkCoordinatorCommandOutcome(
+            await dependencies.service.executeCoordinator(
+              authenticatedWindowId,
+              coordinatorCommand,
+              eventActorForPrincipal(readPrincipalRouteContext(request)?.principal),
+            ),
+          ),
+          200,
+          origin,
+        );
+      }
+      if (isCoordinatorProposalCommands) {
+        if (refusesWorkCoordinatorAction(request)) {
+          return failureResponse(
+            { category: "unauthorized", message: WORK_COORDINATOR_PERSON_ONLY },
+            403,
+            origin,
+          );
+        }
+        if (dependencies.service.executeCoordinatorProposal === undefined) {
+          return failureResponse(
+            { category: "unavailable", message: "Work coordinator is unavailable." },
+            503,
+            origin,
+          );
+        }
+        let proposalCommand: WorkCoordinatorProposalCommand;
+        try {
+          proposalCommand = decodeWorkCoordinatorProposalCommand(value);
+        } catch {
+          throw new WorkThreadRouteRejected("Work coordinator proposal command is invalid.", 400);
+        }
+        if (proposalCommand.kind === "confirm-work-coordinator-proposal") {
+          if (refusesTerminalSessionImport(request, proposalCommand.creation)) {
+            return failureResponse(
+              { category: "unauthorized", message: TERMINAL_SESSION_LOCAL_ONLY },
+              403,
+              origin,
+            );
+          }
+          if (raisesWorkToFullAccess(proposalCommand.creation) && refusesFullAccessRaise(request)) {
+            return failureResponse(
+              { category: "unauthorized", message: WORK_FULL_ACCESS_LOCAL_ONLY },
+              403,
+              origin,
+            );
+          }
+          if (loosensWorkStrict(proposalCommand.creation) && refusesFullAccessRaise(request)) {
+            return failureResponse(
+              { category: "unauthorized", message: WORK_STRICT_LOCAL_ONLY },
+              403,
+              origin,
+            );
+          }
+        }
+        return jsonResponse(
+          decodeWorkCoordinatorProposalOutcome(
+            await dependencies.service.executeCoordinatorProposal(
+              authenticatedWindowId,
+              proposalCommand,
+              eventActorForPrincipal(readPrincipalRouteContext(request)?.principal),
+            ),
+          ),
+          200,
+          origin,
         );
       }
       if (isBoard) {
@@ -371,6 +533,20 @@ export function createWorkThreadRouteHandler(dependencies: WorkThreadRouteDepend
       if (command.kind === "set-work-thread-message-wake" && refusesFullAccessRaise(request)) {
         return failureResponse(
           { category: "unauthorized", message: MESSAGE_WAKE_LOCAL_ONLY },
+          403,
+          origin,
+        );
+      }
+      if (
+        (command.kind === "set-work-thread-coordinator-wake" ||
+          (command.kind === "update-work-settings" &&
+            (command.coordinatorStarting !== undefined ||
+              command.coordinatorStartingByProject !== undefined ||
+              command.coordinatorOpenWorkerLimit !== undefined))) &&
+        refusesWorkCoordinatorAction(request)
+      ) {
+        return failureResponse(
+          { category: "unauthorized", message: WORK_COORDINATOR_PERSON_ONLY },
           403,
           origin,
         );
@@ -568,6 +744,14 @@ const RESTART_CONTINUATION_LOCAL_ONLY =
   "Continue after restart is set at a window on this computer.";
 
 const MESSAGE_WAKE_LOCAL_ONLY = "Wake when a message arrives is set at a window on this computer.";
+const WORK_COORDINATOR_PERSON_ONLY =
+  "Only you, from a window or a device you paired, can manage Work coordinators and worker proposals.";
+
+function refusesWorkCoordinatorAction(request: Request): boolean {
+  const principal = readPrincipalRouteContext(request)?.principal;
+  if (principal === undefined) return false;
+  return !principalActsAsHostPerson(principal) || isAgentGrantSession(principal);
+}
 
 function setsRestartContinuation(command: WorkThreadCommand): boolean {
   return (

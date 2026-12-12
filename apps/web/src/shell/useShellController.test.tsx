@@ -1217,6 +1217,34 @@ describe("useShellController", () => {
     });
   });
 
+  it("binds a split Browser pane to the explicit context owner thread when given", async () => {
+    const { result } = await readyBoundCodeShell();
+    const sourcePane = firstPane(result.current.workspace!.layouts.code);
+    const contextId = "60000000-0000-4000-8000-000000000002" as never;
+    const ownerThreadId = "20000000-0000-4000-8000-000000000099" as never;
+
+    let adopted!: boolean;
+    await act(async () => {
+      adopted = await result.current.openSurfaceInSplit(
+        "browser",
+        sourcePane.paneId,
+        contextId,
+        ownerThreadId,
+      );
+    });
+
+    expect(adopted).toBe(true);
+    const browserPanes = panes(result.current.workspace!.layouts.code).filter(
+      (pane) => pane.surface.kind === "browser",
+    );
+    expect(browserPanes).toHaveLength(1);
+    expect(browserPanes[0]?.surface).toMatchObject({
+      kind: "browser",
+      threadId: ownerThreadId,
+      contextId,
+    });
+  });
+
   it("offers a real Project window when a thread selection crosses workspace authority", async () => {
     const currentProjectId = decodeProjectId("00000000-0000-4000-8000-000000000898");
     const nextProjectId = decodeProjectId("00000000-0000-4000-8000-000000000899");

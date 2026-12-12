@@ -1,5 +1,10 @@
 import type { OctantMode } from "@octant/contracts/modes";
-import { decodeBrowserContextId, decodeWorkspaceTabId } from "@octant/contracts";
+import {
+  decodeBrowserContextId,
+  decodeThreadBoardPullRequestIdentity,
+  decodeWorkspaceTabId,
+  type ThreadBoardPullRequestIdentity,
+} from "@octant/contracts";
 import {
   RIGHT_UTILITY_DOCK_SURFACES,
   type RightUtilityDockSurfaceId,
@@ -16,6 +21,8 @@ export interface ThreadUtilityDockTab {
   readonly id: string;
   readonly surface: RightUtilityDockSurfaceId;
   readonly browserContextId?: string;
+  readonly pullRequest?: ThreadBoardPullRequestIdentity;
+  readonly pullRequestTitle?: string;
 }
 
 /**
@@ -31,8 +38,9 @@ export interface DockSplit {
 
 /**
  * One thread's side panel: its open tools as tabs, in the bar's order, and the
- * tab in front. Every open tool is a tab of its own (each Browser page and each
- * Terminal too), so nothing open is ever out of the bar.
+ * tab in front. Every open tool is a tab of its own, each Terminal too; the
+ * Browser is one bar tab whose pages stand together in `tabs` and are chosen in
+ * the row under its address bar, so nothing open is ever out of the panel.
  */
 export interface ThreadUtilityDockState {
   readonly tabs: ReadonlyArray<ThreadUtilityDockTab>;
@@ -40,6 +48,13 @@ export interface ThreadUtilityDockState {
   readonly active?: string;
   /** Two tabs side by side; absent, the panel shows the tab in front alone. */
   readonly split?: DockSplit;
+  /**
+   * The Browser page that comes back when the Browser returns to the front.
+   * Kept only while it says something the rest of the state does not: with a
+   * page in front or on a side that page is the one, and by default it is the
+   * last page. Read it through `browserPageOf`.
+   */
+  readonly browserPage?: string;
 }
 
 /** The smallest fraction of the width either side of a split keeps. */
@@ -67,6 +82,45 @@ export function openThreadUtilityTab(
 ): ThreadUtilityDockStates {
   const current = threadUtilityDockState(states, key);
   return replace(states, key, openUtilityTabState(current, surface));
+}
+
+export function pullRequestUtilityTabId(identity: ThreadBoardPullRequestIdentity): string {
+  return `pull-request:${String(identity.projectId)}:${identity.repositoryOwner.toLowerCase()}/${identity.repositoryName.toLowerCase()}#${String(identity.number)}`;
+}
+
+export function openPullRequestUtilityTabState(
+  state: ThreadUtilityDockState,
+  pullRequest: ThreadBoardPullRequestIdentity,
+  title?: string,
+): ThreadUtilityDockState {
+  const id = pullRequestUtilityTabId(pullRequest);
+  const existing = state.tabs.find((tab) => tab.id === id);
+  if (existing !== undefined) {
+    if (title !== undefined && existing.pullRequestTitle !== title) {
+      const tabs = state.tabs.map((tab) =>
+        tab.id === id ? { ...tab, pullRequestTitle: title } : tab,
+      );
+      return focusTab({ ...state, tabs }, id);
+    }
+    return focusTab(state, id);
+  }
+  const tab: ThreadUtilityDockTab = {
+    id,
+    surface: "pull-request",
+    pullRequest,
+    ...(title === undefined ? {} : { pullRequestTitle: title }),
+  };
+  return focusTab({ ...state, tabs: [...state.tabs, tab] }, id);
+}
+
+export function openThreadPullRequestUtilityTab(
+  states: ThreadUtilityDockStates,
+  key: ThreadUtilityDockKey,
+  pullRequest: ThreadBoardPullRequestIdentity,
+  title?: string,
+): ThreadUtilityDockStates {
+  const current = threadUtilityDockState(states, key);
+  return replace(states, key, openPullRequestUtilityTabState(current, pullRequest, title));
 }
 
 export function addThreadUtilityTab(
@@ -121,6 +175,7 @@ export function openUtilityTabState(
   state: ThreadUtilityDockState,
   surface: RightUtilityDockSurfaceId,
 ): ThreadUtilityDockState {
+  if (surface === "pull-request") return state;
   // Repeatable surfaces keep every instance, so "open" names the singleton
   // identity rather than whichever instance happens to be first: an agent
   // session announced for the thread must land on the shared Browser tab,
@@ -128,7 +183,7 @@ export function openUtilityTabState(
   const existing = state.tabs.find((tab) => tab.id === surface);
   if (existing !== undefined) return focusTab(state, existing.id);
   const tab = singletonUtilityTab(surface);
-  return focusTab({ ...state, tabs: [...state.tabs, tab] }, tab.id);
+  return focusTab({ ...state, tabs: insertTab(state.tabs, tab) }, tab.id);
 }
 
 export function addUtilityTabState(
@@ -146,7 +201,13 @@ export function addUtilityTabState(
     ...(surface === "browser" && browserContextId !== undefined ? { browserContextId } : {}),
   };
   return focusTab(
-    { ...state, tabs: [...state.tabs.filter((candidate) => candidate.id !== instanceId), tab] },
+    {
+      ...state,
+      tabs: insertTab(
+        state.tabs.filter((candidate) => candidate.id !== instanceId),
+        tab,
+      ),
+    },
     tab.id,
   );
 }
@@ -169,26 +230,55 @@ export function closeUtilityTabState(
   tabId: string,
 ): ThreadUtilityDockState {
   const index = state.tabs.findIndex((tab) => tab.id === tabId);
-  if (index < 0) return state;
+  const closed = state.tabs[index];
+  if (closed === undefined) return state;
   const tabs = state.tabs.filter((candidate) => candidate.id !== tabId);
   const split = state.split;
   if (split !== undefined && (split.start === tabId || split.end === tabId)) {
     const other = split.start === tabId ? split.end : split.start;
-    const fits = (tab: ThreadUtilityDockTab) => tab.id !== other && tab.surface !== "environment";
-    const replacement = tabs.slice(index).find(fits) ?? tabs.slice(0, index).findLast(fits);
-    if (replacement === undefined) return settle({ tabs, active: other });
+    const otherIsPage = tabs.some((tab) => tab.id === other && isBrowserPage(tab));
+    const fits = (tab: ThreadUtilityDockTab) =>
+      tab.id !== other && tab.surface !== "environment" && !(otherIsPage && isBrowserPage(tab));
+    // A closed Browser page keeps the Browser on its side while any page
+    // remains, ahead of whichever tool sits nearest.
+    const pages = tabs.filter(isBrowserPage);
+    const remembered = pages.find((tab) => tab.id === state.browserPage);
+    const sibling = isBrowserPage(closed)
+      ? (remembered ??
+        tabs.slice(index).find(isBrowserPage) ??
+        tabs.slice(0, index).findLast(isBrowserPage))
+      : undefined;
+    const nearest = sibling ?? tabs.slice(index).find(fits) ?? tabs.slice(0, index).findLast(fits);
+    if (nearest === undefined) return settle({ tabs, active: other });
+    // The Browser's one tab stands for the page that was in front, not for
+    // whichever page happens to sit nearest.
+    const replacementId = isBrowserPage(nearest)
+      ? (browserPageOf({
+          tabs,
+          ...(state.browserPage === undefined ? {} : { browserPage: state.browserPage }),
+        }) ?? nearest.id)
+      : nearest.id;
     return settle({
       tabs,
-      active: state.active === tabId ? replacement.id : (state.active ?? replacement.id),
+      active: state.active === tabId ? replacementId : (state.active ?? replacementId),
       split:
         split.start === tabId
-          ? { ...split, start: replacement.id }
-          : { ...split, end: replacement.id },
+          ? { ...split, start: replacementId }
+          : { ...split, end: replacementId },
     });
   }
   if (state.active !== tabId) return settle({ ...state, tabs });
-  const next = tabs[Math.min(index, tabs.length - 1)]?.id;
-  return settle({ tabs, ...(next === undefined ? {} : { active: next }) });
+  // A Browser page that closes in front gives way to a page beside it, so the
+  // person stays in the Browser while it has pages.
+  const sibling = [tabs[index], tabs[index - 1]].find(
+    (tab) => tab !== undefined && isBrowserPage(tab) && isBrowserPage(closed),
+  );
+  const next = (sibling ?? tabs[Math.min(index, tabs.length - 1)])?.id;
+  return settle({
+    tabs,
+    ...(next === undefined ? {} : { active: next }),
+    ...(state.browserPage === undefined ? {} : { browserPage: state.browserPage }),
+  });
 }
 
 /**
@@ -240,11 +330,40 @@ export function moveUtilityTab(
 }
 
 /**
+ * Takes a bar entry next to another one, before or after it. The Browser is
+ * one entry whatever its pages: naming any page moves all of them, as one
+ * block, and what is in front stays in front.
+ */
+export function moveBarEntry(
+  state: ThreadUtilityDockState,
+  entryId: string,
+  neighbourId: string,
+  after: boolean,
+): ThreadUtilityDockState {
+  const block = (id: string): ReadonlyArray<ThreadUtilityDockTab> => {
+    const tab = state.tabs.find((candidate) => candidate.id === id);
+    if (tab === undefined) return [];
+    return isBrowserPage(tab) ? state.tabs.filter(isBrowserPage) : [tab];
+  };
+  const moving = block(entryId);
+  const beside = block(neighbourId);
+  const anchor = beside[0];
+  if (moving.length === 0 || anchor === undefined) return state;
+  if (moving.some((tab) => beside.includes(tab))) return state;
+  const rest = state.tabs.filter((tab) => !moving.includes(tab));
+  const first = rest.indexOf(anchor);
+  const at = after ? first + beside.length : first;
+  const tabs = [...rest.slice(0, at), ...moving, ...rest.slice(at)];
+  return tabs.every((tab, index) => tab === state.tabs[index]) ? state : { ...state, tabs };
+}
+
+/**
  * Splits the panel in two and shows a tab on the side not in front, which then
  * comes to the front. Unsplit, the tab in front keeps the leading side; a tab
  * that was itself in front goes to the other side and the tab before it takes
  * its place. A panel with one tool tab has nothing to show beside it, and
- * Environment, a card over the thread, never stands on a side.
+ * Environment, a card over the thread, never stands on a side. The Browser is
+ * one tool whatever its pages, so a page is never shown beside another page.
  */
 export function showUtilityTabBeside(
   state: ThreadUtilityDockState,
@@ -255,21 +374,31 @@ export function showUtilityTabBeside(
   const split = state.split;
   if (split !== undefined) {
     if (split.start === tabId || split.end === tabId) return focusTab(state, tabId);
-    return {
-      ...state,
+    const sideHoldsPage = state.tabs.some(
+      (candidate) =>
+        (candidate.id === split.start || candidate.id === split.end) && isBrowserPage(candidate),
+    );
+    if (isBrowserPage(tab) && sideHoldsPage) return state;
+    return carryBrowserPage(state, {
       active: tabId,
       split: state.active === split.start ? { ...split, end: tabId } : { ...split, start: tabId },
-    };
+    });
   }
   const isTool = (candidate: ThreadUtilityDockTab | undefined) =>
-    candidate !== undefined && candidate.id !== tabId && candidate.surface !== "environment";
+    candidate !== undefined &&
+    candidate.id !== tabId &&
+    candidate.surface !== "environment" &&
+    !(isBrowserPage(tab) && isBrowserPage(candidate));
   const index = state.tabs.indexOf(tab);
   const front = state.tabs.find((candidate) => candidate.id === state.active);
   const start = isTool(front)
     ? front
     : (state.tabs.slice(0, index).findLast(isTool) ?? state.tabs.slice(index).find(isTool));
   if (start === undefined) return state;
-  return { ...state, active: tabId, split: { start: start.id, end: tabId, share: 0.5 } };
+  return carryBrowserPage(state, {
+    active: tabId,
+    split: { start: start.id, end: tabId, share: 0.5 },
+  });
 }
 
 /** Shows one tab alone again; every tab stays open. */
@@ -279,7 +408,12 @@ export function showUtilityTabAlone(
 ): ThreadUtilityDockState {
   if (!state.tabs.some((tab) => tab.id === tabId)) return state;
   if (state.split === undefined && state.active === tabId) return state;
-  return { tabs: state.tabs, active: tabId };
+  const page = browserPageOf(state);
+  return withBrowserPage({
+    tabs: state.tabs,
+    active: tabId,
+    ...(page === undefined ? {} : { browserPage: page }),
+  });
 }
 
 /** Moves the line between the two sides; each keeps its floor. */
@@ -329,13 +463,18 @@ export function changeDisplayedUtilityState(
     tabs,
     ...(next.active === undefined ? {} : { active: next.active }),
     ...(next.split === undefined ? {} : { split: next.split }),
+    ...(next.browserPage === undefined ? {} : { browserPage: next.browserPage }),
   };
 }
 
 /** The bottom panel shows one tool at a time, so a split never belongs to it. */
 export function withoutSplit(state: ThreadUtilityDockState): ThreadUtilityDockState {
   if (state.split === undefined) return state;
-  return { tabs: state.tabs, ...(state.active === undefined ? {} : { active: state.active }) };
+  return withBrowserPage({
+    tabs: state.tabs,
+    ...(state.active === undefined ? {} : { active: state.active }),
+    ...(state.browserPage === undefined ? {} : { browserPage: state.browserPage }),
+  });
 }
 
 /**
@@ -388,15 +527,107 @@ function focusTab(state: ThreadUtilityDockState, tabId: string): ThreadUtilityDo
   const tab = state.tabs.find((candidate) => candidate.id === tabId);
   if (tab === undefined) return state;
   const split = state.split;
-  if (split === undefined) return state.active === tabId ? state : { ...state, active: tabId };
-  if (split.start === tabId || split.end === tabId) {
-    return state.active === tabId ? state : { ...state, active: tabId };
+  if (split === undefined) {
+    return state.active === tabId ? state : carryBrowserPage(state, { active: tabId });
   }
-  if (tab.surface === "environment") return { tabs: state.tabs, active: tabId };
-  return {
-    ...state,
+  if (split.start === tabId || split.end === tabId) {
+    return state.active === tabId ? state : carryBrowserPage(state, { active: tabId });
+  }
+  if (tab.surface === "environment") {
+    const page = browserPageOf(state);
+    return withBrowserPage({
+      tabs: state.tabs,
+      active: tabId,
+      ...(page === undefined ? {} : { browserPage: page }),
+    });
+  }
+  // The Browser holds one side with one page at a time: choosing another page
+  // takes that page's place, wherever the front is.
+  const pageSide = isBrowserPage(tab)
+    ? state.tabs.find(
+        (candidate) =>
+          isBrowserPage(candidate) && (candidate.id === split.start || candidate.id === split.end),
+      )
+    : undefined;
+  const replaced = pageSide === undefined ? state.active : pageSide.id;
+  return carryBrowserPage(state, {
     active: tabId,
-    split: state.active === split.start ? { ...split, start: tabId } : { ...split, end: tabId },
+    split: replaced === split.start ? { ...split, start: tabId } : { ...split, end: tabId },
+  });
+}
+
+/**
+ * A change of front that remembers which page the Browser had, so leaving the
+ * Browser and coming back finds the same page.
+ */
+function carryBrowserPage(
+  state: ThreadUtilityDockState,
+  change: Pick<ThreadUtilityDockState, "active" | "split">,
+): ThreadUtilityDockState {
+  const page = browserPageOf(state);
+  return withBrowserPage({
+    ...state,
+    ...change,
+    ...(page === undefined ? {} : { browserPage: page }),
+  });
+}
+
+function isBrowserPage(tab: ThreadUtilityDockTab): boolean {
+  return tab.surface === "browser";
+}
+
+/** Where a new tab goes: a Browser page after the last page, any other tab last. */
+function insertTab(
+  tabs: ReadonlyArray<ThreadUtilityDockTab>,
+  tab: ThreadUtilityDockTab,
+): ReadonlyArray<ThreadUtilityDockTab> {
+  const last = isBrowserPage(tab) ? tabs.findLastIndex(isBrowserPage) : -1;
+  return last < 0 ? [...tabs, tab] : [...tabs.slice(0, last + 1), tab, ...tabs.slice(last + 1)];
+}
+
+/** The Browser's pages standing together, at the first page's place in the bar. */
+function gatherBrowserPages(
+  tabs: ReadonlyArray<ThreadUtilityDockTab>,
+): ReadonlyArray<ThreadUtilityDockTab> {
+  const first = tabs.findIndex(isBrowserPage);
+  const last = tabs.findLastIndex(isBrowserPage);
+  if (first < 0 || tabs.slice(first, last + 1).every(isBrowserPage)) return tabs;
+  const pages = tabs.filter(isBrowserPage);
+  const before = tabs.slice(0, first);
+  const after = tabs.slice(first).filter((tab) => !isBrowserPage(tab));
+  return [...before, ...pages, ...after];
+}
+
+/**
+ * The Browser page the Browser's one tab stands for: the page in front or on a
+ * side of the split, else the one the panel remembers, else the last page.
+ * Absent while no page is open.
+ */
+export function browserPageOf(state: ThreadUtilityDockState): string | undefined {
+  const pages = state.tabs.filter(isBrowserPage);
+  const shown = pages.find(
+    (tab) =>
+      tab.id === state.active || tab.id === state.split?.start || tab.id === state.split?.end,
+  );
+  if (shown !== undefined) return shown.id;
+  return (pages.find((tab) => tab.id === state.browserPage) ?? pages.at(-1))?.id;
+}
+
+/** Keeps `browserPage` only where the rest of the state does not already say it. */
+function withBrowserPage(state: ThreadUtilityDockState): ThreadUtilityDockState {
+  const pages = state.tabs.filter(isBrowserPage);
+  const inFront = pages.some(
+    (tab) =>
+      tab.id === state.active || tab.id === state.split?.start || tab.id === state.split?.end,
+  );
+  const page = browserPageOf(state);
+  const wanted = inFront || page === undefined || page === pages.at(-1)?.id ? undefined : page;
+  if (state.browserPage === wanted) return state;
+  return {
+    tabs: state.tabs,
+    ...(state.active === undefined ? {} : { active: state.active }),
+    ...(state.split === undefined ? {} : { split: state.split }),
+    ...(wanted === undefined ? {} : { browserPage: wanted }),
   };
 }
 
@@ -407,15 +638,21 @@ function focusTab(state: ThreadUtilityDockState, tabId: string): ThreadUtilityDo
  * the side that is left.
  */
 function settle(state: ThreadUtilityDockState): ThreadUtilityDockState {
-  const { tabs, split } = state;
+  const { split } = state;
+  const tabs = gatherBrowserPages(state.tabs);
   const open = (id: string) => tabs.some((tab) => tab.id === id && tab.surface !== "environment");
+  const page = (id: string) => tabs.some((tab) => tab.id === id && isBrowserPage(tab));
   let active =
     state.active !== undefined && tabs.some((tab) => tab.id === state.active)
       ? state.active
       : undefined;
   let kept: DockSplit | undefined;
   if (split !== undefined) {
-    const whole = open(split.start) && open(split.end) && split.start !== split.end;
+    const whole =
+      open(split.start) &&
+      open(split.end) &&
+      split.start !== split.end &&
+      !(page(split.start) && page(split.end));
     if (whole && (active === undefined || active === split.start || active === split.end)) {
       kept = split;
       active ??= split.end;
@@ -424,11 +661,12 @@ function settle(state: ThreadUtilityDockState): ThreadUtilityDockState {
     }
   }
   active ??= tabs.at(-1)?.id;
-  return {
+  return withBrowserPage({
     tabs,
     ...(active === undefined ? {} : { active }),
     ...(kept === undefined ? {} : { split: kept }),
-  };
+    ...(state.browserPage === undefined ? {} : { browserPage: state.browserPage }),
+  });
 }
 
 function clampShare(share: number): number {
@@ -574,6 +812,7 @@ interface StoredDockState {
   readonly tabs: ReadonlyArray<ThreadUtilityDockTab>;
   readonly active?: string;
   readonly split?: DockSplit;
+  readonly browserPage?: string;
 }
 
 function encodeDockStates(
@@ -587,6 +826,7 @@ function encodeDockStates(
       tabs: [...state.tabs],
       ...(state.active === undefined ? {} : { active: state.active }),
       ...(sidePanel && state.split !== undefined ? { split: state.split } : {}),
+      ...(sidePanel && state.browserPage !== undefined ? { browserPage: state.browserPage } : {}),
     };
   }
   return encoded;
@@ -609,7 +849,9 @@ function decodeDockStates(value: unknown, sidePanel: boolean): ThreadUtilityDock
  * window or a hand edit must still open to a panel that shows only open
  * tools. Records from before the panel had tabs open as tabs with nothing
  * lost: every tool a tile or a card showed was already one of the record's
- * open tabs, and two columns side by side become a split.
+ * open tabs, and two columns side by side become a split. A record from when
+ * every Browser page was a tab of its own gathers its pages into the one
+ * Browser, at the first page's place, with every page kept.
  */
 function decodeDockState(value: unknown, sidePanel: boolean): ThreadUtilityDockState | undefined {
   if (!isRecord(value) || !Array.isArray(value.tabs)) return undefined;
@@ -624,10 +866,13 @@ function decodeDockState(value: unknown, sidePanel: boolean): ThreadUtilityDockS
   const split = sidePanel
     ? (decodeSplit(value.split) ?? splitFromColumns(value.layout, tabs, active))
     : undefined;
+  const browserPage =
+    sidePanel && typeof value.browserPage === "string" ? value.browserPage : undefined;
   return settle({
     tabs,
     ...(active === undefined ? {} : { active }),
     ...(split === undefined ? {} : { split }),
+    ...(browserPage === undefined ? {} : { browserPage }),
   });
 }
 
@@ -686,7 +931,9 @@ function splitFromColumns(
 function decodeDockTab(value: unknown): ThreadUtilityDockTab | undefined {
   // v1 stored only surface ids. Preserve them as stable singleton identities.
   const legacySurface = decodeDockSurfaceId(value);
-  if (legacySurface !== undefined) return singletonUtilityTab(legacySurface);
+  if (legacySurface !== undefined && legacySurface !== "pull-request") {
+    return singletonUtilityTab(legacySurface);
+  }
   if (!isRecord(value) || typeof value.id !== "string") return undefined;
   const surface = decodeDockSurfaceId(value.surface);
   if (surface === undefined) return undefined;
@@ -704,6 +951,24 @@ function decodeDockTab(value: unknown): ThreadUtilityDockTab | undefined {
     } catch {
       browserContextId = undefined;
     }
+  }
+  if (surface === "pull-request") {
+    let pullRequest: ThreadBoardPullRequestIdentity;
+    try {
+      pullRequest = decodeThreadBoardPullRequestIdentity(value.pullRequest);
+    } catch {
+      return undefined;
+    }
+    const pullRequestTitle =
+      typeof value.pullRequestTitle === "string" && value.pullRequestTitle.trim().length > 0
+        ? value.pullRequestTitle.trim()
+        : undefined;
+    return {
+      id: pullRequestUtilityTabId(pullRequest),
+      surface,
+      pullRequest,
+      ...(pullRequestTitle === undefined ? {} : { pullRequestTitle }),
+    };
   }
   const canonicalId = canonicalizePersistedTabId(value.id);
   return {

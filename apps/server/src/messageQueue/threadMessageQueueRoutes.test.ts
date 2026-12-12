@@ -1,5 +1,6 @@
 import { describe, expect, it, vi } from "vitest";
 import {
+  decodeAggregateVersion,
   decodeWindowId,
   type ThreadMessageQueueCommand,
   type ThreadMessageQueueResult,
@@ -7,7 +8,10 @@ import {
 import { classifyProductAction } from "../authenticatedProductRoutes";
 import { bindPrincipalRouteContext } from "../principalRouteContext";
 import { WindowAuthorityStore } from "../windowAuthorityStore";
-import { createThreadMessageQueueRouteHandler } from "./threadMessageQueueRoutes";
+import {
+  createThreadMessageQueueRouteHandler,
+  type ThreadMessageSentNow,
+} from "./threadMessageQueueRoutes";
 
 const windowId = decodeWindowId("92000000-0000-4000-8000-000000000002");
 const threadId = "92000000-0000-4000-8000-000000000001";
@@ -21,7 +25,15 @@ const enqueue = {
   payload: { mode: "chat", prompt: "Please continue." },
 };
 
-function setup() {
+function setup(
+  answer: (command: ThreadMessageQueueCommand) => ThreadMessageQueueResult = (command) => ({
+    status: "refused",
+    reason: "unauthorized",
+    requestId: command.requestId,
+  }),
+  onMessageSent?: (sent: ThreadMessageSentNow) => void,
+  onPersonWrote?: (scope: ThreadMessageQueueCommand["scope"]) => void,
+) {
   const store = new WindowAuthorityStore();
   store.register({ windowId, capability, now: 0 });
   const read = vi.fn(async () => ({ status: "refused", reason: "unauthorized" }) as const);
@@ -29,19 +41,54 @@ function setup() {
     async (
       _windowId: typeof windowId,
       command: ThreadMessageQueueCommand,
-    ): Promise<ThreadMessageQueueResult> => ({
-      status: "refused",
-      reason: "unauthorized",
-      requestId: command.requestId,
-    }),
+    ): Promise<ThreadMessageQueueResult> => answer(command),
   );
   const handle = createThreadMessageQueueRouteHandler({
     service: { read, execute },
     windowAuthorityStore: store,
     now: () => 1,
+    ...(onMessageSent === undefined ? {} : { onMessageSent }),
+    ...(onPersonWrote === undefined ? {} : { onPersonWrote }),
   });
   return { read, execute, handle };
 }
+
+const applied =
+  (
+    snapshot: {
+      readonly paused?: boolean;
+      readonly holdReason?: "host-restart";
+      readonly status?: "applied" | "duplicate" | "conflict";
+    } = {},
+  ) =>
+  (command: ThreadMessageQueueCommand): ThreadMessageQueueResult => ({
+    status: snapshot.status ?? "applied",
+    requestId: command.requestId,
+    snapshot: {
+      scope: command.scope,
+      version: decodeAggregateVersion(1),
+      paused: snapshot.paused ?? false,
+      ...(snapshot.holdReason === undefined ? {} : { holdReason: snapshot.holdReason }),
+      items: [],
+    },
+  });
+
+const devicePrincipal = (
+  deviceId: string,
+  over: { readonly admittedBy?: "host-person" | "hub-roster"; readonly agent?: boolean } = {},
+) =>
+  ({
+    kind: "remote-device",
+    hostId: "11111111-1111-4111-8111-111111111111",
+    deviceId,
+    credentialGeneration: 1,
+    origin: "https://remote.example",
+    protocolVersion: 1,
+    capabilityDigest: "a".repeat(64),
+    sessionId: "55000000-0000-4000-8000-0000000000ac",
+    ...(over.admittedBy === undefined ? {} : { admittedBy: over.admittedBy }),
+    ...(over.agent === true ? { origin: "octant-agent-access" } : {}),
+  }) as never;
 
 describe("message queue routes", () => {
   it("authenticates before reading queued private content", async () => {
@@ -160,6 +207,124 @@ describe("message queue routes", () => {
     const enqueued = await send(typed, "hub-roster");
     expect((enqueued.payload as Record<string, unknown>)["typedByPerson"]).toBeUndefined();
     expect((await send(edit, "hub-roster"))["typedByPerson"]).toBeUndefined();
+  });
+
+  describe("a message sent now", () => {
+    const code = { mode: "code", threadId } as const;
+    const enqueueNow = {
+      ...enqueue,
+      scope: code,
+      payload: { mode: "code", prompt: "Use the staging token instead." },
+    };
+    const post = (body: unknown, principal?: never) => {
+      const request = new Request("http://127.0.0.1/api/thread-message-queue/commands", {
+        method: "POST",
+        headers: { origin: "http://127.0.0.1", "x-octant-window-capability": capability },
+        body: JSON.stringify(body),
+      });
+      if (principal !== undefined)
+        bindPrincipalRouteContext(request, {
+          principal,
+          scopeId: decodeWindowId("92000000-0000-4000-8000-0000000000e1"),
+        });
+      return request;
+    };
+
+    it("reports a steering message and a Send now once each, and no kept, refused, repeated, paused or held one", async () => {
+      const sent: ThreadMessageSentNow[] = [];
+      let answer = applied();
+      const { handle } = setup(
+        (command) => answer(command),
+        (message) => sent.push(message),
+      );
+      await handle(post(enqueueNow));
+      await handle(
+        post({
+          kind: "send-now",
+          scope: code,
+          expectedVersion: 1,
+          requestId: "92000000-0000-4000-8000-000000000006",
+          messageId: enqueue.messageId,
+        }),
+      );
+      expect(sent).toEqual([
+        { scope: code, windowId, hubIntroduced: false },
+        { scope: code, windowId, hubIntroduced: false },
+      ]);
+      await handle(post({ ...enqueueNow, timing: "next-turn" }));
+      await handle(
+        post({
+          kind: "pause",
+          scope: code,
+          expectedVersion: 1,
+          requestId: "92000000-0000-4000-8000-000000000007",
+        }),
+      );
+      for (const next of [
+        (command: ThreadMessageQueueCommand): ThreadMessageQueueResult => ({
+          status: "refused",
+          reason: "queue-full",
+          requestId: command.requestId,
+        }),
+        applied({ status: "duplicate" }),
+        applied({ status: "conflict" }),
+        applied({ paused: true }),
+        applied({ holdReason: "host-restart" }),
+      ]) {
+        answer = next;
+        await handle(post(enqueueNow));
+      }
+      expect(sent).toHaveLength(2);
+    });
+
+    it("reports a message from a window on this computer, a device paired at Full or at Approve and steer, and a hub-introduced device, and none from an agent", async () => {
+      const sent: ThreadMessageSentNow[] = [];
+      const { handle } = setup(applied(), (message) => sent.push(message));
+      const device = "92000000-0000-4000-8000-0000000000e2";
+      await handle(post(enqueueNow));
+      await handle(post(enqueueNow, devicePrincipal(device, { admittedBy: "host-person" })));
+      await handle(
+        post(enqueueNow, {
+          ...(devicePrincipal(device, { admittedBy: "host-person" }) as object),
+          accessLevel: "approve-and-steer",
+        } as never),
+      );
+      await handle(post(enqueueNow, devicePrincipal(device, { admittedBy: "hub-roster" })));
+      await handle(post(enqueueNow, devicePrincipal(device, { agent: true })));
+      expect(sent.map(({ hubIntroduced }) => hubIntroduced)).toEqual([false, false, false, true]);
+    });
+
+    it("tells a waiting move of every message a person writes, for now or a later turn, and none from an agent", async () => {
+      const wrote: unknown[] = [];
+      let answer = applied();
+      const { handle } = setup(
+        (command) => answer(command),
+        undefined,
+        (scope) => wrote.push(scope),
+      );
+      await handle(post(enqueueNow));
+      await handle(post({ ...enqueueNow, timing: "next-turn" }));
+      answer = applied({ paused: true });
+      await handle(post(enqueueNow));
+      answer = applied({ holdReason: "host-restart" });
+      await handle(post(enqueueNow));
+      answer = applied();
+      await handle(
+        post(enqueueNow, devicePrincipal("92000000-0000-4000-8000-0000000000e2", { agent: true })),
+      );
+      answer = applied({ status: "duplicate" });
+      await handle(post(enqueueNow));
+      expect(wrote).toEqual([code, code, code, code]);
+    });
+
+    it("answers the command although what it closes fails", async () => {
+      const { handle } = setup(applied(), () => {
+        throw new Error("The card could not be closed.");
+      });
+      const answered = await handle(post(enqueueNow));
+      expect(answered?.status).toBe(200);
+      expect(await answered?.json()).toMatchObject({ status: "applied" });
+    });
   });
 
   it("admits a paired device to the queue's read and its commands, and to nothing else there", () => {

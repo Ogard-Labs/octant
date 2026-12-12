@@ -9,6 +9,7 @@ import {
   type HubRoster,
   type NewMemberConfirmation,
   type PeerGrant,
+  type ProjectId,
   type RosterMember,
   type SignedHubRoster,
 } from "@octant/contracts";
@@ -44,8 +45,13 @@ import {
   ownerPostureUnlockClass,
   ownerUnlockSigningPayload,
   peerGrantReadThreadsScope,
+  peerGrantThreadActionProjects,
+  peerAgentsMayDo,
+  peerThreadActionAllowed,
   readThreadsScopeAllowsProject,
   reconcileHeldGrants,
+  withEarlierFullMemberItems,
+  peerGrantThreadActionLevel,
   memberThreadPage,
   rosterMemberWebOrigin,
   type StandInMembershipChanges,
@@ -673,13 +679,37 @@ describe("reconcileHeldGrants", () => {
     expect(result.dropped).toEqual([]);
   });
 
-  it("keeps the grants of members a newer roster still lists", () => {
+  it("keeps the grants of members a newer roster still lists, the items an older grant reads as on written out under the held key", () => {
     const result = reconcileHeldGrants({
       grants: [laptopGrant],
       held,
       newer: roster(6, baseMembers),
     });
-    expect(result.kept).toEqual([laptopGrant]);
+    expect(result.kept).toEqual([withEarlierFullMemberItems(laptopGrant, member(3, "spoke"))]);
+  });
+
+  it("ends what a grant stored before Read threads and Start and steer threads reads as on once the member's key is swapped", () => {
+    const swapped = { ...member(3, "spoke"), identityKeyFingerprint: key(9) };
+    const before = { member: member(3, "spoke"), grant: laptopGrant };
+    // Before the swap the stored grant reads both items as on.
+    expect(peerGrantReadThreadsScope(before)).toEqual({
+      projects: "all",
+      depth: "status-and-text",
+    });
+    expect(peerGrantThreadActionProjects(before)).toBe("all");
+    const newer = roster(6, [member(1, "hub"), member(2, "standby-hub"), swapped]);
+    for (const heldRoster of [held, roster(5, [member(1, "hub"), member(2, "standby-hub")])]) {
+      const result = reconcileHeldGrants({ grants: [laptopGrant], held: heldRoster, newer });
+      const [kept] = result.kept;
+      expect(kept).toBeDefined();
+      if (kept === undefined) return;
+      const after = { member: swapped, grant: kept };
+      expect(peerGrantReadThreadsScope(after)).toBeUndefined();
+      expect(peerGrantThreadActionProjects(after)).toBeUndefined();
+      // It stays off: the grant no longer reads as one stored before the items existed.
+      expect(kept.readThreads).toBeDefined();
+      expect(kept.threadActions).toBeDefined();
+    }
   });
 });
 
@@ -1436,10 +1466,24 @@ describe("a member's window acting on the hub", () => {
 });
 
 describe("PeerGrant.readThreads", () => {
-  it("stays absent from full-member grants, clears holdsOnlyStatusGrant when set, and drops when a member's key swaps", () => {
+  it("is in full-member grants, clears holdsOnlyStatusGrant when set, and drops when a member's key swaps", () => {
     const spoke = member(3, "spoke");
     const full = fullMemberPeerGrant(spoke);
-    expect(full.readThreads).toBeUndefined();
+    expect(full.readThreads).toMatchObject({ projects: "all", depth: "status-and-text" });
+    // A full member whose key swaps stops reading, and stays off.
+    const swappedFull = reconcileHeldGrants({
+      grants: [full],
+      held: roster(1, [member(1, "hub"), spoke]),
+      newer: roster(2, [member(1, "hub"), { ...spoke, identityKeyFingerprint: key(9) }]),
+    }).kept[0];
+    expect(
+      swappedFull === undefined
+        ? "dropped"
+        : peerGrantReadThreadsScope({
+            member: { ...spoke, identityKeyFingerprint: key(9) },
+            grant: swappedFull,
+          }),
+    ).toBeUndefined();
 
     const readOnlyGrant: PeerGrant = {
       memberId: spoke.memberId,
@@ -1469,5 +1513,185 @@ describe("PeerGrant.readThreads", () => {
       newer: roster(2, [member(1, "hub"), swappedSpoke]),
     });
     expect(reconciled.kept).toEqual([{ memberId: spoke.memberId, readStatus: true }]);
+  });
+});
+
+describe("another computer's agents starting and steering threads here", () => {
+  const spoke = member(3, "spoke");
+  const allow = (
+    grantValue: PeerGrant,
+    input: {
+      readonly callerLevel?: Parameters<typeof peerThreadActionAllowed>[0]["callerLevel"];
+      readonly target?: Parameters<typeof peerThreadActionAllowed>[0]["target"];
+      readonly projectId?: string;
+    } = {},
+  ) =>
+    peerThreadActionAllowed({
+      peer: { member: spoke, grant: grantValue },
+      projectId: (input.projectId ?? project) as DelegationRequest["projectId"],
+      callerLevel: input.callerLevel ?? "full-access",
+      ...(input.target === undefined ? {} : { target: input.target }),
+    });
+
+  it("a thread started for another computer never runs above the lower of its caller's level and the grant", () => {
+    const full = fullMemberPeerGrant(spoke);
+    expect(allow(full, { callerLevel: "full-access" })).toEqual({
+      status: "allowed",
+      ceiling: "ask-first",
+      fenced: true,
+    });
+    expect(allow(full, { callerLevel: "plan" })).toMatchObject({ ceiling: "plan" });
+    const auto = decodePeerGrant({
+      ...full,
+      delegation: { ...full.delegation, posture: "auto" },
+    });
+    expect(allow(auto, { callerLevel: "auto-accept-edits" })).toMatchObject({
+      ceiling: "ask-first",
+    });
+    expect(allow(auto, { callerLevel: "auto" })).toMatchObject({ ceiling: "auto" });
+    // A target already above the ceiling is refused, even one the member started.
+    expect(allow(full, { target: { level: "full-access", startedByMember: true } })).toEqual({
+      status: "refused",
+    });
+    expect(allow(full, { target: { level: "ask-first", startedByMember: true } })).toMatchObject({
+      status: "allowed",
+    });
+  });
+
+  it("below Full access a member's agents change only threads that member started here", () => {
+    const full = fullMemberPeerGrant(spoke);
+    expect(allow(full, { target: { level: "ask-first", startedByMember: false } })).toEqual({
+      status: "refused",
+    });
+  });
+
+  it("a full-member grant reads and acts in every Project", () => {
+    const full = fullMemberPeerGrant(spoke);
+    expect(peerGrantReadThreadsScope({ member: spoke, grant: full })).toEqual({
+      projects: "all",
+      depth: "status-and-text",
+    });
+    expect(peerGrantThreadActionProjects({ member: spoke, grant: full })).toBe("all");
+    expect(allow(full, { projectId: otherProject })).toMatchObject({ status: "allowed" });
+  });
+
+  it("a grant stored before these items existed reads them as on until the person narrows it", () => {
+    const { readThreads: _read, threadActions: _act, ...stored } = fullMemberPeerGrant(spoke);
+    expect(peerGrantReadThreadsScope({ member: spoke, grant: stored })).toEqual({
+      projects: "all",
+      depth: "status-and-text",
+    });
+    expect(peerGrantThreadActionProjects({ member: spoke, grant: stored })).toBe("all");
+
+    const narrowed = decodePeerGrant({
+      ...stored,
+      delegation: { ...stored.delegation, modes: ["work"] },
+    });
+    expect(peerGrantReadThreadsScope({ member: spoke, grant: narrowed })).toBeUndefined();
+    expect(peerGrantThreadActionProjects({ member: spoke, grant: narrowed })).toBeUndefined();
+
+    // Turned off on its own, an item stays off with the rest left as it was.
+    const off = decodePeerGrant({
+      ...stored,
+      threadActions: { projects: [], identityKeyFingerprint: spoke.identityKeyFingerprint },
+    });
+    expect(peerGrantThreadActionProjects({ member: spoke, grant: off })).toBeUndefined();
+    expect(allow(off)).toEqual({ status: "refused" });
+  });
+
+  it("changing only the level of a grant stored before these items keeps reading and acting on", () => {
+    const { readThreads: _read, threadActions: _act, ...stored } = fullMemberPeerGrant(spoke);
+    const written = withEarlierFullMemberItems(stored, spoke);
+    const lowered = decodePeerGrant({
+      ...written,
+      delegation: { ...written.delegation, posture: "plan" },
+    });
+    expect(peerGrantReadThreadsScope({ member: spoke, grant: lowered })).toEqual({
+      projects: "all",
+      depth: "status-and-text",
+    });
+    expect(peerGrantThreadActionProjects({ member: spoke, grant: lowered })).toBe("all");
+    expect(
+      peerGrantThreadActionLevel({ member: spoke, grant: lowered }, otherProject as ProjectId),
+    ).toBe("plan");
+  });
+
+  it("a swapped identity key ends Start and steer threads, granted or only inferred from an older grant", () => {
+    const swapped = { ...spoke, identityKeyFingerprint: key(9) };
+    const { readThreads: _read, threadActions: _act, ...stored } = fullMemberPeerGrant(spoke);
+    const granted = fullMemberPeerGrant(spoke);
+    const { kept } = reconcileHeldGrants({
+      grants: [stored, granted],
+      held: roster(5, [member(1, "hub"), spoke]),
+      newer: roster(6, [member(1, "hub"), swapped]),
+    });
+    expect(kept).toHaveLength(2);
+    for (const grant of kept) {
+      expect(peerGrantThreadActionProjects({ member: swapped, grant })).toBeUndefined();
+      expect(peerGrantReadThreadsScope({ member: swapped, grant })).toBeUndefined();
+    }
+    // Under the key it was granted to, a grant still acts; a stranger's does not.
+    expect(peerGrantThreadActionProjects({ member: spoke, grant: granted })).toBe("all");
+    expect(peerGrantThreadActionProjects({ member: swapped, grant: granted })).toBeUndefined();
+  });
+
+  it("tells a member's agents the level, Projects and helper profiles its grant gives them, and nothing a guest or a swapped key lacks", () => {
+    const full = fullMemberPeerGrant(spoke);
+    const auto = decodePeerGrant({
+      ...full,
+      delegation: {
+        ...full.delegation,
+        posture: "auto",
+        fullAccess: { chosenBy: hub, chosenAt: "2026-12-09T00:00:00.000Z", projects: "all" },
+      },
+    });
+    expect(peerAgentsMayDo({ member: spoke, grant: full })).toEqual({
+      threadActions: { projects: "all", level: "ask-first" },
+      providerProfiles: {
+        allowDefault: full.delegation?.providerProfiles.allowDefault,
+        profileIds: [],
+      },
+    });
+    expect(peerAgentsMayDo({ member: spoke, grant: auto }).threadActions).toEqual({
+      projects: "all",
+      level: "auto",
+      fullAccess: "all",
+    });
+    expect(
+      peerAgentsMayDo({ member: { ...spoke, identityKeyFingerprint: key(9) }, grant: full })
+        .threadActions,
+    ).toBeUndefined();
+    expect(
+      peerAgentsMayDo({ member: { ...spoke, role: "guest" }, grant: full }).providerProfiles,
+    ).toBeUndefined();
+  });
+
+  it("a grant may let another computer's agents run at any level, and Full access may cover every Project in one choice", () => {
+    const full = fullMemberPeerGrant(spoke);
+    for (const posture of ["plan", "approval-gated", "auto-accept-edits", "auto"] as const) {
+      expect(() =>
+        decodePeerGrant({ ...full, delegation: { ...full.delegation, posture } }),
+      ).not.toThrow();
+    }
+    const everywhere = decodePeerGrant({
+      ...full,
+      delegation: {
+        ...full.delegation,
+        fullAccess: { chosenBy: hub, chosenAt: "2026-12-09T00:00:00.000Z", projects: "all" },
+      },
+    });
+    expect(allow(everywhere, { projectId: otherProject })).toEqual({
+      status: "allowed",
+      ceiling: "full-access",
+      fenced: false,
+    });
+    // Under Full access the fence lifts: the person's own threads may be steered.
+    expect(
+      allow(everywhere, { target: { level: "full-access", startedByMember: false } }),
+    ).toMatchObject({ status: "allowed" });
+    // A delegated helper takes the grant's level whole, and never more.
+    const auto = decodePeerGrant({ ...full, delegation: { ...full.delegation, posture: "auto" } });
+    expect(clampPosture(auto, "full-access")).toBe("auto");
+    expect(clampPosture(auto, "auto-accept-edits")).toBe("auto-accept-edits");
   });
 });

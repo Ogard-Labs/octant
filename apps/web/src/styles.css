@@ -25,32 +25,36 @@
   color-scheme: dark;
   color: var(--octant-text-primary);
   background: var(--octant-workspace);
-  --octant-focus-ring: #4d9ec8;
-  --octant-focus: #4d9ec8;
-  --octant-selection: #2c2c2c;
-  --octant-border: #303030;
-  --octant-border-subtle: #303030;
-  --octant-border-strong: #4d4d4d;
-  --octant-app-background: #151515;
-  --octant-workspace: #1a1a1a;
-  --octant-surface: #1a1a1a;
-  --octant-surface-canvas: #1a1a1a;
-  --octant-chrome: #151515;
-  --octant-sidebar: #101010;
-  --octant-sidebar-opaque: #101010;
-  --octant-sidebar-translucent: rgb(16 16 16 / 88%);
-  --octant-sidebar-translucent-subtle: rgb(16 16 16 / 62%);
-  --octant-sidebar-translucent-strong: rgb(16 16 16 / 34%);
+  --octant-focus-ring: #388bfd;
+  --octant-focus: #388bfd;
+  --octant-selection: #242429;
+  --octant-border: #28282d;
+  --octant-border-subtle: #28282d;
+  --octant-border-strong: #43434a;
+  --octant-app-background: #0e0e0f;
+  --octant-workspace: #121214;
+  --octant-surface: #121214;
+  --octant-surface-canvas: #121214;
+  --octant-chrome: #0e0e0f;
+  --octant-sidebar: #0b0b0c;
+  --octant-sidebar-opaque: #0b0b0c;
+  --octant-sidebar-translucent: rgb(11 11 12 / 88%);
+  --octant-sidebar-translucent-subtle: rgb(11 11 12 / 62%);
+  --octant-sidebar-translucent-strong: rgb(11 11 12 / 34%);
   --octant-scrim: #000000;
-  --octant-floating: #232323;
-  --octant-control: #2b2b2b;
-  --octant-surface-muted: #2b2b2b;
-  --octant-control-hover: #333333;
-  --octant-surface-hover: #333333;
-  --octant-control-pressed: #3b3b3b;
-  --octant-surface-selected: #2c2c2c;
-  --octant-surface-raised: #232323;
-  --octant-surface-inset: #111111;
+  --octant-floating: #1b1b1e;
+  --octant-control: #222226;
+  --octant-surface-muted: #222226;
+  --octant-control-hover: #2b2b30;
+  --octant-surface-hover: #2b2b30;
+  --octant-control-pressed: #333338;
+  --octant-surface-selected: #242429;
+  --octant-surface-raised: #1b1b1e;
+  --octant-surface-inset: #080809;
+  /* Deeper obsidian surface for embedded developer instruments (Terminal,
+     Browser stage, Device stage) so tools stand apart from the reading canvas. */
+  --octant-instrument-well: #080808;
+  --octant-terminal-well: #080808;
   /* Derived roles the theme engine does not persist. A soft hairline is the
      border mixed toward the surface it sits on; a card is the workspace in
      light (white on the grey well) and the floating step in dark, where a
@@ -65,7 +69,7 @@
      the theme's one floating colour, a hair off the page, and both read as
      flat outlines. */
   --octant-card: color-mix(in oklab, var(--octant-workspace) 95.5%, var(--octant-text-strong));
-  --octant-float: color-mix(in oklab, var(--octant-floating) 91%, var(--octant-text-strong));
+  --octant-float: color-mix(in oklab, var(--octant-floating) 96%, var(--octant-text-strong));
   --octant-bevel: rgb(255 255 255 / 8%);
   --octant-bevel-strong: rgb(255 255 255 / 13%);
   /* What sits on a floating surface steps up from that surface: the page's
@@ -75,20 +79,21 @@
   --octant-float-hover: color-mix(in oklab, var(--octant-float) 89%, var(--octant-text-strong));
   --octant-float-pressed: color-mix(in oklab, var(--octant-float) 84%, var(--octant-text-strong));
   --octant-float-line: color-mix(in oklab, var(--octant-float) 88%, var(--octant-text-strong));
-  --octant-float-meta: var(--octant-text-primary);
-  --octant-text-strong: #dcdcde;
-  --octant-text-primary: #b8b8ba;
-  --octant-text-secondary: #9c9c9f;
-  --octant-text-muted: #858587;
-  --octant-text-faint: #666668;
+  --octant-float-meta: var(--octant-text-secondary);
+  --octant-ask-meta: var(--octant-text-primary);
+  --octant-text-strong: #f5f5f7;
+  --octant-text-primary: #e2e2e6;
+  --octant-text-secondary: #a6a6ae;
+  --octant-text-muted: #82828a;
+  --octant-text-faint: #5c5c64;
   --octant-text-primary-high-contrast: #ffffff;
   --octant-text-secondary-high-contrast: #d5d5da;
   --octant-text-muted-high-contrast: #c2c2c7;
-  --octant-primary-foreground: #141414;
-  --octant-accent: #5b9cf5;
-  --octant-accent-foreground: #141414;
-  --octant-accent-text: #5b9cf5;
-  --octant-divider-strong: #8a8a8a;
+  --octant-primary-foreground: #ffffff;
+  --octant-accent: #1f6feb;
+  --octant-accent-foreground: #ffffff;
+  --octant-accent-text: #58a6ff;
+  --octant-divider-strong: #8a8a92;
   --octant-destructive: #e17d96;
   --octant-shadow-hairline: 0 0 0 1px var(--octant-border);
   /* Soft and flat (see DESIGN.md, "Depth and material"). A surface at rest has
@@ -108,16 +113,22 @@
   --octant-shadow-lg: none;
   --octant-shadow-primary: none;
   --octant-shadow-raised-glass: none;
-  /* Level 4: something that floats. One hairline outside the edge and one soft
-     drop that lifts it. */
+  /* Level 4: something that floats. A feature's small float (the overlay
+     token) keeps one hairline outside the edge and a soft drop. */
   --octant-shadow-overlay: 0 0 0 1px rgb(255 255 255 / 10%), 0 12px 32px -12px rgb(0 0 0 / 70%);
-  --octant-shadow-pop:
-    var(--octant-float-rim), 0 0 0 1px rgb(255 255 255 / 10%), 0 16px 40px -14px rgb(0 0 0 / 70%);
-  /* A float's top inside edge catches the light only under window Glass (the
-     host's glass rule below lights it); elsewhere the slot is an empty shadow.
-     Maintainer request, 2026-11-26: floating glass should read as glass. */
-  --octant-float-rim: 0 0 transparent;
-  --octant-float-rim-lit: rgb(255 255 255 / 22%);
+  /* On 2026-12-09 the maintainer saw menus and popovers that "still had glass"
+     (a white ring, a lit top line and a drop), so a float on the recipe in
+     components.css wears the in-page card's hairline outline and this token is
+     only the drop that stands it off the page. */
+  --octant-shadow-pop: 0 16px 48px -12px rgb(0 0 0 / 76%);
+  /* Modal dialogs sit above every in-page and floating layer with a deeper
+     grounding drop shadow and no lit inner rim. */
+  --octant-shadow-dialog: 0 20px 56px -12px rgb(0 0 0 / 72%);
+  /* Elevated material shared by the composer and the ask cards stacked above
+     it (maintainer decision, 2026-12-11): a quiet specular top highlight and
+     soft grounding drop, cleared under increased contrast and forced colours. */
+  --octant-shadow-card-float:
+    inset 0 1px 0 rgb(255 255 255 / 6%), 0 12px 28px -10px rgb(0 0 0 / 50%);
   /* A floating surface is frosted: the lifted fill at 66% over a blur of what
      is behind it. The blur also dims what is behind to under half. That is what
      lets the fill be this clear: a white page behind a dark menu lands the fill
@@ -125,7 +136,7 @@
      ink reads better than it did. Light has its own pair below. Where the
      person asks for less transparency, or more contrast, the fill is the opaque
      float. */
-  --octant-float-glass: color-mix(in srgb, var(--octant-float) 66%, transparent);
+  --octant-float-glass: color-mix(in srgb, var(--octant-float) 90%, transparent);
   --octant-float-blur: blur(40px) saturate(180%) brightness(0.45);
   --octant-accent-sheen: none;
   --octant-glass-blur: 24px;
@@ -156,7 +167,7 @@
   /* The same faces the settings default to, so the first paint before
      settings load is not a different font that swaps a moment later. */
   --octant-ui-font-family: system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
-  --octant-ui-font-size: 14px;
+  --octant-ui-font-size: 13px;
   --octant-ui-font-weight: 400;
   --octant-editor-font-family:
     "Geist Mono Variable", "SF Mono", "SFMono-Regular", Menlo, Consolas, "Liberation Mono",
@@ -179,37 +190,37 @@
 }
 
 html[data-octant-theme-mode="light"] {
-  --octant-app-background: #fafaf9;
-  --octant-chrome: #fafaf9;
-  --octant-sidebar: #fafaf9;
-  --octant-sidebar-opaque: #fafaf9;
+  --octant-app-background: #f8f8f7;
+  --octant-chrome: #f8f8f7;
+  --octant-sidebar: #f8f8f7;
+  --octant-sidebar-opaque: #f8f8f7;
   --octant-workspace: #ffffff;
   --octant-surface: #ffffff;
   --octant-surface-canvas: #ffffff;
-  --octant-floating: #fdfdfc;
-  --octant-surface-raised: #fdfdfc;
+  --octant-floating: #fcfcfb;
+  --octant-surface-raised: #fcfcfb;
   --octant-control: #f0f0ef;
   --octant-surface-muted: #f0f0ef;
-  --octant-control-hover: #e2e2e1;
-  --octant-surface-hover: #e2e2e1;
-  --octant-control-pressed: #d3d3d2;
+  --octant-control-hover: #e4e4e3;
+  --octant-surface-hover: #e4e4e3;
+  --octant-control-pressed: #d6d6d5;
   --octant-border: #e0e0de;
   --octant-border-subtle: #e0e0de;
   --octant-border-strong: #bdbdbb;
   --octant-divider-strong: #6f6f6d;
-  --octant-text-strong: #1f1f21;
-  --octant-text-primary: #4a4a4e;
-  --octant-text-secondary: #646468;
-  --octant-text-muted: #6e6e72;
-  --octant-text-faint: #a0a0a4;
+  --octant-text-strong: #0d0d0f;
+  --octant-text-primary: #27272a;
+  --octant-text-secondary: #52525b;
+  --octant-text-muted: #6b6b74;
+  --octant-text-faint: #9e9ea7;
   --octant-primary-foreground: #ffffff;
-  --octant-focus-ring: #1f6f96;
-  --octant-focus: #1f6f96;
+  --octant-focus-ring: #0169cc;
+  --octant-focus: #0169cc;
   --octant-selection: #ebebea;
   --octant-surface-selected: #ebebea;
-  --octant-accent: #1f5fc7;
+  --octant-accent: #0169cc;
   --octant-accent-foreground: #ffffff;
-  --octant-accent-text: #1f5fc7;
+  --octant-accent-text: #0169cc;
   --octant-success-surface: #bfd8cc;
   --octant-success-text: #0f6144;
   --octant-warning-surface: #fbe9bd;
@@ -228,6 +239,8 @@ html[data-octant-theme-mode="light"] {
   --octant-palette-purple: #5b4bb0;
   --octant-palette-pink: #b3356e;
   --octant-surface-inset: #f2f2f1;
+  --octant-instrument-well: var(--octant-surface-inset);
+  --octant-terminal-well: var(--octant-workspace);
   --octant-card: var(--octant-workspace);
   /* In light the lift is the shadow's work: the surfaces are already the
      lightest thing on the page. */
@@ -239,6 +252,7 @@ html[data-octant-theme-mode="light"] {
   --octant-float-pressed: var(--octant-control-pressed);
   --octant-float-line: var(--octant-border);
   --octant-float-meta: var(--octant-text-muted);
+  --octant-ask-meta: var(--octant-text-muted);
   --octant-text-primary-high-contrast: #0e0f11;
   --octant-text-secondary-high-contrast: #3a3a3a;
   --octant-text-muted-high-contrast: #565656;
@@ -246,14 +260,15 @@ html[data-octant-theme-mode="light"] {
   /* A light menu keeps a fuller fill, and the blur draws what is behind it
      toward a pale grey first (lower contrast, then brighter): a black page
      behind a white menu cannot be dimmed out of the way. */
-  --octant-float-glass: color-mix(in srgb, var(--octant-float) 78%, transparent);
+  --octant-float-glass: color-mix(in srgb, var(--octant-float) 94%, transparent);
   --octant-float-blur: blur(40px) saturate(180%) contrast(0.5) brightness(1.5);
   /* The theme's own ink, so a tinted preset's tray is not a bluish grey. */
   --octant-well: color-mix(in srgb, var(--octant-text-strong) 5%, transparent);
   --octant-shadow-overlay: 0 0 0 1px rgb(16 24 40 / 10%), 0 12px 32px -12px rgb(16 24 40 / 28%);
-  --octant-shadow-pop:
-    var(--octant-float-rim), 0 0 0 1px rgb(16 24 40 / 10%), 0 16px 40px -14px rgb(16 24 40 / 28%);
-  --octant-float-rim-lit: rgb(255 255 255 / 85%);
+  --octant-shadow-pop: 0 16px 40px -14px rgb(16 24 40 / 28%);
+  --octant-shadow-dialog: 0 20px 56px -12px rgb(16 24 40 / 32%);
+  --octant-shadow-card-float:
+    inset 0 1px 0 rgb(255 255 255 / 70%), 0 10px 24px -10px rgb(16 24 40 / 16%);
   --octant-glass-bg: color-mix(in srgb, var(--octant-floating) 60%, transparent);
   --octant-glass-border: color-mix(in srgb, var(--octant-border-strong) 72%, transparent);
   --octant-glass-highlight: inset 0 1px 0 rgb(255 255 255 / 65%);
@@ -279,12 +294,21 @@ html[data-octant-host-vibrancy="active"]:not(
 ) {
   --octant-float-glass: color-mix(in srgb, var(--octant-float) 96%, transparent);
   --octant-float-blur: none;
-  --octant-float-rim: inset 0 1px 0 var(--octant-float-rim-lit);
 }
 
 html[data-octant-desktop-window="true"]:not([data-octant-host-vibrancy="active"]) {
   --octant-float-glass: color-mix(in srgb, var(--octant-float) 96%, transparent);
   --octant-float-blur: none;
+}
+
+html[data-octant-increased-contrast="true"] {
+  --octant-shadow-card-float: none;
+}
+
+@media (forced-colors: active) {
+  :root {
+    --octant-shadow-card-float: none;
+  }
 }
 
 /* Every Octant-owned scroll surface inherits one quiet, visible scrollbar.
@@ -588,13 +612,11 @@ html[data-octant-desktop-window="true"]:not([data-octant-host-vibrancy="active"]
   from {
     opacity: 0;
     transform: translateY(-5px) scale(0.985);
-    filter: blur(2px);
   }
 
   to {
     opacity: 1;
     transform: translateY(0) scale(1);
-    filter: blur(0);
   }
 }
 
@@ -632,14 +654,12 @@ html[data-octant-desktop-window="true"]:not([data-octant-host-vibrancy="active"]
   }
 }
 
+/* A card in the window's notice stack, not a fixed panel of its own: in the
+   bottom corner it stood apart from every other alert. The stack takes no
+   press itself, so the card takes its own. */
 .computer-use-activity {
-  position: fixed;
-  right: 16px;
-  bottom: 16px;
-  z-index: var(--oct-z-toast);
   display: grid;
-  width: min(340px, calc(100vw - 32px));
-  max-height: min(440px, calc(100vh - 32px));
+  max-height: min(440px, calc(100vh - 120px));
   overflow: auto;
   gap: var(--oct-space-2);
   padding: 12px;
@@ -648,6 +668,7 @@ html[data-octant-desktop-window="true"]:not([data-octant-host-vibrancy="active"]
   border: 1px solid var(--octant-border-strong);
   border-radius: var(--oct-radius-md);
   box-shadow: var(--octant-shadow-overlay);
+  pointer-events: auto;
 }
 
 .computer-use-lifecycle {
@@ -870,11 +891,10 @@ strong {
   --octant-project-view-color: var(--octant-palette-pink);
 }
 
-/* The groups stand 12px apart, a step more than the rows inside them, so the
-   list reads as groups of rows rather than one run. */
+/* Groups stand 20px apart so sections read with airy native-app rhythm. */
 .activity-nav {
   display: grid;
-  gap: var(--oct-space-3);
+  gap: var(--oct-space-5);
 }
 /* A group heading is a navigation group label (`oct-nav-group`). */
 .activity-nav__group > h2 {
@@ -885,21 +905,19 @@ strong {
   color: var(--oct-meta);
 }
 
-/* A status group's heading stands 12px clear of the rows above it: the list's
-   own gap, with no margin on top of it (the two summed to 16px between
-   groups). The first group stands the same 8px below the Project filter row. */
+/* A status group's heading stands 20px clear of the rows above it; the first
+   group stands 12px below the Project scope header. */
 .project-nav__toolbar + .activity-nav {
-  margin-top: var(--oct-space-2);
+  margin-top: var(--oct-space-3);
 }
 
 .activity-nav__group {
   display: grid;
-  gap: 2px;
+  gap: var(--oct-space-1);
 }
 
-/* The fold is the group's own heading made pressable. The link variant
-   already has no fill and no height of its own; this only keeps the heading's
-   type and sets the label, count, and chevron at glyph spacing. */
+/* The fold is the group's own heading made pressable: label on the left,
+   count and disclosure chevron paired cleanly on the right. */
 .activity-nav__fold {
   /* The recipe's default size still brings a control's height and side
      padding, which set the word 10px to the right of the group labels above
@@ -907,7 +925,7 @@ strong {
   height: auto;
   min-height: 0;
   /* Both margins take the recipe's 1px transparent border back, so the word
-     starts on the icon column and the count ends on the right edge. */
+     starts on the icon column and the count/chevron end on the right edge. */
   width: calc(100% + 2px);
   gap: var(--oct-space-1);
   margin-inline: -1px;
@@ -915,14 +933,17 @@ strong {
   font: inherit;
 }
 
-/* The button paints its own ink, so the heading's secondary ink is set on the
+/* The button paints its own ink, so the heading's muted ink is set on the
    word. */
 .activity-nav__fold > span:first-child {
   color: var(--oct-meta);
 }
 
 .activity-nav__fold > svg {
+  width: var(--oct-icon-xs);
+  height: var(--oct-icon-xs);
   color: var(--oct-meta);
+  opacity: 0.65;
 }
 
 /* A caption that folds its group is a control of the app, not a link in a
@@ -935,12 +956,13 @@ strong {
 
 .activity-nav__fold:hover > :is(span:first-child, svg) {
   color: var(--oct-fg);
+  opacity: 1;
 }
 
 .activity-nav__fold-count {
   margin-inline-start: auto;
   color: var(--oct-meta);
-  font-size: var(--oct-text-xs);
+  font-size: var(--oct-text-2xs);
   font-weight: var(--oct-weight-regular);
   letter-spacing: normal;
   font-variant-numeric: tabular-nums;
@@ -962,7 +984,7 @@ strong {
 
 .activity-nav__threads {
   display: grid;
-  gap: 2px;
+  gap: var(--oct-space-1);
 }
 
 .sidebar-profile {
@@ -991,24 +1013,30 @@ strong {
 
 .shell-icon-button {
   display: inline-grid;
-  width: var(--oct-rail-button-h);
-  height: var(--oct-rail-button-h);
-  min-width: var(--oct-rail-button-h);
-  min-height: var(--oct-rail-button-h);
   padding: 0;
-  background: transparent;
+  background-color: transparent;
   border: 1px solid transparent;
   border-radius: var(--oct-radius-sm);
   place-items: center;
   box-shadow: none;
 }
 
+/* Default icon buttons keep the 28px chrome step; callers asking for icon-sm
+   or icon-xs keep the shared button recipe's smaller square instead of being
+   stretched back to 28px beside 24px controls. */
+.shell-icon-button:not([data-size="icon-sm"]):not([data-size="icon-xs"]) {
+  width: var(--oct-rail-button-h);
+  height: var(--oct-rail-button-h);
+  min-width: var(--oct-rail-button-h);
+  min-height: var(--oct-rail-button-h);
+}
+
 .shell-icon-button:hover {
-  background: var(--octant-control-hover);
+  background-color: var(--octant-control-hover);
 }
 
 .shell-icon-button:active {
-  background: var(--octant-control-pressed);
+  background-color: var(--octant-control-pressed);
 }
 
 .workspace-layer {
@@ -1131,6 +1159,23 @@ strong {
     );
 }
 
+/* A maximized side panel covers the thread column and the bottom panel and
+   keeps the sidebar. The grid keeps its columns, so the thread does not reflow
+   and comes back as it was; what the panel covers is hidden, which also takes
+   it out of the keyboard's reach. */
+.workspace-layer[data-side-panel-maximized="true"] > .right-utility-dock {
+  grid-column: 1 / -1;
+  grid-row: 1 / -1;
+}
+.workspace-layer[data-side-panel-maximized="true"] > .primary-workspace-layer,
+.workspace-layer[data-side-panel-maximized="true"] > .bottom-utility-panel {
+  visibility: hidden;
+}
+/* Environment's card, where no thread pane holds it, floats over the stage. */
+.shell-frame:has(.workspace-layer[data-side-panel-maximized="true"]) .shell-frame__environment {
+  visibility: hidden;
+}
+
 .primary-workspace-layer {
   position: relative;
   display: grid;
@@ -1160,27 +1205,6 @@ strong {
   background: var(--octant-workspace);
 }
 
-.workspace-cross-context-banner {
-  position: absolute;
-  z-index: 20;
-  top: 38px;
-  left: 50%;
-  display: flex;
-  width: min(660px, calc(100% - 32px));
-  min-height: 36px;
-  align-items: center;
-  justify-content: space-between;
-  gap: 12px;
-  padding: var(--oct-space-2) 8px var(--oct-space-2) 12px;
-  border: 1px solid var(--octant-border);
-  border-radius: var(--oct-radius-sm);
-  background: var(--octant-floating);
-  box-shadow: none;
-  color: var(--octant-text-secondary);
-  transform: translateX(-50%);
-  backdrop-filter: blur(10px) saturate(110%);
-}
-
 .composer-notice-fallback {
   position: absolute;
   inset-inline: 16px;
@@ -1197,24 +1221,6 @@ strong {
     opacity: 1;
     transform: translateY(0);
   }
-}
-
-.workspace-cross-context-banner__message {
-  min-width: 0;
-  font-size: var(--oct-text-detail);
-  line-height: 1.35;
-}
-
-.workspace-cross-context-banner__actions {
-  display: flex;
-  flex: 0 0 auto;
-  align-items: center;
-  gap: var(--oct-space-1);
-}
-
-.workspace-cross-context-banner__hint {
-  color: var(--octant-text-muted);
-  font-size: var(--oct-text-xs);
 }
 
 .workspace-root {
@@ -1344,17 +1350,13 @@ strong {
   z-index: 3;
   display: flex;
   min-width: 0;
-  min-height: 34px;
+  min-height: var(--oct-pane-header-h);
   align-items: center;
   gap: 4px;
-  /* Where the header's content starts: its own inset, after the window's
-     controls where those stand over this header or in the notch beside it
-     (shell.css says how far they reach, and it is nothing with the sidebar
-     open). A variable, because the lead's width is measured from the pane's edge
-     and has to take it off. */
+  /* Where the header's content starts. The window's controls never stand over
+     it: with the sidebar hidden the sheet starts under their row (shell.css). */
   --pane-header-inset: 4px;
-  --pane-header-start: calc(var(--octant-window-controls-reach, 0px) + var(--pane-header-inset));
-  padding: 2px 0 2px var(--pane-header-start);
+  padding: 2px 0 2px var(--pane-header-inset);
 }
 
 /* A header that shows a title (data-header-kind="title") starts its text 20px
@@ -1420,6 +1422,98 @@ strong {
   pointer-events: none;
 }
 
+/* When Environment is pinned on wide windows, dock it as a slim inspector
+   column along the trailing inside edge of the thread pane so it shares the
+   canvas calmly without floating over prose or bouncing the sidebar
+   (maintainer decision, 2026-12-07). Narrow windows keep floating so the
+   308px column never crushes the thread, and FloatingEnvironment marks the
+   card pinned only in a pane that keeps the thread's text 360px beside it
+   (709px), since a split's pane is narrower than its window. */
+@media (min-width: 681px) {
+  .workspace-pane:has(> .workspace-pane__environment > .floating-environment[data-pinned="true"]) {
+    grid-template-columns: minmax(0, 1fr) auto;
+  }
+
+  .workspace-pane:has(> .workspace-pane__environment > .floating-environment[data-pinned="true"])
+    > .workspace-pane__header {
+    grid-column: 1 / -1;
+  }
+
+  .workspace-pane:has(> .workspace-pane__environment > .floating-environment[data-pinned="true"])
+    > .workspace-pane__panel {
+    grid-column: 1;
+    grid-row: -2 / -1;
+  }
+
+  .workspace-pane > .workspace-pane__environment:has(> .floating-environment[data-pinned="true"]) {
+    position: relative;
+    top: auto;
+    right: auto;
+    height: 100%;
+    min-height: 0;
+    max-height: none;
+    grid-column: 2;
+    grid-row: -2 / -1;
+    border-left: 1px solid var(--octant-pane-line, var(--oct-border-soft));
+    pointer-events: auto;
+  }
+
+  /* The column's line runs on up through the header's row to the sheet's top
+     edge, as every pane's leading line does; stopping under the header, it
+     read as a box hung from the header rather than a column of the sheet.
+     The header keeps the row and its controls; only the line crosses it. */
+  .workspace-pane
+    > .workspace-pane__environment:has(> .floating-environment[data-pinned="true"])::before {
+    position: absolute;
+    z-index: 4;
+    bottom: 100%;
+    left: -1px;
+    width: 1px;
+    height: var(--oct-pane-header-h);
+    background: var(--octant-pane-line, var(--oct-border-soft));
+    content: "";
+    pointer-events: none;
+  }
+}
+
+/* While Environment floats over a thread, the thread's column keeps clear of
+   it: the panel takes just enough room at its end that the centred column
+   (`--oct-thread-column`, read here against the pane's width) ends 12px
+   before the card; capped at half the gutter's share, the cap is what the
+   column's own narrowing would need anyway.
+   Floating over the column's corner, the card covered transcript text at 1280
+   and 760 wide. Where the pane is wide enough nothing moves. The card's width
+   is ENVIRONMENT_CARD_WIDTH (rightUtilityDockModel.ts) and its 10px inset is
+   the place's own, above. The pinned column is a grid column instead.
+   Every term is the pane's own width (a padding's percentage is the pane's),
+   not the window's: in a split a 400px pane took the 310px cap and left the
+   transcript 50px wide. Below the pane width at which the capped clearance
+   would leave the column under the thread text's 360px floor (a pane of about
+   710px) the panel takes none, and the card lies over the column as it does in
+   a narrow window: the third term is that step, 0 under the width and past the
+   other two above it. With a 264px floor, panes from about 615px to 710px kept
+   clear by squeezing the text to between 264px and 360px, too narrow to read
+   (maintainer request, 2026-12-09). The pane is not made a
+   size container for a query instead: containment would make it a stacking
+   context and the containing block of its fixed descendants, and the native
+   header's z-index has to outrank the rails beside the pane. */
+@media (min-width: 681px) {
+  .workspace-pane:has(
+      > .workspace-pane__environment > .floating-environment:not([data-pinned="true"])
+    )
+    > .workspace-pane__panel {
+    --environment-card-clear: calc(308px + 10px + var(--oct-space-3));
+    padding-inline-end: max(
+      0px,
+      min(
+        calc(2 * var(--environment-card-clear) + var(--oct-thread-column) - 100%),
+        calc(var(--environment-card-clear) - var(--oct-thread-gutter) / 2),
+        calc((100% - 360px - var(--environment-card-clear) - var(--oct-thread-gutter) / 2) * 1000)
+      )
+    );
+  }
+}
+
 /* A pane with no title to show has a header of the thread's own controls
    alone, laid over the sheet's top row. It takes no row of the pane and only
    the controls take the pointer. */
@@ -1441,12 +1535,18 @@ strong {
   flex: 0 0 auto;
 }
 
+.workspace-pane__pull-request-checks {
+  display: inline-flex;
+  flex: 0 0 auto;
+  align-items: center;
+}
+
 .workspace-pane__close {
   flex: 0 0 auto;
   margin-inline-start: auto;
-  width: 24px;
-  height: 24px;
-  min-height: 24px;
+  width: var(--oct-rail-button-h);
+  height: var(--oct-rail-button-h);
+  min-height: var(--oct-rail-button-h);
   margin-right: var(--oct-space-1);
 }
 
@@ -1482,13 +1582,6 @@ html[data-octant-native-host="true"]
   pointer-events: none;
 }
 
-/* The window's controls, and the notch a Mac window's sheet makes for them, are
-   at the sheet's top-left only. The second pane of a split stands beside or
-   under it, so it and everything in it keep no room for them. */
-.workspace-split > :last-child {
-  --octant-window-controls-reach: 0px;
-}
-
 /* The grip is the pane's one drag handle: the environment mark, the title,
    and the Project chip, in the same quiet meta ink the header rail has always
    used — pointing at it takes fg ink over the soft fill, exactly the dock-tab
@@ -1522,7 +1615,9 @@ html[data-octant-native-host="true"]
   -webkit-user-select: none;
 }
 
-.workspace-pane__grip:hover {
+/* Over the switch between a Project's views the handle is not what a press
+   picks up, so it keeps its resting look. */
+.workspace-pane__grip:hover:not(:has(.project-destinations:hover)) {
   color: var(--oct-fg);
   background: var(--oct-fg-soft);
 }
@@ -1543,8 +1638,8 @@ html[data-octant-native-host="true"]
   flex: 0 0 auto;
   align-items: center;
   justify-content: center;
-  width: 14px;
-  height: 14px;
+  width: 16px;
+  height: 16px;
   opacity: 0.82;
 }
 
@@ -1554,8 +1649,8 @@ html[data-octant-native-host="true"]
   flex: 1 1 auto;
 }
 
-/* Open in, then the Project actions, after the title and the thread's own
-   controls. They keep their width: the free run gives way first, then the
+/* The Project actions, after the title and the thread's own controls. They
+   keep their width: the free run gives way first, then the
    Project actions fold into their menu (ProjectActionButtons), then the title
    truncates. A place with nothing in it takes no gap. */
 .workspace-pane__actions {
@@ -1584,13 +1679,27 @@ html[data-octant-native-host="true"]
   border-radius: 4px;
 }
 
+/* What follows the title and does not shrink (the environment mark, the pull
+   request chip, the status chip), and the Project's mark once its name has
+   dropped, is shown whole or not at all: where the handle would cut one, it is
+   hidden in its own room (headerMarkWhole.ts), so nothing else moves. At 760 wide with the sidebar hidden the handle drew a
+   1px sliver of "Needs you" at its end. */
+.workspace-pane__grip > [data-handle-cut] {
+  visibility: hidden;
+}
+
 /* Also carries `oct-nav-name`, which owns the size, weight and leading; this
-   rule gives it its share of the row and truncates it. */
+   rule gives it its share of the row and truncates it. It names the pane, so
+   it goes last: it keeps about six characters with its ellipsis, less only
+   where the handle itself is narrower. With no floor it gave way to nothing
+   first, and at 760 wide the squeezed handle showed the environment mark and
+   no title at all. What follows it then overflows the handle and is hidden
+   whole (above). */
 .workspace-pane__title {
   color: var(--oct-fg-strong);
   font-weight: var(--oct-weight-medium);
   flex: 0 8 auto;
-  min-width: 0;
+  min-width: min(6ch, 100%);
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
@@ -1640,7 +1749,7 @@ html[data-octant-native-host="true"]
   max-width: 24ch;
   overflow: hidden;
   color: var(--oct-meta);
-  font-size: var(--oct-text-sm);
+  font-size: var(--oct-type-meta);
   text-overflow: ellipsis;
   white-space: nowrap;
 }
@@ -1654,9 +1763,43 @@ html[data-octant-native-host="true"]
   }
 }
 
+/* A Project's own page or conversation has no title, so the Project's name is
+   what names the pane and stays at every width: hidden with the rest, the
+   narrow header of a Project's page named nothing. */
+@media (max-width: 680px) {
+  .workspace-pane__header[data-named-by-project="true"] .workspace-pane__context {
+    display: inline-flex;
+  }
+}
+
 .workspace-pane__lead {
   container-name: pane-header;
   container-type: inline-size;
+}
+
+/* A header too narrow for its end controls draws fewer of them, never a
+   clipped one. The folds stop at the stage's floor (a 360px pane), and a
+   split's pane has no floor of its own: it goes down to a fifth of the stage.
+   Measured at that fifth in a 760px window (a 139px pane), "Show side panel"
+   ended 34px past the pane's edge and Environment stood under the pane's
+   close button, each still in the tab order. Under 166px the lead cannot hold
+   the three end tools beside the compact Project actions (the handle's own
+   14px of padding and border, the 28px menu, 12px of free run, 92px of tools,
+   their gaps and the 8px end margin), so the two panel toggles are not drawn.
+   Under 102px it cannot hold Environment beside the Project actions either,
+   and neither is drawn. Widening the pane brings them back, and the side
+   panel keeps its key meanwhile. */
+@container pane-header (max-width: 165px) {
+  .workspace-pane__header-tools [data-panel-toggle] {
+    display: none;
+  }
+}
+
+@container pane-header (max-width: 101px) {
+  .workspace-pane__header-tools,
+  .workspace-pane__actions {
+    display: none;
+  }
 }
 
 /* The third step of a narrow header, after the free run and the Project
@@ -1664,6 +1807,24 @@ html[data-octant-native-host="true"]
    (usePaneNameFold) only once no action stands inline, and takes it off before
    an action returns. */
 .workspace-pane__header[data-name-folded="true"] .workspace-pane__context-name {
+  display: none;
+}
+
+/* Dropped to its mark, the Project keeps the mark whole: it shrank with the
+   handle and drew 14.8px of its 16 at 1280, and nothing at 760. The title's
+   floor gives up the mark's room and the gap. */
+.workspace-pane__header[data-name-folded="true"] .workspace-pane__context {
+  flex-shrink: 0;
+}
+
+.workspace-pane__header[data-name-folded="true"] .workspace-pane__context ~ .workspace-pane__title {
+  min-width: min(6ch, 100% - 16px - var(--oct-space-2));
+}
+
+/* The slash goes with the name it followed. It does not shrink, so in a
+   squeezed handle (a 360px pane at 760 wide) it was the one thing left
+   standing, a lone "/" before a title cut to nothing. */
+.workspace-pane__header[data-name-folded="true"] .workspace-pane__crumb {
   display: none;
 }
 
@@ -1681,25 +1842,6 @@ html[data-octant-native-host="true"]
     flex-shrink: 0;
     max-width: 10ch;
   }
-}
-
-/* A turn is executing. The chip keeps its width while the chips shrink, so
-   the state stays readable in a narrow pane. */
-.workspace-pane__status {
-  display: inline-flex;
-  flex: 0 0 auto;
-  align-items: center;
-  gap: var(--oct-space-1);
-  padding: 0 var(--oct-space-2);
-  color: var(--oct-fg-2);
-  /* A neutral wash, as the open thread row and tab are: the selection role
-     carries the theme's hue and drew a green chip on Onyx. */
-  background: color-mix(in oklab, var(--oct-fg) 9%, transparent);
-  border-radius: var(--oct-radius-sm);
-  font-size: var(--oct-text-xs);
-  font-weight: var(--oct-weight-medium);
-  line-height: 18px;
-  white-space: nowrap;
 }
 
 .workspace-drop-overlay {
@@ -2170,9 +2312,9 @@ html:not([data-octant-reduced-transparency="true"]) .shell--material-translucent
   margin-top: var(--oct-space-2);
 }
 
-/* The link variant paints nothing of its own; the label carries the accent. */
+/* A button drawn as a link is an action, so it keeps the link variant's ink;
+   the accent marks a choice, never a link. */
 .shell-state__page-action-label {
-  color: var(--octant-accent-text);
   font-size: var(--oct-text-sm);
 }
 
@@ -2354,7 +2496,7 @@ html:not([data-octant-reduced-transparency="true"]) .shell--material-translucent
 }
 
 .environment-pull-requests__stale {
-  color: var(--oct-warning-text, var(--oct-muted));
+  color: var(--oct-meta);
 }
 
 .environment-pull-requests__meta {
@@ -2614,15 +2756,30 @@ html[data-octant-increased-contrast="true"] .environment-checkout {
   font-size: var(--oct-text-xs);
 }
 
+/* "Model · Level": the model in the text ink and the level after it in meta,
+   on one line; the model's name gives way first. */
 .composer-model-picker__trigger-label {
+  flex: 0 1 auto;
+  min-width: 0;
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
 }
 
+.composer-model-picker__trigger:not(.composer-model-picker__trigger--locked)
+  .composer-model-picker__trigger-label {
+  color: var(--octant-text-primary);
+}
+
+/* A locked picker's name is in the meta ink (Thread view, Model picker): the
+   composer row's rule for every trigger gave it the text ink. */
+.composer-model-picker__trigger--locked .composer-model-picker__trigger-label {
+  color: var(--oct-meta);
+}
+
 .composer-model-picker__trigger-level {
   flex: 0 0 auto;
-  color: var(--octant-text-muted);
+  color: var(--oct-meta);
   white-space: nowrap;
 }
 
@@ -2634,164 +2791,115 @@ html[data-octant-increased-contrast="true"] .environment-checkout {
   padding: var(--oct-space-2) var(--oct-menu-inset);
 }
 
+/* The provider rail down the leading edge, beside the search header, the model
+   list and the settings footer. The frame is one size whatever it lists: 392px
+   tall, and shorter only where the window leaves it less room. The rail and
+   the model list each scroll inside it. A frame as tall as its content was a
+   different size for each list (measured 174px with three models and 294px
+   with seven) and grew when a longer list replaced a shorter one (maintainer
+   request, 2026-12-09). */
 .composer-model-picker__menu {
   box-sizing: border-box;
   display: grid;
-  grid-template-columns: minmax(0, 1fr);
-  /* Providers, results with search, and reasoning share one column. */
+  grid-template-columns: auto minmax(0, 1fr);
   grid-template-rows: auto minmax(0, 1fr) auto;
-  width: min(360px, calc(100vw - 24px));
-  /* One frame for every tab: the list scrolls inside it, and a short or empty
-     list leaves it as it is, so choosing a provider never moves the popup or
-     its trigger edge. 376px holds the rail (44), the search (36), five 28px
-     rows with "Show more" and the list's padding (176) and the two controls
-     at the foot (114) with 6px to spare, so the common case shows no blank
-     band; a longer list scrolls (maintainer request, 2026-11-16). Only a
-     window too short for it shortens it, once, at open. */
-  height: min(376px, calc(100dvh - 24px), var(--available-height, 376px));
+  width: min(380px, calc(100vw - 24px));
+  height: min(392px, calc(100dvh - 24px), var(--available-height, 392px));
   padding: 0;
   overflow: hidden;
-  /* Size and place only. The popover recipe paints the fill, the edge, and the
-     corner; this rule used to repaint all three, and its fill was the
-     workspace's, so it was the one darker popup beside the menus. */
 }
 
 .composer-model-picker__menu:has(> .composer-model-picker__benchmark-hint) {
   grid-template-rows: auto auto minmax(0, 1fr) auto;
 }
 
-/* The reasoning row and the service-tier row sit under the list in every
-   state, each behind a hairline, so the list scrolls above them and the frame
-   never changes. Pairing and other declared choices (when a model has them)
-   stack above, and scroll with the rest in a short window. */
+.composer-model-picker__menu > * {
+  grid-column: 2;
+}
+
+.composer-model-picker__menu > .composer-model-picker__rail {
+  grid-column: 1;
+  grid-row: 1 / -1;
+}
+
 .composer-model-picker__settings {
   min-height: 0;
   max-height: 200px;
   overflow-y: auto;
   display: grid;
+  padding: var(--oct-menu-inset);
   border-top: 1px solid var(--octant-border);
+  background: color-mix(in oklab, var(--oct-fg) 2%, transparent);
 }
 
-.composer-model-picker__settings > * + * {
-  border-top: 1px solid var(--octant-border);
-}
-
-.composer-model-picker__extras {
-  display: grid;
-  gap: var(--oct-space-2);
-  padding: var(--oct-space-2) var(--oct-menu-inset);
-}
-
-.composer-model-picker__setting {
-  display: grid;
-  grid-template-columns: minmax(0, 1fr) minmax(0, 2fr);
-  align-items: center;
-  gap: var(--oct-space-2);
-  font-size: var(--oct-text-xs);
-}
-
-.composer-model-picker__setting [data-slot="select-trigger"] {
-  min-width: 0;
-  width: 100%;
-}
-
-/* The two controls stand on the rows' box edge (the popup's 4px inset) and
-   share 8px above and below, so the gap between the blocks is the same on
-   both sides of the hairline. */
-.composer-model-picker__reasoning,
-.composer-model-picker__tier {
-  display: grid;
-  gap: var(--oct-space-1);
-  padding: var(--oct-space-2) var(--oct-menu-inset);
-}
-
-/* "Reasoning" on the left, the model it applies to on the right, on the rows'
-   text edge (4px popup inset plus the row's 8px). */
-.composer-model-picker__setting-head {
+/* One setting is one 32px row: its name leading, its value and a chevron
+   trailing. The whole row opens the setting's menu. */
+.composer-model-picker__setting-row {
   display: flex;
-  min-height: 20px;
   align-items: center;
-  justify-content: space-between;
+  justify-content: flex-start;
   gap: var(--oct-space-2);
-  padding-inline: var(--oct-menu-row-inset);
+  width: 100%;
+  height: 32px;
+  padding: 0 var(--oct-menu-row-inset);
+  color: var(--octant-text-secondary);
+  background: transparent;
+  border-radius: var(--oct-radius-sm);
   font-size: var(--oct-text-xs);
+  text-align: start;
+}
+
+/* Meta on the lit row steps up to the text ink (see `.oct-menu-option`). */
+.composer-model-picker__setting-row:hover:not(:disabled),
+.composer-model-picker__setting-row[aria-expanded="true"] {
+  --octant-text-muted: var(--octant-text-primary);
+  --oct-meta: var(--octant-text-primary);
+  --muted-foreground: var(--octant-text-primary);
+  background: var(--octant-control-hover);
+}
+
+.composer-model-picker__setting-row:active:not(:disabled) {
+  background: var(--octant-control-pressed);
+}
+
+.composer-model-picker__setting-row:disabled {
+  opacity: 0.55;
 }
 
 .composer-model-picker__setting-label {
-  flex: 0 0 auto;
-  color: var(--octant-text-muted);
-  font-weight: var(--oct-weight-medium);
+  flex: 1 1 auto;
+  min-width: 0;
+  color: var(--octant-text-primary);
 }
 
 .composer-model-picker__setting-value {
+  flex: 0 1 auto;
   min-width: 0;
   overflow: hidden;
-  color: var(--octant-text-secondary);
+  color: var(--oct-meta);
   text-overflow: ellipsis;
   white-space: nowrap;
 }
 
-/* The shared segmented tray, stretched to the row. The chosen segment is the
-   primary ink on its wash; the others stay quiet. Accent marks a choice and is
-   never its text on a float: the accent ink read 3.21:1 on the chosen wash of
-   a dark float (measured 2026-11-28). */
-.composer-model-picker__segments.segmented {
-  display: flex;
-  width: 100%;
-  /* A window narrower than the six labels (a phone under about 363px) scrolls
-     the track sideways; cutting the last level off would hide a choice. */
-  overflow-x: auto;
-}
-
-/* Segments size to their words and share the rest equally, so no label is
-   ever clipped: six levels (Low to Ultra) read in full at the popup's width,
-   where equal-width segments cut "Extra high" to "Extra higl". The track is
-   always the row's width, so choosing a level moves nothing. */
-.composer-model-picker__segments > .segment {
-  flex: 1 1 auto;
-  min-width: auto;
-  height: var(--oct-tray-segment-h);
-  min-height: var(--oct-tray-segment-h);
-  padding-inline: var(--oct-space-2);
-  font-size: var(--oct-text-xs);
-  white-space: nowrap;
-}
-
-.composer-model-picker__segments > .segment[aria-pressed="true"] {
-  color: var(--octant-text-primary);
-  box-shadow: var(--oct-elev-subtle);
-}
-
-/* A setting the model does not have says so as one meta line on the track's
-   own height, on the rows' text edge, so the frame keeps its size. */
-.composer-model-picker__unavailable {
-  display: flex;
-  align-items: center;
-  /* The track is the segment's height and its 2px padding above and below. */
-  min-height: calc(var(--oct-tray-segment-h) + 4px);
-  margin: 0;
-  padding-inline: var(--oct-menu-row-inset);
+.composer-model-picker__setting-chevron {
+  flex: none;
   color: var(--oct-meta);
-  font-size: var(--oct-text-xs);
-}
-
-.composer-model-picker__segments > .segment:disabled {
-  color: var(--octant-text-muted);
-  cursor: default;
 }
 
 .composer-model-picker__rail {
   display: flex;
+  flex-direction: column;
   align-items: center;
-  gap: var(--oct-space-1);
-  padding: var(--oct-space-2);
-  overflow-x: auto;
-  scrollbar-width: thin;
+  gap: 2px;
+  min-height: 0;
+  padding: var(--oct-menu-inset);
+  overflow-y: auto;
+  border-inline-end: 1px solid var(--octant-border);
 }
 
 .composer-model-picker__rail-item {
   position: relative;
-  display: flex;
+  display: inline-flex;
   flex: 0 0 auto;
   align-items: center;
   justify-content: center;
@@ -2799,11 +2907,13 @@ html[data-octant-increased-contrast="true"] .environment-checkout {
   height: 28px;
   padding: 0;
   border-radius: var(--oct-radius-sm);
+  color: var(--oct-meta);
 }
 
 /* The bare variant draws nothing, so the rail takes the ghost hover fill itself. */
 .composer-model-picker__rail-item:hover,
 .folder-picker__item-nav:hover {
+  color: var(--octant-text-primary);
   background: var(--muted);
 }
 .composer-model-picker__rail-item:active,
@@ -2811,27 +2921,29 @@ html[data-octant-increased-contrast="true"] .environment-checkout {
   background: var(--oct-wash-pressed);
 }
 
-/* The button recipe sizes every glyph inside a button to 1rem, which drew
-   these 20px marks at 13px; the tab keeps a readable 16px mark. */
-.composer-model-picker__rail-item > svg,
-.composer-model-picker__rail-item > .provider-glyph {
-  width: 16px;
-  height: 16px;
+/* Every rail item draws at 16: the star and the clock are icons, and a
+   provider's logo is drawn at the same size so the column reads as one. */
+.composer-model-picker__rail-item > svg {
+  flex: none;
 }
 
-.composer-model-picker__rail-label {
-  position: absolute;
-  width: 1px;
-  height: 1px;
-  padding: 0;
-  overflow: hidden;
-  clip-path: inset(50%);
-  white-space: nowrap;
+/* A black-or-white logo takes the rail's own ink, as the star and the clock
+   do. In the secondary ink it measured rgb(161 161 166) beside their
+   rgb(222 222 226) on the dark ground, and read as a provider that cannot run. */
+.composer-model-picker__rail-item > .provider-glyph[data-ink-mark] {
+  color: inherit;
+}
+
+/* A provider that cannot run a turn now (not ready, at its usage limit, not
+   available in this thread) keeps its place with its logo dimmed; its name and
+   tooltip say why in words. */
+.composer-model-picker__rail-item[data-unavailable="true"] > .provider-glyph {
+  opacity: 0.45;
 }
 
 .composer-model-picker__rail-item--active {
   color: var(--octant-text-primary);
-  background: var(--octant-selection);
+  background: var(--oct-fill-2);
   box-shadow: none;
 }
 
@@ -2875,13 +2987,16 @@ html[data-octant-increased-contrast="true"] .environment-checkout {
   --claude-account-accent: var(--octant-palette-pink);
 }
 
+/* The account's colour is a short bar under its logo: an identity mark, drawn
+   unlike a dot so it is never read as a state. */
 .composer-model-picker__rail-accent {
   position: absolute;
-  left: 2px;
-  bottom: 2px;
-  width: 6px;
-  height: 6px;
-  border-radius: 50%;
+  inset-inline: 0;
+  bottom: 3px;
+  width: 10px;
+  height: 2px;
+  margin-inline: auto;
+  border-radius: 1px;
   background: var(--claude-account-accent);
 }
 
@@ -2920,28 +3035,7 @@ html[data-octant-increased-contrast="true"] .environment-checkout {
 
 .composer-model-picker__rail-item--favorites.composer-model-picker__rail-item--active,
 .composer-model-picker__star--on {
-  color: var(--octant-warning-text);
-}
-
-.composer-model-picker__rail-status {
-  position: absolute;
-  right: 3px;
-  bottom: 3px;
-  width: 7px;
-  height: 7px;
-  background: var(--octant-warning-text);
-  border: 1.5px solid var(--octant-surface);
-  border-radius: 50%;
-}
-
-.composer-model-picker__rail-status--unavailable,
-.composer-model-picker__rail-status--incompatible,
-.composer-model-picker__rail-status--limited {
-  background: var(--octant-destructive);
-}
-
-.composer-model-picker__rail-status--checking {
-  background: var(--octant-text-muted);
+  color: var(--oct-fg-strong);
 }
 
 .provider-glyph {
@@ -2977,14 +3071,6 @@ html[data-octant-increased-contrast="true"] .environment-checkout {
   min-width: 0;
   min-height: 0;
   flex-direction: column;
-}
-
-/* The field is the shared filled 32px popover search, with no edge of its own;
-   this rule only stands it on the rows' box edge (the popup's 4px inset) and
-   leaves 4px to the list (maintainer request, 2026-11-16). */
-.composer-model-picker__pane .composer-model-picker__search {
-  flex: 0 0 auto;
-  margin: 0 var(--oct-menu-inset) var(--oct-space-1);
 }
 
 /* Catalogs wrap onto as many short rows as they need, so every one is on
@@ -3055,7 +3141,7 @@ html[data-octant-increased-contrast="true"] .environment-checkout {
   display: flex;
   flex: 1 1 auto;
   flex-direction: column;
-  gap: 0;
+  gap: 2px;
   min-height: 0;
   padding: var(--oct-menu-inset);
   overflow: auto;
@@ -3270,7 +3356,7 @@ html[data-octant-increased-contrast="true"] .environment-checkout {
 
 @media (max-width: 640px) {
   .composer-model-picker__menu {
-    width: min(360px, calc(100vw - 24px));
+    width: min(380px, calc(100vw - 24px));
   }
 }
 
@@ -3959,6 +4045,13 @@ html[data-octant-increased-contrast="true"] .environment-checkout {
   border-radius: var(--oct-radius-sm);
 }
 
+.composer-pool-control__fallback-cost {
+  display: grid;
+  gap: 4px;
+  padding: var(--oct-space-2) var(--oct-space-2) 0;
+  border-top: 1px solid var(--octant-border);
+}
+
 .composer-pool-control__disclosure {
   margin: 0;
   color: var(--octant-text-muted);
@@ -4566,14 +4659,49 @@ html[data-octant-increased-contrast="true"] .environment-checkout {
   text-overflow: ellipsis;
   white-space: nowrap;
 }
+/* Reorderable tabs swap their leading icon for a quiet drag grip in the same
+   16px slot on pointer hover without adding horizontal chrome or shifting text. */
+.content-tab__glyph {
+  position: relative;
+  display: inline-grid;
+  flex: none;
+  width: var(--oct-icon-md);
+  height: var(--oct-icon-md);
+  place-items: center;
+  font-style: normal;
+}
+.content-tab__icon,
+.content-tab__grip {
+  grid-area: 1 / 1;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  transition: opacity var(--oct-motion-fast) var(--oct-ease-standard);
+}
+.content-tab__grip {
+  opacity: 0;
+  color: var(--oct-meta);
+}
+@media (hover: hover) {
+  .content-tab[draggable="true"]:hover .content-tab__icon,
+  .content-tab:has(> .content-tab__select[draggable="true"]):hover .content-tab__icon {
+    opacity: 0;
+  }
+  .content-tab[draggable="true"]:hover .content-tab__grip,
+  .content-tab:has(> .content-tab__select[draggable="true"]):hover .content-tab__grip {
+    opacity: 1;
+  }
+}
 .content-tab[data-preview="true"] .content-tab__label {
   font-style: italic;
 }
-/* A panel's tab bar: its own row a step off the pane, a hairline under it, and
-   tabs that scroll sideways without a scrollbar. */
+/* A panel's tab bar: a header of the sheet, on the pane's own ground with a
+   bottom hairline retracted 1px from vertical seams so intersecting hairlines
+   never double-brighten, and tabs that scroll sideways without a scrollbar. */
 .panel-tabs {
+  position: relative;
   display: flex;
-  height: 36px;
+  height: var(--oct-pane-header-h);
   min-width: 0;
   flex: none;
   align-items: center;
@@ -4582,8 +4710,17 @@ html[data-octant-increased-contrast="true"] .environment-checkout {
   overflow-x: auto;
   overscroll-behavior-x: contain;
   scrollbar-width: none;
-  background: var(--octant-sidebar-fill);
-  box-shadow: inset 0 -1px 0 var(--octant-pane-line, var(--octant-border-soft));
+  background: transparent;
+}
+.panel-tabs::after {
+  position: absolute;
+  right: 1px;
+  bottom: 0;
+  left: 1px;
+  height: 1px;
+  background: var(--octant-pane-line, var(--octant-border-soft));
+  content: "";
+  pointer-events: none;
 }
 .panel-tabs::-webkit-scrollbar {
   display: none;
@@ -4595,41 +4732,49 @@ html[data-octant-increased-contrast="true"] .environment-checkout {
    its own soft card at a shared width, so the row reads as a set of open
    conversations rather than a line of links with one highlighted. The open
    one is the brighter chip with a hairline edge; the rest sit a step back.
-   Dock tool tabs keep the bare recipe above. */
-.workspace-content-tabs .content-tab {
+   The side panel's tab bar wears the same recipe through these selectors.
+   Other dock tool tabs keep the bare recipe above. */
+:is(.workspace-content-tabs, .side-panel-bar__tabs) .content-tab {
   flex: 0 1 196px;
   min-width: 112px;
   max-width: 196px;
   height: 28px;
-  background: color-mix(in oklab, var(--oct-fg) 4%, transparent);
-  border-radius: var(--oct-radius-md);
+  color: var(--oct-meta);
+  background: transparent;
+  border-radius: var(--oct-radius-sm);
+  /* The tab's own button spans the whole chip, with the × laid over its end,
+     so the shared keyboard focus edge outlines the whole tab: on the label
+     alone it boxed the title and left the × outside. */
+  position: relative;
 }
-.workspace-content-tabs .content-tab:hover {
-  background: color-mix(in oklab, var(--oct-fg) 7%, transparent);
+:is(.workspace-content-tabs, .side-panel-bar__tabs) .content-tab:hover {
+  color: var(--oct-fg);
+  background: var(--oct-wash-hover);
 }
-.workspace-content-tabs .content-tab:has(> :first-child:active) {
+:is(.workspace-content-tabs, .side-panel-bar__tabs) .content-tab:has(> :first-child:active) {
   background: var(--oct-wash-pressed);
 }
 
 /* Picked for side by side: a step between a plain tab and the open one. */
 .workspace-content-tabs .content-tab[data-selected="true"] {
-  background: color-mix(in oklab, var(--oct-fg) 8%, transparent);
-  box-shadow: inset 0 0 0 1px color-mix(in oklab, var(--oct-fg) 6%, transparent);
+  color: var(--oct-fg);
+  background: var(--oct-wash-hover);
+  box-shadow: inset 0 0 0 1px var(--oct-border-faint);
 }
-.workspace-content-tabs .content-tab:has([role="tab"][aria-selected="true"]) {
-  background: color-mix(in oklab, var(--oct-fg) 11%, transparent);
-  box-shadow: inset 0 0 0 1px color-mix(in oklab, var(--oct-fg) 9%, transparent);
+:is(.workspace-content-tabs, .side-panel-bar__tabs)
+  .content-tab:has([role="tab"][aria-selected="true"]) {
+  color: var(--oct-fg-strong);
+  background: var(--oct-wash-selected);
+  box-shadow: inset 0 0 0 1px var(--oct-border-faint);
 }
-/* The tab's own button spans the whole chip, with the × laid over its end,
-   so the shared keyboard focus edge outlines the whole tab: on the label
-   alone it boxed the title and left the × outside. */
-.workspace-content-tabs .content-tab {
-  position: relative;
-}
-.workspace-content-tabs .content-tab > .content-tab__select {
+:is(.workspace-content-tabs, .side-panel-bar__tabs) .content-tab > .content-tab__select {
+  flex: 1 1 auto;
+  height: 28px;
+  min-height: 28px;
+  max-width: none;
   padding: 0 var(--oct-space-8) 0 8px;
 }
-.workspace-content-tabs .content-tab > .content-tab__close {
+:is(.workspace-content-tabs, .side-panel-bar__tabs) .content-tab > .content-tab__close {
   width: 22px;
   min-width: 22px;
   height: 24px;
@@ -4646,14 +4791,17 @@ html[data-octant-increased-contrast="true"] .environment-checkout {
   width: 6px;
   height: 6px;
   margin-left: var(--oct-space-1);
-  background: var(--oct-warn-fg);
+  background: var(--octant-warning-text);
   border-radius: var(--oct-radius-pill);
 }
-.workspace-content-tabs .content-tab > .content-tab__select {
-  flex: 1 1 auto;
-  height: 28px;
-  min-height: 28px;
-  max-width: none;
+/* A terminal tab whose shell is running a program, which a close would stop. */
+.content-tab__busy {
+  flex: none;
+  width: 6px;
+  height: 6px;
+  margin-left: var(--oct-space-1);
+  background: var(--oct-success-fg);
+  border-radius: var(--oct-radius-pill);
 }
 .workspace-pane__header:has(.workspace-content-tabs) .workspace-pane__grip {
   flex: 0 0 auto;

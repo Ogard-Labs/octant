@@ -2607,6 +2607,8 @@ describe("startOctantServer", () => {
             hostname: "127.0.0.1",
             port: 0,
             desktopBridgeSecret: "desktop-secret",
+            // No interface of the machine running the test joins the status.
+            listenerNetworkInterfaces: () => ({}),
             serve: (serveOptions) => {
               routeHandler = serveOptions.fetch;
               return { url: new URL("http://127.0.0.1:13773"), stop: () => undefined };
@@ -2801,6 +2803,8 @@ describe("startOctantServer", () => {
               hostname: "127.0.0.1",
               port: 0,
               desktopBridgeSecret: "desktop-secret",
+              // Only the address the test enables is served, whatever this machine's LAN addresses are.
+              listenerNetworkInterfaces: () => ({}),
               remoteServe: (serveOptions) => {
                 servedCertificates.push(String(serveOptions.tls?.cert));
                 return { url: new URL("https://100.64.0.7:8443"), stop: async () => undefined };

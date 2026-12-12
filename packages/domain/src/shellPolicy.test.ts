@@ -166,6 +166,8 @@ describe("shell settings policy", () => {
       workspaceMaterial: "opaque",
       modeSwitcherPresentation: "buttons",
       projectViewSwitcherPresentation: "dropdown",
+      pickComponentPropertyReads: 32,
+      pickComponentDepth: 8,
       transcriptTextSize: "medium",
       transcriptWidth: "medium",
       usageBars: "smooth",
@@ -208,6 +210,7 @@ describe("shell settings policy", () => {
       sidebarCountTiles: true,
       spendCeilingShown: false,
       sidebarSearchPresentation: "icon",
+      sidebarUsagePresentation: "ring",
       sidebarCollapsedPresentation: "always",
       environmentPresentationByMode: { chat: "hidden", work: "floating", code: "floating" },
       firstRunOnboarding: "pending",
@@ -242,12 +245,15 @@ describe("shell settings policy", () => {
       siblingThreadReadsPerTurn: 8,
       siblingThreadWaitsPerTurn: 4,
       browserWaitLimitMinutes: 10,
+      browserRecordingFrameRate: 30,
+      browserRecordingSizeLimitMegabytes: 50,
       childRunWaitLimitSeconds: 120,
       shieldDenialsInARow: 3,
       shieldDenialsPerThread: 20,
       followUpLatenessLimitHours: 24,
       toolingCommandConfirmMinutes: 10,
       agentRoutinesStartActiveAtFullAccess: true,
+      agentInThreadRoutinesWaitForCard: false,
       // Navigator starts honestly unconfigured: no default model, no reviewer.
       navigatorAssistant: {},
       // Voice starts unconfigured: no transcription or synthesis endpoint.
@@ -653,6 +659,22 @@ describe("workspace surface identity", () => {
     expect(sameWorkspaceSurface(tab(ids.tabA, 7), tab(ids.tabB, 8))).toBe(false);
     expect(sameWorkspaceSurface(tab(ids.tabA), tab(ids.tabB, 7))).toBe(false);
     expect(sameWorkspaceSurface(tab(ids.tabA), tab(ids.tabB))).toBe(true);
+    const standalone = (id: typeof ids.tabA, number: number) =>
+      decodeWorkspaceTab({
+        kind: "code-pr",
+        id,
+        mode: "code",
+        title: `#${String(number)}`,
+        pullRequest: {
+          projectId: "00000000-0000-4000-8000-000000000001",
+          repositoryOwner: "acme",
+          repositoryName: "app",
+          number,
+        },
+      });
+    expect(sameWorkspaceSurface(standalone(ids.tabA, 7), standalone(ids.tabB, 7))).toBe(true);
+    expect(sameWorkspaceSurface(standalone(ids.tabA, 7), standalone(ids.tabB, 8))).toBe(false);
+    expect(sameWorkspaceSurface(standalone(ids.tabA, 7), tab(ids.tabB, 7))).toBe(false);
   });
 
   it("keeps two files of one thread distinct by path and two terminals by identity", () => {
@@ -2941,6 +2963,37 @@ describe("home card activity preservation", () => {
       homeCards: { order: [], visibility: [], board: null },
     };
     expect(replaceShellSettings(current, replacement).homeCards.board).toBeNull();
+  });
+
+  it("keeps saved personal widgets when an older client replaces settings without customWidgets, and clears when empty array is written", () => {
+    const customWidgets: NonNullable<ShellSettings["homeCards"]["customWidgets"]> = [
+      {
+        id: "custom:my-work",
+        kind: "read",
+        title: "Active work",
+        icon: "running",
+        read: "working-threads",
+        sizes: ["small", "wide", "large"],
+        defaultSize: "small",
+      },
+    ];
+    const current: ShellSettings = {
+      ...defaultShellSettings(),
+      homeCards: { order: [], visibility: [], board, customWidgets },
+    };
+    const olderReplacement: ShellSettings = {
+      ...defaultShellSettings(),
+      homeCards: { order: [], visibility: [], board },
+    };
+    expect(replaceShellSettings(current, olderReplacement).homeCards.customWidgets).toEqual(
+      customWidgets,
+    );
+
+    const clearedReplacement: ShellSettings = {
+      ...defaultShellSettings(),
+      homeCards: { order: [], visibility: [], board, customWidgets: [] },
+    };
+    expect(replaceShellSettings(current, clearedReplacement).homeCards.customWidgets).toEqual([]);
   });
 
   it("keeps saved sidebarRowLayouts when an older client rewrites the settings document", () => {

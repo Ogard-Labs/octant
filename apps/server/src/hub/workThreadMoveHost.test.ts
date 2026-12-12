@@ -50,13 +50,14 @@ function host(
       String(id) === THREAD || created.includes(String(id))
         ? {
             title: "Plan the offsite",
+            access: "auto",
             active: true,
             providerInstanceId: "11111111-1111-4111-8111-111111111111",
             modelId: "model-a",
           }
         : undefined,
     isBusy: () => false,
-    isDelegated: () => false,
+    isLimited: () => false,
     ownFolder: () => ({ status: "stays", reason: "project-folder" }),
     partsDirectory: () => partsFolder,
     providerDriverKind: () => "codex",
@@ -116,6 +117,7 @@ const arriveWith = (
   moveHost: ReturnType<typeof host>["moveHost"],
   offer: ThreadMoveOffer,
   parts: ReadonlyMap<string, string>,
+  unlocked = true,
 ) => {
   const planned: MovedThreadReference = { mode: "work", threadId: ARRIVING };
   return moveHost.destination.arrive({
@@ -123,7 +125,7 @@ const arriveWith = (
     offer,
     parts,
     origin: { memberId: "x" as never, thread: { mode: "work", threadId: THREAD } },
-    ownerMemberId: "y" as never,
+    unlocked,
   });
 };
 
@@ -178,10 +180,19 @@ describe("moving a Work thread", () => {
     ]);
   });
 
+  it("opens a thread that arrived without an owner's unlock marked, though its source had read nothing from outside", async () => {
+    const { moveHost, marks } = host({ externalContentIngested: () => false });
+    const { offer, parts } = await packAndOffer(moveHost);
+    await arriveWith(moveHost, offer, parts, false);
+    expect(marks).toEqual([
+      { sourceLabel: "moved-thread", contentReference: `moved-thread-${MOVE}` },
+    ]);
+  });
+
   it("never moves a thread a peer delegated here", async () => {
-    const { moveHost } = host({ isDelegated: () => true });
+    const { moveHost } = host({ isLimited: () => true });
     const read = await moveHost.source.read({ mode: "work", threadId: THREAD });
-    expect(read.status === "found" && read.delegated).toBe(true);
+    expect(read.status === "found" && read.limited).toBe(true);
   });
 
   it("refuses a destination without the provider kind the thread ran on", async () => {

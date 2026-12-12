@@ -152,6 +152,60 @@ describe("FirstRunProviderStep", () => {
     expect(document.body.textContent).not.toMatch(/Disabled|Enabled|Turned off for this host/);
   });
 
+  it("offers Install on a Not installed Claude Code row and switches it on once installed", async () => {
+    const claudeOff = {
+      id: "00000000-0000-4000-8000-000000000051" as ProviderInstanceId,
+      displayName: "Claude Code",
+      driverKind: "claude",
+      enabled: false,
+      configuration: { binaryPath: "/opt/bin/claude" },
+    } as unknown as ProviderInstance;
+    const readiness = summarizeFirstRunReadiness({
+      providerStatus: "ready",
+      instances: [claudeOff],
+      observedByInstance: new Map(),
+      discovery: {
+        scanning: false,
+        snapshot: {
+          status: "completed",
+          candidates: [],
+          searchedDirectories: [{ driverKind: "claude", directories: ["/opt/bin"] }],
+        } as unknown as DiscoverySnapshot,
+      },
+    });
+    let finish: (value: { readonly status: "installed" }) => void = () => undefined;
+    const onInstallProviderCli = vi.fn(
+      () => new Promise<{ readonly status: "installed" }>((resolve) => (finish = resolve)),
+    );
+    const props = mount({
+      readiness,
+      onInstallProviderCli,
+      onSetProviderEnabled: vi.fn(),
+    });
+    expect(
+      screen.getByText(
+        "Downloads Claude Code's installer from claude.ai and runs it on this computer as you, then switches Claude Code on. Octant cannot check the installer.",
+      ),
+    ).toBeDefined();
+    fireEvent.click(screen.getByRole("button", { name: "Install Claude Code" }));
+    expect(onInstallProviderCli).toHaveBeenCalledWith("claude");
+    expect(await screen.findByText("Installing Claude Code…")).toBeDefined();
+    expect(props.onSetProviderEnabled).not.toHaveBeenCalled();
+    finish({ status: "installed" });
+    await vi.waitFor(() =>
+      expect(props.onSetProviderEnabled).toHaveBeenCalledWith(claudeOff.id, true),
+    );
+    // The scan runs first, so it can point the provider at the new runtime.
+    expect(vi.mocked(props.onRescan).mock.invocationCallOrder[0]).toBeLessThan(
+      vi.mocked(props.onSetProviderEnabled!).mock.invocationCallOrder[0] ?? 0,
+    );
+  });
+
+  it("offers no Install on a Not installed row of a runtime Octant cannot install", () => {
+    mount({ readiness: manyReadiness, onInstallProviderCli: vi.fn() });
+    expect(screen.queryByRole("button", { name: /^Install / })).toBeNull();
+  });
+
   it("providers past the first five fold behind Show N more", async () => {
     const user = userEvent.setup();
     mount({ readiness: manyReadiness });

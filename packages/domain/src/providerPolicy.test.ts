@@ -38,6 +38,7 @@ import {
   effectiveClaudeAccountConfigDirectory,
   createClaudeProvider,
   setClaudeArtifactDelivery,
+  setClaudeCodeMode,
   setProviderNativeSetup,
   setProviderOwnMemory,
   formatClaudeAuthLoginCommand,
@@ -63,6 +64,7 @@ import {
   normalizeOpenAiCompatibleBaseUrl,
   providerCliUpdateArgs,
   providerLatestVersionNpmPackage,
+  isAtLeastProviderRelease,
   isNewerProviderRelease,
   supportsProviderCliUpdate,
   updateProviderDefaults,
@@ -510,6 +512,14 @@ describe("provider CLI update policy", () => {
     expect(isNewerProviderRelease("2.1.9", "2.1.10")).toBe(false);
     expect(isNewerProviderRelease("1.0.0", "0.99.99")).toBe(true);
     expect(isNewerProviderRelease("1.0.0-beta.1", "0.9.0")).toBe(false);
+  });
+
+  it("treats prereleases of a floor release as predating it", () => {
+    expect(isAtLeastProviderRelease("2.1.329", [2, 1, 330])).toBe(false);
+    expect(isAtLeastProviderRelease("2.1.330-beta.1", [2, 1, 330])).toBe(false);
+    expect(isAtLeastProviderRelease("2.1.330", [2, 1, 330])).toBe(true);
+    expect(isAtLeastProviderRelease("2.1.331-beta.1", [2, 1, 330])).toBe(true);
+    expect(isAtLeastProviderRelease("unknown", [2, 1, 330])).toBe(false);
   });
 
   it("names an official npm package only for a CLI Octant can also update", () => {
@@ -2677,6 +2687,54 @@ describe("provider instance policy", () => {
     expect(off.configuration).not.toHaveProperty("artifactDelivery");
   });
 
+  it("turns Claude Code Mode on only by the person's own switch and refuses gateway accounts", () => {
+    const subscription = changeClaudeConfiguration(claudeProvider(), {
+      configuration: { ...claudeProvider().configuration, authentication: "subscription" },
+      activeSessionCount: 0,
+      updatedAt,
+    });
+    const on = setClaudeCodeMode(subscription, { enabled: true, updatedAt });
+    expect(on.configuration.codeMode).toBe(true);
+    expect(on.version).toBe(subscription.version + 1);
+
+    // An account edit keeps the switch across subscription and API-key accounts,
+    // and never sets it when creating a new account.
+    const keyed = changeClaudeConfiguration(on, {
+      configuration: { ...subscription.configuration, authentication: "api-key" },
+      activeSessionCount: 0,
+      updatedAt,
+    });
+    expect(keyed.configuration.codeMode).toBe(true);
+    const created = createClaudeProvider({
+      id: ids.other,
+      displayName: "Second Claude",
+      configuration: { ...on.configuration, configDirectory: "/Users/example/.claude-accounts/b" },
+      existingInstances: [],
+      expectedVersion: version(0),
+      createdAt,
+    });
+    expect(created.configuration).not.toHaveProperty("codeMode");
+
+    // Claude Code refuses Code Mode through a gateway: moving to one clears the switch,
+    // and it cannot be turned on there.
+    const gateway = changeClaudeConfiguration(keyed, {
+      configuration: {
+        ...keyed.configuration,
+        authentication: "gateway",
+        gatewayBaseUrl: "https://gateway.example.com/anthropic",
+      },
+      activeSessionCount: 0,
+      updatedAt,
+    });
+    expect(gateway.configuration).not.toHaveProperty("codeMode");
+    expect(() => setClaudeCodeMode(gateway, { enabled: true, updatedAt })).toThrow(
+      "Claude Code Mode does not work through a gateway account.",
+    );
+
+    const off = setClaudeCodeMode(keyed, { enabled: false, updatedAt });
+    expect(off.configuration).not.toHaveProperty("codeMode");
+  });
+
   it("keeps a provider's own memory on by default and stores only the person's off, apart from running as itself", () => {
     for (const account of [claudeProvider(), codexProvider()]) {
       const off = setProviderOwnMemory(account, { enabled: false, updatedAt });
@@ -3240,5 +3298,23 @@ describe("provider defaults and authority", () => {
     expect(() => removeProvider(provider(), { activeSessionCount: 1 })).toThrow(
       ProviderPolicyRejected,
     );
+  });
+});
+
+describe("whether a driver's instances are accounts of one provider", () => {
+  it("holds for a provider signed in to more than once, and not for an endpoint or an added agent", () => {
+    for (const kind of ["claude", "codex", "opencode", "pi", "kilo"] as const)
+      expect(providerPolicy.providerInstancesAreAccounts(kind), kind).toBe(true);
+    // Two instances of these share a driver and nothing else: each is its own
+    // endpoint or agent, with models of its own.
+    for (const kind of [
+      "openai-compatible",
+      "anthropic-compatible",
+      "azure-foundry",
+      "ollama",
+      "acp-agent",
+      "openai-image",
+    ] as const)
+      expect(providerPolicy.providerInstancesAreAccounts(kind), kind).toBe(false);
   });
 });

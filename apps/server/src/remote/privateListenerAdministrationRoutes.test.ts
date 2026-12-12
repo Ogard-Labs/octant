@@ -51,6 +51,7 @@ function setup(overrides: Partial<PrivateListenerLifecycleController> = {}) {
   authority.register({ windowId, capability, now: Date.now() });
   const control: PrivateListenerLifecycleController = {
     status: vi.fn(() => disabledStatus()),
+    refreshRoutes: vi.fn(async () => undefined),
     enable: vi.fn(async () => readyStatus()),
     disable: vi.fn(async () => disabledStatus()),
     restart: vi.fn(async () => readyStatus()),

@@ -10,7 +10,7 @@ export interface CountTileProps {
   readonly label: string;
   readonly count: number;
   readonly icon: MobileIconName;
-  /** The palette hue that names this place (DESIGN.md › Colour). */
+  /** The ink its threads' rows draw their state in (DESIGN.md › Colour roles). */
   readonly hue: string;
   readonly onPress: () => void;
   /** At the largest text sizes the tiles stack, each a full-width row. */
@@ -19,14 +19,16 @@ export interface CountTileProps {
 }
 
 /**
- * One count tile, the desktop sidebar's tile projected to the phone: a tint of
- * its place's hue, with the hue on the count and the icon. The icon and count
+ * One count tile: the ink of the state it counts on the count and the icon,
+ * over a wash of that ink. Needs you was blue and To review purple while the
+ * rows they open drew amber and green, so a state read in two colours on one
+ * screen. The wash is 10%, the most the held tone takes. The icon and count
  * share the top line and the label has the tile's whole width under them: beside
  * the icon, "Needs you" was cut to "Needs y…" at the default size on a 390pt
  * screen. Stacked, a tile is one row: icon, label, count.
  */
 export function CountTile(props: CountTileProps) {
-  const { colors, scheme } = useTheme();
+  const { colors } = useTheme();
   // A place with nothing in it steps back to a plain glass tile in the muted
   // ink, so the tiles that do hold something are what the eye lands on.
   const quiet = props.count === 0;
@@ -110,7 +112,7 @@ export function CountTile(props: CountTileProps) {
         contentStyle={styles.face}
         interactive
         radius={radii.md}
-        tintColor={quiet ? undefined : withAlpha(props.hue, scheme === "dark" ? 0.16 : 0.12)}
+        tintColor={quiet ? undefined : withAlpha(props.hue, 0.1)}
       >
         {content}
       </LiquidGlassSurface>

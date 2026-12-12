@@ -72,7 +72,7 @@ export function TeachRepoDialog(
         </label>
         {error === undefined ? null : <OctantAlert tone="danger">{error}</OctantAlert>}
         <div className="octant-dialog__actions">
-          <OctantButton type="button" variant="ghost" disabled={busy} onClick={props.onClose}>
+          <OctantButton type="button" variant="outline" disabled={busy} onClick={props.onClose}>
             Cancel
           </OctantButton>
           <OctantButton type="submit" disabled={busy || correction.trim() === ""}>

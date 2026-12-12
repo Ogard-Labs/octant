@@ -6,9 +6,13 @@ import type { ProviderDriverKind, ProviderInstanceId } from "@octant/contracts";
 import { join } from "node:path";
 import { createClaudeLocalUsageHistorySource } from "./claudeUsageHistory";
 import { createCodexLocalUsageHistorySource } from "./codexUsageHistory";
+import { createOpenCodeLocalUsageHistorySource } from "./openCodeUsageHistory";
+import { createPiLocalUsageHistorySource } from "./piUsageHistory";
 
 export { createClaudeLocalUsageHistorySource } from "./claudeUsageHistory";
 export { createCodexLocalUsageHistorySource } from "./codexUsageHistory";
+export { createOpenCodeLocalUsageHistorySource } from "./openCodeUsageHistory";
+export { createPiLocalUsageHistorySource } from "./piUsageHistory";
 
 /**
  * Maps a configured built-in driver to its documented local accounting source.
@@ -34,6 +38,9 @@ export function createLocalUsageHistorySourceForDriver(input: {
   readonly home: string;
   readonly claudeConfigDirectory?: string;
   readonly codexHome?: string;
+  /** The person's Pi session folder and the folder holding every Octant Pi home. */
+  readonly piRoots?: ReadonlyArray<string>;
+  readonly openCodeDataDirectory?: string;
   readonly checkpointStore?: LocalUsageHistoryCheckpointStore;
 }): ProviderLocalUsageHistorySource | undefined {
   if (input.driverKind === "codex") {
@@ -52,6 +59,17 @@ export function createLocalUsageHistorySourceForDriver(input: {
         ? {}
         : { checkpointStore: input.checkpointStore, checkpointRevision: LOCAL_PRICING_REVISION }),
     });
+  }
+  if (input.driverKind === "pi" && input.piRoots !== undefined) {
+    return createPiLocalUsageHistorySource({
+      roots: input.piRoots,
+      ...(input.checkpointStore === undefined
+        ? {}
+        : { checkpointStore: input.checkpointStore, checkpointRevision: LOCAL_PRICING_REVISION }),
+    });
+  }
+  if (input.driverKind === "opencode" && input.openCodeDataDirectory !== undefined) {
+    return createOpenCodeLocalUsageHistorySource({ dataDirectory: input.openCodeDataDirectory });
   }
   return undefined;
 }

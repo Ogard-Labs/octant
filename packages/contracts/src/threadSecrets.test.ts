@@ -36,6 +36,13 @@ describe("what an agent may ask for", () => {
     expect(decode(input)).toEqual(input);
   });
 
+  it("takes a purpose only for a handle, so a purpose-bound value never reaches a command", () => {
+    const purpose = "webhook-signing-secret";
+    expect(decode({ ...input, purpose })).toEqual({ ...input, purpose });
+    expect(decode({ ...input, purpose, delivery: "handle" })).toMatchObject({ purpose });
+    expect(() => decode({ ...input, purpose, delivery: "file" })).toThrow();
+  });
+
   it.each([
     "",
     "deploy_token",
@@ -382,8 +389,11 @@ describe("what the agent is told", () => {
     expect(description).toMatch(/handing live testing off/i);
     expect(description).toContain("Never ask for a secret in chat");
     expect(description).toMatch(/pasted a secret in chat, do not use it/i);
+    expect(description).toContain("delivery environment (default)");
     expect(description).toContain("sudo -n");
-    expect(description).toContain(`sudo -S -p '' <cmd> < "$file"`);
+    expect(description).toContain(
+      `printf '%s\\n' "$OCTANT_SECRET_<NAME>" | sudo -S -p '' <cmd> via octant_credential run-with-secret`,
+    );
     expect(description).toContain("sandbox");
     expect(description).toContain("declined");
     expect(description).toMatch(/do not ask again/i);
@@ -402,6 +412,7 @@ describe("what the agent is told", () => {
       "placeholder",
       "fields",
       "delivery",
+      "purpose",
       "clientRequestId",
     ]);
     expect(CREDENTIAL_TOOL_OPERATIONS).not.toContain("request-secret");

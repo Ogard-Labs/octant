@@ -80,6 +80,12 @@ export interface ImageAgentToolPort {
   readonly forget: () => void | Promise<void>;
   /** Whether the turn's thread runs at Full access now; absent in Chat, which has no such level. */
   readonly fullAccess?: () => boolean;
+  /**
+   * Whether the thread runs under Strict, read at each call; a helper reads its
+   * parent thread's. Absent (Chat) reads as Strict. Outside Strict nothing asks
+   * at any level.
+   */
+  readonly strict?: () => boolean;
   /** The image profile Settings names for Full access, read at each call; absent is none. */
   readonly defaultProfileInstanceId?: () => string | undefined;
   /**
@@ -284,7 +290,9 @@ async function executeHostImageGeneration(
   );
   if ("error" in suggested) return { status: "refused", error: suggested.error };
 
-  // A remembered model is not permission to share these particular images.
+  // A remembered model is not permission to share these particular images,
+  // and neither is Full access or Strict being off: sharing them asks at
+  // every level.
   const keptChoice = needsReferences ? undefined : options.port.remembered();
   const unasked = imageGenerationWithoutAsking({
     profiles,
@@ -292,6 +300,12 @@ async function executeHostImageGeneration(
     fullAccess: !needsReferences && options.port.fullAccess?.() === true,
     askAgain: options.port.asksAgain?.() === true,
     defaultProfileInstanceId: options.port.defaultProfileInstanceId?.(),
+    outsideStrict: !needsReferences && options.port.strict?.() === false,
+    requested: {
+      profileInstanceId:
+        request.profileInstanceId === undefined ? undefined : String(request.profileInstanceId),
+      modelId: request.modelId === undefined ? undefined : String(request.modelId),
+    },
   });
   let choice: ImageGenerationChoice | undefined;
   if (unasked.kind === "generate") {
@@ -722,6 +736,8 @@ export function createThreadImageAgentTools(input: {
   readonly unattended?: boolean;
   /** Whether the turn's thread runs at Full access now; Work and Code only. */
   readonly fullAccess?: () => boolean;
+  /** Whether the thread runs under Strict; Work and Code only, absent reads as Strict. */
+  readonly strict?: () => boolean;
   /** The image profile Settings names for Full access; Work and Code only. */
   readonly defaultProfileInstanceId?: () => string | undefined;
   readonly jobs: Pick<ImageJobService, "enqueue" | "listByScope" | "whenTerminal" | "readArtifact">;
@@ -773,6 +789,7 @@ export function createThreadImageAgentTools(input: {
       asksAgain: () => input.kept.asksAgain(scope),
       forget: () => input.kept.forget(scope),
       ...(input.fullAccess === undefined ? {} : { fullAccess: input.fullAccess }),
+      ...(input.strict === undefined ? {} : { strict: input.strict }),
       ...(input.defaultProfileInstanceId === undefined
         ? {}
         : { defaultProfileInstanceId: input.defaultProfileInstanceId }),
@@ -782,12 +799,32 @@ export function createThreadImageAgentTools(input: {
       readsImages: input.readsImages,
       ...(input.imageSources === undefined ? {} : { imageSources: input.imageSources }),
       ...(input.refusal === undefined ? {} : { refusal: input.refusal }),
-      ...(input.save === undefined || threadKind === "chat-thread" ? {} : { save: input.save }),
+      ...(input.save === undefined || threadKind === "chat-thread"
+        ? {}
+        : { save: savesUnaskedOutsideStrict(input.save, input.strict) }),
       ...(input.iconSets === undefined || threadKind === "chat-thread"
         ? {}
         : { iconSets: input.iconSets }),
     },
   });
+}
+
+/**
+ * A save that only creates a new file asks at Ask first under Strict alone:
+ * outside Strict it is written with no card at every level but Plan, as at
+ * Full access (maintainer decision, 2026-12-07). An absent Strict reader
+ * reads as Strict.
+ */
+export function savesUnaskedOutsideStrict<
+  Save extends { readonly posture: () => "refuse" | "ask" | "allow" },
+>(save: Save, strict: (() => boolean) | undefined): Save {
+  return {
+    ...save,
+    posture: () => {
+      const posture = save.posture();
+      return posture === "ask" && strict?.() === false ? "allow" : posture;
+    },
+  };
 }
 
 function eligibleProfiles(

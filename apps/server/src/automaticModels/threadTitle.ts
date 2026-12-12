@@ -54,6 +54,19 @@ export type ThreadTitleRequest = (
   prompt: string,
 ) => Promise<void>;
 
+/**
+ * The title generator: the first-turn request, and `regenerate`, which asks
+ * the same model again for a thread that already has a title and returns it
+ * without renaming anything, so the caller renames through its own command.
+ */
+export type ThreadTitleGenerator = ThreadTitleRequest & {
+  readonly regenerate: (
+    mode: OctantMode,
+    threadId: string,
+    prompt: string,
+  ) => Promise<string | undefined>;
+};
+
 type TitleThread = { readonly mode: OctantMode; readonly threadId: string };
 
 /** A saved key can never bill the API on a request configured to use a plan. */
@@ -93,7 +106,7 @@ export function createThreadTitleGenerator(input: {
   readonly leavesNoTrace: (thread: TitleThread) => boolean;
   readonly spendCeiling: Pick<SpendCeilingService, "admit" | "settle" | "abandon">;
   readonly scratchRoot: string;
-}): ThreadTitleRequest {
+}): ThreadTitleGenerator {
   const { persistence, workThreads } = input;
   const providerFetch = input.fetch ?? globalThis.fetch;
   const inFlight = new Set<string>();
@@ -117,19 +130,28 @@ export function createThreadTitleGenerator(input: {
     }
   };
 
-  async function generate(mode: OctantMode, threadId: string, prompt: string): Promise<void> {
+  async function generate(
+    mode: OctantMode,
+    threadId: string,
+    prompt: string,
+    regenerating = false,
+  ): Promise<string | undefined> {
     const choice = selectedModel();
     const scope = { mode, threadId };
     if (choice == null || prompt.trim() === "" || input.leavesNoTrace(scope) || input.isHeld(scope))
       return;
     const thread = readThread(mode, threadId);
-    if (thread?.lifecycle !== "active" || !isPromptTitle(thread.title, prompt)) return;
-    // A retry of the first Chat prompt can still supply the title if the
-    // original send failed. A previously dispatched call leaves a usage event.
-    if (
-      readAggregateVersion(persistence.connection, THREAD_TITLE_USAGE_AGGREGATE_TYPE, threadId) > 0
-    )
-      return;
+    if (thread?.lifecycle !== "active") return;
+    if (!regenerating) {
+      if (!isPromptTitle(thread.title, prompt)) return;
+      // A retry of the first Chat prompt can still supply the title if the
+      // original send failed. A previously dispatched call leaves a usage event.
+      if (
+        readAggregateVersion(persistence.connection, THREAD_TITLE_USAGE_AGGREGATE_TYPE, threadId) >
+        0
+      )
+        return;
+    }
 
     const projectId = thread.projectId;
     const eligibleEndpoint = () => {
@@ -258,7 +280,9 @@ export function createThreadTitleGenerator(input: {
 
     const title = cleanTitle(outcome.text);
     const current = unchangedThread();
-    if (title === "" || current === undefined || current.title === title) return;
+    if (title === "" || current === undefined) return;
+    if (regenerating) return title;
+    if (current.title === title) return;
 
     // Chat also journals turns on this aggregate, so its journal head may
     // have advanced while the thread row still carries the same metadata.
@@ -287,17 +311,34 @@ export function createThreadTitleGenerator(input: {
     if (mode === "work") {
       workThreads.apply({ ...payload, thread: decodeWorkThread(payload.thread) });
     }
+    return title;
   }
 
-  // An optional title never fails the person's turn.
-  return async (mode, threadId, prompt) => {
+  const once = async (
+    mode: OctantMode,
+    threadId: string,
+    prompt: string,
+    regenerating: boolean,
+  ): Promise<string | undefined> => {
     const key = `${mode}:${threadId}`;
-    if (inFlight.has(key)) return;
+    if (inFlight.has(key)) return undefined;
     inFlight.add(key);
-    await generate(mode, threadId, prompt)
-      .catch(() => undefined)
-      .finally(() => inFlight.delete(key));
+    try {
+      return await generate(mode, threadId, prompt, regenerating);
+    } catch {
+      return undefined;
+    } finally {
+      inFlight.delete(key);
+    }
   };
+  // An optional title never fails the person's turn.
+  const firstTurn: ThreadTitleRequest = async (mode, threadId, prompt) => {
+    await once(mode, threadId, prompt, false);
+  };
+  return Object.assign(firstTurn, {
+    regenerate: (mode: OctantMode, threadId: string, prompt: string) =>
+      once(mode, threadId, prompt, true),
+  });
 }
 
 function isPromptTitle(title: string, prompt: string): boolean {

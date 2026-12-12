@@ -1997,6 +1997,25 @@ function toolDefinitionDigest(tool: ProviderToolDefinition): string {
   return createHash("sha256").update(canonicalToolValue(tool)).digest("hex");
 }
 
+/**
+ * First-party Octant tools (`octant_*`, excluding plugin-contributed tools
+ * named `octant_plugin_*`) change across app updates and narrow or widen their
+ * operation enums when a thread changes posture (such as Plan to Auto).
+ * Blocking Codex resume on them interrupts every saved thread after an update,
+ * even though the resumed session continues safely on the tools it started with
+ * (`withCarriedToolRules` withholds host lines for tools it lacks, and the
+ * host's executor enforces current policy and schema validation on every call).
+ *
+ * External/connector tools (`ext_*`), plugin-contributed tools
+ * (`octant_plugin_*`), and explicitly toggled non-built-in tools (such as
+ * Chat's `web-search`) still require an explicit fresh-session handoff when
+ * added or changed, so Octant never pretends a resumed session gained a
+ * connector or plugin tool Codex cannot attach on resume.
+ */
+function isBuiltInOctantTool(name: string): boolean {
+  return name.startsWith("octant_") && !name.startsWith("octant_plugin_");
+}
+
 function toolCatalogContinuation(input: {
   readonly resumeCursor: ProviderResumeCursor;
   readonly tools: ReadonlyArray<ProviderToolDefinition>;
@@ -2006,11 +2025,16 @@ function toolCatalogContinuation(input: {
   // lose the session the person chose to continue.
   if (input.resumeCursor.adopted === true) return "unchanged";
   // Withdrawing a tool keeps the cached native session; the host refuses its
-  // later calls. New or changed definitions cannot reach that saved session.
+  // later calls. Built-in Octant tools keep the saved native session on what it
+  // started with; new or changed external/connector definitions cannot reach
+  // that saved session and still require an explicit handoff.
   const recorded = new Map(
     input.resumeCursor.toolDefinitions?.map((tool) => [tool.name, tool.digest]),
   );
-  return input.tools.every((tool) => recorded.get(tool.name) === toolDefinitionDigest(tool))
+  return input.tools.every(
+    (tool) =>
+      isBuiltInOctantTool(tool.name) || recorded.get(tool.name) === toolDefinitionDigest(tool),
+  )
     ? "unchanged"
     : "handoff-required";
 }
@@ -3630,6 +3654,13 @@ function makeConnection(
         });
         return "stopped";
       }
+      // Codex keeps an allow for the session (`acceptForSession`) only on a
+      // command or a file change inside the Project, and under Strict not in
+      // its own sandbox; only there does the card offer Allow for this session.
+      const keepable =
+        !outsideProject &&
+        item.approval.kind !== "permissions" &&
+        !(state.sandbox.kind === "native" && state.strict !== false);
       const approval =
         outsideProject && item.approval.event.kind === "approval-request"
           ? {
@@ -3640,7 +3671,12 @@ function makeConnection(
                 description: `Codex asks to reach outside the Project's folders: ${approvalOutsideReach(item.approval)}. Approval applies to this request only.`,
               },
             }
-          : item.approval;
+          : keepable && item.approval.event.kind === "approval-request"
+            ? {
+                ...item.approval,
+                event: { ...item.approval.event, sessionAnswer: "offered" as const },
+              }
+            : item.approval;
       state.pendingApprovals.set(approval.requestId, approval);
       pendingApprovalOwners.set(approval.requestId, state.sessionId);
       if (message.kind === "request") {

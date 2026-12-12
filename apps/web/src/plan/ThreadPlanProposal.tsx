@@ -24,7 +24,7 @@ export function ThreadPlanProposal() {
       ? {
           label: "Propose plan",
           disabled: controller.pending,
-          icon: <ListChecks aria-hidden="true" size={14} />,
+          icon: <ListChecks aria-hidden="true" size={16} />,
           onSelect: () => setOpen(true),
         }
       : undefined,

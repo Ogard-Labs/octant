@@ -11,6 +11,20 @@
    heights, two label sizes, and one row whose label stood 9px right of its
    head because it kept the button recipe's padding (measured 2026-11-25). */
 
+:is(
+  .agents-table,
+  .artifact-table,
+  .automation-center__groups,
+  .projects-table,
+  .gallery-page-table
+) {
+  overflow: hidden;
+  border-radius: var(--oct-radius-md);
+  background: var(--octant-card);
+  outline: 1px solid var(--oct-hairline);
+  outline-offset: -1px;
+}
+
 .surface-table__head,
 .surface-table__row {
   display: grid;
@@ -18,13 +32,16 @@
   align-items: center;
   column-gap: var(--oct-space-4);
   padding-inline: var(--oct-space-3);
-  border-bottom: 1px solid var(--oct-hairline);
+  border-bottom: 1px solid var(--oct-border-faint);
 }
 
 .surface-table__head {
   height: var(--oct-space-8);
+  border-bottom-color: var(--oct-hairline);
+  background: color-mix(in oklab, var(--octant-text-strong) 2.5%, transparent);
   color: var(--oct-meta);
   font-size: var(--oct-text-xs);
+  font-weight: var(--oct-weight-medium);
 }
 
 .surface-table__rows {
@@ -38,7 +55,11 @@
 /* A row is as tall as its two lines and the open button's padding; the
    floor is for a row that holds one line. */
 .surface-table__row {
-  min-height: 3rem;
+  min-height: 3.25rem;
+}
+
+.surface-table__rows:last-child > .surface-table__row:last-child {
+  border-bottom: 0;
 }
 
 .surface-table__row:hover {
@@ -46,7 +67,12 @@
 }
 
 .surface-table__row[data-selected="true"] {
-  background: var(--oct-fg-soft);
+  background: var(--oct-wash-selected);
+  box-shadow: inset 2px 0 0 var(--octant-accent);
+}
+
+:root[data-octant-style="mono"] .surface-table__row[data-selected="true"] {
+  box-shadow: inset 2px 0 0 var(--oct-fg-strong);
 }
 
 /* The button that opens a row. The shared button recipe gives a button one

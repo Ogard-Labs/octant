@@ -5,19 +5,22 @@ import { CodeTurnChangedFilesCard } from "./CodeTurnChangedFilesCard";
 export function CodeTurnReviewPreviewCard(props: {
   readonly preview: CodeTurnReviewPreview;
   readonly onReviewFile?: (path: string, capture: CodeTurnReviewCapture) => void;
+  readonly onUndo?: () => void;
+  readonly undoDisabled?: boolean;
   readonly reviewUnavailable?: string;
   readonly settled: boolean;
 }) {
   const capture = props.preview.capture;
   const finalMissing = props.settled && capture?.final !== true;
+  const firstFile = capture?.changedFiles.files[0];
   return (
     <section aria-label="Captured turn changes">
       {/* The host's notes about the checkout read as one quiet line under the
           reply, so they are not mistaken for part of the answer. */}
       <details className="turn-activity__disclosure code-turn-capture">
         <summary>
-          <ChevronRight aria-hidden="true" className="turn-activity__chevron" size={14} />
-          <Camera aria-hidden="true" className="turn-activity__kind-icon" size={14} />
+          <ChevronRight aria-hidden="true" className="turn-activity__chevron" size={16} />
+          <Camera aria-hidden="true" className="turn-activity__kind-icon" size={16} />
           <span className="turn-activity__name">
             Checkout capture
             {capture === undefined ? null : (
@@ -69,7 +72,14 @@ export function CodeTurnReviewPreviewCard(props: {
           comparison="captured-turn"
           {...(props.onReviewFile === undefined
             ? {}
-            : { onReviewFile: (path) => props.onReviewFile?.(path, capture) })}
+            : {
+                onReviewFile: (path) => props.onReviewFile?.(path, capture),
+                ...(firstFile === undefined
+                  ? {}
+                  : { onReviewAll: () => props.onReviewFile?.(firstFile.path, capture) }),
+              })}
+          {...(props.onUndo === undefined ? {} : { onUndo: props.onUndo })}
+          {...(props.undoDisabled === undefined ? {} : { undoDisabled: props.undoDisabled })}
           {...(props.reviewUnavailable === undefined
             ? {}
             : { reviewUnavailable: props.reviewUnavailable })}

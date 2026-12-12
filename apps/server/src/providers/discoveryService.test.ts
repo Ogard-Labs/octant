@@ -378,6 +378,48 @@ describe("discoveryService", () => {
     ]);
   });
 
+  it("finds the native .exe launchers the makers' Windows installers leave behind, and npm's bare scripts still", async () => {
+    const fs = makeFakeFs(
+      new Map([
+        ["/Users/test/.local/bin/claude.exe", { file: true }],
+        ["/Users/test/AppData/Local/Programs/OpenAI/Codex/bin/codex.exe", { file: true }],
+        // npm's global install: the bare script beside its .cmd, no .exe.
+        ["/Users/test/AppData/Roaming/npm/opencode", { file: true }],
+      ]),
+    );
+    const exec = makeFakeExec(
+      new Map([
+        [
+          "/Users/test/.local/bin/claude.exe --version",
+          { stdout: "2.1.0 (Claude Code)\n", stderr: "" },
+        ],
+        [
+          "/Users/test/AppData/Local/Programs/OpenAI/Codex/bin/codex.exe --version",
+          { stdout: "codex-cli 0.9.0\n", stderr: "" },
+        ],
+        ["/Users/test/AppData/Roaming/npm/opencode --version", { stdout: "1.4.0\n", stderr: "" }],
+      ]),
+    );
+    const service = makeDiscoveryService({
+      versionProbeConfinement: passthroughConfinement,
+      exec,
+      fs,
+      platform: "win32",
+      environment: {
+        PATH: "/Windows/System32:/Users/test/AppData/Roaming/npm",
+        USERPROFILE: "/Users/test",
+        LOCALAPPDATA: "/Users/test/AppData/Local",
+      },
+      now: () => 1753430400000,
+    });
+
+    const snapshot = await service.scan();
+
+    expect(snapshot.candidates.map((candidate) => candidate.driverKind)).toEqual(
+      expect.arrayContaining(["claude", "codex", "opencode"]),
+    );
+  });
+
   it("discovers user-installed runtimes when a Finder launch PATH omits home bins", async () => {
     const fs = makeFakeFs(
       new Map([

@@ -1,5 +1,5 @@
 import { useId, useState } from "react";
-import { GitBranch, MessageSquarePlus, X } from "../ui/icons";
+import { MessageSquarePlus, Worktree, X } from "../ui/icons";
 import type { SideTask, SideTaskContext } from "@octant/contracts";
 import { OctantAlert } from "../ui/base/OctantAlert";
 import { OctantButton, OctantIconButton } from "../ui/base/OctantButton";
@@ -150,9 +150,9 @@ export function SideTaskCard(props: {
     <article aria-label={`Side task: ${task.offer.title}`} className="side-task">
       <div className="side-task__head">
         {task.offer.target === "new-worktree" ? (
-          <GitBranch aria-hidden="true" size={14} />
+          <Worktree aria-hidden="true" size={16} />
         ) : (
-          <MessageSquarePlus aria-hidden="true" size={14} />
+          <MessageSquarePlus aria-hidden="true" size={16} />
         )}
         <strong className="side-task__title">{task.offer.title}</strong>
         <OctantIconButton
@@ -162,7 +162,7 @@ export function SideTaskCard(props: {
           size="icon-xs"
           type="button"
         >
-          <X aria-hidden="true" size={12} />
+          <X aria-hidden="true" size={16} />
         </OctantIconButton>
       </div>
       <p className="side-task__reason">{task.offer.reason}</p>

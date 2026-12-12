@@ -7,7 +7,7 @@ Architecture owns the boundary: who may open, read, and drive a Browser, and
 what an approval covers
 ([Architecture: security and authority](../architecture.md#security-and-authority)).
 Workspace owns the Browser pane
-([Workspace: tool lifecycles](workspace.md#tool-lifecycles)). DESIGN.md owns
+([Workspace: tool lifecycles](workspace-tool-lifecycles.md)). DESIGN.md owns
 the controls and the approval card.
 
 Status: profiles, their storage, site approvals, refusals, Settings, cookie
@@ -230,6 +230,16 @@ open in a thread's Browser pane. The pane offers it back (maintainer decision,
   listed in Settings as a Project that no longer exists, where the person can
   sign out of it.
 - Turning a mode off closes its Projects' profile pages and keeps the profiles.
+- Full clearing (`scope: "all"`) and Project purge also clear that profile's
+  profile-scoped [passkey](#passkeys) metadata (`session.clearAuthCache`, the
+  partition's Touch ID `metadata_secret` in `<partition>/Preferences`, and any
+  profile-scoped entry in Octant's Keychain access group when available),
+  leaving sibling profiles and the person's system Safari/Chrome passkeys
+  untouched. Cleanup is idempotent and records its outcome (`cleared`,
+  `not-applicable`, `unavailable`, or `partial-failure`) on
+  `browser.profile-cleared@1` without failing deletion or leaving dangling
+  Octant metadata when a platform passkey API is unavailable. Cookie-only
+  clearing (`scope: "cookies"`) leaves passkeys untouched.
 
 ### Page rules that do not change
 
@@ -258,32 +268,49 @@ A person can bring the sign-ins they already have in another browser on this Mac
 into one stored profile, so they do not sign in again.
 
 - **Only on the person's pick.** Settings › Data & storage › Browser profiles has
-  "Import cookies…" on each stored profile. The dialog lists the browsers
-  installed on this Mac and each one's profiles by the names that browser shows;
-  nothing is opened to produce the list. The person chooses a browser and one of
-  its profiles and presses Import. Octant never imports in the background, on
-  startup, on a schedule, or because an agent, a routine, or a plugin asked. A
-  local window sends the command, since the Keychain prompt appears on the
-  Mac; the host refuses every paired device before it reads anything
-  (maintainer decision, 2026-11-19, which keeps Keychain cookie import with a
-  local window).
-- **Which browsers.** Chromium-family browsers (Chrome, Chromium, Brave, Edge,
-  Vivaldi, Arc) and Firefox. Safari is not offered: its cookie store sits behind
-  a macOS privacy permission Octant does not ask for.
+  "Import cookies…" on each stored profile, and a stored profile's menu in the
+  Browser toolbar offers the same "Import cookies…" action (pre-filling "One
+  website only" with the open page's host when an HTTP(S) page is loaded). The
+  dialog lists the browsers installed on this Mac and each one's profiles by the
+  names that browser shows; nothing is read from a cookie store to produce the
+  list. The person chooses a browser and one of its profiles and presses Import.
+  Octant never imports in the background, on startup, on a schedule, or because
+  an agent, a routine, or a plugin asked. A local window sends the command,
+  since macOS Keychain and Full Disk Access apply on this Mac; the host refuses
+  every paired device before it reads anything (maintainer decision, 2026-11-19).
+- **Which browsers.** Safari, Chromium-family browsers (Chrome, Chromium, Brave,
+  Edge, Vivaldi, Arc, Opera, Dia), and Firefox-family browsers (Firefox, Zen,
+  LibreWolf) on macOS (maintainer request, 2026-12-09).
+- **Safari and optional Full Disk Access.** Safari keeps its cookies in
+  `Cookies.binarycookies`, inside a macOS privacy-protected container. The
+  desktop app probes whether that file can be opened without reading any bytes:
+  when macOS denies access (`EPERM`/`EACCES`), Safari is still listed with
+  `access: "full-disk-access-required"`, and choosing Safari in the dialog shows
+  a short setup guide explaining that Full Disk Access is optional and broader
+  than Safari, with buttons to open **System Settings › Privacy & Security ›
+  Full Disk Access** and reveal Octant in Finder. Choosing another browser works
+  immediately without Full Disk Access. When Safari is imported, the desktop app
+  copies `Cookies.binarycookies` to a fresh owner-only temporary folder, parses
+  it in memory, deletes the copy, and writes the cookies directly into the
+  chosen Electron profile session without crossing loopback HTTP. Rationale:
+  macOS binds Full Disk Access to the `.app` bundle, so performing the probe and
+  read inside the desktop app works even when the host server runs as a separate
+  background service, and keeps Safari cookie values inside one process.
 - **One site or the whole profile.** The dialog imports every cookie in the
   chosen profile, or, when the person chooses "One website only" and types a
   site (a host such as `github.com` or a pasted address), only that site's
   cookies and its parent domains'. A cookie matches when it is stored for the
   site itself, or as a domain cookie of a parent (`.example.com` for
   `app.example.com`); a host-only cookie of a parent, a sibling's cookie, and a
-  bare top-level domain do not. The filter runs on the database rows before any
-  value is decrypted, so another site's cookie is never decrypted, and a Keychain
-  prompt appears only when the site has an encrypted cookie. An input that names
-  no web host is refused before anything is read. Counts "left behind" cover the
-  site's own cookies only. Rationale: the site's rows are selected in the
-  database query, so a very large profile's row cap cannot hide them; a parent
-  domain is any parent of at least two labels, with no public-suffix list, so a
-  domain cookie stored for a suffix such as `co.uk` would be imported.
+  bare top-level domain do not. For SQLite browsers, the filter runs on the
+  database rows before any value is decrypted, so another site's cookie is never
+  decrypted, and a Keychain prompt appears only when the site has an encrypted
+  cookie. An input that names no web host is refused before anything is read.
+  Counts "left behind" cover the site's own cookies only. Rationale: the site's
+  rows are selected in the database query, so a very large profile's row cap
+  cannot hide them; a parent domain is any parent of at least two labels, with
+  no public-suffix list, so a domain cookie stored for a suffix such as `co.uk`
+  would be imported.
 - **The browser's own encryption.** A Chromium-family browser on macOS encrypts
   cookie values with a key it keeps in the login Keychain as "<Browser> Safe
   Storage". Octant asks for that key through the platform's documented tool
@@ -291,13 +318,13 @@ into one stored profile, so they do not sign in again.
   prompt naming the item. If the person declines, or macOS cannot answer, the
   import reports "macOS did not allow Octant to read the browser's cookie key"
   and imports nothing. A database with nothing encrypted needs no prompt, and
-  Firefox stores values in the clear. The key is held in memory for the one read
-  and dropped. A decrypted value is accepted only when it proves itself: where the
-  database prefixes values with the SHA-256 of their host, the prefix must match
-  the row's own host key, and the value must be valid UTF-8, which is rejected
-  rather than repaired. A row that fails is left behind and counted; if no
-  encrypted row checks out, the key is wrong or stale and the import fails with
-  nothing imported.
+  Safari and Firefox-family browsers store values without a Keychain cookie key.
+  The key is held in memory for the one read and dropped. A decrypted value is
+  accepted only when it proves itself: where the database prefixes values with
+  the SHA-256 of their host, the prefix must match the row's own host key, and
+  the value must be valid UTF-8, which is rejected rather than repaired. A row
+  that fails is left behind and counted; if no encrypted row checks out, the key
+  is wrong or stale and the import fails with nothing imported.
 - **How it reads.** The host copies the browser's cookie database (and its
   write-ahead files) into a fresh owner-only temporary folder, reads the copy
   read-only, and deletes the folder, so the browser may be running and its own
@@ -442,7 +469,9 @@ Mac does; what changes is how the content travels and what may keep it.
   device is a person capture under [Browser captures](browser-captures.md),
   naming the profile, as at a window.
 - **Only while open.** The host streams a profile page's content only while
-  the device's Browser pane shows that page or holds its lease; a device's
+  the device's Browser pane shows that page (a headless page live, as a
+  [watcher](browser-agent-tool.md#a-paired-device-holds-the-page)) or holds
+  its lease; a device's
   list of pages carries each profile page's site, profile and title, never its
   content, and nothing is pushed to a device in the background or to a
   notification.
@@ -465,9 +494,10 @@ Mac does; what changes is how the content travels and what may keep it.
   and when another client answered first, the prompt ran out, or the host
   refuses, the card says which. A script or a page tool's arguments is shown
   whole, selectable and scrollable, and text the card cannot show in full
-  leaves Cancel the only answer. A Private site ask in a Code thread is worded
-  as the web words it ("Asked by a program in a terminal", never by the
-  thread's agent). The card stays settled after the phone's own answer until
+  leaves Cancel the only answer. No site ask comes from a Private page: it
+  asks nothing per origin at any level, for the agent and a terminal's grant
+  alike ([Computer asks only under Strict](approvals.md#guardrail-levels-and-strict)),
+  so every site ask names its profile. The card stays settled after the phone's own answer until
   the host's list drops the prompt. A session that may only watch is refused
   these prompts, so the phone does not read them for it.
 - **Opening, switching, listing and clearing.** A device opens a profile page,
@@ -742,7 +772,7 @@ Settings › Data & storage › Browser extensions has "Import from another
 browser…" beside "Install extension…".
 
 - **Which browsers.** Chromium-family browsers (Chrome, Chromium, Brave, Edge,
-  Vivaldi, Arc). The dialog lists each browser's profiles by the names it shows
+  Vivaldi, Arc, Opera, Dia). The dialog lists each browser's profiles by the names it shows
   and the extensions installed in the chosen profile by name and version. Listing
   reads only each extension's manifest and its translated name. The person picks
   one extension and presses Import.
@@ -856,19 +886,96 @@ work without it, and takes no extension-support package:
   profiles: each extension with its version, where it is enabled, Enable per
   profile, and Remove.
 
+## Passkeys
+
+On macOS a site may ask for a passkey on any Browser page, whoever drives the
+page: the person, an agent or a paired device. Every ceremony waits for the
+person at a prompt macOS owns, and that prompt is the person's consent: the
+Touch ID or login-password prompt for Octant's Keychain group, and the system
+passkey sheet for the system's passkeys, where the person confirms with Touch
+ID, the login password, a security key or a phone, as in any browser on the
+Mac.
+Octant adds no card and no ask, at every guardrail level, Strict on or off, in
+every mode, and checks nothing about who drives the page (maintainer
+decisions, 2026-12-07). The passkey never leaves macOS. No passkey, credential
+id, user handle, account name or site is journaled, logged, exported, synced
+or shown to an agent, so the
+[hard line](../architecture.md#overview-and-principles) that credentials reach
+a provider only through the credential broker is unchanged. The rules below
+that refuse a request (only the focused page's top frame, one ceremony at a
+time, ES256 only for the system sheet, the allow list enforced, a relying
+party that is no public suffix, the size bounds on a request) are the
+browser's and the WebAuthn standard's own rules, carried over because the
+system sheet sits outside Chromium; none adds an Octant limit.
+
+- **Octant's Keychain group.** A signed Stable build whose provisioning
+  profile is issued to Stable's App ID and team and authorizes Octant's
+  Keychain group serves passkeys with Touch ID,
+  kept in that group on this Mac and not synced. Each Browser profile's
+  session, and each Private page's, gets the account choice: one matching
+  passkey is used at once and the macOS prompt follows; several show a native
+  choice at the page's window, or standing alone for an unattended or
+  Nightly-shown page; dismissing it cancels. Private, unattended and
+  Nightly-shown pages are served the same way.
+- **The system's passkeys.** When the profile also grants Apple's browser
+  passkey entitlement, the top page of a Stable window sends its passkey
+  requests to the system passkey sheet, which offers the person's synced
+  passkeys. Desktop admits such a request only from the page's current top
+  frame, on `https` or on `http` at `localhost` or `127.0.0.1`, one
+  ceremony at a time per page, while the page is focused in a window that
+  still exists; otherwise the page gets `NotAllowedError`. Registration offers
+  the P-256 (ES256) algorithm only, a relying party that is a public suffix
+  (an unlisted top-level name such as `internal` included) is refused, a
+  sign-in must use a credential the page allowed, and a result is discarded
+  if the page navigated meanwhile. A request whose user handle is outside 1
+  to 64 bytes, or whose credential id is over 1,023 bytes, gets `TypeError`
+  as in the browser; a challenge over 64 KiB or a credential list over 1,000
+  entries, far above what sites send, is refused the same way.
+  `http://[::1]` keeps Octant's group: the sheet's module does not read that
+  host as a loopback address. The wait ends at the page's own
+  timeout, at most one hour (ten minutes when it names none), plus five
+  seconds. Conditional (autofill) requests and conditional registrations stay
+  with Chromium, so a page cannot open the sheet unprompted. When the page
+  aborts a request, the page's promise rejects at once but the system sheet
+  stays until the person closes it, and a new request from that page is
+  refused meanwhile; the bridge has only the two calls, register and sign in.
+- **Limits.** Octant's own window and other contents outside a Browser page,
+  such as Canvas frames and extension popups, get no account choice, so a
+  discoverable sign-in there is cancelled. Cross-origin frames and
+  Nightly-shown pages use Octant's group only. In an entitled build a top page
+  no longer offers a passkey made earlier in Octant's group for that site. A
+  passkey made on a Private page may not outlive the page. Signing out of a
+  stored profile (`scope: "all"`) or purging its Project clears only that
+  profile's partition auth cache, partition WebAuthn `metadata_secret`, and
+  Octant-owned Keychain cleanup hook (never sibling profiles or system
+  passkeys), reporting `unavailable` or `partial-failure` honestly if platform
+  cleanup cannot complete. The prompt for a
+  Nightly-shown page names Octant, the Stable app that serves it. The headless
+  Browser serves no passkey.
+- **The sheet's module.** Its macOS package prints each new credential to
+  standard output; the repository patches that line out, and a test fails
+  if an upgrade brings it back.
+- **macOS only.** On Windows Chromium hands passkeys to the system's own
+  sheet and Octant installs nothing; Linux serves none.
+- An unsigned package, a development run and a build without the profile
+  serve no platform passkey. Turning passkeys on in a release waits for the
+  maintainer's provisioning profile, entitlement, and live checks.
+  Signing is in [Release engineering](release-engineering.md#stable-artifacts-and-signed-feeds).
+
 ## Refusals
 
-| Reason                   | When                                                                                                                                                             |
-| ------------------------ | ---------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `profile-not-local`      | A hub-introduced or restricted device tries to open, switch to, list, create, or clear a profile, or any remote device tries to run local Keychain cookie import |
-| `profile-needs-a-person` | A routine, a subagent, or a terminal Browser grant tries to use a profile page                                                                                   |
-| `profile-unavailable`    | The Project is archived, its mode is off, the native Browser is not available, or the store is locked                                                            |
-| `source-not-found`       | A cookie import names a browser or profile that is not on this Mac                                                                                               |
-| `invalid`                | A cookie import's site names no web host                                                                                                                         |
-| `keychain-refused`       | The person declined the Keychain prompt for the browser's cookie key, or macOS would not answer                                                                  |
-| `source-unreadable`      | A cookie database could not be opened or decrypted, or the browser keeps no key in the Keychain                                                                  |
-| `extension-not-local`    | A caller other than a local window or person-paired device (such as a hub-introduced or restricted device) tries to install, enable, or disable an extension     |
-| `extension-unsupported`  | The manifest is not Manifest V3, it needs native messaging, or the host has no desktop app                                                                       |
+| Reason                      | When                                                                                                                                                             |
+| --------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `profile-not-local`         | A hub-introduced or restricted device tries to open, switch to, list, create, or clear a profile, or any remote device tries to run local Keychain cookie import |
+| `profile-needs-a-person`    | A routine, a subagent, or a terminal Browser grant tries to use a profile page                                                                                   |
+| `profile-unavailable`       | The Project is archived, its mode is off, the native Browser is not available, or the store is locked                                                            |
+| `source-not-found`          | A cookie import names a browser or profile that is not on this Mac                                                                                               |
+| `invalid`                   | A cookie import's site names no web host                                                                                                                         |
+| `keychain-refused`          | The person declined the Keychain prompt for the browser's cookie key, or macOS would not answer                                                                  |
+| `full-disk-access-required` | A Safari cookie import was requested while macOS Full Disk Access is off for Octant                                                                              |
+| `source-unreadable`         | A cookie store could not be opened, parsed, or decrypted, or the browser keeps no key in the Keychain                                                            |
+| `extension-not-local`       | A caller other than a local window or person-paired device (such as a hub-introduced or restricted device) tries to install, enable, or disable an extension     |
+| `extension-unsupported`     | The manifest is not Manifest V3, it needs native messaging, or the host has no desktop app                                                                       |
 
 Each refusal is a value the pane shows in words; none is a silent no-op.
 
@@ -891,7 +998,8 @@ requires manual sign-in or a person correcting the item’s saved websites. Appr
 SSO outbound/return hops preserve the task/profile with a bounded temporary
 permission for that view's top frame. They grant no iframe, other-tab,
 agent-origin or credential use on the SSO site. Cookies do not renew the grant.
-MFA, CAPTCHA, passkeys and unsupported forms remain manual. See the
+MFA, CAPTCHA and unsupported forms remain manual; a [passkey](#passkeys) is
+finished by the person at the macOS prompt. See the
 [credential boundary](credentials.md#linked-secret-stores) for custody,
 cancellation, observation exclusion and the site's ability to reflect inputs.
 

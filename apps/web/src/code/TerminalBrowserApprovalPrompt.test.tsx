@@ -224,8 +224,8 @@ describe("TerminalBrowserApprovalPrompt", () => {
         .map((button) => [button.textContent, button.getAttribute("data-variant")]),
     ).toEqual([
       ["Deny", "outline"],
-      ["Always allow", "ghost"],
-      ["Allow all sites in this profile", "ghost"],
+      ["Always allow", "secondary"],
+      ["Allow all sites in this profile", "secondary"],
       ["Approve once", "solid"],
     ]);
     fireEvent.click(screen.getByRole("button", { name: "Allow all sites in this profile" }));

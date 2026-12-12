@@ -1498,16 +1498,21 @@ export function resolveBrowserElement(selector: string): Element | null {
 /**
  * Runs inside the page: where a frame element's content starts in this
  * document's viewport, after bringing the frame into view. A point inside the
- * frame plus this offset is the point in the page that holds it.
+ * frame plus this offset is the point in the page that holds it. The element
+ * picker passes `bringIntoView: false`: the person clicked a frame already in
+ * view, and scrolling would move the element away from the point.
  */
-export function browserFrameContentOffset(frame: Element | null): {
+export function browserFrameContentOffset(
+  frame: Element | null,
+  bringIntoView = true,
+): {
   readonly x: number;
   readonly y: number;
   readonly scaleX: number;
   readonly scaleY: number;
 } | null {
   if (!(frame instanceof HTMLIFrameElement || frame instanceof HTMLFrameElement)) return null;
-  frame.scrollIntoView({ block: "nearest", inline: "nearest" });
+  if (bringIntoView) frame.scrollIntoView({ block: "nearest", inline: "nearest" });
   const box = frame.getBoundingClientRect();
   const style = window.getComputedStyle(frame);
   // A scaled frame (a transform on it or an ancestor) draws its own pixels

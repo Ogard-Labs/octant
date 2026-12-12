@@ -1,6 +1,23 @@
-import { Check, ChevronDown, Folder, GitBranch, Search } from "../ui/icons";
-import { useEffect, useState, type CSSProperties } from "react";
-import { MARK_TICK_STROKE_WIDTH } from "../ui/IconDefaults";
+import {
+  Bot,
+  Check,
+  ChevronDown,
+  ChevronRight,
+  Clock,
+  Compass,
+  Folder,
+  GitBranch,
+  House,
+  Inbox,
+  Layers,
+  MessageSquare,
+  Search,
+  Settings,
+  Star,
+  Stop,
+  X,
+} from "../ui/icons";
+import { useEffect, useState, type CSSProperties, type ReactNode } from "react";
 import { Section, Specimen } from "./Specimen";
 
 /**
@@ -85,13 +102,13 @@ const COLOUR_ROLES: ReadonlyArray<{ readonly token: string; readonly use: string
   { token: "--oct-accent", use: "Accent" },
   { token: "--oct-accent-on", use: "Text on accent" },
   { token: "--oct-success", use: "Success" },
-  { token: "--oct-warn", use: "Warning" },
   { token: "--oct-danger", use: "Danger" },
   { token: "--oct-success-fg", use: "Success text" },
-  { token: "--oct-warn-fg", use: "Warning text" },
+  { token: "--octant-warning-text", use: "Held until you act" },
+  { token: "--oct-in-progress", use: "In progress" },
   { token: "--oct-danger-fg", use: "Danger text" },
   { token: "--oct-success-soft", use: "Success wash" },
-  { token: "--oct-warn-soft", use: "Warning wash" },
+  { token: "--oct-held-wash", use: "Held wash" },
   { token: "--oct-danger-soft", use: "Danger wash" },
   { token: "--oct-accent-soft", use: "Accent wash" },
   { token: "--oct-fg-soft", use: "Ink wash (pressed fill)" },
@@ -191,72 +208,94 @@ export function Radii(props: { readonly sizeKey: unknown }) {
   );
 }
 
-/** The steps `iconScaleContract.test.ts` allows an interface icon to be drawn at. */
-const ICON_SIZES = [12, 14, 16, 20] as const;
-
-/** What an icon cell prints under its drawing, read from the first drawn svg. */
+/** What an icon cell prints under its drawings: the box the first svg draws in. */
 function measureIcon(_style: CSSStyleDeclaration, element: Element): string {
   const svg = element.querySelector("svg");
   if (svg === null) return "no icon drawn";
   const box = svg.getBoundingClientRect();
-  return `${String(box.width)}x${String(box.height)}, stroke ${getComputedStyle(svg).strokeWidth}`;
+  return `${String(box.width)}x${String(box.height)}`;
 }
 
-/** One row of icons at the app's one stroke: the call site names a size and no stroke. */
-function IconCell(props: { readonly size: number; readonly sizeKey: unknown }) {
+/** A row of drawings at one step, with the box the browser measured for them. */
+function IconCell(props: { readonly sizeKey: unknown; readonly children: ReactNode }) {
   const [ref, measured] = useComputed(measureIcon, props.sizeKey);
-  const p = { size: props.size };
   return (
     <span className="gallery-icons__cell" ref={ref}>
-      <Folder aria-hidden="true" {...p} />
-      <GitBranch aria-hidden="true" {...p} />
-      <Search aria-hidden="true" {...p} />
-      <Check aria-hidden="true" {...p} />
-      <ChevronDown aria-hidden="true" {...p} />
+      {props.children}
       <span className="oct-meta">{measured}</span>
     </span>
   );
 }
 
-/** A tick inside a small filled mark: the one place the stroke is not the default. */
-function TickCell(props: { readonly sizeKey: unknown }) {
-  const [ref, measured] = useComputed(measureIcon, props.sizeKey);
-  const mark: CSSProperties = {
-    display: "inline-grid",
-    placeItems: "center",
-    width: 16,
-    height: 16,
-    borderRadius: "var(--oct-radius-sm)",
-    background: "var(--oct-fg)",
-    color: "var(--oct-bg)",
-  };
-  return (
-    <span className="gallery-icons__cell" ref={ref}>
-      <span aria-hidden="true" style={mark}>
-        <Check size={12} strokeWidth={MARK_TICK_STROKE_WIDTH} />
-      </span>
-      <span className="oct-meta">{measured}</span>
-    </span>
-  );
-}
-
+/**
+ * Each step is its own drawing, never a scaled one, so each row names only
+ * glyphs the family draws at that step. Filled is the selected, active or on
+ * state, and only some glyphs have a Filled drawing at a given step.
+ */
 export function IconScale(props: { readonly sizeKey: unknown }) {
   return (
     <Section
-      caption="The four sizes the icon-scale contract allows, at the one 2 stroke the app sets for every icon, and the heavier tick stroke for a tick inside a small filled mark; the size and stroke printed are measured from the drawn svg."
+      caption="The four steps the family draws each glyph at, Regular and Filled. 12, 16 and 20 stand on a 1px line, 24 on a 1.5px one. 12 is for small marks (a disclosure chevron, a tick, a close in a chip), 16 for every control (rows, menus, buttons, and header and toolbar controls on their 28px faces), 20 for a standalone mark such as an empty state's, 24 for the icon rail's controls alone. The size printed is measured from the drawn svg."
       id="icons"
-      title="Icon sizes and stroke"
+      title="Icon steps and weights"
     >
-      {ICON_SIZES.map((size) => (
-        <Specimen key={size} props={`size={${String(size)}}`}>
-          <span className="gallery-icons">
-            <IconCell size={size} sizeKey={props.sizeKey} />
-          </span>
-        </Specimen>
-      ))}
-      <Specimen props="size={12} strokeWidth={MARK_TICK_STROKE_WIDTH}">
+      <Specimen props="size={12}">
         <span className="gallery-icons">
-          <TickCell sizeKey={props.sizeKey} />
+          <IconCell sizeKey={props.sizeKey}>
+            <ChevronRight aria-hidden="true" size={12} />
+            <ChevronDown aria-hidden="true" size={12} />
+            <Check aria-hidden="true" size={12} />
+            <X aria-hidden="true" size={12} />
+            <Clock aria-hidden="true" size={12} />
+          </IconCell>
+          <IconCell sizeKey={props.sizeKey}>
+            <Check aria-hidden="true" size={12} weight="fill" />
+          </IconCell>
+        </span>
+      </Specimen>
+      <Specimen props="size={16}">
+        <span className="gallery-icons">
+          <IconCell sizeKey={props.sizeKey}>
+            <Folder aria-hidden="true" size={16} />
+            <GitBranch aria-hidden="true" size={16} />
+            <Search aria-hidden="true" size={16} />
+            <Star aria-hidden="true" size={16} />
+            <Check aria-hidden="true" size={16} />
+          </IconCell>
+          <IconCell sizeKey={props.sizeKey}>
+            <Star aria-hidden="true" size={16} weight="fill" />
+            <Check aria-hidden="true" size={16} weight="fill" />
+            <Stop aria-hidden="true" size={16} weight="fill" />
+          </IconCell>
+        </span>
+      </Specimen>
+      <Specimen props="size={20}">
+        <span className="gallery-icons">
+          <IconCell sizeKey={props.sizeKey}>
+            <Inbox aria-hidden="true" size={20} />
+            <Bot aria-hidden="true" size={20} />
+            <Layers aria-hidden="true" size={20} />
+            <Compass aria-hidden="true" size={20} />
+          </IconCell>
+          <IconCell sizeKey={props.sizeKey}>
+            <Compass aria-hidden="true" size={20} weight="fill" />
+          </IconCell>
+        </span>
+      </Specimen>
+      <Specimen props="size={24}">
+        <span className="gallery-icons">
+          <IconCell sizeKey={props.sizeKey}>
+            <House aria-hidden="true" size={24} />
+            <Inbox aria-hidden="true" size={24} />
+            <MessageSquare aria-hidden="true" size={24} />
+            <Settings aria-hidden="true" size={24} />
+          </IconCell>
+          <IconCell sizeKey={props.sizeKey}>
+            <House aria-hidden="true" size={24} weight="fill" />
+            <Inbox aria-hidden="true" size={24} weight="fill" />
+            <MessageSquare aria-hidden="true" size={24} weight="fill" />
+            <Settings aria-hidden="true" size={24} weight="fill" />
+          </IconCell>
         </span>
       </Specimen>
     </Section>

@@ -98,8 +98,9 @@ export function readInMemoryHostSecrets(): ReadonlyArray<string> {
 
 /**
  * The value, its base64 at each of the three alignments it can have inside a
- * longer encoded text (`user:password` is the common one), and its URL and
- * JSON escapes. A form that is too short to replace is left out.
+ * longer encoded text (`user:password` is the common one), its lowercase and
+ * uppercase hex encodings (for bounded values), and its URL and JSON escapes.
+ * A form that is too short to replace is left out.
  */
 export function secretForms(value: string): ReadonlyArray<string> {
   const bytes = Buffer.from(value, "utf8");
@@ -111,9 +112,17 @@ export function secretForms(value: string): ReadonlyArray<string> {
     encodedUrl.replaceAll("%20", "+"),
     JSON.stringify(value).slice(1, -1),
   ]);
-  forms.add(value.trim());
+  const trimmed = value.trim();
+  forms.add(trimmed);
   for (const line of value.split(/\r?\n/u))
     if (line.length >= MINIMUM_LINE_LENGTH && !isKeyFraming(line)) forms.add(line);
+  for (const candidate of trimmed === value ? [bytes] : [bytes, Buffer.from(trimmed, "utf8")]) {
+    if (candidate.length === 0 || candidate.length > MAX_HEX_SOURCE_BYTES) continue;
+    const hex = candidate.toString("hex");
+    if (hex.length < MINIMUM_ENCODED_LENGTH) continue;
+    forms.add(hex);
+    forms.add(hex.toUpperCase());
+  }
   for (const alignment of [0, 1, 2]) {
     const encoded = Buffer.concat([Buffer.alloc(alignment), bytes])
       .toString("base64")
@@ -138,6 +147,8 @@ function isKeyFraming(line: string): boolean {
 const MINIMUM_LINE_LENGTH = 16;
 /** Below this an encoded fragment is likely to appear in unrelated text. */
 const MINIMUM_ENCODED_LENGTH = 8;
+/** Keeps hex forms bounded for long multi-line private keys. */
+const MAX_HEX_SOURCE_BYTES = 256;
 
 /** Text bound for tool output, a transcript, the journal, a log, or an export. */
 export function redactHostSecrets(text: string): string {
@@ -158,6 +169,39 @@ export function activeHostRedactionSecrets(): ReadonlyArray<string> {
   }
   for (const form of held.keys()) values.add(form);
   return [...values];
+}
+
+/**
+ * Longest suffix of `tail` that is a proper prefix of any active secret, at or
+ * above `minLength` (and above `currentWithheld`). Shared by PTY streaming and
+ * provider delta streaming so split secrets are held until they complete or
+ * diverge.
+ */
+export function longestWithheldPrefix(
+  tail: string,
+  secrets: ReadonlyArray<string>,
+  minLength: number,
+  currentWithheld = 0,
+): number {
+  const lastChar = tail[tail.length - 1];
+  if (lastChar === undefined) return currentWithheld;
+  let withheld = currentWithheld;
+  for (const secret of secrets) {
+    const maxLength = Math.min(secret.length - 1, tail.length);
+    const floor = Math.max(minLength, withheld + 1);
+    if (maxLength < floor) continue;
+    let position = secret.lastIndexOf(lastChar, maxLength - 1);
+    while (position + 1 >= Math.max(minLength, withheld + 1)) {
+      const length = position + 1;
+      if (tail.endsWith(secret.slice(0, length))) {
+        withheld = length;
+        break;
+      }
+      if (position === 0) break;
+      position = secret.lastIndexOf(lastChar, position - 1);
+    }
+  }
+  return withheld;
 }
 
 /** Every string in a JSON-shaped value, keys left as they are. */

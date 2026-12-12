@@ -76,10 +76,12 @@ export function BrowserCredentialBindingControl(props: BrowserCredentialBindingC
   const [candidates, setCandidates] = useState<CandidateList>();
   const [chosen, setChosen] = useState("");
   const [typing, setTyping] = useState(false);
+  const [streamlinedDisabled, setStreamlinedDisabled] = useState(false);
   const trigger = useRef<HTMLButtonElement>(null);
   const request = useRef<AbortController | undefined>(undefined);
   const candidateRequest = useRef<AbortController | undefined>(undefined);
   const cancelling = useRef(false);
+  const autoReviewed = useRef(false);
   useEffect(
     () => () => {
       request.current?.abort();
@@ -101,6 +103,7 @@ export function BrowserCredentialBindingControl(props: BrowserCredentialBindingC
   );
 
   const openReview = useRef<() => void>(() => undefined);
+  const autoReviewFill = useRef<(item: BrowserCredentialItem) => void>(() => undefined);
   const { openRequest } = props;
   // A request made before this control mounted (the person asked once, then the
   // page's context changed and the control remounted) is not a new ask: only a
@@ -112,13 +115,51 @@ export function BrowserCredentialBindingControl(props: BrowserCredentialBindingC
     openReview.current();
   }, [openRequest]);
 
+  const listed = candidates?.status === "listed" ? candidates.list : undefined;
+  const streamlined = listed?.streamlinedFill === true && !streamlinedDisabled;
+  // Outside Strict, when one exact-site login matches and no permission is
+  // saved yet, inspect the top-frame login form right away so the person can
+  // review and fill in a single click.
+  useEffect(() => {
+    if (
+      !open ||
+      !props.held ||
+      loading ||
+      pending ||
+      typing ||
+      !streamlined ||
+      autoReviewed.current ||
+      review !== undefined ||
+      fillReview !== undefined ||
+      grants.length > 0 ||
+      listed?.candidates.length !== 1
+    )
+      return;
+    const only = listed.candidates[0];
+    if (only === undefined) return;
+    autoReviewed.current = true;
+    autoReviewFill.current(only.item);
+  }, [
+    open,
+    props.held,
+    loading,
+    pending,
+    typing,
+    streamlined,
+    review,
+    fillReview,
+    grants.length,
+    listed,
+  ]);
+
   const manage = props.client.manageCredentialUse;
   if (manage === undefined) return null;
   const validIds = [accountId, vaultId, itemId].every((id) => /^[a-z0-9]{26}$/i.test(id));
-  const listed = candidates?.status === "listed" ? candidates.list : undefined;
   const picked =
     typing || chosen === "" || listed === undefined ? undefined : listed.candidates[Number(chosen)];
   const canReview = typing ? validIds : picked !== undefined;
+  const streamlinedPendingGrant =
+    fillReview !== undefined && fillReview.grantId === undefined && fillState === "review";
   const namesOf = (item: BrowserCredentialItem) =>
     listed?.candidates.find((candidate) => sameItem(candidate.item, item));
   const itemLines = (metadata: BrowserCredentialMetadata) => {
@@ -171,6 +212,8 @@ export function BrowserCredentialBindingControl(props: BrowserCredentialBindingC
           return;
         }
         setCandidates({ status: "listed", list: result });
+        setStreamlinedDisabled(false);
+        if (result.streamlinedFill === true) setScope("task");
         if (result.candidates.length === 1) setChosen("0");
       })
       .catch(() => {
@@ -237,8 +280,18 @@ export function BrowserCredentialBindingControl(props: BrowserCredentialBindingC
     setOpen(false);
   };
   const send = async (
-    kind: "review" | "allow" | "list" | "revoke" | "prepare-fill" | "confirm-fill" | "submit-fill",
+    kind:
+      | "review"
+      | "review-fill"
+      | "allow"
+      | "allow-and-fill"
+      | "list"
+      | "revoke"
+      | "prepare-fill"
+      | "confirm-fill"
+      | "submit-fill",
     grantId?: string,
+    overrideItem?: BrowserCredentialItem,
   ) => {
     if (pending) return;
     request.current?.abort();
@@ -247,9 +300,9 @@ export function BrowserCredentialBindingControl(props: BrowserCredentialBindingC
     setPending(true);
     setMessage(undefined);
     setProgress(
-      kind === "prepare-fill"
+      kind === "prepare-fill" || kind === "review-fill"
         ? "Reviewing the selected login form…"
-        : kind === "confirm-fill"
+        : kind === "confirm-fill" || kind === "allow-and-fill"
           ? "Filling the reviewed fields…"
           : kind === "submit-fill"
             ? "Submitting the reviewed form…"
@@ -257,36 +310,50 @@ export function BrowserCredentialBindingControl(props: BrowserCredentialBindingC
     );
     if (kind === "list") setGrants([]);
     try {
+      const selectedItem =
+        overrideItem ??
+        (typing ? { store: "onepassword" as const, accountId, vaultId, itemId } : picked?.item);
       const command =
         kind === "prepare-fill"
           ? { kind: "prepare-browser-credential-fill", ...context, grantId }
-          : kind === "confirm-fill" || kind === "submit-fill"
+          : kind === "allow-and-fill"
             ? {
-                kind:
-                  kind === "confirm-fill"
-                    ? "confirm-browser-credential-fill"
-                    : "submit-browser-credential-fill",
+                kind: "allow-and-fill-browser-credential",
                 ...context,
                 planId: fillPlan.current,
+                scope,
               }
-            : kind === "review"
+            : kind === "confirm-fill" || kind === "submit-fill"
               ? {
-                  kind: "review-browser-credential",
+                  kind:
+                    kind === "confirm-fill"
+                      ? "confirm-browser-credential-fill"
+                      : "submit-browser-credential-fill",
                   ...context,
-                  item: typing
-                    ? { store: "onepassword", accountId, vaultId, itemId }
-                    : picked?.item,
+                  planId: fillPlan.current,
                 }
-              : kind === "allow"
+              : kind === "review-fill"
                 ? {
-                    kind: "allow-browser-credential",
+                    kind: "review-browser-credential-fill",
                     ...context,
-                    reviewId: review?.reviewId,
-                    scope,
+                    item: selectedItem,
                   }
-                : kind === "revoke"
-                  ? { kind: "revoke-browser-credential", ...context, grantId }
-                  : { kind: "list-browser-credential-grants", ...context };
+                : kind === "review"
+                  ? {
+                      kind: "review-browser-credential",
+                      ...context,
+                      item: selectedItem,
+                    }
+                  : kind === "allow"
+                    ? {
+                        kind: "allow-browser-credential",
+                        ...context,
+                        reviewId: review?.reviewId,
+                        scope,
+                      }
+                    : kind === "revoke"
+                      ? { kind: "revoke-browser-credential", ...context, grantId }
+                      : { kind: "list-browser-credential-grants", ...context };
       const result = await manage.call(
         props.client,
         decodeBrowserCredentialCommand(command),
@@ -314,9 +381,29 @@ export function BrowserCredentialBindingControl(props: BrowserCredentialBindingC
           );
         if (kind === "revoke") setMessage("Login permission revoked.");
       } else if (result.kind === "browser-credential-refused") {
-        setGrants([]);
-        setMessage(result.message);
-        setReview(undefined);
+        if (
+          result.reason === "unsupported" &&
+          result.message.includes("Strict") &&
+          (kind === "review-fill" || kind === "allow-and-fill")
+        ) {
+          // Strict turned on mid-flow: drop streamlined state so the person sees
+          // the separate Strict Allow -> Review -> Fill controls immediately.
+          fillPlan.current = undefined;
+          setFillReview(undefined);
+          setFillState("review");
+          setStreamlinedDisabled(true);
+          setReview(undefined);
+          setMessage(result.message);
+        } else {
+          if (kind === "review-fill" || kind === "allow-and-fill") {
+            fillPlan.current = undefined;
+            setFillReview(undefined);
+            setFillState("review");
+          }
+          setGrants([]);
+          setMessage(result.message);
+          setReview(undefined);
+        }
       }
     } catch {
       if (!controller.signal.aborted) {
@@ -331,7 +418,31 @@ export function BrowserCredentialBindingControl(props: BrowserCredentialBindingC
       }
     }
   };
+  const cancelPendingPlanAndChooseAnother = () => {
+    const planId = fillPlan.current;
+    fillPlan.current = undefined;
+    setFillReview(undefined);
+    setFillState("review");
+    setReview(undefined);
+    setMessage(undefined);
+    if (planId !== undefined) {
+      void manage
+        .call(
+          props.client,
+          decodeBrowserCredentialCommand({
+            kind: "cancel-browser-credential-fill",
+            ...context,
+            planId,
+          }),
+        )
+        .catch(() => undefined);
+    }
+  };
+  autoReviewFill.current = (item) => {
+    void send("review-fill", undefined, item);
+  };
   const openDialog = () => {
+    autoReviewed.current = false;
     setOpen(true);
     setLoading(true);
     setTyping(false);
@@ -354,13 +465,19 @@ export function BrowserCredentialBindingControl(props: BrowserCredentialBindingC
             confirmLabel={
               fillReview !== undefined
                 ? fillState === "review"
-                  ? "Fill selected fields"
+                  ? streamlinedPendingGrant
+                    ? "Fill login"
+                    : "Fill selected fields"
                   : fillState === "filled"
                     ? "Submit sign-in form"
                     : "Close"
                 : review === undefined
-                  ? "Review item"
-                  : "Allow selected item"
+                  ? streamlined
+                    ? "Review login form"
+                    : "Review item"
+                  : streamlined
+                    ? "Allow without filling"
+                    : "Allow selected item"
             }
             confirmDisabled={
               pending || loading || !props.held || (!review && !fillReview && !canReview)
@@ -369,8 +486,14 @@ export function BrowserCredentialBindingControl(props: BrowserCredentialBindingC
             onConfirm={() => {
               if (fillReview !== undefined) {
                 if (fillState === "done") close();
-                else void send(fillState === "review" ? "confirm-fill" : "submit-fill");
-              } else void send(review === undefined ? "review" : "allow");
+                else if (fillState === "review")
+                  void send(streamlinedPendingGrant ? "allow-and-fill" : "confirm-fill");
+                else void send("submit-fill");
+              } else if (review === undefined) {
+                void send(streamlined ? "review-fill" : "review");
+              } else {
+                void send("allow");
+              }
             }}
             details={
               <div className="host-settings__controls">
@@ -436,6 +559,36 @@ export function BrowserCredentialBindingControl(props: BrowserCredentialBindingC
                       sign-in. Complete MFA or CAPTCHA yourself, then check the page before handing
                       it back.
                     </p>
+                    {streamlinedPendingGrant ? (
+                      <>
+                        <p>Ends eight hours after you fill it, or when Octant restarts.</p>
+                        <OctantSelectField
+                          aria-label="Login permission scope"
+                          value={scope}
+                          disabled={pending}
+                          options={
+                            props.profile.kind === "private"
+                              ? [{ id: "task", label: "This thread and page only" }]
+                              : [
+                                  { id: "project", label: "This Project's eligible threads" },
+                                  { id: "task", label: "This thread and page only" },
+                                ]
+                          }
+                          onValueChange={(value) =>
+                            setScope(value === "project" ? "project" : "task")
+                          }
+                        />
+                        <OctantButton
+                          type="button"
+                          size="sm"
+                          variant="ghost"
+                          disabled={pending}
+                          onClick={cancelPendingPlanAndChooseAnother}
+                        >
+                          Choose another item
+                        </OctantButton>
+                      </>
+                    ) : null}
                   </div>
                 ) : review === undefined && !typing ? (
                   <>
@@ -457,14 +610,24 @@ export function BrowserCredentialBindingControl(props: BrowserCredentialBindingC
                           aria-label="Saved logins for this site"
                           className="flex flex-col gap-1"
                           value={chosen}
-                          onValueChange={setChosen}
+                          onValueChange={(value) => {
+                            if (pending || loading) return;
+                            setChosen(value);
+                            if (streamlined && props.held) {
+                              const selected = listed.candidates[Number(value)];
+                              if (selected !== undefined) {
+                                autoReviewed.current = true;
+                                void send("review-fill", undefined, selected.item);
+                              }
+                            }
+                          }}
                         >
                           {listed.candidates.map((candidate, index) => (
                             <OctantRadioGroupItem
                               key={`${candidate.item.accountId}/${candidate.item.vaultId}/${candidate.item.itemId}`}
                               className="h-auto justify-start text-left whitespace-normal"
                               value={String(index)}
-                              disabled={pending}
+                              disabled={pending || loading}
                               variant={chosen === String(index) ? "secondary" : "ghost"}
                             >
                               {candidate.title} · {candidate.vaultName} · {candidate.accountName}

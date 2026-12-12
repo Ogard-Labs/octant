@@ -13,6 +13,13 @@ import { StoredBrowserProfile } from "./browserProfiles";
 import { UtcTimestamp } from "./events";
 import { ImageArtifactMediaType } from "./imageGeneration";
 
+/** What a capture's bytes are: a picture, or a recording's WebM video. */
+export const BrowserCaptureMediaType = Schema.Union([
+  ImageArtifactMediaType,
+  Schema.Literal("video/webm"),
+]);
+export type BrowserCaptureMediaType = typeof BrowserCaptureMediaType.Type;
+
 const ContentDigest = Schema.String.check(Schema.isPattern(/^[a-f0-9]{64}$/));
 
 /**
@@ -32,12 +39,6 @@ export const DEFAULT_BROWSER_CAPTURES_PER_THREAD = 200;
  * sized for.
  */
 export const MAX_BROWSER_CAPTURES_PER_THREAD = 500;
-/**
- * How many of those captures may be recordings. A recording is up to 3 MiB,
- * so eight bound a thread's recordings at about 24 MiB; past eight the oldest
- * recording goes, never a screenshot.
- */
-export const MAX_BROWSER_RECORDINGS_PER_THREAD = 8;
 export const MAX_BROWSER_CAPTURE_BYTES = Math.floor(
   (MAX_BROWSER_SCREENSHOT_DATA_URL_CHARACTERS * 3) / 4,
 );
@@ -67,7 +68,11 @@ export const BrowserCapture = Schema.Struct({
     Schema.isGreaterThan(0),
     Schema.isLessThanOrEqualTo(MAX_BROWSER_RECORDING_BYTES),
   ),
-  mime: ImageArtifactMediaType,
+  /**
+   * A screenshot's picture type, or a recording's: `video/webm`, or
+   * `image/png` for an animated PNG kept by an earlier build.
+   */
+  mime: BrowserCaptureMediaType,
   capturedAt: UtcTimestamp,
   /**
    * The Project or Personal profile the page lived in, when it was in one. A
@@ -76,19 +81,19 @@ export const BrowserCapture = Schema.Struct({
    */
   profile: Schema.optional(StoredBrowserProfile),
   /**
-   * Present when the capture is a recording: an animated PNG of the agent's
-   * page during one call it asked to record. Absent, it is a screenshot.
+   * Present when the capture is a recording: a video of the page during one
+   * call it asked to record. Absent, it is a screenshot.
    */
   recording: Schema.optional(BrowserRecordingFacts),
 }).pipe(
   // A screenshot is the picture the model received, so it keeps the
-  // screenshot envelope; only a recording, always an animated PNG, may be
-  // larger.
+  // screenshot envelope and is never a video; only a recording, a WebM video
+  // or an older animated PNG, may be larger.
   Schema.check(
     Schema.makeFilter((capture) =>
       capture.recording === undefined
-        ? capture.size <= MAX_BROWSER_CAPTURE_BYTES
-        : capture.mime === "image/png",
+        ? capture.size <= MAX_BROWSER_CAPTURE_BYTES && capture.mime !== "video/webm"
+        : capture.mime === "video/webm" || capture.mime === "image/png",
     ),
   ),
 );
@@ -120,13 +125,18 @@ export type BrowserCaptureTakeCommand = typeof BrowserCaptureTakeCommand.Type;
 export const BrowserCaptureImageCommand = Schema.Struct({
   threadId: BrowserThreadId,
   captureId: BrowserCaptureId,
+  /**
+   * Ask for a recording's poster, the small JPEG of its first kept frame,
+   * instead of its video. A recording without one is not found.
+   */
+  poster: Schema.optional(Schema.Literal(true)),
 });
 export type BrowserCaptureImageCommand = typeof BrowserCaptureImageCommand.Type;
 
 export const BrowserCaptureImage = Schema.Struct({
   captureId: BrowserCaptureId,
   dataUrl: Schema.String.check(
-    Schema.isPattern(/^data:image\/(?:png|jpeg|webp|gif);base64,[A-Za-z0-9+/]+=*$/),
+    Schema.isPattern(/^data:(?:image\/(?:png|jpeg|webp|gif)|video\/webm);base64,[A-Za-z0-9+/]+=*$/),
   ),
 });
 export type BrowserCaptureImage = typeof BrowserCaptureImage.Type;

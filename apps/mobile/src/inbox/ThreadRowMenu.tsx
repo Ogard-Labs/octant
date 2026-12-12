@@ -6,8 +6,13 @@ export interface ThreadRowMenuProps {
   readonly row: MobileInboxRow;
   readonly transport: MobileRemoteTransport | undefined;
   readonly onChanged: () => void;
+  /** Turns a scratch-folder Work thread into a named Work Project (host-person only). */
+  readonly onPromoteScratch?: (() => void) | undefined;
   readonly children: (offer: {
-    /** What a long press on the row opens; absent where the system's menu answers it. */
+    /**
+     * What a long press on the row opens; absent where the system's menu answers
+     * it, and the row then still claims the hold so letting go opens nothing.
+     */
     readonly onLongPress?: (() => void) | undefined;
     /** Opens the actions without a press, for a screen reader. */
     readonly onOffer: () => void;
@@ -25,6 +30,7 @@ export function ThreadRowMenu(props: ThreadRowMenuProps) {
         <ThreadRowActionsSheet
           onChanged={props.onChanged}
           onClose={() => setOpen(false)}
+          onPromoteScratch={props.onPromoteScratch}
           row={props.row}
           transport={props.transport}
         />

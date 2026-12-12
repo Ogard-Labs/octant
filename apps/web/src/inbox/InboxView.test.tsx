@@ -4,7 +4,8 @@ import type { LinearIssueRow } from "@octant/contracts/linear-issues";
 import { PlanUsageProvider } from "../usage/PlanUsageContext";
 import { act, render, screen, waitFor, within } from "@testing-library/react";
 import { ComposerPlanUsage } from "../usage/ComposerPlanUsage";
-import { RailUsage } from "../usage/RailUsage";
+import { defaultShellSettings } from "@octant/domain/shell-policy";
+import { RailAccount } from "../shell/SidebarProfile";
 import userEvent from "@testing-library/user-event";
 import { readFileSync } from "node:fs";
 import { resolve } from "node:path";
@@ -713,21 +714,26 @@ describe("InboxView page", () => {
       updatedAt: observedAt,
     });
     const list = vi.fn(() => Promise.resolve(snapshot));
-    const onOpenUsage = vi.fn();
+    const onOpenSettings = vi.fn();
     render(
       <PlanUsageProvider
         client={{ list } as unknown as ProviderUsageLimitsClient}
         instances={[account]}
       >
-        <RailUsage onOpenUsage={onOpenUsage} />
+        <RailAccount
+          onOpenNavigator={vi.fn()}
+          onOpenSettings={onOpenSettings}
+          profile={{ ...defaultShellSettings().userProfile, displayName: "Ada" }}
+        />
         <ComposerPlanUsage providerInstanceId={accountId} />
       </PlanUsageProvider>,
     );
     expect(await screen.findByLabelText("Plan usage left")).toBeVisible();
-    await userEvent.click(
-      await screen.findByRole("button", { name: "Claude Max plan usage, 5h 60% left" }),
-    );
-    expect(onOpenUsage).toHaveBeenCalledOnce();
+    // The rail's face carries the ring, and its menu opens Usage.
+    await waitFor(() => expect(document.querySelector(".rail-usage-ring")).not.toBeNull());
+    await userEvent.click(screen.getByRole("button", { name: "Account menu, Ada" }));
+    await userEvent.click(await screen.findByRole("menuitem", { name: "Claude Max, 5h 60% left" }));
+    expect(onOpenSettings).toHaveBeenCalledWith({ section: "usage" });
     expect(list).toHaveBeenCalledTimes(1);
   });
 

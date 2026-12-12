@@ -309,7 +309,7 @@ function SpendCeilingControls(props: {
           <>
             <span className="thread-usage__ceiling-label">Spend ceiling</span>
             <span className="thread-usage__ceiling-value">{value}</span>
-            <ChevronRight aria-hidden="true" className="thread-usage__ceiling-chevron" size={14} />
+            <ChevronRight aria-hidden="true" className="thread-usage__ceiling-chevron" size={16} />
           </>
         }
         triggerClassName="thread-usage__ceiling-row"

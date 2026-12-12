@@ -36,12 +36,12 @@ import {
   cachedGithubObservationFromHistory,
   pullRequestIdentitiesFromHistory,
 } from "./codeThreadMetadataService";
-import type { GhPullRequestSwitchObservation } from "./ghPullRequestSwitchPort";
 import {
   PullRequestLinkService,
   collectLegacyPullRequestLinks,
   deriveLegacyPullRequestLinkId,
 } from "./pullRequestLinkService";
+import type { ForgePullRequestSwitchObservation } from "./forgePullRequestPorts";
 
 const windowId = decodeWindowId("00000000-0000-4000-8000-000000000901");
 const projectId = decodeProjectId("10000000-0000-4000-8000-000000000001");
@@ -90,7 +90,7 @@ function switchFixture(input: {
     ReadonlyArray<ReturnType<typeof decodeCodeProjectPullRequestSwitchTarget>>
   >;
 }) {
-  const observed: GhPullRequestSwitchObservation = {
+  const observed: ForgePullRequestSwitchObservation = {
     status: "observed",
     state: "open",
     headSha: "a".repeat(40),
@@ -130,6 +130,7 @@ function switchFixture(input: {
     authority: {
       authorizePullRequest: async (_windowId, target) => ({
         status: "authorized",
+        host: "github.com",
         linkedThreadIds:
           input.linkedByTarget.get(
             `${target.repositoryOwner.toLowerCase()}/${target.repositoryName.toLowerCase()}#${target.number}`,
@@ -202,6 +203,122 @@ describe("pull request link identity and backfill", () => {
     });
     expect(repeat.status).toBe("unchanged");
     expect(linkEventsOf(journal)).toHaveLength(1);
+  });
+
+  it("replays a journal written before this change to the same links", async () => {
+    const journal = openJournal();
+    const before = new PullRequestLinkService({
+      journal,
+      uuid: randomUUID,
+      clock: () => "2026-11-19T10:00:00.000Z",
+    });
+    await before.recordObservation({
+      projectId,
+      repositoryOwner: "acme",
+      repositoryName: "app",
+      number: 7,
+      threadIds: [threadA],
+    });
+    expect(linkEventsOf(journal)[0]?.payload).toMatchObject({ host: "github.com" });
+
+    const replayed = new PullRequestLinkService({
+      journal,
+      uuid: randomUUID,
+      clock: () => "2026-11-19T11:00:00.000Z",
+    });
+    expect(replayed.listActive()).toEqual(before.listActive());
+    expect(
+      replayed.resolveLink({ projectId, repositoryOwner: "acme", repositoryName: "app", number: 7 })
+        ?.host,
+    ).toBe("github.com");
+  });
+
+  it("journals and finds a link on the Project's Enterprise host when the caller names no host", async () => {
+    const journal = openJournal();
+    const service = new PullRequestLinkService({
+      journal,
+      uuid: randomUUID,
+      clock: () => "2026-11-19T10:00:00.000Z",
+      projectHost: () => "code.example.com:8443",
+    });
+    await service.recordObservation({
+      projectId,
+      repositoryOwner: "acme",
+      repositoryName: "app",
+      number: 7,
+      threadIds: [threadA],
+    });
+
+    expect(linkEventsOf(journal)[0]?.payload).toMatchObject({ host: "code.example.com:8443" });
+    expect(
+      service.resolveLink({ projectId, repositoryOwner: "acme", repositoryName: "app", number: 7 })
+        ?.host,
+    ).toBe("code.example.com:8443");
+    expect(
+      service.resolveLink({
+        projectId,
+        host: "github.com",
+        repositoryOwner: "acme",
+        repositoryName: "app",
+        number: 7,
+      }),
+    ).toBeUndefined();
+  });
+
+  it("finds a Project's Enterprise link after a restart, before anything has read the Project's host", async () => {
+    const journal = openJournal();
+    const before = new PullRequestLinkService({
+      journal,
+      uuid: randomUUID,
+      clock: () => "2026-11-19T10:00:00.000Z",
+    });
+    await before.recordObservation({
+      projectId,
+      host: "code.example.com",
+      repositoryOwner: "acme",
+      repositoryName: "app",
+      number: 7,
+      threadIds: [threadA],
+    });
+
+    const restarted = new PullRequestLinkService({
+      journal,
+      uuid: randomUUID,
+      clock: () => "2026-11-19T11:00:00.000Z",
+      projectHost: () => undefined,
+    });
+    expect(
+      restarted.resolveLink({
+        projectId,
+        repositoryOwner: "acme",
+        repositoryName: "app",
+        number: 7,
+      })?.host,
+    ).toBe("code.example.com");
+  });
+
+  it("keeps a pull request on an Enterprise host apart from the same-named one on github.com", async () => {
+    const journal = openJournal();
+    const service = new PullRequestLinkService({
+      journal,
+      uuid: randomUUID,
+      clock: () => "2026-11-19T10:00:00.000Z",
+    });
+    const coordinates = { projectId, repositoryOwner: "acme", repositoryName: "app", number: 7 };
+    const onGithub = await service.recordObservation({ ...coordinates, threadIds: [threadA] });
+    const onEnterprise = await service.recordObservation({
+      ...coordinates,
+      host: "ghe.example.com:8443",
+      threadIds: [threadB],
+    });
+    expect(onGithub.status).toBe("created");
+    expect(onEnterprise.status).toBe("created");
+    expect(linkEventsOf(journal)[1]?.payload).toMatchObject({ host: "ghe.example.com:8443" });
+    expect(service.resolveLink(coordinates)?.threadIds).toEqual([threadA]);
+    expect(
+      service.resolveLink({ ...coordinates, host: "ghe.example.com:8443" })?.threadIds,
+    ).toEqual([threadB]);
+    expect(service.resolveLink({ ...coordinates, host: "other.example.com" })).toBeUndefined();
   });
 
   it("replays pre-change journal entries identically and backfills forge IDs once on the next observation", async () => {

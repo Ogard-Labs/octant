@@ -1,10 +1,11 @@
 import type { WorkThreadClient } from "@octant/client-runtime/work-thread-client";
 import type { AgentRunClient } from "@octant/client-runtime/agent-run-client";
-import type { WorkThread, ProjectSummary, WorkspaceTab } from "@octant/contracts";
+import type { ProjectId, ProjectSummary, WorkThread, WorkspaceTab } from "@octant/contracts";
 import { deriveWorkEnvironmentProjection } from "@octant/domain/shell-policy";
 import { useEffect, useRef, useState, type ReactNode } from "react";
-import { FolderOpen, Target } from "../ui/icons";
-import { EnvironmentCard, EnvironmentGroup, EnvironmentRow } from "./EnvironmentGroup";
+import { isScratchProject, SCRATCH_PROJECT_GROUP_LABEL } from "../projects/scratchProject";
+import { FolderOpen, FolderPlus, Target } from "../ui/icons";
+import { EnvironmentGroup, EnvironmentRow } from "./EnvironmentGroup";
 import { EnvironmentExtraFolders } from "./EnvironmentExtraFolders";
 import { ThreadEnvironmentPanel } from "./ThreadEnvironmentPanel";
 import {
@@ -52,6 +53,11 @@ export interface WorkThreadEnvironmentProps {
   /** Whether the Usage group shows its spend ceiling row when no ceiling is set. */
   readonly spendCeilingShown?: boolean;
   readonly onOpenUsageDashboard?: (filter: UsageQueryFilter) => void;
+  /** Opens Turn into project for a thread living in a scratch folder. */
+  readonly onTurnIntoProject?: (request: {
+    readonly projectId: ProjectId;
+    readonly threadTitle: string;
+  }) => void;
 }
 
 /**
@@ -126,8 +132,10 @@ export function WorkThreadEnvironment(props: WorkThreadEnvironmentProps) {
   const routinesShown = props.automationClient !== undefined && project !== undefined;
   const showGoalFallback = props.goalClient !== undefined && !goalShown && !routinesShown;
 
+  const scratchProject = isScratchProject(project);
   const projection = deriveWorkEnvironmentProjection({
-    projectName: project?.name ?? "Work",
+    projectName:
+      project === undefined ? "Work" : scratchProject ? SCRATCH_PROJECT_GROUP_LABEL : project.name,
     ...(project === undefined ? {} : { boundRoot: project.binding.canonicalRoot }),
   });
 
@@ -154,112 +162,126 @@ export function WorkThreadEnvironment(props: WorkThreadEnvironmentProps) {
             ? {}
             : { workingLocation: String(thread.workingDirectory ?? ".") }),
         }}
-      >
-        <EnvironmentCard>
-          {props.agentRunClient === undefined ? null : (
-            <EnvironmentSubagents
-              client={props.agentRunClient}
-              {...(props.onOpenAgents === undefined ? {} : { onOpenAgents: props.onOpenAgents })}
-              threadId={String(props.tab.threadId)}
-            />
-          )}
-          {props.automationClient === undefined || project === undefined ? null : (
-            <EnvironmentRoutines
-              client={props.automationClient}
-              mode="work"
-              {...(props.goalClient === undefined || goalShown
-                ? {}
-                : { onSetGoal: () => setSettingGoal(true) })}
-              {...(props.onOpenRoutine === undefined ? {} : { onOpenRoutine: props.onOpenRoutine })}
-              projectId={String(project.id)}
-              threadId={String(props.tab.threadId)}
-            />
-          )}
-          {props.usageDashboardClient === undefined &&
-          props.spendCeilingClient === undefined ? null : (
-            <ThreadUsagePanel
-              client={props.usageDashboardClient}
-              subjectType="work-thread"
-              subjectId={String(props.tab.threadId)}
-              {...(project === undefined ? {} : { projectId: String(project.id) })}
-              {...(props.spendCeilingClient === undefined
-                ? {}
-                : { spendCeilingClient: props.spendCeilingClient })}
-              {...(props.spendCeilingShown === true ? { spendCeilingShown: true } : {})}
-              {...(props.onOpenUsageDashboard === undefined
-                ? {}
-                : { onOpenUsageDashboard: props.onOpenUsageDashboard })}
-            />
-          )}
-          {props.goalClient === undefined || !goalShown ? null : (
-            /* Setting a Goal has no effect on an ordinary turn: nothing reads the
-             objective until a loop runs it as the prompt of each round. So the
-             group shows only once a goal exists, or while one is being set from
-             the "+" menu, and carries the one heading "Goal" like Code's does
-             (maintainer request 2026-11-17: quieter Environment panel). */
-            <EnvironmentGroup defaultOpen icon={Target} title="Goal">
-              <ThreadGoalPanel
-                client={props.goalClient}
-                {...(props.goalLoopClient === undefined
+        whereExtras={
+          <>
+            {scratchProject && project !== undefined && props.onTurnIntoProject !== undefined ? (
+              <EnvironmentRow
+                icon={FolderPlus}
+                label="Turn into project…"
+                onClick={() =>
+                  props.onTurnIntoProject?.({
+                    projectId: project.id,
+                    threadTitle: thread?.title ?? props.tab.title,
+                  })
+                }
+              />
+            ) : null}
+            {thread === undefined ? null : (
+              <EnvironmentGroup
+                headerRef={workingFolderRow}
+                icon={FolderOpen}
+                summary={
+                  thread.workingFolderId === undefined
+                    ? workingFolderLabel(thread.workingDirectory ?? ".")
+                    : `${project?.workingFolders?.find((folder) => folder.id === thread.workingFolderId)?.label ?? "Working folder unavailable"}${String(thread.workingDirectory ?? ".") === "." ? "" : ` / ${thread.workingDirectory}`}`
+                }
+                title="Working folder"
+                {...(thread.workingFolderId === undefined
                   ? {}
-                  : { loopClient: props.goalLoopClient })}
+                  : {
+                      hint: "This thread's provider, terminal, actions and new artifacts use its saved folder. Existing artifacts keep their own recorded destination.",
+                    })}
+              >
+                {thread.workingFolderId === undefined ? (
+                  <ChangeWorkingFolder
+                    row={workingFolderRow}
+                    value={thread.workingDirectory ?? "."}
+                    onApply={async (workingDirectory) => {
+                      const result = await props.threadClient.execute({
+                        kind: "change-work-thread-working-directory",
+                        threadId: thread.id,
+                        expectedVersion: thread.version,
+                        workingDirectory,
+                      });
+                      if ("kind" in result && result.kind === "thread-updated") {
+                        setThread(result.thread);
+                        return;
+                      }
+                      throw new Error("Work working directory was not updated.");
+                    }}
+                  />
+                ) : (
+                  <p>Fixed for this thread. Start a new thread to change it.</p>
+                )}
+              </EnvironmentGroup>
+            )}
+            <EnvironmentExtraFolders folders={project?.extraFolders} />
+          </>
+        }
+        running={
+          <>
+            {props.agentRunClient === undefined ? null : (
+              <EnvironmentSubagents
+                client={props.agentRunClient}
+                {...(props.onOpenAgents === undefined ? {} : { onOpenAgents: props.onOpenAgents })}
                 threadId={String(props.tab.threadId)}
               />
-            </EnvironmentGroup>
-          )}
-          {showGoalFallback ? (
-            /* Without a routines row there is no "+" to set a goal from, and the
-               goal must stay reachable. */
-            <EnvironmentRow
-              icon={Target}
-              label="Set a goal…"
-              onClick={() => setSettingGoal(true)}
-            />
-          ) : null}
-          {thread === undefined ? null : (
-            <EnvironmentGroup
-              headerRef={workingFolderRow}
-              icon={FolderOpen}
-              summary={
-                thread.workingFolderId === undefined
-                  ? workingFolderLabel(thread.workingDirectory ?? ".")
-                  : `${project?.workingFolders?.find((folder) => folder.id === thread.workingFolderId)?.label ?? "Working folder unavailable"}${String(thread.workingDirectory ?? ".") === "." ? "" : ` / ${thread.workingDirectory}`}`
-              }
-              title="Working folder"
-              {...(thread.workingFolderId === undefined
-                ? {}
-                : {
-                    // The long form of the fixed-folder note, kept where a person
-                    // can still read it (maintainer request 2026-11-17).
-                    hint: "This thread's provider, terminal, actions and new artifacts use its saved folder. Existing artifacts keep their own recorded destination.",
-                  })}
-            >
-              {thread.workingFolderId === undefined ? (
-                <ChangeWorkingFolder
-                  row={workingFolderRow}
-                  value={thread.workingDirectory ?? "."}
-                  onApply={async (workingDirectory) => {
-                    const result = await props.threadClient.execute({
-                      kind: "change-work-thread-working-directory",
-                      threadId: thread.id,
-                      expectedVersion: thread.version,
-                      workingDirectory,
-                    });
-                    if ("kind" in result && result.kind === "thread-updated") {
-                      setThread(result.thread);
-                      return;
-                    }
-                    throw new Error("Work working directory was not updated.");
-                  }}
+            )}
+            {props.automationClient === undefined || project === undefined ? null : (
+              <EnvironmentRoutines
+                client={props.automationClient}
+                mode="work"
+                {...(props.goalClient === undefined || goalShown
+                  ? {}
+                  : { onSetGoal: () => setSettingGoal(true) })}
+                {...(props.onOpenRoutine === undefined
+                  ? {}
+                  : { onOpenRoutine: props.onOpenRoutine })}
+                projectId={String(project.id)}
+                threadId={String(props.tab.threadId)}
+              />
+            )}
+          </>
+        }
+        context={
+          <>
+            {props.goalClient === undefined || !goalShown ? null : (
+              <EnvironmentGroup defaultOpen icon={Target} title="Goal">
+                <ThreadGoalPanel
+                  client={props.goalClient}
+                  {...(props.goalLoopClient === undefined
+                    ? {}
+                    : { loopClient: props.goalLoopClient })}
+                  threadId={String(props.tab.threadId)}
                 />
-              ) : (
-                <p>Fixed for this thread. Start a new thread to change it.</p>
-              )}
-            </EnvironmentGroup>
-          )}
-          <EnvironmentExtraFolders folders={project?.extraFolders} />
-        </EnvironmentCard>
-      </ThreadEnvironmentPanel>
+              </EnvironmentGroup>
+            )}
+            {showGoalFallback ? (
+              <EnvironmentRow
+                icon={Target}
+                label="Set a goal…"
+                onClick={() => setSettingGoal(true)}
+              />
+            ) : null}
+            {props.usageDashboardClient === undefined &&
+            props.spendCeilingClient === undefined ? null : (
+              <ThreadUsagePanel
+                client={props.usageDashboardClient}
+                subjectType="work-thread"
+                subjectId={String(props.tab.threadId)}
+                {...(project === undefined ? {} : { projectId: String(project.id) })}
+                {...(props.spendCeilingClient === undefined
+                  ? {}
+                  : { spendCeilingClient: props.spendCeilingClient })}
+                {...(props.spendCeilingShown === true ? { spendCeilingShown: true } : {})}
+                {...(props.onOpenUsageDashboard === undefined
+                  ? {}
+                  : { onOpenUsageDashboard: props.onOpenUsageDashboard })}
+              />
+            )}
+          </>
+        }
+      />
       <div className="code-thread-environment__content">{props.children}</div>
     </div>
   );

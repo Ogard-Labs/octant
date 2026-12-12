@@ -3,7 +3,9 @@ import {
   type CleanedUpWorktreeStanding,
 } from "@octant/domain/code-worktree-cleanup-policy";
 import { recordedTrackerMentions } from "@octant/domain/tracker-mention-policy";
-import type { EventActor, ProviderDriverKind } from "@octant/contracts";
+import { BACKGROUND_FETCH_TIME_LIMIT_MS } from "@octant/domain/code-checkout-fetch-policy";
+import { parseGithubRemote } from "@octant/domain/github-remote-identity";
+import type { ApprovalAnswerOffers, EventActor, ProviderDriverKind } from "@octant/contracts";
 import type { CodeOperationEventAuthor } from "./codeOperationEventStore";
 import type { ConnectorHistoryHandoffSource } from "../extensions/connectorHistoryHandoff";
 import {
@@ -57,6 +59,17 @@ import {
   SIDE_TASK_REPORT_MARK_REFUSAL,
   type SideTaskReportAdmission,
 } from "../sideTasks/sideTaskReports";
+import {
+  DELEGATION_RESULT_MARK_REFUSAL,
+  type DelegationResultAdmission,
+} from "../hub/delegationResultAdmission";
+import {
+  HELPER_QUESTION_MARK_REFUSAL,
+  hostOnlyDelivery,
+  markCarries,
+  markHelperQuestionsRead,
+  type HelperQuestionAdmission,
+} from "../agentRun/hostOnlyDelivery";
 import type { SelectedExtensionResolver } from "../extensions/selectedExtensions";
 import type { AppManagedToolSet } from "../providers/appManagedToolSet";
 import type { TurnImage, TurnImagesDescription } from "../harness/imageDescription";
@@ -157,14 +170,7 @@ import {
   type PushBranchRefusal,
   type RequiredChecksState,
 } from "@octant/domain/code-pull-request-action-policy";
-import type {
-  GhPullRequestActionResult,
-  GhPullRequestIdentityRequest,
-  GhPullRequestOwnCommentsResult,
-  GhPullRequestSummaryResult,
-} from "./ghPullRequestActionPort";
 import { pullRequestCommentDigest } from "./codeRuntimeWorkRecorder";
-import type { GhPullRequestMergeResult } from "./ghPullRequestPort";
 import {
   splitRepositoryName,
   type PullRequestLinkReader,
@@ -181,13 +187,25 @@ import { codeRepositoryTestDefinitionsMatch } from "./repositoryTestDiscoverySer
 import { ReviewFindingServiceError } from "./reviewFindingService";
 import type { ProjectForgeChoices } from "./standingMergeAllowance";
 
-import type { ServerTerminalLogin, ServerTerminalRefusal } from "../serverProjects/serverTerminal";
+import {
+  ServerTerminalRefusalError,
+  type ServerTerminalLogin,
+  type ServerTerminalRefusal,
+} from "../serverProjects/serverTerminal";
 import type { ProviderTerminalLaunch } from "../providers/providerTerminal";
+import { RUNNING_PROGRAM_SETTLE_MS } from "./runningProgramWatch";
 import { turnHoldsSandboxPolicy } from "../process/sandboxRuntimePolicy";
 import {
   importedThreadContinuationMessage,
   type ImportedThreadContinuation,
 } from "./importedCodeWorktree";
+import type {
+  ForgePullRequestActionResult,
+  ForgePullRequestIdentityRequest,
+  ForgePullRequestMergeResult,
+  ForgePullRequestOwnCommentsResult,
+  ForgePullRequestSummaryResult,
+} from "./forgePullRequestPorts";
 
 type Awaitable<T> = T | Promise<T>;
 
@@ -292,20 +310,26 @@ const REMOTE_STEP_OPERATIONS: ReadonlySet<CodeOperationCommand["kind"]> = new Se
   "merge-pull-request",
 ]);
 function samePullRequest(
-  left: GhPullRequestIdentityRequest,
-  right: GhPullRequestIdentityRequest,
+  left: ForgePullRequestIdentityRequest,
+  right: ForgePullRequestIdentityRequest,
 ): boolean {
-  return left.owner === right.owner && left.name === right.name && left.number === right.number;
+  return (
+    left.host === right.host &&
+    left.owner === right.owner &&
+    left.name === right.name &&
+    left.number === right.number
+  );
 }
 
 /** The repository and number a forge call names a located pull request by. */
 function pullRequestTargetOf(
   pullRequest: CodeOperationPullRequestIdentity,
-): GhPullRequestIdentityRequest | undefined {
+  host: string,
+): ForgePullRequestIdentityRequest | undefined {
   const [owner, name] = pullRequest.baseRepository.split("/");
   return owner === undefined || name === undefined
     ? undefined
-    : { owner, name, number: pullRequest.number };
+    : { host, owner, name, number: pullRequest.number };
 }
 const SERVER_OPERATION_UNAVAILABLE =
   "This is not available for a Project on a server yet. Ask the thread to do it there, or use a terminal on the server.";
@@ -433,6 +457,12 @@ export interface CodeOperationEventPort {
     readonly limit: number;
   }) => CodeOperationReplay;
   /**
+   * The operation of the thread's newest turn, read from its newest
+   * `conversation-turn-started` row alone, so a thread too long for
+   * `historyForThread` still finds the turn a restart cut off.
+   */
+  readonly latestTurnOperation?: (threadId: CodeThreadId) => CodeOperationId | undefined;
+  /**
    * Every operation result this thread has journaled, in journal order. A host
    * that cannot read the whole stream answers `rebuild-required`, and the
    * callers that project a single newest result fail closed rather than
@@ -527,6 +557,7 @@ export interface CodeOperationTerminalPort {
   readonly readSince?: (
     terminalId: string,
     afterCharacters: number,
+    options?: { readonly replayLines?: number },
   ) => {
     readonly text: string;
     readonly replace: boolean;
@@ -536,6 +567,13 @@ export interface CodeOperationTerminalPort {
   readonly write: (terminalId: string, data: string) => void;
   readonly resize: (terminalId: string, columns: number, rows: number) => void;
   readonly terminate: (terminalId: string) => Promise<CodeOperationTerminalSnapshot>;
+  /** The program running in place of the shell, for a window following the terminal live. */
+  readonly runningProgram?: (terminalId: string) => string | undefined;
+  /** The same, read once first when no window read it lately; see `TerminalService`. */
+  readonly settledRunningProgram?: (
+    terminalId: string,
+    withinMs: number,
+  ) => Promise<string | undefined>;
 }
 
 export interface CodeOperationTerminalSnapshot {
@@ -642,6 +680,8 @@ interface TerminalOwner {
   journaledCharacters?: number;
   /** The shell runs the thread's provider's own program; only the person types into it. */
   readonly providerProgram?: true;
+  /** The extra folder a restart started the shell in; absent for the working directory. */
+  readonly startedIn?: string;
 }
 
 export type CodeOperationServerTestPort = CodeOperationRepositoryTestPort & {
@@ -808,6 +848,24 @@ export interface CodeOperationGitPort {
     readonly executionPolicy: CodeThread["executionPolicy"];
     readonly current?: () => boolean;
   }) => Promise<GitMutationOutcome>;
+  /**
+   * Fast-forward the checkout's branch to the remote's branch of the same
+   * name. Optional so a host without it refuses the pull rather than
+   * pretending the branch moved.
+   */
+  readonly pull?: (input: {
+    readonly checkoutId: string;
+    readonly checkoutRoot: string;
+    readonly remote: string;
+    readonly expectedHeadOid: string;
+    readonly expectedStateToken: string;
+    readonly git: "host" | "confined";
+    readonly timeoutMs: number;
+    /** Absent for the host's own automatic pull, which no thread's level narrows. */
+    readonly executionPolicy?: CodeThread["executionPolicy"];
+    readonly current?: () => boolean;
+    readonly fetched?: true;
+  }) => Promise<GitMutationOutcome>;
   readonly push: (input: {
     readonly checkoutId: string;
     readonly checkoutRoot: string;
@@ -820,7 +878,28 @@ export interface CodeOperationGitPort {
     readonly force?: Extract<CodeOperationCommand, { readonly kind: "push-git" }>["force"];
     readonly authority: "approved" | "full-access";
     readonly executionPolicy: CodeThread["executionPolicy"];
+    /** A verified named head in another worktree of this repository; see `branchWorktree`. */
+    readonly namedHead?: { readonly branch: string; readonly worktreeRoot: string };
   }) => Promise<GitMutationOutcome>;
+  /**
+   * Where a local branch of this repository is checked out. Absent on a host
+   * that cannot read it, where a named head is refused.
+   */
+  readonly branchWorktree?: (input: {
+    readonly checkoutRoot: string;
+    readonly branch: string;
+    /** The remote a push would go to; only its `HEAD` names the default branch. */
+    readonly remote?: string;
+  }) => Promise<
+    | {
+        readonly status: "checked-out";
+        readonly oid: string;
+        readonly worktreeRoot: string;
+        /** Whether a remote's `HEAD` names it; `unknown` when no remote has one. */
+        readonly defaultBranch: "yes" | "no" | "unknown";
+      }
+    | { readonly status: "absent" | "not-checked-out" | "unavailable" }
+  >;
   /**
    * Measure one branch against another and say whether the base could take it.
    * Optional so a host assembled without it reports run review unavailable
@@ -943,7 +1022,9 @@ type GitMutationOutcome =
         | "branch-in-use"
         | "dirty-checkout"
         | "status-oversized"
-        | "unsupported-git";
+        | "unsupported-git"
+        | "no-remote-branch"
+        | "not-fast-forward";
     }
   | { readonly status: "unavailable" }
   | { readonly status: "failed"; readonly detail?: string; readonly unconfirmed?: true };
@@ -969,6 +1050,8 @@ export interface CodeOperationPullRequestPort {
       readonly body: string;
       readonly draft?: boolean;
       readonly baseBranch?: string;
+      /** A verified local branch other than the thread's own; see `create-pull-request`. */
+      readonly headBranch?: string;
     },
     signal: AbortSignal,
   ) => Promise<
@@ -1022,53 +1105,65 @@ export interface CodeOperationPullRequestPort {
 }
 
 export interface CodeOperationPullRequestActions {
+  /**
+   * The thread's base repository's default branch as the forge names it;
+   * undefined when it cannot be read. Read only when no remote of the
+   * checkout names one.
+   */
+  readonly defaultBranch?: (
+    input: { readonly threadId: CodeThread["id"]; readonly checkoutId?: CodeCheckoutId },
+    signal: AbortSignal,
+  ) => Promise<string | undefined>;
   readonly editLabels: (
-    input: GhPullRequestIdentityRequest & {
+    input: ForgePullRequestIdentityRequest & {
       readonly add: ReadonlyArray<string>;
       readonly remove: ReadonlyArray<string>;
     },
     signal: AbortSignal,
-  ) => Promise<GhPullRequestActionResult>;
+  ) => Promise<ForgePullRequestActionResult>;
   readonly comment: (
-    input: GhPullRequestIdentityRequest & { readonly body: string },
+    input: ForgePullRequestIdentityRequest & { readonly body: string },
     signal: AbortSignal,
-  ) => Promise<GhPullRequestActionResult>;
+  ) => Promise<ForgePullRequestActionResult>;
   readonly replyToReviewThread: (
-    input: GhPullRequestIdentityRequest & { readonly threadNodeId: string; readonly body: string },
+    input: ForgePullRequestIdentityRequest & {
+      readonly threadNodeId: string;
+      readonly body: string;
+    },
     signal: AbortSignal,
-  ) => Promise<GhPullRequestActionResult>;
+  ) => Promise<ForgePullRequestActionResult>;
   /**
    * The signed-in person's own comments, read before a comment whose earlier
    * posting was never confirmed is posted again. Optional: without it such a
    * comment stays unconfirmed and a retry is refused rather than doubled.
    */
   readonly ownComments?: (
-    input: GhPullRequestIdentityRequest & { readonly threadNodeId?: string },
+    input: ForgePullRequestIdentityRequest & { readonly threadNodeId?: string },
     signal: AbortSignal,
-  ) => Promise<GhPullRequestOwnCommentsResult>;
+  ) => Promise<ForgePullRequestOwnCommentsResult>;
   readonly retarget: (
-    input: GhPullRequestIdentityRequest & { readonly baseBranch: string },
+    input: ForgePullRequestIdentityRequest & { readonly baseBranch: string },
     signal: AbortSignal,
-  ) => Promise<GhPullRequestActionResult>;
+  ) => Promise<ForgePullRequestActionResult>;
   readonly setState: (
-    input: GhPullRequestIdentityRequest & { readonly state: "closed" | "open" },
+    input: ForgePullRequestIdentityRequest & { readonly state: "closed" | "open" },
     signal: AbortSignal,
-  ) => Promise<GhPullRequestActionResult>;
+  ) => Promise<ForgePullRequestActionResult>;
   readonly summary: (
-    input: GhPullRequestIdentityRequest,
+    input: ForgePullRequestIdentityRequest,
     signal: AbortSignal,
-  ) => Promise<GhPullRequestSummaryResult>;
+  ) => Promise<ForgePullRequestSummaryResult>;
   readonly requiredChecks: (
-    input: GhPullRequestIdentityRequest,
+    input: ForgePullRequestIdentityRequest,
     signal: AbortSignal,
   ) => Promise<RequiredChecksState>;
   readonly merge: (
-    input: GhPullRequestIdentityRequest & {
+    input: ForgePullRequestIdentityRequest & {
       readonly method: "merge" | "squash" | "rebase";
       readonly headSha: string;
     },
     signal: AbortSignal,
-  ) => Promise<GhPullRequestMergeResult>;
+  ) => Promise<ForgePullRequestMergeResult>;
 }
 
 export type CodeOperationPullRequestReview =
@@ -1222,6 +1317,19 @@ export interface CodeOperationTurnPort {
     /** The routine run this turn was started for, from the dispatcher only. */
     readonly routineRun?: AutomationRunReference;
     /**
+     * Set only by local host-owned coordinator/worker starts, wakes, and
+     * continuations (never routines, peer-member thread actions, PR review
+     * wakes, or benchmarks).
+     */
+    readonly coordinatorHostTurn?: true;
+    /**
+     * Set when what started this turn holds it without Auto (a held turn's
+     * usage-limit continuation, or a recovered start, that ran without it):
+     * what the running turn reads stays without Auto whatever the thread's,
+     * for its whole run (see `threadWithActiveTurnPosture`).
+     */
+    readonly withoutAuto?: true;
+    /**
      * Told once a provider has accepted this turn's prompt and context. A
      * start that returns `running` has only taken the turn on: the context is
      * still in memory, and a host that stops before the send has delivered
@@ -1270,16 +1378,21 @@ export interface CodeOperationTurnPort {
      */
     readonly rememberedForProjectBy?: CodeProjectAnswerApprover;
     /**
-     * The host's own person answered. Only their allow is kept for the
-     * thread's session; an allow from anyone else, a device held below Full or
-     * one the hub introduced, covers the one call.
+     * With `approved`: the answerer chose Allow for this session. Anyone the
+     * route let answer may choose it; the runtime keeps it only on an ask
+     * that offered it while the thread still keeps answers for its session.
      */
-    readonly answeredByPerson?: true;
+    readonly keepForSession?: true;
     /**
      * Who the answer's receipt on the asking turn names: the request's own
      * actor, which may differ from whoever started the turn.
      */
     readonly answeredAs?: CodeOperationEventAuthor;
+    /**
+     * With `denied`: why, from anyone the route let answer the ask. Handed to
+     * the runtime with the denial of its own ask; an app-managed ask drops it.
+     */
+    readonly reason?: string;
   }) => Promise<CodeOperationTurnResult>;
   readonly forceStop?: (input: {
     readonly thread: CodeThread;
@@ -1325,6 +1438,12 @@ export interface CodeOperationTurnPort {
     checkoutRoot: string,
     exceptThreadId: CodeThreadId,
   ) => ReadonlyArray<CodeThread>;
+  /**
+   * Whether any turn, Plan included, is live in this checkout root. A port
+   * that cannot say answers true, so the host's automatic pull never moves
+   * files under a turn it cannot see.
+   */
+  readonly turnRunningIn?: (checkoutRoot: string) => boolean;
 }
 
 /** One approval or question a running turn is parked on, as its stream journaled it. */
@@ -1343,6 +1462,8 @@ export type CodeTurnPendingRequest = {
       readonly browserOrigin?: string;
       /** Set when the ask may also be answered with `rememberForProject: true`. */
       readonly canRememberForProject?: true;
+      /** What else the ask can be answered with, as its `approval-requested` says. */
+      readonly answers?: ApprovalAnswerOffers;
     }
   | {
       readonly kind: "question";
@@ -1361,6 +1482,8 @@ type CodeOperationTurnResult = {
   readonly evidence?: string;
   readonly failure?: CodeOperationFailure;
   readonly admission?: "refused";
+  /** On a denial that carried a reason: whether the runtime took it. */
+  readonly declineReason?: "delivered" | "not-delivered";
 };
 
 /**
@@ -1392,6 +1515,12 @@ export type CodeOperationInitiator = "user" | "agent";
 export interface CodeOperationExecuteOptions {
   readonly initiator?: CodeOperationInitiator;
   /**
+   * Set only by the pull-request tool's `create` for the push it sends of a
+   * named head: no other push may reach a branch the thread does not own.
+   * Host-only: the wire command cannot carry it.
+   */
+  readonly pushesNamedHead?: boolean;
+  /**
    * Who the route resolved the request to. It names the person's own records
    * an operation writes (a review finding) and the operation's own events;
    * absent, they are the host's. Host-only: the wire command cannot carry it.
@@ -1404,6 +1533,14 @@ export interface CodeOperationExecuteOptions {
    * command cannot carry it.
    */
   readonly limitRecovery?: boolean;
+  /**
+   * Set by the host's usage-limit recovery when the turn it continues was
+   * held apart from its thread (see {@link heldTurnAutoApprove}), with the
+   * Auto that turn ran with: the continuation is held too, at no higher level
+   * than the command names and without Auto the stopped turn lacked.
+   * Host-only: the wire command cannot carry it.
+   */
+  readonly continuesHeldTurn?: { readonly autoApprove: boolean };
   /**
    * Set only by the person's own route when it says they typed this message
    * into a composer. Host-only: a caller inside the host, a restricted device,
@@ -1430,8 +1567,21 @@ export interface CodeOperationExecuteOptions {
    * and only there: that turn may report the run's result. Host-only: the
    * wire command cannot carry it.
    */
-  readonly routineRun?: AutomationRunReference;
+  readonly routineRun?: CodeRoutineRun;
+  /**
+   * Set only by local host-owned coordinator/worker turn starts, wakes, and
+   * continuations (never routines, peer-member thread actions, PR review
+   * wakes, or benchmarks). Host-only: the wire command cannot carry it.
+   */
+  readonly coordinatorHostTurn?: true;
 }
+
+/**
+ * A routine run's turn as the dispatcher starts it. `autoApprove` says the
+ * routine was given Auto, which shares Ask first's posture; with a level on
+ * the command it replaces the thread's own Auto for that turn.
+ */
+export type CodeRoutineRun = AutomationRunReference & { readonly autoApprove?: true };
 
 export interface CodeOperationServiceOptions {
   readonly projectHooksBeforeCommit?: (input: {
@@ -1583,6 +1733,20 @@ export interface CodeOperationServiceOptions {
     | { readonly status: "unavailable" }
   >;
   readonly pullRequests: CodeOperationPullRequestPort;
+  /**
+   * The GitHub host a Project's repository lives on, resolved from its
+   * remotes. Absent, or before the Project resolves: github.com.
+   */
+  /**
+   * The Project's repository host; undefined when it does not resolve, and no
+   * forge is asked for it. Absent: github.com.
+   */
+  readonly repositoryHost?: (projectId: CodeThread["projectId"]) => Promise<string | undefined>;
+  /**
+   * Enterprise hosts the person's `gh` is signed in to, so a checkout whose
+   * only remote is on one counts as having a GitHub remote.
+   */
+  readonly admittedGithubHosts?: () => ReadonlySet<string>;
   /**
    * Authoritative pull-request link identity registry. Records every created
    * or observed PR and resolves canonical identity across repository renames.
@@ -1799,7 +1963,21 @@ export interface CodeOperationServiceOptions {
    */
   readonly sideTaskReports?: SideTaskReportAdmission;
   /**
-   * A side task's report was admitted and its turn is about to be journaled.
+   * The results of helpers this host's threads started on other members. A
+   * turn claiming to carry them is admitted only for the host, only into the
+   * thread that sent each request, and only while each is still owed. Absent
+   * means such claims are refused.
+   */
+  readonly delegationResults?: DelegationResultAdmission;
+  /**
+   * Helpers' waiting questions. A turn that wakes the thread for them is
+   * admitted only for the host and only while each still waits; absent means
+   * such claims are refused.
+   */
+  readonly helperQuestions?: HelperQuestionAdmission;
+  /**
+   * A side task's report or a remote helper's result was admitted and its
+   * turn is about to be journaled.
    * A refused retry never gets here, so it leaves the parent's rest alone.
    */
   readonly onSideTaskReportAdmitted?: (threadId: CodeThreadId) => void;
@@ -1936,6 +2114,53 @@ export class CodeOperationService {
 
   constructor(options: CodeOperationServiceOptions) {
     this.#options = options;
+  }
+
+  /**
+   * The host's automatic pull of a Project's own folder after a background
+   * fetch. It takes the same per-checkout Git queue as the person's Pull and
+   * registers as an overwrite of the folder, so a switch, restore or Pull
+   * waits for it or is refused while it runs, and it never starts while
+   * another overwrite runs. It waits while any turn in that folder runs, Plan
+   * included: a turn that read a file before the pull would write its stale
+   * copy back. The next fetch tries again. The remote branch was fetched just
+   * before, so it is not fetched again.
+   */
+  async pullProjectFolder(
+    input: {
+      readonly checkoutId: string;
+      readonly checkoutRoot: string;
+      readonly remote: string;
+      readonly expectedHeadOid: string;
+      readonly expectedStateToken: string;
+      readonly git: "host" | "confined";
+      readonly timeoutMs: number;
+    },
+    signal?: AbortSignal,
+  ): Promise<{
+    readonly status: "applied" | "rejected" | "failed" | "unavailable" | "turn-running" | "busy";
+  }> {
+    const pull = this.#options.git.pull;
+    if (pull === undefined) return { status: "unavailable" };
+    const turnRunning =
+      [...this.#startingTurns].some((turn) => turn.checkoutRoot === input.checkoutRoot) ||
+      (this.#options.turns.turnRunningIn?.(input.checkoutRoot) ?? true);
+    if (turnRunning) return { status: "turn-running" };
+    if (this.#overwriteInFlight(input.checkoutRoot) !== undefined) return { status: "busy" };
+    const outcome = await this.#overwriteCheckout(
+      input.checkoutRoot,
+      pull({
+        ...input,
+        // The person's own setting, on their own folder: no thread's level
+        // narrows it, and Strict already chose the confined Git.
+        fetched: true,
+        current: () =>
+          !signal?.aborted &&
+          ![...this.#startingTurns].some((turn) => turn.checkoutRoot === input.checkoutRoot) &&
+          this.#options.turns.turnRunningIn?.(input.checkoutRoot) === false,
+      }),
+    );
+    return { status: outcome.status };
   }
 
   async execute(
@@ -2115,7 +2340,7 @@ export class CodeOperationService {
     // cannot stand in its way: it needs the thread and a window that can open
     // it, and nothing about the folder.
     if (command.kind === "revoke-terminal-browser-grant") {
-      return this.#switchOffTerminalBrowserGrant(windowId, command);
+      return this.#switchOffTerminalBrowserGrant(windowId, command, options.actor);
     }
     // Settling a step only records the person's word about the remote, so,
     // like switching a grant off, it needs the thread and not the folder.
@@ -2195,7 +2420,9 @@ export class CodeOperationService {
     }
     if (command.kind === "start-provider-turn" && command.delivery !== undefined) {
       const delivery =
-        this.#agentResultDelivery(command) ?? this.#sideTaskReportDelivery(command, windowId);
+        this.#agentResultDelivery(command) ??
+        this.#sideTaskReportDelivery(command, windowId) ??
+        this.#hostOnlyDelivery(command, windowId);
       if (delivery !== undefined) return delivery;
     }
     const replay = this.#replay(command.threadId, command.operationId, 0, 256);
@@ -2241,6 +2468,7 @@ export class CodeOperationService {
             deliveredResult(this.#providerResult(command.operationId, { state: "interrupted" })),
             options.admissionCurrent,
             options.routineRun,
+            options.coordinatorHostTurn === true && options.routineRun === undefined,
           ),
         );
       }
@@ -2387,6 +2615,12 @@ export class CodeOperationService {
               "An image attached to this turn is no longer staged.",
             );
           } else {
+            // Held without Auto by what started it: a recorded start that ran
+            // without it, or a continuation of a held turn that did. Carried
+            // to the running turn explicitly, never inferred from the thread.
+            const startWithoutAuto =
+              recordedStart?.event.autoApprove === false ||
+              options.continuesHeldTurn?.autoApprove === false;
             const turnThread =
               command.kind === "start-provider-turn"
                 ? threadForTurn(
@@ -2397,7 +2631,9 @@ export class CodeOperationService {
                       recordedStart?.event.executionPolicy,
                       this.#options.isCoordinatorThread?.(String(scope.thread.id)) === true,
                       () => this.#options.threadStrict?.(scope.thread) ?? true,
+                      options.routineRun,
                     ),
+                    turnAutoApprove(scope.thread, command, options.routineRun, startWithoutAuto),
                   )
                 : scope.thread;
             // A writing turn holds its checkout against an in-place restore
@@ -2562,7 +2798,8 @@ export class CodeOperationService {
                 // an intervening parent admission cannot acquire a stale delivery mark.
                 const afterCheckpoint =
                   this.#agentResultDelivery(command) ??
-                  this.#sideTaskReportDelivery(command, windowId);
+                  this.#sideTaskReportDelivery(command, windowId) ??
+                  this.#hostOnlyDelivery(command, windowId);
                 if (afterCheckpoint !== undefined) {
                   // The delivery's own result stands, unless a Stop already
                   // journaled this start; then a Stop has nothing more to journal.
@@ -2579,8 +2816,34 @@ export class CodeOperationService {
                     SIDE_TASK_REPORT_MARK_REFUSAL,
                     "refused",
                   );
+                } else if (!this.#claimDelegationResults(command)) {
+                  turnRefusal = this.#failed(
+                    command.operationId,
+                    "unavailable",
+                    DELEGATION_RESULT_MARK_REFUSAL,
+                    "refused",
+                  );
+                } else if (
+                  !markHelperQuestionsRead(
+                    command.delivery,
+                    String(command.threadId),
+                    this.#options.helperQuestions,
+                  )
+                ) {
+                  turnRefusal = this.#failed(
+                    command.operationId,
+                    "unavailable",
+                    HELPER_QUESTION_MARK_REFUSAL,
+                    "refused",
+                  );
                 } else {
-                  if (command.delivery?.kind === "side-task-report")
+                  // A delivery the host composed is not the person
+                  // re-engaging: it keeps the thread's rest, a snooze too.
+                  if (
+                    command.delivery?.kind === "side-task-report" ||
+                    command.delivery?.kind === "delegation-result" ||
+                    command.delivery?.kind === "helper-question"
+                  )
                     this.#options.onSideTaskReportAdmitted?.(command.threadId);
                   this.#options.events.append({
                     threadId: command.threadId,
@@ -2616,6 +2879,21 @@ export class CodeOperationService {
                         ? {}
                         : { extensionSelections: command.extensionSelections }),
                       executionPolicy: turnThread.executionPolicy,
+                      ...heldTurnAutoApprove(
+                        scope.thread,
+                        // The turn's own level, before a Strict
+                        // coordinator's Plan, which is no choice made for it.
+                        turnAccessPosture(
+                          scope.thread,
+                          command,
+                          undefined,
+                          false,
+                          () => false,
+                          options.routineRun,
+                        ),
+                        turnThread,
+                        options.continuesHeldTurn !== undefined,
+                      ),
                       ...(command.delivery === undefined ? {} : { delivery: command.delivery }),
                       ...(starting.attachments.length === 0
                         ? {}
@@ -2625,6 +2903,7 @@ export class CodeOperationService {
                     },
                   });
                   resultCursor += 1;
+                  this.#settleDelegationResults(command);
                   // After the start, before the runtime: a turn with no mark
                   // is not the person's words, so a missing mark is the safe side.
                   if (options.typedByPerson === true && command.delivery === undefined) {
@@ -2659,6 +2938,9 @@ export class CodeOperationService {
                           command.delivery === undefined
                           ? options.connectorTransferSignal
                           : undefined,
+                        startWithoutAuto,
+                        options.pushesNamedHead === true && initiator === "agent",
+                        options.coordinatorHostTurn === true && options.routineRun === undefined,
                       );
               } catch (error) {
                 const category =
@@ -2722,6 +3004,17 @@ export class CodeOperationService {
       );
     }
     if (journaledByStop !== undefined) return journaledByStop;
+    // A window asks for a thread's shell when the thread opens and again while
+    // it stays in front, before any shell exists. Nothing happened on the
+    // thread, so the answer is not journaled: each row moved the thread's
+    // activity sequence, which sent a thread the person had just read back to
+    // Ready for review, and one open thread wrote a row every few seconds.
+    if (
+      command.kind === "attach-terminal" &&
+      result.kind === "terminal-state" &&
+      result.state === "unavailable"
+    )
+      return result;
     result = deliveredResult(result);
     this.#options.events.append({
       threadId: command.threadId,
@@ -2773,7 +3066,8 @@ export class CodeOperationService {
     cached: CodeOperationResult,
     stopped: CodeOperationResult,
     admissionCurrent?: () => boolean,
-    routineRun?: AutomationRunReference,
+    routineRun?: CodeRoutineRun,
+    coordinatorHostTurn = false,
   ): Promise<CodeOperationResult> {
     // A stale turn can be resumed long after the Project's provider policy
     // changed, and this path starts a real provider session. The policy admits
@@ -2817,7 +3111,9 @@ export class CodeOperationService {
           recordedTurnAccessPosture(frames),
           this.#options.isCoordinatorThread?.(String(thread.id)) === true,
           () => this.#options.threadStrict?.(thread) ?? true,
+          routineRun,
         ),
+        turnAutoApprove(thread, command, routineRun, recordedTurnAutoApprove(frames) === false),
       );
       const held: StartingTurn = {
         thread: turnThread,
@@ -2844,6 +3140,10 @@ export class CodeOperationService {
         routineRun,
         thread.workingFolderId === undefined ? undefined : root.workingDirectory,
         thread.workingFolderId === undefined ? undefined : root.rootCurrent,
+        false,
+        undefined,
+        recordedTurnAutoApprove(frames) === false,
+        coordinatorHostTurn && routineRun === undefined,
       );
       // Stopped before the runtime took it on: whatever the preparation then
       // answered (the admission refusal, or a failure of its own), the start
@@ -3203,17 +3503,30 @@ export class CodeOperationService {
       return;
     }
 
+    // The catch-up a window asked for on attach is sent before anything the
+    // shell prints after it, and does not count against the bound on frames a
+    // slow reader may queue: a window replayed many lines would otherwise be
+    // resynchronised to the short tail by the first output that followed.
+    const backlog: CodeTerminalLiveFrame[] = [];
     const queue: CodeTerminalLiveFrame[] = [];
     let wake: (() => void) | undefined;
     let resynchronise = false;
     let stopObserving: (() => void) | undefined;
+    const runningProgram = terminals.runningProgram?.bind(terminals);
+    // What the window was last told runs in place of the shell, and where its
+    // output ended, so a program that starts or ends without printing is still
+    // reported, on the next recheck.
+    let toldProgram: string | undefined;
+    let toldCharacters = 0;
     const framesOf = (emission: {
       readonly text: string;
       readonly replace: boolean;
       readonly characters: number;
       readonly snapshot: CodeOperationTerminalSnapshot;
-    }): ReadonlyArray<CodeTerminalLiveFrame> =>
-      liveFramesOf({
+    }): ReadonlyArray<CodeTerminalLiveFrame> => {
+      toldProgram = runningProgram?.(terminalId);
+      toldCharacters = emission.characters;
+      return liveFramesOf({
         terminalId: input.terminalId,
         text: emission.text,
         replace: emission.replace,
@@ -3222,14 +3535,18 @@ export class CodeOperationService {
         ...(emission.snapshot.exitCode === undefined
           ? {}
           : { exitCode: emission.snapshot.exitCode }),
+        runningProgram: toldProgram,
       });
+    };
     const follow = (afterCharacters: number) => {
       stopObserving?.();
       stopObserving = observe(
         terminalId,
         (emission) => {
           if (resynchronise) return;
-          if (queue.length >= MAX_LIVE_TERMINAL_FRAMES_QUEUED) {
+          // While the catch-up is still being sent the reader is not behind:
+          // what the shell prints meanwhile may queue as long as the catch-up.
+          if (queue.length >= MAX_LIVE_TERMINAL_FRAMES_QUEUED + backlog.length) {
             // A reader this far behind is sent where the terminal is now, not
             // every step it missed; continuing from its queue would hand it
             // output the replacement already carries.
@@ -3260,24 +3577,50 @@ export class CodeOperationService {
     revocation.signal.addEventListener("abort", wakeOnRevocation, { once: true });
     try {
       let checkedAt = 0;
+      // A window opening a shell no window read lately is told what runs in
+      // it now, not what ran when it was last read: its tab names it, and a
+      // close it may lead to asks from that name.
+      await terminals.settledRunningProgram?.(terminalId, RUNNING_PROGRAM_SETTLE_MS);
+      if (revocation.signal.aborted) return;
       // Catching the window up and observing from where that answer ended is one
       // synchronous step, so no output falls between the two.
-      const first = readSince(terminalId, input.afterCharacters ?? Number.MAX_SAFE_INTEGER);
-      queue.push(...framesOf(first));
+      const first = readSince(
+        terminalId,
+        input.afterCharacters ?? Number.MAX_SAFE_INTEGER,
+        input.replayLines === undefined ? undefined : { replayLines: input.replayLines },
+      );
+      backlog.push(...framesOf(first));
       follow(first.characters);
       for (;;) {
         if (revocation.signal.aborted) return;
         if (Date.now() - checkedAt >= LIVE_TERMINAL_RECHECK_MS) {
           if (!(await stillAuthorized()) || revocation.signal.aborted) return;
           checkedAt = Date.now();
+          const program = runningProgram?.(terminalId);
+          if (program !== toldProgram && backlog.length === 0 && queue.length === 0) {
+            toldProgram = program;
+            queue.push(
+              ...liveFramesOf({
+                terminalId: input.terminalId,
+                text: "",
+                replace: false,
+                characters: toldCharacters,
+                state: "running",
+                runningProgram: program,
+              }),
+            );
+          }
         }
         if (resynchronise) {
+          // A reader that fell behind while following is sent the short tail,
+          // as before, so a flooding shell cannot make it re-read megabytes.
           const current = readSince(terminalId, Number.MAX_SAFE_INTEGER);
           resynchronise = false;
+          backlog.length = 0;
           queue.push(...framesOf(current));
           follow(current.characters);
         }
-        const next = queue.shift();
+        const next = backlog.shift() ?? queue.shift();
         if (next !== undefined) {
           yield next;
           if (next.state !== "running") return;
@@ -3408,6 +3751,7 @@ export class CodeOperationService {
                 ? {}
                 : { browserOrigin: request.browserOrigin }),
               ...(request.canRememberForProject === true ? { canRememberForProject: true } : {}),
+              ...(request.answers === undefined ? {} : { answers: request.answers }),
               answer: {
                 threadId: scope.thread.id,
                 checkoutId: scope.checkout.id,
@@ -4271,6 +4615,7 @@ export class CodeOperationService {
   async #switchOffTerminalBrowserGrant(
     windowId: WindowId,
     command: Extract<CodeOperationCommand, { readonly kind: "revoke-terminal-browser-grant" }>,
+    actor?: EventActor,
   ): Promise<CodeOperationResult> {
     const stored = this.#options.authority.readThread(command.threadId);
     const thread =
@@ -4305,6 +4650,7 @@ export class CodeOperationService {
             windowId,
             threadId: thread.id,
             terminalId: command.terminalId,
+            ...(actor === undefined ? {} : { actor }),
           });
     let snapshot: CodeOperationTerminalSnapshot | undefined;
     try {
@@ -4501,6 +4847,27 @@ export class CodeOperationService {
       this.#isApprovedTerminalContinuation(windowId, command, thread, checkout)
     )
       return "allow";
+    // Octant's own tools show no card outside Strict (maintainer decision,
+    // 2026-12-07): an update to a pull request (title, body, draft, labels,
+    // close or reopen) asks only under Strict below Full access. Strict is
+    // read here, not taken from the command, and a host that cannot read it
+    // counts the thread as Strict.
+    if (
+      policy.decision === "prompt" &&
+      command.kind === "update-pull-request" &&
+      command.authorization.kind === "full-access" &&
+      (this.#options.threadStrict?.(thread) ?? true) === false
+    )
+      return "allow";
+    // A pull is the person's own click, fast-forward only, so outside Strict
+    // it needs no card; under Strict below Full access it needs the approval
+    // bound to it (maintainer decision, 2026-12-07).
+    if (
+      policy.decision === "prompt" &&
+      command.kind === "pull-git" &&
+      (this.#options.threadStrict?.(thread) ?? true) === false
+    )
+      return "allow";
     const approvalId =
       "authorization" in command && command.authorization.kind === "approved"
         ? command.authorization.approvalId
@@ -4585,6 +4952,9 @@ export class CodeOperationService {
     includeProductFeedback = false,
     personActor?: EventActor,
     connectorTransferSignal?: AbortSignal,
+    withoutAuto = false,
+    pushesNamedHead = false,
+    coordinatorHostTurn = false,
   ): Promise<CodeOperationResult> {
     const workingDirectory = root.workingDirectory ?? root.checkoutRoot;
     // What this request journals on another operation (a Stop's marker or an
@@ -4711,6 +5081,7 @@ export class CodeOperationService {
                   windowId,
                   threadId: thread.id,
                   terminalId: command.terminalId,
+                  ...(personActor === undefined ? {} : { actor: personActor }),
                 });
           if (browserGrant.kind === "refused") {
             return this.#terminalUnavailable(
@@ -4754,6 +5125,7 @@ export class CodeOperationService {
           checkoutId: checkout.id,
           readers: new Map(),
           ...(providerProgram === undefined ? {} : { providerProgram: true }),
+          ...(command.folder === undefined ? {} : { startedIn: folder.cwd }),
         };
         const starting = this.#options.terminals.launch({
           terminalId: command.terminalId,
@@ -4795,6 +5167,9 @@ export class CodeOperationService {
         } catch (error) {
           this.#terminalOwners.delete(command.terminalId);
           this.#options.terminalBrowserGrants?.abandon(command.terminalId);
+          if (error instanceof ServerTerminalRefusalError) {
+            return this.#failed(command.operationId, "unavailable", error.message);
+          }
           // A host without bubblewrap refuses every terminal. The person can
           // fix that, so they get the reason rather than the generic failure.
           if (
@@ -4825,7 +5200,7 @@ export class CodeOperationService {
       }
       case "revoke-terminal-browser-grant":
         // Settled before any checkout is resolved; see `execute`.
-        return this.#switchOffTerminalBrowserGrant(windowId, command);
+        return this.#switchOffTerminalBrowserGrant(windowId, command, personActor);
       case "attach-terminal": {
         const owner = await this.#resolveTerminalOwner(command, windowId, thread, checkout);
         if (owner === "unauthorized")
@@ -4835,8 +5210,8 @@ export class CodeOperationService {
             "Terminal belongs to another code thread.",
           );
         // Asking for a shell that was never started is a lookup, not a
-        // failure — the journal records the state it found instead of an
-        // operation-failed row every first open would otherwise write.
+        // failure: the surface gets the state it found, and `execute` writes
+        // no row for it.
         if (owner === "absent")
           return decodeCodeOperationResult({
             kind: "terminal-state",
@@ -5173,10 +5548,21 @@ export class CodeOperationService {
         if (git === undefined)
           return this.#failed(command.operationId, "unavailable", SERVER_OPERATION_UNAVAILABLE);
         const remoteBranch = command.remoteRef.replace(/^refs\/heads\//, "");
+        const namedHead = pushesNamedHead
+          ? await this.#namedHead(git, root.checkoutRoot, thread, command)
+          : undefined;
         const decision = decidePushBranch({
           remoteBranch,
           ownBranch: thread.deliveryTarget.branchIntent,
           baseBranch: thread.deliveryTarget.proposedBaseBranch,
+          ...(namedHead === undefined
+            ? {}
+            : {
+                verifiedNamedHead: {
+                  branch: namedHead.branch,
+                  isDefaultBranch: namedHead.defaultBranch,
+                },
+              }),
           ...(command.force === undefined ? {} : { force: command.force }),
           // The person's own click is their request; an agent's push needs an
           // approval for this act, which a standing Full access grant is not.
@@ -5207,8 +5593,59 @@ export class CodeOperationService {
             ...(command.force === undefined ? {} : { force: command.force }),
             authority: command.authorization.kind === "approved" ? "approved" : "full-access",
             executionPolicy: thread.executionPolicy,
+            ...(namedHead === undefined
+              ? {}
+              : { namedHead: { branch: namedHead.branch, worktreeRoot: namedHead.worktreeRoot } }),
           }),
         );
+      }
+      case "pull-git": {
+        if (git === undefined || git.pull === undefined)
+          return this.#failed(command.operationId, "unavailable", SERVER_OPERATION_UNAVAILABLE);
+        // What the checkout's branch holds is the person's to change; an
+        // agent's route never carries this command.
+        if (initiator !== "user")
+          return this.#failed(
+            command.operationId,
+            "unauthorized",
+            "Only the person can pull this thread's branch.",
+          );
+        const remote = thread.deliveryTarget.remoteName;
+        if (remote === undefined)
+          return this.#gitMutation(command.operationId, command.gitOperationId, "pull", {
+            status: "rejected",
+            reason: "no-remote-branch",
+          });
+        // A fast-forward runs beside a turn, the way the person's own `git
+        // pull` would; it waits only for another overwrite of this folder.
+        if (this.#overwriteInFlight(root.checkoutRoot) !== undefined)
+          return this.#failed(
+            command.operationId,
+            "conflict",
+            "Another operation is overwriting this checkout. Wait for it to finish, then pull.",
+          );
+        const strict = this.#options.threadStrict?.(thread) ?? true;
+        const pulled = this.#gitMutation(
+          command.operationId,
+          command.gitOperationId,
+          "pull",
+          await this.#overwriteCheckout(
+            root.checkoutRoot,
+            git.pull({
+              checkoutId: checkout.id,
+              checkoutRoot: root.checkoutRoot,
+              remote,
+              expectedHeadOid: command.expectedHeadOid,
+              expectedStateToken: command.expectedStateToken,
+              git: strict ? "confined" : "host",
+              timeoutMs: BACKGROUND_FETCH_TIME_LIMIT_MS,
+              executionPolicy: thread.executionPolicy,
+              // Asked again inside Git's per-checkout queue, as for a switch.
+              ...(admissionCurrent === undefined ? {} : { current: admissionCurrent }),
+            }),
+          ),
+        );
+        return pulled;
       }
       case "restore-git-checkpoint": {
         const recorded =
@@ -5473,12 +5910,15 @@ export class CodeOperationService {
           thread.workingFolderId === undefined ? undefined : root.rootCurrent,
           includeProductFeedback,
           connectorTransferSignal,
+          withoutAuto,
+          coordinatorHostTurn && routineRun === undefined,
         );
       case "answer-provider-input":
         return this.#providerInput(command, thread, root.checkoutRoot, initiator);
       case "answer-provider-approval": {
-        // Only the person's answer is kept, and only while the request still
-        // speaks for them: a device lowered after it asked answers once.
+        // A standing Project answer is the person's alone, and only while the
+        // request still speaks for them: a device lowered after it asked
+        // answers once.
         const byPerson = initiator === "user" && admissionCurrent?.() !== false;
         return this.#providerResult(
           command.operationId,
@@ -5498,8 +5938,11 @@ export class CodeOperationService {
                       : { kind: "window" as const, windowId },
                 }
               : {}),
-            ...(byPerson ? { answeredByPerson: true as const } : {}),
+            // Anyone the route let answer may keep an allow for the session.
+            ...(command.keepForSession === true ? { keepForSession: true as const } : {}),
             answeredAs: requestedAs,
+            // Anyone the route let answer may say why they declined.
+            ...(command.reason === undefined ? {} : { reason: command.reason }),
           }),
         );
       }
@@ -5582,6 +6025,7 @@ export class CodeOperationService {
     browserGrant?: TerminalBrowserGrantOutcome,
   ): CodeOperationResult {
     const transcript = includeTranscript ? snapshot.transcript.chunks.join("") : "";
+    const startedIn = this.#terminalOwners.get(snapshot.terminalId)?.startedIn;
     const base = {
       kind: "terminal-state",
       operationId,
@@ -5589,6 +6033,7 @@ export class CodeOperationService {
       state: snapshot.status,
       ...(transcript.length === 0 ? {} : { transcript: this.#options.evidence.put(transcript) }),
       ...(browserGrant === undefined ? {} : { browserGrant }),
+      ...(startedIn === undefined ? {} : { startedIn }),
     } as const;
     return snapshot.status === "exited"
       ? decodeCodeOperationResult({ ...base, state: "exited", exitCode: snapshot.exitCode ?? null })
@@ -6108,10 +6553,12 @@ export class CodeOperationService {
         )
           continue;
         const signal = stepSignal?.() ?? new AbortController().signal;
+        const commentHost = await this.#repositoryHost(thread.projectId);
+        if (commentHost === undefined) continue;
         const matches = await untilAborted(
           signal,
           this.#ownMatchingComments(
-            step.pullRequest,
+            { ...step.pullRequest, host: commentHost },
             step.commentDigest,
             step.reviewThreadId,
             signal,
@@ -6142,7 +6589,7 @@ export class CodeOperationService {
    * posted the same short text before, and only a rise shows a new post.
    */
   async #ownMatchingComments(
-    target: GhPullRequestIdentityRequest,
+    target: ForgePullRequestIdentityRequest,
     commentDigest: string,
     reviewThreadId: string | undefined,
     signal: AbortSignal = new AbortController().signal,
@@ -6151,6 +6598,7 @@ export class CodeOperationService {
     if (read === undefined) return undefined;
     const comments = await read(
       {
+        host: target.host,
         owner: target.owner,
         name: target.name,
         number: target.number,
@@ -6423,6 +6871,7 @@ export class CodeOperationService {
       | "discard"
       | "commit"
       | "switch-branch"
+      | "pull"
       | "push"
       | "restore-checkpoint"
       | "merge-run",
@@ -6830,12 +7279,111 @@ export class CodeOperationService {
     }
   }
 
+  /**
+   * A push of another local branch than the thread's own: allowed only for a
+   * branch that is checked out in a worktree of this repository and is not
+   * the base, pushed to the same name and never forced. Anything else is left
+   * to `decidePushBranch`, which refuses it.
+   */
+  async #namedHead(
+    git: CodeOperationGitPort,
+    checkoutRoot: string,
+    thread: CodeThread,
+    command: Extract<CodeOperationCommand, { readonly kind: "push-git" }>,
+  ): Promise<
+    | {
+        readonly branch: string;
+        readonly worktreeRoot: string;
+        readonly defaultBranch: boolean;
+      }
+    | undefined
+  > {
+    const branch = command.remoteRef.replace(/^refs\/heads\//, "");
+    if (
+      command.force !== undefined ||
+      command.localRef !== command.remoteRef ||
+      !command.remoteRef.startsWith("refs/heads/") ||
+      branch === thread.deliveryTarget.branchIntent ||
+      branch === thread.deliveryTarget.proposedBaseBranch
+    )
+      return undefined;
+    const held = await this.readNamedHead(thread, checkoutRoot, branch, git);
+    return held.status === "checked-out"
+      ? { branch, worktreeRoot: held.worktreeRoot, defaultBranch: held.defaultBranch }
+      : undefined;
+  }
+
+  /**
+   * Where a named head is checked out, and whether it is the repository's
+   * default branch. The push remote's `HEAD` naming it settles yes; anything
+   * else asks the forge, since that `HEAD` is only what the remote said at
+   * clone time and stays behind a rename. When the forge cannot tell, it
+   * counts as the default branch, so its push asks as one to the default
+   * branch does.
+   */
+  async readNamedHead(
+    thread: CodeThread,
+    checkoutRoot: string,
+    branch: string,
+    git: CodeOperationGitPort | undefined = this.#options.git,
+    signal: AbortSignal = new AbortController().signal,
+  ): Promise<
+    | {
+        readonly status: "checked-out";
+        readonly oid: string;
+        readonly worktreeRoot: string;
+        readonly defaultBranch: boolean;
+      }
+    | { readonly status: "absent" | "not-checked-out" | "unavailable" }
+  > {
+    const held = await git?.branchWorktree?.({
+      checkoutRoot,
+      branch,
+      remote: thread.deliveryTarget.remoteName,
+    });
+    if (held === undefined) return { status: "unavailable" };
+    if (held.status !== "checked-out") return held;
+    const defaultBranch =
+      held.defaultBranch === "yes" ||
+      ((await this.#options.pullRequests.actions
+        ?.defaultBranch?.({ threadId: thread.id }, signal)
+        .catch(() => undefined)) ?? branch) === branch;
+    return {
+      status: "checked-out",
+      oid: held.oid,
+      worktreeRoot: held.worktreeRoot,
+      defaultBranch,
+    };
+  }
+
   async #pullRequest(
     command: Extract<CodeOperationCommand, { readonly kind: "create-pull-request" }>,
     thread: CodeThread,
     checkoutRoot: string,
     git: CodeOperationGitPort | undefined,
   ): Promise<CodeOperationResult> {
+    const head = command.headBranch;
+    if (head !== undefined && head !== thread.deliveryTarget.branchIntent) {
+      // A named head opens only from a branch this repository has checked
+      // out in one of its worktrees, and never from the base.
+      if (head === thread.deliveryTarget.proposedBaseBranch || head === command.baseBranch)
+        return this.#failed(
+          command.operationId,
+          "unauthorized",
+          `${head} is the base branch, and a pull request cannot be opened from it.`,
+        );
+      const held = await git?.branchWorktree?.({ checkoutRoot, branch: head });
+      if (held?.status !== "checked-out")
+        return this.#failed(
+          command.operationId,
+          "unauthorized",
+          held?.status === "absent"
+            ? `This repository has no local branch ${head}.`
+            : held?.status === "not-checked-out"
+              ? `${head} is not checked out in a worktree of this repository, so a pull request is not opened from it.`
+              : `Where ${head} is checked out could not be read, so no pull request was opened.`,
+        );
+    }
     if ((await this.#hasGitHubRemote(checkoutRoot, git)) === false)
       return decodeCodeOperationResult({
         kind: "pull-request-state",
@@ -6853,6 +7401,9 @@ export class CodeOperationService {
         body: command.body,
         ...(command.draft === undefined ? {} : { draft: command.draft }),
         ...(command.baseBranch === undefined ? {} : { baseBranch: command.baseBranch }),
+        ...(head === undefined || head === thread.deliveryTarget.branchIntent
+          ? {}
+          : { headBranch: head }),
       },
       new AbortController().signal,
     );
@@ -7044,7 +7595,7 @@ export class CodeOperationService {
   async #settleEarlierComment(
     command: Extract<CodeOperationCommand, { readonly kind: "comment-pull-request" }>,
     thread: CodeThread,
-    target: GhPullRequestIdentityRequest,
+    target: ForgePullRequestIdentityRequest,
   ): Promise<
     | { readonly status: "posted" }
     | { readonly status: "unknown" }
@@ -7061,7 +7612,11 @@ export class CodeOperationService {
         step.commentDigest === digest &&
         step.reviewThreadId === command.reviewThreadId &&
         step.pullRequest !== undefined &&
-        this.#samePullRequest(thread.projectId, step.pullRequest, target) &&
+        this.#samePullRequest(
+          thread.projectId,
+          { ...step.pullRequest, host: target.host },
+          target,
+        ) &&
         step.priorMatches !== undefined
         ? [{ work, priorMatches: step.priorMatches }]
         : [];
@@ -7118,6 +7673,7 @@ export class CodeOperationService {
     if (located.status !== "found") return located.result(command.operationId);
     const knownLink = this.#options.pullRequestLinks?.resolveLink?.({
       projectId: thread.projectId,
+      host: located.target.host,
       repositoryOwner: located.target.owner,
       repositoryName: located.target.name,
       number: located.target.number,
@@ -7214,7 +7770,7 @@ export class CodeOperationService {
     | {
         readonly status: "found";
         readonly pullRequest: CodeOperationPullRequestIdentity;
-        readonly target: GhPullRequestIdentityRequest;
+        readonly target: ForgePullRequestIdentityRequest;
       }
     | {
         readonly status: "missing";
@@ -7228,8 +7784,10 @@ export class CodeOperationService {
       new AbortController().signal,
       checkoutId,
     );
-    if (located?.status === "found") {
-      const target = pullRequestTargetOf(located.pullRequest);
+    const thread = this.#options.authority.readThread(threadId);
+    const host = thread === undefined ? undefined : await this.#repositoryHost(thread.projectId);
+    if (located?.status === "found" && host !== undefined) {
+      const target = pullRequestTargetOf(located.pullRequest, host);
       if (target !== undefined)
         return { status: "found", pullRequest: located.pullRequest, target };
     }
@@ -7245,7 +7803,7 @@ export class CodeOperationService {
 
   #actionResult(
     operationId: CodeOperationCommand["operationId"],
-    done: GhPullRequestActionResult,
+    done: ForgePullRequestActionResult,
     pullRequest: CodeOperationPullRequestIdentity,
     draft: boolean | undefined,
   ): CodeOperationResult {
@@ -7365,20 +7923,22 @@ export class CodeOperationService {
 
   #samePullRequest(
     projectId: CodeThread["projectId"],
-    left: GhPullRequestIdentityRequest,
-    right: GhPullRequestIdentityRequest,
+    left: ForgePullRequestIdentityRequest,
+    right: ForgePullRequestIdentityRequest,
   ): boolean {
     if (samePullRequest(left, right)) return true;
     const links = this.#options.pullRequestLinks;
     if (links?.resolveLink === undefined) return false;
     const leftLink = links.resolveLink({
       projectId,
+      host: left.host,
       repositoryOwner: left.owner,
       repositoryName: left.name,
       number: left.number,
     });
     const rightLink = links.resolveLink({
       projectId,
+      host: right.host,
       repositoryOwner: right.owner,
       repositoryName: right.name,
       number: right.number,
@@ -7400,9 +7960,12 @@ export class CodeOperationService {
     const lookup =
       splitRepositoryName(pr.baseRepository) ??
       splitRepositoryName(thread.deliveryTarget.proposedBaseRepository);
+    const host = await this.#repositoryHost(thread.projectId);
+    if (host === undefined) return;
     await this.#options.pullRequestLinks
       .recordObservation({
         projectId: thread.projectId,
+        host,
         repositoryOwner: repo.owner,
         repositoryName: repo.name,
         ...(lookup !== undefined &&
@@ -7424,6 +7987,21 @@ export class CodeOperationService {
       .catch(() => undefined);
   }
 
+  async #repositoryHost(projectId: CodeThread["projectId"]): Promise<string | undefined> {
+    return this.#options.repositoryHost === undefined
+      ? "github.com"
+      : await this.#options.repositoryHost(projectId);
+  }
+
+  /** github.com, a recognised GitHub host, or an Enterprise host `gh` admits. */
+  #isGitHubRemote(url: string | undefined): boolean {
+    if (url === undefined) return false;
+    return (
+      parseGithubRemote(url, this.#options.admittedGithubHosts?.() ?? new Set<string>()).status ===
+      "resolved"
+    );
+  }
+
   /** Read with the checkout's own Git: a server thread's runs on its server. */
   async #hasGitHubRemote(
     checkoutRoot: string,
@@ -7433,8 +8011,8 @@ export class CodeOperationService {
     if (remotes === undefined) return undefined;
     return remotes.some(
       (remote) =>
-        (remote.fetch.kind === "network" && isGitHubRemote(remote.fetch.url)) ||
-        (remote.push.kind === "network" && isGitHubRemote(remote.push.url)),
+        (remote.fetch.kind === "network" && this.#isGitHubRemote(remote.fetch.url)) ||
+        (remote.push.kind === "network" && this.#isGitHubRemote(remote.push.url)),
     );
   }
 
@@ -7451,6 +8029,9 @@ export class CodeOperationService {
     folderCurrent?: () => boolean,
     includeProductFeedback = false,
     connectorTransferSignal?: AbortSignal,
+    /** The turn runs without Auto whatever its thread's, for its whole run. */
+    withoutAuto = false,
+    coordinatorHostTurn = false,
   ): Promise<CodeOperationResult> {
     // `thread` carries the level this turn runs at: the composer's, a
     // recorded start's, or a Strict coordinator's Plan, clamped to the
@@ -7813,6 +8394,7 @@ export class CodeOperationService {
     const turn = await this.#options.turns.start({
       windowId,
       thread,
+      ...(withoutAuto ? { withoutAuto: true as const } : {}),
       operationId: command.operationId,
       sessionId: command.sessionId,
       ...(providerRoot === undefined ? {} : { providerRoot }),
@@ -7831,6 +8413,9 @@ export class CodeOperationService {
       ...(admissionCurrent === undefined ? {} : { admissionCurrent }),
       ...(connectorTransferSignal === undefined ? {} : { connectorTransferSignal }),
       ...(routineRun === undefined ? {} : { routineRun }),
+      ...(coordinatorHostTurn && routineRun === undefined
+        ? { coordinatorHostTurn: true as const }
+        : {}),
       // A message is delivered when a provider has it, not when the turn was
       // taken on: the runtime launches after this call returns, and a host
       // that stopped in between would have journaled a delivery, dropped the
@@ -8234,6 +8819,7 @@ export class CodeOperationService {
         : { evidence: this.#options.evidence.put(turn.evidence) }),
       ...(turn.failure === undefined ? {} : { failure: turn.failure }),
       ...(turn.admission === undefined ? {} : { admission: turn.admission }),
+      ...(turn.declineReason === undefined ? {} : { declineReason: turn.declineReason }),
     });
   }
 
@@ -8461,6 +9047,142 @@ export class CodeOperationService {
     });
   }
 
+  /** Settles the claimed results as delivered once their turn is journaled. */
+  #settleDelegationResults(
+    command: Extract<CodeOperationCommand, { readonly kind: "start-provider-turn" }>,
+  ): void {
+    const mark = command.delivery;
+    if (mark?.kind !== "delegation-result") return;
+    this.#options.delegationResults?.delivered(
+      String(command.threadId),
+      mark.requestIds.map(String),
+    );
+  }
+
+  /**
+   * Claims the remote results a delivery turn carries just before it is
+   * journaled: the thread is marked as having read them, so a `wait` that took
+   * one first refuses the turn instead. They are settled as delivered once the
+   * turn is journaled.
+   */
+  #claimDelegationResults(
+    command: Extract<CodeOperationCommand, { readonly kind: "start-provider-turn" }>,
+  ): boolean {
+    const mark = command.delivery;
+    if (mark?.kind !== "delegation-result") return true;
+    return (
+      this.#options.delegationResults?.claim(
+        String(command.threadId),
+        mark.requestIds.map(String),
+      ) === true
+    );
+  }
+
+  /**
+   * The remote results a start-provider-turn claims to carry, or the helpers'
+   * questions it wakes the thread for: only the host delivers them, a turn
+   * already carrying the mark answers a retry, an active turn holds the
+   * parent busy, and an item no longer owed to this thread is refused before
+   * anything journals.
+   */
+  #hostOnlyDelivery(
+    command: Extract<CodeOperationCommand, { readonly kind: "start-provider-turn" }>,
+    windowId: WindowId,
+  ): CodeOperationResult | undefined {
+    const delivery = hostOnlyDelivery(command.delivery, String(command.threadId), {
+      delegationResults: this.#options.delegationResults,
+      helperQuestions: this.#options.helperQuestions,
+    });
+    if (delivery === undefined) return undefined;
+    if (!isRoutineHostScope(windowId)) {
+      return this.#failed(
+        command.operationId,
+        "unauthorized",
+        `Only the host may deliver a ${delivery.noun} into a Code thread.`,
+      );
+    }
+    const history = this.#options.events.historyForThread(command.threadId);
+    if (history.status !== "ok")
+      return this.#failed(
+        command.operationId,
+        "unavailable",
+        "Code delivery history must be rebuilt before another delivery can start.",
+      );
+    const existing = history.frames.find(
+      (frame) =>
+        frame.event.kind === "conversation-turn-started" &&
+        markCarries(frame.event.delivery, delivery),
+    );
+    if (existing === undefined) {
+      if (!delivery.owed())
+        return this.#failed(
+          command.operationId,
+          "invalid",
+          `A named ${delivery.noun} is not owed to this thread.`,
+        );
+      if (
+        history.frames.some(
+          (frame) =>
+            String(frame.operationId) === String(command.operationId) &&
+            frame.event.kind === "conversation-turn-started",
+        )
+      )
+        return this.#failed(
+          command.operationId,
+          "invalid",
+          "Provider turn identity does not match the requested delivery.",
+        );
+      const latestStart = history.frames.findLast(
+        (frame) => frame.event.kind === "conversation-turn-started",
+      );
+      if (
+        latestStart !== undefined &&
+        !history.frames.some(
+          (frame) =>
+            String(frame.operationId) === String(latestStart.operationId) &&
+            (isTerminalSettlement(frame.event) ||
+              (frame.event.kind === "operation-result" &&
+                frame.event.result.kind === "operation-failed")),
+        )
+      )
+        return this.#failed(
+          command.operationId,
+          "waiting",
+          "The Code parent already has an active turn.",
+        );
+      // Read again here, after the checkpoint's wait too: a Done mark the
+      // person set meanwhile holds the result, where admitting it would
+      // reopen the thread.
+      if (this.#options.authority.readThread(command.threadId)?.completedAt !== undefined)
+        return this.#failed(
+          command.operationId,
+          "waiting",
+          `The Code thread is marked Done; a ${delivery.noun} waits until it is reopened.`,
+        );
+      return undefined;
+    }
+    // Retrying the original operation keeps Code's launch and settlement recovery.
+    if (String(existing.operationId) === String(command.operationId)) return undefined;
+    const recordedResult = history.frames.findLast(
+      (frame) =>
+        String(frame.operationId) === String(existing.operationId) &&
+        frame.event.kind === "operation-result",
+    );
+    return decodeCodeOperationResult({
+      kind: "provider-turn-state",
+      operationId: existing.operationId,
+      state:
+        recordedResult?.event.kind === "operation-result" &&
+        recordedResult.event.result.kind === "provider-turn-state"
+          ? recordedResult.event.result.state
+          : "waiting",
+      ...(existing.event.kind === "conversation-turn-started" &&
+      existing.event.delivery !== undefined
+        ? { delivery: existing.event.delivery }
+        : {}),
+    });
+  }
+
   /** Marks the thread before a turn carrying reports is journaled; see `SideTaskReportAdmission`. */
   #markSideTaskReports(
     command: Extract<CodeOperationCommand, { readonly kind: "start-provider-turn" }>,
@@ -8611,16 +9333,6 @@ export class CodeOperationService {
   }
 }
 
-function isGitHubRemote(url: string | undefined): boolean {
-  if (url === undefined) return false;
-  if (url.startsWith("git@github.com:")) return true;
-  try {
-    return new URL(url).hostname === "github.com";
-  } catch {
-    return false;
-  }
-}
-
 /**
  * The images a turn's durable start recorded, in the order it recorded them.
  */
@@ -8649,6 +9361,12 @@ function recordedTurnAccessPosture(
  * cannot resume after the user has taken that grant away. Otherwise the
  * composer intent is clamped to the thread: the host never grants more than
  * the thread already allows.
+ *
+ * The one exception is a routine's turn the dispatcher starts at the level the
+ * routine was given (`routineRun`, which the wire command cannot carry): it
+ * runs at that level, above or below the thread's, since the routine's level
+ * is its own grant. Plan still wins: a run in a Plan thread is a Plan turn,
+ * as a message the person queued there would be.
  */
 function turnAccessPosture(
   thread: CodeThread,
@@ -8656,23 +9374,111 @@ function turnAccessPosture(
   recorded: CodeThread["executionPolicy"] | undefined,
   coordinator: boolean,
   strict: () => boolean,
+  routineRun: AutomationRunReference | undefined,
 ): CodeThread["executionPolicy"] {
   const requested = recorded ?? command.executionPolicy;
-  const posture = clampTurnAccessPosture({
-    thread: thread.executionPolicy,
-    ...(requested === undefined ? {} : { requested }),
-  });
+  const posture =
+    routineTurnAtItsLevel(thread, command, routineRun) && requested !== undefined
+      ? requested
+      : clampTurnAccessPosture({
+          thread: thread.executionPolicy,
+          ...(requested === undefined ? {} : { requested }),
+        });
   // Under Strict a coordinator reads and its workers write: its turns run
   // under Plan's read-only gate, whatever level the person gave the thread.
   // Outside Strict its turns run at that level, like any thread's.
   return coordinator ? coordinatorTurnPosture(posture, strict()) : posture;
 }
 
+/** Whether a routine run's turn runs at the level its routine was given (Plan aside). */
+function routineTurnAtItsLevel(
+  thread: CodeThread,
+  command: Extract<CodeOperationCommand, { readonly kind: "start-provider-turn" }>,
+  routineRun: AutomationRunReference | undefined,
+): boolean {
+  return (
+    routineRun !== undefined &&
+    command.executionPolicy !== undefined &&
+    thread.executionPolicy !== "plan"
+  );
+}
+
+/**
+ * The Auto a routine run's turn takes in place of its thread's: the routine's
+ * own when it runs at its level, since Auto and Ask first share a posture.
+ */
+function routineTurnAutoApprove(
+  thread: CodeThread,
+  command: Extract<CodeOperationCommand, { readonly kind: "start-provider-turn" }>,
+  routineRun: CodeRoutineRun | undefined,
+): boolean | undefined {
+  return routineTurnAtItsLevel(thread, command, routineRun)
+    ? routineRun?.autoApprove === true
+    : undefined;
+}
+
+/**
+ * The Auto a provider turn takes in place of its thread's, if any. A recorded
+ * start that ran without Auto, or a usage-limit continuation of such a turn,
+ * stays without it: a recovered or continued turn never gains Auto its start
+ * did not have. A turn that had Auto keeps it only while the thread (or the
+ * routine starting it) still grants it.
+ */
+function turnAutoApprove(
+  thread: CodeThread,
+  command: Extract<CodeOperationCommand, { readonly kind: "start-provider-turn" }>,
+  routineRun: CodeRoutineRun | undefined,
+  withoutAuto: boolean,
+): boolean | undefined {
+  if (withoutAuto) return false;
+  return routineTurnAutoApprove(thread, command, routineRun);
+}
+
+/**
+ * The Auto fact a turn's start journals, only for a turn held apart from its
+ * thread: one whose level (before a Strict coordinator's Plan) or Auto
+ * differs from the thread's own at its start (a level chosen for one message,
+ * a routine's own level or Auto), or a recovery or usage-limit continuation of
+ * a held turn. A window that sends the thread's own level clamps to it and is
+ * not held. A usage-limit resume reads the fact: a held turn's continuation
+ * keeps what was chosen for it, and any other follows its thread, as the next
+ * turn would.
+ */
+function heldTurnAutoApprove(
+  thread: CodeThread,
+  ownLevel: CodeThread["executionPolicy"],
+  turnThread: CodeThread,
+  continuesHeld: boolean,
+): { readonly autoApprove?: boolean } {
+  const turnAuto = turnThread.autoApprove === true;
+  const held =
+    continuesHeld ||
+    ownLevel !== thread.executionPolicy ||
+    turnAuto !== (thread.autoApprove === true);
+  return held ? { autoApprove: turnAuto } : {};
+}
+
+function recordedTurnAutoApprove(
+  frames: ReadonlyArray<CodeOperationEventFrame>,
+): boolean | undefined {
+  for (const frame of frames) {
+    if (frame.event.kind === "conversation-turn-started") return frame.event.autoApprove;
+  }
+  return undefined;
+}
+
 function threadForTurn(
   thread: CodeThread,
   executionPolicy: CodeThread["executionPolicy"],
+  autoApprove?: boolean,
 ): CodeThread {
-  return thread.executionPolicy === executionPolicy ? thread : { ...thread, executionPolicy };
+  const sameAuto = autoApprove === undefined || (thread.autoApprove === true) === autoApprove;
+  if (thread.executionPolicy === executionPolicy && sameAuto) return thread;
+  return {
+    ...thread,
+    executionPolicy,
+    ...(sameAuto || autoApprove === undefined ? {} : { autoApprove }),
+  };
 }
 
 function sameConversationStart(
@@ -8855,6 +9661,10 @@ function operationFor(kind: CodeOperationCommand["kind"]): CodeOperation {
     // repository: a Git effect that Plan never performs and every gated
     // posture prompts on.
     case "switch-git-branch":
+      return "commit";
+    // A pull moves the branch and rewrites files like a commit or a switch;
+    // Plan never performs it.
+    case "pull-git":
       return "commit";
     case "push-git":
       return "push";

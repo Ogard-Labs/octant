@@ -2376,6 +2376,51 @@ describe("ProviderService", () => {
     ).rejects.toMatchObject({ failure: { category: "unsupported" } });
   });
 
+  it("journals a person enabling and disabling Claude Code Mode without stopping active sessions, and refuses non-Claude accounts", async () => {
+    const fixture = serviceFixture({
+      instances: [claudeProvider(), provider({ id: otherId, displayName: "OpenCode other" })],
+    });
+    fixture.runtime.setObservedState(observation());
+    fixture.runtime.setActiveSessionCount(instanceId, 1);
+    const invalidate = vi.spyOn(fixture.runtime, "invalidateRuntime");
+
+    await expect(
+      fixture.service.execute(windowId, {
+        kind: "set-claude-code-mode",
+        instanceId,
+        expectedVersion: 1,
+        enabled: true,
+      }),
+    ).resolves.toMatchObject({
+      kind: "provider-updated",
+      instance: { version: 2, configuration: { codeMode: true } },
+    });
+    expect(fixture.persistence.readProviderInstance(instanceId)).toMatchObject({
+      configuration: { codeMode: true },
+    });
+    expect(invalidate).not.toHaveBeenCalled();
+    expect(fixture.runtime.observedState(instanceId)).toMatchObject({ readiness: "ready" });
+
+    const off = await fixture.service.execute(windowId, {
+      kind: "set-claude-code-mode",
+      instanceId,
+      expectedVersion: 2,
+      enabled: false,
+    });
+    expect(
+      off.kind === "provider-updated" ? off.instance.configuration : undefined,
+    ).not.toHaveProperty("codeMode");
+
+    await expect(
+      fixture.service.execute(windowId, {
+        kind: "set-claude-code-mode",
+        instanceId: otherId,
+        expectedVersion: 1,
+        enabled: true,
+      }),
+    ).rejects.toMatchObject({ failure: { category: "unsupported" } });
+  });
+
   it("journals a person turning a key provider's own setup off and back on without stopping its sessions, and refuses other providers", async () => {
     const piId = decodeProviderInstanceId("70000000-0000-4000-8000-0000000000aa");
     const fixture = serviceFixture({

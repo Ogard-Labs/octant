@@ -92,10 +92,36 @@ describe("hard lines on a shell command nothing else reviews", () => {
     expect(lineOf("gh pr create --fill && gh pr edit --add-label ready")).toBeUndefined();
   });
 
-  it("refuses a merge the person did not ask for, however it is spelled", () => {
+  it("refuses a merge, however it is spelled, where the Project's Agents may merge switch is off or cannot be read", () => {
     expect(lineOf("gh pr merge 7 --squash")).toBe("merge-not-asked");
     expect(lineOf("gh api --method PUT repos/o/r/pulls/7/merge")).toBe("merge-not-asked");
     expect(lineOf('gh pr merge "$N"')).toBe("merge-not-asked");
+    expect(
+      forgeShellHardLine(forgeShellChanges("gh pr merge 7 --squash"), {
+        ...threads,
+        agentsMayMerge: false,
+      }),
+    ).toBe("merge-not-asked");
+  });
+
+  it("lets a merge through where the Project lets agents merge, and still refuses a force-push beside it", () => {
+    const merging = { ...threads, agentsMayMerge: true };
+    for (const command of [
+      "gh pr merge 7 --squash",
+      "gh api --method PUT repos/o/r/pulls/7/merge",
+      "gh pr merge 7 --auto --squash",
+    ]) {
+      expect(forgeShellHardLine(forgeShellChanges(command), merging), command).toBeUndefined();
+    }
+    expect(
+      forgeShellHardLine(forgeShellChanges("gh pr merge 7 && git push --force"), merging),
+    ).toBe("force-push-not-asked");
+    expect(
+      forgeShellHardLine(
+        forgeShellChanges("gh pr merge 7 && git push origin feature/theirs"),
+        merging,
+      ),
+    ).toBe("other-thread-branch");
   });
 
   it("refuses a plain force-push, and a forced or deleting push off the thread's own branch", () => {

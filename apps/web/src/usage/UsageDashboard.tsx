@@ -12,16 +12,15 @@ import type { ProviderInstanceId, ProviderModelId } from "@octant/contracts/prov
 import type { HostId } from "@octant/contracts/host";
 import type { UsageClient } from "@octant/client-runtime/usage-client";
 import {
-  AlertTriangle,
+  TriangleAlert,
   ChevronDown,
   ChevronUp,
   Download,
-  Eraser,
   Filter,
   RefreshCw,
   Trash2,
 } from "../ui/icons";
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useRef, useState, type ReactNode } from "react";
 import { SurfaceHeader, SurfaceSection } from "../surface/SurfaceHeader";
 import { OctantConfirmDialog } from "../ui/base/OctantConfirmDialog";
 import { OctantDialogPresence } from "../ui/base/OctantDialogPresence";
@@ -39,6 +38,7 @@ export interface UsageDashboardProps {
   readonly client: UsageClient;
   readonly isNarrow?: boolean;
   readonly showHeading?: boolean;
+  readonly sourceControl?: ReactNode;
 }
 
 type DashboardStatus = "loading" | "ready" | "error";
@@ -211,6 +211,9 @@ export function UsageDashboard(props: UsageDashboardProps) {
   if (status === "loading") {
     return (
       <section aria-label="Usage dashboard" aria-busy="true" className="usage-dashboard">
+        {props.sourceControl === undefined ? null : (
+          <div className="surface-toolbar">{props.sourceControl}</div>
+        )}
         <p className="oct-row-detail usage-dashboard__status" role="status">
           Loading usage data…
         </p>
@@ -221,8 +224,11 @@ export function UsageDashboard(props: UsageDashboardProps) {
   if (status === "error") {
     return (
       <section aria-label="Usage dashboard" className="usage-dashboard">
+        {props.sourceControl === undefined ? null : (
+          <div className="surface-toolbar">{props.sourceControl}</div>
+        )}
         <OctantAlert className="usage-dashboard__error" tone="danger">
-          <AlertTriangle aria-hidden="true" size={16} />
+          <TriangleAlert aria-hidden="true" size={16} />
           <p>{errorMessage}</p>
           <OctantButton onClick={() => void load()} size="sm" type="button">
             Retry
@@ -246,6 +252,7 @@ export function UsageDashboard(props: UsageDashboardProps) {
       {props.showHeading === false ? null : <SurfaceHeader title="Usage" />}
 
       <div className="surface-toolbar">
+        {props.sourceControl}
         <OctantButton
           aria-controls="usage-dashboard-filters"
           aria-expanded={filtersOpen}
@@ -254,15 +261,15 @@ export function UsageDashboard(props: UsageDashboardProps) {
           type="button"
           variant="ghost"
         >
-          <Filter aria-hidden="true" size={14} />
+          <Filter aria-hidden="true" size={16} />
           <span>Filters</span>
           {activeFilterCount === 0 ? null : (
             <span className="oct-meta usage-dashboard__filter-count">{activeFilterCount}</span>
           )}
           {filtersOpen ? (
-            <ChevronUp aria-hidden="true" size={14} />
+            <ChevronUp aria-hidden="true" size={16} />
           ) : (
-            <ChevronDown aria-hidden="true" size={14} />
+            <ChevronDown aria-hidden="true" size={16} />
           )}
         </OctantButton>
         <span className="surface-toolbar__spacer" />
@@ -273,7 +280,7 @@ export function UsageDashboard(props: UsageDashboardProps) {
           type="button"
           variant="ghost"
         >
-          <RefreshCw aria-hidden="true" size={14} />
+          <RefreshCw aria-hidden="true" size={16} />
         </OctantButton>
       </div>
 
@@ -286,7 +293,7 @@ export function UsageDashboard(props: UsageDashboardProps) {
       ) : null}
       {status === "ready" && errorMessage !== undefined ? (
         <OctantAlert className="usage-dashboard__error" tone="danger">
-          <AlertTriangle aria-hidden="true" size={16} />
+          <TriangleAlert aria-hidden="true" size={16} />
           <p>{errorMessage}</p>
           <OctantButton onClick={() => void load()} size="sm" type="button">
             Retry
@@ -892,10 +899,10 @@ function UsageControls(props: UsageControlsProps) {
         actions={
           <>
             <OctantButton onClick={props.onExportCsv} size="sm" type="button" variant="ghost">
-              <Download aria-hidden="true" size={14} /> Export CSV
+              <Download aria-hidden="true" size={16} /> Export CSV
             </OctantButton>
             <OctantButton onClick={props.onExportJson} size="sm" type="button" variant="ghost">
-              <Download aria-hidden="true" size={14} /> Export JSON
+              <Download aria-hidden="true" size={16} /> Export JSON
             </OctantButton>
           </>
         }
@@ -920,7 +927,7 @@ function UsageControls(props: UsageControlsProps) {
               {/* These two delete records; they were styled exactly like the
                   Export buttons above them. */}
               <OctantButton onClick={props.onRetain} size="sm" type="button" variant="destructive">
-                <Eraser aria-hidden="true" size={14} /> Purge older than 30 days
+                <Trash2 aria-hidden="true" size={16} /> Purge older than 30 days
               </OctantButton>
             </div>
           </li>
@@ -933,7 +940,7 @@ function UsageControls(props: UsageControlsProps) {
             </div>
             <div className="surface-row__control">
               <OctantButton onClick={props.onReset} size="sm" type="button" variant="destructive">
-                <Trash2 aria-hidden="true" size={14} /> Reset all usage
+                <Trash2 aria-hidden="true" size={16} /> Reset all usage
               </OctantButton>
             </div>
           </li>

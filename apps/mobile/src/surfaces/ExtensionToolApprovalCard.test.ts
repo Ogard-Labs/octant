@@ -37,6 +37,7 @@ afterEach(() => {
 function hostWithOnePrompt(
   outsideContent?: unknown,
   answerCovers?: "call" | "server" | "server-on-thread",
+  askedByApp?: true,
 ) {
   const answers: Array<unknown> = [];
   let answered = false;
@@ -68,6 +69,7 @@ function hostWithOnePrompt(
                 rememberable: answerCovers === "server",
                 ...(answerCovers === undefined ? {} : { answerCovers }),
                 ...(outsideContent === undefined ? {} : { outsideContent }),
+                ...(askedByApp === undefined ? {} : { askedByApp }),
               },
             ],
       );
@@ -152,6 +154,40 @@ describe("MCP tool prompt on the phone", () => {
 
     expect(answers).toEqual([{ kind: "decide", approvalId, decision: "approved" }]);
     expect(container.querySelector('[data-testid="mobile-extension-tool-approval"]')).toBeNull();
+  });
+
+  it("an app's call card on the phone says the app asked and offers allow once and decline only", async () => {
+    const { transport, answers } = hostWithOnePrompt(undefined, "call", true);
+    const container = document.createElement("div");
+    document.body.appendChild(container);
+    const root = createRoot(container);
+    roots.push(root);
+    await act(async () => {
+      root.render(
+        createElement(ThemeProvider, {
+          preference: "light",
+          surfaceStyle: "flat",
+          children: createElement(ExtensionToolApprovalCard, {
+            transport,
+            actsAsHostPerson: true,
+            authenticator: confirming(),
+            threadId,
+            refreshIntervalMs: 60_000,
+          }),
+        }),
+      );
+    });
+
+    expect(container.textContent).toContain("The app asks to run search");
+    expect(container.textContent).toContain("asked for this call, not the model");
+    expect(choices(container)).toEqual(["Allow once", "Decline"]);
+    const allow = [...container.querySelectorAll('[role="button"]')].find(
+      (node) => node.textContent?.trim() === "Allow once",
+    );
+    await act(async () => {
+      (allow as HTMLElement | undefined)?.click();
+    });
+    expect(answers).toEqual([{ kind: "decide", approvalId, decision: "approved" }]);
   });
 
   it("offers the whole server or this tool alone where the host keeps the answer, and says what allowing covers", async () => {

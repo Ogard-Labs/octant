@@ -2,7 +2,12 @@ import { act, render, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { CommandPalette } from "./CommandPalette";
-import { NeedsYouProvider, OctantCommandProvider, type NeedsYouSource } from "./CommandRegistry";
+import {
+  NeedsYouProvider,
+  OctantCommandProvider,
+  useOctantCommands,
+  type NeedsYouSource,
+} from "./CommandRegistry";
 import type { OctantCommand } from "./commandModel";
 import {
   codeApproval,
@@ -248,7 +253,7 @@ describe("CommandPalette", () => {
 
     await openPalette(user);
 
-    expect(screen.getByRole("option", { name: /Toggle Zen desk/ })).toHaveTextContent("⌘⇧E");
+    expect(screen.getByRole("option", { name: /Toggle Zen desk/ })).toHaveTextContent("⌘⌥E");
   });
 
   it("names where commands come from and the close key in a quiet footer, without mechanism words", async () => {
@@ -378,5 +383,54 @@ describe("CommandPalette", () => {
     harness(hostCommands());
     await openPalette(user);
     expect(screen.queryByRole("group", { name: "Needs you" })).not.toBeInTheDocument();
+  });
+
+  it("keeps the published command array reference stable across re-renders while running the latest closure", () => {
+    const firstRun = vi.fn();
+    const secondRun = vi.fn();
+    const observed: Array<ReadonlyArray<OctantCommand>> = [];
+
+    function Reader() {
+      observed.push(useOctantCommands());
+      return null;
+    }
+
+    const firstCommands: ReadonlyArray<OctantCommand> = [
+      {
+        id: "mode:chat",
+        title: "Switch to Chat",
+        group: "Modes",
+        action: { kind: "run", run: firstRun },
+      },
+    ];
+    const secondCommands: ReadonlyArray<OctantCommand> = [
+      {
+        id: "mode:chat",
+        title: "Switch to Chat",
+        group: "Modes",
+        action: { kind: "run", run: secondRun },
+      },
+    ];
+
+    const view = render(
+      <OctantCommandProvider commands={firstCommands}>
+        <Reader />
+      </OctantCommandProvider>,
+    );
+    expect(observed).toHaveLength(1);
+
+    view.rerender(
+      <OctantCommandProvider commands={secondCommands}>
+        <Reader />
+      </OctantCommandProvider>,
+    );
+    expect(observed).toHaveLength(2);
+    expect(observed[1]).toBe(observed[0]);
+
+    const published = observed[1]?.[0];
+    expect(published?.action.kind).toBe("run");
+    if (published?.action.kind === "run") published.action.run();
+    expect(firstRun).not.toHaveBeenCalled();
+    expect(secondRun).toHaveBeenCalledOnce();
   });
 });

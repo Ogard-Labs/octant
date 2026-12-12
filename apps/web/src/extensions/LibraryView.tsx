@@ -8,7 +8,7 @@ import type {
   ExtensionCommandFailure,
   ExtensionPackagePreview,
 } from "@octant/contracts/extension-rpc";
-import { BookOpen, Check, Puzzle, Search, Server, X } from "../ui/icons";
+import { BookOpen, Check, Puzzle, Search, HostTower, X } from "../ui/icons";
 import {
   useEffect,
   useId,
@@ -23,7 +23,7 @@ import { thisComputerName, useHostPlatform } from "../platform";
 import { ProviderGlyph } from "../providers/ProviderGlyph";
 import { SettingsSection } from "../settings/primitives";
 import { OctantAlert } from "../ui/base/OctantAlert";
-import { OctantBadge } from "../ui/base/OctantBadge";
+import { OctantStatusChip } from "../ui/base/OctantStatusChip";
 import { OctantButton } from "../ui/base/OctantButton";
 import { OctantDialog } from "../ui/base/OctantDialog";
 import { OctantDialogPresence } from "../ui/base/OctantDialogPresence";
@@ -35,6 +35,8 @@ import { OctantToggleGroup, OctantToggleGroupItem } from "../ui/base/OctantToggl
 import { connectConnector, connectPaperLocalServer } from "./connectConnector";
 import { connectorLogoInks } from "../theme/connectorBrandColors";
 import { CONNECTOR_LOGOS } from "./connectorLogos";
+import { HOME_WIDGET_READ_DESCRIPTIONS } from "@octant/contracts/home-widgets";
+import { HomeWidgetTrustList, type HomeWidgetTrustEntry } from "./homeWidgetReview";
 import { McpServerSignInControl } from "./McpServerSignInControl";
 import { ConnectionStatus, connectionNeedsAttention } from "./ServerConnections";
 import {
@@ -54,7 +56,6 @@ import {
   type LibraryKind,
   type LibrarySteps,
 } from "./libraryModel";
-import { MARK_TICK_STROKE_WIDTH } from "../ui/IconDefaults";
 
 const KINDS: ReadonlyArray<LibraryKind> = ["connector", "plugin", "skill", "mcp-server"];
 const STATE_FILTERS = [
@@ -619,7 +620,7 @@ function LibraryRow(props: LibraryRowProps) {
         className="library__open"
         onClick={(event) => props.onOpen(event.currentTarget)}
         type="button"
-        variant="ghost"
+        variant="bare"
       >
         {item.name}
       </OctantButton>
@@ -651,7 +652,7 @@ function LibraryRow(props: LibraryRowProps) {
             On
           </span>
         ) : (
-          <OctantBadge variant="secondary">{item.stateLabel}</OctantBadge>
+          <OctantStatusChip tone="neutral">{item.stateLabel}</OctantStatusChip>
         )}
       </span>
     </article>
@@ -681,6 +682,8 @@ function logoInkStyle(connectorId: string): CSSProperties {
 
 export function LibraryMark(props: { readonly item: LibraryItem; readonly large?: boolean }) {
   const { item } = props;
+  // Logos fill the tile at the size they were drawn for; the kind glyphs are
+  // interface icons, which the family draws at 20 and never scales up to 24.
   const size = props.large === true ? 24 : 20;
   const logo = item.connectorId === undefined ? undefined : CONNECTOR_LOGOS[item.connectorId];
   let mark: ReactNode;
@@ -707,11 +710,11 @@ export function LibraryMark(props: { readonly item: LibraryItem; readonly large?
       </span>
     );
   } else if (item.kind === "skill") {
-    mark = <BookOpen aria-hidden="true" size={size} />;
+    mark = <BookOpen aria-hidden="true" size={20} />;
   } else if (item.kind === "mcp-server") {
-    mark = <Server aria-hidden="true" size={size} />;
+    mark = <HostTower aria-hidden="true" size={20} />;
   } else {
-    mark = <Puzzle aria-hidden="true" size={size} />;
+    mark = <Puzzle aria-hidden="true" size={20} />;
   }
   return (
     <span
@@ -758,11 +761,7 @@ function StepLadder(props: { readonly steps: LibrarySteps }) {
       {STEP_LABEL.map(([key, label], index) => (
         <li className="library__step" data-step={props.steps[key]} key={key}>
           <span aria-hidden="true" className="library__step-mark">
-            {props.steps[key] === "done" ? (
-              <Check size={12} strokeWidth={MARK_TICK_STROKE_WIDTH} />
-            ) : (
-              index + 1
-            )}
+            {props.steps[key] === "done" ? <Check size={12} weight="fill" /> : index + 1}
           </span>
           <span>{label}</span>
           <span className="sr-only">
@@ -1012,6 +1011,19 @@ function LibraryDetail(props: LibraryDetailProps) {
   const keyErrorId = `${titleId}-key-error`;
   const reviewable = available && item.marketplaceExtensionId !== undefined;
   const preview = props.inspection?.status === "ready" ? props.inspection.preview : undefined;
+  const previewHomeWidgets: ReadonlyArray<HomeWidgetTrustEntry> =
+    preview?.review.components.flatMap((component) =>
+      component.kind === "home-widget" && component.homeWidget !== undefined
+        ? [
+            {
+              id: String(component.id),
+              displayName: component.displayName,
+              read: component.homeWidget.read,
+            },
+          ]
+        : [],
+    ) ?? [];
+  const homeWidgets = preview !== undefined ? previewHomeWidgets : (item.homeWidgets ?? []);
   const capabilities = preview?.review.declaredCapabilities;
   const authority = capabilities === undefined ? item.authority : authorityFor(capabilities);
   const abilities = capabilities === undefined ? item.abilities : abilitiesFor(capabilities);
@@ -1196,6 +1208,12 @@ function LibraryDetail(props: LibraryDetailProps) {
           Reading what it holds…
         </p>
       ) : null}
+      {homeWidgets.length === 0 ? null : (
+        <section aria-label="Home widgets" className="library-detail__review">
+          <h4 className="library-detail__label">Home widgets</h4>
+          <HomeWidgetTrustList widgets={homeWidgets} />
+        </section>
+      )}
       {preview === undefined ? null : (
         <section aria-label="What it holds" className="library-detail__review">
           <h4 className="library-detail__label">What it holds</h4>
@@ -1203,6 +1221,11 @@ function LibraryDetail(props: LibraryDetailProps) {
             {preview.review.components.map((component) => (
               <li key={component.id}>
                 {component.displayName} <span className="oct-meta">{component.kind}</span>
+                {component.homeWidget === undefined ? null : (
+                  <span className="oct-meta">
+                    {` · reads ${HOME_WIDGET_READ_DESCRIPTIONS[component.homeWidget.read].label}`}
+                  </span>
+                )}
               </li>
             ))}
           </ul>

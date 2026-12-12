@@ -8,7 +8,6 @@ import {
   decodeCodeOperationId,
   decodeCodeThreadView,
   decodeCodeOperationResult,
-  decodeCodeOperationEventFrame,
   decodeCodeReviewFinding,
   decodeCodeReviewCorrectionPrepared,
   decodeCodeConversationTurn,
@@ -17,6 +16,7 @@ import {
   type CodeTurnReviewCapture,
   type CodeReviewFinding,
 } from "@octant/contracts";
+import { decodeCodeOperationEventFrame } from "@octant/contracts/code-operation-events";
 import { codeClient, ids, scope } from "./CodeDeliveryPane.test-fixtures";
 import { CodeThreadWorkspace } from "./CodeThreadWorkspace";
 import { useCodeController, createCodeReadCursorStore } from "./useCodeController";

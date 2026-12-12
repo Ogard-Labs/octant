@@ -148,4 +148,26 @@ describe("AgentRunLiveConversationStore", () => {
     });
     await expect(stream.next()).resolves.toMatchObject({ done: true });
   });
+
+  it("coalesces rapid live persistence writes and flushes on completion", () => {
+    const writes: Array<readonly [string, number, string]> = [];
+    const store = new AgentRunLiveConversationStore({
+      persistThrottleMs: 500,
+      persistence: {
+        read: () => undefined,
+        write: (id, snapshot) => {
+          writes.push([String(id), snapshot.entries.length, snapshot.status]);
+        },
+        clear: () => undefined,
+      },
+    });
+    store.begin(runId);
+    for (let index = 0; index < 20; index += 1) {
+      store.appendText(runId, `delta ${index}`, occurredAt);
+    }
+    expect(writes.length).toBe(1);
+    store.complete(runId);
+    expect(writes.at(-1)).toEqual([String(runId), 20, "complete"]);
+    store.close();
+  });
 });

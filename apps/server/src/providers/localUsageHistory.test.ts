@@ -9,8 +9,11 @@ import {
   createClaudeLocalUsageHistorySource,
   createCodexLocalUsageHistorySource,
   createLocalUsageHistorySourceForDriver,
+  createOpenCodeLocalUsageHistorySource,
+  createPiLocalUsageHistorySource,
   localUsageHistorySourceKey,
 } from "./providerUsageHistorySources";
+import { openSqlite } from "../persistence/sqlitePort";
 import { readLocalUsageHistory } from "./localUsageHistoryReader";
 
 async function codexFixtureRoot(prefix: string): Promise<string> {
@@ -789,6 +792,273 @@ describe("local provider usage history", () => {
     expect(unchanged.coverage.scannedFileCount).toBe(0);
   });
 
+  it("reads Pi usage with Pi's own recorded cost", async () => {
+    const people = await mkdtemp(join(tmpdir(), "octant-pi-person-"));
+    const homes = await mkdtemp(join(tmpdir(), "octant-pi-homes-"));
+    await mkdir(join(people, "--project--"), { recursive: true });
+    await writeFile(
+      join(people, "--project--", "2026-09-09T10-00-00-000Z_session-a.jsonl"),
+      [
+        piHeader("session-a"),
+        piUser("u1"),
+        piAssistant("m1", "2026-09-09T10:00:02.000Z", { input: 100, cacheRead: 40, cost: 0.25 }),
+        JSON.stringify({ type: "model_change", id: "x", provider: "openai", modelId: "gpt" }),
+      ].join("\n") + "\n",
+    );
+    const source = createPiLocalUsageHistorySource({ roots: [people, homes] });
+    const result = await Effect.runPromise(source.read(request));
+    expect(source.sourceKind).toBe("pi");
+    expect(result.records).toHaveLength(1);
+    expect(result.records[0]).toMatchObject({
+      providerKey: "pi",
+      sourceSessionId: "session-a",
+      modelId: "claude-sonnet-4-5",
+      inputTokens: 145,
+      uncachedInputTokens: 100,
+      cacheReadInputTokens: 40,
+      cacheWriteInputTokens: 5,
+      outputTokens: 20,
+      cost: { amount: 0.25, currency: "USD", kind: "provider-recorded" },
+    });
+    expect(result.coverage.status).toBe("ready");
+  });
+
+  it("counts a Pi session the person continued in Octant once", async () => {
+    const people = await mkdtemp(join(tmpdir(), "octant-pi-person-"));
+    const homes = await mkdtemp(join(tmpdir(), "octant-pi-homes-"));
+    await mkdir(join(homes, "instance-1", "sessions"), { recursive: true });
+    const shared = piAssistant("m1", "2026-09-09T10:00:02.000Z", { input: 100, cost: 0.25 });
+    await writeFile(
+      join(people, "2026-09-09T10-00-00-000Z_session-a.jsonl"),
+      [piHeader("session-a"), shared].join("\n") + "\n",
+    );
+    await writeFile(
+      join(homes, "instance-1", "sessions", "octant-session.jsonl"),
+      [
+        piHeader("octant-session"),
+        shared,
+        piAssistant("m2", "2026-09-09T11:00:00.000Z", { input: 7, cost: 0.01 }),
+      ].join("\n") + "\n",
+    );
+    const source = createPiLocalUsageHistorySource({ roots: [people, homes] });
+    const result = await Effect.runPromise(source.read(request));
+    expect(result.records.map((entry) => entry.uncachedInputTokens).sort()).toEqual([100, 7]);
+    expect(result.coverage.acceptedRecordCount).toBe(2);
+    expect(
+      createLocalUsageHistorySourceForDriver({
+        driverKind: "pi",
+        home: people,
+        piRoots: [people, homes],
+      })?.sourceKind,
+    ).toBe("pi");
+  });
+
+  it("marks Pi coverage partial when a usage entry is malformed", async () => {
+    const people = await mkdtemp(join(tmpdir(), "octant-pi-person-"));
+    await writeFile(
+      join(people, "2026-09-09T10-00-00-000Z_session-a.jsonl"),
+      [
+        piHeader("session-a"),
+        piAssistant("m1", "2026-09-09T10:00:02.000Z", { input: 100 }),
+        JSON.stringify({
+          type: "message",
+          id: "m2",
+          timestamp: "2026-09-09T10:00:03.000Z",
+          message: { role: "assistant", model: "claude-sonnet-4-5", usage: { input: "many" } },
+        }),
+      ].join("\n") + "\n",
+    );
+    const result = await Effect.runPromise(
+      createPiLocalUsageHistorySource({ roots: [people] }).read(request),
+    );
+    expect(result.records).toHaveLength(1);
+    expect(result.coverage.status).toBe("partial");
+    expect(result.coverage.omittedRecordCount).toBe(1);
+  });
+
+  it("reads OpenCode usage from its database with OpenCode's recorded cost", async () => {
+    const root = await mkdtemp(join(tmpdir(), "octant-opencode-"));
+    openCodeDatabase(join(root, "opencode.db"), [
+      openCodeRow("r1", "ses_1", "assistant", {
+        tokens: { input: 300, output: 20, reasoning: 5, cache: { read: 600, write: 10 } },
+        cost: 0.42,
+        model: { id: "claude-sonnet-4-5", providerID: "anthropic" },
+        time: { created: Date.parse("2026-09-09T10:00:00.000Z") },
+      }),
+      openCodeRow("r2", "ses_1", "user", { text: "never read" }),
+    ]);
+    openCodeLegacyDatabase(join(root, "opencode-beta.db"), {
+      role: "assistant",
+      tokens: { input: 9, output: 1, reasoning: 0, cache: { read: 0, write: 0 } },
+      cost: 0,
+      modelID: "gpt-5",
+      providerID: "openai",
+      time: { created: Date.parse("2026-09-10T10:00:00.000Z") },
+    });
+    const source = createOpenCodeLocalUsageHistorySource({ dataDirectory: root });
+    const result = await Effect.runPromise(source.read(request));
+    expect(source.sourceKind).toBe("opencode");
+    expect(result.records).toHaveLength(2);
+    expect(result.records.find((entry) => entry.modelId === "claude-sonnet-4-5")).toMatchObject({
+      providerKey: "opencode",
+      sourceSessionId: "ses_1",
+      inputTokens: 910,
+      uncachedInputTokens: 300,
+      cacheReadInputTokens: 600,
+      cacheWriteInputTokens: 10,
+      outputTokens: 25,
+      reasoningTokens: 5,
+      cost: { amount: 0.42, currency: "USD", kind: "provider-recorded" },
+    });
+    expect(result.coverage.status).toBe("ready");
+  });
+
+  it("counts a message an OpenCode fork copied once", async () => {
+    const root = await mkdtemp(join(tmpdir(), "octant-opencode-"));
+    const data = {
+      tokens: { input: 300, output: 20, reasoning: 0, cache: { read: 0, write: 0 } },
+      cost: 0.1,
+      model: { id: "claude-sonnet-4-5", providerID: "anthropic" },
+      time: { created: Date.parse("2026-09-09T10:00:00.000Z") },
+    };
+    openCodeDatabase(join(root, "opencode.db"), [
+      openCodeRow("r1", "ses_source", "assistant", data),
+      openCodeRow("r9", "ses_fork", "assistant", data),
+    ]);
+    const result = await Effect.runPromise(
+      createOpenCodeLocalUsageHistorySource({ dataDirectory: root }).read(request),
+    );
+    expect(result.records).toHaveLength(1);
+  });
+
+  it("marks OpenCode coverage partial when a row is malformed or the database is locked", async () => {
+    const root = await mkdtemp(join(tmpdir(), "octant-opencode-"));
+    openCodeDatabase(join(root, "opencode.db"), [
+      openCodeRow("r1", "ses_1", "assistant", {
+        tokens: { input: 3, output: 2 },
+        model: { id: "m" },
+        time: { created: Date.parse("2026-09-09T10:00:00.000Z") },
+      }),
+      openCodeRow("r2", "ses_1", "assistant", { tokens: "broken" }),
+    ]);
+    await writeFile(join(root, "opencode-locked.db"), "");
+    const source = createOpenCodeLocalUsageHistorySource({
+      dataDirectory: root,
+      readDatabase: (path, sql) => {
+        if (path.endsWith("opencode-locked.db")) throw new Error("database is locked");
+        const database = openSqlite(path);
+        try {
+          return database.prepare(sql).all();
+        } finally {
+          database.close();
+        }
+      },
+    });
+    const result = await Effect.runPromise(source.read(request));
+    expect(result.records).toHaveLength(1);
+    expect(result.coverage.status).toBe("partial");
+    expect(result.coverage.omittedRecordCount).toBe(2);
+  });
+
+  it("reads a long OpenCode history in chunks and lets the host answer other work meanwhile", async () => {
+    const root = await mkdtemp(join(tmpdir(), "octant-opencode-"));
+    const start = Date.parse("2026-09-09T10:00:00.000Z");
+    openCodeDatabase(
+      join(root, "opencode.db"),
+      Array.from({ length: 2_500 }, (_, index) =>
+        openCodeRow(`r${String(index)}`, "ses_1", "assistant", {
+          tokens: { input: index + 1, output: 1, reasoning: 0, cache: { read: 0, write: 0 } },
+          model: { id: "m", providerID: "p" },
+          time: { created: start + index * 1_000 },
+        }),
+      ),
+    );
+    let queries = 0;
+    let turns = 0;
+    const counting = setInterval(() => (turns += 1), 0);
+    const result = await Effect.runPromise(
+      createOpenCodeLocalUsageHistorySource({
+        dataDirectory: root,
+        readDatabase: (path, sql) => {
+          queries += 1;
+          const database = openSqlite(path);
+          try {
+            return database.prepare(sql).all();
+          } finally {
+            database.close();
+          }
+        },
+      }).read(request),
+    ).finally(() => clearInterval(counting));
+    expect(result.records).toHaveLength(2_500);
+    expect(result.coverage.status).toBe("ready");
+    // One query for the tables, then three chunks of at most 1,000 rows.
+    expect(queries).toBe(4);
+    expect(turns).toBeGreaterThan(0);
+  });
+
+  it("gives each OpenCode table its own row cap, so one long table does not cut the next short", async () => {
+    const root = await mkdtemp(join(tmpdir(), "octant-opencode-"));
+    await writeFile(join(root, "opencode.db"), "");
+    const start = Date.parse("2026-09-09T10:00:00.000Z");
+    const total = { session_message: 100_500, message: 2_500 } as const;
+    const offset = { session_message: 0, message: 10_000_000 } as const;
+    const result = await Effect.runPromise(
+      createOpenCodeLocalUsageHistorySource({
+        dataDirectory: root,
+        readDatabase: (_path, sql) => {
+          if (sql.includes("sqlite_master"))
+            return [{ name: "session_message" }, { name: "message" }];
+          const table = sql.includes("FROM session_message") ? "session_message" : "message";
+          // Rows numbered newest first; the keyset bound names the last rowid read.
+          const after = /rowid < (\d+)/u.exec(sql)?.[1];
+          const first = after === undefined ? total[table] : Number(after) - 1;
+          return Array.from({ length: Math.max(0, Math.min(1_000, first)) }, (_, index) => {
+            const rowId = first - index;
+            return {
+              rowId,
+              sessionId: table,
+              timeCreated: start + offset[table] + rowId,
+              tokens: JSON.stringify({ input: 1, output: 1 }),
+              modelID: "m",
+              providerID: "p",
+            };
+          });
+        },
+      }).read(request),
+    );
+    const fromMessageTable = result.records.filter(
+      (entry) => Date.parse(String(entry.observedAt)) > start + 10_000_000,
+    );
+    expect(fromMessageTable).toHaveLength(2_500);
+    expect(result.coverage.status).not.toBe("ready");
+  });
+
+  it("reads an OpenCode message file only when it is a plain file of message size", async () => {
+    const root = await mkdtemp(join(tmpdir(), "octant-opencode-"));
+    const folder = join(root, "storage", "message", "ses_files");
+    await mkdir(folder, { recursive: true });
+    const message = (input: number) =>
+      JSON.stringify({
+        role: "assistant",
+        sessionID: "ses_files",
+        tokens: { input, output: 1, reasoning: 0, cache: { read: 0, write: 0 } },
+        modelID: "m",
+        providerID: "p",
+        time: { created: Date.parse("2026-09-09T10:00:00.000Z") + input },
+      });
+    await writeFile(join(folder, "msg_1.json"), message(1));
+    const outside = join(root, "outside.json");
+    await writeFile(outside, message(2));
+    await symlink(outside, join(folder, "msg_2.json"));
+    await writeFile(join(folder, "msg_3.json"), `${message(3)}${" ".repeat(1024 * 1024)}`);
+    const result = await Effect.runPromise(
+      createOpenCodeLocalUsageHistorySource({ dataDirectory: root }).read(request),
+    );
+    expect(result.records.map((entry) => entry.uncachedInputTokens)).toEqual([1]);
+    expect(result.coverage.status).toBe("partial");
+  });
+
   it("keeps a local usage source for each Codex account", () => {
     const first = "11111111-1111-4111-8111-111111111111" as ProviderInstanceId;
     const second = "22222222-2222-4222-8222-222222222222" as ProviderInstanceId;
@@ -812,3 +1082,99 @@ describe("local provider usage history", () => {
     ).toBe("opencode");
   });
 });
+
+function piHeader(id: string): string {
+  return JSON.stringify({
+    type: "session",
+    version: 3,
+    id,
+    timestamp: "2026-09-09T10:00:00.000Z",
+    cwd: "/project",
+  });
+}
+
+function piUser(id: string): string {
+  return JSON.stringify({
+    type: "message",
+    id,
+    timestamp: "2026-09-09T10:00:01.000Z",
+    message: { role: "user", content: "Hello", timestamp: 1 },
+  });
+}
+
+function piAssistant(
+  id: string,
+  timestamp: string,
+  usage: { readonly input: number; readonly cacheRead?: number; readonly cost?: number },
+): string {
+  return JSON.stringify({
+    type: "message",
+    id,
+    parentId: null,
+    timestamp,
+    message: {
+      role: "assistant",
+      content: [{ type: "text", text: "Hi" }],
+      provider: "anthropic",
+      model: "claude-sonnet-4-5",
+      usage: {
+        input: usage.input,
+        output: 20,
+        cacheRead: usage.cacheRead ?? 0,
+        cacheWrite: 5,
+        totalTokens: usage.input + 25 + (usage.cacheRead ?? 0),
+        ...(usage.cost === undefined ? {} : { cost: { total: usage.cost } }),
+      },
+      timestamp: Date.parse(timestamp),
+    },
+  });
+}
+
+function openCodeRow(
+  id: string,
+  sessionId: string,
+  type: string,
+  data: Readonly<Record<string, unknown>>,
+): readonly [string, string, string, number, string] {
+  const created =
+    (data.time as { created?: number } | undefined)?.created ??
+    Date.parse("2026-09-09T10:00:00.000Z");
+  return [id, sessionId, type, created, JSON.stringify(data)];
+}
+
+function openCodeDatabase(
+  path: string,
+  rows: ReadonlyArray<readonly [string, string, string, number, string]>,
+): void {
+  const database = openSqlite(path);
+  try {
+    database.exec(
+      "CREATE TABLE session_message (id TEXT PRIMARY KEY, session_id TEXT, type TEXT, seq INTEGER, time_created INTEGER, time_updated INTEGER, data TEXT)",
+    );
+    database.exec("CREATE TABLE credential (id TEXT, value TEXT)");
+    const insert = database.prepare(
+      "INSERT INTO session_message (id, session_id, type, seq, time_created, time_updated, data) VALUES (?, ?, ?, 0, ?, ?, ?)",
+    );
+    for (const [id, session, type, created, data] of rows)
+      insert.run(id, session, type, created, created, data);
+  } finally {
+    database.close();
+  }
+}
+
+function openCodeLegacyDatabase(path: string, data: Readonly<Record<string, unknown>>): void {
+  const database = openSqlite(path);
+  try {
+    database.exec(
+      "CREATE TABLE message (id TEXT PRIMARY KEY, session_id TEXT, time_created INTEGER, time_updated INTEGER, data TEXT)",
+    );
+    const created = (data.time as { created: number }).created;
+    database
+      .prepare(
+        "INSERT INTO message (id, session_id, time_created, time_updated, data) VALUES (?, ?, ?, ?, ?)",
+      )
+      .run("msg_1", "ses_legacy", created, created, JSON.stringify(data));
+  } finally {
+    database.close();
+  }
+}

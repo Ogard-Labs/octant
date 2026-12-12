@@ -181,6 +181,79 @@ describe("Code routes", () => {
     expect(bootstrap).not.toHaveBeenCalled();
   });
 
+  it("answers branches-to-push only for an authenticated local window and refuses remote, paired, and agent callers", async () => {
+    const view = {
+      branches: [
+        {
+          checkoutId,
+          projectId,
+          projectName: "Octant",
+          branch: "feature/widgets",
+          upstream: "origin/feature/widgets",
+          commitsAhead: 2,
+          threadId,
+          threadTitle: "Authority foundation",
+          observedAt: now,
+        },
+      ],
+      observedAt: now,
+    };
+    const readBranchesToPush = vi.fn(async () => ({ status: "ready" as const, view }));
+    const route = routeFixture({ branchesToPush: { read: readBranchesToPush } });
+
+    expect((await route(new Request("http://127.0.0.1/api/code/branches-to-push")))?.status).toBe(
+      401,
+    );
+    expect((await route(request("/api/code/branches-to-push", { method: "POST" })))?.status).toBe(
+      400,
+    );
+    expect((await route(request("/api/code/branches-to-push?project=1")))?.status).toBe(400);
+
+    const deviceId = "00000000-0000-4000-8000-000000000915";
+    for (const [admittedBy, origin] of [
+      ["host-person", "https://octant.invalid"],
+      ["hub-roster", "https://octant.invalid"],
+      ["host-person", AGENT_ACCESS_ORIGIN],
+    ] as const) {
+      const remote = request("/api/code/branches-to-push");
+      bindPrincipalRouteContext(remote, {
+        principal: createRemoteDevicePrincipal({
+          hostId: "local" as never,
+          deviceId: deviceId as never,
+          credentialGeneration: 1,
+          origin,
+          admittedBy,
+          accessLevel: "full",
+          protocolVersion: 1,
+          capabilityDigest: "b".repeat(64),
+          sessionId: "00000000-0000-4000-8000-000000000916" as never,
+        }),
+        scopeId: deviceId as never,
+        abortSignal: new AbortController().signal,
+      });
+      expect((await route(remote))?.status).toBe(403);
+    }
+    expect(readBranchesToPush).not.toHaveBeenCalled();
+
+    const response = await route(request("/api/code/branches-to-push"));
+    expect(response?.status).toBe(200);
+    expect(await response?.json()).toEqual(view);
+    expect(readBranchesToPush).toHaveBeenCalledWith(windowId, expect.any(AbortSignal));
+
+    expect((await routeFixture()(request("/api/code/branches-to-push")))?.status).toBe(503);
+
+    const failedRoute = routeFixture({
+      branchesToPush: {
+        read: async () => ({
+          status: "failed",
+          reason: "timeout",
+          message: "Checking local branches timed out.",
+        }),
+      },
+    });
+    expect((await failedRoute(request("/api/code/branches-to-push")))?.status).toBe(504);
+  });
+
   it("answers Code message search for the authenticated window and refuses any other query key, method, or a missing capability", async () => {
     const payload = {
       query: "parser",
@@ -1026,7 +1099,13 @@ describe("Code routes", () => {
         thread: { ...thread, executionPolicy: "approval-gated" },
         ...(terminalSession === undefined ? {} : { terminalSession }),
       });
-    const fromDevice = (body: string) => {
+    const fromDevice = (
+      body: string,
+      options?: {
+        readonly admittedBy?: "host-person" | "hub-roster";
+        readonly accessLevel?: "approve-and-steer" | "read-only";
+      },
+    ) => {
       const remote = request("/api/code/commands", {
         method: "POST",
         headers: { "content-type": "application/json" },
@@ -1041,21 +1120,33 @@ describe("Code routes", () => {
           protocolVersion: 1,
           capabilityDigest: "b".repeat(64),
           sessionId: "00000000-0000-4000-8000-000000000951" as never,
+          ...(options?.admittedBy === undefined ? {} : { admittedBy: options.admittedBy }),
+          ...(options?.accessLevel === undefined ? {} : { accessLevel: options.accessLevel }),
         }),
         scopeId: remoteDeviceId as never,
       });
       return remote;
     };
 
-    const refused = await route(
-      fromDevice(create({ provider: "claude", sessionId: "0b4c1f2e-1111-4111-8111-111111111111" })),
-    );
-    expect(refused?.status).toBe(403);
-    expect(await refused?.json()).toMatchObject({ category: "unauthorized" });
+    const withSession = create({
+      provider: "claude",
+      sessionId: "0b4c1f2e-1111-4111-8111-111111111111",
+    });
+    for (const denied of [
+      fromDevice(withSession),
+      fromDevice(withSession, { admittedBy: "hub-roster" }),
+      fromDevice(withSession, { admittedBy: "host-person", accessLevel: "approve-and-steer" }),
+      fromDevice(withSession, { admittedBy: "host-person", accessLevel: "read-only" }),
+    ]) {
+      const refused = await route(denied);
+      expect(refused?.status).toBe(403);
+      expect(await refused?.json()).toMatchObject({ category: "unauthorized" });
+    }
     expect(execute).not.toHaveBeenCalled();
 
+    expect((await route(fromDevice(withSession, { admittedBy: "host-person" })))?.status).toBe(200);
     expect((await route(fromDevice(create())))?.status).toBe(200);
-    expect(execute).toHaveBeenCalledOnce();
+    expect(execute).toHaveBeenCalledTimes(2);
   });
 
   it("lets a hub-introduced device start a Code thread only in a Project the member's Act item names, and refuses the next once Act is unticked", async () => {
@@ -1226,6 +1317,23 @@ describe("Code routes", () => {
         expect.objectContaining({ kind: "answer-provider-approval", threadId }),
         expect.anything(),
       );
+    });
+
+    it("hands on a reason from a device paired at Full or at Approve and steer, and from a hub-introduced device within its Act item", async () => {
+      const { route, executeOperation } = fixture(actOnThisProject());
+      const deny = JSON.stringify({
+        ...(JSON.parse(approve(threadId)) as Record<string, unknown>),
+        decision: "denied",
+        reason: "Use the staging bucket.",
+      });
+      for (const admittedBy of ["host-person", "hub-roster"] as const) {
+        expect((await route(from(deny, admittedBy)))?.status).toBe(200);
+        expect(executeOperation).toHaveBeenLastCalledWith(
+          remoteDeviceId,
+          expect.objectContaining({ decision: "denied", reason: "Use the staging bucket." }),
+          expect.anything(),
+        );
+      }
     });
 
     it("a hub-introduced device stops a turn only in a Project the member's Act item names", async () => {
@@ -1421,6 +1529,133 @@ describe("Code routes", () => {
       {
         initiator: "agent",
         actor: { kind: "remote-device", actorId: remoteDeviceId, deviceId: remoteDeviceId },
+      },
+    );
+  });
+
+  it("admits terminal Browser grant start and switch-off for a Full person-paired device and refuses switch-off for restricted devices", async () => {
+    const executeOperation = vi.fn(async (_windowId, command) => ({
+      kind: "operation-accepted",
+      operationId: command.operationId,
+    }));
+    const route = routeFixture({ execute: vi.fn(), executeOperation });
+    const fullDeviceId = "00000000-0000-4000-8000-000000000922";
+    const terminalId = "00000000-0000-4000-8000-000000000923";
+
+    const fullStart = request("/api/code/commands", {
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify({
+        kind: "start-terminal",
+        operationId: "00000000-0000-4000-8000-000000000924",
+        threadId,
+        checkoutId,
+        terminalId,
+        columns: 100,
+        rows: 30,
+        credentialRefs: [],
+        browserGrant: "on",
+      }),
+    });
+    bindPrincipalRouteContext(fullStart, {
+      principal: createRemoteDevicePrincipal({
+        hostId: "local" as never,
+        deviceId: fullDeviceId as never,
+        credentialGeneration: 1,
+        origin: "https://octant.invalid",
+        protocolVersion: 1,
+        capabilityDigest: "b".repeat(64),
+        sessionId: "00000000-0000-4000-8000-000000000925" as never,
+        admittedBy: "host-person",
+      }),
+      scopeId: fullDeviceId as never,
+    });
+    expect((await route(fullStart))?.status).toBe(200);
+    expect(executeOperation).toHaveBeenCalledWith(
+      fullDeviceId,
+      expect.objectContaining({ kind: "start-terminal", browserGrant: "on" }),
+      {
+        initiator: "user",
+        actor: { kind: "remote-device", actorId: fullDeviceId, deviceId: fullDeviceId },
+      },
+    );
+
+    const revokeBody = JSON.stringify({
+      kind: "revoke-terminal-browser-grant",
+      operationId: "00000000-0000-4000-8000-000000000926",
+      threadId,
+      checkoutId,
+      terminalId,
+    });
+    for (const principal of [
+      createRemoteDevicePrincipal({
+        hostId: "local" as never,
+        deviceId: fullDeviceId as never,
+        credentialGeneration: 1,
+        origin: "https://octant.invalid",
+        protocolVersion: 1,
+        capabilityDigest: "b".repeat(64),
+        sessionId: "00000000-0000-4000-8000-000000000927" as never,
+        admittedBy: "hub-roster",
+      }),
+      createRemoteDevicePrincipal({
+        hostId: "local" as never,
+        deviceId: fullDeviceId as never,
+        credentialGeneration: 1,
+        origin: "https://octant.invalid",
+        protocolVersion: 1,
+        capabilityDigest: "b".repeat(64),
+        sessionId: "00000000-0000-4000-8000-000000000928" as never,
+        admittedBy: "host-person",
+        accessLevel: "approve-and-steer",
+      }),
+      createRemoteDevicePrincipal({
+        hostId: "local" as never,
+        deviceId: fullDeviceId as never,
+        credentialGeneration: 1,
+        origin: "https://octant.invalid",
+        protocolVersion: 1,
+        capabilityDigest: "b".repeat(64),
+        sessionId: "00000000-0000-4000-8000-000000000929" as never,
+        admittedBy: "host-person",
+        accessLevel: "read-only",
+      }),
+    ]) {
+      const restrictedRevoke = request("/api/code/commands", {
+        method: "POST",
+        headers: { "content-type": "application/json" },
+        body: revokeBody,
+      });
+      bindPrincipalRouteContext(restrictedRevoke, { principal, scopeId: fullDeviceId as never });
+      expect((await route(restrictedRevoke))?.status).toBe(403);
+    }
+    expect(executeOperation).toHaveBeenCalledTimes(1);
+
+    const fullRevoke = request("/api/code/commands", {
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      body: revokeBody,
+    });
+    bindPrincipalRouteContext(fullRevoke, {
+      principal: createRemoteDevicePrincipal({
+        hostId: "local" as never,
+        deviceId: fullDeviceId as never,
+        credentialGeneration: 1,
+        origin: "https://octant.invalid",
+        protocolVersion: 1,
+        capabilityDigest: "b".repeat(64),
+        sessionId: "00000000-0000-4000-8000-000000000930" as never,
+        admittedBy: "host-person",
+      }),
+      scopeId: fullDeviceId as never,
+    });
+    expect((await route(fullRevoke))?.status).toBe(200);
+    expect(executeOperation).toHaveBeenLastCalledWith(
+      fullDeviceId,
+      expect.objectContaining({ kind: "revoke-terminal-browser-grant", terminalId }),
+      {
+        initiator: "user",
+        actor: { kind: "remote-device", actorId: fullDeviceId, deviceId: fullDeviceId },
       },
     );
   });
@@ -2135,10 +2370,12 @@ describe("Code routes", () => {
 
   it("serves debugging to the host's own person, and refuses any other device session before reading its request", async () => {
     const session = vi.fn(async () => ({ status: "refused", reason: "no-session" }));
+    const attach = vi.fn(async () => ({ status: "refused", reason: "full-access-required" }));
     const debug = {
       configurations: vi.fn(),
       approve: vi.fn(),
       start: vi.fn(),
+      attach,
       session,
     };
     const route = routeFixture({}, undefined, undefined, [], undefined, debug);
@@ -2181,6 +2418,7 @@ describe("Code routes", () => {
       "/api/code/debug/configurations",
       "/api/code/debug/approvals",
       "/api/code/debug/start",
+      "/api/code/debug/attach",
       "/api/code/debug/session",
     ]) {
       const remoteDeviceId = "00000000-0000-4000-8000-000000000952";
@@ -2202,7 +2440,34 @@ describe("Code routes", () => {
     expect(debug.configurations).not.toHaveBeenCalled();
     expect(debug.approve).not.toHaveBeenCalled();
     expect(debug.start).not.toHaveBeenCalled();
+    expect(debug.attach).not.toHaveBeenCalled();
     expect(session).toHaveBeenCalledOnce();
+
+    // Local attach reaches the service and decodes its refusal/answer cleanly.
+    const attachRequest = {
+      threadId,
+      checkoutId,
+      adapter: "10000000-0000-4000-8000-000000000001/adapter",
+      target: { kind: "process", processId: 4242 },
+      breakpoints: [],
+    };
+    const attachAnswered = await route(post("/api/code/debug/attach", attachRequest));
+    expect(attachAnswered?.status).toBe(200);
+    await expect(attachAnswered?.json()).resolves.toEqual({
+      status: "refused",
+      reason: "full-access-required",
+    });
+    expect(attach).toHaveBeenCalledWith(
+      {
+        scopeId: windowId,
+        principal: "local-window",
+        actor: expect.objectContaining({ kind: "local-user" }),
+      },
+      attachRequest,
+    );
+    expect(
+      (await route(post("/api/code/debug/attach", { ...attachRequest, windowId })))?.status,
+    ).toBe(400);
 
     // A device the host's own person paired is that person: its request
     // reaches the service, judged as a local window's and named as the device's.
@@ -2489,6 +2754,118 @@ describe("Code routes", () => {
       0,
       expect.any(AbortSignal),
     );
+  });
+
+  // One read carries both marks: the reason (Decline with a reason) and the
+  // session answer (Allow for this session).
+  it.each([
+    "says what an ask can be answered with only to a reader that asked for it, and never to an agent",
+    "offers Allow for this session to every reader that asked for it, and never to an agent",
+  ])("%s", async () => {
+    const approvalFrame = {
+      threadId,
+      operationId,
+      cursor: 1,
+      occurredAt: now,
+      event: {
+        kind: "approval-requested",
+        approvalId: "00000000-0000-4000-8000-0000000009e1",
+        action: "provider-tool",
+        summary: "Edit src/a.ts",
+        answers: { reason: true, session: "offered" },
+      },
+    } as CodeOperationEventFrame;
+    const subscribeOperation = vi.fn(async function* () {
+      yield approvalFrame;
+    });
+    const route = routeFixture({ subscribeOperation });
+    const remoteDeviceId = "00000000-0000-4000-8000-0000000009e3";
+    const read = async (query: string, agent = false) => {
+      const sent = request(
+        `/api/code/threads/${threadId}/operations/${operationId}/events?afterCursor=0${query}`,
+      );
+      if (agent)
+        bindPrincipalRouteContext(sent, {
+          principal: createRemoteDevicePrincipal({
+            hostId: "local" as never,
+            deviceId: remoteDeviceId as never,
+            credentialGeneration: 1,
+            origin: "octant-agent-access",
+            protocolVersion: 1,
+            capabilityDigest: "b".repeat(64),
+            sessionId: "00000000-0000-4000-8000-0000000009e2" as never,
+            admittedBy: "host-person",
+          }),
+          scopeId: remoteDeviceId as never,
+        });
+      const response = await route(sent);
+      expect(response?.status).toBe(200);
+      return JSON.parse((await response?.text()) ?? "{}") as { event: Record<string, unknown> };
+    };
+    expect((await read("")).event).not.toHaveProperty("answers");
+    expect((await read("&reads=approval-answers")).event).toMatchObject({
+      answers: { reason: true, session: "offered" },
+    });
+    expect((await read("&reads=approval-answers", true)).event).not.toHaveProperty("answers");
+  });
+
+  it("reads an answered approval and its answer's result as before to a reader that did not ask for approval answers", async () => {
+    // A client built before Allow for this session and Decline with a reason
+    // decodes these frames strictly; a field it does not know stops the read.
+    const frames: ReadonlyArray<CodeOperationEventFrame> = [
+      {
+        threadId,
+        operationId,
+        cursor: 1,
+        occurredAt: now,
+        event: {
+          kind: "approval-answered",
+          approvalId: "00000000-0000-4000-8000-0000000009e4",
+          decision: "approved",
+          kept: "session",
+        },
+      },
+      {
+        threadId,
+        operationId,
+        cursor: 2,
+        occurredAt: now,
+        event: {
+          kind: "operation-result",
+          result: {
+            kind: "provider-turn-state",
+            operationId,
+            state: "running",
+            declineReason: "delivered",
+          },
+        },
+      },
+    ] as never;
+    const route = routeFixture({
+      subscribeOperation: vi.fn(async function* () {
+        yield* frames;
+      }),
+    });
+    const read = async (query: string) => {
+      const response = await route(
+        request(
+          `/api/code/threads/${threadId}/operations/${operationId}/events?afterCursor=0${query}`,
+        ),
+      );
+      expect(response?.status).toBe(200);
+      return ((await response?.text()) ?? "")
+        .split("\n")
+        .filter((line) => line.length > 0)
+        .map((line) => JSON.parse(line) as { event: Record<string, unknown> });
+    };
+    const [answered, result] = await read("");
+    expect(answered?.event).toMatchObject({ kind: "approval-answered", decision: "approved" });
+    expect(answered?.event).not.toHaveProperty("kept");
+    expect(result?.event["result"]).toMatchObject({ kind: "provider-turn-state" });
+    expect(result?.event["result"]).not.toHaveProperty("declineReason");
+    const [keptAnswer, keptResult] = await read("&reads=approval-answers");
+    expect(keptAnswer?.event).toMatchObject({ kept: "session" });
+    expect(keptResult?.event["result"]).toMatchObject({ declineReason: "delivered" });
   });
 
   it("enriches provider text frames in one authorized batch", async () => {
@@ -2799,6 +3176,52 @@ describe("Code routes", () => {
       }),
     );
     expect(read?.status).toBe(400);
+  });
+
+  it("never serves an attachment as an active type, whatever type the caller names", async () => {
+    const stored = new TextEncoder().encode("<svg onload=alert(1)>");
+    const readAttachment = vi.fn(async () => stored);
+    const route = routeFixture({
+      readAttachment,
+      discardAttachment: vi.fn(),
+      stageAttachment: vi.fn(),
+    });
+    const attachmentId = "00000000-0000-4000-8000-000000000910";
+    const read = (mediaType: string) =>
+      route(
+        request(
+          `/api/code/attachments?thread=${threadId}&attachment=${attachmentId}&mediaType=${encodeURIComponent(mediaType)}&byteLength=${String(stored.byteLength)}&digest=${digest}`,
+        ),
+      );
+
+    for (const active of ["text/html", "image/svg+xml", "application/javascript"]) {
+      const response = await read(active);
+      expect(response?.status).toBe(200);
+      expect(response?.headers.get("content-type")).toBe("application/octet-stream");
+      expect(response?.headers.get("content-disposition")).toBe("attachment");
+      expect(response?.headers.get("x-content-type-options")).toBe("nosniff");
+      expect(response?.headers.get("content-security-policy")).toBe("default-src 'none'; sandbox");
+      expect(response?.headers.get("cache-control")).toBe("private, no-store");
+      expect(new Uint8Array(await response!.arrayBuffer())).toEqual(stored);
+    }
+
+    // A picture or a video the renderer shows keeps its type and its cache:
+    // the address names its digest.
+    const picture = await read("image/png");
+    expect(picture?.headers.get("content-type")).toBe("image/png");
+    expect(picture?.headers.get("content-disposition")).toBeNull();
+    expect(picture?.headers.get("x-content-type-options")).toBe("nosniff");
+    expect(picture?.headers.get("content-security-policy")).toBe("default-src 'none'; sandbox");
+    expect(picture?.headers.get("cache-control")).toBe("private, max-age=31536000, immutable");
+    expect((await read("video/mp4"))?.headers.get("content-type")).toBe("video/mp4");
+    const pdf = await read("application/pdf");
+    expect(pdf?.headers.get("content-type")).toBe("application/pdf");
+    expect(pdf?.headers.get("cache-control")).toBe("private, no-store");
+    expect(readAttachment).toHaveBeenCalledWith(windowId, threadId, {
+      attachmentId,
+      byteLength: stored.byteLength,
+      digest,
+    });
   });
 
   it("answers a smaller picture of an attachment only through the read its thread allows", async () => {
@@ -3401,7 +3824,7 @@ describe("Code planner routes", () => {
     const executePlanner = vi.fn(() => ({
       status: "refused" as const,
       reason: "thread-in-another-project" as const,
-      message: "A planner thread must belong to the Project it plans.",
+      message: "The designated coordinator must belong to this Project.",
     }));
     const route = routeFixture({ executePlanner });
 
@@ -4348,6 +4771,63 @@ describe("Code project pull-request detail routes", () => {
     expect(actOnProjectPullRequest).toHaveBeenCalledTimes(1);
   });
 
+  it("rebases a stack for the local window and a Full-access device paired as the person only", async () => {
+    const rebaseProjectPullRequestStack = vi.fn(async () => ({ status: "up-to-date" as const }));
+    const route = routeFixture({ rebaseProjectPullRequestStack });
+    const body = {
+      projectId: detailQuery.projectId,
+      repositoryOwner: "octant",
+      repositoryName: "octant",
+      confirmed: true,
+      baseBranch: "main",
+      items: [{ number: 12, headSha: mergeHeadSha }],
+    };
+    const remoteDeviceId = "00000000-0000-4000-8000-000000000917";
+
+    const local = await route(
+      request("/api/code/project-pull-requests/rebase-stack", {
+        method: "POST",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify(body),
+      }),
+    );
+    const paired = await route(
+      remoteDeviceRequest("/api/code/project-pull-requests/rebase-stack", body, {
+        admittedBy: "host-person",
+      }),
+    );
+    expect(await local!.json()).toEqual({ status: "up-to-date" });
+    expect(paired?.status).toBe(200);
+    expect(rebaseProjectPullRequestStack).toHaveBeenLastCalledWith(
+      remoteDeviceId,
+      body,
+      expect.any(AbortSignal),
+      "local-window",
+      { kind: "remote-device", actorId: remoteDeviceId, deviceId: remoteDeviceId },
+    );
+
+    for (const refusedDevice of [
+      {},
+      { admittedBy: "hub-roster" as const },
+      { admittedBy: "host-person" as const, accessLevel: "approve-and-steer" as const },
+      { admittedBy: "host-person" as const, origin: AGENT_ACCESS_ORIGIN },
+    ]) {
+      const refused = await route(
+        remoteDeviceRequest("/api/code/project-pull-requests/rebase-stack", body, refusedDevice),
+      );
+      expect(refused?.status).toBe(403);
+    }
+    const unconfirmed = await route(
+      request("/api/code/project-pull-requests/rebase-stack", {
+        method: "POST",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify({ ...body, confirmed: false }),
+      }),
+    );
+    expect(unconfirmed?.status).toBe(400);
+    expect(rebaseProjectPullRequestStack).toHaveBeenCalledTimes(2);
+  });
+
   it("enforces host-person standing on /api/code/project-pull-requests/work-thread and records the paired device actor", async () => {
     const createdThreadId = "60000000-0000-4000-8000-000000000042";
     const startProjectPullRequestWorkThread = vi.fn(async () => ({
@@ -4705,7 +5185,13 @@ function routeFixture(
   for (const extra of extraWindows) {
     store.register({ windowId: extra.windowId, capability: extra.capability, now: 0 });
   }
-  const { pairedMergeUnlock, hubActScope, attachmentPictures, ...serviceOverrides } = overrides;
+  const {
+    pairedMergeUnlock,
+    hubActScope,
+    attachmentPictures,
+    branchesToPush,
+    ...serviceOverrides
+  } = overrides;
   const service = {
     bootstrap: vi.fn(async () => ({ settings: settings(), threads: [], checkouts: [] })),
     navigation: vi.fn(async () => ({ threads: [], activity: [], runtime: [] })),
@@ -4724,6 +5210,7 @@ function routeFixture(
     service: service as never,
     windowAuthorityStore: store,
     now: authority?.now ?? (() => 1),
+    ...(branchesToPush === undefined ? {} : { branchesToPush: branchesToPush as never }),
     ...(hubActScope === undefined ? {} : { hubActScope: () => hubActScope as never }),
     ...(pairedMergeUnlock === undefined
       ? {}

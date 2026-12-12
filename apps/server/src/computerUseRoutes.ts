@@ -29,6 +29,11 @@ export function createComputerUseRouteHandler(options: {
   readonly windowAuthorityStore: WindowAuthorityStore;
   readonly maxRequestBodySize?: number;
   readonly now?: () => number;
+  /**
+   * Records that someone other than a local window answered a prompt in this
+   * thread's running turn, so the turn's finish-wait keeps its card.
+   */
+  readonly answeredElsewhere?: (threadId: string) => void;
 }) {
   return async (request: Request): Promise<Response | undefined> => {
     const url = new URL(request.url);
@@ -138,6 +143,7 @@ export function createComputerUseRouteHandler(options: {
         }
       } else if (path === "/api/computer-use/approvals") {
         const decision = decodeComputerUseApprovalDecisionRequest(body.value);
+        if (pairedPerson) options.answeredElsewhere?.(String(decision.threadId));
         result = pairedPerson
           ? await options.runtime.decideForHostPerson(decision, { deviceId: pairedDeviceId })
           : await options.runtime.decide({ ownerWindowId, ...decision });

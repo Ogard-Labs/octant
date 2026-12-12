@@ -107,7 +107,7 @@ function HostStatusLabel(props: {
       role="status"
     >
       {props.environment ? (
-        <Cloud aria-hidden="true" className="host-selector__environment-icon" size={14} />
+        <Cloud aria-hidden="true" className="host-selector__environment-icon" size={16} />
       ) : (
         <OctantStatusDot tone={dotTone(props.health)} />
       )}
@@ -210,7 +210,7 @@ export function HostSelector(props: HostSelectorProps) {
       data-testid="host-selector"
     >
       {environment ? (
-        <Cloud aria-hidden="true" className="host-selector__environment-icon" size={14} />
+        <Cloud aria-hidden="true" className="host-selector__environment-icon" size={16} />
       ) : (
         <OctantStatusDot tone={dotTone(health)} />
       )}

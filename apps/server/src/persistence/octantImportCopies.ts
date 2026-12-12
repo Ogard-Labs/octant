@@ -44,7 +44,13 @@ const REFUSED_COPY_AGGREGATE_PREFIXES = ["code-", "worktree-preparation"] as con
 const UUID = /[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}/gi;
 
 /** Content tables keyed by a thread, and those keyed by an aggregate of it. */
-const THREAD_CONTENT_TABLES = ["chat_content_store", "thread_tool_call_record_store"] as const;
+const THREAD_CONTENT_TABLES = [
+  "chat_content_store",
+  "thread_tool_call_record_store",
+  "thread_connector_app_page_store",
+  "thread_connector_app_store",
+  "thread_connector_app_note_store",
+] as const;
 const SUBJECT_CONTENT_TABLES = [
   {
     table: "context_summary_content_store",

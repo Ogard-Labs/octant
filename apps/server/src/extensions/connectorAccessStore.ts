@@ -66,6 +66,15 @@ export class ConnectorAccessStore {
     return choice.binding === connection.binding ? "allow" : "off";
   }
 
+  /**
+   * Whether the person turned this connection's agent access Off. Read where
+   * no wait is possible: an Allow kept for an account that changed since is
+   * not counted here, as `modeFor` counts it.
+   */
+  turnedOff(target: ConnectorAccessTarget): boolean {
+    return this.#choices.get(key(target))?.mode === "off";
+  }
+
   admitsProviderHistory(binding: string, providerInstanceId: string): boolean {
     return this.providerModeForHistory(binding, providerInstanceId) === "allow";
   }

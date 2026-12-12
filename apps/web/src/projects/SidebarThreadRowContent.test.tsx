@@ -1,33 +1,43 @@
+import { DEFAULT_SIDEBAR_ROW_LAYOUTS } from "@octant/contracts/shell";
 import { render, screen, waitFor } from "@testing-library/react";
 import { describe, expect, it } from "vitest";
-import { CircleCheck, CircleHelp, Shield } from "../ui/icons";
 import type { SidebarThreadRowState } from "./SidebarThreadRowContent";
 import { ProjectIconContext } from "./ProjectIcon";
 import { iconSourceFor } from "./projectIcon.test-support";
+import { threadRowState, threadRowTime } from "./threadRowState";
 import {
   middleTruncate,
   SidebarThreadRowContent,
   sidebarThreadRowLabel,
 } from "./SidebarThreadRowContent";
 
-const working: SidebarThreadRowState = { status: "working", text: "Working 14m", word: "Working" };
+const working: SidebarThreadRowState = {
+  status: "working",
+  text: "Working 14m",
+  word: "Working",
+  tone: "progress",
+  glyph: "spinner",
+};
 const permission: SidebarThreadRowState = {
   status: "attention",
   text: "Permission",
   word: "Permission",
-  icon: Shield,
+  tone: "held",
+  glyph: "shield",
 };
 const input: SidebarThreadRowState = {
   status: "attention",
   text: "Input",
   word: "Input",
-  icon: CircleHelp,
+  tone: "held",
+  glyph: "question",
 };
 const ready: SidebarThreadRowState = {
   status: "unread",
   text: "Ready",
   word: "Ready",
-  icon: CircleCheck,
+  tone: "positive",
+  glyph: "check-circle",
 };
 
 const pullRequest = {
@@ -127,13 +137,25 @@ describe("SidebarThreadRowContent", () => {
     { name: "Ready", state: ready, activity: "unread", glyph: "svg" },
     {
       name: "Snooze ended",
-      state: { status: "woke", text: "Snooze ended", word: "Snooze ended", icon: CircleCheck },
+      state: {
+        status: "woke",
+        text: "Snooze ended",
+        word: "Snooze ended",
+        tone: "neutral",
+        glyph: "clock",
+      },
       activity: "woke",
       glyph: "svg",
     },
     {
       name: "Limited",
-      state: { status: "limited", text: "Limited 2h", word: "Limited", icon: Shield },
+      state: {
+        status: "limited",
+        text: "Limited 2h",
+        word: "Limited",
+        tone: "held",
+        glyph: "alert",
+      },
       activity: "limited",
       glyph: "svg",
     },
@@ -294,7 +316,7 @@ describe("SidebarThreadRowContent counted marks", () => {
     expect(mark).toHaveAttribute("title", "Pull request #1205 · open and 21 more pull requests");
   });
 
-  it("shows a thread's touched issues as a count, and the key of the issue it belongs to", () => {
+  it("shows a thread's touched issues as a count, and folds the key of the issue it belongs to into the same chip", () => {
     const { rerender } = render(<SidebarThreadRowContent issueCount={25} title="Phone app" />);
     expect(screen.getByRole("img", { name: "25 issues" })).toHaveTextContent(/^25$/);
     expect(screen.getByRole("img", { name: "25 issues" })).toHaveAttribute(
@@ -309,13 +331,25 @@ describe("SidebarThreadRowContent counted marks", () => {
         title="Phone app"
       />,
     );
+    // One ticket, the key, then the others counted, as the pull request reads.
+    const chip = screen.getByRole("img", { name: "issue OCT-1001 and 3 issues" });
+    expect(chip).toHaveTextContent(/^OCT-1001\+3$/);
+    expect(chip.querySelectorAll("svg")).toHaveLength(1);
+    expect(chip).toHaveAttribute(
+      "title",
+      "Linear issue OCT-1001, Phone app, In Progress · Wrote to 3 issues besides OCT-1001",
+    );
+    expect(screen.queryByRole("img", { name: "and 3 issues" })).toBeNull();
+
+    rerender(
+      <SidebarThreadRowContent
+        issueKey={{ reference: "OCT-1001", name: "Linear issue OCT-1001, Phone app, In Progress" }}
+        title="Phone app"
+      />,
+    );
     const key = screen.getByRole("img", { name: "issue OCT-1001" });
     expect(key).toHaveTextContent(/^OCT-1001$/);
     expect(key).toHaveAttribute("title", "Linear issue OCT-1001, Phone app, In Progress");
-    expect(screen.getByRole("img", { name: "and 3 issues" })).toHaveAttribute(
-      "title",
-      "Wrote to 3 issues besides OCT-1001",
-    );
   });
 
   it("shows how many layers a stacked pull request's stack has", () => {
@@ -364,7 +398,7 @@ describe("sidebarThreadRowLabel", () => {
         age: "3h",
       }),
     ).toBe(
-      "Phone app, pull request #1205 open and 21 more pull requests, in a stack of 2, issue OCT-1001, and 24 issues, 3h",
+      "Phone app, pull request #1205 open and 21 more pull requests, in a stack of 2, issue OCT-1001 and 24 issues, 3h",
     );
   });
 
@@ -394,6 +428,67 @@ describe("middleTruncate", () => {
     expect(folded.startsWith("feature/a-")).toBe(true);
     expect(folded.endsWith("detail-end")).toBe(true);
     expect(folded).toContain("…");
+  });
+});
+
+describe("SidebarThreadRowContent default layout", () => {
+  const defaultRow = (overrides: Partial<Parameters<typeof SidebarThreadRowContent>[0]>) =>
+    render(
+      <SidebarThreadRowContent
+        age={{ label: "3h" }}
+        layout={DEFAULT_SIDEBAR_ROW_LAYOUTS.activity}
+        projectName="Harbor"
+        provider={{ displayName: "Claude", driverKind: "claudeAgent" }}
+        title="Tighten the sidebar"
+        {...overrides}
+      />,
+    );
+
+  it("draws two crisp lines on a new install: title and state, then Project and what the thread carries", () => {
+    const { container } = defaultRow({
+      age: { label: "14m" },
+      checkout: { checkoutKind: "managed-worktree", label: "feature/rows" },
+      environment: { label: "Build box", kind: "remote" },
+      pullRequest,
+      runningTerminalCount: 2,
+      state: working,
+    });
+    const line = (key: string) => container.querySelector(`[data-line="${key}"]`);
+    expect(line("top")?.querySelector(".sidebar-navigation__thread-title")).toHaveTextContent(
+      "Tighten the sidebar",
+    );
+    expect(line("top")?.querySelector(".sidebar-navigation__thread-state")).toHaveTextContent(
+      "Working 14m",
+    );
+    const carries = line("middle");
+    expect(carries).toHaveTextContent("Harbor");
+    expect(carries).toHaveTextContent("Build box");
+    expect(carries?.querySelector('[data-count="terminals"]')).toHaveTextContent("2");
+    expect(carries?.querySelector(".sidebar-navigation__thread-pr")).toHaveTextContent("#1205");
+    expect(carries).toHaveTextContent("feature/rows");
+    expect(carries?.lastElementChild).toHaveClass("sidebar-navigation__thread-provider");
+    expect(line("bottom")).toBeNull();
+  });
+
+  it("shows the age alone on the first line of a row with no state", () => {
+    const { container } = defaultRow({});
+    const top = container.querySelector('[data-line="top"]');
+    expect(top?.querySelector(".sidebar-navigation__thread-age")).toHaveTextContent("3h");
+    expect(container.querySelector(".sidebar-navigation__thread-state")).toBeNull();
+    expect(container.querySelector(".sidebar-navigation__thread-word")).toBeNull();
+  });
+
+  it("says a row's state once: one mark and one word", () => {
+    for (const state of [working, permission, input, ready]) {
+      const { container, unmount } = defaultRow({ state });
+      expect(container.querySelectorAll(".sidebar-navigation__thread-state")).toHaveLength(1);
+      expect(container.querySelectorAll(".sidebar-navigation__thread-word")).toHaveLength(0);
+      // The state's mark is the one glyph before the provider's.
+      expect(container.querySelectorAll(".sidebar-navigation__thread-state svg")).toHaveLength(1);
+      expect(container.querySelectorAll("[data-activity]")).toHaveLength(1);
+      expect(container.textContent?.split(state.word).length, `${state.word} is said once`).toBe(2);
+      unmount();
+    }
   });
 });
 
@@ -470,6 +565,7 @@ describe("SidebarThreadRowContent custom layouts", () => {
           },
           rowHeight: "fit",
         }}
+        age={{ label: "4m" }}
         pullRequest={pullRequest}
         state={{ ...working, text: "Working 4m" }}
         title="Ship checks badge"
@@ -477,7 +573,9 @@ describe("SidebarThreadRowContent custom layouts", () => {
     );
 
     // The field names the state itself, so the row adds no second word.
-    expect(screen.getByText("Working 4m")).toBeInTheDocument();
+    expect(container.querySelector(".sidebar-navigation__thread-state")).toHaveTextContent(
+      /^Working 4m$/,
+    );
     expect(container.querySelector(".sidebar-navigation__thread-word")).toBeNull();
     expect(screen.getByRole("img", { name: "pull request #412 open" })).toHaveTextContent("#412");
     expect(
@@ -505,7 +603,7 @@ describe("SidebarThreadRowContent custom layouts", () => {
   });
 
   it("keeps a finished turn's time beside Ready where a layout names the state", () => {
-    render(
+    const { container } = render(
       <SidebarThreadRowContent
         age={{ label: "12m" }}
         layout={{
@@ -525,7 +623,86 @@ describe("SidebarThreadRowContent custom layouts", () => {
       />,
     );
 
-    expect(screen.getByText("Ready 12m")).toBeInTheDocument();
+    expect(container.querySelector(".sidebar-navigation__thread-state")).toHaveTextContent(
+      /^Ready 12m$/,
+    );
+  });
+
+  describe("ends the first line with the state's mark, its word and its time", () => {
+    const NOW = Date.parse("2026-08-18T09:00:00.000Z");
+    const minutesAgo = (minutes: number) => new Date(NOW - minutes * 60_000).toISOString();
+    const cases = [
+      {
+        name: "Working, for as long as the turn has run",
+        facts: { activity: "working", startedAt: minutesAgo(9) },
+        shown: "Working 9m",
+        spoken: "Working, 9 minutes",
+      },
+      {
+        name: "Permission, for as long as the thread has waited",
+        facts: { activity: "attention", awaitingKind: "approval", updatedAt: minutesAgo(3) },
+        shown: "Permission 3m",
+        spoken: "Needs attention, Permission, 3 minutes",
+      },
+      {
+        name: "Input, for as long as the thread has waited",
+        facts: { activity: "attention", awaitingKind: "user-input", updatedAt: minutesAgo(6) },
+        shown: "Input 6m",
+        spoken: "Needs attention, Input, 6 minutes",
+      },
+      {
+        name: "Waiting, for as long as it has waited",
+        facts: { activity: "idle", waitingSince: minutesAgo(5) },
+        shown: "Waiting 5m",
+        spoken: "Waiting, 5 minutes",
+      },
+      {
+        name: "Limited, for the time until the reset",
+        facts: {
+          activity: "idle",
+          limited: { resetsAt: new Date(NOW + 2 * 3_600_000).toISOString() as never },
+        },
+        shown: "Limited 2h",
+        spoken: "Limited, resets in 2 hours",
+      },
+      {
+        name: "Ready, for how long ago it moved",
+        facts: { activity: "idle", unread: true },
+        shown: "Ready 12m",
+        spoken: "Ready for review",
+      },
+      {
+        name: "Snooze ended, with no time",
+        facts: { activity: "idle", woke: true },
+        shown: "Snooze ended",
+        spoken: "Snooze ended",
+      },
+    ] as const;
+
+    it.each(cases)("$name", ({ facts, shown, spoken }) => {
+      const reading = threadRowState({ unread: false, woke: false, now: NOW, ...facts });
+      const time = threadRowTime(reading.state, { label: "12m" }, true);
+      const { container } = render(
+        <SidebarThreadRowContent
+          {...(time === undefined ? {} : { age: time })}
+          layout={DEFAULT_SIDEBAR_ROW_LAYOUTS.projects}
+          {...(reading.state === undefined ? {} : { state: reading.state })}
+          title="Release cleanup"
+        />,
+      );
+      const state = container.querySelector('[data-line="top"] .sidebar-navigation__thread-state');
+      expect(state).toHaveTextContent(new RegExp(`^${shown}$`));
+      expect(state?.querySelector("svg")).not.toBeNull();
+      // The mark and the word take the state's ink; the time is not inside them.
+      const word = state?.querySelector("[data-activity]");
+      expect(word?.textContent).toBe(reading.state?.word);
+      expect(word?.querySelector(".sidebar-navigation__thread-state-time")).toBeNull();
+      expect(state?.querySelector(".sidebar-navigation__thread-state-time")?.textContent).toBe(
+        time === undefined ? undefined : time.label,
+      );
+      // The row's one accessible phrase says the same time in words.
+      expect(reading.label).toBe(spoken);
+    });
   });
 
   it("keeps a snoozed row's wake time apart from Ready where a layout names the state", () => {

@@ -25,12 +25,37 @@
   sign-in rate limits hold, secrets are redacted and never journaled or
   logged, credentials are stored only in the credential broker, and authority
   is checked on the host.
-  - **Listener and request hard lines.** The listener serves HTTPS only on one
-    person-selected private address and an explicit port; wildcard, public
-    and ambiguous binds are rejected, and certificate validation is never
-    bypassed. Enabling or retargeting it needs the person's confirmation,
-    which shows the address, port, origin, certificate identity and exposure
-    class. Every state-changing remote request carries a device-key proof, a
+  - **Listener and request hard lines.** The listener serves HTTPS only on
+    every private LAN and Tailscale address the host has, on one explicit
+    port, all on one TLS key and pin; the person selects the primary
+    address. Wildcard, public, link-local and ambiguous binds are rejected,
+    and certificate validation is never bypassed. While enabled, the host
+    rereads its addresses every 30 seconds and on a routes request (at
+    most once every 5 seconds), serves an address that appears and stops
+    serving one that goes, with no cap and no confirmation per address
+    (maintainer decision, 2026-12-07). Every private address counts,
+    including a bridge a container or virtual machine tool made (Docker's
+    `172.17.0.1`, for example); only peers on that bridge can reach it, and
+    they meet the same pin, hello and device proof. The self-made
+    certificates share one key, so the pin does not change, and each
+    address shows a certificate naming that address alone, so a peer that
+    reaches one address before signing in never reads the host's others;
+    the routes answer lists them only to a signed-in device. With a pasted
+    certificate the host serves only the addresses it names, and status
+    lists the rest as not named. The pairing code, device registration and
+    a key transition's signature stay on the primary. Each address answers
+    only for its own origin, the hello signs the origin a request arrived
+    on, and a session answers only on the origin it was made on (an agent
+    grant's session is made on no address, so it is not bound to one). A
+    device registered on the primary signs in and makes requests on any
+    origin the host serves at that moment; one no longer served refuses
+    the session made there. All addresses share one set of admission and
+    rate limits. A key transition, signed for the primary,
+    is announced on every address's hello and staged from any of them. Enabling or retargeting it needs the person's
+    confirmation, which shows the address, port, origin, certificate
+    identity and exposure class, lists the other private addresses found at
+    that moment, and says that private addresses found later are served
+    too. Every state-changing remote request carries a device-key proof, a
     replay nonce, a CSRF value and an exact-origin check; a cookie alone
     authorizes nothing. Revoking a device drops its sessions and streams
     before the response completes. Approvals are remote-approvable or
@@ -47,7 +72,15 @@
     read-only or interactive) from the host's catalog and the session's
     standing, never declares it (`remoteSurfaceMatrix.ts` in the client
     runtime), says when its picture is stale, and offers only surfaces it can
-    fill. The phone fills the conversation and the Browser today.
+    fill. The paired browser covers full host-owned work and administration
+    (Canvas creation/editing/public links, downloads, Server Project vitals,
+    session handoff, outside-content taint review and clear, tool-call records,
+    Project memory and one-use credential cards, and host administration). The
+    mobile app is a focused first-class companion (threads, diffs, Canvas,
+    approvals, Browser, Simulator, quick terminal sheet, saved Project actions,
+    and No-project scratch threads), while host administration (packages,
+    providers and keys, replica rings, Shield routing, listener controls) lives
+    on desktop and paired browser (maintainer decision, 2026-12-11).
   - **What a Full device holds today.** Each journaled as the device, its
     pairing re-read on the host where a window's capability would be: shell
     settings; Browser session, upload and download permissions for every
@@ -68,34 +101,50 @@
     links, export notices); Artifact library, tags, Claude page copy, mirror
     and synced routes; thread export with captures; Preview text editing; the
     Browser's profiles, extensions, flows, captures, downloads, Take over and
-    signed-in pages; provider OAuth, Cloud IAM, tooling and integration
-    sign-in; live tasks and session adoption; memory proposals; replica store
-    and membership (both still loopback-only routes); connector sign-in;
-    diagnostics export, journal growth and the support bundle. The paired
-    browser shows these to a person session only: Host settings ›
-    **Permissions** and › Diagnostics; Claude and Codex tool setup; a
-    Canvas's Allow network, public link review, export approval, comments and
-    design-system switch; a thread's Browser captures and prompts, answered
-    with no live pane; each Project's switches beside its default mode (no
-    default-branch push switch, as in a window). Work and Code's **Project
-    tools** lists a terminal, the Project's running terminals to pick up
-    (each with where it was opened) and the device's Private page (a profile
-    choice there is refused with the host's sentence); a Chat thread's Canvas tools
-    hold **Import HTML…** alone, since a device's plain create is not built.
-    The phone offers the same Project tools in Views and panes (a
-    **Terminal** that lists the Project's running terminals first when there
-    are any, beside **New terminal**; a terminal keeps running when the sheet
-    closes, opened there or picked up, and has **Stop terminal**; a
-    **Private page** with address, picture, title,
-    Refresh and Close page), **Import HTML…** in Chat, and every Work request
-    a window answers (the Plan block, **Provider approval**, questions,
+    signed-in pages; provider OAuth, organization device-code sign-in
+    (`/api/providers/device-sign-in/{begin,poll}`), Cloud IAM, tooling and
+    integration sign-in; live tasks and session adoption; memory proposals;
+    replica store and membership (`/api/replica-store/*`,
+    `/api/replica-membership/*`); structured Chat/Work tool-call records
+    (`/api/threads/tool-call-records`); connector sign-in; diagnostics export,
+    journal growth and the support bundle. The paired browser shows these to a
+    Full host-person session only (`actsAsHostPerson === true && !readOnly`):
+    Computer settings › **Sync** (replica store, replica membership, and
+    artifact mirror), **Providers** (agent runtimes plus model endpoints with
+    organization PKCE and device-code sign-in), **Permissions**, and
+    **Diagnostics**; Claude and Codex tool setup; a Canvas's Allow network,
+    public link review, export approval, comments and design-system switch; a
+    thread's outside-content mark and Review/Clear dialog across Chat, Work and
+    Code; a thread's Browser captures, downloads, and prompts, answered with no
+    live pane; Project memory confirmation cards and one-use credential cards;
+    expandable structured tool-call records on Chat and Work tool rows (Code
+    threads already carry structured tool-activity rows); each Project's
+    switches beside its default mode (no default-branch push switch, as in a
+    window). Work and Code's **Project tools** lists a terminal, the Project's
+    running terminals to pick up (each with where it was opened), saved Project
+    terminal actions (for Code Projects and Work Projects with Developer tools
+    enabled, local and Server Projects, through the host-resolved review
+    dialog), the device's Private page (a profile choice there is refused with
+    the host's sentence), and **Vitals** for a bound server Project (also
+    offered in Thread tools on any thread in a bound server Project); Work and
+    Code thread start also offers **From session…** to start a thread with a
+    labeled text handoff from a Claude Code or Codex session in the Project's
+    folder; a Chat thread's Canvas tools hold both Create Canvas and **Import
+    HTML…**.
+    The phone offers the companion subset in Views and panes (a **Terminal**
+    that lists the Project's running terminals first when there are any, beside
+    **New terminal**; a terminal keeps running when the sheet closes, opened
+    there or picked up, and has **Stop terminal**; saved Project actions;
+    Canvas; Browser and Simulator; a **Private page** with address, picture,
+    title, Refresh and Close page; **Import HTML…** in Chat; No-project scratch
+    threads; and every Work/Code approval request the host exposes to
+    companions, including the Plan block, **Provider approval**, questions, and
     questionnaires with **Dismiss**), each answered with the version read; a
     tool or plan approval asks for the phone's own confirmation (maintainer
-    request, 2026-11-18). A Code thread's asks stay at a window. On the
-    phone, Read only keeps existing threads openable and disables starting
-    threads. In the Active work read, a device only the hub introduced is
-    not told of Code Projects outside the Act item, and an agent grant's
-    session is refused.
+    request, 2026-11-18). On the phone, Read only keeps existing threads
+    openable and disables starting threads. In the Active work read, a device
+    only the hub introduced is not told of Code Projects outside the Act item,
+    and an agent grant's session is refused.
   - **How a device qualifies.** The approval record journaled with a device's
     registration says who let it on: `user-approved` when the host's person
     approved the pairing at a local window, or when a device that already acts
@@ -162,7 +211,10 @@
     Routes that change something but rode a read action before (revising or
     refreshing a Canvas, a connector's sign-in and operations) carry their own
     write actions, and the local-servers commands route and the server proxy
-    are outside Read only. A device's own sign-out, key rotation and
+    are outside Read only. A connector app's own tool calls and other requests
+    (`/api/extensions/app-tool-calls`, `/api/extensions/app-requests`) carry
+    no catalogued action, so only a device paired at Full reaches them, as the
+    routes themselves require. A device's own sign-out, key rotation and
     self-revoke keep working at every level. Hub-introduced devices and agent
     grants have no level and keep their own limits. The own-device answer
     (`/api/remote/auth/device`) reports a device's own `accessLevel` beside
@@ -261,27 +313,37 @@
     session.
   - **What a person-paired device does.** As a local window does, with no
     owner unlock: sets a thread, a Project, or the default to Full access and
-    starts a Work or Code thread there; changes a Project's access, actions,
+    starts a Work or Code thread there (not yet one with No project: making or
+    promoting a [scratch folder](workspace.md#scratch-folders) is a local
+    window's for now); changes a Project's access, actions,
     Developer tools, desktop recipe, provider trust, "Agents may merge",
     coordinator and wake switches, and Shield model; remembers a tool approval
     and reads and revokes remembered ones; installs, updates, trusts, enables,
     and removes a package, adds a server, pins a plugin, and signs in to or reconnects a server; sets up a file-arrival or event routine and lists the event sources, journaled as the device (`/api/automations`; maintainer decision, 2026-11-13); lists the files of a Work thread whose Project lives on a server, held to the device session's lifetime where a window's listing is held to its native request (`/api/work/files/listing`; maintainer decision, 2026-11-13); scans the host for installed provider commands and connects what the scan found, the provider journaled as the device (`/api/providers/discovery/scan`, `connect`; maintainer decision, 2026-11-13); reads the catalog of Projects on a server and a server's load (`/api/server-projects`, `/api/server-projects/resources`; maintainer decision, 2026-11-13), and binds, renames, and removes a server Project and changes its saved actions and Developer tools switch, in records that name the device, runs its setup check (`/api/remote-setup-check`), and opens its preview through the relay (`/api/server-project-preview`); submits, reads, and cancels provider cloud jobs, journaled as the device (`/api/provider-cloud`); scans and removes the host's worktrees and Xcode build data (`/api/code/host-worktrees`, `/api/apple/xcode-build-data`); switches a Canvas to another design system or to none (`/api/canvas/design-system-apply`); reads the local provider usage history and resets or trims the host's usage ledger, whose audit row names the device (`/api/usage/local-history`, `reset`, `retain`; maintainer decision, 2026-11-13); lists, reads, creates, and saves a Project's design systems (`/api/design-systems`; maintainer decision, 2026-11-13); searches, previews, installs, updates, and removes skills and reconciles the skill folders (`/api/extensions/skills`; maintainer decision, 2026-11-13); adds, changes, and removes a provider, starts a
     provider sign-in, and stores, replaces, or removes a provider key
-    ([Provider credentials](credentials.md#provider-keys-and-the-credential-broker)); navigates and types in the host's agent Browser and reviews its session, upload, and download permissions, for every active Work or Code Project, since no workspace on the host is bound for a device; takes a Browser page over from the agent and hands it back (`/api/browser/contexts/take-over`, `hand-back`, `/api/browser/remote-control/`), reads a signed-in profile's page, reads and takes captures, chooses a task profile, manages Browser profiles and extensions, and lists, runs, and deletes flows, an agent saving one on its turn; writes to a thread terminal and lists, reads, and starts a
+    ([Provider credentials](credentials.md#provider-keys-and-the-credential-broker)); navigates and types in the host's agent Browser and reviews its session, upload, and download permissions, for every active Work or Code Project, since no workspace on the host is bound for a device; takes a Browser page over from the agent and hands it back (`/api/browser/contexts/take-over`, `hand-back`, `/api/browser/remote-control/`), watches a headless page live without holding it (`/api/browser/remote-control/watch`; a device below Full, a hub-introduced device, an agent grant and a caller with no session are refused `remote-control-not-person`), reads a signed-in profile's page, reads and takes captures, chooses a task profile, manages Browser profiles and extensions, and lists, runs, and deletes flows, an agent saving one on its turn; writes to a thread terminal and lists, reads, and starts a
     thread from a terminal session; merges a pull request or a stack, acts on
     a pull request, and switches Merge when ready and Auto-fix; approves or
-    declines a coordinator's proposed worker; opens its own Project terminal
+    declines a coordinator's proposed worker; reads a coordinator's playbook
+    runs and its Project's playbooks, answers, withdraws and stops them,
+    deletes a playbook and changes the three playbook limits, journaled as the
+    device (`/api/playbooks`; reported to the maintainer for veto, 2026-12-09;
+    [Coordinator threads: Playbooks](coordinator-threads.md#playbooks)); opens its own Project terminal
     and a Private Project browser page; makes, changes, and revokes agent
     grants, issues their connection codes and confirms their keys
     (`/api/agent-grants/commands`); imports an HTML page into a new Canvas in
     the Project its request names; sets a
-    routine's level and agent merge; answers native harness approvals and
+    routine's level and agent merge; changes, resumes, runs now, or moves a
+    routine whose runs take Full access, or sets one up in a Full access
+    thread, and reads a webhook routine's endpoint when the routine's runs
+    take Full access (maintainer decision, 2026-12-08;
+    [Routines](routines.md#routines-and-the-automation-center)); answers native harness approvals and
     questions and a thread's network access proposals, a Project rule included;
     approves a language server or debug start; reviews and clears a thread's
     outside-content mark; edits person memory and spend ceilings; saves and
     deletes benchmark suites and starts, cancels, and purges runs; changes
     Canvas public links; asks for a compaction; sets Continue after restart;
-    reads and replaces the host's shell settings through `GET` and `POST /api/shell/settings`, a thread's Reply detail included, journaled as the device (maintainer decision, 2026-11-13; a device has no window on the host, so a window's bootstrap and workspace commands stay a window's); reads the pending requests it can answer, fleet activity, provider limits
+    reads and replaces the host's shell settings through `GET` and `POST /api/shell/settings`, a thread's Reply detail included, journaled as the device (maintainer decision, 2026-11-13; a device has no window on the host, so a window's bootstrap and workspace commands stay a window's); confirms or declines Project memory confirmation cards for its own turns (`/api/projects/memory/proposals`, `/api/projects/memory/proposals/decide`, journaled with the device actor); answers one-use credential cards for its own Code turns (`/api/credential-requests`, transient with no secret echoed back or journaled); reviews, approves, denies, and cancels saved-command credential runs for its own Code turns (`/api/secret-stores/command-bindings`, journaled with the device actor, while saving or removing bindings stays local-window only); reads the pending requests it can answer, fleet activity, provider limits
     (and asks for a refresh), and the protected files list, which it also
     changes; controls the host (status, data map, service lifecycle, backup,
     restore guidance, memory limits, retention, purge); and lists, renames,
@@ -289,18 +351,37 @@
     new device's request. It never approves a request made with its own key,
     and revoking every device takes the asking one with the rest. The paired
     browser offers these where its shell has a control: the thread mode
-    picker, Default modes, starting a Work or Code thread, tool prompts,
-    a coordinator's proposed workers, Settings › Extensions and Providers
-    (key entry included), Agent access, and Paired devices; the phone offers
-    a coordinator's proposed workers too. The phone offers the thread, Project, and default modes and
+    picker, Default modes (including "Ask again" for retained Project image and
+    video generation choices, and Chat mode generation choices when retained),
+    starting a Work or Code thread, tool prompts, Project memory confirmation
+    cards, one-use credential cards and saved-command run approvals, a
+    coordinator's proposed workers, Code thread Terminal with the Browser grant
+    switch, Browser downloads view and direct "Let agents download files"
+    toggle in the thread Browser panel, Computer settings › Extensions,
+    Providers (key entry and Claude artifacts switch included), Permissions
+    (including Browser uploads and downloads and Recurring downloads), Agent
+    access, and Paired devices; the phone offers Project memory confirmation
+    cards, one-use credential cards, saved-command run approvals, and a
+    coordinator's proposed workers too. The phone offers the thread, Project, and default modes and
     Always allow in this Project on a rememberable tool prompt.
-  - **What stays on the host.** The private listener forwards these to no
-    device, a person-paired one included: the listener's own controls
-    and the rest of the desktop bridge, whose routes answer only the bridge
-    secret a window on the host holds and whose native controls (a folder
-    picker, an external editor) exist only there; a window's own shell (its bootstrap, workspace commands and local sessions); linking a secret store and
-    pointing a key at it, which are acts at the machine; pointing a runtime at an executable, which goes through the host's native file picker; choosing a new skill folder or a local plugin folder, which goes through the host's native folder picker; the replica store and its membership; and the whole host's
-    export, bulk data with no bound for a remote caller. Importing cookies from the host's Keychain into a Browser profile and a server Project's port forward, which listens on the host's own loopback, stay with a window too. Not built yet: the list of ports a server serves, which a preview picks from (`/api/server-project-listeners`), is not open to a person-paired device either. Granting a site login permission in the Browser (`/api/browser/credential-use`) is open to such a device for the page it holds; linking or unlocking the store it reads stays at the machine. Removing a provider together with its key is not offered to a device, which removes the provider and then the key.
+  - **What stays on the host (settled 2026-12-11).** The private listener
+    intentionally keeps these controls host-local — they are not open remote
+    gaps: the listener's own administration and the rest of the desktop bridge,
+    whose routes answer only the bridge secret a local window holds and whose
+    native controls (folder/file pickers, external editor) exist only on the
+    host; a window's own shell (its bootstrap, workspace commands and local
+    sessions); Browser profile management pages and Keychain cookie import;
+    worktree setup; linking a secret store, pointing a key at it
+    (`/api/secret-stores/settings`, `/api/secret-stores/commands`), and saving
+    or removing command credential bindings; pointing a runtime at an
+    executable or choosing a local skill/plugin folder through native pickers;
+    a server Project's host-loopback port forward and listener discovery
+    (`/api/server-project-listeners`); and whole-host export (unbounded bulk
+    host data). Granting a site login permission in the Browser
+    (`/api/browser/credential-use`) is open to a person-paired device for the
+    page it holds; linking or unlocking the store it reads stays at the
+    machine. Removing a provider together with its key is done as two actions
+    from a device (remove the provider, then remove the key).
   - **The journal names the device.** A person-paired device's change is
     journaled with the device as its actor (`remote-device`, its id), resolved
     once from the authenticated principal and never from the request; a local
@@ -708,7 +789,36 @@
       `platform`. A stored trust that cannot be read is never read as a
       weaker one: the device-key record stops resolving, so the device pairs
       again, and the host registry refuses to load. Replacing the device key
-      keeps the origin's trust.
+      keeps the origin's trust. The desktop's pinned records and the phone's
+      host records also keep the host's routes: every private origin it
+      answered `GET /api/remote/routes` with, primary first, replaced by each
+      answer and learned after each sign-in. A record without routes has its
+      one origin as its only route. One trust, device key and host id cover
+      every route, still kept under the primary origin. A paired browser
+      keeps one origin.
+    - **Routes.** A client reaches a host on the route that last worked
+      (kept in memory), then the saved order, then the hub's relay when the
+      person turned it on. The hello, which carries no authority, is dialled
+      on the next route 300 ms after the one before or as soon as it fails;
+      the first answer wins and the others are aborted, so dead addresses do
+      not each spend a full dial timeout. When the relay can follow, the
+      direct routes have 6 seconds together, leaving the relay most of the
+      15-second handshake. It moves to the next direct route only when the
+      attempt sent nothing: the address did not answer,
+      was not private, or served another pin. A pin mismatch never leads to
+      the relay, and the relay is tried only when every direct route was
+      unreachable; a request that may have left is never sent again. Every
+      route passes the address rule, the pin and a signed hello, and a hello
+      must name the route it was dialled on. A hello from another host stops
+      the attempt on every route. Only the hello moves between routes:
+      sign-in and every later request stay on the route the hello came from,
+      and any other request to the primary origin goes to the primary or the
+      relay. A route two paired hosts both name belongs to neither; the host
+      that last named it keeps it. Pairing and forgetting read only the host
+      paired at an address, so another host's stale route never blocks
+      pairing the one there now, and a hub roster refresh keeps a member's
+      routes while its key and host id stay the same. When every route fails, the report lists
+      each route's kind, address class and stop.
     - **Certificate.** A pinned origin passes only when the served leaf
       certificate's SubjectPublicKeyInfo hashes to the pin. That check
       replaces platform chain, name, and date validation and never falls back
@@ -775,7 +885,8 @@
       hub role and leave the hub before activation, then explicitly rejoin
       affected members with the new key. Turning a hub role back on is not a
       client trust migration; existing peers cannot fetch a new roster through
-      an unknown pin. A roster transition protocol remains unbuilt.
+      an unknown pin. Roster trust migration is retired (maintainer decision,
+      2026-12-11) under the simpler one-person linked-machine model.
     - **Copy.** A pin mismatch says "This isn't the computer you paired with:
       its security key has changed. Octant stopped before sending anything.
       If its key was replaced on purpose, pair again from that computer."; a
@@ -784,6 +895,30 @@
       from that computer."; an address outside the private network says
       "This computer's address isn't on a private network or Tailscale, so
       Octant stopped before sending anything."
+    - **Connection diagnosis.** A failed connection names the step that
+      stopped it. The client runtime orders the steps as address (resolving
+      and judging the name), reach (dialling), relay (only on a route through
+      the hub), certificate, identity (the signed hello) and session (signing
+      in), and marks each passed, failed, not reached or unknown. The
+      transports tag each failure with its step, and the tag survives every
+      wrapper, so the desktop window, the paired browser and the phone show
+      the same "Stopped at:" line, up to three fixed next steps for that step,
+      and a **Copy connection report** action. A session keeps only the
+      failure; the view that shows it reads the step from it, so the step
+      names, next steps and report load with that view, not with every
+      window. The desktop's main process
+      passes only the step and a short reason word across the bridge, never
+      the error text. A browser whose platform `fetch` failed cannot see which
+      transport step failed, so it says so rather than guessing; so does a
+      request that timed out or a host that is busy, since neither names a
+      step. A hello the host refused stops at identity. When the hub's relay
+      carried the request, the report names the relay route, so the direct
+      dial that failed first never reads as passed. The report
+      holds the time, app version, route, address class, each step's outcome
+      and a redacted error detail: origins, host names and addresses are
+      replaced, and it names neither the host nor this device. Rationale:
+      "Remote host is unavailable" gave no way to tell an address outside the
+      private network from a computer that was asleep.
     - **Node.** The Node implementation, a module the client runtime's
       barrel does not export so browser and phone bundles never load it,
       resolves and judges the address, dials it, judges the peer, and runs
@@ -854,7 +989,8 @@
       `/api/remote/auth/server-proxy-session`, `/api/remote/auth/sign-out`,
       `/api/remote/auth/rotate-key`, `/api/remote/auth/revoke-self`;
       `GET /api/remote/auth/device`; `POST /api/server-proxy/grants`;
-      `POST /api/server-proxy/forwards`;
+      `GET /api/server-proxy/forwards`, `POST /api/server-proxy/forwards`,
+      `POST /api/server-proxy/forwards/close`;
       `GET /api/host/resources`; `POST /api/code/local-servers/commands`;
       `GET /api/todos` and `POST /api/todos/commands`; and the Code routes a
       window needs to start a thread on that computer and follow it there:
@@ -864,8 +1000,8 @@
       `.../events` only with `wait=0`;
       `POST /api/code/commands` and `/api/code/evidence/batch`;
       `PUT /api/code/evidence`;
-      `GET /api/projects/bootstrap`, `/api/providers/bootstrap` and
-      `/api/pending-requests`; `POST /api/extensions/tool-approvals`, so a
+      `GET /api/projects/bootstrap`, `/api/providers/bootstrap`,
+      `/api/provider-usage-limits` and `/api/pending-requests`; `POST /api/extensions/tool-approvals`, so a
       thread's MCP tool approval that Needs you opens there can be answered
       (the computer answers only its own person's device); `POST /api/folders/browse`,
       `/api/folders/select` and `/api/projects/commands`, so the window can
@@ -994,9 +1130,14 @@
       phone's unreachable pairing message says to allow local network access
       and try again. Android needs no
       permission beyond network access for a private address.
-- **Adding a computer in one step.** Partly built: the host certificate,
-  pairing code, client trust rule, desktop and phone pinning above, and the
-  one-line start. Key rotation is planned.
+- **Adding a computer in one step.** Built: the host certificate,
+  pairing code, client trust rule, desktop and phone pinning above, the
+  one-line start, and atomic one-step device key rotation (`POST /api/remote/auth/rotate-key`
+  authenticates the live session, verifies fresh-key possession, rejects
+  same-key rotation, advances `credentialGeneration` in one journaled transition
+  attributed to the `remote-device` actor, invalidates the superseded key and
+  active relay sessions immediately, and lets the client persist the new key
+  and resume with one click).
   - **One-line start.** `octant server install --artifact <path> --pair` and
     `octant server start --pair` install and start the service as without
     the flag, then make only the loopback administration calls
@@ -1037,7 +1178,7 @@
   relayed through it runs its ordinary pinned TLS to the host inside, so the
   hub and the front see only ciphertext, and pairing stays on the private
   network. Visitor text and webhook payloads are outside content, a run a
-  webhook starts never reaches Full access, and Pause remote access closes
+  webhook starts runs at its routine's level as any routine does, and Pause remote access closes
   the entrance.
 
 ## Host trust and platform identity
@@ -1052,9 +1193,10 @@
   registry work, not a new trust boundary. Conflicting facts stay under their owning host;
   create and mutation routing name one destination and refuse when that host is
   not routable — they never queue offline work or convert one host's read model
-  into authority on another. An agent message to a thread on another hub
-  member is not offline work: it carries no authority and the receiver admits
-  it afresh, so it waits on the sender until that member answers
+  into authority on another. An agent's thread action on another hub
+  member is no exception: it goes at once or returns `unreachable`, nothing
+  waits on either side, and the receiver decides it under the grant it gave
+  the sender
   ([Hub and spokes: messaging between members](hub-and-spokes.md#messaging-between-members)). An all-hosts list keeps every registered host;
   an unreachable host's cached items stay listed as stale and read-only, and
   an authority-bearing mutation is allowed only on a host whose read model is
@@ -1065,7 +1207,7 @@
   hub-and-spoke design keeps this rule: a hub introduces hosts and
   devices to each other, an introduction grants only what the receiving host's
   person allowed when it joined the hub (by default full membership, which
-  never reaches Full access, and an agent from another member never answers
+  starts at Ask first, and an agent from another member never answers
   an approval), each host
   stays the only authority over its own threads and journal, and what one host
   may do on another is only the grant the receiving host keeps

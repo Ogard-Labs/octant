@@ -111,7 +111,7 @@ export function MicrophonePicker() {
           type="button"
           variant="ghost"
         >
-          <RefreshCw aria-hidden="true" size={14} />
+          <RefreshCw aria-hidden="true" size={16} />
         </OctantButton>
       </div>
       {missing ? (

@@ -58,6 +58,13 @@ import {
 import { createAuthenticatedProductDispatch } from "../authenticatedProductRoutes";
 import { createAutomationRouteHandler } from "../automation/automationRoutes";
 import {
+  CANVAS_DESIGN_PAGE_POLICY,
+  canvasDesignPageHeaders,
+  canvasDesignPageNetworkBase,
+  connectorAppPagePolicy,
+  connectorAppPermissionsPolicy,
+} from "../canvas/canvasDesignPage";
+import {
   AUTOMATION_TEST_IDS,
   automationDefinitionFixture,
   automationRunForDefinition,
@@ -85,6 +92,7 @@ import { canonicalDeviceKeyFacts } from "./deviceKeyFacts";
 import { createLocalDeviceAdministrationRouteHandler } from "./localDeviceAdministrationRoutes";
 import { executeFinalizationSequence } from "./remoteGatewayFinalization";
 import { createPushNotificationTokenStore } from "./pushNotificationTokenStore";
+import { createSelfMadeListenerCertificateStore } from "./selfMadeListenerCertificate";
 
 const hostId = decodeStableHostId("11111111-1111-4111-8111-111111111111");
 const nowMs = Date.parse("2026-07-29T09:00:00.000Z");
@@ -1087,6 +1095,99 @@ describe("RemoteGateway — protocol hello route", () => {
   });
 });
 
+describe("RemoteGateway — a listener on every private address", () => {
+  const SECOND_ORIGIN = "https://100.64.0.7:9443";
+
+  // Each address serves its own certificate on the same key, as the listener
+  // lifecycle issues them.
+  function twoAddressConfig(): RemoteGatewayConfig {
+    const directory = mkdtempSync(join(tmpdir(), "octant-remote-gateway-routes-"));
+    directories.push(directory);
+    const certificates = createSelfMadeListenerCertificateStore({
+      dataDirectory: directory,
+      now: () => new Date(nowMs),
+    });
+    const primary = certificates.ensure("192.168.1.20");
+    const second = certificates.ensureRoute("100.64.0.7");
+    if (primary.status !== "ready" || second.status !== "ready")
+      throw new Error("The test certificate was refused.");
+    return {
+      listener: { hostname: "192.168.1.20", port: 9443, origin: ORIGIN, tls: primary.tls },
+      routes: [{ hostname: "100.64.0.7", port: 9443, origin: SECOND_ORIGIN, tls: second.tls }],
+    };
+  }
+
+  function createServeByHostname() {
+    const fetches = new Map<
+      string,
+      (req: Request, facts?: RequestTransportFacts) => Promise<Response>
+    >();
+    const serve: Serve = (opts) => {
+      fetches.set(
+        opts.hostname,
+        opts.fetch as (req: Request, facts?: RequestTransportFacts) => Promise<Response>,
+      );
+      return {
+        url: new URL(`https://${opts.hostname}:${opts.port}`),
+        stop: vi.fn(async () => {}),
+      };
+    };
+    const fetchOn = (hostname: string) => {
+      const fetch = fetches.get(hostname);
+      if (fetch === undefined) throw new Error(`Nothing listens on ${hostname}.`);
+      return fetch;
+    };
+    return { serve, fetchOn };
+  }
+
+  it("each address answers only requests for its own origin", async () => {
+    const { serve, fetchOn } = createServeByHostname();
+    const { gateway } = setup({ serve, config: twoAddressConfig() });
+    await gateway.start();
+    expect(gateway.facts().routeOrigins).toEqual([SECOND_ORIGIN]);
+
+    const own = await fetchOn("100.64.0.7")(
+      new Request(`${SECOND_ORIGIN}/api/remote/hello`, {
+        headers: { host: "100.64.0.7:9443" },
+      }),
+      lanFacts,
+    );
+    expect(own.status).toBe(200);
+    const hello = await own.json();
+    expect(hello.remoteOrigin).toBe(SECOND_ORIGIN);
+
+    // A request naming the primary origin that reaches the second address is
+    // refused there, so a session can never be carried across routes by a
+    // forged Host header.
+    const crossed = await fetchOn("100.64.0.7")(
+      new Request(`${ORIGIN}/api/remote/hello`, { headers: { host: "192.168.1.20:9443" } }),
+      lanFacts,
+    );
+    expect(crossed.status).toBe(400);
+
+    const primary = await fetchOn("192.168.1.20")(
+      new Request(`${ORIGIN}/api/remote/hello`, { headers: { host: "192.168.1.20:9443" } }),
+      lanFacts,
+    );
+    expect((await primary.json()).remoteOrigin).toBe(ORIGIN);
+    await gateway.stop();
+  });
+
+  it("stops serving an address the host no longer has and keeps the primary", async () => {
+    const { serve, fetchOn } = createServeByHostname();
+    const { gateway } = setup({ serve, config: twoAddressConfig() });
+    await gateway.start();
+    await gateway.setRoutes([]);
+    expect(gateway.facts().routeOrigins).toEqual([]);
+    const primary = await fetchOn("192.168.1.20")(
+      new Request(`${ORIGIN}/api/remote/hello`, { headers: { host: "192.168.1.20:9443" } }),
+      lanFacts,
+    );
+    expect(primary.status).toBe(200);
+    await gateway.stop();
+  });
+});
+
 describe("RemoteGateway — web assets served on non-API GET", () => {
   it("serves web assets for GET /", async () => {
     const { serve, getFetch } = createCapturingServe();
@@ -1145,6 +1246,82 @@ describe("RemoteGateway — a running design's page", () => {
     );
     expect(missing.status).toBe(404);
     await bare.gateway.stop();
+  });
+
+  it("a connector app's declared sources survive the gateway, and every other design page keeps the running policy", async () => {
+    const appPolicy = connectorAppPagePolicy({
+      resource: ["https://cdn.example.com"],
+      connect: ["https://api.example.com", "wss://live.example.com"],
+      frame: ["https://embed.example.com"],
+    });
+    const permissions = connectorAppPermissionsPolicy(["camera"]);
+    // What the host's page route answers, by the page the ticket names.
+    const served: Record<string, Record<string, string>> = {
+      app: {
+        ...canvasDesignPageHeaders("text/html; charset=utf-8", undefined, appPolicy),
+        "permissions-policy": permissions,
+      },
+      strict: {
+        ...canvasDesignPageHeaders(
+          "text/html; charset=utf-8",
+          undefined,
+          connectorAppPagePolicy(undefined),
+        ),
+        "permissions-policy": permissions,
+      },
+      network: canvasDesignPageHeaders(
+        "text/html; charset=utf-8",
+        canvasDesignPageNetworkBase("http://127.0.0.1", "t"),
+      ),
+      forged: canvasDesignPageHeaders(
+        "text/html; charset=utf-8",
+        undefined,
+        appPolicy.replace("connect-src https://api.example.com", "connect-src *"),
+      ),
+    };
+    const { serve, getFetch } = createCapturingServe();
+    const designPage = vi.fn(async (request: Request) => {
+      const ticket = new URL(request.url).searchParams.get("ticket") ?? "";
+      return new Response("<p>page</p>", { headers: served[ticket] ?? {} });
+    });
+    const { gateway } = setup({ serve, designPage });
+    await gateway.start();
+    const load = async (ticket: string, destination: "document" | "iframe") => {
+      const response = await getFetch()!(
+        new Request(`${ORIGIN}/api/canvas/design-page?ticket=${ticket}`, {
+          headers: {
+            host: "192.168.1.20:9443",
+            // The phone's WebView opens the page itself; a browser frames it.
+            "sec-fetch-site": destination === "document" ? "none" : "same-origin",
+            "sec-fetch-dest": destination,
+          },
+        }),
+        lanFacts,
+      );
+      await response.arrayBuffer();
+      return response;
+    };
+
+    for (const destination of ["document", "iframe"] as const) {
+      const app = await load("app", destination);
+      expect(app.status).toBe(200);
+      expect(app.headers.get("content-security-policy")).toBe(appPolicy);
+      expect(app.headers.get("content-security-policy")).toContain(
+        "sandbox allow-scripts allow-forms;",
+      );
+      expect(app.headers.get("permissions-policy")).toBe(permissions);
+
+      const strict = await load("strict", destination);
+      expect(strict.headers.get("content-security-policy")).toBe(connectorAppPagePolicy(undefined));
+      expect(strict.headers.get("permissions-policy")).toBe(permissions);
+
+      for (const other of ["network", "forged"]) {
+        expect((await load(other, destination)).headers.get("content-security-policy")).toBe(
+          CANVAS_DESIGN_PAGE_POLICY,
+        );
+      }
+    }
+    await gateway.stop();
   });
 });
 

@@ -1,6 +1,6 @@
-import { readdir, readFile, rm } from "node:fs/promises";
+import { lstat, readdir, readFile, realpath, rm } from "node:fs/promises";
 import { isAbsolute, join, relative, resolve } from "node:path";
-import type { OctantMode } from "@octant/contracts";
+import type { OctantMode, ThreadPurgeKeptFile } from "@octant/contracts";
 import { createArtifactMirrorFilePort } from "../canvas/artifactMirrorFilePort";
 import { keepImportedWorktreeRecord } from "../code/importedWorktreeRecords";
 import {
@@ -67,7 +67,21 @@ export interface ThreadArtifactPurgeInput {
   readonly purgeAgentMessages: (threadId: string) => Promise<void>;
 }
 
-export async function purgeThreadArtifacts(input: ThreadArtifactPurgeInput): Promise<void> {
+/**
+ * A mirrored file the purge did not delete: its folder now opens through a
+ * link, or its removal was refused or failed. Whether it is still on disk is
+ * decided later by `mirroredFilesStillThere`, once every removal has run.
+ */
+export interface MirrorFileCandidate {
+  readonly folder: string;
+  readonly path: string;
+}
+
+/** Returns the mirrored files it did not delete, for `mirroredFilesStillThere`. */
+export async function purgeThreadArtifacts(
+  input: ThreadArtifactPurgeInput,
+): Promise<ReadonlyArray<MirrorFileCandidate>> {
+  const kept: MirrorFileCandidate[] = [];
   const receipts = await readWorktreeReceipts(input);
   const setEntries = await readWorktreeSetReceipts(input);
   const idle = input.whileReceiptIdle ?? ((_receiptId, run) => run());
@@ -86,20 +100,22 @@ export async function purgeThreadArtifacts(input: ThreadArtifactPurgeInput): Pro
   const hold = (index: number): Promise<void> => {
     const receiptId = holdIds[index];
     return receiptId === undefined
-      ? purgeHeld(input, receipts, setEntries)
+      ? purgeHeld(input, receipts, setEntries, (file) => kept.push(file))
       : idle(receiptId, () => hold(index + 1));
   };
   await hold(0);
+  return kept;
 }
 
 async function purgeHeld(
   input: ThreadArtifactPurgeInput,
   receipts: ReadonlyArray<StoredWorktreeReceipt>,
   setEntries: StoredWorktreeSetReceipts,
+  keep: (file: MirrorFileCandidate) => void,
 ): Promise<void> {
   await input.beforeRemoval?.();
   const anchors = listThreadFileAnchors(input.connection, input.mode, input.threadId);
-  await removeMirrorFiles(input.connection, anchors.canvasIds);
+  await removeMirrorFiles(input.connection, anchors.canvasIds, keep);
   await input.purgeChatAttachments(input.threadId);
   await input.purgeWorkAttachments(input.threadId);
   await input.purgeCodeAttachments(input.threadId);
@@ -135,14 +151,23 @@ async function purgeHeld(
  * Removal is best-effort, as the mirror's stale-file removal is. A refused or
  * failed removal leaves that one file and the purge goes on; otherwise an
  * agent that planted a link could make its thread impossible to purge.
+ *
+ * A folder destination that exists but no longer resolves to the real path
+ * its receipt stored now opens through a link, and nothing in it is touched.
+ * Receipts written before folders were stored by their real path can name
+ * such a folder. `keep` is told each file the purge did not delete there,
+ * and each removal that was refused or failed, so the purge can name what
+ * may still be on disk. It only collects: whether a file is there is checked
+ * after every removal of the purge has run.
  */
 export async function removeMirrorFiles(
   connection: SqliteConnection,
   canvasIds: ReadonlyArray<string>,
+  keep?: (file: MirrorFileCandidate) => void,
 ): Promise<void> {
   const files = createArtifactMirrorFilePort();
   const remove = (root: string, path: string) =>
-    files.remove(`${root}/${path}`, root).catch(() => undefined);
+    files.remove(`${root}/${path}`, root).catch(() => keep?.({ folder: root, path }));
   for (const canvasId of canvasIds) {
     const rows = connection
       .prepare(
@@ -154,6 +179,7 @@ export async function removeMirrorFiles(
       )
       .all(canvasId, canvasId, canvasId) as ReadonlyArray<{ readonly payload_json: string }>;
     const roots: string[] = [];
+    const movedFolders: string[] = [];
     const reimported: string[] = [];
     for (const row of rows) {
       const payload = parseRecord(row.payload_json);
@@ -162,16 +188,108 @@ export async function removeMirrorFiles(
       const receipt = isRecord(payload.receipt) ? payload.receipt : payload;
       const root = await receiptRoot(connection, receipt, files.resolveRoot);
       if (root === undefined) continue;
-      roots.push(root);
-      for (const path of stringList(receipt.paths)) await remove(root, path);
+      if (root.kind === "moved") {
+        movedFolders.push(root.folder);
+        for (const path of stringList(receipt.paths)) keep?.({ folder: root.folder, path });
+        continue;
+      }
+      roots.push(root.root);
+      for (const path of stringList(receipt.paths)) await remove(root.root, path);
     }
     // A re-import records the bundle's absolute path and not its root, so it
     // is removed only from under a root this Canvas's receipts name.
     for (const path of reimported) {
       const root = roots.find((candidate) => path.startsWith(`${candidate}/`));
-      if (root !== undefined) await remove(root, path.slice(root.length + 1));
+      if (root !== undefined) {
+        await remove(root, path.slice(root.length + 1));
+        continue;
+      }
+      const folder = movedFolders.find((candidate) => path.startsWith(`${candidate}/`));
+      if (folder !== undefined) keep?.({ folder, path: path.slice(folder.length + 1) });
     }
   }
+}
+
+/** How long naming what a purge left may take in all. */
+const KEPT_FILES_CHECK_DEADLINE_MS = 2_000;
+
+/**
+ * The candidates still on disk behind a link, each once, named by the first
+ * spelling a receipt gave it.
+ *
+ * Runs after every removal of a purge and after its worktree receipts are
+ * released, so a file a later receipt or a worktree removal deleted is not
+ * named, and a slow look holds no lock. Looking only reads.
+ *
+ * - A path that is not plain names (`..`, `.`, an empty name) is not named:
+ *   removal refuses it, and joining it would read outside the folder.
+ * - A file is named only when a link lies on the way to it, which is what
+ *   kept the purge from deleting it. A removal that failed for another
+ *   reason, such as a permission, is not named as behind a link.
+ * - Two links to one folder are one folder, so a file is counted once by its
+ *   real location.
+ * - A link to a stalled network or automount path could hang a look until
+ *   the mount gave up, so the whole check stops after about two seconds; a
+ *   candidate not checked by then is named as possibly still there.
+ */
+export async function mirroredFilesStillThere(
+  candidates: ReadonlyArray<MirrorFileCandidate>,
+): Promise<ReadonlyArray<ThreadPurgeKeptFile>> {
+  const deadline = Date.now() + KEPT_FILES_CHECK_DEADLINE_MS;
+  const late = Symbol("late");
+  const beforeDeadline = async <T>(look: Promise<T>): Promise<T | typeof late> => {
+    const left = deadline - Date.now();
+    if (left <= 0) return late;
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    try {
+      return await Promise.race([
+        look,
+        new Promise<typeof late>((resolveLate) => {
+          timer = setTimeout(() => resolveLate(late), left);
+        }),
+      ]);
+    } finally {
+      clearTimeout(timer);
+    }
+  };
+  // Each spelled folder's real path, or `null` when it no longer resolves.
+  const realFolders = new Map<string, string | null>();
+  const seen = new Set<string>();
+  const kept: ThreadPurgeKeptFile[] = [];
+  let pastDeadline = false;
+  for (const { folder, path } of candidates) {
+    const names = path.split("/");
+    const name = names.at(-1);
+    if (!isAbsolute(folder) || name === undefined || !names.every(isPlainName)) continue;
+    const spelled = join(folder, ...names.slice(0, -1));
+    let realFolder = realFolders.get(spelled);
+    if (realFolder === undefined && !pastDeadline) {
+      const resolved = await beforeDeadline(realpath(spelled).catch(() => null));
+      if (resolved === late) pastDeadline = true;
+      else realFolders.set(spelled, (realFolder = resolved));
+    }
+    // Gone, or reached without a link: nothing here was kept from the purge.
+    if (realFolder === null || realFolder === spelled) continue;
+    const key = JSON.stringify([realFolder ?? spelled, name]);
+    if (seen.has(key)) continue;
+    seen.add(key);
+    const there = pastDeadline
+      ? late
+      : await beforeDeadline(
+          lstat(join(spelled, name)).then(
+            () => true,
+            () => false,
+          ),
+        );
+    if (there === late) pastDeadline = true;
+    if (there === false) continue;
+    kept.push({ folder, path, reason: "mirror-folder-through-link" });
+  }
+  return kept;
+}
+
+function isPlainName(name: string): boolean {
+  return name !== "" && name !== "." && name !== "..";
 }
 
 /**
@@ -182,22 +300,31 @@ export async function removeMirrorFiles(
  * A folder destination can sit inside a checkout, where an agent can swap the
  * root itself for a link to a host folder; resolving it afresh followed that
  * link and deleted the host files with the mirrored names. Its root is used
- * only while it still resolves to exactly the path the receipt stored.
+ * only while it still resolves to exactly the path the receipt stored; a
+ * folder that still exists but resolves elsewhere is `moved`, and nothing in
+ * it is removed. A folder that no longer exists holds nothing to remove.
  */
 async function receiptRoot(
   connection: SqliteConnection,
   receipt: Record<string, unknown>,
   resolveRoot: (absolutePath: string) => Promise<string | undefined>,
-): Promise<string | undefined> {
+): Promise<
+  | { readonly kind: "root"; readonly root: string }
+  | { readonly kind: "moved"; readonly folder: string }
+  | undefined
+> {
   const destination = isRecord(receipt.destination) ? receipt.destination : undefined;
   if (destination === undefined) return undefined;
   if (destination.kind === "global-folder" && typeof destination.canonicalRoot === "string") {
     const stored = destination.canonicalRoot;
-    return (await resolveRoot(stored)) === stored ? stored : undefined;
+    const resolved = await resolveRoot(stored);
+    if (resolved === undefined) return undefined;
+    return resolved === stored ? { kind: "root", root: stored } : { kind: "moved", folder: stored };
   }
   if (destination.kind !== "project-repository") return undefined;
-  const root = projectCheckoutRoot(connection, receipt.projectId);
-  return root === undefined ? undefined : await resolveRoot(root);
+  const checkout = projectCheckoutRoot(connection, receipt.projectId);
+  const root = checkout === undefined ? undefined : await resolveRoot(checkout);
+  return root === undefined ? undefined : { kind: "root", root };
 }
 
 function projectCheckoutRoot(connection: SqliteConnection, projectId: unknown): string | undefined {

@@ -5,6 +5,7 @@ import type {
 import { render, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { describe, expect, it, vi } from "vitest";
+import { BrowserCookieImportDialog } from "./BrowserCookieImportDialog";
 import { BrowserProfilesSection } from "./BrowserProfilesSection";
 
 const projectId = "40000000-0000-4000-8000-000000000001" as never;
@@ -314,6 +315,121 @@ describe("BrowserProfilesSection", () => {
 
       expect(manageProfiles).not.toHaveBeenCalledWith(
         expect.objectContaining({ kind: "import-cookies" }),
+      );
+    });
+
+    it("guides the person through Full Disk Access when Safari needs it, while letting other browsers import right away", async () => {
+      const user = userEvent.setup();
+      const openFullDiskAccessSettings = vi.fn(async () => undefined);
+      const revealAppInFinder = vi.fn(async () => undefined);
+      const safariAndChrome: BrowserProfilesResult = {
+        kind: "browser-cookie-sources",
+        sources: [
+          {
+            browser: "safari",
+            label: "Safari",
+            profiles: [{ id: "default", label: "Default" }],
+            access: "full-disk-access-required",
+          },
+          {
+            browser: "chrome",
+            label: "Google Chrome",
+            profiles: [{ id: "Default", label: "Person 1" }],
+          },
+        ],
+      };
+      const manageProfiles = vi.fn(async (command: { kind: string }) =>
+        command.kind === "import-sources"
+          ? safariAndChrome
+          : {
+              kind: "browser-cookies-imported" as const,
+              profile: { kind: "personal" as const },
+              browser: "chrome" as const,
+              sourceProfile: "Default",
+              imported: 5,
+              skipped: 0,
+            },
+      );
+
+      render(
+        <BrowserCookieImportDialog
+          client={{ manageProfiles }}
+          hostBridge={{ openFullDiskAccessSettings, revealAppInFinder }}
+          onClose={vi.fn()}
+          profile={{ profile: { kind: "personal" }, label: "Personal", sizeBytes: 0 }}
+        />,
+      );
+
+      // A ready browser is pre-selected ahead of a browser that still needs Full Disk Access.
+      expect(await screen.findByRole("button", { name: "Import" })).toBeEnabled();
+
+      await user.click(screen.getByRole("combobox", { name: "Browser to import from" }));
+      await user.click(await screen.findByRole("option", { name: "Safari" }));
+
+      expect(
+        await screen.findByText(/Full Disk Access is a broad macOS permission/),
+      ).toBeInTheDocument();
+      await user.click(screen.getByRole("button", { name: "Show app in Finder" }));
+      expect(revealAppInFinder).toHaveBeenCalledOnce();
+      await user.click(screen.getByRole("button", { name: "Open System Settings" }));
+      expect(openFullDiskAccessSettings).toHaveBeenCalledOnce();
+      expect(manageProfiles).not.toHaveBeenCalledWith(
+        expect.objectContaining({ kind: "import-cookies" }),
+      );
+    });
+
+    it("pre-fills One website only when opened from an active Browser page", async () => {
+      const user = userEvent.setup();
+      const onClose = vi.fn();
+      const manageProfiles = vi.fn(async (command: { kind: string }) =>
+        command.kind === "import-sources"
+          ? {
+              kind: "browser-cookie-sources" as const,
+              sources: [
+                {
+                  browser: "safari" as const,
+                  label: "Safari",
+                  profiles: [{ id: "default", label: "Default" }],
+                },
+              ],
+            }
+          : {
+              kind: "browser-cookies-imported" as const,
+              profile: { kind: "personal" as const },
+              browser: "safari" as const,
+              sourceProfile: "default",
+              imported: 6,
+              skipped: 0,
+              siteOnly: true,
+            },
+      );
+
+      render(
+        <BrowserCookieImportDialog
+          client={{ manageProfiles }}
+          initialSite="github.com"
+          onClose={onClose}
+          profile={{ profile: { kind: "personal" }, label: "Personal", sizeBytes: 0 }}
+        />,
+      );
+
+      const siteInput = await screen.findByRole("textbox", {
+        name: "Website to import cookies for",
+      });
+      expect(siteInput).toHaveValue("github.com");
+      await user.click(screen.getByRole("button", { name: "Import" }));
+
+      await waitFor(() =>
+        expect(manageProfiles).toHaveBeenCalledWith({
+          kind: "import-cookies",
+          profile: { kind: "personal" },
+          browser: "safari",
+          sourceProfile: "default",
+          site: "github.com",
+        }),
+      );
+      expect(onClose).toHaveBeenCalledWith(
+        "Imported 6 cookies for that site from Safari into Personal.",
       );
     });
   });

@@ -48,17 +48,17 @@ describe("agent table cells", () => {
     expect(usageCell({ usageQuality: "stale" })).toEqual({ primary: "", secondary: "" });
   });
 
-  it("marks a running run in the accent, apart from a cancelled one", () => {
+  it("marks a running run as work under way, apart from a cancelled one, and never in the accent", () => {
     // Running and cancelled were both grey, so the run that mattered did not stand out.
-    expect(agentStatusTone("running")).toBe("accent");
+    expect(agentStatusTone("running")).toBe("progress");
     expect(agentStatusTone("cancelled")).toBe("neutral");
   });
 
   it("gives failed and interrupted runs one tone and a cancelled run a neutral one", () => {
-    expect(agentStatusTone("failed")).toBe("danger");
-    expect(agentStatusTone("interrupted")).toBe("danger");
+    expect(agentStatusTone("failed")).toBe("negative");
+    expect(agentStatusTone("interrupted")).toBe("negative");
     expect(agentStatusTone("cancelled")).toBe("neutral");
-    expect(agentStatusTone("waiting")).toBe("active");
-    expect(agentStatusTone("completed")).toBe("success");
+    expect(agentStatusTone("waiting")).toBe("neutral");
+    expect(agentStatusTone("completed")).toBe("positive");
   });
 });

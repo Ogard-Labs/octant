@@ -1,4 +1,4 @@
-import { fireEvent, render, screen, waitFor, within } from "@testing-library/react";
+import { act, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { useEffect, useState } from "react";
 import { readFileSync } from "node:fs";
@@ -8,13 +8,14 @@ import {
   RIGHT_UTILITY_DOCK_SURFACES,
   type RightUtilityDockSurfaceId,
 } from "./rightUtilityDockModel";
+import { BrowserPageRow } from "./BrowserPageRow";
 import { RightUtilityDockSurface, type DockPanelControls } from "./RightUtilityDockSurface";
 import { allDockToolButtons, buildDockToolButtons } from "./dockToolButtonsModel";
 import { withEnvironmentOpen } from "./dockEnvironmentCard";
 import {
   addUtilityTabState,
   closeUtilityTabState,
-  moveUtilityTab,
+  moveBarEntry,
   openUtilityTabState,
   resizeUtilityTabSplit,
   selectUtilityTabState,
@@ -88,8 +89,13 @@ function SidePanel(props: {
   };
   readonly onChoose?: (surface: RightUtilityDockSurfaceId) => void;
   readonly onClose?: () => void;
+  readonly onCloseTabCalled?: (id: string) => void;
+  readonly onState?: (
+    set: (change: (state: ThreadUtilityDockState) => ThreadUtilityDockState) => void,
+  ) => void;
 }) {
   const [state, setState] = useState(props.initial);
+  props.onState?.(setState);
   const tabs = state.tabs.map((tab) => ({
     id: tab.id,
     label: surface(tab.surface).label,
@@ -108,10 +114,18 @@ function SidePanel(props: {
       </button>
       <RightUtilityDockSurface
         {...(state.active === undefined ? {} : { activeTabId: state.active })}
-        onCloseTab={(id) => setState((current) => closeUtilityTabState(current, id))}
+        onCloseTab={(id) => {
+          props.onCloseTabCalled?.(id);
+          setState((current) => closeUtilityTabState(current, id));
+        }}
         onSelectSurface={(id) => setState((current) => selectUtilityTabState(current, id))}
         overview={<p>Thread overview</p>}
-        renderTab={(tab) => <Probe id={tab.id} />}
+        renderTab={(tab) => (
+          <>
+            {tab.surface.id === "browser" ? <BrowserPageRow /> : null}
+            <Probe id={tab.id} />
+          </>
+        )}
         resolution={
           active === undefined
             ? { kind: "closed", reason: "no-surface" }
@@ -120,10 +134,12 @@ function SidePanel(props: {
         tabs={tabs}
         panel={{
           ...(state.split === undefined ? {} : { split: state.split }),
+          ...(state.browserPage === undefined ? {} : { browserPage: state.browserPage }),
           narrow: props.narrow ?? false,
           resolveSurface:
             props.resolveSurface ?? ((id) => ({ kind: "surface", surface: surface(id) })),
-          onMoveTab: (id, toIndex) => setState((current) => moveUtilityTab(current, id, toIndex)),
+          onMoveTab: (id, neighbourId, after) =>
+            setState((current) => moveBarEntry(current, id, neighbourId, after)),
           onShowBeside: (id) => setState((current) => showUtilityTabBeside(current, id)),
           onShowAlone: (id) => setState((current) => showUtilityTabAlone(current, id)),
           onResizeSplit: (share) => setState((current) => resizeUtilityTabSplit(current, share)),
@@ -189,18 +205,16 @@ describe("the side panel", () => {
         pageIcon={(id) => (id === "browser" ? { src: ICON } : undefined)}
       />,
     );
-    // Every Browser page is a tab of its own, named for what it shows.
-    expect(tabNames()).toEqual(["Octant docs", "Terminal", "Review", "New tab"]);
+    // The Browser is one tab of the bar, whatever its pages.
+    expect(tabNames()).toEqual(["Browser", "Terminal", "Review"]);
     expect(tab("Terminal")).toHaveAttribute("aria-selected", "true");
     expect(screen.getByRole("region", { name: "Terminal" })).toBeVisible();
     expect(screen.getByText("Live terminal")).toBeVisible();
     for (const hidden of ["Live browser", "Live review", "Live browser-2"]) {
       expect(screen.queryByText(hidden)).toBeNull();
     }
-    // A page draws its own icon, and the globe while it has none.
-    expect(chipOf("Octant docs").querySelector("img")).toHaveAttribute("src", ICON);
-    expect(chipOf("New tab").querySelector("img")).toBeNull();
-    expect(chipOf("New tab").querySelector("svg")).not.toBeNull();
+    // The bar's Browser tab wears the Browser's mark; the pages' icons are the row's.
+    expect(chipOf("Browser").querySelector("img")).toBeNull();
 
     await user.click(tab("Review"));
     expect(tab("Review")).toHaveAttribute("aria-selected", "true");
@@ -209,10 +223,87 @@ describe("the side panel", () => {
     expect(screen.getAllByRole("region")).toHaveLength(1);
   });
 
-  it("shows the overview under the bar while no tool is open", () => {
-    render(<SidePanel initial={{ tabs: [] }} />);
+  it("draws the Browser's pages as a row under its address bar, with each page's own icon", async () => {
+    const user = userEvent.setup();
+    render(
+      <SidePanel
+        initial={fourTabs()}
+        pageIcon={(id) => (id === "browser" ? { src: ICON } : undefined)}
+      />,
+    );
+    // The Browser is behind the Terminal: no row until it is in front.
+    expect(screen.queryByRole("tablist", { name: "Browser pages" })).toBeNull();
+    await user.click(tab("Browser"));
+    expect(tab("Browser")).toHaveAttribute("aria-selected", "true");
+    const row = within(screen.getByRole("tablist", { name: "Browser pages" }));
+    expect(row.getAllByRole("tab").map((each) => each.textContent)).toEqual([
+      "Octant docs",
+      "New tab",
+    ]);
+    // The page that stood last comes back in front; a page draws its own icon, else the globe.
+    expect(row.getByRole("tab", { name: "New tab" })).toHaveAttribute("aria-selected", "true");
+    const docs = row.getByRole("tab", { name: "Octant docs" });
+    expect(docs.querySelector("img")).toHaveAttribute("src", ICON);
+    expect(row.getByRole("tab", { name: "New tab" }).querySelector("img")).toBeNull();
+
+    await user.click(docs);
+    expect(screen.getByText("Live browser")).toBeVisible();
+    expect(screen.queryByText("Live browser-2")).toBeNull();
+    // Leaving the Browser and coming back finds the page that was in front.
+    await user.click(tab("Review"));
+    await user.click(tab("Browser"));
+    expect(
+      within(screen.getByRole("tablist", { name: "Browser pages" })).getByRole("tab", {
+        name: "Octant docs",
+      }),
+    ).toHaveAttribute("aria-selected", "true");
+  });
+
+  it("keeps the keyboard on the Browser's bar tab when another page is brought forward", async () => {
+    let change: (next: (state: ThreadUtilityDockState) => ThreadUtilityDockState) => void = () =>
+      undefined;
+    render(
+      <SidePanel
+        initial={selectUtilityTabState(fourTabs(), "browser-2")}
+        onState={(set) => (change = set)}
+      />,
+    );
+    tab("Browser").focus();
+    expect(tab("Browser")).toHaveFocus();
+    act(() => change((state) => selectUtilityTabState(state, "browser")));
+    expect(screen.getByText("Live browser")).toBeVisible();
+    expect(tab("Browser")).toHaveFocus();
+  });
+
+  it("draws no page row for a Browser with one page", () => {
+    render(<SidePanel initial={opened("browser", "terminal")} />);
+    expect(screen.queryByRole("tablist", { name: "Browser pages" })).toBeNull();
+    expect(tabNames()).toEqual(["Browser", "Terminal"]);
+  });
+
+  it("keeps the keyboard in the page row when an arrow key chooses another page", async () => {
+    const user = userEvent.setup();
+    render(<SidePanel initial={selectUtilityTabState(fourTabs(), "browser")} />);
+    const row = () => within(screen.getByRole("tablist", { name: "Browser pages" }));
+    row().getByRole("tab", { name: "Octant docs" }).focus();
+    await user.keyboard("{ArrowRight}");
+    await waitFor(() => expect(row().getByRole("tab", { name: "New tab" })).toHaveFocus());
+    expect(row().getByRole("tab", { name: "New tab" })).toHaveAttribute("aria-selected", "true");
+    expect(screen.getByText("Live browser-2")).toBeVisible();
+  });
+
+  it("presents the centred tool launcher under the bar while no tool is open, and opens a chosen tool", async () => {
+    const user = userEvent.setup();
+    const onChoose = vi.fn();
+    render(<SidePanel initial={{ tabs: [] }} onChoose={onChoose} />);
     expect(within(bar()).queryAllByRole("tab")).toEqual([]);
-    expect(screen.getByText("Thread overview")).toBeVisible();
+    const launcher = screen.getByRole("region", { name: "Open a tool" });
+    expect(within(launcher).getByRole("heading", { name: "Open a tool" })).toBeVisible();
+    // Environment stays floating and is not duplicated inside the empty side panel.
+    expect(screen.queryByText("Thread overview")).toBeNull();
+    expect(within(launcher).queryByRole("button", { name: /^Environment/ })).toBeNull();
+    await user.click(within(launcher).getByRole("button", { name: /^Terminal/ }));
+    expect(onChoose).toHaveBeenCalledWith("terminal");
     expect(screen.getByRole("button", { name: "Open a tool" })).toBeVisible();
   });
 
@@ -225,7 +316,19 @@ describe("the side panel", () => {
     const groups = within(menu)
       .getAllByRole("group")
       .map((group) => group.getAttribute("aria-label"));
-    expect(groups).toEqual(["Thread tools", "Workspace", "Devices"]);
+    expect(groups).toEqual(["Core tools", "Bots", "More tools", "Devices"]);
+    // Priority-first core tool order puts Browser, Terminal, Files, Review, Pull requests, Side Chat first.
+    const coreNames = within(within(menu).getByRole("group", { name: "Core tools" }))
+      .getAllByRole("menuitem")
+      .map((item) => item.getAttribute("aria-label") ?? item.textContent);
+    expect(coreNames.map((text) => text?.replace(/[BTFRPS]$/, "").trim())).toEqual([
+      "Browser",
+      "Terminal",
+      "Files",
+      "Review",
+      "Pull requests",
+      "Side Chat",
+    ]);
     // Environment has its own button in the thread's header, not a row here.
     expect(within(menu).queryByRole("menuitem", { name: /^Environment/ })).toBeNull();
     const letters = Object.fromEntries(
@@ -264,15 +367,15 @@ describe("the side panel", () => {
     expect(review.style.left).toBe("50%");
     expect(screen.getByRole("separator", { name: "Resize Terminal and Review" })).toBeVisible();
     // Choosing a tab that is not on screen puts it on the side in front.
-    await user.click(tab("New tab"));
+    await user.click(tab("Browser"));
     expect(screen.getByRole("region", { name: "New tab" })).toBeVisible();
     expect(screen.queryByRole("region", { name: "Review" })).toBeNull();
 
-    await chooseFromMenu(user, "New tab", "Show alone");
+    await chooseFromMenu(user, "Browser", "Show alone");
     expect(screen.getAllByRole("region")).toHaveLength(1);
     expect(screen.queryByRole("separator")).toBeNull();
     // Nothing closed: every tab is still in the bar.
-    expect(tabNames()).toHaveLength(4);
+    expect(tabNames()).toHaveLength(3);
   });
 
   it("keeps a tool mounted while the panel splits, its sides change and it is shown alone", async () => {
@@ -302,8 +405,8 @@ describe("the side panel", () => {
     const onMove = vi.fn();
     render(<SidePanel bottom={{ surfaces: ["terminal", "files"], onMove }} initial={fourTabs()} />);
     expect(await menuOf(user, "Review")).not.toContain("Move to bottom panel");
-    // A Browser page stays: closing its tab here would end the thread's session.
-    expect(await menuOf(user, "New tab")).not.toContain("Move to bottom panel");
+    // The Browser stays: closing its tab here would end the thread's session.
+    expect(await menuOf(user, "Browser")).not.toContain("Move to bottom panel");
     await chooseFromMenu(user, "Terminal", "Move to bottom panel");
     expect(onMove).toHaveBeenCalledWith("terminal");
   });
@@ -314,14 +417,14 @@ describe("the side panel", () => {
     const dataTransfer = { setData: vi.fn(), effectAllowed: "", dropEffect: "" };
     fireEvent.dragStart(chipOf("Review"), { dataTransfer });
     // In the first half of a tab it lands before it, and a line marks where.
-    fireEvent.dragOver(chipOf("Octant docs"), { dataTransfer, clientX: 0 });
-    expect(chipOf("Octant docs")).toHaveAttribute("data-drop", "before");
-    fireEvent.drop(chipOf("Octant docs"), { dataTransfer, clientX: 0 });
-    expect(tabNames()).toEqual(["Review", "Octant docs", "Terminal", "New tab"]);
-    expect(chipOf("Octant docs")).not.toHaveAttribute("data-drop");
+    fireEvent.dragOver(chipOf("Browser"), { dataTransfer, clientX: 0 });
+    expect(chipOf("Browser")).toHaveAttribute("data-drop", "before");
+    fireEvent.drop(chipOf("Browser"), { dataTransfer, clientX: 0 });
+    expect(tabNames()).toEqual(["Review", "Browser", "Terminal"]);
+    expect(chipOf("Browser")).not.toHaveAttribute("data-drop");
 
     await chooseFromMenu(user, "Review", "Move tab right");
-    expect(tabNames()).toEqual(["Octant docs", "Review", "Terminal", "New tab"]);
+    expect(tabNames()).toEqual(["Browser", "Review", "Terminal"]);
     // The tab in front stays in front wherever the tabs go.
     expect(tab("Terminal")).toHaveAttribute("aria-selected", "true");
   });
@@ -336,11 +439,45 @@ describe("the side panel", () => {
       new MouseEvent("auxclick", { bubbles: true, cancelable: true, button: 1 }),
     );
     expect(tabNames()).not.toContain("Terminal");
-    tab("New tab").focus();
+    tab("Browser").focus();
     await user.keyboard("{Delete}");
-    expect(tabNames()).toEqual(["Octant docs"]);
-    // The keyboard goes to the tab now in front, not to the page's start.
-    await waitFor(() => expect(tab("Octant docs")).toHaveFocus());
+    // Closing the Browser closes every page, and the keyboard goes to the +.
+    expect(within(bar()).queryAllByRole("tab")).toEqual([]);
+    await waitFor(() => expect(screen.getByRole("button", { name: "Open a tool" })).toHaveFocus());
+  });
+
+  it("closes every page at once when the Browser's tab closes from its menu", async () => {
+    const user = userEvent.setup();
+    const closed: string[] = [];
+    render(<SidePanel initial={fourTabs()} onCloseTabCalled={(id) => closed.push(id)} />);
+    expect(await menuOf(user, "Browser")).toContain("Close Browser");
+    await chooseFromMenu(user, "Browser", "Close Browser");
+    expect(closed).toEqual(["browser", "browser-2"]);
+    expect(tabNames()).toEqual(["Terminal", "Review"]);
+  });
+
+  it("closes a page from the page row without closing the Browser", async () => {
+    const user = userEvent.setup();
+    render(<SidePanel initial={selectUtilityTabState(fourTabs(), "browser")} />);
+    const row = () => within(screen.getByRole("tablist", { name: "Browser pages" }));
+    await user.click(row().getByRole("button", { name: "Close New tab" }));
+    expect(tabNames()).toEqual(["Browser", "Terminal", "Review"]);
+    expect(screen.queryByRole("tablist", { name: "Browser pages" })).toBeNull();
+    expect(screen.getByText("Live browser")).toBeVisible();
+  });
+
+  it("opens a new page from the page row's +", async () => {
+    const user = userEvent.setup();
+    const onChoose = vi.fn();
+    render(
+      <SidePanel initial={selectUtilityTabState(fourTabs(), "browser")} onChoose={onChoose} />,
+    );
+    await user.click(
+      within(screen.getByRole("tablist", { name: "Browser pages" })).getByRole("button", {
+        name: "New page",
+      }),
+    );
+    expect(onChoose).toHaveBeenCalledWith("browser");
   });
 
   it("opens a tab's menu from the keyboard with Shift+F10", async () => {
@@ -437,13 +574,11 @@ describe("the Environment card", () => {
   const card = () => screen.getByRole("region", { name: "Environment" });
   const environmentButton = () => screen.getByRole("button", { name: "Environment" });
 
-  it("heads Environment with its own header and names it once", () => {
+  it("names the card Environment with no title row of its own, and keeps its Close in reach", () => {
     render(<SidePanel initial={opened("environment")} />);
-    const head = card().querySelector("header");
-    if (head === null) throw new Error("The card has no head");
-    expect(within(card()).getAllByRole("heading")).toHaveLength(1);
-    expect(within(head).getByRole("heading", { level: 2, name: "Environment" })).toBeVisible();
-    expect(within(head).getByRole("button", { name: "Close Environment" })).toBeVisible();
+    expect(card().querySelector("header")).toBeNull();
+    expect(within(card()).queryAllByRole("heading")).toHaveLength(0);
+    expect(within(card()).getByRole("button", { name: "Close Environment" })).toBeVisible();
     expect(within(card()).getByText("Live environment")).toBeVisible();
   });
 
@@ -457,7 +592,7 @@ describe("the Environment card", () => {
 
   it("is never a tab, and the tools open in the panel beside it, never inside the card", () => {
     render(<SidePanel initial={opened("environment", "browser")} />);
-    expect(tabNames()).toEqual(["Octant docs"]);
+    expect(tabNames()).toEqual(["Browser"]);
     const body = document.querySelector<HTMLElement>(".dock-body");
     if (body === null) throw new Error("The panel has no body");
     expect(within(body).getByText("Live browser")).toBeVisible();
@@ -487,9 +622,15 @@ describe("the Environment card", () => {
     expect(screen.getByText("Live files")).toBeVisible();
   });
 
-  it("draws the card with the sheet's corners, not the float recipe's larger ones", () => {
-    expect(ruleBody(dockStylesheet, ".shell-frame__environment > .floating-environment")).toMatch(
-      /border-radius:\s*var\(--oct-radius-md\)/,
+  it("draws the card as the in-page card wherever it stands: its fill, corner and one hairline edge, with no float shadow or frost", () => {
+    const card =
+      dockStylesheet.match(/\n\.floating-environment \{([^}]*background[^}]*)\}/)?.[1] ?? "";
+    expect(card).toMatch(/background:\s*var\(--octant-float-glass\)/);
+    expect(card).toMatch(/border-radius:\s*var\(--oct-radius-lg\)/);
+    expect(card).toMatch(/box-shadow:\s*none/);
+    expect(card).toMatch(/backdrop-filter:\s*none/);
+    expect(ruleBody(dockStylesheet, '.floating-environment:not([data-pinned="true"])')).toMatch(
+      /outline:\s*1px solid var\(--oct-hairline\);\s*outline-offset:\s*-1px/,
     );
   });
 
@@ -538,7 +679,7 @@ describe("the Environment card", () => {
 });
 
 describe("the side panel's stylesheet", () => {
-  it("draws the bar on the thread header's line: as tall, with no fill and no rule", () => {
+  it("draws the bar on the thread header's line: as tall, with no fill, its rule over the tools its own", () => {
     const body = ruleBody(dockStylesheet, ".side-panel-bar");
     expect(body).toMatch(/height:\s*var\(--oct-pane-header-h\)/);
     expect(body).not.toMatch(/background|box-shadow|border/);
@@ -584,6 +725,30 @@ describe("the side panel's stylesheet", () => {
     expect(selected).not.toMatch(/box-shadow/);
     expect(ruleBody(sharedStylesheet, ".content-tab")).toMatch(/background:\s*var\(--oct-fill-4\)/);
     expect(ruleBody(sharedStylesheet, ".content-tab")).toMatch(/height:\s*28px/);
-    expect(ruleBody(dockStylesheet, ".side-panel-tab")).toMatch(/flex:\s*0\s+1\s+auto/);
+    // The side panel's tabs are the pane tabs' recipe, which they share by
+    // selector rather than restate: 28px, 196px shared down to 112px, a faint
+    // wash at rest, a brighter one with a hairline edge in front.
+    const paneTab = ":is(.workspace-content-tabs, .side-panel-bar__tabs) .content-tab";
+    expect(ruleBody(sharedStylesheet, paneTab)).toMatch(/flex:\s*0\s+1\s+196px/);
+    expect(ruleBody(sharedStylesheet, paneTab)).toMatch(/min-width:\s*112px/);
+    expect(ruleBody(sharedStylesheet, paneTab)).toMatch(/height:\s*28px/);
+    // The long selector wraps onto two lines in the formatted sheet.
+    expect(
+      sharedStylesheet.match(
+        /:is\(\.workspace-content-tabs, \.side-panel-bar__tabs\)\s+\.content-tab:has\(\[role="tab"\]\[aria-selected="true"\]\)\s*\{([^}]*)\}/,
+      )?.[1],
+    ).toMatch(/box-shadow:\s*inset 0 0 0 1px/);
+    expect(ruleBody(dockStylesheet, ".side-panel-tab")).toBe("");
+    expect(dockStylesheet).not.toMatch(/\.side-panel-tab\s*>\s*\.content-tab__select/);
+    // Bottom hairlines retract 1px from vertical pane seams so intersections never double-brighten.
+    expect(
+      dockStylesheet.match(
+        /\.side-panel-bar:has\(\+ \.right-utility-dock__content > \.dock-tiles\)::after\s*\{([^}]*)\}/,
+      )?.[1],
+    ).toMatch(/right:\s*1px;[\s\S]*left:\s*1px;/);
+    expect(ruleBody(dockStylesheet, ".dock-tile__bar::after")).toMatch(
+      /right:\s*1px;[\s\S]*left:\s*1px;/,
+    );
+    expect(ruleBody(sharedStylesheet, ".content-tab__glyph")).toMatch(/inline-grid/);
   });
 });

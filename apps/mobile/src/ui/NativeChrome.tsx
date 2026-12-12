@@ -220,7 +220,7 @@ export function ListRow(props: ListRowProps) {
     <>
       {props.icon === undefined ? null : hasBadge ? (
         <View style={[styles.badge, { backgroundColor: props.iconTone }]}>
-          <Icon color={colors.primaryForeground} name={props.icon} size={17} />
+          <Icon color={colors.statusForeground} name={props.icon} size={17} />
         </View>
       ) : (
         <View style={styles.bareIcon}>
@@ -316,6 +316,11 @@ export function ListRow(props: ListRowProps) {
 export function ListNote(props: {
   readonly text: string;
   readonly tone?: string | undefined;
+  /**
+   * A mark ahead of the words, in the strong ink: a caution that asks nothing
+   * of the person is neutral, and its glyph, not amber, sets it apart.
+   */
+  readonly icon?: MobileIconName;
   readonly last?: boolean;
   readonly testID?: string;
 }) {
@@ -324,13 +329,23 @@ export function ListNote(props: {
     <View
       style={[
         noteStyles.note,
+        props.icon === undefined ? null : noteStyles.marked,
         props.last === true
           ? null
           : { borderBottomWidth: StyleSheet.hairlineWidth, borderBottomColor: colors.hairline },
       ]}
       testID={props.testID}
     >
-      <Text style={[noteStyles.text, { color: props.tone ?? colors.textPrimary }]}>
+      {props.icon === undefined ? null : (
+        <Icon color={colors.textStrong} name={props.icon} size={16} style={noteStyles.mark} />
+      )}
+      <Text
+        style={[
+          noteStyles.text,
+          props.icon === undefined ? null : noteStyles.markedText,
+          { color: props.tone ?? colors.textPrimary },
+        ]}
+      >
         {props.text}
       </Text>
     </View>
@@ -339,6 +354,10 @@ export function ListNote(props: {
 
 const noteStyles = StyleSheet.create({
   note: { marginLeft: space.md, paddingRight: space.md, paddingVertical: 12 },
+  marked: { flexDirection: "row", alignItems: "flex-start", gap: space.sm },
+  // The mark sits on the first line's centre: 20pt of line, a 16pt glyph.
+  mark: { marginTop: 2 },
+  markedText: { flex: 1 },
   text: { fontSize: typography.detail.fontSize, lineHeight: 20 },
 });
 

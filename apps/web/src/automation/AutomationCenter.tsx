@@ -72,6 +72,7 @@ import { OctantInput } from "../ui/base/OctantInput";
 import { OctantToggleGroup, OctantToggleGroupItem } from "../ui/base/OctantToggleGroup";
 import { AutomationFileSourceStatus } from "./AutomationFileSourceStatus";
 import { AutomationEventSourceStatus } from "./AutomationEventSourceStatus";
+import type { LoadWebhookDeliveries } from "./AutomationWebhookDeliveries";
 import { routineFileSourceLabel } from "./routineFileSourcePresentation";
 import { AutomationDefinitionEditor } from "./AutomationDefinitionEditor";
 import {
@@ -302,7 +303,11 @@ export function AutomationCenter(props: AutomationCenterProps) {
     if (focusId !== undefined) setPendingFocusId(focusId);
   }
 
-  async function submitEditor(draft: AutomationDefinitionDraft): Promise<string | undefined> {
+  async function submitEditor(
+    draft: AutomationDefinitionDraft,
+    placement?: { readonly targetThreadId: string },
+  ): Promise<string | undefined> {
+    const target = placement === undefined ? {} : { targetThreadId: placement.targetThreadId };
     const command: AutomationClientCommand =
       editor.kind === "edit" && controller.detail.status === "ready"
         ? ({
@@ -310,12 +315,14 @@ export function AutomationCenter(props: AutomationCenterProps) {
             automationId: controller.detail.automation.id,
             expectedVersion: controller.detail.automation.version,
             definition: draft,
+            ...target,
           } as AutomationClientCommand)
         : ({
             kind: "create-automation",
             automationId: generateId(),
             expectedVersion: 0,
             definition: draft,
+            ...target,
           } as unknown as AutomationClientCommand);
     const outcome = await controller.execute(
       command,
@@ -352,13 +359,13 @@ export function AutomationCenter(props: AutomationCenterProps) {
                   value: "describe",
                   label: "Describe with Octant",
                   description: "Start with the work and schedule in your own words.",
-                  icon: <Sparkles aria-hidden="true" size={14} />,
+                  icon: <Sparkles aria-hidden="true" size={16} />,
                 },
                 {
                   value: "manual",
                   label: "Create manually",
                   description: "Configure the trigger, task, environment, and approval policy.",
-                  icon: <Pencil aria-hidden="true" size={14} />,
+                  icon: <Pencil aria-hidden="true" size={16} />,
                 },
               ]}
               onValueChange={(value) => {
@@ -372,7 +379,7 @@ export function AutomationCenter(props: AutomationCenterProps) {
               selectionMode="action"
               trigger={
                 <>
-                  <Plus aria-hidden="true" size={12} />
+                  <Plus aria-hidden="true" size={16} />
                   New automation
                 </>
               }
@@ -448,7 +455,7 @@ export function AutomationCenter(props: AutomationCenterProps) {
               >
                 <label className="surface-toolbar__search automation-center__search">
                   <span className="sr-only">Search automations</span>
-                  <Search aria-hidden="true" size={14} />
+                  <Search aria-hidden="true" size={16} />
                   <OctantInput
                     onChange={(event) => controller.setSearch(event.target.value)}
                     placeholder="Search automations"
@@ -595,6 +602,9 @@ export function AutomationCenter(props: AutomationCenterProps) {
           <div className="automation-center__detail-pane">
             <AutomationDetail
               controller={controller}
+              {...(props.client.webhookDeliveries === undefined
+                ? {}
+                : { webhookDeliveries: props.client.webhookDeliveries })}
               format={format}
               generateId={generateId}
               narrow={props.narrow === true}
@@ -1021,6 +1031,7 @@ function AutomationDetail(props: {
   readonly onEdit: () => void;
   readonly onOpenThread?: (target: AutomationThreadTarget & { readonly title: string }) => void;
   readonly projectNames: ReadonlyMap<string, string>;
+  readonly webhookDeliveries?: LoadWebhookDeliveries;
 }) {
   const { controller } = props;
   const headingRef = useRef<HTMLHeadingElement>(null);
@@ -1224,6 +1235,12 @@ function AutomationDetail(props: {
         <AutomationEventSourceStatus
           automation={automation}
           source={controller.detail.eventSource}
+          {...(controller.detail.eventSourceNotRun === undefined
+            ? {}
+            : { notRun: controller.detail.eventSourceNotRun })}
+          {...(props.webhookDeliveries === undefined
+            ? {}
+            : { webhookDeliveries: props.webhookDeliveries })}
           execute={controller.execute}
           refresh={controller.retryDetail}
         />
@@ -1298,6 +1315,12 @@ function AutomationDetail(props: {
           <dt>Mode</dt>
           <dd>{automationModeLabel(automation.mode)}</dd>
         </div>
+        {automation.playbookName === undefined ? null : (
+          <div>
+            <dt>Playbook</dt>
+            <dd>{`Starts ${automation.playbookName} before each run`}</dd>
+          </div>
+        )}
         <div>
           <dt>Execution profile</dt>
           <dd>{`${String(automation.executionProfile.modelId)} · ${automation.executionProfile.executionPolicy}`}</dd>

@@ -317,10 +317,12 @@ describe("bounded authenticated extension routes", () => {
         ] as never,
     );
     const decide = vi.fn(() => true);
+    const answeredElsewhere = vi.fn((_threadId: string) => undefined);
     const handler = createExtensionRouteHandler({
       service: { snapshot: setupSnapshot, execute: vi.fn() } as never,
       windowAuthorityStore,
       toolApprovals: { list, decide },
+      answeredElsewhere,
       now: () => now,
     });
 
@@ -352,6 +354,8 @@ describe("bounded authenticated extension routes", () => {
         decision: "approved",
       },
     );
+    // A window answering its own turn leaves the turn free to arm with no card.
+    expect(answeredElsewhere).not.toHaveBeenCalled();
   });
 
   it("lets a local window answer a tool approval with always allow", async () => {
@@ -540,10 +544,12 @@ describe("bounded authenticated extension routes", () => {
       isPairedDeviceScope: (scope) => String(scope) === pairedDeviceId,
       threadAuthorityIsCurrent: () => true,
     });
+    const answeredElsewhere = vi.fn((_threadId: string) => undefined);
     const handler = createExtensionRouteHandler({
       service: { snapshot: setupSnapshot, execute: vi.fn() } as never,
       windowAuthorityStore: new WindowAuthorityStore(),
       toolApprovals: approvals,
+      answeredElsewhere,
       now: () => now,
     });
     const remember = vi.fn(() => true);
@@ -590,6 +596,8 @@ describe("bounded authenticated extension routes", () => {
     const approved = await handler(pairedDeviceRequest("/api/extensions/tool-approvals", answer));
     expect(approved?.status).toBe(200);
     await expect(call).resolves.toBe(true);
+    // The device's answer marks the turn it fed, so that turn's finish-wait keeps its card.
+    expect(answeredElsewhere).toHaveBeenCalledWith("44000000-0000-4000-8000-000000000011");
   });
 
   it("a hub-introduced device answers a Code or Work thread's MCP prompt only in a Project the member's Act item names", async () => {

@@ -1,13 +1,10 @@
 import type { ContextClient, ExternalContentThread } from "@octant/client-runtime/context-client";
-import { ContextClientFailure } from "@octant/client-runtime/context-client";
-import type {
-  ThreadExternalContentClearRefusal,
-  ThreadExternalContentSource,
-  ThreadExternalContentState,
-} from "@octant/contracts/content-provenance";
-import { Globe } from "../ui/icons";
+import type { ThreadExternalContentState } from "@octant/contracts/content-provenance";
+import { OutsideContent } from "../ui/icons";
 import {
   createContext,
+  lazy,
+  Suspense,
   useCallback,
   useContext,
   useEffect,
@@ -15,19 +12,21 @@ import {
   useState,
   type ReactNode,
 } from "react";
-import { absoluteTimeFormatter } from "../lib/relativeTime";
-import { OctantAlert } from "../ui/base/OctantAlert";
 import { OctantTooltip } from "../ui/base/OctantTooltip";
 import { OctantButton } from "../ui/base/OctantButton";
-import { OctantConfirmDialog } from "../ui/base/OctantConfirmDialog";
 import { OctantDialogPresence } from "../ui/base/OctantDialogPresence";
-import { describeOutsideContentReads, describeSource } from "@octant/domain";
 import "./outside-content-notice.css";
+
+const ReviewOutsideContentDialog = lazy(() =>
+  import("./ReviewOutsideContentDialog").then((module) => ({
+    default: module.ReviewOutsideContentDialog,
+  })),
+);
 
 /**
  * The thread a pane shows, for the composer inside it. Absent where a composer
  * has no thread yet, where the thread lives on another host, and wherever the
- * window is not a local one.
+ * session does not act as the host's person.
  */
 export interface OutsideContentThread extends ExternalContentThread {
   readonly client: ContextClient;
@@ -54,8 +53,8 @@ const OutsideContentMarkContext = createContext<OutsideContentMark | undefined>(
  * Owns the mark of the thread a pane shows, for the two places that say it
  * (the Environment panel's row and the icon in the composer's row) and for the
  * one review dialog both open. Server-owned: this only reads the mark and
- * sends the person's clear. A paired device is refused the read, so it never
- * shows a mark.
+ * sends the person's clear. Any session the host does not take as its own
+ * person is refused the read, so it never shows a mark.
  */
 export function OutsideContentProvider(props: {
   readonly thread: OutsideContentThread | undefined;
@@ -128,19 +127,22 @@ function OutsideContentOwner(props: OutsideContentThread & { readonly children: 
       {props.children}
       <OctantDialogPresence>
         {reviewing === undefined ? null : (
-          <ReviewOutsideContentDialog
-            busy={busy}
-            client={client}
-            initial={reviewing}
-            mode={mode}
-            onClose={() => setReviewing(undefined)}
-            onSettled={(next) => {
-              accept(next);
-              setReviewing(undefined);
-            }}
-            restoreFocus={opener}
-            threadId={threadId}
-          />
+          <Suspense fallback={null}>
+            <ReviewOutsideContentDialog
+              busy={busy}
+              client={client}
+              effective={!fullAccess}
+              initial={reviewing}
+              mode={mode}
+              onClose={() => setReviewing(undefined)}
+              onSettled={(next) => {
+                accept(next);
+                setReviewing(undefined);
+              }}
+              restoreFocus={opener}
+              threadId={threadId}
+            />
+          </Suspense>
         )}
       </OctantDialogPresence>
     </OutsideContentMarkContext>
@@ -153,35 +155,53 @@ export function useReportOutsideContentBusy(busy: boolean): void {
   useEffect(() => report?.(busy), [report, busy]);
 }
 
-const MARK_TOOLTIP =
-  "This thread read outside content, so risky actions ask first. See Environment.";
-
-/**
- * The mark in the composer's row, immediately before the access control: a
- * globe in the warning ink and no words, only while the mark has effect. At
- * Full access nothing shows. Rendered by the access control, which says whether
- * the thread is at Full access.
- */
-export function ComposerOutsideContentMark(props: { readonly fullAccess: boolean }) {
-  const mark = useContext(OutsideContentMarkContext);
-  const report = mark?.reportFullAccess;
-  const { fullAccess } = props;
+/** Tells the mark whether the thread runs at Full access (where the mark asks nothing). */
+export function useReportOutsideContentFullAccess(fullAccess: boolean): void {
+  const report = useContext(OutsideContentMarkContext)?.reportFullAccess;
   useEffect(() => {
     report?.(fullAccess);
     return () => report?.(false);
   }, [report, fullAccess]);
-  if (mark === undefined || !mark.marked || fullAccess) return null;
+}
+
+// It says what the mark is and nothing about what asks: what asks depends on
+// the level, Strict and whether the tool is Octant's or the provider's, and the
+// Review dialog says that precisely.
+const MARK_TOOLTIP =
+  "This thread read content from outside Octant, such as a web page, a tool's result or an issue. Text like that can carry instructions aimed at the agent. Click to review.";
+
+/**
+ * The mark in the composer's trailing control cluster while the mark has
+ * effect: the neutral status chip with the outside-content glyph and the words
+ * "Outside content". It was amber once, which read as a wait on the person,
+ * and its whole tooltip was its name; its name is now short and the tooltip
+ * says why. At Full access nothing shows. Callers that own the full-access
+ * state may pass `fullAccess` directly; otherwise the mark reads the reported
+ * state from `useReportOutsideContentFullAccess`.
+ */
+export function ComposerOutsideContentMark(props: { readonly fullAccess?: boolean }) {
+  const mark = useContext(OutsideContentMarkContext);
+  const report = mark?.reportFullAccess;
+  const { fullAccess } = props;
+  useEffect(() => {
+    if (fullAccess === undefined) return;
+    report?.(fullAccess);
+    return () => report?.(false);
+  }, [report, fullAccess]);
+  const suppressed = fullAccess !== undefined ? fullAccess : mark?.effective === false;
+  if (mark === undefined || !mark.marked || suppressed) return null;
   return (
     <OctantTooltip label={MARK_TOOLTIP}>
       <OctantButton
-        aria-label={MARK_TOOLTIP}
-        className="outside-content-mark"
+        aria-label="Outside content, review"
+        className="octant-status-chip outside-content-mark"
+        data-tone="neutral"
         onClick={(event) => mark.review(event.currentTarget)}
-        size="icon"
         type="button"
-        variant="ghost"
+        variant="bare"
       >
-        <Globe aria-hidden="true" size={16} />
+        <OutsideContent aria-hidden="true" className="outside-content-mark__icon" size={16} />
+        <span className="outside-content-mark__label">Outside content</span>
       </OctantButton>
     </OctantTooltip>
   );
@@ -189,7 +209,7 @@ export function ComposerOutsideContentMark(props: { readonly fullAccess: boolean
 
 /**
  * The thread's Environment row while it carries the mark: how many times it
- * read outside content, and Review. The globe takes the warning ink only while
+ * read outside content, and Review. Its mark takes the strong ink only while
  * the mark has effect.
  */
 export function OutsideContentRow() {
@@ -201,7 +221,7 @@ export function OutsideContentRow() {
       className="outside-content-row"
       data-effective={mark.effective ? "true" : "false"}
     >
-      <Globe aria-hidden="true" className="outside-content-row__icon" size={14} />
+      <OutsideContent aria-hidden="true" className="outside-content-row__icon" size={16} />
       <span className="outside-content-row__text">
         Outside content · read {mark.reads === 1 ? "once" : `${String(mark.reads)} times`}
       </span>
@@ -216,144 +236,4 @@ export function OutsideContentRow() {
       </OctantButton>
     </section>
   );
-}
-
-function ReviewOutsideContentDialog(
-  props: OutsideContentThread & {
-    readonly busy: boolean;
-    readonly initial: ThreadExternalContentState;
-    readonly onClose: () => void;
-    readonly onSettled: (state: ThreadExternalContentState) => void;
-    readonly restoreFocus: React.RefObject<HTMLElement | null>;
-  },
-) {
-  const { client, mode, threadId } = props;
-  // What the person is looking at, and so the version a clear names.
-  const [shown, setShown] = useState(props.initial);
-  const [pending, setPending] = useState(false);
-  const [refusal, setRefusal] = useState<{
-    readonly kind: "info" | "warning";
-    readonly text: string;
-  }>();
-
-  async function clear() {
-    if (pending || props.busy) return;
-    setPending(true);
-    setRefusal(undefined);
-    try {
-      const outcome = await client.clearExternalContent({
-        mode,
-        threadId,
-        expectedVersion: shown.version,
-      });
-      if (outcome.kind === "cleared" || outcome.kind === "already-clear") {
-        props.onSettled(outcome.state);
-        return;
-      }
-      if (outcome.reason === "stale") {
-        const next = outcome.state ?? (await client.readExternalContent({ mode, threadId }));
-        if (!next.externalContentIngested) {
-          props.onSettled(next);
-          return;
-        }
-        setShown(next);
-        setRefusal({ kind: "info", text: REFUSAL_COPY.stale });
-        return;
-      }
-      setRefusal({ kind: "warning", text: REFUSAL_COPY[outcome.reason] });
-    } catch (error) {
-      setRefusal({
-        kind: "warning",
-        text:
-          error instanceof ContextClientFailure && error.category === "unauthorized"
-            ? REFUSAL_COPY.unauthorized
-            : "Octant could not reach this computer to clear the mark. Try again.",
-      });
-    } finally {
-      setPending(false);
-    }
-  }
-
-  return (
-    <OctantConfirmDialog
-      confirmDisabled={props.busy}
-      confirmLabel="Clear mark"
-      details={
-        <div className="outside-content-review">
-          <ul aria-label="Outside content this thread read" className="outside-content-sources">
-            {shown.sources.map((source) => (
-              <li className="outside-content-sources__row" key={source.sourceLabel}>
-                <span className="outside-content-sources__name">
-                  {describeSource(source.sourceLabel)}
-                </span>
-                <span className="outside-content-sources__meta">{describeReads(source)}</span>
-              </li>
-            ))}
-          </ul>
-          {props.busy ? (
-            <p className="outside-content-review__reason" role="status">
-              A turn is running or messages are queued. Clear the mark once the thread is idle.
-            </p>
-          ) : null}
-          {refusal === undefined ? null : (
-            <OctantAlert
-              className="outside-content-review__message"
-              tone={refusal.kind === "info" ? "neutral" : "warning"}
-            >
-              {refusal.text}
-            </OctantAlert>
-          )}
-        </div>
-      }
-      onCancel={props.onClose}
-      onConfirm={() => void clear()}
-      pending={pending}
-      restoreFocus={props.restoreFocus}
-      title="Outside content in this thread"
-    >
-      This thread read text from outside Octant: {readSummary(shown.sources)}. While it's marked,
-      risky actions ask you first. Clearing it says you've checked it; it doesn't undo what the
-      model read, and new outside content marks it again.
-    </OctantConfirmDialog>
-  );
-}
-
-/**
- * The first few kinds of source in words, each with its count: "command output,
- * 2 times". Two labels that read the same in words (a page the browser showed
- * is recorded under more than one) are one kind here.
- */
-function readSummary(sources: ReadonlyArray<ThreadExternalContentSource>): string {
-  const kinds = new Map<string, number>();
-  for (const source of sources) {
-    const words = describeSource(source.sourceLabel);
-    const lower = /^(?:An? |Your |[A-Z][a-z])/.test(words)
-      ? `${words.charAt(0).toLowerCase()}${words.slice(1)}`
-      : words;
-    kinds.set(lower, (kinds.get(lower) ?? 0) + source.ingestionCount);
-  }
-  const named = [...kinds].slice(0, 3).map(([words, count]) => {
-    return `${words}, ${count === 1 ? "once" : `${String(count)} times`}`;
-  });
-  const more = kinds.size - named.length;
-  return more > 0 ? `${named.join("; ")}; and ${String(more)} more` : named.join("; ");
-}
-
-const REFUSAL_COPY: Record<ThreadExternalContentClearRefusal, string> = {
-  stale: "New outside content arrived. Review the updated list, then clear.",
-  "turn-active": "This thread is busy. Try again once its turn and queued messages have finished.",
-  "turn-unconfirmed": "The last turn did not end cleanly. Check the thread, then try again.",
-  unauthorized: "The mark cannot be cleared from this window.",
-  "thread-unavailable": "This window cannot reach the thread, so its mark stays.",
-};
-
-/** How often and when a source was read; a row recorded before times were kept shows none. */
-export function describeReads(source: ThreadExternalContentSource): string {
-  return describeOutsideContentReads(source, time);
-}
-
-function time(at: string | undefined): string | undefined {
-  if (at === undefined) return undefined;
-  const parsed = new Date(at);
-  return Number.isNaN(parsed.getTime()) ? undefined : absoluteTimeFormatter.format(parsed);
 }

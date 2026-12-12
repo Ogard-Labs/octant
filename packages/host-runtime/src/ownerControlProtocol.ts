@@ -60,7 +60,12 @@ export async function respondToHostControlLine(
       return;
     }
     reply({ ok: true });
-    await onStopRequested();
+    try {
+      await onStopRequested();
+    } catch {
+      // The reply is already sent; a failing stop handler must not crash via
+      // an unhandled rejection on the control socket.
+    }
     return;
   }
   if (request.type === "diagnostics") {

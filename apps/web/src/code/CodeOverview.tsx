@@ -12,23 +12,26 @@ import type { WorktreeRemoteFacts } from "@octant/domain/code-worktree-source-po
 import {
   ArrowUpRight,
   GitBranch,
-  GitCompare,
   GitPullRequest,
   ListChecks,
   Pin,
   PinOff,
   RefreshCw,
+  ReviewDiff,
   Terminal,
 } from "../ui/icons";
-import { Fragment, useEffect, useRef, useState } from "react";
-import { relativeTimeLabel } from "../lib/relativeTime";
+import { Fragment, useContext, useEffect, useRef, useState } from "react";
+import { createPortal } from "react-dom";
+import { compactRelativeTimeLabel } from "../lib/relativeTime";
 import type { CodeController, CodeThreadNavigationItem } from "./useCodeController";
 import { OctantAlert } from "../ui/base/OctantAlert";
 import { OctantButton } from "../ui/base/OctantButton";
 import { OctantSelectField } from "../ui/base/OctantSelect";
+import { ProjectSettingRowSlotContext } from "../projects/ProjectOverviewInspector";
 import { ThreadRenameField } from "../projects/ThreadRenameField";
 import { CodeComposerAdapter, type CodeComposerSubmitInput } from "./composer/CodeComposerAdapter";
 import { useWorktreeRemoteFacts } from "./composer/useWorktreeRemoteFacts";
+import { CodeProjectCoordination } from "./CodeProjectCoordination";
 import { CodeProjectCoordinatorStarting } from "./CodeProjectCoordinatorStarting";
 import { CodeProjectCoordinatorWorkerListing } from "./CodeProjectCoordinatorWorkerListing";
 import { CodeProjectPlanner } from "./CodeProjectPlanner";
@@ -202,7 +205,7 @@ export function CodeOverview(props: CodeOverviewProps) {
 
         <div className="code-overview__signals">
           <article className="code-overview__signal">
-            <GitCompare aria-hidden="true" size={16} />
+            <ReviewDiff aria-hidden="true" size={16} />
             <div>
               <span>Changes</span>
               <strong>Review checkout changes</strong>
@@ -236,9 +239,9 @@ export function CodeOverview(props: CodeOverviewProps) {
               type="button"
               variant="secondary"
             >
-              <GitCompare aria-hidden="true" size={14} />
+              <ReviewDiff aria-hidden="true" size={16} />
               <span>View changes</span>
-              <ArrowUpRight aria-hidden="true" className="code-overview__action-arrow" size={14} />
+              <ArrowUpRight aria-hidden="true" className="code-overview__action-arrow" size={16} />
             </OctantButton>
           )}
           {props.onOpenSurface === undefined ? null : (
@@ -249,12 +252,12 @@ export function CodeOverview(props: CodeOverviewProps) {
                 type="button"
                 variant="secondary"
               >
-                <Terminal aria-hidden="true" size={14} />
+                <Terminal aria-hidden="true" size={16} />
                 <span>Open terminal</span>
                 <ArrowUpRight
                   aria-hidden="true"
                   className="code-overview__action-arrow"
-                  size={14}
+                  size={16}
                 />
               </OctantButton>
               <OctantButton
@@ -263,12 +266,12 @@ export function CodeOverview(props: CodeOverviewProps) {
                 type="button"
                 variant="secondary"
               >
-                <GitBranch aria-hidden="true" size={14} />
+                <GitBranch aria-hidden="true" size={16} />
                 <span>Open Git delivery</span>
                 <ArrowUpRight
                   aria-hidden="true"
                   className="code-overview__action-arrow"
-                  size={14}
+                  size={16}
                 />
               </OctantButton>
               <OctantButton
@@ -277,12 +280,12 @@ export function CodeOverview(props: CodeOverviewProps) {
                 type="button"
                 variant="secondary"
               >
-                <GitPullRequest aria-hidden="true" size={14} />
+                <GitPullRequest aria-hidden="true" size={16} />
                 <span>Open pull request</span>
                 <ArrowUpRight
                   aria-hidden="true"
                   className="code-overview__action-arrow"
-                  size={14}
+                  size={16}
                 />
               </OctantButton>
             </>
@@ -296,6 +299,7 @@ export function CodeOverview(props: CodeOverviewProps) {
 export type CodeOverviewSurfaceKind = "code-terminal" | "code-test" | "code-git" | "code-pr";
 
 function ProjectCodeOverview(props: Extract<CodeOverviewProps, { readonly projectId: ProjectId }>) {
+  const settingRowSlot = useContext(ProjectSettingRowSlotContext);
   const [boardState, setBoardState] = useState<ProjectBoardState>({ kind: "loading" });
   // A Project switch clears the previous Project's board; a controller status or
   // error-message change must not, or an unrelated reconnect blanks a board
@@ -360,14 +364,29 @@ function ProjectCodeOverview(props: Extract<CodeOverviewProps, { readonly projec
     reload,
   ]);
 
+  // The Project conversation is opened from the pane's header and stays out of
+  // thread lists. Listed here it was a first row named for the Project itself,
+  // with no branch or age, counted among the Project's threads.
+  const conversationIds = new Set([
+    ...(props.controller.bootstrap?.projectConversationIds ?? []).map(String),
+    ...props.controller.navigation
+      .filter((thread) => thread.projectConversation === true)
+      .map((thread) => String(thread.threadId)),
+  ]);
   const cards =
     boardState.kind === "ready"
       ? boardState.view.cards
-          .filter((card) => String(card.projectId) === String(props.projectId))
+          .filter(
+            (card) =>
+              String(card.projectId) === String(props.projectId) &&
+              !conversationIds.has(String(card.threadId)),
+          )
           .slice(0, MAX_PROJECT_OVERVIEW_CARDS)
       : [];
   const navigationThreads = props.controller.navigation.filter(
-    (thread) => String(thread.projectId) === String(props.projectId),
+    (thread) =>
+      String(thread.projectId) === String(props.projectId) &&
+      !conversationIds.has(String(thread.threadId)),
   );
 
   const sessions = (
@@ -387,28 +406,32 @@ function ProjectCodeOverview(props: Extract<CodeOverviewProps, { readonly projec
       {...(props.showQuickStart === undefined ? {} : { showQuickStart: props.showQuickStart })}
     />
   );
-  const side = (
-    <>
-      <CodeProjectPlanner {...props} />
-      <CodeProjectCoordinatorStarting controller={props.controller} projectId={props.projectId} />
-      <CodeProjectCoordinatorWorkerListing
-        controller={props.controller}
-        projectId={props.projectId}
-      />
-    </>
-  );
   // On the Project page (no quick start) the planner, Starting workers and Show
-  // workers are one card in the side column, a section each. The page floats
-  // it beside the list, and a float sits no higher than the content before it,
-  // so it comes first in the source. As three cards of their own they read as
-  // three loose boxes under the Repository card (December 2026).
-  const sideFirst = props.showQuickStart === false;
+  // workers are one row among the page's settings, drawn into the place the
+  // page offers. Where no page offers one, the row follows the list.
+  const onProjectPage = props.showQuickStart === false;
+  const coordination = onProjectPage ? <CodeProjectCoordination {...props} /> : null;
 
   return (
     <section aria-label="Code Project Overview" className="code-project-overview">
-      {sideFirst ? <div className="code-project-overview__side">{side}</div> : null}
       {sessions}
-      {sideFirst ? null : side}
+      {!onProjectPage ? (
+        <>
+          <CodeProjectPlanner {...props} />
+          <CodeProjectCoordinatorStarting
+            controller={props.controller}
+            projectId={props.projectId}
+          />
+          <CodeProjectCoordinatorWorkerListing
+            controller={props.controller}
+            projectId={props.projectId}
+          />
+        </>
+      ) : settingRowSlot === undefined ? (
+        coordination
+      ) : settingRowSlot === null ? null : (
+        createPortal(coordination, settingRowSlot)
+      )}
       {props.showQuickStart === false ? null : (
         <CodeProjectQuickStart
           controller={props.controller}
@@ -510,7 +533,7 @@ function CodeProjectSessions(props: {
         <OctantAlert
           action={
             <OctantButton onClick={props.onRetry} type="button" variant="secondary">
-              <RefreshCw aria-hidden="true" size={14} /> Retry
+              <RefreshCw aria-hidden="true" size={16} /> Retry
             </OctantButton>
           }
           className="code-project-overview__state"
@@ -565,8 +588,13 @@ function CodeProjectThreadRow(props: {
   const [renaming, setRenaming] = useState(false);
   const { row } = props;
   const pinned = row.thread?.pinned === true;
-  const meta = glanceThreadFacts(row.card);
+  const age = threadAge(row.card);
   const detail = [...detailThreadFacts(row.card, row.thread)];
+  const tags = [
+    ...(row.thread?.unread === true ? ["New activity"] : []),
+    ...((row.thread?.followUp ?? row.card?.followUp) === true ? ["Follow-up"] : []),
+    ...(pinned ? ["Pinned"] : []),
+  ];
   return (
     <article className="code-project-thread">
       {renaming && props.onRename !== undefined ? (
@@ -597,7 +625,19 @@ function CodeProjectThreadRow(props: {
           >
             <span>{row.title}</span>
           </OctantButton>
+          {tags.length === 0 ? null : (
+            <span className="code-project-thread__tags">
+              {tags.map((tag) => (
+                <span className="tag" key={tag}>
+                  {tag}
+                </span>
+              ))}
+            </span>
+          )}
           <ThreadStateMark row={row} />
+          {/* The age keeps its column on a row whose board card has not
+              arrived, so the statuses above and below stay in one column. */}
+          <span className="code-project-thread__age">{age}</span>
           {props.onPin === undefined ? null : (
             <OctantButton
               aria-label={pinned ? `Unpin ${row.title}` : `Pin ${row.title}`}
@@ -608,31 +648,19 @@ function CodeProjectThreadRow(props: {
               variant="ghost"
             >
               {pinned ? (
-                <PinOff aria-hidden="true" size={14} />
+                <PinOff aria-hidden="true" size={16} />
               ) : (
-                <Pin aria-hidden="true" size={14} />
+                <Pin aria-hidden="true" size={16} />
               )}
             </OctantButton>
           )}
         </div>
       )}
-      {/* The row's quiet line: branch, change count and age. What a person
-          rarely needs (staged, committed ahead, checks, why it is blocked)
-          waits behind Details. */}
-      <div className="code-project-thread__meta">
-        {meta.map((fact) => (
-          <span key={fact.key} title={fact.title}>
-            {fact.value}
-          </span>
-        ))}
-        {row.thread?.unread === true ? <span className="tag">New activity</span> : null}
-        {(row.thread?.followUp ?? row.card?.followUp) === true ? (
-          <span className="tag">Follow-up</span>
-        ) : null}
-        {pinned ? <span className="tag">Pinned</span> : null}
-      </div>
-      {/* On the Project page the disclosure is a chevron at the row's end, so
-          a thread is two lines, not three with "Details" under every one. */}
+      {/* A thread is one line: its title, what is new on it, its status and
+          its age. The branch, the change and the rest a person rarely needs
+          (staged, committed ahead, checks, why it is blocked) wait behind
+          Details, a chevron at the row's end. Until 2026-12-08 the branch, the
+          change size and the age were a second line under every title. */}
       {detail.length === 0 ? null : (
         <OctantCollapsible
           chevron="end"
@@ -692,50 +720,23 @@ interface ThreadFact {
   readonly value: string;
 }
 
-interface GlanceFact {
-  readonly key: string;
-  readonly value: string;
-  readonly title?: string;
-}
-
 /**
- * What a row shows without opening it: the branch, the size of the change and
- * how long ago it last moved. Only facts the host reported appear; an unknown
- * or zero facet is absence, not a placeholder sentence.
+ * How long ago the thread last moved, the one fact a row shows beside its
+ * status, in the sidebar's short form ("2m"). The date and time are Last
+ * activity in the row's Details, not a tooltip here: Pin takes the age's place
+ * under the pointer, so a tooltip on it could never be seen. A thread the host
+ * reports no activity for shows none: absence, not a placeholder.
  */
-function glanceThreadFacts(card: CodeBoardCard | undefined): ReadonlyArray<GlanceFact> {
-  if (card === undefined) return [];
-  const facts: GlanceFact[] = [];
-  if (card.worktree.kind === "available") {
-    facts.push({ key: "branch", value: headLabel(card.worktree.head) });
-  }
-  if (
-    card.changedFiles.kind === "observed" &&
-    (card.changedFiles.insertions > 0 || card.changedFiles.deletions > 0)
-  ) {
-    facts.push({
-      key: "diffstat",
-      value: withStaleness(
-        `+${card.changedFiles.insertions.toLocaleString("en")} −${card.changedFiles.deletions.toLocaleString("en")}`,
-        card.changedFiles.freshness,
-      ),
-    });
-  }
-  if (card.lastMeaningfulActivityAt !== null) {
-    const at = String(card.lastMeaningfulActivityAt);
-    facts.push({
-      key: "age",
-      value: relativeTimeLabel(at),
-      title: new Date(at).toLocaleString(),
-    });
-  }
-  return facts;
+function threadAge(card: CodeBoardCard | undefined): string | undefined {
+  if (card === undefined || card.lastMeaningfulActivityAt === null) return undefined;
+  return compactRelativeTimeLabel(String(card.lastMeaningfulActivityAt));
 }
 
 /**
  * The disclosure carries the facts that are true but rarely the reason to
- * glance at the board: the full change count, checks, review, why a thread is
- * blocked, paths, the confirmed delivery target and trailing activity.
+ * glance at the board: the branch, the full change count, checks, review, why
+ * a thread is blocked, paths, the confirmed delivery target and trailing
+ * activity.
  * Everything here is still host-reported, only tucked away.
  */
 function detailThreadFacts(
@@ -747,6 +748,9 @@ function detailThreadFacts(
     facts.push({ label: "Access", value: policyLabel(thread.executionPolicy) });
   }
   if (card === undefined) return facts;
+  if (card.worktree.kind === "available") {
+    facts.push({ label: "Branch", value: headLabel(card.worktree.head) });
+  }
   if (card.changedFiles.kind === "observed") {
     facts.push({
       label: "Changes",

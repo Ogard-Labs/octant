@@ -1,8 +1,7 @@
 import "../styles/surface-table.css";
-import { Inbox, Play, Settings as SettingsIcon, SquareTerminal } from "../ui/icons";
+import { Inbox, Play, Settings as SettingsIcon, Terminal } from "../ui/icons";
 import { useState } from "react";
 import { SettingGroup, SettingRow, SettingsPageScope } from "../settings/primitives";
-import { SidebarCountTiles } from "../shell/SidebarCountTiles";
 import { IconButton } from "../shell/IconButton";
 import { SidebarThreadRowContent } from "../projects/SidebarThreadRowContent";
 import { OctantButton } from "../ui/base/OctantButton";
@@ -30,14 +29,6 @@ function SidebarSlice() {
   const [active, setActive] = useState("two");
   return (
     <aside className="sidebar gallery-sidebar" aria-label="Sidebar slice">
-      <SidebarCountTiles
-        tiles={[
-          { id: "inbox", count: 3, onSelect: () => undefined },
-          { id: "running", count: 2, onSelect: () => undefined, active: true },
-          { id: "review", count: 0 },
-          { id: "done", count: 11, onSelect: () => undefined },
-        ]}
-      />
       <section aria-label="Threads" className="project-section">
         <div className="project-section__header sidebar-section">
           <h2>Threads</h2>
@@ -172,8 +163,8 @@ export function PatternSections() {
     >
       <Specimen
         adapters={["OctantButton"]}
-        props={`<SidebarCountTiles /> + .project-section header + .sidebar-navigation__thread rows (SidebarThreadRowContent), aria-current="page" on the selected row`}
-        note="group label, count tiles, rows, a selected row and counts"
+        props={`.project-section header + .sidebar-navigation__thread rows (SidebarThreadRowContent), aria-current="page" on the selected row`}
+        note="group label, rows, a selected row and counts"
       >
         <SidebarSlice />
       </Specimen>
@@ -278,7 +269,7 @@ export function PatternSections() {
             </OctantButton>
           }
           detail="Open one from the dock."
-          icon={<SquareTerminal aria-hidden="true" size={20} />}
+          icon={<Terminal aria-hidden="true" size={20} />}
           layout="line"
           title="No terminals open"
         />
@@ -289,7 +280,7 @@ export function PatternSections() {
       >
         <div className="project-action-buttons">
           <OctantButton size="sm" type="button" variant="ghost">
-            <Play aria-hidden="true" size={12} />
+            <Play aria-hidden="true" size={16} />
             Run
           </OctantButton>
           <OctantButton size="sm" type="button" variant="ghost">

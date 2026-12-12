@@ -109,6 +109,20 @@ export interface ThreadRowActions {
    */
   readonly canMoveToProject?: (threadId: string) => boolean;
   /**
+   * Turns a scratch-folder Work thread's Project into an ordinary Work Project
+   * in place. Only offered on rows belonging to a scratch Project.
+   */
+  readonly onTurnIntoProject?: (
+    threadId: string,
+    title: string,
+    projectId: string | undefined,
+  ) => void;
+  /**
+   * Whether this row lives in a scratch folder and can be turned into a
+   * Project. Lets mixed lists and ordinary Projects hide the item cleanly.
+   */
+  readonly canTurnIntoProject?: (threadId: string, projectId: string | undefined) => boolean;
+  /**
    * Make coordinator and Stop coordinating (docs/design/coordinator-threads.md).
    * Never offered on a worker, which the host refuses as a coordinator. Absent
    * where the host has no coordinators, such as Chat and Work rows.
@@ -154,6 +168,7 @@ export function threadRowMenuIsEmpty(actions: ThreadRowActions | undefined): boo
     actions.onOpenPullRequestOnGithub === undefined &&
     actions.onStartRenameThread === undefined &&
     actions.onMoveToProject === undefined &&
+    actions.onTurnIntoProject === undefined &&
     actions.onSetCoordinator === undefined &&
     actions.onEditCoordinatorBounds === undefined &&
     actions.onSetMessageWake === undefined &&
@@ -179,7 +194,7 @@ export type ThreadCoordinatorActions = Pick<
  * planner coordinates because of its designation, which a person removes
  * from the Project overview, so the role item would do nothing there.
  */
-function coordinatorMenuChoices(
+export function coordinatorMenuChoices(
   thread: ChatThreadNavigationItem,
   actions: ThreadCoordinatorActions & Pick<ThreadRowActions, "canSetMessageWake">,
 ) {

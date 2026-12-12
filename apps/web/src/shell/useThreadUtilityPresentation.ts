@@ -52,6 +52,13 @@ export function useThreadUtilityPresentation(
    * quietly return the dock to hidden.
    */
   defaultOpen = true,
+  /**
+   * The side panel is held back behind Environment's card alone. The dock has
+   * one open flag for the card and the panel, so it is recorded as closed while
+   * the hold lasts; recording it open brought back, after a reload, a panel the
+   * person had hidden.
+   */
+  panelHeld = false,
 ): ThreadUtilityPresentation {
   const [chosenDockOpen, setChosenDockOpen] = useState(() => readUtilityDockOpen(scope, windowId));
   const dockVisible = chosenDockOpen ?? defaultOpen;
@@ -76,10 +83,10 @@ export function useThreadUtilityPresentation(
   useEffect(() => {
     if (chosenDockOpen === undefined) return;
     writeUtilityDockPresentation(scope, windowId, {
-      open: chosenDockOpen,
+      open: chosenDockOpen && !panelHeld,
       threads: dockStatesByThread,
     });
-  }, [chosenDockOpen, dockStatesByThread, scope, windowId]);
+  }, [chosenDockOpen, dockStatesByThread, panelHeld, scope, windowId]);
   useEffect(() => {
     writeBottomPanelToolPresentation(scope, windowId, bottomPanelStatesByThread);
   }, [bottomPanelStatesByThread, scope, windowId]);

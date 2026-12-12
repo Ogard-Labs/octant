@@ -2,6 +2,7 @@ export * from "./agentAccessProof";
 export * from "./browserAgentAvailability";
 export * from "./questionnaire";
 export * from "./browserAutomationPolicy";
+export * from "./browserElementComponent";
 export * from "./browserElementFeedback";
 export * from "./browserDownloadPolicy";
 export * from "./browserPageSnapshot";
@@ -12,6 +13,7 @@ export * from "./browserPageSessionPolicy";
 export * from "./browserProofPolicy";
 export * from "./browserRecording";
 export * from "./browserProfilePolicy";
+export * from "./browserCookieImport";
 export * from "./browserExtensionPolicy";
 export * from "./computerUsePolicy";
 export * from "./desktopLeasePolicy";
@@ -44,11 +46,13 @@ export * from "./remoteServerGrantPolicy";
 export * from "./remoteServerProxyRelayPolicy";
 export * from "./remoteServerPagePolicy";
 export * from "./pushLabelPolicy";
+export * from "./linkedPromptPolicy";
 export * from "./pushNotificationPolicy";
 export * from "./automationNotificationPolicy";
 export * from "./automationThreadFinishPolicy";
 export * from "./mobileHardeningPolicy";
 export * from "./codeWorktreeCleanupPolicy";
+export * from "./codeCheckoutFetchPolicy";
 export * from "./codeWorktreeNaming";
 export * from "./codeWorktreeSourcePolicy";
 export * from "./deliveryTargetPolicy";
@@ -137,10 +141,22 @@ export * from "./goalPolicy";
 export * from "./goalLoopPolicy";
 export * from "./shipPolicy";
 export * from "./threadPlanPolicy";
+export * from "./jsonSchemaValidation";
 export * from "./hostControlPolicy";
 export * from "./hostExportPolicy";
 export * from "./hostMemoryPolicy";
-export { effectiveKeepAwakePolicy } from "./hostResourcePolicy";
+export {
+  effectiveKeepAwakePolicy,
+  formatKeepAwakeSummary,
+  KEEP_AWAKE_RELEASE_DELAY_MS,
+  KEEP_AWAKE_RETRY_FIRST_MS,
+  KEEP_AWAKE_RETRY_MAX_MS,
+  KEEP_AWAKE_ROUTINE_LEAD_MS,
+  keepAwakeDemand,
+  nextKeepAwakeRetryDelayMs,
+  type KeepAwakeDemand,
+  type KeepAwakeWorkSummaryCounts,
+} from "./hostResourcePolicy";
 export * from "./memberLoadPolicy";
 export * from "./hostPolicy";
 export * from "./hostCreateSelectionPolicy";
@@ -232,6 +248,7 @@ export * from "./agentMessagePolicy";
 export * from "./siblingThreadPolicy";
 export * from "./coordinatorDoneWhenPolicy";
 export * from "./coordinatorPolicy";
+export * from "./workCoordinatorPolicy";
 export * from "./coordinatorWorkerChoicePolicy";
 export * from "./providerAvailabilityPolicy";
 export * from "./automationPolicy";
@@ -287,6 +304,7 @@ export * from "./hubThreadMovePolicy";
 export * from "./hubProvisionPolicy";
 export * from "./hubSignInPolicy";
 export * from "./hubPublicPolicy";
+export * from "./webhookRoutineRules";
 export * from "./hubPushPolicy";
 export * from "./hubWakePolicy";
 export * from "./hubGuestPolicy";

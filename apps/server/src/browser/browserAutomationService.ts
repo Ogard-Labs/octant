@@ -1,3 +1,4 @@
+import type { BrowserComponentReadBudget } from "@octant/host-runtime";
 import type {
   BrowserDownloadDestination,
   BrowserDownloadSaveDecision,
@@ -8,13 +9,21 @@ import {
 } from "@octant/contracts/browser-download";
 import {
   decodePairedBrowserTarget,
+  MAX_PAIRED_BROWSER_FPS,
   type PairedBrowserLeaseId,
   type PairedBrowserNativeCommand,
   type PairedBrowserProfileKind,
+  type PairedBrowserStreamEvent,
   type PairedBrowserTarget,
+  type PairedBrowserWithheldReason,
 } from "@octant/contracts/paired-browser-control";
 import type { BrowserPageCloseReason, EventActor, UtcTimestamp } from "@octant/contracts";
-import { isBrowserFaviconDataUrl } from "@octant/contracts/browser-automation";
+import {
+  DEFAULT_BROWSER_RECORDING_FRAME_RATE,
+  DEFAULT_BROWSER_RECORDING_SIZE_LIMIT_MEGABYTES,
+  isBrowserFaviconDataUrl,
+  type BrowserRecordingFrameRate,
+} from "@octant/contracts/browser-automation";
 import type { PersistentBrowserLeaseBinding } from "@octant/contracts/persistent-browser-owner";
 import type { PairedBrowserHost } from "./pairedBrowserControl";
 import {
@@ -37,6 +46,8 @@ import type {
   BrowserContextPolicy,
   BrowserContextRecord,
   BrowserObservation,
+  BrowserRecordingEnding,
+  BrowserRecordingTruncation,
   BrowserThreadId,
   BrowserWorkspaceStatus,
   StoredBrowserProfile,
@@ -109,6 +120,7 @@ import {
   type BrowserPointObservation,
   type BrowserRuntimeAction,
   type BrowserRuntimePort,
+  type BrowserRecordingHandOff,
   type BrowserRuntimeRecording,
 } from "./browserRuntimePort";
 
@@ -210,11 +222,13 @@ export interface BrowserAutomationServiceOptions {
     readonly recordStep?: (input: RecordBrowserStepInput) => void;
   };
   /**
-   * Whether a scope is the host acting for a routine, a goal loop, or a
-   * subagent's delivered result. Nobody sits there, so such a scope never opens
-   * a signed-in page.
+   * Whether a scope is the host acting for a routine, a goal loop, or another
+   * unattended host turn. Nobody sits there, so such a scope never opens a
+   * signed-in page. Coordinator threads and their workers are interactive
+   * host-started turns whose cards appear in the worker, Needs you, and the
+   * coordinator's Worker requests stack, so `threadId` lets the host admit them.
    */
-  readonly isUnattendedScope?: (windowId: WindowId) => boolean;
+  readonly isUnattendedScope?: (windowId: WindowId, threadId?: BrowserThreadId) => boolean;
   /**
    * Whether the person's "Let agents download files" switch is on. Absent, off:
    * no download is ever held.
@@ -229,6 +243,10 @@ export interface BrowserAutomationServiceOptions {
   readonly waitLimitMs?: () => number;
   /** Whether Strict is on for the thread now; absent reads as Strict. */
   readonly strict?: (threadId: string) => boolean;
+  /** Frames a second a recording takes, from Settings; absent is the default. */
+  readonly recordingFrameRate?: () => BrowserRecordingFrameRate;
+  /** The person's recording size limit, in MiB. */
+  readonly recordingSizeLimitMegabytes?: () => number;
   /** Where a saved, refused, or denied download is journaled. */
   readonly downloads?: BrowserDownloadRecorder;
   /**
@@ -256,9 +274,58 @@ const MAX_BROWSER_EXPIRY_RECEIPTS = 256;
  */
 const AGENT_ACTIVE_LINGER_MS = 15_000;
 
+/**
+ * The agent's recording, from its `record-start` until its stop.
+ */
+interface AgentRecording {
+  /**
+   * Set once the page was handed to the person while it recorded: why, and
+   * the recording as the runtime finished it at that moment. Without
+   * `finished` the runtime could not stop taking frames before the page was
+   * the person's, so nothing of it is kept.
+   */
+  handOff?: {
+    readonly reason: BrowserRecordingHandOff;
+    readonly finished: Promise<BrowserRuntimeRecording> | undefined;
+  };
+  /**
+   * The agent's stop was answered while the page was still the person's, and
+   * the runtime still takes frames; it is stopped, and its frames discarded,
+   * once the page is handed back.
+   */
+  stopWhenHandedBack?: true;
+}
+
 interface OwnedContext {
   readonly windowId: WindowId;
   readonly threadId: BrowserThreadId;
+  /** The agent's running recording, if any; see `AgentRecording`. */
+  agentRecording: AgentRecording | undefined;
+  /**
+   * The running recording was started outside Strict, so its frames were
+   * kept unchecked. Stopped once the thread is under Strict, it keeps nothing.
+   */
+  recordingFramesUnchecked: boolean;
+  /** The id the latest recording start carried, so a late report of an older one is ignored. */
+  recordingId: string | undefined;
+  /**
+   * The page's one running recording. The person's recording wins: an agent's
+   * recording asked for while the person records runs nothing, and the
+   * person's Record stops the agent's without keeping it.
+   */
+  recording:
+    | {
+        readonly by: BrowserCaptureTaker;
+        readonly startedAt: string;
+        readonly ended?: { readonly at: string; readonly reason: BrowserRecordingEnding };
+      }
+    | undefined;
+  /** Why the agent's current recording will not be kept, told on its stop. */
+  agentRecordingNotKept:
+    | "person-recording"
+    | "person-started-recording"
+    | "handed-to-person"
+    | undefined;
   /** The page's start is in the journal and its end is not yet. */
   pageRecorded: boolean;
   /**
@@ -303,6 +370,8 @@ interface OwnedContext {
   peekedAt: number | undefined;
   /** Agent actions queued or running on this page. */
   agentActions: number;
+  /** Called once each when `agentActions` next reaches zero: a take-over waiting for the agent's step. */
+  agentIdle: Array<() => void>;
   credentialEpoch: number;
   credentialFill:
     | {
@@ -463,6 +532,15 @@ export interface BrowserFlowCustody {
   readonly release: () => void;
 }
 
+/**
+ * A device's hold on a page ended because the person acted on it elsewhere:
+ * at this computer, or from another device they paired.
+ */
+export type PairedLeaseReclaimedListener = (
+  contextId: BrowserContextId,
+  by: "this-computer" | "another-device",
+) => void;
+
 export class BrowserAutomationService {
   readonly #executionOwner: BrowserAutomationServiceOptions["executionOwner"];
   readonly #sharedRuntime: boolean;
@@ -475,11 +553,13 @@ export class BrowserAutomationService {
     | ((input: RecordExternalContentIngestionInput) => ExternalContentIngestionResult)
     | undefined;
   readonly #captures: BrowserAutomationServiceOptions["captures"];
-  readonly #isUnattendedScope: (windowId: WindowId) => boolean;
+  readonly #isUnattendedScope: (windowId: WindowId, threadId?: BrowserThreadId) => boolean;
   readonly #agentDownloadsEnabled: () => boolean;
   readonly #transferLimits: () => BrowserTransferLimits;
   readonly #waitLimitMs: () => number;
   readonly #strict: (threadId: string) => boolean;
+  readonly #recordingFrameRate: () => BrowserRecordingFrameRate;
+  readonly #recordingSizeLimitMegabytes: () => number;
   readonly #downloads: BrowserDownloadRecorder | undefined;
   readonly #pageSessions: BrowserAutomationServiceOptions["pageSessions"];
   readonly #uuid: () => string;
@@ -497,10 +577,11 @@ export class BrowserAutomationService {
       readonly target: PairedBrowserTarget;
     }
   >();
-  readonly #pairedReclaimed = new Set<(contextId: BrowserContextId) => void>();
+  readonly #pairedReclaimed = new Set<PairedLeaseReclaimedListener>();
   readonly #pairedPageEnded = new Set<(contextId: BrowserContextId) => void>();
   readonly #pairedSignInSettled = new Set<(contextId: BrowserContextId) => void>();
   readonly #removePairedReclaimedListener: (() => void) | undefined;
+  readonly #removeRecordingEndedListener: (() => void) | undefined;
   readonly #expiredContexts = new Map<
     BrowserContextId,
     {
@@ -540,6 +621,10 @@ export class BrowserAutomationService {
       }));
     this.#waitLimitMs = options.waitLimitMs ?? (() => MAX_BROWSER_WAIT_MS);
     this.#strict = options.strict ?? (() => true);
+    this.#recordingFrameRate =
+      options.recordingFrameRate ?? (() => DEFAULT_BROWSER_RECORDING_FRAME_RATE);
+    this.#recordingSizeLimitMegabytes =
+      options.recordingSizeLimitMegabytes ?? (() => DEFAULT_BROWSER_RECORDING_SIZE_LIMIT_MEGABYTES);
     this.#downloads = options.downloads;
     this.#pageSessions = options.pageSessions;
     this.#uuid = options.uuid;
@@ -550,6 +635,18 @@ export class BrowserAutomationService {
       const owned = this.#contexts.get(contextId);
       if (owned !== undefined) this.#notePersonInput(owned);
     });
+    // A recording that stopped on its own says so until its stop keeps it, so
+    // the pane stops counting a length the recording no longer has.
+    this.#removeRecordingEndedListener = this.#runtime.onRecordingEnded?.(
+      (contextId, reason, recordingId) => {
+        const owned = this.#contexts.get(contextId);
+        if (owned?.recording === undefined || owned.recording.ended !== undefined) return;
+        // The desktop report is polled, so it can name a recording that was
+        // stopped since and replaced; it never marks the newer one.
+        if (recordingId !== owned.recordingId) return;
+        owned.recording = { ...owned.recording, ended: { at: this.#clock(), reason } };
+      },
+    );
     this.#removePairedReclaimedListener = this.#runtime.onPairedControlReclaimed?.((contextId) => {
       this.#reclaimPairedLease(contextId);
     });
@@ -559,6 +656,13 @@ export class BrowserAutomationService {
         if (affected !== undefined && !affected.has(contextId)) continue;
         if (owned.record.state !== "active" && owned.record.state !== "creating") continue;
         this.#notePageEnded(owned, "runtime-lost");
+        // Its recording went with the Browser, and nothing of it is kept.
+        if (owned.recording !== undefined && owned.recording.ended === undefined)
+          owned.recording = {
+            ...owned.recording,
+            ended: { at: this.#clock(), reason: "browser-exited" },
+          };
+        owned.agentRecording = undefined;
         owned.abort.abort();
         owned.cancelExpiry?.();
         owned.cancelExpiry = undefined;
@@ -738,6 +842,11 @@ export class BrowserAutomationService {
     const owned: OwnedContext = {
       windowId: input.windowId,
       threadId: input.threadId,
+      agentRecording: undefined,
+      recordingFramesUnchecked: false,
+      recordingId: undefined,
+      recording: undefined,
+      agentRecordingNotKept: undefined,
       pageRecorded: false,
       dedicated,
       action: input.action,
@@ -753,6 +862,7 @@ export class BrowserAutomationService {
       contentHash: undefined,
       peekedAt: undefined,
       agentActions: 0,
+      agentIdle: [],
       credentialEpoch: 0,
       credentialFill: undefined,
       agentActedAt: undefined,
@@ -1247,8 +1357,7 @@ export class BrowserAutomationService {
             stale: true,
           };
       }
-      owned.agentActions--;
-      owned.agentActedAt = this.#now();
+      this.#agentActionEnded(owned);
     }
   }
 
@@ -1275,13 +1384,6 @@ export class BrowserAutomationService {
     readonly actor?: EventActor;
     /** Trusted caller attribution for admission/idle only; never keeps a capture. */
     readonly activityBy?: BrowserCaptureTaker;
-    /**
-     * On the agent's `record-stop`: end the recording and keep nothing. The
-     * agent tool asks for it when its thread moved into Plan while the
-     * recorded call ran, because Plan keeps no artifact; the stop still has
-     * to reach the runtime, or the screencast runs on to its own bound.
-     */
-    readonly discardRecording?: true;
     /**
      * For an upload: the absolute paths of the files the request names, as the
      * agent tool resolved them inside the thread's workspace after the person
@@ -1327,6 +1429,18 @@ export class BrowserAutomationService {
      * never added, and the agent stays off it.
      */
     readonly startedBy?: "person";
+    /**
+     * Set only by the action route, for a relayed action: a window of this
+     * computer, or the paired device it came from, and whether that device is
+     * the host's person (paired by them at Full). On a headless page a device
+     * holds, a window's action takes the page back and another device that is
+     * the person takes it over; any other device's action is refused while
+     * the hold lasts, since a phone or web client never exceeds what the
+     * person allowed on the host.
+     */
+    readonly relayedBy?:
+      | { readonly kind: "local-window" }
+      | { readonly kind: "device"; readonly deviceId: string; readonly asPerson: boolean };
   }): Promise<BrowserAutomationSnapshot> {
     const owned = this.#contexts.get(input.request.contextId);
     const foreign =
@@ -1354,6 +1468,32 @@ export class BrowserAutomationService {
         { category: "unauthorized", message: "Browser context is not owned by this thread." },
         "failed",
       );
+    }
+    const heldBy = this.#pairedLeases.get(owned.record.contextId);
+    if (
+      heldBy !== undefined &&
+      input.relayedBy !== undefined &&
+      owned.record.presentation !== "native-live"
+    ) {
+      // A native page's own input gate reclaims it; a headless page has none,
+      // so the window's relayed action is the person taking the page back.
+      if (input.relayedBy.kind === "local-window") {
+        this.#reclaimPairedLease(owned.record.contextId, "this-computer");
+      } else if (input.relayedBy.deviceId !== heldBy.deviceId) {
+        if (!input.relayedBy.asPerson) {
+          if (input.releaseUpload !== undefined) void input.releaseUpload().catch(() => undefined);
+          // Answer the caller alone: the refusal is not the page's failure.
+          return failedSnapshot(
+            owned.threadId,
+            {
+              category: "unavailable",
+              message: "Another paired device holds this page, so this action did not run.",
+            },
+            owned.status,
+          );
+        }
+        this.#reclaimPairedLease(owned.record.contextId, "another-device");
+      }
     }
     let releaseUpload = input.releaseUpload;
     if (
@@ -1424,8 +1564,7 @@ export class BrowserAutomationService {
       return byAgent ? this.#withPersonNotice(owned, answered) : answered;
     } finally {
       if (byAgent) {
-        owned.agentActions -= 1;
-        owned.agentActedAt = this.#now();
+        this.#agentActionEnded(owned);
       }
       if (releaseUpload !== undefined) this.#keepUpload(owned, releaseUpload);
     }
@@ -1443,6 +1582,7 @@ export class BrowserAutomationService {
     readonly ref?: string;
     readonly selector?: string;
     readonly expectedOrigin?: string;
+    readonly requireCredentialField?: boolean;
     readonly expectedObservationRevision?: number;
     readonly signal?: AbortSignal;
   }): Promise<
@@ -1502,6 +1642,9 @@ export class BrowserAutomationService {
           target: prepared.target,
           ...(prepared.expected === undefined ? {} : { expected: prepared.expected }),
           ...(input.expectedOrigin === undefined ? {} : { expectedOrigin: input.expectedOrigin }),
+          ...(input.requireCredentialField === undefined
+            ? {}
+            : { requireCredentialField: input.requireCredentialField }),
         },
         prepared.combinedSignal,
       );
@@ -1522,6 +1665,7 @@ export class BrowserAutomationService {
     readonly value: string;
     readonly clear?: boolean;
     readonly expectedOrigin?: string;
+    readonly requireCredentialField?: boolean;
     readonly expectedObservationRevision?: number;
     readonly takesBack?: true;
     readonly admit?: () => boolean;
@@ -1604,6 +1748,9 @@ export class BrowserAutomationService {
             ...(input.clear === undefined ? {} : { clear: input.clear }),
             ...(prepared.expected === undefined ? {} : { expected: prepared.expected }),
             ...(input.expectedOrigin === undefined ? {} : { expectedOrigin: input.expectedOrigin }),
+            ...(input.requireCredentialField === undefined
+              ? {}
+              : { requireCredentialField: input.requireCredentialField }),
           },
           prepared.combinedSignal,
         );
@@ -1620,8 +1767,7 @@ export class BrowserAutomationService {
         };
       });
     } finally {
-      owned.agentActions -= 1;
-      owned.agentActedAt = this.#now();
+      this.#agentActionEnded(owned);
     }
   }
 
@@ -1824,7 +1970,6 @@ export class BrowserAutomationService {
       readonly capturedByActor?: EventActor;
       readonly actor?: EventActor;
       readonly activityBy?: BrowserCaptureTaker;
-      readonly discardRecording?: true;
       readonly uploadFiles?: ReadonlyArray<string>;
       readonly refuseStaleRevision?: boolean;
       readonly holdDownloads?: boolean;
@@ -1859,6 +2004,23 @@ export class BrowserAutomationService {
       owned.waitingForPerson === "take-over"
     ) {
       this.#takeBack(owned);
+    }
+    // A hand-off already ended this recording; its stop is answered without
+    // the page, which may still be the person's.
+    if (
+      input.request.kind === "record-stop" &&
+      activityBy === "agent" &&
+      owned.agentRecording?.handOff !== undefined
+    ) {
+      const answered = await this.#stopHandedOffRecording(owned, input);
+      if (answered !== undefined) return answered;
+    }
+    // The agent's stop of a recording that is not running, because the
+    // person's replaced it, is answered with why even while the page is
+    // theirs, as a hand-off's is.
+    if (input.request.kind === "record-stop" && input.capturedBy === "agent") {
+      const settled = this.#arbitrateRecording(owned, input.request, input.capturedBy);
+      if (settled !== undefined) return settled;
     }
     if (activityBy === "agent" && owned.waitingForPerson !== undefined) {
       return this.#failure(
@@ -1971,15 +2133,23 @@ export class BrowserAutomationService {
         "failed",
       );
     }
-    // A recording happens only because the agent tool asked for one around a
-    // call of its own. The pane, a paired device, and an unnamed caller reach
-    // this service through the ordinary action route, which names no one.
-    if (RECORDING_ACTIONS.has(input.request.kind) && input.capturedBy !== "agent") {
+    // A recording happens because the agent tool asked for one around a call
+    // of its own, or the person pressed Record through the capture route. The
+    // ordinary action route names no one, so it never records.
+    if (
+      RECORDING_ACTIONS.has(input.request.kind) &&
+      input.capturedBy !== "agent" &&
+      input.capturedBy !== "person"
+    ) {
       return this.#failure(
         owned,
         { category: "policy-denied", message: "Only the agent's own call can record the page." },
         "failed",
       );
+    }
+    if (RECORDING_ACTIONS.has(input.request.kind)) {
+      const settled = this.#arbitrateRecording(owned, input.request, input.capturedBy);
+      if (settled !== undefined) return settled;
     }
     if (PAGE_TOOL_ACTIONS.has(input.request.kind) && input.capturedBy !== "agent") {
       return this.#failure(
@@ -2088,6 +2258,21 @@ export class BrowserAutomationService {
     if (meaningful && !this.#renewActivity(owned, activityBy !== "agent")) return snapshot(owned);
     if (meaningful) this.#keepThroughWait(owned, resolved.request);
     let sitesBeforeTyping: BrowserContextPolicy | undefined;
+    let startingRecording: AgentRecording | undefined;
+    let stoppingRecording: AgentRecording | undefined;
+    let pendingRecording: OwnedContext["recording"];
+    const forgetFailedStart = () => {
+      if (startingRecording !== undefined && owned.agentRecording === startingRecording)
+        owned.agentRecording = undefined;
+      // An end reported, or a hand-off, while the start was awaited replaced
+      // the pending recording with an ended copy of it: that copy goes too.
+      if (
+        pendingRecording !== undefined &&
+        owned.recording?.by === pendingRecording.by &&
+        owned.recording.startedAt === pendingRecording.startedAt
+      )
+        owned.recording = undefined;
+    };
     try {
       const credentialEpoch = owned.credentialEpoch;
       if (owned.credentialFill !== undefined)
@@ -2107,7 +2292,59 @@ export class BrowserAutomationService {
         sitesBeforeTyping = owned.record.policy;
         owned.record = { ...owned.record, policy: typedSitePolicy };
       }
+      const agentRecording = owned.agentRecording;
+      if (
+        input.request.kind === "record-start" &&
+        input.capturedBy === "person" &&
+        agentRecording?.handOff?.finished === undefined &&
+        (agentRecording !== undefined || owned.recording?.by === "agent")
+      ) {
+        // No second screencast on a page: the agent's recording ends here,
+        // once nothing can refuse the person's start, and nothing of it is
+        // kept. One a hand-off already ended, whose stop the agent has not
+        // had answered, says so; one whose video the hand-off finished is
+        // left for the agent's stop to keep (the branch does not run).
+        // Forgetting the agent's recording also keeps the hand-back from
+        // stopping the person's in its place.
+        owned.agentRecordingNotKept =
+          agentRecording?.stopWhenHandedBack === true
+            ? undefined
+            : agentRecording?.handOff !== undefined
+              ? "handed-to-person"
+              : "person-started-recording";
+        owned.recording = undefined;
+        owned.agentRecording = undefined;
+        owned.recordingFramesUnchecked = false;
+        await this.#runtime
+          .act(
+            owned.record.contextId,
+            { ...input.request, kind: "record-stop" },
+            owned.abort.signal,
+          )
+          .catch(() => undefined);
+      }
       const { files: _named, ...action } = resolved.request;
+      // Known as running before the runtime is asked, so a hand-off while it
+      // starts still ends it; forgotten again if the start fails.
+      if (input.request.kind === "record-start" && input.capturedBy === "agent") {
+        startingRecording = {};
+        owned.agentRecording = startingRecording;
+      }
+      if (input.request.kind === "record-stop" && input.capturedBy === "agent") {
+        stoppingRecording = owned.agentRecording;
+        owned.agentRecording = undefined;
+      }
+      // The page's recording is known before the runtime is asked, under the
+      // id its start carries: a report that it ended which arrives while the
+      // start is awaited marks it, and a second start, the agent's or the
+      // person's, finds it already running. Forgotten if the start fails.
+      if (
+        input.request.kind === "record-start" &&
+        (input.capturedBy === "agent" || input.capturedBy === "person")
+      ) {
+        pendingRecording = { by: input.capturedBy, startedAt: this.#clock() };
+        owned.recording = pendingRecording;
+      }
       const effect = await waitForBrowserRuntime(
         this.#runtime.act(
           owned.record.contextId,
@@ -2129,13 +2366,24 @@ export class BrowserAutomationService {
               ? { downloads: "hold" as const, downloadLimits: this.#transferLimits() }
               : {}),
             ...(personNavigation ? { startedBy: "person" as const } : {}),
+            // Under Strict each frame of a recording is checked; outside it
+            // every frame of the recorded tab is kept.
+            ...(input.request.kind === "record-start"
+              ? {
+                  recording: this.#recordingStart(owned),
+                }
+              : {}),
           },
           owned.abort.signal,
         ),
         owned.abort.signal,
       );
-      if (effect.kind === "interrupted") return this.#interruptedAction(owned);
+      if (effect.kind === "interrupted") {
+        forgetFailedStart();
+        return this.#interruptedAction(owned);
+      }
       const observed = effect.value;
+      if (input.request.kind === "record-stop") owned.recording = undefined;
       if (activityBy === "agent" && !this.#flowRunAllows(owned.threadId, input.flowRun, true))
         return this.#failure(
           owned,
@@ -2352,7 +2600,14 @@ export class BrowserAutomationService {
       // After the ingestion above: the thread's taint is recorded before any
       // picture of that page is kept.
       const kept = await waitForBrowserRuntime(
-        this.#keepCapture(owned, input, observed),
+        this.#keepCapture(
+          owned,
+          input,
+          observed,
+          // Taken while the page was the person's by a runtime that could
+          // not stop first: none of it is kept.
+          stoppingRecording?.handOff !== undefined ? { dropped: true } : {},
+        ),
         owned.abort.signal,
       );
       if (
@@ -2409,6 +2664,7 @@ export class BrowserAutomationService {
       owned.status = "running";
       return snapshot(owned);
     } catch (error) {
+      forgetFailedStart();
       // A refused redirect hop comes after the Browser took the typed site and
       // loaded it; any other failure may come before, so the site goes again.
       if (
@@ -2622,11 +2878,10 @@ export class BrowserAutomationService {
   async #keepCapture(
     owned: OwnedContext,
     input: {
-      readonly request: BrowserActionRequest;
+      readonly request: Pick<BrowserActionRequest, "kind">;
       readonly capturedBy?: BrowserCaptureTaker;
       readonly capturedByActor?: EventActor;
       readonly actor?: EventActor;
-      readonly discardRecording?: true;
     },
     observed: {
       readonly screenshotDataUrl?: string;
@@ -2634,13 +2889,32 @@ export class BrowserAutomationService {
       readonly url?: string;
       readonly title?: string;
     },
+    /**
+     * How a recording ended when the runtime could not say: `dropped` keeps
+     * nothing of it, `truncated` names an ending the runtime did not see.
+     */
+    ending: {
+      readonly dropped?: true;
+      readonly truncated?: BrowserRecordingTruncation;
+    } = {},
   ): Promise<BrowserCaptureOutcome | undefined> {
     const takenBy = browserCaptureTaker(input.request.kind, input.capturedBy);
     if (takenBy === undefined || this.#captures === undefined) return undefined;
     const stopping = input.request.kind === "record-stop";
-    if (stopping && input.discardRecording === true) return undefined;
+    if (stopping && ending.dropped === true) {
+      owned.recordingFramesUnchecked = false;
+      return { status: "not-kept", reason: "handed-to-person" };
+    }
+    // Frames kept unchecked outside Strict are not kept once the thread is
+    // under Strict: under it no frame of a credential page or an unapproved
+    // origin may be kept, and these were never looked at.
+    const uncheckedUnderStrict =
+      stopping && owned.recordingFramesUnchecked === true && this.#strict(String(owned.threadId));
+    if (stopping) owned.recordingFramesUnchecked = false;
     const recording =
-      stopping && observed.recording?.status === "recorded" ? observed.recording : undefined;
+      stopping && observed.recording?.status === "recorded" && !uncheckedUnderStrict
+        ? observed.recording
+        : undefined;
     const dataUrl = stopping ? recording?.dataUrl : observed.screenshotDataUrl;
     // Someone asked for a capture and the runtime withheld the picture (or a
     // recording's page painted nothing, or showed a credential field). Saying
@@ -2657,10 +2931,15 @@ export class BrowserAutomationService {
               recording: {
                 frames: recording.frames,
                 durationMs: recording.durationMs,
-                ...(recording.truncated === undefined ? {} : { truncated: recording.truncated }),
+                ...((recording.truncated ?? ending.truncated) === undefined
+                  ? {}
+                  : { truncated: recording.truncated ?? ending.truncated }),
               },
             }
           : {}),
+        // The poster goes only with a recording that is kept: one dropped at a
+        // hand-off or by a switch to Strict drops its poster with it.
+        ...(recording?.poster === undefined ? {} : { poster: recording.poster }),
         // A recording is of the tab it started on, which need not be the tab
         // the call left in front: it is kept under that tab's address only.
         url: stopping ? recording?.url : observed.url,
@@ -2678,6 +2957,212 @@ export class BrowserAutomationService {
     } catch {
       return { status: "not-kept", reason: "unavailable" };
     }
+  }
+
+  /**
+   * The page is being handed to the person, to sign in or because they took
+   * it over, so the agent's running recording ends now, before the page is
+   * theirs (maintainer decision, 2026-12-09). It protects the hard line that
+   * Octant never journals a secret value, so it holds with Strict off: the
+   * person may type one while the page is theirs, the host cannot tell when,
+   * and a kept recording would put it in the thread's captures. A runtime that
+   * stops taking frames before this returns finishes the video from the
+   * frames before the hand-off, and it is kept with the hand-off as its
+   * ending. One that cannot (the desktop app's Browser answers over a
+   * connection) keeps nothing of it, and the stop says it was dropped.
+   */
+  #handOffRecording(owned: OwnedContext, reason: BrowserRecordingHandOff): void {
+    const recording = owned.agentRecording;
+    if (recording === undefined || recording.handOff !== undefined) return;
+    let finished: Promise<BrowserRuntimeRecording> | undefined;
+    try {
+      finished = this.#runtime.handOffRecording?.(owned.record.contextId, reason);
+    } catch {
+      finished = undefined;
+    }
+    // Read by the stop, which may never come; a failure reads as no video.
+    const settled = finished?.catch((): BrowserRuntimeRecording => ({ status: "empty" }));
+    recording.handOff = { reason, finished: settled };
+    if (owned.recording?.by === "agent" && owned.recording.ended === undefined)
+      owned.recording = { ...owned.recording, ended: { at: this.#clock(), reason } };
+  }
+
+  /**
+   * The agent's stop of a recording a hand-off already ended. A video the
+   * runtime finished at the hand-off is kept now. One it could not stop in
+   * time is answered as dropped while the page is still the person's, and
+   * stopped once they hand it back; after that, undefined lets the stop run
+   * through the runtime as usual, and its frames are dropped as they return.
+   */
+  async #stopHandedOffRecording(
+    owned: OwnedContext,
+    input: {
+      readonly request: BrowserActionRequest;
+      readonly capturedBy?: BrowserCaptureTaker;
+      readonly capturedByActor?: EventActor;
+      readonly actor?: EventActor;
+    },
+  ): Promise<BrowserAutomationSnapshot | undefined> {
+    const recording = owned.agentRecording;
+    const handOff = recording?.handOff;
+    if (recording === undefined || handOff === undefined) return undefined;
+    let capture: BrowserCaptureOutcome | undefined;
+    if (owned.recording?.by === "agent") owned.recording = undefined;
+    if (handOff.finished !== undefined) {
+      owned.agentRecording = undefined;
+      capture = await this.#keepCapture(owned, input, { recording: await handOff.finished });
+    } else {
+      if (owned.waitingForPerson === undefined) return undefined;
+      recording.stopWhenHandedBack = true;
+      owned.recordingFramesUnchecked = false;
+      capture = { status: "not-kept", reason: "handed-to-person" };
+    }
+    if (capture !== undefined && owned.observation !== undefined)
+      owned.observation = { ...owned.observation, capture };
+    return snapshot(owned);
+  }
+
+  /**
+   * Stop a recording none of which is kept, so the runtime lets go of its
+   * screencast and the frames it holds. Queued behind the page's other
+   * actions; a recording started since is the runtime's to replace.
+   */
+  #discardRecording(owned: OwnedContext): void {
+    owned.agentRecording = undefined;
+    if (owned.recording?.by === "agent") owned.recording = undefined;
+    owned.recordingFramesUnchecked = false;
+    void this.#queueAction(owned, async () => {
+      if (owned.agentRecording !== undefined || owned.record.state !== "active") return;
+      await this.#runtime.act(owned.record.contextId, { kind: "record-stop" }, owned.abort.signal);
+    }).catch(() => undefined);
+  }
+
+  /**
+   * The agent's turn on a thread ended. A recording it started and did not
+   * stop ends with the turn, so none outlives it: what was recorded is kept,
+   * with the turn's end as its ending, as the agent's own capture. A turn
+   * no window ran names none, and the thread's pages in every window end.
+   */
+  endAgentRecordings(windowId: WindowId | undefined, threadId: BrowserThreadId): void {
+    for (const owned of this.#contexts.values()) {
+      if (
+        (windowId !== undefined && owned.windowId !== windowId) ||
+        String(owned.threadId) !== String(threadId) ||
+        owned.agentRecording === undefined
+      )
+        continue;
+      const recording = owned.agentRecording;
+      void this.#queueAction(owned, () => this.#stopAtTurnEnd(owned, recording)).catch(
+        () => undefined,
+      );
+    }
+  }
+
+  async #stopAtTurnEnd(owned: OwnedContext, recording: AgentRecording): Promise<void> {
+    // The agent's own stop, queued first, already ended it.
+    if (owned.agentRecording !== recording || owned.record.state !== "active") return;
+    if (owned.recording?.by === "agent") owned.recording = undefined;
+    const handOff = recording.handOff;
+    const agent = { request: { kind: "record-stop" as const }, capturedBy: "agent" as const };
+    if (handOff?.finished !== undefined) {
+      owned.agentRecording = undefined;
+      await this.#keepCapture(owned, agent, { recording: await handOff.finished });
+      return;
+    }
+    if (handOff !== undefined) {
+      // The page may still be the person's; it stops when they hand it back.
+      if (owned.waitingForPerson !== undefined) {
+        recording.stopWhenHandedBack = true;
+        return;
+      }
+      owned.agentRecording = undefined;
+      owned.recordingFramesUnchecked = false;
+      await this.#runtime.act(owned.record.contextId, { kind: "record-stop" }, owned.abort.signal);
+      return;
+    }
+    owned.agentRecording = undefined;
+    const observed = await this.#runtime.act(
+      owned.record.contextId,
+      { kind: "record-stop" },
+      owned.abort.signal,
+    );
+    await this.#keepCapture(
+      owned,
+      agent,
+      observed.recording === undefined ? {} : { recording: observed.recording },
+      { truncated: "turn-ended" },
+    );
+  }
+
+  /**
+   * One recording a page, and the person's wins (maintainer decision,
+   * 2026-12-08). Answers the call itself when it must not reach the runtime;
+   * otherwise clears the way for it and returns nothing.
+   * - The agent's start while the person records runs nothing, and its stop
+   *   says the recording was not kept because the person is recording.
+   * - The person's start while the agent records stops the agent's
+   *   recording without keeping it, just before the person's start reaches
+   *   the runtime; the agent's stop then says why.
+   * - The person stops only their own recording.
+   */
+  #arbitrateRecording(
+    owned: OwnedContext,
+    request: BrowserActionRequest,
+    by: BrowserCaptureTaker | undefined,
+  ): BrowserAutomationSnapshot | undefined {
+    const running = owned.recording?.by;
+    if (by === "agent" && request.kind === "record-start") {
+      if (running !== "person") {
+        // A reason left by a start the agent never stopped belongs to that
+        // start, not to the recording this one begins.
+        owned.agentRecordingNotKept = undefined;
+        return undefined;
+      }
+      owned.agentRecordingNotKept = "person-recording";
+      return snapshot(owned);
+    }
+    if (by === "agent" && request.kind === "record-stop") {
+      const reason =
+        running === "agent"
+          ? undefined
+          : (owned.agentRecordingNotKept ??
+            (running === "person" ? "person-recording" : undefined));
+      owned.agentRecordingNotKept = undefined;
+      if (reason === undefined) return undefined;
+      return {
+        ...snapshot(owned),
+        ...(owned.observation === undefined
+          ? {}
+          : { observation: { ...owned.observation, capture: { status: "not-kept", reason } } }),
+      };
+    }
+    if (by === "person" && request.kind === "record-start" && running === "person")
+      return snapshot(owned);
+    if (by === "person" && request.kind === "record-stop" && running !== "person") {
+      return this.#failure(
+        owned,
+        { category: "invalid", message: "The person is not recording this page." },
+        owned.status,
+      );
+    }
+    return undefined;
+  }
+
+  /**
+   * A recording's start: the person's frame rate and size limit, and the frame
+   * check only under Strict.
+   */
+  #recordingStart(owned: OwnedContext): NonNullable<BrowserRuntimeAction["recording"]> {
+    const checksFrames = this.#strict(String(owned.threadId));
+    owned.recordingFramesUnchecked = !checksFrames;
+    const id = this.#uuid();
+    owned.recordingId = id;
+    return {
+      frameRate: this.#recordingFrameRate(),
+      checksFrames,
+      maxBytes: this.#recordingSizeLimitMegabytes() * 1024 * 1024,
+      id,
+    };
   }
 
   /**
@@ -3208,6 +3693,10 @@ export class BrowserAutomationService {
     readonly expectedObservationRevision?: number;
     /** The element picker's read; a note's read never carries markup. */
     readonly withMarkup?: boolean;
+    /** The picker's component read; only beside markup. */
+    readonly componentRead?: BrowserComponentReadBudget;
+    /** Outside Strict, the picker's read skips the sign-in check; only beside markup. */
+    readonly readsSignInPages?: boolean;
     /** Original host principal/request identity, never provider-supplied. */
     readonly current?: () => boolean;
     readonly signal?: AbortSignal;
@@ -3270,6 +3759,14 @@ export class BrowserAutomationService {
             signal,
             input.selectionId,
             input.withMarkup === true,
+            input.withMarkup === true
+              ? {
+                  ...(input.componentRead === undefined
+                    ? {}
+                    : { componentRead: input.componentRead }),
+                  ...(input.readsSignInPages === true ? { readsSignInPages: true } : {}),
+                }
+              : undefined,
           ),
           signal,
         );
@@ -3633,6 +4130,7 @@ export class BrowserAutomationService {
     this.#removeProcessExitListener?.();
     this.#removePersonInputListener?.();
     this.#removePairedReclaimedListener?.();
+    this.#removeRecordingEndedListener?.();
     for (const contextId of this.#downloadPermissions.keys())
       this.#releaseDownloadPermissions(contextId);
     for (const contextId of this.#stagedUploads.keys()) this.#releaseUploads(contextId);
@@ -3708,7 +4206,7 @@ export class BrowserAutomationService {
     >;
   }): Promise<BrowserAutomationFailure | undefined> {
     if (storedBrowserProfile(input.policy.profile) === undefined) return undefined;
-    const caller: BrowserProfileCaller = this.#isUnattendedScope(input.windowId)
+    const caller: BrowserProfileCaller = this.#isUnattendedScope(input.windowId, input.threadId)
       ? "unattended"
       : (input.profileCaller ?? "person");
     const profile = storedBrowserProfile(input.policy.profile);
@@ -3774,6 +4272,7 @@ export class BrowserAutomationService {
     // One hand-off at a time: a second would clear the first's mark early.
     if (owned.waitingForPerson !== undefined) return undefined;
     owned.waitingForPerson = kind;
+    this.#handOffRecording(owned, kind === "sign-in" ? "sign-in" : "taken-over");
     // The page outlives the hand-off: a person signing in near the end of the
     // session must not lose the page under them, and the agent gets a moment
     // after Continue to read it. A sign-in ask holds the page for as long as
@@ -3790,6 +4289,7 @@ export class BrowserAutomationService {
       }
       owned.waitingForPerson = undefined;
       owned.releaseTakeOver = undefined;
+      if (owned.agentRecording?.stopWhenHandedBack === true) this.#discardRecording(owned);
       owned.keptUntil = this.#now() + AFTER_HAND_OFF_KEEP_MS;
       if (owned.record.state === "active") this.#scheduleExpiry(owned);
       if (kind === "sign-in") {
@@ -4001,7 +4501,7 @@ export class BrowserAutomationService {
     return true;
   }
 
-  onPairedLeaseReclaimed(listener: (contextId: BrowserContextId) => void): () => void {
+  onPairedLeaseReclaimed(listener: PairedLeaseReclaimedListener): () => void {
     this.#pairedReclaimed.add(listener);
     return () => this.#pairedReclaimed.delete(listener);
   }
@@ -4016,11 +4516,41 @@ export class BrowserAutomationService {
     return () => this.#pairedSignInSettled.delete(listener);
   }
 
-  #reclaimPairedLease(contextId: BrowserContextId): void {
+  #agentActionEnded(owned: OwnedContext): void {
+    owned.agentActions -= 1;
+    owned.agentActedAt = this.#now();
+    if (owned.agentActions > 0) return;
+    const waiting = owned.agentIdle.splice(0);
+    for (const resume of waiting) resume();
+  }
+
+  /** Resolves true once no agent action runs on the page, false if `signal` ends first. */
+  #agentActionsSettled(owned: OwnedContext, signal: AbortSignal): Promise<boolean> {
+    if (owned.agentActions === 0) return Promise.resolve(!signal.aborted);
+    if (signal.aborted) return Promise.resolve(false);
+    return new Promise((resolve) => {
+      const resume = () => {
+        signal.removeEventListener("abort", stop);
+        resolve(!signal.aborted);
+      };
+      const stop = () => {
+        const index = owned.agentIdle.indexOf(resume);
+        if (index >= 0) owned.agentIdle.splice(index, 1);
+        resolve(false);
+      };
+      owned.agentIdle.push(resume);
+      signal.addEventListener("abort", stop, { once: true });
+    });
+  }
+
+  #reclaimPairedLease(
+    contextId: BrowserContextId,
+    by: "this-computer" | "another-device" = "this-computer",
+  ): void {
     this.#pairedLeases.delete(contextId);
     const owned = this.#contexts.get(contextId);
     if (owned !== undefined) owned.remoteHolder = undefined;
-    for (const listener of this.#pairedReclaimed) listener(contextId);
+    for (const listener of this.#pairedReclaimed) listener(contextId, by);
   }
 
   #notifyPairedPageEnded(contextId: BrowserContextId): void {
@@ -4030,7 +4560,127 @@ export class BrowserAutomationService {
     for (const listener of this.#pairedPageEnded) listener(contextId);
   }
 
-  /** Paired-device remote hold over any active, non-dedicated native page (Work or Code, Private or Profile). */
+  /**
+   * A view-only live picture of the thread's headless page, for a local
+   * window that may see the thread or a device the person paired. Any number
+   * of watchers read the page's one shared picture; a watch neither claims
+   * the page nor counts as an agent's action, so the agent keeps acting
+   * while it is open. Frames go straight to the watcher and are never kept.
+   * `current` and `canSee` are asked again before every frame, so a watcher
+   * whose session ends or who may no longer see the thread stops at once.
+   */
+  watchHeadlessPage(
+    threadId: BrowserThreadId,
+    canSee: (mode: ToolActionAuthority["mode"]) => boolean,
+    signal: AbortSignal,
+    current: () => boolean = () => true,
+  ):
+    | { readonly status: "watching"; readonly stream: ReadableStream<Uint8Array> }
+    | { readonly status: "refused" } {
+    const runtime = this.#runtime;
+    const live = (owned: OwnedContext): boolean =>
+      owned.record.state === "active" &&
+      !owned.dedicated &&
+      owned.record.presentation !== "native-live" &&
+      owned.record.authority.mode !== "chat" &&
+      !owned.abort.signal.aborted &&
+      !this.#isUnattendedScope(owned.windowId, owned.threadId) &&
+      this.#authorityIsActive(owned);
+    let found: OwnedContext | undefined;
+    for (const owned of this.#contexts.values()) {
+      if (
+        String(owned.threadId) === String(threadId) &&
+        live(owned) &&
+        canSee(owned.record.authority.mode)
+      ) {
+        found = owned;
+        break;
+      }
+    }
+    if (found === undefined || runtime.watchFrame === undefined || signal.aborted) {
+      return { status: "refused" };
+    }
+    const owned = found;
+    const watchFrame = runtime.watchFrame.bind(runtime);
+    const cancelled = new AbortController();
+    const stopped = AbortSignal.any([owned.abort.signal, signal, cancelled.signal]);
+    const encoder = new TextEncoder();
+    const line = (event: PairedBrowserStreamEvent) => encoder.encode(`${JSON.stringify(event)}\n`);
+    const interval = 1_000 / MAX_PAIRED_BROWSER_FPS;
+    let frameId = 0;
+    let withheld: PairedBrowserWithheldReason | undefined;
+    let lastAt = Number.NEGATIVE_INFINITY;
+    const pause = (ms: number) =>
+      new Promise<void>((resolve) => {
+        if (ms <= 0 || stopped.aborted) return resolve();
+        const cancel = defaultSchedule(ms, done);
+        function done() {
+          cancel();
+          stopped.removeEventListener("abort", done);
+          resolve();
+        }
+        stopped.addEventListener("abort", done, { once: true });
+      });
+    const stream = new ReadableStream<Uint8Array>(
+      {
+        pull: async (controller) => {
+          for (;;) {
+            if (!stopped.aborted && (!current() || !canSee(owned.record.authority.mode))) {
+              cancelled.abort();
+              controller.enqueue(line({ kind: "ended", reason: "revoked" }));
+              controller.close();
+              return;
+            }
+            if (stopped.aborted || !live(owned)) {
+              if (!signal.aborted && !cancelled.signal.aborted) {
+                controller.enqueue(line({ kind: "ended", reason: "page-ended" }));
+              }
+              controller.close();
+              return;
+            }
+            await pause(lastAt + interval - performance.now());
+            if (stopped.aborted) continue;
+            lastAt = performance.now();
+            const result = await watchFrame(
+              owned.record.contextId,
+              { protectCredentials: this.#strict(String(owned.threadId)) },
+              stopped,
+            ).catch(() => ({ status: "unavailable" }) as const);
+            // Asked again after the capture, so no frame taken across a revoke
+            // goes out.
+            if (stopped.aborted || !current() || !canSee(owned.record.authority.mode)) continue;
+            if (result.status === "frame") {
+              frameId += 1;
+              withheld = undefined;
+              controller.enqueue(
+                line({
+                  kind: "frame",
+                  frameId,
+                  ...result.frame,
+                }),
+              );
+              return;
+            }
+            if (result.status === "withheld" && result.reason !== withheld) {
+              withheld = result.reason;
+              controller.enqueue(line({ kind: "withheld", reason: result.reason }));
+              return;
+            }
+          }
+        },
+        // A watcher that stops reading ends the watch even before its
+        // request's own signal says so.
+        cancel: () => cancelled.abort(),
+      },
+      { highWaterMark: 1 },
+    );
+    return { status: "watching", stream };
+  }
+
+  /**
+   * Paired-device remote hold over any active, non-dedicated page of the
+   * native or the headless Browser (Work or Code, Private or Profile).
+   */
   pairedBrowserHost(): PairedBrowserHost {
     const profileKindOf = (owned: OwnedContext): PairedBrowserProfileKind =>
       owned.record.policy.profile?.kind ?? "private";
@@ -4039,9 +4689,8 @@ export class BrowserAutomationService {
       owned.record.state === "active" &&
       !owned.dedicated &&
       owned.record.authority.mode !== "chat" &&
-      owned.record.presentation === "native-live" &&
       !owned.abort.signal.aborted &&
-      !this.#isUnattendedScope(owned.windowId) &&
+      !this.#isUnattendedScope(owned.windowId, owned.threadId) &&
       this.#authorityIsActive(owned) &&
       this.#runtime.pairedControl !== undefined;
     const findThreadContext = (threadId: BrowserThreadId): OwnedContext | undefined => {
@@ -4107,23 +4756,65 @@ export class BrowserAutomationService {
         const owned = this.#contexts.get(target.contextId);
         return eligible(owned) && String(owned.threadId) === String(target.threadId);
       },
-      claim: async ({ target, nativeTarget, leaseId, deviceId, deviceName, expiresAt }) => {
+      claim: async ({ target, nativeTarget, leaseId, deviceId, deviceName, expiresAt, signal }) => {
         const owned = this.#contexts.get(target.contextId);
-        if (!eligible(owned) || owned.agentActions > 0 || this.#pairedLeases.has(target.contextId))
-          return false;
+        if (!eligible(owned) || this.#pairedLeases.has(target.contextId)) return false;
+        // The page is reserved at once: the person's hold refuses the agent's
+        // next call while its running action finishes, then the lease starts.
+        let releasedHold: (() => void) | undefined;
         if (owned.waitingForPerson === undefined) {
           const release = this.holdForPerson(owned.windowId, owned.threadId, "take-over");
           if (release === undefined) return false;
           owned.releaseTakeOver = release;
+          releasedHold = release;
           this.#notePersonInput(owned);
         }
-        this.#pairedLeases.set(target.contextId, { id: leaseId, deviceId, target });
+        const reservation = { id: leaseId, deviceId, target };
+        this.#pairedLeases.set(target.contextId, reservation);
         owned.remoteHolder = {
           deviceId,
           deviceName: deviceName.slice(0, 128),
           leaseId,
           expiresAt,
         };
+        // A window that took the page back meanwhile keeps its hold; only a
+        // reservation still this device's gives the page back to the agent.
+        const undo = () => {
+          if (this.#pairedLeases.get(target.contextId) !== reservation) return;
+          this.#pairedLeases.delete(target.contextId);
+          owned.remoteHolder = undefined;
+          if (releasedHold !== undefined && owned.releaseTakeOver === releasedHold) releasedHold();
+        };
+        const settled = await this.#agentActionsSettled(
+          owned,
+          signal === undefined ? owned.abort.signal : AbortSignal.any([signal, owned.abort.signal]),
+        );
+        if (
+          !settled ||
+          this.#pairedLeases.get(target.contextId) !== reservation ||
+          this.#contexts.get(target.contextId) !== owned ||
+          !eligible(owned)
+        ) {
+          undo();
+          return false;
+        }
+        // The agent's step may have moved the page on (a navigation, a link it
+        // followed), so the lease is bound to the page as it stands now. Only
+        // a different tab or origin policy is a different page to hold.
+        const current = await native(target, (resource) => ({
+          operation: "inspect",
+          contextId: target.contextId,
+          owner: { windowId: resource.windowId, threadId: resource.threadId },
+        }));
+        if (
+          current.status !== "target" ||
+          current.target.tabId !== nativeTarget.tabId ||
+          current.target.originPolicyVersion !== nativeTarget.originPolicyVersion ||
+          this.#pairedLeases.get(target.contextId) !== reservation
+        ) {
+          undo();
+          return false;
+        }
         owned.abort.signal.addEventListener(
           "abort",
           () => this.#notifyPairedPageEnded(owned.record.contextId),
@@ -4134,11 +4825,10 @@ export class BrowserAutomationService {
           contextId: target.contextId,
           owner: { windowId: resource.windowId, threadId: resource.threadId },
           leaseId,
-          target: nativeTarget,
+          target: current.target,
         }));
         if (result.status !== "claimed") {
-          this.#pairedLeases.delete(target.contextId);
-          owned.remoteHolder = undefined;
+          undo();
           return false;
         }
         return true;
@@ -4381,7 +5071,7 @@ export class BrowserAutomationService {
     const profile = storedBrowserProfile(owned.record.policy.profile);
     if (
       profile !== undefined &&
-      this.#isUnattendedScope(owned.windowId) &&
+      this.#isUnattendedScope(owned.windowId, owned.threadId) &&
       this.#delegatedProfileIsCurrent?.({
         windowId: owned.windowId,
         threadId: owned.threadId,
@@ -4801,6 +5491,22 @@ function snapshot(owned: OwnedContext): BrowserAutomationSnapshot {
     ...(owned.failure === undefined ? {} : { failure: owned.failure }),
     ...(owned.waitingForPerson === undefined ? {} : { waitingForPerson: owned.waitingForPerson }),
     ...(owned.remoteHolder === undefined ? {} : { remoteHolder: owned.remoteHolder }),
+    ...(owned.recording === undefined
+      ? {}
+      : {
+          recording: {
+            by: owned.recording.by,
+            startedAt: owned.recording.startedAt as UtcTimestamp,
+            ...(owned.recording.ended === undefined
+              ? {}
+              : {
+                  ended: {
+                    at: owned.recording.ended.at as UtcTimestamp,
+                    reason: owned.recording.ended.reason,
+                  },
+                }),
+          },
+        }),
   };
 }
 

@@ -130,6 +130,49 @@ describe("CodeEnvironmentService", () => {
     expect(git.observe).toHaveBeenCalledWith("/repo/.octant-worktrees/issue-204");
   });
 
+  it("counts commits behind the thread's delivery remote and names a paused background fetch", async () => {
+    const git = {
+      observe: vi.fn().mockResolvedValue({
+        status: "ready",
+        repositoryRoot: "/repo",
+        worktreeRoot: "/repo",
+        branch: { kind: "named", name: "feature/issue-204" },
+        changes: "clean",
+      }),
+      commitsBehind: vi.fn().mockResolvedValue(4),
+    };
+    const service = new CodeEnvironmentService({
+      projects: { bootstrap: vi.fn().mockResolvedValue(bootstrapFixture()) },
+      git: git as never,
+      clock: () => observedAt,
+      backgroundFetchStopped: () => "timeout",
+      code: {
+        readThread: vi.fn(() => ({
+          id: codeThreadId,
+          projectId: codeProjectId,
+          checkoutId: codeCheckoutId,
+          deliveryTarget: { remoteName: "upstream" },
+        })),
+        readCheckout: vi.fn(() => ({
+          id: codeCheckoutId,
+          kind: "managed-worktree",
+          availability: "available",
+        })),
+        resolveCheckoutRoot: vi.fn().mockResolvedValue("/repo"),
+      } as never,
+    });
+
+    await expect(
+      service.observeThread(windowId, codeProjectId, codeThreadId),
+    ).resolves.toMatchObject({ commitsBehind: 4, backgroundFetchStopped: "timeout" });
+    expect(git.commitsBehind).toHaveBeenCalledWith(
+      "/repo",
+      "upstream",
+      "feature/issue-204",
+      undefined,
+    );
+  });
+
   it("coalesces simultaneous clients and reuses the recent Git observation", async () => {
     const pending = deferred<{
       readonly status: "ready";

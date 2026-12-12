@@ -52,7 +52,7 @@ describe("EnvironmentThreadPullRequests", () => {
     expect(container).toBeEmptyDOMElement();
   });
 
-  it("shows each pull request's title, repository, number and state", () => {
+  it("shows each pull request's number, title and state across two lines", () => {
     const { rerender } = render(
       <EnvironmentThreadPullRequests
         summaries={summaries([
@@ -63,17 +63,18 @@ describe("EnvironmentThreadPullRequests", () => {
       />,
     );
     expect(screen.getByRole("group", { name: "Pull requests" })).toBeVisible();
+    expect(screen.getByText("#1")).toBeVisible();
     expect(screen.getByText("Change 1")).toBeVisible();
-    expect(meta("repo #1 · Open")).toBeVisible();
-    expect(meta("repo #2 · Draft")).toBeVisible();
-    expect(meta("repo #3 · Merged")).toBeVisible();
+    expect(meta("Open")).toBeVisible();
+    expect(meta("Draft")).toBeVisible();
+    expect(meta("Merged")).toBeVisible();
     rerender(
       <EnvironmentThreadPullRequests
         summaries={summaries([summary(4, { state: "closed" }), summary(5, { state: "unknown" })])}
       />,
     );
-    expect(meta("repo #4 · Closed")).toBeVisible();
-    expect(meta("repo #5")).toBeVisible();
+    expect(meta("Closed")).toBeVisible();
+    expect(screen.getByText("#5")).toBeVisible();
   });
 
   it("names checks in words for open and draft pull requests but not merged or closed ones", () => {
@@ -89,10 +90,10 @@ describe("EnvironmentThreadPullRequests", () => {
     );
     expect(
       screen.getByRole("button", {
-        name: "Pull request 1, Change 1, open, checks passing, ready to merge",
+        name: "Pull request 1, Change 1, open, checks passed, ready to merge",
       }),
     ).toBeVisible();
-    expect(meta("repo #1 · Open · Ready to merge")).toBeVisible();
+    expect(meta("Checks passed · Ready to merge")).toBeVisible();
     expect(
       screen.getByRole("button", { name: "Pull request 2, Change 2, draft, checks failing" }),
     ).toBeVisible();
@@ -108,7 +109,7 @@ describe("EnvironmentThreadPullRequests", () => {
     );
     expect(screen.getByRole("button", { name: "Pull request 4, Change 4, closed" })).toBeVisible();
     // A stale reading is said, not hidden.
-    expect(meta("repo #5 · Open · Stale snapshot")).toBeVisible();
+    expect(meta("Open · Stale snapshot")).toBeVisible();
   });
 
   it("opens the pull request in the app when its row is pressed", async () => {
@@ -119,7 +120,7 @@ describe("EnvironmentThreadPullRequests", () => {
     expect(onOpen).toHaveBeenCalledWith(summary(7).identity);
   });
 
-  it("offers Open on GitHub and Copy link from the row's menu without also opening it", async () => {
+  it("offers Open on GitHub and Copy link on the Project's host from the row's menu without also opening it", async () => {
     const onOpen = vi.fn();
     const onOpenOnGithub = vi.fn();
     const writeText = vi.fn(async () => undefined);
@@ -128,6 +129,7 @@ describe("EnvironmentThreadPullRequests", () => {
       <EnvironmentThreadPullRequests
         onOpen={onOpen}
         onOpenOnGithub={onOpenOnGithub}
+        repositoryHost="github.acme.example"
         summaries={summaries([summary(7)])}
       />,
     );
@@ -139,7 +141,7 @@ describe("EnvironmentThreadPullRequests", () => {
 
     await userEvent.click(screen.getByRole("button", { name: "More for pull request #7" }));
     await userEvent.click(await screen.findByRole("menuitem", { name: "Copy link" }));
-    expect(writeText).toHaveBeenCalledWith("https://github.com/acme/repo/pull/7");
+    expect(writeText).toHaveBeenCalledWith("https://github.acme.example/acme/repo/pull/7");
     expect(onOpen).not.toHaveBeenCalled();
   });
 
@@ -179,6 +181,7 @@ describe("EnvironmentThreadPullRequests", () => {
       <EnvironmentThreadPullRequests
         onOpen={onOpen}
         onOpenExternal={onOpenExternal}
+        repositoryHost="github.com"
         summaries={summaries([
           summary(1, { checks: "failing", mergeability: "conflicting" }),
           summary(2, { checks: "failing" }),
@@ -212,6 +215,22 @@ describe("EnvironmentThreadPullRequests", () => {
     expect(
       screen.queryByRole("button", { name: /pull request #4 on GitHub$|Merge pull request #4/ }),
     ).toBeNull();
+  });
+
+  it("offers no step, Open on GitHub or Copy link that points at GitHub while the Project's host is not known", () => {
+    render(
+      <EnvironmentThreadPullRequests
+        onOpen={vi.fn()}
+        onOpenExternal={vi.fn()}
+        onOpenOnGithub={vi.fn()}
+        summaries={summaries([summary(5, { checks: "failing", mergeability: "conflicting" })])}
+      />,
+    );
+
+    expect(screen.queryByRole("button", { name: /pull request #5 on GitHub$/ })).toBeNull();
+    // With nothing else to offer, the row has no menu at all.
+    expect(screen.queryByRole("button", { name: "More for pull request #5" })).toBeNull();
+    expect(screen.queryByRole("menuitem")).toBeNull();
   });
 
   it("says each layer's place in its stack and joins only layers that are really based on each other", () => {
@@ -253,6 +272,7 @@ describe("EnvironmentThreadPullRequests", () => {
       <EnvironmentThreadPullRequests
         onOpen={vi.fn()}
         onOpenExternal={vi.fn()}
+        repositoryHost="github.com"
         summaries={summaries([
           summary(1, { ...ready, stack: { position: 1, size: 3 } }),
           summary(2, { ...ready, stack: { position: 2, size: 3, parent: 1 } }),
@@ -289,6 +309,7 @@ describe("EnvironmentThreadPullRequests", () => {
       <EnvironmentThreadPullRequests
         onOpen={vi.fn()}
         onOpenOnGithub={vi.fn()}
+        repositoryHost="github.com"
         summaries={summaries([summary(1), summary(2)])}
       />,
     );
@@ -309,10 +330,10 @@ describe("EnvironmentThreadPullRequests", () => {
         ])}
       />,
     );
-    expect(meta("repo #1 \u00b7 Open +2,173 \u2212296")).toBeVisible();
-    expect(meta("repo #2 \u00b7 Merged +0 \u22120")).toBeVisible();
+    expect(meta("Open +2,173 \u2212296")).toBeVisible();
+    expect(meta("Merged +0 \u22120")).toBeVisible();
     // Absent is not zero: nothing is drawn.
-    expect(meta("repo #3 \u00b7 Open")).toBeVisible();
+    expect(meta("Open")).toBeVisible();
     expect(
       screen.getByRole("button", {
         name: "Pull request 1, Change 1, open, 2,173 lines added, 296 removed",
@@ -336,11 +357,11 @@ describe("EnvironmentThreadPullRequests", () => {
     expect(container.querySelectorAll(".environment-thread-pr__check-count")).toHaveLength(1);
     expect(
       screen.getByRole("button", {
-        name: "Pull request 1, Change 1, open, checks pending, checks 19 of 26 passed",
+        name: "Pull request 1, Change 1, open, checks running, checks 19 of 26 passed",
       }),
     ).toBeVisible();
     expect(
-      screen.getByRole("button", { name: "Pull request 2, Change 2, open, checks passing" }),
+      screen.getByRole("button", { name: "Pull request 2, Change 2, open, checks passed" }),
     ).toBeVisible();
     expect(screen.getByRole("button", { name: "Pull request 3, Change 3, merged" })).toBeVisible();
   });
@@ -356,17 +377,17 @@ describe("EnvironmentThreadPullRequests", () => {
         ])}
       />,
     );
-    expect(meta("repo #1 \u00b7 Merging")).toBeVisible();
-    expect(meta("repo #2 \u00b7 Merges when ready")).toBeVisible();
+    expect(meta("Merging")).toBeVisible();
+    expect(meta("Merges when ready")).toBeVisible();
     expect(screen.getByRole("button", { name: "Pull request 1, Change 1, merging" })).toBeVisible();
     expect(
       screen.getByRole("button", { name: "Pull request 2, Change 2, merges when ready" }),
     ).toBeVisible();
     // A merged pull request is no longer on its way in.
-    expect(meta("repo #3 \u00b7 Merged")).toBeVisible();
+    expect(meta("Merged")).toBeVisible();
   });
 
-  it("marks a queued pull request with the merge glyph in the pending tone and leaves auto-merge as open", () => {
+  it("marks a queued or auto-merging pull request as open, leaving Merging to its word", () => {
     const { container } = render(
       <EnvironmentThreadPullRequests
         summaries={summaries([
@@ -376,7 +397,8 @@ describe("EnvironmentThreadPullRequests", () => {
       />,
     );
     const marks = container.querySelectorAll(".environment-thread-pr__state");
-    expect(marks[0]?.getAttribute("data-pr-state")).toBe("queued");
+    expect(marks[0]?.getAttribute("data-pr-state")).toBe("open");
+    expect(marks[0]?.getAttribute("data-glyph")).toBe("pull-request");
     expect(marks[1]?.getAttribute("data-pr-state")).toBe("open");
   });
 
@@ -411,5 +433,62 @@ describe("EnvironmentThreadPullRequests", () => {
       "true",
       null,
     ]);
+  });
+
+  it("opens an inline checks popover with Details links without opening the pull request or nesting buttons", async () => {
+    const user = userEvent.setup();
+    const onOpen = vi.fn();
+    const onOpenExternal = vi.fn();
+    const { container } = render(
+      <EnvironmentThreadPullRequests
+        onOpen={onOpen}
+        onOpenExternal={onOpenExternal}
+        repositoryHost="github.com"
+        summaries={summaries([
+          summary(431, {
+            title: "Streamline reader workflows",
+            checks: "pending",
+            checkCounts: { passed: 23, total: 25 },
+            checkRuns: [
+              {
+                name: "test (core)",
+                state: "pending",
+                detailsUrl: "https://github.com/acme/repo/actions/runs/431/job/1",
+              },
+              {
+                name: "snapshot-test",
+                state: "pending",
+                detailsUrl: "https://github.com/acme/repo/actions/runs/431/job/2",
+              },
+              {
+                name: "lint",
+                state: "success",
+                detailsUrl: "https://github.com/acme/repo/actions/runs/431/job/3",
+              },
+            ],
+          }),
+        ])}
+      />,
+    );
+    expect(container.querySelectorAll("button button")).toHaveLength(0);
+
+    await user.click(
+      screen.getByRole("button", { name: "Checks for pull request #431: 2 of 25 running" }),
+    );
+    expect(onOpen).not.toHaveBeenCalled();
+    const dialog = await screen.findByRole("dialog", {
+      name: "Some checks haven't completed yet",
+    });
+    expect(within(dialog).getByText("2 of 25 running")).toBeVisible();
+    expect(within(dialog).getByText("test (core)")).toBeVisible();
+    expect(within(dialog).queryByText("lint")).toBeNull();
+
+    await user.click(within(dialog).getByRole("button", { name: "Show all" }));
+    expect(within(dialog).getByText("lint")).toBeVisible();
+
+    await user.click(within(dialog).getByRole("button", { name: "Details for test (core)" }));
+    expect(onOpenExternal).toHaveBeenCalledWith(
+      "https://github.com/acme/repo/actions/runs/431/job/1",
+    );
   });
 });

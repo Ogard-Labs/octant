@@ -3,12 +3,15 @@ import { decodeWorkRequest } from "@octant/contracts";
 import {
   answerMobileWorkQuestion,
   dismissMobileWorkQuestion,
+  createMobileScratchProject,
   createMobileWorkFromPrompt,
   createMobileWorkThread,
+  fetchMobileProjectSummary,
   fetchMobileWorkProjects,
   listMobileWorkProjects,
   listMobileWorkRequests,
   loadMobileWorkThread,
+  promoteMobileScratchProject,
   resolveMobileWorkApproval,
   loadMobileWorkTranscript,
   sendMobileWorkTurn,
@@ -60,8 +63,147 @@ describe("mobile work create", () => {
         projectId,
         name: "Atlas Work",
         bindingRevisionId: "30000000-0000-4000-8000-000000000001",
+        version: 1,
       },
     ]);
+  });
+
+  it("carries scratch origin, saved actions, and developer tools flag on active Work projects", () => {
+    const action = {
+      id: "40000000-0000-4000-8000-000000000011",
+      name: "Build report",
+      command: "bun run report",
+      directory: ".",
+    };
+    expect(
+      listMobileWorkProjects([
+        {
+          ...workSummary,
+          origin: "scratch",
+          actions: [action],
+          developerTools: { enabled: true },
+        },
+      ] as never),
+    ).toEqual([
+      {
+        projectId,
+        name: "Atlas Work",
+        bindingRevisionId: "30000000-0000-4000-8000-000000000001",
+        version: 1,
+        origin: "scratch",
+        actions: [action],
+        developerToolsEnabled: true,
+      },
+    ]);
+  });
+
+  it("creates and promotes a scratch folder Work project and maps host refusals", async () => {
+    const sent: Array<Record<string, unknown>> = [];
+    const bindingHistory = [
+      {
+        revisionId: "30000000-0000-4000-8000-000000000001",
+        revision: 1,
+        currentBinding: { canonicalRoot: "/tmp/atlas" },
+        actor: { kind: "local-user", actorId: "00000000-0000-4000-8000-000000000002" },
+        changedAt: now,
+      },
+    ];
+    const scratchSummary = { ...workSummary, origin: "scratch" as const, version: 1 };
+    const { bindingRevisionId: _ignored1, ...workProjectBase } = workSummary;
+    const scratchProject = {
+      ...workProjectBase,
+      origin: "scratch" as const,
+      version: 1,
+      bindingHistory,
+    };
+    const promotedProject = {
+      ...workProjectBase,
+      name: "Trip plan",
+      version: 2,
+      bindingHistory,
+    };
+    const transport: MobileRemoteTransport = {
+      hostId,
+      authenticatedFetch: vi.fn(async ({ method, path, body }) => {
+        if (method === "GET" && path === "/api/projects/bootstrap") {
+          return Response.json({
+            active: [scratchSummary],
+            archived: [],
+            availability: [],
+            memory: [],
+          });
+        }
+        const parsed = JSON.parse(String(body ?? "{}")) as Record<string, unknown>;
+        sent.push(parsed);
+        if (parsed.kind === "create-scratch-project") {
+          return Response.json({
+            kind: "scratch-project-created",
+            project: scratchProject,
+            warning: "This thread's folder is inside a Git repository.",
+          });
+        }
+        return Response.json({ kind: "scratch-project-promoted", project: promotedProject });
+      }),
+    };
+
+    const created = await createMobileScratchProject(transport, {
+      title: "Plan trip",
+      projectId,
+    });
+    expect(created).toEqual({
+      status: "created",
+      project: {
+        projectId,
+        name: "Atlas Work",
+        bindingRevisionId: "30000000-0000-4000-8000-000000000001",
+        version: 1,
+        origin: "scratch",
+      },
+      warning: "This thread's folder is inside a Git repository.",
+    });
+
+    const summary = await fetchMobileProjectSummary(transport, projectId);
+    expect(summary?.version).toBe(1);
+
+    const promoted = await promoteMobileScratchProject(transport, {
+      projectId,
+      expectedVersion: 1,
+      name: "Trip plan",
+      initializeGit: true,
+    });
+    expect(promoted).toEqual({
+      status: "promoted",
+      project: {
+        projectId,
+        name: "Trip plan",
+        bindingRevisionId: "30000000-0000-4000-8000-000000000001",
+        version: 2,
+      },
+    });
+    expect(sent[1]).toMatchObject({
+      kind: "promote-scratch-project",
+      projectId,
+      expectedVersion: 1,
+      name: "Trip plan",
+      initializeGit: true,
+    });
+
+    const refusedTransport: MobileRemoteTransport = {
+      hostId,
+      authenticatedFetch: vi.fn(
+        async () =>
+          new Response(JSON.stringify({ category: "unauthorized", message: "Not allowed" }), {
+            status: 403,
+          }),
+      ),
+    };
+    expect(
+      await createMobileScratchProject(refusedTransport, { title: "Plan trip", projectId }),
+    ).toEqual({
+      status: "refused",
+      reason: "unauthorized",
+      message: "Not allowed",
+    });
   });
 
   it("fetches projects, creates a work thread on the host, and sends the prompt as its first turn", async () => {
@@ -123,6 +265,7 @@ describe("mobile work create", () => {
         projectId,
         name: "Atlas Work",
         bindingRevisionId: "30000000-0000-4000-8000-000000000001",
+        version: 1,
       },
     ]);
     const row = await createMobileWorkFromPrompt({
@@ -448,7 +591,83 @@ describe("mobile Work level-change asks", () => {
     expect(Object.fromEntries(new URLSearchParams(calls[0]?.query))).toEqual({
       projectId,
       threadId,
+      reads: "approval-answers",
     });
+  });
+
+  it("asks for what each approval can be answered with, and reads again plainly from a host that refuses the word", async () => {
+    const queries: Array<string | undefined> = [];
+    const port: MobileRemoteTransport = {
+      hostId,
+      authenticatedFetch: (async (input: { query?: string }) => {
+        queries.push(input.query);
+        return input.query?.includes("reads=") === true
+          ? new Response(JSON.stringify({ code: "invalid", message: "Unknown query." }), {
+              status: 400,
+            })
+          : new Response(JSON.stringify({ requests: [pendingLevelChange] }));
+      }) as MobileRemoteTransport["authenticatedFetch"],
+    };
+    const requests = await listMobileWorkRequests(port, { threadId, projectId });
+    expect(requests).toHaveLength(1);
+    expect(queries).toHaveLength(2);
+    expect(Object.fromEntries(new URLSearchParams(queries[1]))).toEqual({ projectId, threadId });
+  });
+
+  it("keeps an allow for the session only when the phone asks for it", async () => {
+    const bodies: Array<Record<string, unknown>> = [];
+    const port: MobileRemoteTransport = {
+      hostId,
+      authenticatedFetch: (async (input: { body?: string }) => {
+        bodies.push(JSON.parse(input.body ?? "{}") as Record<string, unknown>);
+        return new Response(JSON.stringify({ code: "stale", message: "Gone." }), { status: 409 });
+      }) as MobileRemoteTransport["authenticatedFetch"],
+    };
+    const request = { requestId: pendingLevelChange.requestId, version: 3 } as Parameters<
+      typeof resolveMobileWorkApproval
+    >[0]["request"];
+    await resolveMobileWorkApproval({
+      transport: port,
+      request,
+      approved: true,
+      keepForSession: true,
+    });
+    await resolveMobileWorkApproval({
+      transport: port,
+      request,
+      approved: false,
+      keepForSession: true,
+    });
+    expect(bodies[0]).toMatchObject({ keepForSession: true });
+    expect(bodies[1]).not.toHaveProperty("keepForSession");
+  });
+
+  it("gives a reason only with a denial", async () => {
+    const bodies: Array<Record<string, unknown>> = [];
+    const port: MobileRemoteTransport = {
+      hostId,
+      authenticatedFetch: (async (input: { body?: string }) => {
+        bodies.push(JSON.parse(input.body ?? "{}") as Record<string, unknown>);
+        return new Response(JSON.stringify({ code: "stale", message: "Gone." }), { status: 409 });
+      }) as MobileRemoteTransport["authenticatedFetch"],
+    };
+    const request = { requestId: pendingLevelChange.requestId, version: 3 } as Parameters<
+      typeof resolveMobileWorkApproval
+    >[0]["request"];
+    await resolveMobileWorkApproval({
+      transport: port,
+      request,
+      approved: false,
+      declineReason: "No.",
+    });
+    await resolveMobileWorkApproval({
+      transport: port,
+      request,
+      approved: true,
+      declineReason: "No.",
+    });
+    expect(bodies[0]).toMatchObject({ declineReason: "No." });
+    expect(bodies[1]).not.toHaveProperty("declineReason");
   });
 
   it("answers with yes or no against the version the phone read, and nothing else", async () => {

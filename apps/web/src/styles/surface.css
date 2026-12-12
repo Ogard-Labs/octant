@@ -55,19 +55,20 @@
   line-height: 1.1;
 }
 
-/* The page title is the large one: the display size (28px at the default)
-   and the strong weight, with the face's own spacing, so a page opens as a
-   place. Destinations and Settings share it, so the two page heads
-   cannot drift. A thread's title in its pane's header is a name in navigation,
-   not a page title. */
+/* The page title: a crisp native sheet heading (22px at the default) in strong
+   weight with snug display tracking, so utility destinations and Settings open
+   as native app surfaces rather than oversized marketing pages. Destinations
+   and Settings share it so the two page heads cannot drift. A thread's title in
+   its pane's header is a name in navigation, not a page title. */
 .oct-page-title {
   margin: 0;
   overflow: hidden;
   color: var(--oct-fg-strong);
   font-family: var(--oct-font-display);
-  font-size: var(--oct-text-2xl);
+  font-size: var(--oct-text-xl);
   font-weight: var(--oct-weight-strong);
-  line-height: 1.15;
+  letter-spacing: var(--oct-tracking-snug);
+  line-height: 1.2;
   text-overflow: ellipsis;
   white-space: nowrap;
 }
@@ -92,19 +93,20 @@
   margin: 0;
   color: var(--oct-fg);
   font-family: var(--oct-font-display);
-  font-size: var(--oct-text-detail);
+  font-size: var(--oct-type-row-label);
   font-weight: var(--oct-weight-regular);
   line-height: var(--oct-line-chrome);
 }
 
-/* A group's caption in navigation: quiet text over its rows, in sentence
-   case, not a heading. Headings inside content stay Section labels. */
+/* A group's caption in navigation: the section head role (12px at the
+   default, medium, the meta ink) over its rows, in sentence case. Headings
+   inside content stay Section labels. */
 .oct-nav-group {
   margin: 0;
   color: var(--oct-meta);
   font-family: var(--oct-font-display);
-  font-size: var(--oct-text-xs);
-  font-weight: var(--oct-weight-regular);
+  font-size: var(--oct-type-section-head);
+  font-weight: var(--oct-weight-medium);
   line-height: var(--oct-line-chrome-sm);
   text-transform: none;
 }
@@ -114,7 +116,7 @@
    note on the turn and not as a line of it. */
 .oct-activity-line {
   color: var(--oct-meta);
-  font-size: var(--oct-text-xs);
+  font-size: var(--oct-type-meta);
   font-weight: var(--oct-weight-regular);
   line-height: var(--oct-leading-meta);
 }
@@ -123,7 +125,7 @@
    that holds one stands 44px tall (`--oct-menu-row-two-h`). */
 .oct-menu-detail {
   color: var(--oct-muted);
-  font-size: var(--oct-text-xs);
+  font-size: var(--oct-type-meta);
   font-weight: var(--oct-weight-regular);
   line-height: var(--oct-leading-meta);
 }
@@ -135,7 +137,7 @@
   line-height: var(--oct-line-chrome);
 }
 
-/* Meta on a lit row reads in the secondary ink. A row's hover fill is a step
+/* Meta on a lit row reads in the primary ink. A row's hover fill is a step
    off its ground, and the meta ink on it fell under 4.5:1: 4.04 on a dark
    float's hover fill and 4.43 on light control hover, measured in the
    renderer on 2026-11-28. The row restates the three meta roles rather than
@@ -154,7 +156,7 @@
 
 .oct-row-label {
   color: var(--oct-fg);
-  font-size: var(--oct-text-sm);
+  font-size: var(--oct-type-row-label);
   font-weight: var(--oct-weight-regular);
   line-height: var(--oct-line-chrome);
 }
@@ -167,7 +169,7 @@
 
 .oct-meta {
   color: var(--oct-meta);
-  font-size: var(--oct-text-xs);
+  font-size: var(--oct-type-meta);
   line-height: var(--oct-leading-meta);
 }
 
@@ -645,19 +647,16 @@
 
 /* New thread's foot line: what needs the person, what is working, and Home.
    One height whatever it says, at the column's foot, so a count that comes or
-   goes moves nothing above it. Home is placed by the column's width alone and
-   the counts end against it, so a count that changes never moves Home:
-   centred as one run of text, Home moved about 100px right when the window's
-   first counts arrived, and again whenever a thread started or stopped
-   working. Where two-digit counts of both kinds (211px at the default text
-   size, Home 46px) fit in half the line, Home holds the middle. On a narrower
-   column (a phone's 350px, or two panes side by side) half the line cut
-   "2 threads need you · 1 working" to "2 threads need you · 1…" and left the
-   right third empty, so there Home ends the line and the counts take the
-   rest. The step is in the column's em, so it follows the window's text size. */
+   goes moves nothing above it. The full run centres symmetrically beneath the
+   composer (maintainer decision, 2026-12-06); holding Home fixed on a 3-column
+   grid pushed the entire count run into the left half and left the right half
+   empty. On narrow columns the counts shorten gracefully while Home stays whole
+   at the end. */
 .new-thread-foot {
-  display: grid;
-  grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 0;
   height: var(--oct-composer-cell);
   margin: auto 0 0;
   color: var(--oct-meta);
@@ -666,16 +665,21 @@
   white-space: nowrap;
 }
 
-@container new-thread (width < 34em) {
-  .new-thread-foot {
-    grid-template-columns: minmax(0, 1fr) auto;
-  }
+.new-thread-foot__counts {
+  min-width: 0;
+  flex: 0 1 auto;
+  overflow: hidden;
+  text-overflow: ellipsis;
 }
 
-.new-thread-foot__counts {
-  overflow: hidden;
-  text-align: end;
-  text-overflow: ellipsis;
+.new-thread-foot__counts:empty {
+  display: none;
+}
+
+.new-thread-foot__count {
+  color: var(--oct-fg-strong);
+  font-weight: var(--oct-weight-medium);
+  font-variant-numeric: tabular-nums;
 }
 
 /* The link is the line's one cell tall, its recipe's border inside it: at
@@ -685,6 +689,7 @@
    its inset edge off the letters and stands for the space after the last
    count's dot, which the line's end drops. */
 .new-thread-foot__home {
+  flex: none;
   height: var(--oct-composer-cell);
   padding: 0 var(--oct-space-1);
   font: inherit;
@@ -697,11 +702,6 @@
 .new-thread-loading__question {
   width: min(100%, 280px);
   height: calc(26 * var(--oct-text-step));
-}
-
-/* The plan usage line's room above the box, as the loaded composer keeps it. */
-.new-thread-loading__usage {
-  height: var(--oct-space-5);
 }
 
 /* Each end's bar stands in a cell of the row's height, as the controls it
@@ -775,6 +775,7 @@
    nothing after the gap moves when the thread kind changes. */
 .composer-tray__slot {
   display: inline-flex;
+  flex: 0 0 auto;
   min-width: 0;
   align-items: center;
 }
@@ -793,6 +794,13 @@
   gap: var(--oct-space-1);
 }
 
+/* Override the shared button recipe's `shrink-0` on tray items so long branch
+   or worktree labels truncate with an ellipsis instead of pushing or colliding
+   with the Project pill beside them. */
+.composer-tray--start .composer-tray__leading > .composer-tray__item {
+  flex: 0 1 auto;
+}
+
 /* "Create from…" keeps its whole word; the Project and branch names shorten
    first. */
 .composer-tray__trailing {
@@ -808,14 +816,15 @@
   white-space: nowrap;
 }
 
-/* Every tray control shares the row's one trigger size: icon, label. */
+/* Every tray control shares the row's one trigger size: icon, label. Allow
+   longer worktree/branch chips to use available tray space before truncating. */
 .composer-tray__item,
 .composer-tray .create-from-issue-control__bar > [data-slot="popover-trigger"] {
   display: inline-flex;
   align-items: center;
   gap: var(--oct-space-1);
   min-width: 0;
-  max-width: 16rem;
+  max-width: 28rem;
   min-height: var(--oct-composer-cell);
   height: var(--oct-composer-cell);
   padding: 0 var(--oct-space-2);
@@ -846,10 +855,14 @@
   border-radius: var(--oct-radius-sm);
 }
 
-/* The Project chooser is the row's first chip and takes the chip recipe's own
-   box; its menu opens on whichever side has room. */
+/* The Project chooser is the leading pill on a start screen's composer bar:
+   a soft resting fill anchors the primary destination beside Create from…. */
 .composer-tray--start .composer-folder-selector {
-  background: transparent;
+  background: color-mix(in oklab, var(--oct-fg) 4.5%, transparent);
+  color: var(--oct-fg);
+}
+.composer-tray--start .composer-folder-selector:hover {
+  background: color-mix(in oklab, var(--oct-fg) 8%, transparent);
 }
 
 /* The Environment is a plain span rather than a trigger, so the chip draws
@@ -857,25 +870,6 @@
 .composer-tray--start .host-selector {
   min-height: var(--oct-composer-cell);
   padding-inline: var(--oct-space-2);
-}
-
-/* The row under a start screen's box carries both groups. It stays one line
-   while the names can shorten; at a phone's width the model and mode take a
-   line of their own, still ending under send. */
-.composer-under[data-start="true"] > .composer-row {
-  flex: 1 0 auto;
-}
-
-@container composer-under (max-width: 520px) {
-  .composer-under[data-start="true"] {
-    flex-wrap: wrap;
-    height: auto;
-    row-gap: 0;
-  }
-
-  .composer-under[data-start="true"] > .composer-tray--start {
-    flex: 1 1 100%;
-  }
 }
 
 @media (max-width: 680px) {
@@ -1090,9 +1084,16 @@ html:not([data-octant-reduced-transparency="true"], [data-octant-increased-contr
     border-radius: var(--oct-radius-md);
     background: linear-gradient(var(--oct-ground-page), var(--oct-ground-page)) right top /
       calc(100% - var(--oct-ground-under, 0px)) 100% no-repeat;
-    /* The notch too, where the sheet has one: by the one shape the stage is cut
-       by, so the picture cannot show behind the window's controls. */
-    mask: var(--octant-sheet-shape, none);
+  }
+
+  /* A hidden sidebar leaves no sheet and no top bar (shell.css), so the ground
+     spans seamlessly from the window's top-left corner behind both the rail and
+     the workspace, parted only by the vertical rail hairline. */
+  .shell--sidebar-collapsed.shell-frame
+    > .app-backdrop:is([data-placement="welcome"], [data-placement="shell"]) {
+    top: 0;
+    left: 0;
+    border-radius: 0;
   }
 }
 
@@ -1101,8 +1102,7 @@ html:not([data-octant-reduced-transparency="true"], [data-octant-increased-contr
    inside the window, drew that edge through the rows. It runs from every edge of
    the window, and the ground's own colour lies over it at the reading keep
    everywhere but in the sheet: one shadow spread from the sheet's box, whose
-   corners it keeps, and where the sheet steps aside for the window's controls
-   the same colour once in what its shape leaves of that box. Only with the
+   corners it keeps. Only with the
    window opaque, with the sidebar open for a start screen, and never where less
    transparency or more contrast was asked for: there the ground keeps to the
    sheet. */
@@ -1115,12 +1115,14 @@ html:not([data-octant-reduced-transparency="true"], [data-octant-increased-contr
   :where(
       html:not([data-octant-reduced-transparency="true"], [data-octant-increased-contrast="true"])
     )
-    .shell--app-backdrop-sidebar.shell-frame:not(.shell--material-translucent)
+    .shell--app-backdrop-sidebar.shell-frame:not(
+      .shell--material-translucent,
+      .shell--sidebar-collapsed
+    )
     > .app-backdrop[data-placement="shell"] {
     --oct-ground-under: var(--octant-sheet-left);
     inset: 0;
     border-radius: 0;
-    mask: none;
   }
 
   :where(
@@ -1131,7 +1133,10 @@ html:not([data-octant-reduced-transparency="true"], [data-octant-increased-contr
   :where(
       html:not([data-octant-reduced-transparency="true"], [data-octant-increased-contrast="true"])
     )
-    .shell--app-backdrop-sidebar.shell-frame:not(.shell--material-translucent)
+    .shell--app-backdrop-sidebar.shell-frame:not(
+      .shell--material-translucent,
+      .shell--sidebar-collapsed
+    )
     > .app-backdrop[data-placement="shell"]::after {
     position: absolute;
     inset: var(--octant-panel-gap-top) var(--octant-sheet-right) var(--octant-panel-gap)
@@ -1142,49 +1147,27 @@ html:not([data-octant-reduced-transparency="true"], [data-octant-increased-contr
     content: "";
   }
 
-  :where(
-      html:not([data-octant-reduced-transparency="true"], [data-octant-increased-contrast="true"])
-    )
-    .shell--app-backdrop-sidebar.shell-frame:not(.shell--material-translucent)
-    > .app-backdrop[data-placement="shell"]::before {
-    position: absolute;
-    z-index: 1;
-    inset: var(--octant-panel-gap-top) var(--octant-sheet-right) var(--octant-panel-gap)
-      var(--octant-sheet-left);
-    border-radius: var(--oct-radius-md);
-    background: color-mix(
-      in srgb,
-      var(--octant-ground-opaque) var(--octant-sidebar-keep),
-      transparent
-    );
-    mask:
-      linear-gradient(currentColor, currentColor) exclude,
-      var(--octant-sheet-shape, linear-gradient(currentColor, currentColor));
-    content: "";
-  }
-
   /* Under Glass that wash would be a second coat on the rail and the list, so
      there the picture itself steps down to the same share at the sheet's left
-     edge and eases in past it. It keeps the sheet's other three edges, and gives
-     up the notch: what little of it a hidden sidebar's rail keeps at that height
-     (about one part in a hundred) is not missed beside the controls. */
+     edge and eases in past it. It keeps the sheet's other three edges. */
   :where(
       html:not([data-octant-reduced-transparency="true"], [data-octant-increased-contrast="true"])
     )
-    .shell--material-translucent.shell-frame.shell--app-backdrop-sidebar
+    .shell--material-translucent.shell-frame.shell--app-backdrop-sidebar:not(
+      .shell--sidebar-collapsed
+    )
     > .app-backdrop[data-placement="shell"] {
     left: 0;
     padding-left: var(--octant-sheet-left);
     border-radius: 0 var(--oct-radius-md) var(--oct-radius-md) 0;
-    mask:
-      linear-gradient(currentColor, currentColor) 0 0 / var(--octant-sheet-left) 100% no-repeat,
-      var(--octant-sheet-shape, linear-gradient(currentColor, currentColor));
   }
 
   :where(
       html:not([data-octant-reduced-transparency="true"], [data-octant-increased-contrast="true"])
     )
-    .shell--material-translucent.shell-frame.shell--app-backdrop-sidebar
+    .shell--material-translucent.shell-frame.shell--app-backdrop-sidebar:not(
+      .shell--sidebar-collapsed
+    )
     > .app-backdrop[data-placement="shell"]
     > * {
     mask-image:
@@ -1622,7 +1605,7 @@ html:not([data-octant-reduced-transparency="true"], [data-octant-increased-contr
     ) {
     --octant-thread-veil: color-mix(
       in srgb,
-      var(--octant-veil-surface, var(--octant-sheet-page)) var(--octant-reading-surface-keep, 94%),
+      var(--octant-veil-surface, var(--octant-sheet-page)) var(--octant-reading-surface-keep, 82%),
       transparent
     );
   }
@@ -1644,67 +1627,9 @@ html:not([data-octant-reduced-transparency="true"], [data-octant-increased-contr
   }
 }
 
-/* A thread reads on a plate, not a wall: the veil runs behind the text column
-   and its pad, then eases out over the feather, so the ground shows at its
-   own strength in the gutters beside a conversation (v7, maintainer decision
-   2026-11-28) and is only a whisper behind the words. The column is the one
-   the transcript and the composer are laid in; a percentage in the gradient
-   is the pane's width, which is the column's container. The pane's header runs
-   its whole width with the title 20px from the edge, far outside the column, so
-   that row is one strip of the veil and the plate starts under it. No blur: the
-   desktop window draws none, and the ground is never frosted. Tool panes
-   (a browser, files, a diff), and a thread pane showing a picture or a
-   capture in its place, keep the full veil above, because their content runs
-   the pane's width. Under a destination page the panes stay clear (below).
-   Reduced transparency and increased contrast widen the plate to the whole
-   pane with no feather (shell.css), so no band of it shows over the pane's
-   own fill there. */
-.shell--app-backdrop.shell-frame:not(
-    :has(
-      .primary-workspace-layer
-        > :is(
-          .inbox-layer,
-          .code-board-layer,
-          .archive-layer,
-          .review-layer,
-          .projects-page-layer,
-          .agents-center-layer,
-          .automation-center-layer,
-          .artifact-library-layer
-        )
-    )
-  )
-  .workspace-pane:is([data-surface-kind="thread"], [data-surface-kind="side-chat"]):not(
-    :has(> .workspace-content-view:not([hidden]))
-  ) {
-  background-color: transparent;
-  background-image:
-    linear-gradient(var(--octant-thread-veil), var(--octant-thread-veil)),
-    linear-gradient(
-      to right,
-      transparent
-        calc(
-          50% - var(--oct-thread-column) / 2 - var(--octant-reading-plate-pad) -
-            var(--octant-reading-plate-feather)
-        ),
-      var(--octant-thread-veil)
-        calc(50% - var(--oct-thread-column) / 2 - var(--octant-reading-plate-pad)),
-      var(--octant-thread-veil)
-        calc(50% + var(--oct-thread-column) / 2 + var(--octant-reading-plate-pad)),
-      transparent
-        calc(
-          50% + var(--oct-thread-column) / 2 + var(--octant-reading-plate-pad) +
-            var(--octant-reading-plate-feather)
-        )
-    );
-  background-position:
-    0 0,
-    0 var(--oct-pane-header-h);
-  background-size:
-    100% var(--oct-pane-header-h),
-    100% calc(100% - var(--oct-pane-header-h));
-  background-repeat: no-repeat;
-}
+/* Threads over an application ground use the uniform edge-to-edge veil above
+   so the background flows evenly across the pane with no center-column
+   gradient band (maintainer request, 2026-12-07). */
 
 /* With Glass off the window lays the opaque pane fill under the thread's
    column (Glass clears it), and the workspace layer is a stacking context of
@@ -1894,11 +1819,17 @@ html:not([data-octant-reduced-transparency="true"], [data-octant-increased-contr
   white-space: nowrap;
 }
 
+/* Known counts read inline in strong ink without a fixed 2ch leading gap after
+   the dot separator; only a pending skeleton reserves 2ch while loading. */
 .home-status__count {
+  color: var(--oct-fg-strong);
+  font-variant-numeric: tabular-nums;
+  font-weight: var(--oct-weight-medium);
+}
+
+.home-status__count:has(> .skeleton) {
   display: inline-block;
   min-width: 2ch;
-  font-variant-numeric: tabular-nums;
-  text-align: end;
 }
 
 .home-status__count > .skeleton {
@@ -1921,16 +1852,13 @@ html:not([data-octant-reduced-transparency="true"], [data-octant-increased-contr
   gap: 16px;
 }
 
-/* Flat on the sheet: a hairline that takes no room, no frost, no shadow. */
+/* A tile is the in-page card (`.octant-card`); this lays it out. */
 .home-tile {
   display: grid;
   overflow: hidden;
   min-width: 0;
   grid-template-rows: 40px minmax(0, 1fr);
-  border-radius: var(--oct-radius-md);
   contain: layout paint;
-  outline: 1px solid var(--oct-hairline);
-  outline-offset: -1px;
 }
 
 .home-tile[data-size="large"] {
@@ -2017,7 +1945,7 @@ html:not([data-octant-reduced-transparency="true"], [data-octant-increased-contr
    it stay where they are when the first filter goes on. */
 .filter-menu__count {
   min-width: 1ch;
-  color: var(--oct-accent);
+  color: var(--oct-accent-fg);
   font-variant-numeric: tabular-nums;
   text-align: center;
 }

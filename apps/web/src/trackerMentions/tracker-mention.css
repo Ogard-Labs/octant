@@ -1,5 +1,6 @@
-/* A pull request or issue named in text, and the card it opens. Loaded with the
-   chip's own chunk, the first time a text names one. */
+/* A pull request or issue named in a prompt, and the card it opens. In a sent
+   message it is drawn as a reference (ui/inline-reference.css). Loaded with
+   the chip's own chunk, the first time a text names one. */
 .tracker-mention {
   max-width: 100%;
   vertical-align: baseline;
@@ -37,7 +38,7 @@
 
 .tracker-mention-card__title {
   margin: 0;
-  font-weight: 600;
+  font-weight: var(--oct-weight-regular);
   overflow-wrap: anywhere;
 }
 

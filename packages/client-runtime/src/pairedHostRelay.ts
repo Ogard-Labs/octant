@@ -22,6 +22,7 @@ import {
 import type { RemoteDeviceKeyStore } from "./remotePairingClient";
 import type { HostFederationTransports } from "./hostFederationTransports";
 import { ListenerUnreachable } from "./remoteListenerTrust";
+import { markCarriedByRelay } from "./hostConnectionFailure";
 
 export interface PairedHostRelayChoice {
   /** "Reach this computer through the hub when away"; off until the person turns it on. */
@@ -146,11 +147,11 @@ export function createRelayFallbackFetch(input: {
     const relayed = now() < away.until ? input.relayed() : undefined;
     if (relayed !== undefined) {
       try {
-        return await relayed(request, init);
+        return markCarriedByRelay(await relayed(request, init));
       } catch (error) {
         // A request the caller gave up on says nothing about the relay.
         if (init?.signal?.aborted !== true) away.until = 0;
-        if (!(error instanceof ListenerUnreachable)) throw error;
+        if (!(error instanceof ListenerUnreachable)) throw markRelayFailure(error);
       }
     }
     try {
@@ -159,11 +160,20 @@ export function createRelayFallbackFetch(input: {
       if (!(error instanceof ListenerUnreachable)) throw error;
       const relay = input.relayed();
       if (relay === undefined) throw error;
-      const response = await relay(request, init);
+      let response: Response;
+      try {
+        response = await relay(request, init);
+      } catch (relayError) {
+        throw markRelayFailure(relayError);
+      }
       away.until = now() + RELAY_AWAY_MS;
-      return response;
+      return markCarriedByRelay(response);
     }
   };
+}
+
+function markRelayFailure(error: unknown): unknown {
+  return typeof error === "object" && error !== null ? markCarriedByRelay(error) : error;
 }
 
 /**

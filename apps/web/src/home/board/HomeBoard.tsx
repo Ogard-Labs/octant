@@ -1,4 +1,12 @@
-import type { HomeWidgetRead, HomeWidgetSize } from "@octant/contracts/home-widgets";
+import {
+  defaultHomeWidgetViewForRead,
+  isPersonalHomeWidgetId,
+  type HomeCustomCanvasBlockWidget,
+  type HomeCustomReadWidget,
+  type HomeCustomWidget,
+  type HomeWidgetRead,
+  type HomeWidgetSize,
+} from "@octant/contracts/home-widgets";
 import type { HomeBoardPlacements } from "@octant/contracts/shell";
 import type { HomeWidget } from "@octant/plugin-host/home-widgets";
 import { octantHomeWidgets } from "@octant/plugin-host/octant-home-widgets";
@@ -17,6 +25,7 @@ import { OctantButton } from "../../ui/base/OctantButton";
 import { Plus } from "../../ui/icons";
 import { HomeStatusLine, type HomeThreadCounts } from "../HomeStatusLine";
 import { OctantDialogPresence } from "../../ui/base/OctantDialogPresence";
+import { HomeCanvasBlockTile } from "./HomeCanvasBlockTile";
 import { HomeTile, HomeWholeList } from "./HomeTile";
 import type { HomeActivitySourceChoice, HomeTileArrange } from "./HomeTileArrange";
 import { HOME_READ_EMPTY_SENTENCES, LOADING, type HomeWidgetReading } from "./reading";
@@ -27,6 +36,8 @@ import "./home-board.css";
 export interface HomeBoardProps {
   /** The tiles in reading order at their sizes, as the page took them when it opened. */
   readonly placements: HomeBoardPlacements;
+  /** The person's saved personal widgets (custom reads and pinned Canvas blocks). */
+  readonly customWidgets?: ReadonlyArray<HomeCustomWidget>;
   readonly sources: HomeBoardSources;
   /** Counts the person's Refreshes: each one makes every read on the board look again. */
   readonly generation: number;
@@ -62,6 +73,8 @@ export function homeWidgetName(widget: HomeWidget, sources: HomeBoardSources): s
 /** What a placement turned out to be in this window. */
 type PlacedTile =
   | { readonly kind: "widget"; readonly widget: HomeWidget }
+  | { readonly kind: "custom-read"; readonly widget: HomeCustomReadWidget }
+  | { readonly kind: "canvas-block"; readonly widget: HomeCustomCanvasBlockWidget }
   /** A plugin's widget while the host has not said which plugins are on. */
   | { readonly kind: "waiting" }
   | { readonly kind: "gone"; readonly sentence: string };
@@ -72,7 +85,17 @@ function placedTile(
   id: string,
   octant: ReadonlyMap<string, HomeWidget>,
   plugins: ReturnType<typeof usePluginHomeWidgets>,
+  customById: ReadonlyMap<string, HomeCustomWidget>,
 ): PlacedTile {
+  if (isPersonalHomeWidgetId(id)) {
+    const widget = customById.get(id);
+    if (widget === undefined) {
+      return { kind: "gone", sentence: "This personal widget was removed." };
+    }
+    return widget.kind === "read"
+      ? { kind: "custom-read", widget }
+      : { kind: "canvas-block", widget };
+  }
   if (!id.startsWith(PLUGIN_PREFIX)) {
     const widget = octant.get(id);
     return widget === undefined
@@ -153,18 +176,26 @@ export function HomeBoard(props: HomeBoardProps) {
     () => new Map(octantHomeWidgets().map((widget) => [widget.id, widget])),
     [],
   );
+  const customById = useMemo(
+    () => new Map((props.customWidgets ?? []).map((widget) => [widget.id, widget])),
+    [props.customWidgets],
+  );
   const plugins = usePluginHomeWidgets();
   const tiles = useMemo(
     () =>
       props.placements.map((placement) => ({
         placement,
-        tile: placedTile(placement.id, octant, plugins),
+        tile: placedTile(placement.id, octant, plugins, customById),
       })),
-    [octant, plugins, props.placements],
+    [customById, octant, plugins, props.placements],
   );
   const reads = useMemo(() => {
     const named = new Set<HomeWidgetRead>(
-      tiles.flatMap(({ tile }) => (tile.kind === "widget" ? [tile.widget.declaration.read] : [])),
+      tiles.flatMap(({ tile }) => {
+        if (tile.kind === "widget") return [tile.widget.declaration.read];
+        if (tile.kind === "custom-read") return [tile.widget.read];
+        return [];
+      }),
     );
     if (props.pullRequestsPart) named.add("pull-requests");
     return [...named];
@@ -203,6 +234,42 @@ export function HomeBoard(props: HomeBoardProps) {
             <section aria-label="Home board" className="home-board">
               <div className="home-board__grid">
                 {tiles.map(({ placement, tile }, index) => {
+                  if (tile.kind === "canvas-block") {
+                    return (
+                      <HomeCanvasBlockTile
+                        arrange={arrangeOf(index, tile.widget.sizes)}
+                        key={placement.id}
+                        shared={shared}
+                        size={placement.size}
+                        sources={props.sources}
+                        widget={tile.widget}
+                      />
+                    );
+                  }
+                  if (tile.kind === "custom-read") {
+                    const { widget } = tile;
+                    const view = widget.view ?? defaultHomeWidgetViewForRead(widget.read);
+                    return (
+                      <HomeTile
+                        arrange={arrangeOf(
+                          index,
+                          widget.sizes,
+                          widget.read === "activity" ? props.arranging?.activitySource : undefined,
+                        )}
+                        emptySentence={HOME_READ_EMPTY_SENTENCES[widget.read]}
+                        glyph={widget.icon}
+                        id={placement.id}
+                        key={placement.id}
+                        name={widget.title}
+                        reading={readings.get(widget.read) ?? LOADING}
+                        seeAll={homeReadSeeAll(widget.read, props.sources, () =>
+                          setWholeList({ read: widget.read, name: widget.title }),
+                        )}
+                        size={placement.size}
+                        view={view}
+                      />
+                    );
+                  }
                   if (tile.kind !== "widget") {
                     return (
                       <HomeTile
@@ -370,9 +437,13 @@ function useAnswered(
   const placed = new Set(reads);
   const fetches = [
     placed.has("pull-requests") || placed.has("failing-checks") ? shared.pullRequests : undefined,
-    placed.has("automations") || placed.has("failing-checks") ? shared.automations : undefined,
+    placed.has("automations") || placed.has("routines-due-today") || placed.has("failing-checks")
+      ? shared.automations
+      : undefined,
     placed.has("open-issues") || placed.has("new-issues") ? shared.issues : undefined,
     placed.has("turns-by-hour") ? shared.turns : undefined,
+    placed.has("your-repositories") ? shared.repositories : undefined,
+    placed.has("branches-to-push") ? shared.branchesToPush : undefined,
   ].filter((fetch) => fetch !== undefined);
   const key = fetches.length;
   const latest = useRef(fetches);

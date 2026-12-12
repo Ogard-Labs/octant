@@ -244,12 +244,31 @@ describe("starting a thread from a to-do", () => {
       within(draft).getByRole("button", { name: "Do not link this thread to the to-do" }),
     );
     expect(within(draft).queryByText("From to-do")).toBeNull();
+    // Without draft storage, an unsent draft stays in place rather than being
+    // overwritten by a new to-do starter; clear it before starting again.
+    await user.clear(within(draft).getByRole("textbox", { name: "First message" }));
 
     draft = await startIntoChat();
     expect(within(draft).getByText("From to-do")).toBeVisible();
+    // New thread returns to an unsent draft as it stands, so the person
+    // leaves it for another by discarding it first.
     await user.click(await newChatButton());
     draft = await screen.findByRole("region", { name: "New Octant Chat thread" });
-    expect(within(draft).queryByText("From to-do")).toBeNull();
+    expect(within(draft).getByText("From to-do")).toBeVisible();
+    await user.click(await within(draft).findByRole("button", { name: "Draft actions" }));
+    await user.click(await screen.findByRole("menuitem", { name: "Discard draft" }));
+    await user.click(
+      within(await screen.findByRole("dialog", { name: "Discard this draft?" })).getByRole(
+        "button",
+        { name: "Discard" },
+      ),
+    );
+    await waitFor(() =>
+      expect(screen.queryByRole("region", { name: "New Octant Chat thread" })).toBeNull(),
+    );
+    await user.click(await newChatButton());
+    await act(() => vi.dynamicImportSettled());
+    draft = await screen.findByRole("region", { name: "New Octant Chat thread" });
     await user.type(within(draft).getByRole("textbox", { name: "First message" }), "Unrelated");
     await user.click(within(draft).getByRole("button", { name: "Create thread" }));
 
@@ -289,6 +308,107 @@ describe("starting a thread from a to-do", () => {
     await waitFor(() =>
       expect(change).toHaveBeenCalledWith(expect.objectContaining({ kind: "link-todo-thread" })),
     );
+  });
+
+  it("keeps the open draft intact and does not replace it with a to-do seed when draft storage is unavailable", async () => {
+    const user = userEvent.setup();
+    const { todos } = todoClient();
+    render(
+      <App
+        chatClient={chats()}
+        launch={{ serverUrl: "http://127.0.0.1:13773", windowId }}
+        projectClient={projects()}
+        projectWindowCapability={projectWindowCapability}
+        providerClient={providers()}
+        shellClient={client(chatShellBootstrap())}
+        todoClient={todos}
+        todoListHostClient={thisHostKeepsList}
+      />,
+    );
+    await user.click(await newChatButton());
+    const draft = await screen.findByRole("region", { name: "New Octant Chat thread" });
+    await user.type(within(draft).getByRole("textbox", { name: "First message" }), "Unsent notes");
+
+    await user.click(await screen.findByRole("button", { name: /^To-dos/ }));
+    await act(() => vi.dynamicImportSettled());
+    await user.click(await screen.findByRole("button", { name: "Start Draft the launch post" }));
+    await user.click(await screen.findByRole("menuitem", { name: "Chat" }));
+
+    const keptDraft = await screen.findByRole("region", { name: "New Octant Chat thread" });
+    await act(() => new Promise((resolve) => setTimeout(resolve, 50)));
+    expect(within(keptDraft).getByRole("textbox", { name: "First message" })).toHaveValue(
+      "Unsent notes",
+    );
+    expect(within(keptDraft).queryByText("From to-do")).toBeNull();
+    expect(await screen.findByText(/cannot keep drafts/i)).toBeVisible();
+  });
+
+  it("keeps the open draft intact and does not replace it with a to-do seed when saving the draft fails", async () => {
+    const user = userEvent.setup();
+    const { todos } = todoClient();
+    vi.stubGlobal("indexedDB", {});
+    const store = composerStashStorage.createComposerStashStore(indexedDB);
+    const storage = vi.spyOn(composerStashStorage, "createComposerStashStore").mockReturnValue({
+      ...store,
+      list: async () => [],
+      readRecovery: async () => undefined,
+      track: async (location, draft) => ({
+        location,
+        revision: "1",
+        updatedAt: 1,
+        beforeText: "",
+        draft,
+      }),
+      revise: async (previous, draft, beforeText, location = previous.location) => ({
+        ...previous,
+        location,
+        revision: "2",
+        beforeText,
+        draft,
+      }),
+      keep: async () => {
+        throw new Error("IndexedDB transaction aborted.");
+      },
+    });
+    const connect = vi.spyOn(composerStashStorage, "connectComposerStashWindow");
+    connect.mockImplementation(() => undefined);
+    try {
+      render(
+        <App
+          chatClient={chats()}
+          launch={{ serverUrl: "http://127.0.0.1:13773", windowId }}
+          projectClient={projects()}
+          projectWindowCapability={projectWindowCapability}
+          providerClient={providers()}
+          shellClient={client(chatShellBootstrap())}
+          todoClient={todos}
+          todoListHostClient={thisHostKeepsList}
+        />,
+      );
+      await user.click(await newChatButton());
+      const draft = await screen.findByRole("region", { name: "New Octant Chat thread" });
+      await user.type(
+        within(draft).getByRole("textbox", { name: "First message" }),
+        "Unsent notes",
+      );
+
+      await user.click(await screen.findByRole("button", { name: /^To-dos/ }));
+      await act(() => vi.dynamicImportSettled());
+      await user.click(await screen.findByRole("button", { name: "Start Draft the launch post" }));
+      await user.click(await screen.findByRole("menuitem", { name: "Chat" }));
+
+      const keptDraft = await screen.findByRole("region", { name: "New Octant Chat thread" });
+      await act(() => new Promise((resolve) => setTimeout(resolve, 50)));
+      expect(within(keptDraft).getByRole("textbox", { name: "First message" })).toHaveValue(
+        "Unsent notes",
+      );
+      expect(within(keptDraft).queryByText("From to-do")).toBeNull();
+      expect(await screen.findByText(/could not be saved/i)).toBeVisible();
+    } finally {
+      connect.mockRestore();
+      storage.mockRestore();
+      vi.unstubAllGlobals();
+    }
   });
 });
 

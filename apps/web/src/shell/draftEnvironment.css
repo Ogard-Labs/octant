@@ -1,0 +1,43 @@
+/* A draft's Environment button: at the end of the draft pane's header, as a
+   thread's stands there; at the pane's top corner where the pane draws no
+   header (DraftEnvironment places it against the pane, never the start
+   screen's stage inside it); at the draft's own top corner where the draft is
+   drawn with no pane around it (a to-do's draft). */
+.draft-environment__button {
+  display: flex;
+  flex: 0 0 auto;
+  align-items: center;
+}
+
+.draft-environment__button[data-inline="true"] {
+  position: absolute;
+  z-index: var(--oct-z-sticky);
+  top: var(--oct-space-2);
+  right: var(--oct-space-2);
+}
+
+/* A pane with a header of its own but no place in it (a split's Chat start
+   screen) keeps the button under that header. */
+.workspace-pane:has(> .workspace-pane__header) > .draft-environment__button[data-inline="true"] {
+  top: calc(var(--oct-pane-header-h) + var(--oct-space-2));
+}
+
+/* On the sheet a pane with no header keeps the top row clear for the
+   window's controls (shell.css). The button stands in that row, on the
+   line and edge a header's last control takes. */
+@media (min-width: 681px) {
+  .shell-frame
+    .workspace-pane:not(:has(> .workspace-pane__header))
+    > .draft-environment__button[data-inline="true"] {
+    top: calc((var(--oct-pane-header-h) - var(--oct-rail-button-h)) / 2);
+  }
+}
+
+/* The card says where the thread will start, then one quiet line that
+   nothing has started yet. */
+.draft-environment__note {
+  margin: var(--oct-space-2) 0;
+  padding-inline: var(--environment-row-inset);
+  color: var(--oct-meta);
+  font-size: var(--oct-text-xs);
+}

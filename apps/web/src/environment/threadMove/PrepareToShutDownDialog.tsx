@@ -27,7 +27,7 @@ import {
 } from "@octant/domain";
 import { Briefcase, CircleCheck, MessageSquare, SquareCode } from "../../ui/icons";
 import { useCallback, useEffect, useId, useRef, useState } from "react";
-import { OctantBadge } from "../../ui/base/OctantBadge";
+import { OctantStatusChip } from "../../ui/base/OctantStatusChip";
 import { OctantButton } from "../../ui/base/OctantButton";
 import { OctantDialog } from "../../ui/base/OctantDialog";
 import { OctantSelectField } from "../../ui/base/OctantSelect";
@@ -673,7 +673,9 @@ export function PrepareToShutDownDialog(props: PrepareToShutDownDialogProps) {
             className="environment-move__bar"
             role="progressbar"
           >
-            <span style={{ width: `${String(progress)}%` }} />
+            <span
+              style={{ transform: `scaleX(${String(Math.max(0, Math.min(100, progress)) / 100)})` }}
+            />
           </div>
         ) : null}
       </header>
@@ -861,7 +863,7 @@ function ShutdownRow(props: {
         : MessageSquare;
   return (
     <div className="shutdown-row">
-      <Glyph aria-hidden="true" className="shutdown-row__glyph" size={14} />
+      <Glyph aria-hidden="true" className="shutdown-row__glyph" size={16} />
       <span className="shutdown-row__title">{row.title}</span>
       {row.projectName === undefined ? null : (
         <span className="shutdown-row__project">{row.projectName}</span>
@@ -871,7 +873,7 @@ function ShutdownRow(props: {
       )}
       {props.phase === "running" && props.notStarted !== undefined ? (
         <span className="shutdown-row__reason">
-          <OctantBadge variant="secondary">{props.notStarted}</OctantBadge>
+          <OctantStatusChip tone="neutral">{props.notStarted}</OctantStatusChip>
         </span>
       ) : null}
       {props.phase === "running" ? (
@@ -892,9 +894,9 @@ function ShutdownRow(props: {
         <>
           {start.reason === undefined || named !== undefined ? null : (
             <span className="shutdown-row__reason">
-              <OctantBadge variant="secondary">
+              <OctantStatusChip tone="negative">
                 {REASON_WORDS[start.reason] ?? "Can't move"}
-              </OctantBadge>
+              </OctantStatusChip>
             </span>
           )}
           <OctantSelectField

@@ -503,6 +503,10 @@ const PAIRING_STATUS_BODY_READ_MS = 1_000;
 // one source may have open at once is capped: a window polls one at a time, and
 // a source that opens more has the surplus refused without a body read started.
 const PAIRING_STATUS_READS_IN_FLIGHT_PER_SOURCE = 4;
+// Kept per admission budget, not per boundary: a host serving several private
+// addresses runs one boundary on each, and a source reaching more than one of
+// them must still have one cap, as it has one budget.
+const STATUS_READS_IN_FLIGHT = new WeakMap<RemoteAdmissionPolicy, Map<string, number>>();
 
 /**
  * Read the ticket a pairing-status request names, from a clone so the handler
@@ -578,7 +582,8 @@ export function createRemoteBoundaryFetch(
   options: RemoteBoundaryFetchOptions,
 ): (request: Request, facts?: RequestTransportFacts) => Promise<Response> {
   const resolveDeviceKey = options.deviceKeyResolver ?? (() => undefined);
-  const statusReadsInFlight = new Map<string, number>();
+  const statusReadsInFlight = STATUS_READS_IN_FLIGHT.get(options.admission) ?? new Map();
+  STATUS_READS_IN_FLIGHT.set(options.admission, statusReadsInFlight);
   return async (request, facts) => {
     if (facts === undefined) {
       return remoteBoundaryRejection(403);

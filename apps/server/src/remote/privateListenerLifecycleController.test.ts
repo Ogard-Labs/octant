@@ -2,6 +2,7 @@ import { createHash, X509Certificate } from "node:crypto";
 import { existsSync, mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import { privateListenerAddresses, type PrivateListenerAddress } from "@octant/domain";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import type { PrivateListenerConfig } from "../privateListener";
 import type { RemoteGatewayConfig } from "./remoteGateway";
@@ -126,6 +127,15 @@ describe("private listener lifecycle controller", () => {
       certificateReady: true,
       certificateSource: "pasted",
       tlsPin: null,
+      addresses: [
+        {
+          address: "192.168.1.20",
+          origin: "https://192.168.1.20:9443",
+          addressClass: "lan-private",
+          primary: true,
+          serving: "served",
+        },
+      ],
     });
     expect(JSON.stringify(status)).not.toContain("PRIVATE KEY");
     expect(JSON.stringify(status)).not.toContain(KEY);
@@ -564,6 +574,7 @@ describe("private listener lifecycle controller with a self-made certificate", (
     const refusing = {
       ...createSelfMadeListenerCertificateStore({ dataDirectory: directory }),
       ensure: () => ({ status: "refused", code: "tls-key-exposed" }) as const,
+      ensureRoute: () => ({ status: "refused", code: "tls-key-exposed" }) as const,
     };
     const controller = createPrivateListenerLifecycleController({
       createGateway,
@@ -761,5 +772,170 @@ describe("private listener lifecycle controller with a tailnet certificate", () 
 
     expect(served.at(-1)?.listener.tailnetTls).toBeUndefined();
     expect(controller.tailnetCertificateName()).toBeUndefined();
+  });
+});
+
+describe("a listener on every private address", () => {
+  const directories: string[] = [];
+  afterEach(() => {
+    for (const directory of directories.splice(0))
+      rmSync(directory, { recursive: true, force: true });
+  });
+
+  function setup(initial: ReadonlyArray<PrivateListenerAddress>, primaryOrigin: string) {
+    const directory = mkdtempSync(join(tmpdir(), "octant-listener-routes-"));
+    directories.push(directory);
+    let addresses = initial;
+    let routes: ReadonlyArray<PrivateListenerConfig> = [];
+    const served: RemoteGatewayConfig[] = [];
+    const rereads: Array<() => void> = [];
+    const { gateway } = fakeGateway({
+      facts: () => ({
+        state: "ready",
+        origin: primaryOrigin,
+        routeOrigins: routes.map((route) => route.origin ?? ""),
+      }),
+      setRoutes: vi.fn(async (next: ReadonlyArray<PrivateListenerConfig>) => {
+        routes = next;
+      }),
+    });
+    const store = createSelfMadeListenerCertificateStore({ dataDirectory: directory });
+    const controller = createPrivateListenerLifecycleController({
+      createGateway: (config) => {
+        served.push(config);
+        return gateway;
+      },
+      selfMadeCertificate: store,
+      readAddresses: () => addresses,
+      everyReread: (reread) => {
+        rereads.push(reread);
+        return () => undefined;
+      },
+    });
+    return {
+      controller,
+      served,
+      store,
+      rereads,
+      routes: () => routes,
+      setAddresses: (next: ReadonlyArray<PrivateListenerAddress>) => (addresses = next),
+    };
+  }
+
+  const TAILSCALE = { address: "100.64.0.7", addressClass: "tailscale" } as const;
+  const LAN = { address: "192.168.1.20", addressClass: "lan-private" } as const;
+  const SELF_MADE = {
+    hostname: "100.64.0.7",
+    port: 8443,
+    origin: "https://100.64.0.7:8443",
+    tls: "self-made",
+  } as const;
+
+  it("lists the addresses it would serve while off, so enabling can name them", () => {
+    const { controller } = setup([TAILSCALE, LAN], "https://100.64.0.7:8443");
+    expect(controller.status().addresses).toEqual([
+      { ...TAILSCALE, origin: null, primary: false, serving: "not-served" },
+      { ...LAN, origin: null, primary: false, serving: "not-served" },
+    ]);
+  });
+
+  it("serves a second private address on the same key and pin", async () => {
+    const { controller, served, routes } = setup([TAILSCALE, LAN], "https://100.64.0.7:8443");
+    const status = await controller.enable(SELF_MADE);
+    const [route] = routes();
+    expect(routes()).toHaveLength(1);
+    expect(route).toMatchObject({
+      hostname: "192.168.1.20",
+      port: 8443,
+      origin: "https://192.168.1.20:8443",
+    });
+    expect(route?.tls.key).toBe(served[0]?.listener.tls.key);
+    expect(listenerTlsPin(String(route?.tls.cert))).toBe(status.tlsPin);
+    // Each address shows a certificate naming itself alone, so a peer on the
+    // LAN never reads the host's Tailscale address before signing in.
+    const onLan = new X509Certificate(String(route?.tls.cert));
+    expect(onLan.checkIP("192.168.1.20")).toBe("192.168.1.20");
+    expect(onLan.checkIP("100.64.0.7")).toBeUndefined();
+    const onPrimary = new X509Certificate(String(served[0]?.listener.tls.cert));
+    expect(onPrimary.checkIP("100.64.0.7")).toBe("100.64.0.7");
+    expect(onPrimary.checkIP("192.168.1.20")).toBeUndefined();
+    expect(controller.status().addresses).toEqual([
+      {
+        address: "100.64.0.7",
+        origin: "https://100.64.0.7:8443",
+        addressClass: "tailscale",
+        primary: true,
+        serving: "served",
+      },
+      {
+        address: "192.168.1.20",
+        origin: "https://192.168.1.20:8443",
+        addressClass: "lan-private",
+        primary: false,
+        serving: "served",
+      },
+    ]);
+  });
+
+  it("serves an address that appears while the listener runs and stops serving one that goes away", async () => {
+    const { controller, rereads, routes, setAddresses } = setup(
+      [TAILSCALE],
+      "https://100.64.0.7:8443",
+    );
+    const pin = (await controller.enable(SELF_MADE)).tlsPin;
+    expect(routes()).toEqual([]);
+    expect(rereads).toHaveLength(1);
+
+    setAddresses([TAILSCALE, { address: "10.0.0.5", addressClass: "lan-private" }]);
+    rereads[0]?.();
+    await controller.refreshRoutes();
+    expect(routes().map((route) => route.origin)).toEqual(["https://10.0.0.5:8443"]);
+    expect(listenerTlsPin(String(routes()[0]?.tls.cert))).toBe(pin);
+    expect(controller.status().tlsPin).toBe(pin);
+
+    setAddresses([TAILSCALE]);
+    await controller.refreshRoutes();
+    expect(routes()).toEqual([]);
+    expect(controller.status().addresses?.map((each) => each.address)).toEqual(["100.64.0.7"]);
+  });
+
+  it("with a pasted certificate serves only the addresses it names", async () => {
+    const { controller, store, routes } = setup(
+      [LAN, { address: "10.0.0.5", addressClass: "lan-private" }],
+      "https://192.168.1.20:9443",
+    );
+    // A certificate the person made for two of the host's addresses.
+    const made = store.ensure("192.168.1.20", ["10.0.0.5"]);
+    if (made.status !== "ready") throw new Error("no certificate");
+    const pasted = lanConfig({ tls: made.tls });
+    await controller.enable(pasted);
+    expect(routes().map((route) => route.origin)).toEqual(["https://10.0.0.5:9443"]);
+
+    const { controller: other, routes: otherRoutes } = setup(
+      [LAN, { address: "10.0.0.9", addressClass: "lan-private" }],
+      "https://192.168.1.20:9443",
+    );
+    const status = await other.enable(pasted);
+    expect(otherRoutes()).toEqual([]);
+    expect(status.addresses?.find((each) => each.address === "10.0.0.9")).toMatchObject({
+      serving: "not-named",
+    });
+    expect(status.state).toBe("ready");
+  });
+
+  it("never serves a public or link-local address", async () => {
+    const found = privateListenerAddresses({
+      en0: [
+        { address: "100.64.0.7", family: "IPv4", internal: false },
+        { address: "203.0.113.9", family: "IPv4", internal: false },
+        { address: "169.254.10.1", family: "IPv4", internal: false },
+        { address: "fe80::1", family: "IPv6", internal: false },
+        { address: "127.0.0.1", family: "IPv4", internal: true },
+        { address: "192.168.1.30", family: "IPv4", internal: false },
+      ],
+    });
+    const { controller, routes } = setup(found, "https://100.64.0.7:8443");
+    await controller.enable(SELF_MADE);
+    expect(routes().map((route) => route.hostname)).toEqual(["192.168.1.30"]);
   });
 });

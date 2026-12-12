@@ -58,7 +58,7 @@ interface SpawnedProcess {
   readonly stderr: ProcessStream;
   once(event: "error", listener: (error: Error) => void): unknown;
   once(
-    event: "close",
+    event: "close" | "exit",
     listener: (code: number | null, signal: NodeJS.Signals | null) => void,
   ): unknown;
 }
@@ -188,6 +188,12 @@ export interface HarnessShellScriptInput {
     readonly agentSocket?: string | undefined;
     /** Agent sockets for servers that sign in with a key Octant keeps, in the same folder. */
     readonly keySockets?: ReadonlyArray<string>;
+    /**
+     * Set on unconfined Full access launches: prepends `binDirectory` to `PATH`
+     * without overwriting `SSH_AUTH_SOCK` so unregistered hosts still reach the
+     * person's own SSH agent.
+     */
+    readonly preservePersonAuthSock?: boolean | undefined;
   };
 }
 
@@ -349,6 +355,8 @@ export class RepositoryTestProcessPort {
   readonly #allowSimulatorControl: boolean;
   readonly #harnessShellScriptDirectory: string | undefined;
   readonly #refuseNewSession: boolean;
+  /** Each launched child's own exit, from the `exit` event, as soon as it is reaped. */
+  readonly #leaders = new WeakMap<SpawnedProcess, LeaderExit>();
 
   constructor(options: RepositoryTestProcessPortOptions = {}) {
     this.#resourceBudget = options.resourceBudget;
@@ -457,9 +465,17 @@ export class RepositoryTestProcessPort {
       return unavailable(false);
     if (input.egressProxy !== undefined && this.#networkEgress === "none")
       return unavailable(false);
+    const fullAccessServers =
+      input.serverAccess !== undefined &&
+      input.egressProxy === undefined &&
+      input.sandboxPolicy === undefined &&
+      this.#networkEgress === "allow" &&
+      input.serverAccess.preservePersonAuthSock === true &&
+      input.serverAccess.relayPorts.length === 0 &&
+      (input.serverAccess.relaySockets?.length ?? 0) === 0;
     if (
       input.serverAccess !== undefined &&
-      (input.egressProxy === undefined ||
+      ((!fullAccessServers && input.egressProxy === undefined) ||
         (this.#platform !== "darwin" && this.#platform !== "linux"))
     )
       return unavailable(false);
@@ -546,42 +562,50 @@ export class RepositoryTestProcessPort {
     const servers = input.serverAccess;
     if (servers !== undefined) {
       try {
-        const relaySockets = servers.relaySockets ?? [];
-        const socketDirectory = servers.socketDirectory;
-        // Each platform carries its own kind of relay: a host port Seatbelt
-        // opens, or a socket in the bound folder the Linux forwarder dials.
-        const linux = this.#platform === "linux";
-        if (
-          !isAbsolute(servers.binDirectory) ||
-          !servers.relayPorts.every(
-            (port) => Number.isSafeInteger(port) && port > 0 && port <= 65_535,
-          ) ||
-          (servers.agentSocket !== undefined && !isAbsolute(servers.agentSocket)) ||
-          !(servers.keySockets ?? []).every(
-            (path) => socketDirectory !== undefined && dirname(path) === socketDirectory,
-          ) ||
-          (linux
-            ? servers.relayPorts.length > 0 ||
-              socketDirectory === undefined ||
-              !isAbsolute(socketDirectory) ||
-              ![
-                ...relaySockets.map((relay) => relay.socketPath),
-                ...(servers.keySockets ?? []),
-                servers.agentSocket,
-              ].every((path) => path === undefined || dirname(path) === socketDirectory)
-            : relaySockets.length > 0)
-        )
-          throw new Error("Server access is invalid.");
-        launchInput = {
-          ...(input.sandboxPolicy === undefined ? {} : { sandboxPolicy: input.sandboxPolicy }),
-          ...launchInput,
-          additionalReadRoots: [
-            ...(launchInput.additionalReadRoots ?? []),
-            servers.binDirectory,
-            ...(linux && socketDirectory !== undefined ? [socketDirectory] : []),
-          ],
-          ...(linux ? {} : { machLookupNames: [SSH_ACCOUNT_LOOKUP] }),
-        };
+        if (fullAccessServers) {
+          if (
+            !isAbsolute(servers.binDirectory) ||
+            (servers.agentSocket !== undefined && !isAbsolute(servers.agentSocket))
+          )
+            throw new Error("Server access is invalid.");
+        } else {
+          const relaySockets = servers.relaySockets ?? [];
+          const socketDirectory = servers.socketDirectory;
+          // Each platform carries its own kind of relay: a host port Seatbelt
+          // opens, or a socket in the bound folder the Linux forwarder dials.
+          const linux = this.#platform === "linux";
+          if (
+            !isAbsolute(servers.binDirectory) ||
+            !servers.relayPorts.every(
+              (port) => Number.isSafeInteger(port) && port > 0 && port <= 65_535,
+            ) ||
+            (servers.agentSocket !== undefined && !isAbsolute(servers.agentSocket)) ||
+            !(servers.keySockets ?? []).every(
+              (path) => socketDirectory !== undefined && dirname(path) === socketDirectory,
+            ) ||
+            (linux
+              ? servers.relayPorts.length > 0 ||
+                socketDirectory === undefined ||
+                !isAbsolute(socketDirectory) ||
+                ![
+                  ...relaySockets.map((relay) => relay.socketPath),
+                  ...(servers.keySockets ?? []),
+                  servers.agentSocket,
+                ].every((path) => path === undefined || dirname(path) === socketDirectory)
+              : relaySockets.length > 0)
+          )
+            throw new Error("Server access is invalid.");
+          launchInput = {
+            ...(input.sandboxPolicy === undefined ? {} : { sandboxPolicy: input.sandboxPolicy }),
+            ...launchInput,
+            additionalReadRoots: [
+              ...(launchInput.additionalReadRoots ?? []),
+              servers.binDirectory,
+              ...(linux && socketDirectory !== undefined ? [socketDirectory] : []),
+            ],
+            ...(linux ? {} : { machLookupNames: [SSH_ACCOUNT_LOOKUP] }),
+          };
+        }
       } catch {
         return unavailable(false);
       }
@@ -591,7 +615,13 @@ export class RepositoryTestProcessPort {
       { executable: HARNESS_SHELL, args: launchInput.argv.slice(1) },
       signal,
       proxy === undefined
-        ? undefined
+        ? servers === undefined
+          ? undefined
+          : {
+              environment: {
+                PATH: `${servers.binDirectory}${delimiter}${process.env.PATH ?? "/usr/bin:/bin"}`,
+              },
+            }
         : {
             networkEgress: { kind: "proxied", endpoint: proxy.endpoint },
             // Added after validation: the lowercase forms are names a caller
@@ -602,7 +632,7 @@ export class RepositoryTestProcessPort {
                 ? {}
                 : {
                     PATH: `${servers.binDirectory}${delimiter}${process.env.PATH ?? "/usr/bin:/bin"}`,
-                    ...(servers.agentSocket === undefined
+                    ...(servers.agentSocket === undefined || servers.preservePersonAuthSock === true
                       ? {}
                       : { SSH_AUTH_SOCK: servers.agentSocket }),
                   }),
@@ -636,7 +666,7 @@ export class RepositoryTestProcessPort {
     validated: { readonly executable: string; readonly args: readonly string[] },
     signal: AbortSignal | undefined,
     proxied?: {
-      readonly networkEgress: OsNetworkEgress;
+      readonly networkEgress?: OsNetworkEgress;
       readonly environment: Readonly<Record<string, string>>;
       /** Seatbelt rules a harness command's server access adds. */
       readonly extraRules?: ReadonlyArray<string>;
@@ -686,7 +716,7 @@ export class RepositoryTestProcessPort {
     validated: { readonly executable: string; readonly args: readonly string[] },
     signal: AbortSignal | undefined,
     proxied?: {
-      readonly networkEgress: OsNetworkEgress;
+      readonly networkEgress?: OsNetworkEgress;
       readonly environment: Readonly<Record<string, string>>;
       /** Seatbelt rules a harness command's server access adds. */
       readonly extraRules?: ReadonlyArray<string>;
@@ -870,6 +900,8 @@ export class RepositoryTestProcessPort {
       forward(chunk);
     });
     const closed = observeClose(child);
+    const leader = observeLeaderExit(child);
+    this.#leaders.set(child, leader);
     const removeSandboxOwner = registerSandboxCleanup(
       input.sandboxPolicy ?? sandboxToolPolicy(),
       async () => {
@@ -938,9 +970,10 @@ export class RepositoryTestProcessPort {
         // removes the receipt after it can prove the group has exited.
         void this.#removeReceiptAfterProcessExit(receipt, child, closed).catch(() => undefined);
       }
+      if (settledProcess.kind === "error" && child.pid === undefined) return neverStarted(output);
       return settledProcess.kind === "closed"
         ? exited(settledProcess.code, output, !groupReleased)
-        : unavailable(!groupReleased, output);
+        : unreadExit(!groupReleased, output);
     }
     if (settledProcess?.kind === "timed-out" || settledProcess?.kind === "cancelled") {
       const cleanup = await this.#terminate(child, closed, input.interruptFirst === true);
@@ -973,16 +1006,25 @@ export class RepositoryTestProcessPort {
       };
     }
     if (receiptOutcome.kind === "receipt-error") {
-      const cleanup = await this.#terminate(child, closed, input.interruptFirst === true);
-      return unavailable(cleanup.uncertain, output);
+      // A child without a pid never started; its spawn error follows.
+      if (child.pid === undefined) return neverStarted(output);
+      return this.#settleWithoutReceipt(
+        child,
+        leader,
+        closed,
+        settlement,
+        input.interruptFirst === true,
+        output,
+      );
     }
-    if (receiptOutcome.kind !== "receipt") return unavailable(true, output);
+    if (receiptOutcome.kind !== "receipt") return unreadExit(true, output);
     const receipt: OwnedProcessReceiptHandle = receiptOutcome.value;
 
     const first = await settlement;
     if (first.kind === "error") {
+      if (child.pid === undefined) return neverStarted(output);
       const groupReleased = await this.#removeReceiptWhenReleased(receipt, child.pid);
-      return unavailable(!groupReleased, output);
+      return unreadExit(!groupReleased, output);
     }
     if (first.kind === "closed") {
       const groupReleased = await this.#removeReceiptWhenReleased(receipt, child.pid);
@@ -1069,8 +1111,24 @@ export class RepositoryTestProcessPort {
     if (!Number.isSafeInteger(child.pid) || (child.pid ?? 0) <= 0)
       return { code: null, uncertain: true };
     const pid = child.pid ?? -1;
-    if (this.#platform === "win32") return this.#terminateWindowsTree(pid, closed);
+    if (this.#platform === "win32") {
+      // Once its leader exited, the pid may name another process: never stop a tree by it.
+      if (this.#leaders.get(child)?.ended() !== undefined) {
+        const drained = await closeWithin(closed, WINDOWS_STOP_WAIT_MS);
+        return {
+          code: drained?.kind === "closed" ? drained.code : null,
+          uncertain: drained === undefined,
+        };
+      }
+      return this.#terminateWindowsTree(pid, closed);
+    }
     const groupId = -Math.abs(pid);
+    // A group that is gone when signalled is stopped, not uncertain; its close
+    // still comes, so its last lines drain before the result returns.
+    const gone = async () => {
+      const drained = await closeWithin(closed, Math.max(this.#gracefulTimeoutMs, GONE_DRAIN_MS));
+      return { code: drained?.kind === "closed" ? drained.code : null, uncertain: false };
+    };
     if (interruptFirst) {
       try {
         this.#killProcessGroup(groupId, "SIGINT");
@@ -1078,13 +1136,15 @@ export class RepositoryTestProcessPort {
         if (interrupted?.kind === "closed" && (await this.#waitForProcessGroupExit(pid))) {
           return { code: interrupted.code, uncertain: false };
         }
-      } catch {
+      } catch (error) {
+        if (isErrorCode(error, "ESRCH")) return gone();
         return { code: null, uncertain: true };
       }
     }
     try {
       this.#killProcessGroup(groupId, "SIGTERM");
-    } catch {
+    } catch (error) {
+      if (isErrorCode(error, "ESRCH")) return gone();
       return { code: null, uncertain: true };
     }
     const graceful = await closeWithin(closed, this.#gracefulTimeoutMs);
@@ -1096,7 +1156,8 @@ export class RepositoryTestProcessPort {
     }
     try {
       this.#killProcessGroup(groupId, "SIGKILL");
-    } catch {
+    } catch (error) {
+      if (isErrorCode(error, "ESRCH")) return gone();
       return { code: null, uncertain: true };
     }
     const forced = await closeWithin(closed, this.#gracefulTimeoutMs);
@@ -1123,6 +1184,81 @@ export class RepositoryTestProcessPort {
     return (await this.#waitForProcessGroupExit(pid))
       ? { code: forced.code, uncertain: false }
       : { code: null, uncertain: true };
+  }
+
+  /**
+   * A command whose receipt failed has nothing a restart could find it by,
+   * so nothing it started is left running; but a receipt failure says nothing
+   * about the command's result, which still comes from the command itself.
+   * The race that motivated this: a short check exited and was reaped before
+   * its identity was read, while its close waited for 12 KiB of output, and
+   * reporting that as unavailable let a finished report pass a check that
+   * exited 1 (hosted Linux CI).
+   *
+   * The leader's status is the result only when the whole command ended within
+   * the grace. When something it started remains, the same command with a
+   * receipt would time out; holding an unowned process for the whole timeout
+   * to say so is worse than stopping it now, so it is stopped and reported as a
+   * started command whose exit status was not read, which fails a check. The
+   * leader's own exit code is never the result then: `sh -c 'server & exit 0'`
+   * passed without a receipt and failed with one.
+   */
+  async #settleWithoutReceipt(
+    child: SpawnedProcess,
+    leader: LeaderExit,
+    closed: Promise<ProcessClose>,
+    settlement: Promise<ProcessClose | { readonly kind: "timed-out" | "cancelled" }>,
+    interruptFirst: boolean,
+    output: CombinedOutputCapture,
+  ): Promise<RepositoryTestProcessResult> {
+    const pid = child.pid ?? -1;
+    const windows = this.#platform === "win32";
+    if (!windows && !this.#groupMayRemain(pid)) {
+      const first = await settlement;
+      if (first.kind === "closed") return exited(first.code, output, false);
+      if (first.kind === "error") return unreadExit(false, output);
+      const cleanup = await this.#terminate(child, closed, interruptFirst);
+      return {
+        termination: first.kind,
+        exitCode: cleanup.code,
+        ...output.result(),
+        cleanupUncertain: cleanup.uncertain,
+      };
+    }
+    // A Windows tree can be stopped only through its live leader's pid, which
+    // Windows may hand to another process once the leader exits; what an
+    // exited leader started is then left as it is, and the result says so.
+    const stop = () =>
+      windows && leader.ended() !== undefined
+        ? { code: null, uncertain: true }
+        : this.#terminate(child, closed, interruptFirst);
+    // The grace a closing command gets to finish and drain its last lines. A
+    // cancel or the check's own timeout ends it, as it would with a receipt.
+    const first = await within(settlement, this.#gracefulTimeoutMs);
+    if (first?.kind === "timed-out" || first?.kind === "cancelled") {
+      const cleanup = await stop();
+      return {
+        termination: first.kind,
+        exitCode: cleanup.code,
+        ...output.result(),
+        cleanupUncertain: cleanup.uncertain,
+      };
+    }
+    // A Windows close means the pipes are free, and an exited leader's pid is
+    // not asked about; off Windows the group must be empty as well.
+    if (first?.kind === "closed" && (windows || (await this.#waitForProcessGroupExit(pid))))
+      return exited(first.code, output, false);
+    const cleanup = await stop();
+    return unreadExit(cleanup.uncertain, output);
+  }
+
+  /** Whether the process group may still hold something; an unreadable answer counts as yes. */
+  #groupMayRemain(pid: number): boolean {
+    try {
+      return this.#processGroupExists(pid);
+    } catch {
+      return true;
+    }
   }
 
   async #waitForProcessGroupExit(pid: number): Promise<boolean> {
@@ -1262,6 +1398,27 @@ type ProcessClose =
     }
   | { readonly kind: "error" };
 
+/** How long a group already gone when signalled gets for its output to drain. */
+const GONE_DRAIN_MS = 1_000;
+
+interface LeaderExit {
+  /** The leader's own status, once it has exited; `code` is null when a signal ended it. */
+  readonly ended: () => { readonly code: number | null } | undefined;
+}
+
+/**
+ * The leader's own exit, taken from the event rather than `child.exitCode`, so
+ * it holds on every runtime the server runs on (Electron as Node packaged,
+ * Bun in development).
+ */
+function observeLeaderExit(child: SpawnedProcess): LeaderExit {
+  let status: { readonly code: number | null } | undefined;
+  child.once("exit", (code) => {
+    status = { code };
+  });
+  return { ended: () => status };
+}
+
 function observeClose(child: SpawnedProcess): Promise<ProcessClose> {
   return new Promise((resolve) => {
     let settled = false;
@@ -1298,14 +1455,19 @@ async function firstSettlement(
   }
 }
 
-async function closeWithin(
+function closeWithin(
   closed: Promise<ProcessClose>,
   timeoutMs: number,
 ): Promise<ProcessClose | undefined> {
+  return within(closed, timeoutMs);
+}
+
+/** What `settled` gives within `timeoutMs`, or undefined. */
+async function within<T>(settled: Promise<T>, timeoutMs: number): Promise<T | undefined> {
   let timeout: ReturnType<typeof setTimeout> | undefined;
   try {
     return await Promise.race([
-      closed,
+      settled,
       new Promise<undefined>((resolveTimeout) => {
         timeout = setTimeout(() => resolveTimeout(undefined), timeoutMs);
       }),
@@ -1506,6 +1668,19 @@ function exited(
     ...output.result(),
     cleanupUncertain,
   };
+}
+
+/** A spawn that failed after it returned: no process ran, so there is nothing to clean up. */
+function neverStarted(output: CombinedOutputCapture): RepositoryTestProcessResult {
+  return unavailable(false, output);
+}
+
+/** A process that started and whose exit status was not read. */
+function unreadExit(
+  cleanupUncertain: boolean,
+  output: CombinedOutputCapture,
+): RepositoryTestProcessResult {
+  return { ...unavailable(cleanupUncertain, output), launched: true };
 }
 
 function unavailable(

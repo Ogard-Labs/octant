@@ -6,7 +6,11 @@ import {
   type PinnedListenerExchangeRequest,
 } from "./pinnedListenerExchange";
 import { createRelayFallbackFetch } from "./pairedHostRelay";
-import { ListenerTrustRefused, type ListenerOriginTrust } from "./remoteListenerTrust";
+import {
+  ListenerTrustRefused,
+  ListenerUnreachable,
+  type ListenerOriginTrust,
+} from "./remoteListenerTrust";
 
 const ORIGIN = "https://100.101.102.103:8443";
 const PIN = `sha256-${Buffer.alloc(32, 1).toString("base64url")}`;
@@ -175,6 +179,42 @@ describe("a listener fetch over the phone's pinned exchange", () => {
     else await expect(refusalOf(answer)).resolves.toBe("not-private-address");
     expect(relayed).toHaveBeenCalledTimes(row.relays);
     expect(host.port.open).not.toHaveBeenCalled();
+  });
+
+  it("says which stage stopped a listener it could not reach", async () => {
+    const named = "https://studio.tail1234.ts.net:8443";
+    const gone = listener({ served: PIN, addresses: [] });
+    const unresolved = createExchangeListenerFetch({
+      origin: named,
+      trust: PINNED,
+      port: gone.port,
+    });
+    const attempt = unresolved(`${named}/api/remote/hello`);
+    await expect(attempt).rejects.toBeInstanceOf(ListenerUnreachable);
+    await expect(attempt).rejects.toMatchObject({ stage: "address" });
+
+    const silent: PinnedListenerExchangePort = {
+      resolve: async () => ["100.101.102.103"],
+      open: async () => ({ status: "failed", reason: "unreachable" }),
+    };
+    const direct = createExchangeListenerFetch({ origin: ORIGIN, trust: PINNED, port: silent });
+    await expect(direct(`${ORIGIN}/api/remote/hello`)).rejects.toMatchObject({ stage: "reach" });
+    const relayed = createExchangeListenerFetch({
+      origin: ORIGIN,
+      trust: PINNED,
+      port: silent,
+      throughRelay: true,
+    });
+    await expect(relayed(`${ORIGIN}/api/remote/hello`)).rejects.toMatchObject({ stage: "relay" });
+
+    const refused = createExchangeListenerFetch({
+      origin: ORIGIN,
+      trust: PINNED,
+      port: listener({ served: OTHER_PIN }).port,
+    });
+    await expect(refused(`${ORIGIN}/api/remote/hello`)).rejects.toMatchObject({
+      stage: "certificate",
+    });
   });
 
   it("dials the resolved private address for a named origin and sends no name for the handshake", async () => {

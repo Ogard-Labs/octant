@@ -70,7 +70,7 @@ export function DesignLayersPanel({
                 type="button"
                 variant="ghost"
               >
-                <Plus aria-hidden="true" size={14} />
+                <Plus aria-hidden="true" size={16} />
               </OctantButton>
             </OctantTooltip>
           )}
@@ -117,7 +117,7 @@ export function DesignLayersPanel({
                         type="button"
                         variant="ghost"
                       >
-                        <Copy aria-hidden="true" size={12} />
+                        <Copy aria-hidden="true" size={16} />
                       </OctantButton>
                     </OctantTooltip>
                     {block.frames.length > 1 ? (
@@ -129,7 +129,7 @@ export function DesignLayersPanel({
                           type="button"
                           variant="ghost"
                         >
-                          <Trash2 aria-hidden="true" size={12} />
+                          <Trash2 aria-hidden="true" size={16} />
                         </OctantButton>
                       </OctantTooltip>
                     ) : null}
@@ -144,7 +144,7 @@ export function DesignLayersPanel({
       <section className="design-studio__section design-studio__section--grow">
         <header className="design-studio__section-header">
           <span className="design-studio__section-title">
-            <Layers aria-hidden="true" size={12} />
+            <Layers aria-hidden="true" size={16} />
             Layers
           </span>
           <span className="design-studio__section-count">{String(layers.length)}</span>
@@ -199,9 +199,9 @@ export function DesignLayersPanel({
                         variant="ghost"
                       >
                         {layer.hidden ? (
-                          <EyeOff aria-hidden="true" size={12} />
+                          <EyeOff aria-hidden="true" size={16} />
                         ) : (
-                          <Eye aria-hidden="true" size={12} />
+                          <Eye aria-hidden="true" size={16} />
                         )}
                       </OctantButton>
                       <OctantButton
@@ -211,7 +211,7 @@ export function DesignLayersPanel({
                         type="button"
                         variant="ghost"
                       >
-                        <ArrowUp aria-hidden="true" size={12} />
+                        <ArrowUp aria-hidden="true" size={16} />
                       </OctantButton>
                       <OctantButton
                         aria-label={`Move ${layer.label} down`}
@@ -220,7 +220,7 @@ export function DesignLayersPanel({
                         type="button"
                         variant="ghost"
                       >
-                        <ArrowDown aria-hidden="true" size={12} />
+                        <ArrowDown aria-hidden="true" size={16} />
                       </OctantButton>
                       <OctantButton
                         aria-label={`Duplicate ${layer.label}`}
@@ -229,7 +229,7 @@ export function DesignLayersPanel({
                         type="button"
                         variant="ghost"
                       >
-                        <Copy aria-hidden="true" size={12} />
+                        <Copy aria-hidden="true" size={16} />
                       </OctantButton>
                       <OctantButton
                         aria-label={`Delete ${layer.label}`}
@@ -238,7 +238,7 @@ export function DesignLayersPanel({
                         type="button"
                         variant="ghost"
                       >
-                        <Trash2 aria-hidden="true" size={12} />
+                        <Trash2 aria-hidden="true" size={16} />
                       </OctantButton>
                     </span>
                   )}

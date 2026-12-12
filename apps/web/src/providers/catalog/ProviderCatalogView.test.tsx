@@ -207,6 +207,56 @@ describe("ProviderCatalogView", () => {
     await waitFor(() => expect(view.onConnect).toHaveBeenCalledWith(codexCandidate));
   });
 
+  it("offers Install for a missing Codex, says what runs, and adds it once found", async () => {
+    let finish: (value: { readonly status: "installed" }) => void = () => undefined;
+    const onInstallCli = vi.fn(
+      () => new Promise<{ readonly status: "installed" }>((resolve) => (finish = resolve)),
+    );
+    const onStopCliInstall = vi.fn(async () => undefined);
+    const view = props({ onInstallCli, onStopCliInstall });
+    const scanned = snapshot([codexCandidate]);
+    view.discovery = {
+      ...view.discovery!,
+      snapshot: snapshot([]),
+      onScan: vi.fn(async () => scanned),
+    };
+    render(<ProviderCatalogView {...view} />);
+    openSetup(/^Codex, /);
+    expect(
+      screen.getByText(
+        /Downloads Codex's installer from chatgpt\.com and runs it on this computer as you, then switches Codex on\. Octant cannot check the installer\./,
+      ),
+    ).toBeDefined();
+    expect(screen.getByRole("button", { name: "Look again" })).toBeDefined();
+    fireEvent.click(screen.getByRole("button", { name: "Install Codex" }));
+    expect(onInstallCli).toHaveBeenCalledWith("codex");
+    expect(await screen.findByText("Installing Codex…")).toBeDefined();
+    fireEvent.click(screen.getByRole("button", { name: "Stop" }));
+    expect(onStopCliInstall).toHaveBeenCalledWith("codex");
+    finish({ status: "installed" });
+    await waitFor(() => expect(view.onConnect).toHaveBeenCalledWith(codexCandidate));
+  });
+
+  it("says why an install failed and offers Try again", async () => {
+    const view = props({
+      onInstallCli: vi.fn(async () => ({
+        status: "failed" as const,
+        message: "The installer did not finish. Try again, or install it from its maker.",
+      })),
+    });
+    view.discovery = { ...view.discovery!, snapshot: snapshot([]) };
+    render(<ProviderCatalogView {...view} />);
+    openSetup(/^Codex, /);
+    fireEvent.click(screen.getByRole("button", { name: "Install Codex" }));
+    expect(
+      await screen.findByText(
+        "The installer did not finish. Try again, or install it from its maker.",
+      ),
+    ).toBeDefined();
+    expect(screen.getByRole("button", { name: "Try again" })).toBeDefined();
+    expect(view.onConnect).not.toHaveBeenCalled();
+  });
+
   it("closes the driver's setup when it sends a person to Providers & Models", () => {
     const view = props();
     const { rerender } = render(<ProviderCatalogView {...view} />);

@@ -140,6 +140,7 @@ function request(
     params: { id: linkId },
     method: route === "visitor-stream" || route === "visitor-page" ? "GET" : "POST",
     path: `/v/${linkId}${suffix}`,
+    query: "",
     headers,
     principal: { kind: "visitor", linkId },
     readBody: async (maxBytes) =>

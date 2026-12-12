@@ -1,4 +1,3 @@
-import { forkMergeBackSummary, handoffSummary } from "./providerSwitchHandoff";
 import type { CodeClient } from "@octant/client-runtime/code-client";
 import type {
   CodeBootstrap,
@@ -11,6 +10,7 @@ import type {
   CodeThreadView,
 } from "@octant/contracts/code";
 import {
+  type ApprovalAnswerOffers,
   MAX_CODE_EVIDENCE_BATCH_ITEMS,
   type CodeConversationTurn,
   type CodeTurnReviewPreview,
@@ -57,6 +57,8 @@ export type CodeProviderRequest =
       };
       /** The ask may also be answered with "Remember for this Project". */
       readonly canRememberForProject?: true;
+      /** What else the ask can be answered with: a decline reason, a session answer. */
+      readonly answers?: ApprovalAnswerOffers;
       /** The call this ask gates, when the runtime named one; its row holds the call's line. */
       readonly toolCallId?: string;
     }
@@ -146,8 +148,90 @@ export interface CodeConversationMessage {
   readonly forkMergeBacks?: ReadonlyArray<CodeForkMergeBack>;
   /** On a reply: finished subagents' results the host steered into its turn while it ran. */
   readonly steeredResults?: CodeConversationTurn["steeredResults"];
+  readonly steeredQuestions?: CodeConversationTurn["steeredQuestions"];
   /** On a reply: the person's messages the runtime took into its turn while it ran. */
   readonly steeredMessages?: CodeConversationTurn["steeredMessages"];
+}
+
+/**
+ * Whether a reply that ran in a session of its own follows `messageId`, the
+ * message that was newest when the host said the conversation was rewound
+ * after its latest session. Until one does, the rewind still stands: a turn
+ * that stopped before its session started left the old session holding the
+ * removed turns, and a mark dropped at the first message sent promised a
+ * copied session the host then did not make. A completed reply ran in a
+ * session, and a handoff is journaled only once its new session is ready.
+ */
+export function sessionStartedAfter(
+  conversation: ReadonlyArray<Pick<CodeConversationMessage, "id" | "role" | "status" | "handoff">>,
+  messageId: string,
+): boolean {
+  const marked =
+    messageId === "" ? -1 : conversation.findIndex((message) => message.id === messageId);
+  // Only a read replaces the conversation, and that read sets the mark again.
+  if (messageId !== "" && marked === -1) return false;
+  return conversation
+    .slice(marked + 1)
+    .some(
+      (message) =>
+        message.role === "assistant" &&
+        (message.status === "completed" || message.handoff !== undefined),
+    );
+}
+
+/** The part of a journaled handoff the transcript shows; the text itself stays on the host. */
+function handoffSummary(
+  event: Extract<CodeOperationEvent, { readonly kind: "context-handoff-attached" }>,
+): CodeConversationTurnHandoff {
+  switch (event.reason) {
+    case "provider-switch":
+    case "rewind":
+      return {
+        reason: event.reason,
+        previousProviderInstanceId: event.previousProviderInstanceId,
+        previousModelId: event.previousModelId,
+        messages: event.messages,
+        omissions: event.omissions,
+        externalContentIngested: event.externalContentIngested,
+        ...(event.inputReceipt === undefined ? {} : { inputReceipt: event.inputReceipt }),
+        ...(event.inherited === undefined ? {} : { inherited: event.inherited }),
+        ...(event.accountMoveTextCause === undefined
+          ? {}
+          : { accountMoveTextCause: event.accountMoveTextCause }),
+      };
+    case "fork":
+      return {
+        reason: event.reason,
+        forkedFrom: event.forkedFrom,
+        messages: event.messages,
+        omissions: event.omissions,
+        externalContentIngested: event.externalContentIngested,
+        ...(event.inputReceipt === undefined ? {} : { inputReceipt: event.inputReceipt }),
+      };
+    case "fork-native-session":
+      return { reason: event.reason, forkedFrom: event.forkedFrom };
+    case "rewind-native-session":
+      return {
+        reason: event.reason,
+        previousSessionId: event.previousSessionId,
+        throughOperationId: event.throughOperationId,
+      };
+    case "account-move-native-session":
+      return {
+        reason: event.reason,
+        previousProviderInstanceId: event.previousProviderInstanceId,
+        previousModelId: event.previousModelId,
+        previousSessionId: event.previousSessionId,
+      };
+  }
+}
+
+/** The part of a journaled merge delivery the transcript shows. */
+function forkMergeBackSummary(
+  event: Extract<CodeOperationEvent, { readonly kind: "fork-context-delivered" }>,
+): CodeForkMergeBack {
+  const { kind: _kind, mergeOperationId: _merge, ...mergeBack } = event;
+  return mergeBack;
 }
 
 function providerRequestFromEvent(event: CodeOperationEvent): CodeProviderRequest | undefined {
@@ -167,6 +251,7 @@ function providerRequestFromEvent(event: CodeOperationEvent): CodeProviderReques
             },
           }),
       ...(event.canRememberForProject === true ? { canRememberForProject: true } : {}),
+      ...(event.answers === undefined ? {} : { answers: event.answers }),
       ...(event.toolCallId === undefined ? {} : { toolCallId: String(event.toolCallId) }),
     };
   }
@@ -609,6 +694,7 @@ async function projectConversationTurns(
       ...(turn.stallNotice === undefined ? {} : { stallNotice: turn.stallNotice }),
       ...(turn.forkMergeBacks === undefined ? {} : { forkMergeBacks: turn.forkMergeBacks }),
       ...(turn.steeredResults === undefined ? {} : { steeredResults: turn.steeredResults }),
+      ...(turn.steeredQuestions === undefined ? {} : { steeredQuestions: turn.steeredQuestions }),
       ...(turn.steeredMessages === undefined ? {} : { steeredMessages: turn.steeredMessages }),
     });
     const steps = turn.steps ?? [];

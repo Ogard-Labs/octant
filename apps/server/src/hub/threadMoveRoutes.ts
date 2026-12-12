@@ -1,8 +1,8 @@
 // The destination's routes for a thread move another member sends. Each is
 // signed like every member request, but the move carries no authority of its
-// own: the offer is accepted only against a one-time ticket an owner made on
-// this host with a fresh unlock, naming this sender, and every later request
-// names a move that sender owns.
+// own: the offer is accepted on the sender's Move in grant, as the person's own
+// thread only with a one-time ticket an owner made on this host with a fresh
+// unlock, and every later request names a move that sender owns.
 
 import { HUB_LINK_HEADER, HUB_PEER_KEY_HEADER } from "./hubLink";
 import { readBody, refused } from "./hubLinkRoutes";
@@ -18,7 +18,9 @@ const NO_STORE = { "cache-control": "no-store" } as const;
 
 /** The body cap each route holds a request to; only a chunk carries part bytes. */
 export const THREAD_MOVE_ROUTE_BODY_BYTES: Readonly<Record<string, number>> = {
-  [THREAD_MOVE_ROUTES.offer]: 256 * 1024,
+  // An agent's continuation of up to 120,000 characters, each of which JSON
+  // may write as a six-byte escape, beside the manifest and remotes.
+  [THREAD_MOVE_ROUTES.offer]: 1024 * 1024,
   [THREAD_MOVE_ROUTES.chunk]: THREAD_MOVE_CHUNK_MAX_BODY_BYTES,
   [THREAD_MOVE_ROUTES.finish]: 4_096,
   [THREAD_MOVE_ROUTES.commit]: 4_096,

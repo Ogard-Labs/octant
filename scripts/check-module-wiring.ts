@@ -87,6 +87,10 @@ export const KNOWN_ISLANDS: ReadonlyMap<string, string> = new Map([
     "Isolated Electron main entry bundled by scripts/smoke-browser-download-source.ts for the CI-only native HTTPS redirect proof. Remove when the smoke is retired or this entry is imported by product code.",
   ],
   [
+    "apps/desktop/src/browserFindZoom.native-smoke.ts",
+    "Isolated Electron main entry bundled by scripts/smoke-browser-find-zoom.ts for the CI-only native find-on-page and page-zoom proof. Remove when the smoke is retired or this entry is imported by product code.",
+  ],
+  [
     "apps/desktop/src/browserLocalNavigation.native-smoke.ts",
     "Isolated Electron main entry bundled by scripts/smoke-browser-local-navigation.ts for the CI-only native page-started local-navigation proof. Remove when the smoke is retired or this entry is imported by product code.",
   ],
@@ -711,7 +715,9 @@ export const KNOWN_UNCALLED_ENDPOINTS: ReadonlyMap<string, string> = new Map([
     "/api/hub/sign-in-request",
     "/api/hub/sign-in-outcome",
     "/api/hub/window-guest",
+    "/api/hub/usage",
     "/api/hub/public/forward",
+    "/api/hub/public/forward-relay",
     "/api/hub/public/sealing-key",
     "/api/hub/public/webhook-endpoints",
     "/api/hub/public/webhook-delivery",
@@ -724,10 +730,6 @@ export const KNOWN_UNCALLED_ENDPOINTS: ReadonlyMap<string, string> = new Map([
     endpoint,
     "Member-to-member request that a hub, standby, or spoke signs and sends over the private listener from apps/server (hubService.ts, spokeLinkService.ts, failoverService.ts, wakeService.ts, spokeWakeService.ts, pushService.ts, spokePushService.ts, provisionService.ts, spokeProvisionService.ts, signInService.ts, spokeSignInService.ts, publicEntranceForwarding.ts, webhookLinks.ts, visitorLinks.ts, publicStandIn.ts, relayLinks.ts), which builds the path itself; no window or device calls it. Remove when the checker counts apps/server as a caller of its own listener's routes.",
   ]),
-  [
-    "/api/hub/usage",
-    "A spoke's plan-limit readings, served to a hub its person ticked Usage for (docs/design/hub-and-spokes.md, What the hub may do on a spoke). The hub's merged usage view that reads it comes with the cross-host read. Remove once that view calls it.",
-  ],
   ...["/api/hub/guest", "/api/hub/guest-roster"].map((endpoint): [string, string] => [
     endpoint,
     "Served to a guest's signed request from the phone app, which builds the path inside the guest client in packages/client-runtime (hubGuestClient.ts); no window script names it. Remove when the checker counts packages/client-runtime as a caller of a host route.",
@@ -736,17 +738,24 @@ export const KNOWN_UNCALLED_ENDPOINTS: ReadonlyMap<string, string> = new Map([
     "/api/hub/peer/delegations",
     "/api/hub/peer/delegations/status",
     "/api/hub/peer/delegations/cancel",
+    "/api/hub/peer/delegations/read",
+    "/api/hub/peer/delegations/follow-up",
+    "/api/hub/peer/delegations/answer",
     "/api/hub/peer/delegations/projects",
   ].map((endpoint): [string, string] => [
     endpoint,
     "A delegating spoke signs and sends this over the private listener from apps/server (delegatingSpokeService.ts), which builds the path itself; no window or device calls it. Remove when the checker counts apps/server as a caller of its own listener's routes.",
   ]),
-  ...["/api/hub/peer/threads", "/api/hub/peer/threads/read", "/api/hub/peer/threads/state"].map(
-    (endpoint): [string, string] => [
-      endpoint,
-      "A hub member signs and sends this over the private listener from apps/server (remoteThreadsClient.ts), which builds the path itself; no window or device calls it. Remove when the checker counts apps/server as a caller of its own listener's routes.",
-    ],
-  ),
+  ...[
+    "/api/hub/peer/threads",
+    "/api/hub/peer/threads/read",
+    "/api/hub/peer/threads/state",
+    "/api/hub/peer/threads/act",
+    "/api/hub/peer/threads/grant",
+  ].map((endpoint): [string, string] => [
+    endpoint,
+    "A hub member signs and sends this over the private listener from apps/server (remoteThreadsClient.ts), which builds the path itself; no window or device calls it. Remove when the checker counts apps/server as a caller of its own listener's routes.",
+  ]),
   ...[
     "/api/hub/peer/thread-moves",
     "/api/hub/peer/thread-moves/chunk",

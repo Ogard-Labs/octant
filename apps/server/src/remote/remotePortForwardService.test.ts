@@ -691,4 +691,86 @@ describe("a port forward for a device the hub introduced", () => {
       },
     });
   });
+
+  it("lists only the asking device's active forwards and closes one immediately with device-closed attribution", async () => {
+    const port = await echoServer();
+    const { forwards, appended } = service();
+    const own = await forwards.open({
+      deviceId: DEVICE,
+      asker: "host-person",
+      sessionIdDigest: SESSION,
+      request: request(port),
+    });
+    const other = await forwards.open({
+      deviceId: "99999999-9999-4999-8999-999999999999",
+      asker: "host-person",
+      sessionIdDigest: "other-session-digest",
+      request: request(port + 1),
+    });
+    if (own.kind !== "remote-port-forward-opened" || other.kind !== "remote-port-forward-opened") {
+      throw new Error("expected forwards to open");
+    }
+
+    const listed = forwards.listForDevice({ deviceId: DEVICE, sessionIdDigest: SESSION });
+    expect(listed.forwards).toEqual([
+      expect.objectContaining({
+        forwardId: own.forward.forwardId,
+        port,
+        connections: 0,
+      }),
+    ]);
+
+    // Closing another device's forward does not touch it.
+    expect(
+      forwards.closeForDevice({
+        deviceId: DEVICE,
+        sessionIdDigest: SESSION,
+        forwardId: String(other.forward.forwardId),
+      }),
+    ).toEqual({
+      kind: "remote-port-forward-not-found",
+      forwardId: other.forward.forwardId,
+    });
+    expect(forwards.openCount("99999999-9999-4999-8999-999999999999")).toBe(1);
+
+    // Closing own forward cuts an active connection immediately and journals device-closed.
+    const accepted = await forwards.accept({
+      deviceId: DEVICE,
+      sessionIdDigest: SESSION,
+      forwardId: String(own.forward.forwardId),
+    });
+    if (accepted.kind !== "upgraded") throw new Error(accepted.reason);
+    const upgrade = takeWebSocketUpgrade(accepted.response);
+    if (upgrade === undefined) throw new Error("missing upgrade");
+    const closedCodes: number[] = [];
+    const events = upgrade.open({
+      send: () => undefined,
+      close: (code) => closedCodes.push(code),
+    });
+
+    expect(
+      forwards.closeForDevice({
+        deviceId: DEVICE,
+        sessionIdDigest: SESSION,
+        forwardId: String(own.forward.forwardId),
+      }),
+    ).toEqual({
+      kind: "remote-port-forward-closed",
+      forwardId: own.forward.forwardId,
+    });
+    expect(closedCodes).toEqual([1008]);
+    events.closed(1008, "This forward ended.");
+    expect(forwards.listForDevice({ deviceId: DEVICE, sessionIdDigest: SESSION }).forwards).toEqual(
+      [],
+    );
+    expect(appended().at(-1)).toEqual({
+      name: "remote-server.forward-closed@1",
+      payload: {
+        forwardId: own.forward.forwardId,
+        deviceId: DEVICE,
+        port,
+        reason: "device-closed",
+      },
+    });
+  });
 });

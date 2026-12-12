@@ -15,7 +15,14 @@ import {
   keepStacksTogether,
   pullRequestStackPlaces,
 } from "@octant/domain/pull-request-stack-policy";
+import {
+  CHECK_PRESENTATION,
+  PULL_REQUEST_PRESENTATION,
+  REVIEW_PRESENTATION,
+  type StatusTone,
+} from "@octant/theme/status-presentation";
 import { MOBILE_COPY } from "../copy";
+import type { StillStatusGlyph } from "../ui/statusPresentation";
 import type { MobileHostHealth } from "../session/MobileHostSessionHub";
 import type {
   PullRequestGroupBy,
@@ -529,93 +536,126 @@ export function listPullRequestProjects(
   return options.sort((a, b) => a.name.localeCompare(b.name, undefined, { sensitivity: "base" }));
 }
 
-export type PullRequestTone = "success" | "danger" | "warning" | "merged" | "neutral";
+/** A state's word, tone and glyph on a pull request's page or row. */
+export interface PullRequestStatus {
+  readonly label: string;
+  readonly tone: StatusTone;
+  readonly glyph: StillStatusGlyph;
+}
+
+/** What a pull request is: open, a draft, merged or closed. */
+export type PullRequestState = "open" | "draft" | "merged" | "closed";
+
+export function pullRequestState(
+  row: Pick<CodeProjectPullRequestRow, "state" | "draft">,
+): PullRequestState {
+  if (row.state === "merged" || row.state === "closed") return row.state;
+  return row.draft ? "draft" : "open";
+}
+
+const PULL_REQUEST_STATE_LABEL: Readonly<Record<PullRequestState, string>> = {
+  open: MOBILE_COPY.pullRequestOpen,
+  draft: MOBILE_COPY.pullRequestDraft,
+  merged: MOBILE_COPY.pullRequestMerged,
+  closed: MOBILE_COPY.pullRequestClosed,
+};
 
 export function pullRequestStateChip(row: Pick<CodeProjectPullRequestRow, "state" | "draft">): {
   readonly label: string;
-  readonly tone: PullRequestTone;
+  readonly state: PullRequestState;
 } {
-  if (row.state === "merged") return { label: MOBILE_COPY.pullRequestMerged, tone: "merged" };
-  if (row.state === "closed") return { label: MOBILE_COPY.pullRequestClosed, tone: "danger" };
-  if (row.draft) return { label: MOBILE_COPY.pullRequestDraft, tone: "neutral" };
-  return { label: MOBILE_COPY.pullRequestOpen, tone: "success" };
+  const state = pullRequestState(row);
+  return { label: PULL_REQUEST_STATE_LABEL[state], state };
 }
 
 /**
- * The single quiet trailing attention chip matching desktop's row anatomy:
- * only the one fact that holds the pull request back, or undefined when ready.
+ * The glyph a pull request leads with, and the state that colours it. Only
+ * the pull request's own state decides it: its checks and review once tinted
+ * nothing here, and must not, since they say theirs in words of their own.
+ */
+export function pullRequestStateMark(row: Pick<CodeProjectPullRequestRow, "state" | "draft">): {
+  readonly state: PullRequestState;
+  readonly glyph: StillStatusGlyph;
+} {
+  const state = pullRequestState(row);
+  return { state, glyph: PULL_REQUEST_PRESENTATION[state].glyph };
+}
+
+/**
+ * The single quiet trailing chip matching the desktop's row anatomy: the
+ * pull request's state when it is not open (the phone draws a draft and a
+ * closed request with the open one's glyph, so the word says which), else the
+ * one fact that holds it back, or undefined when ready.
  */
 export function pullRequestRowAttention(
   row: CodeProjectPullRequestRow,
-): { readonly label: string; readonly tone: PullRequestTone } | undefined {
-  if (row.state === "merged") return { label: MOBILE_COPY.pullRequestMerged, tone: "merged" };
-  if (row.state === "closed") return { label: MOBILE_COPY.pullRequestClosed, tone: "danger" };
-  if (row.draft) return undefined;
+):
+  | { readonly label: string; readonly state: Exclude<PullRequestState, "open"> }
+  | { readonly label: string; readonly tone: StatusTone }
+  | undefined {
+  const state = pullRequestState(row);
+  if (state !== "open") return { label: PULL_REQUEST_STATE_LABEL[state], state };
   if (row.mergeability === "conflicting") {
-    return { label: MOBILE_COPY.pullRequestConflicting, tone: "danger" };
+    return { label: MOBILE_COPY.pullRequestConflicting, tone: "negative" };
   }
   if (row.checks === "failing") {
-    return { label: MOBILE_COPY.pullRequestChecksFailing, tone: "danger" };
+    return { label: MOBILE_COPY.pullRequestChecksFailing, tone: CHECK_PRESENTATION.failing.tone };
   }
   if (row.review === "changes-requested") {
-    return { label: MOBILE_COPY.pullRequestReviewChanges, tone: "danger" };
+    return {
+      label: MOBILE_COPY.pullRequestReviewChanges,
+      tone: REVIEW_PRESENTATION["changes-requested"].tone,
+    };
   }
   if (row.checks === "pending") {
-    return { label: MOBILE_COPY.pullRequestChecksPending, tone: "warning" };
+    return { label: MOBILE_COPY.pullRequestChecksPending, tone: CHECK_PRESENTATION.pending.tone };
   }
   if (row.review === "pending") {
-    return { label: MOBILE_COPY.pullRequestReviewPending, tone: "warning" };
+    return { label: MOBILE_COPY.pullRequestReviewPending, tone: REVIEW_PRESENTATION.pending.tone };
   }
   return undefined;
 }
 
-export function pullRequestChecks(row: CodeProjectPullRequestRow): {
-  readonly label: string;
-  readonly tone: PullRequestTone;
-} {
+export function pullRequestChecks(row: CodeProjectPullRequestRow): PullRequestStatus {
   const counted =
     row.checkCounts === undefined
       ? undefined
       : MOBILE_COPY.pullRequestChecksCount(row.checkCounts.passed, row.checkCounts.total);
+  const { tone, glyph } = CHECK_PRESENTATION[row.checks];
   switch (row.checks) {
     case "passing":
-      return { label: counted ?? MOBILE_COPY.pullRequestChecksPassing, tone: "success" };
+      return { label: counted ?? MOBILE_COPY.pullRequestChecksPassing, tone, glyph };
     case "failing":
-      return { label: counted ?? MOBILE_COPY.pullRequestChecksFailing, tone: "danger" };
+      return { label: counted ?? MOBILE_COPY.pullRequestChecksFailing, tone, glyph };
     case "pending":
-      return { label: counted ?? MOBILE_COPY.pullRequestChecksPending, tone: "warning" };
+      return { label: counted ?? MOBILE_COPY.pullRequestChecksPending, tone, glyph };
     case "unknown":
-      return { label: MOBILE_COPY.pullRequestChecksUnknown, tone: "neutral" };
+      return { label: MOBILE_COPY.pullRequestChecksUnknown, tone, glyph };
   }
 }
 
-export function pullRequestReview(row: CodeProjectPullRequestRow): {
-  readonly label: string;
-  readonly tone: PullRequestTone;
-} {
-  switch (row.review) {
-    case "approved":
-      return { label: MOBILE_COPY.pullRequestReviewApproved, tone: "success" };
-    case "changes-requested":
-      return { label: MOBILE_COPY.pullRequestReviewChanges, tone: "danger" };
-    case "pending":
-      return { label: MOBILE_COPY.pullRequestReviewPending, tone: "warning" };
-    case "none":
-      return { label: MOBILE_COPY.pullRequestReviewNone, tone: "neutral" };
-    case "unknown":
-      return { label: MOBILE_COPY.pullRequestReviewUnknown, tone: "neutral" };
-  }
+const REVIEW_LABEL: Readonly<Record<CodeProjectPullRequestRow["review"], string>> = {
+  approved: MOBILE_COPY.pullRequestReviewApproved,
+  "changes-requested": MOBILE_COPY.pullRequestReviewChanges,
+  pending: MOBILE_COPY.pullRequestReviewPending,
+  none: MOBILE_COPY.pullRequestReviewNone,
+  unknown: MOBILE_COPY.pullRequestReviewUnknown,
+};
+
+export function pullRequestReview(row: CodeProjectPullRequestRow): PullRequestStatus {
+  const { tone, glyph } = REVIEW_PRESENTATION[row.review];
+  return { label: REVIEW_LABEL[row.review], tone, glyph };
 }
 
 export function pullRequestMergeability(row: CodeProjectPullRequestRow): {
   readonly label: string;
-  readonly tone: PullRequestTone;
+  readonly tone: StatusTone;
 } {
   switch (row.mergeability) {
     case "mergeable":
-      return { label: MOBILE_COPY.pullRequestMergeable, tone: "success" };
+      return { label: MOBILE_COPY.pullRequestMergeable, tone: "positive" };
     case "conflicting":
-      return { label: MOBILE_COPY.pullRequestConflicting, tone: "danger" };
+      return { label: MOBILE_COPY.pullRequestConflicting, tone: "negative" };
     case "unknown":
       return { label: MOBILE_COPY.pullRequestMergeabilityUnknown, tone: "neutral" };
   }

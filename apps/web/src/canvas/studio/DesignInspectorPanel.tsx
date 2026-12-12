@@ -574,7 +574,7 @@ export function DesignInspectorPanel({
                       type="button"
                       variant="ghost"
                     >
-                      <Paperclip aria-hidden="true" size={12} />
+                      <Paperclip aria-hidden="true" size={16} />
                     </OctantButton>
                   </OctantTooltip>
                 )}
@@ -586,7 +586,7 @@ export function DesignInspectorPanel({
                     type="button"
                     variant="ghost"
                   >
-                    <Copy aria-hidden="true" size={12} />
+                    <Copy aria-hidden="true" size={16} />
                   </OctantButton>
                 </OctantTooltip>
                 <OctantTooltip label="Delete layer">
@@ -597,7 +597,7 @@ export function DesignInspectorPanel({
                     type="button"
                     variant="ghost"
                   >
-                    <Trash2 aria-hidden="true" size={12} />
+                    <Trash2 aria-hidden="true" size={16} />
                   </OctantButton>
                 </OctantTooltip>
               </span>
@@ -909,7 +909,7 @@ export function DesignInspectorPanel({
               type="button"
               variant="secondary"
             >
-              <Download aria-hidden="true" size={12} />
+              <Download aria-hidden="true" size={16} />
               Download
             </OctantButton>
           </div>
@@ -1018,7 +1018,7 @@ export function DesignInspectorPanel({
                       type="button"
                       variant="ghost"
                     >
-                      <X aria-hidden="true" size={12} />
+                      <X aria-hidden="true" size={16} />
                     </OctantButton>
                   )}
                 </span>

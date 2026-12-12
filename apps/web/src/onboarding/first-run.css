@@ -261,7 +261,7 @@
 }
 
 .first-run__summary[data-overall="action-required"] .first-run__summary-icon {
-  color: var(--oct-warn-fg);
+  color: var(--octant-warning-text);
 }
 
 .first-run__summary[data-overall="authority-unavailable"] .first-run__summary-icon {
@@ -337,6 +337,23 @@
 .first-run__provider--with-glyph > .setrow-hint {
   grid-column: 2;
   grid-row: 2;
+  margin: 0;
+}
+
+/* Install on a missing Claude Code or Codex sits under the name and state,
+   with the sentence that says what runs before its button. */
+.first-run__provider--with-glyph > .first-run__install {
+  grid-column: 2;
+  grid-row: 3;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--oct-space-2) var(--oct-space-3);
+  padding-block: var(--oct-space-1);
+}
+
+.first-run__install > .setrow-hint {
+  flex-basis: 100%;
   margin: 0;
 }
 

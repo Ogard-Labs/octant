@@ -217,6 +217,12 @@ describe("resolving what the right utility dock shows", () => {
         scope: "thread",
       },
       {
+        id: "navigator",
+        label: "Navigator",
+        modes: ["chat", "work", "code"],
+        scope: "thread",
+      },
+      {
         id: "browser",
         label: "Browser",
         modes: ["work", "code"],
@@ -225,7 +231,7 @@ describe("resolving what the right utility dock shows", () => {
       {
         id: "files",
         label: "Files",
-        modes: ["work", "code"],
+        modes: ["chat", "work", "code"],
         scope: "thread",
       },
       {
@@ -265,9 +271,15 @@ describe("resolving what the right utility dock shows", () => {
         scope: "thread",
       },
       {
+        id: "pull-request",
+        label: "Pull request",
+        modes: ["chat", "work", "code"],
+        scope: "thread",
+      },
+      {
         id: "terminal",
         label: "Terminal",
-        modes: ["code"],
+        modes: ["work", "code"],
         scope: "thread",
       },
       {
@@ -291,7 +303,7 @@ describe("resolving what the right utility dock shows", () => {
       {
         id: "desktop",
         label: "Desktop",
-        modes: ["code"],
+        modes: ["work", "code"],
         scope: "thread",
       },
       {
@@ -358,6 +370,20 @@ describe("resolving what the right utility dock shows", () => {
     });
   });
 
+  it("a Work window offers the Project terminal with Developer tools off", () => {
+    // Nothing about a Work Project's Developer tools switch reaches the dock:
+    // the Terminal is offered to every Work thread, and opens its Project's.
+    expect(
+      resolveRightUtilityDockSurface({
+        activeMode: "work",
+        activeThreadId: "30000000-0000-4000-8000-000000000003",
+        connectionState: "connected",
+        presentationAvailability: "available",
+        savedSurface: "terminal",
+      }),
+    ).toEqual({ kind: "surface", surface: surface("terminal") });
+  });
+
   it("does not offer a mode-incompatible utility", () => {
     expect(
       resolveRightUtilityDockSurface({
@@ -370,7 +396,7 @@ describe("resolving what the right utility dock shows", () => {
     ).toEqual({ kind: "closed", reason: "mode-invalid" });
   });
 
-  it("offers Agents, Tasks, and Artifacts for a Chat thread", () => {
+  it("offers Agents, Navigator, Files, Tasks, Artifacts, and a named Pull request tab for a Chat thread", () => {
     for (const { id } of RIGHT_UTILITY_DOCK_SURFACES) {
       expect(
         resolveRightUtilityDockSurface({
@@ -381,11 +407,30 @@ describe("resolving what the right utility dock shows", () => {
           savedSurface: id,
         }),
       ).toEqual(
-        id === "agents" || id === "tasks" || id === "artifacts"
+        id === "agents" ||
+          id === "navigator" ||
+          id === "files" ||
+          id === "tasks" ||
+          id === "artifacts" ||
+          id === "pull-request"
           ? { kind: "surface", surface: surface(id) }
           : { kind: "closed", reason: "mode-invalid" },
       );
     }
+  });
+
+  it("opens a pull-request tab even when the active pane holds no thread", () => {
+    expect(
+      resolveRightUtilityDockSurface({
+        activeMode: "code",
+        connectionState: "connected",
+        presentationAvailability: "available",
+        savedSurface: "pull-request",
+      }),
+    ).toEqual({
+      kind: "surface",
+      surface: surface("pull-request"),
+    });
   });
 
   it("closes a restored pull-request list on a Work thread instead of promising a list", () => {
@@ -426,7 +471,7 @@ describe("resolving what the right utility dock shows", () => {
     });
   });
 
-  it.each(["context", "project-memory", "navigator", "code-environment", "thread"] as const)(
+  it.each(["context", "project-memory", "code-environment", "thread"] as const)(
     "refuses a restored %s tab and opens nothing",
     (savedSurface) => {
       expect(

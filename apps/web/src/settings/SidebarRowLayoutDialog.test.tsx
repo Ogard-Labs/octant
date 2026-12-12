@@ -28,7 +28,11 @@ describe("SidebarRowLayoutDialog", () => {
     const user = userEvent.setup();
     render(<ControlledDialog initialView="activity" />);
 
+    // The default row names a remote computer on its third line; hidden, the
+    // preview drops it.
     const preview = screen.getByRole("region", { name: "Row preview" });
+    expect(within(preview).getAllByText("Studio Mac").length).toBeGreaterThan(0);
+    await user.click(screen.getByRole("button", { name: "Hide Environment" }));
     expect(within(preview).queryByText("Studio Mac")).toBeNull();
 
     // Reveal Environment on the row and confirm it appears in the live preview.
@@ -57,19 +61,19 @@ describe("SidebarRowLayoutDialog", () => {
         .querySelector('[data-row-height="uniform"]'),
     ).not.toBeNull();
 
-    const middleBefore = screen.getAllByRole("button", {
+    const middleBefore = screen.queryAllByRole("button", {
       name: "Remove spacer from middle line",
     }).length;
     await user.click(screen.getByRole("button", { name: "Spacer" }));
-    expect(screen.getAllByRole("button", { name: "Remove spacer from middle line" })).toHaveLength(
-      middleBefore + 1,
-    );
+    expect(
+      screen.queryAllByRole("button", { name: "Remove spacer from middle line" }),
+    ).toHaveLength(middleBefore + 1);
 
     await user.click(screen.getByRole("button", { name: "Reset" }));
     expect(fitEach).toHaveAttribute("aria-checked", "true");
-    expect(screen.getAllByRole("button", { name: "Remove spacer from middle line" })).toHaveLength(
-      middleBefore,
-    );
+    expect(
+      screen.queryAllByRole("button", { name: "Remove spacer from middle line" }),
+    ).toHaveLength(middleBefore);
   });
 
   it("applies presets, edits hidden display before showing, shifts in-line, copies views, and previews live threads", async () => {
@@ -94,7 +98,8 @@ describe("SidebarRowLayoutDialog", () => {
     expect(within(preview).getByText("My actual sidebar thread")).toBeInTheDocument();
     await user.click(screen.getByRole("button", { name: "Sample" }));
 
-    // Edit Environment display while it is still hidden, then reveal it and verify Icon only persists.
+    // Edit Environment display while it is hidden, then reveal it and verify Icon only persists.
+    await user.click(screen.getByRole("button", { name: "Hide Environment" }));
     await user.click(screen.getByRole("combobox", { name: "Environment display" }));
     await user.click(await screen.findByRole("option", { name: "Icon only" }));
     await user.click(screen.getByRole("button", { name: "Show Environment" }));
@@ -103,7 +108,9 @@ describe("SidebarRowLayoutDialog", () => {
 
     // Apply Detailed preset: Time and status renders labels ("Working 4m") and PR shows checks.
     await user.click(screen.getByRole("button", { name: "Detailed" }));
-    expect(within(preview).getByText("Working 4m")).toBeInTheDocument();
+    expect(preview.querySelector(".sidebar-navigation__thread-state")).toHaveTextContent(
+      /^Working 4m$/,
+    );
     expect(preview.querySelector('[data-checks="passing"]')).not.toBeNull();
 
     // Shift Project name left past Project icon within the middle line.
@@ -117,7 +124,9 @@ describe("SidebarRowLayoutDialog", () => {
     // Switch to Projects and copy from Activity & Status: Project fields are stripped cleanly.
     await user.click(screen.getByRole("button", { name: "Projects" }));
     await user.click(screen.getByRole("button", { name: "Copy from Activity & Status" }));
-    expect(within(preview).getByText("Working 4m")).toBeInTheDocument();
+    expect(preview.querySelector(".sidebar-navigation__thread-state")).toHaveTextContent(
+      /^Working 4m$/,
+    );
     expect(screen.queryByRole("button", { name: "Hide Project name" })).toBeNull();
   });
 });

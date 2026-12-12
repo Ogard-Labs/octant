@@ -21,6 +21,8 @@ export const COPIED_WINDOW_PREFERENCES: ReadonlyArray<{
   { key: "octant.code.diff-layout.v1", reason: "Diff layout." },
   { key: "octant.code.diff-ignore-whitespace.v1", reason: "Diff whitespace choice." },
   { key: "octant.composer.while-turn-runs.v1", reason: "What sending does during a turn." },
+  { key: "octant.composer.send-key.v1", reason: "Which key sends a prompt." },
+  { key: "octant.composer.markdown-as-you-type.v1", reason: "Markdown as you type." },
   { key: "octant.theme-mode", reason: "Light, dark or system appearance." },
   { key: "octant.shell.sidebar-collapsed.v1", reason: "Sidebar layout." },
   { key: "octant.sidebar.activity-view.v1*", reason: "Sidebar activity view per mode." },

@@ -593,6 +593,7 @@ describe("mapCodexMessage", () => {
             owner: "acme",
             repository: "app",
             number: 44,
+            host: "github.com",
           },
         ],
       }),

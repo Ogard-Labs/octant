@@ -1,12 +1,12 @@
 # Settings
 
-How Settings is organised and what its particular pages hold. The kit every Settings page is built from (page header, sections, rows, compact rows, saved state, destructive groups) is in [DESIGN.md: Settings layout](../../DESIGN.md#settings-layout); provider catalog and model endpoint pages are in [Providers and model endpoints](model-endpoints.md).
+How Settings is organised and what its particular pages hold. The kit every Settings page is built from (page header, sections, rows, compact rows, saved state, destructive groups) is in [DESIGN.md: Settings page](../../DESIGN.md#settings-page); provider catalog and model endpoint pages are in [Providers and model endpoints](model-endpoints.md).
 
 ## Settings sheet
 
 Settings opens as a sheet over the app (`OctantSheet`): a floating surface
-that takes the window less its margin, at most 1280 by 1000px (the rail, the
-920px measure and its gutters), on the float fill with the pop shadow, over the
+that takes the window less its margin, at most 1280 by 1000px (the 232px rail,
+the 760px reading column and its gutters), on the float fill with the pop shadow, over the
 sheet's own scrim. At 1040 by 760px it stood as a small panel in the middle of
 a large window (maintainer request, 2026-11-30). Settings opens no second panel
 over itself for an editor: what a page edits is edited on the page. A
@@ -22,8 +22,8 @@ width is the full-window page's). A section's card steps up from the sheet's
 own fill. A native Browser page leaves the window while the sheet is up, as it
 does for a dialog. It closes with the
 close control in its top right corner, with Escape, or with a press on the window behind
-it, and focus returns to where it was. The close control's glyph stands 20px
-in from the top and from the right edge, in a corner rounded at 20px, on the
+it, and focus returns to where it was. The close control's glyph stands as far
+in from the top as from the right edge, in a corner rounded at 20px, on the
 line of the rail's "Settings" title (maintainer request, 2026-11-30: where a
 close control is looked for). On the page gutter it stood 38px in from the
 right and 14px from the top; on the reading column's edge, tried the same day,
@@ -41,8 +41,17 @@ workspace at every width.
 
 ## Groups and pages
 
-Settings is the same shell with a 920px measure and its own
-navigation rail; the rail names each group of pages with a quiet label and
+Settings is a full-canvas two-column studio: a 232px left navigation rail parted
+by one vertical hairline from a centered 760px reading column without an inset
+outer workspace box (maintainer redesign, 2026-12-11). Appearance presents
+illustrated mini-window theme cards (System, Light, Dark) with an accent-ringed
+active selection, full-fill Accent and custom seed swatches with hex readouts
+and one-click Reset, quick-access **UI font**, **Code font**, **Font size**,
+and macOS **Smooth text** controls under **Fonts** (live-synced with Settings ›
+Text), and a one-click Start-screen backdrop toggle; Sidebar's
+Thread rows editor surfaces Compact/Default/Detailed presets beside the live
+preview and keeps custom field zones behind a Customize fields disclosure.
+The rail names each group of pages with a quiet label and
 draws no hairline between groups. When the page list is taller than the rail, it
 fades over 24px at the bottom edge while more lies below, and at the top edge
 once scrolled, so a page cut off at the sheet's foot reads as a list that scrolls
@@ -66,11 +75,20 @@ had grown to fifty settings, Appearance to forty and General to thirty-eight,
 while GitHub, Linear, Web search, Device tools and To-dos held one to three
 each, and Chat and Work each held a single section of defaults). Keybindings
 and Usage are one tool each and stay pages. **Appearance** holds the colour
-scheme, the window's glass, accessibility, and theme import and export;
+scheme, the window's glass, UI and code font pickers with base size and macOS
+Smooth text, accessibility, and theme import and export;
 **Background** holds what is drawn behind the window's content, under one
 heading, Source and effect; **Text** holds Typography (the interface, code and
-terminal fonts) and Reading (transcript text size and width, and reply
-detail). **Chat & Work** holds Chat defaults, Work defaults, and Replies (Stream
+terminal fonts), Reading (transcript text size and width, and reply
+detail) and Terminal. Terminal's settings are this client's own, kept with it
+like its keybindings, and never reach the host: **Terminal scrollback**, the
+lines each terminal keeps to scroll back through and search, and how many a
+reopened window is replayed (10,000 by default, 1,000 to 100,000). Each
+terminal holds them in this window's memory, about 10 MB for 10,000 lines 80
+columns wide and more for wider ones, which is why it is a setting. **Ask
+before stopping a busy terminal**, on by default, asks before Stop terminal,
+Close or Restart ends a terminal while a program runs in it, naming the
+program; a terminal at its prompt never asks. **Chat & Work** holds Chat defaults, Work defaults, and Replies (Stream
 replies, which covers every mode's transcript).
 **Computer use** holds the plugin switch, guided setup, driver updates, **Remembered applications** listing each Project and application remembered from a below-Full-access approval with **Forget**, **Remembered desktop files** listing each Project whose agents' files into a disposable desktop on this machine were remembered, with **Forget**, and then **Device tools** and **Device tool updates**, the simulator and emulator tools Octant ships.
 **Integrations** opens on web search (the data policy, then the backends) and
@@ -86,10 +104,10 @@ it does not offer the name of a switched-off plugin's page. Web search's rules a
 [Web search backends](web-search-backends.md#settings). An earlier Privacy & data
 group had grown to seven pages answering three different questions, Modes stood
 apart from the models its pages choose, and Advanced held two pages. This computer opens on Computer resources (automatic or manual local-work limits,
-Pause new work, and **Keep the computer awake while agents work** — `While on
-power` by default, `Always`, or `Never`, with a quiet counts-only live status
-line on the desktop app that reports held, idle, or unavailable and never shows
-thread titles), ahead of the facts about the background service; General had
+Pause new work, and **Keep the computer awake while agents work** — `Always`
+by default, `While on power`, or `Never`, with a quiet counts-only status line
+that reports held, idle, or unavailable and never shows thread titles: live on
+the desktop app, and as of the last load in a window with no desktop app), ahead of the facts about the background service; General had
 opened on those ten rows, before who the person is. General opens on Your identity (the profile), followed by Your instructions (a
 multi-line field with its count, limit, a likely-secret warning, and Save,
 read-only where the window cannot change it) and Orchestration, the same field
@@ -101,7 +119,12 @@ back), which control the composer's Tab suggestion ([Thread view](thread-view.md
 and **While a turn runs** (Steer or Queue, Steer by default, kept on this
 device only), which says what a Work or Code message sent during a turn does
 ([Thread view](thread-view.md#message-queue-and-stop)),
-and ends on Notifications (what Octant sends while a person is away); Permissions holds the files no agent may touch, then the provider tools the person blocked,
+and ends on Notifications, which opens with **Desktop notifications** (Banner,
+Sound, Banner and sound, or Off for every banner; Banner by default in the
+desktop app and Off in a browser; kept on this device only) and its **Show
+notices in the app** switch, off by default
+([Workspace: Desktop notifications](workspace.md#desktop-notifications)), then
+what Octant sends while a person is away; Permissions holds the files no agent may touch, then the provider tools the person blocked,
 then the network places and servers agents may reach (Network limits, Safe
 networks, Servers), then what a person has already allowed (remembered
 websites, remembered tool approvals, public links); the counts and waits that
@@ -127,7 +150,7 @@ person's providers and their Defaults, then Find providers and Octant's own
 OpenCode copy, with the Provider catalog under them; Octant Harness
 opens with Model endpoints, every endpoint Octant calls over an API itself
 (OpenAI-compatible, Anthropic-compatible, Ollama, Azure AI Foundry), followed
-by model roles ([Model endpoints: Model roles](model-endpoints.md#model-roles)), helper agents, and Navigator's models; with no endpoint yet it offers three ways
+by model roles ([Model endpoints: Model roles](model-endpoints.md#model-roles)), helper agents, **Coordinator playbooks** (Steps per playbook, 16; Playbooks per Project, 32; Bytes per step result, 32,768; each with no ceiling, [Coordinator threads: Playbooks](coordinator-threads.md#playbooks)), and Navigator's models; with no endpoint yet it offers three ways
 in instead (Sign in with ChatGPT, Sign in with OpenRouter, Add endpoint), each
 sign-in one click with its terms as a consent line under the button. Voice &
 images holds transcription (one Transcribe with menu: Off, Apple Speech on
@@ -137,9 +160,11 @@ Download model button that fetches it on request), the dictation Language and Yo
 dictionary, speech, the Microphone dictation records from on this computer, a Test
 microphone row that plays a
 short clip back on this computer, the image profiles, custom image
-sources, and, once two image profiles are ready, **At Full access** with one
-select, **Image profile at Full access** (First ready profile, then each ready
-profile by name), the profile a thread at Full access uses instead of asking. The Provider catalog lists every bundled driver of both kinds and
+sources, and, once two image profiles are ready, **Used without asking** with one
+select, **Image profile used without asking** (First ready profile, then each ready
+profile by name), the profile a thread at Full access, or outside Strict,
+uses instead of asking when its Project keeps no choice (maintainer decision,
+2026-12-07). The Provider catalog lists every bundled driver of both kinds and
 sends each one to the page that configures it. A sign-in
 endpoint's row says who is signed in, its detail page offers sign out and
 sign in again, and its configuration fixes the base URL and asks for no key. The
@@ -147,8 +172,9 @@ instances, commands, and credentials are the same on every page. A setting lives
 on the page of the thing it changes, and a moved setting keeps answering links
 to its old page. Look & feel holds Appearance (theme, window glass, accessibility), Background,
 Text (typography, and Reading: transcript text size and width, Reply detail)
-and a separate Sidebar page (layout, destinations, sidebar
-background, and Thread rows: the slot-based row editor on the page itself, one
+and a separate Sidebar page (layout, plan usage at the icon rail's foot,
+destinations, where every place but Inbox can be hidden and Inbox's row says
+"Always shown" in place of the choice, sidebar background, and Thread rows: the slot-based row editor on the page itself, one
 list at a time (Activity & Status, Projects), with Copy from the other list and
 Reset on its first line and a live preview beside the layout at a sidebar's
 width; under 720px of page the preview goes above the layout). A page names its scope once, under its title, and a row names
@@ -165,7 +191,7 @@ assurance or a cost is never dropped to make a sentence short: its first
 sentence stays on the row and the rest moves behind More.
 
 **Octant's own limits** sit on Settings › Limits after Tool steps, as
-host settings in five sections of number steppers (1 to the stated top) and
+host settings in sections of number steppers (1 to the stated top) and
 switches, each stepper naming its default beside it once the value differs, and
 a Strict-only limit saying "Under Strict" in its sentence, with what holds
 outside Strict behind its More
@@ -186,12 +212,25 @@ for the command is deleted when the time runs out; Longest
 Browser wait, in minutes, 10, up to 60, under Strict only, whose description
 says outside Strict there is no wait limit and a Claude Code
 thread still ends one tool call at eleven minutes; Longest wait for an agent,
-in seconds, 120, up to 3,600), then **Automations** with the switch **Start
+in seconds, 120, up to 3,600), **Pick element** (Property reads per picked
+element, 32, up to 1,024; Objects deep per picked element, 8, up to 64; past
+either, a pick adds the element without its component), **Browser
+recording** (Browser recording, frames a second, 30 or 60, 30 by default;
+Browser recording, size limit, 50, 100 or 200 MiB, 50 by default; each a
+choice rather than a stepper; [Browser captures: Recordings](browser-captures.md#recordings)),
+then **Automations**
+with the switch **Start
 agent-created automations active at Full access**, on, whose description reads
 "An automation an agent suggests while its thread runs at Full access starts
 enabled, with no card. Off, it is created paused and waits for you to turn it
-on. An automation you asked for starts enabled at every level, and below Full
-access a suggested one waits for you to confirm its card." Each change is the
+on. An automation you asked for starts enabled; under Strict or once its
+thread has read outside content, it starts paused unless its thread runs at
+Full access with this switch on. Outside Strict, one asked for in a Chat that
+has read outside content waits for your card. Below Full access a suggested
+one starts paused, or waits for your card under Strict.", and the switch
+**Confirm automations an agent repeats in its own thread**, off, whose
+description reads "An agent that sets up a repeating automation in its own thread waits for you to confirm its card." and whose More reads "Off, such an automation is created at once at the level of the turn that set it up. Plan never creates
+one, and under Strict it always waits for your card." Each change is the
 ordinary journaled settings replacement a local window or a device the host's
 own person paired makes; the server reads each value where it applies.
 
@@ -272,13 +311,19 @@ Settings is a grouped form page. The shared resizable navigation rail
 stays fixed while one centred, bounded 920px reading column scrolls. A 32–64px
 workspace gutter protects the content at narrower widths. The page title,
 section labels, and row labels have distinct roles; sections stand 24px
-apart ([DESIGN.md: Alignment](../../DESIGN.md#alignment)). Navigation groups use quiet sentence-case labels
+apart ([DESIGN.md: Settings page](../../DESIGN.md#settings-page)). Navigation groups use quiet sentence-case labels
 without hairlines between groups. A section is a label and its one-line
 description over one grouped card of hairline-divided rows (see "Page shell"
 for the kit). Discrete editors and install reviews keep their own boundaries
 inside a section. Everything inside takes the card's 16px inset, including
 content that is not a row. Keybindings have their own destination and raw JSON
-stays behind an advanced disclosure. Inline profile and provider editors keep
+stays behind an advanced disclosure. Below the shortcuts, a Composer section
+holds **Send with** (Enter, ⌘↩ for multi-line prompts, or ⌘↩ always; Enter by
+default, kept on this device only), which says which key sends a prompt, and
+**Markdown as you type** (on by default, kept on this device only: lists
+continue, the prompt's Markdown is drawn formatted, ⌘B, ⌘I, ⌘⇧S and ⌘E
+format the selection, and ⌘⇧C checks a task) ([Thread view](thread-view.md#composer-behavior)). They sit with the keys rather
+than in General's Composer group because General is at the thirty-setting cap. Inline profile and provider editors keep
 their aligned row edges, measured from the card's inset. Ready providers
 open onto a bounded model list with search, shown counts, and shared visibility
 switches. Routine connection diagnostics and capabilities use a separate
@@ -289,8 +334,9 @@ placement and by its confirm control, not by heading colour. Labels and
 descriptions align left, controls align right, and compound editors may expand
 below. A row's description is one short line in the meta ink at 12px. A number
 is a plain right-aligned field with its unit inside it (the arrow keys step it;
-there is no minus and plus). A switch is on in the primary ink, never the
-accent: colour stays on status dots. A preset choice leads with a small swatch
+there is no minus and plus). A switch is on in the active accent (`--oct-accent`,
+Cobalt blue by default under Colour style; neutral primary ink under Mono and
+Increased contrast) with its thumb in `--oct-accent-on`. A preset choice leads with a small swatch
 window drawn from the preset's own tokens, so a theme can be seen before the
 sheet closes. An error or a scan finding under a provider's name is its own 12px
 line in the name's column. A row's "more" (a custom font stack, network details, what an update
@@ -337,7 +383,10 @@ part that leaves the computer: it runs only on a button press, says it sends a
 hash, and copies the result, so the host never contacts that service again by
 itself.
 
-Appearance also offers density (Comfortable or Compact), a Custom preset per mode
+Appearance also offers a continuous **Contrast** slider (`0–100`, default `50`)
+for built-in presets that softens or sharpens borders, controls, and muted text
+while holding readable text above WCAG contrast floors (disabled when Increased
+contrast is on), density (Compact, Comfortable or Spacious), a Custom preset per mode
 built from Ground, Ink, Accent and a Contrast step (Soft, Standard, Firm; a seed
 set whose text cannot stay readable is refused with the failing role named), and
 a Smooth text switch for grayscale smoothing (on by default), shown only on a Mac; it switches smoothing only, and the weights are the same either way. The values are
@@ -414,7 +463,7 @@ does not mean telemetry is off for every provider: some have no switch
 Octant can set. Which guards each provider takes, which providers have none,
 what Octant cannot stop and what a person can do themselves are in the table
 in [Provider runtimes](provider-runtimes.md#provider-channel-switches), and the rule
-in [Decisions and requirements](decisions.md#provider-telemetry-and-self-update-are-the-persons-switches).
+in [Approval policies](approvals.md#approval-policies).
 
 Below them, **Let through under Strict** lists, per provider, the host
 environment variables the person adds to that provider's fixed list under
@@ -438,7 +487,7 @@ lands on its first row, or on the add row while the list is empty. The section
 says that a provider terminal also runs the person's shell startup files,
 which may set credentials again. The rule is in
 [Architecture: Security and authority](../architecture.md#security-and-authority)
-and [Decisions and requirements](decisions.md#octant-adds-no-restrictions-of-its-own-unless-strict-is-on).
+and [Approval policies](approvals.md#approval-policies).
 
 Provider catalog and the Octant Harness model endpoints (rows, detail
 sub-pages, and Add endpoint) follow
@@ -625,8 +674,12 @@ host-local directory path such as `/Volumes/Data/Worktrees` or `~/worktrees`
 with a desktop **Browse…** folder picker through a single-use brokered receipt
 and live status/path preview—missing folders are created automatically on first
 worktree when their parent/mount is present, and unmounted external drives are
-reported and refused—while existing worktrees stay where they are; and **Start
-from remote**, a switch on by default), **Branches** (**Branch prefix**,
+reported and refused—while existing worktrees stay where they are; **Start
+from remote**, a switch on by default; **Fetch in the background**, seconds
+between background fetches for every Project, 30 unless changed and 0 for off;
+and **Pull the default branch**, a switch off by default that also follows the
+Scope; see [Background fetch and
+pull](code-worktrees.md#background-fetch-and-pull)), **Branches** (**Branch prefix**,
 `octant/` unless changed, checked on blur and refusing Windows-reserved
 segments; and **Branch name**: Prefix and short id, Prefix and words from the
 prompt leaving out secrets and paths, or opt-in Semantic prefix (model)
@@ -850,12 +903,13 @@ off, a row shows only where a ceiling is set or has refused a turn. A settings
 store from before the switch reads as off (maintainer request, 2026-11-17).
 
 Below it, two host switches, both off by default, set what happens when a
-provider's usage limit stops a turn the person sent and names its reset:
+provider's usage limit stops a turn and names its reset, whoever started the
+turn (maintainer decision, 2026-12-07):
 **Resume at reset by default** schedules the resume at that reset, and
 **Snooze until reset by default** hides the thread until then. Neither applies
-to a billing stop, a turn a routine or an agent started, a thread that will hand
-off to another account on a limit, or (for the resume) a provider that refuses
-Octant's own continuations; the strip above the composer
+to a billing stop, a thread that will hand off to another account on a limit,
+or (for the resume) a provider that refuses Octant's own continuations; the
+strip above the composer
 says "(default)" with Cancel ([Thread view: usage-limit strip](thread-view.md#usage-limit-strip);
 maintainer decision, 2026-11-26).
 
@@ -874,44 +928,13 @@ render a late result under the new period. A refresh keeps the previous reading
 visible. Resumable imports continue in bounded batches; read errors and hard
 limits remain visibly partial.
 
-**Provider limits** pools a provider's accounts across this computer and
-directly paired computers that share their readings with this window. The
-**Environments** menu chooses which computers to show. Each limit window has
-one segment for each reporting account, labeled with its computer. The same
-sign-in on two computers counts twice because Octant does not match account
-identities across computers. A disconnected computer keeps its last reading
-marked **Stale** while the view is open. A missing reading is **Unavailable**.
-Refused access clears the computer's reading.
+**Provider limits** lives as the third view (`Limits`) beside `Cost` and `Tokens` in the Spending toolbar (hiding the history period picker while active) and pools a provider's accounts across this computer and directly paired computers that share their readings with this window. The **Environments** menu chooses which computers to show. Each provider section groups its quota windows into full-width horizontal capacity bar cards: the left column states the window name, remaining share, pace trend, and forecast, while the right column renders a tall rounded bar track with a diagonal-hatched empty track, provider- or account-tinted filled segments, a vertical even-pace marker, and inline account/countdown chips. Each account's full reading remains one disclosure (`Each account`) away. The same sign-in on two computers counts twice because Octant does not match account identities across computers. A disconnected computer keeps its last reading marked **Stale** while the view is open. A missing reading is **Unavailable**. Refused access clears the computer's reading.
 
-The page reads like a calm dashboard (maintainer decision, 2026-11-26).
-History leads with the total and provider list beside a daily chart. Each
-provider row adds a second line with its share of the selected measure and the
-other measure ("63% of cost · 5.17B tokens"); an unknown share reads Share
-unavailable. The chart draws one smooth filled area per provider in that
-provider's colour (ink under Mono, where each line and its legend swatch carry
-their own pattern), over round tick values from zero. A tick or cost under a
-cent keeps enough digits not to read as zero. The curve
-never leaves the range between two neighbouring days. A day with no record is
-zero; a record with no price is unknown and leaves a gap, and a provider with no
-priced record is not drawn under Cost. Pointing at a day shows its readings in
-a line above the plot; the plot is one tab stop, the arrow keys, Home and End
-move between days, Escape closes the readout, and each day's mark is named with
-its readings.
+The page reads like a calm dashboard (maintainer decisions, 2026-11-26 and 2026-12-07). Settings › Usage leads directly with the Spending dashboard and places Usage preferences in a **Preferences** section below it. History leads with the total and provider list (each row showing its colour swatch, provider glyph, sessions count, primary reading, and a second line with its share and the other measure, e.g. `"63% of cost · 5.17B tokens"`, or `Share unavailable`) beside a daily chart. The chart draws one smooth filled area per provider in that provider's colour (ink under Mono, where each line and its legend swatch carry their own pattern), over round tick values from zero, with start, midpoint, and end date ticks. A tick or cost under a cent keeps enough digits not to read as zero. The curve never leaves the range between two neighbouring days. A day with no record is zero; a record with no price is unknown and leaves a gap, and a provider with no priced record is not drawn under Cost. Pointing at a day shows its readings in a line above the plot; the plot is one tab stop, the arrow keys, Home and End move between days, Escape closes the readout, and each day's mark is named with its readings.
 
-Token totals follow: processed tokens, input cache hit rate and estimated cache
-savings above one stacked bar of input, cache read, cache write and output, with
-a legend of each. Input already includes cache reads and writes, so input no
-request measured by type is its own part (Input not broken down); a type nobody
-measured reads Unavailable, and a partly measured one says how many requests
-measured it. The bar carries no cost split: the history has one cost per
-request, not one per token type.
+Totals follow in one horizontal stat strip: processed tokens, cached input, uncached input, output, input cache hit rate, and estimated cache savings above **Tokens by type**, one stacked bar of input, cache read, cache write and output, with a legend of each. Input already includes cache reads and writes, so input no request measured by type is its own part (Input not broken down); a type nobody measured reads Unavailable, and a partly measured one says how many requests measured it. The bar carries no cost split: the history has one cost per request, not one per token type.
 
-Cost and Tokens share the same geometry. Model and Day breakdowns are compact
-read-only tables; a model row leads with its rank by the selected measure and
-draws a bar for its share. Individual chart readings also have a disclosed
-table. Unknown prices and missing quota measurements are unavailable, never
-zero. API estimates, provider-recorded costs, pricing revisions, and
-measured-record coverage remain distinguishable.
+Cost and Tokens share the same geometry. Model and Day breakdowns are compact read-only tables; a model row leads with its rank by the selected measure, its provider glyph and model name, and draws a proportional provider-coloured share bar directly beneath the model name. Individual chart readings also have a disclosed table. Unknown prices and missing quota measurements are unavailable, never zero. API estimates, provider-recorded costs, pricing revisions, and measured-record coverage remain distinguishable.
 
 Explanations wait behind an info mark that opens on hover or a press: where the
 history comes from, that costs are in USD and are not a subscription invoice,

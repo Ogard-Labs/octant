@@ -73,13 +73,19 @@ export const LISTENER_TRUST_REFUSAL_COPY: Readonly<Record<ListenerTrustRefusal, 
  */
 export class ListenerTrustRefused extends Error {
   readonly reason: ListenerTrustRefusal;
+  /** The connection stage the refusal stopped: the address rule, or the served key. */
+  readonly stage: "address" | "certificate";
 
   constructor(reason: ListenerTrustRefusal) {
     super(LISTENER_TRUST_REFUSAL_COPY[reason]);
     this.name = "ListenerTrustRefused";
     this.reason = reason;
+    this.stage = reason === "not-private-address" ? "address" : "certificate";
   }
 }
+
+/** Where an unreachable listener stopped: the name, the dial, the handshake, or the hub's relay. */
+export type ListenerUnreachableStage = "address" | "reach" | "certificate" | "relay";
 
 /**
  * The listener could not be reached and nothing of the request was sent: the
@@ -88,9 +94,13 @@ export class ListenerTrustRefused extends Error {
  * so a request that may already have reached the host is never sent twice.
  */
 export class ListenerUnreachable extends TypeError {
-  constructor() {
+  /** Absent where the transport cannot tell which step failed. */
+  readonly stage: ListenerUnreachableStage | undefined;
+
+  constructor(stage?: ListenerUnreachableStage) {
     super("The listener could not be reached.");
     this.name = "ListenerUnreachable";
+    this.stage = stage;
   }
 }
 

@@ -12,9 +12,15 @@ import {
   type SandboxRestrictionsAuthority,
 } from "../process/sandboxRuntimePolicy";
 import { holdSecretValue } from "../process/secretRedaction";
+import { ROUTINE_HOST_SCOPE_ID } from "../routineHostScope";
+import { childHost } from "../agentRun/agentRunChildTools.test-support";
 import { ThreadSecretService, type ThreadSecretCaller } from "../threadSecrets/threadSecretService";
 import {
+  childThreadSecrets,
+  closeSecretCardsOnMessage,
+  recordDeclineReasonAsMessageSent,
   codeThreadSecrets,
+  codeThreadUsesHandle,
   threadSecretReach,
   workThreadSecrets,
   type ThreadSecretTurnFacts,
@@ -212,6 +218,75 @@ describe("thread secrets in a Code or Work turn", () => {
       expect(await confined({})).toBe(true);
     },
   );
+
+  it.each(["code", "work"] as const)(
+    "forwards Full access posture and outside-content taint version to thread secret authority (%s)",
+    async (mode) => {
+      const taint = { externalContentIngested: true, version: 3 };
+      const host = setup({ readThreadTaint: () => taint });
+      host.state.code = codeThread({ executionPolicy: "approval-gated" });
+      host.state.posture = "approval-gated";
+      const belowFull = (await host.asked(mode)).caller?.authority();
+      expect(belowFull).toMatchObject({
+        fullAccess: false,
+        externalContentIngested: true,
+        externalContentVersion: 3,
+      });
+
+      host.state.code = codeThread({ executionPolicy: "full-access" });
+      host.state.posture = "full-access";
+      const atFull = (await host.asked(mode)).caller?.authority();
+      expect(atFull).toMatchObject({
+        fullAccess: true,
+        externalContentIngested: true,
+        externalContentVersion: 3,
+      });
+    },
+  );
+});
+
+describe("what a Code thread may ask a handle for", () => {
+  const consumers = new Set<string | undefined>([
+    "webhook-signing-secret",
+    "browser-type-secret",
+    "computer-type-secret",
+  ]);
+  const service = {
+    hasConsumer: (purpose?: string) => consumers.has(purpose),
+  };
+  const uses = (
+    toolConstraints: ReadonlyArray<string>,
+    spendsWebhookHandle = true,
+    desktopBound = false,
+  ) =>
+    codeThreadUsesHandle({
+      service,
+      toolConstraints: () => toolConstraints,
+      desktopBound,
+      spendsWebhookHandle,
+    });
+
+  it("asks for each handle purpose only where that consumer tool is allowed", () => {
+    const onlyWebhook = uses(["octant_request_secret", "octant_propose_routine"]);
+    expect(onlyWebhook("webhook-signing-secret")).toBe(true);
+    expect(onlyWebhook("browser-type-secret")).toBe(false);
+    expect(onlyWebhook("computer-type-secret")).toBe(false);
+    // A handle for no purpose has nothing to go to there.
+    expect(onlyWebhook(undefined)).toBe(false);
+    expect(uses(["octant_request_secret"])("webhook-signing-secret")).toBe(false);
+    expect(
+      uses(["octant_request_secret", "octant_propose_routine"], false)("webhook-signing-secret"),
+    ).toBe(false);
+
+    const browserOnly = uses(["octant_request_secret", "octant_browser"]);
+    expect(browserOnly("browser-type-secret")).toBe(true);
+    expect(browserOnly("computer-type-secret")).toBe(false);
+
+    const computerOnHost = uses(["octant_request_secret", "octant_computer"], true, false);
+    expect(computerOnHost("computer-type-secret")).toBe(true);
+    const computerOnDesktop = uses(["octant_request_secret", "octant_computer"], true, true);
+    expect(computerOnDesktop("computer-type-secret")).toBe(false);
+  });
 });
 
 describe("where a secret's card may be answered", () => {
@@ -265,5 +340,209 @@ describe("where a secret's card may be answered", () => {
     expect(reach().mayAnswer(at(window, false), raised(phone))).toBe(true);
     expect(reach(false).mayAnswer(at(window, false), raised(phone))).toBe(false);
     expect(reach().mayAnswer(at(window, false), raised(otherWindow))).toBe(false);
+  });
+
+  it("lets a local window and a paired Full device answer a coordinator host turn's card", () => {
+    expect(reach().mayAnswer(at(window, false), raised(ROUTINE_HOST_SCOPE_ID))).toBe(true);
+    expect(reach(false).mayAnswer(at(window, false), raised(ROUTINE_HOST_SCOPE_ID))).toBe(false);
+    expect(reach().mayAnswer(at(phone, true), raised(ROUTINE_HOST_SCOPE_ID))).toBe(true);
+    expect(reach().mayAnswer(at(narrowed, true), raised(ROUTINE_HOST_SCOPE_ID))).toBe(false);
+    expect(reach().mayAnswer(at(restricted, true), raised(ROUTINE_HOST_SCOPE_ID))).toBe(false);
+  });
+});
+
+describe("coordinator workers and attended children", () => {
+  it("admits a coordinator worker on the host scope while refusing routine runs and plain host turns", () => {
+    const coordinatorId = "92000000-0000-4000-8000-000000000099";
+    const service = new ThreadSecretService({
+      uuid: () => crypto.randomUUID(),
+      now: () => 0,
+      journal: { record: () => undefined, history: () => ({ open: [], lastLifetimes: new Map() }) },
+      hold: holdSecretValue,
+    });
+    services.push(service);
+    const facts: ThreadSecretTurnFacts = {
+      service,
+      composition: undefined,
+      resolveStrict: () => false,
+      keepsSandbox: () => false,
+      isHarnessProvider: () => false,
+      windowCurrent: (id) => id === windowId,
+      platform: "darwin",
+    };
+    const worker = codeThread({ coordinatorThreadId: coordinatorId });
+    const workerOps = codeThreadSecrets(facts, {
+      windowId: ROUTINE_HOST_SCOPE_ID,
+      thread: worker,
+      readThread: () => worker,
+      folders: ["/project"],
+      routineRun: false,
+      coordinatorHostTurn: true,
+    });
+    expect(workerOps).toBeDefined();
+    workerOps?.close();
+
+    // A non-admitted host-scope turn (e.g. a peer-member thread action) on a
+    // coordinator worker stays refused.
+    expect(
+      codeThreadSecrets(facts, {
+        windowId: ROUTINE_HOST_SCOPE_ID,
+        thread: worker,
+        readThread: () => worker,
+        folders: ["/project"],
+        routineRun: false,
+      }),
+    ).toBeUndefined();
+
+    // A routine run on a coordinator worker is still refused even if flagged.
+    expect(
+      codeThreadSecrets(facts, {
+        windowId: ROUTINE_HOST_SCOPE_ID,
+        thread: worker,
+        readThread: () => worker,
+        folders: ["/project"],
+        routineRun: true,
+        coordinatorHostTurn: true,
+      }),
+    ).toBeUndefined();
+
+    // A non-coordinator thread on ROUTINE_HOST_SCOPE_ID is still refused.
+    const ordinary = codeThread();
+    expect(
+      codeThreadSecrets(facts, {
+        windowId: ROUTINE_HOST_SCOPE_ID,
+        thread: ordinary,
+        readThread: () => ordinary,
+        folders: ["/project"],
+        routineRun: false,
+        coordinatorHostTurn: true,
+      }),
+    ).toBeUndefined();
+  });
+
+  it("wires attended child thread secrets to the child run id with cards on the parent thread and withdraws on close", async () => {
+    const service = new ThreadSecretService({
+      uuid: () => crypto.randomUUID(),
+      now: () => 0,
+      journal: { record: () => undefined, history: () => ({ open: [], lastLifetimes: new Map() }) },
+      hold: holdSecretValue,
+    });
+    services.push(service);
+    const withdrawSpy = vi.spyOn(service, "withdrawThread");
+    const requestSpy = vi
+      .spyOn(service, "request")
+      .mockResolvedValue({ status: "refused", failure: "unavailable", note: "" });
+    const facts: ThreadSecretTurnFacts = {
+      service,
+      composition: undefined,
+      resolveStrict: () => false,
+      keepsSandbox: () => false,
+      isHarnessProvider: () => false,
+      windowCurrent: () => true,
+      platform: "darwin",
+    };
+    expect(childThreadSecrets(facts, { host: childHost({ mode: "chat" }) })).toBeUndefined();
+    expect(childThreadSecrets(facts, { host: childHost({ attended: false }) })).toBeUndefined();
+    expect(childThreadSecrets(facts, { host: childHost({ policy: "plan" }) })).toBeUndefined();
+
+    const host = childHost({ mode: "code", policy: "approval-gated" });
+    const ops = childThreadSecrets(facts, { host });
+    expect(ops).toBeDefined();
+    await ops?.requestSecret({
+      operation: "request-secret",
+      name: "API_KEY",
+      label: "API key",
+      kind: "token",
+      reason: "Verify staging",
+      delivery: "file",
+    });
+    const caller = requestSpy.mock.calls.at(-1)?.[0];
+    expect(caller).toMatchObject({
+      threadId: host.runId,
+      cardThreadId: host.parentThreadId,
+    });
+    expect(caller?.authority()).toMatchObject({ mode: "code", strict: false });
+
+    ops?.close();
+    expect(withdrawSpy).toHaveBeenCalledWith(host.runId, "turn-ended");
+  });
+});
+
+describe("a message sent now on a thread", () => {
+  const projectId = base.projectId;
+  const scope = (mode: "chat" | "code" | "work") =>
+    ({ mode, threadId: base.id }) as Parameters<
+      ReturnType<typeof closeSecretCardsOnMessage>
+    >[0]["scope"];
+  const listener = (decision: "allowed" | "refused" | "no-hub" = "allowed") => {
+    const closedByMessage = vi.fn();
+    const decide = vi.fn((_projectId: string) =>
+      decision === "allowed"
+        ? ({ status: "allowed" } as const)
+        : ({ status: "refused", kind: "project-not-named" } as const),
+    );
+    const sent = closeSecretCardsOnMessage({
+      service: { closedByMessage },
+      threadProjectId: (threadId) => (threadId === base.id ? projectId : undefined),
+      hubActScope: () => (decision === "no-hub" ? undefined : { decide }),
+    });
+    return { sent, closedByMessage, decide };
+  };
+
+  it.each(["code", "work"] as const)("closes a card for a %s thread's message", (mode) => {
+    const { sent, closedByMessage } = listener();
+    sent({ scope: scope(mode), windowId, hubIntroduced: false });
+    expect(closedByMessage).toHaveBeenCalledWith(base.id);
+  });
+
+  it("closes no card for a Chat thread's message", () => {
+    const { sent, closedByMessage } = listener();
+    sent({ scope: scope("chat"), windowId, hubIntroduced: false });
+    expect(closedByMessage).not.toHaveBeenCalled();
+  });
+
+  it.each(["code", "work"] as const)(
+    "closes a card when the agent took a %s thread's message as its decline reason",
+    (mode) => {
+      // The message went with the denial and never reached the queue, whose
+      // send is what closes a card otherwise.
+      const closedByMessage = vi.fn();
+      const recorded = vi.fn();
+      const record = recordDeclineReasonAsMessageSent({
+        record: recorded,
+        service: { closedByMessage },
+      });
+      record({ mode, threadId: base.id, body: "Use the staging bucket." });
+      expect(recorded).toHaveBeenCalledWith({
+        mode,
+        threadId: base.id,
+        body: "Use the staging bucket.",
+      });
+      expect(closedByMessage).toHaveBeenCalledWith(base.id);
+      // The agent has the words even when the journal refuses them.
+      const refusing = recordDeclineReasonAsMessageSent({
+        record: () => {
+          throw new Error("journal refused the row");
+        },
+        service: { closedByMessage },
+      });
+      expect(() =>
+        refusing({ mode, threadId: base.id, body: "Use the staging bucket." }),
+      ).toThrow();
+      expect(closedByMessage).toHaveBeenCalledTimes(2);
+    },
+  );
+
+  it("closes no card for a hub-introduced device outside its Act item", () => {
+    const refused = listener("refused");
+    refused.sent({ scope: scope("work"), windowId, hubIntroduced: true });
+    expect(refused.decide).toHaveBeenCalledWith(projectId);
+    expect(refused.closedByMessage).not.toHaveBeenCalled();
+    const allowed = listener("allowed");
+    allowed.sent({ scope: scope("work"), windowId, hubIntroduced: true });
+    expect(allowed.closedByMessage).toHaveBeenCalledWith(base.id);
+    // A device the person paired is never held to the hub's Act item.
+    refused.sent({ scope: scope("code"), windowId, hubIntroduced: false });
+    expect(refused.closedByMessage).toHaveBeenCalledWith(base.id);
   });
 });

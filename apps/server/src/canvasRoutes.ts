@@ -1,4 +1,5 @@
-import { principalActsAsHostPerson } from "./clientPrincipal";
+import { isAgentGrantSession, principalActsAsHostPerson } from "./clientPrincipal";
+import type { FoundConnectorApp } from "./connectorAppSource";
 import { eventActorForPrincipal } from "./principalEventActor";
 import { decodeCanvasDocumentRecipeCatalog } from "@octant/contracts/canvas-skill";
 import type { DesignSystemList } from "@octant/contracts/design-systems";
@@ -28,6 +29,12 @@ import {
   type CanvasShareResolvedImages,
 } from "@octant/domain";
 import {
+  decodeConnectorAppRunOutcome,
+  decodeConnectorAppRunRequest,
+  type ConnectorAppRunOutcome,
+  type ConnectorAppRunRequest,
+} from "@octant/contracts/connector-apps";
+import {
   type CanvasId,
   decodeUtcTimestamp,
   decodeCanvasActionResult,
@@ -47,6 +54,7 @@ import {
   decodeCanvasInventoryList,
   decodeCanvasOriginThreadId,
   decodeCanvasThreadReferenceCardsOutcome,
+  decodeCanvasCreateRequest,
   decodeCanvasCreateResult,
   decodeCanvasHtmlImportRequest,
   decodeCanvasHtmlImportResult,
@@ -139,7 +147,15 @@ import {
   canvasDesignPagePath,
   canvasDesignPageRefusal,
   issueSharedDesignRun,
+  CONNECTOR_APP_MAX_DECLARED_HOSTS,
+  connectorAppDeclaredHosts,
+  connectorAppFrameOrigins,
+  connectorAppPagePolicy,
+  connectorAppPermissionsPolicy,
+  isConnectorAppRunGrant,
   renderCanvasDesignPage,
+  renderConnectorAppPage,
+  type CanvasConnectorAppRunGrant,
   type CanvasDesignRunTickets,
 } from "./canvas/canvasDesignPage";
 import type { CanvasNetworkAccessService } from "./canvas/canvasNetworkAccessService";
@@ -316,6 +332,14 @@ export interface CanvasRouteDependencies {
    * Project and no way to set one. Absent, a paired device reads no Canvas.
    */
   readonly threadReadAuthority?: ThreadReadAuthority;
+  /**
+   * Finds the app a connector call kept, for a caller that may open its
+   * thread, where the call's step carries its digest. Absent, no app runs.
+   */
+  readonly findConnectorApp?: (
+    windowId: WindowId,
+    request: ConnectorAppRunRequest,
+  ) => Promise<FoundConnectorApp | undefined>;
   readonly now?: () => number;
 }
 
@@ -384,6 +408,7 @@ export function createCanvasRouteHandler(dependencies: CanvasRouteDependencies) 
       route !== "design-run" &&
       route !== "video-ticket" &&
       route !== "published-snapshot-run" &&
+      route !== "connector-app-run" &&
       route !== "design-page" &&
       route !== "history" &&
       route !== "revise" &&
@@ -746,6 +771,24 @@ export function createCanvasRouteHandler(dependencies: CanvasRouteDependencies) 
         return jsonResponse(decodePublishedSnapshotRunOutcome(outcome), 200, origin);
       }
 
+      if (route === "connector-app-run" && request.method === "POST") {
+        const body = await readJson(request);
+        let parsed: ConnectorAppRunRequest;
+        try {
+          if (body.kind !== "ok") throw new Error("invalid");
+          parsed = decodeConnectorAppRunRequest(body.value);
+        } catch {
+          return failureResponse("Connector app request is invalid.", 400, origin);
+        }
+        const outcome = await issueConnectorAppRun(
+          dependencies,
+          authenticatedWindowId,
+          principal,
+          parsed,
+        );
+        return jsonResponse(decodeConnectorAppRunOutcome(outcome), 200, origin);
+      }
+
       // The design systems a Canvas may switch to: its own Project's. The host
       // window and a person-paired device reach this; a hub-introduced or
       // restricted device does not, and the Project is the Canvas's, never one
@@ -1040,6 +1083,8 @@ export function createCanvasRouteHandler(dependencies: CanvasRouteDependencies) 
               ? null
               : String(context.activeContext.projectId),
         };
+        const deviceActor =
+          principal.kind === "remote-device" ? eventActorForPrincipal(principal) : undefined;
         if (route === "design-system-apply") {
           // The host reads the chosen file itself, under the Canvas's own
           // Project, so a window names a location and never hands over tokens.
@@ -1072,6 +1117,7 @@ export function createCanvasRouteHandler(dependencies: CanvasRouteDependencies) 
                 authorization,
                 context.project,
                 designSystem,
+                deviceActor,
               ),
             ),
             200,
@@ -1080,19 +1126,31 @@ export function createCanvasRouteHandler(dependencies: CanvasRouteDependencies) 
         }
         const result =
           route === "document-revise"
-            ? dependencies.canvasService.reviseDocument(body.value, authorization, context.project)
+            ? dependencies.canvasService.reviseDocument(
+                body.value,
+                authorization,
+                context.project,
+                deviceActor,
+              )
             : route === "plan-revise"
               ? dependencies.canvasService.revisePlanTask(
                   body.value,
                   authorization,
                   context.project,
+                  deviceActor,
                 )
               : route === "deck-propose"
-                ? dependencies.canvasService.proposeDeck(body.value, authorization, context.project)
+                ? dependencies.canvasService.proposeDeck(
+                    body.value,
+                    authorization,
+                    context.project,
+                    deviceActor,
+                  )
                 : dependencies.canvasService.reviseDiagramLayout(
                     body.value,
                     authorization,
                     context.project,
+                    deviceActor,
                   );
         return jsonResponse(decodeCanvasDiagramLayoutReviseResult(result), 200, origin);
       }
@@ -1569,11 +1627,31 @@ export function createCanvasRouteHandler(dependencies: CanvasRouteDependencies) 
             origin,
           );
         }
-        const context = await resolveCreateContext(
-          dependencies,
-          authenticatedWindowId,
-          requestedWorkspaceProjectId(body.value),
-        );
+        // A device the host's own person paired has no workspace on the host,
+        // so create names its Project in its own workspace scope, which the
+        // host checks is an active Project of that mode (or a thread-owned
+        // Chat Canvas in no Project) before anything is journaled; the journal
+        // names the device while the version keeps the person as author.
+        const pairedPerson =
+          principal.kind === "remote-device" && principalActsAsHostPerson(principal);
+        const context = pairedPerson
+          ? await resolveNamedCreateContext(dependencies, authenticatedWindowId, body.value)
+          : await resolveCreateContext(
+              dependencies,
+              authenticatedWindowId,
+              requestedWorkspaceProjectId(body.value),
+            );
+        if (context.kind === "malformed") {
+          return jsonResponse(
+            decodeCanvasCreateResult({
+              kind: "denied",
+              denialCode: "malformed-request",
+              message: "Canvas create request is malformed.",
+            }),
+            200,
+            origin,
+          );
+        }
         if (context.kind === "unauthorized") {
           return jsonResponse(
             decodeCanvasCreateResult({
@@ -1606,6 +1684,11 @@ export function createCanvasRouteHandler(dependencies: CanvasRouteDependencies) 
                 : String(context.activeContext.projectId),
           },
           context.project,
+          undefined,
+          undefined,
+          undefined,
+          undefined,
+          pairedPerson ? eventActorForPrincipal(principal) : undefined,
         );
         return jsonResponse(decodeCanvasCreateResult(result), 200, origin);
       }
@@ -2344,7 +2427,7 @@ export function createCanvasRouteHandler(dependencies: CanvasRouteDependencies) 
             "That Canvas is not available in this workspace.",
           );
         }
-        access.set(command.canvasId, command.allowed);
+        access.set(command.canvasId, command.allowed, eventActorForPrincipal(principal));
         return jsonResponse(
           decodeCanvasNetworkAccessResult({
             kind: "canvas-network-access",
@@ -2715,11 +2798,50 @@ async function resolveCreateContext(
 }
 
 /**
- * The create context of an import a device the host's own person paired
- * sends, read from the Project and mode its request names. That device reaches
- * every active Project, as it does when it opens a thread there; a Chat import
- * in no Project is owned by the thread it names, which the service checks.
+ * The create context of a create or import a device the host's own person
+ * paired sends, read from the Project and mode its request names. That device
+ * reaches every active Project, as it does when it opens a thread there; a
+ * Chat create or import in no Project is owned by the thread it names, which
+ * the service checks.
  */
+async function resolveNamedScopeContext(
+  dependencies: CanvasRouteDependencies,
+  scopeId: WindowId,
+  mode: CanvasActiveContext["mode"],
+  projectId: ProjectId | null,
+): Promise<AuthorizedCanvasContext> {
+  if (projectId === null) {
+    return mode === "chat"
+      ? { kind: "ok", activeContext: { mode: "chat", projectId: null }, project: undefined }
+      : { kind: "unauthorized" };
+  }
+  const bootstrap = await dependencies.projects.bootstrap(scopeId);
+  const project = bootstrap.active.find((candidate) => String(candidate.id) === String(projectId));
+  if (project === undefined || project.lifecycle !== "active") {
+    return { kind: "unavailable", reason: "The Canvas Project is unavailable." };
+  }
+  if (project.type !== mode) return { kind: "unauthorized" };
+  return {
+    kind: "ok",
+    activeContext: { mode, projectId: project.id },
+    project: { id: String(project.id), type: project.type, lifecycle: project.lifecycle },
+  };
+}
+
+async function resolveNamedCreateContext(
+  dependencies: CanvasRouteDependencies,
+  scopeId: WindowId,
+  requestInput: unknown,
+): Promise<AuthorizedCanvasContext | { readonly kind: "malformed" }> {
+  let request;
+  try {
+    request = decodeCanvasCreateRequest(requestInput);
+  } catch {
+    return { kind: "malformed" };
+  }
+  return resolveNamedScopeContext(dependencies, scopeId, request.mode, request.workspace.projectId);
+}
+
 async function resolveNamedImportContext(
   dependencies: CanvasRouteDependencies,
   scopeId: WindowId,
@@ -2731,23 +2853,7 @@ async function resolveNamedImportContext(
   } catch {
     return { kind: "unauthorized" };
   }
-  const projectId = request.workspace.projectId;
-  if (projectId === null) {
-    return request.mode === "chat"
-      ? { kind: "ok", activeContext: { mode: "chat", projectId: null }, project: undefined }
-      : { kind: "unauthorized" };
-  }
-  const bootstrap = await dependencies.projects.bootstrap(scopeId);
-  const project = bootstrap.active.find((candidate) => String(candidate.id) === String(projectId));
-  if (project === undefined || project.lifecycle !== "active") {
-    return { kind: "unavailable", reason: "The Canvas Project is unavailable." };
-  }
-  if (project.type !== request.mode) return { kind: "unauthorized" };
-  return {
-    kind: "ok",
-    activeContext: { mode: request.mode, projectId: project.id },
-    project: { id: String(project.id), type: project.type, lifecycle: project.lifecycle },
-  };
+  return resolveNamedScopeContext(dependencies, scopeId, request.mode, request.workspace.projectId);
 }
 
 async function resolveThreadReferenceCards(
@@ -3376,6 +3482,7 @@ async function issueDesignRun(
     ...(reader.kind === "window" && dependencies.canvasNetwork?.access.isAllowed(input.canvasId)
       ? { network: true as const }
       : {}),
+    ...(input.frameTheme === undefined ? {} : { frameTheme: input.frameTheme }),
   });
   return {
     kind: "ready",
@@ -3485,6 +3592,95 @@ async function issuePublishedSnapshotRun(
   return { kind: "ready", page: canvasDesignPagePath(ticket) };
 }
 
+/**
+ * A connector app's row facts and, when asked to run, a ticket for its page.
+ * The app is found under the thread's own read authority, for a local window
+ * or a paired device alike. Outside Strict it runs as soon as its page loads
+ * and reaches the domains it declared; in Strict it waits for Run and has no
+ * network, which the page's ticket and policy carry.
+ *
+ * A `mobile` ticket is the one page the route serves as a top-level document
+ * (the phone's WebView loads it as its own), so only a remote device's session
+ * may ask for one. A local window, which draws the page in a frame or the
+ * desktop's prototype host, is refused, and so is an agent grant's session:
+ * neither has a reason to hold a page that loads outside a frame.
+ */
+async function issueConnectorAppRun(
+  dependencies: CanvasRouteDependencies,
+  windowId: WindowId,
+  principal: ClientPrincipal,
+  input: ConnectorAppRunRequest,
+): Promise<ConnectorAppRunOutcome> {
+  const unavailable = (reason: string): ConnectorAppRunOutcome => ({ kind: "unavailable", reason });
+  const tickets = dependencies.designRunTickets;
+  const find = dependencies.findConnectorApp;
+  if (tickets === undefined || find === undefined) {
+    return unavailable("This computer does not run connector apps.");
+  }
+  if (
+    input.platform === "mobile" &&
+    (principal.kind !== "remote-device" || isAgentGrantSession(principal))
+  ) {
+    return unavailable("Only a paired phone draws an app's page as its own document.");
+  }
+  let found: FoundConnectorApp | undefined;
+  try {
+    found = await find(windowId, input);
+  } catch {
+    found = undefined;
+  }
+  if (found === undefined) return unavailable("That app is not kept in this thread.");
+  const { app, strict } = found;
+  // Outside Strict the policy names every declared host, and the desktop
+  // routes at most 32; more would leave a page that runs in a browser but
+  // not on desktop, so it runs nowhere.
+  const declared = connectorAppDeclaredHosts(app.domains);
+  if (!strict && declared.kind === "too-many") {
+    return unavailable(
+      `This app declares ${String(declared.count)} hosts; Octant runs an app that declares at most ${String(CONNECTOR_APP_MAX_DECLARED_HOSTS)}.`,
+    );
+  }
+  const grant: CanvasConnectorAppRunGrant = {
+    kind: "connector-app",
+    html: app.html,
+    inputJson: app.inputJson,
+    resultJson: app.resultJson,
+    domains: app.domains,
+    permissions: app.permissions,
+    strict,
+    platform: input.platform,
+    ...(input.scheme === undefined ? {} : { scheme: input.scheme }),
+  };
+  // The served page must fit what the remote gateway carries, and the island
+  // re-encodes the input and result, so a part can be left out here although
+  // it was kept. The fit is decided now, so the row says what the app lacks.
+  const fitted = renderConnectorAppPage(grant).leftOut;
+  const leftOut = (["input", "result"] as const).filter(
+    (part) => app.leftOut.includes(part) || fitted.includes(part),
+  );
+  const page = input.run
+    ? canvasDesignPagePath(
+        tickets.issue({
+          ...grant,
+          inputJson: leftOut.includes("input") ? undefined : grant.inputJson,
+          resultJson: leftOut.includes("result") ? undefined : grant.resultJson,
+        }),
+      )
+    : undefined;
+  return {
+    kind: "ready",
+    serverName: app.serverName,
+    resourceUri: app.resourceUri,
+    pageBytes: Buffer.byteLength(app.html, "utf8"),
+    leftOut,
+    strict,
+    permissions: app.permissions,
+    hosts: strict || declared.kind !== "declared" ? [] : declared.hosts,
+    frameOrigins: strict ? [] : connectorAppFrameOrigins(app.domains),
+    ...(page === undefined ? {} : { page }),
+  };
+}
+
 /** The prototype a share access asked to run, when it asked for one. */
 function sharedDesignRunAsked(body: unknown): CanvasShareAccessRequest["runDesign"] {
   try {
@@ -3515,11 +3711,38 @@ async function serveDesignPage(
   if (keys.length !== 1 || ticket === null || !/^[A-Za-z0-9_-]{43}$/.test(ticket)) {
     return refuse(400);
   }
-  // A browser names what it is loading; the page is only ever a frame.
+  // A browser names what it is loading; the page is a frame, except a
+  // connector app's page asked for by the phone, which its WebView loads as
+  // its own document (the page is its own parent there).
   const destination = request.headers.get("sec-fetch-dest");
-  if (destination !== null && destination !== "iframe") return refuse(403);
-  const grant = dependencies.designRunTickets?.redeem(ticket);
-  if (grant === undefined) return refuse(403);
+  if (destination !== null && destination !== "iframe" && destination !== "document") {
+    return refuse(403);
+  }
+  const redeemed = dependencies.designRunTickets?.redeem(ticket);
+  if (redeemed === undefined) return refuse(403);
+  if (
+    destination === "document" &&
+    !(isConnectorAppRunGrant(redeemed) && redeemed.platform === "mobile")
+  ) {
+    return refuse(403);
+  }
+  // A connector app's page is its own kind: served as its server wrote it,
+  // never through the design importer, under a policy of its own.
+  if (isConnectorAppRunGrant(redeemed)) {
+    const rendered = renderConnectorAppPage(redeemed);
+    return new Response(rendered.html, {
+      status: 200,
+      headers: {
+        ...canvasDesignPageHeaders(
+          "text/html; charset=utf-8",
+          undefined,
+          connectorAppPagePolicy(redeemed.strict ? undefined : redeemed.domains),
+        ),
+        "permissions-policy": connectorAppPermissionsPolicy(redeemed.permissions),
+      },
+    });
+  }
+  const grant = redeemed;
   const assets =
     grant.sharedAssets ??
     ((grant.block.assets ?? []).length === 0 ||
@@ -3563,7 +3786,14 @@ async function serveDesignPage(
       ? await dependencies.resolveDesignFonts(grant.block, grant.provenance)
       : undefined;
   return new Response(
-    renderCanvasDesignPage(grant.block, grant.startFrameId, assets, networkBase, fonts),
+    renderCanvasDesignPage(
+      grant.block,
+      grant.startFrameId,
+      assets,
+      networkBase,
+      fonts,
+      grant.frameTheme,
+    ),
     {
       status: 200,
       headers: {

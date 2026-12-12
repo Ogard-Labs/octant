@@ -21,6 +21,7 @@ import {
   type PublicEntranceRole,
   type PublicRequest,
 } from "./publicEntrance";
+import type { PublicForwardEnvelope } from "@octant/contracts";
 import { THREAD_MOVE_ROUTES } from "./threadMoveService";
 
 const open: PublicEntrance[] = [];
@@ -116,9 +117,9 @@ describe("the route table", () => {
     });
     expect(matchPublicRoute("GET", "/relay/v1")).toMatchObject({ status: "route", name: "relay" });
     expect(matchPublicRoute("GET", "/healthz")).toMatchObject({ status: "route", name: "health" });
-    expect(matchPublicRoute("GET", `/hooks/${id}`)).toEqual({
+    expect(matchPublicRoute("POST", `/v/${id}`)).toEqual({
       status: "method-not-allowed",
-      allow: "POST",
+      allow: "GET",
     });
     for (const path of [
       `/v/${id}x`,
@@ -132,7 +133,24 @@ describe("the route table", () => {
     }
   });
 
-  it("answers 405 to HEAD and GET on a hook without reading the body", async () => {
+  it("routes GET, POST, PUT and PATCH to a webhook address and refuses other methods", () => {
+    const id = "AAAAAAAAAAAAAAAAAAAAAA";
+    for (const method of ["GET", "POST", "PUT", "PATCH"]) {
+      expect(matchPublicRoute(method, `/hooks/${id}`), method).toMatchObject({
+        status: "route",
+        name: "webhook",
+        params: { id },
+      });
+    }
+    for (const method of ["HEAD", "DELETE", "OPTIONS"]) {
+      expect(matchPublicRoute(method, `/hooks/${id}`), method).toEqual({
+        status: "method-not-allowed",
+        allow: "GET, POST, PUT, PATCH",
+      });
+    }
+  });
+
+  it("answers 405 to HEAD and DELETE on a hook without reading the body", async () => {
     let reached = false;
     const { entrance } = await boot({
       handlers: {
@@ -142,7 +160,7 @@ describe("the route table", () => {
         },
       },
     });
-    for (const method of ["GET", "HEAD", "PUT"]) {
+    for (const method of ["HEAD", "DELETE", "OPTIONS"]) {
       // The client announces a large body and sends none of it: an answer
       // proves the entrance did not wait to read it.
       const status = await new Promise<{ code: number; allow: string | undefined }>(
@@ -163,7 +181,7 @@ describe("the route table", () => {
           outgoing.flushHeaders();
         },
       );
-      expect(status).toEqual({ code: 405, allow: "POST" });
+      expect(status).toEqual({ code: 405, allow: "GET, POST, PUT, PATCH" });
     }
     expect(reached).toBe(false);
   });
@@ -191,15 +209,20 @@ describe("health", () => {
   });
 
   it("carries a member's request to the acting hub unchanged", async () => {
-    const forwarded: Array<{ method: string; path: string; body: string }> = [];
+    const forwarded: Array<{ method: string; path: string; query?: string; body: string }> = [];
     const { base } = await boot({
       role: () => "forward",
       forward: async (envelope) => {
-        forwarded.push({ method: envelope.method, path: envelope.path, body: envelope.body });
+        forwarded.push({
+          method: envelope.method,
+          path: envelope.path,
+          ...(envelope.query === undefined ? {} : { query: envelope.query }),
+          body: envelope.body,
+        });
         return { status: 202, headers: { "content-type": "application/json" }, body: "e30" };
       },
     });
-    const response = await fetch(`${base}/hooks/AAAAAAAAAAAAAAAAAAAAAA`, {
+    const response = await fetch(`${base}/hooks/AAAAAAAAAAAAAAAAAAAAAA?source=ci`, {
       method: "POST",
       body: '{"a":1}',
     });
@@ -209,9 +232,39 @@ describe("health", () => {
       {
         method: "POST",
         path: "/hooks/AAAAAAAAAAAAAAAAAAAAAA",
+        query: "source=ci",
         body: Buffer.from('{"a":1}').toString("base64"),
       },
     ]);
+  });
+
+  it("says a query past its bound was left behind, so the acting hub can tell the run", async () => {
+    const sent: Array<PublicForwardEnvelope> = [];
+    const { base } = await boot({
+      role: () => "forward",
+      forward: async (envelope) => {
+        sent.push(envelope);
+        return { status: 202, headers: {}, body: "" };
+      },
+    });
+    const long = `q=${"x".repeat(4100)}`;
+    await fetch(`${base}/hooks/AAAAAAAAAAAAAAAAAAAAAA?${long}`, { method: "POST", body: "{}" });
+    expect(sent[0]?.query).toBeUndefined();
+    expect(sent[0]?.queryLeftOut).toBe(true);
+    let seen: PublicRequest | undefined;
+    const { entrance } = await boot({
+      handlers: {
+        webhook: async (request) => {
+          seen = request;
+          return { status: 202 };
+        },
+      },
+    });
+    const envelope = sent[0];
+    if (envelope === undefined) throw new Error("nothing forwarded");
+    await entrance.dispatchForwarded(envelope);
+    expect(seen?.query).toBe("");
+    expect(seen?.queryLeftOut).toBe(true);
   });
 
   it("a member's entrance binds no visitor link, since the live thread cannot follow it there", async () => {

@@ -11,6 +11,12 @@ import {
 } from "@octant/contracts";
 import { Effect, Schema, Stream } from "effect";
 import { describe, expect, it, vi } from "vitest";
+import type { ThreadPlanAggregate } from "@octant/domain";
+import { OCTANT_LOCAL_ACTOR_ID } from "../shellService";
+import { PlanService, type PlanStore } from "../plan/planService";
+import { createPlanProposalTools, PROPOSE_PLAN_TOOL_NAME } from "../plan/planProposalTools";
+import { WorkRequestProjection } from "./workRequestProjection";
+import { WorkRequestService, type WorkRequestEventStorePort } from "./workRequestService";
 import type { ProviderDriver } from "@octant/provider-sdk/driver";
 import type { ShieldDecision } from "@octant/contracts";
 import type { ShieldReviewPort } from "../shield/octantShield";
@@ -24,7 +30,7 @@ const decodeCorrelationId = Schema.decodeUnknownSync(CorrelationId);
 const decodeTimestamp = Schema.decodeUnknownSync(UtcTimestamp);
 
 describe("WorkRequestRuntime", () => {
-  it("records approval and user-input events from the owning provider session", async () => {
+  it("records approval and user-input events from the owning provider session, and marks only a provider runtime's tool-call ask", async () => {
     const record = vi.fn((_input: unknown) => ({ status: "ok" as const, request: {} as never }));
     let sequence = 904;
     const runtime = new WorkRequestRuntime({
@@ -84,6 +90,7 @@ describe("WorkRequestRuntime", () => {
         kind: "approval",
         action: "run-terminal-command",
         description: "Run a command",
+        answers: { reason: true },
       },
     });
     expect(record).toHaveBeenNthCalledWith(2, {
@@ -97,6 +104,53 @@ describe("WorkRequestRuntime", () => {
       detail: { kind: "user-input", prompt: "Choose a format", options: ["PDF"] },
     });
   });
+
+  it.each([
+    ["current-session", { reason: true, session: "only" }],
+    ["project-default", { reason: true }],
+  ] as const)(
+    "says what the driver can keep only where the host keeps answers for the session (%s)",
+    async (persistence, answers) => {
+      const record = vi.fn((_input: unknown) => ({ status: "ok" as const, request: {} as never }));
+      const runtime = new WorkRequestRuntime({
+        requests: { record } as never,
+        uuid: () => "00000000-0000-4000-8000-000000000907",
+        readPermissionPersistence: () => persistence,
+      });
+      await Effect.runPromise(
+        runtime.subscribe({
+          connection: {
+            subscribe: Effect.succeed(
+              Stream.fromIterable<ProviderRuntimeEvent>([
+                {
+                  instanceId: providerInstanceId,
+                  sequence: 1,
+                  correlationId: decodeCorrelationId(String(projectId)),
+                  occurredAt: decodeTimestamp("2026-08-10T08:00:00.000Z"),
+                  kind: "approval-request",
+                  sessionId,
+                  requestId: "approval-1",
+                  action: "run-terminal-command",
+                  description: "Run a command",
+                  sessionAnswer: "only",
+                },
+              ]),
+            ),
+            answerApproval: () => Effect.void,
+            answerUserInput: () => Effect.void,
+            interrupt: () => Effect.void,
+          },
+          projectId,
+          threadId,
+          providerInstanceId,
+          sessionId,
+        }),
+      );
+      expect(record.mock.lastCall?.[0]).toMatchObject({ detail: { answers } });
+      if (persistence === "project-default")
+        expect(JSON.stringify(record.mock.lastCall?.[0])).not.toContain('"session"');
+    },
+  );
 
   it("sanitizes questionnaire text without changing selection identities or native callback values", async () => {
     const recorded: WorkRequestRecordInput[] = [];
@@ -250,6 +304,52 @@ describe("WorkRequestRuntime", () => {
     });
   });
 
+  it.each([
+    ["current-session", undefined, { scope: "once" }, undefined],
+    ["current-session", true, { persistence: "current-session" }, "kept-for-session"],
+    ["project-default", undefined, {}, undefined],
+    ["project-default", true, {}, undefined],
+  ] as const)(
+    "holds a plain allow to one call and keeps an answer for the session only when the person chose it (host keeps %s, chosen %s)",
+    async (persistence, keepForSession, sent, answered) => {
+      const answerApproval = vi.fn(() => Effect.void);
+      const runtime = new WorkRequestRuntime({
+        requests: { record: vi.fn() } as never,
+        uuid: () => "00000000-0000-4000-8000-000000000906",
+        readPermissionPersistence: () => persistence,
+      });
+      await Effect.runPromise(
+        runtime.subscribe({
+          connection: {
+            subscribe: Effect.succeed(Stream.empty),
+            answerApproval,
+            answerUserInput: () => Effect.void,
+            interrupt: () => Effect.void,
+          },
+          projectId,
+          threadId,
+          providerInstanceId,
+          sessionId,
+        }),
+      );
+      const result = await runtime.answerApproval({
+        sessionId,
+        requestId: "approval-1",
+        approved: true,
+        ...(keepForSession === undefined ? {} : { keepForSession }),
+      });
+      // Under a Project-wide default an allow names neither, as before, so a
+      // runtime that keeps its own answer there still does.
+      expect(answerApproval).toHaveBeenCalledWith({
+        sessionId,
+        requestId: "approval-1",
+        approved: true,
+        ...sent,
+      });
+      expect(result).toEqual(answered === undefined ? undefined : { status: answered });
+    },
+  );
+
   it("taps an acquired Work connection without consuming its turn event stream", async () => {
     const record = vi.fn(() => ({ status: "ok" as const, request: {} as never }));
     const runtime = new WorkRequestRuntime({
@@ -385,6 +485,7 @@ describe("WorkRequestRuntime", () => {
           kind: "approval",
           action: "Read [redacted path] then [redacted path]",
           description: "Compare [redacted path] with [redacted path]",
+          answers: { reason: true },
         },
       }),
     );
@@ -854,6 +955,8 @@ describe("WorkRequestRuntime", () => {
           }),
         }),
       );
+      // A level change is answered with Approve or Deny alone.
+      expect(JSON.stringify(turn.record.mock.lastCall)).not.toContain("answers");
     });
 
     it("judges a call in the Project's extra folders as it judges one in the root", async () => {
@@ -897,6 +1000,306 @@ describe("WorkRequestRuntime", () => {
       });
       expect(turn.record).toHaveBeenCalledOnce();
       expect(turn.received).toEqual([approval]);
+    });
+  });
+
+  describe("provider-proposed structured thread plans", () => {
+    function createWorkPlanHarness() {
+      const planRows = new Map<string, ThreadPlanAggregate>();
+      const planStore: PlanStore = {
+        read: (id) => planRows.get(id) ?? { plan: null, history: [] },
+        write: (id, aggregate) => {
+          planRows.set(id, aggregate);
+        },
+      };
+      let tick = 0;
+      const planService = new PlanService({
+        store: planStore,
+        clock: () => `2026-12-11T13:00:${String(tick++).padStart(2, "0")}.000Z`,
+      });
+      const projection = new WorkRequestProjection();
+      const frames: Array<import("@octant/contracts").WorkRequestFrame> = [];
+      const eventStore: WorkRequestEventStorePort = {
+        append: ({ frame }) => {
+          frames.push(frame);
+          return frame;
+        },
+        replayAll: () => ({ status: "ok", frames }),
+      };
+      let currentAccess: import("@octant/contracts").WorkAccess = "plan";
+      const endTurn = vi.fn();
+      const change = vi.fn(
+        (input: {
+          readonly threadId: import("@octant/contracts").WorkThreadId;
+          readonly kind: "enter-plan" | "exit-plan";
+        }) => {
+          currentAccess = input.kind === "enter-plan" ? "plan" : "auto-accept-edits";
+          return { status: "changed" as const };
+        },
+      );
+      const runtimeHolder: { runtime?: WorkRequestRuntime } = {};
+      const service = new WorkRequestService({
+        projects: {
+          projectType: () => "work",
+          isActiveWorkProject: () => true,
+          workCanonicalRoot: () => "/work",
+          threadProjectId: () => projectId,
+          threadProviderInstanceId: () => providerInstanceId,
+          threadApprovalPosture: () => currentAccess,
+        },
+        projection,
+        eventStore,
+        providerSessions: {
+          answerApproval: (input) => {
+            if (runtimeHolder.runtime === undefined) throw new Error("runtime not ready");
+            return runtimeHolder.runtime.answerApproval(input);
+          },
+          answerUserInput: (input) => {
+            if (runtimeHolder.runtime === undefined) throw new Error("runtime not ready");
+            return runtimeHolder.runtime.answerUserInput(input);
+          },
+          cancel: (input) => {
+            if (runtimeHolder.runtime === undefined) throw new Error("runtime not ready");
+            return runtimeHolder.runtime.cancel(input);
+          },
+        },
+        levelChanges: {
+          change,
+          endTurn,
+          verifyPlanApproval: (requestId) =>
+            runtimeHolder.runtime?.verifyPlanApproval(requestId) ?? { status: "ok" },
+          approvePlan: (requestId) =>
+            runtimeHolder.runtime?.approvePlan(requestId) ??
+            Promise.resolve({ status: "not-applicable" as const }),
+        },
+        actor: { kind: "local-user", actorId: OCTANT_LOCAL_ACTOR_ID },
+        clock: () => `2026-12-11T13:00:${String(tick++).padStart(2, "0")}.000Z`,
+      });
+      let seq = 0;
+      const runtime = new WorkRequestRuntime({
+        requests: service,
+        uuid: () => `60000000-0000-4000-8000-${String(++seq).padStart(12, "0")}`,
+        readThread: () => ({ access: currentAccess, planReturnAccess: "auto-accept-edits" }),
+        planService,
+      });
+      runtimeHolder.runtime = runtime;
+      const answerApproval = vi.fn(() => Effect.void);
+      const detach = runtime.register({
+        connection: {
+          subscribe: Effect.succeed(Stream.empty),
+          answerApproval,
+          answerUserInput: () => Effect.void,
+          interrupt: () => Effect.void,
+        },
+        projectId,
+        threadId,
+        providerInstanceId,
+        sessionId,
+      });
+      return {
+        planService,
+        projection,
+        service,
+        runtime,
+        answerApproval,
+        change,
+        endTurn,
+        getAccess: () => currentAccess,
+        detach,
+      };
+    }
+
+    it("handles octant_propose_plan feedback while staying in Plan, then approves the revised ThreadPlan and leaves Plan", async () => {
+      const h = createWorkPlanHarness();
+      try {
+        let seq = 0;
+        const tools = createPlanProposalTools({
+          threadId: String(threadId),
+          readPosture: () => (h.getAccess() === "plan" ? "plan" : "auto-accept-edits"),
+          planService: h.planService,
+          askPlanApproval: (request, signal) =>
+            h.runtime.askToolPlanApproval({
+              projectId,
+              threadId,
+              providerInstanceId,
+              title: request.title,
+              formattedPlan: request.formattedPlan,
+              planRef: request.planRef,
+              ...(signal === undefined ? {} : { signal }),
+            }),
+          uuid: () => `70000000-0000-4000-8000-${String(++seq).padStart(12, "0")}`,
+        });
+
+        const firstCall = tools.execute({
+          name: PROPOSE_PLAN_TOOL_NAME,
+          inputJson: JSON.stringify({
+            title: "Audit docs",
+            steps: [{ title: "Review release notes" }],
+          }),
+        });
+        await vi.waitFor(() => expect(h.projection.listPending(projectId)).toHaveLength(1));
+        const firstRequest = h.projection.listPending(projectId)[0];
+        if (firstRequest === undefined) throw new Error("expected pending plan request");
+        expect(firstRequest.detail).toMatchObject({
+          kind: "approval",
+          levelChange: { to: "auto-accept-edits" },
+          answers: { reason: true },
+        });
+        expect(h.planService.read(String(threadId)).plan?.status).toBe("proposed");
+
+        const declined = await h.service.resolve({
+          kind: "resolve-work-request",
+          requestId: firstRequest.requestId,
+          expectedVersion: firstRequest.version,
+          resolution: { kind: "approval", approved: false },
+          declineReason: "Include broken link checks too.",
+        });
+        expect(declined).toMatchObject({ status: "ok", declineReason: "delivered" });
+        expect(await firstCall).toMatchObject({
+          result: {
+            status: "changes-requested",
+            feedback: "Include broken link checks too.",
+          },
+        });
+        expect(h.getAccess()).toBe("plan");
+        expect(h.change).not.toHaveBeenCalled();
+        expect(h.planService.read(String(threadId)).plan?.status).toBe("proposed");
+
+        const secondCall = tools.execute({
+          name: PROPOSE_PLAN_TOOL_NAME,
+          inputJson: JSON.stringify({
+            title: "Audit docs (revised)",
+            steps: [{ title: "Review release notes" }, { title: "Check links" }],
+          }),
+        });
+        await vi.waitFor(() => expect(h.projection.listPending(projectId)).toHaveLength(1));
+        const secondRequest = h.projection.listPending(projectId)[0];
+        if (secondRequest === undefined) throw new Error("expected revised pending plan request");
+        const approved = await h.service.resolve({
+          kind: "resolve-work-request",
+          requestId: secondRequest.requestId,
+          expectedVersion: secondRequest.version,
+          resolution: { kind: "approval", approved: true },
+        });
+        expect(approved).toMatchObject({ status: "ok" });
+        expect(await secondCall).toMatchObject({
+          result: { status: "approved", nextLevel: "auto-accept-edits" },
+        });
+        expect(h.getAccess()).toBe("auto-accept-edits");
+        expect(h.endTurn).toHaveBeenCalledWith(threadId);
+        expect(h.planService.read(String(threadId)).plan?.status).toBe("approved");
+      } finally {
+        h.detach();
+      }
+    });
+
+    it("refuses approving a Work plan request when its ThreadPlan was revised before approval", async () => {
+      const h = createWorkPlanHarness();
+      try {
+        await Effect.runPromise(
+          h.runtime.observe(
+            { projectId, threadId, providerInstanceId, sessionId },
+            {
+              kind: "approval-request",
+              instanceId: providerInstanceId,
+              sessionId,
+              correlationId: decodeCorrelationId("50000000-0000-4000-8000-000000000009"),
+              sequence: 1,
+              occurredAt: decodeTimestamp("2026-12-11T13:00:00.000Z"),
+              requestId: "structured-plan-1",
+              action: "PlanProposal",
+              description: "Review structured plan.",
+              levelChange: {
+                kind: "exit-plan",
+                structuredPlan: {
+                  title: "Original structured plan",
+                  steps: [{ title: "Step A" }],
+                },
+              },
+            },
+          ),
+        );
+        const pending = h.projection.listPending(projectId)[0];
+        if (pending === undefined) throw new Error("expected pending structured plan request");
+        expect(pending.detail).toMatchObject({
+          kind: "approval",
+          levelChange: { to: "auto-accept-edits" },
+          answers: { reason: true },
+        });
+        const originalPlan = h.planService.read(String(threadId)).plan;
+        if (originalPlan === null) throw new Error("expected proposed plan");
+        expect(originalPlan.status).toBe("proposed");
+
+        // Revise the ThreadPlan out from under the pending card.
+        await h.planService.execute({
+          kind: "revise-thread-plan",
+          threadId: String(threadId),
+          expectedVersion: originalPlan.version,
+          planId: originalPlan.id,
+          revisionId: "80000000-0000-4000-8000-000000000001",
+          title: "Changed plan text",
+          steps: [{ stepId: "80000000-0000-4000-8000-000000000002", title: "Unreviewed step" }],
+        });
+
+        const refused = await h.service.resolve({
+          kind: "resolve-work-request",
+          requestId: pending.requestId,
+          expectedVersion: pending.version,
+          resolution: { kind: "approval", approved: true },
+        });
+        expect(refused).toMatchObject({ status: "failure", failure: { code: "conflict" } });
+        expect(h.getAccess()).toBe("plan");
+        expect(h.change).not.toHaveBeenCalled();
+        expect(h.planService.read(String(threadId)).plan?.status).toBe("proposed");
+      } finally {
+        h.detach();
+      }
+    });
+
+    it("declines a Work structured exit-plan request instead of opening an untracked card when recording the ThreadPlan fails", async () => {
+      const h = createWorkPlanHarness();
+      try {
+        const oversizedSteps = Array.from({ length: 40 }, (_, index) => ({
+          title: `Step ${String(index + 1)}`,
+          rationale: "z".repeat(2_000),
+        }));
+        await Effect.runPromise(
+          h.runtime.observe(
+            { projectId, threadId, providerInstanceId, sessionId },
+            {
+              kind: "approval-request",
+              instanceId: providerInstanceId,
+              sessionId,
+              correlationId: decodeCorrelationId("50000000-0000-4000-8000-000000000010"),
+              sequence: 2,
+              occurredAt: decodeTimestamp("2026-12-11T13:05:00.000Z"),
+              requestId: "structured-plan-too-large",
+              action: "PlanProposal",
+              description: "Review oversized structured plan.",
+              levelChange: {
+                kind: "exit-plan",
+                structuredPlan: {
+                  title: "Oversized structured plan",
+                  steps: oversizedSteps,
+                },
+              },
+            },
+          ),
+        );
+        expect(h.projection.listPending(projectId)).toHaveLength(0);
+        expect(h.planService.read(String(threadId)).plan).toBeNull();
+        expect(h.answerApproval).toHaveBeenCalledWith(
+          expect.objectContaining({
+            sessionId,
+            requestId: "structured-plan-too-large",
+            approved: false,
+            scope: "once",
+            reason: expect.stringContaining("review limit"),
+          }),
+        );
+      } finally {
+        h.detach();
+      }
     });
   });
 });

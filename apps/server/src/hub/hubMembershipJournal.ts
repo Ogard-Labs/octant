@@ -10,17 +10,25 @@ import {
   EventId,
   EventName,
   HUB_MEMBERSHIP_CHANGED,
+  HUB_THREAD_ACTIONS_GRANT_CHANGED,
   UtcTimestamp,
   decodeHubMembershipChangedPayload,
+  decodeHubThreadActionsGrantChangedPayload,
   type AuditActingPrincipal,
   type EventActor,
   type HubMembershipChangedPayload,
+  type HubThreadActionsGrantChangedPayload,
 } from "@octant/contracts";
 import { Schema } from "effect";
 import type { Journal } from "../persistence/journal";
 import type { SqliteConnection } from "../persistence/sqlitePort";
 
 const HUB_MEMBERSHIP_AGGREGATE = "hub-membership";
+const THREAD_ACTIONS_GRANT_CHANGES: ReadonlySet<string> = new Set([
+  "accept-thread-actions-changed",
+  "peer-thread-actions-changed",
+  "peer-grant-level-changed",
+]);
 const decodeActorId = Schema.decodeUnknownSync(ActorId);
 const decodeAggregateId = Schema.decodeUnknownSync(AggregateId);
 const decodeAggregateVersion = Schema.decodeUnknownSync(AggregateVersion);
@@ -55,12 +63,17 @@ function actorFor(principal: AuditActingPrincipal, localActorId: string): EventA
 
 export function createHubMembershipJournal(
   options: HubMembershipJournalOptions,
-): (change: HubMembershipChangedPayload) => void {
+): (change: HubMembershipChangedPayload | HubThreadActionsGrantChangedPayload) => void {
   const selectHead = options.connection.prepare(
     `SELECT aggregate_version FROM aggregate_heads WHERE aggregate_type = ? AND aggregate_id = ?`,
   );
   return (change) => {
-    const payload = decodeHubMembershipChangedPayload(change);
+    // What members' agents may do here is its own event, beside the
+    // membership changes in the same stream.
+    const grantChange = THREAD_ACTIONS_GRANT_CHANGES.has(change.change);
+    const payload = grantChange
+      ? decodeHubThreadActionsGrantChangedPayload(change)
+      : decodeHubMembershipChangedPayload(change);
     const aggregateId = options.hostId();
     const head = selectHead.get(HUB_MEMBERSHIP_AGGREGATE, aggregateId) as
       | { readonly aggregate_version: number }
@@ -75,7 +88,9 @@ export function createHubMembershipJournal(
         events: [
           {
             eventId: decodeEventId(options.uuid()),
-            eventName: decodeEventName(HUB_MEMBERSHIP_CHANGED),
+            eventName: decodeEventName(
+              grantChange ? HUB_THREAD_ACTIONS_GRANT_CHANGED : HUB_MEMBERSHIP_CHANGED,
+            ),
             eventVersion: 1,
             correlationId: decodeCorrelationId(options.uuid()),
             actor: actorFor(payload.actingPrincipal, options.localActorId),

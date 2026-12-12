@@ -12,7 +12,7 @@ import {
   ArrowLeft,
   ArrowRight,
   ChevronRight,
-  Globe2,
+  Globe,
   LoaderCircle,
   Plus,
   RotateCw,
@@ -454,7 +454,7 @@ export function ZenResearchDock(props: ZenResearchDockProps) {
           type="button"
           variant="secondary"
         >
-          <ChevronRight aria-hidden="true" size={14} />
+          <ChevronRight aria-hidden="true" size={16} />
         </OctantButton>
       </aside>
     );
@@ -499,7 +499,7 @@ export function ZenResearchDock(props: ZenResearchDockProps) {
           type="button"
           variant="ghost"
         >
-          <ChevronRight aria-hidden="true" size={14} />
+          <ChevronRight aria-hidden="true" size={16} />
         </OctantButton>
         <OctantButton
           size="icon"
@@ -511,7 +511,7 @@ export function ZenResearchDock(props: ZenResearchDockProps) {
           type="button"
           variant="ghost"
         >
-          <X aria-hidden="true" size={14} />
+          <X aria-hidden="true" size={16} />
         </OctantButton>
       </header>
       {nativeSupported === undefined ? (
@@ -581,7 +581,7 @@ export function ZenResearchDock(props: ZenResearchDockProps) {
                   variant="ghost"
                 >
                   <PageFavicon
-                    fallback={<Globe2 aria-hidden="true" size={12} />}
+                    fallback={<Globe aria-hidden="true" size={16} />}
                     muted={railIcons?.sleeping === true}
                     src={railIcons?.icons.get(tab.tabId)}
                   />
@@ -608,7 +608,7 @@ export function ZenResearchDock(props: ZenResearchDockProps) {
                 type="button"
                 variant="ghost"
               >
-                <Plus aria-hidden="true" size={14} />
+                <Plus aria-hidden="true" size={16} />
               </OctantButton>
             ) : null}
           </div>
@@ -621,7 +621,7 @@ export function ZenResearchDock(props: ZenResearchDockProps) {
               type="button"
               variant="ghost"
             >
-              <ArrowLeft aria-hidden="true" size={14} />
+              <ArrowLeft aria-hidden="true" size={16} />
             </OctantButton>
             <OctantButton
               size="icon"
@@ -631,7 +631,7 @@ export function ZenResearchDock(props: ZenResearchDockProps) {
               type="button"
               variant="ghost"
             >
-              <ArrowRight aria-hidden="true" size={14} />
+              <ArrowRight aria-hidden="true" size={16} />
             </OctantButton>
             <OctantButton
               size="icon"
@@ -641,9 +641,9 @@ export function ZenResearchDock(props: ZenResearchDockProps) {
               variant="ghost"
             >
               {state?.loading === true ? (
-                <LoaderCircle aria-hidden="true" size={14} />
+                <LoaderCircle aria-hidden="true" size={16} />
               ) : (
-                <RotateCw aria-hidden="true" size={14} />
+                <RotateCw aria-hidden="true" size={16} />
               )}
             </OctantButton>
             <span className="zen-research__address" title={state?.url}>

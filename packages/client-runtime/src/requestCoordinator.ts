@@ -26,6 +26,7 @@ interface SharedRead {
   readonly controller: AbortController;
   readonly response: Promise<BufferedResponse>;
   participants: number;
+  peakParticipants: number;
 }
 
 const COORDINATED_POST_READ_PATHS = new Set([
@@ -122,14 +123,14 @@ export function createRequestCoordinator(
   return async (input, init) => {
     const method = requestMethod(input, init);
     const url = requestUrl(input);
-    if (!isCoordinatedRead(method, url) || isLongLivedRead(url)) {
+    if (!isCoordinatedRead(method, url) || isLongLivedRead(url) || isBinaryDownloadRead(url)) {
       return fetchObserved(input, init);
     }
     if (method === "POST" && typeof init?.body !== "string") {
       return fetchObserved(input, init);
     }
     const priority = isBackgroundRead(url) ? "background" : "foreground";
-    const key = readKey(method, input, init);
+    const key = readKey(method, url, input, init);
     const signal = requestSignal(input, init);
     if (signal?.aborted === true) throw abortError();
     let shared = inflight.get(key);
@@ -137,7 +138,7 @@ export function createRequestCoordinator(
       const controller = new AbortController();
       const scheduled = detachCallerSignal(input, init, controller.signal);
       const response = schedule(scheduled.input, scheduled.init, priority).then(bufferResponse);
-      shared = { controller, participants: 0, response };
+      shared = { controller, participants: 0, peakParticipants: 0, response };
       inflight.set(key, shared);
       void response
         .finally(() => {
@@ -146,9 +147,10 @@ export function createRequestCoordinator(
         .catch(() => undefined);
     }
     shared.participants += 1;
+    shared.peakParticipants += 1;
     try {
       const response = await waitForCaller(shared.response, signal);
-      return responseFromBuffer(response);
+      return responseFromBuffer(response, shared.peakParticipants === 1);
     } finally {
       shared.participants -= 1;
       if (shared.participants === 0 && inflight.get(key) === shared) {
@@ -168,8 +170,9 @@ async function bufferResponse(response: Response): Promise<BufferedResponse> {
   };
 }
 
-function responseFromBuffer(response: BufferedResponse): Response {
-  const body = response.body.byteLength === 0 ? null : response.body.slice(0);
+function responseFromBuffer(response: BufferedResponse, soleConsumer: boolean): Response {
+  const body =
+    response.body.byteLength === 0 ? null : soleConsumer ? response.body : response.body.slice(0);
   return new Response(body, {
     headers: new Headers(response.headers),
     status: response.status,
@@ -193,13 +196,18 @@ function requestUrl(input: RequestInfo | URL): URL {
   return new URL(input instanceof Request ? input.url : String(input));
 }
 
-function readKey(method: string, input: RequestInfo | URL, init: RequestInit | undefined): string {
+function readKey(
+  method: string,
+  url: URL,
+  input: RequestInfo | URL,
+  init: RequestInit | undefined,
+): string {
   const headers = new Headers(input instanceof Request ? input.headers : undefined);
   if (init?.headers !== undefined) {
     for (const [name, value] of new Headers(init.headers)) headers.set(name, value);
   }
-  return `${method}\n${requestUrl(input).toString()}\n${[...headers]
-    .sort(([left], [right]) => left.localeCompare(right))
+  return `${method}\n${url.toString()}\n${[...headers]
+    .sort(([left], [right]) => (left < right ? -1 : left > right ? 1 : 0))
     .map(([name, value]) => `${name}:${value}`)
     .join("\n")}\n${typeof init?.body === "string" ? init.body : ""}`;
 }
@@ -240,6 +248,26 @@ function isLongLivedRead(url: URL): boolean {
     url.pathname.includes("/stream/") ||
     url.pathname.endsWith("/changes") ||
     url.pathname.endsWith("/watch")
+  );
+}
+
+/**
+ * Large media, attachment, and export payloads should stream directly to their
+ * caller instead of being buffered whole and duplicated in RAM.
+ */
+function isBinaryDownloadRead(url: URL): boolean {
+  return (
+    url.pathname === "/api/video/clip" ||
+    url.pathname === "/api/work/attachments/file" ||
+    url.pathname === "/api/work/attachments/picture" ||
+    url.pathname === "/api/diagnostics/export" ||
+    url.pathname === "/api/canvas/map-tile" ||
+    url.pathname.startsWith("/api/chat/attachments/") ||
+    url.pathname.startsWith("/api/code/attachments") ||
+    url.pathname.startsWith("/api/code/content/") ||
+    url.pathname.startsWith("/api/zen/backgrounds/") ||
+    (url.pathname.startsWith("/api/code/threads/") && url.pathname.includes("/evidence/")) ||
+    (url.pathname.startsWith("/api/image/jobs/") && url.pathname.includes("/artifacts/"))
   );
 }
 

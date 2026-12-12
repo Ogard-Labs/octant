@@ -61,12 +61,24 @@
 }
 
 .remote-workspace__thread-view {
-  display: grid;
+  display: flex;
+  flex-direction: column;
   min-width: 0;
   background: var(--oct-surface);
   border: 1px solid var(--oct-border);
   border-radius: var(--oct-radius-md);
   overflow: hidden;
+}
+
+.remote-workspace__thread-view > .outside-content-row {
+  flex: none;
+  padding: var(--oct-space-2) var(--oct-space-3);
+  border-bottom: 1px solid var(--oct-border);
+}
+
+.remote-workspace__thread-view > :last-child {
+  flex: 1 1 auto;
+  min-height: 0;
 }
 
 /* The thread and, when one is open, the tool beside it (Files, Simulator,
@@ -138,7 +150,8 @@
 
 /* Why the computer refused the last confirmation this device asked for. It
    sits above the tool at its own height; the tool keeps the rest. */
-.remote-thread-tool__body > .device-approval__refusal {
+.remote-thread-tool__body > .device-approval__refusal,
+.remote-thread-tool__body > .remote-browser-downloads {
   flex: 0 0 auto;
   padding: var(--oct-space-2) var(--oct-space-3);
   border-bottom: 1px solid var(--oct-border);
@@ -162,7 +175,6 @@
    card's surface and border matched the frame's and vanished. They take only
    their own height, clear the edge, and sit on the thread's ground. */
 .remote-workspace__thread-view:has(> .remote-workspace__proposals) {
-  grid-template-rows: auto minmax(0, 1fr);
   background: var(--oct-bg);
 }
 
@@ -362,4 +374,16 @@ html[data-octant-increased-contrast="true"] .remote-shell__stale-banner {
 html[data-octant-increased-contrast="true"] .remote-shell__mode-panel,
 html[data-octant-increased-contrast="true"] .remote-shell__device-panel {
   border-color: var(--oct-fg-2);
+}
+
+/* A failed connection: the state, then the stage it stopped at and what to
+   try, in one centred column. */
+.remote-shell__failure {
+  display: grid;
+  justify-items: center;
+  gap: 8px;
+}
+
+.remote-shell__failure > .connection-diagnosis {
+  max-width: 480px;
 }

@@ -24,11 +24,12 @@ import {
   subscriptionDescriptorIdOf,
   supportsProviderCliUpdate,
 } from "@octant/domain";
-import { CheckCircle2, ChevronDown, ChevronLeft, ChevronRight, ChevronUp } from "../ui/icons";
+import { CircleCheck, ChevronDown, ChevronLeft, ChevronRight, ChevronUp } from "../ui/icons";
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { ProviderToolVerification } from "./ProviderToolVerification";
 import { AccountSignIn } from "./AccountSignIn";
 import { ClaudeArtifactDeliverySetting } from "./ClaudeArtifactDeliverySetting";
+import { ClaudeCodeModeSetting } from "./ClaudeCodeModeSetting";
 import {
   ProviderNativeSetupSetting,
   ProviderOwnMemorySetting,
@@ -141,6 +142,7 @@ export type ProviderSettingsListProps = Pick<
   | "onUpdateProviderCli"
   | "onSetEnabled"
   | "onSetClaudeArtifactDelivery"
+  | "onSetClaudeCodeMode"
   | "onSetProviderNativeSetup"
   | "onSetProviderOwnMemory"
   | "onDataTagsChange"
@@ -441,6 +443,9 @@ export function ProviderSettingsList(props: ProviderSettingsListProps) {
         {...(props.onSetClaudeArtifactDelivery === undefined
           ? {}
           : { onSetClaudeArtifactDelivery: props.onSetClaudeArtifactDelivery })}
+        {...(props.onSetClaudeCodeMode === undefined
+          ? {}
+          : { onSetClaudeCodeMode: props.onSetClaudeCodeMode })}
         {...(props.onSetProviderNativeSetup === undefined
           ? {}
           : { onSetProviderNativeSetup: props.onSetProviderNativeSetup })}
@@ -794,6 +799,7 @@ interface ProviderRowProps {
   readonly onUpdateProviderCli?: ProviderSettingsViewProps["onUpdateProviderCli"];
   readonly onSetEnabled: ProviderSettingsViewProps["onSetEnabled"];
   readonly onSetClaudeArtifactDelivery?: ProviderSettingsViewProps["onSetClaudeArtifactDelivery"];
+  readonly onSetClaudeCodeMode?: ProviderSettingsViewProps["onSetClaudeCodeMode"];
   readonly onSetProviderNativeSetup?: ProviderSettingsViewProps["onSetProviderNativeSetup"];
   readonly onSetProviderOwnMemory?: ProviderSettingsViewProps["onSetProviderOwnMemory"];
   readonly onDataTagsChange: ProviderSettingsViewProps["onDataTagsChange"];
@@ -1066,7 +1072,7 @@ function ProviderRow(props: ProviderRowProps) {
             type="button"
             variant="bare"
           >
-            <ChevronUp aria-hidden="true" size={14} />
+            <ChevronUp aria-hidden="true" size={16} />
           </OctantButton>
           <OctantButton
             aria-label={`Move ${name} down`}
@@ -1077,7 +1083,7 @@ function ProviderRow(props: ProviderRowProps) {
             type="button"
             variant="bare"
           >
-            <ChevronDown aria-hidden="true" size={14} />
+            <ChevronDown aria-hidden="true" size={16} />
           </OctantButton>
         </span>
       ) : null}
@@ -1093,7 +1099,7 @@ function ProviderRow(props: ProviderRowProps) {
               className="provider-settings__local-mark"
               title="Detected locally on this computer"
             >
-              <CheckCircle2 aria-hidden="true" size={14} />
+              <CircleCheck aria-hidden="true" size={16} />
             </span>
           ) : null}
         </span>
@@ -1158,7 +1164,7 @@ function ProviderRow(props: ProviderRowProps) {
           type="button"
           variant="ghost"
         >
-          <ChevronDown aria-hidden="true" className="prov-details-icon" size={14} />
+          <ChevronDown aria-hidden="true" className="prov-details-icon" size={16} />
         </OctantButton>
         <OctantSwitch
           checked={props.instance.enabled}
@@ -1339,7 +1345,7 @@ function ProviderRow(props: ProviderRowProps) {
               <ChevronDown
                 aria-hidden="true"
                 className="provider-card__disclosure-icon"
-                size={14}
+                size={16}
               />
             </OctantButton>
             {updateAvailable === undefined ? null : (
@@ -1790,7 +1796,7 @@ function ProviderRow(props: ProviderRowProps) {
               variant="ghost"
             >
               Connection details
-              <ChevronRight aria-hidden="true" size={14} />
+              <ChevronRight aria-hidden="true" size={16} />
             </OctantButton>
             {connectionDetailsOpen ? (
               <div
@@ -1954,6 +1960,18 @@ function ProviderRow(props: ProviderRowProps) {
                     {...(props.observed === undefined ? {} : { observed: props.observed })}
                     onChange={(enabled) =>
                       props.onSetClaudeArtifactDelivery?.(props.instance.id, enabled) ??
+                      Promise.resolve(false)
+                    }
+                  />
+                )}
+                {props.instance.driverKind !== "claude" ||
+                props.onSetClaudeCodeMode === undefined ? null : (
+                  <ClaudeCodeModeSetting
+                    disabled={disabled}
+                    instance={props.instance}
+                    {...(props.observed === undefined ? {} : { observed: props.observed })}
+                    onChange={(enabled) =>
+                      props.onSetClaudeCodeMode?.(props.instance.id, enabled) ??
                       Promise.resolve(false)
                     }
                   />

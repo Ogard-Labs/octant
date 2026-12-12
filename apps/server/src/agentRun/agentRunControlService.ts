@@ -44,6 +44,12 @@ export interface AgentRunControlParentFacts {
   readonly parentMode: OctantMode;
   readonly parentAuthority: AgentRunAuthority;
   readonly liveAuthority: AgentRunAuthority;
+  /**
+   * The parent runs at Auto: Ask first with its reviewer answering. A helper
+   * reads that reviewer from its parent when it asks, so this only ranks the
+   * parent's level for a helper started at a chosen one.
+   */
+  readonly parentReviewed?: boolean;
   readonly workspaceParent: AgentRunWorkspaceParentFacts;
   readonly parentRoute: AgentRunParentRouteFacts;
   readonly codeWorkspace?: AgentRunCodeWorkspaceContext;

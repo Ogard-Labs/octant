@@ -43,6 +43,7 @@ export function splitByUtf8Bytes(text: string, maximumBytes: number): ReadonlyAr
  * counted back from where the publish ended, so a window that drops after any
  * frame resumes exactly where it stopped; only the last frame says the shell's
  * state, because a window stops reading at the first frame that says it ended.
+ * Every frame names the program running in place of the shell, when one is.
  */
 export function liveFramesOf(input: {
   readonly terminalId: CodeTerminalId;
@@ -52,6 +53,7 @@ export function liveFramesOf(input: {
   readonly characters: number;
   readonly state: CodeTerminalLiveFrame["state"];
   readonly exitCode?: number | null;
+  readonly runningProgram?: string | undefined;
 }): ReadonlyArray<CodeTerminalLiveFrame> {
   const pieces = splitByUtf8Bytes(input.text, MAX_CODE_TERMINAL_LIVE_FRAME_BYTES);
   const parts = pieces.length === 0 ? [""] : pieces;
@@ -66,6 +68,10 @@ export function liveFramesOf(input: {
       characters: input.characters - remaining,
       state: last ? input.state : "running",
       ...(last && input.state === "exited" ? { exitCode: input.exitCode ?? null } : {}),
+      // Every frame of a publish says the same, so a window reads it from any.
+      ...(input.runningProgram === undefined || input.state !== "running"
+        ? {}
+        : { runningProgram: input.runningProgram }),
     };
   });
 }

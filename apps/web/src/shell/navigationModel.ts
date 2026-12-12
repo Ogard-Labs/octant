@@ -107,6 +107,10 @@ export interface ChatThreadNavigationSource {
   readonly liveStep?: ThreadLiveStep | undefined;
   /** The host's current usage-limit stop for the thread; absent from an older host. */
   readonly limited?: ThreadUsageLimited | undefined;
+  /** The host says the latest turn failed; absent otherwise and from an older host. */
+  readonly latestTurnFailed?: true | undefined;
+  /** The attempt the row's failure or usage-limit stop belongs to. */
+  readonly stopId?: string | undefined;
   readonly followUpOpen?: boolean;
   readonly lastSequence?: number;
   /**
@@ -179,6 +183,19 @@ export interface ChatThreadNavigationItem {
    * Limited until the reset it names passes, or while the thread rests.
    */
   readonly limited?: ThreadUsageLimited;
+  /**
+   * The host says the latest turn failed and no retry or later turn has
+   * replaced it. It raises a notification only; the row draws no word for it.
+   */
+  readonly latestTurnFailed?: true;
+  /**
+   * Which stop the row's failure or usage-limit stop is: the Chat attempt or
+   * the Work turn. A retry or a later turn that stops again names a new one,
+   * so it is announced even when no read saw the thread running between them,
+   * and this client announces each one once across window loads. Absent from
+   * an older host.
+   */
+  readonly stopId?: string;
   /**
    * Between turns the thread waits on something outside it (a Code thread's
    * pull request), since this time. Absent while it works or needs the person.
@@ -258,8 +275,8 @@ export interface ChatThreadNavigationItem {
   /** Compact time until a snoozed row wakes, such as "2h" or "3d". */
   readonly wakeLabel?: string;
   /**
-   * Code only: the thread is a coordinator
-   * (docs/design/coordinator-threads.md). Absent on Chat and Work rows.
+   * Code and Work: the thread is a coordinator
+   * (docs/design/coordinator-threads.md). Absent on Chat rows.
    */
   readonly coordinator?: boolean;
   /**
@@ -267,7 +284,7 @@ export interface ChatThreadNavigationItem {
    * role follows the designation rather than Make coordinator.
    */
   readonly planner?: boolean;
-  /** Code only: the coordinator that started this worker. */
+  /** Code and Work: the coordinator that started this worker. */
   readonly coordinatorThreadId?: string;
   /** The worker's coordinator's title, when that coordinator is still listed. */
   readonly coordinatorTitle?: string;
@@ -277,7 +294,7 @@ export interface ChatThreadNavigationItem {
    * the row still says "N working · N needs you" and no request is hidden.
    */
   readonly hiddenWorkers?: { readonly working: number; readonly attention: number };
-  /** Code only: the model the thread runs, by id; a worker's row shows it. */
+  /** Code and Work: the model the thread runs, by id; a worker's row shows it. */
   readonly modelId?: string;
   /** Code only: how the host chose a worker's model from the roles. */
   readonly coordinatorChoice?: CoordinatorWorkerChoice;
@@ -285,7 +302,7 @@ export interface ChatThreadNavigationItem {
   readonly createdAt?: string;
   /** Code and Work: the Wake when a message arrives switch is on. */
   readonly messageWake?: boolean;
-  /** Code only: a person turned off this worker's Wake for coordinator. */
+  /** Code and Work: a person turned off this worker's Wake for coordinator. */
   readonly coordinatorWakeOff?: boolean;
   /** A person turned off Continue after restart for this thread. */
   readonly restartContinuationOff?: boolean;
@@ -380,6 +397,8 @@ export function buildChatThreadNavigation(
       ? {}
       : { liveStep: thread.liveStep }),
     ...(thread.limited === undefined ? {} : { limited: thread.limited }),
+    ...(thread.latestTurnFailed === true ? { latestTurnFailed: true as const } : {}),
+    ...(thread.stopId === undefined ? {} : { stopId: thread.stopId }),
     ...(thread.followUpOpen === undefined ? {} : { followUp: thread.followUpOpen }),
     ...(thread.lineageParentThreadId === undefined
       ? {}
@@ -541,10 +560,21 @@ export function sidebarDestinationOrder(
   ];
 }
 
+/**
+ * Inbox is never hidden (maintainer decision, 2026-12-09): its count is the
+ * one sign on the rail that an agent waits on the person, in every mode. A
+ * store from before still decodes with Inbox hidden; that entry is read as
+ * shown and dropped the next time the customization is saved.
+ */
+export function sidebarDestinationAlwaysShown(id: SidebarDestinationId): boolean {
+  return id === "inbox";
+}
+
 export function sidebarDestinationVisibility(
   customization: SidebarDestinationCustomization,
   id: SidebarDestinationId,
 ): SidebarDestinationPlacementVisibility {
+  if (sidebarDestinationAlwaysShown(id)) return "shown";
   const entry = customization.visibility.find((candidate) => candidate.id === id);
   if (entry !== undefined) return entry.visibility;
   return defaultPlacement(id) === "menu" ? "menu" : "shown";
@@ -553,16 +583,23 @@ export function sidebarDestinationVisibility(
 /**
  * Records only deviations from the untouched shell: a primary destination is
  * shown until hidden, and a workspace destination is in the menu until
- * promoted. Returning to the default removes the stored entry entirely.
+ * promoted. Returning to the default removes the stored entry entirely, and
+ * an always-shown destination keeps no entry at all.
  */
 export function setSidebarDestinationVisibility(
   customization: SidebarDestinationCustomization,
   id: SidebarDestinationId,
   visibility: SidebarDestinationPlacementVisibility,
 ): SidebarDestinationCustomization {
-  const rest = customization.visibility.filter((entry) => entry.id !== id);
+  const rest = customization.visibility.filter(
+    (entry) => entry.id !== id && !sidebarDestinationAlwaysShown(entry.id),
+  );
   const defaultVisibility = defaultPlacement(id) === "menu" ? "menu" : "shown";
-  if (visibility === defaultVisibility || visibility === "menu") {
+  if (
+    visibility === defaultVisibility ||
+    visibility === "menu" ||
+    sidebarDestinationAlwaysShown(id)
+  ) {
     return { ...customization, visibility: rest };
   }
   return { ...customization, visibility: [...rest, { id, visibility }] };
@@ -587,7 +624,12 @@ export function moveSidebarDestination(
   const swapped = [...order];
   swapped[index] = neighbour;
   swapped[target] = current;
-  return { ...customization, order: trimCanonicalSuffix(swapped) };
+  return {
+    order: trimCanonicalSuffix(swapped),
+    visibility: customization.visibility.filter(
+      (entry) => !sidebarDestinationAlwaysShown(entry.id),
+    ),
+  };
 }
 
 /**

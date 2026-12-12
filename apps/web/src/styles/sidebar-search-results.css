@@ -55,6 +55,13 @@
   background: var(--oct-wash-hover);
 }
 
+/* On a lit row the meta steps up to the secondary ink, as on the list's rows
+   and in menus: a pointed-at result drew its folder and matched line at
+   4.07:1 in dark and 3.87:1 in light. */
+.sidebar-search-result:is(:hover, [data-open="true"], [data-active="true"]) {
+  --oct-meta: var(--octant-text-secondary);
+}
+
 /* The open thread has the open row's fill, as in the list; the row the
    keyboard is on has an edge. One row can be both, and neither reads as the
    other. */
@@ -104,12 +111,12 @@
 }
 
 .sidebar-search-result__state[data-status="working"] {
-  color: var(--octant-accent-text);
+  color: var(--oct-in-progress);
 }
 
 .sidebar-search-result__state[data-status="attention"],
 .sidebar-search-result__state[data-status="limited"] {
-  color: var(--oct-warn-fg);
+  color: var(--octant-warning-text);
 }
 
 .sidebar-search-result__state[data-status="unread"] {

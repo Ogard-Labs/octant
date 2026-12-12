@@ -52,6 +52,7 @@ import {
   type SoftwareAuthenticator,
 } from "./hubOwner.test-support";
 import { PEER_CREDENTIAL_ROUTE } from "./ownerCredentialCopy";
+import { actsForAnotherComputer, forgetComputer } from "../environment/computerLinkRequests";
 
 const cleanups: Array<() => Promise<void> | void> = [];
 afterEach(async () => {
@@ -1608,5 +1609,140 @@ describe("owner routes for a Code thread's wake switches", () => {
         }),
       ).pipe(Effect.provide(makePersistenceLive({ dataDirectory: join(a.directory, "wakes") }))),
     );
+  });
+});
+
+describe("an agent forgetting a computer", () => {
+  const thread = { mode: "code", threadId: THREAD } as const;
+  const forgetOn = (
+    host: HubTestHost,
+    forgotten: Array<{ readonly memberId: unknown; readonly how: string }>,
+    actsForAnotherComputer = false,
+  ) =>
+    forgetComputer({
+      hub: host.hub,
+      spoke: host.spoke,
+      state: host.state,
+      record: { computerForgotten: (input) => forgotten.push(input) },
+      actsForAnotherComputer: async () => actsForAnotherComputer,
+    });
+
+  it("a computer an agent forgot on the hub leaves the next roster", async () => {
+    const { hub, a, b } = await startWorld();
+    const forgotten: Array<{ readonly memberId: unknown; readonly how: string }> = [];
+    expect(await forgetOn(hub, forgotten)(thread, b.hostId)).toEqual({
+      status: "forgotten",
+      memberId: b.hostId,
+    });
+    // As the hub's own Remove: it is journaled as that removal, and the
+    // spokes' next roster no longer lists the computer.
+    expect(changes(hub, "member-removed")).toHaveLength(1);
+    expect(forgotten).toEqual([{ thread, memberId: b.hostId, how: "removed-from-hub" }]);
+    await vi.waitFor(() => {
+      const held = a.spoke.status();
+      if (held.membership !== "member") throw new Error("Not a member.");
+      expect(held.roster.roster.members.map((member) => member.memberId)).not.toContain(b.hostId);
+    });
+    // The hub itself, and a computer it does not list, are no computer to forget.
+    expect(await forgetOn(hub, forgotten)(thread, hub.hostId)).toMatchObject({
+      error: "no-such-computer",
+    });
+    expect(await forgetOn(hub, forgotten)(thread, b.hostId)).toMatchObject({
+      error: "no-such-computer",
+    });
+  });
+
+  it("a phone in the roster is no computer to forget", async () => {
+    const { hub, b } = await startWorld();
+    const phone = "51000000-0000-4000-8000-0000000000f0";
+    // The hub's roster as it would hold a phone: b's entry, as a guest.
+    const withPhone = (): ReturnType<typeof hub.state.load> => {
+      const state = hub.state.load();
+      const roster = state.hub?.roster;
+      const listed = roster?.roster.members.find((member) => member.memberId === b.hostId);
+      if (state.hub === undefined || roster === undefined || listed === undefined) return state;
+      const members = [...roster.roster.members, { ...listed, memberId: phone, role: "guest" }];
+      return {
+        ...state,
+        hub: { ...state.hub, roster: { ...roster, roster: { ...roster.roster, members } } },
+      } as ReturnType<typeof hub.state.load>;
+    };
+    const forgotten: Array<{ readonly memberId: unknown; readonly how: string }> = [];
+    const forget = forgetComputer({
+      hub: hub.hub,
+      spoke: hub.spoke,
+      state: { ...hub.state, load: withPhone },
+      record: { computerForgotten: (input) => forgotten.push(input) },
+      actsForAnotherComputer: async () => false,
+    });
+
+    expect(await forget(thread, phone)).toMatchObject({ error: "no-such-computer" });
+    expect(changes(hub, "member-removed")).toEqual([]);
+    expect(forgotten).toEqual([]);
+  });
+
+  it("a spoke ends what it gives a computer the hub introduced and leaves the roster to the hub, and leaves the hub itself as Leave does", async () => {
+    const { hub, a, b } = await startWorld();
+    const forgotten: Array<{ readonly memberId: unknown; readonly how: string }> = [];
+    expect(await forgetOn(a, forgotten)(thread, b.hostId)).toMatchObject({ status: "forgotten" });
+    const held = a.spoke.status();
+    if (held.membership !== "member") throw new Error("Not a member.");
+    expect(held.acceptedMemberIds).not.toContain(b.hostId);
+    expect(held.roster.roster.members.map((member) => member.memberId)).toContain(b.hostId);
+    expect(changes(a, "new-member-removed")).toHaveLength(1);
+
+    expect(await forgetOn(a, forgotten)(thread, hub.hostId)).toMatchObject({
+      status: "forgotten",
+    });
+    expect(a.spoke.status().membership).not.toBe("member");
+    expect(forgotten.map((entry) => entry.how)).toEqual(["grants-ended", "left-hub"]);
+  });
+
+  it("refuses a thread that works for another computer and changes nothing", async () => {
+    const { hub, b } = await startWorld();
+    const forgotten: Array<{ readonly memberId: unknown; readonly how: string }> = [];
+    expect(await forgetOn(hub, forgotten, true)(thread, b.hostId)).toMatchObject({
+      error: "acting-for-another-computer",
+    });
+    expect(changes(hub, "member-removed")).toHaveLength(0);
+    expect(forgotten).toEqual([]);
+  });
+
+  it("refuses a helper thread another computer delegated here while its delegated turn runs, and lets the person's later turns forget once it ended", async () => {
+    const { hub, b } = await startWorld();
+    // The same check guards link and forget.
+    let state: string | undefined = "running";
+    const acting = (threadId: string) =>
+      actsForAnotherComputer({
+        threadId,
+        startedByAnotherComputer: false,
+        arrivedLimited: false,
+        received: [{ threadId: THREAD, turnId: "delegated-turn" }],
+        readTurn: async (_thread, turnId) =>
+          turnId === "delegated-turn" && state !== undefined ? { state } : undefined,
+      });
+    const forgotten: Array<{ readonly memberId: unknown; readonly how: string }> = [];
+    const forget = forgetComputer({
+      hub: hub.hub,
+      spoke: hub.spoke,
+      state: hub.state,
+      record: { computerForgotten: (input) => forgotten.push(input) },
+      actsForAnotherComputer: acting,
+    });
+
+    expect(await forget(thread, b.hostId)).toMatchObject({
+      error: "acting-for-another-computer",
+    });
+    state = "waiting-for-approval";
+    expect(await acting(THREAD)).toBe(true);
+    // A delegated turn that cannot be read counts as running.
+    state = undefined;
+    expect(await acting(THREAD)).toBe(true);
+    expect(forgotten).toEqual([]);
+
+    state = "completed";
+    expect(await acting(THREAD)).toBe(false);
+    expect(await forget(thread, b.hostId)).toMatchObject({ status: "forgotten" });
+    expect(changes(hub, "member-removed")).toHaveLength(1);
   });
 });

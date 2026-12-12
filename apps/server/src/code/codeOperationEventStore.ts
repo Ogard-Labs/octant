@@ -2,7 +2,6 @@ import {
   ActorId,
   AggregateId,
   AggregateVersion,
-  CodeOperationEventFrame,
   MAX_CODE_CONVERSATION_PAGE_SIZE,
   MAX_CODE_CONVERSATION_ASSISTANT_PARTS,
   MAX_CODE_CONVERSATION_TURN_STEPS,
@@ -11,7 +10,6 @@ import {
   EventActor,
   EventId,
   UtcTimestamp,
-  decodeCodeOperationEventFrame,
   decodeCodeConversationPage,
   decodeCodeConversationWindow,
   decodeCodeConversationWindowRequest,
@@ -40,7 +38,19 @@ import {
   type ProviderResumeCursor,
   type ProviderSessionId,
 } from "@octant/contracts";
-import type { AgentResultSteered, ThreadMessageSteered } from "@octant/contracts";
+import {
+  CodeOperationEventFrame,
+  decodeCodeOperationEventFrame,
+} from "@octant/contracts/code-operation-events";
+import type {
+  AgentResultSteered,
+  HelperQuestionSteered,
+  ThreadMessageSteered,
+} from "@octant/contracts";
+import {
+  helperQuestionsSteeredInto,
+  readHelperQuestionsSteered,
+} from "../agentRun/helperQuestionSteeredRecord";
 import {
   agentResultsSteeredInto,
   readAgentResultsSteered,
@@ -1283,6 +1293,34 @@ export class CodeOperationEventStore {
   }
 
   /**
+   * The operation of the thread's newest turn, read from its newest
+   * `conversation-turn-started` row alone, so a thread too long for
+   * {@link historyForThread} still finds the turn a restart cut off.
+   */
+  latestTurnOperation(threadIdInput: CodeThreadId): CodeOperationId | undefined {
+    try {
+      const threadId = decodeCodeThreadId(threadIdInput);
+      const [envelope] = this.#journal.latestThreadEvents({
+        aggregateType: "code-operation",
+        threadId: String(threadId),
+        kind: "conversation-turn-started",
+        limit: 1,
+      });
+      if (
+        envelope === undefined ||
+        envelope.eventName !== CODE_OPERATION_EVENT_RECORDED ||
+        envelope.eventVersion !== 1
+      ) {
+        return undefined;
+      }
+      const frame = decodeCodeOperationEventFrame(envelope.payload);
+      return String(frame.threadId) === String(threadId) ? frame.operationId : undefined;
+    } catch {
+      return undefined;
+    }
+  }
+
+  /**
    * Collect every Code operation event frame for one thread in journal order.
    * Used by the Code Thread Board metadata projection (#12B/#12C). A scan-limit
    * or invalid frame forces `rebuild-required` so the board never fabricates a
@@ -1495,6 +1533,24 @@ export class CodeOperationEventStore {
   }
 
   /**
+   * Whether the newest rewind of the conversation was journaled after the
+   * thread's latest provider session was recorded, as a turn's start reads
+   * it: that session still holds the removed turns, so the next turn neither
+   * resumes it nor copies it to another account.
+   */
+  #rewoundAfterSession(threadId: CodeThreadId): boolean {
+    const rewind = this.#rewinds(threadId, 1)[0];
+    if (rewind === undefined) return false;
+    const session = this.#journal.latestThreadEvents({
+      aggregateType: "code-operation",
+      threadId: String(threadId),
+      kind: "provider-session-ready",
+      limit: 1,
+    })[0];
+    return session === undefined || rewind.sequence > session.globalSequence;
+  }
+
+  /**
    * Whether a turn that started at a journal position was removed by a
    * rewind: it started at or after a rewind's first removed turn and before
    * that rewind was journaled. Turns sent after a rewind are the thread's own
@@ -1675,14 +1731,18 @@ export class CodeOperationEventStore {
 
     const steered = turns.length === 0 ? [] : readAgentResultsSteered(this.#journal, threadId);
     const messages = turns.length === 0 ? [] : readThreadMessagesSteered(this.#journal, threadId);
+    const questions = turns.length === 0 ? [] : readHelperQuestionsSteered(this.#journal, threadId);
     return decodeCodeConversationPage({
       version: 3,
       threadId,
-      turns: turns.map((builder) => withSteeredResults(finishTurn(builder), steered, messages)),
+      turns: turns.map((builder) =>
+        withSteeredResults(finishTurn(builder), steered, messages, questions),
+      ),
       nextCursor: turns.at(-1)?.startCursor ?? input.afterCursor,
       hasMore,
       ...(currentLimits.length === 0 ? {} : { limits: currentLimits.slice(0, 8) }),
       ...(restoreUndo === undefined ? {} : { restoreUndo }),
+      ...(this.#rewoundAfterSession(threadId) ? { rewoundAfterSession: true } : {}),
     });
   }
 
@@ -1919,9 +1979,11 @@ export class CodeOperationEventStore {
     let included = 0;
     const steered = starts.length === 0 ? [] : readAgentResultsSteered(this.#journal, threadId);
     const messages = starts.length === 0 ? [] : readThreadMessagesSteered(this.#journal, threadId);
+    const questions =
+      starts.length === 0 ? [] : readHelperQuestionsSteered(this.#journal, threadId);
     for (const { envelope, builder } of starts.slice(0, request.limit)) {
       this.#foldTurn(envelope, builder, decode);
-      const turn = withSteeredResults(finishTurn(builder), steered, messages);
+      const turn = withSteeredResults(finishTurn(builder), steered, messages, questions);
       const size = Buffer.byteLength(JSON.stringify(turn), "utf8");
       if (included > 0 && bytes + size > CODE_CONVERSATION_WINDOW_BYTES) break;
       bytes += size;
@@ -1972,6 +2034,9 @@ export class CodeOperationEventStore {
         ...(earlierUsage === undefined ? {} : { earlierUsage }),
         ...(limits.length === 0 ? {} : { limits: limits.slice(0, 8) }),
         ...(restoreUndo === undefined ? {} : { restoreUndo }),
+        ...(anchorId === undefined && this.#rewoundAfterSession(threadId)
+          ? { rewoundAfterSession: true }
+          : {}),
       }),
     };
   }
@@ -2302,6 +2367,8 @@ function foldTurnFrame(
     // replacing the step dropped the miniature from a reopened thread.
     const canvasPreview =
       frame.event.canvasPreview ?? (previous?.kind === "tool" ? previous.canvasPreview : undefined);
+    const connectorApp =
+      frame.event.connectorApp ?? (previous?.kind === "tool" ? previous.connectorApp : undefined);
     // Only the start names what the call was asked to do; its progress and
     // completion keep it, so a reopened thread's approval can still show it.
     const argument =
@@ -2319,6 +2386,7 @@ function foldTurnFrame(
         : { outsideContent: frame.event.outsideContent }),
       ...(frame.event.routine === undefined ? {} : { routine: frame.event.routine }),
       ...(canvasPreview === undefined ? {} : { canvasPreview }),
+      ...(connectorApp === undefined ? {} : { connectorApp }),
       ...(timing === undefined ? {} : { timing }),
     };
     if (existing === -1) appendStep(builder, step);
@@ -2469,8 +2537,8 @@ function startTurn(
 }
 
 /**
- * The turn with the children's results and the person's messages the runtime
- * took into it while it ran. Those records are journaled apart from the turn's
+ * The turn with the children's results, their questions, and the person's
+ * messages the runtime took into it while it ran. Those records are journaled apart from the turn's
  * own operation, so its writers never contend with them, and are read beside
  * the turn.
  */
@@ -2478,16 +2546,20 @@ function withSteeredResults(
   turn: CodeConversationTurn,
   records: ReadonlyArray<AgentResultSteered>,
   messages: ReadonlyArray<ThreadMessageSteered>,
+  questions: ReadonlyArray<HelperQuestionSteered>,
 ): CodeConversationTurn {
   const steeredResults = agentResultsSteeredInto(records, String(turn.operationId));
+  const steeredQuestions = helperQuestionsSteeredInto(questions, String(turn.operationId));
   const steeredMessages = threadMessagesSteeredInto(
     messages.filter((record) => record.mode === "code"),
     String(turn.operationId),
   );
-  if (steeredResults.length === 0 && steeredMessages.length === 0) return turn;
+  if (steeredResults.length === 0 && steeredMessages.length === 0 && steeredQuestions.length === 0)
+    return turn;
   return {
     ...turn,
     ...(steeredResults.length === 0 ? {} : { steeredResults }),
+    ...(steeredQuestions.length === 0 ? {} : { steeredQuestions }),
     ...(steeredMessages.length === 0 ? {} : { steeredMessages }),
   };
 }

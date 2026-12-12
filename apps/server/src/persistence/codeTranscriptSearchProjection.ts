@@ -1,5 +1,4 @@
 import {
-  decodeCodeOperationEventFrame,
   decodeCodeOperationId,
   decodeCodeThreadId,
   MAX_CHAT_TRANSCRIPT_SEARCH_HITS,
@@ -9,7 +8,11 @@ import {
   type CodeThreadId,
   type EventEnvelope,
 } from "@octant/contracts";
-import { threadMessageSteeredFrom } from "../messageQueue/threadMessageSteeredRecord";
+import { decodeCodeOperationEventFrame } from "@octant/contracts/code-operation-events";
+import {
+  THREAD_MESSAGE_STEERING_AGGREGATE_TYPE,
+  threadMessageSteeredFrom,
+} from "../messageQueue/threadMessageSteeredRecord";
 import type { Projection } from "./projection";
 import type { SqliteConnection, SqliteStatement } from "./sqlitePort";
 import {
@@ -47,6 +50,10 @@ export class CodeTranscriptSearchProjection implements Projection {
   readonly name = "code-transcript-search";
   readonly dependencies: ReadonlyArray<string> = ["aggregate-heads"];
   readonly derived = true as const;
+  readonly aggregateTypes: ReadonlyArray<string> = [
+    "code-operation",
+    THREAD_MESSAGE_STEERING_AGGREGATE_TYPE,
+  ];
   #statements = new WeakMap<SqliteConnection, Statements>();
 
   reset(connection: SqliteConnection): void {
@@ -97,6 +104,7 @@ export class CodeTranscriptSearchProjection implements Projection {
     }
     if (frame.event.kind === "provider-content" && frame.event.channel === "message") {
       const part = readEvidence(statements, frame.event.content);
+      if (part.length === 0) return;
       statements.appendReply.run(
         part,
         part.toLowerCase(),

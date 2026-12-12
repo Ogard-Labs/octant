@@ -31,9 +31,14 @@ import {
   changeCodeProjectAutoReviewer,
   changeWorkProjectAutoReviewer,
   changeCodeProjectDesktopRecipe,
+  changeWorkProjectDesktopRecipe,
   changeCodeProjectAgentDefaultBranchPush,
   changeCodeProjectAgentMerge,
+  codeProjectAgentsMayComment,
+  codeProjectAgentsMayMerge,
+  codeProjectAgentsMayUpdateIssues,
   changeCodeProjectDelegatedCode,
+  changeCodeProjectIssueUpdates,
   changeCodeProjectOwnToolchain,
   changeCodeProjectAgentPullRequestComments,
   changeCodeProjectPullRequestBackgroundRefresh,
@@ -52,6 +57,8 @@ import {
   rankBetween,
   relinkProject,
   renameProject,
+  projectAgentsMayWriteMemory,
+  promoteScratchProject,
   workProjectKeepsStatusFile,
 } from "./projectPolicy";
 
@@ -351,17 +358,17 @@ describe("Project creation and lifecycle", () => {
     ).toThrow(ProjectPolicyRejected);
   });
 
-  it("lets a Code Project allow agents to merge, which starts off for every Project", () => {
+  it("lets a Code Project turn agents' merging off and back on, which starts on for every Project", () => {
     const project = makeProject(ids.code, "0/1", { type: "code" });
-    const allowed = changeCodeProjectAgentMerge(project, "enabled", updatedAt);
-    expect(allowed).toMatchObject({ type: "code", agentMerge: "enabled", version: 2 });
-    expect(changeCodeProjectAgentMerge(allowed, "disabled", updatedAt)).toMatchObject({
-      agentMerge: "disabled",
-      version: 3,
-    });
-    expect(() => changeCodeProjectAgentMerge(project, "disabled", updatedAt)).toThrow(
+    expect(() => changeCodeProjectAgentMerge(project, "enabled", updatedAt)).toThrow(
       ProjectPolicyRejected,
     );
+    const stopped = changeCodeProjectAgentMerge(project, "disabled", updatedAt);
+    expect(stopped).toMatchObject({ type: "code", agentMerge: "disabled", version: 2 });
+    expect(changeCodeProjectAgentMerge(stopped, "enabled", updatedAt)).toMatchObject({
+      agentMerge: "enabled",
+      version: 3,
+    });
     expect(() =>
       changeCodeProjectAgentMerge(
         makeProject(ids.work, "0/1", { type: "work" }),
@@ -369,6 +376,18 @@ describe("Project creation and lifecycle", () => {
         updatedAt,
       ),
     ).toThrow(ProjectPolicyRejected);
+  });
+
+  it("reads a Code Project that never set Agents may merge as letting agents merge", () => {
+    const project = makeProject(ids.code, "0/1", { type: "code" });
+    expect(codeProjectAgentsMayMerge(project)).toBe(true);
+    const stopped = changeCodeProjectAgentMerge(project, "disabled", updatedAt);
+    expect(codeProjectAgentsMayMerge(stopped)).toBe(false);
+    expect(
+      codeProjectAgentsMayMerge(changeCodeProjectAgentMerge(stopped, "enabled", updatedAt)),
+    ).toBe(true);
+    expect(codeProjectAgentsMayMerge(makeProject(ids.work, "0/1", { type: "work" }))).toBe(false);
+    expect(codeProjectAgentsMayMerge(undefined)).toBe(false);
   });
 
   it("keeps, replaces, and drops a Project's image generation choice, and refuses a change that changes nothing", () => {
@@ -422,22 +441,25 @@ describe("Project creation and lifecycle", () => {
     expect("imageGenerationAskAgain" in askAgain).toBe(false);
   });
 
-  it("lets a Project of any mode allow agents to write its memory without asking, which starts off", () => {
+  it("lets a Project of any mode stop agents writing its memory without asking, which starts on", () => {
     for (const type of ["chat", "work", "code"] as const) {
       const project = makeProject(ids[type], "0/1", { type });
-      const allowed = changeProjectAgentMemoryWrites(project, "enabled", updatedAt);
-      expect(allowed).toMatchObject({ type, agentMemoryWrites: "enabled", version: 2 });
-      expect(changeProjectAgentMemoryWrites(allowed, "disabled", updatedAt)).toMatchObject({
-        agentMemoryWrites: "disabled",
+      expect(projectAgentsMayWriteMemory(project)).toBe(true);
+      const stopped = changeProjectAgentMemoryWrites(project, "disabled", updatedAt);
+      expect(stopped).toMatchObject({ type, agentMemoryWrites: "disabled", version: 2 });
+      expect(projectAgentsMayWriteMemory(stopped)).toBe(false);
+      expect(changeProjectAgentMemoryWrites(stopped, "enabled", updatedAt)).toMatchObject({
+        agentMemoryWrites: "enabled",
         version: 3,
       });
-      expect(() => changeProjectAgentMemoryWrites(project, "disabled", updatedAt)).toThrow(
+      expect(() => changeProjectAgentMemoryWrites(project, "enabled", updatedAt)).toThrow(
         ProjectPolicyRejected,
       );
     }
+    expect(projectAgentsMayWriteMemory(undefined)).toBe(false);
   });
 
-  it("lets Work and Code Projects allow cross-Project thread reads (off by default) and refuses Chat Projects", () => {
+  it("lets a Work or Code Project's person turn a never-set cross-Project switch off or pin it on, and refuses Chat Projects", () => {
     for (const type of ["work", "code"] as const) {
       const project = makeProject(ids[type], "0/1", { type });
       const allowed = changeProjectCrossProjectThreadReads(project, "enabled", updatedAt);
@@ -446,7 +468,11 @@ describe("Project creation and lifecycle", () => {
         crossProjectThreadReads: "disabled",
         version: 3,
       });
-      expect(() => changeProjectCrossProjectThreadReads(project, "disabled", updatedAt)).toThrow(
+      expect(changeProjectCrossProjectThreadReads(project, "disabled", updatedAt)).toMatchObject({
+        crossProjectThreadReads: "disabled",
+        version: 2,
+      });
+      expect(() => changeProjectCrossProjectThreadReads(allowed, "enabled", updatedAt)).toThrow(
         ProjectPolicyRejected,
       );
     }
@@ -456,29 +482,61 @@ describe("Project creation and lifecycle", () => {
     );
   });
 
-  it("lets a Code Project allow agent comments and default-branch pushes, each off until chosen", () => {
+  it("lets agents comment on a Code Project's pull requests until the person turns it off, and push to its default branch only once chosen", () => {
     const project = makeProject(ids.code, "0/1", { type: "code" });
-    const comments = changeCodeProjectAgentPullRequestComments(project, "enabled", updatedAt);
-    expect(comments).toMatchObject({ agentPullRequestComments: "enabled", version: 2 });
+    expect(codeProjectAgentsMayComment(project)).toBe(true);
+    const comments = changeCodeProjectAgentPullRequestComments(project, "disabled", updatedAt);
+    expect(comments).toMatchObject({ agentPullRequestComments: "disabled", version: 2 });
+    expect(codeProjectAgentsMayComment(comments)).toBe(false);
     expect(comments).not.toHaveProperty("agentDefaultBranchPush");
     const pushes = changeCodeProjectAgentDefaultBranchPush(comments, "enabled", updatedAt);
     expect(pushes).toMatchObject({
-      agentPullRequestComments: "enabled",
+      agentPullRequestComments: "disabled",
       agentDefaultBranchPush: "enabled",
       version: 3,
     });
-    expect(() => changeCodeProjectAgentPullRequestComments(project, "disabled", updatedAt)).toThrow(
+    expect(() => changeCodeProjectAgentPullRequestComments(project, "enabled", updatedAt)).toThrow(
       ProjectPolicyRejected,
     );
     expect(() => changeCodeProjectAgentDefaultBranchPush(project, "disabled", updatedAt)).toThrow(
       ProjectPolicyRejected,
     );
     const work = makeProject(ids.work, "0/1", { type: "work" });
+    expect(codeProjectAgentsMayComment(work)).toBe(false);
     expect(() => changeCodeProjectAgentPullRequestComments(work, "enabled", updatedAt)).toThrow(
       ProjectPolicyRejected,
     );
     expect(() => changeCodeProjectAgentDefaultBranchPush(work, "enabled", updatedAt)).toThrow(
       ProjectPolicyRejected,
+    );
+  });
+
+  it("lets agents update a Code Project's linked issues until the person turns it off, keeping the host's own updates off until chosen", () => {
+    const project = makeProject(ids.code, "0/1", { type: "code" });
+    expect(codeProjectAgentsMayUpdateIssues(project)).toBe(true);
+    const stopped = changeCodeProjectIssueUpdates(
+      project,
+      { agentsMayUpdateIssues: false },
+      updatedAt,
+    );
+    expect(stopped).toMatchObject({
+      agentsMayUpdateIssues: false,
+      keepLinkedIssuesCurrent: false,
+      version: 2,
+    });
+    expect(codeProjectAgentsMayUpdateIssues(stopped)).toBe(false);
+    // Turning the host's own updates on leaves an agent's never-set switch on.
+    const kept = changeCodeProjectIssueUpdates(
+      project,
+      { keepLinkedIssuesCurrent: true },
+      updatedAt,
+    );
+    expect(codeProjectAgentsMayUpdateIssues(kept)).toBe(true);
+    expect(() =>
+      changeCodeProjectIssueUpdates(project, { agentsMayUpdateIssues: true }, updatedAt),
+    ).toThrow(ProjectPolicyRejected);
+    expect(codeProjectAgentsMayUpdateIssues(makeProject(ids.work, "0/1", { type: "work" }))).toBe(
+      false,
     );
   });
 
@@ -648,19 +706,18 @@ describe("Project creation and lifecycle", () => {
       expect(removed.version).toBe(3);
     });
 
-    it("refuses a provider this host does not offer and network on a host-local desktop", () => {
+    it("refuses a provider this host does not offer, and allows filtered outbound network on a host-local desktop", () => {
       const project = makeProject(ids.code, "0/1", { type: "code" });
       expect(() => changeCodeProjectDesktopRecipe(project, recipe, [], updatedAt)).toThrow(
         ProjectPolicyRejected,
       );
-      expect(() =>
-        changeCodeProjectDesktopRecipe(
-          project,
-          { ...recipe, network: "allow" },
-          [hostLocal],
-          updatedAt,
-        ),
-      ).toThrow(ProjectPolicyRejected);
+      const allowed = changeCodeProjectDesktopRecipe(
+        project,
+        { ...recipe, network: "allow" },
+        [hostLocal],
+        updatedAt,
+      );
+      expect(allowed.desktopRecipe?.network).toBe("allow");
     });
 
     it("refuses a recipe moving to a provider that needs setup, and lets one already on it be edited or removed", () => {
@@ -898,6 +955,27 @@ describe("Project creation and lifecycle", () => {
         ProjectPolicyRejected,
       );
     });
+
+    it("stores, updates, and removes a desktop recipe on a Work Project while refusing Chat and Code", () => {
+      const workProject = makeProject(ids.work, "0/1", { type: "work" });
+      const saved = changeWorkProjectDesktopRecipe(workProject, recipe, [hostLocal], updatedAt);
+      expect(saved).toMatchObject({ type: "work", desktopRecipe: recipe, version: 2 });
+      const removed = changeWorkProjectDesktopRecipe(saved, null, [], updatedAt);
+      expect(removed).not.toHaveProperty("desktopRecipe");
+      for (const [id, type] of [
+        [ids.chat, "chat"],
+        [ids.code, "code"],
+      ] as const) {
+        expect(() =>
+          changeWorkProjectDesktopRecipe(
+            makeProject(id, "0/1", { type }),
+            recipe,
+            [hostLocal],
+            updatedAt,
+          ),
+        ).toThrow(ProjectPolicyRejected);
+      }
+    });
   });
 
   it("refuses to give the default-folder Project a status file", () => {
@@ -995,6 +1073,23 @@ describe("Project binding relink", () => {
     if (original.type !== "work") throw new Error("expected Work Project");
     expect(original.binding).toEqual(root);
     expect(original.bindingHistory).toHaveLength(1);
+  });
+
+  it("drops the scratch mark, since a folder the person chose is never the host's to remove", () => {
+    const scratch = decodeProject({
+      ...makeProject(ids.work, "0/1", { type: "work" }),
+      origin: "scratch",
+    });
+    const relinked = relinkProject(scratch, {
+      previousBindingRevision: 1,
+      binding: { canonicalRoot: "/Users/example/Chosen" },
+      revisionId: ids.revision2,
+      actor,
+      changedAt: updatedAt,
+    });
+    expect(relinked.type).toBe("work");
+    if (relinked.type !== "work") throw new Error("expected Work Project");
+    expect(relinked.origin).toBeUndefined();
   });
 
   it("rejects Chat relinks, stale binding revisions, and unchanged roots", () => {
@@ -1654,5 +1749,42 @@ describe("a Project's trust in key providers", () => {
     const project = makeProject(ids.code, "0/1", { type: "code" });
     expect(() => decodeProject({ ...project, nativeProviders: ["pi"] })).toThrow();
     expect(() => decodeProject({ ...project, nativeProviders: ["codex", "codex"] })).toThrow();
+  });
+});
+
+describe("Turning a scratch Project into a Project", () => {
+  function scratchProject(): Project {
+    return decodeProject({ ...makeProject(ids.work, "0/1", { type: "work" }), origin: "scratch" });
+  }
+
+  it("keeps the folder, its binding history and every setting, and drops only the scratch mark", () => {
+    const scratch = scratchProject();
+    if (scratch.type !== "work") throw new Error("Expected a Work Project");
+    const promoted = promoteScratchProject(scratch, "  Trip plans  ", updatedAt);
+    expect(promoted.origin).toBeUndefined();
+    expect(promoted.name).toBe("Trip plans");
+    expect(promoted.version).toBe(scratch.version + 1);
+    expect(promoted.updatedAt).toBe(updatedAt);
+    const { origin: _origin, name: _name, version: _version, updatedAt: _at, ...kept } = scratch;
+    expect(promoted).toMatchObject(kept);
+  });
+
+  it("refuses a Project the host did not make as a scratch folder, and an archived one", () => {
+    expect(() =>
+      promoteScratchProject(makeProject(ids.work, "0/1", { type: "work" }), "Trip", updatedAt),
+    ).toThrow(ProjectPolicyRejected);
+    expect(() =>
+      promoteScratchProject(
+        decodeProject({
+          ...makeProject(ids.work, "0/1", { type: "work" }),
+          origin: "default-folder",
+        }),
+        "Trip",
+        updatedAt,
+      ),
+    ).toThrow(ProjectPolicyRejected);
+    expect(() =>
+      promoteScratchProject({ ...scratchProject(), lifecycle: "archived" }, "Trip", updatedAt),
+    ).toThrow(ProjectPolicyRejected);
   });
 });

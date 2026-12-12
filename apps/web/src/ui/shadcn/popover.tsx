@@ -4,9 +4,9 @@ import { cn } from "./utils";
 
 /*
  * The popup is a floating overlay, so it keeps a shadow — shadows are reserved
- * for things that genuinely float. `--octant-shadow-pop` already carries a
- * 1px hairline inside the token, so it needs no separate border or ring; the
- * style adds one because its own shadow does not.
+ * for things that genuinely float. `--octant-shadow-pop` is only the drop; the
+ * float recipe in components.css (keyed on `data-slot`) draws the one hairline
+ * outline, so the popup sets no border or ring of its own.
  *
  * How it arrives and leaves is not written here: every overlay shares the
  * motion in components.css ("Overlay motion"), keyed on `data-slot`.

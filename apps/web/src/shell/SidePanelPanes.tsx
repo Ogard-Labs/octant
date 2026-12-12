@@ -128,6 +128,8 @@ export function SidePanelPanes(props: SidePanelPanesProps) {
             <SidePanelPane
               content={content}
               focused={tabId === props.focusedTabId}
+              leading={stacked || start === 0}
+              top={!stacked || start === 0}
               key={`pane:${content.key}`}
               onFocus={() => {
                 if (tabId !== props.focusedTabId) props.onFocusPane(tabId);
@@ -170,6 +172,10 @@ export function SidePanelPanes(props: SidePanelPanesProps) {
 function SidePanelPane(props: {
   readonly content: SidePanelPaneContent;
   readonly focused: boolean;
+  /** The pane stands on the panel's leading edge, whose line the panel draws. */
+  readonly leading: boolean;
+  /** The pane stands right under the panel's bar, whose rule the bar draws. */
+  readonly top: boolean;
   readonly onFocus: () => void;
   readonly panelRef: Ref<HTMLElement> | undefined;
   readonly style: CSSProperties;
@@ -227,8 +233,15 @@ function SidePanelPane(props: {
       focusedDockTool.set(commandOwner, undefined);
     };
   }, [commandOwner, focusedDockTool]);
+  // A bar holding nothing but the tool's More menu was a 32px strip with one
+  // "…" at its end (the Terminal's). It draws no bar only when the tool's own
+  // context menu offers the same entries; a turn's Review has no such menu,
+  // so its layout and whitespace settings would be left to the palette alone.
+  const only = barItems?.length === 1 ? barItems[0] : undefined;
+  const shownItems =
+    only?.kind === "menu" && only.alsoInContextMenu === true ? [] : (barItems ?? []);
   const bar = useRef<HTMLDivElement>(null);
-  const folded = useFoldedControls(bar, barItems ?? [], 0);
+  const folded = useFoldedControls(bar, shownItems, 0);
   const { content } = props;
   return (
     <section
@@ -236,6 +249,8 @@ function SidePanelPane(props: {
       className="dock-tile"
       data-dock-tile={content.surface}
       data-focused={props.focused ? "true" : undefined}
+      data-leading={props.leading ? "true" : undefined}
+      data-top={props.top ? "true" : undefined}
       ref={(node) => {
         element.current = node;
         const forward = props.panelRef;
@@ -251,13 +266,13 @@ function SidePanelPane(props: {
       <div
         className="dock-tile__bar"
         data-fold={folded}
-        data-has-controls={barItems !== undefined && barItems.length > 0 ? "true" : undefined}
+        data-has-controls={shownItems.length > 0 ? "true" : undefined}
         ref={bar}
       >
         <div className="dock-tile__lead">
           <div className="dock-tile__lead-slot" ref={leadRef} />
         </div>
-        <DockBarRow fold={folded} items={barItems ?? []} toolLabel={content.label} />
+        <DockBarRow fold={folded} items={shownItems} toolLabel={content.label} />
       </div>
       <DockBarContext.Provider value={barHost}>
         <div

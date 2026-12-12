@@ -53,6 +53,8 @@ import {
   type CodeProjectPullRequestMergeOutcome,
   type CodeProjectPullRequestStackMergeCommand,
   type CodeProjectPullRequestStackMergeOutcome,
+  type CodeProjectPullRequestStackRebaseCommand,
+  type CodeProjectPullRequestStackRebaseOutcome,
   type CodeProjectPullRequestMergeWhenReadyCommand,
   type CodeProjectPullRequestSwitchOutcome,
   type CodeProjectPullRequestSwitchTarget,
@@ -82,7 +84,6 @@ import {
   CodeConversationPage,
   CodeConversationWindow,
   type CodeConversationWindowRequest,
-  CodeOperationStreamFrame,
   type CodeOperationId,
   CodeOperationResult,
   CodeTerminalInspection,
@@ -111,7 +112,9 @@ import {
   decodeHostAnswer,
   OWNER_UNLOCK_HEADER,
   CodeTranscriptSearch,
+  APPROVAL_ANSWERS_READ,
 } from "@octant/contracts";
+import type { CodeOperationStreamFrame } from "@octant/contracts/code-operation-events";
 import {
   CodeLanguageApprovalResult,
   CodeLanguageDocumentResult,
@@ -129,7 +132,9 @@ import {
   encodeActivityQuery,
   type ActivityQuery,
 } from "@octant/contracts/code-home-activity";
+import { CodeBranchesToPushView } from "@octant/contracts/code-branches-to-push";
 import { bindFetchPort } from "./bindFetchPort";
+import { iterateNdjsonLines } from "./ndjsonStream";
 import {
   sendWithOwnerUnlock,
   type OwnerMergeUnlock,
@@ -258,6 +263,10 @@ export interface CodeClient extends Partial<ProjectHookClient> {
   mergeProjectPullRequestStack?(
     command: CodeProjectPullRequestStackMergeCommand,
   ): Promise<CodeProjectPullRequestStackMergeOutcome | OwnerUnlockNotGiven>;
+  /** Rebase a whole stack onto its base and push every layer under a lease; the person confirmed each head. */
+  rebaseProjectPullRequestStack?(
+    command: CodeProjectPullRequestStackRebaseCommand,
+  ): Promise<CodeProjectPullRequestStackRebaseOutcome>;
   /** The person's labels, comment, review reply, close, and reopen on a pull request. */
   actOnProjectPullRequest?(
     command: CodeProjectPullRequestActionCommand,
@@ -286,6 +295,12 @@ export interface CodeClient extends Partial<ProjectHookClient> {
    * through the view itself, and a client composite without it renders none.
    */
   readHomeActivity?(query: ActivityQuery): Promise<ActivityView>;
+  /**
+   * Bounded, local-only host Git read of active Code Projects' and active Code
+   * threads' tracked branches ahead of upstream. Optional so older hosts and
+   * non-local client composites can report unavailability honestly.
+   */
+  readBranchesToPush?(signal?: AbortSignal): Promise<CodeBranchesToPushView>;
   readFollowUp(threadId: CodeThreadId): Promise<CodeThreadFollowUpView>;
   executeFollowUp(command: CodeFollowUpCommand): Promise<CodeThreadFollowUpUpdated>;
   /**
@@ -468,6 +483,25 @@ export function createCodeClient(options: CodeClientOptions): CodeClient {
   const headers = { "x-octant-window-capability": options.windowCapability };
   /** False once this host has refused the cleaned-up worktree query, so later reads send one request. */
   let hostReadsWorktreeCleanup = true;
+  /** False once this host has refused the approval-answers word, so later reads send one request. */
+  let hostReadsApprovalAnswers = true;
+  /**
+   * A read that carries approvals, saying this client shows what each can be
+   * answered with, which an older client's strict decoder would refuse.
+   */
+  const readWithApprovalAnswers = async (url: URL, init: RequestInit): Promise<Response> => {
+    if (!hostReadsApprovalAnswers) return requestRaw(fetch, url.toString(), init);
+    const asking = new URL(url);
+    asking.searchParams.set("reads", APPROVAL_ANSWERS_READ);
+    const response = await requestRaw(fetch, asking.toString(), init);
+    // A host built before the word answers 400 to a query it does not know.
+    // A 400 the plain read shares is a real one and is shown as it is.
+    if (response.status !== 400) return response;
+    await response.body?.cancel().catch(() => undefined);
+    const plain = await requestRaw(fetch, url.toString(), init);
+    if (plain.ok) hostReadsApprovalAnswers = false;
+    return plain;
+  };
   /** A merge route: sent once, and again with an owner unlock when the host asks for one. */
   const mergeRequest = <T extends { readonly status: string }>(
     path: string,
@@ -655,6 +689,9 @@ export function createCodeClient(options: CodeClientOptions): CodeClient {
       if (validated.operationId !== undefined) {
         url.searchParams.set("operationId", String(validated.operationId));
       }
+      if (validated.replayLines !== undefined) {
+        url.searchParams.set("replayLines", String(validated.replayLines));
+      }
       return parseTerminalLiveFrames(
         requestRaw(fetch, url.toString(), { method: "GET", headers, signal }),
         validated.terminalId,
@@ -789,6 +826,28 @@ export function createCodeClient(options: CodeClientOptions): CodeClient {
         "/api/code/project-pull-requests/merge-stack",
         JSON.stringify(validated),
         decodeHostAnswer(CodeProjectPullRequestStackMergeOutcome),
+      );
+    },
+    async rebaseProjectPullRequestStack(command) {
+      const {
+        decodeCodeProjectPullRequestStackRebaseCommand,
+        CodeProjectPullRequestStackRebaseOutcome,
+      } = await loadPullRequestContracts();
+      let validated: CodeProjectPullRequestStackRebaseCommand;
+      try {
+        validated = decodeCodeProjectPullRequestStackRebaseCommand(command);
+      } catch {
+        throw invalidProjectPullRequestAction();
+      }
+      return request(
+        fetch,
+        new URL("/api/code/project-pull-requests/rebase-stack", options.baseUrl).toString(),
+        {
+          method: "POST",
+          headers: { ...headers, "content-type": "application/json" },
+          body: JSON.stringify(validated),
+        },
+        decodeHostAnswer(CodeProjectPullRequestStackRebaseOutcome),
       );
     },
     async actOnProjectPullRequest(command) {
@@ -926,6 +985,14 @@ export function createCodeClient(options: CodeClientOptions): CodeClient {
         decodeHostAnswer(ActivityView),
       );
     },
+    readBranchesToPush(signal) {
+      return request(
+        fetch,
+        new URL("/api/code/branches-to-push", options.baseUrl).toString(),
+        { method: "GET", headers, ...(signal === undefined ? {} : { signal }) },
+        decodeHostAnswer(CodeBranchesToPushView),
+      );
+    },
     readFollowUp(threadId) {
       try {
         decodeCodeThreadId(threadId);
@@ -1016,7 +1083,7 @@ export function createCodeClient(options: CodeClientOptions): CodeClient {
         decodeHostAnswer(CodePlannerProposalOutcome),
       );
     },
-    conversation(threadId, afterCursor, limit, signal) {
+    async conversation(threadId, afterCursor, limit, signal) {
       try {
         decodeCodeThreadId(threadId);
         if (
@@ -1037,10 +1104,12 @@ export function createCodeClient(options: CodeClientOptions): CodeClient {
       );
       url.searchParams.set("afterCursor", String(afterCursor));
       url.searchParams.set("limit", String(limit));
-      return request(
-        fetch,
-        url.toString(),
-        { method: "GET", headers, ...(signal === undefined ? {} : { signal }) },
+      return readJsonAnswer(
+        await readWithApprovalAnswers(url, {
+          method: "GET",
+          headers,
+          ...(signal === undefined ? {} : { signal }),
+        }),
         decodeHostAnswer(CodeConversationPage),
       );
     },
@@ -1059,7 +1128,7 @@ export function createCodeClient(options: CodeClientOptions): CodeClient {
       url.searchParams.set("limit", String(validated.limit));
       if (validated.before !== undefined) url.searchParams.set("before", validated.before);
       if (validated.through !== undefined) url.searchParams.set("through", validated.through);
-      const response = await requestRaw(fetch, url.toString(), {
+      const response = await readWithApprovalAnswers(url, {
         method: "GET",
         headers,
         ...(signal === undefined ? {} : { signal }),
@@ -1437,7 +1506,7 @@ export function createCodeClient(options: CodeClientOptions): CodeClient {
       );
       url.searchParams.set("afterCursor", String(afterCursor));
       return parseOperationNdjsonFrames(
-        requestRaw(fetch, url.toString(), { method: "GET", headers, signal }),
+        readWithApprovalAnswers(url, { method: "GET", headers, signal }),
         threadId,
         operationId,
         afterCursor,
@@ -1477,58 +1546,21 @@ async function* parseNdjsonFrames(
   const response = await responsePromise;
   if (!response.ok) await rejectFailure(response);
   if (response.body === null) return;
-  const reader = response.body.getReader();
-  const decoder = new TextDecoder();
-  let buffer = "";
-  let bufferByteLength = 0;
   let lastSequence = afterSequence;
   let frameCount = 0;
-  try {
-    for (;;) {
-      if (signal.aborted) return;
-      const next = await readStreamChunk(reader, signal);
-      if (next.done) break;
-      const decodedChunk = decoder.decode(next.value, { stream: true });
-      buffer += decodedChunk;
-      bufferByteLength += utf8ByteLength(decodedChunk);
-      let newlineIndex = buffer.indexOf("\n");
-      while (newlineIndex !== -1) {
-        const line = buffer.slice(0, newlineIndex);
-        buffer = buffer.slice(newlineIndex + 1);
-        bufferByteLength -= utf8ByteLength(line) + 1;
-        if (line.length > 0) {
-          const frame = decodeReplayLine(line, threadId, lastSequence);
-          if (frame.sequence !== lastSequence + 1) {
-            throw new CodeClientSnapshotRequiredError(threadId, afterSequence, frame.sequence);
-          }
-          if (++frameCount > MAX_CODE_REPLAY_FRAMES) throw malformedResponse();
-          lastSequence = frame.sequence;
-          yield frame;
-        }
-        newlineIndex = buffer.indexOf("\n");
-      }
-      if (bufferByteLength > MAX_CODE_NDJSON_LINE_BYTES) throw malformedResponse();
+  for await (const line of iterateNdjsonLines(response.body, {
+    signal,
+    maxLineBytes: MAX_CODE_NDJSON_LINE_BYTES,
+    onLineTooLarge: malformedResponse,
+  })) {
+    if (line.length === 0) continue;
+    const frame = decodeReplayLine(line, threadId, lastSequence);
+    if (frame.sequence !== lastSequence + 1) {
+      throw new CodeClientSnapshotRequiredError(threadId, afterSequence, frame.sequence);
     }
-    const trailing = buffer.trim();
-    if (trailing.length > 0) {
-      const frame = decodeReplayLine(trailing, threadId, lastSequence);
-      if (frame.sequence !== lastSequence + 1) {
-        throw new CodeClientSnapshotRequiredError(threadId, afterSequence, frame.sequence);
-      }
-      if (++frameCount > MAX_CODE_REPLAY_FRAMES) throw malformedResponse();
-      yield frame;
-    }
-  } finally {
-    try {
-      await reader.cancel();
-    } catch {
-      // Ignore cancellation races while tearing down the stream.
-    }
-    try {
-      reader.releaseLock();
-    } catch {
-      // Ignore a reader already released by cancellation.
-    }
+    if (++frameCount > MAX_CODE_REPLAY_FRAMES) throw malformedResponse();
+    lastSequence = frame.sequence;
+    yield frame;
   }
 }
 
@@ -1551,17 +1583,27 @@ async function* parseOperationNdjsonFrames(
     }
   }
   if (response.body === null) return;
-  const reader = response.body.getReader();
-  const decoder = new TextDecoder();
-  let buffer = "";
-  let bufferByteLength = 0;
+  // The event schemas load with the first operation stream, not with the
+  // window: the renderer's first load does not need them.
+  let events: typeof import("@octant/contracts/code-operation-events");
+  try {
+    events = await import("@octant/contracts/code-operation-events");
+  } catch (error) {
+    await response.body.cancel().catch(() => undefined);
+    throw error;
+  }
+  const decodeFrame = decodeHostAnswer(events.CodeOperationStreamFrame);
   let cursor = afterCursor;
   let frameCount = 0;
-  const decodeLine = (line: string) => {
-    if (utf8ByteLength(line) > MAX_CODE_NDJSON_LINE_BYTES) throw malformedResponse();
+  for await (const line of iterateNdjsonLines(response.body, {
+    signal,
+    maxLineBytes: MAX_CODE_NDJSON_LINE_BYTES,
+    onLineTooLarge: malformedResponse,
+  })) {
+    if (line.length === 0) continue;
     let frame: CodeOperationStreamFrame;
     try {
-      frame = decodeHostAnswer(CodeOperationStreamFrame)(JSON.parse(line));
+      frame = decodeFrame(JSON.parse(line));
     } catch {
       throw malformedResponse();
     }
@@ -1577,39 +1619,7 @@ async function* parseOperationNdjsonFrames(
     }
     cursor = frame.cursor;
     if (++frameCount > MAX_CODE_REPLAY_FRAMES) throw malformedResponse();
-    return frame;
-  };
-  try {
-    for (;;) {
-      if (signal.aborted) return;
-      const next = await readStreamChunk(reader, signal);
-      if (next.done) break;
-      const decodedChunk = decoder.decode(next.value, { stream: true });
-      buffer += decodedChunk;
-      bufferByteLength += utf8ByteLength(decodedChunk);
-      let newlineIndex = buffer.indexOf("\n");
-      while (newlineIndex !== -1) {
-        const line = buffer.slice(0, newlineIndex);
-        buffer = buffer.slice(newlineIndex + 1);
-        bufferByteLength -= utf8ByteLength(line) + 1;
-        if (line.length > 0) yield decodeLine(line);
-        newlineIndex = buffer.indexOf("\n");
-      }
-      if (bufferByteLength > MAX_CODE_NDJSON_LINE_BYTES) throw malformedResponse();
-    }
-    const trailing = buffer.trim();
-    if (trailing.length > 0) yield decodeLine(trailing);
-  } finally {
-    try {
-      await reader.cancel();
-    } catch {
-      // Ignore cancellation races while tearing down the stream.
-    }
-    try {
-      reader.releaseLock();
-    } catch {
-      // Ignore a reader already released by cancellation.
-    }
+    yield frame;
   }
 }
 
@@ -1624,61 +1634,36 @@ async function* parseTerminalLiveFrames(
     throw malformedResponse();
   }
   if (response.body === null) return;
-  const reader = response.body.getReader();
-  const decoder = new TextDecoder();
-  let buffer = "";
+  const decodeFrame = decodeHostAnswer(CodeTerminalLiveFrame);
   let lastCharacters = -1;
-  const decodeLine = (line: string): CodeTerminalLiveFrame => {
-    if (utf8ByteLength(line) > MAX_CODE_NDJSON_LINE_BYTES) throw malformedResponse();
-    let frame: CodeTerminalLiveFrame;
-    try {
-      frame = decodeHostAnswer(CodeTerminalLiveFrame)(JSON.parse(line));
-    } catch {
-      throw malformedResponse();
-    }
-    // A frame for another shell, or one that moves the offset backwards without
-    // replacing, would corrupt what the window holds; end the stream instead.
-    if (
-      String(frame.terminalId) !== String(terminalId) ||
-      (!frame.replace && frame.characters < lastCharacters)
-    ) {
-      throw malformedResponse();
-    }
-    lastCharacters = frame.characters;
-    return frame;
-  };
   try {
-    for (;;) {
-      if (signal.aborted) return;
-      const next = await readStreamChunk(reader, signal);
-      if (next.done) break;
-      buffer += decoder.decode(next.value, { stream: true });
-      let newlineIndex = buffer.indexOf("\n");
-      while (newlineIndex !== -1) {
-        const line = buffer.slice(0, newlineIndex);
-        buffer = buffer.slice(newlineIndex + 1);
-        if (line.length > 0) yield decodeLine(line);
-        newlineIndex = buffer.indexOf("\n");
+    for await (const line of iterateNdjsonLines(response.body, {
+      signal,
+      maxLineBytes: MAX_CODE_NDJSON_LINE_BYTES,
+      onLineTooLarge: malformedResponse,
+    })) {
+      if (line.length === 0) continue;
+      let frame: CodeTerminalLiveFrame;
+      try {
+        frame = decodeFrame(JSON.parse(line));
+      } catch {
+        throw malformedResponse();
       }
-      if (utf8ByteLength(buffer) > MAX_CODE_NDJSON_LINE_BYTES) throw malformedResponse();
+      // A frame for another shell, or one that moves the offset backwards without
+      // replacing, would corrupt what the window holds; end the stream instead.
+      if (
+        String(frame.terminalId) !== String(terminalId) ||
+        (!frame.replace && frame.characters < lastCharacters)
+      ) {
+        throw malformedResponse();
+      }
+      lastCharacters = frame.characters;
+      yield frame;
     }
-    const trailing = buffer.trim();
-    if (trailing.length > 0) yield decodeLine(trailing);
   } catch (error) {
     // A connection that drops mid-stream is an ordinary end of a live stream;
     // the caller resumes from the last offset it was given.
     if (error instanceof CodeClientFailure) throw error;
-  } finally {
-    try {
-      await reader.cancel();
-    } catch {
-      // Ignore cancellation races while tearing down the stream.
-    }
-    try {
-      reader.releaseLock();
-    } catch {
-      // Ignore a reader already released by cancellation.
-    }
   }
 }
 
@@ -1695,7 +1680,6 @@ function decodeReplayLine(
   threadId: CodeThreadId,
   lastSequence: number,
 ): CodeEventFrame {
-  if (utf8ByteLength(line) > MAX_CODE_NDJSON_LINE_BYTES) throw malformedResponse();
   let frame: CodeEventFrame;
   try {
     frame = decodeHostAnswer(CodeEventFrame)(JSON.parse(line));
@@ -1706,36 +1690,6 @@ function decodeReplayLine(
     throw malformedResponse();
   }
   return frame;
-}
-
-async function readStreamChunk(
-  reader: ReadableStreamDefaultReader<Uint8Array>,
-  signal: AbortSignal,
-): Promise<ReadableStreamReadResult<Uint8Array>> {
-  if (signal.aborted) {
-    await reader.cancel();
-    return { done: true, value: undefined as undefined };
-  }
-  return new Promise<ReadableStreamReadResult<Uint8Array>>((resolve, reject) => {
-    const onAbort = () => {
-      signal.removeEventListener("abort", onAbort);
-      reader.cancel().then(
-        () => resolve({ done: true, value: undefined as undefined }),
-        (error) => reject(error),
-      );
-    };
-    signal.addEventListener("abort", onAbort, { once: true });
-    reader.read().then(
-      (result) => {
-        signal.removeEventListener("abort", onAbort);
-        resolve(result);
-      },
-      (error) => {
-        signal.removeEventListener("abort", onAbort);
-        reject(error);
-      },
-    );
-  });
 }
 
 async function request<T>(
@@ -1909,10 +1863,6 @@ function rejectedOperationReplay(error: Error): AsyncIterable<CodeOperationStrea
       return { next: () => Promise.reject(error) };
     },
   };
-}
-
-function utf8ByteLength(value: string): number {
-  return utf8Encoder.encode(value).byteLength;
 }
 
 function isRecord(value: unknown): value is Record<string, unknown> {

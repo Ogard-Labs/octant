@@ -4,13 +4,18 @@
 // grants, so its Accept moved threads switch stands where a spoke's Move in item
 // does. A host whose hub role is on answers as the hub alone, as its owner
 // routes do: a spoke that turned its hub role on keeps its old link, and its
-// peer grants must not let a move in past Accept moved threads. Either way the
-// move itself is authorized by an owner's own fresh unlock on the destination,
-// not by the sender. Canonical:
+// peer grants must not let a move in past Accept moved threads. A move with an
+// owner's own fresh unlock on the destination arrives as the person's thread;
+// one without arrives as the sender's grant level allows. Canonical:
 // docs/design/hub-and-spokes.md "Moving a thread to another member".
 
-import { HubMemberId } from "@octant/contracts";
-import { peerGrantAllowsMoveIn } from "@octant/domain";
+import { HubMemberId, ProjectId, type WorkAccess } from "@octant/contracts";
+import {
+  type AuthorizedPeer,
+  peerGrantAllowsMoveIn,
+  peerGrantThreadActionLevel,
+  peerGrantThreadLevel,
+} from "@octant/domain";
 import { Schema } from "effect";
 import { HubLinkVerifier } from "./hubLink";
 import type { HubService } from "./hubService";
@@ -18,6 +23,7 @@ import type { SpokeLinkService, MemberTarget } from "./spokeLinkService";
 import type { MoveSender, SignedRequest } from "./threadMoveService";
 
 const decodeMemberId = Schema.decodeUnknownSync(HubMemberId);
+const decodeProjectId = Schema.decodeUnknownOption(ProjectId);
 
 export interface ThreadMoveSenders {
   readonly authenticate: (request: SignedRequest) => MoveSender;
@@ -29,6 +35,24 @@ export interface ThreadMoveSenders {
 interface OwnerListing {
   readonly owners: ReadonlyArray<{ readonly memberId: unknown }>;
   readonly inactiveDeviceMemberIds: ReadonlyArray<string>;
+}
+
+/**
+ * The level a move without an owner's unlock arrives at in a Project on a
+ * spoke: Full access for that Project arrives as an ordinary thread; below
+ * it, the level of Start and steer threads, which must name the Project, since
+ * only the sender's agents act on a limited thread. Undefined where neither
+ * does, and for a move that names no Project: it has nowhere to arrive limited.
+ */
+export function moveArrivalLevel(
+  peer: AuthorizedPeer,
+  projectId: string | undefined,
+): WorkAccess | undefined {
+  const project = projectId === undefined ? undefined : decodeProjectId(projectId);
+  if (project === undefined || project._tag === "None") return undefined;
+  return peerGrantThreadLevel(peer.grant, project.value) === "full-access"
+    ? "full-access"
+    : peerGrantThreadActionLevel(peer, project.value);
 }
 
 export function createThreadMoveSenders(options: {
@@ -58,6 +82,7 @@ export function createThreadMoveSenders(options: {
           status: "member",
           memberId: String(peer.peer.member.memberId),
           moveIn: peerGrantAllowsMoveIn(peer.peer.grant),
+          levelIn: (projectId) => moveArrivalLevel(peer.peer, projectId),
         };
       }
       const roster = hubRoster();
@@ -82,6 +107,9 @@ export function createThreadMoveSenders(options: {
         status: "member",
         memberId: String(member.memberId),
         moveIn: options.hub.acceptsMovedThreads(),
+        // The hub keeps no peer grants: a move on its Accept moved threads
+        // alone arrives at Ask first, limited, as its thread actions run.
+        levelIn: () => "ask-first",
       };
     },
     target: (memberId) => {

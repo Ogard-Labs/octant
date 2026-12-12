@@ -1,4 +1,12 @@
+import type { DesktopPaneClient } from "@octant/client-runtime/desktop-pane-client";
+import {
+  ComposerDesktopDestination,
+  useThreadDesktopDestination,
+} from "../composer/ComposerDesktopDestination";
 import { appendToResultQuoteDraft, observeResultQuoteSend } from "../composer/resultQuoteDraft";
+import type { ComposerNoticeItem } from "../composer/ComposerNotice";
+import { ComposerNoticeCard } from "../composer/ComposerNoticeCard";
+import { useThreadNotices } from "../shell/threadNotices";
 import { threadDraftScope, typedClaimFor } from "@octant/client-runtime/typed-composer-text";
 import "../styles/code-thread.css";
 import { settledThreadNotice } from "../composer/settledThreadNotice";
@@ -17,7 +25,7 @@ import { WorktreeLaunchProgress } from "./WorktreeLaunchProgress";
 import { WorktreeLaunchContext } from "./worktreeLaunchContext";
 import { CoordinatorWorkerCards, type CoordinatorWorkersSource } from "./CoordinatorWorkersPanel";
 import { useDroppedFolderMentions } from "../composer/useDroppedFolderMentions";
-import { ToolCatalogContinuation } from "../providers/ToolCatalogContinuation";
+import { toolCatalogContinuationNotice } from "../providers/ToolCatalogContinuation";
 import { ContinueElsewhere } from "../continuity/ContinueElsewhere";
 import { useContinuationInputPolicy } from "../continuity/useContinuationInputPolicy";
 import { ConversationInputs } from "../continuity/ConversationInputs";
@@ -65,7 +73,9 @@ import { ThreadAccountControl } from "../providers/ThreadAccountControl";
 import { ThreadReplyDetailMenu } from "../transcript/ThreadReplyDetail";
 import {
   ThreadConnectionLostContext,
+  onAnotherComputer,
   ThreadConnectionNotice,
+  useWindowSaysConnection,
 } from "../transcript/ThreadConnectionNotice";
 import { ThreadTranscriptScope } from "../transcript/ThreadTranscriptScope";
 import {
@@ -84,7 +94,7 @@ import { ThreadInfo } from "../composer/ThreadInfo";
 import { draftWithNote } from "../threadNotes/ThreadNotes";
 import { useDelayedForceStop } from "../composer/useDelayedForceStop";
 import { ComposerAttachButton } from "../composer/ComposerAttachButton";
-import { ComposerAttachmentIcon } from "../composer/ComposerAttachmentIcon";
+import { AttachmentStrip } from "../composer/AttachmentStrip";
 import {
   composerStashContextValues,
   recoveredComposerThreadDraft,
@@ -111,6 +121,13 @@ import { ImageGenerationAction } from "../image/ImageGenerationAction";
 import { ServiceOfferPrompt } from "../offers/ServiceOfferPrompt";
 import { ThreadVideoClips } from "../video/ThreadVideoClips";
 import { useThreadMessageQueue } from "../messageQueue/useThreadMessageQueue";
+import { sendDeclineReasonAsMessage, withKeptText } from "../messageQueue/declineReasons";
+import {
+  declineWaitingApprovals,
+  textOnlyPrompt,
+  type ApprovalDecline,
+  type WaitingApproval,
+} from "@octant/client-runtime";
 import { ThreadMessageQueue } from "../messageQueue/ThreadMessageQueue";
 import { ThreadBackgroundWork } from "./ThreadBackgroundWork";
 import {
@@ -140,12 +157,15 @@ import type { CitedFile } from "../markdown/citedFile";
 import { MarkdownFileActionsContext } from "../markdown/markdownLinkActions";
 import { CodeCheckoutBar } from "./CodeCheckoutBar";
 import { serverCodeProjectFor, useServerCodeProjects } from "../projects/serverProjectEntries";
+import { useCloudMachineProjectWake } from "../projects/useCloudMachineProjectWake";
 import { serverCodeThreadProviderGroups } from "./composer/serverCodeComposer";
 import { TrackerReferenceComposerHints } from "../tracker/TrackerReferenceComposerHints";
 import { TrackerReferenceText } from "../tracker/TrackerReferenceText";
 import { SentMessageText } from "../transcript/SentMessageText";
 import { ChildResultCards, SteeredChildResults } from "../agents/ChildResultCards";
 import { SideTaskReportCards } from "../agents/SideTaskReportCards";
+import { RemoteHelperResultCards } from "../agents/RemoteHelperResultCards";
+import { HelperQuestionCards, SteeredHelperQuestions } from "../agents/HelperQuestionCards";
 import { SteeredMessages } from "../messageQueue/SteeredMessages";
 import { parseAutomationFollowUpTurnPrompt } from "@octant/contracts/automation";
 import { ScheduledFollowUpMark } from "../automation/ScheduledFollowUpMark";
@@ -176,6 +196,8 @@ import type { HostId } from "@octant/contracts/host";
 import type { AutomationClient, CodeClient, ThreadMentionClient } from "@octant/client-runtime";
 import type { ExtensionClient } from "@octant/client-runtime/extension-client";
 import type { PairedThreadSecretsPort } from "@octant/client-runtime/paired-thread-secrets-client";
+import type { PairedCredentialRequestsPort } from "@octant/client-runtime/paired-credential-requests-client";
+import type { CommandCredentialsClient } from "@octant/client-runtime/command-credentials-client";
 import { isImageAttachment, useCodeAttachments } from "./useCodeAttachments";
 import { threadImageOfferKey, type ThreadImageVerdict } from "../composer/threadImageOffers";
 import { useThreadImageOffers } from "../composer/useThreadImageOffers";
@@ -205,11 +227,14 @@ import { providerInstanceLabel, usageLimitStripNotice } from "../transcript/usag
 import { resumeStoppedPromptNow, stoppedPromptOf } from "./resumeStoppedPrompt";
 import {
   TranscriptHandoff,
+  handoffEndpointLabel,
+  pendingTranscriptHandoff,
   resolveTranscriptHandoff,
+  type HandoffAccount,
   type TranscriptHandoffEntry,
 } from "../transcript/TranscriptHandoff";
+import { useHostProviderAccounts } from "../providers/hostProviderAccounts";
 import {
-  pendingProviderSwitchNotice,
   conversationHandoffDisclosure,
   forkMergeBackDisclosure,
   forkMergeBackOutcomeMessage,
@@ -245,6 +270,7 @@ import {
 import { messageTiming, useTurnSendPreference } from "../messageQueue/turnSendPreference";
 import { promptsToRecall, sentPromptsNewestFirst } from "../composer/sentPrompts";
 import { TranscriptWindow } from "../transcript/TranscriptWindow";
+import type { TranscriptOutlinePreview } from "../transcript/TranscriptOutline";
 import { LoadEarlierMessages } from "../transcript/LoadEarlierMessages";
 import {
   composerAfterRewind,
@@ -252,6 +278,7 @@ import {
   type RewindFilesPreview,
   type RewindScope,
 } from "../transcript/RewindDialog";
+import type { TerminalSessionClient } from "@octant/client-runtime/terminal-session-client";
 import { ImportedTerminalHistory } from "../terminalSessions/ImportedTerminalHistory";
 import { TeachRepoDialog } from "../offers/TeachRepoDialog";
 import { copyText, TurnActionMenu, type TurnAction } from "../transcript/TurnActionMenu";
@@ -261,6 +288,7 @@ import { boundsInsideViewport } from "../browser/useNativeBrowserSurface";
 import { observeComposerPlacement } from "./codeWorkspaceApprovals";
 import { useThreadCheckpoints } from "../checkpoints/useThreadCheckpoints";
 import { EmptyThreadStart } from "./EmptyThreadStart";
+import { WelcomeHeading } from "../composer/WelcomeHeading";
 import { ScaffoldPicker } from "../scaffolds/ScaffoldPicker";
 import { useScaffoldCatalog } from "../scaffolds/useScaffoldCatalog";
 import { WorkspacePresetPicker } from "../workspacePresets/WorkspacePresetPicker";
@@ -293,6 +321,8 @@ import {
 } from "../composer/useComposerAtMenu";
 import { useComposerSuggestionInput } from "../composer/useComposerSuggestionInput";
 import { ComposerInput, type ComposerInputElement } from "../composer/ComposerInput";
+import { useComposerSendKeys } from "../composer/composerSendKey";
+import { useQueueComposerKeys } from "../messageQueue/useQueueComposerKeys";
 
 export type CodeAttachmentClient = Pick<
   CodeClient,
@@ -354,6 +384,8 @@ export interface CodeThreadWorkspaceProps {
   readonly imageGenerationProfiles?: ReadonlyArray<ImageGenerationProfileView>;
   /** Lists and reads the thread's kept Browser screenshots. */
   readonly browserAutomationClient?: BrowserAutomationClient;
+  /** Lists this thread's ready disposable desktops for per-send Computer destination choice. */
+  readonly desktopPaneClient?: Pick<DesktopPaneClient, "request">;
   readonly onOpenSettings?: () => void;
   /** Opens Settings at Image generation, where an image profile is added. */
   readonly onOpenImageSettings?: () => void;
@@ -427,6 +459,7 @@ export interface CodeThreadWorkspaceProps {
    * prompts that wait for the person's decision. Absent on any other thread.
    */
   readonly projectReport?: ReactNode;
+  readonly projectName?: string;
   readonly coordinatorProposals?: ReactNode;
   /**
    * A coordinator's workers' pending approvals and questions, drawn as rows at
@@ -442,6 +475,12 @@ export interface CodeThreadWorkspaceProps {
   readonly windowCapability?: string;
   /** The session's port to the host this device acts as the person on, for its secret cards. */
   readonly pairedThreadSecrets?: PairedThreadSecretsPort | undefined;
+  /** Imported terminal session history over the paired session; absent builds one from serverUrl. */
+  readonly terminalSessionClient?: TerminalSessionClient;
+  /** The session's port for one-use credential cards on a paired host. */
+  readonly pairedCredentialRequests?: PairedCredentialRequestsPort | undefined;
+  /** Client for saved-command credential runs; absent falls back to `serverUrl` + `windowCapability`. */
+  readonly commandCredentialsClient?: CommandCredentialsClient | undefined;
   /** Restores the thread's cleaned-up worktree where there is no window capability, over a device's session. */
   readonly worktreePort?: RemoteProductPort;
   readonly messageQueueClient?: ThreadMessageQueueClient;
@@ -459,6 +498,18 @@ export interface CodeThreadWorkspaceProps {
  * Conversation-first Code thread center (design §6.3).
  * Overview/Git/Terminal remain secondary surfaces opened from the thread toolbar.
  */
+/** Shown when a message sent now could not decline the approvals it found. */
+const APPROVALS_NOT_DECLINED =
+  "A waiting approval could not be declined, or a new one arrived, so this message was not sent. It is kept here.";
+/** Shown when the draft changed while the waiting approvals were declined. */
+const DRAFT_CHANGED_WHILE_DECLINING =
+  "The waiting approvals were declined, but the message changed meanwhile, so it was not sent. Send it again when it is ready.";
+/** Shown when a queued message the agent took as a reason could not leave the queue. */
+const DELIVERED_STILL_QUEUED =
+  "The agent already has this message as its reason. Remove it from the queue so it is not sent again.";
+
+const NO_PROVIDER_GROUPS: ReadonlyArray<PickerGroup> = [];
+
 export function CodeThreadWorkspace(props: CodeThreadWorkspaceProps) {
   const [lessonSource, setLessonSource] = useState<{
     readonly threadId: string;
@@ -488,6 +539,12 @@ export function CodeThreadWorkspace(props: CodeThreadWorkspaceProps) {
   // this host (checkpoints, rewind, forks, changed files, path mentions,
   // connectors) is left out, and the host refuses each anyway.
   const serverCheckout = view?.checkout.kind === "remote-root";
+  const desktopDestination = useThreadDesktopDestination({
+    client: props.desktopPaneClient,
+    threadId: String(props.threadId),
+    enabled: !readOnly && !serverCheckout,
+  });
+  const hostAccounts = useHostProviderAccounts();
   const serverCodeProjects = useServerCodeProjects().projects;
   const serverProject = serverCheckout
     ? serverCodeProjectFor(serverCodeProjects, view?.thread.projectId)
@@ -499,6 +556,10 @@ export function CodeThreadWorkspace(props: CodeThreadWorkspaceProps) {
   // one, reads the sentence and nothing more.
   const hostWorktreeCleanup = view?.worktreeCleanup;
   const mayRestoreWorktree = props.pairedDevice !== true || props.actsAsHostPerson === true;
+  const cloudMachineWakeNotice = useCloudMachineProjectWake({
+    project: serverProject,
+    autoWake: mayRestoreWorktree && !readOnly,
+  });
   const { worktreePort: sessionWorktreePort } = props;
   const worktreeClient = useMemo(
     () =>
@@ -631,6 +692,8 @@ export function CodeThreadWorkspace(props: CodeThreadWorkspaceProps) {
     threadId: props.threadId,
   });
   const [draft, setDraft] = useState(props.controller.pendingDraft);
+  const draftRef = useRef(draft);
+  draftRef.current = draft;
   const suggestionInput = useComposerSuggestionInput(draft, (text) => {
     draftRevisionRef.current += 1;
     setDraft(text);
@@ -776,7 +839,10 @@ export function CodeThreadWorkspace(props: CodeThreadWorkspaceProps) {
       if (cancel !== undefined) void cancel().catch(() => undefined);
     };
   }, [props.cancelApproval, props.updateApprovalAnchor, view?.thread.id, view?.thread.projectId]);
-  const [confirmingRestore, setConfirmingRestore] = useState<string>();
+  const [confirmingRestore, setConfirmingRestore] = useState<{
+    readonly messageId: string;
+    readonly anchorId: string;
+  }>();
   const [checkpointDraft, setCheckpointDraft] = useState<
     { readonly messageId: string; readonly kind: "mark" | "restore" } | undefined
   >();
@@ -879,6 +945,7 @@ export function CodeThreadWorkspace(props: CodeThreadWorkspaceProps) {
         : undefined),
     [givenUnifiedWaitsClient, codeSessionClient, threadWaitClient, serverUrl, windowCapability],
   );
+  const sendKeys = useComposerSendKeys();
   const messageQueue = useThreadMessageQueue({
     mode: "code",
     hostId: props.hostId,
@@ -903,6 +970,96 @@ export function CodeThreadWorkspace(props: CodeThreadWorkspaceProps) {
     windowCapability: props.windowCapability,
     client: props.messageQueueClient,
   });
+  const queueKeys = useQueueComposerKeys(messageQueue);
+  const declineWithReason = async (approvalId: CodeApprovalId, reason: string) => {
+    const decline = props.controller.declineProviderApproval;
+    if (decline === undefined) return false;
+    const threadKey = String(props.threadId);
+    const outcome = await decline(approvalId, reason);
+    if (outcome === "not-delivered")
+      await sendDeclineReasonAsMessage({
+        queue: messageQueue,
+        mode: "code",
+        reason,
+        keepInComposer: (text) => {
+          if (!mountedRef.current || activeThreadKeyRef.current !== threadKey) return;
+          const next = withKeptText(draftRef.current, text);
+          draftRevisionRef.current += 1;
+          setDraft(next);
+          props.controller.setPendingDraft?.(next);
+        },
+      });
+    return outcome !== false;
+  };
+  // The approvals the stack shows now: a message sent now declines them, and
+  // reads them again after its declines to see whether a new one arrived.
+  const providerRequestsRef = useRef(props.controller.providerRequests);
+  providerRequestsRef.current = props.controller.providerRequests;
+  const waitingApprovals = (): ReadonlyArray<WaitingApproval> =>
+    readOnly
+      ? []
+      : providerRequestsRef.current.flatMap((request) =>
+          request.kind === "approval"
+            ? [
+                {
+                  id: String(request.approvalId),
+                  takesReason:
+                    request.answers?.reason === true &&
+                    props.controller.declineProviderApproval !== undefined,
+                },
+              ]
+            : [],
+        );
+  const declineApproval = async (
+    approval: WaitingApproval,
+    reason: string | undefined,
+  ): Promise<ApprovalDecline> => {
+    const request = providerRequestsRef.current.find(
+      (candidate) => candidate.kind === "approval" && String(candidate.approvalId) === approval.id,
+    );
+    // Answered meanwhile, here or elsewhere: nothing is left to decline.
+    if (request?.kind !== "approval") return "not-delivered";
+    const decline = props.controller.declineProviderApproval;
+    if (reason !== undefined && decline !== undefined) return decline(request.approvalId, reason);
+    return (await props.controller.answerProviderRequest({
+      kind: "approval",
+      approvalId: request.approvalId,
+      decision: "denied",
+    }))
+      ? "not-delivered"
+      : false;
+  };
+  // Send now on a queued message declines the waiting approvals first, as a
+  // message sent now from the composer does; one the agent took as its
+  // reason leaves the queue instead of being sent again.
+  const sendingQueuedNow = useRef(false);
+  const sendQueuedNow = async (messageId: string) => {
+    // One Send now at a time: a second press would decline the same
+    // approvals again.
+    if (sendingQueuedNow.current) return;
+    sendingQueuedNow.current = true;
+    try {
+      const item = messageQueue.snapshot?.items.find((entry) => entry.messageId === messageId);
+      const declined = await declineWaitingApprovals({
+        waiting: waitingApprovals,
+        reason: item?.payload === undefined ? undefined : textOnlyPrompt(item.payload),
+        decline: declineApproval,
+      });
+      if (declined === "refused") {
+        setSendNotice(APPROVALS_NOT_DECLINED);
+        return;
+      }
+      const changed = await messageQueue.change(
+        declined === "delivered" ? { kind: "remove", messageId } : { kind: "send-now", messageId },
+      );
+      // The agent has the words already; left queued, they would reach it twice.
+      if (declined === "delivered" && changed === "refused") {
+        setSendNotice(DELIVERED_STILL_QUEUED);
+      }
+    } finally {
+      sendingQueuedNow.current = false;
+    }
+  };
   const [queuePreparing, setQueuePreparing] = useState(false);
   const queuePreparingRef = useRef(false);
   const [modeMenuOpener, setModeMenuOpener] = useState<(() => void) | undefined>();
@@ -946,6 +1103,7 @@ export function CodeThreadWorkspace(props: CodeThreadWorkspaceProps) {
     },
     textarea: () => textareaRef.current,
   });
+  const threadNotices = useThreadNotices(String(props.threadId));
   const threadDropKey = useComposerThreadDropRegistration({
     enabled: threadMentions.composer !== undefined,
     currentThreadId: String(props.threadId),
@@ -1123,6 +1281,25 @@ export function CodeThreadWorkspace(props: CodeThreadWorkspaceProps) {
   );
   const conversation = props.controller.conversation;
   const turnActivity = props.controller.turnActivity;
+  const providerGroups = props.providerGroups ?? NO_PROVIDER_GROUPS;
+  // Memoized before the loading/disconnected early returns so keystrokes in
+  // the composer do not rescan the conversation or recompute handoff maps.
+  const subagentWindows = useMemo(() => codeSubagentWindows(conversation), [conversation]);
+  const handoffPlacements = useMemo(
+    () => codeHandoffPlacements(conversation, providerGroups, hostAccounts),
+    [conversation, providerGroups, hostAccounts],
+  );
+  const loadedOperationIds = useMemo(
+    () =>
+      new Set(
+        conversation.flatMap((message) =>
+          message.role === "assistant" && message.operationId !== undefined
+            ? [String(message.operationId)]
+            : [],
+        ),
+      ),
+    [conversation],
+  );
   const latestTasks = useMemo(
     () =>
       latestTurnTasks(
@@ -1175,6 +1352,8 @@ export function CodeThreadWorkspace(props: CodeThreadWorkspaceProps) {
     ],
   );
   const connectionLost = props.controller.status === "disconnected";
+  const anotherComputer = onAnotherComputer(props.hostId) || props.pairedDevice === true;
+  const windowSaysConnection = useWindowSaysConnection(anotherComputer);
   if (connectionLost && view === undefined) {
     return (
       <section aria-label="Code thread" className="code-thread-workspace">
@@ -1347,7 +1526,6 @@ export function CodeThreadWorkspace(props: CodeThreadWorkspaceProps) {
     !messageQueue.busy &&
     !messageQueue.uncertain &&
     (!queueFollowUp || messageQueue.available);
-  const providerGroups = props.providerGroups ?? [];
   // The account must allow Claude artifacts for the thread to choose them; a
   // thread that already chose them can always go back to Canvas.
   const artifactsChoosable =
@@ -1373,21 +1551,12 @@ export function CodeThreadWorkspace(props: CodeThreadWorkspaceProps) {
       setConfirmArtifacts(false);
     }
   };
-  const messages = props.controller.conversation;
-  const subagentWindows = codeSubagentWindows(messages);
-  const handoffPlacements = codeHandoffPlacements(messages, providerGroups);
+  const messages = conversation;
   // Only a coordinator's worker carries a host move's reason.
   const continuedOnFallback =
     view?.thread.coordinatorThreadId === undefined || view.thread.coordinatorChoice === undefined
       ? undefined
       : continuedOnFallbackPlacement(messages, view.thread.providerHandoff);
-  const loadedOperationIds = new Set(
-    messages.flatMap((message) =>
-      message.role === "assistant" && message.operationId !== undefined
-        ? [String(message.operationId)]
-        : [],
-    ),
-  );
   const lastReply = messages.findLast((message) => message.role === "assistant");
   // The host only binds a thread to its provider once a provider session
   // exists, and a completed reply is the renderer's proof of one. A thread
@@ -1411,8 +1580,8 @@ export function CodeThreadWorkspace(props: CodeThreadWorkspaceProps) {
   // finished reply came from, or the one a switching turn's journaled handoff
   // opened a session on even if that turn then stopped: the host records the
   // handoff only once the new session is ready. A thread now pointed
-  // elsewhere starts a new session on its next message, and the person is
-  // told so before they send, not after.
+  // elsewhere starts a new session on its next message, and the person sees
+  // that boundary above the composer before they send, not after.
   const sessionReply = messages.findLast(
     (message) =>
       message.role === "assistant" &&
@@ -1422,20 +1591,45 @@ export function CodeThreadWorkspace(props: CodeThreadWorkspaceProps) {
   const sessionModelGroup = providerGroups.find(
     (group) => String(group.instance.id) === String(sessionReply?.providerInstanceId),
   );
-  const pendingSwitchNotice =
+  const inheritedSession = sessionReply?.sourceThreadId !== undefined;
+  // A thread moved into its own worktree left its session with the folder it
+  // ran in: the host starts a new one from text there, on any account.
+  const sessionOnAnotherCheckout =
+    sessionReply?.checkoutId !== undefined &&
+    String(sessionReply.checkoutId) !== String(thread.checkoutId);
+  // The session the next message would take up where it is, on this computer
+  // or a server: the thread's own, on this checkout, and not one it was
+  // rewound under, which still holds the removed turns. A fork's inherited
+  // reply ran in its source's session.
+  const continuableSession =
+    sessionReply === undefined ||
+    inheritedSession ||
+    sessionOnAnotherCheckout ||
+    props.controller.rewoundAfterSession
+      ? undefined
+      : { providerInstanceId: sessionReply.providerInstanceId, modelId: sessionReply.modelId };
+  // The account whose session a move could copy: that session's, unless it
+  // is on a server and so not in this computer's account folders.
+  const sessionAccountId = serverCheckout ? undefined : continuableSession?.providerInstanceId;
+  const pendingSwitch =
     sessionReply !== undefined &&
     (String(sessionReply.providerInstanceId) !== String(thread.providerInstanceId) ||
       // Another model of the same provider that cannot carry the session on
       // also starts a fresh session with a handoff on the next message.
       (String(sessionReply.modelId) !== String(thread.modelId) &&
         sessionModelGroup?.modelSwitch !== "supported"))
-      ? pendingProviderSwitchNotice(
-          providerModelLabel(providerGroups, thread),
-          providerModelLabel(providerGroups, {
+      ? pendingTranscriptHandoff({
+          // A fork that has run no turn of its own shows its source's replies:
+          // the session they ran in stays with the source, and the fork's
+          // first message on another provider or account starts from text.
+          kind: inheritedSession ? "fork" : "context-handoff",
+          from: {
             providerInstanceId: sessionReply.providerInstanceId,
             modelId: sessionReply.modelId,
-          }),
-        )
+          },
+          to: thread,
+          noSessionCopy: sessionAccountId === undefined,
+        })
       : undefined;
   const canvasClient = props.canvasClient;
   const openInSidebar = props.onOpenCanvasInSidebar;
@@ -1573,6 +1767,7 @@ export function CodeThreadWorkspace(props: CodeThreadWorkspaceProps) {
     String(message.checkoutId) === String(view.checkout.id);
   const stash: ComposerStashBinding = {
     typedScope,
+    link: thread,
     submission: stashSubmission,
     target: {
       location: {
@@ -1691,6 +1886,58 @@ export function CodeThreadWorkspace(props: CodeThreadWorkspaceProps) {
           attachments.releaseQueueClaim(captured);
           return;
         }
+        // The choice is for messages sent while a turn runs; one queued on an
+        // idle thread behind a paused or held queue keeps its default.
+        const timing = busy ? messageTiming(turnSendPreference, opposite) : undefined;
+        // A message going into a paused or held queue is not sent now: the
+        // queue keeps it, so it declines nothing.
+        const queueHeld =
+          messageQueue.snapshot?.paused === true || messageQueue.snapshot?.holdReason !== undefined;
+        const computerUseDestination = desktopDestination.selectionForSend;
+        if (timing !== "next-turn" && !queueHeld) {
+          const textOnly =
+            captured.length === 0 &&
+            threadMentionIds.length === 0 &&
+            fileMentionPaths.length === 0 &&
+            sideChatReturns.length === 0 &&
+            reviewFindingReferences.length === 0 &&
+            extensionSelections.length === 0 &&
+            computerUseDestination === undefined &&
+            continuation.policy !== "text-only";
+          const declined = await declineWaitingApprovals({
+            waiting: waitingApprovals,
+            reason: textOnly ? outgoing : undefined,
+            decline: declineApproval,
+          });
+          if (!mountedRef.current || activeThreadKeyRef.current !== originThreadKey) {
+            attachments.releaseQueueClaim(captured);
+            return;
+          }
+          const unchanged =
+            (props.controller.readDraftRevision?.(originThreadKey) ?? draftRevisionRef.current) ===
+            draftRevision;
+          if (declined === "delivered") {
+            // The host journaled the message on the asking turn already.
+            retireStashRecovery?.();
+            attachments.releaseQueueClaim(captured);
+            continuation.reset();
+            if (unchanged) {
+              setDraft("");
+              props.controller.setPendingDraft?.("");
+              threadMentions.clear();
+              pathMentions.clear();
+              extensionDraft.clear();
+            }
+            return;
+          }
+          if (declined === "refused" || (declined === "declined" && !unchanged)) {
+            attachments.releaseQueueClaim(captured);
+            setSendNotice(
+              declined === "refused" ? APPROVALS_NOT_DECLINED : DRAFT_CHANGED_WHILE_DECLINING,
+            );
+            return;
+          }
+        }
         await messageQueue.enqueue(
           {
             mode: "code",
@@ -1704,6 +1951,7 @@ export function CodeThreadWorkspace(props: CodeThreadWorkspaceProps) {
             ...(reviewFindingReferences.length === 0 ? {} : { reviewFindingReferences }),
             fileMentionPaths,
             extensionSelections,
+            ...(computerUseDestination === undefined ? {} : { computerUseDestination }),
             ...typedClaimFor(typedScope, draft),
           },
           () => {
@@ -1724,9 +1972,7 @@ export function CodeThreadWorkspace(props: CodeThreadWorkspaceProps) {
           },
           () => attachments.releaseQueueClaim(captured),
           { text: draft, revision: draftRevision },
-          // The choice is for messages sent while a turn runs; one queued on
-          // an idle thread behind a paused or held queue keeps its default.
-          busy ? messageTiming(turnSendPreference, opposite) : undefined,
+          timing,
         );
       } catch {
         attachments.releaseQueueClaim(captured);
@@ -1756,6 +2002,8 @@ export function CodeThreadWorkspace(props: CodeThreadWorkspaceProps) {
     if (toolCatalogHandoff) sendArguments[11] = true;
     if (continuation.policy === "text-only") sendArguments[12] = continuation.policy;
     if (onQuoteSend !== undefined) sendArguments[14] = onQuoteSend;
+    const computerUseDestination = desktopDestination.selectionForSend;
+    if (computerUseDestination !== undefined) sendArguments[15] = computerUseDestination;
     const sent = await props.controller.sendFollowUp(...sendArguments);
     if (sent) {
       retireStashRecovery?.();
@@ -1809,9 +2057,11 @@ export function CodeThreadWorkspace(props: CodeThreadWorkspaceProps) {
     if (slash.handleKeyDown(event)) return;
     if (mention.handleKeyDown(event)) return;
     if (pathMentions.handleKeyDown(event)) return;
-    if (event.key !== "Enter" || event.shiftKey || event.nativeEvent.isComposing) return;
+    if (queueKeys.takeKey(event, { connectionLost, sendNow: sendQueuedNow })) return;
+    const intent = sendKeys.intentOf(event, draft);
+    if (intent === undefined) return;
     event.preventDefault();
-    void submitFollowUp(false, event.metaKey || event.ctrlKey);
+    void submitFollowUp(false, intent === "send-other");
   }
 
   /**
@@ -2197,6 +2447,25 @@ export function CodeThreadWorkspace(props: CodeThreadWorkspaceProps) {
     }
   }
 
+  // A refused send sets both messages from one failure; the turn callout in the
+  // transcript already says it, so this one does not repeat the sentence.
+  const paneNotices: ReadonlyArray<ComposerNoticeItem> = [
+    ...(connectionLost ||
+    props.controller.errorMessage === undefined ||
+    (turnErrorCallout && props.controller.errorMessage === props.controller.turnError)
+      ? []
+      : [
+          {
+            key: "error",
+            tone: "danger" as const,
+            role: "alert" as const,
+            text: props.controller.errorMessage,
+          },
+        ]),
+    ...(cloudMachineWakeNotice === undefined ? [] : [cloudMachineWakeNotice]),
+    ...threadNotices,
+  ];
+
   const sideChatNotice = sideChatDraftNotice({
     count: props.controller.draftSideChatReturns?.length ?? 0,
     invalid: props.controller.draftSideChatReturnsInvalid === true,
@@ -2209,29 +2478,28 @@ export function CodeThreadWorkspace(props: CodeThreadWorkspaceProps) {
   return (
     <ThreadTranscriptScope thread={{ mode: "code", threadId: String(props.threadId) }}>
       <ThreadConnectionLostContext value={connectionLost}>
-        <section aria-label="Code thread" className="code-thread-workspace">
-          <ThreadConnectionNotice connected={!connectionLost} onRetry={props.controller.retry} />
+        <section
+          aria-label="Code thread"
+          className="code-thread-workspace"
+          {...(connectionLost && windowSaysConnection ? { "data-connection-lost": "true" } : {})}
+        >
+          <ThreadConnectionNotice
+            anotherComputer={anotherComputer}
+            connected={!connectionLost}
+            onRetry={props.controller.retry}
+          />
           {/* No identity header. The title repeated the pane's own grip, the
             lifecycle badge said "Active" on nearly every thread, the branch is
             the Environment summary's fact, and follow-up is the thread row's
             right-click menu. Live subagents sit in the composer's tray, and the
             guardrail level in force is the first row of the thread's info panel
             above the composer. */}
-          {connectionLost ||
-          props.controller.errorMessage === undefined ||
-          (turnErrorCallout &&
-            props.controller.errorMessage === props.controller.turnError) ? null : (
-            // A refused send sets both messages from one failure; the turn callout
-            // below already says it, so this one does not repeat the sentence.
-            <OctantAlert className="thread-column code-thread-workspace__callout" tone="warning">
-              <p>{props.controller.errorMessage}</p>
-            </OctantAlert>
-          )}
 
           {props.controller.turnStatus === "waiting" ? (
-            props.controller.turnUsageLimit === undefined ? (
+            props.controller.turnUsageLimit === undefined &&
+            (readOnly || props.controller.turnErrorCategory !== "tools-changed") ? (
               <div className="code-thread-workspace__waiting thread-column" role="status">
-                <CirclePause aria-hidden="true" size={14} />
+                <CirclePause aria-hidden="true" size={16} />
                 <span>
                   {props.controller.providerRequests.length === 0 &&
                   props.controller.turnError !== undefined &&
@@ -2257,9 +2525,10 @@ export function CodeThreadWorkspace(props: CodeThreadWorkspaceProps) {
                   </OctantButton>
                 ) : null}
               </div>
-            ) : // A parked turn whose stop the provider's own signal called a usage
-            // limit is told once, by the record below and the strip above the
-            // composer; the generic waiting row has nothing honest to add.
+            ) : // A parked turn whose stop is a usage limit or a changed tool
+            // catalogue is told once, by the record below and the notice card
+            // directly above the composer; the generic waiting row has nothing
+            // honest to add.
             null
           ) : !turnErrorCallout ? null : (
             <OctantAlert
@@ -2281,13 +2550,6 @@ export function CodeThreadWorkspace(props: CodeThreadWorkspaceProps) {
               <p>{props.controller.turnError}</p>
             </OctantAlert>
           )}
-
-          {!readOnly && props.controller.turnErrorCategory === "tools-changed" ? (
-            <ToolCatalogContinuation
-              disabled={!canSend || queueFollowUp}
-              onContinue={() => void submitFollowUp(true)}
-            />
-          ) : null}
 
           {/* The transcript row repeats the failure's own sentence; only this
           one-line record carries what the provider reported about the limit
@@ -2332,7 +2594,13 @@ export function CodeThreadWorkspace(props: CodeThreadWorkspaceProps) {
                   {props.controller.conversationHistory === "loading" ? (
                     <OctantEmpty state="loading" title="Loading conversation" />
                   ) : (
-                    <OctantEmpty state="neutral" title="What needs doing in this Project?" />
+                    <div className="welcome__heading code-project-empty-hero">
+                      <WelcomeHeading
+                        {...(props.projectName === undefined
+                          ? {}
+                          : { projectName: props.projectName })}
+                      />
+                    </div>
                   )}
                   {props.projectReport}
                 </div>
@@ -2423,6 +2691,7 @@ export function CodeThreadWorkspace(props: CodeThreadWorkspaceProps) {
                       threadId={String(props.threadId)}
                       serverUrl={props.serverUrl}
                       windowCapability={props.windowCapability}
+                      paired={props.pairedCredentialRequests}
                     />
                     {!serverCheckout ? (
                       <ProjectHookResultsPanel
@@ -2461,6 +2730,8 @@ export function CodeThreadWorkspace(props: CodeThreadWorkspaceProps) {
                 itemAt={messageHappenedAt}
                 itemKey={codeMessageKey}
                 items={messages}
+                outlineMarks={opensCodeTurn}
+                outlinePreview={codeTurnPreview}
                 loadResultRow={() => {
                   if (earlierConversation === "idle") loadEarlierConversation();
                   return earlierConversation === "idle" || earlierConversation === "loading";
@@ -2469,11 +2740,16 @@ export function CodeThreadWorkspace(props: CodeThreadWorkspaceProps) {
                 {...(revealKey === undefined ? {} : { revealKey })}
                 {...(onTurnRevealed === undefined ? {} : { onRevealed: () => onTurnRevealed() })}
                 listClassName="code-thread-workspace__transcript thread-column"
-                {...(confirmingRestore === undefined ? {} : { pinnedKeys: [confirmingRestore] })}
+                {...(confirmingRestore === undefined
+                  ? {}
+                  : { pinnedKeys: [confirmingRestore.anchorId] })}
                 lead={
                   <>
                     <ImportedTerminalHistory
                       threadId={String(props.threadId)}
+                      {...(props.terminalSessionClient === undefined
+                        ? {}
+                        : { client: props.terminalSessionClient })}
                       {...(props.serverUrl === undefined ? {} : { serverUrl: props.serverUrl })}
                       {...(props.windowCapability === undefined
                         ? {}
@@ -2548,6 +2824,23 @@ export function CodeThreadWorkspace(props: CodeThreadWorkspaceProps) {
                     message.operationId === undefined
                       ? undefined
                       : checkpoints.byAnchor.get(String(message.operationId));
+                  const turnUserMessage =
+                    message.role === "assistant" && message.operationId !== undefined
+                      ? messages.find(
+                          (candidate) =>
+                            candidate.role === "user" &&
+                            candidate.operationId !== undefined &&
+                            String(candidate.operationId) === String(message.operationId),
+                        )
+                      : undefined;
+                  const canUndoTurnFiles =
+                    !readOnly &&
+                    !serverCheckout &&
+                    turnUserMessage !== undefined &&
+                    turnUserMessage.sourceThreadId === undefined &&
+                    turnUserMessage.checkpoint !== undefined &&
+                    restoresHere(turnUserMessage) &&
+                    mayRestore;
                   const gallery =
                     message.attachments === undefined &&
                     message.describedImages === undefined ? null : (
@@ -2574,7 +2867,12 @@ export function CodeThreadWorkspace(props: CodeThreadWorkspaceProps) {
                     message.role === "user" && message.delivery?.kind === "agent-result";
                   const reportDelivery =
                     message.role === "user" && message.delivery?.kind === "side-task-report";
-                  const hostDelivered = delivered || reportDelivery;
+                  const remoteDelivery =
+                    message.role === "user" && message.delivery?.kind === "delegation-result";
+                  const questionDelivery =
+                    message.role === "user" && message.delivery?.kind === "helper-question";
+                  const hostDelivered =
+                    delivered || reportDelivery || remoteDelivery || questionDelivery;
                   const sentBy =
                     message.role !== "user" || hostDelivered || message.operationId === undefined
                       ? undefined
@@ -2652,13 +2950,17 @@ export function CodeThreadWorkspace(props: CodeThreadWorkspaceProps) {
                             ? "Agent results"
                             : reportDelivery
                               ? "Report from side task"
-                              : followUpPrompt !== undefined
-                                ? "Scheduled follow-up"
-                                : message.role === "user"
-                                  ? sentBy === undefined
-                                    ? "Your message"
-                                    : `Message from ${sentBy}`
-                                  : "Assistant message"
+                              : remoteDelivery
+                                ? "Results from agents on other members"
+                                : questionDelivery
+                                  ? "Questions from agents"
+                                  : followUpPrompt !== undefined
+                                    ? "Scheduled follow-up"
+                                    : message.role === "user"
+                                      ? sentBy === undefined
+                                        ? "Your message"
+                                        : `Message from ${sentBy}`
+                                      : "Assistant message"
                         }
                         className={`code-thread-workspace__message ${hostDelivered ? "turn-child-result" : message.role === "user" ? "turn-user" : "turn-agent"}`}
                       >
@@ -2737,7 +3039,10 @@ export function CodeThreadWorkspace(props: CodeThreadWorkspaceProps) {
                                 void checkpoints.forget(markedCheckpoint);
                             } else if (value === "restore-files") {
                               setRestoreMessage(undefined);
-                              setConfirmingRestore(message.id);
+                              setConfirmingRestore({
+                                messageId: message.id,
+                                anchorId: message.id,
+                              });
                             } else if (value === "copy-markdown") {
                               void copyText(message.text);
                             } else if (value === "copy-references") {
@@ -2753,6 +3058,10 @@ export function CodeThreadWorkspace(props: CodeThreadWorkspaceProps) {
                             />
                           ) : reportDelivery ? (
                             <SideTaskReportCards text={message.text} />
+                          ) : remoteDelivery ? (
+                            <RemoteHelperResultCards text={message.text} />
+                          ) : questionDelivery ? (
+                            <HelperQuestionCards text={message.text} />
                           ) : message.role === "user" ? (
                             <>
                               {/* What the user typed stays exactly as they typed it,
@@ -2769,7 +3078,11 @@ export function CodeThreadWorkspace(props: CodeThreadWorkspaceProps) {
                                 ) : null}
                               </div>
                               {message.at === undefined ? null : (
-                                <TurnTime at={message.at} copyValue={message.text} />
+                                <TurnTime
+                                  at={message.at}
+                                  copyValue={message.text}
+                                  linkMode="code"
+                                />
                               )}
                               <AgentTurnSender agentName={sentBy} />
                             </>
@@ -2862,6 +3175,14 @@ export function CodeThreadWorkspace(props: CodeThreadWorkspaceProps) {
                                   message.status === "interrupted"
                                 }
                                 {...subagentWindowProp(subagentWindows.get(message.id))}
+                                // A message with no operation has no recorded
+                                // activity, so no row asks under this turn id.
+                                connectorApps={{
+                                  client: canvasClient,
+                                  mode: "code",
+                                  threadId: String(thread.id),
+                                  turnId: String(message.operationId),
+                                }}
                                 {...(canvasClient === undefined
                                   ? {}
                                   : {
@@ -2920,6 +3241,18 @@ export function CodeThreadWorkspace(props: CodeThreadWorkspaceProps) {
                               settled={
                                 message.status !== "incomplete" && message.status !== "waiting"
                               }
+                              {...(canUndoTurnFiles && turnUserMessage !== undefined
+                                ? {
+                                    onUndo: () => {
+                                      setRestoreMessage(undefined);
+                                      setConfirmingRestore({
+                                        messageId: turnUserMessage.id,
+                                        anchorId: message.id,
+                                      });
+                                    },
+                                    undoDisabled: restoring,
+                                  }
+                                : {})}
                               {...(props.onOpenReview !== undefined &&
                               message.operationId !== undefined &&
                               message.reviewPreview.capture?.checkoutId === view.checkout.id &&
@@ -2951,6 +3284,18 @@ export function CodeThreadWorkspace(props: CodeThreadWorkspaceProps) {
                           ) : message.role === "assistant" && message.changedFiles !== undefined ? (
                             <CodeTurnChangedFilesCard
                               changedFiles={message.changedFiles}
+                              {...(canUndoTurnFiles && turnUserMessage !== undefined
+                                ? {
+                                    onUndo: () => {
+                                      setRestoreMessage(undefined);
+                                      setConfirmingRestore({
+                                        messageId: turnUserMessage.id,
+                                        anchorId: message.id,
+                                      });
+                                    },
+                                    undoDisabled: restoring,
+                                  }
+                                : {})}
                               {...(props.onOpenReview !== undefined &&
                               message.operationId !== undefined &&
                               message.checkoutId !== undefined &&
@@ -2976,6 +3321,26 @@ export function CodeThreadWorkspace(props: CodeThreadWorkspaceProps) {
                                         receiptOperationId: message.operationId,
                                       });
                                     },
+                                    ...(message.changedFiles.files[0] === undefined
+                                      ? {}
+                                      : {
+                                          onReviewAll: () => {
+                                            const firstFile = message.changedFiles?.files[0];
+                                            const targetCheckoutId =
+                                              firstFile?.checkoutId ?? message.checkoutId;
+                                            if (
+                                              firstFile === undefined ||
+                                              targetCheckoutId === undefined ||
+                                              message.operationId === undefined
+                                            )
+                                              return;
+                                            props.onOpenReview?.({
+                                              checkoutId: targetCheckoutId,
+                                              path: firstFile.path,
+                                              receiptOperationId: message.operationId,
+                                            });
+                                          },
+                                        }),
                                   }
                                 : {
                                     reviewUnavailable:
@@ -2988,6 +3353,16 @@ export function CodeThreadWorkspace(props: CodeThreadWorkspaceProps) {
                                             ? "This receipt belongs to an earlier checkout, so its files cannot be reviewed here."
                                             : "Review these files after this turn finishes.",
                                   })}
+                            />
+                          ) : null}
+                          {turnUserMessage !== undefined &&
+                          canUndoTurnFiles &&
+                          confirmingRestore?.anchorId === message.id &&
+                          confirmingRestore.messageId === turnUserMessage.id ? (
+                            <RestoreFilesConfirm
+                              onKeep={() => setConfirmingRestore(undefined)}
+                              onRestore={() => void restoreCheckpoint(turnUserMessage)}
+                              restoring={restoring}
                             />
                           ) : null}
                           {/* The receipt closes the turn it reports on, so it sits in
@@ -3057,7 +3432,8 @@ export function CodeThreadWorkspace(props: CodeThreadWorkspaceProps) {
                           restoresHere(message) &&
                           mayRestore &&
                           !readOnly &&
-                          confirmingRestore === message.id ? (
+                          confirmingRestore?.anchorId === message.id &&
+                          confirmingRestore.messageId === message.id ? (
                             <RestoreFilesConfirm
                               onKeep={() => setConfirmingRestore(undefined)}
                               onRestore={() => void restoreCheckpoint(message)}
@@ -3091,6 +3467,7 @@ export function CodeThreadWorkspace(props: CodeThreadWorkspaceProps) {
                         providerGroups={providerGroups}
                         steered={message.steeredResults}
                       />
+                      <SteeredHelperQuestions steered={message.steeredQuestions} />
                       <SteeredMessages
                         className="code-thread-workspace__message"
                         steered={message.steeredMessages}
@@ -3232,6 +3609,25 @@ export function CodeThreadWorkspace(props: CodeThreadWorkspaceProps) {
                           decision,
                         })
                       }
+                      {...(request.answers?.reason === true &&
+                      props.controller.declineProviderApproval !== undefined
+                        ? {
+                            declineWithReason: (reason: string) =>
+                              declineWithReason(request.approvalId, reason),
+                          }
+                        : {})}
+                      {...(request.answers?.session === undefined
+                        ? {}
+                        : {
+                            onAllowForSession: () =>
+                              props.controller.answerProviderRequest({
+                                kind: "approval",
+                                approvalId: request.approvalId,
+                                decision: "approved",
+                                keepForSession: true,
+                              }),
+                            sessionOnly: request.answers.session === "only",
+                          })}
                       {...(request.canRememberForProject === true
                         ? {
                             onRememberForProject: () =>
@@ -3296,6 +3692,7 @@ export function CodeThreadWorkspace(props: CodeThreadWorkspaceProps) {
               threadId={String(props.threadId)}
               serverUrl={props.serverUrl}
               windowCapability={props.windowCapability}
+              paired={props.pairedCredentialRequests}
             />
             <ExtensionToolApprovalPrompt
               client={readOnly ? undefined : props.extensionClient}
@@ -3331,9 +3728,13 @@ export function CodeThreadWorkspace(props: CodeThreadWorkspaceProps) {
               onClose={() => setLessonSource(undefined)}
             />
           )}
+          {readOnly ? <ComposerNoticeCard idPrefix="code-read-only" notices={paneNotices} /> : null}
           <ThreadComposer
             readOnly={readOnly}
             stash={readOnly ? undefined : stash}
+            {...(pendingSwitch === undefined || providerChanging || busy
+              ? {}
+              : { pendingHandoff: { entry: pendingSwitch, providerGroups } })}
             queue={
               <>
                 <ThreadBackgroundWork
@@ -3363,10 +3764,16 @@ export function CodeThreadWorkspace(props: CodeThreadWorkspaceProps) {
                   threadId={props.threadId}
                   client={sessionClient}
                   threadHasTurns={props.controller.conversation.length > 0}
+                  onProjectFolder={
+                    view?.checkout.kind === "existing-worktree" &&
+                    view.thread.workingFolderId === undefined
+                  }
                 />
                 <ThreadMessageQueue
                   connectionLost={connectionLost}
+                  onRegisterEditLast={queueKeys.registerEditLast}
                   queue={messageQueue}
+                  sendNow={sendQueuedNow}
                   showUnavailable={queueFollowUp}
                 />
               </>
@@ -3453,6 +3860,9 @@ export function CodeThreadWorkspace(props: CodeThreadWorkspaceProps) {
                   projectId={String(thread.projectId)}
                   serverUrl={props.serverUrl}
                   windowCapability={props.windowCapability}
+                  {...(props.commandCredentialsClient === undefined
+                    ? {}
+                    : { client: props.commandCredentialsClient })}
                 />
                 <ActiveThreadSecrets
                   threadId={String(props.threadId)}
@@ -3482,6 +3892,8 @@ export function CodeThreadWorkspace(props: CodeThreadWorkspaceProps) {
                   providerInstanceId={thread.providerInstanceId}
                   modelId={thread.modelId}
                   usageLimitHandoff={thread.usageLimitHandoff}
+                  continuableSession={continuableSession}
+                  sessionAccountId={sessionAccountId}
                   onMove={async (providerInstanceId) => {
                     const result = await props.controller.execute({
                       kind: "move-code-thread-account",
@@ -3545,46 +3957,32 @@ export function CodeThreadWorkspace(props: CodeThreadWorkspaceProps) {
                           type="button"
                           variant="bare"
                         >
-                          ×
+                          <X aria-hidden="true" size={12} />
                         </OctantButton>
                       </li>
                     ))}
                   </ul>
                 ) : null}
                 <TrackerReferenceComposerHints draft={draft} />
-                {attachments.staged.length === 0 ? null : (
-                  <div className="code-thread-workspace__attachments" aria-label="Attached files">
-                    {attachments.staged.map(({ previewUrl, reference }) => (
-                      <span
-                        className="chip min-w-0 code-thread-workspace__attachment"
-                        key={reference.attachmentId}
-                      >
-                        {previewUrl === "" ? (
-                          <ComposerAttachmentIcon name={reference.displayName} />
-                        ) : (
-                          <img
-                            alt={reference.displayName}
-                            className="code-thread-workspace__attachment-thumb"
-                            src={previewUrl}
-                          />
-                        )}
-                        <span className="code-thread-workspace__attachment-name">
-                          {reference.displayName}
-                        </span>
-                        <OctantButton
-                          aria-label={`Remove ${reference.displayName}`}
-                          className="chip-x shrink-0 window-no-drag"
-                          disabled={queuePreparing || messageQueue.busy || messageQueue.uncertain}
-                          onClick={() => attachments.remove(reference.attachmentId)}
-                          type="button"
-                          variant="bare"
-                        >
-                          <X aria-hidden="true" size={12} />
-                        </OctantButton>
-                      </span>
-                    ))}
-                  </div>
-                )}
+                <AttachmentStrip
+                  attachments={attachments.staged.map(({ file, previewUrl, reference }) => ({
+                    id: String(reference.attachmentId),
+                    name: reference.displayName,
+                    mediaType: reference.mediaType,
+                    ...(previewUrl === "" ? {} : { url: previewUrl }),
+                    bytes: reference.byteLength,
+                    read: async () => file,
+                  }))}
+                  label="Attached files"
+                  onRemove={(id) => {
+                    const staged = attachments.staged.find(
+                      ({ reference }) => String(reference.attachmentId) === id,
+                    );
+                    if (staged !== undefined) attachments.remove(staged.reference.attachmentId);
+                  }}
+                  placement="composer"
+                  removeDisabled={queuePreparing || messageQueue.busy || messageQueue.uncertain}
+                />
               </>
             }
             label={{
@@ -3736,6 +4134,7 @@ export function CodeThreadWorkspace(props: CodeThreadWorkspaceProps) {
                   {plan == null || plan.status === "withdrawn" ? (
                     <ThreadPlanProposal key={String(thread.id)} />
                   ) : null}
+                  <ComposerDesktopDestination state={desktopDestination} />
                   <OctantDialogPresence>
                     {confirmArtifacts ? (
                       <ThreadArtifactsConfirm
@@ -3857,6 +4256,15 @@ export function CodeThreadWorkspace(props: CodeThreadWorkspaceProps) {
               providerChanging ? { text: "Checking the selected provider…" } : undefined
             }
             notices={[
+              ...paneNotices,
+              ...(!readOnly && props.controller.turnErrorCategory === "tools-changed"
+                ? [
+                    toolCatalogContinuationNotice({
+                      disabled: !canSend || queueFollowUp,
+                      onContinue: () => void submitFollowUp(true),
+                    }),
+                  ]
+                : []),
               ...(usageLimitNotice === undefined ? [] : [usageLimitNotice]),
               ...[
                 settledThreadNotice({
@@ -3959,19 +4367,6 @@ export function CodeThreadWorkspace(props: CodeThreadWorkspaceProps) {
                       key: "access",
                       tone: "neutral" as const,
                       text: props.controller.accessNotice,
-                    },
-                  ]),
-              // What a picked provider will not carry over stays true until the
-              // next message starts the new session, so it is a card that wraps:
-              // as a one-line passing message it was cut in a narrow pane before
-              // the part about hidden reasoning.
-              ...(pendingSwitchNotice === undefined || providerChanging
-                ? []
-                : [
-                    {
-                      key: "pending-switch",
-                      tone: "neutral" as const,
-                      text: pendingSwitchNotice,
                     },
                   ]),
               // A restore point outlives the message that announced it, so the
@@ -4228,6 +4623,7 @@ function waitingTurnLabel(requests: CodeController["providerRequests"]): string 
 function codeHandoffPlacements(
   messages: ReadonlyArray<CodeConversationMessage>,
   providerGroups: ReadonlyArray<PickerGroup>,
+  accounts: ReadonlyArray<HandoffAccount>,
 ): ReadonlyMap<string, TranscriptHandoffEntry> {
   const placements = new Map<string, TranscriptHandoffEntry>();
   let previousAssistant: CodeConversationMessage | undefined;
@@ -4254,7 +4650,7 @@ function codeHandoffPlacements(
       message.handoff === undefined
         ? undefined
         : conversationHandoffDisclosure(message.handoff, (selection) =>
-            providerModelLabel(providerGroups, selection),
+            handoffEndpointLabel(providerGroups, accounts, selection),
           );
     const entry = resolveTranscriptHandoff({
       previous,
@@ -4382,6 +4778,25 @@ function observedTaskChangedFiles(
     insertions: state.insertions,
     deletions: state.deletions,
   };
+}
+
+/** A person's message opens a turn, which the turn rail marks. */
+function opensCodeTurn(message: CodeConversationMessage): boolean {
+  return message.role === "user";
+}
+
+/** The turn's prompt, and the first reply text after it before the next prompt. */
+function codeTurnPreview(
+  messages: ReadonlyArray<CodeConversationMessage>,
+  index: number,
+): TranscriptOutlinePreview {
+  const prompt = messages[index]?.text ?? "";
+  for (let next = index + 1; next < messages.length; next += 1) {
+    const message = messages[next];
+    if (message === undefined || message.role === "user") break;
+    if (message.text.trim() !== "") return { prompt, reply: message.text };
+  }
+  return { prompt };
 }
 
 function codeMessageKey(message: CodeConversationMessage): string {

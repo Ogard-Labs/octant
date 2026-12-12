@@ -3,6 +3,12 @@ import { memo, useEffect, useRef, useState } from "react";
 import type { EditorColorProjection } from "@octant/theme/editor-colors";
 import { useEditorColorProjection } from "../theme/ThemeSettingsProvider";
 import { OctantButton } from "../ui/base/OctantButton";
+import {
+  coloredLines,
+  readColorizedCache,
+  writeColorizedCache,
+  type ColoredRun,
+} from "./colorizedCode";
 
 export interface CodeBlockProps {
   readonly code: string;
@@ -53,9 +59,9 @@ export const CodeBlock = memo(function CodeBlock(props: CodeBlockProps) {
           variant="ghost"
         >
           {state === "copied" ? (
-            <Check aria-hidden="true" className="size-(--oct-icon-xs)" />
+            <Check aria-hidden="true" size={16} />
           ) : (
-            <Copy aria-hidden="true" className="size-(--oct-icon-xs)" />
+            <Copy aria-hidden="true" size={16} />
           )}
           <span>{copyLabel(state)}</span>
         </OctantButton>
@@ -88,55 +94,13 @@ export const CodeBlock = memo(function CodeBlock(props: CodeBlockProps) {
   );
 });
 
-interface ColoredRun {
-  readonly className: string;
-  readonly text: string;
-}
-
 interface ColorizedDisplay {
   readonly lines: ReadonlyArray<ReadonlyArray<ColoredRun>>;
   /** Plain text appended after the last highlighted prefix while streaming. */
   readonly tail: string;
 }
 
-const MAX_COLORIZED_CACHE = 128;
 const STREAM_COLORIZE_DELAY_MS = 150;
-const colorizedCacheByTheme = new WeakMap<
-  EditorColorProjection,
-  Map<string, ReadonlyArray<ReadonlyArray<ColoredRun>>>
->();
-
-function readColorizedCache(
-  colors: EditorColorProjection,
-  key: string,
-): ReadonlyArray<ReadonlyArray<ColoredRun>> | undefined {
-  const bucket = colorizedCacheByTheme.get(colors);
-  const hit = bucket?.get(key);
-  if (bucket !== undefined && hit !== undefined) {
-    bucket.delete(key);
-    bucket.set(key, hit);
-  }
-  return hit;
-}
-
-function writeColorizedCache(
-  colors: EditorColorProjection,
-  key: string,
-  lines: ReadonlyArray<ReadonlyArray<ColoredRun>>,
-): void {
-  let bucket = colorizedCacheByTheme.get(colors);
-  if (bucket === undefined) {
-    bucket = new Map();
-    colorizedCacheByTheme.set(colors, bucket);
-  }
-  bucket.delete(key);
-  bucket.set(key, lines);
-  while (bucket.size > MAX_COLORIZED_CACHE) {
-    const oldest = bucket.keys().next().value;
-    if (oldest === undefined) break;
-    bucket.delete(oldest);
-  }
-}
 
 /**
  * The code in the Files editor's syntax colours, once the editor's engine has
@@ -221,12 +185,15 @@ function useColorizedLines(
         return;
       }
       const seq = ++requestSeqRef.current;
+      const cacheResult = !hasPrefixRef.current;
       void import("../code/monacoRuntime")
         .then((runtime) => runtime.colorizeCode(request.code, request.language, request.colors))
         .then((html) => {
           if (unmountedRef.current || seq !== requestSeqRef.current || html === undefined) return;
           const lines = coloredLines(html);
-          writeColorizedCache(request.colors, request.cacheKey, lines);
+          // Skip inserting intermediate streaming prefixes into the shared
+          // 128-slot LRU cache so settled code blocks are not evicted.
+          if (cacheResult) writeColorizedCache(request.colors, request.cacheKey, lines);
           setColored({
             code: request.code,
             colors: request.colors,
@@ -282,30 +249,6 @@ function useColorizedLines(
     return { lines: colored.lines, tail: code.slice(colored.code.length) };
   }
   return undefined;
-}
-
-/** Monaco's colorized HTML as lines of runs: its `<br>` ends a line, a `mtkN` span is a run. */
-function coloredLines(html: string): ReadonlyArray<ReadonlyArray<ColoredRun>> {
-  const root = new DOMParser().parseFromString(html, "text/html").body;
-  const lines: Array<Array<ColoredRun>> = [[]];
-  const visit = (node: Node, className: string) => {
-    for (const child of Array.from(node.childNodes)) {
-      if (child.nodeName === "BR") {
-        lines.push([]);
-      } else if (child.nodeType === Node.TEXT_NODE) {
-        // Monaco draws spaces as no-break spaces so they keep their width.
-        const text = (child.textContent ?? "").replaceAll("\u00a0", " ");
-        if (text.length > 0) lines[lines.length - 1]?.push({ className, text });
-      } else if (child instanceof Element) {
-        const token = Array.from(child.classList).filter((name) => /^mtk[0-9a-z]+$/.test(name));
-        visit(child, token.length === 0 ? className : token.join(" "));
-      }
-    }
-  };
-  visit(root, "");
-  // The colorizer ends the last line with a break of its own.
-  if (lines.length > 1 && lines[lines.length - 1]?.length === 0) lines.pop();
-  return lines;
 }
 
 function copyLabel(state: CopyState): string {

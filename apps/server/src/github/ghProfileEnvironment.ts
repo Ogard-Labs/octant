@@ -13,8 +13,20 @@ export interface ResolvedGithubProfileTarget {
   readonly active: boolean;
 }
 
+/**
+ * A DNS host name, with the port an Enterprise server on a non-standard port
+ * is signed in to (`gh auth login --hostname ghe.example.com:8443`): its
+ * repositories' host carries that port, and the profile must match it.
+ */
 export function isValidGithubHost(host: string): boolean {
-  return host.length <= 253 && HOSTNAME_PATTERN.test(host) && !/^\d+(?:\.\d+)+$/.test(host);
+  const [name = "", port, ...rest] = host.split(":");
+  return (
+    rest.length === 0 &&
+    name.length <= 253 &&
+    HOSTNAME_PATTERN.test(name) &&
+    !/^\d+(?:\.\d+)+$/.test(name) &&
+    (port === undefined || (/^[1-9]\d{0,4}$/.test(port) && Number(port) < 65_536))
+  );
 }
 
 export function isValidGithubLogin(login: string): boolean {

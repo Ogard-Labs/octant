@@ -32,11 +32,18 @@ function isRecord(value: unknown): value is Readonly<Record<string, unknown>> {
   return typeof value === "object" && value !== null && !Array.isArray(value);
 }
 
-function restore(storage: Pick<Storage, "getItem"> | undefined, storageKey: string): CursorState {
-  if (storage === undefined) return emptyState();
+function readRaw(storage: Pick<Storage, "getItem"> | undefined, storageKey: string): string | null {
+  if (storage === undefined) return null;
   try {
-    const raw = storage.getItem(storageKey);
-    if (raw === null) return emptyState();
+    return storage.getItem(storageKey);
+  } catch {
+    return null;
+  }
+}
+
+function parseState(raw: string | null): CursorState {
+  if (raw === null) return emptyState();
+  try {
     const parsed: unknown = JSON.parse(raw);
     if (!isRecord(parsed)) return emptyState();
     const cursors = new Map<string, number>();
@@ -147,7 +154,8 @@ export function createReadCursorStore<ThreadId>(options: {
       return undefined;
     }
   })();
-  let persistedState = restore(storage, options.storageKey);
+  let persistedRaw = readRaw(storage, options.storageKey);
+  let persistedState = parseState(persistedRaw);
   let state = persistedState;
   const pending: PendingChange[] = [];
   const listeners = new Set<() => void>();
@@ -162,10 +170,17 @@ export function createReadCursorStore<ThreadId>(options: {
     }
     if (storage === undefined || pending.length === 0) return;
     try {
-      let persisted = restore(storage, options.storageKey);
+      // Skip re-parsing the persisted map when storage still holds the exact
+      // payload we last wrote or restored, while still merging any external
+      // write that landed before its async `storage` event reached this window.
+      const latestRaw = storage.getItem(options.storageKey);
+      let persisted = latestRaw === persistedRaw ? persistedState : parseState(latestRaw);
       for (const change of pending) persisted = applyChange(persisted, change);
-      storage.setItem(options.storageKey, encode(persisted));
+      const encoded = encode(persisted);
+      storage.setItem(options.storageKey, encoded);
+      persistedRaw = encoded;
       persistedState = persisted;
+      state = persisted;
       pending.length = 0;
     } catch {
       // Keeping the updates in memory is still correct; a later lifecycle
@@ -199,7 +214,9 @@ export function createReadCursorStore<ThreadId>(options: {
   };
   const onStorage = (event: StorageEvent) => {
     if (event.key !== options.storageKey || event.storageArea !== storage) return;
-    const incoming = restore(storage, options.storageKey);
+    const incomingRaw = readRaw(storage, options.storageKey);
+    if (incomingRaw === persistedRaw) return;
+    const incoming = parseState(incomingRaw);
     const superseded = changedKeys(persistedState, incoming);
     if (superseded.size > 0) {
       const retained = pending.filter((change) => !superseded.has(change.key));
@@ -208,6 +225,7 @@ export function createReadCursorStore<ThreadId>(options: {
     let next = incoming;
     for (const change of pending) next = applyChange(next, change);
     const changed = !sameState(state, next);
+    persistedRaw = incomingRaw;
     persistedState = incoming;
     state = next;
     if (changed) announce();

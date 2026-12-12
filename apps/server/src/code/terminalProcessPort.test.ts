@@ -17,6 +17,7 @@ import { makeProcessConfinementLive, ProcessConfinementError } from "../process/
 import { configureSandboxRestrictionsAuthority } from "../process/sandboxRuntimePolicy";
 import { decodeSandboxPolicySelection } from "@octant/contracts/sandbox-policy";
 import { buildSandboxScope } from "../../../../scripts/build-sandbox-scope";
+import { newestChildren, windowsProgramName } from "../process/windowsProcessTree";
 import {
   ensureNodePtySpawnHelperExecutable,
   shellStateEnvironment,
@@ -46,6 +47,23 @@ function confinedOptions(overrides: ConstructorParameters<typeof TerminalProcess
 }
 
 describe("TerminalProcessPort", () => {
+  it("on Windows names each shell's newest child from one listing, and a name it cannot trust as nothing", () => {
+    expect(
+      newestChildren(
+        "4242 conhost.exe\r\n4242 node.exe\r\n5151 python.exe\r\n77 vim.exe\r\n",
+        [4242, 5151],
+      ),
+    ).toEqual(
+      new Map([
+        [4242, "node"],
+        [5151, "python"],
+      ]),
+    );
+    expect(windowsProgramName("C:\\Program Files\\nodejs\\node.exe")).toBe("node");
+    expect(windowsProgramName("")).toBeUndefined();
+    expect(windowsProgramName("bad name; rm")).toBeUndefined();
+  });
+
   it.skipIf(
     (process.platform !== "linux" && process.platform !== "darwin") ||
       (process.platform === "linux" && !existsSync("/usr/bin/bwrap")),

@@ -1,4 +1,9 @@
-import { withTypedSend } from "@octant/client-runtime/typed-composer-text";
+import {
+  composerTextWasTyped,
+  noteTypedComposerText,
+  sendingTyped,
+  withTypedSend,
+} from "@octant/client-runtime/typed-composer-text";
 import { useDraftModelOptions } from "../providers/useDraftModelOptions";
 import {
   ComposerSlashTypeahead,
@@ -16,7 +21,7 @@ import type { ExtensionClient } from "@octant/client-runtime/extension-client";
 import type { ExtensionSelection } from "@octant/contracts/extensions";
 import { useNewTaskPrompt, useNewTaskTypedScope } from "../composer/useNewTaskPrompt";
 import { pastedImageName } from "./composerImagePaste";
-import { useCallback, useRef, useState, type KeyboardEvent } from "react";
+import { useCallback, useMemo, useRef, useState, type KeyboardEvent } from "react";
 import type { ChatControllerStatus } from "./useChatController";
 import { HostSelector } from "../shell/HostSelector";
 import type { HostId, HostIdentity } from "@octant/contracts/host";
@@ -31,11 +36,14 @@ import {
   type PickerGroup,
 } from "@octant/domain";
 import { OctantButton } from "../ui/base/OctantButton";
+import { X } from "../ui/icons";
 import { ChatStarterIdeas } from "./ChatStarterIdeas";
 import { ComposerAttachButton } from "../composer/ComposerAttachButton";
-import { ComposerAttachmentIcon } from "../composer/ComposerAttachmentIcon";
+import { AttachmentStrip } from "../composer/AttachmentStrip";
+import { useStagedFileAttachments } from "../composer/useStagedFileAttachments";
 import { ComposerModelPicker } from "../providers/ComposerModelPicker";
 import { ComposerStartTray } from "../composer/ComposerStartTray";
+import { StartPlanUsageStrip } from "../usage/ComposerPlanUsage";
 import { ThreadComposer } from "../composer/ThreadComposer";
 import { WelcomeHeading } from "../composer/WelcomeHeading";
 import { ComposerVoiceButton } from "../voice/ComposerVoiceButton";
@@ -51,6 +59,9 @@ import {
   attachmentTotalRefusal,
   fitAttachmentImage,
 } from "../composer/attachmentImageFit";
+import { useComposerSendKeys } from "../composer/composerSendKey";
+import { captureDraftStartOutcome, type DraftStartStay } from "../composer/draftStartStay";
+import { useDraftStayStarts } from "../composer/useDraftStayStarts";
 
 export interface ChatWelcomeProps {
   /**
@@ -80,7 +91,13 @@ export interface ChatWelcomeProps {
      * is created and leave with the first message, as a Work draft's images do.
      */
     attachments?: ReadonlyArray<File>,
-  ) => Promise<boolean | void> | void;
+    stay?: DraftStartStay,
+  ) => Promise<boolean | void> | boolean | void;
+  /**
+   * `onCreateChat` honours a start that stays on the welcome screen, so this
+   * composer may offer ⌘↩ (start and stay).
+   */
+  readonly startsInBackground?: boolean;
   readonly onSelectProvider?: (selection: ModelPickerSelection) => void;
   readonly onOpenSettings?: () => void;
   readonly onRetry?: () => void;
@@ -99,8 +116,19 @@ export function ChatWelcome(props: ChatWelcomeProps) {
   stagedRef.current = stagedFiles;
   const scaling = useRef(new Set<Promise<void>>());
   const [picturesScaling, setPicturesScaling] = useState(0);
-  const sendAwaitingScaling = useRef(false);
-  const latestSubmit = useRef<() => void>(() => {});
+  const pendingScalingSubmit = useRef<"open" | "stay" | undefined>(undefined);
+  const latestSubmit = useRef<(how?: "open" | "stay") => void>(() => {});
+  const primaryModel: ModelPickerSelection | undefined =
+    props.selectedProviderInstanceId === undefined || props.selectedModelId === undefined
+      ? undefined
+      : { providerInstanceId: props.selectedProviderInstanceId, modelId: props.selectedModelId };
+  const startsInBackground = props.startsInBackground === true;
+  const stayStarts = useDraftStayStarts({
+    providerGroups: props.providerGroups ?? [],
+    fallbackSelection: primaryModel,
+    prompt,
+    hasNextDraft: () => stagedRef.current.length > 0,
+  });
   // A file chosen here goes by the rules every composer applies to a message:
   // at most MAX_CHAT_TURN_ATTACHMENTS files, a large picture scaled down first,
   // and the files together within the message's total. This composer staged
@@ -189,6 +217,7 @@ export function ChatWelcome(props: ChatWelcomeProps) {
     },
   });
   const trimmed = prompt.trim();
+  const sendKeys = useComposerSendKeys();
   const canSubmit = trimmed.length > 0 && ready && !props.creating && !atMenu.resolving;
   const statusMessage =
     props.errorMessage ??
@@ -201,67 +230,129 @@ export function ChatWelcome(props: ChatWelcomeProps) {
           : undefined);
   const visibleStatusMessage = statusMessage ?? attachmentNotice;
 
-  const submit = useCallback(() => {
-    if (!canSubmit) return;
-    // A picture still being scaled down is waited for, so it leaves with this
-    // message rather than staying behind for the next one. One send waits:
-    // each waiting one sent once scaling ended, so pressing Send twice
-    // started two chats with the same first message. It sends the draft as
-    // it stands then: sending the text as it was when Send was pressed lost
-    // what was typed meanwhile, since starting the chat clears the draft.
-    if (scaling.current.size > 0) {
-      if (sendAwaitingScaling.current) return;
-      sendAwaitingScaling.current = true;
-      void Promise.allSettled(scaling.current).then(() => {
-        sendAwaitingScaling.current = false;
-        latestSubmit.current();
-      });
-      return;
-    }
-    const stagedFiles = stagedRef.current;
-    const onCreateChat = withTypedSend(props.onCreateChat, typedScope, trimmed);
-    const extensionSelections = extensionDraft.receipts.flatMap((receipt) =>
-      receipt.selection === undefined ? [] : [receipt.selection],
-    );
-    const options = Object.keys(modelOptionValues).length === 0 ? undefined : modelOptionValues;
-    const submitted = stagedFiles.length > 0 ? stagedFiles : undefined;
-    const created =
-      submitted !== undefined
-        ? onCreateChat(
-            trimmed,
-            options,
-            extensionSelections.length > 0 ? extensionSelections : undefined,
-            submitted,
-          )
-        : extensionSelections.length > 0
-          ? onCreateChat(trimmed, options, extensionSelections)
-          : options === undefined
-            ? onCreateChat(trimmed)
-            : onCreateChat(trimmed, options);
-    // Files and @ extension chips stay staged until the first message has left
-    // with them: a refused create or failed upload otherwise loses them while
-    // the prompt stays.
-    const finalize = (outcome: boolean | void) => {
-      if (outcome === false) return;
-      if (submitted !== undefined) {
-        setStagedFiles((current) => current.filter((file) => !submitted.includes(file)));
+  const submit = useCallback(
+    (how: "open" | "stay" = "open") => {
+      if (!canSubmit) return;
+      // A picture still being scaled down is waited for, so it leaves with this
+      // message rather than staying behind for the next one. One send waits:
+      // each waiting one sent once scaling ended, so pressing Send twice
+      // started two chats with the same first message. It sends the draft as
+      // it stands then: sending the text as it was when Send was pressed lost
+      // what was typed meanwhile, since starting the chat clears the draft.
+      if (scaling.current.size > 0) {
+        if (pendingScalingSubmit.current !== undefined) return;
+        pendingScalingSubmit.current = how;
+        void Promise.allSettled(scaling.current).then(() => {
+          const pending = pendingScalingSubmit.current;
+          pendingScalingSubmit.current = undefined;
+          if (pending !== undefined) latestSubmit.current(pending);
+        });
+        return;
       }
-      if (extensionSelections.length > 0) extensionDraft.clear();
-    };
-    if (created === undefined) {
-      finalize(true);
-    } else {
-      void created.then(finalize).catch(() => undefined);
-    }
-  }, [canSubmit, extensionDraft, props, trimmed, modelOptionValues, stagedFiles, typedScope]);
+      const sentFiles = stagedRef.current;
+      const extensionSelections = extensionDraft.receipts.flatMap((receipt) =>
+        receipt.selection === undefined ? [] : [receipt.selection],
+      );
+      const options = Object.keys(modelOptionValues).length === 0 ? undefined : modelOptionValues;
+      const submitted = sentFiles.length > 0 ? sentFiles : undefined;
+      const stays = startsInBackground && how === "stay";
+      if (!stays) {
+        const onCreateChat = withTypedSend(props.onCreateChat, typedScope, trimmed);
+        const created =
+          submitted !== undefined
+            ? onCreateChat(
+                trimmed,
+                options,
+                extensionSelections.length > 0 ? extensionSelections : undefined,
+                submitted,
+              )
+            : extensionSelections.length > 0
+              ? onCreateChat(trimmed, options, extensionSelections)
+              : options === undefined
+                ? onCreateChat(trimmed)
+                : onCreateChat(trimmed, options);
+        // Files and @ extension chips stay staged until the first message has left
+        // with them: a refused create or failed upload otherwise loses them while
+        // the prompt stays.
+        const finalize = (outcome: boolean | void) => {
+          if (outcome === false) return;
+          if (submitted !== undefined) {
+            setStagedFiles((current) => current.filter((file) => !submitted.includes(file)));
+          }
+          if (extensionSelections.length > 0) extensionDraft.clear();
+        };
+        if (created === undefined || typeof created === "boolean") {
+          finalize(created);
+        } else {
+          void created.then(finalize).catch(() => undefined);
+        }
+        return;
+      }
+      // Start and stay: hand off the prompt and clear the composer for the next
+      // draft at once.
+      const sentPrompt = trimmed;
+      const typedByPerson = composerTextWasTyped(typedScope, sentPrompt);
+      const sentReceipts = extensionDraft.stagedReceipts;
+      const sentSelection = primaryModel;
+      setPrompt("");
+      setAttachmentNotice(undefined);
+      if (sentFiles.length > 0) {
+        stagedRef.current = [];
+        setStagedFiles([]);
+      }
+      if (sentReceipts.length > 0) extensionDraft.clear();
+      stayStarts.enqueue(
+        async () => {
+          const outcome = await captureDraftStartOutcome((stay) =>
+            sendingTyped(typedByPerson, sentPrompt, () =>
+              props.onCreateChat(
+                sentPrompt,
+                options,
+                extensionSelections.length > 0 ? extensionSelections : undefined,
+                submitted,
+                stay,
+              ),
+            ),
+          );
+          return [{ selection: sentSelection, outcome }];
+        },
+        ({ mounted, nextDraftStarted }) => {
+          if (!mounted || nextDraftStarted) return;
+          if (typedByPerson) noteTypedComposerText(typedScope, sentPrompt);
+          setPrompt((current) => (current === "" ? sentPrompt : current));
+          if (sentFiles.length > 0) {
+            stagedRef.current = sentFiles;
+            setStagedFiles(sentFiles);
+          }
+          if (sentReceipts.length > 0) extensionDraft.restore(sentReceipts);
+        },
+      );
+    },
+    [
+      canSubmit,
+      extensionDraft,
+      modelOptionValues,
+      primaryModel,
+      props,
+      setPrompt,
+      startsInBackground,
+      stayStarts,
+      trimmed,
+      typedScope,
+    ],
+  );
   latestSubmit.current = submit;
 
   function handleKeyDown(event: KeyboardEvent<ComposerInputElement>) {
+    if (event.nativeEvent.isComposing) return;
     if (atMenu.handleKeyDown(event)) return;
     if (slash.handleKeyDown(event)) return;
-    if (event.key === "Enter" && !event.shiftKey) {
+    const intent = sendKeys.intentOf(event, prompt);
+    if (intent !== undefined) {
       event.preventDefault();
-      submit();
+      // The other send (⌘↩, or ⌘⇧↩ while ⌘↩ sends) starts the chat and
+      // leaves a fresh draft here.
+      submit(startsInBackground && intent === "send-other" ? "stay" : "open");
     }
   }
 
@@ -283,15 +374,19 @@ export function ChatWelcome(props: ChatWelcomeProps) {
                 ? { text: statusMessage ?? "" }
                 : undefined
             }
-            notices={
-              visibleStatusMessage === undefined ||
+            notices={[
+              ...(stayStarts.notice === undefined ? [] : [stayStarts.notice]),
+              ...(visibleStatusMessage === undefined ||
               (props.errorMessage === undefined &&
                 (props.status === "loading" || props.status === "conflict-reload"))
                 ? []
                 : [
                     {
                       key: "status",
-                      tone: props.errorMessage === undefined ? "warning" : "danger",
+                      tone:
+                        props.errorMessage === undefined
+                          ? ("warning" as const)
+                          : ("danger" as const),
                       text: visibleStatusMessage,
                       ...(!ready && props.status === "disconnected" && props.onRetry !== undefined
                         ? {
@@ -309,14 +404,8 @@ export function ChatWelcome(props: ChatWelcomeProps) {
                           }
                         : {}),
                     },
-                  ]
-            }
-            planUsage={{
-              providerInstanceId:
-                props.selectedProviderInstanceId === undefined
-                  ? undefined
-                  : String(props.selectedProviderInstanceId),
-            }}
+                  ]),
+            ]}
             startContext={
               <ComposerStartTray
                 kind={<WorkKindSwitch />}
@@ -383,32 +472,12 @@ export function ChatWelcome(props: ChatWelcomeProps) {
             chips={
               extensionDraft.receipts.length > 0 || stagedFiles.length > 0 ? (
                 <>
-                  {stagedFiles.length === 0 ? null : (
-                    <ul aria-label="Attachments" className="composer-chips">
-                      {stagedFiles.map((file, index) => {
-                        const name = pastedImageName(file);
-                        return (
-                          <li className="chip min-w-0" key={`${file.name}-${index}`}>
-                            <ComposerAttachmentIcon name={name} />
-                            <span className="truncate">{name}</span>
-                            <OctantButton
-                              aria-label={`Remove ${name} attachment`}
-                              className="chip-x shrink-0 window-no-drag"
-                              onClick={() =>
-                                setStagedFiles((current) =>
-                                  current.filter((staged) => staged !== file),
-                                )
-                              }
-                              type="button"
-                              variant="bare"
-                            >
-                              ×
-                            </OctantButton>
-                          </li>
-                        );
-                      })}
-                    </ul>
-                  )}
+                  <StagedChatAttachments
+                    files={stagedFiles}
+                    onRemove={(removed) =>
+                      setStagedFiles((current) => current.filter((staged) => staged !== removed))
+                    }
+                  />
                   {extensionDraft.receipts.length === 0 ? null : (
                     <ul aria-label="Selected extensions" className="composer-chips">
                       {extensionDraft.receipts.map((receipt) => (
@@ -424,7 +493,7 @@ export function ChatWelcome(props: ChatWelcomeProps) {
                             type="button"
                             variant="bare"
                           >
-                            ×
+                            <X aria-hidden="true" size={12} />
                           </OctantButton>
                         </li>
                       ))}
@@ -489,7 +558,7 @@ export function ChatWelcome(props: ChatWelcomeProps) {
               ),
               actions: {
                 kind: "send",
-                send: { ariaLabel: "Start chat", disabled: !canSubmit, onSend: submit },
+                send: { ariaLabel: "Start chat", disabled: !canSubmit, onSend: () => submit() },
               },
             }}
           />
@@ -501,8 +570,44 @@ export function ChatWelcome(props: ChatWelcomeProps) {
             textareaRef.current?.focus();
           }}
         />
+        <StartPlanUsageStrip
+          providerInstanceId={
+            props.selectedProviderInstanceId === undefined
+              ? undefined
+              : String(props.selectedProviderInstanceId)
+          }
+        />
         {props.foot === undefined ? null : <NewThreadFoot {...props.foot} />}
       </div>
     </section>
+  );
+}
+
+/** The files a new Chat holds before its first send, each a chip that opens what it names. */
+function StagedChatAttachments(props: {
+  readonly files: ReadonlyArray<File>;
+  readonly onRemove: (file: File) => void;
+}) {
+  const { files, onRemove } = props;
+  const staged = useMemo(
+    () =>
+      files.map((file, index) => ({
+        id: `${file.name}-${index}`,
+        name: pastedImageName(file),
+        file,
+      })),
+    [files],
+  );
+  const entries = useStagedFileAttachments(staged);
+  return (
+    <AttachmentStrip
+      attachments={entries}
+      label="Attachments"
+      onRemove={(id) => {
+        const removed = staged.find((entry) => entry.id === id);
+        if (removed !== undefined) onRemove(removed.file);
+      }}
+      placement="composer"
+    />
   );
 }

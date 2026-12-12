@@ -7,7 +7,12 @@ import {
   type ThreadMessageQueueScope,
   type WindowId,
 } from "@octant/contracts";
-import { authenticateRouteWindowId, boundPrincipalIsThePerson } from "../principalRouteContext";
+import {
+  authenticateRouteWindowId,
+  boundPrincipalIsAgent,
+  boundPrincipalIsHubIntroduced,
+  boundPrincipalIsThePerson,
+} from "../principalRouteContext";
 import { isAllowedRendererOrigin, isLoopbackHostname, loopbackCorsHeaders } from "../shellRoutes";
 import { WindowAuthorityError, type WindowAuthorityStore } from "../windowAuthorityStore";
 
@@ -26,6 +31,20 @@ export interface ThreadMessageQueueRouteDependencies {
   };
   readonly windowAuthorityStore: WindowAuthorityStore;
   readonly now?: () => number;
+  /**
+   * A message was sent now, into the running turn or as the next one, by a
+   * caller that is not an agent's grant. The listener decides what that
+   * sender may close; it never changes the command's answer.
+   */
+  readonly onMessageSent?: (sent: ThreadMessageSentNow) => void;
+  /** A person's message was taken into the thread, now or for a later turn. */
+  readonly onPersonWrote?: (scope: ThreadMessageQueueScope) => void;
+}
+
+export interface ThreadMessageSentNow {
+  readonly scope: ThreadMessageQueueScope;
+  readonly windowId: WindowId;
+  readonly hubIntroduced: boolean;
 }
 
 export function createThreadMessageQueueRouteHandler(deps: ThreadMessageQueueRouteDependencies) {
@@ -94,12 +113,57 @@ export function createThreadMessageQueueRouteHandler(deps: ThreadMessageQueueRou
     // The claim that the person typed a message is believed only from the
     // person's own window or paired device; from any other caller it is dropped.
     if (!boundPrincipalIsThePerson(request)) decoded = withoutTypedClaim(decoded);
+    let outcome: ThreadMessageQueueResult;
     try {
-      return response(await deps.service.execute(windowId, decoded), 200, origin);
+      outcome = await deps.service.execute(windowId, decoded);
     } catch {
       return response({ error: "Queue could not be updated." }, 503, origin);
     }
+    // Any message a person writes, now or for a later turn, cancels a move
+    // the thread's agent asked for that still waits for the turn to end.
+    if (personWrote(decoded, outcome) && !boundPrincipalIsAgent(request)) {
+      try {
+        deps.onPersonWrote?.(decoded.scope);
+      } catch {
+        // What a written message cancels never decides whether it was taken.
+      }
+    }
+    if (sentNow(decoded, outcome) && !boundPrincipalIsAgent(request)) {
+      try {
+        deps.onMessageSent?.({
+          scope: decoded.scope,
+          windowId,
+          hubIntroduced: boundPrincipalIsHubIntroduced(request),
+        });
+      } catch {
+        // What a sent message closes never decides whether it was sent.
+      }
+    }
+    return response(outcome, 200, origin);
   };
+}
+
+/**
+ * A message that goes now: offered to the running turn or sent as the next
+ * one, into a queue that is neither paused nor held. A message kept for the
+ * next turn waits behind whatever the turn still asks.
+ */
+function sentNow(command: ThreadMessageQueueCommand, outcome: ThreadMessageQueueResult): boolean {
+  if (outcome.status !== "applied") return false;
+  if (outcome.snapshot.paused || outcome.snapshot.holdReason !== undefined) return false;
+  return (
+    (command.kind === "enqueue" && command.timing === undefined) || command.kind === "send-now"
+  );
+}
+
+/** A message the person wrote into the thread was taken, whenever it is sent. */
+function personWrote(
+  command: ThreadMessageQueueCommand,
+  outcome: ThreadMessageQueueResult,
+): boolean {
+  return (
+    outcome.status === "applied" && (command.kind === "enqueue" || command.kind === "send-now")
+  );
 }
 
 /** The command as it stood with no claim that a person typed the message. */

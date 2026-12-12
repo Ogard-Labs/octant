@@ -8,6 +8,11 @@ export interface NavigatorActivity {
   readonly unread: boolean;
   /** What Navigator's conversation reports; `undefined` when it stops being followed. */
   readonly note: (activity: NavigatorConversationActivity | undefined) => void;
+  /**
+   * What a second view of the same conversation reports (Navigator as a side
+   * panel tab): only whether it is on screen, `undefined` when it leaves.
+   */
+  readonly noteSecondView: (activity: NavigatorConversationActivity | undefined) => void;
 }
 
 /**
@@ -30,13 +35,27 @@ export function useNavigatorActivity(open: boolean): NavigatorActivity {
   useEffect(() => {
     if (open) setUnread(false);
   }, [open]);
+  // The side panel's tab follows the same conversation as Navigator's own
+  // view. Fed into `note`, its reports were taken for the conversation's: a
+  // reply read in the tab was marked new, and closing the tab mid-reply
+  // cleared "replying" on the rail. It says only that the reply is on screen.
+  const secondViewShown = useRef(false);
+  const noteSecondView = useCallback((activity: NavigatorConversationActivity | undefined) => {
+    secondViewShown.current = activity !== undefined;
+  }, []);
   const note = useCallback((activity: NavigatorConversationActivity | undefined) => {
-    if (activity !== undefined && wasReplying.current && !activity.replying && !openNow.current) {
+    if (
+      activity !== undefined &&
+      wasReplying.current &&
+      !activity.replying &&
+      !openNow.current &&
+      !secondViewShown.current
+    ) {
       setUnread(true);
     }
     const next = activity ?? { replying: false, failed: false };
     wasReplying.current = next.replying;
     setReported(next);
   }, []);
-  return { replying: reported.replying, failed: reported.failed, unread, note };
+  return { replying: reported.replying, failed: reported.failed, unread, note, noteSecondView };
 }

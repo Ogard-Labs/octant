@@ -5,12 +5,10 @@ import {
   CorrelationId,
   EventActor,
   EventId,
-  ReplayCursor,
   decodeWorkArtifactId,
   decodeWorkArtifactMutationFrame,
   type WorkArtifactId,
   type WorkArtifactMutationFrame,
-  type EventEnvelope,
 } from "@octant/contracts";
 import { Schema } from "effect";
 import type { Journal } from "../persistence/journal";
@@ -27,9 +25,8 @@ const decodeAggregateId = Schema.decodeUnknownSync(AggregateId);
 const decodeAggregateVersion = Schema.decodeUnknownSync(AggregateVersion);
 const decodeCorrelationId = Schema.decodeUnknownSync(CorrelationId);
 const decodeEventId = Schema.decodeUnknownSync(EventId);
-const decodeReplayCursor = Schema.decodeUnknownSync(ReplayCursor);
 
-type JournalPort = Pick<Journal, "append" | "replay">;
+type JournalPort = Pick<Journal, "append" | "replayAggregate">;
 
 export class WorkMutationEventStoreError extends Error {
   override readonly name = "WorkMutationEventStoreError";
@@ -184,22 +181,24 @@ export class WorkMutationEventStore {
 
     const frames: Array<WorkArtifactMutationFrame> = [];
     let expectedSequence = 1;
-    let afterSequence = 0;
+    let afterVersion = 0;
     let scannedEvents = 0;
 
     while (frames.length < input.limit) {
-      const batch = this.#journal.replay(
-        decodeReplayCursor({ afterSequence, limit: JOURNAL_REPLAY_BATCH_SIZE }),
-      );
+      const batch = this.#journal.replayAggregate({
+        aggregateType: "work-artifact",
+        aggregateId: String(artifactId),
+        afterVersion,
+        limit: JOURNAL_REPLAY_BATCH_SIZE,
+      });
       if (batch.length === 0) break;
 
       for (const envelope of batch) {
-        afterSequence = envelope.globalSequence;
+        afterVersion = envelope.aggregateVersion;
         scannedEvents += 1;
         if (scannedEvents > MAX_JOURNAL_SCAN_EVENTS) {
           return { status: "snapshot-required", reason: "scan-limit" };
         }
-        if (!isRequestedAggregate(envelope, artifactId)) continue;
         if (envelope.eventName !== WORK_ARTIFACT_MUTATION_RECORDED || envelope.eventVersion !== 1) {
           return { status: "snapshot-required", reason: "invalid-frame" };
         }
@@ -230,13 +229,6 @@ export class WorkMutationEventStore {
       nextCursor: frames.at(-1)?.sequence ?? input.afterSequence,
     };
   }
-}
-
-function isRequestedAggregate(envelope: EventEnvelope, artifactId: WorkArtifactId): boolean {
-  return (
-    envelope.aggregateType === "work-artifact" &&
-    String(envelope.aggregateId) === String(artifactId)
-  );
 }
 
 function sameFrame(left: unknown, right: WorkArtifactMutationFrame): boolean {

@@ -7,6 +7,7 @@ import type {
   CanvasDesignAssetResolution,
   CanvasDesignFontFaceResolution,
 } from "@octant/contracts/canvas";
+import { defaultWorkspaceFrameTheme, renderWorkspaceThemeStyleTags } from "@octant/domain";
 import { DEFAULT_BROWSER_EXECUTABLE_CANDIDATES } from "../browser/playwrightBrowserRuntime";
 import { canvasDesignPageHeaders } from "./canvasDesignPage";
 import { readPreviewDesignFrames, type CanvasPreviewDesignReading } from "./canvasPreviewFrames";
@@ -94,6 +95,8 @@ export type StandaloneHtmlPreviewOutcome =
       readonly png: Uint8Array;
       readonly height: number;
       readonly consoleOutput: ReadonlyArray<string>;
+      /** Reported when the rendered page overflows the requested viewport width. */
+      readonly overflowWidth?: number;
     }
   | { readonly kind: "unavailable"; readonly reason: "no-browser" | "failed" };
 
@@ -236,6 +239,36 @@ export interface PlaywrightCanvasPreviewRendererOptions {
   readonly executable?: (path: string) => Promise<boolean>;
   /** Starts the headless browser; injectable so a test can make it fail. */
   readonly launch?: (executablePath: string) => Promise<Browser>;
+}
+
+/**
+ * Wraps standalone HTML for headless preview with the exact workspace theme
+ * tokens, semantic visual-surface aliases, overridable 8px html gutter, and
+ * thread surface backdrop that the live inline frame renders against.
+ *
+ * The injected base stylesheet sits ahead of the author's styles so the author
+ * can override any rule while transparent root elements read against the
+ * requested dark or light thread ground instead of a blank white canvas.
+ */
+export function standaloneHtmlPreviewDocument(html: string, appearance: "dark" | "light"): string {
+  const themeStyles = [
+    `<style>html, body { margin: 0; } body { display: flow-root; }</style>`,
+    renderWorkspaceThemeStyleTags(defaultWorkspaceFrameTheme(appearance), {
+      transparentRoot: false,
+      inlineVisualGutter: true,
+    }),
+  ].join("");
+  const headOpen = /<head(?:\s[^>]*)?>/i.exec(html);
+  if (headOpen !== null) {
+    const insertAt = headOpen.index + headOpen[0].length;
+    return `${html.slice(0, insertAt)}${themeStyles}${html.slice(insertAt)}`;
+  }
+  const htmlOpen = /<html(?:\s[^>]*)?>/i.exec(html);
+  if (htmlOpen !== null) {
+    const insertAt = htmlOpen.index + htmlOpen[0].length;
+    return `${html.slice(0, insertAt)}<head>${themeStyles}</head>${html.slice(insertAt)}`;
+  }
+  return `<!doctype html><html><head><meta charset="utf-8">${themeStyles}</head><body>${html}</body></html>`;
 }
 
 export function createPlaywrightCanvasPreviewRenderer(
@@ -436,12 +469,16 @@ export function createPlaywrightCanvasPreviewRenderer(
         CANVAS_PREVIEW_MAX_IMAGE_WIDTH,
         Math.max(240, Math.round(input.width)),
       );
+      const documentHtml = standaloneHtmlPreviewDocument(input.html, input.appearance);
+      const hasScript = /<script[\s>]/i.test(input.html);
       const consoleOutput: string[] = [];
       let browser: Browser | undefined;
       try {
         browser = await launch(executable);
+        // Start with a minimal height so `scrollHeight` cannot inflate compact
+        // visuals to an arbitrary initial viewport height.
         const context = await browser.newContext({
-          viewport: { width, height: 600 },
+          viewport: { width, height: 80 },
           deviceScaleFactor: 1,
           colorScheme: input.appearance,
           serviceWorkers: "block",
@@ -453,7 +490,7 @@ export function createPlaywrightCanvasPreviewRenderer(
             await route.fulfill({
               status: 200,
               headers: canvasDesignPageHeaders("text/html; charset=utf-8"),
-              body: input.html,
+              body: documentHtml,
             });
             return;
           }
@@ -474,29 +511,60 @@ export function createPlaywrightCanvasPreviewRenderer(
           waitUntil: "load",
           timeout: SETTLE_TIMEOUT_MS,
         });
-        await tab.waitForTimeout(RUNNING_DESIGN_SETTLE_MS);
+        await tab.evaluate(async () => {
+          if (document.fonts !== undefined) {
+            await document.fonts.ready.catch(() => undefined);
+          }
+          await new Promise<void>((resolveFrame) =>
+            requestAnimationFrame(() => requestAnimationFrame(() => resolveFrame())),
+          );
+        });
+        await tab.waitForTimeout(hasScript ? RUNNING_DESIGN_SETTLE_MS : 100);
         const measured = await tab.evaluate(() => {
           const body = document.body;
           const doc = document.documentElement;
-          return Math.max(
-            body?.scrollHeight ?? 0,
-            body?.offsetHeight ?? 0,
-            doc?.scrollHeight ?? 0,
-            80,
-          );
+          const cs = doc !== null ? window.getComputedStyle(doc) : null;
+          const padY =
+            cs !== null
+              ? (parseFloat(cs.paddingTop) || 0) + (parseFloat(cs.paddingBottom) || 0)
+              : 0;
+          const bodyHeight = body !== null ? body.getBoundingClientRect().height + padY : 0;
+          const height = Math.max(bodyHeight, body?.scrollHeight ?? 0, doc?.scrollHeight ?? 0, 80);
+          const scrollWidth = Math.max(body?.scrollWidth ?? 0, doc?.scrollWidth ?? 0);
+          return { height, scrollWidth };
         });
-        const height = Math.min(
-          CANVAS_PREVIEW_MAX_IMAGE_HEIGHT,
-          Math.max(80, Math.ceil(Number.isFinite(measured) ? measured : 400)),
+        const contentHeight = Math.min(
+          20_000,
+          Math.max(80, Math.ceil(Number.isFinite(measured.height) ? measured.height : 400)),
         );
-        await tab.setViewportSize({ width, height });
+        const screenshotHeight = Math.min(CANVAS_PREVIEW_MAX_IMAGE_HEIGHT, contentHeight);
+        const overflowWidth =
+          Number.isFinite(measured.scrollWidth) && Math.ceil(measured.scrollWidth) > width + 1
+            ? Math.ceil(measured.scrollWidth)
+            : undefined;
+        await tab.setViewportSize({ width, height: screenshotHeight });
+        // Let Chromium commit a fresh frame at the resized viewport before
+        // capturing so headless tile buffers never smear across the old height.
+        await tab.evaluate(
+          () =>
+            new Promise<void>((resolveFrame) =>
+              requestAnimationFrame(() => requestAnimationFrame(() => resolveFrame())),
+            ),
+        );
         const png = await tab.screenshot({
           type: "png",
-          clip: { x: 0, y: 0, width, height },
+          fullPage: true,
+          clip: { x: 0, y: 0, width, height: screenshotHeight },
           timeout: SETTLE_TIMEOUT_MS,
         });
         await context.close();
-        return { kind: "rendered", png, height, consoleOutput };
+        return {
+          kind: "rendered",
+          png,
+          height: contentHeight,
+          consoleOutput,
+          ...(overflowWidth === undefined ? {} : { overflowWidth }),
+        };
       } catch {
         return { kind: "unavailable", reason: "failed" };
       } finally {

@@ -5,7 +5,7 @@ import {
   type PendingRequestList,
   type WaitingAsk,
 } from "@octant/contracts/pending-requests";
-import { screen, waitFor, within } from "@testing-library/react";
+import { renderHook, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { describe, expect, it, vi } from "vitest";
 import {
@@ -16,7 +16,8 @@ import {
   workLeadQuestion,
 } from "../../../palette/pendingRequests.test-fixtures";
 import { boardSources, findWidget, renderWidget } from "../HomeBoard.test-fixtures";
-import type { WaitingRequestsReadSource } from "./sources";
+import { useWaitingRequestsReading } from "./requests";
+import type { HomeSharedReads, WaitingRequestsReadSource } from "./sources";
 
 const NOW = Date.parse("2026-10-06T10:00:00.000Z");
 
@@ -187,6 +188,26 @@ describe("Needs you on Home", () => {
     expect(screen.queryByText("Generate an image?")).toBeNull();
     view.rerenderWidget(boardSources({ needsYou: needsYou(1, ["code"]) }));
     expect(screen.queryByText("A waiting offer ended when Octant restarted.")).toBeNull();
+  });
+
+  it("holds every request in the row model, the tone a phone reads it in", async () => {
+    const shared: HomeSharedReads = {
+      generation: 0,
+      pullRequests: undefined,
+      automations: undefined,
+      issues: undefined,
+      turns: undefined,
+      repositories: undefined,
+      branchesToPush: undefined,
+    };
+    const sources = boardSources({
+      needsYou: source({ pendingRequestClient: reader([codeQuestion, codeApproval]) }),
+    });
+    const { result } = renderHook(() => useWaitingRequestsReading(sources, shared));
+    await waitFor(() => expect(result.current.status).toBe("ready"));
+    const reading = result.current;
+    const tones = reading.status === "ready" ? reading.rows.map((row) => row.tone) : [];
+    expect(tones).toEqual(["held", "held"]);
   });
 
   it("lists each waiting approval and question with its thread, Project and what it asks, oldest first", async () => {

@@ -7,7 +7,6 @@ import type {
   Project,
   ProviderInstance,
 } from "@octant/contracts";
-import { automationLevelFitsTrigger } from "@octant/contracts";
 
 /**
  * Live host facts the dispatcher revalidates against the immutable definition
@@ -46,7 +45,7 @@ export type AutomationAuthorityRevalidationResult =
 /**
  * Revalidate every due-occurrence authority fact server-side before thread
  * creation (design §4.2). A stale definition never silently adopts replacement
- * authority; Full access remains ineligible.
+ * authority. A routine runs at the level it was given, Full access included.
  */
 export function revalidateAutomationAuthority(input: {
   readonly definition: Pick<AutomationDefinition, "hostId">;
@@ -65,27 +64,7 @@ export function revalidateAutomationAuthority(input: {
   if (input.facts.authorAuthorized === false) {
     return blocked(
       "authority-mismatch",
-      "The device that armed this routine is no longer authorized on this host.",
-    );
-  }
-  if (
-    snapshot.executionProfile.executionPolicy === "full-access" ||
-    snapshot.authorityProfile.requested.executionPolicy === "full-access" ||
-    snapshot.authorityProfile.effective.executionPolicy === "full-access" ||
-    input.run.authoritySnapshot.effective.executionPolicy === "full-access" ||
-    input.run.authoritySnapshot.requested.executionPolicy === "full-access" ||
-    !automationLevelFitsTrigger(snapshot) ||
-    (input.run.occurrence?.kind === "thread-finished" &&
-      (snapshot.projectLevel !== undefined ||
-        (snapshot.runLevel !== undefined && snapshot.runLevel !== "ask-first") ||
-        (snapshot.mode === "work" &&
-          snapshot.runLevel === undefined &&
-          (snapshot.authorityProfile.effective.executionPolicy === "auto-accept-edits" ||
-            input.run.authoritySnapshot.effective.executionPolicy === "auto-accept-edits"))))
-  ) {
-    return blocked(
-      "full-access-ineligible",
-      "Full access profiles are ineligible for Automation dispatch.",
+      "The device that armed this automation is no longer authorized on this host.",
     );
   }
   const server = input.facts.serverProject;
@@ -126,7 +105,7 @@ export function revalidateAutomationAuthority(input: {
   ) {
     return blocked(
       "authority-mismatch",
-      "This Work routine was saved without the shell and Git every Work turn now holds. Edit it and choose a profile that grants them to run it again.",
+      "This Work automation was saved without the shell and Git every Work turn now holds. Edit it and choose a profile that grants them to run it again.",
     );
   }
   if (snapshot.mode === "work" && !input.facts.workBindingMatches) {
@@ -229,26 +208,26 @@ function serverProjectRefusal(
   if (server.kind === "removed") {
     return blocked(
       "project-mismatch",
-      "This routine's Project on a server was removed, so the routine cannot run. Bind the folder again and set the routine up there.",
+      "This automation's Project on a server was removed, so the automation cannot run. Bind the folder again and set the automation up there.",
     );
   }
   if (server.mode !== snapshot.mode) {
     return blocked(
       "project-mismatch",
-      "This routine's Project on a server no longer matches the definition.",
+      "This automation's Project on a server no longer matches the definition.",
     );
   }
   if (!server.serverRegistered) {
     return blocked(
       "binding-mismatch",
-      "This routine's server is no longer registered in Settings › Permissions › Servers, so nothing can run there.",
+      "This automation's server is no longer registered in Settings › Permissions › Servers, so nothing can run there.",
     );
   }
   // A file routine watches a folder of this host; a server Project has none.
   if (snapshot.trigger.kind === "file-arrival") {
     return blocked(
       "binding-mismatch",
-      "A file routine watches a folder on this computer, so it cannot run in a Project on a server.",
+      "A file automation watches a folder on this computer, so it cannot run in a Project on a server.",
     );
   }
   return undefined;

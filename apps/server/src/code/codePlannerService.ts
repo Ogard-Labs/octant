@@ -193,7 +193,7 @@ export class CodePlannerService {
       command = decodeCodePlannerCommand(input);
     } catch {
       throw new CodePlannerServiceError(
-        decodeCodeFailure({ category: "invalid", message: "Planner command is invalid." }),
+        decodeCodeFailure({ category: "invalid", message: "The board survey command is invalid." }),
       );
     }
     const project = this.#projectFacts(command.projectId);
@@ -221,7 +221,7 @@ export class CodePlannerService {
         throw new CodePlannerServiceError(
           decodeCodeFailure({
             category: "invalid",
-            message: "The Project conversation cannot become a designated planner.",
+            message: "The Project conversation cannot be designated for board surveys.",
           }),
         );
       const candidate = this.#persistence.readCodeThread(command.threadId);
@@ -364,7 +364,7 @@ export class CodePlannerService {
       return {
         status: "refused",
         reason: "planner-unavailable",
-        message: "Planner storage is unavailable.",
+        message: "Board survey and proposal storage is unavailable.",
       };
     }
     return { status: "proposed", proposal };
@@ -446,7 +446,7 @@ export class CodePlannerService {
     try {
       this.#appendProposal(withOptions, 0, this.#agentActor(coordinatorThreadId));
     } catch {
-      return { status: "refused", message: "Planner storage is unavailable." };
+      return { status: "refused", message: "Board survey and proposal storage is unavailable." };
     }
     return { status: "proposed", proposal: withOptions };
   }
@@ -463,7 +463,10 @@ export class CodePlannerService {
       command = decodeCodePlannerProposalCommand(input);
     } catch {
       throw new CodePlannerServiceError(
-        decodeCodeFailure({ category: "invalid", message: "Planner proposal command is invalid." }),
+        decodeCodeFailure({
+          category: "invalid",
+          message: "The coordinator proposal command is invalid.",
+        }),
       );
     }
     let projected = readCodePlannerProposal(this.#persistence.connection, command.proposalId);
@@ -922,7 +925,7 @@ export class CodePlannerService {
       throw new CodePlannerServiceError(
         decodeCodeFailure({
           category: "unauthorized",
-          message: "This window cannot act on that Project's planner.",
+          message: "This window cannot manage board surveys for that Project.",
         }),
       );
     }
@@ -940,7 +943,10 @@ export class CodePlannerService {
 
   #unavailable(): CodePlannerServiceError {
     return new CodePlannerServiceError(
-      decodeCodeFailure({ category: "unavailable", message: "Planner storage is unavailable." }),
+      decodeCodeFailure({
+        category: "unavailable",
+        message: "Board survey and proposal storage is unavailable.",
+      }),
     );
   }
 }
@@ -949,7 +955,7 @@ function designationChanged(): CodePlannerCommandOutcome {
   return {
     status: "refused",
     reason: "designation-changed",
-    message: "Planner designation changed; reload and retry.",
+    message: "The board survey designation changed. Reload and try again.",
   };
 }
 

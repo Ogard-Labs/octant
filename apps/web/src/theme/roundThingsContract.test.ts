@@ -50,6 +50,11 @@ const ROUND_SELECTORS: ReadonlyArray<string> = [
   ".skeleton-circle",
   ".canvas-mockup__avatar",
   ".provider-glyph--monogram",
+  // A pull request's author, by initial, at the head of its overview.
+  ".pr-detail__initial",
+  ".pr-detail__timeline-dot",
+  ".pr-comment__avatar",
+  ".pr-state-pill",
   // Status dots, live marks and unread marks.
   ".octant-status-dot",
   ".tag .dot",
@@ -57,16 +62,12 @@ const ROUND_SELECTORS: ReadonlyArray<string> = [
   ".st",
   ".filetab .dirty",
   ".chart-dot",
-  ".screen-live::before",
-  ".pool li::before",
-  ".ckpt::before",
   ".prov-state::before",
-  ".mrow-dot",
   // A question set's step dots: filled once answered, a ring while waiting.
   ".questionnaire__step > span",
-  ".tabitem .dot-badge",
   ".endpoint-state__dot",
   ".environment-thread-pr__checks",
+  ".environment-thread-pr__meta-dot",
   ".thread-row-info-card__pr-checks",
   '.dock-tile__control[data-active="true"]::after',
   '.code-diff-pane__controls .octant-menu__trigger[data-active="true"]::after',
@@ -78,33 +79,31 @@ const ROUND_SELECTORS: ReadonlyArray<string> = [
   ".canvas-workspace-tab__agent-dot",
   ".design-studio__agent-dot",
   ".canvas-block__note::before",
-  // A notice's tone icon sits on a small round dot of its tone.
-  ".callout > svg",
-  // The composer's attach, microphone, send and stop: round marks on the box,
-  // like the send arrow's own disc.
-  '.composer-field__attach :is(button, [role="button"]), .composer-field__actions :is(button, [role="button"])',
   // The page's annotation toolbar under a Browser page: one pill, and the
-  // tools in it are circles for the same reason the composer's are.
+  // tools in it are circles because they sit inside a pill.
   ".browser-annotate__pill",
   ".browser-annotate__tool",
+  // Primary circular Send and Stop controls in the composer toolbar.
+  '.composer-field__actions > button[data-size="icon"]:is([data-variant="default"], [data-variant="secondary"])',
   ".chat-composer__model-options-dot",
   ".board-status-mark__dot",
   ".code-file-explorer__mark",
   ".content-tab__attention",
+  ".content-tab__busy",
   ".content-tab__dirty",
   ".settings-accent__dot",
   ".thread-activity-pip__pulse",
   ".code-project-views__color-dot",
+  ".code-project-views__filter-dot",
   ".code-overview__lifecycle-mark",
   ".code-debug-breakpoint::before, .code-debug-breakpoint-unresolved::before",
-  ".thread-reference-dot",
   ".project-overview[data-project-type] .project-overview__availability-dot",
   ".code-project-thread__status-dot",
+  ".settings-transparency__dots > span",
+  ".settings-scheme__preview-dots > span",
   '.pull-request-chip[data-checks="failing"]::before, .pull-request-chip[data-checks="pending"]::before',
   '.inbox-view__row[data-unseen="true"] .oct-row-label::after',
   ".inbox-view__unseen::after",
-  ".composer-model-picker__rail-accent",
-  ".composer-model-picker__rail-status",
   ".thread-task-viewer__mark",
   '.thread-task-viewer__steps > li[data-step-status="in-progress"] .thread-task-viewer__mark::after',
   // Count badges and numbered marks.
@@ -134,11 +133,12 @@ const ROUND_SELECTORS: ReadonlyArray<string> = [
   ".provider-history__token-swatch",
   // Meters, progress bars, and their fills.
   ".meter",
-  ".ctxmeter",
   ".zen-timer-bar",
   ".context-window-popover__meter",
   ".context-window-popover__limit-meter",
   ".rail-usage-card__bar",
+  ".plan-usage-line__meter",
+  ".plan-usage-line__meter-fill",
   ".home-meter__track",
   ".canvas-mockup__progress-track, .canvas-mockup__slider-track",
   ".canvas-mockup__progress-fill",
@@ -169,7 +169,6 @@ const ROUND_SELECTORS: ReadonlyArray<string> = [
   ".canvas-mockup__slider-knob",
   ":where(*)::-webkit-scrollbar-thumb",
   ".monaco-scrollable-element > .scrollbar > .slider",
-  ".bsheet-grip",
 ];
 
 // The stylesheet blocks whose declaration reaches for a circle or the pill.

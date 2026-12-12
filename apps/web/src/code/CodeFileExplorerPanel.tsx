@@ -179,7 +179,7 @@ function ExtraFolderExplorer(
   return (
     <section aria-label={`${name} (extra folder)`} className="code-file-explorer-panel__folder">
       <h3 className="code-file-explorer-panel__folder-name">
-        <FolderTree aria-hidden="true" size={14} />
+        <FolderTree aria-hidden="true" size={16} />
         {name}
       </h3>
       {directory === undefined || controller.status === "error" ? (

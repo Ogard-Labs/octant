@@ -1,5 +1,6 @@
 import { describe, expect, it, vi } from "vitest";
 import type { AgentRun, ProviderRuntimeEvent } from "@octant/contracts";
+import { effectiveAgentRunExecutionTarget } from "@octant/domain";
 import { createAgentRunInteractions } from "./agentRunInteractions";
 import type { NativeHarnessApprovalStore } from "../harness/nativeHarnessApprovals";
 import type { NativeHarnessQuestionStore } from "../harness/nativeHarnessQuestions";
@@ -133,6 +134,7 @@ describe("a child under a parent Octant Shield reviews", () => {
       call: expect.objectContaining({ command: "bun run test", workingDirectory: "/child" }),
       alsoTainted: true,
       alsoWatcherLabels: ["hidden-text"],
+      runtime: effectiveAgentRunExecutionTarget(run.routingReceipt),
       signal,
     });
     expect(ask).not.toHaveBeenCalled();
@@ -175,6 +177,93 @@ describe("a child under a parent Octant Shield reviews", () => {
         shield: expect.objectContaining({ verdict: "ask" }),
       }),
     );
+  });
+});
+
+describe("a helper that recorded Octant Shield as its reviewer", () => {
+  const reviewedRun: AgentRun = {
+    ...run,
+    authority: { ...run.authority, reviewer: "octant-shield" },
+  };
+  const interactionsUnder = (parentAuthority: AgentRun["authority"], shieldAnswers = true) => {
+    const ask = vi.fn<NativeHarnessApprovalStore["ask"]>(async () => "approved");
+    const review = vi.fn(async () => ({
+      reviewer: "octant-shield" as const,
+      verdict: "allow" as const,
+      stage: "model" as const,
+      reason: "Shield said allow.",
+      latencyMs: 1,
+      decidedAt: "2026-10-31T00:00:00.000Z" as never,
+    }));
+    const interactions = createAgentRunInteractions({
+      parentLead,
+      parentAuthority: () => parentAuthority,
+      getById: () => reviewedRun,
+      approvals: { ask, recordReviewed: vi.fn() },
+      questions: { ask: vi.fn() },
+      shield: () => ({
+        review,
+        recordOnTranscript: vi.fn(),
+        reviewsAsAuto: () => shieldAnswers,
+      }),
+      childTainted: () => false,
+      childWatcherLabels: () => [],
+    });
+    return { interactions, ask, review };
+  };
+
+  it("is reviewed by Shield as at Auto under a parent at Full access", async () => {
+    const { interactions, ask, review } = interactionsUnder({
+      ...run.authority,
+      executionPolicy: "full-access",
+    });
+    expect(
+      await interactions.approve({
+        run: reviewedRun,
+        event,
+        signal: new AbortController().signal,
+      }),
+    ).toBe("approved-by-reviewer");
+    // Shield is judged on the helper's own runtime, not the parent's.
+    expect(review).toHaveBeenCalledWith(
+      expect.objectContaining({
+        asAuto: true,
+        runtime: effectiveAgentRunExecutionTarget(reviewedRun.routingReceipt),
+      }),
+    );
+    expect(ask).not.toHaveBeenCalled();
+  });
+
+  it("is neither reviewed nor asked about once its parent ranks below Auto", async () => {
+    const { interactions, ask, review } = interactionsUnder(run.authority);
+    expect(
+      await interactions.approve({
+        run: reviewedRun,
+        event,
+        signal: new AbortController().signal,
+      }),
+    ).toBe(false);
+    expect(interactions.isCurrent(reviewedRun)).toBe(false);
+    expect(review).not.toHaveBeenCalled();
+    expect(ask).not.toHaveBeenCalled();
+  });
+
+  it("stops, rather than asking its person, once Shield would no longer answer for its parent", async () => {
+    // The person chose the provider's own reviewer, or Shield cannot run.
+    const { interactions, ask, review } = interactionsUnder(
+      { ...run.authority, executionPolicy: "full-access" },
+      false,
+    );
+    expect(
+      await interactions.approve({
+        run: reviewedRun,
+        event,
+        signal: new AbortController().signal,
+      }),
+    ).toBe(false);
+    expect(interactions.isCurrent(reviewedRun)).toBe(false);
+    expect(review).not.toHaveBeenCalled();
+    expect(ask).not.toHaveBeenCalled();
   });
 });
 

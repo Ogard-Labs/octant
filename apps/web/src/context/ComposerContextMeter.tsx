@@ -102,8 +102,10 @@ export function ComposerContextMeter() {
   // A window nothing named has no share to draw: the ring stays empty rather
   // than reading a guessed denominator as a full window.
   const reading = composerContextReading({ snapshot, fallback });
+  const hasShare = reading.kind === "window" || limit !== undefined;
   const percent = reading.kind === "window" ? reading.percent : (limit?.percent ?? 0);
   const usedPercent = Math.round(Math.max(0, Math.min(100, percent)) * 10) / 10;
+  const displayPercent = hasShare ? `${String(Math.round(usedPercent))}%` : undefined;
   const limitAlert =
     snapshot?.serviceLimits.quota === "exhausted"
       ? "exhausted"
@@ -166,10 +168,23 @@ export function ComposerContextMeter() {
         open={open}
         side="top"
         title={panelTitle}
-        trigger={<UsageRing alert={limitAlert !== undefined} usedPercent={usedPercent} />}
-        triggerClassName="composer-context-meter__button"
+        trigger={
+          <>
+            <UsageRing alert={limitAlert !== undefined} usedPercent={usedPercent} />
+            {displayPercent === undefined ? null : (
+              <span aria-hidden="true" className="composer-context-meter__percent">
+                {displayPercent}
+              </span>
+            )}
+          </>
+        }
+        triggerClassName={
+          displayPercent === undefined
+            ? "composer-context-meter__button"
+            : "composer-context-meter__button composer-context-meter__button--labeled"
+        }
         triggerLabel={triggerLabel}
-        triggerVariant="ghost-icon"
+        triggerVariant={displayPercent === undefined ? "ghost-icon" : "ghost"}
       >
         {windowModel === undefined || snapshot === undefined ? (
           fallback === undefined ? (
@@ -885,7 +900,11 @@ function LimitRow(props: {
           className="context-window-popover__limit-meter"
           role="meter"
         >
-          <span style={{ width: `${String(Math.max(0, Math.min(100, props.percent)))}%` }} />
+          <span
+            style={{
+              transform: `scaleX(${String(Math.max(0, Math.min(100, props.percent)) / 100)})`,
+            }}
+          />
         </span>
       )}
     </div>
@@ -995,7 +1014,7 @@ function PopoverFooter(props: {
           variant="ghost"
         >
           <span>{props.action.label}</span>
-          <ChevronRight aria-hidden="true" size={14} />
+          <ChevronRight aria-hidden="true" size={16} />
         </OctantButton>
       )}
       {props.secondary}

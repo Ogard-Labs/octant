@@ -1,13 +1,13 @@
-import { Archive, CodeXml, File, FileSpreadsheet, FileText, Image } from "../ui/icons";
+import { Archive, Code, File, FileSpreadsheet, FileText, Image } from "../ui/icons";
 import { fileKindForExtension } from "../lib/fileKindForExtension";
 
-const fileKindIcons = { code: CodeXml, document: FileText, image: Image };
+const fileKindIcons = { code: Code, document: FileText, image: Image };
 const attachmentFormatIcons = [
   {
     icon: FileText,
     extensions: ["markdown", "rtf", "pdf", "doc", "docx", "odt", "ppt", "pptx"],
   },
-  { icon: CodeXml, extensions: ["php"] },
+  { icon: Code, extensions: ["php"] },
   { icon: FileSpreadsheet, extensions: ["csv", "ods", "tsv", "xls", "xlsx"] },
   { icon: Archive, extensions: ["7z", "bz2", "gz", "rar", "tar", "xz", "zip"] },
   {
@@ -24,5 +24,5 @@ export default function ComposerAttachmentGlyph({ name }: { readonly name: strin
       ? (attachmentFormatIcons.find(({ extensions }) => extensions.includes(extension))?.icon ??
         File)
       : fileKindIcons[kind];
-  return <Icon className="shrink-0" size={12} />;
+  return <Icon className="shrink-0" size={16} />;
 }

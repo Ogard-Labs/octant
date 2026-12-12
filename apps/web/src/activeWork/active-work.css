@@ -33,7 +33,7 @@
 
 .active-work__row.active-work__row {
   display: grid;
-  grid-template-columns: 12px minmax(0, 1fr) auto;
+  grid-template-columns: 16px minmax(0, 1fr) auto;
   align-items: center;
   justify-content: stretch;
   width: 100%;
@@ -118,4 +118,12 @@ button.active-work__row:hover {
 
 .active-work-digest__pin {
   flex: none;
+}
+
+/* Keep waiting-thread facts compact in Navigator's narrow digest so repo/branch
+   stays on a single clean line without wrapping onto an orphan second line. */
+.active-work-digest .active-work__facts-text {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }

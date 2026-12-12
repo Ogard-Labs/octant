@@ -1,6 +1,10 @@
+import { mkdir, mkdtemp, realpath, rm, writeFile } from "node:fs/promises";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
 import { AGENT_ACCESS_ORIGIN } from "./clientPrincipal";
 import {
   decodeChatAttachmentId,
+  decodeChatCitedFileResultEnvelope,
   decodeChatThreadId,
   decodeWindowId,
   type ChatEventFrame,
@@ -384,60 +388,6 @@ describe("Chat routes", () => {
     expect((await sent(post(send(false))))?.typedByPerson).toBeUndefined();
   });
 
-  it("records a sent turn for the usage-limit defaults only when the person sent it", async () => {
-    const execute = vi.fn(async (_command: unknown, _context?: unknown) => ({
-      kind: "thread-updated",
-      thread: threadFixture,
-    }));
-    const notePersonSentTurn = vi.fn();
-    const route = routeFixture({ execute }, undefined, { notePersonSentTurn });
-    const remoteDeviceId = "73000000-0000-4000-8000-000000000072";
-    const send = {
-      kind: "send-chat-turn",
-      threadId: threadFixture.id,
-      expectedVersion: 1,
-      prompt: "Draft the plan.",
-    };
-    const post = () =>
-      request("/api/chat/commands", {
-        method: "POST",
-        headers: { "content-type": "application/json" },
-        body: JSON.stringify(send),
-      });
-    const from = (admittedBy: "host-person" | "hub-roster", origin = "https://octant.invalid") => {
-      const remote = post();
-      bindPrincipalRouteContext(remote, {
-        principal: createRemoteDevicePrincipal({
-          hostId: "local" as never,
-          deviceId: remoteDeviceId as never,
-          credentialGeneration: 1,
-          origin,
-          protocolVersion: 1,
-          capabilityDigest: "c".repeat(64),
-          sessionId: "73000000-0000-4000-8000-000000000073" as never,
-          admittedBy,
-        }),
-        scopeId: remoteDeviceId as never,
-      });
-      return remote;
-    };
-    const hook = async (body: Request) => {
-      expect((await route(body))?.status).toBe(200);
-      return (
-        execute.mock.lastCall?.[1] as
-          | { readonly onPersonTurnAdmitted?: (turnId: string) => void }
-          | undefined
-      )?.onPersonTurnAdmitted;
-    };
-
-    expect(await hook(post())).toBe(notePersonSentTurn);
-    expect(await hook(from("host-person"))).toBe(notePersonSentTurn);
-    // A device only the hub introduced and an outside agent's grant never
-    // count as the person, so no default can arm on what they sent.
-    expect(await hook(from("hub-roster"))).toBeUndefined();
-    expect(await hook(from("host-person", AGENT_ACCESS_ORIGIN))).toBeUndefined();
-  });
-
   it("rejects an attachment whose media type is not a type/subtype", async () => {
     const upload = vi.fn();
     const route = routeFixture({ uploadAttachment: upload });
@@ -521,6 +471,8 @@ describe("Chat routes", () => {
     const image = await served("image/png");
     expect(image?.get("content-type")).toBe("image/png");
     expect(image?.get("x-content-type-options")).toBe("nosniff");
+    // Opened directly, the bytes run nothing with any origin.
+    expect(image?.get("content-security-policy")).toBe("default-src 'none'; sandbox");
   });
 
   it("answers a smaller picture of an attachment only through the read its thread allows", async () => {
@@ -1338,5 +1290,162 @@ describe("Chat mutations from a hub-introduced device", () => {
         )
       )?.status,
     ).toBe(200);
+  });
+
+  it("opens cited host text and images read-only in Chat and enforces Strict, no-folder, protected-file, and person-only boundaries", async () => {
+    const base = await realpath(await mkdtemp(join(tmpdir(), "octant-chat-cited-")));
+    try {
+      const pngBytes = new Uint8Array([
+        0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, 0x00, 0x00, 0x00, 0x0d,
+      ]);
+      await mkdir(join(base, "docs"), { recursive: true });
+      await writeFile(join(base, "docs", "notes.md"), "# Notes\n");
+      await writeFile(join(base, "docs", "chart.png"), pngBytes);
+      await writeFile(
+        join(base, "docs", "raw.bin"),
+        new Uint8Array([0x7f, 0x45, 0x4c, 0x46, 0x00]),
+      );
+      await writeFile(join(base, "docs", "token.secret"), "SECRET");
+
+      let strict = false;
+      const otherWindowId = decodeWindowId("00000000-0000-4000-8000-000000000899");
+      const otherCapability = `${"B".repeat(42)}A`;
+      const store = new WindowAuthorityStore();
+      store.register({ windowId, capability, now: 0 });
+      store.register({ windowId: otherWindowId, capability: otherCapability, now: 0 });
+      const route = createChatRouteHandler({
+        service: {
+          bootstrap: vi.fn(),
+          navigation: vi.fn(),
+          search: vi.fn(),
+          searchTranscript: vi.fn(),
+          read: vi.fn(() => ({
+            thread: threadFixture,
+            turns: [],
+            lastSequence: 0,
+            contents: [],
+            attachments: [],
+            citations: [],
+            workItems: [],
+          })),
+          execute: vi.fn(),
+          uploadAttachment: vi.fn(),
+          discardAttachment: vi.fn(),
+          readAttachment: vi.fn(),
+          subscribe: vi.fn(),
+        } as never,
+        windowAuthorityStore: store,
+        now: () => 1,
+        homeDirectory: base,
+        resolveStrict: () => strict,
+        protectedRefusal: (path) =>
+          path.endsWith(".secret") ? "Protected by your list." : undefined,
+      });
+
+      const postCited = (path: string, reqModifier?: (req: Request) => Request) => {
+        const req = request("/api/chat/cited-file", {
+          method: "POST",
+          headers: { "content-type": "application/json" },
+          body: JSON.stringify({ threadId, path }),
+        });
+        return route(reqModifier === undefined ? req : reqModifier(req));
+      };
+
+      // Relative paths are refused because Chat has no bound Project folder.
+      const relative = await postCited("docs/notes.md");
+      expect(relative?.status).toBe(200);
+      expect(decodeChatCitedFileResultEnvelope(await relative?.json()).result).toMatchObject({
+        status: "refused",
+        reason: "no-folder",
+      });
+
+      // Tilde/absolute Markdown file opens read-only and serves content to this window only.
+      const mdRes = await postCited("~/docs/notes.md");
+      expect(mdRes?.status).toBe(200);
+      const mdEnv = decodeChatCitedFileResultEnvelope(await mdRes?.json());
+      expect(mdEnv.result).toMatchObject({
+        status: "host-file",
+        path: join(base, "docs", "notes.md"),
+      });
+      if (mdEnv.result.status !== "host-file") throw new Error("expected host-file");
+      const contentPath = `/api/chat/cited-file/content/${mdEnv.result.content.contentId}`;
+      const ownContent = await route(request(contentPath));
+      expect(ownContent?.status).toBe(200);
+      expect(await ownContent?.text()).toBe("# Notes\n");
+      const foreignContent = await route(
+        new Request(`http://127.0.0.1${contentPath}`, {
+          headers: { "x-octant-window-capability": otherCapability },
+        }),
+      );
+      expect(foreignContent?.status).toBe(403);
+
+      // Valid PNG opens as host-image and serves exact bytes.
+      const imgRes = await postCited(join(base, "docs", "chart.png"));
+      expect(imgRes?.status).toBe(200);
+      const imgEnv = decodeChatCitedFileResultEnvelope(await imgRes?.json());
+      expect(imgEnv.result).toMatchObject({
+        status: "host-image",
+        path: join(base, "docs", "chart.png"),
+        mediaType: "image/png",
+      });
+      if (imgEnv.result.status !== "host-image") throw new Error("expected host-image");
+      const imgBytesRes = await route(
+        request(`/api/chat/cited-file/content/${imgEnv.result.content.contentId}`),
+      );
+      expect(imgBytesRes?.status).toBe(200);
+      expect(Buffer.compare(new Uint8Array(await imgBytesRes!.arrayBuffer()), pngBytes)).toBe(0);
+
+      // Non-image binary returns read-only binary notice.
+      const binRes = await postCited(join(base, "docs", "raw.bin"));
+      expect(decodeChatCitedFileResultEnvelope(await binRes?.json()).result).toEqual({
+        status: "host-read-only",
+        path: join(base, "docs", "raw.bin"),
+        byteLength: 5,
+        reason: "binary",
+      });
+
+      // Protected files are refused for everyone.
+      const secretRes = await postCited(join(base, "docs", "token.secret"));
+      expect(decodeChatCitedFileResultEnvelope(await secretRes?.json()).result).toEqual({
+        status: "refused",
+        reason: "protected",
+        message: "Protected by your list.",
+      });
+
+      // Strict refuses every host path in Chat.
+      strict = true;
+      const strictRes = await postCited(join(base, "docs", "notes.md"));
+      expect(decodeChatCitedFileResultEnvelope(await strictRes?.json()).result).toMatchObject({
+        status: "refused",
+        reason: "strict",
+        message: expect.stringContaining("Strict is on"),
+      });
+
+      // Non-host-person remote device is refused.
+      strict = false;
+      const remoteRes = await postCited(join(base, "docs", "notes.md"), (req) => {
+        bindPrincipalRouteContext(req, {
+          principal: createRemoteDevicePrincipal({
+            admittedBy: "hub-roster",
+            deviceId: "00000000-0000-4000-8000-00000000d001" as never,
+            hostId: "00000000-0000-4000-8000-00000000d002" as never,
+            credentialGeneration: 1,
+            origin: "https://octant.example",
+            protocolVersion: 1,
+            capabilityDigest: "c".repeat(64),
+            sessionId: "00000000-0000-4000-8000-00000000d003" as never,
+          }),
+          scopeId: windowId,
+        });
+        return req;
+      });
+      expect(remoteRes?.status).toBe(200);
+      expect(decodeChatCitedFileResultEnvelope(await remoteRes?.json()).result).toMatchObject({
+        status: "refused",
+        reason: "person-only",
+      });
+    } finally {
+      await rm(base, { recursive: true, force: true });
+    }
   });
 });

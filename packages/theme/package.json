@@ -15,7 +15,8 @@
     "./flowing-background": "./src/flowingBackground.ts",
     "./typography": "./src/typography.ts",
     "./editor-colors": "./src/editorColors.ts",
-    "./terminal-colors": "./src/terminalColors.ts"
+    "./terminal-colors": "./src/terminalColors.ts",
+    "./status-presentation": "./src/statusPresentation.ts"
   },
   "scripts": {
     "fmt": "oxfmt",

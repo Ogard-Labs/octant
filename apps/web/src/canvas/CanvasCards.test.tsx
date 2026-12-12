@@ -1169,6 +1169,107 @@ describe("Canvas create panel and card list", () => {
         localStorage.clear();
       });
 
+      it("runs an inline HTML visual immediately without a Run button, renders chromeless with a quiet footer, and folds cleanly to a card", async () => {
+        const user = userEvent.setup();
+        localStorage.clear();
+        const visual = {
+          blockId: "inline-visual",
+          schemaVersion: 32,
+          kind: "design",
+          title: "Interface Audit",
+          size: "document",
+          theme: "workspace",
+          runsScript: true,
+          frames: [
+            {
+              frameId: "page",
+              title: "Interface Audit",
+              customSize: { width: 728, height: 480 },
+              html: '<button onclick="flip()">Compare</button>',
+            },
+          ],
+        };
+        const { client, runDesign } = clientShowing([visual]);
+        render(<ThreadCanvases cards={[inlineCard()]} client={client} />);
+
+        const frame = await screen.findByTitle("Interface Audit, running prototype");
+        expect(frame).toHaveAttribute("sandbox", "allow-scripts");
+        expect(runDesign).toHaveBeenCalledTimes(1);
+        expect(runDesign).toHaveBeenCalledWith(
+          expect.objectContaining({
+            blockId: "inline-visual",
+            frameTheme: expect.objectContaining({
+              scheme: expect.stringMatching(/^(light|dark)$/),
+            }),
+          }),
+        );
+        const container = screen.getByTestId("thread-canvas");
+        expect(container).toHaveAttribute("data-visual", "true");
+        expect(container.querySelector(".thread-canvas__header")).toBeNull();
+        expect(screen.getByRole("button", { name: "Stop" })).toBeVisible();
+
+        // Folding to a card collapses the visual into a compact header row.
+        await user.click(screen.getByRole("button", { name: "Show as card" }));
+        expect(screen.getByTestId("thread-canvas")).toHaveAttribute("data-shown-as", "card");
+        expect(screen.queryByTitle("Interface Audit, running prototype")).toBeNull();
+        localStorage.clear();
+      });
+
+      it("resolves declared workspace images inline for static inline HTML visuals", async () => {
+        localStorage.clear();
+        const staticVisual = {
+          blockId: "inline-visual",
+          schemaVersion: 32,
+          kind: "design",
+          title: "Before & After",
+          size: "document",
+          theme: "workspace",
+          assets: [
+            {
+              assetId: "img-1",
+              source: {
+                kind: "generated-image",
+                imageId: "44444444-4444-4444-8444-444444444444",
+              },
+            },
+          ],
+          frames: [
+            {
+              frameId: "page",
+              title: "Before & After",
+              html: '<img src="octant-asset:img-1" alt="Before">',
+            },
+          ],
+        };
+        const { client } = clientShowing([staticVisual]);
+        const designAssets = vi.fn(
+          async (input: Parameters<NonNullable<CanvasClient["designAssets"]>>[0]) => ({
+            kind: "ready" as const,
+            canvasId: input.canvasId,
+            versionId: input.versionId as never,
+            blockId: input.blockId as never,
+            assets: [
+              {
+                assetId: "img-1" as never,
+                status: "resolved" as const,
+                mediaType: "image/png" as const,
+                data: "iVBORw0KGgo=",
+              },
+            ],
+          }),
+        );
+        render(<ThreadCanvases cards={[inlineCard()]} client={{ ...client, designAssets }} />);
+
+        const frame = (await screen.findByTitle("Before & After, document")) as HTMLIFrameElement;
+        await waitFor(() =>
+          expect(frame.getAttribute("srcdoc")).toContain("data:image/png;base64,iVBORw0KGgo="),
+        );
+        expect(designAssets).toHaveBeenCalledWith(
+          expect.objectContaining({ blockId: "inline-visual", marks: "recorded" }),
+        );
+        localStorage.clear();
+      });
+
       it("shows a device-size design asked for inline as a read-only preview card that opens the sidebar", async () => {
         const user = userEvent.setup();
         localStorage.clear();

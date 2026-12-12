@@ -425,26 +425,24 @@ Rules slice 2 resolved, each the most conservative reading of decision 2:
   address, off by default. It is not part of the binding: turning it on or off
   keeps the grant, because it governs how a sign-in begins and a grant is the
   same whichever flow made it. Sign out ends a grant.
-- **Where a device code begins.** Only the host-local
-  `/api/desktop/provider-sign-in/begin` and `/poll` routes
-  ([`providerDeviceSignInRoutes.ts`](../../apps/server/src/providers/oauth/providerDeviceSignInRoutes.ts))
-  begin one, and they take only the caller the provider key routes take: the
-  desktop bridge secret, no `Origin`, a loopback address, and a registered
-  window capability. The private listener never forwards `/api/desktop`, so a
-  paired device cannot reach them, and a browser on the host never holds the
-  secret. Settings' `/api/providers/oauth` route never begins a device code,
-  even when a command asks for one: today the code is shown only on the host (a
-  paired device's authenticated session too once built), in the
-  terminal where the person typed the command or in a local desktop window
-  that reaches the host-local routes above through the desktop app, because a
-  code shown on a page someone else can reach is how device-code phishing
-  works (local desktop window: maintainer request, 2026-11-12). Built: the
-  desktop's main process forwards a window's begin and poll over its own
-  channel ([`providerDeviceSignInControls.ts`](../../apps/desktop/src/providerDeviceSignInControls.ts)),
-  adding the bridge secret and that window's capability, which the renderer
-  never holds; the routes and their caller rule are unchanged, so a paired
-  device and a remote browser, which have no such channel, still cannot begin
-  one or read a code. Both routes refuse an
+- **Where a device code begins.** Host-local sign-in uses
+  `/api/desktop/provider-sign-in/begin` and `/poll`
+  ([`providerDeviceSignInRoutes.ts`](../../apps/server/src/providers/oauth/providerDeviceSignInRoutes.ts)),
+  which take only the caller the provider key routes take: the desktop bridge
+  secret, no `Origin`, a loopback address, and a registered window capability.
+  The private listener never forwards `/api/desktop`, so a paired device cannot
+  reach those paths, and a browser on the host never holds the secret.
+  A Full host-person paired device instead uses
+  `/api/providers/device-sign-in/begin` and `/poll` over its authenticated
+  product session (refusing unauthenticated callers with `401`, and refusing
+  restricted, read-only, approve-and-steer, hub-introduced, agent-grant, and
+  local-window callers with `403`, journaling the device as actor). Settings'
+  `/api/providers/oauth` route never begins a device code, even when a command
+  asks for one: a code is shown only in the terminal where the person typed the
+  command, in a local desktop window reaching `/api/desktop/provider-sign-in/*`
+  through main ([`providerDeviceSignInControls.ts`](../../apps/desktop/src/providerDeviceSignInControls.ts)),
+  or in a Full host-person paired browser/desktop session reaching
+  `/api/providers/device-sign-in/*`. Both route families refuse an
   instance that has not opted in before any broker call, and the shared
   sign-in path checks the opt-in again for every caller.
 - **The broker's device authorization.** The broker builds
@@ -607,10 +605,11 @@ conservative reading of decision 4 and the broker operations above:
   deleted and `host-oauth.signed-out` journaled, so a grant the broker could
   not delete stays named and can be signed out again. Every other command
   (`begin`, `acknowledge`, `poll`, `sign-out-locally`) is refused
-  (`terminal-sign-in-only`) before any broker call: the sign-in still begins
-  only in the host's terminal. A local desktop window may begin it and show
-  the code as for the directory sign-in above; a paired or remote client stays
-  refused (maintainer request, 2026-11-12; not built yet).
+  (`terminal-sign-in-only`) before any broker call on `/api/providers/oauth`.
+  A local desktop window (through `/api/desktop/provider-sign-in/*`) or a Full
+  host-person paired device (through `/api/providers/device-sign-in/*`) may
+  begin it and show the code as for the directory sign-in above; restricted,
+  read-only, and hub-introduced sessions are refused.
 
 ## Expiry, refresh, and revocation
 
@@ -745,11 +744,11 @@ depends only on 1–3.
    valid across the whole cloud account, so it may never reach the server;
    when it is built, the only acceptable shape is a broker-side relay that
    attaches the token and forwards only to the bound host.
-6. **Spawning runtimes on enterprise identity.** Not supported in this
-   workstream: those runtimes keep their own delegated login. Rejected for now:
-   a host loopback relay that a child calls with a per-session capability
-   useless outside the host. It needs its own design, because the child can
-   still spend through the relay for the session.
+6. **Spawning runtimes on enterprise identity (retired 2026-12-11).**
+   Enterprise org-SSO relays for child CLIs are retired under the one-person
+   linked-machine scope ([Architecture: Security and authority](../architecture.md#security-and-authority)).
+   Spawning runtimes keep their own delegated logins and report organization
+   identity kinds incompatible.
 
 ## Delivery slices
 
@@ -1010,13 +1009,14 @@ secret-absence suite, and, for closure, the real-account smoke named above.
   [`providerDeviceSignInRoutes.ts`](../../apps/server/src/providers/oauth/providerDeviceSignInRoutes.ts)).
   Its `/api/desktop/provider-sign-in/begin` and `/poll` routes take exactly
   the caller the provider key routes take (bridge secret, window capability,
-  no `Origin`, loopback). A paired device begins one over its own authenticated
-  session, as it starts any provider sign-in (maintainer decision, 2026-11-12;
-  not built yet: today the private listener never forwards these routes and the
-  browser sign-in route never begins a device code). A code may be shown in a
-  local desktop window as well as in the terminal that asked for it
-  (maintainer request, 2026-11-12; built: the desktop's main process calls
-  the same two routes for its own window, adding the bridge secret). The broker builds the tenant's device
+  no `Origin`, loopback). A Full host-person paired device begins one over its
+  own authenticated session on `/api/providers/device-sign-in/begin` and `/poll`
+  (and begins PKCE organization sign-in on `/api/providers/oauth`), journaling
+  the device as actor and refusing restricted, read-only, approve-and-steer,
+  and hub-introduced devices with `403`, while `/api/desktop/provider-sign-in/*`
+  stays host-local and `/api/providers/oauth` never begins a device code. A code may be shown in a
+  local desktop window or a Full host-person paired browser as well as in the terminal that asked for it
+  (maintainer request, 2026-11-12). The broker builds the tenant's device
   authorization URL from its closed issuer host and refuses a verification
   page off a closed list; the server follows an issued code until the broker
   settles it, so an interrupted command never leaves a grant without a
@@ -1024,10 +1024,10 @@ secret-absence suite, and, for closure, the real-account smoke named above.
   sign-on portal only this way, with no opt-in, since the portal's device
   authorization is its one flow; the broker accepts a verification page only
   on the portal region's device host or the organization's own access portal
-  host. Settings' sign-in route answers a Bedrock instance's status and Sign
-  out only. A paired device signs out as a local window does (maintainer
-  decision, 2026-11-12; not built yet: today the route refuses a remote
-  principal's Sign out before the pointer is read).
+  host. Settings' `/api/providers/oauth` route answers a Bedrock instance's status,
+  AWS profile / access-key connect, and Sign out for a local window or a Full
+  host-person paired device (refusing restricted, read-only, and hub-introduced
+  devices).
   [Enterprise provider identity]()
   owns the rules.
 - **Cloud request signing.** The credential broker signs cloud requests

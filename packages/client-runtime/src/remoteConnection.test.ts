@@ -33,6 +33,8 @@ import {
   signTestHostHello,
   type TestHostKey,
 } from "./remoteConnectionFixtures";
+import { ListenerUnreachable } from "./remoteListenerTrust";
+import { createRouteFallbackFetch } from "./hostRouteChoice";
 
 const ORIGIN = "https://mac.example.test";
 const HOST_ID = "11111111-1111-4111-8111-111111111111";
@@ -158,6 +160,8 @@ interface FakeServerConfig {
   readonly revoked?: boolean;
   /** Answer as a host built before client nonces (404 on a hello query). */
   readonly predatesClientNonces?: boolean;
+  /** The host's other origins: each answers for itself, as a host serving several addresses does. */
+  readonly routes?: ReadonlyArray<string>;
 }
 
 interface FakeServer {
@@ -200,6 +204,8 @@ function createFakeServer(config: FakeServerConfig): FakeServer {
   let issuedSessionId: string | undefined;
   let productProofVerified = false;
   let lastBodyDigest: string | undefined;
+  // The origin the request being answered arrived on.
+  let served = origin;
 
   const hello = (clientNonce: string | undefined) => {
     const nonce = randomBytes(32).toString("base64url");
@@ -213,7 +219,7 @@ function createFakeServer(config: FakeServerConfig): FakeServer {
       supportedProtocolRange: range,
       authenticationProtocolVersions: [REMOTE_AUTHENTICATION_PROTOCOL_VERSION],
       securityFloor: REMOTE_SECURITY_FLOOR,
-      remoteOrigin: config.advertisedRemoteOrigin ?? origin,
+      remoteOrigin: config.advertisedRemoteOrigin ?? served,
       nonce,
       ...(clientNonce === undefined ? {} : { clientNonce }),
       expiresAt: new Date(now() + 60_000).toISOString(),
@@ -232,6 +238,7 @@ function createFakeServer(config: FakeServerConfig): FakeServer {
     const url = new URL(typeof input === "string" ? input : input.toString());
     const method = (init?.method ?? "GET").toUpperCase();
     const path = url.pathname;
+    served = config.routes?.includes(url.origin) === true ? url.origin : origin;
 
     if (path === "/api/remote/hello" && method === "GET") {
       if (config.failRoute === "hello") throw new Error("network");
@@ -312,7 +319,7 @@ function createFakeServer(config: FakeServerConfig): FakeServer {
       if (config.failRoute === "negotiate") throw new Error("network");
       const body = JSON.parse(init?.body as string);
       consumeNonce(body.hostHelloNonce);
-      if (body.origin !== origin || device === undefined || device.deviceId !== body.deviceId) {
+      if (body.origin !== served || device === undefined || device.deviceId !== body.deviceId) {
         return Response.json({ category: "unauthorized" }, { status: 401 });
       }
       const challenge = challenges.get(sha256(body.challengeId));
@@ -334,7 +341,7 @@ function createFakeServer(config: FakeServerConfig): FakeServer {
         protocolVersion: record.protocolVersion,
         authenticationVersion: record.authenticationVersion,
         credentialGeneration: challenge.credentialGeneration,
-        origin,
+        origin: served,
         capabilityDigest: record.capabilityDigest,
         issuedAt: new Date(now()).toISOString(),
         expiresAt: new Date(challenge.expiresAt).toISOString(),
@@ -356,7 +363,7 @@ function createFakeServer(config: FakeServerConfig): FakeServer {
       if (negotiation === undefined)
         return Response.json({ category: "unauthorized" }, { status: 401 });
       const sessionFacts = {
-        origin,
+        origin: served,
         protocolVersion: negotiation.protocolVersion,
         authenticationVersion: negotiation.authenticationVersion,
         capabilityDigest: negotiation.capabilityDigest,
@@ -375,7 +382,7 @@ function createFakeServer(config: FakeServerConfig): FakeServer {
           deviceId: device.deviceId,
           sessionId: issuedSessionId,
           credentialGeneration: device.credentialGeneration,
-          origin,
+          origin: served,
           protocolVersion: negotiation.protocolVersion,
           authenticationVersion: negotiation.authenticationVersion,
           capabilityDigest: negotiation.capabilityDigest,
@@ -659,6 +666,91 @@ describe("RemoteConnection state machine", () => {
   });
 });
 
+describe("RemoteConnection over another of the host's routes", () => {
+  const SECOND = "https://192.168.1.20:9443";
+
+  it("signs in on the route that answered the hello and keeps every request there", async () => {
+    const server = createFakeServer({ routes: [SECOND] });
+    const { store } = createTestDeviceKeyStore();
+    const connection = createRemoteConnection({
+      origin: ORIGIN,
+      webBuildVersion: WEB_BUILD_VERSION,
+      fetch: server.fetch,
+      deviceKey: store,
+      pairing: { ticketId: TICKET_ID, ticketProof: TICKET_PROOF, deviceLabel: DEVICE_LABEL },
+    });
+    await connection.connect();
+    connection.disconnect();
+
+    // The paired address no longer answers; the host's other address does.
+    const routed = createRouteFallbackFetch({
+      primary: ORIGIN,
+      routes: [ORIGIN, SECOND],
+      directFor: (origin) =>
+        origin === ORIGIN ? () => Promise.reject(new ListenerUnreachable("reach")) : server.fetch,
+    });
+    connection.updateFetch(routed);
+    await connection.reconnect();
+    expect(connection.session()?.origin).toBe(SECOND);
+    const sent = vi.mocked(server.fetch).mock.calls.length;
+    await connection.authenticatedFetch({ method: "GET", path: "/api/chat/threads" });
+    const call = vi.mocked(server.fetch).mock.calls[sent];
+    expect(String(call?.[0])).toBe(`${SECOND}/api/chat/threads`);
+    expect(new Headers(call?.[1]?.headers).get("origin")).toBe(SECOND);
+    expect(server.productProofVerified()).toBe(true);
+  });
+
+  it("refuses a hello that names another route than the one dialled", async () => {
+    const server = createFakeServer({ routes: [SECOND], advertisedRemoteOrigin: ORIGIN });
+    const connection = createRemoteConnection({
+      origin: ORIGIN,
+      webBuildVersion: WEB_BUILD_VERSION,
+      fetch: createRouteFallbackFetch({
+        primary: ORIGIN,
+        routes: [ORIGIN, SECOND],
+        directFor: (origin) =>
+          origin === ORIGIN ? () => Promise.reject(new ListenerUnreachable("reach")) : server.fetch,
+      }),
+      deviceKey: createTestDeviceKeyStore().store,
+      pairing: { ticketId: TICKET_ID, ticketProof: TICKET_PROOF, deviceLabel: DEVICE_LABEL },
+    });
+    await expect(connection.connect()).rejects.toMatchObject({ category: "incompatible" });
+  });
+
+  it("a hello from another host on a second route stops the connection there", async () => {
+    const paired = createFakeServer({});
+    const { store } = createTestDeviceKeyStore();
+    const connection = createRemoteConnection({
+      origin: ORIGIN,
+      webBuildVersion: WEB_BUILD_VERSION,
+      fetch: paired.fetch,
+      deviceKey: store,
+      pairing: { ticketId: TICKET_ID, ticketProof: TICKET_PROOF, deviceLabel: DEVICE_LABEL },
+    });
+    await connection.connect();
+    connection.disconnect();
+    const other = createFakeServer({
+      hostId: "99999999-9999-4999-8999-999999999999",
+      routes: [SECOND],
+    });
+    const third = vi.fn<typeof globalThis.fetch>();
+    connection.updateFetch(
+      createRouteFallbackFetch({
+        primary: ORIGIN,
+        routes: [ORIGIN, SECOND, "https://100.64.0.9:9443"],
+        directFor: (origin) =>
+          origin === ORIGIN
+            ? () => Promise.reject(new ListenerUnreachable("reach"))
+            : origin === SECOND
+              ? other.fetch
+              : third,
+      }),
+    );
+    await expect(connection.reconnect()).rejects.toMatchObject({ category: "host-changed" });
+    expect(third).not.toHaveBeenCalled();
+  });
+});
+
 describe("RemoteConnection host identity / origin fail-closed", () => {
   it("stops and requires re-pairing when the host key fingerprint changes", async () => {
     const serverA = createFakeServer({});
@@ -706,6 +798,85 @@ describe("RemoteConnection host identity / origin fail-closed", () => {
     await expect(connection.reconnect()).rejects.toBeInstanceOf(RemoteConnectionError);
     expect(connection.state()).toBe("unauthorized");
     expect(connection.deviceIdentity()).toBeUndefined();
+  });
+
+  it("names the stage that stopped it: the hello for another host, the sign-in for a revoked device", async () => {
+    const serverA = createFakeServer({ hostId: HOST_ID });
+    const { store } = createTestDeviceKeyStore();
+    const connection = createRemoteConnection({
+      origin: ORIGIN,
+      webBuildVersion: WEB_BUILD_VERSION,
+      fetch: serverA.fetch,
+      deviceKey: store,
+      pairing: { ticketId: TICKET_ID, ticketProof: TICKET_PROOF, deviceLabel: DEVICE_LABEL },
+    });
+    await connection.connect();
+    connection.updateFetch(
+      createFakeServer({ hostId: "99999999-9999-4999-8999-999999999999" }).fetch,
+    );
+    connection.disconnect();
+    await expect(connection.reconnect()).rejects.toMatchObject({
+      category: "host-changed",
+      stage: "identity",
+    });
+
+    const revoked = createRemoteConnection({
+      origin: ORIGIN,
+      webBuildVersion: WEB_BUILD_VERSION,
+      fetch: createFakeServer({ revoked: true }).fetch,
+      deviceKey: createTestDeviceKeyStore().store,
+      pairing: { ticketId: TICKET_ID, ticketProof: TICKET_PROOF, deviceLabel: DEVICE_LABEL },
+    });
+    await expect(revoked.connect()).rejects.toMatchObject({ stage: "session" });
+
+    // A transport failure stays as the cause, keeping the stage it stopped at.
+    const unreachable = createRemoteConnection({
+      origin: ORIGIN,
+      webBuildVersion: WEB_BUILD_VERSION,
+      fetch: async () => {
+        throw new ListenerUnreachable("reach");
+      },
+      deviceKey: createTestDeviceKeyStore().store,
+      pairing: { ticketId: TICKET_ID, ticketProof: TICKET_PROOF, deviceLabel: DEVICE_LABEL },
+    });
+    const failure = await unreachable.connect().catch((error: unknown) => error);
+    expect(failure).toBeInstanceOf(RemoteConnectionError);
+    expect((failure as Error).cause).toMatchObject({ stage: "reach" });
+
+    // A host that refuses the hello itself stopped at the hello, not the sign-in.
+    const refusedHello = createRemoteConnection({
+      origin: ORIGIN,
+      webBuildVersion: WEB_BUILD_VERSION,
+      fetch: async () => new Response("", { status: 503 }),
+      deviceKey: createTestDeviceKeyStore().store,
+      pairing: { ticketId: TICKET_ID, ticketProof: TICKET_PROOF, deviceLabel: DEVICE_LABEL },
+    });
+    await expect(refusedHello.connect()).rejects.toMatchObject({ stage: "identity" });
+
+    // A busy host and a request that timed out name no step at all.
+    const busy = createRemoteConnection({
+      origin: ORIGIN,
+      webBuildVersion: WEB_BUILD_VERSION,
+      fetch: async () => new Response("", { status: 429, headers: { "retry-after": "5" } }),
+      deviceKey: createTestDeviceKeyStore().store,
+      pairing: { ticketId: TICKET_ID, ticketProof: TICKET_PROOF, deviceLabel: DEVICE_LABEL },
+    });
+    await expect(busy.connect()).rejects.toMatchObject({ stage: undefined, retryAfterMs: 5_000 });
+    const hung = createRemoteConnection({
+      origin: ORIGIN,
+      webBuildVersion: WEB_BUILD_VERSION,
+      requestTimeoutMs: 5,
+      fetch: (_input, init) =>
+        new Promise<Response>((_resolve, reject) => {
+          init?.signal?.addEventListener("abort", () => reject(init.signal?.reason));
+        }),
+      deviceKey: createTestDeviceKeyStore().store,
+      pairing: { ticketId: TICKET_ID, ticketProof: TICKET_PROOF, deviceLabel: DEVICE_LABEL },
+    });
+    await expect(hung.connect()).rejects.toMatchObject({
+      message: "Remote host request timed out.",
+      stage: undefined,
+    });
   });
 
   it("rejects a host hello whose advertised remote origin does not match the configured origin", async () => {

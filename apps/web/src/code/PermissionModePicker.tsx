@@ -13,16 +13,20 @@ import {
 import { clampTurnAccessPosture, type PickerGroup } from "@octant/domain";
 import type { AutoReview } from "./autoReview";
 import {
-  ListChecks,
+  ChevronDown,
+  ChevronRight,
+  Eye,
+  Lightning,
   PencilLine,
-  ShieldAlert,
   ShieldCheck,
   ShieldQuestionMark,
+  SlidersHorizontal,
   type IconComponent,
 } from "../ui/icons";
 import type { SandboxRestrictionsSnapshot } from "@octant/contracts/sandbox-policy";
 import { useCallback, useContext, useEffect, useRef, useState } from "react";
-import { ComposerOutsideContentMark } from "../composer/OutsideContentNotice";
+import { useReportOutsideContentFullAccess } from "../composer/OutsideContentNotice";
+import { useComposerControl } from "../composer/composerControl";
 import { TaskAccessContext } from "./TaskAccessContext";
 import { useSandboxRestrictionsSnapshot } from "./useSandboxRestrictionsSnapshot";
 import { useHostPlatform } from "../platform";
@@ -114,13 +118,13 @@ export const PERMISSION_MODE_LABEL: Readonly<Record<PermissionMode, string>> = {
   "full-access": "Full access",
 };
 
-/** One icon per mode, so the row's icon-only control says the mode at a glance. */
+/** One semantic icon per mode, shared between the composer trigger and menu cards. */
 const PERMISSION_MODE_ICON: Readonly<Record<PermissionMode, IconComponent>> = {
   auto: ShieldCheck,
   "ask-first": ShieldQuestionMark,
   "accept-edits": PencilLine,
-  plan: ListChecks,
-  "full-access": ShieldAlert,
+  plan: Eye,
+  "full-access": Lightning,
 };
 
 /**
@@ -287,6 +291,11 @@ export function PermissionModePicker(props: PermissionModePickerProps) {
     settleMenu(true);
     setMenuOpen(true);
   }, [popupTrigger, settleMenu]);
+  useComposerControl("access", () => {
+    if (disabledRef.current || popupTrigger.current === null) return false;
+    openMenu();
+    return true;
+  });
   const registerOpener = props.onRegisterOpener;
   useEffect(() => {
     if (registerOpener === undefined) return;
@@ -367,20 +376,16 @@ export function PermissionModePicker(props: PermissionModePickerProps) {
       : undefined;
   const triggerDetail =
     nextMessageNote === undefined ? modeDetail : followedBy(modeDetail, nextMessageNote);
+  useReportOutsideContentFullAccess(props.value === "full-access");
   const sandboxSupported = props.fullAccessSandboxSupported !== false;
   const shownMode: PermissionMode = autoFallsBack ? "ask-first" : props.value;
   const ModeIcon = PERMISSION_MODE_ICON[shownMode];
-  // Full access is the one mode that says its name beside the icon, in the
-  // warning ink (danger without the sandbox): it is the state a person must
-  // not misread as asking first.
-  const showsWord = shownMode === "full-access";
   const options =
     props.modes === undefined
       ? PERMISSION_MODE_OPTIONS
       : PERMISSION_MODE_OPTIONS.filter((option) => props.modes?.includes(option.id) === true);
   return (
     <>
-      <ComposerOutsideContentMark fullAccess={props.value === "full-access"} />
       {/* A composer popup is Octant's float, never the system's menu: each mode
           carries a line of detail that a system menu cannot show. */}
       <OctantMenuRoot
@@ -390,8 +395,8 @@ export function PermissionModePicker(props: PermissionModePickerProps) {
           setMenuOpen(next);
         }}
       >
-        {/* An icon per mode in the composer's row; its name and tooltip state the
-            mode. Only Full access adds its words, in the warning ink. */}
+        {/* Icon + mode label + chevron so every approval posture reads cleanly
+            without hovering; Full access keeps warning/danger emphasis. */}
         <OctantMenuTrigger
           ref={popupTrigger}
           aria-label={`Mode: ${triggerLabel}`}
@@ -399,7 +404,7 @@ export function PermissionModePicker(props: PermissionModePickerProps) {
           className="code-composer-choice__trigger"
           data-mode={shownMode}
           disabled={props.disabled === true}
-          render={<OctantButton size={showsWord ? "sm" : "icon"} variant="ghost" />}
+          render={<OctantButton size="sm" variant="ghost" />}
           title={
             triggerDetail === undefined
               ? `Mode: ${triggerLabel}`
@@ -407,29 +412,24 @@ export function PermissionModePicker(props: PermissionModePickerProps) {
           }
         >
           <ModeIcon aria-hidden="true" size={16} />
-          {showsWord ? (
-            <span
-              className="code-composer-choice__word"
-              data-sandboxed={sandboxed ? "true" : undefined}
-            >
-              {triggerLabel}
-            </span>
-          ) : null}
+          <span
+            className="code-composer-choice__word"
+            data-sandboxed={sandboxed ? "true" : undefined}
+          >
+            {triggerLabel}
+          </span>
+          <ChevronDown aria-hidden="true" className="code-composer-choice__chevron" size={12} />
         </OctantMenuTrigger>
         <OctantMenuPortal>
-          {/* Above the button at the foot of a thread, below it on a start
-              screen, 4px clear of it and never over it: a menu that cannot fit
-              shifts sideways rather than cover its trigger. Its end stands on
-              the button's end, at the composer's trailing edge, so it opens
-              over the composer it belongs to; it is as wide as its longest
-              line and never wider than that composer. */}
+          {/* Compact 332px card menu opening above on follow-up composers and
+              below on start screens, shifting cleanly within available room. */}
           <OctantMenuPositioner
-            align="end"
+            align={popupMenuSide === "bottom" ? "end" : "start"}
             collisionAvoidance={{ side: "flip", align: "shift", fallbackAxisSide: "none" }}
             side={popupMenuSide}
           >
             <OctantMenuPopup
-              className="w-max max-w-(--available-width)"
+              className="w-[332px] max-w-(--available-width)"
               {...(composerWidth === undefined
                 ? {}
                 : { style: { maxWidth: `min(var(--available-width), ${composerWidth}px)` } })}
@@ -455,14 +455,16 @@ export function PermissionModePicker(props: PermissionModePickerProps) {
                     (option.id === "auto" && !autoSupported
                       ? unsupportedReason
                       : withoutOctantSandbox(option.id, detailOf(option.id)));
+                  const OptionIcon = PERMISSION_MODE_ICON[option.id];
                   return (
                     <OctantMenuChoiceItem
+                      {...(option.id === "auto" && autoSupported ? { badge: "Recommended" } : {})}
                       description={note}
                       disabled={props.disabled === true || unsupported}
+                      icon={<OptionIcon aria-hidden="true" size={16} />}
                       key={option.id}
-                      label={
-                        option.id === "auto" && autoSupported ? "Auto · Recommended" : option.label
-                      }
+                      label={option.label}
+                      tone={option.id === "full-access" ? "risk" : "default"}
                       value={option.id}
                     />
                   );
@@ -512,9 +514,18 @@ export function PermissionModePicker(props: PermissionModePickerProps) {
                 </OctantMenuItem>
               ) : null}
               {taskAccess?.onOpenSandboxRestrictions === undefined ? null : (
-                <OctantMenuItem onClick={taskAccess.onOpenSandboxRestrictions}>
-                  Configure protections…
-                </OctantMenuItem>
+                <>
+                  <OctantMenuSeparator />
+                  <OctantMenuItem onClick={taskAccess.onOpenSandboxRestrictions}>
+                    <SlidersHorizontal aria-hidden="true" size={16} />
+                    <span>Configure protections…</span>
+                    <ChevronRight
+                      aria-hidden="true"
+                      className="ml-auto text-muted-foreground"
+                      size={12}
+                    />
+                  </OctantMenuItem>
+                </>
               )}
               {props.profileName === undefined ? null : (
                 <>

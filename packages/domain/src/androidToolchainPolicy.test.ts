@@ -86,6 +86,35 @@ describe("evaluateAndroidEmulatorRequest", () => {
     ).toMatchObject({ reason: "approval-required" });
   });
 
+  it("shuts down an emulator with no card outside Strict, and still asks for a tap", () => {
+    const outside = { ...scope, outsideStrict: true };
+    const unasked = { ...tap, approval: { kind: "not-required" as const } };
+    const shutdown = {
+      ...unasked,
+      kind: "shutdown" as const,
+      point: undefined,
+      requestedBy: undefined,
+    };
+    expect(evaluateAndroidEmulatorRequest(shutdown, outside, [booted], sdk)).toEqual({
+      kind: "allowed",
+    });
+    expect(evaluateAndroidEmulatorRequest(unasked, outside, [booted], sdk)).toMatchObject({
+      reason: "approval-required",
+    });
+    // A scope that does not say it is outside Strict asks as it does under Strict.
+    expect(evaluateAndroidEmulatorRequest(shutdown, scope, [booted], sdk)).toMatchObject({
+      reason: "approval-required",
+    });
+    expect(
+      evaluateAndroidEmulatorRequest(
+        shutdown,
+        { ...outside, executionPolicy: "plan" as const },
+        [booted],
+        sdk,
+      ),
+    ).toMatchObject({ reason: "read-only-policy" });
+  });
+
   it("describes the screen and reads an app's log under Plan, and only on a booted emulator", () => {
     const plan = { ...scope, executionPolicy: "plan" as const, approvalValid: false };
     const read = {

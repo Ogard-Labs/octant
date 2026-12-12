@@ -17,10 +17,7 @@
 }
 
 .device-pane {
-  --device-stage: light-dark(
-    color-mix(in oklab, var(--oct-bg), black 4%),
-    color-mix(in oklab, var(--oct-bg), black 32%)
-  );
+  --device-stage: var(--octant-instrument-well);
   --device-bezel: 12px;
   /* Room kept under the device for its caption. */
   --device-caption-room: 24px;
@@ -42,6 +39,11 @@
 .device-toolbar {
   grid-row: 1;
   min-width: 0;
+  background: var(--octant-surface-canvas);
+}
+
+.shell--material-translucent .device-toolbar {
+  background: transparent;
 }
 
 .device-toolbar__device {
@@ -202,7 +204,7 @@
 }
 
 .device-line--approval .device-line__mark {
-  color: var(--oct-warn-fg);
+  color: var(--octant-warning-text);
 }
 
 .device-line--error .device-line__mark {

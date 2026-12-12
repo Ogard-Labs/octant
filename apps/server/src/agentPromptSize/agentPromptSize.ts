@@ -15,7 +15,6 @@ import {
 } from "@octant/contracts";
 import {
   OCTANT_CREDENTIAL_TOOL,
-  OCTANT_CREDENTIAL_TOOL_WITHOUT_SECRETS,
   OCTANT_REQUEST_SECRET_TOOL,
 } from "@octant/contracts/credential-request";
 import {
@@ -37,12 +36,12 @@ import {
   renderProviderTurnPrompt,
 } from "@octant/provider-sdk/chat-conformance";
 import { Schema } from "effect";
-import { AGENTS_TOOL_DEFINITION } from "../agentRun/agentRunManagedTools";
+import { agentsToolDefinition } from "../agentRun/agentRunManagedTools";
 import {
   chatRoutineProposalDefinition,
   routineProposalDefinition,
 } from "../automation/routineProposalTools";
-import { routinesDefinition } from "../automation/routineTools";
+import { routinesDefinition, workRoutinesDefinition } from "../automation/routineTools";
 import { delegatedBrowserToolDefinition } from "../browser/browserDelegatedChildren";
 import { BROWSER_TOOL_DEFINITION } from "../browser/browserToolDefinition";
 import {
@@ -92,6 +91,7 @@ import { ENVIRONMENT_TOOL_DEFINITION } from "../environment/environmentAgentTool
 import { THEME_TOOL_DEFINITION } from "../theme/themeAgentTools";
 import { HTML_VISUAL_TOOL_DEFINITION } from "../canvas/htmlVisualTools";
 import { SEND_TO_USER_TOOL_DEFINITION } from "../midTurnMessage/sendToUserTools";
+import { PLAYBOOKS_TOOL_DEFINITION } from "@octant/plugin-host/platform-tools";
 import { SUBMIT_OUTPUT_TOOL_DEFINITION } from "../structuredOutput/structuredOutputService";
 
 /**
@@ -131,6 +131,7 @@ export type AgentPromptContext = (typeof AGENT_PROMPT_CONTEXTS)[number];
 
 /** Guided tools the widest turn of no measured context carries, each with why. */
 export const NOT_MEASURED_TOOLS: Readonly<Record<string, string>> = {
+  octant_propose_plan: "offered only on Plan turns, where writing tools are withheld",
   octant_side_chat_list_files: "a Side Chat's only tools, beside no other",
   octant_side_chat_read_file: "a Side Chat's only tools, beside no other",
   octant_side_chat_search_files: "a Side Chat's only tools, beside no other",
@@ -280,8 +281,8 @@ function widestOf(
   return bytes(JSON.stringify(left)) >= bytes(JSON.stringify(right)) ? left : right;
 }
 
-const EVERYWHERE: ReadonlyArray<ProviderToolDefinition> = [
-  AGENTS_TOOL_DEFINITION,
+const leadTools = (mode: OctantMode): ReadonlyArray<ProviderToolDefinition> => [
+  agentsToolDefinition(mode),
   widestOf(MAC_TOOL, DESKTOP_TOOL),
   projectMemoryDefinition,
   PAST_THREADS_TOOL_DEFINITION,
@@ -308,7 +309,7 @@ function octantTools(context: AgentPromptContext): ReadonlyArray<ProviderToolDef
   switch (context) {
     case "chat":
       return [
-        ...EVERYWHERE,
+        ...leadTools(context),
         BROWSER_TOOL_DEFINITION,
         ...mediaTools("chat", ALL_MEDIA),
         canvasTool("chat", "thread"),
@@ -324,23 +325,29 @@ function octantTools(context: AgentPromptContext): ReadonlyArray<ProviderToolDef
       ];
     case "work":
       return [
-        ...EVERYWHERE,
+        ...leadTools(context),
         ...mediaTools("work", ALL_MEDIA),
         canvasTool("work", "thread"),
         BROWSER_TOOL_DEFINITION,
         OCTANT_REQUEST_SECRET_TOOL,
         OCTANT_CREDENTIAL_TOOL,
-        threadsToolDefinition(["list", "read", "wait", "send", "acknowledge", "receipts", "help"]),
+        threadsToolDefinition(
+          ["list", "read", "wait", "send", "acknowledge", "receipts", "start", "help"],
+          "project",
+          "work",
+        ),
         sideTaskDefinition(false, false),
         routineProposalDefinition,
-        routinesDefinition,
+        workRoutinesDefinition,
         REPORT_FINISHED_TOOL_DEFINITION,
         terminalDefinition,
       ];
     case "code":
       return [
-        ...EVERYWHERE,
+        ...leadTools(context),
         SEND_TO_USER_TOOL_DEFINITION,
+        // A coordinator's turn carries its playbooks.
+        PLAYBOOKS_TOOL_DEFINITION,
         ...mediaTools("code", ALL_MEDIA),
         canvasTool("code", "thread"),
         BROWSER_TOOL_DEFINITION,
@@ -385,19 +392,44 @@ function octantTools(context: AgentPromptContext): ReadonlyArray<ProviderToolDef
         REPORT_FINISHED_TOOL_DEFINITION,
       ];
     case "chat-child":
-      return [PAST_THREADS_TOOL_DEFINITION, projectMemoryDefinition];
+      return [PAST_THREADS_TOOL_DEFINITION, projectMemoryDefinition, SEND_TO_USER_TOOL_DEFINITION];
     case "work-child":
       return [
         PAST_THREADS_TOOL_DEFINITION,
+        SEND_TO_USER_TOOL_DEFINITION,
         canvasTool("work", "run"),
         delegatedBrowserToolDefinition({ uploads: false, downloads: false }),
         MAC_TOOL,
         projectMemoryDefinition,
         ...mediaTools("work", CHILD_MEDIA),
+        OCTANT_REQUEST_SECRET_TOOL,
+        OCTANT_CREDENTIAL_TOOL,
+        // A helper acts as its parent thread at its own level: no board, no
+        // start and no move to a worktree, which belong to the thread's own turn.
+        threadsToolDefinition([
+          "list",
+          "read",
+          "wait",
+          "search",
+          "send",
+          "acknowledge",
+          "receipts",
+          "launch",
+          "interrupt",
+          "organize",
+          "update",
+          "configure",
+          "transfer",
+          "queue",
+          "pending-requests",
+          "attach",
+          "help",
+        ]),
       ];
     case "code-child":
       return [
         PAST_THREADS_TOOL_DEFINITION,
+        SEND_TO_USER_TOOL_DEFINITION,
         canvasTool("code", "run"),
         delegatedBrowserToolDefinition({ uploads: false, downloads: false }),
         MAC_TOOL,
@@ -410,7 +442,30 @@ function octantTools(context: AgentPromptContext): ReadonlyArray<ProviderToolDef
         CODE_DEBUG_TOOL_DEFINITION,
         appleDefinition,
         androidDefinition,
-        OCTANT_CREDENTIAL_TOOL_WITHOUT_SECRETS,
+        OCTANT_REQUEST_SECRET_TOOL,
+        OCTANT_CREDENTIAL_TOOL,
+        // As in Work, and with the worktree reads of the Project's checkouts.
+        threadsToolDefinition([
+          "list",
+          "read",
+          "wait",
+          "search",
+          "send",
+          "acknowledge",
+          "receipts",
+          "launch",
+          "interrupt",
+          "organize",
+          "update",
+          "configure",
+          "transfer",
+          "queue",
+          "pending-requests",
+          "attach",
+          "worktree-status",
+          "worktree-list",
+          "help",
+        ]),
       ];
   }
 }

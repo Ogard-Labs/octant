@@ -520,7 +520,20 @@ export interface ProviderApprovalAnswer {
    * driver reads the host's default.
    */
   readonly persistence?: PermissionPersistence;
+  /**
+   * Why the person declined, read only on a denial. A driver whose runtime
+   * takes text with a refusal hands it on and answers `reasonDelivered`; one
+   * that ignores it stays valid, and the host sends the reason as the
+   * person's next message instead.
+   */
+  readonly reason?: string;
 }
+
+/**
+ * What a driver says after an answer was delivered. Nothing means the reason,
+ * if one was given, did not reach the runtime.
+ */
+export type ProviderApprovalAnswered = void | { readonly reasonDelivered: true };
 
 export interface ProviderUserInputAnswer {
   readonly sessionId: ProviderSessionId;
@@ -566,6 +579,27 @@ export type ProviderNativeSessionHistory =
   | { readonly status: "unsupported" };
 
 /**
+ * Where a page of a runtime's sessions ends: its oldest session. Drivers
+ * order sessions newest first, and by id among sessions written in the same
+ * millisecond, so a bound is never ambiguous.
+ */
+export interface ProviderNativeSessionsBound {
+  readonly lastModified: number;
+  readonly nativeSessionId: string;
+}
+
+/**
+ * One page of a runtime's sessions. `more` says the runtime may hold sessions
+ * older than the page's last, or the driver stopped reading its list before
+ * the end: a caller asks again with that last session as `before`. A short
+ * page is no sign of the end, since a driver skips sessions Octant holds.
+ */
+export interface ProviderNativeSessionsPage {
+  readonly sessions: ReadonlyArray<ProviderNativeSession>;
+  readonly more: boolean;
+}
+
+/**
  * The runtime's own sessions a thread may be started from. `list` names the
  * sessions of the instance's account in one folder, newest first, leaving out
  * any an Octant thread already holds. `adopt` records that an Octant session
@@ -576,7 +610,13 @@ export interface ProviderNativeSessions {
   readonly list: (input: {
     readonly instanceId: ProviderInstanceId;
     readonly projectRoot: string;
-  }) => Effect.Effect<ReadonlyArray<ProviderNativeSession>, ProviderFailure>;
+    /**
+     * The last session of the page before: the driver then offers only
+     * sessions older than it, so a caller pages past the first page it
+     * offers. Absent, the newest sessions.
+     */
+    readonly before?: ProviderNativeSessionsBound;
+  }) => Effect.Effect<ProviderNativeSessionsPage, ProviderFailure>;
   readonly adopt: (input: {
     readonly instanceId: ProviderInstanceId;
     readonly projectRoot: string;
@@ -878,7 +918,9 @@ export interface ProviderConnection {
    * omits it and a host fails closed.
    */
   readonly forceStop?: (sessionId: ProviderSessionId) => Effect.Effect<void, ProviderFailure>;
-  readonly answerApproval: (input: ProviderApprovalAnswer) => Effect.Effect<void, ProviderFailure>;
+  readonly answerApproval: (
+    input: ProviderApprovalAnswer,
+  ) => Effect.Effect<ProviderApprovalAnswered, ProviderFailure>;
   /**
    * The pending call behind an approval request this connection raised and
    * has not had answered, for an automatic reviewer on the host: its tool, the

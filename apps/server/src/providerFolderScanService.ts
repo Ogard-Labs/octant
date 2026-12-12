@@ -163,7 +163,7 @@ export class ProviderFolderScanService implements ProviderFolderScanApi {
     this.#readProviderInstances = options.readProviderInstances;
     this.#readActiveCodeProjects = options.readActiveCodeProjects;
     this.#isHostStrict = options.isHostStrict;
-    this.#requireGitRepository = options.requireGitRepository ?? (() => true);
+    this.#requireGitRepository = options.requireGitRepository ?? (() => false);
     this.#bindingReceiptStore = options.bindingReceiptStore;
     this.#projectRootPort = options.projectRootPort;
     this.#projectService = options.projectService;

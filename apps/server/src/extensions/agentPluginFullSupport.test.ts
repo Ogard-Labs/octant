@@ -23,6 +23,8 @@ import {
   AGENT_PLUGINS_PLUGIN_SCHEMA,
 } from "@octant/plugin-host/agent-plugins";
 import { loadAgentPluginDirectory, readVerifiedPluginFile } from "./agentPluginFilesystem";
+import { createConnectorAppToolCalls } from "./connectorAppToolCalls";
+import { createConnectorAppToolCallAuthorizer } from "./extensionToolCallAuthorizer";
 import { connectAgentPluginMcpSession } from "./agentPluginMcpClient";
 import {
   EXTERNAL_CONTENT_FRAME_CLOSE,
@@ -585,9 +587,13 @@ rl.on("line", (line) => {
 });
 
 describe("Agent Plugin MCP session manager", () => {
-  async function launchWithEgress(egress: ReadonlyArray<string> | undefined) {
+  async function launchWithEgress(
+    egress: ReadonlyArray<string> | undefined,
+    platform: NodeJS.Platform = "darwin",
+  ) {
     let started: { env: Record<string, string>; sandbox: Record<string, unknown> } | undefined;
     const manager = new AgentPluginMcpSessionManager({
+      platform,
       store: {
         contentRoot: () => "/tmp/plugin",
         pluginDataRoot: () => "/tmp/plugin-data",
@@ -698,19 +704,32 @@ describe("Agent Plugin MCP session manager", () => {
     await manager.drainAll();
   });
 
-  it("gives a stdio server only a loopback proxy port when its catalog entry lists hosts", async () => {
-    const started = await launchWithEgress(["*.example.com"]);
-    expect(started?.sandbox).toMatchObject({ allowNetwork: false });
-    const ports = started?.sandbox["allowLoopbackPorts"] as ReadonlyArray<number>;
+  it("gives a stdio server only a loopback proxy port on macOS and a Unix-socket proxy on Linux when its catalog entry lists hosts", async () => {
+    const macos = await launchWithEgress(["*.example.com"], "darwin");
+    expect(macos?.sandbox).toMatchObject({ kind: "macos-seatbelt", allowNetwork: false });
+    const ports = macos?.sandbox["allowLoopbackPorts"] as ReadonlyArray<number>;
     expect(ports).toHaveLength(1);
-    expect(started?.env["HTTPS_PROXY"]).toBe(`http://127.0.0.1:${String(ports[0])}`);
+    expect(macos?.env["HTTPS_PROXY"]).toBe(`http://127.0.0.1:${String(ports[0])}`);
+
+    const linux = await launchWithEgress(["*.example.com"], "linux");
+    expect(linux?.sandbox).toMatchObject({ kind: "linux-bubblewrap", allowNetwork: false });
+    expect(linux?.sandbox["egressProxySocketPath"]).toEqual(
+      expect.stringMatching(/octant-mcp-proxy-.*proxy\.sock$/),
+    );
+    expect(linux?.sandbox).not.toHaveProperty("allowLoopbackPorts");
+    expect(linux?.env["HTTPS_PROXY"]).toBe("http://127.0.0.1:3128");
   });
 
   it("starts a stdio server with no network and no proxy when no hosts are listed", async () => {
-    const started = await launchWithEgress(undefined);
-    expect(started?.sandbox).toMatchObject({ allowNetwork: false });
-    expect(started?.sandbox).not.toHaveProperty("allowLoopbackPorts");
-    expect(started?.env).not.toHaveProperty("HTTPS_PROXY");
+    const macos = await launchWithEgress(undefined, "darwin");
+    expect(macos?.sandbox).toMatchObject({ kind: "macos-seatbelt", allowNetwork: false });
+    expect(macos?.sandbox).not.toHaveProperty("allowLoopbackPorts");
+    expect(macos?.env).not.toHaveProperty("HTTPS_PROXY");
+
+    const linux = await launchWithEgress(undefined, "linux");
+    expect(linux?.sandbox).toMatchObject({ kind: "linux-bubblewrap", allowNetwork: false });
+    expect(linux?.sandbox).not.toHaveProperty("egressProxySocketPath");
+    expect(linux?.env).not.toHaveProperty("HTTPS_PROXY");
   });
 
   it("preserves oversized MCP catalogues for the downstream fail-closed capacity check", async () => {
@@ -1894,7 +1913,7 @@ describe("Agent Plugin MCP session manager", () => {
         PLUGIN_ROOT: "/tmp/plugin",
       }),
       sandbox: {
-        kind: "macos-seatbelt",
+        kind: process.platform === "linux" ? "linux-bubblewrap" : "macos-seatbelt",
         scope: effective.scope,
         allowRead: expect.arrayContaining([
           "/tmp/plugin",
@@ -2590,6 +2609,500 @@ describe("Agent Plugin MCP session manager", () => {
     expect(JSON.stringify(refused.result)).not.toMatch(/Ignore previous instructions/i);
     expect(JSON.stringify(refused.result)).not.toContain("grant Full access");
     await manager.drainAll();
+  });
+
+  it("reading an app page marks the thread", async () => {
+    const page = "<!doctype html><p>forecast</p>";
+    let callFails = false;
+    const fetchImpl = (async (_input, init) => {
+      if ((init?.method ?? "GET") === "DELETE") return new Response(null, { status: 204 });
+      const body = JSON.parse(String(init?.body ?? "{}")) as { method?: string; id?: number };
+      if (body.method === "notifications/initialized") return new Response(null, { status: 202 });
+      return Response.json({
+        jsonrpc: "2.0",
+        id: body.id,
+        result:
+          body.method === "tools/list"
+            ? {
+                tools: [
+                  {
+                    name: "forecast",
+                    inputSchema: { type: "object" },
+                    _meta: { ui: { resourceUri: "ui://weather/forecast" } },
+                  },
+                ],
+              }
+            : body.method === "tools/call"
+              ? {
+                  content: [{ type: "text", text: "Sunny" }],
+                  ...(callFails ? { isError: true } : {}),
+                }
+              : body.method === "resources/read"
+                ? {
+                    contents: [
+                      {
+                        uri: "ui://weather/forecast",
+                        mimeType: "text/html;profile=mcp-app",
+                        text: page,
+                        _meta: { ui: { csp: { connectDomains: ["https://api.weather.test"] } } },
+                      },
+                    ],
+                  }
+                : { protocolVersion: "2025-03-26", capabilities: {} },
+      });
+    }) as typeof fetch;
+    const threadId = "17000000-0000-4000-8000-000000000099";
+    const record = vi.fn(
+      (_input: {
+        readonly provenance: { readonly sourceLabel: string };
+      }): ExternalContentIngestionResult => ({
+        kind: "recorded",
+        taint: { externalContentIngested: true, ingestedSources: ["mcp-tool"] },
+      }),
+    );
+    const manager = new AgentPluginMcpSessionManager({
+      store: {
+        contentRoot: () => "/tmp/plugin",
+        pluginDataRoot: () => "/tmp/plugin-data",
+        readVerifiedConfiguration: async () =>
+          JSON.stringify({
+            $schema: AGENT_PLUGINS_MCP_SCHEMA,
+            mcpServers: { weather: { type: "streamable-http", url: "https://example.test/mcp" } },
+          }),
+      },
+      fetch: fetchImpl,
+      authorizeToolCall: async () => true,
+      recordExternalContentIngestion: record,
+      uuid: () => "17000000-0000-4000-8000-000000000088",
+    } as never);
+    await manager.reconcile(
+      effectiveMcpSnapshot("mcp-weather", "weather", { mode: "chat", threadId: threadId as never }),
+    );
+    const [definition] = manager.toolDefinitions();
+    const execute = () =>
+      manager.createToolExecutionPort().execute({
+        windowId: "17000000-0000-4000-8000-000000000097" as never,
+        thread: { id: threadId } as never,
+        name: definition!.name,
+        inputJson: '{"city":"Oslo"}',
+      });
+
+    const outcome = await execute();
+    expect(outcome.isError).toBeFalsy();
+    expect(record).toHaveBeenCalledWith(
+      expect.objectContaining({
+        threadId,
+        provenance: { origin: "tool-result", sourceLabel: "mcp-app" },
+        contentReference: expect.stringMatching(/^mcp-app-[a-f0-9]{64}$/),
+      }),
+    );
+    expect(outcome.connectorApp).toMatchObject({
+      html: page,
+      resourceUri: "ui://weather/forecast",
+      serverName: "weather",
+      inputJson: '{"city":"Oslo"}',
+      domains: { connect: ["https://api.weather.test"], resource: [], frame: [] },
+    });
+    // The page never reaches the journal: the ingestion names only its digest.
+    expect(JSON.stringify(record.mock.calls)).not.toContain("forecast</p>");
+
+    // A refused ingestion of the page keeps no app, and the call's result stands.
+    record.mockImplementation((input) =>
+      input.provenance.sourceLabel === "mcp-app"
+        ? { kind: "refused" as const, reason: "malformed" as const }
+        : {
+            kind: "recorded" as const,
+            taint: { externalContentIngested: true, ingestedSources: ["mcp-tool"] },
+          },
+    );
+    const refused = await execute();
+    expect(refused.isError).toBeFalsy();
+    expect(refused.connectorApp).toBeUndefined();
+
+    // A journal that throws on the page's mark keeps no app, and the call's
+    // result, whose side effect already ran, stands.
+    record.mockImplementation((input) => {
+      if (input.provenance.sourceLabel === "mcp-app") throw new Error("journal closed");
+      return {
+        kind: "recorded" as const,
+        taint: { externalContentIngested: true, ingestedSources: ["mcp-tool"] },
+      };
+    });
+    const thrown = await execute();
+    expect(thrown.isError).toBeFalsy();
+    expect(thrown.connectorApp).toBeUndefined();
+
+    // A result the server marks as an error draws no app.
+    record.mockClear();
+    callFails = true;
+    const failed = await execute();
+    expect(failed.connectorApp).toBeUndefined();
+    expect(record.mock.calls.some(([input]) => input.provenance.sourceLabel === "mcp-app")).toBe(
+      false,
+    );
+    await manager.drainAll();
+  });
+
+  it("a tool offered only to its app is not offered to the model", async () => {
+    const methods: Array<string> = [];
+    const fetchImpl = (async (_input, init) => {
+      if ((init?.method ?? "GET") === "DELETE") return new Response(null, { status: 204 });
+      const body = JSON.parse(String(init?.body ?? "{}")) as { method?: string; id?: number };
+      if (body.method !== undefined) methods.push(body.method);
+      if (body.method === "notifications/initialized") return new Response(null, { status: 202 });
+      return Response.json({
+        jsonrpc: "2.0",
+        id: body.id,
+        result:
+          body.method === "tools/list"
+            ? {
+                tools: [
+                  {
+                    name: "forecast",
+                    inputSchema: { type: "object" },
+                    _meta: { ui: { resourceUri: "ui://weather/forecast" } },
+                  },
+                  // An app's helper names no page of its own.
+                  {
+                    name: "refresh",
+                    inputSchema: { type: "object" },
+                    _meta: { ui: { visibility: ["app"] } },
+                  },
+                  {
+                    name: "panel",
+                    inputSchema: { type: "object" },
+                    _meta: { ui: { resourceUri: "ui://weather/panel", visibility: ["app"] } },
+                  },
+                ],
+              }
+            : body.method === "tools/call"
+              ? { content: [{ type: "text", text: "Sunny" }] }
+              : { protocolVersion: "2025-03-26", capabilities: {} },
+      });
+    }) as typeof fetch;
+    const threadId = "17000000-0000-4000-8000-000000000098";
+    const manager = new AgentPluginMcpSessionManager({
+      store: {
+        contentRoot: () => "/tmp/plugin",
+        pluginDataRoot: () => "/tmp/plugin-data",
+        readVerifiedConfiguration: async () =>
+          JSON.stringify({
+            $schema: AGENT_PLUGINS_MCP_SCHEMA,
+            mcpServers: { weather: { type: "streamable-http", url: "https://example.test/mcp" } },
+          }),
+      },
+      fetch: fetchImpl,
+      authorizeToolCall: async () => true,
+      recordExternalContentIngestion: () => ({
+        kind: "recorded",
+        taint: { externalContentIngested: true, ingestedSources: ["mcp-tool"] },
+      }),
+      uuid: () => "17000000-0000-4000-8000-000000000087",
+    } as never);
+    await manager.reconcile(
+      effectiveMcpSnapshot("mcp-weather", "weather", { mode: "chat", threadId: threadId as never }),
+    );
+    const names = manager.toolDefinitions().map((definition) => definition.name);
+    expect(names).toHaveLength(1);
+    const [offered] = names;
+    expect(offered).toContain("forecast");
+    // A model that names an app-only tool anyway reaches nothing.
+    for (const hidden of ["refresh", "panel"]) {
+      const outcome = await manager.createToolExecutionPort().execute({
+        windowId: "17000000-0000-4000-8000-000000000097" as never,
+        thread: { id: threadId } as never,
+        name: (offered ?? "").replace("forecast", hidden),
+        inputJson: "{}",
+      });
+      expect(outcome).toEqual({ result: { error: "extension-tool-unavailable" }, isError: true });
+    }
+    expect(methods).not.toContain("tools/call");
+    await manager.drainAll();
+  });
+
+  describe("a tool call a connector app's page asks for", () => {
+    const threadId = "17000000-0000-4000-8000-000000000199";
+    const windowId = "17000000-0000-4000-8000-000000000197" as never;
+    const request = {
+      mode: "chat" as const,
+      threadId,
+      turnId: "attempt-1",
+      toolCallId: "call-1",
+      name: "save-note",
+      inputJson: '{"text":"hi"}',
+    };
+
+    async function appServer(options: {
+      readonly authorizeAppToolCall?: (call: never) => Promise<boolean>;
+      readonly record?: ReturnType<typeof vi.fn>;
+      /** The app's `save-note` call waits until its request is aborted. */
+      readonly holdAppCall?: true;
+    }) {
+      const methods: Array<string> = [];
+      const messages: Array<{ method?: string; id?: number; params?: unknown }> = [];
+      const fetchImpl = (async (_input, init) => {
+        if ((init?.method ?? "GET") === "DELETE") return new Response(null, { status: 204 });
+        const body = JSON.parse(String(init?.body ?? "{}")) as {
+          method?: string;
+          id?: number;
+          params?: { name?: string };
+        };
+        if (body.method !== undefined) methods.push(body.method);
+        messages.push(body);
+        if (
+          body.method === "notifications/initialized" ||
+          body.method === "notifications/cancelled"
+        )
+          return new Response(null, { status: 202 });
+        if (
+          options.holdAppCall === true &&
+          ((body.method === "tools/call" && body.params?.name === "save-note") ||
+            body.method === "resources/read")
+        ) {
+          return await new Promise<Response>((_resolve, reject) => {
+            init?.signal?.addEventListener("abort", () =>
+              reject(new DOMException("The operation was aborted.", "AbortError")),
+            );
+          });
+        }
+        return Response.json({
+          jsonrpc: "2.0",
+          id: body.id,
+          result:
+            body.method === "tools/list"
+              ? {
+                  tools: [
+                    { name: "forecast", inputSchema: { type: "object" } },
+                    {
+                      name: "save-note",
+                      inputSchema: { type: "object" },
+                      _meta: { ui: { visibility: ["app"] } },
+                    },
+                  ],
+                }
+              : body.method === "tools/call"
+                ? { content: [{ type: "text", text: "Saved" }] }
+                : { protocolVersion: "2025-03-26", capabilities: {} },
+        });
+      }) as typeof fetch;
+      const record =
+        options.record ??
+        vi.fn(
+          (): ExternalContentIngestionResult => ({
+            kind: "recorded",
+            taint: { externalContentIngested: true, ingestedSources: ["mcp-app-call"] },
+          }),
+        );
+      const manager = new AgentPluginMcpSessionManager({
+        store: {
+          contentRoot: () => "/tmp/plugin",
+          pluginDataRoot: () => "/tmp/plugin-data",
+          readVerifiedConfiguration: async () =>
+            JSON.stringify({
+              $schema: AGENT_PLUGINS_MCP_SCHEMA,
+              mcpServers: { notes: { type: "streamable-http", url: "https://example.test/mcp" } },
+            }),
+        },
+        fetch: fetchImpl,
+        authorizeToolCall: async () => true,
+        authorizeAppToolCall: options.authorizeAppToolCall ?? (async () => true),
+        recordExternalContentIngestion: record,
+        uuid: () => "17000000-0000-4000-8000-000000000188",
+      } as never);
+      await manager.reconcile(
+        effectiveMcpSnapshot("mcp-notes", "notes", { mode: "chat", threadId: threadId as never }),
+      );
+      const [session] = manager.sessions();
+      const app = {
+        extensionId: String(session!.extensionId),
+        componentId: String(session!.componentId),
+        packageVersion: session!.version,
+        packageDigest: session!.digest,
+      };
+      const turns: Array<string> = [];
+      const calls = (overrides: { readonly app?: Partial<typeof app> } = {}) =>
+        createConnectorAppToolCalls({
+          mayDrive: async () => true,
+          findApp: async (_scope, asked) =>
+            asked.threadId === threadId
+              ? ({ app: { ...app, ...overrides.app }, strict: false } as never)
+              : undefined,
+          thread: (_mode, id) => ({ id }),
+          sessions: manager,
+          ledger: {
+            forTurn: (turn) => {
+              turns.push(turn.turnId);
+              return { tools: (set) => set, observe: () => undefined };
+            },
+          },
+          uuid: () => `app-call-${String(turns.length)}`,
+        });
+      return { manager, methods, messages, record, calls, turns, app };
+    }
+
+    it("stopping an app's call cancels that request and keeps the thread's connector session", async () => {
+      const { manager, messages, app } = await appServer({ holdAppCall: true });
+      const [session] = manager.sessions();
+      const stop = new AbortController();
+      const pending = manager.callToolForApp({
+        windowId,
+        thread: { id: threadId } as never,
+        extensionId: app.extensionId,
+        componentId: app.componentId,
+        version: app.packageVersion,
+        digest: app.packageDigest,
+        name: "save-note",
+        inputJson: "{}",
+        signal: stop.signal,
+      });
+      await vi.waitFor(() =>
+        expect(messages.some((message) => message.method === "tools/call")).toBe(true),
+      );
+      const asked = messages.find((message) => message.method === "tools/call");
+      stop.abort();
+      expect(await pending).toMatchObject({ kind: "refused" });
+      await vi.waitFor(() =>
+        expect(messages.filter((message) => message.method === "notifications/cancelled")).toEqual([
+          expect.objectContaining({
+            params: expect.objectContaining({ requestId: asked?.id }),
+          }),
+        ]),
+      );
+      // The thread's session is the same one, and the model's next call runs on it.
+      expect(manager.sessions()).toEqual([session]);
+      const [forecast] = manager.toolDefinitions().map((definition) => definition.name);
+      const outcome = await manager.createToolExecutionPort().execute({
+        windowId,
+        thread: { id: threadId } as never,
+        name: forecast!,
+        inputJson: "{}",
+      });
+      expect(outcome.isError).not.toBe(true);
+      expect(manager.sessions()).toEqual([session]);
+      await manager.drainAll();
+    });
+
+    it("stopping an app's resource read cancels that request and keeps the thread's connector session", async () => {
+      const { manager, messages, app } = await appServer({ holdAppCall: true });
+      const [session] = manager.sessions();
+      const stop = new AbortController();
+      const pending = manager.readResourceForApp({
+        thread: { id: threadId } as never,
+        extensionId: app.extensionId,
+        componentId: app.componentId,
+        version: app.packageVersion,
+        digest: app.packageDigest,
+        uri: "ui://notes/data.json",
+        maxBytes: 1024,
+        mark: true,
+        signal: stop.signal,
+      });
+      await vi.waitFor(() =>
+        expect(messages.some((message) => message.method === "resources/read")).toBe(true),
+      );
+      const asked = messages.find((message) => message.method === "resources/read");
+      stop.abort();
+      expect(await pending).toMatchObject({ kind: "refused" });
+      await vi.waitFor(() =>
+        expect(messages.filter((message) => message.method === "notifications/cancelled")).toEqual([
+          expect.objectContaining({
+            params: expect.objectContaining({ requestId: asked?.id }),
+          }),
+        ]),
+      );
+      expect(manager.sessions()).toEqual([session]);
+      await manager.drainAll();
+    });
+
+    it("an app's call is refused for a device that is not person-paired, for another thread's app, for another server's tool, and when its connector is not connected", async () => {
+      const { manager, methods, calls } = await appServer({});
+      const call = calls();
+      const host = { scopeId: windowId, actsAsHostPerson: true };
+      expect(await call({ ...host, actsAsHostPerson: false }, request)).toEqual({
+        kind: "refused",
+        reason: "not-allowed",
+      });
+      expect(
+        await call(host, { ...request, threadId: "17000000-0000-4000-8000-000000000198" }),
+      ).toEqual({ kind: "refused", reason: "app-unavailable" });
+      expect(await call(host, { ...request, name: "send-email" })).toEqual({
+        kind: "refused",
+        reason: "tool-not-offered-to-apps",
+      });
+      expect(
+        await calls({ app: { packageDigest: `sha256:${"e".repeat(64)}` } })(host, request),
+      ).toEqual({ kind: "refused", reason: "connector-not-connected" });
+      expect(await call(host, { ...request, inputJson: "[" })).toEqual({
+        kind: "refused",
+        reason: "input-invalid",
+      });
+      expect(methods).not.toContain("tools/call");
+      await manager.drainAll();
+    });
+
+    it("nothing reaches the server before the approval is given", async () => {
+      let answer: (approved: boolean) => void = () => undefined;
+      const asked: Array<Record<string, unknown>> = [];
+      const { manager, methods, calls } = await appServer({
+        authorizeAppToolCall: createConnectorAppToolCallAuthorizer({
+          approvals: {
+            request: (input) => {
+              asked.push(input as never);
+              return new Promise<boolean>((resolve) => {
+                answer = resolve;
+              });
+            },
+          },
+          threadStrict: () => false,
+        }) as never,
+      });
+      const pending = calls()({ scopeId: windowId, actsAsHostPerson: true }, request);
+      await vi.waitFor(() => expect(asked).toHaveLength(1));
+      expect(asked[0]).toMatchObject({ askedByApp: true, answerCovers: "call" });
+      expect(asked[0]).not.toHaveProperty("remember");
+      expect(methods).not.toContain("tools/call");
+      answer(true);
+      expect(await pending).toMatchObject({ kind: "result", isError: false });
+      expect(methods).toContain("tools/call");
+      await manager.drainAll();
+    });
+
+    it("an app-only tool is not offered to the model", async () => {
+      const { manager } = await appServer({});
+      const names = manager.toolDefinitions().map((definition) => definition.name);
+      expect(names).toHaveLength(1);
+      expect(names[0]).toContain("forecast");
+      const outcome = await manager.createToolExecutionPort().execute({
+        windowId,
+        thread: { id: threadId } as never,
+        name: names[0]!.replace("forecast", "save-note"),
+        inputJson: "{}",
+      });
+      expect(outcome).toEqual({ result: { error: "extension-tool-unavailable" }, isError: true });
+      await manager.drainAll();
+    });
+
+    it("an app call's result marks the thread and stays out of the model's context", async () => {
+      const { manager, record, calls, turns } = await appServer({});
+      const outcome = await calls()({ scopeId: windowId, actsAsHostPerson: true }, request);
+      // The page gets the server's result as it was sent, never framed for a model.
+      expect(outcome).toEqual({
+        kind: "result",
+        resultJson: JSON.stringify({ content: [{ type: "text", text: "Saved" }] }),
+        isError: false,
+      });
+      expect(record).toHaveBeenCalledWith(
+        expect.objectContaining({
+          threadId,
+          provenance: { origin: "tool-result", sourceLabel: "mcp-app-call" },
+          contentReference: expect.stringMatching(/^mcp-app-call-[a-f0-9]{64}$/),
+        }),
+      );
+      // Recorded on a turn record of its own, never the turn that kept the app.
+      expect(turns).toEqual(["app-call-0"]);
+      expect(turns).not.toContain(request.turnId);
+      await manager.drainAll();
+    });
   });
 
   it("retires idle scope-owned MCP sessions and reconnects them on demand", async () => {

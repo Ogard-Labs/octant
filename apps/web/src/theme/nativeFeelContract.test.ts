@@ -43,6 +43,7 @@ const DISPLAY_TIGHTENING: ReadonlyArray<readonly [rule: string, why: string]> = 
   // The title roles.
   ["styles/surface.css .oct-title", "the large title, 30px at the default"],
   ["styles/surface.css .oct-title--hero", "the hero title, 39px"],
+  ["styles/surface.css .oct-page-title", "the page title, 22px"],
   [
     "composer/welcome-heading.css .oct-title.oct-title--hero.welcome__question",
     "the welcome question, 22px",
@@ -56,6 +57,10 @@ const DISPLAY_TIGHTENING: ReadonlyArray<readonly [rule: string, why: string]> = 
   // Headings of 22px that open a page, a pane or a reply.
   ["styles/chat.css .chat-rich-text h1", "a reply's first heading, 22px"],
   ["styles/chat.css .chat-transcript__empty h2", "an empty thread's heading, 22px"],
+  [
+    "code/pull-request-page.css .pr-detail .pr-detail__title",
+    "a pull request's editorial display title, 28px",
+  ],
   ["styles/canvas.css .canvas-view__header h1", "a Canvas document's title, 22px"],
   [
     "styles/chat-project-overview.css .chat-project-overview__quick-start h2",
@@ -74,7 +79,6 @@ const DISPLAY_TIGHTENING: ReadonlyArray<readonly [rule: string, why: string]> = 
   ["styles/zen.css .zen-panel .card-head h2", "a panel's heading, 22px"],
   // Large figures.
   ["styles/octant.css .stat .stat-num", "a figure of 56px and up"],
-  ["styles/shell.css .sidebar-tile__count", "a tile's count, 22px"],
   ["styles/canvas.css .canvas-block__metric .cmetric-value", "a metric's figure, 28px"],
   ["styles/canvas.css .canvas-chart__headline-value", "a chart's headline figure, 28px"],
   ["styles/usage.css .usage-total__value", "a usage total, 22px"],
@@ -97,7 +101,6 @@ describe("native feel", () => {
       ".oct-row-label",
       ".oct-meta",
       ".oct-section-label",
-      ".oct-page-title",
     ]) {
       expect(rule(surface, role), `${role} sets no tracking`).not.toContain("letter-spacing");
     }
@@ -196,6 +199,8 @@ describe("native feel", () => {
       ["threadReferences/thread-reference.css", ".thread-reference"],
       ["threadReferences/thread-reference.css", ".thread-reference-link"],
       ["trackerMentions/tracker-mention.css", ".tracker-mention"],
+      // A pull request, an issue or a thread named in reading text.
+      ["ui/inline-reference.css", ".inline-reference"],
       // A file a reply cites, in its prose: the link it was written as,
       // opened in Files rather than the browser.
       ["styles/chat.css", ".markdown-cited-file"],
@@ -270,6 +275,20 @@ describe("native feel", () => {
     expect(px(inset) + px(header) / 2).toBe(18);
     // Headers that are not on the sheet keep their own 44px.
     expect(px(declared(octant, "--oct-toolbar-h"))).toBe(44);
+    // The design system names the same two heights in both of its tables: its
+    // Heights table had kept 36 and 40 after the tokens moved to 32 and 34.
+    const design = readFileSync(join(webRoot, "../../../DESIGN.md"), "utf8");
+    const heightsRow = (token: string) =>
+      new RegExp(`^\\|\\s*(\\d+)\\s*\\|\\s*\`${token}\`\\s*\\|`, "m").exec(design)?.[1];
+    const frameRow = (token: string) =>
+      new RegExp(`^\\|\\s*\`${token}\`\\s*\\|\\s*(\\d+)px`, "m").exec(design)?.[1];
+    for (const [token, height] of [
+      ["--oct-pane-header-h", px(header)],
+      ["--oct-window-row-h", 34],
+    ] as const) {
+      expect(Number(heightsRow(token)), `${token} in Heights`).toBe(height);
+      expect(Number(frameRow(token)), `${token} in Window frame`).toBe(height);
+    }
   });
 
   it("gives the icon rail one width in both sidebar states", () => {

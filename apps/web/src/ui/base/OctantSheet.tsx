@@ -8,6 +8,7 @@ import {
   DialogViewport,
 } from "../shadcn/dialog";
 import { cn } from "../shadcn/utils";
+import { useDocumentOverlayFlag } from "./documentOverlayAttributes";
 import { useLeavingFocus } from "./useLeavingFocus";
 
 export interface OctantSheetProps {
@@ -30,6 +31,8 @@ export interface OctantSheetProps {
  * out to the edges.
  */
 export function OctantSheet(props: OctantSheetProps) {
+  useDocumentOverlayFlag("octantSheetMounted", true);
+  useDocumentOverlayFlag("octantSheetOpen", props.open);
   const { popup, finalFocus } = useLeavingFocus({
     open: props.open,
     restoreFocus: props.restoreFocus,

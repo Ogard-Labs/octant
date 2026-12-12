@@ -21,7 +21,17 @@ import type {
   CodeThread,
   CodeThreadId,
 } from "@octant/contracts/code";
-import type { CodeEvidenceReference } from "@octant/contracts/code-operations";
+import type {
+  CodeEvidenceReference,
+  PreviewableImageMediaType,
+} from "@octant/contracts/code-operations";
+import {
+  RenderedFileModeToggle,
+  RenderedImagePreview,
+  RenderedTextFilePreview,
+  type FileViewMode,
+} from "../preview/RenderedFilePreview";
+import { previewableTextFileKind } from "../preview/renderedFileKind";
 import type { ProjectId } from "@octant/contracts/projects";
 import {
   useCallback,
@@ -31,6 +41,7 @@ import {
   useMemo,
   useRef,
   useState,
+  useSyncExternalStore,
 } from "react";
 import { OctantButton, OctantIconButton } from "../ui/base/OctantButton";
 import { OctantMenu } from "../ui/base/OctantMenu";
@@ -96,6 +107,12 @@ export type CodeEditorFileProjection = CodeEditorFileFields &
         readonly metadata: CodeFileMetadata;
       }
     | {
+        readonly state: "image";
+        readonly content: CodeEvidenceReference;
+        readonly mediaType: PreviewableImageMediaType;
+        readonly metadata: CodeFileMetadata;
+      }
+    | {
         readonly state: "read-only";
         readonly metadata: CodeFileMetadata;
         readonly reason: "binary" | "oversized";
@@ -129,6 +146,12 @@ export interface MonacoEditorPaneProps {
   readonly readOnly?: boolean;
   /** A line to show once the file is open, as a reply cited it; a new object asks again. */
   readonly revealAt?: { readonly line: number; readonly column?: number };
+  /**
+   * Initial mode for previewable text files (Markdown, HTML, SVG). Tree opens
+   * default to `"source"` for editing; cited read-only document opens pass
+   * `"preview"` when no specific line was cited.
+   */
+  readonly defaultView?: FileViewMode;
   readonly onRequestRefresh?: () => void;
   readonly onOpenExternalEditor?: () => Promise<void>;
   /**
@@ -207,6 +230,19 @@ function subscribeEditorBaselineNotice(
 }
 
 export function MonacoEditorPane(props: MonacoEditorPaneProps) {
+  if (props.file.state === "image") {
+    return (
+      <ImageFilePane
+        checkoutLabel={props.checkoutLabel}
+        client={props.client}
+        file={props.file}
+        key={`${props.file.threadId}:${props.file.checkoutId}:${props.file.fileId}`}
+        {...(props.onOpenInDefaultApp === undefined
+          ? {}
+          : { onOpenInDefaultApp: props.onOpenInDefaultApp })}
+      />
+    );
+  }
   if (props.file.state === "read-only")
     return (
       <ReadOnlyFile
@@ -234,6 +270,15 @@ function AvailableEditor(
   const viewStore = useContext(WorkspaceViewStateContext);
 
   const [loadState, setLoadState] = useState<LoadState>({ kind: "loading" });
+  const previewKind = previewableTextFileKind(props.file.path);
+  const [viewMode, setViewMode] = useState<FileViewMode>(() =>
+    previewKind !== undefined && props.defaultView === "preview" && props.revealAt === undefined
+      ? "preview"
+      : "source",
+  );
+  useEffect(() => {
+    if (props.revealAt !== undefined) setViewMode("source");
+  }, [props.revealAt]);
   const [draft, setDraft] = useState("");
   const [agentSelection, setAgentSelection] = useState<{
     readonly selection: MonacoTextSelection;
@@ -632,9 +677,13 @@ function AvailableEditor(
   const cursor = useRef<MonacoEditorPosition>({ lineNumber: 1, column: 1 });
   const referenceSequence = useRef(0);
   const paneRef = useRef<HTMLElement>(null);
-  const [attributionHover, setAttributionHover] = useState<MonacoHoveredLine>();
+  const attributionHoverStore = useMemo(() => createAttributionHoverStore(), []);
   const [attributionTop, setAttributionTop] = useState(0);
   const [attribution, setAttribution] = useState<EditorLineAttributionRequest>();
+  const fileDiagnostics = useMemo(
+    () => language.diagnostics?.filter((item) => item.path === path),
+    [language.diagnostics, path],
+  );
   const readLineAttribution = path.startsWith("/") ? undefined : props.client.readLineAttribution;
   function askLineAttribution(startLine: number, endLine: number, top: number) {
     setAttributionTop(top);
@@ -1026,6 +1075,9 @@ function AvailableEditor(
       <span className="code-editor-pane__crumb-note">
         {props.checkoutLabel ?? String(checkoutId).slice(0, 8)}
       </span>
+      {previewKind === undefined ? null : (
+        <RenderedFileModeToggle mode={viewMode} onChange={setViewMode} />
+      )}
     </nav>
   );
 
@@ -1033,7 +1085,7 @@ function AvailableEditor(
     <section
       aria-label={`Code editor for ${props.file.path}`}
       className="code-editor-pane"
-      onPointerLeave={() => setAttributionHover(undefined)}
+      onPointerLeave={() => attributionHoverStore.set(undefined)}
       ref={paneRef}
       onFocus={(event) => {
         // Coming back to a file is when another file's edits may have changed
@@ -1318,28 +1370,26 @@ function AvailableEditor(
               })}
         />
       )}
-      {language.diagnostics === undefined ? null : (
+      {fileDiagnostics === undefined ? null : (
         <OctantCollapsible
           className="code-editor-pane__references"
-          summary={`Problems (${String(language.diagnostics.filter((item) => item.path === path).length)})`}
+          summary={`Problems (${String(fileDiagnostics.length)})`}
         >
-          {language.diagnostics.filter((item) => item.path === path).length === 0 ? (
+          {fileDiagnostics.length === 0 ? (
             <p>No problems reported for this file</p>
           ) : (
             <ul>
-              {language.diagnostics
-                .filter((item) => item.path === path)
-                .map((diagnostic, index) => (
-                  <li key={index}>
-                    <OctantButton
-                      size="sm"
-                      variant="ghost"
-                      onClick={() => setReveal({ range: toEditorRange(diagnostic.range) })}
-                    >
-                      {diagnostic.range.start.line + 1}: {diagnostic.message}
-                    </OctantButton>
-                  </li>
-                ))}
+              {fileDiagnostics.map((diagnostic, index) => (
+                <li key={index}>
+                  <OctantButton
+                    size="sm"
+                    variant="ghost"
+                    onClick={() => setReveal({ range: toEditorRange(diagnostic.range) })}
+                  >
+                    {diagnostic.range.start.line + 1}: {diagnostic.message}
+                  </OctantButton>
+                </li>
+              ))}
             </ul>
           )}
         </OctantCollapsible>
@@ -1382,84 +1432,85 @@ function AvailableEditor(
         <OctantAlert tone="warning">{loadState.message}</OctantAlert>
       ) : null}
       {loadState.kind === "ready" ? (
-        <MonacoEditorAdapter
-          controlsRef={editorControls}
-          toolbar={false}
-          ariaLabel={`Editor for ${props.file.path}`}
-          {...(props.onAddSelectionToChat === undefined
-            ? {}
-            : {
-                onAddSelectionToChat: (selection: MonacoTextSelection) => {
-                  setAgentSelection({ selection, baseline: draftRef.current });
-                  props.onAddSelectionToChat?.(selectionPrompt(props.file.path, selection));
-                },
-              })}
-          viewState={savedView?.kind === "editor" ? savedView : undefined}
-          {...(viewStore === undefined
-            ? {}
-            : {
-                onViewState: (view: MonacoEditorView) =>
-                  viewStore.write(viewKey, { kind: "editor", ...view }),
-              })}
-          language={props.file.language}
-          {...(props.client.readLanguage === undefined ? {} : { languageBridge })}
-          languageMarkers={languageMarkers}
-          reveal={reveal}
-          {...(props.loadRuntime === undefined ? {} : { loadRuntime: props.loadRuntime })}
-          modelUri={modelUri(props.file.checkoutId, props.file.fileId)}
-          {...(props.client.readLanguage === undefined ||
-          props.client.syncLanguageDocument === undefined
-            ? {}
-            : {
-                onCursorPosition: (position: MonacoEditorPosition) => {
-                  cursor.current = position;
-                },
-                onReferences: (position: MonacoEditorPosition) => void findReferences(position),
-              })}
-          {...(readLineAttribution === undefined
-            ? {}
-            : {
-                onLineAttribution: askLineAttribution,
-                onLineAttributionHover: (hover) =>
-                  setAttributionHover((current) =>
-                    current?.line === hover?.line && current?.top === hover?.top ? current : hover,
-                  ),
-              })}
-          onChange={(value) => {
-            setAttribution(undefined);
-            setDraft(value);
-            draftRef.current = value;
-            const nextDirty = value !== loadState.text;
-            setDirty(nextDirty);
-            dirtyRef.current = nextDirty;
-            if (nextDirty) {
-              props.draftStore?.write(draftKey, value);
-              if (props.draftStore?.read(`${draftKey}:base`) === undefined)
-                props.draftStore?.write(
-                  `${draftKey}:base`,
-                  editorFileRevision(metadataRef.current),
-                );
-            } else {
-              props.draftStore?.clear(draftKey);
-              props.draftStore?.clear(`${draftKey}:base`);
-            }
-            setMessage(props.draftStore?.error?.());
-          }}
-          {...(writable ? { onSave: save } : {})}
-          onReadySave={(save) => {
-            editorSave.current = save;
-          }}
-          debugDecorations={debugDecorations}
-          onToggleBreakpoint={toggleBreakpoint}
-          readOnly={!writable}
-          value={draft}
-        />
+        previewKind !== undefined && viewMode === "preview" ? (
+          <RenderedTextFilePreview fileName={props.file.path} kind={previewKind} text={draft} />
+        ) : (
+          <MonacoEditorAdapter
+            controlsRef={editorControls}
+            toolbar={false}
+            ariaLabel={`Editor for ${props.file.path}`}
+            {...(props.onAddSelectionToChat === undefined
+              ? {}
+              : {
+                  onAddSelectionToChat: (selection: MonacoTextSelection) => {
+                    setAgentSelection({ selection, baseline: draftRef.current });
+                    props.onAddSelectionToChat?.(selectionPrompt(props.file.path, selection));
+                  },
+                })}
+            viewState={savedView?.kind === "editor" ? savedView : undefined}
+            {...(viewStore === undefined
+              ? {}
+              : {
+                  onViewState: (view: MonacoEditorView) =>
+                    viewStore.write(viewKey, { kind: "editor", ...view }),
+                })}
+            language={props.file.language}
+            {...(props.client.readLanguage === undefined ? {} : { languageBridge })}
+            languageMarkers={languageMarkers}
+            reveal={reveal}
+            {...(props.loadRuntime === undefined ? {} : { loadRuntime: props.loadRuntime })}
+            modelUri={modelUri(props.file.checkoutId, props.file.fileId)}
+            {...(props.client.readLanguage === undefined ||
+            props.client.syncLanguageDocument === undefined
+              ? {}
+              : {
+                  onCursorPosition: (position: MonacoEditorPosition) => {
+                    cursor.current = position;
+                  },
+                  onReferences: (position: MonacoEditorPosition) => void findReferences(position),
+                })}
+            {...(readLineAttribution === undefined
+              ? {}
+              : {
+                  onLineAttribution: askLineAttribution,
+                  onLineAttributionHover: attributionHoverStore.set,
+                })}
+            onChange={(value) => {
+              setAttribution(undefined);
+              setDraft(value);
+              draftRef.current = value;
+              const nextDirty = value !== loadState.text;
+              setDirty(nextDirty);
+              dirtyRef.current = nextDirty;
+              if (nextDirty) {
+                props.draftStore?.write(draftKey, value);
+                if (props.draftStore?.read(`${draftKey}:base`) === undefined)
+                  props.draftStore?.write(
+                    `${draftKey}:base`,
+                    editorFileRevision(metadataRef.current),
+                  );
+              } else {
+                props.draftStore?.clear(draftKey);
+                props.draftStore?.clear(`${draftKey}:base`);
+              }
+              setMessage(props.draftStore?.error?.());
+            }}
+            {...(writable ? { onSave: save } : {})}
+            onReadySave={(save) => {
+              editorSave.current = save;
+            }}
+            debugDecorations={debugDecorations}
+            onToggleBreakpoint={toggleBreakpoint}
+            readOnly={!writable}
+            value={draft}
+          />
+        )
       ) : null}
       {readLineAttribution === undefined || loadState.kind !== "ready" ? null : (
-        <CodeLineAttributionPopover
+        <LiveLineAttributionPopover
+          store={attributionHoverStore}
           client={readLineAttribution}
           threadId={threadId}
-          hoveredLine={attributionHover}
           top={attributionTop}
           request={
             attribution?.kind !== "read" ||
@@ -1475,6 +1526,52 @@ function AvailableEditor(
   );
 }
 
+interface AttributionHoverStore {
+  readonly get: () => MonacoHoveredLine | undefined;
+  readonly set: (next: MonacoHoveredLine | undefined) => void;
+  readonly subscribe: (listener: () => void) => () => void;
+}
+
+function createAttributionHoverStore(): AttributionHoverStore {
+  let value: MonacoHoveredLine | undefined;
+  const listeners = new Set<() => void>();
+  return {
+    get: () => value,
+    set: (next) => {
+      if (value?.line === next?.line && value?.top === next?.top) return;
+      value = next;
+      for (const listener of listeners) listener();
+    },
+    subscribe: (listener) => {
+      listeners.add(listener);
+      return () => listeners.delete(listener);
+    },
+  };
+}
+
+function LiveLineAttributionPopover(props: {
+  readonly store: AttributionHoverStore;
+  readonly client: NonNullable<CodeClient["readLineAttribution"]>;
+  readonly threadId: CodeThreadId;
+  readonly top: number;
+  readonly request: EditorLineAttributionRequest | undefined;
+  readonly onAsk: (startLine: number, endLine: number, top: number) => void;
+  readonly onClose: () => void;
+}) {
+  const hoveredLine = useSyncExternalStore(props.store.subscribe, props.store.get, props.store.get);
+  return (
+    <CodeLineAttributionPopover
+      client={props.client}
+      threadId={props.threadId}
+      hoveredLine={hoveredLine}
+      top={props.top}
+      request={props.request}
+      onAsk={props.onAsk}
+      onClose={props.onClose}
+    />
+  );
+}
+
 function breakpointLimitText(outcome: BreakpointToggle): string | undefined {
   switch (outcome) {
     case "added":
@@ -1487,6 +1584,71 @@ function breakpointLimitText(outcome: BreakpointToggle): string | undefined {
     case "invalid-line":
       return "This is not a valid breakpoint line.";
   }
+}
+
+function ImageFilePane(props: {
+  readonly checkoutLabel?: string | undefined;
+  readonly client: Pick<CodeClient, "content">;
+  readonly file: Extract<CodeEditorFileProjection, { readonly state: "image" }>;
+  readonly onOpenInDefaultApp?: () => Promise<void>;
+}) {
+  const [load, setLoad] = useState<
+    | { readonly kind: "loading" }
+    | { readonly kind: "ready"; readonly bytes: Uint8Array }
+    | { readonly kind: "unavailable" }
+  >({ kind: "loading" });
+  const contentId = props.file.content.contentId;
+  useEffect(() => {
+    let active = true;
+    setLoad({ kind: "loading" });
+    void props.client
+      .content(contentId)
+      .then((bytes) => {
+        if (active) setLoad({ kind: "ready", bytes });
+      })
+      .catch(() => {
+        if (active) setLoad({ kind: "unavailable" });
+      });
+    return () => {
+      active = false;
+    };
+  }, [props.client, contentId]);
+
+  return (
+    <section aria-label={`Image preview for ${props.file.path}`} className="code-editor-pane">
+      <nav aria-label="File location" className="code-editor-pane__crumbs">
+        <span className="code-editor-pane__path">
+          {props.file.path.split("/").map((part, index) => (
+            <span key={index}>
+              {index > 0 ? <span aria-hidden="true"> / </span> : null}
+              {part}
+            </span>
+          ))}
+        </span>
+        <span className="code-editor-pane__crumb-note">Read only</span>
+        <span className="code-editor-pane__crumb-note">
+          {props.checkoutLabel ?? String(props.file.checkoutId).slice(0, 8)}
+        </span>
+      </nav>
+      {load.kind === "loading" ? <p role="status">Loading image…</p> : null}
+      {load.kind === "unavailable" ? (
+        <OctantAlert tone="warning">
+          The image could not be loaded. Reconnect and open it again.
+        </OctantAlert>
+      ) : null}
+      {load.kind === "ready" ? (
+        <RenderedImagePreview
+          byteLength={props.file.metadata.byteLength}
+          bytes={load.bytes}
+          fileName={props.file.path}
+          mediaType={props.file.mediaType}
+          {...(props.onOpenInDefaultApp === undefined
+            ? {}
+            : { onOpenInDefaultApp: props.onOpenInDefaultApp })}
+        />
+      ) : null}
+    </section>
+  );
 }
 
 function ReadOnlyFile(props: {

@@ -46,10 +46,12 @@ export function ComposerPoolControl(props: ComposerPoolControlProps) {
   const [query, setQuery] = useState("");
   const [selectedKeys, setSelectedKeys] = useState<ReadonlySet<string>>(new Set());
   const [mixedVendorAllowed, setMixedVendorAllowed] = useState(false);
+  const [higherCostFallbackAllowed, setHigherCostFallbackAllowed] = useState(false);
   const [applying, setApplying] = useState(false);
   const [error, setError] = useState<string | undefined>(undefined);
   const statusId = useId();
   const applyHintId = useId();
+  const higherCostHintId = useId();
 
   // A local binding narrows where the property does not, and a narrowed value
   // is the answer here: asserting past `undefined` claims knowledge the
@@ -74,6 +76,7 @@ export function ComposerPoolControl(props: ComposerPoolControlProps) {
             ),
         ),
     );
+    setHigherCostFallbackAllowed(pool?.higherCostFallbackAllowed === true);
     setQuery("");
     setError(undefined);
   }
@@ -158,7 +161,7 @@ export function ComposerPoolControl(props: ComposerPoolControlProps) {
       candidates,
       mixedVendorEnabled: true,
       fallbackAllowed: true,
-      higherCostFallbackAllowed: false,
+      higherCostFallbackAllowed,
     } as MultiModelPool);
   }
 
@@ -172,7 +175,7 @@ export function ComposerPoolControl(props: ComposerPoolControlProps) {
         title="Multi-model pool editor"
         trigger={
           <>
-            <Layers aria-hidden="true" size={14} />
+            <Layers aria-hidden="true" size={16} />
             <span>
               {pool === undefined ? "Use multiple models" : `Pool · ${pool.candidates.length}`}
             </span>
@@ -261,6 +264,23 @@ export function ComposerPoolControl(props: ComposerPoolControlProps) {
                 </p>
               </div>
             ) : null}
+            <div className="composer-pool-control__fallback-cost">
+              <label className="composer-pool-control__option-label">
+                <OctantCheckbox
+                  aria-describedby={higherCostHintId}
+                  aria-label="Allow higher-cost fallback"
+                  checked={higherCostFallbackAllowed}
+                  className="window-no-drag"
+                  disabled={applying}
+                  onChange={(event) => setHigherCostFallbackAllowed(event.currentTarget.checked)}
+                />
+                <span>Allow higher-cost fallback</span>
+              </label>
+              <p className="composer-pool-control__disclosure" id={higherCostHintId}>
+                Allow fallback to pricier or unpriced models (such as local or custom models) when
+                the first model is unavailable.
+              </p>
+            </div>
             {error === undefined ? null : (
               <OctantAlert className="composer-pool-control__error" tone="danger">
                 {error}

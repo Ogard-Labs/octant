@@ -135,12 +135,12 @@ mechanisms are:
   exception to the wider one. Full access shows a one-time warning the first
   time a machine or a Project picks it.
 
-  | Level                                    | Who approves tool calls                                                                                                           | Prompt-injection gate                                       | Sandbox                                                                                                                                         | Git and pull requests                                                                                      | Default for                                                               |
-  | ---------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------- | ----------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------- |
-  | Guarded (Ask first)                      | The person, for anything with effects                                                                                             | On: fresh confirmation after reading outside content        | Octant's OS confinement plus the provider's                                                                                                     | Opens and updates pull requests after asking; merges only when the person asked                            | Ask first in the first-run picker; the fallback where no reviewer can run |
-  | Guarded with edits waived (Accept edits) | The person, except file edits inside the folder                                                                                   | On                                                          | Octant's plus the provider's                                                                                                                    | As Guarded                                                                                                 | Accept edits in the first-run picker                                      |
-  | Reviewed (Auto)                          | A reviewer the person chooses: the provider's own or [Octant Shield](shield.md#octant-shield-1); the person for what it escalates | On                                                          | Octant's plus the provider's                                                                                                                    | As Guarded, with the reviewer standing in for the person's click                                           | Auto in the first-run picker, pre-selected                                |
-  | Full access                              | Nobody: no prompts, every approval answered allow                                                                                 | Off: outside content is recorded and marked, never a prompt | None: no Octant sandbox and no provider sandbox; protected files are guarded by redaction, and Octant's own tools refuse only provider sign-ins | Opens, updates, merges, and force-pushes the pull requests and branches the person asked for in the thread | Full access in the first-run picker, never pre-selected                   |
+  | Level                                    | Who approves tool calls                                                                                                           | Prompt-injection gate                                       | Sandbox                                                                                                                                         | Git and pull requests                                                                                                                                                     | Default for                                                               |
+  | ---------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------- | ----------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------- |
+  | Guarded (Ask first)                      | The person, for anything with effects                                                                                             | On: fresh confirmation after reading outside content        | Octant's OS confinement plus the provider's                                                                                                     | Opens and updates pull requests after asking; merges unless the person turned the Project's Agents may merge switch off                                                   | Ask first in the first-run picker; the fallback where no reviewer can run |
+  | Guarded with edits waived (Accept edits) | The person, except file edits inside the folder                                                                                   | On                                                          | Octant's plus the provider's                                                                                                                    | As Guarded                                                                                                                                                                | Accept edits in the first-run picker                                      |
+  | Reviewed (Auto)                          | A reviewer the person chooses: the provider's own or [Octant Shield](shield.md#octant-shield-1); the person for what it escalates | On                                                          | Octant's plus the provider's                                                                                                                    | As Guarded, with the reviewer standing in for the person's click                                                                                                          | Auto in the first-run picker, pre-selected                                |
+  | Full access                              | Nobody: no prompts, every approval answered allow                                                                                 | Off: outside content is recorded and marked, never a prompt | None: no Octant sandbox and no provider sandbox; protected files are guarded by redaction, and Octant's own tools refuse only provider sign-ins | Opens and updates the pull requests the person asked for, merges unless the person turned Agents may merge off, and force-pushes only when the person asked in the thread | Full access in the first-run picker, never pre-selected                   |
   - **Full access means no sandbox and no prompts,** as in the providers'
     own apps (maintainer decision, 2026-10-31). Per runtime: Claude Code
     runs `permissionMode: "bypassPermissions"`; Codex runs
@@ -149,23 +149,27 @@ mechanisms are:
     OS sandbox, and Octant answers each of their approval requests allow.
     The network is open. No class still prompts at this level, irreversible
     actions and publishing to an outside target included, apart from the
-    closed list in the Full access rule below. An agent acts on
-    pull requests, pushes, and merges only because the person asked in the
-    thread; that is behavior, journaled, not a prompt.
+    closed list in the Full access rule below. An agent acts on pull requests
+    and pushes because the person asked in the thread, and merges unless the
+    person turned the Project's Agents may merge switch off (maintainer
+    decision, 2026-12-07); that is behavior, journaled, not a prompt.
   - **The Full access rule.** At Full access, in Work and Code, nothing
     prompts, nothing expires into a refusal, and nothing is refused because
     the thread read outside content, except the closed list below (maintainer
     request, 2026-11-12). The list is the whole of it: a rule anywhere in the
     specifications that asks at Full access and is not on the list is wrong,
     and the list wins. Adding an ask at Full access means adding it here in
-    the same change, with its reason.
+    the same change, with its reason. A step a playbook's author wrote as an ask is that
+    author's question to the person, not a host ask, and is not on the list
+    ([Coordinator threads: Playbooks](coordinator-threads.md#playbooks)).
     1. Every hard line: no telemetry, secrets never journaled, signed
        updates, authority checked on the host, the journal, Plan read-only,
        spend ceilings, and an agent never marking a thread Done.
-    2. Merge, plain force-push, and push to the default branch through
-       Octant's own pull-request tool or Octant Harness, which follow the
-       pull-request merge rules and the Project's "Agents may merge"
-       switch. A provider's own commands are not on the list outside
+    2. Plain force-push and push to the default branch through Octant's own
+       pull-request tool or Octant Harness, and a merge there while the
+       Project's "Agents may merge" switch is off. The switch is on by default,
+       and with it on an agent merges with no card (maintainer decision,
+       2026-12-07). A provider's own commands are not on the list outside
        Strict ([Octant adds no restrictions of its own unless Strict is on](#approval-policies);
        built for Octant Shield's forge hard lines).
     3. Computer use under Strict: outside Strict, Full access needs no
@@ -190,10 +194,11 @@ mechanisms are:
     thread there exactly as a local window does, with no owner-device
     requirement and no extra unlock, and an agent grant runs at Full access
     when the person chose that level for the grant (maintainer decision,
-    2026-11-12). An agent creating
-    or confirming a routine is not on the list either: at this level the
-    routine is created, active unless the person's Settings keep it paused,
-    and shown in the thread, which is behavior, not an ask. Built: the server takes the thread, Project, and default
+    2026-11-12). An agent creating,
+    confirming, resuming, editing, deleting, or running a routine now is not
+    on the list either: at this level a new routine is created, active unless
+    the person's Settings keep it paused, and shown in the thread, and the
+    other changes run without a card, which is behavior, not an ask. Built: the server takes the thread, Project, and default
     commands from such a device in Work and Code and journals the device as
     their actor; the paired browser's shell and the phone show the thread
     mode, the Project default, and the default for new threads, with the
@@ -215,15 +220,19 @@ mechanisms are:
     friction for the person and stops nobody else. What protects the host is
     unchanged: the device's own key, the pinned host identity, bounded
     sessions, the journal recording every action with the device as its
-    actor, and revocation, which ends the device's reach at once. Not built
-    yet: the rules this replaces still ask today. A device the hub's roster
-    introduced is refused Full access unless the host honors it as an owner
-    device acting as its person (maintainer decision, 2026-11-30). One the
-    person requires an unlock of has no unlock of its own for the choice on
-    these routes (maintainer decision, 2026-11-13) and reaches Full access
-    only through the hub's owner posture recovery
+    actor, and revocation, which ends the device's reach at once. The earlier
+    2026-11-12 Full-access scope hold is retired (maintainer decision,
+    2026-12-11). A device the hub's roster introduced is refused Full access
+    unless the host honors it as an owner device acting as its person
+    (maintainer decision, 2026-11-30). One the person requires an unlock of has
+    no unlock of its own for the choice on these routes (maintainer decision,
+    2026-11-13) and reaches Full access only through the hub's owner posture
+    recovery
     ([Hub and spokes: owner devices](hub-and-spokes.md#owner-devices)).
-    Each owning section marks its own.
+    On Windows, Strict confinement covers Codex Strict phase 1 and AppContainer
+    extension workers; AppContainer-boxing arbitrary Windows shells and
+    non-Codex CLIs below Full access is dropped (maintainer decision,
+    2026-12-11; [Windows confinement](windows-confinement.md#windows-below-full-access)).
 
   - **Unattended work.** At every level a wait is the safe state, so an ask
     never turns into a refusal by timing out: an unanswered approval or
@@ -544,7 +553,7 @@ settings sandbox on|off [--work]`. Only a window on this host or a device
     secret-path refusal, and a path outside the Project's folders asks
     through the gate (Reviewed's reviewer decides it) rather than being
     refused; Plan refuses it (maintainer decision, 2026-11-14;
-    [detail](provider-runtimes.md#full-built-in-tool-set)).
+    [detail](runtime-claude.md#full-built-in-tool-set)).
     [Octant Shield](shield.md#octant-shield-1)'s Watcher flags a call that names a
     protected path and the Octant Harness's secret-then-network commands are
     tagged, both journaled and never blocking (the
@@ -567,8 +576,8 @@ settings sandbox on|off [--work]`. Only a window on this host or a device
     output, transcripts, logs, the journal, and exports, spend
     ceilings, remote clients never exceeding the host, an agent never
     marking a thread Done, credentials reaching providers only through the
-    credential broker, Plan read-only, and an agent never merging or
-    force-pushing on its own initiative. A level changes who answers and
+    credential broker, Plan read-only, and an agent never force-pushing on its
+    own initiative. A level changes who answers and
     what Octant confines, never those.
   - **First run asks.** The first run asks once which mode new threads start
     in. The picker lists, in this order: Auto (Recommended; Reviewed, with the
@@ -607,10 +616,48 @@ settings sandbox on|off [--work]`. Only a window on this host or a device
     Strict still writes on, off, or the Project's preference (`inherit`); the
     host decides each, never the menu
     ([Thread view: Mode menu](thread-view.md#mode-menu)).
-  - **Computer asks below Full access (and under Strict at Full access):**
-    outside Strict, Full access requires no first-action approval (maintainer
-    decision, 2026-11-19). Below Full access (and under Strict), it asks at
-    the first action in each application, once per thread, and offers
+  - **Octant's own tools ask only under Strict.** Outside Strict, below Full
+    access, Octant's own agent tools act as at Full access, with no card: the
+    pull-request tool's `update`, `comment`, `ci-rerun`, `guide-write` and a
+    watch's resume prompt; tracker writes; Project, environment and theme
+    writes; an agent's routine suggestion, follow-up and finish wait; Project
+    memory writes; the Browser's site, upload, download, page script and
+    `type-secret` asks; Computer's first action in each app, `type-secret`, and
+    a transfer to a desktop on this computer or an extension of one; images, clips, narration and
+    transcripts (a request with reference images keeps its card at every
+    level); and booting, shutting down, recording or rotating a Simulator
+    or emulator, and the media tools' create-only saves (maintainer decision, 2026-12-07);
+    and an agent's move of its Code thread into a worktree of its own
+    (maintainer decision, 2026-12-07, applied to this tool on 2026-12-09; before, it asked at every level by a decision of 2026-11-26; [Code checkouts and worktrees](code-worktrees.md)). Plan
+    refuses writes, Strict asks as before, a call whose Strict cannot be read
+    asks as under Strict, and the Full access rule's closed list asks at every
+    level. Commands, builds and device input (`octant_terminal`,
+    `octant_debug`, `octant_report_finished` checks, `octant_credential` runs,
+    and the other `octant_apple` and `octant_android` effects) follow the
+    thread's level, as a provider's own shell does. A helper run and an
+    automation run read the Strict of the thread they work for, and so does
+    a terminal's Browser grant on a signed-in page lent to it: a helper's
+    Browser, pictures and Simulator or emulator lifecycle, and an
+    automation's Browser and worktree move, ask nothing outside that thread's
+    Strict; an automation's move is refused under Strict below Full access,
+    where nobody attends to answer. On a
+    Private page a terminal grant has no page tools, uploads, downloads or
+    secrets at any level, so nothing there asks. Remembered grants stay for
+    Strict. One change reaches Strict too: "Agents may comment on pull
+    requests", "Agents may update linked issues" and "Agents may write Project
+    memory without asking" read as on until the person turns them off, as
+    "Agents may merge" does, so under Strict a Project that never set them no
+    longer asks for a pull-request comment, a linked-issue update or a Project
+    memory write (maintainer decision, 2026-12-08). Under Strict the
+    outside-content rule still asks for comments and issue updates; a memory
+    write has no such rule, and is marked agent-written and shown in the
+    thread. Turning a switch off brings its ask back, and an unlinked or new
+    issue still asks under Strict below Full access. Rationale: an ask that does not show at Full access outside Strict
+    protects no hard line, so below it it only adds friction a provider's own
+    app does not. Built.
+  - **Computer asks only under Strict:** outside Strict, no level requires
+    first-action approval (maintainer decisions, 2026-11-19 and 2026-12-07).
+    Under Strict, it asks at the first action in each application, once per thread, and offers
     **Remember for this Project** (journaled per Project and application,
     visible and forgettable in Settings › Computer use). The Browser asks only
     on a signed-in profile, at every level; a Private page asks nothing at any
@@ -669,8 +716,14 @@ settings sandbox on|off [--work]`. Only a window on this host or a device
     separate switch, replays as Full access; nothing recorded is dropped.
   - **Subagents start at their parent's level** and go lower only when the
     person says so; a child run never exceeds its parent. A routine runs at
-    the level the person picked when creating it, Full access included, and
-    captured then ([Routines](routines.md#routines-and-the-automation-center)).
+    the level it was given, Full access included, in a thread or in new
+    threads: the level the person picked, or for a Work or Code routine an
+    agent created, the level of the turn that created it; a person's routine
+    in a thread with none follows the thread's level. An agent's repeating
+    routine in its own thread is created with no card outside Plan and
+    Strict; the host setting **Confirm automations an agent repeats in its own
+    thread**, off by default, adds the card
+    ([Routines](routines.md#routines-and-the-automation-center)).
   - **Work and Code are guarded identically.** A level means the same in
     both modes: who approves each command, write, Git operation, and native
     tool, and what confines it. Work's focus hides developer surfaces, never
@@ -689,7 +742,8 @@ settings sandbox on|off [--work]`. Only a window on this host or a device
   runtime, and nothing asks there, a publish of a Project file to a
   provider's hosted service included. A review reply posted under the
   person's name asks only below Full access and only where the Project's
-  "Agents may comment on pull requests" switch is off or the thread has read
+  "Agents may comment on pull requests" switch (on by default; maintainer
+  decision, 2026-12-07) is off or, under Strict, the thread has read
   outside content
   ([Modes](../architecture.md#modes-chat-work-and-code)).
   Built in Code for Mistral Vibe's auto-approve mode, the one ACP profile that
@@ -736,8 +790,9 @@ settings sandbox on|off [--work]`. Only a window on this host or a device
     the host made up would claim a review that did not happen, and the
     product stance is honest capability reports over a uniform-looking row.
   - **Hard lines apply after the provider says yes.** A provider's approval
-    never stands in for the person's request to merge or force-push, never
-    reaches another thread's branch, and never writes in Plan; the host
+    never stands in for the person's request to force-push or for the person's
+    approval of a merge where the Project's Agents may merge switch is off,
+    never reaches another thread's branch, and never writes in Plan; the host
     refuses those whatever the review answered.
   - **What it escalates goes to the person,** through the ordinary approval
     path. Under Strict the injection gate stays on at this level: on a thread
@@ -824,7 +879,7 @@ settings sandbox on|off [--work]`. Only a window on this host or a device
   sandbox (below). Under Strict Claude Code's Accept edits runs Claude's
   `default` mode and Octant waives in-root edits itself, and Octant's gate
   judges each call before Claude's own rules see the ones it would ask about
-  ([Provider runtimes: Full built-in tool set](provider-runtimes.md#full-built-in-tool-set)).
+  ([Provider runtimes: Full built-in tool set](runtime-claude.md#full-built-in-tool-set)).
   The Codex column is today's; its sandbox changes per
   [Providers run in their own sandbox](provider-confinement.md#sandbox-and-confinement-matrix) (designed,
   not built for Codex).
@@ -1021,7 +1076,7 @@ settings sandbox on|off [--work]`. Only a window on this host or a device
     thread's file rules (a file outside the Project asks below Full access).
     Chat and Plan offer the read-only actions; publishing needs Work or
     Code. Each thread publishes as its own Claude account; see
-    [Provider runtimes: Claude artifacts](provider-runtimes.md#claude-code).
+    [Provider runtimes: Claude artifacts](runtime-claude.md).
   - **Project trust.** Adding a Project, or adding an extra folder to a
     thread or Project, in Octant is the person's trust decision for every
     agent on that Project's threads (maintainer decision, 2026-11-18,
@@ -1097,15 +1152,25 @@ settings sandbox on|off [--work]`. Only a window on this host or a device
     and no kept choice, the card is skipped and the image is made on a default
     profile (the one the person names in Settings, else the first ready one)
     on its default model. "Ask again" in Project Overview still brings the
-    card back. Strict keeps today's card. Built: Settings › Voice & images ›
-    At Full access names the profile.
+    card back. Strict keeps today's card. Outside Strict below Full access no
+    card shows either (maintainer decision, 2026-12-07). At every level outside
+    Strict, Full access included, one order picks the profile: the Project's
+    kept choice, the Settings default, a ready profile the agent names (its
+    model when that profile allows it, else the default), then the first
+    ready one; there is no refusal for several ready (maintainer decision,
+    2026-12-08). At Full access the agent's name replaces an arbitrary first
+    pick, the one change there. Reference images keep the card at every
+    level. Built: Settings › Voice & images › Used without asking names the
+    profile.
   - **Resource queue.** A launch waiting on the host's
     [local work resource limits](host-lifecycle.md#local-work-resource-limits) keeps waiting,
     cancellable and shown as waiting, instead of being refused after 30
     minutes; the operation's own deadline and the queue's 128 entries stay
     (built).
-  - **Browser page scripts in Work.** Below Full access a Work thread gets
-    Code's one-use, exact-source script permission under the same rules
+  - **Browser page scripts in Work.** Below Full access a Work thread outside
+    Strict runs a page script with no card (maintainer decision, 2026-12-07); where its Strict
+    cannot be read it gets Code's one-use, exact-source script permission
+    under the same rules
     ([Browser for agents: Bounded page scripts](browser-agent-tool.md#bounded-page-scripts));
     built: both tools ask through one shared function
     (`browserPageScriptPermission.ts`), and under the thread's Strict, read
@@ -1145,7 +1210,7 @@ settings sandbox on|off [--work]`. Only a window on this host or a device
   - **Loop detection.** Six consecutive identical tool calls in one turn —
     same tool name and same canonical sorted-key JSON input, with no other
     tool call in between — on providers whose runtime events carry tool inputs
-    ([Provider runtimes: Loop detection and provider tool inputs](provider-runtimes.md#loop-detection-and-provider-tool-inputs))
+    ([Provider runtimes: Loop detection and provider tool inputs](runtime-claude.md#loop-detection-and-provider-tool-inputs))
     are handled without stopping outside Strict: at every level outside Strict,
     Octant journals `turn-loop-noticed` (`chat.turn-loop-noticed@1`,
     `work.turn-loop-noticed@1`, or Code's `turn-loop-noticed`) with the tool
@@ -1235,6 +1300,11 @@ settings sandbox on|off [--work]`. Only a window on this host or a device
     up to an hour, and the host refuses a wait past the setting; a Claude Code
     thread still ends one tool call at eleven minutes; maintainer decision,
     2026-11-19; built).
+  - **Element picker.** How many objects a pick lists to name a component
+    (32, up to 1,024) and how deep it follows them from the node (8, up to 64) are host settings with those defaults; past either, the pick adds the
+    element without its component
+    ([Picking an element](browser-captures.md#picking-an-element);
+    maintainer decision, 2026-12-07; built).
   - **Harness asks.** The native harness's 32 waiting approvals and 32
     waiting questions across the host apply under Strict only; outside
     Strict an ask waits until answered or its turn stops (maintainer
@@ -1306,7 +1376,7 @@ settings sandbox on|off [--work]`. Only a window on this host or a device
   pane mouse input). The paired browser offers the Project terminal and
   Private page under **Project tools** in Work and Code, as a list of the
   Project's own tools with the Project's running terminals to pick up, and
-  **Import HTML…** alone in a Chat thread's Canvas
+  both Create Canvas and **Import HTML…** in a Chat thread's Canvas
   tools; paired web/phone UI screens for the remaining newly admitted surfaces
   are UI follow-ups. The phone offers the same three from a thread's Views and
   panes (the terminal as plain lines of output and a line to run), and answers
@@ -1325,10 +1395,9 @@ settings sandbox on|off [--work]`. Only a window on this host or a device
   records carry a versioned device principal
   ([Paired devices and cloud jobs](provider-runtimes.md#provider-cloud-jobs),
   [Server Projects: Paired devices](server-projects.md#paired-devices)).
-  Each is listed in
-  [Decisions and requirements](decisions.md#paired-devices-act-as-the-person).
-  Each owning section keeps its own UI or protocol follow-up note until
-  finished. A device the host knows only through the hub's roster is unchanged.
+  Each is covered under
+  [Remote client authority](remote-client-authority.md#remote-client-authority-and-pairing).
+  A device the host knows only through the hub's roster is unchanged.
 
   **Provider reach Octant no longer narrows** (maintainer decision,
   2026-11-16; partly built: Ollama off loopback, Bedrock's AWS profile and
@@ -1356,7 +1425,7 @@ settings sandbox on|off [--work]`. Only a window on this host or a device
     floor. OpenCode's Octant tools were already offered at Full access on any
     release that accepts them (`mixed`); its isolation attestation is a
     launch-confinement proof and keeps its exact releases
-    ([Provider runtimes: Probe before a profile ships](provider-runtimes.md#probe-before-a-profile-ships)).
+    ([Provider runtimes: Probe before a profile ships](runtime-acp.md#probe-before-a-profile-ships)).
   - **Linux parity.** Octant's tools reach OpenCode and ACP agents on Linux
     as on macOS (built: the launch reaches the tool bridge on the shared host
     network, or through the egress forwarder's loopback relay for the
@@ -1442,11 +1511,11 @@ settings sandbox on|off [--work]`. Only a window on this host or a device
     the person may answer exactly those calls, once each. A hosted (HTTP)
     server works in Plan; one that runs on this computer may not start where
     Plan's sandbox starts no program (OpenCode on macOS), which the Settings
-    page says. A tool's `readOnlyHint` pre-suggesting the mark has no place
-    to appear, and stays unbuilt until one exists. Octant never connects to a
-    provider's own servers to read it, and keeps not connecting. The servers
-    Octant does connect to (installed MCP extensions and connectors) carry no
-    mark, because in Plan each of their calls is put to the person.
+    page says. Using a tool's `readOnlyHint` to pre-suggest the mark is retired
+    (maintainer decision, 2026-12-11): Octant never connects to a provider's
+    own servers to read annotations, and servers Octant connects to (installed
+    MCP extensions and connectors) carry no mark because in Plan each of their
+    calls is put to the person.
   - **Provider memory, read-only** (built for Claude Code and Codex). Claude
     Code loads its memory in Plan and Chat with the account's memory setting
     on: the account's `CLAUDE.md` (in Chat the only instruction file, since
@@ -1703,9 +1772,14 @@ approval-gated` command that undoes it. The terminal shows no one-time
   the mode control's tooltip says while such a turn runs). A persistence
   change alone therefore does not ask again: the allow is delivered for that
   one call (`scope: "once"`), so nothing is remembered beyond what either
-  setting allows. Otherwise a Code thread that keeps answers for its session
-  names that on each allow, in place of the host's default
-  ([Provider runtimes](provider-runtimes.md#the-threads-own-persistence)). Plan still refuses an allow. Every answer the host refuses
+  setting allows. Otherwise a Code thread that keeps answers for its session,
+  or a Work thread where the host's default does, names that only on an
+  allow the person chose to keep (Allow for this session); every other allow
+  holds for one call
+  ([Provider runtimes](runtime-acp.md#the-threads-own-persistence)).
+  Anyone who may answer the ask may keep it for the session, in Work as in
+  Code: a window on this computer, a device paired at Full or at Approve and
+  steer, and a hub-introduced device within its Act item. Plan still refuses an allow. Every answer the host refuses
   names its reason in words, among them a request that no longer waits (it
   was answered, withdrawn, or its turn ended), Plan, and a provider session
   that is gone; a delivered answer is journaled as `approval-answered` on the
@@ -1735,16 +1809,39 @@ approval-gated` command that undoes it. The terminal shows no one-time
   checks the window or device and the request before anything runs, and a card
   never takes focus when it appears, so a keystroke meant for the composer
   never answers it. Answers stand in a dialog's order: the way out first, a
-  further choice quiet between (Remember for this Project, Allow for this
+  further choice as a secondary button between (Remember for this Project, Allow for this
   session, Always allow), and the answer that proceeds last; for a provider
-  approval that can be remembered, Deny, Remember for this Project, Allow once.
+  approval that can be remembered, Deny, Remember for this Project, Allow once;
+  for a provider runtime's ask its runtime can keep for the session, Deny,
+  Allow for this session, Allow once, or Deny and Allow for this session where
+  the agent offers no one-call answer.
   The drawing put Remember first; the earlier order was kept so the answer
   that proceeds stays at the trailing edge, where the eye and Tab meet it last.
-  Allow once never remembers, and remembering is never the default. A row that
+  Allow once never remembers or keeps an answer for the session, and neither
+  is ever the default. The host marks an ask its runtime can keep
+  (`answers.session`, `offered` or `only`) only where answers are kept for the
+  session where the ask stands: a Code thread set to Current session only, or
+  Work under that host default. A row that
   answers in place (Needs you, the Inbox, a board card, the sidebar's hover
   card) offers Deny and the approving answer with the same buttons and never
   remembers. No card adds a key of its own to answer it, and Enter never
-  grants access.
+  grants access. A provider runtime's tool-call ask also offers a secondary
+  Decline with a reason: it opens one field, as long as an ordinary message
+  may be, and hides the approving answers; Deny is then the only submit, empty
+  text is a plain denial, Enter adds a line, and Back closes the field and
+  keeps nothing. Anyone who may answer the ask may give a reason. Claude Code
+  takes it with the denial and the transcript shows it as a message sent into
+  the running turn; every other runtime takes no reason, so the answering
+  client sends it as its next message. A level change, an app-managed ask, the
+  Octant Harness card, an ask answered on a child run's behalf and a row that
+  answers in place offer no reason. The host marks an ask that takes one
+  (`answers.reason`) only to a reader that asks for it
+  ([Host protocol](host-protocol.md#request-and-response-decoding)).
+  A Work or Code message sent now declines every approval card its thread
+  shows, its text the first one's reason where the runtime takes one, and a
+  message kept for the next turn or sent into a paused or held queue declines
+  none
+  ([Thread view](thread-view.md#message-queue-and-stop)).
 - **Pending requests across modes.** `GET /api/pending-requests` returns every
   approval, question, and turn decision (next item) the calling window can
   answer, oldest waiting first,
@@ -1855,7 +1952,7 @@ approval-gated` command that undoes it. The terminal shows no one-time
   because the row is how a person finds a request on a thread they are not
   looking at. Answering still goes through that route after the row opens the
   thread. A disabled parent mode is not listed. This pending-request projection lists Work and Code children only;
-  Chat's [Agents dock](workspace.md#subagents) does not extend that scope. An approval a child raises still covers that request only and
+  Chat's [Agents dock](workspace-tool-lifecycles.md#subagents) does not extend that scope. An approval a child raises still covers that request only and
   never offers a remembered grant. A Code turn's Browser site ask
   is a Code approval and is listed with `browserOrigin`, the site it waits to
   open, which a provider's own approval never carries. Every Code and Work

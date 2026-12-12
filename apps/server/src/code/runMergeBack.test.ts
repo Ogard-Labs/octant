@@ -1,9 +1,9 @@
 import {
-  decodeCodeOperationEventFrame,
   decodeCodeThreadId,
   type CodeThread,
   type CodeOperationEventFrame,
 } from "@octant/contracts";
+import { decodeCodeOperationEventFrame } from "@octant/contracts/code-operation-events";
 import { describe, expect, it, vi } from "vitest";
 import { CodeOperationService, type CodeOperationServiceOptions } from "./codeOperationService";
 

@@ -125,18 +125,18 @@ describe("theme semantic token catalog", () => {
     expect(getDefaultToken("accent", "dark")).toBe(getRoleDefinition("accent").defaultDark);
   });
 
-  it("uses the design system's neutral graphite palette in both modes", () => {
+  it("uses the design system's obsidian dark and paper light palette in both modes", () => {
     expect(DEFAULT_LIGHT_TOKENS).toMatchObject({
-      "app-background": "#fafaf9",
+      "app-background": "#f8f8f7",
       workspace: "#ffffff",
-      floating: "#fdfdfc",
-      "text-primary": "#4a4a4e",
+      floating: "#fcfcfb",
+      "text-primary": "#27272a",
     });
     expect(DEFAULT_DARK_TOKENS).toMatchObject({
-      "app-background": "#151515",
-      workspace: "#1a1a1a",
-      floating: "#232323",
-      "text-primary": "#b8b8ba",
+      "app-background": "#0e0e0f",
+      workspace: "#121214",
+      floating: "#1b1b1e",
+      "text-primary": "#e2e2e6",
     });
   });
 
@@ -162,10 +162,23 @@ describe("theme semantic token catalog", () => {
     expect(DEFAULT_LIGHT_TOKENS["focus-ring"]).not.toBe(DEFAULT_LIGHT_TOKENS["text-primary"]);
   });
 
-  it("uses theme-appropriate accent fills", () => {
+  it("uses theme-appropriate Cobalt accent fills with legible accent text", () => {
     expect(DEFAULT_LIGHT_TOKENS["accent"]).not.toBe(DEFAULT_DARK_TOKENS["accent"]);
     expect(DEFAULT_LIGHT_TOKENS["accent-text"]).toBe(DEFAULT_LIGHT_TOKENS["accent"]);
-    expect(DEFAULT_DARK_TOKENS["accent-text"]).toBe(DEFAULT_DARK_TOKENS["accent"]);
+    expect(
+      meetsContrast(
+        DEFAULT_DARK_TOKENS["accent-text"]!,
+        DEFAULT_DARK_TOKENS["workspace"]!,
+        "normal-text",
+      ),
+    ).toBe(true);
+    expect(
+      meetsContrast(
+        DEFAULT_DARK_TOKENS["accent-foreground"]!,
+        DEFAULT_DARK_TOKENS["accent"]!,
+        "normal-text",
+      ),
+    ).toBe(true);
   });
 
   it("contrast targets reference known roles", () => {
@@ -221,18 +234,18 @@ describe("theme semantic token catalog", () => {
       }
     }
     expect(DEFAULT_DARK_TOKENS).toMatchObject({
-      "text-strong": "#dcdcde",
-      "text-primary": "#b8b8ba",
-      "text-secondary": "#9c9c9f",
-      "text-muted": "#858587",
-      "text-faint": "#666668",
+      "text-strong": "#f5f5f7",
+      "text-primary": "#e2e2e6",
+      "text-secondary": "#a6a6ae",
+      "text-muted": "#82828a",
+      "text-faint": "#5c5c64",
     });
     expect(DEFAULT_LIGHT_TOKENS).toMatchObject({
-      "text-strong": "#1f1f21",
-      "text-primary": "#4a4a4e",
-      "text-secondary": "#646468",
-      "text-muted": "#6e6e72",
-      "text-faint": "#a0a0a4",
+      "text-strong": "#0d0d0f",
+      "text-primary": "#27272a",
+      "text-secondary": "#52525b",
+      "text-muted": "#6b6b74",
+      "text-faint": "#9e9ea7",
     });
   });
 

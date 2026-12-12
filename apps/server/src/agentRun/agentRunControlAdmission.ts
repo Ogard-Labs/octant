@@ -27,6 +27,7 @@ import {
   assertParentInputAdmission,
 } from "./agentRunCreationService";
 import type { AgentRunNativeCapabilityEvidence } from "@octant/domain/agent-run-control-policy";
+import { agentRunExecutionRank } from "@octant/domain/agent-run-policy";
 import type { AgentRunOrchestrationService } from "./agentRunOrchestrationService";
 import { AgentRunOrchestrationError } from "./agentRunOrchestrationService";
 import type { AgentRunPersistenceService } from "./agentRunPersistenceService";
@@ -330,14 +331,8 @@ function matchesIdempotentPool(
 function authorityIsWithin(effective: AgentRunAuthority, ceiling: AgentRunAuthority): boolean {
   const booleanKeys = ["filesystem", "shell", "git", "network", "tools", "subagents"] as const;
   if (booleanKeys.some((key) => effective[key] && !ceiling[key])) return false;
-  const executionRank: Record<AgentRunAuthority["executionPolicy"], number> = {
-    plan: 0,
-    "approval-gated": 1,
-    "auto-accept-edits": 2,
-    "full-access": 3,
-  };
   return (
-    executionRank[effective.executionPolicy] <= executionRank[ceiling.executionPolicy] &&
+    agentRunExecutionRank(effective) <= agentRunExecutionRank(ceiling) &&
     (effective.permissionPersistence !== "project-default" ||
       ceiling.permissionPersistence === "project-default")
   );

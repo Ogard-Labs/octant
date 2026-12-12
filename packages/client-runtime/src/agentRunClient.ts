@@ -37,6 +37,7 @@ import {
   type UsageResumeThreadState,
   decodeHostAnswer,
 } from "@octant/contracts";
+import { iterateNdjsonLines } from "./ndjsonStream";
 
 /**
  * Loosely-typed client-side view of `AgentRunCommandResult`. Mirrors
@@ -659,22 +660,19 @@ async function* parseConversationStream(
     );
   }
   if (response.body === null) return;
-  const reader = response.body.getReader();
-  const decoder = new TextDecoder();
-  let buffer = "";
   let lastSequence = afterSequence;
-  let frameCount = 0;
   let first = true;
-  const decodeLine = (line: string): AgentRunConversationStreamFrame => {
-    if (new TextEncoder().encode(line).byteLength > MAX_AGENT_RUN_CONVERSATION_NDJSON_LINE_BYTES) {
-      throw new AgentRunClientFailure(
-        "unavailable",
-        "AgentRun conversation stream frame is too large.",
-      );
-    }
+  const decodeFrame = decodeHostAnswer(AgentRunConversationStreamFrame);
+  for await (const line of iterateNdjsonLines(response.body, {
+    signal,
+    maxLineBytes: MAX_AGENT_RUN_CONVERSATION_NDJSON_LINE_BYTES,
+    onLineTooLarge: () =>
+      new AgentRunClientFailure("unavailable", "AgentRun conversation stream frame is too large."),
+  })) {
+    if (line.trim().length === 0) continue;
     let frame: AgentRunConversationStreamFrame;
     try {
-      frame = decodeHostAnswer(AgentRunConversationStreamFrame)(JSON.parse(line));
+      frame = decodeFrame(JSON.parse(line));
     } catch {
       throw new AgentRunClientFailure(
         "unavailable",
@@ -697,81 +695,8 @@ async function* parseConversationStream(
       lastSequence = entry.sequence;
     }
     first = false;
-    frameCount += 1;
-    if (frameCount > 256) {
-      throw new AgentRunClientFailure(
-        "unavailable",
-        "AgentRun conversation stream exceeded its frame budget.",
-      );
-    }
-    return frame;
-  };
-  try {
-    for (;;) {
-      if (signal.aborted) return;
-      const next = await readConversationStreamChunk(reader, signal);
-      if (next.done) break;
-      buffer += decoder.decode(next.value, { stream: true });
-      let newlineIndex = buffer.indexOf("\n");
-      while (newlineIndex !== -1) {
-        const line = buffer.slice(0, newlineIndex);
-        buffer = buffer.slice(newlineIndex + 1);
-        if (line.trim().length > 0) yield decodeLine(line);
-        newlineIndex = buffer.indexOf("\n");
-      }
-      if (
-        new TextEncoder().encode(buffer).byteLength > MAX_AGENT_RUN_CONVERSATION_NDJSON_LINE_BYTES
-      ) {
-        throw new AgentRunClientFailure(
-          "unavailable",
-          "AgentRun conversation stream frame is too large.",
-        );
-      }
-    }
-    const trailing = buffer.trim();
-    if (trailing.length > 0) yield decodeLine(trailing);
-  } finally {
-    try {
-      await reader.cancel();
-    } catch {
-      // Ignore cancellation races while tearing down the stream.
-    }
-    try {
-      reader.releaseLock();
-    } catch {
-      // Ignore a reader already released by cancellation.
-    }
+    yield frame;
   }
-}
-
-async function readConversationStreamChunk(
-  reader: ReadableStreamDefaultReader<Uint8Array>,
-  signal: AbortSignal,
-): Promise<ReadableStreamReadResult<Uint8Array>> {
-  if (signal.aborted) {
-    await reader.cancel();
-    return { done: true, value: undefined as undefined };
-  }
-  return new Promise<ReadableStreamReadResult<Uint8Array>>((resolve, reject) => {
-    const onAbort = () => {
-      signal.removeEventListener("abort", onAbort);
-      reader.cancel().then(
-        () => resolve({ done: true, value: undefined as undefined }),
-        (error) => reject(error),
-      );
-    };
-    signal.addEventListener("abort", onAbort, { once: true });
-    reader.read().then(
-      (result) => {
-        signal.removeEventListener("abort", onAbort);
-        resolve(result);
-      },
-      (error) => {
-        signal.removeEventListener("abort", onAbort);
-        reject(error);
-      },
-    );
-  });
 }
 
 function validateLoopbackBaseUrl(baseUrl: string): void {

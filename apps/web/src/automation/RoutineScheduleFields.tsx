@@ -1,5 +1,7 @@
 import {
   DEFAULT_AUTOMATION_FILE_START_LIMIT,
+  MAX_AUTOMATION_INTERVAL_MINUTES,
+  MIN_AUTOMATION_INTERVAL_MINUTES,
   type AutomationEventSourceChoice,
   type AutomationMissedRunPolicy,
   type AutomationTrigger,
@@ -36,6 +38,8 @@ export interface RoutineScheduleFormState {
   readonly fileExclusions: string;
   readonly settleSeconds: string;
   readonly automaticStartLimit: string;
+  /** Events that may wait before the routine needs Review; empty means no limit. */
+  readonly pendingLimit: string;
 }
 
 export function utcInstantFromLocalInput(value: string): string | undefined {
@@ -86,6 +90,7 @@ export function initialRoutineScheduleState(
     fileExclusions: "",
     settleSeconds: "5",
     automaticStartLimit: String(DEFAULT_AUTOMATION_FILE_START_LIMIT),
+    pendingLimit: "",
     onceLocal: "",
     anchorLocal: "",
     intervalMinutes: "60",
@@ -106,7 +111,9 @@ export function initialRoutineScheduleState(
         sourceIdentity: initial.sourceIdentity ?? "",
         eventFilters: initial.filters,
         pollMinutes: String(initial.pollMinutes),
-        automaticStartLimit: String(initial.automaticStartLimit),
+        automaticStartLimit:
+          initial.automaticStartLimit === undefined ? "" : String(initial.automaticStartLimit),
+        pendingLimit: initial.pendingLimit === undefined ? "" : String(initial.pendingLimit),
       };
     case "file-arrival":
       return {
@@ -155,7 +162,13 @@ export function routineScheduleFormValue(
         sourceId: trigger.sourceId,
         filters: trigger.eventFilters,
         pollMinutes: Number(trigger.pollMinutes),
-        automaticStartLimit: Number(trigger.automaticStartLimit),
+        // An empty field is no limit.
+        ...(trigger.automaticStartLimit.trim() === ""
+          ? {}
+          : { automaticStartLimit: Number(trigger.automaticStartLimit) }),
+        ...(trigger.pendingLimit.trim() === ""
+          ? {}
+          : { pendingLimit: Number(trigger.pendingLimit) }),
         ...(trigger.sourceIdentity === "" ? {} : { sourceIdentity: trigger.sourceIdentity }),
         ...(trigger.sourceLabel === "" ? {} : { sourceLabel: trigger.sourceLabel }),
       };
@@ -197,6 +210,8 @@ export function RoutineScheduleFields(props: {
   readonly allowIntegrationEvents?: boolean;
   readonly eventSources?: ReadonlyArray<AutomationEventSourceChoice>;
   readonly allowFileArrivals?: boolean;
+  /** Set to false when a one-time run is not allowed, with the reason it is not. */
+  readonly onceUnavailableReason?: string;
   readonly trigger: RoutineScheduleFormState;
   readonly onTriggerChange: (
     update: (previous: RoutineScheduleFormState) => RoutineScheduleFormState,
@@ -229,7 +244,14 @@ export function RoutineScheduleFields(props: {
             }))
           }
           options={[
-            { id: "once", label: "Run once" },
+            props.onceUnavailableReason === undefined
+              ? { id: "once", label: "Run once" }
+              : {
+                  id: "once",
+                  label: "Run once",
+                  disabled: true,
+                  disabledReason: props.onceUnavailableReason,
+                },
             { id: "interval", label: "Repeat on an interval" },
             { id: "weekly-local", label: "Weekly on chosen days" },
             ...(props.allowFileArrivals
@@ -293,8 +315,8 @@ export function RoutineScheduleFields(props: {
             <OctantInput
               className="input"
               id={ids.interval}
-              min={15}
-              max={43_200}
+              min={MIN_AUTOMATION_INTERVAL_MINUTES}
+              max={MAX_AUTOMATION_INTERVAL_MINUTES}
               onChange={(event) =>
                 setTrigger((previous) => ({ ...previous, intervalMinutes: event.target.value }))
               }

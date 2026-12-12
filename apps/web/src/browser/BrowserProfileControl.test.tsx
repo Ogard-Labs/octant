@@ -66,6 +66,38 @@ describe("BrowserProfileControl in the Browser toolbar", () => {
     );
     expect(await screen.findByText("Sign out of the Personal profile?")).toBeVisible();
   });
+
+  it("offers Import cookies on a stored profile and omits it on Private", async () => {
+    const user = userEvent.setup();
+    const onImportCookies = vi.fn();
+    const privateView = render(
+      <BrowserProfileControl
+        onChange={vi.fn()}
+        onImportCookies={onImportCookies}
+        profile="private"
+        projectProfileAvailable
+        signedInPagesAvailable
+      />,
+    );
+
+    await user.click(screen.getByRole("button", { name: "Browser profile: Private" }));
+    expect(await screen.findByRole("menuitemradio", { name: "Private" })).toBeInTheDocument();
+    expect(screen.queryByRole("menuitem", { name: "Import cookies…" })).toBeNull();
+    privateView.unmount();
+
+    render(
+      <BrowserProfileControl
+        onChange={vi.fn()}
+        onImportCookies={onImportCookies}
+        profile="personal"
+        projectProfileAvailable
+        signedInPagesAvailable
+      />,
+    );
+    await user.click(screen.getByRole("button", { name: "Browser profile: Personal" }));
+    await user.click(await screen.findByRole("menuitem", { name: "Import cookies…" }));
+    expect(onImportCookies).toHaveBeenCalledOnce();
+  });
 });
 
 describe("BrowserProfileControl", () => {

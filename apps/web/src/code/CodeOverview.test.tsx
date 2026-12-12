@@ -1,4 +1,5 @@
 import type { CodeBoardCard, CodeBoardView } from "@octant/contracts";
+import { decodeCodeThreadId } from "@octant/contracts/code";
 import { fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { describe, expect, it, vi } from "vitest";
@@ -124,10 +125,10 @@ describe("CodeOverview", () => {
       expect(screen.getByRole("button", { name: "Review and approve" })).toBeEnabled(),
     );
     fireEvent.click(screen.getByRole("button", { name: "Review and approve" }));
-    const review = await screen.findByRole("dialog", { name: "Approve planner proposal" });
+    const review = await screen.findByRole("dialog", { name: "Approve coordinator proposal" });
     expect(review).toBeVisible();
     expect(
-      within(review).getByRole("heading", { name: "Review the planner's proposal" }),
+      within(review).getByRole("heading", { name: "Review the coordinator's proposal" }),
     ).toBeVisible();
     expect(
       within(review).queryByRole("heading", { name: "What are we building today?" }),
@@ -175,8 +176,26 @@ describe("CodeOverview", () => {
     );
   });
 
-  it("lets a person designate a same-Project planner and decline the exact current proposal", async () => {
+  it("lets a person designate a same-Project coordinator to survey the board and decline the exact current proposal", async () => {
     const value = controller();
+    const thread = value.bootstrap?.threads[0];
+    if (value.bootstrap === undefined || thread === undefined)
+      throw new Error("Expected a thread.");
+    const conversationId = decodeCodeThreadId("10000000-0000-4000-8000-000000000009");
+    value.bootstrap = {
+      ...value.bootstrap,
+      projectConversationIds: [conversationId],
+      threads: [
+        { ...thread, id: conversationId, title: "Octant", coordinator: true },
+        {
+          ...thread,
+          id: decodeCodeThreadId("10000000-0000-4000-8000-000000000010"),
+          title: "Fix parser",
+          coordinatorThreadId: conversationId,
+        },
+        thread,
+      ],
+    };
     const proposalId = "70000000-0000-4000-8000-000000000001";
     const executePlanner = vi.fn(async () => ({ status: "designated" }));
     const executePlannerProposal = vi.fn(async () => ({ status: "declined" }));
@@ -215,8 +234,16 @@ describe("CodeOverview", () => {
         showQuickStart={false}
       />,
     );
-    expect(await screen.findByRole("heading", { name: "Planner" })).toBeVisible();
-    fireEvent.click(screen.getByRole("button", { name: "Designate planner" }));
+    // A proposal waits on the person, so its row is open without a press and
+    // says how many wait.
+    expect(await screen.findByRole("heading", { level: 4, name: "Board survey" })).toBeVisible();
+    const row = screen.getByRole("button", { name: "Manage Coordinator and workers" });
+    expect(row).toHaveAttribute("aria-expanded", "true");
+    expect(row).toHaveAccessibleDescription("1 proposal awaits your decision");
+    expect(
+      screen.getByRole("combobox", { name: "Code thread for board survey" }),
+    ).toHaveTextContent(thread.title);
+    fireEvent.click(screen.getByRole("button", { name: "Designate coordinator" }));
     await waitFor(() =>
       expect(executePlanner).toHaveBeenCalledWith({
         kind: "designate-code-planner-thread",
@@ -237,6 +264,104 @@ describe("CodeOverview", () => {
         expectedVersion: 3,
       }),
     );
+  });
+
+  it("keeps a saved board designation separate from how other coordinators start workers", async () => {
+    const value = controller();
+    const onOpenThread = vi.fn();
+    const executePlanner = vi.fn(async () => ({ status: "undesignated" }));
+    value.client = {
+      ...value.client,
+      executePlanner,
+      readPlanner: vi.fn(async () => ({
+        designation: {
+          kind: "designated",
+          projectId: ids.project,
+          plannerThreadId: ids.thread,
+          designatedAt: "2026-11-02T00:00:00.000Z",
+        },
+        designationVersion: 1,
+        proposals: [],
+      })),
+    } as never;
+    render(
+      <CodeOverview
+        controller={value}
+        onOpenThread={onOpenThread}
+        projectId={ids.project as never}
+        showQuickStart={false}
+      />,
+    );
+
+    const row = await screen.findByRole("button", { name: "Manage Coordinator and workers" });
+    await waitFor(() =>
+      expect(row).toHaveAccessibleDescription(/Board survey · Controller foundation/),
+    );
+    // Nothing waits, so the row stays shut and its three parts are not drawn.
+    expect(row).toHaveAttribute("aria-expanded", "false");
+    expect(screen.queryByRole("heading", { name: "Board survey" })).not.toBeInTheDocument();
+    expect(screen.queryByRole("heading", { name: "Starting workers" })).not.toBeInTheDocument();
+    fireEvent.click(row);
+    expect(await screen.findByRole("heading", { level: 4, name: "Board survey" })).toBeVisible();
+    expect(screen.getByRole("heading", { level: 4, name: "Starting workers" })).toBeVisible();
+    expect(screen.getByRole("heading", { level: 4, name: "Show workers" })).toBeVisible();
+    expect(screen.getByText(/always proposes workers for approval/)).toBeVisible();
+    expect(
+      screen.getByRole("combobox", { name: "Starting workers in this Project" }),
+    ).toHaveTextContent("Use Settings (Start without asking)");
+    fireEvent.click(screen.getByRole("button", { name: "Open coordinator" }));
+    expect(onOpenThread).toHaveBeenCalledWith(ids.thread);
+    fireEvent.click(screen.getByRole("button", { name: "Remove designation" }));
+    await waitFor(() =>
+      expect(executePlanner).toHaveBeenCalledExactlyOnceWith({
+        kind: "undesignate-code-planner-thread",
+        projectId: ids.project,
+        expectedVersion: 1,
+      }),
+    );
+    expect(value.updateSettings).not.toHaveBeenCalled();
+  });
+
+  it("names the row Workers on a host without board surveys", async () => {
+    render(
+      <CodeOverview
+        controller={controller()}
+        onOpenThread={vi.fn()}
+        projectId={ids.project as never}
+        showQuickStart={false}
+      />,
+    );
+
+    fireEvent.click(await screen.findByRole("button", { name: "Manage Workers" }));
+    expect(screen.getByRole("heading", { level: 4, name: "Starting workers" })).toBeVisible();
+    expect(screen.getByRole("heading", { level: 4, name: "Show workers" })).toBeVisible();
+    expect(screen.queryByRole("heading", { name: "Board survey" })).not.toBeInTheDocument();
+  });
+
+  it("keeps the board survey and worker choices in view where the overview is not the Project page", async () => {
+    const value = controller();
+    value.client = {
+      ...value.client,
+      readPlanner: vi.fn(async () => ({
+        designation: {
+          kind: "none",
+          projectId: ids.project,
+          updatedAt: "2026-11-02T00:00:00.000Z",
+        },
+        designationVersion: 1,
+        proposals: [],
+      })),
+    } as never;
+    render(
+      <CodeOverview controller={value} onOpenThread={vi.fn()} projectId={ids.project as never} />,
+    );
+
+    expect(await screen.findByRole("heading", { level: 2, name: "Board survey" })).toBeVisible();
+    expect(screen.getByRole("heading", { level: 2, name: "Starting workers" })).toBeVisible();
+    expect(screen.getByRole("heading", { level: 2, name: "Show workers" })).toBeVisible();
+    expect(
+      screen.queryByRole("button", { name: "Manage Coordinator and workers" }),
+    ).not.toBeInTheDocument();
   });
 
   it("draws a thread that is still loading as its title alone, and a failed one with its reason", () => {
@@ -337,7 +462,7 @@ describe("CodeOverview", () => {
     expect(retry).toHaveBeenCalledOnce();
   });
 
-  it("renders each thread once with its reported facts inline beside the quick start", async () => {
+  it("renders each thread once, on one line, with its other facts behind Details", async () => {
     const onOpenThread = vi.fn();
     const onCreateThread = vi.fn();
     const value = controller();
@@ -435,14 +560,19 @@ describe("CodeOverview", () => {
     // facet section, because there are no facet sections any more.
     expect(screen.getAllByText("Controller foundation")).toHaveLength(1);
     expect(screen.queryByText("Another Project")).not.toBeInTheDocument();
-    expect(screen.getByText("feature/controller")).toBeVisible();
-    // The row's quiet line holds the size of the change; the staged and
-    // committed-ahead counts wait behind Details.
-    expect(screen.getByText("+12 −3 · stale")).toBeVisible();
+    // The row is one line: the title, what is new on it, its status and its
+    // age in the short form. The date and time wait behind Details.
     expect(screen.getByText("In progress")).toBeVisible();
     expect(screen.getByText("Follow-up")).toBeVisible();
-    // Rarely-glanced facts stay reachable behind the per-thread disclosure.
+    expect(screen.getByText(/^(now|\d+[mhd])$/)).toBeVisible();
+    const lastActivity = new Date("2026-08-10T00:00:00.000Z").toLocaleString();
+    expect(screen.getByText(lastActivity)).not.toBeVisible();
+    // The branch and the size of the change wait behind Details with the
+    // staged and committed-ahead counts.
+    expect(screen.getByText("feature/controller")).not.toBeVisible();
+    expect(screen.queryByText("+12 −3 · stale")).not.toBeInTheDocument();
     fireEvent.click(screen.getByText("Details"));
+    expect(screen.getByText("feature/controller")).toBeVisible();
     expect(
       screen.getByText("3 changed files · +12 −3 · 1 staged · 2 committed ahead · stale"),
     ).toBeVisible();
@@ -491,7 +621,7 @@ describe("CodeOverview", () => {
     expect(onNewThread).toHaveBeenCalledOnce();
   });
 
-  it("shows a thread's branch fact only when the host reported one", async () => {
+  it("lists a thread's branch among its details only when the host reported one", async () => {
     const value = controller();
     value.navigation = [
       navigationThread({ threadId: ids.thread, title: "Controller foundation" }),
@@ -528,7 +658,7 @@ describe("CodeOverview", () => {
       <CodeOverview controller={value} onOpenThread={vi.fn()} projectId={ids.project as never} />,
     );
 
-    expect(await screen.findByText("feature/controller")).toBeVisible();
+    expect(await screen.findByText("feature/controller")).toBeInTheDocument();
     // Exactly one branch: the thread whose worktree the host reported.
     expect(screen.getAllByText("feature/controller")).toHaveLength(1);
     expect(screen.getByText("Worktree pending")).toBeVisible();
@@ -539,7 +669,7 @@ describe("CodeOverview", () => {
         projectId={ids.project as never}
       />,
     );
-    expect(screen.getByText("feature/controller")).toBeVisible();
+    expect(screen.getByText("feature/controller")).toBeInTheDocument();
     expect(screen.queryByText("Loading threads…")).not.toBeInTheDocument();
     rerender(
       <CodeOverview
@@ -553,7 +683,7 @@ describe("CodeOverview", () => {
     rerender(
       <CodeOverview controller={value} onOpenThread={vi.fn()} projectId={ids.project as never} />,
     );
-    expect(await screen.findByText("feature/controller")).toBeVisible();
+    expect(await screen.findByText("feature/controller")).toBeInTheDocument();
     rerender(
       <CodeOverview
         controller={{ ...value, status: "disconnected" }}
@@ -659,6 +789,35 @@ describe("CodeOverview", () => {
 
     // The list is capped at 24 rows; the count describes those rows.
     expect(await screen.findByText("24 threads · 24 waiting")).toBeVisible();
+  });
+
+  it("leaves the Project conversation out of the Project page's threads", async () => {
+    const conversation = "10000000-0000-4000-8000-000000000009";
+    const value = controller();
+    value.navigation = [
+      {
+        ...navigationThread({ threadId: conversation, title: "Octant" }),
+        projectConversation: true,
+      },
+      navigationThread({ threadId: ids.thread, title: "Controller foundation" }),
+    ];
+    value.client = {
+      queryBoard: vi.fn(async () =>
+        boardView([
+          boardCard({ threadId: conversation as never, title: "Octant" }),
+          boardCard({ threadId: ids.thread as never, title: "Controller foundation" }),
+        ]),
+      ),
+    } as never;
+    render(
+      <CodeOverview controller={value} onOpenThread={vi.fn()} projectId={ids.project as never} />,
+    );
+
+    // The conversation is reached from the pane's header; listed here it was a
+    // row named for the Project itself, counted among its threads.
+    expect(await screen.findByText("1 thread")).toBeVisible();
+    expect(screen.getByRole("button", { name: "Controller foundation" })).toBeVisible();
+    expect(screen.queryByRole("button", { name: "Octant" })).not.toBeInTheDocument();
   });
 
   it("renames a thread from the keyboard without leaving the overview", async () => {
@@ -891,7 +1050,7 @@ describe("CoordinatorProposalCards", () => {
         .map((button) => [button.textContent, button.getAttribute("data-variant")]),
     ).toEqual([
       ["Decline", "outline"],
-      ["Use Builder instead", "ghost"],
+      ["Use Builder instead", "secondary"],
       ["Review and approve", "solid"],
     ]);
     const builder = within(card).getByRole("button", { name: "Use Builder instead" });
@@ -923,7 +1082,7 @@ describe("CoordinatorProposalCards", () => {
     const approve = await screen.findByRole("button", { name: "Review and approve" });
     await waitFor(() => expect(approve).toBeEnabled());
     fireEvent.click(approve);
-    const review = await screen.findByRole("dialog", { name: "Approve planner proposal" });
+    const review = await screen.findByRole("dialog", { name: "Approve coordinator proposal" });
     expect(
       within(review).getByRole("heading", { name: "Review the proposed worker" }),
     ).toBeVisible();
@@ -971,7 +1130,7 @@ describe("CoordinatorProposalCards", () => {
     const approve = await screen.findByRole("button", { name: "Review and approve" });
     await waitFor(() => expect(approve).toBeEnabled());
     fireEvent.click(approve);
-    const review = await screen.findByRole("dialog", { name: "Approve planner proposal" });
+    const review = await screen.findByRole("dialog", { name: "Approve coordinator proposal" });
     expect(
       within(review).getByText(
         "The coordinator asked for this worker on model-b at Ask first or lower.",
@@ -1016,7 +1175,7 @@ describe("CoordinatorProposalCards", () => {
     const approve = await screen.findByRole("button", { name: "Review and approve" });
     await waitFor(() => expect(approve).toBeEnabled());
     fireEvent.click(approve);
-    await screen.findByRole("dialog", { name: "Approve planner proposal" });
+    await screen.findByRole("dialog", { name: "Approve coordinator proposal" });
     expect(onSelectProvider).not.toHaveBeenCalled();
     expect(screen.getByRole("button", { name: /^Mode:/ })).toHaveAccessibleName(
       "Mode: Full access",
@@ -1098,6 +1257,7 @@ function controller(): CodeController {
     sendPullRequestLineNotes: vi.fn(async () => ({ status: "sent" }) as const),
     threadUsage: { inputTokens: 0, outputTokens: 0, limits: [] },
     restoreUndo: undefined,
+    rewoundAfterSession: false,
     noteRestoreUndo: vi.fn(),
     forkThread: vi.fn(async () => undefined),
     mergeForkContext: vi.fn(async () => undefined),

@@ -281,7 +281,7 @@ export function CodeThreadBoard(props: CodeThreadBoardProps) {
       <div aria-label="Board controls" className="surface-toolbar" role="group">
         <label className="surface-toolbar__search code-board__search">
           <span className="sr-only">Search threads</span>
-          <Search aria-hidden="true" size={14} />
+          <Search aria-hidden="true" size={16} />
           <OctantInput
             onChange={(event) => setFilters((prev) => ({ ...prev, text: event.target.value }))}
             placeholder="Search threads"
@@ -298,7 +298,7 @@ export function CodeThreadBoard(props: CodeThreadBoardProps) {
             title="Filters"
             trigger={
               <>
-                <Filter aria-hidden="true" size={14} />
+                <Filter aria-hidden="true" size={16} />
                 <span>Filters</span>
                 {activeAdvancedFilterCount === 0 ? null : (
                   <span aria-hidden="true" className="code-board__filter-count">
@@ -462,7 +462,7 @@ export function CodeThreadBoard(props: CodeThreadBoardProps) {
           type="button"
           variant="ghost"
         >
-          <RefreshCw aria-hidden="true" size={14} />
+          <RefreshCw aria-hidden="true" size={16} />
           <span>{board.status === "refreshing" ? "Refreshing" : "Refresh"}</span>
         </OctantButton>
 
@@ -475,7 +475,7 @@ export function CodeThreadBoard(props: CodeThreadBoardProps) {
             trigger={
               <>
                 <span>View</span>
-                <ChevronDown aria-hidden="true" size={14} />
+                <ChevronDown aria-hidden="true" size={16} />
               </>
             }
             triggerClassName="code-board__view-toggle"
@@ -636,7 +636,7 @@ function OutsideContentCardMark(props: { readonly found: boolean }) {
       role="img"
       title={label}
     >
-      <ShieldAlert aria-hidden="true" size={12} />
+      <ShieldAlert aria-hidden="true" size={16} />
     </span>
   );
 }
@@ -975,7 +975,7 @@ function cardFacts(
     facts.push({
       key: "branch",
       text: card.worktree.head.name,
-      icon: <GitBranch aria-hidden="true" className="icon" size={12} />,
+      icon: <GitBranch aria-hidden="true" className="icon" size={16} />,
     });
   }
   if (card.changedFiles.kind === "observed" && card.changedFiles.changedPathCount > 0) {
@@ -1017,7 +1017,7 @@ function cardFacts(
       text: `#${card.linkedPullRequest.number}${
         card.linkedPullRequest.freshness === "stale" ? " · stale" : ""
       }`,
-      icon: <GitPullRequest aria-hidden="true" className="icon" size={12} />,
+      icon: <GitPullRequest aria-hidden="true" className="icon" size={16} />,
     });
   }
   if (!hasPullRequestSummaries && card.checks.state !== "unknown") {

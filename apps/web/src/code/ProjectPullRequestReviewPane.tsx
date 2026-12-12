@@ -15,19 +15,19 @@ import {
 } from "@octant/contracts";
 import { Activity, GitBranch, MessageSquare, RefreshCw } from "../ui/icons";
 import { useEffect, useRef, useState, type ReactNode } from "react";
-import { OctantBadge } from "../ui/base/OctantBadge";
+import { OctantStatusChip } from "../ui/base/OctantStatusChip";
 import { OctantButton } from "../ui/base/OctantButton";
 import { OctantSelectField } from "../ui/base/OctantSelect";
 import { PullRequestStatePill } from "./PullRequestStatePill";
 import type { CodeThreadRestOutcome } from "./useCodeController";
-import { Markdown } from "../markdown/Markdown";
+import { PullRequestMarkdown } from "./pullRequestMarkdown";
 import { CodeBlock } from "../transcript/CodeBlock";
 import "./project-pull-request-review.css";
 import { PullRequestConversation } from "./CodeReviewPane";
 import { OctantAlert } from "../ui/base/OctantAlert";
 import {
   CHECK_STATE_LABELS,
-  CHECK_STATE_VARIANTS,
+  CHECK_STATE_TONES,
   PullRequestSwitches,
   StaleTag,
   freshnessCopy,
@@ -42,6 +42,7 @@ import {
   type StackMergeResult,
 } from "./ProjectPullRequestStack";
 import { PullRequestDiffWithNotes } from "./ProjectPullRequestDiff";
+import { PullRequestCheckDetailsLink } from "./PullRequestChecksPopover";
 import type { CodeLineNotesSendResult } from "./CodeLineNotes";
 import {
   ProjectPullRequestActions,
@@ -54,7 +55,7 @@ export interface ProjectPullRequestReviewPaneProps {
   readonly freshness: CodeProjectPullRequestFreshness;
   readonly linkedThreads: ReadonlyArray<CodeProjectPullRequestLinkedThread>;
   readonly onOpenLinkedThread?: (thread: CodeProjectPullRequestLinkedThread) => void;
-  readonly onOpenChat?: (detail: CodeProjectPullRequestDetailObserved) => void;
+  readonly onOpenChat?: (detail: CodeProjectPullRequestDetailObserved, question?: string) => void;
   readonly onMerge?: (
     method: CodeProjectPullRequestMergeMethod,
     headSha: string,
@@ -92,16 +93,19 @@ export interface ProjectPullRequestReviewPaneProps {
    */
   readonly onUnlinkFromThread?: () => Promise<CodeThreadRestOutcome>;
   /**
-   * "page" is the destination's reading pane (tabs, a status column); the
-   * default is the dock's one column. Both hold the same actions and refusals.
+   * "page" is the wide reading pane (tabs, a status column); "side-panel" is
+   * the same reading view arranged in one column beside a thread. Both hold
+   * the same actions and refusals.
    */
-  readonly layout?: "dock" | "page";
+  readonly layout?: "dock" | "page" | "side-panel";
   /** When the list last saw the pull request change; the page's meta line says it. */
   readonly updatedAt?: string;
+  /** True while full GitHub detail is arriving behind held header/status facts. */
+  readonly loadingDetails?: boolean;
   /** The stack this pull request is a layer of, when the snapshot holds one. */
   readonly stack?: Pick<
     ProjectPullRequestStackProps,
-    "layers" | "onMergeStack" | "partial" | "readLayer"
+    "layers" | "onMergeStack" | "onRebaseStack" | "outsideChildren" | "partial" | "readLayer"
   >;
 }
 
@@ -227,7 +231,7 @@ export function ProjectPullRequestReviewPane(props: ProjectPullRequestReviewPane
     </>
   );
 
-  if (props.layout === "page") {
+  if (props.layout === "page" || props.layout === "side-panel") {
     return (
       <ProjectPullRequestPage
         {...props}
@@ -264,9 +268,9 @@ export function ProjectPullRequestReviewPane(props: ProjectPullRequestReviewPane
             <span className="code-pr-review__number">#{detail.number}</span>
           </h1>
           <p className="code-pr-review__meta">
-            <PullRequestStatePill solid state={detail.pullRequestState} />
+            <PullRequestStatePill state={detail.pullRequestState} />
             <span className="code-pr-review__meta-item">
-              <GitBranch aria-hidden="true" size={14} />
+              <GitBranch aria-hidden="true" size={16} />
               <code className="code-pr-review__branch">{detail.headBranch}</code>
               <span aria-hidden="true">→</span>
               <span className="sr-only">into</span>
@@ -286,7 +290,7 @@ export function ProjectPullRequestReviewPane(props: ProjectPullRequestReviewPane
             </span>
           </p>
           <p className="code-project-pull-requests__status code-pr-review__freshness" role="status">
-            <Activity aria-hidden="true" size={14} />
+            <Activity aria-hidden="true" size={16} />
             {freshnessCopy(props.freshness)}
           </p>
         </div>
@@ -298,7 +302,7 @@ export function ProjectPullRequestReviewPane(props: ProjectPullRequestReviewPane
               type="button"
               variant="secondary"
             >
-              <MessageSquare aria-hidden="true" size={14} />
+              <MessageSquare aria-hidden="true" size={16} />
               Open chat
             </OctantButton>
           )}
@@ -357,7 +361,7 @@ export function ProjectPullRequestReviewPane(props: ProjectPullRequestReviewPane
               type="button"
               variant="ghost"
             >
-              <RefreshCw aria-hidden="true" size={14} />
+              <RefreshCw aria-hidden="true" size={16} />
               Refresh detail
             </OctantButton>
           )}
@@ -367,7 +371,7 @@ export function ProjectPullRequestReviewPane(props: ProjectPullRequestReviewPane
       {mergeConfirmationOpen ? (
         <div
           aria-label="Confirm pull-request merge"
-          className="code-pr-review__merge-confirmation"
+          className="code-pr-review__merge-confirmation octant-card"
           role="region"
           onKeyDown={(event) => {
             if (event.key === "Escape" && !mergePending) {
@@ -491,7 +495,7 @@ export function ProjectPullRequestReviewPane(props: ProjectPullRequestReviewPane
           <p role="status">No description provided.</p>
         ) : (
           <>
-            <Markdown body={detail.description} className="code-pr-review__prose" skipHtml />
+            <PullRequestMarkdown body={detail.description} className="code-pr-review__prose" />
             <OctantCollapsible className="code-pr-review__source" summary="Original description">
               <div className="code-pr-review__diff">
                 <CodeBlock code={detail.description} language="markdown" />
@@ -556,10 +560,13 @@ export function ProjectPullRequestReviewPane(props: ProjectPullRequestReviewPane
           <ul className="code-pr-review__checks">
             {detail.checks.map((check, index) => (
               <li key={`${check.name}-${index}`}>
-                <span>{check.name}</span>
-                <OctantBadge variant={CHECK_STATE_VARIANTS[check.state]}>
-                  {CHECK_STATE_LABELS[check.state]}
-                </OctantBadge>
+                <span className="code-pr-review__check-name">{check.name}</span>
+                <span className="code-pr-review__check-trailing">
+                  <OctantStatusChip tone={CHECK_STATE_TONES[check.state]}>
+                    {CHECK_STATE_LABELS[check.state]}
+                  </OctantStatusChip>
+                  <PullRequestCheckDetailsLink check={check} />
+                </span>
               </li>
             ))}
           </ul>

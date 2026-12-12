@@ -827,6 +827,16 @@ describe("Project terminals", () => {
       expect(terminals.launches).toEqual([
         expect.objectContaining({ cwd: extra, extraFolders: [root] }),
       ]);
+      // A relative path the shell prints is read from where it started.
+      expect(service.startedIn(windowId, projectId, decodeCodeTerminalId(ids.terminal))).toBe(
+        extra,
+      );
+      expect(
+        service.startedIn(windowId, projectId, decodeCodeTerminalId(ids.secondTerminal)),
+      ).toBeUndefined();
+      expect(
+        service.startedIn(otherWindowId, projectId, decodeCodeTerminalId(ids.terminal)),
+      ).toBeUndefined();
     });
 
     it("starts in the main folder by default and binds the extra folder beside it", async () => {
@@ -1148,7 +1158,7 @@ describe("Project terminals", () => {
         isPersonPairedDeviceCurrent: () => deviceLive,
         serverProject: () => ({
           mode: "work",
-          interactiveAllowed: true,
+          developerTools: true,
           bindingRevisionId: serverRev,
           login: () => login,
         }),
@@ -2398,14 +2408,15 @@ describe("a server Project's terminal", () => {
 
 describe("a person's terminal in a server Work Project", () => {
   function workServer() {
-    const state = { tools: true, registered: true, bound: true };
+    const state = { tools: true, strict: true, registered: true, bound: true };
     const login = { command: "ssh", args: ["-tt", "--", "work-host"], environment: {} };
     const setup = harness({
       projects: new Map(),
       access: (window, id) => state.bound && window === ids.window && id === ids.project,
       serverProject: () => ({
         mode: "work" as const,
-        interactiveAllowed: state.tools,
+        developerTools: state.tools,
+        strict: state.strict,
         current: () => state.registered,
         bindingRevisionId: decodeBindingRevisionId(ids.revision),
         login: () => (state.registered ? login : undefined),
@@ -2433,6 +2444,41 @@ describe("a person's terminal in a server Work Project", () => {
       }),
     ).toMatchObject({ kind: "project-terminal" });
     expect(terminals.writes).toEqual(["pwd\n"]);
+  });
+
+  it("starts a server Work Project's shell with Developer tools off, and refuses it under Strict until the switch is on", async () => {
+    const { service, terminals, state } = workServer();
+    state.tools = false;
+    expect(await service.execute(windowId, "local-window", start())).toMatchObject({
+      kind: "project-terminal-refused",
+      message: expect.stringContaining("Strict"),
+    });
+    expect(terminals.launches).toEqual([]);
+
+    state.strict = false;
+    expect(await service.execute(windowId, "local-window", start())).toMatchObject({
+      kind: "project-terminal",
+      terminal: { state: "running" },
+    });
+    expect(terminals.launches).toHaveLength(1);
+
+    // Turning Strict on retires the shell, as hiding the switch does.
+    state.strict = true;
+    await service.settleAuthorities();
+    expect(terminals.terminated).toEqual([ids.terminal]);
+  });
+
+  it("still checks the window, the binding and the login of a server Work shell outside Strict", async () => {
+    for (const withdrawn of ["registered", "bound"] as const) {
+      const { service, terminals, state } = workServer();
+      state.tools = false;
+      state.strict = false;
+      state[withdrawn] = false;
+      expect(await service.execute(windowId, "local-window", start())).toMatchObject({
+        kind: "project-terminal-refused",
+      });
+      expect(terminals.launches).toEqual([]);
+    }
   });
 
   it("starts no Work SSH shell with hidden tools or a supplied folder or task context", async () => {

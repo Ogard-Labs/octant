@@ -63,6 +63,10 @@ private let webSearchCredentialNamespace = "web-search-credential"
 // share its id. A person may replace one.
 private let threadSecretCredentialService = services + "thread-secret-credentials.v1"
 private let threadSecretCredentialNamespace = "thread-secret-credential"
+// A cloud machine target plugin's API key lives in a service of its own, keyed
+// by the cloud credential reference. A person may replace one.
+private let cloudMachineCredentialService = services + "cloud-machine-credentials.v1"
+private let cloudMachineCredentialNamespace = "cloud-machine-credential"
 // The SSH sign-in keys Octant made for registered servers live in a service of
 // their own. The broker makes each key and signs with it; no route reads one
 // back, and a set never replaces a key: a server's key is deleted when the
@@ -117,6 +121,7 @@ private let octantOwnedServices = [
     pushPlatformCredentialService,
     webSearchCredentialService,
     threadSecretCredentialService,
+    cloudMachineCredentialService,
     sshKeyService,
     ownerUnlockService,
 ]
@@ -168,6 +173,11 @@ private let separateNamespaces: [String: SeparateNamespace] = [
     threadSecretCredentialNamespace: SeparateNamespace(
         service: threadSecretCredentialService,
         idField: "secretId",
+        replaceable: true
+    ),
+    cloudMachineCredentialNamespace: SeparateNamespace(
+        service: cloudMachineCredentialService,
+        idField: "credentialRef",
         replaceable: true
     ),
     sshKeyNamespace: SeparateNamespace(

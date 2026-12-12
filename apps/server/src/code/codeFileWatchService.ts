@@ -107,6 +107,12 @@ export class CodeFileWatchService {
           // A change the host could not name still happened. Saying so is the
           // only honest report; guessing a path would be worse than a refresh.
           truncated = true;
+        } else if (pending.size >= this.#maxPaths) {
+          // Once the notice already carries maxPaths entries, avoid schema-decoding
+          // and buffering unbounded paths during bulk git/package churn unless the
+          // change is inside an ignored directory.
+          if (isIgnoredPath(relativePath)) return;
+          if (!pending.has(relativePath.replace(/\/+$/, ""))) truncated = true;
         } else {
           const accepted = acceptedPath(relativePath);
           if (accepted === "ignored") return;
@@ -275,6 +281,12 @@ function isAborted(signal: AbortSignal | undefined): boolean {
  * rather than being normalized into a path the open route would resolve
  * differently — and a string is the path as the renderer may ask for it.
  */
+function isIgnoredPath(relativePath: string): boolean {
+  const normalized = relativePath.replace(/\/+$/, "");
+  if (normalized === "") return true;
+  return normalized.split("/").some((segment) => IGNORED_DIRECTORIES.has(segment));
+}
+
 function acceptedPath(relativePath: string): string | "ignored" | undefined {
   const normalized = relativePath.replace(/\/+$/, "");
   if (normalized === "") return "ignored";

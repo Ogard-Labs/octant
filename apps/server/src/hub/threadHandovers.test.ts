@@ -57,7 +57,7 @@ function world(
         status: "found",
         title: "Fix the flaky test",
         busy: options.busy === true,
-        delegated: false,
+        limited: false,
         repositoryRemotes: [origin],
       }),
       freeze: (thread) => frozen.add(thread.threadId),

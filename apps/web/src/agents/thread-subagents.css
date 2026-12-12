@@ -1,6 +1,6 @@
 /*
  * The subagents a turn started, one row each under the turn's activity. The
- * row reads like a tool row (same height, the same 14px lead column, detail
+ * row reads like a tool row (same height, the same 16px lead column, detail
  * text) so a turn's machinery stays one list: the provider's logo, the task's
  * first line, its latest line, then the model, how long it ran, and its state
  * at the trailing edge. The trailing columns keep their width while a run
@@ -45,8 +45,8 @@
   flex: none;
   align-items: center;
   justify-content: center;
-  width: 14px;
-  height: 14px;
+  width: 16px;
+  height: 16px;
   color: var(--oct-meta);
 }
 

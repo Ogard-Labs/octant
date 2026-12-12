@@ -13,6 +13,7 @@ import {
   acquireWindowsHostProfileOwner,
   loadWindowsHostProfileNative,
   type WindowsHostProfile,
+  type WindowsHostProfileNative,
 } from "../../packages/host-runtime/src/windowsHostProfile";
 
 const binding = win32.resolve(process.argv[2] ?? "");
@@ -28,7 +29,9 @@ function check(value: boolean, name: string) {
   if (!value) throw new Error(`Native profile check failed: ${name}`);
   checks.push(name);
 }
-const lifetime = setTimeout(() => process.exit(2), 25_000);
+// No wall-clock limit of its own: the runner that starts this fixture bounds
+// it and names that limit when it fires. A hosted runner's disk can make the
+// write-through publication proof alone take 25 seconds, where it takes 3.
 const options = {
   native,
   profile,
@@ -120,6 +123,7 @@ try {
     );
     // A separate process can read during the native rename/flush/close interval;
     // a worker shares the binding's process lock and cannot exercise this race.
+    const readerSpawned = performance.now();
     const reader = spawn(
       process.execPath,
       [fileURLToPath(new URL("./publication-reader.mjs", import.meta.url)), binding, profile],
@@ -135,12 +139,14 @@ try {
     });
     // Attach rejection handling immediately; a failed spawn must not escape cleanup.
     void readerExit.catch(() => undefined);
-    // The full 128-publication proof reached its former eight-second reader
-    // lifetime; retain its count within the existing outer owned-job deadline.
-    const readerDeadline = setTimeout(() => reader.kill(), 20_000);
+    // The reader lives exactly as long as the publisher needs it: it stops when
+    // its input ends, and the fixture's outer limit bounds both processes.
     let readerDiagnostic = "";
+    // Kept apart from the bounded tail, which a long stack trace could push it out of.
+    let readerStoppedFacts: string | undefined;
     reader.stderr.on("data", (bytes: Buffer) => {
       readerDiagnostic = (readerDiagnostic + bytes.toString("utf8")).slice(-4096);
+      readerStoppedFacts ??= /\{"publicationReaderStopped[^\n]*\}/.exec(readerDiagnostic)?.[0];
     });
     try {
       await new Promise<void>((resolve, reject) => {
@@ -153,23 +159,62 @@ try {
           reject,
         );
       });
+      const readerReadyMs = Math.ceil(performance.now() - readerSpawned);
+      // Time each native step so a slow loop names the publication and the
+      // call it spent its time in, not only its total.
+      let steps = new Map<string, number>();
+      // The binding's methods are fixed own properties, so a child object that
+      // inherits them overrides only the authority calls it times.
+      const timedNative: WindowsHostProfileNative = Object.create(native);
+      for (const key of [
+        "beginAuthorityState",
+        "readAuthorityState",
+        "writeAuthorityState",
+        "commitAuthorityState",
+        "closeAuthorityState",
+      ]) {
+        const call: unknown = Reflect.get(native, key);
+        if (typeof call !== "function") continue;
+        Object.defineProperty(timedNative, key, {
+          value: (...args: unknown[]): unknown => {
+            const began = performance.now();
+            try {
+              return Reflect.apply(call, native, args);
+            } finally {
+              steps.set(key, (steps.get(key) ?? 0) + performance.now() - began);
+            }
+          },
+        });
+      }
+      const publisher = createWindowsHostStartup(timedNative, paths);
+      if (publisher === undefined) throw Error("Native publication ports unavailable.");
+      let slowest = { index: -1, ms: -1, step: "", stepMs: 0 };
       const publicationBegan = performance.now();
       for (let publication = 0; publication < 128; publication++) {
-        const receipt = await startup.readHostInfo();
+        steps = new Map();
+        const began = performance.now();
+        const receipt = await publisher.readHostInfo();
         if (receipt === undefined) throw Error("Owned publication record disappeared.");
-        await startup.writeHostInfo({ ...receipt, serverVersion: `fixture-${publication}` });
+        await publisher.writeHostInfo({ ...receipt, serverVersion: `fixture-${publication}` });
+        const ms = performance.now() - began;
+        if (ms > slowest.ms) {
+          const [step, stepMs] = [...steps].reduce<[string, number]>(
+            (a, b) => (b[1] > a[1] ? b : a),
+            ["", 0],
+          );
+          slowest = { index: publication, ms, step, stepMs };
+        }
       }
-      console.log(
-        JSON.stringify({
-          publications: 128,
-          publicationElapsedMs: Math.ceil(performance.now() - publicationBegan),
-        }),
-      );
+      const publicationElapsedMs = Math.ceil(performance.now() - publicationBegan);
+      let readerOutput = "";
+      reader.stdout.on("data", (bytes: Buffer) => {
+        readerOutput = (readerOutput + bytes.toString("utf8")).slice(-4096);
+      });
       reader.stdin.end();
       const readerCode = await readerExit;
-      if (readerCode !== 0) {
-        const reason = readerDiagnostic.includes('"publicationReaderDeadlineExpired":true')
-          ? "reader-deadline-expired"
+      const failure =
+        readerCode === 0
+          ? undefined
           : readerDiagnostic.includes("The native host projection is unsafe or unavailable.")
             ? "snapshot-refused"
             : readerDiagnostic.includes("Published snapshot unavailable.")
@@ -177,8 +222,28 @@ try {
               : readerDiagnostic.includes("No publication reads completed.")
                 ? "no-reads"
                 : "reader-failed";
-        console.log(JSON.stringify({ publicationReaderFailure: reason, exitCode: readerCode }));
-      }
+      // The reader's own last line says how far it got before it ended.
+      const readerFacts =
+        readerCode === 0
+          ? /\{"publicationReads[^\n]*\}/.exec(readerOutput)?.[0]
+          : readerStoppedFacts;
+      console.log(
+        JSON.stringify({
+          publications: 128,
+          publicationElapsedMs,
+          readerReadyMs,
+          slowestPublication: {
+            index: slowest.index,
+            ms: Math.ceil(slowest.ms),
+            step: slowest.step,
+            stepMs: Math.ceil(slowest.stepMs),
+          },
+          reader: readerFacts?.slice(0, 512) ?? null,
+          ...(failure === undefined
+            ? {}
+            : { publicationReaderFailure: failure, exitCode: readerCode }),
+        }),
+      );
       check(
         readerCode === 0,
         "independent native readers observe complete snapshots throughout atomic publication",
@@ -187,7 +252,6 @@ try {
       reader.stdin.end();
       if (!readerJoined) reader.kill();
       await readerExit.catch(() => undefined);
-      clearTimeout(readerDeadline);
     }
     await startup.clearProjections({ instanceId: randomUUID() });
     check(
@@ -371,5 +435,4 @@ try {
 } finally {
   if (held?.status === "ready" && held.ownership.kind === "owner") await held.ownership.release();
   native.close();
-  clearTimeout(lifetime);
 }

@@ -101,7 +101,7 @@ export function ArtifactTags(props: ArtifactTagsProps) {
           type="button"
           variant="ghost"
         >
-          <Plus aria-hidden="true" size={12} />
+          <Plus aria-hidden="true" size={16} />
           Tag
         </OctantButton>
       )}

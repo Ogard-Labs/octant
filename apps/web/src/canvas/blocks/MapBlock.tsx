@@ -512,7 +512,7 @@ export function MapBlock(props: {
               title="Load OpenStreetMap tiles through this computer"
               onClick={() => setTilesEnabled((current) => !current)}
             >
-              <Layers aria-hidden="true" size={14} />
+              <Layers aria-hidden="true" size={16} />
               <span>Map tiles</span>
             </OctantButton>
           )}
@@ -525,7 +525,7 @@ export function MapBlock(props: {
             disabled={activeViewport.zoom <= CANVAS_MIN_MAP_ZOOM}
             onClick={() => setViewport((v) => ({ ...v, zoom: clampZoom(v.zoom - 1) }))}
           >
-            <Minus aria-hidden="true" size={14} />
+            <Minus aria-hidden="true" size={16} />
           </OctantButton>
           <span className="canvas-map__zoom-readout" data-testid="canvas-map-zoom">
             z{activeViewport.zoom}
@@ -539,7 +539,7 @@ export function MapBlock(props: {
             disabled={activeViewport.zoom >= CANVAS_MAX_MAP_ZOOM}
             onClick={() => setViewport((v) => ({ ...v, zoom: clampZoom(v.zoom + 1) }))}
           >
-            <Plus aria-hidden="true" size={14} />
+            <Plus aria-hidden="true" size={16} />
           </OctantButton>
           <OctantButton
             type="button"
@@ -549,7 +549,7 @@ export function MapBlock(props: {
             data-testid="canvas-map-fit"
             onClick={() => setViewportOverride(undefined)}
           >
-            <Maximize2 aria-hidden="true" size={14} />
+            <Maximize2 aria-hidden="true" size={16} />
             <span>Fit</span>
           </OctantButton>
         </div>
@@ -712,7 +712,7 @@ export function MapBlock(props: {
                 aria-label="Close stop detail"
                 onClick={() => setSelectedMarkerId(undefined)}
               >
-                <X aria-hidden="true" size={12} />
+                <X aria-hidden="true" size={16} />
               </OctantButton>
             </div>
             {selectedMarker.category === undefined ? null : (

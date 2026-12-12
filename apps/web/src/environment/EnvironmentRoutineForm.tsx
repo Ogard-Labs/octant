@@ -2,6 +2,7 @@ import "../styles/environment-details.css";
 import {
   decodeAutomationThreadRoutineRequest,
   type AutomationMissedRunPolicy,
+  type AutomationTargetPolicy,
   type AutomationThreadRoutineRequest,
 } from "@octant/contracts/automation";
 import { useId, useState } from "react";
@@ -18,7 +19,9 @@ import {
   type RoutineScheduleFormState,
 } from "../automation/RoutineScheduleFields";
 import { OctantButton } from "../ui/base/OctantButton";
+import { OctantCheckbox } from "../ui/base/OctantCheckbox";
 import { OctantInput } from "../ui/base/OctantInput";
+import { OctantSelectField } from "../ui/base/OctantSelect";
 import { OctantTextarea } from "../ui/base/OctantTextarea";
 
 function localTimeZone(): string {
@@ -33,17 +36,38 @@ function localTimeZone(): string {
  * A new routine set up from the thread: what the Automation Center's editor
  * asks for a schedule, with the parts that carry authority left out. The host
  * takes this thread's Project, mode, binding, and an approval-gated profile
- * from the thread itself, so the form cannot name anything wider.
+ * from the thread itself, so the form cannot name anything wider. A Chat
+ * thread's routine runs in that thread: one that starts a new Chat thread per
+ * run is made in Automations.
  */
 export function EnvironmentRoutineForm(props: {
   readonly threadId: string;
   readonly projectId: string;
-  readonly mode: "work" | "code";
+  readonly mode: "chat" | "work" | "code";
   readonly busy: boolean;
   readonly onSubmit: (request: AutomationThreadRoutineRequest) => void;
   readonly onClose: () => void;
+  /** True on a coordinator thread, whose automations may start a playbook. */
+  readonly coordinator?: boolean;
 }) {
-  const ids = { name: useId(), prompt: useId() };
+  const ids = {
+    name: useId(),
+    prompt: useId(),
+    target: useId(),
+    fresh: useId(),
+    playbook: useId(),
+  };
+  const [targetPolicy, setTargetPolicy] = useState<AutomationTargetPolicy>(
+    props.mode === "chat" ? "same-thread" : "new-thread",
+  );
+  const [freshEachRun, setFreshEachRun] = useState(false);
+  // A clean session per run is a choice for a routine that runs in this thread.
+  const offersFreshSession = targetPolicy === "same-thread";
+  // A coordinator's playbook runs in its own thread; the host refuses the name
+  // unless this thread coordinates and its Project keeps that playbook.
+  const offersPlaybook =
+    props.mode === "code" && targetPolicy === "same-thread" && props.coordinator === true;
+  const [playbookName, setPlaybookName] = useState("");
   const [displayName, setDisplayName] = useState("");
   const [taskPrompt, setTaskPrompt] = useState("");
   const [trigger, setTrigger] = useState<RoutineScheduleFormState>(() =>
@@ -87,6 +111,11 @@ export function EnvironmentRoutineForm(props: {
             ? { ...schedule, weekdays: [...schedule.weekdays].sort((a, b) => a - b) }
             : schedule,
         missedRunPolicy,
+        ...(targetPolicy === "same-thread" ? { targetPolicy } : {}),
+        ...(offersFreshSession && freshEachRun ? { sessionPolicy: "fresh-each-run" } : {}),
+        ...(offersPlaybook && playbookName.trim().length > 0
+          ? { playbookName: playbookName.trim() }
+          : {}),
       });
     } catch {
       setIssues(["Check the schedule: it is not one an automation can use."]);
@@ -126,10 +155,66 @@ export function EnvironmentRoutineForm(props: {
           value={taskPrompt}
         />
       </div>
+      <div className="automation-editor__field">
+        <label htmlFor={ids.target}>Each run</label>
+        <OctantSelectField
+          className="select"
+          id={ids.target}
+          onValueChange={(value) => {
+            setTargetPolicy(value as AutomationTargetPolicy);
+            // A one-time turn in this thread is a follow-up, which has its own way in.
+            if (value === "same-thread") {
+              setTrigger((previous) =>
+                previous.kind === "once" ? { ...previous, kind: "weekly-local" } : previous,
+              );
+            }
+          }}
+          options={[
+            props.mode === "chat"
+              ? {
+                  id: "new-thread",
+                  label: "Starts a new thread",
+                  disabled: true,
+                  disabledReason:
+                    "A Chat automation that starts new threads is made in Automations.",
+                }
+              : { id: "new-thread", label: "Starts a new thread" },
+            { id: "same-thread", label: "Continues in this thread" },
+          ]}
+          value={targetPolicy}
+        />
+      </div>
+      {offersFreshSession ? (
+        <div className="automation-editor__field automation-editor__confirmation">
+          <OctantCheckbox
+            checked={freshEachRun}
+            id={ids.fresh}
+            onChange={(event) => setFreshEachRun(event.target.checked)}
+          />
+          <label htmlFor={ids.fresh}>Start a fresh session each run</label>
+        </div>
+      ) : null}
+      {offersPlaybook ? (
+        <div className="automation-editor__field">
+          <label htmlFor={ids.playbook}>Playbook to run (optional)</label>
+          <OctantInput
+            className="input"
+            id={ids.playbook}
+            maxLength={60}
+            onChange={(event) => setPlaybookName(event.target.value)}
+            placeholder="A playbook this coordinator keeps"
+            type="text"
+            value={playbookName}
+          />
+        </div>
+      ) : null}
       <RoutineScheduleFields
         missedRunPolicy={missedRunPolicy}
         onMissedRunPolicyChange={setMissedRunPolicy}
         onTriggerChange={setTrigger}
+        {...(targetPolicy === "same-thread"
+          ? { onceUnavailableReason: "A one-time turn in this thread is a follow-up." }
+          : {})}
         trigger={trigger}
       />
       {issues.length === 0 ? null : (
@@ -141,8 +226,15 @@ export function EnvironmentRoutineForm(props: {
         </ul>
       )}
       <p className="environment-follow-up-picker__note">
-        Each run starts a new {automationModeLabel(props.mode)} thread in this Project with this
-        task, with this thread&apos;s access at most, and asks before it changes anything.
+        {targetPolicy === "same-thread"
+          ? freshEachRun
+            ? props.mode === "chat"
+              ? "Each run is a new turn in this thread on a fresh session. Your next message continues from the latest run."
+              : "Each run is a new turn in this thread on a fresh session, at this thread's level when it runs. Your next message continues from the latest run."
+            : props.mode === "chat"
+              ? "Each run is a new turn in this thread with this task."
+              : "Each run is a new turn in this thread with this task, at this thread's level when it runs."
+          : `Each run starts a new ${automationModeLabel(props.mode)} thread in this Project with this task, asking first.`}
       </p>
       <div className="environment-routine__actions">
         <OctantButton className="window-no-drag" disabled={props.busy} size="sm" type="submit">

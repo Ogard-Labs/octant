@@ -6,7 +6,16 @@ import {
   CANVAS_PROTOTYPE_SURFACE_HEADER,
 } from "@octant/contracts/canvas-network";
 import { CANVAS_NETWORK_MAX_REQUEST_BODY_BYTES } from "@octant/domain/canvas-network-policy";
+import {
+  CONNECTOR_APP_RESULT_PAYLOAD_MAX_BYTES,
+  type ConnectorAppPermission,
+} from "@octant/contracts/connector-apps";
 import { canvasNetworkRelayAddress } from "./canvasPrototypeNetwork";
+import {
+  admittedConnectorAppHosts,
+  type CanvasPrototypeHostPinning,
+  type CanvasPrototypeRoute,
+} from "./canvasPrototypeProtocol";
 import type {
   CanvasPrototypeEditCommand,
   CanvasPrototypeFrame,
@@ -47,6 +56,12 @@ import type {
  *   fetched here from one of the host's proxy paths under that token, and
  *   from nowhere else. A script's JSON body goes with it as JSON; no header
  *   of the page's does.
+ * - a connector app's page names the permissions it declared, which only that
+ *   page is granted, and the hosts it declared. A page with no declared host
+ *   runs in the no-route host like any other; one with declared hosts runs in
+ *   a host of its own started to route exactly those hosts, each pinned to
+ *   the public address this process judged it to lead to
+ *   (`createCanvasPrototypeSurfaces`), and never in the no-route host.
  */
 
 export type CanvasPrototypeSurfacePreparation =
@@ -108,6 +123,12 @@ export interface CanvasPrototypeSurfaceOptions {
   readonly platform: NodeJS.Platform;
   /** How long the prototype host has to read back that it is closed. */
   readonly readyTimeoutMs?: number;
+  /**
+   * The declared hosts the host this starts routes, sorted, each with its
+   * pinned address, for connector apps' pages; none for the no-route host. A
+   * page opens here only when it names exactly these hosts.
+   */
+  readonly routes?: ReadonlyArray<CanvasPrototypeRoute>;
 }
 
 const TICKET = /^[A-Za-z0-9_-]{43}$/;
@@ -302,6 +323,44 @@ interface OpenRequest {
   readonly width: number;
   readonly height: number;
   readonly scaleFactor: number;
+  /** Sorted; empty for every page but a connector app's that declared hosts. */
+  readonly hosts: ReadonlyArray<string>;
+  readonly permissions: ReadonlyArray<ConnectorAppPermission>;
+  /** The page was run from a connector-app ticket, so its tool calls are passed on. */
+  readonly connectorApp: boolean;
+}
+
+const PERMISSIONS: ReadonlyMap<string, ConnectorAppPermission> = new Map(
+  (["camera", "microphone", "geolocation", "clipboardWrite"] as const).map((name) => [name, name]),
+);
+
+function decodePermissions(value: unknown): ReadonlyArray<ConnectorAppPermission> | undefined {
+  if (!Array.isArray(value) || value.length > PERMISSIONS.size) return undefined;
+  const permissions = new Set<ConnectorAppPermission>();
+  for (const entry of value) {
+    const permission = typeof entry === "string" ? PERMISSIONS.get(entry) : undefined;
+    if (permission === undefined) return undefined;
+    permissions.add(permission);
+  }
+  return [...permissions];
+}
+
+/**
+ * The hosts and permissions a connector app's page declared, as the window
+ * relays them from the host's answer, or `undefined` for a list Octant would
+ * not route or grant. A page that is not an app names neither.
+ */
+function decodeConnectorApp(value: unknown):
+  | {
+      readonly hosts: ReadonlyArray<string>;
+      readonly permissions: ReadonlyArray<ConnectorAppPermission>;
+    }
+  | undefined {
+  if (value === undefined) return { hosts: [], permissions: [] };
+  if (!isRecord(value)) return undefined;
+  const hosts = admittedConnectorAppHosts(value.hosts ?? []);
+  const permissions = decodePermissions(value.permissions ?? []);
+  return hosts === undefined || permissions === undefined ? undefined : { hosts, permissions };
 }
 
 function decodeOpenRequest(value: unknown): OpenRequest | undefined {
@@ -311,10 +370,26 @@ function decodeOpenRequest(value: unknown): OpenRequest | undefined {
   if (typeof src !== "string" || src.length > 4_096) return undefined;
   if (!wholeIn(width, 1, MAX_WIDTH) || !wholeIn(height, 1, MAX_HEIGHT)) return undefined;
   if (!finiteIn(scaleFactor, 1, MAX_SCALE_FACTOR)) return undefined;
-  return { surfaceId, src, width, height, scaleFactor };
+  const app = decodeConnectorApp(value.connectorApp);
+  if (app === undefined) return undefined;
+  return {
+    surfaceId,
+    src,
+    width,
+    height,
+    scaleFactor,
+    ...app,
+    connectorApp: value.connectorApp !== undefined,
+  };
+}
+
+/** One key for one set of routes; the empty key is the no-route host. */
+function routesKey(hosts: ReadonlyArray<string>): string {
+  return hosts.join(",");
 }
 
 export function createCanvasPrototypeSurface(options: CanvasPrototypeSurfaceOptions) {
+  const routes = routesKey((options.routes ?? []).map((route) => route.host));
   let host: CanvasPrototypeHostConnection | undefined;
   let ready = false;
   let preparing: Promise<CanvasPrototypeSurfacePreparation> | undefined;
@@ -593,6 +668,11 @@ export function createCanvasPrototypeSurface(options: CanvasPrototypeSurfaceOpti
       if (request === undefined || ticket === undefined || server === undefined) {
         return { status: "refused", reason: "Octant opens only a design page from this host." };
       }
+      // A page reaches exactly the hosts this host routes: a page with none
+      // never lands in a host with routes, and an app's page never in another.
+      if (routesKey(request.hosts) !== routes) {
+        return { status: "refused", reason: "That page does not run in this prototype surface." };
+      }
       if (!ready) return { status: "refused", reason: "The prototype surface is not ready." };
       if (owners.has(request.surfaceId)) {
         return { status: "refused", reason: "That prototype is already open." };
@@ -641,8 +721,24 @@ export function createCanvasPrototypeSurface(options: CanvasPrototypeSurfaceOpti
         height: request.height,
         scaleFactor: request.scaleFactor,
         ...(fetched.networkToken === undefined ? {} : { network: true as const }),
+        ...(request.permissions.length === 0 ? {} : { permissions: request.permissions }),
+        ...(request.connectorApp ? { connectorApp: true as const } : {}),
       });
       return { status: "open" };
+    },
+
+    /** The host's answer to a tool call of a connector app page the window opened. */
+    answerAppCall: (
+      owner: CanvasPrototypeOwner,
+      surfaceId: unknown,
+      id: unknown,
+      payload: unknown,
+    ): void => {
+      if (!ownedBy(owner, surfaceId)) return;
+      if (typeof id !== "number" || !Number.isSafeInteger(id) || id < 0) return;
+      if (typeof payload !== "string") return;
+      if (Buffer.byteLength(payload, "utf8") > CONNECTOR_APP_RESULT_PAYLOAD_MAX_BYTES) return;
+      host?.send({ kind: "app-result", surfaceId, id, payload });
     },
 
     /** Forwards a person's input to a prototype the window opened. */
@@ -699,10 +795,231 @@ export function createCanvasPrototypeSurface(options: CanvasPrototypeSurfaceOpti
 
     /** Stops the prototype host, as the app quits. */
     stop: stopHost,
+
+    /** Whether no host is running or starting: the next prepare starts a fresh one. */
+    idle: (): boolean => host === undefined && preparing === undefined,
   });
 }
 
 export type CanvasPrototypeSurface = ReturnType<typeof createCanvasPrototypeSurface>;
+
+const HOSTS_UNCHECKED = "Octant could not check the app's declared hosts, so it does not run.";
+const OWNER_GONE = "The window that asked for the prototype is gone.";
+
+type RoutedSurface =
+  | { readonly kind: "routed"; readonly surface: CanvasPrototypeSurface }
+  | { readonly kind: "refused"; readonly reason: string };
+
+/** What the person is told when an app's declared hosts were judged and refused. */
+function pinningRefusal(pinning: Extract<CanvasPrototypeHostPinning, { kind: "refused" }>): string {
+  switch (pinning.reason) {
+    case "unresolvable":
+      return `Octant could not find the app's declared host ${pinning.host}, so it does not run.`;
+    case "server-unresolvable":
+      return `Octant could not find the address of the Octant server at ${pinning.host}, so it cannot check the app's declared hosts and the app does not run.`;
+    case "private-address":
+    case "octant-address":
+      return `The app's declared host ${pinning.host} leads to this computer or a private network, so it does not run.`;
+  }
+}
+
+/**
+ * The prototype surfaces of the app: the no-route host every page runs in,
+ * and one host for each set of hosts connector apps' pages declared, started
+ * the first time a window prepares for that set.
+ *
+ * Before a host for declared hosts starts, this process judges where each
+ * host leads (`pinConnectorAppHosts`): a name that does not resolve, or that
+ * answers any address the Allow network proxy would refuse (this machine, the
+ * local network, any address the internet does not route), refuses the whole
+ * set, and each admitted name is pinned to one judged address in that host's
+ * resolver. The pins are the host process's identity and last as long as it
+ * runs: pages that declared the same hosts open in it under the same pins,
+ * and once it has stopped the next prepare for those hosts judges them
+ * afresh, so a name whose address changed is judged again before any page
+ * reaches it at the new address.
+ *
+ * A host for declared hosts is kept per set, not per page: pages that
+ * declared the same hosts may reach the same hosts, and each page's origin
+ * is opaque, so they share only that route. It follows the no-route host's
+ * lifetime: it runs while a window that prepared it or opened a page in it
+ * keeps its page, and stops, under the same bounded escalation, when the
+ * last such window goes or the app quits.
+ */
+export function createCanvasPrototypeSurfaces(options: {
+  /** The surface whose host routes these pinned hosts, sorted; none is the no-route host. */
+  readonly surfaceFor: (routes: ReadonlyArray<CanvasPrototypeRoute>) => CanvasPrototypeSurface;
+  /** Judges where declared hosts lead, and pins each admitted host to one address. */
+  readonly pin: (hosts: ReadonlyArray<string>) => Promise<CanvasPrototypeHostPinning>;
+}) {
+  let noRoute: CanvasPrototypeSurface | undefined;
+  // Every surface made, so input and stop reach its host whatever its routes.
+  const made = new Set<CanvasPrototypeSurface>();
+  // The judgement for each set of declared hosts, by the set's names, until
+  // its host has stopped; then the next prepare judges again.
+  const judged = new Map<string, Promise<RoutedSurface>>();
+  // The surface each set's judgement made, once it has made one.
+  const routed = new Map<string, CanvasPrototypeSurface>();
+  // Prepares still waiting on each set's judgement. A surface one of them is
+  // about to prepare is not forgotten as idle under it.
+  const awaiting = new Map<string, number>();
+  // How many times each window's page went, and how many times every host was
+  // stopped. Judging declared hosts takes a lookup, and a window that reloads
+  // or closes meanwhile, or an app that stops its hosts, has already run its
+  // cleanup over the surfaces made so far: a host started for it afterwards
+  // would run, unowned, until the app quits.
+  const departures = new Map<number, number>();
+  let lifetime = 0;
+  const all = () => [...made];
+  /** Forgets every routed surface whose host has stopped and that no prepare waits on. */
+  const forgetIdle = () => {
+    for (const [key, surface] of routed) {
+      if (!surface.idle() || (awaiting.get(key) ?? 0) > 0) continue;
+      routed.delete(key);
+      judged.delete(key);
+      made.delete(surface);
+    }
+  };
+  const surfaceFor = (routes: ReadonlyArray<CanvasPrototypeRoute>) => {
+    const surface = options.surfaceFor(routes);
+    made.add(surface);
+    return surface;
+  };
+  const routedFor = (hosts: ReadonlyArray<string>): Promise<RoutedSurface> => {
+    const key = routesKey(hosts);
+    const known = routed.get(key);
+    if (known?.idle() === true) {
+      judged.delete(key);
+      routed.delete(key);
+      made.delete(known);
+    }
+    const judging = judged.get(key);
+    if (judging !== undefined) return judging;
+    const judgement = options.pin(hosts).then(
+      (pinning): RoutedSurface => {
+        if (pinning.kind === "refused") {
+          return { kind: "refused", reason: pinningRefusal(pinning) };
+        }
+        const surface = surfaceFor(pinning.routes);
+        routed.set(key, surface);
+        return { kind: "routed", surface };
+      },
+      (): RoutedSurface => ({ kind: "refused", reason: HOSTS_UNCHECKED }),
+    );
+    judged.set(key, judgement);
+    // A refusal is not remembered: the next prepare judges again.
+    void judgement.then((outcome) => {
+      if (outcome.kind === "refused" && judged.get(key) === judgement) judged.delete(key);
+    });
+    return judgement;
+  };
+  const settled = async (
+    outcomes: ReadonlyArray<Promise<NativeHelperStopOutcome | { readonly status: "retained" }>>,
+  ): Promise<NativeHelperStopOutcome | { readonly status: "retained" }> => {
+    const results = await Promise.all(outcomes);
+    return (
+      results.find((outcome) => outcome.status === "failed") ??
+      results.find((outcome) => outcome.status === "stopped") ?? { status: "retained" }
+    );
+  };
+
+  return Object.freeze({
+    /**
+     * Prepares the host a page runs in: the no-route host, or for a connector
+     * app's declared hosts the host that routes exactly those, once they are
+     * judged to lead to the public internet. A list Octant would not route,
+     * or hosts that lead anywhere else, prepare nothing.
+     */
+    prepare: async (
+      owner: CanvasPrototypeOwner,
+      value: unknown,
+    ): Promise<CanvasPrototypeSurfacePreparation> => {
+      const hosts = admittedConnectorAppHosts(
+        isRecord(value) ? (value.connectorAppHosts ?? []) : [],
+      );
+      if (hosts === undefined) return { status: "unavailable", reason: HOSTS_UNCHECKED };
+      if (hosts.length === 0) {
+        noRoute ??= surfaceFor([]);
+        return await noRoute.prepare(owner);
+      }
+      const key = routesKey(hosts);
+      const departuresAsked = departures.get(owner.id) ?? 0;
+      const lifetimeAsked = lifetime;
+      awaiting.set(key, (awaiting.get(key) ?? 0) + 1);
+      let outcome: RoutedSurface;
+      try {
+        outcome = await routedFor(hosts);
+      } finally {
+        const left = (awaiting.get(key) ?? 1) - 1;
+        if (left === 0) awaiting.delete(key);
+        else awaiting.set(key, left);
+      }
+      if ((departures.get(owner.id) ?? 0) !== departuresAsked || lifetime !== lifetimeAsked) {
+        forgetIdle();
+        return { status: "unavailable", reason: OWNER_GONE };
+      }
+      if (outcome.kind === "refused") return { status: "unavailable", reason: outcome.reason };
+      return await outcome.surface.prepare(owner);
+    },
+
+    /** Opens a page in the host its declared hosts name; that host was prepared first. */
+    open: async (
+      owner: CanvasPrototypeOwner,
+      value: unknown,
+    ): Promise<CanvasPrototypeOpenResult> => {
+      const app = isRecord(value) ? decodeConnectorApp(value.connectorApp) : undefined;
+      const surface =
+        app === undefined
+          ? undefined
+          : app.hosts.length === 0
+            ? noRoute
+            : routed.get(routesKey(app.hosts));
+      if (surface === undefined) {
+        return app === undefined
+          ? { status: "refused", reason: "Octant opens only a design page from this host." }
+          : { status: "refused", reason: "The prototype surface is not ready." };
+      }
+      return await surface.open(owner, value);
+    },
+
+    // A prototype belongs to one host; the others ignore what they did not open.
+    input: (owner: CanvasPrototypeOwner, surfaceId: unknown, value: unknown): void => {
+      for (const surface of all()) surface.input(owner, surfaceId, value);
+    },
+    resize: (owner: CanvasPrototypeOwner, surfaceId: unknown, width: unknown, height: unknown) => {
+      for (const surface of all()) surface.resize(owner, surfaceId, width, height);
+    },
+    drawn: (owner: CanvasPrototypeOwner, surfaceId: unknown): void => {
+      for (const surface of all()) surface.drawn(owner, surfaceId);
+    },
+    answerAppCall: (
+      owner: CanvasPrototypeOwner,
+      surfaceId: unknown,
+      id: unknown,
+      payload: unknown,
+    ) => {
+      for (const surface of all()) surface.answerAppCall(owner, surfaceId, id, payload);
+    },
+    close: (owner: CanvasPrototypeOwner, surfaceId: unknown): void => {
+      for (const surface of all()) surface.close(owner, surfaceId);
+    },
+    closeOwnedBy: async (ownerId: number) => {
+      departures.set(ownerId, (departures.get(ownerId) ?? 0) + 1);
+      const outcome = await settled(all().map((surface) => surface.closeOwnedBy(ownerId)));
+      forgetIdle();
+      return outcome;
+    },
+    /** Stops every prototype host, as the app quits. */
+    stop: async (): Promise<NativeHelperStopOutcome> => {
+      lifetime += 1;
+      const results = await Promise.all(all().map((surface) => surface.stop()));
+      forgetIdle();
+      return results.find((outcome) => outcome.status === "failed") ?? { status: "stopped" };
+    },
+  });
+}
+
+export type CanvasPrototypeSurfaces = ReturnType<typeof createCanvasPrototypeSurfaces>;
 
 /**
  * A window's prototypes close with the page that opened them: on a reload or
@@ -711,7 +1028,7 @@ export type CanvasPrototypeSurface = ReturnType<typeof createCanvasPrototypeSurf
  */
 export function closeCanvasPrototypesWith(
   contents: CanvasPrototypeOwnerContentsPort,
-  surface: () => CanvasPrototypeSurface | undefined,
+  surface: () => Pick<CanvasPrototypeSurface, "closeOwnedBy"> | undefined,
 ): void {
   const close = () => surface()?.closeOwnedBy(contents.id);
   contents.onNavigation(({ isMainFrame, isInPlace }) => {

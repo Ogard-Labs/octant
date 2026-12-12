@@ -1,0 +1,157 @@
+import { useEffect, useId, useRef, useState } from "react";
+import type {
+  AutomationId,
+  AutomationWebhookDeliveryLogEntry,
+  AutomationWebhookDeliveryQueryResponse,
+  AutomationWebhookDeliveryResponse,
+} from "@octant/contracts";
+import { OctantButton } from "../ui/base/OctantButton";
+import { OctantDialog } from "../ui/base/OctantDialog";
+import { OctantDialogPresence } from "../ui/base/OctantDialogPresence";
+
+export type LoadWebhookDeliveries = (
+  automationId: AutomationId,
+  deliveryId?: string,
+  signal?: AbortSignal,
+) => Promise<AutomationWebhookDeliveryQueryResponse>;
+
+function outcomeText(outcome: string): string {
+  if (outcome === "accepted") return "Accepted";
+  if (outcome === "duplicate") return "Already received";
+  return `Refused: ${outcome.replaceAll("-", " ")}`;
+}
+
+function headerLines(values: Readonly<Record<string, string>>): string {
+  return Object.entries(values)
+    .map(([name, value]) => `${name}: ${value}`)
+    .join("\n");
+}
+
+/**
+ * A webhook routine's recent deliveries, newest first, from the spoke's log
+ * of the latest fifty. Opening one shows the request as the spoke kept it,
+ * shown as plain text since it is a stranger's words, and the prompt the
+ * routine's run received when that delivery started one.
+ */
+export function AutomationWebhookDeliveries(props: {
+  readonly automationId: AutomationId;
+  readonly load: LoadWebhookDeliveries;
+}) {
+  const titleId = useId();
+  const [entries, setEntries] = useState<ReadonlyArray<AutomationWebhookDeliveryLogEntry>>();
+  const [failed, setFailed] = useState(false);
+  const [opened, setOpened] = useState<AutomationWebhookDeliveryResponse>();
+  const [openFailed, setOpenFailed] = useState<string>();
+  const { automationId, load } = props;
+  // The routine shown now, so an answer about one shown before is dropped.
+  const shown = useRef(automationId);
+
+  useEffect(() => {
+    shown.current = automationId;
+    setEntries(undefined);
+    setFailed(false);
+    setOpened(undefined);
+    setOpenFailed(undefined);
+    const controller = new AbortController();
+    load(automationId, undefined, controller.signal)
+      .then((answer) => {
+        if (!controller.signal.aborted && answer.kind === "automation-webhook-deliveries")
+          setEntries(answer.deliveries);
+      })
+      .catch(() => {
+        if (!controller.signal.aborted) setFailed(true);
+      });
+    return () => controller.abort();
+  }, [automationId, load]);
+
+  async function open(deliveryId: string) {
+    setOpenFailed(undefined);
+    try {
+      const answer = await load(automationId, deliveryId, new AbortController().signal);
+      if (shown.current !== automationId) return;
+      if (answer.kind === "automation-webhook-delivery") setOpened(answer);
+    } catch {
+      if (shown.current === automationId) setOpenFailed("This delivery is no longer kept.");
+    }
+  }
+
+  if (failed) return <p>Recent deliveries could not be read.</p>;
+  if (entries === undefined) return null;
+  return (
+    <>
+      {entries.length === 0 ? (
+        <p>No deliveries yet.</p>
+      ) : (
+        <ul aria-label="Recent deliveries">
+          {entries.map((entry, index) => (
+            <li key={`${entry.at}-${entry.deliveryId ?? index}`}>
+              {new Date(entry.at).toLocaleString()} · {outcomeText(entry.outcome)}
+              {entry.deliveryId === undefined ? null : (
+                <>
+                  {" "}
+                  <OctantButton
+                    type="button"
+                    variant="ghost"
+                    aria-label={`Open delivery ${entry.deliveryId}`}
+                    onClick={() => {
+                      if (entry.deliveryId !== undefined) void open(entry.deliveryId);
+                    }}
+                  >
+                    Open
+                  </OctantButton>
+                </>
+              )}
+            </li>
+          ))}
+        </ul>
+      )}
+      {openFailed === undefined ? null : <p role="status">{openFailed}</p>}
+      <OctantDialogPresence>
+        {opened === undefined ? null : (
+          <OctantDialog
+            open
+            onClose={() => setOpened(undefined)}
+            label="Webhook delivery"
+            labelledBy={titleId}
+            className="automation-webhook-delivery"
+          >
+            <h2 className="octant-dialog__title" id={titleId}>
+              Webhook delivery
+            </h2>
+            <p>
+              {opened.request.method ?? "POST"}
+              {opened.request.contentType === undefined ? "" : ` · ${opened.request.contentType}`}
+            </p>
+            <h3>Headers</h3>
+            <pre>{headerLines(opened.request.headers) || "None kept."}</pre>
+            {Object.keys(opened.request.query).length === 0 ? null : (
+              <>
+                <h3>Query</h3>
+                <pre>{headerLines(opened.request.query)}</pre>
+              </>
+            )}
+            <h3>Body</h3>
+            {opened.request.body === undefined ? (
+              <p>The body was not text.</p>
+            ) : (
+              <pre>{opened.request.body}</pre>
+            )}
+            {opened.request.bodyCut ? <p>The body is cut at 64 KiB.</p> : null}
+            <h3>Prompt the run received</h3>
+            {opened.prompt === undefined ? (
+              <p>This delivery started no run of this automation.</p>
+            ) : (
+              <pre>{opened.prompt}</pre>
+            )}
+            {opened.promptCut === true ? <p>The prompt is cut at 64 KiB.</p> : null}
+            <div className="octant-dialog__actions">
+              <OctantButton type="button" variant="outline" onClick={() => setOpened(undefined)}>
+                Close
+              </OctantButton>
+            </div>
+          </OctantDialog>
+        )}
+      </OctantDialogPresence>
+    </>
+  );
+}

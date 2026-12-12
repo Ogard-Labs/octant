@@ -309,7 +309,7 @@ function ActionMenu(props: { readonly item: Extract<DockBarItem, { kind: "menu" 
         className="shell-icon-button dock-tile__control window-no-drag"
         title={item.label}
       >
-        <Icon aria-hidden="true" size={14} />
+        <Icon aria-hidden="true" size={16} />
       </OctantMenuTrigger>
       <OctantMenuPortal>
         <OctantMenuPositioner>
@@ -431,7 +431,7 @@ function MoreMenu(props: {
         className="shell-icon-button dock-tile__control window-no-drag"
         title={name}
       >
-        <Ellipsis aria-hidden="true" size={14} />
+        <Ellipsis aria-hidden="true" size={16} />
       </OctantMenuTrigger>
       <OctantMenuPortal>
         <OctantMenuPositioner>

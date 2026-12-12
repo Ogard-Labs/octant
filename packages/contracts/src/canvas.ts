@@ -3460,12 +3460,36 @@ export const CANVAS_DESIGN_BRIDGE_CHANNEL = "octant-design-frame@1";
 export const CANVAS_DESIGN_HEARTBEAT_INTERVAL_MS = 1_000;
 export const CANVAS_DESIGN_BRIDGE_MAX_ERROR_LENGTH = 280;
 
+/**
+ * The workspace theme a design frame is drawn in: the scheme and the computed
+ * `--oct-*` token values from the reader's window. Carried on export, HTML
+ * file, and running-design requests so the host can paint a workspace-themed
+ * page without giving the frame same-origin access. Values are bounded and
+ * re-checked by the host before writing.
+ */
+export const CanvasFrameTheme = Schema.Struct({
+  scheme: Schema.Literals(["light", "dark"]),
+  tokens: Schema.Array(
+    Schema.Tuple([
+      Schema.String.check(Schema.isPattern(/^--oct-[a-z0-9-]{1,40}$/)),
+      Schema.String.check(
+        Schema.isMinLength(1),
+        Schema.isMaxLength(512),
+        Schema.isPattern(/^[^<>{};\\]*$/),
+      ),
+    ]),
+  ).check(Schema.isMaxLength(96)),
+});
+export type CanvasFrameTheme = typeof CanvasFrameTheme.Type;
+
 export const CanvasDesignRunRequest = Schema.Struct({
   canvasId: CanvasId,
   versionId: CanvasVersionId,
   blockId: CanvasBlockId,
   /** The frame the page opens on; the design's first frame when omitted. */
   frameId: Schema.optional(CanvasDesignFrameId),
+  /** The reader's workspace theme, used when a running document design carries `theme: "workspace"`. */
+  frameTheme: Schema.optional(CanvasFrameTheme),
 });
 export type CanvasDesignRunRequest = typeof CanvasDesignRunRequest.Type;
 
@@ -4531,6 +4555,10 @@ export const decodeCanvasDiagramLayoutKind = Schema.decodeUnknownSync(
 );
 export const decodeCanvasPlanTaskId = Schema.decodeUnknownSync(
   CanvasPlanTaskId,
+  STRICT_DECODE_OPTIONS,
+);
+export const decodeCanvasPlanPhaseId = Schema.decodeUnknownSync(
+  CanvasPlanPhaseId,
   STRICT_DECODE_OPTIONS,
 );
 export const decodeCanvasNodeId = Schema.decodeUnknownSync(CanvasNodeId, STRICT_DECODE_OPTIONS);

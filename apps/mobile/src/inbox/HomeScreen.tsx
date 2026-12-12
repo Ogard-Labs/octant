@@ -20,6 +20,7 @@ import { useMobileThreads } from "./MobileThreadsContext";
 import { ThreadListNotices } from "./ThreadListNotices";
 import { ThreadGroup } from "./ThreadGroup";
 import { LARGE_TEXT } from "./ThreadRow";
+import { threadRowInk } from "./threadRowPresentation";
 import { ScreenBody } from "../navigation/ScreenBody";
 import { SkeletonRows } from "../ui/SkeletonRows";
 
@@ -63,9 +64,9 @@ export function HomeScreen(props: HomeScreenProps) {
   );
   const hostToneColor = (kind: Parameters<typeof hostHealthTone>[0]): string => {
     const tone = hostHealthTone(kind);
-    return tone === "danger"
+    return tone === "negative"
       ? colors.danger
-      : tone === "warning"
+      : tone === "held"
         ? colors.warning
         : colors.textSecondary;
   };
@@ -118,7 +119,7 @@ export function HomeScreen(props: HomeScreenProps) {
           lineHeight: 21,
         },
         firstRunButton: {
-          backgroundColor: colors.accent,
+          backgroundColor: colors.send,
           minHeight: 50,
           alignItems: "center",
           justifyContent: "center",
@@ -181,7 +182,7 @@ export function HomeScreen(props: HomeScreenProps) {
             },
             {
               label: MOBILE_SCREEN_TITLES.todos,
-              icon: "checkmark-circle-outline",
+              icon: "checkbox-outline",
               onPress: props.onOpenTodos,
               testID: "mobile-home-open-todos",
             },
@@ -222,7 +223,7 @@ export function HomeScreen(props: HomeScreenProps) {
               <View style={styles.tiles} testID="mobile-home-count-tiles">
                 <CountTile
                   count={counts.needsAttention}
-                  hue={colors.paletteBlue}
+                  hue={threadRowInk("asking", colors)}
                   icon="file-tray"
                   label={MOBILE_COPY.needsAttention}
                   onPress={() => props.onOpenCounted("attention")}
@@ -231,7 +232,7 @@ export function HomeScreen(props: HomeScreenProps) {
                 />
                 <CountTile
                   count={counts.working}
-                  hue={colors.paletteOrange}
+                  hue={threadRowInk("working", colors)}
                   icon="play-circle"
                   label={MOBILE_COPY.working}
                   onPress={() => props.onOpenCounted("working")}
@@ -240,8 +241,8 @@ export function HomeScreen(props: HomeScreenProps) {
                 />
                 <CountTile
                   count={counts.toReview}
-                  hue={colors.palettePurple}
-                  icon="eye"
+                  hue={threadRowInk("finished", colors)}
+                  icon="checkmark-circle"
                   label={MOBILE_COPY.toReview}
                   onPress={() => props.onOpenCounted("review")}
                   stacked={stacked}

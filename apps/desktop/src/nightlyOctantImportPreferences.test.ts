@@ -47,6 +47,23 @@ describe("copying Octant's window preferences", () => {
     expect(COPIED_WINDOW_PREFERENCES.every((entry) => entry.reason.length > 0)).toBe(true);
   });
 
+  it("the send key comes over to Nightly", () => {
+    expect(
+      selectWindowPreferences({
+        "octant.composer.send-key.v1": "mod-enter",
+        "octant.composer.thread-drafts.v1": "secret draft",
+      }),
+    ).toEqual([["octant.composer.send-key.v1", "mod-enter"]]);
+    expect(isCopiedWindowPreference("octant.composer.send-key.v1")).toBe(true);
+  });
+
+  it("the Markdown switch comes over to Nightly", () => {
+    expect(selectWindowPreferences({ "octant.composer.markdown-as-you-type.v1": "off" })).toEqual([
+      ["octant.composer.markdown-as-you-type.v1", "off"],
+    ]);
+    expect(isCopiedWindowPreference("octant.composer.markdown-as-you-type.v1")).toBe(true);
+  });
+
   it("reads a scratch copy of Octant's storage, writes the allowlisted keys, and removes the copy", async () => {
     const seen: string[] = [];
     const writeStorage = vi.fn(

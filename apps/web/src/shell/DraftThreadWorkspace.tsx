@@ -1,4 +1,9 @@
-import { withTypedSend } from "@octant/client-runtime/typed-composer-text";
+import {
+  composerTextWasTyped,
+  noteTypedComposerText,
+  sendingTyped,
+  withTypedSend,
+} from "@octant/client-runtime/typed-composer-text";
 import {
   decodeThreadWorkingDirectory,
   type CoordinatorBounds,
@@ -12,6 +17,7 @@ import {
 } from "../projects/coordinatorChoices";
 import { serverCodeThreadProviderGroups } from "../code/composer/serverCodeComposer";
 import { useDraftModelOptions } from "../providers/useDraftModelOptions";
+import { modelDisplayName } from "../providers/providerModelLabel";
 import type { AutoReview } from "../code/autoReview";
 import {
   NewTaskDraftsContext,
@@ -48,6 +54,7 @@ import {
 } from "@octant/contracts/projects";
 import { localHostDisplayName } from "@octant/client-runtime";
 import type { FolderBrowseClient } from "@octant/client-runtime/folder-browse-client";
+import type { NativeHarnessClient } from "@octant/client-runtime/native-harness-client";
 import type {
   PermissionMode,
   PermissionPersistence,
@@ -76,12 +83,19 @@ import { CreateFromControl } from "../composer/CreateFromControl";
 import { useLinearIssuesCreateAvailable } from "../linear/linearIssuesReadAhead";
 import {
   draftThreadModePresentation,
+  effectiveWorkerRoleSlot,
   resolveCodeNewThreadWorkspace,
+  WORKER_ROLE_NAMES,
+  WORKER_ROLE_ORDER,
+  workerRolesConfigured,
   type CreateHostViewScope,
+  type ModelPickerSelection,
   type PickerGroup,
+  type WorkerRoles,
 } from "@octant/domain";
-import { FolderOpen, GitBranch, Network, ShieldCheck, X } from "../ui/icons";
+import { Folder, FolderOpen, GitBranch, Network, ShieldCheck, X } from "../ui/icons";
 import {
+  lazy,
   Suspense,
   useCallback,
   useContext,
@@ -91,6 +105,7 @@ import {
   useRef,
   useState,
   type KeyboardEvent,
+  type ReactNode,
 } from "react";
 import { joinDefaultFolderDisplayPath } from "../settings/defaultFolderDisplay";
 import {
@@ -106,10 +121,12 @@ import {
   type ComposerProjectGithubSource,
   type ComposerProjectEntry,
 } from "../projects/ComposerProjectSelector";
+import { isScratchProject } from "../projects/scratchProject";
 import { CoordinatorBoundsDialog, ProjectCreateDialog } from "./deferredSurfaces";
 import { DockModuleBoundary } from "./DockModuleBoundary";
 import { OctantButton, OctantIconButton } from "../ui/base/OctantButton";
 import { ComposerStartTray } from "../composer/ComposerStartTray";
+import { StartPlanUsageStrip } from "../usage/ComposerPlanUsage";
 import { ThreadComposer } from "../composer/ThreadComposer";
 import {
   useNewTaskComposerStash,
@@ -119,7 +136,7 @@ import { ComposerVoiceButton } from "../voice/ComposerVoiceButton";
 import { appendTranscript } from "../voice/appendTranscript";
 import { HostSelector } from "./HostSelector";
 import { ChatStarterIdeas } from "../chat/ChatStarterIdeas";
-import { WelcomeHeading } from "../composer/WelcomeHeading";
+import { WelcomeHeading, WelcomeProjectPickerContext } from "../composer/WelcomeHeading";
 import type { OctantHostBridge } from "./hostBridge";
 import {
   serverCodeProjectFor,
@@ -132,9 +149,22 @@ import { createTerminalSessionClient } from "@octant/client-runtime/terminal-ses
 import { TERMINAL_SESSION_TOOL_NAMES } from "../terminalSessions/terminalSessionsReadAhead";
 import { ComposerInput, type ComposerInputElement } from "../composer/ComposerInput";
 import { NewThreadFoot, type NewThreadFootProps } from "./NewThreadFoot";
+import { DraftEnvironment } from "./DraftEnvironment";
+import type { NewThreadProjectChoice } from "./NewThreadProjectList";
+import { useComposerSendKeys } from "../composer/composerSendKey";
+import { captureDraftStartOutcome, type DraftStartStay } from "../composer/draftStartStay";
+import { useDraftStayStarts } from "../composer/useDraftStayStarts";
+
+const NewThreadProjectList = lazy(() =>
+  import("./NewThreadProjectList").then((module) => ({
+    default: module.NewThreadProjectList,
+  })),
+);
 
 export interface DraftThreadWorkspaceProps {
   readonly mode: OctantMode;
+  /** Whether the draft's pane has the focus; only then does it show Environment. Absent counts as focused. */
+  readonly focused?: boolean;
   /** Records a Code Project's remembered new-thread workspace; absent where it cannot be recorded. */
   readonly onChangeCodeNewThreadWorkspace?: (
     projectId: ProjectId,
@@ -196,7 +226,13 @@ export interface DraftThreadWorkspaceProps {
     modelOptionValues?: ProviderModelOptionValues,
     terminalSession?: TerminalSessionImportRequest,
     workingFolder?: ThreadWorkingFolderChoice,
+    stay?: DraftStartStay,
   ) => boolean | void | Promise<boolean | void>;
+  /**
+   * `onCreateThread` honours a start that stays on the draft, so the Chat and
+   * Work start composers may offer ⌘↩ (start and stay).
+   */
+  readonly startsInBackground?: boolean;
   readonly onCreateCodeThread?: (
     input: CodeComposerSubmitInput,
     projectId?: ProjectId,
@@ -239,6 +275,11 @@ export interface DraftThreadWorkspaceProps {
    * under it. Both present is what puts the "No Project" row in the menu.
    */
   readonly defaultFolder?: string;
+  /**
+   * Whether Work starts a No project thread in its own scratch folder on send
+   * rather than provisioning the shared default Work Project up front.
+   */
+  readonly workScratchFolders?: boolean;
   /**
    * Whether Code may start a thread without a Project. Work always may; Code
    * has its own switch beside the Git requirement, because the default folder
@@ -330,6 +371,9 @@ export function DraftThreadWorkspace(props: DraftThreadWorkspaceProps) {
     readonly choice: ThreadWorkingFolderChoice;
   }>();
   const [localProjectId, setLocalProjectId] = useState<ProjectId | undefined>(props.projectId);
+  // The question's Project name opens the same list New thread starts from.
+  const [projectListOpen, setProjectListOpen] = useState(false);
+  const openProjectList = useCallback(() => setProjectListOpen(true), []);
   // The shell owns a persisted selection when supplied; refused transitions
   // must keep its former Project without replacing the composer's draft.
   const selectedProjectId = props.onSelectProject === undefined ? localProjectId : props.projectId;
@@ -545,6 +589,27 @@ export function DraftThreadWorkspace(props: DraftThreadWorkspaceProps) {
   // terminal session rides after all of them, so it is added here once.
   const createThread: DraftThreadWorkspaceProps["onCreateThread"] = (...args) => {
     if (!workingFolderValid) return false;
+    // A start that stays on the draft brings the Create from source captured
+    // when it was submitted, because the draft's own was already cleared.
+    if (args[14] !== undefined) {
+      return props.onCreateThread(
+        args[0],
+        args[1],
+        args[2],
+        args[3],
+        args[4],
+        args[5],
+        args[6],
+        args[7],
+        args[8],
+        args[9],
+        args[10],
+        args[11],
+        args[12],
+        args[13] ?? workingFolder,
+        args[14],
+      );
+    }
     if (workingFolder === undefined && terminalSession === undefined)
       return props.onCreateThread(...args);
     return props.onCreateThread(
@@ -591,6 +656,7 @@ export function DraftThreadWorkspace(props: DraftThreadWorkspaceProps) {
           (props.mode === "chat" || props.mode === "code" || props.mode === "work") &&
           project.type === props.mode &&
           project.lifecycle === "active" &&
+          !isScratchProject(project) &&
           props.availabilityByProject?.get(project.id)?.status !== "unavailable",
       ),
     [props.availabilityByProject, props.mode, props.projects],
@@ -622,8 +688,14 @@ export function DraftThreadWorkspace(props: DraftThreadWorkspaceProps) {
             selectedProjectLabel ??
             "Selected Project",
         };
+  const scratchFolderEntry: ComposerProjectEntry | undefined =
+    props.mode === "work" && props.workScratchFolders === true
+      ? { kind: "scratch-folder" }
+      : undefined;
   const defaultFolderEntry =
-    props.defaultFolder !== undefined && props.onEnsureDefaultProject !== undefined
+    scratchFolderEntry === undefined &&
+    props.defaultFolder !== undefined &&
+    props.onEnsureDefaultProject !== undefined
       ? ({
           kind: "default-folder" as const,
           rootPath: joinDefaultFolderDisplayPath(
@@ -651,6 +723,7 @@ export function DraftThreadWorkspace(props: DraftThreadWorkspaceProps) {
     ...(props.mode === "chat"
       ? [{ kind: "unfiled" as const }]
       : [
+          ...(scratchFolderEntry === undefined ? [] : [scratchFolderEntry]),
           ...(defaultFolderEntry === undefined ? [] : [defaultFolderEntry]),
           { kind: "add-folder" as const },
         ]),
@@ -689,6 +762,94 @@ export function DraftThreadWorkspace(props: DraftThreadWorkspaceProps) {
   // composer's Workspace control. A Project with no stored habit resolves to
   // the current checkout, which creates no worktree the user did not ask for.
   const newThreadWorkspace = resolveCodeNewThreadWorkspace(selectedProject);
+
+  // Where the thread will start, for the draft's Environment. It is read from
+  // the draft alone, so showing it starts nothing on the host.
+  const draftHostId = String(
+    projectFixedHostId ?? props.selectedHostId ?? props.hostId ?? LOCAL_HOST_ID,
+  );
+  const environment = (
+    <DraftEnvironment
+      computer={
+        selectedServerProject === undefined
+          ? {
+              name:
+                props.hosts?.find((host) => String(host.hostId) === draftHostId)?.displayName ??
+                (draftHostId === String(LOCAL_HOST_ID) ? "This computer" : draftHostId),
+              thisComputer: draftHostId === String(LOCAL_HOST_ID),
+            }
+          : {
+              name: selectedServerProject.serverName ?? selectedServerProject.location,
+              thisComputer: false,
+            }
+      }
+      focused={props.focused !== false}
+      {...(selectedProjectName === undefined
+        ? {}
+        : {
+            project: {
+              name: selectedProjectName,
+              folder: selectedServerProject?.folder ?? selectedProjectRoot,
+            },
+          })}
+      {...(props.mode === "code" && selectedProjectId !== undefined
+        ? {
+            codeStart: {
+              // As the composer's Where decides it: a server thread starts in
+              // its folder, and a draft opened for a branch starts a worktree.
+              workspace:
+                selectedServerProject !== undefined
+                  ? "current-checkout"
+                  : props.branchName !== undefined || props.startFromOpen === true
+                    ? "managed-worktree"
+                    : newThreadWorkspace,
+              branch: props.branchName,
+            },
+          }
+        : {})}
+    />
+  );
+  const projectChoices: ReadonlyArray<NewThreadProjectChoice> = compatibleProjects.map(
+    (project) => ({
+      id: project.id,
+      name: project.name,
+      location: "Local",
+      folder: project.type === "chat" ? "" : project.binding.canonicalRoot,
+    }),
+  );
+  // Picking here changes the draft's Project in place, and what the composer
+  // holds stays. In the window the pick moves it to that Project and its
+  // panes mount again, so what the draft holds is kept with the window's
+  // draft, not in this component.
+  const projectList = projectListOpen ? (
+    <Suspense fallback={null}>
+      <NewThreadProjectList
+        currentProjectId={selectedProjectId}
+        offersNoProject={props.mode !== "code" || props.codeDefaultFolderThreads === true}
+        {...(props.onCreateProject === undefined
+          ? {}
+          : {
+              onAddProject: () => {
+                setProjectListOpen(false);
+                addFolder();
+              },
+            })}
+        onClose={() => setProjectListOpen(false)}
+        onPick={(projectId) => {
+          setProjectListOpen(false);
+          if (projectId === undefined) {
+            selectUnfiled();
+            return;
+          }
+          selectProject(projectId);
+          setSelectedProjectLabel(
+            projectChoices.find((choice) => String(choice.id) === String(projectId))?.name,
+          );
+        }}
+        projects={projectChoices}
+      />
+    </Suspense>
+  ) : null;
 
   // D3: fetch server-authoritative remote facts for the selected Code Project
   // so the composer can decide whether "Start from origin" is available.
@@ -771,7 +932,7 @@ export function DraftThreadWorkspace(props: DraftThreadWorkspaceProps) {
             if (entry.kind === "saved-project" || entry.kind === "server-project") {
               selectProject(entry.projectId);
               setSelectedProjectLabel(entry.displayName);
-            } else if (entry.kind === "unfiled") {
+            } else if (entry.kind === "unfiled" || entry.kind === "scratch-folder") {
               selectUnfiled();
             } else if (
               entry.kind === "default-folder" &&
@@ -834,8 +995,19 @@ export function DraftThreadWorkspace(props: DraftThreadWorkspaceProps) {
         <CoordinatorDraftSettings
           choices={props.coordinator.choices ?? {}}
           onChoicesChange={props.coordinator.onChoicesChange}
-        />
+        >
+          {props.coordinator.modelRouting === undefined ||
+          selectedProject?.type !== "code" ? null : (
+            <CoordinatorDraftRouting
+              key={selectedProject.id}
+              {...props.coordinator.modelRouting}
+              groups={props.providerGroups}
+              project={selectedProject}
+            />
+          )}
+        </CoordinatorDraftSettings>
       );
+    const needsProjectSetup = selectedProjectId === undefined && compatibleProjects.length === 0;
     const composer = (
       <CodeComposerAdapter
         suggestions={CODE_SUGGESTIONS}
@@ -875,38 +1047,43 @@ export function DraftThreadWorkspace(props: DraftThreadWorkspaceProps) {
         {...(props.autoSupported === true ? { autoSupported: true } : {})}
         {...(props.autoReview === undefined ? {} : { autoReview: props.autoReview })}
         projectSetup={
-          selectedProjectId === undefined && compatibleProjects.length === 0 ? (
+          needsProjectSetup ? (
             <div aria-label="Set up a Code project" className="code-home__project-setup">
-              <p>Add a folder to choose where this thread will work.</p>
-              {props.onCreateProject === undefined && props.onAttachFolder === undefined ? null : (
-                <OctantButton
-                  onClick={addFolder}
-                  disabled={props.creating}
-                  size="sm"
-                  variant="secondary"
-                >
-                  <FolderOpen aria-hidden="true" size={16} />
-                  Add a folder
-                </OctantButton>
-              )}
-              {defaultFolderEntry?.disabled === true ? (
-                <>
-                  <p>
+              <div className="code-home__project-setup-copy">
+                <p className="code-home__project-setup-title">
+                  Add a folder to choose where this thread will work.
+                </p>
+                {defaultFolderEntry?.disabled === true ? (
+                  <p className="code-home__project-setup-note">
                     Code needs a Git repository, so it cannot start in the default folder. You can
                     change this in Code settings.
                   </p>
-                  {props.onOpenCodeSettings === undefined ? null : (
-                    <OctantButton
-                      onClick={props.onOpenCodeSettings}
-                      size="sm"
-                      type="button"
-                      variant="secondary"
-                    >
-                      Open Code settings
-                    </OctantButton>
-                  )}
-                </>
-              ) : null}
+                ) : null}
+              </div>
+              <div className="code-home__project-setup-actions">
+                {defaultFolderEntry?.disabled === true && props.onOpenCodeSettings !== undefined ? (
+                  <OctantButton
+                    onClick={props.onOpenCodeSettings}
+                    size="sm"
+                    type="button"
+                    variant="secondary"
+                  >
+                    Open Code settings
+                  </OctantButton>
+                ) : null}
+                {props.onCreateProject === undefined &&
+                props.onAttachFolder === undefined ? null : (
+                  <OctantButton
+                    onClick={addFolder}
+                    disabled={props.creating}
+                    size="sm"
+                    variant="default"
+                  >
+                    <FolderOpen aria-hidden="true" size={16} />
+                    Add a folder
+                  </OctantButton>
+                )}
+              </div>
             </div>
           ) : undefined
         }
@@ -930,12 +1107,8 @@ export function DraftThreadWorkspace(props: DraftThreadWorkspaceProps) {
                 },
               },
             })}
-        {...(sourceSlot === null
-          ? {}
-          : {
-              createFromControl: sourceSlot,
-              stashSource: { current: createFromSelection, change: setCreateFromSelection },
-            })}
+        {...(sourceSlot === null ? {} : { createFromControl: sourceSlot })}
+        stashSource={{ current: createFromSelection, change: setCreateFromSelection }}
         {...(todoSource === undefined ? {} : { stashTodo: todoSource })}
         {...(props.codeExecute === undefined ? {} : { execute: props.codeExecute })}
         providerGroups={props.providerGroups}
@@ -997,10 +1170,12 @@ export function DraftThreadWorkspace(props: DraftThreadWorkspaceProps) {
       />
     );
     return (
-      <>
+      <WelcomeProjectPickerContext.Provider value={openProjectList}>
         {composer}
         {addFolderDialog}
-      </>
+        {environment}
+        {projectList}
+      </WelcomeProjectPickerContext.Provider>
     );
   }
 
@@ -1009,8 +1184,10 @@ export function DraftThreadWorkspace(props: DraftThreadWorkspaceProps) {
     // this host: no extension, and no issue or terminal session to start from.
     const onServer = selectedServerProject !== undefined;
     return (
-      <>
+      <WelcomeProjectPickerContext.Provider value={openProjectList}>
         <WorkComposerAdapter
+          {...(props.startsInBackground === true ? { startsInBackground: true } : {})}
+          {...(props.workScratchFolders === true ? { allowNoProject: true } : {})}
           {...(promptRequest === undefined ? {} : { promptRequest })}
           {...(footNode === null ? {} : { foot: footNode })}
           {...hostSelectorBinding}
@@ -1022,12 +1199,10 @@ export function DraftThreadWorkspace(props: DraftThreadWorkspaceProps) {
             ? todoSourceLabel === null
               ? {}
               : { createFromControl: todoSourceLabel }
-            : sourceSlot === null
-              ? {}
-              : {
-                  createFromControl: sourceSlot,
-                  stashSource: { current: createFromSelection, change: setCreateFromSelection },
-                })}
+            : {
+                ...(sourceSlot === null ? {} : { createFromControl: sourceSlot }),
+                stashSource: { current: createFromSelection, change: setCreateFromSelection },
+              })}
           {...(todoSource === undefined || onServer ? {} : { stashTodo: todoSource })}
           providerGroups={
             onServer
@@ -1056,8 +1231,32 @@ export function DraftThreadWorkspace(props: DraftThreadWorkspaceProps) {
             computerUseSelection,
             extensionSelections,
             modelOptionValues,
-          ) =>
-            modelOptionValues !== undefined
+            stay,
+          ) => {
+            if (stay !== undefined) {
+              const stayIssue = stay.source?.kind === "github" ? stay.source.request : undefined;
+              const stayLinear = stay.source?.kind === "linear" ? stay.source.request : undefined;
+              const stayTerminal =
+                stay.source?.kind === "terminal" ? stay.source.request : undefined;
+              return createThread(
+                prompt,
+                selectedProjectId,
+                undefined,
+                images,
+                threadMentionIds,
+                stayIssue,
+                stayLinear,
+                computerUseSelection,
+                extensionSelections,
+                undefined,
+                undefined,
+                modelOptionValues,
+                stayTerminal,
+                workingFolder,
+                stay,
+              );
+            }
+            return modelOptionValues !== undefined
               ? createThread(
                   prompt,
                   selectedProjectId,
@@ -1106,8 +1305,8 @@ export function DraftThreadWorkspace(props: DraftThreadWorkspaceProps) {
                         threadMentionIds,
                         issueContext,
                         linearIssueContext,
-                      )
-          }
+                      );
+          }}
           onCancel={props.onCancel}
           {...(props.onCancelFirstTurn === undefined
             ? {}
@@ -1117,7 +1316,9 @@ export function DraftThreadWorkspace(props: DraftThreadWorkspaceProps) {
           {...(props.pendingMessage === undefined ? {} : { pendingMessage: props.pendingMessage })}
         />
         {addFolderDialog}
-      </>
+        {environment}
+        {projectList}
+      </WelcomeProjectPickerContext.Provider>
     );
   }
 
@@ -1130,6 +1331,11 @@ export function DraftThreadWorkspace(props: DraftThreadWorkspaceProps) {
   const presentation = draftThreadModePresentation(props.mode);
   const [prompt, setPrompt] = useNewTaskPrompt();
   const typedScope = useNewTaskTypedScope();
+  const primaryModel: ModelPickerSelection | undefined =
+    props.selectedProviderInstanceId === undefined || props.selectedModelId === undefined
+      ? undefined
+      : { providerInstanceId: props.selectedProviderInstanceId, modelId: props.selectedModelId };
+  const startsInBackground = props.startsInBackground === true;
   const textareaRef = useRef<ComposerInputElement>(null);
   // A Chat draft is a first-message composer like Work's and Code's, so it
   // offers the same host command list.
@@ -1148,6 +1354,13 @@ export function DraftThreadWorkspace(props: DraftThreadWorkspaceProps) {
     mode: "chat",
     projectId: null,
     ...(draftProviderFamily === undefined ? {} : { providerFamily: draftProviderFamily }),
+  });
+  const stayStarts = useDraftStayStarts({
+    providerGroups: props.providerGroups,
+    fallbackSelection: primaryModel,
+    prompt,
+    stashSource: { current: createFromSelection, change: setCreateFromSelection },
+    hasNextDraft: () => extensionDraft.stagedReceipts.length > 0,
   });
   const atMenu = useComposerAtMenu({
     modelGroups: props.providerGroups,
@@ -1171,9 +1384,11 @@ export function DraftThreadWorkspace(props: DraftThreadWorkspaceProps) {
     textareaRef.current?.focus();
   }, [promptRequest]);
   const trimmed = prompt.trim();
+  const sendKeys = useComposerSendKeys();
   const canSubmit = trimmed.length > 0 && !props.creating && !atMenu.resolving;
   const stash = useNewTaskComposerStash({
     mode: "chat",
+    link: { providerInstanceId: props.selectedProviderInstanceId, modelId: props.selectedModelId },
     host: props.fixedHostId ?? props.selectedHostId ?? props.hostId,
     projectId: selectedProjectId,
     prompt,
@@ -1192,21 +1407,61 @@ export function DraftThreadWorkspace(props: DraftThreadWorkspaceProps) {
     todo: todoSource,
   });
 
-  const submit = useCallback(() => {
-    if (!canSubmit) return;
-    const claimedCreate = withTypedSend(createThread, typedScope, trimmed);
-    const extensionSelections = extensionDraft.receipts.flatMap((receipt) =>
-      receipt.selection === undefined ? [] : [receipt.selection],
-    );
-    const afterCreate = (created: boolean | void | Promise<boolean | void>) => {
-      if (extensionSelections.length === 0) return;
-      void Promise.resolve(created).then((accepted) => {
-        if (accepted !== false) extensionDraft.clear();
-      });
-    };
-    if (Object.keys(modelOptionValues).length > 0) {
-      afterCreate(
-        claimedCreate(
+  const submit = useCallback(
+    (how: "open" | "stay" = "open") => {
+      if (!canSubmit) return;
+      const extensionSelections = extensionDraft.receipts.flatMap((receipt) =>
+        receipt.selection === undefined ? [] : [receipt.selection],
+      );
+      const stays = startsInBackground && how === "stay";
+      if (!stays) {
+        const claimedCreate = withTypedSend(createThread, typedScope, trimmed);
+        const afterCreate = (created: boolean | void | Promise<boolean | void>) => {
+          if (extensionSelections.length === 0) return;
+          void Promise.resolve(created).then((accepted) => {
+            if (accepted !== false) extensionDraft.clear();
+          });
+        };
+        if (Object.keys(modelOptionValues).length > 0) {
+          afterCreate(
+            claimedCreate(
+              trimmed,
+              undefined,
+              undefined,
+              undefined,
+              undefined,
+              issueContext,
+              linearIssueContext,
+              undefined,
+              extensionSelections.length === 0 ? undefined : extensionSelections,
+              undefined,
+              undefined,
+              modelOptionValues,
+            ),
+          );
+          return;
+        }
+        if (extensionSelections.length > 0) {
+          afterCreate(
+            claimedCreate(
+              trimmed,
+              undefined,
+              undefined,
+              undefined,
+              undefined,
+              issueContext,
+              linearIssueContext,
+              undefined,
+              extensionSelections,
+            ),
+          );
+          return;
+        }
+        if (issueContext === undefined && linearIssueContext === undefined) {
+          void claimedCreate(trimmed);
+          return;
+        }
+        void claimedCreate(
           trimmed,
           undefined,
           undefined,
@@ -1214,60 +1469,85 @@ export function DraftThreadWorkspace(props: DraftThreadWorkspaceProps) {
           undefined,
           issueContext,
           linearIssueContext,
-          undefined,
-          extensionSelections.length === 0 ? undefined : extensionSelections,
-          undefined,
-          undefined,
-          modelOptionValues,
-        ),
+        );
+        return;
+      }
+      // Start and stay: hand off the prompt and clear the composer for the next
+      // draft at once, keeping its Project.
+      const sentPrompt = trimmed;
+      const typedByPerson = composerTextWasTyped(typedScope, sentPrompt);
+      const sentReceipts = extensionDraft.stagedReceipts;
+      const sentSource = createFromSelection;
+      const sentProjectId = selectedProjectId;
+      const sentModelOptions =
+        Object.keys(modelOptionValues).length > 0 ? modelOptionValues : undefined;
+      const sentSelection = primaryModel;
+      setPrompt("");
+      extensionDraft.clear();
+      if (sentSource !== undefined) setCreateFromSelection(undefined);
+      stayStarts.enqueue(
+        async () => {
+          const outcome = await captureDraftStartOutcome((stay) =>
+            sendingTyped(typedByPerson, sentPrompt, () =>
+              createThread(
+                sentPrompt,
+                sentProjectId,
+                undefined,
+                undefined,
+                undefined,
+                sentSource?.kind === "github" ? sentSource.request : undefined,
+                sentSource?.kind === "linear" ? sentSource.request : undefined,
+                undefined,
+                extensionSelections.length === 0 ? undefined : extensionSelections,
+                undefined,
+                undefined,
+                sentModelOptions,
+                undefined,
+                undefined,
+                stay,
+              ),
+            ),
+          );
+          return [{ selection: sentSelection, outcome }];
+        },
+        ({ mounted, nextDraftStarted, restoreSource }) => {
+          if (!mounted || nextDraftStarted) return;
+          if (typedByPerson) noteTypedComposerText(typedScope, sentPrompt);
+          setPrompt((current) => (current === "" ? sentPrompt : current));
+          if (sentReceipts.length > 0) extensionDraft.restore(sentReceipts);
+          if (sentSource !== undefined) restoreSource(sentSource);
+        },
       );
-      return;
-    }
-    if (extensionSelections.length > 0) {
-      afterCreate(
-        claimedCreate(
-          trimmed,
-          undefined,
-          undefined,
-          undefined,
-          undefined,
-          issueContext,
-          linearIssueContext,
-          undefined,
-          extensionSelections,
-        ),
-      );
-      return;
-    }
-    if (issueContext === undefined && linearIssueContext === undefined) {
-      void claimedCreate(trimmed);
-      return;
-    }
-    void claimedCreate(
-      trimmed,
-      undefined,
-      undefined,
-      undefined,
-      undefined,
+    },
+    [
+      canSubmit,
+      createFromSelection,
+      createThread,
+      extensionDraft,
       issueContext,
       linearIssueContext,
-    );
-  }, [
-    canSubmit,
-    extensionDraft,
-    issueContext,
-    linearIssueContext,
-    modelOptionValues,
-    props,
-    trimmed,
-  ]);
+      modelOptionValues,
+      primaryModel,
+      selectedProjectId,
+      setCreateFromSelection,
+      setPrompt,
+      startsInBackground,
+      stayStarts,
+      trimmed,
+      typedScope,
+    ],
+  );
 
   function handleKeyDown(event: KeyboardEvent<ComposerInputElement>) {
+    if (event.nativeEvent.isComposing) return;
     if (atMenu.handleKeyDown(event)) return;
     if (slash.handleKeyDown(event)) return;
-    if (event.key === "Enter" && !event.shiftKey) {
+    const intent = sendKeys.intentOf(event, prompt);
+    if (intent !== undefined) {
       event.preventDefault();
-      submit();
+      // The other send (⌘↩, or ⌘⇧↩ while ⌘↩ sends) starts the thread and
+      // leaves a fresh draft here.
+      submit(startsInBackground && intent === "send-other" ? "stay" : "open");
     }
     if (event.key === "Escape") {
       event.preventDefault();
@@ -1279,24 +1559,28 @@ export function DraftThreadWorkspace(props: DraftThreadWorkspaceProps) {
     <section aria-label={`New ${presentation.eyebrow} thread`} className="draft-thread">
       <div className="welcome">
         <div className="welcome__heading">
-          <WelcomeHeading
-            {...(selectedProjectName === undefined ? {} : { projectName: selectedProjectName })}
-          />
+          <WelcomeProjectPickerContext.Provider value={openProjectList}>
+            <WelcomeHeading
+              {...(selectedProjectName === undefined ? {} : { projectName: selectedProjectName })}
+            />
+          </WelcomeProjectPickerContext.Provider>
         </div>
         <div className="composer-stack">
           <ThreadComposer
             stash={stash}
-            notices={
-              props.errorMessage === undefined
+            notices={[
+              ...(stayStarts.notice === undefined ? [] : [stayStarts.notice]),
+              ...(props.errorMessage === undefined
                 ? []
-                : [{ key: "error", tone: "danger", role: "alert", text: props.errorMessage }]
-            }
-            planUsage={{
-              providerInstanceId:
-                props.selectedProviderInstanceId === undefined
-                  ? undefined
-                  : String(props.selectedProviderInstanceId),
-            }}
+                : [
+                    {
+                      key: "error",
+                      tone: "danger" as const,
+                      role: "alert" as const,
+                      text: props.errorMessage,
+                    },
+                  ]),
+            ]}
             startContext={
               <ComposerStartTray
                 {...(props.mode === "chat" ? { kind: <WorkKindSwitch /> } : {})}
@@ -1334,7 +1618,7 @@ export function DraftThreadWorkspace(props: DraftThreadWorkspaceProps) {
                           type="button"
                           variant="bare"
                         >
-                          ×
+                          <X aria-hidden="true" size={12} />
                         </OctantButton>
                       </li>
                     ))}
@@ -1428,7 +1712,7 @@ export function DraftThreadWorkspace(props: DraftThreadWorkspaceProps) {
               ),
               actions: {
                 kind: "send",
-                send: { ariaLabel: "Create thread", disabled: !canSubmit, onSend: submit },
+                send: { ariaLabel: "Create thread", disabled: !canSubmit, onSend: () => submit() },
               },
             }}
           />
@@ -1441,8 +1725,17 @@ export function DraftThreadWorkspace(props: DraftThreadWorkspaceProps) {
             textareaRef.current?.focus();
           }}
         />
+        <StartPlanUsageStrip
+          providerInstanceId={
+            props.selectedProviderInstanceId === undefined
+              ? undefined
+              : String(props.selectedProviderInstanceId)
+          }
+        />
         {footNode}
       </div>
+      {environment}
+      {projectList}
     </section>
   );
 }
@@ -1473,11 +1766,12 @@ function CoordinatorDraftHeading(props: { readonly coordinator: CoordinatorDraft
 }
 
 /**
- * The New coordinator draft's settings as one line under the composer, with
+ * The New coordinator draft's settings under the composer, with
  * the defaults filled in, and Change… to edit them in the same dialog a
  * running coordinator's limits use, plus the workers' level.
  */
 function CoordinatorDraftSettings(props: {
+  readonly children: ReactNode;
   readonly choices: CoordinatorDraftChoices;
   readonly onChoicesChange: (choices: CoordinatorDraftChoices) => void;
 }) {
@@ -1493,11 +1787,14 @@ function CoordinatorDraftSettings(props: {
     ),
   ];
   return (
-    <div aria-label="Coordinator settings" className="coordinator-draft-settings" role="group">
-      <span className="oct-row-detail">{parts.join(" · ")}</span>
-      <OctantButton onClick={() => setOpen(true)} size="sm" type="button" variant="link">
-        Change…
-      </OctantButton>
+    <div aria-label="Coordinator settings" role="group">
+      <div className="coordinator-draft-settings">
+        <span className="oct-row-detail">{parts.join(" · ")}</span>
+        <OctantButton onClick={() => setOpen(true)} size="sm" type="button" variant="link">
+          Change…
+        </OctantButton>
+      </div>
+      {props.children}
       {open ? (
         <DockModuleBoundary onClose={() => setOpen(false)}>
           <Suspense fallback={null}>
@@ -1521,6 +1818,78 @@ function CoordinatorDraftSettings(props: {
   );
 }
 
+interface CoordinatorModelRouting {
+  readonly client: Pick<NativeHarnessClient, "routing" | "projectRoutingState">;
+  readonly settingsOpen: boolean;
+  readonly onOpenSettings: () => void;
+  readonly onOpenProject: (project: ProjectSummary) => void;
+}
+
+function CoordinatorDraftRouting(
+  props: CoordinatorModelRouting & {
+    readonly groups: ReadonlyArray<PickerGroup>;
+    readonly project: ProjectSummary;
+  },
+) {
+  const { client, settingsOpen, project } = props;
+  const [roles, setRoles] = useState<WorkerRoles | null>();
+  useEffect(() => {
+    // A Settings sheet leaves the draft mounted. Read again when it closes.
+    if (settingsOpen) return;
+    const controller = new AbortController();
+    const { signal } = controller;
+    setRoles(undefined);
+    void Promise.all([client.routing(signal), client.projectRoutingState(project.id, signal)])
+      .then(([host, state]) => {
+        if (!signal.aborted)
+          setRoles({ host: host.configuration, project: state.override?.configuration });
+      })
+      .catch(() => {
+        if (!signal.aborted) setRoles(null);
+      });
+    return () => controller.abort();
+  }, [client, project.id, settingsOpen]);
+
+  // The host checks availability and chooses a model only when a worker starts.
+  const builder =
+    roles && workerRolesConfigured(roles)
+      ? effectiveWorkerRoleSlot(roles, "default")?.candidates[0]
+      : undefined;
+  const overrides = WORKER_ROLE_ORDER.filter((role) =>
+    roles?.project?.slots.some((slot) => String(slot.id) === role),
+  ).map((role) => WORKER_ROLE_NAMES[role]);
+  const source =
+    overrides.length === 0 ? "Settings" : `Project overrides Settings for ${overrides.join(", ")}`;
+  const summary =
+    roles === undefined
+      ? "Loading worker model routing…"
+      : roles === null
+        ? "Worker model routing is unavailable."
+        : builder === undefined
+          ? "Workers use the coordinator’s model by default."
+          : `Worker models vary by role · Builder prefers ${modelDisplayName(props.groups, builder)} · ${source}`;
+  return (
+    <div className="coordinator-draft-settings">
+      <span aria-live="polite" className="oct-row-detail">
+        {summary}
+      </span>
+      <OctantButton onClick={props.onOpenSettings} size="sm" type="button" variant="link">
+        Edit model routing
+      </OctantButton>
+      {builder !== undefined && overrides.length > 0 ? (
+        <OctantButton
+          onClick={() => props.onOpenProject(project)}
+          size="sm"
+          type="button"
+          variant="link"
+        >
+          Project overview → Models
+        </OctantButton>
+      ) : null}
+    </div>
+  );
+}
+
 /**
  * What a person may set while creating a coordinator: the level fixed for
  * its workers, which the host accepts only while the thread is made a
@@ -1536,6 +1905,7 @@ export interface CoordinatorDraft {
   readonly projectId: ProjectId;
   readonly onCancel: () => void;
   readonly choices?: CoordinatorDraftChoices;
+  readonly modelRouting?: CoordinatorModelRouting;
   readonly onChoicesChange?: (choices: CoordinatorDraftChoices) => void;
 }
 
@@ -1569,19 +1939,19 @@ function DraftContextStrip(props: {
       />
       {props.mode !== "chat" && props.projectName !== undefined ? (
         <span className="draft-thread__context-item" title={props.projectRoot}>
-          <FolderOpen aria-hidden="true" size={12} />
+          <Folder aria-hidden="true" size={16} />
           <span>{props.projectName}</span>
         </span>
       ) : null}
       {props.mode === "code" && props.branchName !== undefined ? (
         <span className="draft-thread__context-item">
-          <GitBranch aria-hidden="true" size={12} />
+          <GitBranch aria-hidden="true" size={16} />
           <span>{props.branchName}</span>
         </span>
       ) : null}
       {props.approvalLabel !== undefined ? (
         <span className="draft-thread__context-item">
-          <ShieldCheck aria-hidden="true" size={12} />
+          <ShieldCheck aria-hidden="true" size={16} />
           <span>{props.approvalLabel}</span>
         </span>
       ) : null}

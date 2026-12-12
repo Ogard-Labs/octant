@@ -13,12 +13,12 @@ import {
   type CodeGithubMetadataObservation,
   type CodeThreadOperationHistorySource,
 } from "../code/codeThreadMetadataService";
-import type {
-  GhPullRequestSwitchObservation,
-  GhPullRequestSwitchRequest,
-} from "../code/ghPullRequestSwitchPort";
 import type { GitBranchComparisonResult, GitObservationResult } from "../code/gitObservationPort";
 import { splitRepositoryName, type PullRequestLinkReader } from "../code/pullRequestLinkService";
+import type {
+  ForgePullRequestSwitchObservation,
+  ForgePullRequestSwitchRequest,
+} from "../code/forgePullRequestPorts";
 
 /**
  * Live read-only evidence sources used to decide whether a Code thread named
@@ -31,6 +31,9 @@ export interface CoordinatorThreadDoneEvidencePorts {
   readonly readThread: (threadId: CodeThreadId) => CodeThread | undefined;
   readonly readCheckout: (checkoutId: CodeThread["checkoutId"]) => CodeCheckoutIdentity | undefined;
   readonly projectExists: (projectId: CodeThread["projectId"]) => boolean;
+  /** The GitHub host the Project's repository lives on; github.com when absent. */
+  /** The Project's repository host; undefined when it does not resolve. Absent: github.com. */
+  readonly repositoryHost?: (projectId: CodeThread["projectId"]) => Promise<string | undefined>;
   readonly resolveCheckoutRoot: (
     thread: CodeThread,
     checkout: CodeCheckoutIdentity,
@@ -53,9 +56,9 @@ export interface CoordinatorThreadDoneEvidencePorts {
     "listForThread" | "resolveLink" | "areSameRepository"
   >;
   readonly observePullRequest?: (
-    request: GhPullRequestSwitchRequest,
+    request: ForgePullRequestSwitchRequest,
     signal: AbortSignal,
-  ) => Promise<GhPullRequestSwitchObservation>;
+  ) => Promise<ForgePullRequestSwitchObservation>;
   readonly createSignal: () => AbortSignal;
 }
 
@@ -149,6 +152,13 @@ export function createCoordinatorThreadDoneEvaluator(
         if (ports.observePullRequest === undefined) return { status: "unavailable" };
         const thread = ports.readThread(threadId);
         const targetRepo = splitRepositoryName(deliveryTarget.proposedBaseRepository);
+        if (thread === undefined) return { status: "unavailable" };
+        const host =
+          ports.repositoryHost === undefined
+            ? "github.com"
+            : await ports.repositoryHost(thread.projectId);
+        // A Project that resolves to no host is never read on github.com.
+        if (host === undefined) return { status: "unavailable" };
         const candidates: Array<{
           readonly owner: string;
           readonly name: string;
@@ -192,7 +202,14 @@ export function createCoordinatorThreadDoneEvaluator(
         // active links carrying full repository identity.
         if (candidates.length === 0 && targetRepo !== undefined) {
           const history = await ports.history.read(threadId);
-          for (const historical of pullRequestIdentitiesFromHistory(history)) {
+          for (const historical of pullRequestIdentitiesFromHistory(history, {
+            host,
+            owner: targetRepo.owner,
+            name: targetRepo.name,
+          })) {
+            // One on another host is not this delivery's pull request.
+            if (historical.repository !== undefined && historical.repository.host !== host)
+              continue;
             pushCandidate({
               owner: historical.repository?.owner ?? targetRepo.owner,
               name: historical.repository?.name ?? targetRepo.name,
@@ -241,7 +258,7 @@ export function createCoordinatorThreadDoneEvaluator(
         for (const candidate of candidates) {
           const observed = await ports
             .observePullRequest(
-              { owner: candidate.owner, name: candidate.name, number: candidate.number },
+              { host, owner: candidate.owner, name: candidate.name, number: candidate.number },
               ports.createSignal(),
             )
             .catch(() => ({ status: "unavailable" as const }));
@@ -253,8 +270,7 @@ export function createCoordinatorThreadDoneEvaluator(
           const pr: ObservedPullRequestCandidate = {
             number: candidate.number,
             url:
-              candidate.url ??
-              `https://github.com/${baseRepository}/pull/${String(candidate.number)}`,
+              candidate.url ?? `https://${host}/${baseRepository}/pull/${String(candidate.number)}`,
             baseRepository,
             baseBranch: observed.baseBranch,
             headBranch: observed.headBranch,

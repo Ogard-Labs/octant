@@ -3,6 +3,7 @@ import {
   decodeWindowId,
   type ProductFeedbackNote,
 } from "@octant/contracts";
+import { formatBrowserElementSnapshot } from "@octant/domain";
 import { describe, expect, it, vi } from "vitest";
 import {
   ProductFeedbackError,
@@ -396,6 +397,98 @@ describe("picking a Browser element for the composer", () => {
         { admissionCurrent: () => true },
       ),
     ).toEqual({ kind: "feedback-refused", reason: "capture-unavailable" });
+  });
+  it("says the frame cannot be read and adds nothing", async () => {
+    const recordExternalContentIngestion = vi.fn(() => ({
+      kind: "recorded" as const,
+      taint: { externalContentIngested: true, ingestedSources: ["browser-page"] },
+    }));
+    const pickAt = (observation: {
+      status: "unavailable";
+      reason: "child-frame-unavailable" | "frame-unavailable";
+    }) => {
+      const { service } = harness({ recordExternalContentIngestion, observation });
+      return service.execute(
+        windowId,
+        {
+          kind: "pick-browser-element",
+          threadId: ids.thread,
+          contextId: ids.context,
+          selectionId: ids.operation,
+          point: capture.point,
+        },
+        { admissionCurrent: () => true },
+      );
+    };
+    expect(await pickAt({ status: "unavailable", reason: "child-frame-unavailable" })).toEqual({
+      kind: "feedback-refused",
+      reason: "frame-unavailable",
+    });
+    // A top page that cannot be read keeps its own refusal.
+    expect(await pickAt({ status: "unavailable", reason: "frame-unavailable" })).toEqual({
+      kind: "feedback-refused",
+      reason: "surface-unavailable",
+    });
+    expect(recordExternalContentIngestion).not.toHaveBeenCalled();
+  });
+
+  it("names the child frame a picked element came from", async () => {
+    const { service } = harness({
+      recordExternalContentIngestion: () => ({
+        kind: "recorded" as const,
+        taint: { externalContentIngested: true, ingestedSources: ["browser-page"] },
+      }),
+      observation: { ...described, frameUrl: "https://widgets.example.net/panel" },
+    });
+    const picked = await service.execute(
+      windowId,
+      {
+        kind: "pick-browser-element",
+        threadId: ids.thread,
+        contextId: ids.context,
+        selectionId: ids.operation,
+        point: capture.point,
+      },
+      { admissionCurrent: () => true },
+    );
+    if (picked.kind !== "browser-element-picked") throw Error(`Not picked: ${picked.kind}`);
+    expect(picked.snapshot.frameUrl).toBe("https://widgets.example.net/panel");
+    expect(formatBrowserElementSnapshot(picked.snapshot)).toContain(
+      "Inside frame: https://widgets.example.net/panel\nSelector:",
+    );
+  });
+
+  it("a picked element carries the component the host read, and a note never does", async () => {
+    const component = {
+      framework: "vue" as const,
+      name: "SaveButton",
+      source: { file: "src/components/SaveButton.vue", line: 12, column: 3 },
+    };
+    const { service } = harness({
+      recordExternalContentIngestion: () => ({
+        kind: "recorded" as const,
+        taint: { externalContentIngested: true, ingestedSources: ["browser-page"] },
+      }),
+      observation: { ...described, component },
+    });
+
+    const picked = await service.execute(
+      windowId,
+      {
+        kind: "pick-browser-element",
+        threadId: ids.thread,
+        contextId: ids.context,
+        selectionId: ids.operation,
+        point: capture.point,
+      },
+      { admissionCurrent: () => true },
+    );
+    if (picked.kind !== "browser-element-picked") throw Error(`Not picked: ${picked.kind}`);
+    expect(picked.snapshot.component).toEqual(component);
+
+    const noted = await service.execute(windowId, capture);
+    if (noted.kind !== "feedback-captured") throw Error(`Not captured: ${noted.kind}`);
+    expect(JSON.stringify(noted.note)).not.toContain("SaveButton");
   });
 });
 

@@ -19,8 +19,12 @@ const contextId = "10000000-0000-4000-8000-000000000001";
 
 function host() {
   const personInput: Array<(contextId: string) => void> = [];
+  const recordingEnded: Array<
+    (contextId: string, reason: string, recordingId: string | undefined) => void
+  > = [];
   return {
     personInput,
+    recordingEnded,
     runPageScript: vi.fn(
       async (
         _command: import("@octant/contracts/browser-page-script").BrowserPageScriptNativeCommand,
@@ -48,6 +52,12 @@ function host() {
       return () => undefined;
     }),
     onPairedControlReclaimed: vi.fn(() => () => undefined),
+    onRecordingEnded: (
+      listener: (contextId: string, reason: string, recordingId: string | undefined) => void,
+    ) => {
+      recordingEnded.push(listener);
+      return () => undefined;
+    },
     available: () => true,
     act: vi.fn(async () => ({ url: "https://example.com/" })),
     peek: vi.fn(async () => ({
@@ -63,6 +73,7 @@ function host() {
       (): string | undefined => "/tmp/octant-browser-downloads/desktop/d-1/file",
     ),
     discardDownload: vi.fn(async () => undefined),
+    describePoint: vi.fn(async () => ({ status: "no-element" as const })),
   };
 }
 
@@ -488,6 +499,26 @@ describe("BrowserRuntimeBroker", () => {
     }
   });
 
+  it("reports a recording that stopped on its own once, with why, to the server that asks", async () => {
+    const surface = host();
+    const broker = await startBrowserRuntimeBroker(surface as never);
+    try {
+      surface.recordingEnded[0]?.(contextId, "size-limit", "recording-1");
+      const ask = async () =>
+        (
+          await broker.fetchForTest(
+            request(broker.url, broker.token, {}, "v1/contexts/recording-ended"),
+          )
+        ).json();
+      expect(await ask()).toEqual({
+        ended: [{ contextId, reason: "size-limit", recordingId: "recording-1" }],
+      });
+      expect(await ask()).toEqual({ ended: [] });
+    } finally {
+      await broker.close();
+    }
+  });
+
   it("accepts only authenticated bounded interactive actions", async () => {
     const surface = host();
     const broker = await startBrowserRuntimeBroker(surface as never);
@@ -682,6 +713,83 @@ describe("BrowserRuntimeBroker", () => {
     }
   });
 
+  it("refuses a component read budget without markup", async () => {
+    const surface = host();
+    const broker = await startBrowserRuntimeBroker(surface as never);
+    const point = {
+      contextId,
+      selectionId: "20000000-0000-4000-8000-000000000002",
+      point: { x: 0.5, y: 0.5 },
+    };
+    const describe = (body: unknown) =>
+      broker.fetchForTest(request(broker.url, broker.token, body, "v1/contexts/describe-point"));
+    try {
+      const componentRead = { propertyReads: 32, depth: 8 };
+      expect((await describe({ ...point, componentRead })).status).toBe(400);
+      for (const malformed of [
+        { propertyReads: 0, depth: 8 },
+        { propertyReads: 32, depth: 65 },
+        { propertyReads: 1.5, depth: 8 },
+        { propertyReads: 32, depth: 8, extra: true },
+      ])
+        expect((await describe({ ...point, markup: true, componentRead: malformed })).status).toBe(
+          400,
+        );
+      expect(surface.describePoint).not.toHaveBeenCalled();
+
+      expect((await describe({ ...point, markup: true, componentRead })).status).toBe(200);
+      expect(surface.describePoint).toHaveBeenLastCalledWith(
+        contextId,
+        point.point,
+        expect.any(AbortSignal),
+        point.selectionId,
+        true,
+        { componentRead },
+      );
+      expect((await describe(point)).status).toBe(200);
+      expect(surface.describePoint).toHaveBeenLastCalledWith(
+        contextId,
+        point.point,
+        expect.any(AbortSignal),
+        point.selectionId,
+        false,
+        undefined,
+      );
+    } finally {
+      await broker.close();
+    }
+  });
+
+  it("refuses a request to skip the sign-in check without markup", async () => {
+    const surface = host();
+    const broker = await startBrowserRuntimeBroker(surface as never);
+    const point = {
+      contextId,
+      selectionId: "20000000-0000-4000-8000-000000000002",
+      point: { x: 0.5, y: 0.5 },
+    };
+    const describe = (body: unknown) =>
+      broker.fetchForTest(request(broker.url, broker.token, body, "v1/contexts/describe-point"));
+    try {
+      expect((await describe({ ...point, readsSignInPages: true })).status).toBe(400);
+      expect((await describe({ ...point, markup: true, readsSignInPages: false })).status).toBe(
+        400,
+      );
+      expect(surface.describePoint).not.toHaveBeenCalled();
+      expect((await describe({ ...point, markup: true, readsSignInPages: true })).status).toBe(200);
+      expect(surface.describePoint).toHaveBeenLastCalledWith(
+        contextId,
+        point.point,
+        expect.any(AbortSignal),
+        point.selectionId,
+        true,
+        { readsSignInPages: true },
+      );
+    } finally {
+      await broker.close();
+    }
+  });
+
   it("returns a picture of the page on peek without treating it as an action", async () => {
     const surface = host();
     const broker = await startBrowserRuntimeBroker(surface as never);
@@ -782,6 +890,14 @@ describe("BrowserRuntimeBroker", () => {
         { kind: "resize", viewport: { width: 390, height: 844 }, deviceScaleFactor: 40 },
         { kind: "wait", waitFor: { conditions: [], match: "all" } },
         { kind: "wait", waitFor: { conditions: [{ kind: "text", text: "x" }], match: "all" } },
+        // A recording's settings ride only on its start, and never past the
+        // largest recording any store admits.
+        { kind: "record-stop", recording: { frameRate: 30, checksFrames: true } },
+        { kind: "screenshot", recording: { frameRate: 30, checksFrames: true } },
+        {
+          kind: "record-start",
+          recording: { frameRate: 30, checksFrames: true, maxBytes: 200 * 1024 * 1024 + 1 },
+        },
       ]) {
         const response = await broker.fetchForTest(
           request(broker.url, broker.token, { contextId, request: action }),
@@ -864,12 +980,19 @@ describe("BrowserRuntimeBroker profiles", () => {
       hasAccountProfile: vi.fn(() => false),
       list: vi.fn(async () => [{ profile: { kind: "personal" as const }, sizeBytes: 12 }]),
       clear: vi.fn(async () => undefined),
+      clearPasskeys: vi.fn(async () => ({ status: "cleared" as const })),
       syncExtensions: vi.fn(async () => undefined),
       extensionPage: vi.fn(() => undefined),
       extensionOfElectronId: vi.fn(() => undefined),
       extensionActionScope: vi.fn(() => undefined),
       importCookies: vi.fn(async (_profile: unknown, cookies: ReadonlyArray<unknown>) => ({
         imported: cookies.length,
+        skipped: 0,
+      })),
+      safariCookieAccess: vi.fn(async () => "available" as const),
+      importSafariCookies: vi.fn(async () => ({
+        status: "imported" as const,
+        imported: 2,
         skipped: 0,
       })),
     };
@@ -918,6 +1041,15 @@ describe("BrowserRuntimeBroker profiles", () => {
       );
       expect(cleared.status).toBe(200);
       expect(profiles.clear).toHaveBeenCalledWith({ kind: "project", projectId }, "cookies");
+
+      const passkeys = await broker.fetchForTest(
+        post(broker, "v1/profiles/clear-passkeys", {
+          profile: { kind: "project", projectId },
+        }),
+      );
+      expect(passkeys.status).toBe(200);
+      expect(await passkeys.json()).toEqual({ status: "cleared" });
+      expect(profiles.clearPasskeys).toHaveBeenCalledWith({ kind: "project", projectId });
 
       const wrongToken = await broker.fetchForTest(
         request(
@@ -1068,6 +1200,40 @@ describe("BrowserRuntimeBroker profiles", () => {
         ),
       );
       expect(unauthorized.status).toBe(401);
+    } finally {
+      await broker.close();
+    }
+  });
+
+  it("reports Safari cookie access and imports Safari cookies over authenticated bounded routes", async () => {
+    const profiles = store();
+    const broker = await startBrowserRuntimeBroker(host() as never, profiles);
+    try {
+      const access = await broker.fetchForTest(post(broker, "v1/profiles/safari-access", {}));
+      expect(access.status).toBe(200);
+      expect(await access.json()).toEqual({ status: "available" });
+
+      const imported = await broker.fetchForTest(
+        post(broker, "v1/profiles/import-safari-cookies", {
+          profile: { kind: "personal" },
+          site: "github.com",
+        }),
+      );
+      expect(imported.status).toBe(200);
+      expect(await imported.json()).toEqual({ status: "imported", imported: 2, skipped: 0 });
+      expect(profiles.importSafariCookies).toHaveBeenCalledWith({ kind: "personal" }, "github.com");
+
+      for (const body of [
+        { profile: { kind: "private" } },
+        { profile: { kind: "personal" }, site: "" },
+        { profile: { kind: "personal" }, extra: true },
+      ]) {
+        const refused = await broker.fetchForTest(
+          post(broker, "v1/profiles/import-safari-cookies", body),
+        );
+        expect(refused.status).toBe(400);
+      }
+      expect(profiles.importSafariCookies).toHaveBeenCalledOnce();
     } finally {
       await broker.close();
     }

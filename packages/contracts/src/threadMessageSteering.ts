@@ -25,6 +25,11 @@ export const ThreadMessageSteeredIntoTurn = Schema.Struct({
   steeredAt: UtcTimestamp,
   /** The pull requests and issues the message mentioned; absent when it mentioned none. */
   trackerMentions: Schema.optional(TrackerMentions),
+  /**
+   * The agent on another computer that delegated the thread's task wrote it,
+   * as a follow-up; absent when the person here wrote it.
+   */
+  sentBy: Schema.optional(Schema.Literal("peer-agent")),
 });
 export type ThreadMessageSteeredIntoTurn = typeof ThreadMessageSteeredIntoTurn.Type;
 

@@ -17,6 +17,9 @@ import {
   decodeHubActProjectsRequest,
   decodeHubReadThreadsRequest,
   decodePeerReadThreadsRequest,
+  decodePeerThreadActionsRequest,
+  decodePeerGrantLevelRequest,
+  decodeHubAcceptThreadActionsRequest,
   decodeHubGrant,
   decodeHubAutoApplyRequest,
   decodeHubDirectPushCredentialRemoveRequest,
@@ -101,6 +104,7 @@ const CertificateBody = Schema.Struct({
 
 export const HUB_ADMINISTRATION_OPERATIONS = {
   status: { method: "GET", path: "/api/desktop/hub/status" },
+  usage: { method: "GET", path: "/api/desktop/hub/usage" },
   enable: { method: "POST", path: "/api/desktop/hub/enable" },
   disable: { method: "POST", path: "/api/desktop/hub/disable" },
   "join-code": {
@@ -238,6 +242,24 @@ export const HUB_ADMINISTRATION_OPERATIONS = {
     method: "POST",
     path: "/api/desktop/hub/peer-read-threads",
     decodeBody: decodePeerReadThreadsRequest,
+  },
+  // A spoke's per-member Start and steer threads: Projects here one member's agents may act in.
+  "peer-thread-actions": {
+    method: "POST",
+    path: "/api/desktop/hub/peer-thread-actions",
+    decodeBody: decodePeerThreadActionsRequest,
+  },
+  // The level one member's agents act at here, at most: a level, or Full access for named Projects.
+  "peer-grant-level": {
+    method: "POST",
+    path: "/api/desktop/hub/peer-grant-level",
+    decodeBody: decodePeerGrantLevelRequest,
+  },
+  // Whether agents on the hub's members may start and steer threads on the hub.
+  "accept-thread-actions": {
+    method: "POST",
+    path: "/api/desktop/hub/accept-thread-actions",
+    decodeBody: decodeHubAcceptThreadActionsRequest,
   },
   "wake-hardware-address": {
     method: "POST",

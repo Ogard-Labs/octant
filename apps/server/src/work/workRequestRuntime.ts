@@ -6,6 +6,7 @@ import {
   decodeWorkRequestRecordInput,
   type ProviderLevelChangeRequest,
   type WorkLevelChangeRequest,
+  type WorkRequestId,
   type WorkThread,
   type WorkThreadId,
   type Questionnaire,
@@ -15,10 +16,21 @@ import {
   type ProviderSessionId,
   type ProviderFailure,
   type ShieldDecision,
+  type PermissionPersistence,
 } from "@octant/contracts";
 import { shieldCallFromProviderRequest } from "@octant/domain/shield-judge-policy";
 import { workLevelChangeTarget } from "@octant/domain/guardrail-policy";
 import { redactHostSecrets } from "../process/secretRedaction";
+import type { PlanService } from "../plan/planService";
+import {
+  approveRecordedThreadPlan,
+  formatProviderProposedPlan,
+  isRecordedThreadPlanCurrent,
+  recordProviderProposedThreadPlan,
+  type PlanApprovalOutcome,
+  type RecordedThreadPlanRef,
+} from "../plan/planProposalTools";
+import { whileApprovalWaited } from "../toolEffects/toolEffectLedger";
 import type {
   ProviderConnection,
   ProviderDriver,
@@ -29,6 +41,8 @@ import { Effect, Stream } from "effect";
 import type { ShieldReviewPort } from "../shield/octantShield";
 import type {
   WorkApprovalNotDeliverable,
+  WorkApprovalReasonDelivered,
+  WorkApprovalKeptForSession,
   WorkRequestService,
   WorkRequestServiceResult,
 } from "./workRequestService";
@@ -61,6 +75,18 @@ export interface WorkRequestRuntimeOptions {
    * or answering nothing, every prompt goes to the person.
    */
   readonly shield?: () => ShieldReviewPort | undefined;
+  /**
+   * How long the host keeps a granted provider approval, read when an
+   * approval is asked and again when it is answered: only under
+   * `current-session` may an allow be kept for the session. Absent reads as
+   * `project-default`.
+   */
+  readonly readPermissionPersistence?: () => PermissionPersistence;
+  /**
+   * Durable thread plan service, used when a provider proposes a structured
+   * plan before leaving Plan so approval covers the exact proposed revision.
+   */
+  readonly planService?: Pick<PlanService, "read" | "execute">;
 }
 
 export interface WorkRequestSubscriptionInput {
@@ -93,7 +119,23 @@ export class WorkRequestRuntime {
   readonly #uuid: () => string;
   readonly #shield: (() => ShieldReviewPort | undefined) | undefined;
   readonly #readThread: WorkRequestRuntimeOptions["readThread"];
+  readonly #readPermissionPersistence: () => PermissionPersistence;
+  readonly #planService: Pick<PlanService, "read" | "execute"> | undefined;
   readonly #connections = new Map<string, RequestConnection>();
+  readonly #activeSessionsByThread = new Map<string, ProviderSessionId>();
+  readonly #planApprovalRefs = new Map<
+    string,
+    { readonly sessionId: string; readonly planRef: RecordedThreadPlanRef }
+  >();
+  readonly #toolPlanApprovals = new Map<
+    string,
+    {
+      readonly sessionId: string;
+      readonly threadId: WorkThreadId;
+      readonly requestId: string;
+      readonly finish: (outcome: PlanApprovalOutcome) => void;
+    }
+  >();
   readonly #ownerRequests = new Map<
     string,
     { readonly input: WorkRequestRuntimeContext; readonly callback: string }
@@ -104,6 +146,9 @@ export class WorkRequestRuntime {
     this.#uuid = options.uuid;
     this.#shield = options.shield;
     this.#readThread = options.readThread;
+    this.#readPermissionPersistence =
+      options.readPermissionPersistence ?? (() => "project-default");
+    this.#planService = options.planService;
   }
 
   subscribe(input: WorkRequestSubscriptionInput): Effect.Effect<void, unknown> {
@@ -133,6 +178,7 @@ export class WorkRequestRuntime {
           // connection, and that turn's answers go back through it.
           const results = this.#requests.interruptSession(input.sessionId);
           this.#forgetOwnerRequests(input.sessionId);
+          this.#forgetSessionPlanState(input.sessionId);
           const failed = results.find((result) => result.status === "failure");
           if (failed?.status === "failure") throw new Error(failed.failure.message);
         },
@@ -140,6 +186,70 @@ export class WorkRequestRuntime {
       });
     }
     if (!isRequestEvent(event)) return Effect.void;
+
+    const structuredPlan =
+      event.kind === "approval-request" && event.levelChange?.kind === "exit-plan"
+        ? event.levelChange.structuredPlan
+        : undefined;
+    if (structuredPlan !== undefined) {
+      const planService = this.#planService;
+      const declineStructuredPlan = (reason: string): Effect.Effect<void, ProviderFailure> => {
+        const connection = this.#connections.get(String(input.sessionId));
+        if (connection === undefined) {
+          return Effect.fail(requestRuntimeFailure(`Proposed plan was refused: ${reason}`));
+        }
+        return connection
+          .answerApproval({
+            sessionId: input.sessionId,
+            requestId: event.requestId,
+            approved: false,
+            scope: "once",
+            reason,
+          })
+          .pipe(
+            Effect.asVoid,
+            Effect.catch(() =>
+              this.#interruptProviderWait(input.sessionId).pipe(
+                Effect.andThen(
+                  Effect.fail(requestRuntimeFailure(`Proposed plan was refused: ${reason}`)),
+                ),
+              ),
+            ),
+          );
+      };
+      if (planService === undefined) {
+        return declineStructuredPlan(
+          "Structured thread plan storage is unavailable; stay in Plan mode.",
+        );
+      }
+      return Effect.promise(() =>
+        recordProviderProposedThreadPlan(planService, {
+          threadId: String(input.threadId),
+          plan: structuredPlan,
+          uuid: this.#uuid,
+        }),
+      ).pipe(
+        Effect.flatMap((recorded) => {
+          if (recorded.status !== "recorded") {
+            return declineStructuredPlan(recorded.message);
+          }
+          return Effect.sync(() =>
+            this.#record(input, event, recorded.planRef, recorded.formattedPlan),
+          ).pipe(
+            Effect.flatMap((result) => {
+              if (result.status === "ok") return Effect.void;
+              return this.#interruptProviderWait(input.sessionId).pipe(
+                Effect.andThen(
+                  Effect.fail(
+                    requestRuntimeFailure(`Work request could not be recorded: ${result.message}`),
+                  ),
+                ),
+              );
+            }),
+          );
+        }),
+      );
+    }
 
     return Effect.sync(() => this.#record(input, event)).pipe(
       Effect.flatMap((result) => {
@@ -312,19 +422,157 @@ export class WorkRequestRuntime {
     return pending;
   }
 
+  verifyPlanApproval(
+    requestId: WorkRequestId,
+  ): { readonly status: "ok" } | { readonly status: "refused"; readonly message: string } {
+    const entry = this.#planApprovalRefs.get(String(requestId));
+    if (entry === undefined || this.#planService === undefined) return { status: "ok" };
+    const checked = isRecordedThreadPlanCurrent(this.#planService, entry.planRef);
+    return checked.status === "current" ? { status: "ok" } : checked;
+  }
+
+  async approvePlan(
+    requestId: WorkRequestId,
+  ): Promise<
+    | { readonly status: "approved" | "not-applicable" }
+    | { readonly status: "refused"; readonly message: string }
+  > {
+    const entry = this.#planApprovalRefs.get(String(requestId));
+    this.#planApprovalRefs.delete(String(requestId));
+    if (entry === undefined || this.#planService === undefined) {
+      return { status: "not-applicable" };
+    }
+    return approveRecordedThreadPlan(this.#planService, entry.planRef);
+  }
+
+  /**
+   * Surfaces an Approve plan card for a Work thread's `octant_propose_plan`
+   * call and waits until the person approves, requests changes, declines, or
+   * the turn ends.
+   */
+  async askToolPlanApproval(input: {
+    readonly projectId: ProjectId;
+    readonly threadId: WorkThreadId;
+    readonly providerInstanceId: ProviderInstanceId;
+    readonly sessionId?: ProviderSessionId;
+    readonly title: string;
+    readonly formattedPlan: string;
+    readonly planRef: RecordedThreadPlanRef;
+    readonly signal?: AbortSignal;
+  }): Promise<PlanApprovalOutcome> {
+    const sessionId = input.sessionId ?? this.#activeSessionsByThread.get(String(input.threadId));
+    if (sessionId === undefined) {
+      return {
+        status: "unavailable",
+        message: "No active Work provider session is available to review the proposed plan.",
+      };
+    }
+    if (input.signal?.aborted) return { status: "cancelled" };
+    const workRequestId = decodeWorkRequestId(this.#uuid());
+    const callbackId = `plan:${String(workRequestId)}`;
+    const record = decodeWorkRequestRecordInput({
+      requestId: workRequestId,
+      projectId: input.projectId,
+      threadId: input.threadId,
+      providerInstanceId: input.providerInstanceId,
+      providerSessionId: sessionId,
+      providerCallbackId: callbackId,
+      detail: {
+        kind: "approval",
+        action: "Plan review",
+        description: sanitizeRequestText(input.title, "Approve the proposed plan"),
+        levelChange: workLevelChangeRequest(
+          { kind: "exit-plan", plan: input.formattedPlan },
+          this.#readThread?.(input.threadId),
+        ),
+        answers: { reason: true },
+      },
+    });
+    const recorded = this.#requests.record(record);
+    if (recorded.status !== "ok") {
+      return { status: "unavailable", message: recorded.failure.message };
+    }
+    const key = toolPlanApprovalKey(sessionId, callbackId);
+    const storedRequestId = String(recorded.request.requestId);
+    this.#planApprovalRefs.set(storedRequestId, {
+      sessionId: String(sessionId),
+      planRef: input.planRef,
+    });
+    return whileApprovalWaited(
+      () =>
+        new Promise<PlanApprovalOutcome>((resolve) => {
+          const finish = (outcome: PlanApprovalOutcome) => {
+            if (!this.#toolPlanApprovals.delete(key)) return;
+            if (outcome.status !== "approved") {
+              this.#planApprovalRefs.delete(storedRequestId);
+            }
+            input.signal?.removeEventListener("abort", onAbort);
+            resolve(outcome);
+          };
+          const onAbort = () => finish({ status: "cancelled" });
+          this.#toolPlanApprovals.set(key, {
+            sessionId: String(sessionId),
+            threadId: input.threadId,
+            requestId: storedRequestId,
+            finish,
+          });
+          input.signal?.addEventListener("abort", onAbort, { once: true });
+        }),
+    );
+  }
+
   async answerApproval(input: {
     readonly sessionId: ProviderSessionId;
     readonly requestId: string;
     readonly approved: boolean;
     readonly ownerCurrent?: () => boolean;
-  }): Promise<void | WorkApprovalNotDeliverable> {
+    readonly reason?: string;
+    readonly keepForSession?: true;
+  }): Promise<
+    void | WorkApprovalNotDeliverable | WorkApprovalReasonDelivered | WorkApprovalKeptForSession
+  > {
+    const toolPlan = this.#toolPlanApprovals.get(
+      toolPlanApprovalKey(input.sessionId, input.requestId),
+    );
+    if (toolPlan !== undefined) {
+      if (input.approved) {
+        const nextLevel = workLevelChangeTarget(
+          this.#readThread?.(toolPlan.threadId) ?? { access: "plan" },
+          "exit-plan",
+        ).to;
+        toolPlan.finish({ status: "approved", nextLevel });
+        return undefined;
+      }
+      const feedback = input.reason?.trim();
+      if (feedback !== undefined && feedback.length > 0) {
+        toolPlan.finish({ status: "changes-requested", feedback });
+        return { status: "reason-delivered" };
+      }
+      toolPlan.finish({ status: "declined" });
+      return undefined;
+    }
     const connection = this.#connection(input.sessionId);
+    // Read at answer time: an allow is kept only while the host still keeps
+    // answers for the session. Every other allow there names one call; under
+    // a Project-wide default an allow names neither, as before, so OpenCode
+    // keeps its own answer.
+    const keepsSession = this.#readPermissionPersistence() === "current-session";
+    const kept =
+      input.approved &&
+      input.keepForSession === true &&
+      input.ownerCurrent === undefined &&
+      keepsSession;
     const answer = () =>
       connection.answerApproval({
         sessionId: input.sessionId,
         requestId: input.requestId,
         approved: input.approved,
-        ...(input.ownerCurrent === undefined ? {} : { scope: "once" as const }),
+        ...(input.ownerCurrent !== undefined || (input.approved && keepsSession && !kept)
+          ? { scope: "once" as const }
+          : kept
+            ? { persistence: "current-session" as const }
+            : {}),
+        ...(input.approved || input.reason === undefined ? {} : { reason: input.reason }),
       });
     return Effect.runPromise(
       (input.ownerCurrent === undefined
@@ -335,7 +583,13 @@ export class WorkRequestRuntime {
             return answer();
           })
       ).pipe(
-        Effect.as(undefined),
+        Effect.map((answered): void | WorkApprovalReasonDelivered | WorkApprovalKeptForSession =>
+          answered?.reasonDelivered === true
+            ? { status: "reason-delivered" }
+            : kept
+              ? { status: "kept-for-session" }
+              : undefined,
+        ),
         // The runtime refused the answer as asked and sent nothing; its
         // reason goes to the person. Anything else rejects as before.
         Effect.catchIf(
@@ -378,6 +632,15 @@ export class WorkRequestRuntime {
     readonly requestId: string;
     readonly kind: "approval" | "user-input";
   }): Promise<void> {
+    if (input.kind === "approval") {
+      const toolPlan = this.#toolPlanApprovals.get(
+        toolPlanApprovalKey(input.sessionId, input.requestId),
+      );
+      if (toolPlan !== undefined) {
+        toolPlan.finish({ status: "cancelled" });
+        return;
+      }
+    }
     const connection = this.#connection(input.sessionId);
     if (input.kind === "approval") {
       await this.#run(
@@ -398,6 +661,8 @@ export class WorkRequestRuntime {
       ProviderRuntimeEvent,
       { readonly kind: "approval-request" | "user-input-request" }
     >,
+    planRef?: RecordedThreadPlanRef,
+    formattedPlan?: string,
   ): { readonly status: "ok" } | { readonly status: "failure"; readonly message: string } {
     try {
       const providerCallbackId = normalizedProviderCallbackId(event.requestId);
@@ -421,12 +686,28 @@ export class WorkRequestRuntime {
                 action: sanitizeRequestText(event.action, "Approval requested"),
                 description: sanitizeRequestText(event.description, "Provider approval required"),
                 ...(event.levelChange === undefined
-                  ? {}
+                  ? // A provider runtime's own tool call: its denial may carry a
+                    // reason, and where the host keeps answers for the session,
+                    // an allow the driver can keep may be kept.
+                    {
+                      answers: {
+                        reason: true,
+                        ...(event.sessionAnswer !== undefined &&
+                        this.#readPermissionPersistence() === "current-session"
+                          ? { session: event.sessionAnswer }
+                          : {}),
+                      },
+                    }
                   : {
                       levelChange: workLevelChangeRequest(
                         event.levelChange,
                         this.#readThread?.(input.threadId),
+                        formattedPlan,
                       ),
+                      ...(event.levelChange.kind === "exit-plan" &&
+                      event.levelChange.structuredPlan !== undefined
+                        ? { answers: { reason: true } }
+                        : {}),
                     }),
               }
             : {
@@ -448,6 +729,12 @@ export class WorkRequestRuntime {
           input,
           callback: providerCallbackId,
         });
+        if (planRef !== undefined) {
+          this.#planApprovalRefs.set(String(result.request.requestId), {
+            sessionId: String(event.sessionId),
+            planRef,
+          });
+        }
       }
       return result.status === "ok"
         ? { status: "ok" }
@@ -459,13 +746,28 @@ export class WorkRequestRuntime {
 
   register(input: WorkRequestSubscriptionInput): () => void {
     this.#connections.set(String(input.sessionId), input.connection);
+    this.#activeSessionsByThread.set(String(input.threadId), input.sessionId);
     return () => {
+      if (this.#activeSessionsByThread.get(String(input.threadId)) === input.sessionId) {
+        this.#activeSessionsByThread.delete(String(input.threadId));
+      }
       if (this.#connections.get(String(input.sessionId)) === input.connection) {
         this.#connections.delete(String(input.sessionId));
         this.#forgetOwnerRequests(input.sessionId);
+        this.#forgetSessionPlanState(input.sessionId);
         this.#requests.interruptSession(input.sessionId);
       }
     };
+  }
+
+  #forgetSessionPlanState(sessionId: ProviderSessionId): void {
+    const key = String(sessionId);
+    for (const pending of this.#toolPlanApprovals.values()) {
+      if (pending.sessionId === key) pending.finish({ status: "cancelled" });
+    }
+    for (const [requestId, entry] of this.#planApprovalRefs) {
+      if (entry.sessionId === key) this.#planApprovalRefs.delete(requestId);
+    }
   }
 
   #interruptProviderWait(sessionId: ProviderSessionId): Effect.Effect<void, never> {
@@ -594,15 +896,24 @@ export function sanitizeRequestText(value: string, fallback: string): string {
 function workLevelChangeRequest(
   asked: ProviderLevelChangeRequest,
   thread: Pick<WorkThread, "access" | "planReturnAccess"> | undefined,
+  formattedPlan?: string,
 ): WorkLevelChangeRequest {
   if (asked.kind === "enter-plan") return { to: "plan" };
   const to = workLevelChangeTarget(thread ?? { access: "plan" }, "exit-plan").to;
-  const plan = Array.from(redactHostSecrets(asked.plan ?? ""), (character) =>
+  const rawPlan =
+    asked.plan ??
+    formattedPlan ??
+    (asked.structuredPlan === undefined ? "" : formatProviderProposedPlan(asked.structuredPlan));
+  const plan = Array.from(redactHostSecrets(rawPlan), (character) =>
     isPlanLayoutOrPrintable(character) ? character : " ",
   )
     .join("")
     .trim();
   return plan.length === 0 ? { to } : { to, plan };
+}
+
+function toolPlanApprovalKey(sessionId: ProviderSessionId, requestId: string): string {
+  return `${String(sessionId)}\0${requestId}`;
 }
 
 // Tabs and line breaks lay a plan out; every other control character is dropped.

@@ -3,10 +3,9 @@ import type { ComponentProps } from "react";
 import { cn } from "./utils";
 
 /*
- * A card is raised one step off the page: the smallest raised shadow draws
- * its edge, the light its top catches and a short shadow under it. Forced
- * colours drop shadows, so an outline stands in there, and increased contrast
- * adds the strong ring.
+ * A card in the page is flat: the shared recipe's fill, a hairline outline
+ * and the large corner, no shadow. Increased contrast strengthens the
+ * outline.
  * Semantic elements stay — a card is a section with a heading, not a stack of
  * divs.
  *
@@ -24,8 +23,9 @@ const cardVariants = cva(
   {
     variants: {
       variant: {
-        default:
-          "bg-card outline outline-1 -outline-offset-1 outline-(--oct-hairline) [html[data-octant-increased-contrast=true]_&]:outline-(--octant-border-strong)",
+        // The in-page card's paint is the shared `.octant-card` recipe
+        // (components.css), so this card and every feature card match.
+        default: "octant-card",
         glass: "",
       },
     },

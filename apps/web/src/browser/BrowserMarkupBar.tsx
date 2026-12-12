@@ -1,7 +1,7 @@
 import {
   ArrowUpRight,
   MousePointer2,
-  Pencil,
+  PenLine,
   Redo2,
   Square,
   Trash2,
@@ -25,7 +25,7 @@ const TOOLS: ReadonlyArray<{
   readonly icon: ReactNode;
 }> = [
   { id: "select", label: "Select", icon: <MousePointer2 aria-hidden="true" size={16} /> },
-  { id: "pen", label: "Pen", icon: <Pencil aria-hidden="true" size={16} /> },
+  { id: "pen", label: "Pen", icon: <PenLine aria-hidden="true" size={16} /> },
   { id: "box", label: "Box", icon: <Square aria-hidden="true" size={16} /> },
   { id: "arrow", label: "Arrow", icon: <ArrowUpRight aria-hidden="true" size={16} /> },
   { id: "text", label: "Text", icon: <Type aria-hidden="true" size={16} /> },

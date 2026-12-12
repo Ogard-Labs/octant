@@ -91,7 +91,7 @@
   background: var(--oct-selection);
 }
 
-/* Meta on the lit row steps up to the secondary ink (see `.oct-menu-option`). */
+/* Meta on the lit row steps up to the primary ink (see `.oct-menu-option`). */
 .work-list__row:hover {
   --octant-text-muted: var(--octant-text-primary);
   --oct-meta: var(--octant-text-primary);

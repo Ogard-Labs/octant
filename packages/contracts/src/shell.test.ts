@@ -92,6 +92,7 @@ const settings = {
   sidebarCountTiles: true,
   spendCeilingShown: false,
   sidebarSearchPresentation: "icon",
+  sidebarUsagePresentation: "ring",
   sidebarCollapsedPresentation: "rail",
   environmentPresentationByMode: { chat: "hidden", work: "floating", code: "floating" },
   firstRunOnboarding: "pending",
@@ -123,12 +124,17 @@ const settings = {
   siblingThreadReadsPerTurn: 8,
   siblingThreadWaitsPerTurn: 4,
   browserWaitLimitMinutes: 10,
+  browserRecordingFrameRate: 30,
+  browserRecordingSizeLimitMegabytes: 50,
+  pickComponentPropertyReads: 32,
+  pickComponentDepth: 8,
   childRunWaitLimitSeconds: 120,
   shieldDenialsInARow: 3,
   shieldDenialsPerThread: 20,
   followUpLatenessLimitHours: 24,
   toolingCommandConfirmMinutes: 10,
   agentRoutinesStartActiveAtFullAccess: true,
+  agentInThreadRoutinesWaitForCard: false,
   navigatorAssistant: {},
   voice: {},
   imageGeneration: { customSources: [] },
@@ -236,6 +242,27 @@ describe("default folder paths", () => {
 });
 
 describe("shell bootstrap contracts", () => {
+  it("defaults the picker's property reads to 32 and depth to 8 and refuses values outside their range", () => {
+    const { pickComponentPropertyReads: _reads, pickComponentDepth: _depth, ...saved } = settings;
+    expect(decodeShellSettings(saved)).toMatchObject({
+      pickComponentPropertyReads: 32,
+      pickComponentDepth: 8,
+    });
+    expect(
+      decodeShellSettings({
+        ...settings,
+        pickComponentPropertyReads: 1_024,
+        pickComponentDepth: 64,
+      }),
+    ).toMatchObject({ pickComponentPropertyReads: 1_024, pickComponentDepth: 64 });
+    for (const value of [0, 1_025, 2.5])
+      expect(() =>
+        decodeShellSettings({ ...settings, pickComponentPropertyReads: value }),
+      ).toThrow();
+    for (const value of [0, 65, 2.5])
+      expect(() => decodeShellSettings({ ...settings, pickComponentDepth: value })).toThrow();
+  });
+
   it("keeps 200 Browser captures a thread for a store saved before the setting, and lets a person choose 1 to 500", () => {
     const { browserCapturesPerThread: _omitted, ...saved } = settings;
     expect(decodeShellSettings(saved).browserCapturesPerThread).toBe(200);
@@ -1124,6 +1151,22 @@ describe("Code workspace tabs", () => {
     expect(() => decodeWorkspaceTab({ ...codeTab, canonicalPath: "/private/repo" })).toThrow();
     expect(() => decodeWorkspaceTab({ ...codeTab, mode: "chat" })).toThrow();
   });
+
+  it("decodes a standalone pull request tab without a threadId when pullRequest is given", () => {
+    const standalone = {
+      kind: "code-pr",
+      id: ids.newTab,
+      mode: "code",
+      title: "#3101",
+      pullRequest: {
+        projectId: "00000000-0000-4000-8000-000000000001",
+        repositoryOwner: "Ogard-Labs",
+        repositoryName: "octant",
+        number: 3101,
+      },
+    } as const;
+    expect(decodeWorkspaceTab(standalone)).toMatchObject(standalone);
+  });
 });
 
 describe("Project workspace tabs", () => {
@@ -1734,6 +1777,23 @@ describe("sidebar count tiles and search preferences", () => {
   });
 });
 
+describe("plan usage at the rail's foot", () => {
+  it("decodes a store saved before the choice existed to the ring", () => {
+    const { sidebarUsagePresentation: _usage, ...predatesIt } = settings;
+    expect(decodeShellSettings(predatesIt).sidebarUsagePresentation).toBe("ring");
+  });
+
+  it("keeps a button or hidden choice and refuses an unknown one", () => {
+    for (const choice of ["button", "hidden"] as const) {
+      expect(
+        decodeShellSettings({ ...settings, sidebarUsagePresentation: choice })
+          .sidebarUsagePresentation,
+      ).toBe(choice);
+    }
+    expect(() => decodeShellSettings({ ...settings, sidebarUsagePresentation: "bar" })).toThrow();
+  });
+});
+
 describe("sidebar More row preference", () => {
   it("decodes a store that predates the More row with the row on", () => {
     const { sidebarMoreEnabled: _predatesTheRow, ...predatesTheRow } = settings;
@@ -1744,6 +1804,35 @@ describe("sidebar More row preference", () => {
     expect(decodeShellSettings({ ...settings, sidebarMoreEnabled: false }).sidebarMoreEnabled).toBe(
       false,
     );
+  });
+});
+
+describe("Browser recording size limit", () => {
+  it("reads a missing size limit as 50 MiB and admits only 50, 100 or 200", () => {
+    const { browserRecordingSizeLimitMegabytes: _limit, ...predatesLimit } = settings;
+    expect(decodeShellSettings(predatesLimit).browserRecordingSizeLimitMegabytes).toBe(50);
+    expect(
+      decodeShellSettings({ ...settings, browserRecordingSizeLimitMegabytes: 200 })
+        .browserRecordingSizeLimitMegabytes,
+    ).toBe(200);
+    for (const limit of [0, 49, 300, "100"]) {
+      expect(() =>
+        decodeShellSettings({ ...settings, browserRecordingSizeLimitMegabytes: limit }),
+      ).toThrow();
+    }
+  });
+});
+
+describe("Browser recording frame rate", () => {
+  it("reads a missing Browser recording frame rate as 30 and refuses any rate but 30 or 60", () => {
+    const { browserRecordingFrameRate: _rate, ...predatesRate } = settings;
+    expect(decodeShellSettings(predatesRate).browserRecordingFrameRate).toBe(30);
+    expect(
+      decodeShellSettings({ ...settings, browserRecordingFrameRate: 60 }).browserRecordingFrameRate,
+    ).toBe(60);
+    for (const rate of [0, 24, 59, 120, "60"]) {
+      expect(() => decodeShellSettings({ ...settings, browserRecordingFrameRate: rate })).toThrow();
+    }
   });
 });
 

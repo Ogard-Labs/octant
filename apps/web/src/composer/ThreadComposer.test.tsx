@@ -13,6 +13,7 @@ import { ComposerStartTray } from "./ComposerStartTray";
 import { ComposerAttachButton } from "./ComposerAttachButton";
 import { useRegisterComposerMenuAction } from "./ComposerMenuActions";
 import { ThreadComposer } from "./ThreadComposer";
+import { pendingTranscriptHandoff } from "../transcript/TranscriptHandoff";
 import { ThreadInfo } from "./ThreadInfo";
 
 function ChecklistOffer() {
@@ -21,7 +22,7 @@ function ChecklistOffer() {
 }
 
 describe("ThreadComposer", () => {
-  it("keeps attach, the prompt and send in the card and the thread's controls in the row under it", () => {
+  it("places the prompt on top and balanced leading/trailing controls in the bottom bar of the unified composer box", () => {
     const { container } = render(
       <ThreadComposer
         input={<textarea aria-label="Message" className="composer-input" />}
@@ -34,31 +35,23 @@ describe("ThreadComposer", () => {
       />,
     );
     const card = container.querySelector(".thread-composer__surface");
-    const row = container.querySelector(".composer-row");
-    // The card holds what acts on the message being written, in reading
-    // order: attach, the prompt, send.
     const field = container.querySelector(".composer-field");
-    expect(card).toContainElement(field as HTMLElement);
-    expect([...(field?.children ?? [])].map((child) => child.className)).toEqual([
-      "composer-field__attach",
-      "composer-field__prompt",
-      "composer-field__actions",
-    ]);
-    expect(field?.children[0]).toContainElement(screen.getByRole("button", { name: "Attach" }));
-    expect(field?.children[1]).toContainElement(screen.getByRole("textbox", { name: "Message" }));
-    expect(field?.children[2]).toContainElement(screen.getByRole("button", { name: "Send" }));
-    // How the thread runs stands on the page under the card, access leading
-    // and the model trailing.
-    expect(card?.nextElementSibling).toBe(row?.parentElement);
-    expect(row?.parentElement).toHaveClass("composer-under");
-    expect(row).toContainElement(screen.getByText("Access"));
-    expect(row).not.toContainElement(screen.getByRole("button", { name: "Send" }));
+    const row = container.querySelector(".composer-row");
+    const leading = container.querySelector(".composer-row__leading");
     const trailing = container.querySelector(".composer-actions");
-    expect(trailing).toContainElement(screen.getByText("Model"));
+    // Top row owns the full-width prompt; bottom bar inside the box anchors
+    // attach + leading/model controls on the left and send on the right.
+    expect(card).toContainElement(field as HTMLElement);
+    expect(card).toContainElement(row as HTMLElement);
+    expect(field).toContainElement(screen.getByRole("textbox", { name: "Message" }));
+    expect(leading).toContainElement(screen.getByRole("button", { name: "Attach" }));
+    expect(leading).toContainElement(screen.getByText("Access"));
+    expect(leading).toContainElement(screen.getByText("Model"));
+    expect(trailing).toContainElement(screen.getByRole("button", { name: "Send" }));
     expect(trailing).not.toContainElement(screen.getByText("Access"));
   });
 
-  it("holds one row under a thread's box: the model, the approval control and the ring, and nothing else", () => {
+  it("places model and approval controls on the left and send on the right inside a follow-up composer", () => {
     const { container } = render(
       <ThreadComposer
         presentation="follow-up"
@@ -71,25 +64,23 @@ describe("ThreadComposer", () => {
         }}
       />,
     );
-    const under = container.querySelector(".composer-under");
-    expect(container.querySelectorAll(".composer-under")).toHaveLength(1);
+    const row = container.querySelector(".composer-row");
+    const leading = container.querySelector(".composer-row__leading");
     const order = [
+      screen.getByRole("button", { name: "Attach" }),
       screen.getByRole("button", { name: "Model name" }),
       screen.getByRole("button", { name: "Mode: Ask first" }),
+      screen.getByRole("button", { name: "Send" }),
     ];
-    for (const element of order) expect(under).toContainElement(element);
-    // Reading order is visual order: tab goes model, then approvals.
+    for (const element of order) expect(row).toContainElement(element);
     order.forEach((element, index) => {
       const next = order[index + 1];
       if (next === undefined) return;
       expect(element.compareDocumentPosition(next) & Node.DOCUMENT_POSITION_FOLLOWING).not.toBe(0);
     });
-    expect(container.querySelector(".composer-actions")).toContainElement(order[1] as HTMLElement);
-    expect(
-      within(under as HTMLElement)
-        .getAllByRole("button")
-        .map((button) => button.textContent),
-    ).toEqual(["Model name", "Mode: Ask first"]);
+    expect(leading).toContainElement(order[1] as HTMLElement);
+    expect(leading).toContainElement(order[2] as HTMLElement);
+    expect(container.querySelector(".composer-actions")).toContainElement(order[3] as HTMLElement);
   });
 
   it("offers the thread's info and a plan to propose from the + menu, not from the row under the box", async () => {
@@ -144,7 +135,7 @@ describe("ThreadComposer", () => {
     expect(screen.getByRole("button", { name: "Send" })).toBeEnabled();
   });
 
-  it("says the plan usage in words above a start screen's box and puts where the thread runs in the row under it", async () => {
+  it("renders plan usage pills below a start screen's box and places start context in the composer bar", async () => {
     const providerInstanceId = "10000000-0000-4000-8000-000000000001";
     const observedAt = "2026-10-20T12:00:00.000Z";
     const window = (id: string, utilization: number) => ({
@@ -193,15 +184,25 @@ describe("ThreadComposer", () => {
     );
 
     const meters = await screen.findByRole("group", { name: "Plan usage left" });
-    const above = container.querySelector(".composer-start");
-    expect(above).toContainElement(meters);
-    expect(above?.querySelector(".composer-tray")).toBeNull();
-    expect(meters).toHaveTextContent("5h: 85% left · Week: 43% left");
-    // One row under the box: where the thread runs leads it, the model and
-    // the mode (the surface's own row) end it.
-    const under = container.querySelector(".composer-under");
-    expect(under?.firstElementChild).toHaveClass("composer-tray");
-    expect(under?.lastElementChild).toHaveClass("composer-row");
+    const usageStrip = container.querySelector(".composer-start");
+    const surface = container.querySelector(".thread-composer__surface");
+    expect(usageStrip).toContainElement(meters);
+    expect(
+      surface!.compareDocumentPosition(usageStrip!) & Node.DOCUMENT_POSITION_FOLLOWING,
+    ).not.toBe(0);
+    expect(
+      within(meters)
+        .getAllByRole("img")
+        .map((pill) => pill.textContent),
+    ).toEqual(["5h · 85% left", "Week · 43% left"]);
+    // Start context lives in the integrated top context strip inside the composer surface.
+    const topContext = container.querySelector(".composer-top-context");
+    expect(surface).toContainElement(topContext as HTMLElement);
+    expect(topContext).toContainElement(container.querySelector(".composer-tray") as HTMLElement);
+    expect(
+      topContext!.compareDocumentPosition(screen.getByRole("textbox", { name: "Message" })) &
+        Node.DOCUMENT_POSITION_FOLLOWING,
+    ).not.toBe(0);
   });
 
   it("keeps the Project's cell and the attach cell when the thread kind has neither", () => {
@@ -452,6 +453,65 @@ describe("ThreadComposer", () => {
     expect(prompt.getAttribute("aria-describedby")?.split(" ")).toEqual(["own", region.id]);
   });
 
+  it("says the boundary the next message will cross in a region of its own that was already there, and hides the drawn one from assistive technology", () => {
+    const base = {
+      input: <textarea aria-label="Message" className="composer-input" />,
+      row: { actions: { kind: "send" as const, send: { ariaLabel: "Send", onSend: vi.fn() } } },
+    };
+    const group = (id: string, displayName: string, model: string) =>
+      ({
+        instance: { id, displayName, driverKind: "codex" },
+        sections: [{ models: [{ model: { id: model, displayName: model } }] }],
+      }) as never;
+    const pendingHandoff = {
+      entry: pendingTranscriptHandoff({
+        kind: "context-handoff",
+        from: { providerInstanceId: "a", modelId: "One" },
+        to: { providerInstanceId: "b", modelId: "Two" },
+      }),
+      providerGroups: [group("a", "First", "One"), group("b", "Second", "Two")],
+    };
+    const sentence =
+      "Context handoff from First — One to Second — Two. Your next message starts a new session.";
+
+    const { container, rerender } = render(<ThreadComposer {...base} />);
+    // A screen reader announces a change to a live region that is already in
+    // the page; one mounted together with its text is not announced by all.
+    const said = container.querySelector(".composer-handoff-said") as HTMLElement;
+    const status = container.querySelector(".composer-progress") as HTMLElement;
+    expect(said).toHaveAttribute("aria-live", "polite");
+    expect(said).toHaveTextContent("");
+
+    rerender(<ThreadComposer {...base} pendingHandoff={pendingHandoff} />);
+    expect(container.querySelector(".composer-handoff-said")).toBe(said);
+    expect(said).toHaveTextContent(sentence);
+    expect(screen.getByRole("textbox", { name: "Message" })).toHaveAccessibleDescription(
+      /Context handoff from First — One to Second — Two\. Your next message starts a new session\./,
+    );
+    // The drawn boundary repeats it for the eye only.
+    const drawn = container.querySelector(".composer-handoff") as HTMLElement;
+    expect(drawn).toHaveAttribute("aria-hidden", "true");
+    expect(drawn).toHaveTextContent("Your next message starts a new session.");
+
+    // The prompt's own status is read whole on every change. The sentence is
+    // not part of it, so typing ("Ready to send.") does not say it again.
+    expect(status).toHaveTextContent("");
+    rerender(
+      <ThreadComposer {...base} description="Ready to send." pendingHandoff={pendingHandoff} />,
+    );
+    expect(status).toHaveTextContent("Ready to send.");
+    expect(status).not.toHaveTextContent("Context handoff");
+    expect(said).toHaveTextContent(sentence);
+    expect(screen.getAllByRole("status")).toEqual([status]);
+
+    // Once nothing is pending the prompt stops naming the region.
+    rerender(<ThreadComposer {...base} description="Ready to send." />);
+    expect(said).toHaveTextContent("");
+    expect(screen.getByRole("textbox", { name: "Message" }).getAttribute("aria-describedby")).toBe(
+      status.id,
+    );
+  });
+
   it("draws a notice's action at the card's trailing edge, after its words, and keeps the box clear", async () => {
     const onUndo = vi.fn();
     const { container } = render(
@@ -477,7 +537,7 @@ describe("ThreadComposer", () => {
     );
   });
 
-  it("shows a marked thread's mark as a globe right before the mode control, only below Full access, and holds the clear while the thread is busy", async () => {
+  it("shows a marked thread's mark as the Outside content chip among the composer's trailing controls, only below Full access, and holds the clear while the thread is busy", async () => {
     const threadId = "40000000-0000-4000-8000-000000000001";
     const marked = decodeThreadExternalContentState({
       threadId,
@@ -510,24 +570,25 @@ describe("ThreadComposer", () => {
     const { container, rerender } = render(composerAt("ask-first"));
 
     const mark = await screen.findByRole("button", {
-      name: "This thread read outside content, so risky actions ask first. See Environment.",
+      name: "Outside content, review",
     });
-    // The globe stands in the row under the box, immediately before the mode
-    // control; nothing of it is in the box or in a card above it.
-    expect(container.querySelector(".thread-composer__surface")).not.toContainElement(mark);
-    expect(container.querySelector(".composer-row")).toContainElement(mark);
-    expect(mark.nextElementSibling).toBe(screen.getByRole("button", { name: /^Mode:/ }));
+    // The Outside content chip sits in the trailing cluster of the unified composer
+    // bar, never as a notice card above the box.
+    expect(container.querySelector(".composer-actions")).toContainElement(mark);
+    expect(mark).toHaveTextContent("Outside content");
     expect(container.querySelector(".composer-notices")).toBeEmptyDOMElement();
     const user = userEvent.setup();
     await user.click(mark);
     expect(await screen.findByRole("button", { name: "Clear mark" })).toBeDisabled();
     await waitFor(() => expect(client.readExternalContent).toHaveBeenCalled());
-    await user.click(screen.getByRole("button", { name: "Cancel" }));
+    await user.click(screen.getByRole("button", { name: "Keep asking" }));
     await waitFor(() => expect(screen.queryByRole("dialog")).not.toBeInTheDocument());
 
     rerender(composerAt("full-access"));
     await waitFor(() =>
-      expect(screen.queryByRole("button", { name: /See Environment/ })).not.toBeInTheDocument(),
+      expect(
+        screen.queryByRole("button", { name: "Outside content, review" }),
+      ).not.toBeInTheDocument(),
     );
   });
 
@@ -551,16 +612,21 @@ describe("ThreadComposer", () => {
     expect(frame?.children).toHaveLength(1);
     const inner = frame?.children[0];
     expect(inner).toHaveClass("composer-frame");
-    // The always-mounted status region comes first; it takes no layout room.
-    expect(inner?.children).toHaveLength(4);
+    // The always-mounted status region comes first, then the region a pending
+    // handoff is said in; neither takes layout room.
+    expect(inner?.children).toHaveLength(5);
     expect(inner?.children[0]).toBe(container.querySelector(".composer-progress"));
-    expect(inner?.children[1]).toBe(container.querySelector(".composer-notices"));
+    expect(inner?.children[1]).toBe(container.querySelector(".composer-handoff-said"));
     expect(inner?.children[1]).toBeEmptyDOMElement();
-    expect(inner?.children[2]).toBe(container.querySelector(".thread-composer__surface"));
-    expect(inner?.children[2]).toContainElement(screen.getByRole("textbox", { name: "Message" }));
-    expect(inner?.children[3]).toBe(container.querySelector(".composer-under"));
-    expect(inner?.children[3]?.children).toHaveLength(1);
-    expect(inner?.children[3]?.children[0]).toBe(container.querySelector(".composer-row"));
+    expect(inner?.children[2]).toBe(container.querySelector(".composer-notices"));
+    expect(inner?.children[2]).toBeEmptyDOMElement();
+    expect(inner?.children[3]).toBe(container.querySelector(".thread-composer__surface"));
+    expect(inner?.children[3]).toContainElement(screen.getByRole("textbox", { name: "Message" }));
+    expect(inner?.children[3]).toContainElement(
+      container.querySelector(".composer-row") as HTMLElement,
+    );
+    expect(inner?.children[4]).toBe(container.querySelector(".composer-under"));
+    expect(inner?.children[4]).toBeEmptyDOMElement();
   });
 
   it("keeps the thread's queued messages on the page above the box, never inside it", () => {
@@ -582,8 +648,8 @@ describe("ThreadComposer", () => {
     expect(
       queue.compareDocumentPosition(surface as Element) & Node.DOCUMENT_POSITION_FOLLOWING,
     ).not.toBe(0);
-    // A queue above the box is not a longer message: the box keeps its one row.
-    expect(surface).toHaveAttribute("data-shape", "pill");
+    // The unified composer always keeps its two-row box shape.
+    expect(surface).toHaveAttribute("data-shape", "box");
   });
 
   it("keeps the message label a direct child of the prompt cell so the input stays full width", () => {

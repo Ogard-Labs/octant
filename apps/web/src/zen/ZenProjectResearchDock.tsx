@@ -19,6 +19,8 @@ import type { OctantHostBridge } from "../shell/hostBridge";
 import { OctantButton } from "../ui/base/OctantButton";
 import { OctantInput } from "../ui/base/OctantInput";
 import { OctantAlert } from "../ui/base/OctantAlert";
+import { OctantDialogPresence } from "../ui/base/OctantDialogPresence";
+import { BrowserCookieImportDialog } from "../browser/BrowserCookieImportDialog";
 import { BrowserProfileControl } from "../browser/BrowserProfileControl";
 import {
   OWN_PAGE_TAB,
@@ -28,7 +30,9 @@ import {
 } from "../browser/ProjectAgentPages";
 import { BrowserExtensionsButton } from "../browser/BrowserExtensionsButton";
 import {
+  browserProfileLabel,
   readRememberedProfileChoice,
+  webHostnameOf,
   writeRememberedProfileChoice,
 } from "../browser/browserProfileCopy";
 
@@ -68,6 +72,7 @@ export function ZenProjectResearchDock(props: ZenProjectResearchDockProps) {
   const [address, setAddress] = useState("https://");
   const [message, setMessage] = useState<string>();
   const [opening, setOpening] = useState(false);
+  const [importingCookies, setImportingCookies] = useState(false);
   const [nativeSupported, setNativeSupported] = useState<boolean>();
   const accounts = useBrowserAccountProfiles(client, nativeSupported === true);
   // Where the next page keeps its site data; remembered per Project in this
@@ -231,7 +236,7 @@ export function ZenProjectResearchDock(props: ZenProjectResearchDockProps) {
           type="button"
           variant="secondary"
         >
-          <ChevronRight aria-hidden="true" size={14} />
+          <ChevronRight aria-hidden="true" size={16} />
         </OctantButton>
       </aside>
     );
@@ -257,7 +262,7 @@ export function ZenProjectResearchDock(props: ZenProjectResearchDockProps) {
             type="button"
             variant="ghost"
           >
-            <ArrowLeft aria-hidden="true" size={14} />
+            <ArrowLeft aria-hidden="true" size={16} />
           </OctantButton>
           <OctantButton
             size="icon"
@@ -267,7 +272,7 @@ export function ZenProjectResearchDock(props: ZenProjectResearchDockProps) {
             type="button"
             variant="ghost"
           >
-            <ArrowRight aria-hidden="true" size={14} />
+            <ArrowRight aria-hidden="true" size={16} />
           </OctantButton>
           <OctantButton
             size="icon"
@@ -276,7 +281,7 @@ export function ZenProjectResearchDock(props: ZenProjectResearchDockProps) {
             type="button"
             variant="ghost"
           >
-            <RotateCw aria-hidden="true" size={14} />
+            <RotateCw aria-hidden="true" size={16} />
           </OctantButton>
         </>
       ) : null}
@@ -287,6 +292,9 @@ export function ZenProjectResearchDock(props: ZenProjectResearchDockProps) {
         profile={active ? (context?.profile ?? "private") : profileChoice}
         projectProfileAvailable
         signedInPagesAvailable={nativeSupported === true}
+        {...(client.manageProfiles !== undefined && nativeSupported === true
+          ? { onImportCookies: () => setImportingCookies(true) }
+          : {})}
         {...(client.manageProfiles === undefined ? {} : { onSignOut: () => signOut() })}
       />
       {native && active && context?.profile !== undefined && context.profile !== "private" ? (
@@ -327,7 +335,7 @@ export function ZenProjectResearchDock(props: ZenProjectResearchDockProps) {
           type="button"
           variant="ghost"
         >
-          <ChevronRight aria-hidden="true" size={14} />
+          <ChevronRight aria-hidden="true" size={16} />
         </OctantButton>
         <OctantButton
           size="icon"
@@ -339,7 +347,7 @@ export function ZenProjectResearchDock(props: ZenProjectResearchDockProps) {
           type="button"
           variant="ghost"
         >
-          <X aria-hidden="true" size={14} />
+          <X aria-hidden="true" size={16} />
         </OctantButton>
       </header>
       <ProjectAgentPageStrip
@@ -396,6 +404,42 @@ export function ZenProjectResearchDock(props: ZenProjectResearchDockProps) {
           {message}
         </OctantAlert>
       )}
+      <OctantDialogPresence>
+        {importingCookies &&
+        client.manageProfiles !== undefined &&
+        (active ? (context?.profile ?? "private") : profileChoice) !== "private"
+          ? (() => {
+              const currentChoice = active ? (context?.profile ?? "private") : profileChoice;
+              const targetProfile = storedBrowserProfile(
+                browserProfileFromChoice(currentChoice, projectId),
+              );
+              return targetProfile === undefined ? null : (
+                <BrowserCookieImportDialog
+                  client={client}
+                  {...(props.hostBridge === undefined ? {} : { hostBridge: props.hostBridge })}
+                  initialSite={webHostnameOf(
+                    active ? (surface.state?.url ?? page?.url) : undefined,
+                  )}
+                  onClose={(outcome) => {
+                    setImportingCookies(false);
+                    if (outcome !== undefined) {
+                      setMessage(
+                        active && outcome.startsWith("Imported ")
+                          ? `${outcome} Reload the page to use them.`
+                          : outcome,
+                      );
+                    }
+                  }}
+                  profile={{
+                    profile: targetProfile,
+                    label: browserProfileLabel(currentChoice, accounts),
+                    sizeBytes: 0,
+                  }}
+                />
+              );
+            })()
+          : null}
+      </OctantDialogPresence>
     </aside>
   );
 }

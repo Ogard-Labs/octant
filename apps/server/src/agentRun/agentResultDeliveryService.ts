@@ -16,7 +16,6 @@ import {
   decodeContextCompactionFailed,
   MAX_AGENT_RUN_RESULT_DELIVERY_BATCH_SIZE,
   decodeAgentRunStatusChanged,
-  decodeCodeOperationEventFrame,
   type AgentRun,
   type AgentRunId,
   type AgentRunResultDeliveryOutcome,
@@ -24,6 +23,7 @@ import {
   type CommittedAppend,
   type EventEnvelope,
 } from "@octant/contracts";
+import { decodeCodeOperationEventFrame } from "@octant/contracts/code-operation-events";
 import {
   agentRunResultGeneration,
   type AgentResultDeliveryMember,

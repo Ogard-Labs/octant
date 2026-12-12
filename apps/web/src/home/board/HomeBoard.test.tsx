@@ -1,5 +1,12 @@
 import type { AutomationClient } from "@octant/client-runtime";
+import type { CanvasClient } from "@octant/client-runtime/canvas-client";
 import type { CodeProjectPullRequestView } from "@octant/contracts";
+import {
+  CANVAS_SCHEMA_VERSION,
+  decodeCanvasBlockId,
+  decodeCanvasId,
+} from "@octant/contracts/canvas";
+import type { HomeCustomWidget } from "@octant/contracts/home-widgets";
 import type { HomeBoardPlacements, HomeCardCustomization } from "@octant/contracts/shell";
 import { HOME_TILE_GEOMETRY, homeBoardOf } from "@octant/domain/home-board";
 import { octantHomeWidgets } from "@octant/plugin-host/octant-home-widgets";
@@ -19,7 +26,9 @@ import type { HomeThreadCounts } from "../HomeStatusLine";
 import type { ActivityQuery } from "@octant/contracts/code-home-activity";
 import { resolveActivityRange } from "@octant/domain/activity-range-policy";
 import { PlanUsageProvider } from "../../usage/PlanUsageContext";
-import { RailUsage } from "../../usage/RailUsage";
+import { defaultShellSettings } from "@octant/domain/shell-policy";
+import { RailAccount } from "../../shell/SidebarProfile";
+import { canvasFixture } from "../../canvas/test-fixtures";
 import { HomeBoard } from "./HomeBoard";
 import { HomeTile } from "./HomeTile";
 import type { HomeBoardRow } from "./reading";
@@ -54,11 +63,16 @@ function deferred<T>() {
 function renderBoard(
   placements: HomeBoardPlacements,
   sources: HomeBoardSources,
-  options: { readonly counts?: HomeThreadCounts; readonly pullRequestsPart?: boolean } = {},
+  options: {
+    readonly counts?: HomeThreadCounts;
+    readonly pullRequestsPart?: boolean;
+    readonly customWidgets?: ReadonlyArray<HomeCustomWidget>;
+  } = {},
 ) {
   return render(
     <HomeBoard
       counts={options.counts ?? COUNTS}
+      {...(options.customWidgets === undefined ? {} : { customWidgets: options.customWidgets })}
       generation={0}
       placements={placements}
       pullRequestsPart={options.pullRequestsPart ?? false}
@@ -187,7 +201,7 @@ describe("Home's board", () => {
     expect(slots.map((slot) => slot.textContent)).toEqual(["Nothing to continue yet.", "", ""]);
   });
 
-  it("says where a row stands in a chip of the state's tone, and in a quiet chip for a state with none", () => {
+  it("says a pass or a failure in a toned chip, and running, waiting or anything else in a quiet chip", () => {
     const stands = (id: string, tone: HomeBoardRow["tone"], chip: string): HomeBoardRow => ({
       id,
       glyph: "thread",
@@ -207,8 +221,8 @@ describe("Home's board", () => {
           rows: [
             stands("a", "positive", "Passed"),
             stands("b", "negative", "Failing"),
-            stands("c", "warning", "Waiting"),
-            stands("d", "running", "Running"),
+            stands("c", "held", "Waiting"),
+            stands("d", "progress", "Running"),
             stands("e", "neutral", "In progress"),
           ],
         }}
@@ -217,14 +231,15 @@ describe("Home's board", () => {
       />,
     );
     const list = screen.getByRole("region", { name: "Recent work" });
-    const chip = (word: string) => within(list).getByText(word).closest("[data-slot='badge']");
-    expect(chip("Passed")).toHaveAttribute("data-variant", "success");
-    expect(chip("Failing")).toHaveAttribute("data-variant", "destructive");
-    expect(chip("Waiting")).toHaveAttribute("data-variant", "warning");
-    expect(chip("Running")).toHaveAttribute("data-variant", "secondary");
-    expect(chip("In progress")).toHaveAttribute("data-variant", "secondary");
-    // The state is on the chip as well as in its colour.
+    const chip = (word: string) =>
+      within(list).getByText(word).closest("[data-slot='status-chip']");
+    // Every state is the one shared chip; its tone picks the ink, and only a
+    // pass or a failure is inked (the chip's own test pins the inks).
+    expect(chip("Passed")).toHaveAttribute("data-tone", "positive");
     expect(chip("Failing")).toHaveAttribute("data-tone", "negative");
+    for (const word of ["Waiting", "Running", "In progress"]) {
+      expect(chip(word)?.getAttribute("data-tone")).toMatch(/^(held|progress|neutral)$/);
+    }
   });
 
   it("says in one sentence that a read failed, rather than that nothing is there", async () => {
@@ -346,6 +361,33 @@ describe("Home's board", () => {
       sources: (open) =>
         boardSources({
           automations: { client: automationClient(), onOpen: vi.fn(), onOpenAll: open },
+        }),
+    },
+    {
+      widget: "routines-due-today",
+      name: "Routines due today",
+      owner: "Automations",
+      sources: (open) =>
+        boardSources({
+          automations: { client: automationClient(), onOpen: vi.fn(), onOpenAll: open },
+        }),
+    },
+    {
+      widget: "your-repositories",
+      name: "Your repositories",
+      owner: "Clone repositories",
+      sources: (open) =>
+        boardSources({
+          repositories: { ...boardSources().repositories, onOpenAll: open },
+        }),
+    },
+    {
+      widget: "pinned-threads",
+      name: "Pinned threads",
+      owner: "the sidebar's threads",
+      sources: (open) =>
+        boardSources({
+          pinnedThreads: { ...boardSources().pinnedThreads, onOpenList: open },
         }),
     },
     {
@@ -636,8 +678,13 @@ describe("Home's board", () => {
           element.textContent === "2 need you · 3 working · 3 open pull requests",
       ),
     ).toBeVisible();
-    expect(screen.getByText(/2 threads need you/)).toBeVisible();
-    expect(screen.getByText(/3 working/, { selector: ".new-thread-foot__counts" })).toBeVisible();
+    expect(
+      screen.getByText(
+        (_, element) =>
+          element?.classList.contains("new-thread-foot__counts") === true &&
+          element.textContent === "2 threads need you · 3 working · ",
+      ),
+    ).toBeVisible();
   });
 
   it("leaves the pull requests out of the status line when they cannot be read", () => {
@@ -686,6 +733,76 @@ describe("Home's board", () => {
     expect(tiles(page.container).map(({ size, slots }) => ({ size, slots }))).toEqual(outlined);
   });
 
+  it("waits for placed Your repositories and Branches with work to push fetches before reporting answered", async () => {
+    const repoDeferred = deferred<{
+      readonly kind: "repositories";
+      readonly page: {
+        readonly rows: ReadonlyArray<never>;
+        readonly hasNextPage: false;
+        readonly freshness: { readonly status: "fresh" };
+      };
+    }>();
+    const branchesDeferred = deferred<{
+      readonly version: 1;
+      readonly branches: ReadonlyArray<never>;
+      readonly observedAt: string;
+    }>();
+    const onAnswered = vi.fn();
+    const readCatalogue = vi.fn(() => repoDeferred.promise);
+    const readBranches = vi.fn(() => branchesDeferred.promise);
+
+    render(
+      <HomeBoard
+        counts={COUNTS}
+        generation={0}
+        onAnswered={onAnswered}
+        placements={[
+          { id: "your-repositories", size: "wide" },
+          { id: "branches-to-push", size: "wide" },
+        ]}
+        pullRequestsPart={false}
+        sources={boardSources({
+          repositories: {
+            availability: { status: "available" },
+            client: { readCatalogue } as never,
+            localRepositoryKeys: new Set(),
+            onClone: vi.fn(),
+          },
+          branchesToPush: {
+            availability: { status: "available" },
+            read: readBranches as never,
+            onPush: vi.fn(),
+          },
+        })}
+      />,
+    );
+
+    await waitFor(() => {
+      expect(readCatalogue).toHaveBeenCalledTimes(1);
+      expect(readBranches).toHaveBeenCalledTimes(1);
+    });
+    expect(onAnswered).not.toHaveBeenCalled();
+
+    await act(async () => {
+      repoDeferred.resolve({
+        kind: "repositories",
+        page: { rows: [], hasNextPage: false, freshness: { status: "fresh" } },
+      });
+      await repoDeferred.promise;
+    });
+    expect(onAnswered).not.toHaveBeenCalled();
+
+    await act(async () => {
+      branchesDeferred.resolve({
+        version: 1,
+        branches: [],
+        observedAt: new Date(NOW).toISOString(),
+      });
+      await branchesDeferred.promise;
+    });
+    await waitFor(() => expect(onAnswered).toHaveBeenCalledTimes(1));
+  });
+
   it("places only Octant's own widgets on the default board, each at a size it offers", () => {
     const widgets = new Map(octantHomeWidgets().map((widget) => [widget.id, widget]));
     for (const continuesHandovers of [true, false]) {
@@ -730,7 +847,11 @@ describe("Home's figures and chart", () => {
     ]);
     render(
       <PlanUsageProvider client={usage.client} instances={usage.instances}>
-        <RailUsage onOpenUsage={vi.fn()} />
+        <RailAccount
+          onOpenNavigator={vi.fn()}
+          onOpenSettings={vi.fn()}
+          profile={defaultShellSettings().userProfile}
+        />
         <HomeBoard
           counts={COUNTS}
           generation={0}
@@ -750,7 +871,7 @@ describe("Home's figures and chart", () => {
           (meter) => `${meter.getAttribute("aria-label")}: ${meter.getAttribute("aria-valuetext")}`,
         ),
     ).toEqual(["Team · 5h: 10% left", "Personal · Week: 50% left", "Personal · 5h: 80% left"]);
-    // The rail's rings and the tile read the one snapshot the window holds.
+    // The rail's ring and the tile read the one snapshot the window holds.
     expect(usage.list).toHaveBeenCalledTimes(1);
   });
 
@@ -869,6 +990,143 @@ describe("Home's figures and chart", () => {
     // Each bar carries the shared sheen, so a tile still waiting shows it is
     // loading rather than reading as a blank grey box.
     expect(tile("activity").querySelector(".skeleton--still")).toBeNull();
+  });
+
+  it("renders a pinned Canvas block read-only inside its fixed tile box and opens its source Canvas", async () => {
+    const user = userEvent.setup();
+    const canvasId = decodeCanvasId("11111111-1111-4111-8111-111111111111");
+    const blockId = decodeCanvasBlockId("metric-1");
+    const onOpenCanvas = vi.fn();
+    const get = vi.fn<CanvasClient["get"]>(async () => ({
+      kind: "ready",
+      version: {
+        schemaVersion: CANVAS_SCHEMA_VERSION,
+        canvasId,
+        versionId: "22222222-2222-4222-8222-222222222222" as never,
+        sequence: 1,
+        definition: canvasFixture,
+        createdBy: {
+          kind: "local-user",
+          actorId: "88888888-8888-4888-8888-888888888888" as never,
+        },
+        createdAt: "2026-08-01T21:00:00.000Z" as never,
+      },
+    }));
+    const customWidget: HomeCustomWidget = {
+      id: "custom:pinned-metric",
+      kind: "canvas-block",
+      title: "Volume",
+      canvasId,
+      blockId,
+      sourceLabel: "Signed Q3 report",
+      icon: "gauge",
+      sizes: ["small", "wide", "large"],
+      defaultSize: "small",
+    };
+
+    renderBoard(
+      [{ id: customWidget.id, size: "small" }],
+      boardSources({ canvas: { client: { get }, onOpenCanvas } }),
+      { customWidgets: [customWidget] },
+    );
+
+    const pinned = tile(customWidget.id);
+    expect(pinned).toHaveAttribute("data-size", "small");
+    expect(await within(pinned).findByText("421")).toBeVisible();
+    expect(within(pinned).getByText("units")).toBeVisible();
+    expect(pinned).toHaveAttribute("data-state", "ready");
+    expect(get).toHaveBeenCalledTimes(1);
+
+    await user.click(within(pinned).getByRole("button", { name: "See all of Volume" }));
+    expect(onOpenCanvas).toHaveBeenCalledWith({
+      canvasId,
+      mode: "chat",
+      projectId: canvasFixture.provenance.projectId,
+      title: canvasFixture.title,
+    });
+  });
+
+  it("shows an honest unavailable or failed state rather than empty when a pinned Canvas block cannot be read", async () => {
+    const canvasId = decodeCanvasId("11111111-1111-4111-8111-111111111111");
+    const widget: HomeCustomWidget = {
+      id: "custom:missing-block",
+      kind: "canvas-block",
+      title: "Deleted chart",
+      canvasId,
+      blockId: decodeCanvasBlockId("no-such-block"),
+      icon: "chart",
+      sizes: ["wide", "large"],
+      defaultSize: "wide",
+    };
+
+    // Unauthorized Canvas
+    const unauth = renderBoard(
+      [{ id: widget.id, size: "wide" }],
+      boardSources({
+        canvas: {
+          client: {
+            get: vi.fn<CanvasClient["get"]>(async () => ({ kind: "unauthorized", canvasId })),
+          },
+        },
+      }),
+      { customWidgets: [widget] },
+    );
+    expect(
+      await within(tile(widget.id)).findByText("This Canvas is not authorized in this window."),
+    ).toBeVisible();
+    expect(tile(widget.id)).toHaveAttribute("data-state", "unavailable");
+    unauth.unmount();
+
+    // Missing block inside an authorized Canvas
+    const missing = renderBoard(
+      [{ id: widget.id, size: "wide" }],
+      boardSources({
+        canvas: {
+          client: {
+            get: vi.fn<CanvasClient["get"]>(async () => ({
+              kind: "ready",
+              version: {
+                schemaVersion: CANVAS_SCHEMA_VERSION,
+                canvasId,
+                versionId: "22222222-2222-4222-8222-222222222222" as never,
+                sequence: 1,
+                definition: canvasFixture,
+                createdBy: {
+                  kind: "local-user",
+                  actorId: "88888888-8888-4888-8888-888888888888" as never,
+                },
+                createdAt: "2026-08-01T21:00:00.000Z" as never,
+              },
+            })),
+          },
+        },
+      }),
+      { customWidgets: [widget] },
+    );
+    expect(
+      await within(tile(widget.id)).findByText("This Canvas block is no longer in the Canvas."),
+    ).toBeVisible();
+    expect(tile(widget.id)).toHaveAttribute("data-state", "unavailable");
+    missing.unmount();
+
+    // Failed fetch
+    renderBoard(
+      [{ id: widget.id, size: "wide" }],
+      boardSources({
+        canvas: {
+          client: {
+            get: vi.fn(async () => {
+              throw new Error("offline");
+            }),
+          },
+        },
+      }),
+      { customWidgets: [widget] },
+    );
+    expect(
+      await within(tile(widget.id)).findByText("Octant could not read this Canvas."),
+    ).toBeVisible();
+    expect(tile(widget.id)).toHaveAttribute("data-state", "failed");
   });
 });
 

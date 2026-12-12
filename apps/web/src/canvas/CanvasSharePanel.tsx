@@ -429,7 +429,7 @@ export function CanvasSharePanel(props: CanvasSharePanelProps) {
               void share();
             }}
           >
-            <Share2 aria-hidden="true" size={14} />
+            <Share2 aria-hidden="true" size={16} />
             <span>Share snapshot</span>
           </OctantButton>
         </div>
@@ -645,9 +645,9 @@ function ShareStatus(props: { readonly run: ShareRun }) {
       role={failed ? "alert" : "status"}
     >
       {run.kind === "done" ? (
-        <Check aria-hidden="true" size={14} />
+        <Check aria-hidden="true" size={16} />
       ) : failed ? (
-        <Ban aria-hidden="true" size={14} />
+        <Ban aria-hidden="true" size={16} />
       ) : null}
       <span>{run.kind === "working" ? "Working…" : run.text}</span>
     </p>
@@ -673,9 +673,9 @@ function ShareList(props: {
         <li className="canvas-share__row" data-status={snapshot.status} key={snapshot.snapshotId}>
           <span className="canvas-share__row-status">
             {snapshot.status === "active" ? (
-              <Check aria-hidden="true" size={14} />
+              <Check aria-hidden="true" size={16} />
             ) : (
-              <TriangleAlert aria-hidden="true" size={14} />
+              <TriangleAlert aria-hidden="true" size={16} />
             )}
             <span>
               {snapshot.status === "active"
@@ -696,7 +696,7 @@ function ShareList(props: {
               data-testid={`canvas-share-open-${snapshot.snapshotId}`}
               onClick={() => props.onOpen(snapshot)}
             >
-              <Eye aria-hidden="true" size={14} />
+              <Eye aria-hidden="true" size={16} />
               <span>Open</span>
             </OctantButton>
             {snapshot.status === "revoked" ? null : (

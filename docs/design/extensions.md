@@ -82,7 +82,7 @@ with writes limited to the agent's install folder under Strict), journaling the
 outcome, actor, timestamp and sandbox state. Until trusted, the
 agent runs in Octant's sandbox at every level with nothing remembered and
 none of Octant's tools
-([Provider runtimes: Any ACP agent](provider-runtimes.md#any-acp-agent)).
+([Provider runtimes: Any ACP agent](runtime-acp.md#any-acp-agent)).
 
 **npm packages.** A person may type an npm package name, with an optional
 version, range, or dist-tag, in Marketplace or as
@@ -210,16 +210,25 @@ that is not yet effective for the thread is refused and never reaches the model.
   `<prefix>/etc/openssl@3`, never the rest of the prefix. It also grants
   `/` and metadata of every parent folder of those roots, because a runtime
   such as node will not start without them. Metadata names a folder; it does
-  not read its contents. An outside provider driver's process runs on the
-  server's own runtime (Bun in development, Electron's Node in the packaged
-  app, whose app bundle is then the runtime's install) and takes a stricter
-  profile from the shared confinement builder (no network, no exec but its
-  runtime, no fork, a read-only package, one temporary folder, of the system
-  only what a runtime reads to start, and a fixed environment). Linux has no
-  extension-process confinement, so a driver the person installed, trusted
-  and enabled runs there without one, with the same fixed environment, and
-  its provider row says so (maintainer decision, 2026-11-16); on any other
-  host its component is `host-prohibited`
+  not read its contents. On Linux, plugin MCP servers run under the shared
+  Bubblewrap builder (`--unshare-all`, read-only system and plugin roots,
+  writable plugin data folder only, private `/tmp`, and either no network or
+  a host allow-list CONNECT proxy bridged over a private Unix socket into
+  `127.0.0.1:3128` inside the capsule). Outside provider drivers, Canvas
+  export workers, and third-party cloud-machine workers run on the server's
+  own runtime (Bun in development, Electron's Node in the packaged app, whose
+  app bundle on macOS or install folder on Linux is the runtime's install)
+  and take the stricter deny-default profile from the shared confinement
+  builder on both macOS (Seatbelt) and Linux (Bubblewrap + Landlock
+  `LANDLOCK_ACCESS_FS_EXECUTE` + process-deny seccomp): no network, no exec
+  beyond the runtime, no fork, a read-only package, one private temporary
+  folder, and a fixed minimal environment. On Windows, supervised stdio
+  plugin MCP servers and Canvas export workers run under AppContainer and
+  kill-on-close Job Object confinement (`octant-windows-confine.exe`, failing
+  closed when the launcher is absent; maintainer decision, 2026-12-11;
+  [Windows provider confinement](windows-confinement.md#windows-strict-phase-1)),
+  while outside provider drivers and third-party cloud-machine workers remain
+  `host-prohibited` there
   ([Outside provider drivers](outside-provider-drivers.md#driver-process-rules)).
 
 - Skills are discovered only from valid `.agents/skills/` and `.claude/skills/`
@@ -448,7 +457,7 @@ that is not yet effective for the thread is refused and never reaches the model.
   `OPENCODE_DISABLE_PROJECT_CONFIG`; and for every other ACP agent, whose
   rows' entries become readable and whose refusals below end, with Grok's
   own trust list readable again; maintainer decision, 2026-11-14,
-  [detail](provider-runtimes.md#acp-agents-run-as-themselves)). That
+  [detail](runtime-acp.md#acp-agents-run-as-themselves)). That
   code runs under the provider's own sandbox and the thread's level, and
   Octant reports that it loaded. Every other runtime keeps the rule above.
 

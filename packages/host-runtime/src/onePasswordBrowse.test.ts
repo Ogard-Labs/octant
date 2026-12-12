@@ -37,6 +37,7 @@ describe("listing a 1Password store", () => {
         },
         { id: "empty", label: "empty", type: "CONCEALED" },
         { id: "totp", label: "one-time password", type: "OTP", value: "otpauth://private" },
+        { id: "file1", label: "keyfile", type: "FILE", value: "private-file" },
         { id: "bad/id", label: "odd", type: "STRING", value: "private-odd" },
       ]),
     );
@@ -50,6 +51,11 @@ describe("listing a 1Password store", () => {
           id: "Section_1/f1",
           label: "Deploy · token",
           reference: `op://${vaultId}/${itemId}/Section_1/f1`,
+        },
+        {
+          id: "totp",
+          label: "one-time password",
+          reference: `op://${vaultId}/${itemId}/totp?attribute=otp`,
         },
       ],
     });

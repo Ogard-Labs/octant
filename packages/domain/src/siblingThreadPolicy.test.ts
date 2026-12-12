@@ -10,7 +10,10 @@ import {
 } from "@octant/contracts";
 import {
   SIBLING_THREAD_UNREACHABLE,
+  crossProjectLaunchLevel,
+  crossProjectThreadsOpen,
   decideSiblingThreadCall,
+  launchModelPair,
   decideSiblingThreadTarget,
   listSiblingThreads,
   parseAnySiblingThreadReference,
@@ -18,6 +21,7 @@ import {
   parseSiblingThreadReference,
   remoteSiblingThreadReference,
   siblingThreadAccessible,
+  siblingThreadActionable,
   siblingThreadActionIngestsContent,
   siblingThreadReference,
   siblingThreadWaitMs,
@@ -355,12 +359,25 @@ describe("sibling thread policy", () => {
       ]);
     });
 
-    it("offers a Work turn messaging where the host carries messages into Work turns, and never board or start", () => {
+    it("offers a Work coordinator start outside Plan, and never offers board or start to an ordinary Work turn", () => {
       const work = { ...code, mode: "work", posture: undefined, plannerThread: true } as const;
       expect(
         threadsToolOperations({
           ...work,
           coordinatorLevel: "full-access",
+          profileAllowsStart: true,
+        }),
+      ).toEqual(["help", "list", "read", "wait", "send", "acknowledge", "receipts", "start"]);
+      expect(
+        threadsToolOperations({
+          ...work,
+          coordinatorLevel: "plan",
+          profileAllowsStart: true,
+        }),
+      ).not.toContain("start");
+      expect(
+        threadsToolOperations({
+          ...work,
           profileAllowsStart: true,
         }),
       ).toEqual(["help", "list", "read", "wait", "send", "acknowledge", "receipts"]);
@@ -371,6 +388,44 @@ describe("sibling thread policy", () => {
         "wait",
       ]);
       expect(threadsToolOperations({ ...work, profileAllowsSend: false })).not.toContain("send");
+    });
+
+    it("offers the actions to a Work turn outside Plan, without the worktree reads", () => {
+      const work = {
+        ...code,
+        mode: "work",
+        posture: "auto",
+        extendedLifecycleOffered: true,
+      } as const;
+      expect(threadsToolOperations(work)).toEqual([
+        "help",
+        "list",
+        "read",
+        "wait",
+        "search",
+        "send",
+        "acknowledge",
+        "receipts",
+        "launch",
+        "interrupt",
+        "organize",
+        "update",
+        "configure",
+        "transfer",
+        "queue",
+        "pending-requests",
+        "attach",
+      ]);
+      expect(threadsToolOperations({ ...work, posture: "plan" })).not.toContain("launch");
+    });
+
+    it("offers search alone when only search is offered", () => {
+      const work = { ...code, mode: "work", posture: "plan", searchOffered: true } as const;
+      expect(threadsToolOperations(work)).toEqual(["help", "list", "read", "wait", "search"]);
+      expect(
+        threadsToolOperations({ ...code, searchOffered: true, profileAllowsSend: false }),
+      ).toEqual(["help", "list", "read", "wait", "search"]);
+      expect(threadsToolOperations({ ...work, profileAllowsRead: false })).not.toContain("search");
     });
 
     it("offers move-to-worktree only to an attended Code turn outside Plan on a shared checkout", () => {
@@ -437,39 +492,120 @@ describe("sibling thread policy", () => {
   describe("cross-Project admission and remote references", () => {
     const widerCaller: SiblingThreadCaller = { ...caller, widerView: true };
 
+    it("refuses an action across Projects when the target's provider rule does not admit the caller", () => {
+      const open = sibling(2, {
+        projectId: projectB,
+        mode: "work",
+        windowCanReachProject: true,
+        providerRuleAdmitsCaller: true,
+        crossProjectThreadReadsEnabled: true,
+      });
+      expect(siblingThreadActionable(widerCaller, open)).toBe(true);
+      expect(
+        siblingThreadActionable(widerCaller, { ...open, providerRuleAdmitsCaller: false }),
+      ).toBe(false);
+      expect(siblingThreadActionable(widerCaller, { ...open, windowCanReachProject: false })).toBe(
+        false,
+      );
+      expect(
+        siblingThreadActionable(widerCaller, { ...open, crossProjectThreadReadsEnabled: false }),
+      ).toBe(false);
+      expect(siblingThreadActionable(widerCaller, { ...open, mode: "chat" })).toBe(false);
+      // A closed thread stays actionable, so an agent can reopen or unarchive it.
+      const closed: SiblingThreadFacts = { ...open, closed: true };
+      expect(siblingThreadActionable(widerCaller, closed)).toBe(true);
+      // In its own Project the caller acts as built, without the switch.
+      expect(siblingThreadActionable(caller, sibling(3))).toBe(true);
+      expect(
+        siblingThreadActionable(
+          { threadId: threadId(1), projectId: undefined, mode: "chat", hostConversation: true },
+          open,
+        ),
+      ).toBe(false);
+    });
+
+    it("acts in another Project only for a caller that reads there, as the read rule does", () => {
+      const open = sibling(2, {
+        projectId: projectB,
+        mode: "work",
+        windowCanReachProject: true,
+        providerRuleAdmitsCaller: true,
+        crossProjectThreadReadsEnabled: true,
+      });
+      expect(siblingThreadActionable(widerCaller, open)).toBe(true);
+      expect(siblingThreadActionable(caller, open)).toBe(false);
+      expect(siblingThreadActionable({ ...caller, widerView: false }, open)).toBe(false);
+      // The other mode in the caller's own Project is reached the same way.
+      expect(siblingThreadActionable(caller, sibling(4, { mode: "work" }))).toBe(false);
+      // Its own Project and mode need no wider view.
+      expect(siblingThreadActionable(caller, sibling(3))).toBe(true);
+    });
+
+    it("withholds a Project with a provider rule whose switch was never set", () => {
+      expect(crossProjectThreadsOpen({})).toBe(true);
+      expect(crossProjectThreadsOpen({ crossProjectThreadReads: "disabled" })).toBe(false);
+      const ruled = {
+        providerPolicy: { mode: "whitelist", providerInstanceIds: [] },
+      } as const;
+      expect(crossProjectThreadsOpen(ruled)).toBe(false);
+      expect(crossProjectThreadsOpen({ ...ruled, crossProjectThreadReads: "enabled" })).toBe(true);
+    });
+
+    it("starts a thread in another Project at the lower of the two levels, asking only above the caller's", () => {
+      expect(crossProjectLaunchLevel({ caller: "auto", newThread: "full-access" })).toEqual({
+        level: "auto",
+        asks: false,
+      });
+      expect(crossProjectLaunchLevel({ caller: "full-access", newThread: "auto" })).toEqual({
+        level: "auto",
+        asks: false,
+      });
+      expect(
+        crossProjectLaunchLevel({ named: "full-access", caller: "auto", newThread: "auto" }),
+      ).toEqual({ level: "full-access", asks: true });
+      expect(
+        crossProjectLaunchLevel({ named: "ask-first", caller: "auto", newThread: "full-access" }),
+      ).toEqual({ level: "ask-first", asks: false });
+    });
+
     it("admits status across reachable Work and Code Projects only when widerView is on and provider policy admits the caller", () => {
       const otherCode = sibling(2, {
         projectId: projectB,
         mode: "code",
         windowCanReachProject: true,
         providerRuleAdmitsCaller: true,
+        crossProjectThreadReadsEnabled: true,
       });
       const otherWork = sibling(3, {
         projectId: projectB,
         mode: "work",
         windowCanReachProject: true,
         providerRuleAdmitsCaller: true,
+        crossProjectThreadReadsEnabled: true,
       });
       const chat = sibling(4, {
         projectId: projectB,
         mode: "chat",
         windowCanReachProject: true,
         providerRuleAdmitsCaller: true,
+        crossProjectThreadReadsEnabled: true,
       });
       const policyBlocked = sibling(5, {
         projectId: projectB,
         mode: "code",
         windowCanReachProject: true,
         providerRuleAdmitsCaller: false,
+        crossProjectThreadReadsEnabled: true,
       });
       const unreachableProject = sibling(6, {
         projectId: projectB,
         mode: "code",
         windowCanReachProject: false,
         providerRuleAdmitsCaller: true,
+        crossProjectThreadReadsEnabled: true,
       });
 
-      // Without widerView (routines, wakes, delegated work, outside agents), another Project stays unseen.
+      // Without widerView (outside agents), another Project stays unseen.
       expect(siblingThreadAccessible(caller, otherCode, "status")).toBe(false);
       // With widerView, open Work and Code threads in reachable, policy-admitted Projects show up for status.
       expect(siblingThreadAccessible(widerCaller, otherCode, "status")).toBe(true);
@@ -479,7 +615,7 @@ describe("sibling thread policy", () => {
       expect(siblingThreadAccessible(widerCaller, unreachableProject, "status")).toBe(false);
     });
 
-    it("requires the target Project switch for cross-Project transcript reads while allowing same-Project reads", () => {
+    it("requires the target Project switch for cross-Project status and transcript reads while allowing same-Project reads", () => {
       const otherOff = sibling(2, {
         projectId: projectB,
         windowCanReachProject: true,
@@ -489,8 +625,9 @@ describe("sibling thread policy", () => {
       const otherOn = { ...otherOff, crossProjectThreadReadsEnabled: true };
       const sameProject = sibling(3, { providerRuleAdmitsCaller: true });
 
-      expect(siblingThreadAccessible(widerCaller, otherOff, "status")).toBe(true);
+      expect(siblingThreadAccessible(widerCaller, otherOff, "status")).toBe(false);
       expect(siblingThreadAccessible(widerCaller, otherOff, "text")).toBe(false);
+      expect(siblingThreadAccessible(widerCaller, otherOn, "status")).toBe(true);
       expect(siblingThreadAccessible(widerCaller, otherOn, "text")).toBe(true);
       expect(
         siblingThreadAccessible(
@@ -573,5 +710,111 @@ describe("sibling thread policy", () => {
         memberId,
       });
     });
+  });
+});
+
+describe("the model a launched thread runs on", () => {
+  const offered = [
+    { providerInstanceId: "anthropic-1", ready: true, modelIds: ["claude-x", "claude-y"] },
+    { providerInstanceId: "openai-1", ready: true, modelIds: ["gpt-a", "gpt-b"] },
+    { providerInstanceId: "openai-2", ready: true, modelIds: ["gpt-a"] },
+  ];
+  const fallback = { providerInstanceId: "anthropic-1", modelId: "claude-y" };
+
+  it("keeps a launch that names neither or both halves as it is", () => {
+    expect(launchModelPair({ fallback, offered })).toEqual({ status: "unnamed" });
+    expect(
+      launchModelPair({ providerInstanceId: "openai-1", modelId: "gpt-b", fallback, offered }),
+    ).toEqual({ status: "named", providerInstanceId: "openai-1", modelId: "gpt-b" });
+  });
+
+  it("gives a named provider the launch's own model when that model is its, and otherwise the first model it lists", () => {
+    expect(launchModelPair({ providerInstanceId: "anthropic-1", fallback, offered })).toEqual({
+      status: "named",
+      providerInstanceId: "anthropic-1",
+      modelId: "claude-y",
+    });
+    expect(launchModelPair({ providerInstanceId: "openai-1", fallback, offered })).toEqual({
+      status: "named",
+      providerInstanceId: "openai-1",
+      modelId: "gpt-a",
+    });
+    expect(
+      launchModelPair({ providerInstanceId: "openai-1", fallback: undefined, offered }),
+    ).toEqual({ status: "named", providerInstanceId: "openai-1", modelId: "gpt-a" });
+  });
+
+  it("refuses a named provider that lists no model, naming the choice", () => {
+    expect(launchModelPair({ providerInstanceId: "gone-1", fallback, offered })).toEqual({
+      status: "refused",
+      message:
+        'Provider "gone-1" lists no model to start a thread on; name providerInstanceId and modelId together.',
+    });
+  });
+
+  it("gives a named model the one provider that lists it, and refuses none or several, naming the choice", () => {
+    expect(launchModelPair({ modelId: "gpt-b", fallback, offered })).toEqual({
+      status: "named",
+      providerInstanceId: "openai-1",
+      modelId: "gpt-b",
+    });
+    expect(launchModelPair({ modelId: "gpt-a", fallback, offered })).toEqual({
+      status: "refused",
+      message: 'Model "gpt-a" is offered by openai-1 and openai-2; name providerInstanceId too.',
+    });
+    expect(launchModelPair({ modelId: "nowhere", fallback, offered })).toEqual({
+      status: "refused",
+      message:
+        'No provider lists model "nowhere"; name a model a provider offers, with its providerInstanceId.',
+    });
+  });
+
+  it("prefers the one ready provider that lists a named model, and falls back to an unready one only when no ready one lists it", () => {
+    const mixed = [
+      { providerInstanceId: "openai-1", ready: false, modelIds: ["gpt-a", "gpt-c"] },
+      { providerInstanceId: "openai-2", ready: true, modelIds: ["gpt-a"] },
+      { providerInstanceId: "openai-3", ready: false, modelIds: ["gpt-c", "gpt-d"] },
+    ];
+    expect(launchModelPair({ modelId: "gpt-a", fallback, offered: mixed })).toEqual({
+      status: "named",
+      providerInstanceId: "openai-2",
+      modelId: "gpt-a",
+    });
+    // Only an unready provider lists it: it starts there, and the provider says why it cannot run.
+    expect(launchModelPair({ modelId: "gpt-d", fallback, offered: mixed })).toEqual({
+      status: "named",
+      providerInstanceId: "openai-3",
+      modelId: "gpt-d",
+    });
+    // Two unready providers and no ready one: the choice is still the caller's.
+    expect(launchModelPair({ modelId: "gpt-c", fallback, offered: mixed })).toEqual({
+      status: "refused",
+      message: 'Model "gpt-c" is offered by openai-1 and openai-3; name providerInstanceId too.',
+    });
+  });
+
+  it("refuses a named pair the host knows cannot run, but not one whose provider is only not ready", () => {
+    expect(
+      launchModelPair({ providerInstanceId: "openai-1", modelId: "claude-x", fallback, offered }),
+    ).toEqual({
+      status: "refused",
+      message:
+        'Provider "openai-1" does not list model "claude-x"; name a model it lists, or the provider that lists yours.',
+    });
+    expect(
+      launchModelPair({ providerInstanceId: "gone-1", modelId: "gpt-a", fallback, offered }),
+    ).toEqual({
+      status: "refused",
+      message: 'No provider "gone-1" is set up on this host; name one it lists.',
+    });
+    const unready = [{ providerInstanceId: "openai-1", ready: false, modelIds: ["gpt-a"] }];
+    expect(
+      launchModelPair({
+        providerInstanceId: "openai-1",
+        modelId: "gpt-a",
+        fallback,
+        offered: unready,
+      }),
+    ).toEqual({ status: "named", providerInstanceId: "openai-1", modelId: "gpt-a" });
   });
 });

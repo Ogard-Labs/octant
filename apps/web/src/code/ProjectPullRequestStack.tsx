@@ -6,6 +6,7 @@ import {
   type CodeProjectPullRequestMergeMethod,
   type CodeProjectPullRequestRow,
   type CodeProjectPullRequestStackMergeOutcome,
+  type CodeProjectPullRequestStackRebaseOutcome,
 } from "@octant/contracts";
 import { useEffect, useRef, useState } from "react";
 import { OctantButton } from "../ui/base/OctantButton";
@@ -13,6 +14,7 @@ import { pullRequestRowStateMark } from "./pullRequestState";
 import {
   reviewStack,
   stackMergeOutcomeCopy,
+  stackRebaseOutcomeCopy,
   type ReviewedStack,
   type ReviewedStackLayer,
 } from "./pullRequestStack";
@@ -34,6 +36,11 @@ export interface ProjectPullRequestStackProps {
   readonly layers: ReadonlyArray<CodeProjectPullRequestRow>;
   readonly number: number;
   readonly method: CodeProjectPullRequestMergeMethod;
+  /**
+   * Open pull requests based on one of the layers' branches that are not
+   * layers themselves. A rebase moves their base, so the confirmation names them.
+   */
+  readonly outsideChildren?: ReadonlyArray<CodeProjectPullRequestRow>;
   /** The snapshot was cut at its bound, so a layer may be missing from it. */
   readonly partial: boolean;
   /** Reads one layer from GitHub, so the confirmation names the head it would merge. */
@@ -51,18 +58,31 @@ export interface ProjectPullRequestStackProps {
       ) => Promise<CodeProjectPullRequestStackMergeOutcome | OwnerUnlockNotGiven>)
     | undefined;
   /**
+   * Absent where the host rebases no stack. Rebasing moves every layer onto
+   * the one below and force-pushes each under a lease on the head confirmed.
+   */
+  readonly onRebaseStack?:
+    | ((stack: {
+        readonly layers: ReadonlyArray<ReviewedStackLayer>;
+        readonly destination: string;
+      }) => Promise<CodeProjectPullRequestStackRebaseOutcome>)
+    | undefined;
+  /**
    * Told what landed and why it stopped. The stack may be gone once the review
    * is read again, so the result is the review's to show, not this section's.
    */
   readonly onSettled: (result: StackMergeResult) => void;
 }
 
+type StackAction = "merge" | "rebase";
+
 type MergeState =
   | { readonly step: "idle" }
-  | { readonly step: "reading" }
-  | { readonly step: "reviewed"; readonly stack: ReviewedStack }
+  | { readonly step: "reading"; readonly action: StackAction }
+  | { readonly step: "reviewed"; readonly action: StackAction; readonly stack: ReviewedStack }
   | {
       readonly step: "merging";
+      readonly action: StackAction;
       /** What was sent: the page's method menu stays open to change meanwhile. */
       readonly method: CodeProjectPullRequestMergeMethod;
       readonly stack: Extract<ReviewedStack, { readonly status: "ready" }>;
@@ -88,14 +108,15 @@ export function ProjectPullRequestStack(props: ProjectPullRequestStackProps) {
 
   if (bottom === undefined) return null;
 
-  async function review(): Promise<void> {
-    setState({ step: "reading" });
+  async function review(action: StackAction): Promise<void> {
+    setState({ step: "reading", action });
     try {
       const views = await Promise.all(layers.map((layer) => props.readLayer(layer)));
-      setState({ step: "reviewed", stack: reviewStack(views) });
+      setState({ step: "reviewed", action, stack: reviewStack(views, action) });
     } catch {
       setState({
         step: "reviewed",
+        action,
         stack: { status: "blocked", reason: "The stack could not be read from GitHub." },
       });
     }
@@ -107,12 +128,33 @@ export function ProjectPullRequestStack(props: ProjectPullRequestStackProps) {
   }
 
   async function confirm(
+    action: StackAction,
     stack: Extract<ReviewedStack, { readonly status: "ready" }>,
   ): Promise<void> {
-    if (props.onMergeStack === undefined) return;
     const { method } = props;
-    setState({ step: "merging", method, stack });
     let result: StackMergeResult;
+    if (action === "rebase") {
+      if (props.onRebaseStack === undefined) return;
+      setState({ step: "merging", action, method, stack });
+      try {
+        const outcome = await props.onRebaseStack(stack);
+        result = {
+          text: stackRebaseOutcomeCopy(outcome),
+          merged: outcome.status === "rebased" || outcome.status === "up-to-date",
+        };
+      } catch {
+        // The request may have reached the host, so it is not said that nothing moved.
+        result = {
+          text: "This computer did not answer. Check each layer before rebasing again.",
+          merged: false,
+        };
+      }
+      setState({ step: "idle" });
+      props.onSettled(result);
+      return;
+    }
+    if (props.onMergeStack === undefined) return;
+    setState({ step: "merging", action, method, stack });
     try {
       const outcome = await props.onMergeStack(method, stack);
       result = { text: stackMergeOutcomeCopy(outcome), merged: outcome.status === "merged" };
@@ -138,6 +180,8 @@ export function ProjectPullRequestStack(props: ProjectPullRequestStackProps) {
   const open = state.step === "reviewed" || state.step === "merging" ? state.stack : undefined;
   const merging = state.step === "merging";
   const method = state.step === "merging" ? state.method : props.method;
+  const action = state.step === "idle" ? undefined : state.action;
+  const busy = state.step === "reading" || merging || open !== undefined;
 
   return (
     <section aria-label="Stack" className="pr-detail__group code-pr-stack">
@@ -158,7 +202,7 @@ export function ProjectPullRequestStack(props: ProjectPullRequestStackProps) {
                 data-pr-state={mark.tone}
                 role="img"
               >
-                <mark.Icon aria-hidden="true" size={14} />
+                <mark.Icon aria-hidden="true" size={16} />
               </span>
               <span className="code-pr-stack__number">#{layer.number}</span>
               <span className="code-pr-stack__title" title={layer.title}>
@@ -179,23 +223,52 @@ export function ProjectPullRequestStack(props: ProjectPullRequestStackProps) {
         <p className="code-pr-stack__note">
           A stack merges up to {MAX_CODE_PROJECT_PULL_REQUEST_STACK_MERGE} layers in one step.
         </p>
-      ) : (
-        <OctantButton
-          className="code-pr-stack__merge"
-          disabled={state.step === "reading" || merging || open !== undefined}
-          onClick={() => void review()}
-          ref={opener}
-          size="sm"
-          type="button"
-          variant="secondary"
-        >
-          {state.step === "reading" ? "Reading the stack…" : merging ? "Merging…" : "Merge stack"}
-        </OctantButton>
+      ) : null}
+      {(props.onMergeStack === undefined || !isBottom || tooLong) &&
+      props.onRebaseStack === undefined ? null : (
+        <div className="code-pr-stack__actions">
+          {props.onMergeStack === undefined || !isBottom || tooLong ? null : (
+            <OctantButton
+              disabled={busy}
+              onClick={() => void review("merge")}
+              ref={action === "rebase" ? undefined : opener}
+              size="sm"
+              type="button"
+              variant="secondary"
+            >
+              {action !== "merge"
+                ? "Merge stack"
+                : state.step === "reading"
+                  ? "Reading the stack…"
+                  : merging
+                    ? "Merging…"
+                    : "Merge stack"}
+            </OctantButton>
+          )}
+          {props.onRebaseStack === undefined ? null : (
+            <OctantButton
+              disabled={busy}
+              onClick={() => void review("rebase")}
+              ref={action === "rebase" ? opener : undefined}
+              size="sm"
+              type="button"
+              variant="secondary"
+            >
+              {action !== "rebase"
+                ? "Rebase stack"
+                : state.step === "reading"
+                  ? "Reading the stack…"
+                  : merging
+                    ? "Rebasing…"
+                    : "Rebase stack"}
+            </OctantButton>
+          )}
+        </div>
       )}
       {open === undefined ? null : (
         <div
-          aria-label="Confirm stack merge"
-          className="code-pr-review__merge-confirmation"
+          aria-label={action === "rebase" ? "Confirm stack rebase" : "Confirm stack merge"}
+          className="code-pr-review__merge-confirmation octant-card"
           onKeyDown={(event) => {
             if (event.key === "Escape" && !merging) {
               event.preventDefault();
@@ -207,8 +280,40 @@ export function ProjectPullRequestStack(props: ProjectPullRequestStackProps) {
         >
           {open.status === "blocked" ? (
             <>
-              <strong>This stack cannot merge now</strong>
+              <strong>
+                {action === "rebase"
+                  ? "This stack cannot be rebased now"
+                  : "This stack cannot merge now"}
+              </strong>
               <p>{open.reason}</p>
+            </>
+          ) : action === "rebase" ? (
+            <>
+              <strong>
+                Rebase {open.layers.length} pull requests onto {open.destination}?
+              </strong>
+              <ol className="code-pr-stack__heads">
+                {open.layers.map((layer) => (
+                  <li key={layer.number}>
+                    #{layer.number} <code>{layer.headSha.slice(0, 7)}</code>
+                  </li>
+                ))}
+              </ol>
+              <p>
+                Octant rebases each layer onto the one below, the bottom onto {open.destination},
+                outside your checkouts, then force-pushes every branch only if it is still at the
+                head shown. A conflict pushes nothing. A thread checkout on one of these branches is
+                left as it is, to pull afterwards.
+              </p>
+              {(props.outsideChildren ?? []).length === 0 ? null : (
+                <p>
+                  Also based on a layer, and not rebased:{" "}
+                  {(props.outsideChildren ?? [])
+                    .map((child) => `#${String(child.number)} on ${child.baseBranch}`)
+                    .join(", ")}
+                  . Their base branch moves under them.
+                </p>
+              )}
             </>
           ) : (
             <>
@@ -249,12 +354,12 @@ export function ProjectPullRequestStack(props: ProjectPullRequestStackProps) {
             {open.status === "blocked" ? null : (
               <OctantButton
                 disabled={merging}
-                onClick={() => void confirm(open)}
+                onClick={() => void confirm(action ?? "merge", open)}
                 size="sm"
                 type="button"
                 variant="destructive"
               >
-                Confirm stack merge
+                {action === "rebase" ? "Confirm stack rebase" : "Confirm stack merge"}
               </OctantButton>
             )}
           </div>

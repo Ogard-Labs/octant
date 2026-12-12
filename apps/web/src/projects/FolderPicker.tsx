@@ -7,9 +7,9 @@ import type {
 } from "@octant/contracts/folder-browse";
 import type { HostId } from "@octant/contracts/host";
 import type { FolderBrowseClient } from "@octant/client-runtime/folder-browse-client";
-import { ChevronRight, FolderOpen, GitBranch, Home, Search } from "../ui/icons";
+import { ChevronRight, FolderOpen, GitBranch, House, Search, X } from "../ui/icons";
 import { useCallback, useEffect, useId, useRef, useState } from "react";
-import { OctantBadge } from "../ui/base/OctantBadge";
+import { OctantStatusChip } from "../ui/base/OctantStatusChip";
 import { OctantButton } from "../ui/base/OctantButton";
 import { OctantCheckbox } from "../ui/base/OctantCheckbox";
 import { OctantDialog } from "../ui/base/OctantDialog";
@@ -209,14 +209,14 @@ export function FolderPicker(props: FolderPickerProps) {
           type="button"
           variant="ghost"
         >
-          ×
+          <X aria-hidden="true" size={16} />
         </OctantButton>
       </div>
       <p className="folder-picker__hint" id={hintId}>
         {hint}
       </p>
       <div className="folder-picker__search">
-        <Search aria-hidden="true" size={14} />
+        <Search aria-hidden="true" size={16} />
         <OctantInput
           aria-label="Search folders"
           onChange={(e) => handleSearchChange(e.target.value)}
@@ -240,7 +240,7 @@ export function FolderPicker(props: FolderPickerProps) {
                     aria-current="page"
                     className="folder-picker__breadcrumb folder-picker__breadcrumb--current"
                   >
-                    {i === 0 ? <Home aria-hidden="true" size={12} /> : null}
+                    {i === 0 ? <House aria-hidden="true" size={12} /> : null}
                     <span>{crumb.label}</span>
                   </span>
                 ) : (
@@ -250,7 +250,7 @@ export function FolderPicker(props: FolderPickerProps) {
                     type="button"
                     variant="bare"
                   >
-                    {i === 0 ? <Home aria-hidden="true" size={12} /> : null}
+                    {i === 0 ? <House aria-hidden="true" size={12} /> : null}
                     <span>{crumb.label}</span>
                   </OctantButton>
                 )}
@@ -302,13 +302,13 @@ export function FolderPicker(props: FolderPickerProps) {
                 variant="bare"
               >
                 {candidate.isGitRepository ? (
-                  <GitBranch aria-hidden="true" size={14} />
+                  <GitBranch aria-hidden="true" size={16} />
                 ) : (
-                  <FolderOpen aria-hidden="true" size={14} />
+                  <FolderOpen aria-hidden="true" size={16} />
                 )}
                 <span className="folder-picker__item-name">{candidate.displayName}</span>
                 {props.mode === "code" && !candidate.isGitRepository ? (
-                  <OctantBadge variant="secondary">Not a git repo</OctantBadge>
+                  <OctantStatusChip tone="neutral">Not a git repo</OctantStatusChip>
                 ) : null}
               </OctantButton>
               {candidate.isSelectable ? (

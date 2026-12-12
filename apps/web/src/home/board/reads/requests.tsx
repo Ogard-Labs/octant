@@ -45,7 +45,7 @@ export function useWaitingRequestsReading(
     ({ request, unlisted }): HomeBoardRow => ({
       id: `request:${pendingRequestKey(request)}`,
       glyph: "ask",
-      tone: "warning",
+      tone: "held",
       label: "Waiting for you",
       title: request.threadTitle,
       meta: [],
@@ -73,7 +73,7 @@ export function useWaitingRequestsReading(
     (ask): HomeBoardRow => ({
       id: waitingAskKey(ask),
       glyph: "ask",
-      tone: "warning",
+      tone: "held",
       label: "Waiting for you",
       title: ask.threadTitle,
       meta: [],
@@ -103,7 +103,7 @@ export function useWaitingRequestsReading(
     return {
       id: `other-computer:${ask.hostId}:${"askId" in ask.request ? `ask:${String(ask.request.askId)}` : pendingRequestKey(ask.request)}`,
       glyph: "ask",
-      tone: "warning",
+      tone: "held",
       label: "Waiting for you",
       title: ask.request.threadTitle,
       meta: [ask.computer, ask.readOnly ? "Not connected" : ask.request.text],

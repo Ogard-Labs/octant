@@ -14,12 +14,19 @@ export type AttentionReason =
   | "turn-finished"
   | "approval-required"
   | "question-asked"
-  | "follow-up-due";
+  | "follow-up-due"
+  | "turn-failed"
+  | "usage-limited";
 
 export interface AttentionNotificationRequest {
   readonly reason: AttentionReason;
   readonly threadTitle: string;
   readonly detail?: string;
+  /**
+   * The renderer plays Octant's own sound for this banner, so the system
+   * sound must not play on top of it. Absent keeps the reason's own sound.
+   */
+  readonly silent?: true;
 }
 
 export interface AttentionNotificationPresentation {
@@ -34,6 +41,8 @@ const REASON_TITLES: Readonly<Record<AttentionReason, string>> = {
   "question-asked": "Question for you",
   "follow-up-due": "Follow-up due",
   "turn-finished": "Turn finished",
+  "turn-failed": "Turn failed",
+  "usage-limited": "Usage limit reached",
 };
 
 const REASON_SILENT: Readonly<Record<AttentionReason, boolean>> = {
@@ -43,6 +52,9 @@ const REASON_SILENT: Readonly<Record<AttentionReason, boolean>> = {
   // quiet like a finished turn.
   "follow-up-due": true,
   "turn-finished": true,
+  // A stopped turn takes the place of a finished one, so it is as quiet.
+  "turn-failed": true,
+  "usage-limited": true,
 };
 
 function isAttentionReason(value: unknown): value is AttentionReason {
@@ -50,7 +62,9 @@ function isAttentionReason(value: unknown): value is AttentionReason {
     value === "turn-finished" ||
     value === "approval-required" ||
     value === "question-asked" ||
-    value === "follow-up-due"
+    value === "follow-up-due" ||
+    value === "turn-failed" ||
+    value === "usage-limited"
   );
 }
 
@@ -65,7 +79,11 @@ export function decodeAttentionNotificationRequest(value: unknown): AttentionNot
     throw new Error("Octant rejected an invalid attention notification request.");
   }
   const candidate = value as Record<string, unknown>;
-  if (!isAttentionReason(candidate.reason) || typeof candidate.threadTitle !== "string") {
+  if (
+    !isAttentionReason(candidate.reason) ||
+    typeof candidate.threadTitle !== "string" ||
+    (candidate.silent !== undefined && candidate.silent !== true)
+  ) {
     throw new Error("Octant rejected an invalid attention notification request.");
   }
   const threadTitle = clamp(candidate.threadTitle, ATTENTION_NOTIFICATION_TITLE_LIMIT);
@@ -77,6 +95,7 @@ export function decodeAttentionNotificationRequest(value: unknown): AttentionNot
     reason: candidate.reason,
     threadTitle,
     ...(detail === "" ? {} : { detail }),
+    ...(candidate.silent === true ? { silent: true as const } : {}),
   };
 }
 
@@ -87,7 +106,7 @@ export function attentionNotificationPresentation(
   return {
     title: REASON_TITLES[request.reason],
     body: clamp(`${request.threadTitle}${detail}`, ATTENTION_NOTIFICATION_BODY_LIMIT),
-    silent: REASON_SILENT[request.reason],
+    silent: request.silent === true || REASON_SILENT[request.reason],
   };
 }
 

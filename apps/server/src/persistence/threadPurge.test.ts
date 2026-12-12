@@ -1,4 +1,6 @@
 import { createHash, randomUUID } from "node:crypto";
+import { connectorAppKeeper, connectorAppPageDigest } from "./threadConnectorAppStore";
+import { writeThreadConnectorAppNote } from "./threadConnectorAppNoteStore";
 import { PROJECT_INSTRUCTIONS_AGGREGATE_TYPE } from "@octant/contracts/octant-instructions";
 import { OctantInstructionsStore } from "../octantInstructions/octantInstructionsStore";
 import {
@@ -7,8 +9,10 @@ import {
   mkdtempSync,
   readdirSync,
   readFileSync,
+  realpathSync,
   rmSync,
   statSync,
+  symlinkSync,
   writeFileSync,
 } from "node:fs";
 import { tmpdir } from "node:os";
@@ -61,7 +65,7 @@ import {
 } from "@octant/contracts/code-debug";
 import { GeneratedImageStore } from "../image/generatedImageStore";
 import { WorkAttachmentStore } from "../work/workAttachmentStore";
-import { writeChatContent } from "./chatProjection";
+import { purgeThreadContent, writeChatContent } from "./chatProjection";
 import { readThreadToolCallRecords, writeThreadToolCallPart } from "./threadToolCallRecordStore";
 import { Journal } from "./journal";
 import { applyMigrations, MIGRATIONS } from "./migrations";
@@ -283,6 +287,156 @@ describe("thread purge sweep", () => {
     expect(projectMemoryNamesThread(harness.connection, threads.code.id)).toBe(false);
   });
 
+  // Receipts journaled before mirror folders were stored by their real path
+  // can name a folder through a link. Purge must not delete through it, and
+  // it used to leave those files without a word in its report.
+  it("names the mirrored files it leaves in a folder that now opens through a link, and deletes none of them", async () => {
+    const harness = openHarness();
+    const thread = threads.chat;
+    seedChatProjection(harness, thread.id, thread.marker);
+    const base = realpathSync(harness.directory);
+    const realFolder = join(base, "mirrors-real");
+    const linkedFolder = join(base, "mirrors-link");
+    mkdirSync(join(realFolder, "launch"), { recursive: true });
+    symlinkSync(realFolder, linkedFolder);
+    const paths = ["launch/plan.md", "launch/plan.svg"];
+    for (const path of paths) writeFileSync(join(realFolder, path), thread.marker);
+    // An earlier receipt names a file a later write already removed as
+    // stale, and a second Canvas mirrored into the same folder. Neither may
+    // name a file twice or one that is not there.
+    seedMirroredCanvas(harness, thread, linkedFolder, [...paths, "launch/old-name.md"]);
+    seedMirroredCanvas(harness, thread, linkedFolder, paths, "second-mirrored-canvas");
+    const scope = {
+      kind: "thread" as const,
+      mode: thread.mode,
+      threadId: decodeThreadRetentionThreadId(thread.id),
+    };
+
+    const outcome = await harness.service.purge({ scope, confirm: true }, "local-window");
+
+    expect(outcome).toMatchObject({
+      operation: "purge-threads",
+      keptFiles: paths.map((path) => ({
+        folder: linkedFolder,
+        path,
+        reason: "mirror-folder-through-link",
+      })),
+    });
+    expect(outcome).toMatchObject({ keptFileCount: paths.length });
+    for (const path of paths)
+      expect(readFileSync(join(realFolder, path), "utf8")).toBe(thread.marker);
+  });
+
+  // An older receipt can name the folder through a link while a newer one
+  // names its real path. The older row is read first; a check made then
+  // named a file the newer row went on to delete.
+  it("names only what is still on disk once every removal of the purge has run", async () => {
+    const harness = openHarness();
+    const thread = threads.chat;
+    seedChatProjection(harness, thread.id, thread.marker);
+    const base = realpathSync(harness.directory);
+    const realFolder = join(base, "mirrors-real");
+    const linkedFolder = join(base, "mirrors-link");
+    mkdirSync(realFolder);
+    symlinkSync(realFolder, linkedFolder);
+    writeFileSync(join(realFolder, "plan.md"), thread.marker);
+    const canvasId = seedMirroredCanvas(harness, thread, linkedFolder, ["plan.md"]);
+    seedMirrorReceipt(harness, canvasId, realFolder, ["plan.md"], 2);
+
+    const outcome = await purgeReporting(harness, thread, "local-window");
+
+    expect(existsSync(join(realFolder, "plan.md"))).toBe(false);
+    expect(outcome).not.toHaveProperty("keptFiles");
+    expect(outcome).not.toHaveProperty("keptFileCount");
+  });
+
+  // Removal refuses a path with `..`, `.` or an empty name; a check that
+  // joined it would read, and the panel would name, a file outside the folder.
+  it("names no file a receipt spells outside its folder", async () => {
+    const harness = openHarness();
+    const thread = threads.chat;
+    seedChatProjection(harness, thread.id, thread.marker);
+    const base = realpathSync(harness.directory);
+    const realFolder = join(base, "mirrors-real");
+    const linkedFolder = join(base, "mirrors-link");
+    mkdirSync(realFolder);
+    symlinkSync(realFolder, linkedFolder);
+    writeFileSync(join(base, "outside.md"), "the person's own file");
+    writeFileSync(join(realFolder, "plan.md"), thread.marker);
+    seedMirroredCanvas(harness, thread, linkedFolder, ["../outside.md", "./plan.md", "plan.md"]);
+
+    const outcome = await purgeReporting(harness, thread, "local-window");
+
+    expect(outcome).toMatchObject({
+      keptFiles: [{ folder: linkedFolder, path: "plan.md" }],
+      keptFileCount: 1,
+    });
+  });
+
+  it("counts a file once when receipts reach its folder through different links", async () => {
+    const harness = openHarness();
+    const thread = threads.chat;
+    seedChatProjection(harness, thread.id, thread.marker);
+    const base = realpathSync(harness.directory);
+    const realFolder = join(base, "mirrors-real");
+    mkdirSync(realFolder);
+    symlinkSync(realFolder, join(base, "link-a"));
+    symlinkSync(realFolder, join(base, "link-b"));
+    writeFileSync(join(realFolder, "plan.md"), thread.marker);
+    seedMirroredCanvas(harness, thread, join(base, "link-a"), ["plan.md"]);
+    seedMirroredCanvas(
+      harness,
+      thread,
+      join(base, "link-b"),
+      ["plan.md"],
+      "second-mirrored-canvas",
+    );
+
+    const outcome = await purgeReporting(harness, thread, "local-window");
+
+    expect(outcome).toMatchObject({
+      // Named by whichever receipt was read first.
+      keptFiles: [{ folder: expect.stringMatching(/\/link-[ab]$/), path: "plan.md" }],
+      keptFileCount: 1,
+    });
+  });
+
+  it("counts every file a purge leaves, names no more than the limit, and names none to a paired device", async () => {
+    const harness = openHarness();
+    const base = realpathSync(harness.directory);
+    const realFolder = join(base, "mirrors-real");
+    const linkedFolder = join(base, "mirrors-link");
+    mkdirSync(realFolder);
+    symlinkSync(realFolder, linkedFolder);
+    const paths = Array.from({ length: 60 }, (_, index) => `file-${index}.md`);
+    for (const path of paths) writeFileSync(join(realFolder, path), "mirrored");
+    for (const thread of [threads.chat, threads.code]) {
+      if (thread.mode === "chat") seedChatProjection(harness, thread.id, thread.marker);
+      else seedCodeProjection(harness, thread.id);
+      seedMirroredCanvas(harness, thread, linkedFolder, paths);
+    }
+    const purge = (thread: SeededThread, principal: "local-window" | "person-paired-device") =>
+      harness.service.purge(
+        {
+          scope: {
+            kind: "thread",
+            mode: thread.mode,
+            threadId: decodeThreadRetentionThreadId(thread.id),
+          },
+          confirm: true,
+        },
+        principal,
+      );
+
+    const local = await purge(threads.chat, "local-window");
+    expect(local).toMatchObject({ keptFileCount: 60 });
+    expect("keptFiles" in local ? local.keptFiles : undefined).toHaveLength(50);
+
+    const paired = await purge(threads.code, "person-paired-device");
+    expect(paired).toMatchObject({ keptFileCount: 60 });
+    expect(paired).not.toHaveProperty("keptFiles");
+  });
+
   it.each([
     { purged: "sender", threadId: threads.code.id },
     { purged: "recipient", threadId: threads.chat.id },
@@ -471,6 +625,78 @@ describe("thread purge sweep", () => {
       .prepare(`SELECT aggregate_id FROM event_journal WHERE aggregate_type = 'thread-wakeup'`)
       .all() as ReadonlyArray<{ readonly aggregate_id: string }>;
     expect(remaining.map((row) => row.aggregate_id)).toEqual([keptWakeup]);
+  });
+
+  it("deleting or purging a thread removes its apps and their notes", async () => {
+    const harness = openHarness();
+    seedControlThread(harness);
+    seedCodeProjection(harness, threads.code.id);
+    const keep = connectorAppKeeper({
+      connection: harness.connection,
+      enabled: () => true,
+      clock: () => now,
+      redact: (text) => text,
+      namesProtectedPath: () => false,
+    });
+    const app = {
+      pageDigest: connectorAppPageDigest(threads.code.marker),
+      html: threads.code.marker,
+      extensionId: "extension-1",
+      componentId: "weather",
+      packageVersion: "1.0.0",
+      serverName: "weather",
+      toolName: "forecast",
+      resourceUri: "ui://weather/forecast",
+      domains: { connect: [], resource: [], frame: [] },
+      permissions: [],
+      inputJson: "{}",
+      resultJson: "{}",
+    };
+    const note = (mode: "chat" | "code", threadId: string) =>
+      writeThreadConnectorAppNote(harness.connection, {
+        mode,
+        threadId,
+        turnId: "op-1",
+        toolCallId: "a",
+        serverName: "weather",
+        extensionId: app.extensionId,
+        componentId: app.componentId,
+        text: threads.code.marker,
+        recordedAt: now,
+      });
+    keep({ mode: "code", threadId: threads.code.id, turnId: "op-1", toolCallId: "a", app });
+    keep({ mode: "code", threadId: controlThreadId, turnId: "op-1", toolCallId: "a", app });
+    note("code", threads.code.id);
+    note("code", controlThreadId);
+
+    await purgeThread(harness, "code", threads.code.id);
+
+    for (const table of [
+      "thread_connector_app_store",
+      "thread_connector_app_page_store",
+      "thread_connector_app_note_store",
+    ]) {
+      const remaining = harness.connection
+        .prepare(`SELECT thread_id FROM ${table}`)
+        .all() as ReadonlyArray<{ readonly thread_id: string }>;
+      expect(remaining.map((row) => row.thread_id)).toEqual([controlThreadId]);
+    }
+
+    keep({ mode: "chat", threadId: threads.chat.id, turnId: "turn-1", toolCallId: "a", app });
+    note("chat", threads.chat.id);
+    purgeThreadContent(harness.connection, threads.chat.id);
+    expect(
+      harness.connection
+        .prepare(
+          "SELECT count(*) AS notes FROM thread_connector_app_note_store WHERE mode = 'chat'",
+        )
+        .get(),
+    ).toEqual({ notes: 0 });
+    expect(
+      harness.connection
+        .prepare("SELECT count(*) AS apps FROM thread_connector_app_store WHERE mode = 'chat'")
+        .get(),
+    ).toEqual({ apps: 0 });
   });
 
   it("erases a purged thread's secret records and keeps another thread's", async () => {
@@ -1527,6 +1753,7 @@ function seedThreadTraces(harness: Harness, thread: SeededThread): void {
   seedTerminalBrowserGrant(harness, thread);
   seedWorktree(harness.directory, thread);
   seedUsage(harness.connection, thread);
+  seedBackgroundTasks(harness.connection, thread);
 }
 
 function seedTerminalBrowserGrant(harness: Harness, thread: SeededThread): void {
@@ -1664,11 +1891,69 @@ function seedCanvasFamily(harness: Harness, thread: SeededThread): void {
   insertEvent(harness.connection, "artifact-mirror", canvasId, {
     receipt: {
       canvasId,
-      destination: { kind: "global-folder", canonicalRoot: mirrorRoot },
+      // The mirror stores a folder by its real path, and purge deletes only
+      // under a folder still at that path. macOS's temp folder sits behind
+      // the `/var` link, so the path as built here is not one a receipt holds.
+      destination: { kind: "global-folder", canonicalRoot: realpathSync(mirrorRoot) },
       paths: [relativePath],
       detail: thread.marker,
     },
   });
+}
+
+/** A Canvas of the thread, mirrored into `folder` as its receipt stored it. */
+function seedMirroredCanvas(
+  harness: Harness,
+  thread: SeededThread,
+  folder: string,
+  paths: ReadonlyArray<string>,
+  canvas = "mirrored-canvas",
+): string {
+  const canvasId = uuidFor(thread.mode, canvas);
+  insertEvent(harness.connection, "canvas", canvasId, {
+    canvasId,
+    version: {
+      definition: { title: thread.marker, provenance: { threadId: thread.id, mode: thread.mode } },
+    },
+  });
+  seedMirrorReceipt(harness, canvasId, folder, paths, 1);
+  return canvasId;
+}
+
+function seedMirrorReceipt(
+  harness: Harness,
+  canvasId: string,
+  folder: string,
+  paths: ReadonlyArray<string>,
+  version: number,
+): void {
+  insertEvent(
+    harness.connection,
+    "artifact-mirror",
+    canvasId,
+    { receipt: { canvasId, destination: { kind: "global-folder", canonicalRoot: folder }, paths } },
+    "fixture.planted@1",
+    version,
+  );
+}
+
+/** Purges one thread as `principal` and returns the report. */
+function purgeReporting(
+  harness: Harness,
+  thread: SeededThread,
+  principal: "local-window" | "person-paired-device",
+) {
+  return harness.service.purge(
+    {
+      scope: {
+        kind: "thread",
+        mode: thread.mode,
+        threadId: decodeThreadRetentionThreadId(thread.id),
+      },
+      confirm: true,
+    },
+    principal,
+  );
 }
 
 function seedAttachments(directory: string, thread: SeededThread): void {
@@ -1991,6 +2276,17 @@ function seedUsage(connection: SqliteConnection, thread: SeededThread): void {
       ) VALUES (?, ?, ?, ?, 'model-a', 'turn', 'exact', 3, 1, 3, 0, 2, '[]', ?, 1, 'local')`,
     )
     .run(uuidFor(thread.mode, "usage"), subjectType, thread.id, providerId, now);
+}
+
+/** The live tasks a restart cut off, kept for the thread's next turn under their own labels. */
+function seedBackgroundTasks(connection: SqliteConnection, thread: SeededThread): void {
+  if (thread.mode === "chat") return;
+  connection
+    .prepare(
+      `INSERT INTO thread_background_task_store (mode, thread_id, tasks_json, recorded_at, cut_off)
+       VALUES (?, ?, ?, ?, 1)`,
+    )
+    .run(thread.mode, thread.id, JSON.stringify([{ taskId: "task-1", label: thread.marker }]), now);
 }
 
 function seedControlThread(harness: Harness): void {

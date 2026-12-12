@@ -6,7 +6,8 @@ import type {
 import { useState, type ReactNode } from "react";
 import { SettingsSection, SettingsSkeletonRows } from "../settings/primitives";
 import { OctantAlert } from "../ui/base/OctantAlert";
-import { OctantBadge, type OctantBadgeProps } from "../ui/base/OctantBadge";
+import type { StatusTone } from "@octant/theme/status-presentation";
+import { OctantStatusChip } from "../ui/base/OctantStatusChip";
 import { OctantButton } from "../ui/base/OctantButton";
 import { McpServerSignInControl } from "./McpServerSignInControl";
 
@@ -20,14 +21,14 @@ const LABEL: Record<McpServerConnectionState, string> = {
   blocked: "Blocked",
 };
 
-const VARIANT: Record<McpServerConnectionState, OctantBadgeProps["variant"]> = {
-  connected: "success",
-  connecting: "secondary",
-  ready: "secondary",
-  "needs-sign-in": "warning",
-  failed: "warning",
-  off: "outline",
-  blocked: "warning",
+const TONE: Record<McpServerConnectionState, StatusTone> = {
+  connected: "positive",
+  connecting: "progress",
+  ready: "neutral",
+  "needs-sign-in": "held",
+  failed: "negative",
+  off: "neutral",
+  blocked: "neutral",
 };
 
 const TRANSPORT: Record<McpServerConnection["transport"], string> = {
@@ -48,7 +49,7 @@ export function ConnectionStatus(props: {
   const { state, reason } = props.connection;
   return (
     <span className="connection-status" data-state={state}>
-      <OctantBadge variant={VARIANT[state]}>{LABEL[state]}</OctantBadge>
+      <OctantStatusChip tone={TONE[state]}>{LABEL[state]}</OctantStatusChip>
       {reason !== undefined && connectionNeedsAttention(state) ? (
         <span className="connection-status__reason">{reason}</span>
       ) : null}

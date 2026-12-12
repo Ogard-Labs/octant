@@ -5,12 +5,10 @@ import {
   CorrelationId,
   EventActor,
   EventId,
-  ReplayCursor,
   decodeWorkPromotionFrame,
   decodeWorkPromotionProposalId,
   type WorkPromotionFrame,
   type WorkPromotionProposalId,
-  type EventEnvelope,
 } from "@octant/contracts";
 import { Schema } from "effect";
 import type { Journal } from "../persistence/journal";
@@ -28,9 +26,8 @@ const decodeAggregateId = Schema.decodeUnknownSync(AggregateId);
 const decodeAggregateVersion = Schema.decodeUnknownSync(AggregateVersion);
 const decodeCorrelationId = Schema.decodeUnknownSync(CorrelationId);
 const decodeEventId = Schema.decodeUnknownSync(EventId);
-const decodeReplayCursor = Schema.decodeUnknownSync(ReplayCursor);
 
-type JournalPort = Pick<Journal, "append" | "replay" | "replayAggregateType">;
+type JournalPort = Pick<Journal, "append" | "replayAggregate" | "replayAggregateType">;
 
 export class WorkPromotionEventStoreError extends Error {
   override readonly name = "WorkPromotionEventStoreError";
@@ -193,22 +190,24 @@ export class WorkPromotionEventStore {
 
     const frames: Array<WorkPromotionFrame> = [];
     let expectedVersion = 1;
-    let afterSequence = 0;
+    let afterVersion = 0;
     let scannedEvents = 0;
 
     while (frames.length < input.limit) {
-      const batch = this.#journal.replay(
-        decodeReplayCursor({ afterSequence, limit: JOURNAL_REPLAY_BATCH_SIZE }),
-      );
+      const batch = this.#journal.replayAggregate({
+        aggregateType: "work-promotion",
+        aggregateId: String(proposalId),
+        afterVersion,
+        limit: JOURNAL_REPLAY_BATCH_SIZE,
+      });
       if (batch.length === 0) break;
 
       for (const envelope of batch) {
-        afterSequence = envelope.globalSequence;
+        afterVersion = envelope.aggregateVersion;
         scannedEvents += 1;
         if (scannedEvents > MAX_JOURNAL_SCAN_EVENTS) {
           return { status: "snapshot-required", reason: "scan-limit" };
         }
-        if (!isRequestedAggregate(envelope, proposalId)) continue;
         if (envelope.eventName !== WORK_PROMOTION_RECORDED || envelope.eventVersion !== 1) {
           return { status: "snapshot-required", reason: "invalid-frame" };
         }
@@ -289,16 +288,6 @@ export class WorkPromotionEventStore {
     }
     return { status: "ok", frames: all };
   }
-}
-
-function isRequestedAggregate(
-  envelope: EventEnvelope,
-  proposalId: WorkPromotionProposalId,
-): boolean {
-  return (
-    envelope.aggregateType === "work-promotion" &&
-    String(envelope.aggregateId) === String(proposalId)
-  );
 }
 
 function sameFrame(left: unknown, right: WorkPromotionFrame): boolean {

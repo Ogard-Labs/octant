@@ -1,0 +1,41 @@
+import { decodeWorkThread, type WorkThread } from "@octant/contracts";
+import { describe, expect, it } from "vitest";
+import { workThreadStillHoldsShell } from "./workThreadShellHold";
+
+const now = "2026-12-08T12:00:00.000Z";
+const started: WorkThread = decodeWorkThread({
+  id: "98000000-0000-4000-8000-000000000002",
+  projectId: "98000000-0000-4000-8000-000000000003",
+  title: "Tidy the notes",
+  lifecycle: "active",
+  providerInstanceId: "98000000-0000-4000-8000-000000000004",
+  modelId: "model-a",
+  bindingRevisionId: "98000000-0000-4000-8000-000000000005",
+  workingDirectory: ".",
+  access: "ask-first",
+  version: 1,
+  createdAt: now,
+  updatedAt: now,
+});
+const changed = (overrides: Record<string, unknown>): WorkThread =>
+  decodeWorkThread({ ...started, version: 2, ...overrides });
+
+describe("a shell started for a Work thread", () => {
+  it("keeps running through a rename or a model switch", () => {
+    expect(workThreadStillHoldsShell(started, changed({ title: "Tidy the old notes" }))).toBe(true);
+    expect(workThreadStillHoldsShell(started, changed({ modelId: "model-b" }))).toBe(true);
+  });
+
+  it("ends when the thread is archived, deleted, gone or marked Done", () => {
+    expect(workThreadStillHoldsShell(started, changed({ lifecycle: "archived" }))).toBe(false);
+    expect(workThreadStillHoldsShell(started, changed({ lifecycle: "deleting" }))).toBe(false);
+    expect(workThreadStillHoldsShell(started, undefined)).toBe(false);
+    expect(workThreadStillHoldsShell(started, changed({ completionConfirmed: true }))).toBe(false);
+  });
+
+  it("ends when the thread's level or folder changes", () => {
+    expect(workThreadStillHoldsShell(started, changed({ access: "full-access" }))).toBe(false);
+    expect(workThreadStillHoldsShell(started, changed({ workingDirectory: "notes" }))).toBe(false);
+    expect(workThreadStillHoldsShell(started, changed({ strict: true }))).toBe(false);
+  });
+});

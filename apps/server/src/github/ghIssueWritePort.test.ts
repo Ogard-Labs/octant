@@ -26,7 +26,7 @@ describe("GhIssueWritePort", () => {
       "close",
       "12",
       "--repo",
-      "acme/app",
+      "github.com/acme/app",
       "--reason",
       "completed",
     ]);
@@ -41,7 +41,15 @@ describe("GhIssueWritePort", () => {
       status: "applied",
     });
     const last = run.mock.calls.at(-1);
-    expect(last?.[0]).toEqual(["issue", "comment", "12", "--repo", "acme/app", "--body-file", "-"]);
+    expect(last?.[0]).toEqual([
+      "issue",
+      "comment",
+      "12",
+      "--repo",
+      "github.com/acme/app",
+      "--body-file",
+      "-",
+    ]);
     expect(last?.[1].stdin).toBe("Merged in #9.");
   });
 
@@ -58,6 +66,37 @@ describe("GhIssueWritePort", () => {
       reason: "missing-capability",
     });
     expect(run.mock.calls.every((call) => call[0][0] === "api")).toBe(true);
+  });
+
+  it("comments on and closes an issue on the Project's Enterprise host", async () => {
+    const { port, run } = fakeGh({
+      "api repos/acme/app": { exitCode: 0, stdout: JSON.stringify({ push: true }) },
+      "issue comment": { exitCode: 0, stdout: "" },
+      "issue close": { exitCode: 0, stdout: "" },
+      "issue create": { exitCode: 0, stdout: "https://ghe.example.com:8443/acme/app/issues/31\n" },
+    });
+    const enterprise = { ...issue, host: "ghe.example.com:8443" };
+    expect(await port.comment({ ...enterprise, body: "Merged." })).toEqual({ status: "applied" });
+    expect(await port.close(enterprise)).toEqual({ status: "applied" });
+    expect(
+      await port.create({
+        host: "ghe.example.com:8443",
+        owner: "acme",
+        repository: "app",
+        title: "T",
+      }),
+    ).toEqual({
+      status: "created",
+      number: 31,
+      url: "https://ghe.example.com:8443/acme/app/issues/31",
+    });
+    for (const [arguments_] of run.mock.calls) {
+      const repo = arguments_.indexOf("--repo");
+      const hostname = arguments_.indexOf("--hostname");
+      expect(repo >= 0 ? arguments_[repo + 1] : arguments_[hostname + 1]).toMatch(
+        /^ghe\.example\.com:8443(\/acme\/app)?$/,
+      );
+    }
   });
 
   it("reads whether an issue is open", async () => {

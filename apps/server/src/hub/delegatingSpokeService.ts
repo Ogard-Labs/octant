@@ -12,13 +12,17 @@ import { randomUUID } from "node:crypto";
 import {
   decodeDelegationProjectListing,
   type DelegationProjectListing,
+  type DelegationProjectsRequest,
   DelegationRequestId as DelegationRequestIdSchema,
   UtcTimestamp,
   WorkThreadId as WorkThreadIdSchema,
   decodeCodeThreadId,
   decodeDelegationAccepted,
   decodeDelegationCancelAnswer,
+  decodeDelegationFollowUpAnswer,
+  decodeDelegationQuestionAnswered,
   decodeDelegationStatus,
+  type DelegationPendingRequest,
   type DelegatedAuthority,
   type DelegationRequest,
   type DelegationRequestId,
@@ -26,10 +30,10 @@ import {
   type DelegationStartCommand,
   type HubDelegationRecordedPayload,
   type PeerDelegationMode,
-  type PeerDelegationPosture,
+  PeerDelegationPosture,
   type RosterMember,
 } from "@octant/contracts";
-import { delegationPostureWithin } from "@octant/domain";
+import { delegationPostureWithin, remoteWithoutCredentials } from "@octant/domain";
 import { Schema } from "effect";
 import { frameExternalContentForModel } from "../context/externalContentFraming";
 import {
@@ -106,8 +110,41 @@ export interface DelegatingSpokeOptions {
   readonly transport: HubTransport;
   readonly parent: DelegatingParentPort;
   readonly record: (change: HubDelegationRecordedPayload) => void;
+  /**
+   * Told when a helper's result is recorded, or the helper failed, so the
+   * parent thread can be given a delivery turn for it.
+   */
+  readonly onResultOwed?: (parentThreadId: string) => void;
   readonly uuid?: () => string;
   readonly now: () => number;
+}
+
+/** A result, or a failed helper's notice, still owed its parent thread a delivery turn. */
+export type OwedDelegationResult =
+  | {
+      readonly requestId: DelegationRequestId;
+      readonly memberId: string;
+      readonly parent: SentDelegation["parent"];
+      readonly outcome: "completed";
+      readonly result: DelegationResult;
+    }
+  | {
+      readonly requestId: DelegationRequestId;
+      readonly memberId: string;
+      readonly parent: SentDelegation["parent"];
+      readonly outcome: "failed";
+    };
+
+/** One member's answer to which of its Projects this host may delegate to. */
+export interface DelegationTargetListing {
+  readonly memberId: string;
+  readonly name: string;
+  /** False when the member did not answer just now; nothing is queued for it. */
+  readonly reachable: boolean;
+  readonly projects: DelegationProjectListing["projects"];
+  /** False when that member's person stopped accepting delegated work. */
+  readonly accepting?: boolean;
+  readonly load?: NonNullable<DelegationProjectListing["load"]>;
 }
 
 export type DelegateOutcome =
@@ -138,6 +175,8 @@ export type DelegateOutcome =
       readonly status: "refused-by-target";
       readonly httpStatus: number;
       readonly reason: string;
+      /** The level the target would take, when it refused one above its grant. */
+      readonly allowedPosture?: PeerDelegationPosture;
     };
 
 /** The result of a delegation as the parent thread receives it: data, framed and marked. */
@@ -156,6 +195,8 @@ export type DelegationProgress =
       readonly status: "in-progress";
       readonly requestId: DelegationRequestId;
       readonly state: SentDelegation["state"];
+      /** What the child waits on its person for, as its member last reported it. */
+      readonly pending?: DelegationPendingRequest;
     }
   | {
       readonly status: "ended";
@@ -171,18 +212,81 @@ export type DelegationProgress =
       readonly framedText?: string;
     };
 
+/** Why a follow-up or an answer did not reach the member. */
+type RemoteControlRefusal =
+  | { readonly status: "unknown-request" }
+  | { readonly status: "target-unreachable" }
+  /** The member runs a build without this route. */
+  | { readonly status: "remote-unsupported" }
+  | { readonly status: "refused-by-target"; readonly httpStatus: number; readonly reason: string };
+
+export type DelegationFollowUpOutcome =
+  | RemoteControlRefusal
+  /** The member has not accepted the request yet, so there is no thread to follow up. */
+  | { readonly status: "not-started" }
+  | { readonly status: "too-many-open-delegations" }
+  /** This host's rules for the parent thread, judged now, refuse it as they would a new delegation. */
+  | {
+      readonly status: "refused";
+      readonly kind:
+        | Extract<ParentCheck, { readonly status: "refused" }>["kind"]
+        | "authority-above-parent";
+    }
+  | { readonly status: "steered"; readonly requestId: DelegationRequestId }
+  /** A new turn started; its result reports back under this new request id. */
+  | { readonly status: "started"; readonly requestId: DelegationRequestId };
+
+export type DelegationAnswerOutcome =
+  | RemoteControlRefusal
+  | { readonly status: "answered"; readonly requestId: DelegationRequestId };
+
 export type DelegationCancellation =
   | { readonly status: "unknown-request" }
   | { readonly status: "target-unreachable" }
+  /**
+   * The member does not know a request still awaiting acceptance yet, so the
+   * cancel is not answered: it stays owed and the poll sends it again.
+   */
+  | { readonly status: "cancel-owed"; readonly requestId: DelegationRequestId }
   | { readonly status: "refused-by-target"; readonly httpStatus: number; readonly reason: string }
   | { readonly status: "cancelled" | "already-finished"; readonly requestId: DelegationRequestId };
 
 export class DelegatingSpokeService {
   readonly #options: DelegatingSpokeOptions;
   #openPass: Promise<void> | undefined;
+  /**
+   * What each open child waits on its person for, as its member last said.
+   * Kept in memory only: the next read after a restart asks the member again.
+   */
+  readonly #pending = new Map<string, DelegationPendingRequest>();
 
   constructor(options: DelegatingSpokeOptions) {
     this.#options = options;
+  }
+
+  /** What an open child waits on its person for, as its member last reported it. */
+  pendingFor(requestId: string): DelegationPendingRequest | undefined {
+    return this.#pending.get(requestId);
+  }
+
+  /**
+   * Marks the parent as reading a remote helper's question, which is that
+   * member's words, before any of it is handed on. Asked on every hand-on: the
+   * host records a question already marked only once, and marks it again
+   * after its person cleared the mark.
+   */
+  markParentForQuestion(requestId: string): boolean {
+    const sent = this.#find(requestId);
+    const pending = this.#pending.get(requestId);
+    if (sent === undefined || pending === undefined) return false;
+    return (
+      this.#options.parent.ingest({
+        threadId: sent.parent.threadId,
+        sourceLabel: peerSourceLabel(String(sent.targetMemberId)),
+        contentReference: `delegation-question:${String(pending.requestId)}`,
+        correlationId: (this.#options.uuid ?? randomUUID)(),
+      }) !== "refused"
+    );
   }
 
   /** Every delegation this host sent for a parent thread, newest last. */
@@ -193,6 +297,94 @@ export class DelegatingSpokeService {
   /** The parent thread a sent delegation belongs to, so a caller can be authorized against it. */
   parentThreadOf(requestId: string): string | undefined {
     return this.#find(requestId)?.parent.threadId;
+  }
+
+  /**
+   * Results and failed helpers no delivery turn, `wait` or refusal settled yet,
+   * oldest first; for one parent thread, or every one when none is named. A
+   * cancelled helper owes nothing: only a person stopping the parent's turn
+   * cancels one.
+   */
+  owedResults(parentThreadId?: string): ReadonlyArray<OwedDelegationResult> {
+    return this.#options.state.load().sent.flatMap((entry): ReadonlyArray<OwedDelegationResult> => {
+      if (parentThreadId !== undefined && entry.parent.threadId !== parentThreadId) return [];
+      if (entry.resultDelivery !== undefined) return [];
+      const owed = {
+        requestId: entry.requestId,
+        memberId: String(entry.targetMemberId),
+        parent: entry.parent,
+      };
+      if (entry.resultRecorded === true && entry.result !== undefined) {
+        return [{ ...owed, outcome: "completed", result: entry.result }];
+      }
+      return entry.state === "failed" ? [{ ...owed, outcome: "failed" }] : [];
+    });
+  }
+
+  /**
+   * Settles how a result reached its parent. It is written only when nothing
+   * settled it yet, so a `wait` and a delivery turn racing for one result never
+   * both claim it; the answer says whether this call settled it.
+   */
+  settleResultDelivery(
+    requestId: string,
+    outcome: NonNullable<SentDelegation["resultDelivery"]>,
+  ): boolean {
+    const sent = this.#find(requestId);
+    if (sent === undefined || sent.resultDelivery !== undefined) return false;
+    this.#update(sent.requestId, { resultDelivery: outcome });
+    if (outcome !== "failed") {
+      this.#options.record({
+        change: outcome === "delivered" ? "result-delivered" : "result-collected",
+        actingPrincipal: { kind: "local-window" },
+        requestId: sent.requestId,
+        memberId: sent.targetMemberId,
+        projectId: sent.projectId,
+      });
+    }
+    return true;
+  }
+
+  /**
+   * Whether every named request is one this parent thread sent that still owes
+   * its result a delivery. A delivery turn naming anything else is refused.
+   */
+  resultsOwed(parentThreadId: string, requestIds: ReadonlyArray<string>): boolean {
+    const owed = new Set(this.owedResults(parentThreadId).map((entry) => String(entry.requestId)));
+    return requestIds.length > 0 && requestIds.every((requestId) => owed.has(requestId));
+  }
+
+  /**
+   * Claims the named results for the delivery turn about to be journaled: the
+   * parent is marked as having read each result. All or none: a result `wait`
+   * took meanwhile, or a mark that cannot be written, claims nothing and the
+   * turn is refused. Nothing is settled here; the caller settles each result as
+   * delivered once the turn is journaled, so a turn that never lands leaves
+   * every result owed.
+   */
+  claimResultDelivery(parentThreadId: string, requestIds: ReadonlyArray<string>): boolean {
+    if (!this.resultsOwed(parentThreadId, requestIds)) return false;
+    const named = new Set(requestIds);
+    const claimed = this.owedResults(parentThreadId).filter((entry) =>
+      named.has(String(entry.requestId)),
+    );
+    for (const entry of claimed) {
+      // A failed helper's notice carries none of the member's words.
+      if (entry.outcome !== "completed") continue;
+      const sent = this.#find(String(entry.requestId));
+      if (sent === undefined || this.#markParent(sent) === "refused") return false;
+    }
+    return true;
+  }
+
+  /** The level a parent thread runs at now, which its helpers take unless they name one. */
+  parentLevel(input: {
+    readonly mode: PeerDelegationMode;
+    readonly threadId: string;
+    readonly windowId: string;
+  }): PeerDelegationPosture | undefined {
+    const parent = this.#options.parent.check(input);
+    return parent.status === "allowed" ? parent.ceiling : undefined;
   }
 
   async delegate(
@@ -223,9 +415,10 @@ export class DelegatingSpokeService {
 
     // A retry of a start still awaiting acceptance resends under the same id,
     // which the target answers idempotently, so it never runs a second child.
-    const pendingRequest = this.#options.state
-      .load()
-      .sent.find((entry) => isSameStart(entry, command));
+    const pendingRequest = this.#options.state.load().sent.find(
+      // A pending follow-up is never a start, even with the same words.
+      (entry) => entry.followUpOf === undefined && isSameStart(entry, command),
+    );
     const requestId =
       pendingRequest?.requestId ?? decodeRequestId((this.#options.uuid ?? randomUUID)());
     const request: DelegationRequest = {
@@ -234,6 +427,7 @@ export class DelegatingSpokeService {
       task: command.task,
       authority: command.authority,
       delegatedFrom: delegatedFromParent(command.parent, target.self),
+      ...(command.model === undefined ? {} : { model: command.model }),
     };
     // The target may start the child and then fail to tell this host (a lost
     // answer, the 8-second timeout). The request is on file before it leaves,
@@ -258,6 +452,7 @@ export class DelegatingSpokeService {
             projectId: command.projectId,
             parent: command.parent,
             authority: command.authority,
+            ...(command.model === undefined ? {} : { model: command.model }),
             state: "awaiting-acceptance",
             task: command.task,
             sentAt,
@@ -361,9 +556,17 @@ export class DelegatingSpokeService {
     if (target.status !== "member" || origin === undefined) {
       return { status: "target-unreachable" };
     }
-    const answer = await this.#send(target, origin, PEER_DELEGATION_ROUTES.status, {
-      requestId: sent.requestId,
-    });
+    const reference = { requestId: sent.requestId };
+    let answer = await this.#send(target, origin, PEER_DELEGATION_ROUTES.read, reference);
+    // A member on an older build serves only the status route, whose answer
+    // never names a pending request; an older sender's strict decode would
+    // refuse one, so the two routes stay apart.
+    if (
+      answer.status === "answered" &&
+      (answer.response.status === 404 || answer.response.status === 405) &&
+      (await refusalOf(answer.response.clone())).reason !== "unknown-request"
+    )
+      answer = await this.#send(target, origin, PEER_DELEGATION_ROUTES.status, reference);
     if (answer.status === "unreachable") return { status: "target-unreachable" };
     if (!answer.response.ok) {
       const refusal = await refusalOf(answer.response);
@@ -404,11 +607,20 @@ export class DelegatingSpokeService {
         delegatedFrom: delegatedFromParent(sent.parent, target.self),
       });
     }
+    if (status.pending === undefined) {
+      this.#pending.delete(String(sent.requestId));
+    } else this.#pending.set(String(sent.requestId), status.pending);
     if (status.state !== "completed" || status.result === undefined) {
       this.#update(sent.requestId, { state: status.state });
+      if (status.state === "failed") this.#options.onResultOwed?.(sent.parent.threadId);
       return status.state === "failed" || status.state === "cancelled"
         ? { status: "ended", requestId: sent.requestId, state: status.state }
-        : { status: "in-progress", requestId: sent.requestId, state: status.state };
+        : {
+            status: "in-progress",
+            requestId: sent.requestId,
+            state: status.state,
+            ...(status.pending === undefined ? {} : { pending: status.pending }),
+          };
     }
     return this.#recordResult(sent, status.result, target.member);
   }
@@ -523,6 +735,7 @@ export class DelegatingSpokeService {
       // "unknown" is not yet an answer: the poll asks again.
       if (sent.state === "awaiting-acceptance" && refusal.reason === "unknown-request") {
         this.#update(sent.requestId, { cancelRequested: true });
+        return { status: "cancel-owed", requestId: sent.requestId };
       }
       return { status: "refused-by-target", ...refusal };
     }
@@ -543,6 +756,182 @@ export class DelegatingSpokeService {
       });
     }
     return { status: cancelled.status, requestId: sent.requestId };
+  }
+
+  /**
+   * Sends the remote child a follow-up from its parent's agent. The member
+   * steers it into the child's running turn, or starts a new turn whose
+   * result reports back under a new request id, kept here as a delegation of
+   * its own. The new id is kept before it is sent, as a delegation's is: if
+   * the answer is lost the member may already run that turn, so the poll
+   * finds it by that id, and the same follow-up sent again reuses it.
+   *
+   * A steer or a new turn is work the parent sends, so the parent passes the
+   * rules a new delegation passes, judged now: a parent since paused, lowered,
+   * or barred from helpers sends none, and the helper's turn never runs above
+   * what the parent holds now.
+   */
+  async followUp(
+    requestId: string,
+    message: string,
+    context: { readonly windowId: string },
+  ): Promise<DelegationFollowUpOutcome> {
+    const sent = this.#find(requestId);
+    if (sent === undefined) return { status: "unknown-request" };
+    if (sent.state === "awaiting-acceptance") return { status: "not-started" };
+    const parent = this.#options.parent.check({
+      mode: sent.parent.mode,
+      threadId: sent.parent.threadId,
+      windowId: context.windowId,
+    });
+    if (parent.status === "refused") return { status: "refused", kind: parent.kind };
+    if (!delegationPostureWithin(sent.authority.posture, parent.ceiling))
+      return { status: "refused", kind: "authority-above-parent" };
+    const current = this.#options.state.load();
+    // A pending follow-up whose cancel was asked is never resent: the next
+    // poll would cancel the turn it starts, though the tool said it started.
+    const retried = current.sent.find(
+      (entry) =>
+        entry.state === "awaiting-acceptance" &&
+        entry.cancelRequested !== true &&
+        entry.task === message &&
+        String(entry.followUpOf) === String(sent.requestId) &&
+        entry.parent.threadId === sent.parent.threadId &&
+        String(entry.targetMemberId) === String(sent.targetMemberId),
+    );
+    const sentAt = decodeTimestamp(new Date(this.#options.now()).toISOString());
+    const followUpRequestId =
+      retried?.requestId ?? decodeRequestId((this.#options.uuid ?? randomUUID)());
+    if (retried !== undefined) this.#update(followUpRequestId, { sentAt });
+    else {
+      // A follow-up to a helper that still runs is steered into its turn and
+      // adds no delegation, so the cap does not refuse it; one pending such
+      // follow-up per helper keeps what this host holds bounded by the cap.
+      const steersOnly =
+        (sent.state === "running" || sent.state === "waiting-for-approval") &&
+        !current.sent.some(
+          (entry) =>
+            entry.state === "awaiting-acceptance" &&
+            String(entry.followUpOf) === String(sent.requestId),
+        );
+      if (!steersOnly && openSentCount(current) >= MAX_OPEN_DELEGATIONS)
+        return { status: "too-many-open-delegations" };
+      this.#options.state.save({
+        ...current,
+        sent: [
+          ...current.sent,
+          {
+            requestId: followUpRequestId,
+            targetMemberId: sent.targetMemberId,
+            projectId: sent.projectId,
+            parent: sent.parent,
+            authority: sent.authority,
+            state: "awaiting-acceptance",
+            task: message,
+            followUpOf: sent.requestId,
+            sentAt,
+          },
+        ],
+      });
+    }
+    const answer = await this.#control(sent, PEER_DELEGATION_ROUTES.followUp, {
+      requestId: sent.requestId,
+      followUpRequestId,
+      message,
+    });
+    if (answer.status !== "ok") {
+      // Only a lost answer leaves the member possibly running the new turn.
+      if (answer.status !== "target-unreachable") this.#remove(followUpRequestId);
+      return answer;
+    }
+    let followed;
+    try {
+      followed = decodeDelegationFollowUpAnswer(answer.body);
+    } catch {
+      return { status: "target-unreachable" };
+    }
+    if (followed.status === "started" && String(followed.requestId) !== String(followUpRequestId))
+      return { status: "target-unreachable" };
+    if (followed.status === "started") this.#update(followUpRequestId, { state: "running" });
+    else this.#remove(followUpRequestId);
+    this.#options.record({
+      change: "follow-up-sent",
+      actingPrincipal: { kind: "local-window" },
+      requestId: followed.status === "started" ? followUpRequestId : sent.requestId,
+      memberId: sent.targetMemberId,
+      projectId: sent.projectId,
+    });
+    return followed.status === "started"
+      ? { status: "started", requestId: followUpRequestId }
+      : { status: "steered", requestId: sent.requestId };
+  }
+
+  /**
+   * Answers the remote child's pending question that is not a secret, for
+   * its parent's agent. The member checks it is still that thread's own
+   * question and records the answer as this member's agent; an approval or a
+   * secret question is refused there too.
+   */
+  async answer(
+    requestId: string,
+    questionId: string,
+    answerText: string,
+  ): Promise<DelegationAnswerOutcome> {
+    const sent = this.#find(requestId);
+    if (sent === undefined) return { status: "unknown-request" };
+    const answer = await this.#control(sent, PEER_DELEGATION_ROUTES.answer, {
+      requestId: sent.requestId,
+      questionId,
+      answer: answerText,
+    });
+    if (answer.status !== "ok") return answer;
+    try {
+      decodeDelegationQuestionAnswered(answer.body);
+    } catch {
+      return { status: "target-unreachable" };
+    }
+    this.#pending.delete(String(sent.requestId));
+    this.#options.record({
+      change: "answer-sent",
+      actingPrincipal: { kind: "local-window" },
+      requestId: sent.requestId,
+      memberId: sent.targetMemberId,
+      projectId: sent.projectId,
+    });
+    return { status: "answered", requestId: sent.requestId };
+  }
+
+  /** One follow-up or answer request to the child's member, and its readable answer. */
+  async #control(
+    sent: SentDelegation,
+    path: string,
+    body: unknown,
+  ): Promise<RemoteControlRefusal | { readonly status: "ok"; readonly body: unknown }> {
+    const target = this.#options.target(String(sent.targetMemberId));
+    const origin = target.status === "member" ? memberOrigin(target.member) : undefined;
+    if (target.status !== "member" || origin === undefined) return { status: "target-unreachable" };
+    const answer = await this.#send(target, origin, path, body);
+    if (answer.status === "unreachable") return { status: "target-unreachable" };
+    if (!answer.response.ok) {
+      const refusal = await refusalOf(answer.response);
+      // A member on an older build has no such route: it answers as for any
+      // path it does not serve, not with a delegation refusal.
+      if (
+        (refusal.httpStatus === 404 || refusal.httpStatus === 405) &&
+        !KNOWN_CONTROL_REFUSALS.has(refusal.reason)
+      )
+        return { status: "remote-unsupported" };
+      // A member that says to try again has decided nothing: a follow-up keeps
+      // its new id, since the member may have started the turn before failing.
+      if (!isDefiniteAnswer(refusal)) return { status: "target-unreachable" };
+      if (refusal.reason === "unknown-request") return { status: "unknown-request" };
+      return { status: "refused-by-target", ...refusal };
+    }
+    try {
+      return { status: "ok", body: await answer.response.json() };
+    } catch {
+      return { status: "target-unreachable" };
+    }
   }
 
   /** Cancelling a parent thread asks every target still running one of its children to interrupt it. */
@@ -574,6 +963,7 @@ export class DelegatingSpokeService {
       memberId: sent.targetMemberId,
       projectId: sent.projectId,
     });
+    this.#options.onResultOwed?.(sent.parent.threadId);
     return {
       status: "completed",
       requestId: sent.requestId,
@@ -591,11 +981,17 @@ export class DelegatingSpokeService {
     });
   }
 
+  /** Drops what this host remembers in memory about one child. */
+  #forget(requestId: string): void {
+    this.#pending.delete(requestId);
+  }
+
   #find(requestId: string): SentDelegation | undefined {
     return this.#options.state.load().sent.find((entry) => String(entry.requestId) === requestId);
   }
 
   #remove(requestId: DelegationRequestId): void {
+    this.#forget(String(requestId));
     const current = this.#options.state.load();
     this.#options.state.save({
       ...current,
@@ -604,6 +1000,9 @@ export class DelegatingSpokeService {
   }
 
   #update(requestId: DelegationRequestId, change: Partial<SentDelegation>): void {
+    // An ended child waits on nobody, whatever its member last reported.
+    if (change.state === "completed" || change.state === "failed" || change.state === "cancelled")
+      this.#forget(String(requestId));
     const current = this.#options.state.load();
     this.#options.state.save({
       ...current,
@@ -614,47 +1013,68 @@ export class DelegatingSpokeService {
   }
 
   /**
-   * Each reachable member's Projects this host may delegate to, as that member
-   * lists them under the grant it gave this host. A member that cannot be
-   * reached or refuses is left out rather than failing the list.
+   * Every member this host may ask, with the Projects each lets this host
+   * delegate to under the grant it gave this host. A member that does not
+   * answer stays listed as unreachable, and one that answers but refuses or
+   * lists nothing stays listed with no Projects, so the agent sees every
+   * computer and knows why it cannot place work on one.
    */
-  async listTargets(): Promise<
-    ReadonlyArray<{
-      readonly memberId: string;
-      readonly name: string;
-      readonly projects: DelegationProjectListing["projects"];
-      /** False when that member's person stopped accepting delegated work. */
-      readonly accepting?: boolean;
-      readonly load?: NonNullable<DelegationProjectListing["load"]>;
-    }>
-  > {
+  async listTargets(): Promise<ReadonlyArray<DelegationTargetListing>> {
     const listed = await Promise.all(
-      (this.#options.members?.() ?? []).map(async (memberId) => {
-        const target = this.#options.target(memberId);
-        const origin = target.status === "member" ? memberOrigin(target.member) : undefined;
-        if (target.status !== "member" || origin === undefined) return [];
-        const answer = await this.#send(target, origin, PEER_DELEGATION_ROUTES.projects, {});
-        if (answer.status === "unreachable" || !answer.response.ok) return [];
-        try {
-          const listing = decodeDelegationProjectListing(await answer.response.json());
-          // A member that stopped accepting stays listed, so the agent knows why
-          // it cannot place work there.
-          if (listing.projects.length === 0 && listing.accepting !== false) return [];
-          return [
-            {
-              memberId,
-              name: target.member.name,
-              projects: listing.projects,
-              ...(listing.accepting === undefined ? {} : { accepting: listing.accepting }),
-              ...(listing.load === undefined ? {} : { load: listing.load }),
-            },
-          ];
-        } catch {
-          return [];
-        }
-      }),
+      (this.#options.members?.() ?? []).map((memberId) => this.#listOf(memberId, {})),
     );
     return listed.flat();
+  }
+
+  /**
+   * One member's Projects, each Code Project marked when its checkout shares
+   * one of `repositoryRemotes`. The remotes go to that member alone, and
+   * without the user name, password, query or fragment a URL holds.
+   */
+  async listTargetFor(
+    memberId: string,
+    repositoryRemotes: ReadonlyArray<string>,
+  ): Promise<DelegationTargetListing | undefined> {
+    if (!(this.#options.members?.() ?? []).includes(memberId)) return undefined;
+    return (
+      await this.#listOf(memberId, {
+        // A clone made with a token names it in its URL; the member needs
+        // only where the repository lives to match it.
+        repositoryRemotes: repositoryRemotes
+          .flatMap((remote) => remoteWithoutCredentials(remote) ?? [])
+          .filter((remote) => remote.length <= 2_048)
+          .slice(0, 16),
+      })
+    )[0];
+  }
+
+  async #listOf(
+    memberId: string,
+    body: DelegationProjectsRequest,
+  ): Promise<ReadonlyArray<DelegationTargetListing>> {
+    const target = this.#options.target(memberId);
+    if (target.status !== "member") return [];
+    const name = target.member.name;
+    const origin = memberOrigin(target.member);
+    const unreachable = [{ memberId, name, reachable: false, projects: [] }];
+    if (origin === undefined) return unreachable;
+    const answer = await this.#send(target, origin, PEER_DELEGATION_ROUTES.projects, body);
+    if (answer.status === "unreachable") return unreachable;
+    const answered = { memberId, name, reachable: true, projects: [] };
+    if (!answer.response.ok) return [answered];
+    try {
+      const listing = decodeDelegationProjectListing(await answer.response.json());
+      return [
+        {
+          ...answered,
+          projects: listing.projects,
+          ...(listing.accepting === undefined ? {} : { accepting: listing.accepting }),
+          ...(listing.load === undefined ? {} : { load: listing.load }),
+        },
+      ];
+    } catch {
+      return [answered];
+    }
   }
 
   #send(
@@ -679,10 +1099,15 @@ export class DelegatingSpokeService {
   }
 }
 
-/** A pending record the same start would recreate: same parent, target, Project, authority and task. */
+/**
+ * A pending record the same start would recreate: same parent, target, Project,
+ * authority and task. One whose cancel was asked is never resent, so a
+ * repeated start after a cancel is a new request.
+ */
 function isSameStart(entry: SentDelegation, command: DelegationStartCommand): boolean {
   return (
     entry.state === "awaiting-acceptance" &&
+    entry.cancelRequested !== true &&
     entry.task === command.task &&
     entry.parent.mode === command.parent.mode &&
     entry.parent.threadId === command.parent.threadId &&
@@ -690,17 +1115,24 @@ function isSameStart(entry: SentDelegation, command: DelegationStartCommand): bo
     String(entry.projectId) === String(command.projectId) &&
     entry.authority.mode === command.authority.mode &&
     entry.authority.posture === command.authority.posture &&
-    String(entry.authority.profileId) === String(command.authority.profileId)
+    String(entry.authority.profileId) === String(command.authority.profileId) &&
+    JSON.stringify(entry.model ?? null) === JSON.stringify(command.model ?? null)
   );
 }
 
-/** The task text is needed only while the target has not answered; any later state drops it. */
+/**
+ * The task text, and which helper a follow-up follows, are needed only while
+ * the target has not answered; any later state drops them.
+ */
 function updated(entry: SentDelegation, change: Partial<SentDelegation>): SentDelegation {
-  const { task: _task, ...rest } = entry;
+  const { task: _task, followUpOf: _followUpOf, ...rest } = entry;
   const next = { ...rest, ...change };
-  return next.state === "awaiting-acceptance" && entry.task !== undefined
-    ? { ...next, task: entry.task }
-    : next;
+  if (next.state !== "awaiting-acceptance") return next;
+  return {
+    ...next,
+    ...(entry.task === undefined ? {} : { task: entry.task }),
+    ...(entry.followUpOf === undefined ? {} : { followUpOf: entry.followUpOf }),
+  };
 }
 
 /** The thread reference a request carries so the target knows which thread asked. */
@@ -718,13 +1150,93 @@ function peerSourceLabel(memberId: string): string {
 }
 
 /** A result as the parent thread receives it: data from another computer, inside a frame. */
-function frameResult(result: DelegationResult, memberId: string) {
+function frameResult(result: DelegationResult, memberId: string, bodyCharacters?: number) {
+  const body = delegationResultBody(result);
   return frameExternalContentForModel({
     origin: "tool-result",
     sourceLabel: peerSourceLabel(memberId),
     section: "subagent-results",
-    body: delegationResultBody(result),
+    body: bodyCharacters === undefined ? body : cutResultBody(body, bodyCharacters),
   });
+}
+
+/** Room the cut notice takes with the longest offset a kept result can have. */
+const CUT_RESULT_SUFFIX_ROOM = cutResultSuffix(9_999_999).length;
+
+function cutResultSuffix(offset: number): string {
+  return `\n(the result was cut here to fit the delivery; wait on this request with offset ${offset} to read the rest)`;
+}
+
+/**
+ * A result body within `characters`, the cut naming where its rest starts so
+ * `wait` can read it: nothing a member returned is out of reach.
+ */
+function cutResultBody(body: string, characters: number): string {
+  if (body.length <= characters) return body;
+  let kept = Math.max(0, characters - CUT_RESULT_SUFFIX_ROOM);
+  if (kept > 0 && isHighSurrogate(body.charCodeAt(kept - 1))) kept -= 1;
+  return `${body.slice(0, kept)}${cutResultSuffix(kept)}`;
+}
+
+const isHighSurrogate = (code: number): boolean => code >= 0xd800 && code <= 0xdbff;
+
+/**
+ * One piece of a kept result for a `wait` that reads a result too large for
+ * one tool answer: its text from `offset`, as far as fits `maxBytes` once
+ * framed and written as JSON, and where the next piece starts; undefined from
+ * an offset at or past its end. Each piece is framed on its own, so every one
+ * the parent reads is marked outside content.
+ */
+export function framedDelegationResultPiece(
+  result: DelegationResult,
+  memberId: string,
+  offset: number,
+  maxBytes: number,
+): { readonly framedText: string; readonly nextOffset?: number } | undefined {
+  const body = delegationResultBody(result);
+  // Past the end there is nothing to read, and an empty piece would count the
+  // result as read in full.
+  if (offset >= body.length) return undefined;
+  const start = Math.max(0, Math.floor(offset));
+  const framedTo = (end: number): string =>
+    frameExternalContentForModel({
+      origin: "tool-result",
+      sourceLabel: peerSourceLabel(memberId),
+      section: "subagent-results",
+      body: body.slice(start, end),
+    }).text;
+  const fits = (end: number): boolean =>
+    Buffer.byteLength(JSON.stringify(framedTo(end)), "utf8") <= maxBytes;
+  if (fits(body.length)) return { framedText: framedTo(body.length) };
+  // The largest end that fits; the framed size grows with the piece.
+  let low = start;
+  let high = body.length;
+  while (high - low > 1) {
+    const middle = Math.floor((low + high) / 2);
+    if (fits(middle)) low = middle;
+    else high = middle;
+  }
+  const end = low > start && isHighSurrogate(body.charCodeAt(low - 1)) ? low - 1 : low;
+  return { framedText: framedTo(end), nextOffset: end };
+}
+
+/**
+ * A kept result framed to fit `characters`, frame included. It is cut inside
+ * the frame, so the frame always closes.
+ */
+export function framedDelegationResult(
+  result: DelegationResult,
+  memberId: string,
+  characters: number,
+): string {
+  let bodyCharacters = characters;
+  let framed = frameResult(result, memberId, bodyCharacters).text;
+  // Framing adds its delimiters and may escape the body, so shrink until it fits.
+  for (let attempt = 0; framed.length > characters && attempt < 4; attempt += 1) {
+    bodyCharacters = Math.max(0, bodyCharacters - (framed.length - characters));
+    framed = frameResult(result, memberId, bodyCharacters).text;
+  }
+  return framed;
 }
 
 /** The text of a result as the parent thread sees it, headed by where it came from. */
@@ -738,6 +1250,12 @@ function delegationResultBody(result: DelegationResult): string {
 
 export { memberOrigin };
 
+/** Refusals the follow-up and answer routes give, as opposed to a path a member does not serve. */
+const KNOWN_CONTROL_REFUSALS: ReadonlySet<string> = new Set([
+  "unknown-request",
+  "request-not-found",
+]);
+
 /**
  * A refusal with no readable reason, or a status that says "try again" (a
  * gateway that is closed answers 503 with no body), is the target not
@@ -747,13 +1265,23 @@ function isDefiniteAnswer(refusal: {
   readonly httpStatus: number;
   readonly reason: string;
 }): boolean {
+  // Too large is decided, whatever its body: the same request would meet it
+  // again, so it is never a member that did not answer.
+  if (refusal.httpStatus === 413) return true;
+  // The member holds its full count of open delegations: it started nothing,
+  // so the follow-up is refused, not lost.
+  if (refusal.reason === "too-many-open-delegations") return true;
   if (refusal.reason === "unreadable") return false;
   return refusal.httpStatus !== 408 && refusal.httpStatus !== 429 && refusal.httpStatus < 500;
 }
 
-async function refusalOf(
-  response: Response,
-): Promise<{ readonly httpStatus: number; readonly reason: string }> {
+const isPeerDelegationPosture = Schema.is(PeerDelegationPosture);
+
+async function refusalOf(response: Response): Promise<{
+  readonly httpStatus: number;
+  readonly reason: string;
+  readonly allowedPosture?: PeerDelegationPosture;
+}> {
   try {
     const body: unknown = await response.json();
     if (
@@ -762,7 +1290,12 @@ async function refusalOf(
       "kind" in body &&
       typeof body.kind === "string"
     ) {
-      return { httpStatus: response.status, reason: body.kind.slice(0, 64) };
+      const allowed = "allowedPosture" in body ? body.allowedPosture : undefined;
+      return {
+        httpStatus: response.status,
+        reason: body.kind.slice(0, 64),
+        ...(isPeerDelegationPosture(allowed) ? { allowedPosture: allowed } : {}),
+      };
     }
   } catch {
     // The target's refusal had no readable reason; the status stands alone.

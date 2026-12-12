@@ -5,8 +5,8 @@ import {
   FileText,
   Folder,
   GitBranch,
-  LayoutPanelTop,
-  Monitor,
+  HostTower,
+  PanelsTopLeft,
   Radio,
 } from "../ui/icons";
 import { useState, type ReactNode } from "react";
@@ -112,7 +112,7 @@ export function DockThreadOverview(props: DockThreadOverviewProps) {
   const environmentRows = [
     ...(facts.host === undefined
       ? []
-      : [{ key: "host", icon: Monitor, label: facts.host, meta: undefined }]),
+      : [{ key: "host", icon: HostTower, label: facts.host, meta: undefined }]),
     ...(facts.project === undefined
       ? []
       : [{ key: "project", icon: Folder, label: facts.project, meta: undefined }]),
@@ -155,7 +155,7 @@ export function DockThreadOverview(props: DockThreadOverviewProps) {
         >
           {environmentRows.map((row) => (
             <div className="dock-card__row" data-row={row.key} key={row.key}>
-              <row.icon aria-hidden="true" className="dock-card__icon" size={14} />
+              <row.icon aria-hidden="true" className="dock-card__icon" size={16} />
               <span className="dock-card__label" title={row.label}>
                 {row.label}
               </span>
@@ -235,7 +235,7 @@ export function DockThreadOverview(props: DockThreadOverviewProps) {
       {outputs.length === 0 ? null : (
         <DockCard meta={outputs.length.toLocaleString("en")} title="Outputs">
           {outputs.map((output) => {
-            const Icon = output.kind === "canvas" ? LayoutPanelTop : FileText;
+            const Icon = output.kind === "canvas" ? PanelsTopLeft : FileText;
             return (
               <OctantButton
                 aria-label={`Open ${output.label}`}
@@ -248,7 +248,7 @@ export function DockThreadOverview(props: DockThreadOverviewProps) {
                 type="button"
                 variant="bare"
               >
-                <Icon aria-hidden="true" className="dock-card__icon" size={14} />
+                <Icon aria-hidden="true" className="dock-card__icon" size={16} />
                 <span className="dock-card__label">{output.label}</span>
                 <span className="dock-card__meta">
                   {output.kind === "canvas" ? "Artifact" : (output.detail ?? "")}
@@ -271,7 +271,7 @@ export function DockThreadOverview(props: DockThreadOverviewProps) {
               type="button"
               variant="bare"
             >
-              <OctantSpinner className="dock-card__spinner" size={14} />
+              <OctantSpinner className="dock-card__spinner" size={16} />
               <span className="dock-card__label">{thread.title}</span>
               {thread.projectName === undefined ? null : (
                 <span className="dock-card__meta">{thread.projectName}</span>
@@ -315,7 +315,7 @@ function BackgroundTasksCard(props: {
           type="button"
           variant="bare"
         >
-          <FoldIcon aria-hidden="true" className="dock-card__icon" size={14} />
+          <FoldIcon aria-hidden="true" className="dock-card__icon" size={16} />
           <span className="dock-card__label dock-card__label--meta">
             {`${props.finished.length.toLocaleString("en")} finished`}
           </span>
@@ -340,9 +340,9 @@ function TaskRow(props: { readonly task: DockThreadBackgroundTask; readonly runn
       variant="bare"
     >
       {props.running ? (
-        <OctantSpinner className="dock-card__spinner" size={14} />
+        <OctantSpinner className="dock-card__spinner" size={16} />
       ) : (
-        <Check aria-hidden="true" className="dock-card__icon" size={14} />
+        <Check aria-hidden="true" className="dock-card__icon" size={16} />
       )}
       <span className="dock-card__label">{task.task}</span>
       {props.running ? null : <span className="dock-card__meta">{task.state}</span>}
@@ -362,7 +362,7 @@ function RemoteAccessRow(props: { readonly remoteAccess: DockRemoteAccess }) {
   const { remoteAccess } = props;
   return (
     <div className="dock-card__row" data-row="remote-access">
-      <Radio aria-hidden="true" className="dock-card__icon" size={14} />
+      <Radio aria-hidden="true" className="dock-card__icon" size={16} />
       <span className="dock-card__label">Remote access</span>
       <span className="dock-card__meta">
         <OctantSwitch

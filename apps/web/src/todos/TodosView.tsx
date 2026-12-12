@@ -564,13 +564,13 @@ function TodoRow(props: TodoRowProps) {
               ) : null}
               {todo.projects.map((link) => (
                 <span className="todo-chip" key={projectKey(link)}>
-                  <Folder aria-hidden="true" size={12} />
+                  <Folder aria-hidden="true" size={16} />
                   {projectLabel(link, props.hostId, props.projects)}
                 </span>
               ))}
               {todo.tags.map((tag) => (
                 <span className="todo-chip" key={`tag:${tag}`}>
-                  <Hash aria-hidden="true" size={12} />
+                  <Hash aria-hidden="true" size={16} />
                   {tag}
                 </span>
               ))}
@@ -827,7 +827,7 @@ function TodoEditor(props: {
       )}
       {problem === undefined ? null : <OctantAlert tone="warning">{problem}</OctantAlert>}
       <div className="todo-editor__actions">
-        <OctantButton onClick={props.onClose} size="sm" type="button" variant="ghost">
+        <OctantButton onClick={props.onClose} size="sm" type="button" variant="outline">
           {props.readOnly ? "Close" : "Cancel"}
         </OctantButton>
         {props.readOnly ? null : (

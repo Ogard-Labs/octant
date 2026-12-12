@@ -6,7 +6,7 @@ import {
   type KeyboardEvent,
   type MouseEvent,
 } from "react";
-import { getInjectedHostBridge } from "../../shell/hostBridge";
+import { getInjectedHostBridge, type CanvasPrototypeOpenRequest } from "../../shell/hostBridge";
 
 /**
  * A running prototype in the desktop app, drawn from the prototype host.
@@ -194,6 +194,8 @@ export function DesktopPrototypeSurface({
   className,
   style,
   title,
+  captureWheel = true,
+  connectorApp,
   attach,
   onBridge,
   onGone,
@@ -206,8 +208,13 @@ export function DesktopPrototypeSurface({
   readonly className: string;
   readonly style: CSSProperties;
   readonly title: string;
+  /** Forward wheel input into the prototype instead of letting the surrounding thread scroll. */
+  readonly captureWheel?: boolean;
+  /** A connector app's page: the hosts and permissions it declared, for the main process to check. */
+  readonly connectorApp?: CanvasPrototypeOpenRequest["connectorApp"];
   readonly attach: (node: HTMLElement | null) => void;
-  readonly onBridge: (payload: unknown) => void;
+  /** A bridge message of the page, with the id the window opened it under. */
+  readonly onBridge: (payload: unknown, surfaceId: string) => void;
   readonly onGone: () => void;
   /** The person pressed the reserved shortcut to leave the prototype. */
   readonly onLeave: () => void;
@@ -216,8 +223,8 @@ export function DesktopPrototypeSurface({
   const [surfaceId] = useState(() => crypto.randomUUID());
   const [cursor, setCursor] = useState("default");
   // The latest callbacks and size, so a new render does not reopen the page.
-  const latest = useRef({ onBridge, onGone, width, height });
-  latest.current = { onBridge, onGone, width, height };
+  const latest = useRef({ onBridge, onGone, width, height, connectorApp });
+  latest.current = { onBridge, onGone, width, height, connectorApp };
 
   // Opening redeems the page's single-use ticket, so the page is opened once
   // for this element. An effect that is cleaned up and run again at once, as
@@ -238,7 +245,7 @@ export function DesktopPrototypeSurface({
       if (!live) return;
       const event = readDesktopPrototypeEvent(value, surfaceId);
       if (event?.kind === "gone") latest.current.onGone();
-      else if (event?.kind === "bridge") latest.current.onBridge(event.payload);
+      else if (event?.kind === "bridge") latest.current.onBridge(event.payload, surfaceId);
       else if (event?.kind === "cursor") setCursor(CURSORS[event.cursor] ?? "default");
       else if (event?.kind === "frame") paint(canvasRef.current, event);
       if (isFrameOf(value, surfaceId)) {
@@ -248,15 +255,37 @@ export function DesktopPrototypeSurface({
     if (openedSrc.current !== src) {
       openedSrc.current = src;
       const scaleFactor = Math.min(2, Math.max(1, Math.round(window.devicePixelRatio || 1)));
+      const width = Math.round(latest.current.width);
+      const height = Math.round(latest.current.height);
       void open({
         surfaceId,
         src,
-        width: Math.round(latest.current.width),
-        height: Math.round(latest.current.height),
+        width,
+        height,
         scaleFactor,
+        ...(latest.current.connectorApp === undefined
+          ? {}
+          : { connectorApp: latest.current.connectorApp }),
       }).then(
         (result) => {
-          if (!closing.current && result.status !== "open") latest.current.onGone();
+          if (closing.current) return;
+          if (result.status !== "open") {
+            latest.current.onGone();
+            return;
+          }
+          // The main process takes a resize only for a prototype it has opened,
+          // so a size measured while the page was fetched (a row narrower than
+          // the width it opened at) is sent again now; otherwise the page lays
+          // out at one width while the pointer is mapped at another.
+          const now = {
+            width: Math.round(latest.current.width),
+            height: Math.round(latest.current.height),
+          };
+          if (now.width !== width || now.height !== height) {
+            void bridge
+              ?.resizeCanvasPrototype?.(surfaceId, now.width, now.height)
+              .catch(() => undefined);
+          }
         },
         () => {
           if (!closing.current) latest.current.onGone();
@@ -318,8 +347,10 @@ export function DesktopPrototypeSurface({
     };
 
   // A wheel over the prototype scrolls the prototype, not the Canvas around it,
-  // which needs a listener React does not make passive.
+  // which needs a listener React does not make passive. Auto-sized inline
+  // document visuals disable capture so the thread keeps the wheel.
   useEffect(() => {
+    if (!captureWheel) return;
     const canvas = canvasRef.current;
     if (canvas === null) return;
     const onWheel = (event: WheelEvent) => {

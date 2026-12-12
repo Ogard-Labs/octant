@@ -21,6 +21,7 @@ const native = requireOptionalNativeModule<OctantPinnedTlsNativeModule>("OctantP
  */
 export const mobilePinnedListenerTransport: PinnedListenerTransportPort = ({
   origin,
+  pairedOrigin,
   trust,
   hostId,
   onTrust,
@@ -31,6 +32,7 @@ export const mobilePinnedListenerTransport: PinnedListenerTransportPort = ({
         status: "available",
         fetch: createExchangeListenerFetch({
           origin,
+          ...(pairedOrigin === undefined ? {} : { pairedOrigin }),
           trust,
           ...(hostId === undefined ? {} : { hostId }),
           ...(onTrust === undefined ? {} : { onTrust }),

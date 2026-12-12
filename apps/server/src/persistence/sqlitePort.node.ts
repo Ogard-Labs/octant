@@ -40,6 +40,11 @@ export function openNodeSqlite(
     transaction: (body) => database.transaction(body),
     close: () => {
       if (closed) return;
+      try {
+        database.exec("PRAGMA optimize;");
+      } catch {
+        // Best-effort planner statistics update; never block shutdown.
+      }
       database.close();
       closed = true;
       admission?.close();

@@ -1,0 +1,104 @@
+/* The Playbooks panel a coordinator's pane header opens. It loads with the panel. */
+
+.coordinator-playbooks {
+  --octant-dialog-width: 560px;
+  --octant-dialog-height: 720px;
+  display: flex;
+  flex-direction: column;
+  gap: var(--oct-space-4);
+  overflow-y: auto;
+}
+
+.coordinator-playbooks__section,
+.coordinator-playbooks__run,
+.coordinator-playbooks__question {
+  display: flex;
+  flex-direction: column;
+  gap: var(--oct-space-2);
+}
+
+.coordinator-playbooks__heading,
+.coordinator-playbooks__run-name {
+  margin: 0;
+  color: var(--oct-fg-strong);
+  font-size: var(--oct-text-sm);
+  font-weight: var(--oct-weight-strong);
+}
+
+.coordinator-playbooks__run {
+  padding: var(--oct-space-3);
+  border: 1px solid var(--oct-hairline);
+  border-radius: var(--oct-radius-md);
+}
+
+.coordinator-playbooks__run-head,
+.coordinator-playbooks__saved {
+  display: flex;
+  align-items: center;
+  gap: var(--oct-space-2);
+}
+
+.coordinator-playbooks__run-name,
+.coordinator-playbooks__saved-name {
+  flex: 1 1 auto;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.coordinator-playbooks__steps,
+.coordinator-playbooks__list {
+  display: flex;
+  flex-direction: column;
+  gap: var(--oct-space-2);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.coordinator-playbooks__step {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  gap: var(--oct-space-1) var(--oct-space-2);
+  font-size: var(--oct-text-sm);
+}
+
+.coordinator-playbooks__step-state,
+.coordinator-playbooks__saved-meta,
+.coordinator-playbooks__deadline,
+.coordinator-playbooks__empty {
+  margin: 0;
+  color: var(--oct-meta);
+  font-size: var(--oct-text-sm);
+}
+
+.coordinator-playbooks__question {
+  grid-column: 1 / -1;
+}
+
+.coordinator-playbooks__question-text,
+.coordinator-playbooks__message {
+  margin: 0;
+  color: var(--oct-fg);
+  overflow-wrap: anywhere;
+  white-space: pre-wrap;
+}
+
+.coordinator-playbooks__reason {
+  display: flex;
+  flex-direction: column;
+  gap: var(--oct-space-1);
+  color: var(--oct-fg-2);
+  font-size: var(--oct-text-sm);
+}
+
+.coordinator-playbooks__choices,
+.coordinator-playbooks__confirm {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--oct-space-2);
+}
+
+.coordinator-playbooks__retry {
+  grid-column: 1 / -1;
+  justify-self: start;
+}

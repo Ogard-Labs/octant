@@ -54,6 +54,17 @@ describe("hub administration controls", () => {
     expect(calls[0]?.init?.body).toBeUndefined();
   });
 
+  it("reads combined hub member usage with a GET and no body", async () => {
+    const { calls, runtime: controls } = runtime(() => Response.json({ members: [] }));
+    expect(await sendHubAdministrationOperation(controls, "usage", undefined)).toEqual({
+      status: 200,
+      body: { members: [] },
+    });
+    expect(calls[0]?.url).toBe("http://127.0.0.1:4317/api/desktop/hub/usage");
+    expect(calls[0]?.init?.method).toBe("GET");
+    expect(calls[0]?.init?.body).toBeUndefined();
+  });
+
   it("sends the certificate choice to its fixed route and refuses a body that names anything else", async () => {
     const { calls, runtime: controls } = runtime(() => Response.json({ status: "enabled" }));
     await sendHubAdministrationOperation(controls, "certificate", {
@@ -416,7 +427,7 @@ describe("hub administration controls", () => {
     expect(calls).toHaveLength(2);
   });
 
-  it("forwards a thread move only with a body that names exactly the thread, member, and unlock", async () => {
+  it("forwards a thread move only with a body that names exactly the thread, member, and any unlock", async () => {
     const { calls, runtime: controls } = runtime(() => Response.json({ status: "started" }));
     const thread = { mode: "code", threadId: "77777777-7777-4777-8777-777777777777" };
     const destinationMemberId = "11111111-1111-4111-8111-111111111111";
@@ -428,6 +439,12 @@ describe("hub administration controls", () => {
       destinationMemberId,
       timing: "now",
       unlock,
+    });
+    // A move without an unlock goes on the destination's Move in alone.
+    await sendHubAdministrationOperation(controls, "thread-move-start", {
+      thread,
+      destinationMemberId,
+      timing: "now",
     });
     await sendHubAdministrationOperation(controls, "thread-move-phone-ask", {
       thread,
@@ -441,6 +458,7 @@ describe("hub administration controls", () => {
     expect(calls.map((call) => call.url)).toEqual([
       "http://127.0.0.1:4317/api/desktop/hub/thread-moves/destinations",
       "http://127.0.0.1:4317/api/desktop/hub/thread-moves/start",
+      "http://127.0.0.1:4317/api/desktop/hub/thread-moves/start",
       "http://127.0.0.1:4317/api/desktop/hub/thread-moves/phone-ask",
       "http://127.0.0.1:4317/api/desktop/hub/thread-moves/sizes",
     ]);
@@ -449,7 +467,6 @@ describe("hub administration controls", () => {
       ["thread-move-destinations", { thread: { mode: "code" } }],
       // Asking the phone carries no unlock: the phone makes its own on the destination.
       ["thread-move-phone-ask", { thread, destinationMemberId, timing: "now", unlock }],
-      ["thread-move-start", { thread, destinationMemberId, timing: "now" }],
       ["thread-move-start", { thread, destinationMemberId, timing: "later", unlock }],
       ["thread-move-start", { thread, destinationMemberId, timing: "now", unlock, force: true }],
       ["thread-move-cancel", { moveId: "not-a-move" }],
@@ -460,7 +477,7 @@ describe("hub administration controls", () => {
         status: 400,
       });
     }
-    expect(calls).toHaveLength(4);
+    expect(calls).toHaveLength(5);
   });
 
   it("forwards a Prepare to shut down handover only with exactly the thread and the head's destination", async () => {

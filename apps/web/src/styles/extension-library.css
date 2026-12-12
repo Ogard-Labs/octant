@@ -159,17 +159,30 @@
   border-radius: var(--oct-radius-sm);
 }
 
-/* The name is the row's one button and opens the detail. */
+/* The name is the row's one button and opens the detail. Rendered bare so it
+   keeps no resting chip fill inside Settings and lifts quietly on hover. */
 .library__open {
   justify-content: flex-start;
   min-width: 0;
   max-width: 100%;
+  height: var(--oct-rail-button-h);
+  padding: 0 var(--oct-space-2);
+  margin-inline-start: calc(-1 * var(--oct-space-2));
+  border-radius: var(--oct-radius-sm);
   overflow: hidden;
   font-size: var(--oct-text-sm);
   font-weight: var(--oct-weight-strong);
   text-align: left;
   text-overflow: ellipsis;
   white-space: nowrap;
+}
+
+.library__open:hover {
+  background: var(--oct-wash-hover);
+}
+
+.library__open:active {
+  background: var(--oct-wash-pressed);
 }
 
 .library__row-source {
@@ -182,7 +195,7 @@
 }
 
 .library__row[data-attention="true"] .library__row-source {
-  color: var(--oct-warn-fg);
+  color: var(--octant-warning-text);
 }
 
 .library__row-foot {
@@ -305,8 +318,8 @@ html[data-octant-reduced-motion="true"] .library__row--skeleton {
 }
 
 .library__authority[data-level="high"] .library__dot[data-on="true"] {
-  background: var(--oct-warn-fg);
-  border-color: var(--oct-warn-fg);
+  background: var(--oct-fg-strong);
+  border-color: var(--oct-fg-strong);
 }
 
 .library__empty {
@@ -334,7 +347,8 @@ html[data-octant-reduced-motion="true"] .library__row--skeleton {
 .library-detail__title h3 {
   margin: 0;
   overflow-wrap: anywhere;
-  font-size: var(--oct-text-base);
+  color: var(--oct-fg-strong);
+  font-size: var(--oct-text-lg);
   font-weight: var(--oct-weight-strong);
 }
 
@@ -395,6 +409,7 @@ html[data-octant-reduced-motion="true"] .library__row--skeleton {
 .library-detail__actions {
   display: flex;
   flex-wrap: wrap;
+  justify-content: flex-end;
   gap: var(--oct-space-2);
 }
 
@@ -501,7 +516,7 @@ html[data-octant-reduced-motion="true"] .library__row--skeleton {
 
 .extensions-settings__switch {
   display: flex;
-  justify-content: flex-end;
+  justify-content: flex-start;
   margin-bottom: var(--oct-space-3);
 }
 

@@ -18,7 +18,11 @@ import { ARTIFACT_MIRROR_EVENT_NAMES } from "@octant/contracts/artifact-mirror";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { applyMigrations, MIGRATIONS } from "./migrations";
 import { openSqlite, type SqliteConnection } from "./sqlitePort";
-import { removeMirrorFiles } from "./threadArtifactPurge";
+import {
+  mirroredFilesStillThere,
+  removeMirrorFiles,
+  type MirrorFileCandidate,
+} from "./threadArtifactPurge";
 
 /**
  * Runs just before a path is removed, so a test can swap a folder then. A
@@ -27,6 +31,14 @@ import { removeMirrorFiles } from "./threadArtifactPurge";
  */
 const removing = vi.hoisted(() => ({
   before: (_path: string): void => undefined,
+}));
+/**
+ * Paths whose look never answers, as on a stalled network mount, and a hook
+ * told when one is reached.
+ */
+const stalled = vi.hoisted(() => ({
+  paths: new Set<string>(),
+  reached: (): void => undefined,
 }));
 vi.mock("node:fs/promises", async (importOriginal) => {
   const actual = await importOriginal<typeof import("node:fs/promises")>();
@@ -39,6 +51,11 @@ vi.mock("node:fs/promises", async (importOriginal) => {
     unlink: async (...args: Parameters<typeof actual.unlink>) => {
       removing.before(String(args[0]));
       return await actual.unlink(...args);
+    },
+    lstat: (...args: Parameters<typeof actual.lstat>) => {
+      if (!stalled.paths.has(String(args[0]))) return actual.lstat(...args);
+      stalled.reached();
+      return new Promise<never>(() => {});
     },
   };
 });
@@ -67,6 +84,9 @@ const names = ["plan-c7460000.octant.json", "plan-c7460000.md", "plan-c7460000.s
 const cleanups: Array<() => void> = [];
 afterEach(() => {
   removing.before = () => undefined;
+  stalled.paths.clear();
+  stalled.reached = () => undefined;
+  vi.useRealTimers();
   for (const cleanup of cleanups.splice(0)) cleanup();
 });
 
@@ -230,4 +250,67 @@ describe("purging a Canvas's mirrored files", () => {
       expect(canvas.host()).toEqual(before);
     },
   );
+});
+
+describe("naming the mirrored files a purge left", () => {
+  // A removal under a root that still resolves is refused when the mirrored
+  // folder inside it was swapped for a link. The purge said it finished
+  // while the files it could not reach were still there.
+  it.each(["project-repository", "global-folder"] as const)(
+    "names the files it could not remove from the %s's mirrored folder swapped for a link",
+    async (kind) => {
+      const canvas = mirroredCanvas(kind);
+      canvas.toLink();
+      const before = canvas.host();
+      const candidates: MirrorFileCandidate[] = [];
+
+      await removeMirrorFiles(canvas.connection, [canvasId], (file) => candidates.push(file));
+      const kept = await mirroredFilesStillThere(candidates);
+
+      expect(kept.map((file) => file.path.split("/").at(-1)).sort()).toEqual([...names].sort());
+      expect(kept.every((file) => file.reason === "mirror-folder-through-link")).toBe(true);
+      expect(canvas.host()).toEqual(before);
+    },
+  );
+
+  // A link to a stalled network or automount path would otherwise hold the
+  // purge until the mount timed out.
+  it("stops looking at its deadline and names what it could not check as possibly still there", async () => {
+    const base = realpathSync(mkdtempSync(join(tmpdir(), "octant-mirror-kept-")));
+    cleanups.push(() => rmSync(base, { recursive: true, force: true }));
+    mkdirSync(join(base, "real"));
+    symlinkSync(join(base, "real"), join(base, "link"));
+    const folder = join(base, "link");
+    writeFileSync(join(folder, "present.md"), "mirrored");
+    stalled.paths.add(join(folder, "stalled.md"));
+    const reached = new Promise<void>((resolve) => {
+      stalled.reached = resolve;
+    });
+    const candidates = ["present.md", "absent.md", "stalled.md", "after.md"].map((path) => ({
+      folder,
+      path,
+    }));
+    vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout", "Date"] });
+
+    const checking = mirroredFilesStillThere(candidates);
+    await reached;
+    await vi.advanceTimersByTimeAsync(2_000);
+
+    expect((await checking).map((file) => file.path)).toEqual([
+      "present.md",
+      "stalled.md",
+      "after.md",
+    ]);
+  });
+
+  // A removal can also fail for a reason that is not a link, such as a
+  // permission it lacked. Naming that file as behind a link would be untrue.
+  it("does not name a file whose folder has no link on the way", async () => {
+    const folder = realpathSync(mkdtempSync(join(tmpdir(), "octant-mirror-kept-")));
+    cleanups.push(() => rmSync(folder, { recursive: true, force: true }));
+    mkdirSync(join(folder, "launch"));
+    writeFileSync(join(folder, "launch", "plan.md"), "mirrored");
+
+    expect(await mirroredFilesStillThere([{ folder, path: "launch/plan.md" }])).toEqual([]);
+  });
 });

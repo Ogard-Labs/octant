@@ -2,9 +2,11 @@ import {
   OCTANT_KEYBINDING_ACTIONS,
   chordFromEvent,
   chordRulesFor,
+  defaultChordFor,
   describeChord,
   formatChord,
   isShadowedKeybinding,
+  keybindingHolder,
   parseChord,
   type OctantKeybindingActionId,
 } from "@octant/domain";
@@ -115,17 +117,8 @@ export function KeybindingSettings(props: KeybindingSettingsProps) {
   }, [recordKeyEvent, recording]);
 
   const conflictingLabel = (action: KeybindingAction): string | undefined => {
-    const chord = controller.keybindings.bindings.get(action.id);
-    if (chord === undefined) return undefined;
-    const formatted = formatChord(chord);
-    for (const other of OCTANT_KEYBINDING_ACTIONS) {
-      if (other.id === action.id) break;
-      const otherChord = controller.keybindings.bindings.get(other.id);
-      if (otherChord !== undefined && formatChord(otherChord) === formatted) {
-        return other.label;
-      }
-    }
-    return undefined;
+    const holder = keybindingHolder(controller.keybindings, action.id);
+    return OCTANT_KEYBINDING_ACTIONS.find((other) => other.id === holder)?.label;
   };
 
   return (
@@ -144,8 +137,9 @@ export function KeybindingSettings(props: KeybindingSettingsProps) {
             <ul className="keybinding-settings__list">
               {group.actions.map((action) => {
                 const chord = controller.keybindings.bindings.get(action.id);
-                const bound = chord === undefined ? "Unbound" : describeChord(chord, apple);
-                const custom = chord !== undefined && formatChord(chord) !== action.defaultChord;
+                const bound = chord === undefined ? "Not set" : describeChord(chord, apple);
+                const custom =
+                  chord !== undefined && formatChord(chord) !== defaultChordFor(action, apple);
                 const shadowed = isShadowedKeybinding(controller.keybindings, action.id);
                 const conflict = shadowed ? conflictingLabel(action) : undefined;
                 return (

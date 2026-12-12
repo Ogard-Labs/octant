@@ -1,10 +1,13 @@
 import { sendWithTypedClaim } from "./typedClaim";
 import {
+  decodeChatCitedFileRequest,
   decodeChatCommand,
   decodeChatThreadWindowRequest,
   MAX_CHAT_NDJSON_LINE_BYTES,
   ChatAttachment,
   ChatBootstrap,
+  ChatCitedFileResultEnvelope,
+  type ChatCitedFileResult,
   ChatNavigation,
   type ChatCommand,
   ChatCommandResult,
@@ -62,6 +65,21 @@ export interface ChatClient {
   execute(command: ChatCommand): Promise<ChatCommandResult>;
   upload(input: ChatAttachmentUpload): Promise<ChatAttachment>;
   discard(input: ChatAttachmentDiscard): Promise<ChatAttachment>;
+  /**
+   * An attachment's bytes, from the thread that holds it. The host serves a
+   * type a model does not take natively as a byte stream, never as itself.
+   */
+  attachment(input: ChatAttachmentDiscard): Promise<Blob>;
+  /**
+   * The host's small picture of an image attachment, made from its pixels
+   * behind the attachment's own check. A transcript draws its chips from this,
+   * so it does not fetch every original to show a thumbnail.
+   */
+  attachmentThumbnail(input: ChatAttachmentDiscard): Promise<Blob>;
+  /** Resolves a file path cited in a Chat reply read-only through host policy. */
+  openCitedFile?(threadId: ChatThreadId, path: string): Promise<ChatCitedFileResult>;
+  /** Reads staged bytes for a read-only cited host file opened from Chat. */
+  citedFileContent?(contentId: string): Promise<Uint8Array>;
   subscribe(
     threadId: ChatThreadId,
     afterSequence: number,
@@ -216,6 +234,67 @@ export function createChatClient(options: ChatClientOptions): ChatClient {
         },
         decodeHostAnswer(ChatAttachment),
       );
+    },
+    async attachment(input) {
+      const response = await requestRaw(
+        fetch,
+        new URL(
+          `/api/chat/attachments/${encodeURIComponent(input.attachmentId)}`,
+          options.baseUrl,
+        ).toString(),
+        {
+          method: "GET",
+          headers: { ...headers, "x-octant-chat-thread-id": String(input.threadId) },
+        },
+      );
+      if (!response.ok) await rejectFailure(response);
+      return response.blob();
+    },
+    async attachmentThumbnail(input) {
+      const response = await requestRaw(
+        fetch,
+        new URL(
+          `/api/chat/attachments/${encodeURIComponent(input.attachmentId)}/picture?size=small`,
+          options.baseUrl,
+        ).toString(),
+        {
+          method: "GET",
+          headers: { ...headers, "x-octant-chat-thread-id": String(input.threadId) },
+        },
+      );
+      if (!response.ok) await rejectFailure(response);
+      return response.blob();
+    },
+    async openCitedFile(threadId, path) {
+      let validated: ReturnType<typeof decodeChatCitedFileRequest>;
+      try {
+        validated = decodeChatCitedFileRequest({ threadId, path });
+      } catch {
+        throw invalidCommand();
+      }
+      const envelope = await request(
+        fetch,
+        new URL("/api/chat/cited-file", options.baseUrl).toString(),
+        {
+          method: "POST",
+          headers: { ...headers, "content-type": "application/json" },
+          body: JSON.stringify(validated),
+        },
+        decodeHostAnswer(ChatCitedFileResultEnvelope),
+      );
+      return envelope.result;
+    },
+    async citedFileContent(contentId) {
+      const response = await requestRaw(
+        fetch,
+        new URL(
+          `/api/chat/cited-file/content/${encodeURIComponent(contentId)}`,
+          options.baseUrl,
+        ).toString(),
+        { method: "GET", headers },
+      );
+      if (!response.ok) await rejectFailure(response);
+      return new Uint8Array(await response.arrayBuffer());
     },
     subscribe(threadId, afterSequence, signal) {
       const url = new URL(

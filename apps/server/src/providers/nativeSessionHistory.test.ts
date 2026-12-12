@@ -14,7 +14,7 @@ const input = { instanceId, projectRoot: "/work/project", nativeSessionId: "sess
 
 function sessions(history?: ProviderNativeSessions["history"]): ProviderNativeSessions {
   return {
-    list: () => Effect.succeed([]),
+    list: () => Effect.succeed({ sessions: [], more: false }),
     adopt: () => Effect.die("not adopted here"),
     ...(history === undefined ? {} : { history }),
   };

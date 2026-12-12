@@ -33,6 +33,7 @@ import {
   NewMemberAlert,
   OwnerWindowAcceptance,
   PeerGrant,
+  PeerThreadActionsGrant,
   PublicFunnelPort,
   RelayAddress,
   SignedVisitorLinkGrant,
@@ -41,11 +42,13 @@ import {
   HUB_WEBHOOK_MAX_ENDPOINTS_PER_SPOKE,
   WebhookDeliveryEnvelope,
   WebhookEndpointId,
+  WebhookSignatureFormat,
   WebhookSignatureScheme,
   ProjectId,
   RosterMember,
   SignedHubRoster,
   WakeRoutineId,
+  WebhookMethod,
 } from "@octant/contracts";
 import { Schema } from "effect";
 
@@ -293,8 +296,12 @@ export const HubSideState = Schema.Struct({
   joinTickets: Schema.Array(HubJoinTicketRecord),
   /** The hub's own owner list. A roster's owner mark never adds to it. */
   owners: Schema.optional(Schema.Array(HostOwnerRecord)),
+  /** New spokes or standbys added to this hub, which the hub's windows and connected devices can read and settle. */
+  alerts: Schema.optional(Schema.Array(NewMemberAlert)),
   /** Accept moved threads, which is on unless a window on the hub turned it off. */
   acceptMovedThreads: Schema.optional(Schema.Literal(false)),
+  /** Other computers' agents may start and steer threads here, unless a window on the hub turned it off. */
+  acceptThreadActions: Schema.optional(Schema.Literal(false)),
   /**
    * The hub's own Act list: the Projects here a member's desktop window may
    * start threads in, answer, and stop. Set only from a window on the hub;
@@ -540,6 +547,8 @@ export const SpokeWebhookEndpoint = Schema.Struct({
     Schema.check(Schema.isMaxLength(128)),
   ),
   createdAt: Schema.Int.pipe(Schema.check(Schema.isGreaterThanOrEqualTo(0))),
+  /** An `hmac-sha256` endpoint's signature header, encoding and prefix. */
+  signature: Schema.optionalKey(WebhookSignatureFormat),
   /** The ids this endpoint replaced by rotation, so a routine that names one still reads it. */
   formerIds: Schema.optional(
     Schema.Array(WebhookEndpointId).pipe(Schema.check(Schema.isMaxLength(8))),
@@ -556,6 +565,8 @@ export const SpokeWebhookDelivery = Schema.Struct({
   ),
   receivedAt: Schema.Int.pipe(Schema.check(Schema.isGreaterThanOrEqualTo(0))),
   event: Schema.optional(Schema.String.pipe(Schema.check(Schema.isMaxLength(256)))),
+  /** Kept beside the body file, so a delivery whose file is gone still says how it came. */
+  method: Schema.optional(WebhookMethod),
   data: Schema.String.pipe(Schema.check(Schema.isMaxLength(2_048))),
   /** When a routine's read first showed it; until then it counts against the endpoint's backlog. */
   readAt: Schema.optional(Schema.Int.pipe(Schema.check(Schema.isGreaterThanOrEqualTo(0)))),
@@ -566,6 +577,10 @@ export const SpokeWebhookLogEntry = Schema.Struct({
   at: Schema.Int.pipe(Schema.check(Schema.isGreaterThanOrEqualTo(0))),
   endpointId: Schema.String.pipe(Schema.check(Schema.isMaxLength(64))),
   outcome: Schema.String.pipe(Schema.check(Schema.isMaxLength(64))),
+  /** The accepted delivery this entry records, whose request a person can open. */
+  deliveryId: Schema.optionalKey(
+    Schema.String.pipe(Schema.check(Schema.isMinLength(1)), Schema.check(Schema.isMaxLength(256))),
+  ),
 });
 export type SpokeWebhookLogEntry = typeof SpokeWebhookLogEntry.Type;
 
@@ -579,6 +594,13 @@ export const SpokeWebhookState = Schema.Struct({
     Schema.Struct({
       key: Schema.String.pipe(Schema.check(Schema.isMaxLength(320))),
       at: Schema.Int.pipe(Schema.check(Schema.isGreaterThanOrEqualTo(0))),
+      /** For a replay key, the delivery that first filled it: a later one with the key is a replay. */
+      deliveryId: Schema.optionalKey(
+        Schema.String.pipe(
+          Schema.check(Schema.isMinLength(1)),
+          Schema.check(Schema.isMaxLength(256)),
+        ),
+      ),
     }),
   ).pipe(Schema.check(Schema.isMaxLength(50_000))),
   log: Schema.Array(SpokeWebhookLogEntry).pipe(Schema.check(Schema.isMaxLength(50))),
@@ -715,8 +737,51 @@ function withoutUnknownGrantItems(raw: unknown): unknown {
   };
 }
 
+const KNOWN_PEER_GRANT_FIELDS: ReadonlySet<string> = new Set(Object.keys(PeerGrant.fields));
+const KNOWN_THREAD_ACTIONS_FIELDS: ReadonlySet<string> = new Set(
+  Object.keys(PeerThreadActionsGrant.fields),
+);
+
+const knownFieldsOnly = (value: Record<string, unknown>, known: ReadonlySet<string>) =>
+  Object.fromEntries(Object.entries(value).filter(([key]) => known.has(key)));
+
+/**
+ * Drop a peer grant item, or a Start and steer threads field, this build does
+ * not know, as {@link withoutUnknownGrantItems} does for the hub's grant.
+ *
+ * A newer build that adds one and is then rolled back to this one would
+ * otherwise fail the strict decode and drop the whole link, roster and every
+ * grant. Dropping an unknown item only takes away what this build cannot
+ * enforce. A build from before Start and steer threads existed has no such
+ * guard, so a grant holding it cannot be read by that build; see "Messaging
+ * between members" in the hub-and-spokes design.
+ */
+function withoutUnknownPeerGrantItems(raw: unknown): unknown {
+  if (!isObject(raw)) return raw;
+  const link = raw.link;
+  if (!isObject(link) || !Array.isArray(link.peerGrants)) return raw;
+  return {
+    ...raw,
+    link: {
+      ...link,
+      peerGrants: link.peerGrants.map((grant: unknown) => {
+        if (!isObject(grant)) return grant;
+        const known = knownFieldsOnly(grant, KNOWN_PEER_GRANT_FIELDS);
+        return isObject(known.threadActions)
+          ? {
+              ...known,
+              threadActions: knownFieldsOnly(known.threadActions, KNOWN_THREAD_ACTIONS_FIELDS),
+            }
+          : known;
+      }),
+    },
+  };
+}
+
 function decodeStoredHubState(raw: unknown): HubState {
-  return decodeState(withoutUnknownGrantItems(withoutFeedsMissingTheirApp(raw)));
+  return decodeState(
+    withoutUnknownPeerGrantItems(withoutUnknownGrantItems(withoutFeedsMissingTheirApp(raw))),
+  );
 }
 
 /**

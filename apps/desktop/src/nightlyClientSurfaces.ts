@@ -15,7 +15,11 @@ import {
   type IpcMainInvokeEvent,
 } from "electron";
 import type { DesktopIdentity } from "@octant/host-runtime";
-import { buildApplicationMenuTemplate } from "./applicationMenu";
+import {
+  buildApplicationMenuTemplate,
+  DEFAULT_VIEW_MENU_SHORTCUTS,
+  type ViewMenuShortcuts,
+} from "./applicationMenu";
 import {
   attentionBadgeLabel,
   attentionNotificationPresentation,
@@ -31,6 +35,7 @@ import { centeredNativeWindowState } from "./nativeWindowState";
 import { detectOpenInApplications } from "./openInApplications";
 import { createQuitShortcutGuard } from "./quitShortcutGuard";
 import { createWindowCapture } from "./windowCapture";
+import { MACOS_FULL_DISK_ACCESS_SETTINGS_URL, macAppBundlePath } from "./safariCookieImport";
 import { grabWindowFrame } from "./windowFrameGrab";
 import { applyWindowMaterial, windowGlass } from "./windowGlass";
 import {
@@ -50,10 +55,11 @@ import {
 type Handler = (event: IpcMainInvokeEvent, ...values: unknown[]) => unknown;
 
 /**
- * Holds `octant-nightly://` Code links until a Nightly window has loaded a
+ * Holds `octant-nightly://` links until a Nightly window has loaded a
  * renderer that can open them. A link that does not parse, or that names
- * anything beyond a Project, thread, file, diff, test or new thread, is
- * dropped without changing any state, as it is in Octant.
+ * anything beyond a Code Project, file, diff or test, a Code, Work or Chat
+ * thread or new thread, or a Code pull request, is dropped without changing
+ * any state, as it is in Octant.
  */
 export function createCodeDeepLinkInbox(options: {
   readonly scheme: string;
@@ -149,7 +155,7 @@ export function installNightlyClientSurfaces(options: {
     },
     quit: options.quit,
   });
-  let sidebarChord: string | undefined;
+  let viewShortcuts: ViewMenuShortcuts | undefined;
   const installMenu = () =>
     Menu.setApplicationMenu(
       Menu.buildFromTemplate(
@@ -159,21 +165,27 @@ export function installNightlyClientSurfaces(options: {
           onOpenSettings: () => frontWindow()?.webContents.send(DESKTOP_IPC_CHANNELS.openSettings),
           onViewCommand: (command) =>
             frontWindow()?.webContents.send(DESKTOP_IPC_CHANNELS.viewMenuCommand, command),
-          ...(sidebarChord === undefined
-            ? {}
-            : { viewShortcuts: { "toggle-sidebar": sidebarChord } }),
+          ...(viewShortcuts === undefined ? {} : { viewShortcuts }),
           onQuit: (request) => quitShortcut.request(request),
         }),
       ),
     );
   register(DESKTOP_IPC_CHANNELS.viewMenuShortcuts, (_event, value) => {
-    const chord =
-      typeof value === "object" && value !== null
-        ? Reflect.get(value, "toggle-sidebar")
-        : undefined;
-    const next = typeof chord === "string" && chord.length <= 64 ? chord : undefined;
-    if (next === sidebarChord) return;
-    sidebarChord = next;
+    const chord = (command: "toggle-sidebar" | "toggle-terminal") => {
+      const reported =
+        typeof value === "object" && value !== null ? Reflect.get(value, command) : undefined;
+      return typeof reported === "string" && reported.length <= 64 ? reported : undefined;
+    };
+    const next: ViewMenuShortcuts = {
+      "toggle-sidebar": chord("toggle-sidebar") ?? DEFAULT_VIEW_MENU_SHORTCUTS["toggle-sidebar"],
+      "toggle-terminal": chord("toggle-terminal") ?? DEFAULT_VIEW_MENU_SHORTCUTS["toggle-terminal"],
+    };
+    if (
+      next["toggle-sidebar"] === viewShortcuts?.["toggle-sidebar"] &&
+      next["toggle-terminal"] === viewShortcuts?.["toggle-terminal"]
+    )
+      return;
+    viewShortcuts = next;
     if (platform === "darwin") installMenu();
   });
   if (platform === "darwin") installMenu();
@@ -301,6 +313,14 @@ export function installNightlyClientSurfaces(options: {
       throw new Error("Octant rejected an invalid window to capture.");
     return await windowCapture.capture(windowId);
   });
+  register(DESKTOP_IPC_CHANNELS.openFullDiskAccessSettings, async () => {
+    if (platform !== "darwin") return;
+    await shell.openExternal(MACOS_FULL_DISK_ACCESS_SETTINGS_URL);
+  });
+  register(DESKTOP_IPC_CHANNELS.revealAppInFinder, async () => {
+    if (platform !== "darwin") return;
+    shell.showItemInFolder(macAppBundlePath(process.execPath));
+  });
 
   const saveProof = createBrowserProofSaver<BrowserWindow>({
     dialog: {
@@ -320,7 +340,11 @@ export function installNightlyClientSurfaces(options: {
   });
   register(
     DESKTOP_IPC_CHANNELS.saveBrowserProofScreenshots,
-    async (event, pictures) => await saveProof(event, pictures),
+    async (event, files) => await saveProof.choose(event, files),
+  );
+  register(
+    DESKTOP_IPC_CHANNELS.writeBrowserProofScreenshot,
+    async (event, picture) => await saveProof.write(event, picture),
   );
 
   const presentationInput = () => ({

@@ -589,6 +589,55 @@ describe("Importing an extension from another browser", () => {
     expect(events[0]?.payload).toMatchObject({ importedFrom: "chrome", name: "Reader view" });
   });
 
+  it("discovers and imports extensions from a root-level Opera profile directory", async () => {
+    const home = scratch();
+    const versionFolder = join(
+      home,
+      "Library",
+      "Application Support",
+      "com.operasoftware.Opera",
+      "Extensions",
+      CHROME_ID,
+      "1.0_0",
+    );
+    mkdirSync(versionFolder, { recursive: true });
+    writeFileSync(
+      join(versionFolder, "manifest.json"),
+      JSON.stringify({ manifest_version: 3, name: "Opera helper", version: "1.0" }),
+    );
+    const { service } = harness({ home });
+
+    const listed = await service.execute(windowId, "local-window", { kind: "import-sources" });
+    expect(listed).toEqual({
+      kind: "browser-extension-import-sources",
+      sources: [
+        {
+          browser: "opera",
+          label: "Opera",
+          profiles: [
+            {
+              id: "Default",
+              label: "Default",
+              extensions: [{ id: CHROME_ID, name: "Opera helper", version: "1.0" }],
+            },
+          ],
+        },
+      ],
+    });
+
+    const imported = await service.execute(windowId, "local-window", {
+      kind: "import",
+      browser: "opera",
+      sourceProfile: "Default",
+      sourceExtensionId: CHROME_ID,
+    });
+    expect(imported).toMatchObject({
+      kind: "browser-extension-installed",
+      updated: false,
+      extension: { name: "Opera helper", version: "1.0", enabledIn: [] },
+    });
+  });
+
   it("refuses an unsupported extension with its reason and copies nothing", async () => {
     const root = scratch();
     const { service } = harness({ home: fakeChrome(root) });

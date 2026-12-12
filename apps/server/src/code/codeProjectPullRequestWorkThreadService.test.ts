@@ -106,7 +106,11 @@ describe("CodeProjectPullRequestWorkThreadService", () => {
     }));
     const service = new CodeProjectPullRequestWorkThreadService({
       authority: {
-        authorizePullRequest: async () => ({ status: "authorized", linkedThreadIds: [] }),
+        authorizePullRequest: async () => ({
+          status: "authorized",
+          host: "github.com",
+          linkedThreadIds: [],
+        }),
       },
       summary: async () => ({
         status: "read",
@@ -202,7 +206,11 @@ describe("CodeProjectPullRequestWorkThreadService", () => {
     const fetchPullRequestHead = vi.fn();
     const service = new CodeProjectPullRequestWorkThreadService({
       authority: {
-        authorizePullRequest: async () => ({ status: "authorized", linkedThreadIds: [] }),
+        authorizePullRequest: async () => ({
+          status: "authorized",
+          host: "github.com",
+          linkedThreadIds: [],
+        }),
       },
       summary: async () => ({
         status: "read",

@@ -42,11 +42,13 @@ afterEach(() => {
  */
 function hostWith(detail: unknown, options: { readonly refuse?: string } = {}) {
   const commands: Array<unknown> = [];
+  const reads: Array<string | undefined> = [];
   let pending = true;
   const transport: MobileRemoteTransport = {
     hostId: "00000000-0000-4000-8000-0000000000aa",
-    authenticatedFetch: async ({ method, body }) => {
+    authenticatedFetch: async ({ method, body, query }) => {
       if (method === "GET") {
+        reads.push(query);
         return Response.json({
           requests: pending
             ? [
@@ -97,7 +99,7 @@ function hostWith(detail: unknown, options: { readonly refuse?: string } = {}) {
       );
     },
   };
-  return { transport, commands };
+  return { transport, commands, reads };
 }
 
 function authenticator(outcome: "confirmed" | "denied" = "confirmed") {
@@ -206,6 +208,39 @@ describe("a Work tool approval on the phone", () => {
     await press(byText(second, "button", "Approve"));
     expect(cancelled.commands).toEqual([]);
     expect(second.textContent).toContain("Allow cancelled.");
+  });
+
+  it("offers Allow for this session on the phone where the ask says so, and keeps the answer", async () => {
+    const { transport, commands, reads } = hostWith({
+      ...toolCall,
+      answers: { reason: true, session: "offered" },
+    });
+    const auth = authenticator();
+    const container = await render(transport, auth);
+
+    expect(reads[0]).toContain("reads=approval-answers");
+    expect(byLabel(container, "button", "Allow once")).toBeTruthy();
+    await press(byLabel(container, "button", "Allow for this session"));
+    expect(auth.authenticate).toHaveBeenCalledTimes(1);
+    expect(commands).toEqual([
+      expect.objectContaining({
+        resolution: { kind: "approval", approved: true },
+        keepForSession: true,
+      }),
+    ]);
+  });
+
+  it("shows no Allow on the phone where the agent offers only a session answer", async () => {
+    const { transport, commands } = hostWith({
+      ...toolCall,
+      answers: { reason: true, session: "only" },
+    });
+    const container = await render(transport, authenticator());
+
+    expect(container.querySelector('[aria-label="Approve"]')).toBeNull();
+    expect(container.querySelector('[aria-label="Allow once"]')).toBeNull();
+    await press(byLabel(container, "button", "Allow for this session"));
+    expect(commands).toEqual([expect.objectContaining({ keepForSession: true })]);
   });
 
   it("shows the host's refusal in its own words and keeps the card", async () => {

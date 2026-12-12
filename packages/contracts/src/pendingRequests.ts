@@ -1,3 +1,4 @@
+import { ApprovalAnswerOffers } from "./approvalAnswers";
 import { personDecides } from "./hostAnswer";
 import { GuidString, NonEmptyTrimmedString, STRICT_DECODE_OPTIONS } from "./schemaPrimitives";
 import { Schema } from "effect";
@@ -362,6 +363,8 @@ export const PendingRequest = Schema.Union([
     ...WorkPendingRequestFields,
     kind: Schema.Literal("approval"),
     approves: Schema.optional(PendingApprovalSubject),
+    /** What else the ask can be answered with; only for a reader that asks for it. */
+    answers: Schema.optional(ApprovalAnswerOffers),
   }),
   Schema.Struct({
     ...WorkPendingRequestFields,
@@ -396,6 +399,8 @@ export const PendingRequest = Schema.Union([
      * by the host's own person. Absent when the ask is one-shot only.
      */
     canRememberForProject: Schema.optional(Schema.Literal(true)),
+    /** What else the ask can be answered with; only for a reader that asks for it. */
+    answers: Schema.optional(ApprovalAnswerOffers),
     answer: CodePendingApprovalAnswer,
   })
 

@@ -207,6 +207,43 @@ describe("importing an HTML page into a design", () => {
     expect(result.pageTitle?.length).toBe(120);
     expect(result.block.title.length).toBeLessThanOrEqual(120);
   });
+
+  it("preserves declared workspace assets, theme, explicit title, and blockId for inline visuals while still stripping undeclared asset ids", () => {
+    const assets = [
+      {
+        assetId: "img-1" as never,
+        source: { kind: "project-file" as const, path: "screens/before.png" },
+      },
+    ];
+    const result = importCanvasHtmlPage(
+      [
+        "<!doctype html><html><head><title>Internal Page Title</title>",
+        '<style>.shot { background-image: url("octant-asset:img-1"); } .bad { background-image: url("octant-asset:missing"); }</style>',
+        "</head><body>",
+        '<img src="octant-asset:img-1" alt="Before">',
+        '<img src="octant-asset:missing" alt="Undeclared">',
+        '<button onclick="toggle()">Compare</button><script>function toggle(){}</script>',
+        "</body></html>",
+      ].join(""),
+      {
+        title: "Design System Audit",
+        blockId: "inline-visual",
+        theme: "workspace",
+        assets,
+      },
+    );
+    expect(result.status).toBe("imported");
+    if (result.status !== "imported") return;
+    expect(result.frame).toBe("running");
+    expect(result.block.blockId).toBe("inline-visual");
+    expect(result.block.title).toBe("Design System Audit");
+    expect(result.block.theme).toBe("workspace");
+    expect(result.block.assets).toEqual(assets);
+    expect(result.block.frames[0]?.html).toContain('src="octant-asset:img-1"');
+    expect(result.block.frames[0]?.html).not.toContain("octant-asset:missing");
+    expect(result.block.styles).toContain("octant-asset:img-1");
+    expect(result.block.styles).not.toContain("octant-asset:missing");
+  });
 });
 
 describe("refusing a page it cannot import", () => {

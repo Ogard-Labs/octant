@@ -1378,6 +1378,29 @@ describe("remote HTTP authentication boundary", () => {
     connection.close();
   });
 
+  it("refuses a session on another address the host serves than the one it was made on", async () => {
+    const { auth, privateKey, dispatched, connection } = setup({ withDispatch: true });
+    const { session } = await issueSessionOverHttp(auth, privateKey);
+    // A read carries no Origin header, so only the address it arrived on
+    // tells which route it came by.
+    const signed = productRequest(session, privateKey, {
+      method: "GET",
+      nonce: "nonce_other_route_123456",
+      requestOrigin: null,
+    });
+    const elsewhere = new URL(signed.url);
+    elsewhere.host = "mac-tailnet.example.test";
+    const headers = new Headers(signed.headers);
+    headers.set("host", elsewhere.host);
+    const response = await auth.handleAuthenticated(
+      new Request(elsewhere, { method: signed.method, headers }),
+      transport,
+    );
+    expect(response.status).toBe(401);
+    expect(dispatched).toHaveLength(0);
+    connection.close();
+  });
+
   it("rejects duplicate cookies, oversized headers, noncanonical queries, stale sessions, replay, and cookie-only theft", async () => {
     const { auth, privateKey, dispatched, setClock, connection } = setup({ withDispatch: true });
     const { session } = await issueSessionOverHttp(auth, privateKey);

@@ -1,9 +1,9 @@
 import {
   Compass,
   LoaderCircle,
-  RefreshCcw,
+  RefreshCw,
   TriangleAlert,
-  WifiOff,
+  Unplug,
   type IconComponent,
 } from "../icons";
 import { useId, type ReactNode } from "react";
@@ -32,10 +32,19 @@ export {
 export type OctantEmptyState = "disconnected" | "loading" | "neutral" | "warning";
 
 const stateIcons: Record<OctantEmptyState, IconComponent> = {
-  disconnected: WifiOff,
+  disconnected: Unplug,
   loading: LoaderCircle,
   neutral: Compass,
   warning: TriangleAlert,
+};
+
+/**
+ * The page mark's glyphs, drawn Filled at 20 so the dots have a solid shape
+ * to fill. A loading state is never a page, and the warning is drawn by hand.
+ */
+const pageMarkIcons: Record<"disconnected" | "neutral", IconComponent<20>> = {
+  disconnected: Unplug,
+  neutral: Compass,
 };
 
 /** The card layout with caller-drawn mark and action. */
@@ -156,9 +165,9 @@ function StateEmpty(props: OctantEmptyStateProps) {
         <EmptyContent>
           <OctantButton onClick={props.action.onClick} type="button" variant="secondary">
             {props.action.glyph === undefined ? (
-              <RefreshCcw aria-hidden="true" size={14} />
+              <RefreshCw aria-hidden="true" size={16} />
             ) : (
-              <props.action.glyph aria-hidden="true" size={14} />
+              <props.action.glyph aria-hidden="true" size={16} />
             )}
             <span>{props.action.label}</span>
           </OctantButton>
@@ -203,35 +212,36 @@ function PageEmpty(props: OctantEmptyStateProps) {
 /**
  * The state's glyph as dots: a dot grid shown only where the glyph is. A
  * warning is a filled triangle with its mark cut out of it; every other state
- * is its icon's own strokes, thickened so the dots can fill them.
+ * is its icon's Filled drawing, a solid shape the dots can fill.
  */
 function DottedMark(props: { readonly state: OctantEmptyState }) {
   // useId yields characters a url(#…) reference cannot carry.
   const id = `shell-state-${useId().replace(/[^A-Za-z0-9_-]/g, "")}`;
   const pattern = `${id}-dots`;
   const mask = `${id}-shape`;
-  const StateIcon = stateIcons[props.state];
+  const MarkIcon =
+    props.state === "disconnected" ? pageMarkIcons.disconnected : pageMarkIcons.neutral;
   return (
-    <svg aria-hidden="true" className="shell-state__mark" viewBox="0 0 24 24">
+    <svg aria-hidden="true" className="shell-state__mark" viewBox="0 0 20 20">
       <defs>
         {/* About a dot every 6px at the mark's 96px, each under 2px: the
             open grain of the reference, not a halftone. */}
-        <pattern height="1.5" id={pattern} patternUnits="userSpaceOnUse" width="1.5">
-          <circle cx="0.75" cy="0.75" fill="currentColor" r="0.22" />
+        <pattern height="1.25" id={pattern} patternUnits="userSpaceOnUse" width="1.25">
+          <circle cx="0.625" cy="0.625" fill="currentColor" r="0.18" />
         </pattern>
         <mask id={mask}>
           {props.state === "warning" ? (
             <>
-              <path d="M12 2.5 L22.5 21 L1.5 21 Z" fill="white" />
-              <rect fill="black" height="7" rx="0.6" width="2.2" x="10.9" y="8.5" />
-              <rect fill="black" height="2.2" rx="0.6" width="2.2" x="10.9" y="17" />
+              <path d="M10 2.08 L18.75 17.5 L1.25 17.5 Z" fill="white" />
+              <rect fill="black" height="5.83" rx="0.5" width="1.83" x="9.08" y="7.08" />
+              <rect fill="black" height="1.83" rx="0.5" width="1.83" x="9.08" y="14.17" />
             </>
           ) : (
-            <StateIcon color="white" height={24} strokeWidth={3} width={24} />
+            <MarkIcon color="white" size={20} weight="fill" />
           )}
         </mask>
       </defs>
-      <rect fill={`url(#${pattern})`} height="24" mask={`url(#${mask})`} width="24" />
+      <rect fill={`url(#${pattern})`} height="20" mask={`url(#${mask})`} width="20" />
     </svg>
   );
 }

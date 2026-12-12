@@ -220,17 +220,23 @@ describe("benchmark check session", () => {
     expect(outcome.status === "timed-out" && outcome.output.length).toBe(4_096);
   });
 
-  it("never runs a command the sandbox refused to launch", async () => {
-    const shell: NativeHarnessShellPort = {
-      run: async () => ({ status: "unavailable", output: "", truncated: false }),
-    };
-    expect(
-      await createBenchmarkCheckSession(shell).run({
+  it("says a command did not run only when it never started, and that one with an unread exit may have", async () => {
+    const outcome = (run: Awaited<ReturnType<NativeHarnessShellPort["run"]>>) =>
+      createBenchmarkCheckSession({ run: async () => run }).run({
         command: "bun test",
         cwd: "/worktree",
         timeoutMs: 1_000,
-      }),
-    ).toMatchObject({ status: "unavailable" });
+      });
+    expect(
+      await outcome({ status: "unavailable", output: "", truncated: false, launched: false }),
+    ).toEqual({
+      status: "unavailable",
+      message: "The sandbox could not launch the command, so it did not run.",
+    });
+    expect(await outcome({ status: "unavailable", output: "", truncated: false })).toEqual({
+      status: "unavailable",
+      message: "The command may have run, but its exit status could not be read.",
+    });
   });
 
   it("redacts a secret in the output before any of it is kept", async () => {

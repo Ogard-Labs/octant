@@ -1,5 +1,6 @@
 import {
-  AUTOMATION_WEBHOOK_INTEGRATION_ID,
+  MAX_AUTOMATION_INTERVAL_MINUTES,
+  MIN_AUTOMATION_INTERVAL_MINUTES,
   decodeAutomationDefinitionDraft,
   decodeAutomationTrigger,
   type AutomationFileArrivalTrigger,
@@ -18,6 +19,7 @@ import {
   type AutomationRunLevel,
   type AutomationRunLifecycle,
   type AutomationRunResultOutcome,
+  type AutomationTargetPolicy,
   type AutomationTrigger,
 } from "@octant/contracts";
 
@@ -95,7 +97,8 @@ const blockReasonLabels: Record<AutomationBlockReason, string> = {
   "authority-mismatch": "The authority profile no longer matches. Edit and resume to revalidate.",
   "delivery-target-invalid":
     "The confirmed delivery is no longer valid. Edit and confirm it again.",
-  "full-access-ineligible": "Automations cannot use Full access. Pick a profile that asks first.",
+  "full-access-ineligible":
+    "An earlier rule kept automations from Full access, so this run did not start.",
   "unsupported-mode": "This mode is not supported for automations.",
   "automation-recursion": "Automation-created work cannot manage automations.",
   "thread-unavailable":
@@ -168,7 +171,7 @@ function intervalPhrase(intervalMinutes: number): string {
     const hours = intervalMinutes / 60;
     return hours === 1 ? "Every hour" : `Every ${hours} hours`;
   }
-  return `Every ${intervalMinutes} minutes`;
+  return intervalMinutes === 1 ? "Every minute" : `Every ${intervalMinutes} minutes`;
 }
 
 export function automationTriggerSummary(
@@ -177,7 +180,7 @@ export function automationTriggerSummary(
 ): string {
   switch (trigger.kind) {
     case "integration-event":
-      return `${trigger.sourceLabel ?? "Integration events"}; every ${trigger.pollMinutes} minutes; at most ${trigger.automaticStartLimit} automatic runs per arm`;
+      return `${trigger.sourceLabel ?? "Integration events"}; every ${trigger.pollMinutes} minutes; ${trigger.automaticStartLimit === undefined ? "no limit on automatic starts" : `at most ${trigger.automaticStartLimit} automatic runs per arm`}`;
     case "file-arrival":
       return `File arrivals in ${trigger.directory}; at most ${trigger.automaticStartLimit} automatic runs per arm`;
     case "once":
@@ -281,8 +284,18 @@ export interface AutomationAuthorityProfileOption {
 }
 
 /** Server-provided facts the editor may choose between; never renderer truth. */
+/** An open thread a routine may run in: one of its Project's, of its mode. */
+export interface AutomationThreadOption {
+  readonly threadId: string;
+  readonly projectId: string;
+  readonly mode: AutomationMode;
+  readonly title: string;
+}
+
 export interface AutomationEditorCatalog {
   readonly eventSources?: ReadonlyArray<AutomationEventSourceChoice>;
+  /** The open threads this window lists, for a routine that runs in one. */
+  readonly threads?: ReadonlyArray<AutomationThreadOption>;
   readonly hosts: readonly AutomationHostOption[];
   readonly projects: readonly AutomationProjectOption[];
   readonly executionProfiles: readonly AutomationExecutionProfileOption[];
@@ -302,8 +315,17 @@ export type AutomationTriggerFormValue =
       readonly timeZone: string;
     };
 
-/** "project" follows the Project's level; the rest cap a run, never raise it. */
-export type AutomationRunLevelChoice = "project" | AutomationRunLevel;
+/**
+ * "project" follows the Project's level and "thread" the level of the thread
+ * a routine runs in, storing none; the rest set each run's level.
+ */
+export type AutomationRunLevelChoice = "project" | "thread" | AutomationRunLevel;
+
+/** The level offered first to a routine that runs in its thread: the thread's own. */
+export const AUTOMATION_FOLLOW_THREAD_OPTION = {
+  id: "thread",
+  label: "Follow the thread",
+} as const satisfies { readonly id: AutomationRunLevelChoice; readonly label: string };
 
 export const AUTOMATION_RUN_LEVEL_OPTIONS: ReadonlyArray<{
   readonly id: AutomationRunLevelChoice;
@@ -316,20 +338,18 @@ export const AUTOMATION_RUN_LEVEL_OPTIONS: ReadonlyArray<{
   { id: "project", label: "The Project's mode" },
 ];
 
-/**
- * The modes a routine may pick for its trigger. A webhook is started by
- * someone outside, so its runs always ask first, and the server refuses any
- * other mode; the editor offers only that one.
- */
-export function automationRunLevelOptionsFor(trigger: {
-  readonly kind: string;
-  readonly integrationId?: string;
-}): typeof AUTOMATION_RUN_LEVEL_OPTIONS {
-  return trigger.kind === "thread-finished" ||
-    (trigger.kind === "integration-event" &&
-      trigger.integrationId === AUTOMATION_WEBHOOK_INTEGRATION_ID)
-    ? AUTOMATION_RUN_LEVEL_OPTIONS.filter((option) => option.id === "ask-first")
-    : AUTOMATION_RUN_LEVEL_OPTIONS;
+/** How a proposal card names the level each run of an automation takes. */
+export function automationRunLevelPhrase(level: AutomationRunLevel): string {
+  switch (level) {
+    case "ask-first":
+      return "asking first";
+    case "auto-accept-edits":
+      return "accepting edits";
+    case "auto":
+      return "at Auto";
+    case "full-access":
+      return "at Full access";
+  }
 }
 
 export interface AutomationDraftFormInput {
@@ -346,12 +366,24 @@ export interface AutomationDraftFormInput {
   readonly deliveryTargetConfirmed: boolean;
   /**
    * What the person chose for the level of each run: the level the Project's
-   * new threads start at, Full access included, or the highest level a run may
-   * use. Absent asks first. A Chat routine has none.
+   * new threads start at, or a level of its own, Full access included. Absent
+   * asks first. A Chat routine has none.
    */
   readonly runLevel?: AutomationRunLevelChoice;
+  /**
+   * Whether each run starts a new thread or is a turn in the routine's thread.
+   * Absent starts a new thread; an edited routine passes its own.
+   */
+  readonly targetPolicy?: AutomationTargetPolicy;
+  /** A clean provider session for each run; kept only on a routine that recurs in its thread. */
+  readonly freshSessionEachRun?: boolean;
   /** The person's choice to let a Code run merge the pull request its thread opened. */
   readonly mergesItsPullRequests?: boolean;
+  /**
+   * The playbook an edited Code routine in its coordinator thread starts each
+   * run. The editor has no field for it, so an edit keeps the routine's own.
+   */
+  readonly playbookName?: string;
   readonly previousDeliveryTargetRevision?: number;
   readonly actorId: string;
   /** Strict UTC timestamp used as the confirmation instant. */
@@ -367,7 +399,6 @@ export const MAX_AUTOMATION_NAME_LENGTH = 255;
 export const MAX_AUTOMATION_PROMPT_LENGTH = 8_192;
 export const MAX_AUTOMATION_TARGET_LENGTH = 2_048;
 
-const FULL_ACCESS_ISSUE = "Automations cannot use Full access. Pick a profile that asks first.";
 const CONTRACT_ISSUE =
   "The selection does not satisfy the automation contract. Match computer, mode, and Project across every choice.";
 
@@ -395,7 +426,7 @@ export function automationTriggerIssues(trigger: AutomationTriggerFormValue): re
         return [];
       } catch {
         return [
-          "Choose a connected event source, valid filters, a 1–60 minute polling interval and 1–32 automatic runs per arm.",
+          "Choose a connected event source, valid filters, a 1–60 minute polling interval and whole-number limits.",
         ];
       }
     case "file-arrival":
@@ -414,10 +445,10 @@ export function automationTriggerIssues(trigger: AutomationTriggerFormValue): re
       if (!isStrictUtcInstant(trigger.anchorAt)) issues.push("Choose a valid start time.");
       if (
         !Number.isInteger(trigger.intervalMinutes) ||
-        trigger.intervalMinutes < 15 ||
-        trigger.intervalMinutes > 43_200
+        trigger.intervalMinutes < MIN_AUTOMATION_INTERVAL_MINUTES ||
+        trigger.intervalMinutes > MAX_AUTOMATION_INTERVAL_MINUTES
       ) {
-        issues.push("Repeat intervals run from 15 minutes to 30 days.");
+        issues.push("Repeat intervals run from 1 minute to 30 days.");
       }
       return issues;
     }
@@ -466,19 +497,8 @@ export function buildAutomationDraft(input: AutomationDraftFormInput): Automatio
     issues.push(`Keep the task under ${MAX_AUTOMATION_PROMPT_LENGTH} characters.`);
   }
   if (input.project === undefined) issues.push("Choose the exact Project.");
-  if (input.executionProfile === undefined) {
-    issues.push("Choose an execution profile.");
-  } else if (input.executionProfile.executionPolicy === "full-access") {
-    issues.push(FULL_ACCESS_ISSUE);
-  }
-  if (input.authorityProfile === undefined) {
-    issues.push("Choose an authority profile.");
-  } else if (
-    input.authorityProfile.requested.executionPolicy === "full-access" ||
-    input.authorityProfile.effective.executionPolicy === "full-access"
-  ) {
-    issues.push(FULL_ACCESS_ISSUE);
-  }
+  if (input.executionProfile === undefined) issues.push("Choose an execution profile.");
+  if (input.authorityProfile === undefined) issues.push("Choose an authority profile.");
   issues.push(...crossConsistencyIssues(input));
   issues.push(...automationTriggerIssues(input.trigger));
   if (input.trigger.kind === "file-arrival" && input.mode === "chat")
@@ -491,6 +511,10 @@ export function buildAutomationDraft(input: AutomationDraftFormInput): Automatio
 
   if (issues.length > 0) return { kind: "invalid", issues: dedupe(issues) };
 
+  const targetPolicy = input.targetPolicy ?? "new-thread";
+  // A one-time routine that runs in its thread is a follow-up, which runs once
+  // however late it is; the host stores it so when it moves one in.
+  const followUp = targetPolicy === "same-thread" && input.trigger.kind === "once";
   const candidate = {
     displayName,
     taskPrompt,
@@ -511,15 +535,22 @@ export function buildAutomationDraft(input: AutomationDraftFormInput): Automatio
       confirmedAt: input.now,
     },
     trigger: normalizedTrigger(input.trigger),
-    missedRunPolicy: input.missedRunPolicy,
-    targetPolicy: "new-thread",
-    ...(input.mode === "chat" || input.runLevel === undefined
+    missedRunPolicy: followUp ? "run-once" : input.missedRunPolicy,
+    targetPolicy,
+    ...(input.mode === "chat" || input.runLevel === undefined || input.runLevel === "thread"
       ? {}
       : input.runLevel === "project"
         ? { projectLevel: "opted-in" }
         : { runLevel: input.runLevel }),
     ...(input.mergesItsPullRequests === true && input.mode === "code"
       ? { agentMerge: "allowed" }
+      : {}),
+    ...(input.freshSessionEachRun === true && targetPolicy === "same-thread" && !followUp
+      ? { sessionPolicy: "fresh-each-run" }
+      : {}),
+    // The host checks again that the thread coordinates and keeps it.
+    ...(input.playbookName !== undefined && input.mode === "code" && targetPolicy === "same-thread"
+      ? { playbookName: input.playbookName }
       : {}),
   };
   try {

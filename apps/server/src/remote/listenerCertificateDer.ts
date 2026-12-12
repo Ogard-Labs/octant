@@ -16,6 +16,8 @@ export interface ListenerCertificateFields {
   readonly publicKey: KeyObject;
   /** The listener's address or DNS name, without IPv6 brackets. */
   readonly hostname: string;
+  /** Every other address the listener serves on the same key, so one certificate names them all. */
+  readonly alsoNames?: ReadonlyArray<string>;
   readonly notBefore: Date;
   readonly notAfter: Date;
 }
@@ -57,7 +59,14 @@ export function encodeListenerCertificate(fields: ListenerCertificateFields): Bu
         // sequence is "not a certificate authority".
         extension(OID_BASIC_CONSTRAINTS, true, sequence()),
         extension(OID_EXTENDED_KEY_USAGE, false, sequence(objectIdentifier(OID_SERVER_AUTH))),
-        extension(OID_SUBJECT_ALT_NAME, false, sequence(subjectAltName(fields.hostname))),
+        extension(
+          OID_SUBJECT_ALT_NAME,
+          false,
+          sequence(
+            subjectAltName(fields.hostname),
+            ...(fields.alsoNames ?? []).map(subjectAltName),
+          ),
+        ),
       ),
     ),
   );

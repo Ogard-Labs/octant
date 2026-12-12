@@ -157,9 +157,20 @@ export const BrowserCredentialCommand = Schema.Union([
     item: BrowserCredentialItem,
   }),
   Schema.Struct({
+    kind: Schema.Literal("review-browser-credential-fill"),
+    ...Context,
+    item: BrowserCredentialItem,
+  }),
+  Schema.Struct({
     kind: Schema.Literal("allow-browser-credential"),
     ...Context,
     reviewId: ReviewId,
+    scope: Schema.Literals(["project", "task"]),
+  }),
+  Schema.Struct({
+    kind: Schema.Literal("allow-and-fill-browser-credential"),
+    ...Context,
+    planId: FillPlanId,
     scope: Schema.Literals(["project", "task"]),
   }),
   Schema.Struct({ kind: Schema.Literal("list-browser-credential-grants"), ...Context }),
@@ -176,7 +187,7 @@ export const BrowserCredentialResult = Schema.Union([
   Schema.Struct({
     kind: Schema.Literal("browser-credential-fill-review"),
     planId: FillPlanId,
-    grantId: GrantId,
+    grantId: Schema.optional(GrantId),
     metadata: BrowserCredentialMetadata,
     target: BrowserCredentialTarget,
     usernameLabel: Schema.String.check(Schema.isMaxLength(128)),
@@ -206,6 +217,7 @@ export const BrowserCredentialResult = Schema.Union([
     kind: Schema.Literal("browser-credential-candidates"),
     topOrigin: BrowserCredentialOrigin,
     ...BrowserCredentialCandidateList.fields,
+    streamlinedFill: Schema.optional(Schema.Boolean),
   }),
   Schema.Struct({
     kind: Schema.Literal("browser-credential-refused"),

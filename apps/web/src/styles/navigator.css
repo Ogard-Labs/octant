@@ -1,10 +1,28 @@
-/* Navigator's panel, shared by its popover, its panel at the window's right
-   edge and Zen's assistant. It loads with the panel, which every surface
+/* Navigator's panel, shared by its main workspace view, thread dock tab,
+   popover, and Zen's assistant. It loads with the panel, which every surface
    loads on first open, rather than with the window. */
 
-/* Navigator: the host-owned conversation, also embedded by Zen's assistant.
-   The panel is one surface. Its head and notices carry the inline inset; the
-   conversation runs edge to edge on the thread's own gutter. */
+/* Main-stage wrapper when Navigator opens as a workspace thread in the primary
+   workspace layer. Stays mounted while hidden so drafts and live status stay intact. */
+.navigator-workspace-layer {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  width: 100%;
+  height: 100%;
+  min-width: 0;
+  min-height: 0;
+  overflow: hidden;
+  background: var(--octant-thread-veil, transparent);
+}
+
+.navigator-workspace-layer[hidden] {
+  display: none;
+}
+
+/* Navigator: the host-owned conversation, also embedded by Zen's assistant and
+   thread dock tabs. The panel is one surface. Its head and notices carry the
+   inline inset; the conversation runs edge to edge on the thread's own gutter. */
 .navigator-panel {
   --navigator-inset: var(--oct-space-4);
   display: flex;
@@ -23,6 +41,24 @@
   padding: var(--oct-space-2) var(--oct-space-2) var(--oct-space-2) var(--navigator-inset);
 }
 
+/* In the main workspace, Navigator's head stands on the sheet's shared 32px
+   header row. */
+.navigator-panel--workspace .navigator-panel__header {
+  height: var(--oct-pane-header-h);
+  min-height: 0;
+  padding: 0 var(--oct-space-3) 0 var(--oct-space-4);
+  border-bottom: 1px solid var(--oct-border-soft);
+}
+
+/* Inside a thread dock tab, the tab strip above already names Navigator; keep
+   this row compact so model status and actions stay handy without crowding. */
+.navigator-panel--dock .navigator-panel__header {
+  height: var(--oct-pane-header-h);
+  min-height: 0;
+  padding: 0 var(--oct-space-2) 0 var(--oct-space-3);
+  border-bottom: 1px solid var(--oct-border-soft);
+}
+
 /* At the window's right edge the panel is a sheet beside the stage, so its head
    is a sheet's 32px header, on the line the stage's headers share. The panel's
    own border takes the first pixel, and the head takes it back. The popover and
@@ -39,6 +75,8 @@
    size 16, with its content 3px under the line (2026-12-03). The name stays
    whole, the model after it gives way, and the word for a reply is never what
    is cut. */
+.navigator-panel--workspace .navigator-panel__about,
+.navigator-panel--dock .navigator-panel__about,
 .navigator-side-panel .navigator-panel__about {
   display: flex;
   min-width: 0;
@@ -48,24 +86,32 @@
 
 /* One line height for both, so the name is what stands on the head's line: a
    heading's is tighter than a paragraph's, and the name stood 1px over it. */
+.navigator-panel--workspace .navigator-panel__about :is(h2, p),
+.navigator-panel--dock .navigator-panel__about :is(h2, p),
 .navigator-side-panel .navigator-panel__about :is(h2, p) {
   flex: none;
   line-height: var(--oct-leading-detail);
   white-space: nowrap;
 }
 
+.navigator-panel--workspace .navigator-panel__about p,
+.navigator-panel--dock .navigator-panel__about p,
 .navigator-side-panel .navigator-panel__about p {
   display: flex;
   flex: 0 1 auto;
   min-width: 0;
 }
 
+.navigator-panel--workspace .navigator-panel__detail,
+.navigator-panel--dock .navigator-panel__detail,
 .navigator-side-panel .navigator-panel__detail {
   min-width: 0;
   overflow: hidden;
   text-overflow: ellipsis;
 }
 
+.navigator-panel--workspace .navigator-panel__answering,
+.navigator-panel--dock .navigator-panel__answering,
 .navigator-side-panel .navigator-panel__answering {
   flex: none;
   white-space: pre;
@@ -83,13 +129,18 @@
 .navigator-panel__face {
   display: inline-flex;
   flex: none;
-  width: 28px;
-  height: 28px;
+  width: 24px;
+  height: 24px;
   align-items: center;
   justify-content: center;
   border-radius: var(--oct-radius-pill);
   background: color-mix(in oklab, var(--oct-accent) 16%, transparent);
-  color: var(--oct-accent);
+  color: var(--oct-accent-fg);
+}
+
+.navigator-panel--dock .navigator-panel__face {
+  width: 20px;
+  height: 20px;
 }
 
 /* The dialog's own title size is for a dialog about one question; here the
@@ -120,22 +171,84 @@
   background: var(--octant-control);
 }
 
-/* What is waiting and running sits between the head and the conversation, on
-   the head's inset less the rows' own padding, and ends in a hairline so the
-   thread below starts as its own thing. */
+/* Active waiting/running work sits in a calm grouped hairline card above the
+   conversation rather than floating raw rows across an inset divider. */
 .navigator-panel > .active-work-digest {
-  margin: 0 calc(var(--navigator-inset) - var(--oct-space-2));
-  padding-bottom: var(--oct-space-2);
-  box-shadow: inset 0 -1px 0 var(--oct-border-soft);
+  margin: var(--oct-space-2) var(--navigator-inset) var(--oct-space-1);
+  padding: var(--oct-space-2) var(--oct-space-3);
+  border: 1px solid var(--oct-border-soft);
+  border-radius: var(--oct-radius-md);
+  background: var(--oct-fill-2);
+}
+
+.navigator-panel--workspace > .active-work-digest {
+  width: min(calc(100% - var(--oct-space-8)), 760px);
+  margin: var(--oct-space-3) auto var(--oct-space-1);
+}
+
+/* Centered setup card when Navigator has no model chosen yet, replacing a
+   top-left stub above an empty pane. */
+.navigator-panel__setup {
+  display: grid;
+  flex: 1 1 auto;
+  place-items: center;
+  padding: var(--oct-space-6) var(--navigator-inset);
+}
+
+.navigator-panel__setup-card {
+  display: grid;
+  width: min(100%, 360px);
+  justify-items: center;
+  gap: var(--oct-space-2);
+  padding: var(--oct-space-6) var(--oct-space-5);
+  border: 1px solid var(--oct-border-soft);
+  border-radius: var(--oct-radius-lg);
+  background: var(--oct-fill-2);
+  color: var(--oct-fg);
+  text-align: center;
+}
+
+.navigator-panel__setup-face {
+  display: inline-flex;
+  width: 40px;
+  height: 40px;
+  align-items: center;
+  justify-content: center;
+  margin-bottom: var(--oct-space-1);
+  border: 1px solid color-mix(in oklab, var(--oct-accent) 26%, transparent);
+  border-radius: var(--oct-radius-md);
+  background: color-mix(in oklab, var(--oct-accent) 14%, transparent);
+  color: var(--oct-accent-fg);
+}
+
+.navigator-panel__setup-card strong {
+  font-size: var(--oct-text-base);
+  font-weight: var(--oct-weight-strong);
+}
+
+.navigator-panel__setup-card p {
+  margin: 0;
+  color: var(--oct-muted);
+  font-size: var(--oct-text-sm);
+  line-height: var(--oct-leading-body);
+}
+
+.navigator-panel__setup-action {
+  margin-top: var(--oct-space-2);
 }
 
 .navigator-panel__notice {
   display: grid;
   gap: var(--oct-space-2);
   justify-items: start;
-  margin: 0 var(--navigator-inset) var(--navigator-inset);
+  margin: var(--oct-space-3) var(--navigator-inset) var(--navigator-inset);
   color: var(--oct-fg);
   font-size: var(--oct-text-sm);
+}
+
+.navigator-panel--workspace .navigator-panel__notice {
+  width: min(calc(100% - var(--oct-space-8)), 760px);
+  margin: var(--oct-space-4) auto;
 }
 
 .navigator-panel__notice p {
@@ -144,16 +257,20 @@
   font-size: var(--oct-text-sm);
 }
 
-/* The model chooser is the notice's one action. Its trigger is drawn for a
-   composer's foot, where it is a quiet label; alone here it read as a line of
-   text. */
+/* The model chooser is the setup card's primary action. Its trigger is drawn
+   for a composer's foot, where it is a quiet label; here it reads as a clear
+   filled control. */
+.navigator-panel__setup-action .composer-model-picker__trigger,
 .navigator-panel__notice .composer-model-picker__trigger {
+  min-height: 32px;
   padding-inline: var(--oct-space-3);
+  border: 1px solid var(--oct-border-soft);
   border-radius: var(--oct-radius-sm);
   color: var(--oct-fg);
   background: var(--octant-control);
 }
 
+.navigator-panel__setup-action .composer-model-picker__trigger:hover,
 .navigator-panel__notice .composer-model-picker__trigger:hover {
   background: var(--octant-control-hover);
 }
@@ -168,13 +285,16 @@
   overflow: hidden;
 }
 
-/* The thread lays itself out on the window's gutter, which is 20px a side in
-   a wide window and nothing in a narrow one, where the pane supplies it. Here
-   the panel is the pane: the thread takes the head's inset at every width, so
-   its text starts under the title. */
-.navigator-panel__conversation {
+/* Narrow embedded fronts (dock tab, side panel, popover, Zen) match the
+   panel's own inset; the full-width workspace view keeps the normal centered
+   thread column measure. */
+.navigator-panel:not(.navigator-panel--workspace) .navigator-panel__conversation {
   --oct-thread-gutter: calc(var(--navigator-inset) * 2);
   --oct-thread-column: calc(100% - var(--oct-thread-gutter));
+}
+
+.navigator-panel--dock {
+  --navigator-inset: var(--oct-space-3);
 }
 
 /* The workspace paints the main window's page colour. Inside Navigator that
@@ -198,7 +318,7 @@
   align-items: center;
   justify-content: space-between;
   gap: var(--oct-space-2);
-  padding: 0 var(--oct-space-2) var(--oct-space-2) var(--navigator-inset);
+  padding: var(--oct-space-2) var(--oct-space-3) var(--oct-space-2) var(--navigator-inset);
   color: var(--oct-muted);
   font-size: var(--oct-text-xs);
 }

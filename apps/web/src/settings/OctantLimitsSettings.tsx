@@ -15,6 +15,8 @@ import {
   MAX_THREAD_WAKEUPS_WAITING_SETTING,
 } from "@octant/contracts";
 import {
+  DEFAULT_BROWSER_RECORDING_FRAME_RATE,
+  DEFAULT_BROWSER_RECORDING_SIZE_LIMIT_MEGABYTES,
   DEFAULT_BROWSER_WAIT_LIMIT_MINUTES,
   MAX_BROWSER_WAIT_LIMIT_MINUTES_SETTING,
 } from "@octant/contracts/browser-automation";
@@ -37,7 +39,14 @@ import {
   MAX_THREAD_MESSAGES_PER_TURN_SETTING,
   type ShellSettings,
 } from "@octant/contracts/shell";
+import {
+  DEFAULT_PICK_COMPONENT_DEPTH,
+  DEFAULT_PICK_COMPONENT_PROPERTY_READS,
+  MAX_PICK_COMPONENT_DEPTH_SETTING,
+  MAX_PICK_COMPONENT_PROPERTY_READS_SETTING,
+} from "@octant/contracts/product-feedback";
 import { OctantNumberStepper } from "../ui/base/OctantNumberStepper";
+import { OctantSelectField } from "../ui/base/OctantSelect";
 import { OctantSwitch } from "../ui/base/OctantSwitch";
 import { SettingRow, SettingsSection } from "./primitives";
 import { settingId } from "./registry";
@@ -54,6 +63,8 @@ type LimitKey =
   | "siblingThreadReadsPerTurn"
   | "siblingThreadWaitsPerTurn"
   | "browserWaitLimitMinutes"
+  | "pickComponentPropertyReads"
+  | "pickComponentDepth"
   | "childRunWaitLimitSeconds"
   | "shieldDenialsInARow"
   | "shieldDenialsPerThread"
@@ -179,7 +190,7 @@ const SECTIONS: ReadonlyArray<{ readonly title: string; readonly rows: ReadonlyA
           id: "coordinators-per-project",
           label: "Coordinators per Project",
           description:
-            "How many coordinator threads one Code Project may have, its planner included.",
+            "How many coordinator threads one Code Project may have, including the coordinator designated for board surveys.",
           more: "Lowering it stops no coordinator that already exists.",
           defaultValue: MAX_COORDINATORS_PER_PROJECT,
           max: MAX_COORDINATORS_PER_PROJECT_SETTING,
@@ -266,6 +277,31 @@ const SECTIONS: ReadonlyArray<{ readonly title: string; readonly rows: ReadonlyA
         },
       ],
     },
+    {
+      title: "Pick element",
+      rows: [
+        {
+          key: "pickComponentPropertyReads",
+          id: "pick-component-property-reads",
+          label: "Property reads per picked element",
+          description:
+            "How many of a picked element's objects the Browser may list to find its component and source.",
+          more: "Past it, the pick still adds the element, without the component.",
+          defaultValue: DEFAULT_PICK_COMPONENT_PROPERTY_READS,
+          max: MAX_PICK_COMPONENT_PROPERTY_READS_SETTING,
+        },
+        {
+          key: "pickComponentDepth",
+          id: "pick-component-depth",
+          label: "Objects deep per picked element",
+          description:
+            "How many objects deep the Browser may follow from a picked element to find its component.",
+          more: "Past it, the pick still adds the element, without the component.",
+          defaultValue: DEFAULT_PICK_COMPONENT_DEPTH,
+          max: MAX_PICK_COMPONENT_DEPTH_SETTING,
+        },
+      ],
+    },
   ];
 
 function limitPatch(key: LimitKey, value: number): Partial<ShellSettings> {
@@ -328,11 +364,70 @@ export function OctantLimitsSettings(props: {
           </div>
         </SettingsSection>
       ))}
+      <SettingsSection title="Browser recording">
+        <div className="setgroup">
+          <SettingRow
+            atDefault={
+              props.settings.browserRecordingFrameRate === DEFAULT_BROWSER_RECORDING_FRAME_RATE
+            }
+            defaultValue={String(DEFAULT_BROWSER_RECORDING_FRAME_RATE)}
+            description="How many frames a second a Browser recording keeps."
+            more="60 shows quick movement more smoothly and makes the video about twice as large."
+            focused={props.focusedSetting === settingId("browser-recording-frame-rate")}
+            label="Browser recording, frames a second"
+            scope="host"
+            settingId="browser-recording-frame-rate"
+          >
+            <OctantSelectField
+              aria-label="Browser recording, frames a second"
+              className="settings-view__select"
+              onValueChange={(value) =>
+                props.onSettingsChange({ browserRecordingFrameRate: value === "60" ? 60 : 30 })
+              }
+              options={[
+                { id: "30", label: "30" },
+                { id: "60", label: "60" },
+              ]}
+              value={String(props.settings.browserRecordingFrameRate)}
+            />
+          </SettingRow>
+          <SettingRow
+            atDefault={
+              props.settings.browserRecordingSizeLimitMegabytes ===
+              DEFAULT_BROWSER_RECORDING_SIZE_LIMIT_MEGABYTES
+            }
+            defaultValue={`${DEFAULT_BROWSER_RECORDING_SIZE_LIMIT_MEGABYTES} MiB`}
+            description="How large a Browser recording may grow before it stops on its own."
+            more="A recording that reaches it stops taking frames and is kept up to there. 200 MiB is the most a recording can hold: it travels as one piece of text, and larger would not fit."
+            focused={props.focusedSetting === settingId("browser-recording-size-limit")}
+            label="Browser recording, size limit"
+            scope="host"
+            settingId="browser-recording-size-limit"
+          >
+            <OctantSelectField
+              aria-label="Browser recording, size limit"
+              className="settings-view__select"
+              onValueChange={(value) =>
+                props.onSettingsChange({
+                  browserRecordingSizeLimitMegabytes:
+                    value === "200" ? 200 : value === "100" ? 100 : 50,
+                })
+              }
+              options={[
+                { id: "50", label: "50 MiB" },
+                { id: "100", label: "100 MiB" },
+                { id: "200", label: "200 MiB" },
+              ]}
+              value={String(props.settings.browserRecordingSizeLimitMegabytes)}
+            />
+          </SettingRow>
+        </div>
+      </SettingsSection>
       <SettingsSection title="Automations">
         <div className="setgroup">
           <SettingRow
             description="An automation an agent suggests while its thread runs at Full access starts enabled, with no card."
-            more="Off, it is created paused and waits for you to turn it on. An automation you asked for starts enabled at every level, and below Full access a suggested one waits for you to confirm its card."
+            more="Off, it is created paused and waits for you to turn it on. An automation you asked for starts enabled; under Strict or once its thread has read outside content, it starts paused unless its thread runs at Full access with this switch on. Outside Strict, one asked for in a Chat that has read outside content waits for your card. Below Full access a suggested one starts paused, or waits for your card under Strict."
             focused={props.focusedSetting === settingId("agent-routines-start-active")}
             label="Start agent-created automations active at Full access"
             scope="host"
@@ -343,6 +438,22 @@ export function OctantLimitsSettings(props: {
               label="Start agent-created automations active at Full access"
               onCheckedChange={(checked) =>
                 props.onSettingsChange({ agentRoutinesStartActiveAtFullAccess: checked })
+              }
+            />
+          </SettingRow>
+          <SettingRow
+            description="An agent that sets up a repeating automation in its own thread waits for you to confirm its card."
+            more="Off, such an automation is created at once at the level of the turn that set it up. Plan never creates one, and under Strict it always waits for your card."
+            focused={props.focusedSetting === settingId("agent-in-thread-routines-card")}
+            label="Confirm automations an agent repeats in its own thread"
+            scope="host"
+            settingId="agent-in-thread-routines-card"
+          >
+            <OctantSwitch
+              checked={props.settings.agentInThreadRoutinesWaitForCard}
+              label="Confirm automations an agent repeats in its own thread"
+              onCheckedChange={(checked) =>
+                props.onSettingsChange({ agentInThreadRoutinesWaitForCard: checked })
               }
             />
           </SettingRow>

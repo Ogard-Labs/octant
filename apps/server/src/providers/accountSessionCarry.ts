@@ -6,6 +6,7 @@ import type {
   ProviderResumeCursor,
   ProviderSessionId,
 } from "@octant/contracts";
+import { providerCopiesSessionBetweenAccounts } from "@octant/domain";
 import type { ProviderDriver } from "@octant/provider-sdk";
 import { Effect } from "effect";
 
@@ -66,6 +67,12 @@ export function makeAccountSessionCarrier(dependencies: {
     // its runtime keeps a session; a driver that cannot carry one, or a
     // cursor from another runtime, keeps the text handoff.
     if (from.driverKind !== to.driverKind || request.resumeCursor.driverKind !== to.driverKind)
+      return { status: "text", cause: "provider-cannot-carry" };
+    // Before the turn is sent the window says whether the session may come
+    // along, and it reads the shared rule to say it. A provider that rule does
+    // not name keeps the text handoff here too, so what the person was told
+    // and what the host does cannot drift apart when a driver learns to carry.
+    if (!providerCopiesSessionBetweenAccounts(to.driverKind))
       return { status: "text", cause: "provider-cannot-carry" };
     const nativeSessions = dependencies.resolveDriver(request.toInstanceId)?.nativeSessions;
     const carrySession = nativeSessions?.carry;

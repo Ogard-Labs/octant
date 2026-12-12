@@ -311,6 +311,8 @@ export interface WorkThreadServiceDependencies {
   readonly runningSubagentCounts?: () => ReadonlyMap<string, number>;
   /** Starting or running terminal counts keyed by Work thread id, for sidebar rows. */
   readonly runningTerminalCounts?: () => ReadonlyMap<string, number>;
+  /** Active designated Work coordinator thread ids, included in bootstrap and navigation. */
+  readonly coordinatorThreadIds?: () => ReadonlyArray<WorkThreadId>;
 }
 
 /**
@@ -341,6 +343,11 @@ export interface WorkThreadExecutionContext {
    * person at this host.
    */
   readonly actor?: EventActor;
+  /**
+   * Set only by the host's Work coordinator when creating a sibling Work worker
+   * thread. No wire command carries it.
+   */
+  readonly coordinatorThreadId?: WorkThreadId;
   /**
    * Set only by the host's usage-limit defaults when the person's "Resume at
    * reset by default" setting arms a resume: the record says so. No wire
@@ -387,6 +394,7 @@ export class WorkThreadService {
   readonly #threadsWaitingSince: WorkThreadServiceDependencies["threadsWaitingSince"];
   readonly #runningSubagentCounts: WorkThreadServiceDependencies["runningSubagentCounts"];
   readonly #runningTerminalCounts: WorkThreadServiceDependencies["runningTerminalCounts"];
+  readonly #coordinatorThreadIds: WorkThreadServiceDependencies["coordinatorThreadIds"];
 
   constructor(dependencies: WorkThreadServiceDependencies) {
     this.#moveHold = dependencies.moveHold;
@@ -397,6 +405,7 @@ export class WorkThreadService {
     this.#threadsWaitingSince = dependencies.threadsWaitingSince;
     this.#runningSubagentCounts = dependencies.runningSubagentCounts;
     this.#runningTerminalCounts = dependencies.runningTerminalCounts;
+    this.#coordinatorThreadIds = dependencies.coordinatorThreadIds;
     this.#persistence = dependencies.persistence;
     this.#projects = dependencies.projects;
     this.#projection = dependencies.projection;
@@ -686,10 +695,53 @@ export class WorkThreadService {
           });
         }
       }
-      return decodeWorkThreadBootstrap({ threads, runtime, settings: this.#currentSettings() });
+      const coordinatorThreadIds = this.#visibleCoordinatorThreadIds(threads);
+      return decodeWorkThreadBootstrap({
+        threads,
+        runtime,
+        settings: this.#currentSettings(),
+        ...(coordinatorThreadIds === undefined ? {} : { coordinatorThreadIds }),
+      });
     } catch (error) {
       throw this.#mapFailure(error);
     }
+  }
+
+  /** Turns on message wake on a newly designated Work coordinator thread if off. */
+  enableMessageWakeForCoordinator(threadId: WorkThreadId, actor: EventActor): void {
+    const current = this.#projection.read(threadId);
+    if (current === undefined || current.lifecycle !== "active" || current.messageWake === true) {
+      return;
+    }
+    const updated = decodeWorkThread({
+      ...current,
+      messageWake: true,
+      version: current.version + 1,
+      updatedAt: decodeTimestamp(this.#clock()),
+    });
+    this.#append(
+      current.id,
+      current.version,
+      "work.thread-updated@1",
+      { kind: "thread-updated", thread: updated },
+      actor,
+    );
+    this.#projection.apply({ kind: "thread-updated", thread: updated });
+  }
+
+  #visibleCoordinatorThreadIds(
+    threads: ReadonlyArray<WorkThread>,
+  ): ReadonlyArray<WorkThreadId> | undefined {
+    const raw = this.#coordinatorThreadIds?.();
+    if (raw === undefined) return undefined;
+    const listed = new Set(
+      threads
+        .filter(
+          (thread) => thread.lifecycle === "active" && thread.coordinatorThreadId === undefined,
+        )
+        .map((thread) => String(thread.id)),
+    );
+    return raw.filter((id) => listed.has(String(id)));
   }
 
   #latestTurn(threadId: WorkThreadId): WorkTurnState | undefined {
@@ -707,7 +759,10 @@ export class WorkThreadService {
   #waitingFacts(
     thread: WorkThread,
     activity: WorkThreadRuntimeActivity,
-  ): Pick<WorkThreadNavigationRuntime, "awaitingInput" | "awaitingKind" | "limited"> {
+  ): Pick<
+    WorkThreadNavigationRuntime,
+    "awaitingInput" | "awaitingKind" | "limited" | "latestTurnFailed" | "stoppedTurnId"
+  > {
     const turn = this.#latestTurn(thread.id);
     const stop = currentUsageLimitStop(
       thread,
@@ -715,23 +770,36 @@ export class WorkThreadService {
         ? undefined
         : { state: turn.status, limit: turn.failure?.usageLimit, turnId: String(turn.turnId) },
     );
-    const limited = stop === undefined ? {} : { limited: limitedThreadFact(stop.limit) };
+    // Names the stopped turn, so a client announces a standing stop once
+    // rather than on every window load.
+    const limited =
+      stop === undefined || turn === undefined
+        ? {}
+        : { limited: limitedThreadFact(stop.limit), stoppedTurnId: turn.turnId };
     // A stop a move released is no longer current, but its turn still reads
     // `waiting` with nothing asked of the person, so it stays out of Needs you.
     const stoppedOnLimit = turn?.status === "waiting" && turn.failure?.usageLimit !== undefined;
     if (stoppedOnLimit && activity.waitsOnTurnAlone === true) return limited;
+    // A turn a restart cut off is journaled failed with the category
+    // `interrupted`, which Chat and Code call interrupted, not failed. A fork's
+    // copy of a source turn failed in the source thread, not in this one.
+    const failed =
+      turn?.status === "failed" &&
+      turn.failure?.category !== "interrupted" &&
+      turn.carriedFrom === undefined;
     return {
       // Carried only when true, so an idle row's payload stays as it was.
       ...(activity.awaitingInput === true ? { awaitingInput: true } : {}),
       ...(activity.awaitingKind === undefined ? {} : { awaitingKind: activity.awaitingKind }),
       ...limited,
+      ...(failed ? { latestTurnFailed: true, stoppedTurnId: turn.turnId } : {}),
     };
   }
 
   #waitingSinceFor(
     thread: WorkThread,
     activity: WorkThreadRuntimeActivity,
-    waitingFacts: Pick<WorkThreadNavigationRuntime, "awaitingInput" | "awaitingKind" | "limited">,
+    waitingFacts: Pick<WorkThreadNavigationRuntime, "awaitingInput">,
     waits: ReadonlyMap<string, string> | undefined,
   ): UtcTimestamp | undefined {
     if (
@@ -792,15 +860,54 @@ export class WorkThreadService {
    * Root validation belongs to bootstrap and command admission; performing it
    * here would turn an ordinary sidebar tick into filesystem observation.
    */
+  listActiveThreads(_authenticatedWindowId: WindowId): ReadonlyArray<WorkThread> {
+    this.#assertReady();
+    return this.#projection.list().filter((thread) => {
+      if (thread.lifecycle !== "active") return false;
+      if (this.#serverProjects?.holdsThread(thread) === true) return true;
+      const project = this.#persistence.readProject(thread.projectId);
+      return project?.type === "work" && project.lifecycle === "active";
+    });
+  }
+
+  /**
+   * Running Work threads for lightweight fleet/status polling without loading
+   * reminders, waits, subagent counts, or terminal counts.
+   */
+  async runningThreads(authenticatedWindowId: WindowId): Promise<
+    ReadonlyArray<{
+      readonly threadId: string;
+      readonly title: string;
+      readonly projectId: ProjectId;
+      readonly turnStartedAt?: string;
+    }>
+  > {
+    this.#assertReady();
+    if (this.#observeRuntime === undefined) return [];
+    const threads = this.listActiveThreads(authenticatedWindowId);
+    const running: Array<{
+      readonly threadId: string;
+      readonly title: string;
+      readonly projectId: ProjectId;
+      readonly turnStartedAt?: string;
+    }> = [];
+    for (const thread of threads) {
+      const activity = await this.#observeRuntime(thread.id);
+      if (!activity.executing) continue;
+      running.push({
+        threadId: String(thread.id),
+        title: thread.title,
+        projectId: thread.projectId,
+        ...(activity.turnStartedAt === undefined ? {} : { turnStartedAt: activity.turnStartedAt }),
+      });
+    }
+    return running;
+  }
+
   async navigation(_authenticatedWindowId: WindowId): Promise<WorkThreadNavigation> {
     this.#assertReady();
     try {
-      const threads = this.#projection.list().filter((thread) => {
-        if (thread.lifecycle !== "active") return false;
-        if (this.#serverProjects?.holdsThread(thread) === true) return true;
-        const project = this.#persistence.readProject(thread.projectId);
-        return project?.type === "work" && project.lifecycle === "active";
-      });
+      const threads = this.listActiveThreads(_authenticatedWindowId);
       const reminders = await this.#dueRemindersByThread(threads);
       const waits = this.#threadsWaitingSince?.(threads.map((thread) => String(thread.id)));
       const runningSubagents = this.#runningSubagentCounts?.();
@@ -827,7 +934,12 @@ export class WorkThreadService {
           ...(runningTerminalCount > 0 ? { runningTerminalCount } : {}),
         });
       }
-      return decodeWorkThreadNavigation({ threads, runtime });
+      const coordinatorThreadIds = this.#visibleCoordinatorThreadIds(threads);
+      return decodeWorkThreadNavigation({
+        threads,
+        runtime,
+        ...(coordinatorThreadIds === undefined ? {} : { coordinatorThreadIds }),
+      });
     } catch (error) {
       throw this.#mapFailure(error);
     }
@@ -1014,6 +1126,23 @@ export class WorkThreadService {
           ...((command.restartContinuation ?? current.restartContinuation) === false
             ? { restartContinuation: false }
             : {}),
+          ...((command.coordinatorStarting ?? current.coordinatorStarting) === undefined
+            ? {}
+            : { coordinatorStarting: command.coordinatorStarting ?? current.coordinatorStarting }),
+          ...((command.coordinatorStartingByProject ?? current.coordinatorStartingByProject) ===
+          undefined
+            ? {}
+            : {
+                coordinatorStartingByProject:
+                  command.coordinatorStartingByProject ?? current.coordinatorStartingByProject,
+              }),
+          ...((command.coordinatorOpenWorkerLimit ?? current.coordinatorOpenWorkerLimit) ===
+          undefined
+            ? {}
+            : {
+                coordinatorOpenWorkerLimit:
+                  command.coordinatorOpenWorkerLimit ?? current.coordinatorOpenWorkerLimit,
+              }),
           version: command.expectedVersion + 1,
           updatedAt: decodeTimestamp(this.#clock()),
         });
@@ -1198,6 +1327,9 @@ export class WorkThreadService {
           // Strict is stored only when the request chose; otherwise the
           // thread follows its Project and Settings at each launch.
           ...(command.strict === undefined ? {} : { strict: command.strict }),
+          ...(executionContext?.coordinatorThreadId === undefined
+            ? {}
+            : { coordinatorThreadId: executionContext.coordinatorThreadId }),
           version: 1,
           createdAt: decodeTimestamp(this.#clock()),
           updatedAt: decodeTimestamp(this.#clock()),
@@ -1557,10 +1689,44 @@ export class WorkThreadService {
           version: command.expectedVersion + 1,
           updatedAt: decodeTimestamp(this.#clock()),
         });
-        this.#append(current.id, command.expectedVersion, "work.thread-updated@1", {
-          kind: "thread-updated",
-          thread: updated,
+        this.#append(
+          current.id,
+          command.expectedVersion,
+          "work.thread-updated@1",
+          {
+            kind: "thread-updated",
+            thread: updated,
+          },
+          actor,
+        );
+        this.#projection.apply({ kind: "thread-updated", thread: updated });
+        return { kind: "thread-updated", thread: updated };
+      }
+      if (command.kind === "set-work-thread-coordinator-wake") {
+        if (current.coordinatorThreadId === undefined) {
+          throw this.#failure("invalid", "Only a worker thread has a coordinator to wake for.");
+        }
+        const off = !command.wake;
+        if ((current.coordinatorWakeOff === true) === off) {
+          return { kind: "thread-updated", thread: current };
+        }
+        const { coordinatorWakeOff: _off, ...rest } = current;
+        const updated = decodeWorkThread({
+          ...rest,
+          ...(off ? { coordinatorWakeOff: true } : {}),
+          version: command.expectedVersion + 1,
+          updatedAt: decodeTimestamp(this.#clock()),
         });
+        this.#append(
+          current.id,
+          command.expectedVersion,
+          "work.thread-updated@1",
+          {
+            kind: "thread-updated",
+            thread: updated,
+          },
+          actor,
+        );
         this.#projection.apply({ kind: "thread-updated", thread: updated });
         return { kind: "thread-updated", thread: updated };
       }

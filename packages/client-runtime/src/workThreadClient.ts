@@ -1,8 +1,17 @@
 import {
+  decodeProjectId,
   decodeWorkBoardQuery,
+  decodeWorkCoordinatorCommand,
+  decodeWorkCoordinatorProposalCommand,
   decodeWorkThreadCommand,
+  type ProjectId,
   type WorkBoardQuery,
   WorkBoardView,
+  type WorkCoordinatorCommand,
+  WorkCoordinatorCommandOutcome,
+  type WorkCoordinatorProposalCommand,
+  WorkCoordinatorProposalOutcome,
+  WorkCoordinatorView,
   WorkThreadBootstrap,
   WorkThreadNavigation,
   type WorkThreadCommand,
@@ -25,6 +34,14 @@ export interface WorkThreadClient {
   queryBoard(query: WorkBoardQuery): Promise<WorkBoardView>;
   /** Message search over the Work threads the host lists for this window. */
   searchTranscript(query: string): Promise<WorkTranscriptSearch>;
+  /** Reads a Work Project's coordinator designation and pending/recent proposals. */
+  readCoordinator?(projectId: ProjectId): Promise<WorkCoordinatorView>;
+  /** Designates or clears a Work Project's coordinator thread. */
+  executeCoordinator?(command: WorkCoordinatorCommand): Promise<WorkCoordinatorCommandOutcome>;
+  /** Confirms or declines a proposed Work worker thread. */
+  executeCoordinatorProposal?(
+    command: WorkCoordinatorProposalCommand,
+  ): Promise<WorkCoordinatorProposalOutcome>;
 }
 
 export class WorkThreadClientFailure extends Error {
@@ -206,6 +223,134 @@ export function createWorkThreadClient(options: WorkThreadClientOptions): WorkTh
       } catch {
         throw new WorkThreadClientFailure(
           "Work thread service returned an invalid board response.",
+          0,
+        );
+      }
+    },
+
+    async readCoordinator(projectId) {
+      let validated: ProjectId;
+      try {
+        validated = decodeProjectId(projectId);
+      } catch {
+        throw new WorkThreadClientFailure("Work Project id is invalid.", 0);
+      }
+
+      let response: Response;
+      try {
+        response = await fetch(
+          new URL(
+            `/api/work/coordinator/${encodeURIComponent(String(validated))}`,
+            options.baseUrl,
+          ).toString(),
+          {
+            method: "GET",
+            headers: { "x-octant-window-capability": options.windowCapability },
+          },
+        );
+      } catch {
+        throw new WorkThreadClientFailure("Work coordinator service is unavailable.", 0);
+      }
+
+      const body: unknown = await response.json().catch(() => ({}));
+      if (!response.ok) {
+        throw new WorkThreadClientFailure(
+          responseMessage(body, "Work coordinator state could not be loaded."),
+          response.status,
+        );
+      }
+
+      try {
+        return decodeHostAnswer(WorkCoordinatorView)(body);
+      } catch {
+        throw new WorkThreadClientFailure(
+          "Work coordinator service returned an invalid response.",
+          0,
+        );
+      }
+    },
+
+    async executeCoordinator(command) {
+      let validated: WorkCoordinatorCommand;
+      try {
+        validated = decodeWorkCoordinatorCommand(command);
+      } catch {
+        throw new WorkThreadClientFailure("Work coordinator command is invalid.", 0);
+      }
+
+      let response: Response;
+      try {
+        response = await fetch(
+          new URL("/api/work/coordinator/commands", options.baseUrl).toString(),
+          {
+            method: "POST",
+            headers: {
+              "content-type": "application/json",
+              "x-octant-window-capability": options.windowCapability,
+            },
+            body: JSON.stringify(validated),
+          },
+        );
+      } catch {
+        throw new WorkThreadClientFailure("Work coordinator service is unavailable.", 0);
+      }
+
+      const body: unknown = await response.json().catch(() => ({}));
+      if (!response.ok) {
+        throw new WorkThreadClientFailure(
+          responseMessage(body, "Work coordinator command failed."),
+          response.status,
+        );
+      }
+
+      try {
+        return decodeHostAnswer(WorkCoordinatorCommandOutcome)(body);
+      } catch {
+        throw new WorkThreadClientFailure(
+          "Work coordinator service returned an invalid command response.",
+          0,
+        );
+      }
+    },
+
+    async executeCoordinatorProposal(command) {
+      let validated: WorkCoordinatorProposalCommand;
+      try {
+        validated = decodeWorkCoordinatorProposalCommand(command);
+      } catch {
+        throw new WorkThreadClientFailure("Work coordinator proposal command is invalid.", 0);
+      }
+
+      let response: Response;
+      try {
+        response = await fetch(
+          new URL("/api/work/coordinator/proposals/commands", options.baseUrl).toString(),
+          {
+            method: "POST",
+            headers: {
+              "content-type": "application/json",
+              "x-octant-window-capability": options.windowCapability,
+            },
+            body: JSON.stringify(validated),
+          },
+        );
+      } catch {
+        throw new WorkThreadClientFailure("Work coordinator service is unavailable.", 0);
+      }
+
+      const body: unknown = await response.json().catch(() => ({}));
+      if (!response.ok) {
+        throw new WorkThreadClientFailure(
+          responseMessage(body, "Work coordinator proposal command failed."),
+          response.status,
+        );
+      }
+
+      try {
+        return decodeHostAnswer(WorkCoordinatorProposalOutcome)(body);
+      } catch {
+        throw new WorkThreadClientFailure(
+          "Work coordinator service returned an invalid proposal response.",
           0,
         );
       }

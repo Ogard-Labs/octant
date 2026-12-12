@@ -175,3 +175,15 @@ export function formatProfileSize(bytes: number): string {
   }
   return `${value < 10 ? value.toFixed(1) : Math.round(value)} ${units[unit]}`;
 }
+
+/** The hostname of an open HTTP(S) page, used to pre-fill one-site cookie import. */
+export function webHostnameOf(address: string | undefined): string | undefined {
+  if (address === undefined) return undefined;
+  try {
+    const parsed = new URL(address);
+    if (parsed.protocol !== "http:" && parsed.protocol !== "https:") return undefined;
+    return parsed.hostname === "" ? undefined : parsed.hostname.toLowerCase();
+  } catch {
+    return undefined;
+  }
+}

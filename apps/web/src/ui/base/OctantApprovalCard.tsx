@@ -1,6 +1,7 @@
 import {
   createContext,
   useContext,
+  useEffect,
   useLayoutEffect,
   useRef,
   useState,
@@ -31,7 +32,7 @@ export { AskAnswer } from "./AskAnswer";
 export type AskKind = "permission" | "question" | "input" | "sign-in" | "proposal";
 
 const ASK_KIND: Readonly<
-  Record<AskKind, { readonly label: string; readonly icon: IconComponent }>
+  Record<AskKind, { readonly label: string; readonly icon: IconComponent<12> }>
 > = {
   permission: { label: "Permission", icon: Shield },
   question: { label: "Question", icon: CircleHelp },
@@ -80,8 +81,7 @@ export interface OctantApprovalCardProps {
  * The one card every ask is drawn on: a head that names the kind of ask (and
  * "1 of N" when several wait), the question, what it is about, and a foot with
  * where it applies at its start and the answers at its end. Above the composer
- * it is a floating panel, apart from the composer under it; it never takes
- * focus when it appears.
+ * it is drawn as the composer's box is; it never takes focus when it appears.
  */
 export function OctantApprovalCard(props: OctantApprovalCardProps) {
   const root = useRef<HTMLElement>(null);
@@ -130,8 +130,10 @@ export function AskCardHead(props: { readonly kind: AskKind; readonly place: Ask
   const place = props.place;
   return (
     <div className="ask-card__head">
-      <Icon aria-hidden="true" className="ask-card__glyph" size={14} />
-      <span className="ask-card__kind">{kind.label}</span>
+      <span className="ask-card__badge">
+        <Icon aria-hidden="true" className="ask-card__glyph" size={12} />
+        <span className="ask-card__kind">{kind.label}</span>
+      </span>
       {place === undefined || place.total < 2 ? null : (
         // Read straight after the kind, the bare count said "Question 1 of 2",
         // the words a question set uses for its own progress; it is spoken as
@@ -185,12 +187,19 @@ export function AskCardError(props: {
  * approval gates, the script a page would run, the entry a proposal would
  * write. A long one shows its first three lines and offers the rest, so the
  * answers stay in reach; what the person says yes to is always one press from
- * being read whole.
+ * being read whole. Command and script wells set `copyable` to offer a quiet
+ * Copy control that copies the full text even while clamped.
  */
-export function AskWell(props: { readonly label: string; readonly text: string }) {
+export function AskWell(props: {
+  readonly label: string;
+  readonly text: string;
+  readonly copyable?: boolean | undefined;
+}) {
   const code = useRef<HTMLElement>(null);
   const [cut, setCut] = useState(false);
   const [open, setOpen] = useState(false);
+  const [copied, setCopied] = useState(false);
+  const resetTimer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
   useLayoutEffect(() => {
     const element = code.current;
     if (element === null || open) return;
@@ -201,6 +210,22 @@ export function AskWell(props: { readonly label: string; readonly text: string }
     observer.observe(element);
     return () => observer.disconnect();
   }, [props.text, open]);
+  useEffect(
+    () => () => {
+      if (resetTimer.current !== undefined) clearTimeout(resetTimer.current);
+    },
+    [],
+  );
+  async function copyFullText(): Promise<void> {
+    try {
+      await navigator.clipboard.writeText(props.text);
+      setCopied(true);
+      if (resetTimer.current !== undefined) clearTimeout(resetTimer.current);
+      resetTimer.current = setTimeout(() => setCopied(false), 1_500);
+    } catch {
+      setCopied(false);
+    }
+  }
   return (
     // A group carries the name: a name on the code element itself is not one
     // assistive technology has to read.
@@ -211,6 +236,18 @@ export function AskWell(props: { readonly label: string; readonly text: string }
       role="group"
     >
       <code ref={code}>{props.text}</code>
+      {props.copyable === true ? (
+        <OctantButton
+          aria-label={`Copy ${props.label.toLowerCase()}`}
+          className="approval-row__well-copy"
+          onClick={() => void copyFullText()}
+          size="xs"
+          type="button"
+          variant="ghost"
+        >
+          {copied ? "Copied" : "Copy"}
+        </OctantButton>
+      ) : null}
       {cut || open ? (
         <OctantButton
           aria-expanded={open}

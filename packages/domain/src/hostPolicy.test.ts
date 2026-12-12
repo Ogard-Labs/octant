@@ -12,4 +12,9 @@ describe("listHosts", () => {
     expect(hosts[0]?.health).toBe("healthy");
     expect(hosts[0]?.displayName).toBe("This computer");
   });
+
+  it("names the computer as a file link to it would, and leaves an empty name out", () => {
+    expect(listHosts("This Mac", "darwin", "Studio.local")[0]?.networkName).toBe("Studio.local");
+    expect(listHosts("This Mac", "darwin", "  ")[0]).not.toHaveProperty("networkName");
+  });
 });

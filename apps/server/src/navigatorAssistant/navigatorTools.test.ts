@@ -239,6 +239,25 @@ describe("Navigator's tool", () => {
     expect((await asked).result).toMatchObject({ status: "confirmed" });
   });
 
+  it("turns the thread list's headings on after the person confirms, as it does the sidebar's other look settings", async () => {
+    const { call, proposals, state, waiting } = harness();
+
+    const asked = call({
+      operation: "change-setting",
+      setting: "sidebarListHeadings",
+      value: true,
+    });
+    const proposal = await waiting();
+    expect(proposal.action).toMatchObject({
+      kind: "change-setting",
+      setting: "sidebarListHeadings",
+    });
+    await proposals.decide(windowId, { proposalId: proposal.proposalId, decision: "confirm" });
+
+    expect(state.settings.sidebarListHeadings).toBe(true);
+    expect((await asked).result).toMatchObject({ status: "confirmed" });
+  });
+
   it("refuses a setting outside its list and a value the setting does not take, with no card", async () => {
     const { call, proposals, state } = harness();
 

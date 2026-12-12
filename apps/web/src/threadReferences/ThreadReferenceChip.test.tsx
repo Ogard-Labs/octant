@@ -44,6 +44,17 @@ describe("ThreadReferenceChip", () => {
     ).toBeVisible();
   });
 
+  it("marks a working thread with the working glyph in the in-progress tone", () => {
+    // The mark was a dot, so Working, Permission and Ready differed by colour alone.
+    renderChip({ look: "reference" });
+    const mark = screen
+      .getByRole("button", { name: /^Thread:/ })
+      .querySelector(".thread-reference-state");
+    expect(mark).toHaveAttribute("data-glyph", "spinner");
+    expect(mark).toHaveAttribute("data-tone", "progress");
+    expect(mark?.querySelector("svg")).not.toBeNull();
+  });
+
   it("shows the thread's card on hover and opens the thread from it", async () => {
     const user = userEvent.setup();
     const onOpen = renderChip({ receipt: "This turn reads it." });

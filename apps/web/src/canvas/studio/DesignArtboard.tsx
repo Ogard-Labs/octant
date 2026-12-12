@@ -410,15 +410,49 @@ export function DesignArtboard({
     };
   };
 
+  const panFrameRef = useRef<number | undefined>(undefined);
+  const pendingPanRef = useRef<{ readonly x: number; readonly y: number } | undefined>(undefined);
+
+  useEffect(
+    () => () => {
+      if (panFrameRef.current !== undefined && typeof cancelAnimationFrame === "function") {
+        cancelAnimationFrame(panFrameRef.current);
+      }
+      panFrameRef.current = undefined;
+      pendingPanRef.current = undefined;
+    },
+    [],
+  );
+
   const handleViewportPointerMove = (event: PointerEvent<HTMLDivElement>) => {
     if (panDrag.current === null) return;
-    onPanChange({
+    const next = {
       x: panDrag.current.originX + (event.clientX - panDrag.current.startX),
       y: panDrag.current.originY + (event.clientY - panDrag.current.startY),
+    };
+    pendingPanRef.current = next;
+    if (typeof requestAnimationFrame !== "function") {
+      pendingPanRef.current = undefined;
+      onPanChange(next);
+      return;
+    }
+    if (panFrameRef.current !== undefined) return;
+    panFrameRef.current = requestAnimationFrame(() => {
+      panFrameRef.current = undefined;
+      const latest = pendingPanRef.current;
+      pendingPanRef.current = undefined;
+      if (latest !== undefined) onPanChange(latest);
     });
   };
 
   const handleViewportPointerUp = () => {
+    if (panFrameRef.current !== undefined && typeof cancelAnimationFrame === "function") {
+      cancelAnimationFrame(panFrameRef.current);
+      panFrameRef.current = undefined;
+    }
+    const latest = pendingPanRef.current;
+    pendingPanRef.current = undefined;
+    if (latest !== undefined) onPanChange(latest);
     panDrag.current = null;
     setIsPanningDrag(false);
   };

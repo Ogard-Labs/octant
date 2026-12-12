@@ -7,6 +7,7 @@ import {
   type ThreadMoveDestinations,
   type ThreadMoveFailureReason,
   type ThreadMovePartKind,
+  type ThreadMoveRequestId,
   type ThreadMoveSizes,
   type ThreadMoveThreadStatus,
   type ThreadMoveUnlockChallenge,
@@ -15,7 +16,7 @@ import {
 } from "@octant/contracts";
 import { Schema } from "effect";
 import type { DesktopOwnerUnlockPort } from "@octant/client-runtime";
-import { ArrowRight, ChevronRight, Globe, Laptop, Server } from "../../ui/icons";
+import { ArrowRight, HostTower, Share2 } from "../../ui/icons";
 import { lazy, Suspense, useEffect, useId, useMemo, useRef, useState } from "react";
 import {
   getInjectedHostBridge,
@@ -23,7 +24,9 @@ import {
   type HubAdministrationBridge,
 } from "../../shell/hostBridge";
 import { OctantAlert } from "../../ui/base/OctantAlert";
+import type { StatusTone } from "@octant/theme/status-presentation";
 import { OctantBadge } from "../../ui/base/OctantBadge";
+import { OctantStatusChip } from "../../ui/base/OctantStatusChip";
 import { OctantButton } from "../../ui/base/OctantButton";
 import { OctantDialog } from "../../ui/base/OctantDialog";
 import { OctantDialogPresence } from "../../ui/base/OctantDialogPresence";
@@ -86,7 +89,7 @@ export function ThreadMoveComputerCard(props: ThreadMoveComputerCardProps) {
     return (
       <EnvironmentCard caption="Computer">
         <div className="environment-move__row environment-move__row--static">
-          <EnvironmentTile icon={Laptop} />
+          <EnvironmentTile icon={HostTower} />
           <span className="environment-move__name">{props.hostName}</span>
           {/* This computer's own name is "This computer": the badge would say it twice. */}
           {!props.isThisComputer || props.hostName !== "This computer" ? (
@@ -153,12 +156,11 @@ function MovableComputerCard(props: ThreadMoveComputerCardProps & { client: Thre
             type="button"
             variant="bare"
           >
-            <EnvironmentTile icon={Laptop} />
+            <EnvironmentTile icon={HostTower} />
             <span className="environment-move__name">{props.hostName}</span>
             {pill.label === props.hostName ? null : (
-              <OctantBadge variant={pill.tone}>{pill.label}</OctantBadge>
+              <OctantStatusChip tone={pill.tone}>{pill.label}</OctantStatusChip>
             )}
-            <ChevronRight aria-hidden="true" className="environment-group__chevron" size={14} />
           </OctantButton>
           {open ? (
             <div className="environment-move__content" id={contentId}>
@@ -211,7 +213,7 @@ function MovableComputerCard(props: ThreadMoveComputerCardProps & { client: Thre
               type="button"
               variant="bare"
             >
-              <EnvironmentTile icon={Globe} />
+              <EnvironmentTile icon={Share2} />
               <span className="environment-move__name">Share with visitor…</span>
             </OctantButton>
           )}
@@ -318,6 +320,7 @@ function MovableComputerCard(props: ThreadMoveComputerCardProps & { client: Thre
                   },
                 }
               : {})}
+            {...(status?.request === undefined ? {} : { requestId: status.request.requestId })}
             projectTitle={projectChoices.find((choice) => choice.id === project)?.label}
             projectId={project === NO_PROJECT ? undefined : project}
             thread={props.thread}
@@ -363,24 +366,24 @@ function memberPill(entry: ThreadMoveDestination, mode: MovedThreadReference["mo
 
 function computerPill(status: ThreadMoveThreadStatus | undefined): {
   readonly label: string;
-  readonly tone: "secondary" | "warning" | "outline";
+  readonly tone: StatusTone;
 } {
   if (status?.sending !== undefined) {
-    return { label: `Moving ${String(percent(status.sending))}%`, tone: "outline" };
+    return { label: `Moving ${String(percent(status.sending))}%`, tone: "progress" };
   }
   if (status?.waiting !== undefined) {
     return {
       label: status.waiting.stopping === true ? "Stopping" : "Moves after this turn",
-      tone: "outline",
+      tone: "neutral",
     };
   }
   if (status?.waitingForPhone !== undefined) {
-    return { label: "Waiting for your phone", tone: "outline" };
+    return { label: "Waiting for your phone", tone: "held" };
   }
-  if (status?.arriving !== undefined) return { label: "Arriving", tone: "outline" };
-  if (status?.handedOver !== undefined) return { label: "Handed over", tone: "outline" };
-  if (status?.failure !== undefined) return { label: "Can't move", tone: "warning" };
-  return { label: "This computer", tone: "secondary" };
+  if (status?.arriving !== undefined) return { label: "Arriving", tone: "progress" };
+  if (status?.handedOver !== undefined) return { label: "Handed over", tone: "neutral" };
+  if (status?.failure !== undefined) return { label: "Can't move", tone: "negative" };
+  return { label: "This computer", tone: "neutral" };
 }
 
 /** One sentence per reason, in the words the design gives each. */
@@ -470,11 +473,11 @@ function DestinationPicker(props: {
                 disabled={!eligible(entry)}
                 value={String(entry.memberId)}
               >
-                <EnvironmentTile icon={entry.role === "hub" ? Server : Laptop} />
+                <EnvironmentTile icon={HostTower} />
                 <span className="environment-move__name">{entry.name}</span>
-                <OctantBadge variant={eligible(entry) ? "success" : "secondary"}>
+                <OctantStatusChip tone={eligible(entry) ? "positive" : "neutral"}>
                   {memberPill(entry, props.mode)}
-                </OctantBadge>
+                </OctantStatusChip>
               </OctantRadioGroupItem>
               {chosen && props.projectChoices.length > 1 ? (
                 <OctantSelectField
@@ -567,7 +570,7 @@ function MoveProgress(props: {
         className="environment-move__bar"
         role="progressbar"
       >
-        <span style={{ width: `${String(value)}%` }} />
+        <span style={{ transform: `scaleX(${String(Math.max(0, Math.min(100, value)) / 100)})` }} />
       </div>
       <p className="environment-move__sentence">
         Moving to {sending.destinationName}
@@ -696,8 +699,15 @@ function ThreadMoveSheet(props: {
   readonly onStarted: () => void;
   /** For a Code thread: Hand over instead, a quiet button at the sheet's start edge. */
   readonly onHandOver?: () => void;
+  /** The agent's move request its card showed as the sheet opened. */
+  readonly requestId?: ThreadMoveRequestId;
 }) {
   const titleId = useId();
+  // The move accepts the request the person saw, not one the agent sends
+  // while the sheet is open; the host refuses a request since replaced.
+  const [accepts] = useState(() =>
+    props.requestId === undefined ? {} : { requestId: props.requestId },
+  );
   const primary = useRef<HTMLButtonElement>(null);
   const [working, setWorking] = useState(false);
   const [problem, setProblem] = useState<string | undefined>(undefined);
@@ -721,6 +731,7 @@ function ThreadMoveSheet(props: {
           ? {}
           : { destinationProjectId: decodeProjectId(props.projectId) }),
         timing: props.busy ? whenBusy : "now",
+        ...accepts,
       });
       if (asked.status === "refused") {
         setProblem(FAILURE_SENTENCES[asked.reason]);
@@ -729,6 +740,33 @@ function ThreadMoveSheet(props: {
       props.onStarted();
     } catch {
       setProblem("This computer could not ask your phone.");
+    } finally {
+      setWorking(false);
+    }
+  };
+
+  // Without an owner's unlock the move goes on the Move in grant that
+  // computer gave this one, and arrives as that grant allows.
+  const moveOnGrant = async () => {
+    setWorking(true);
+    setProblem(undefined);
+    try {
+      const started = await props.client.start({
+        thread: props.thread,
+        destinationMemberId: member.memberId,
+        ...(props.projectId === undefined
+          ? {}
+          : { destinationProjectId: decodeProjectId(props.projectId) }),
+        timing: props.busy ? whenBusy : "now",
+        ...accepts,
+      });
+      if (started.status === "refused") {
+        setProblem(FAILURE_SENTENCES[started.reason]);
+        return;
+      }
+      props.onStarted();
+    } catch {
+      setProblem("This computer could not start the move.");
     } finally {
       setWorking(false);
     }
@@ -761,6 +799,7 @@ function ThreadMoveSheet(props: {
           ? {}
           : { destinationProjectId: decodeProjectId(props.projectId) }),
         timing: props.busy ? whenBusy : "now",
+        ...accepts,
         unlock: { challengeId: asked.challenge.challengeId, signature: signed.signature },
       });
       if (started.status === "refused") {
@@ -792,12 +831,12 @@ function ThreadMoveSheet(props: {
       </header>
       <p className="thread-move-sheet__route">
         <span className="thread-move-sheet__host">
-          <EnvironmentTile icon={Laptop} />
+          <EnvironmentTile icon={HostTower} />
           {props.hostName}
         </span>
-        <ArrowRight aria-label="to" size={14} />
+        <ArrowRight aria-label="to" size={16} />
         <span className="thread-move-sheet__host">
-          <EnvironmentTile icon={member.role === "hub" ? Server : Laptop} />
+          <EnvironmentTile icon={HostTower} />
           {member.name}
           {props.projectTitle === undefined || props.projectId === undefined
             ? null
@@ -899,7 +938,10 @@ function ThreadMoveSheet(props: {
       <p className="thread-move-sheet__consequence">
         {props.unlock === undefined
           ? `This window has no Touch ID key, so a phone that is an owner on ${member.name} confirms the move.`
-          : `Or confirm on a phone that is an owner on ${member.name}.`}
+          : `Or confirm on a phone that is an owner on ${member.name}.`}{" "}
+        {props.thread.mode === "chat"
+          ? `Without an unlock, it moves if ${member.name} accepts threads from this computer.`
+          : `Without an unlock, it moves if ${member.name} accepts threads from this computer, and below Full access only this computer's agents act on it there until a person there makes it their own.`}
       </p>
       <footer className="thread-move-sheet__foot">
         {props.onHandOver === undefined ? null : (
@@ -913,6 +955,9 @@ function ThreadMoveSheet(props: {
         )}
         <OctantButton onClick={props.onClose} variant="outline">
           Cancel
+        </OctantButton>
+        <OctantButton disabled={working} onClick={() => void moveOnGrant()} variant="outline">
+          Move without unlock
         </OctantButton>
         {props.unlock === undefined ? (
           <OctantButton disabled={working} onClick={() => void confirmOnPhone()} ref={primary}>

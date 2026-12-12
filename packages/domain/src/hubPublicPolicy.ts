@@ -10,6 +10,7 @@ import {
   type VisitorLinkGrant,
   type VisitorLinkRefusalKind,
   type WebhookRefusalKind,
+  type WebhookSignatureFormat,
   type WebhookSignatureScheme,
 } from "@octant/contracts";
 import { tailscaleAddressKey } from "./remoteAccessPolicy";
@@ -27,8 +28,12 @@ export type WebhookHeaderReading =
       readonly deliveryId?: string;
       /** Present only for a scheme that signs a timestamp. */
       readonly timestampMs?: number;
-      /** The signatures to compare: base64 for Standard Webhooks, hex for GitHub and Stripe. */
+      /**
+       * The signatures to compare: base64 for Standard Webhooks, hex for
+       * GitHub and Stripe, and the endpoint's own encoding for `hmac-sha256`.
+       */
       readonly signatures: ReadonlyArray<string>;
+      readonly encoding?: "hex" | "base64";
       readonly event?: string;
     }
   | { readonly status: "refused"; readonly kind: "missing-signature" };
@@ -50,7 +55,24 @@ function nonEmpty(value: string | undefined): string | undefined {
 export function readWebhookHeaders(
   scheme: WebhookSignatureScheme,
   headers: WebhookHeaders,
+  format?: WebhookSignatureFormat,
 ): WebhookHeaderReading {
+  if (scheme === "hmac-sha256") {
+    // The sender names no id and signs no time: the hub mints the id, and only
+    // the routine's replay key judges a repeat.
+    if (format === undefined) return MISSING;
+    const value = headers[format.header]?.trim() ?? "";
+    if (!value.startsWith(format.prefix)) return MISSING;
+    const signature = value.slice(format.prefix.length).trim();
+    if (format.encoding === "hex") {
+      return /^[0-9a-f]{64}$/i.test(signature)
+        ? { status: "read", signatures: [signature.toLowerCase()], encoding: "hex" }
+        : MISSING;
+    }
+    return /^[A-Za-z0-9+/_-]{43}={0,1}$/.test(signature)
+      ? { status: "read", signatures: [signature], encoding: "base64" }
+      : MISSING;
+  }
   if (scheme === "standard-webhooks") {
     const deliveryId = nonEmpty(headers["webhook-id"]);
     const timestamp = headers["webhook-timestamp"]?.trim() ?? "";
@@ -119,7 +141,10 @@ export function stripeEventId(body: string): string | undefined {
  */
 export function webhookDedupeKeys(
   input:
-    | { readonly scheme: "standard-webhooks" | "stripe"; readonly deliveryId: string }
+    | {
+        readonly scheme: "standard-webhooks" | "stripe" | "hmac-sha256";
+        readonly deliveryId: string;
+      }
     | { readonly scheme: "github"; readonly deliveryId: string; readonly bodyDigest: string },
 ): ReadonlyArray<string> {
   return input.scheme === "github"

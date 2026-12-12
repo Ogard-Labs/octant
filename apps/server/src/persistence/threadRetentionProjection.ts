@@ -39,6 +39,7 @@ interface TombstoneRow {
 export class ThreadRetentionProjection implements Projection {
   readonly name = "thread-retention";
   readonly dependencies: ReadonlyArray<string> = ["aggregate-heads"];
+  readonly aggregateTypes: ReadonlyArray<string> = [THREAD_RETENTION_AGGREGATE];
 
   reset(connection: SqliteConnection): void {
     connection.exec(`

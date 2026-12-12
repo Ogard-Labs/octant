@@ -214,7 +214,7 @@ export function ProtectedFilesSettings(props: ProtectedFilesSettingsProps) {
                 type="text"
                 value={draft}
               />
-              <OctantButton disabled={busy || draft.trim() === ""} size="sm" type="submit">
+              <OctantButton disabled={busy || draft.trim() === ""} type="submit">
                 Add
               </OctantButton>
             </form>

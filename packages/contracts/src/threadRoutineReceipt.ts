@@ -28,5 +28,9 @@ export const ThreadRoutineReceipt = Schema.Struct({
   trigger: AutomationScheduledTrigger,
   firstRunAt: UtcTimestamp,
   paused: Schema.Boolean,
+  /** Each run is a new turn in the thread that holds this receipt. */
+  inThread: Schema.optional(Schema.Boolean),
+  /** Each of those runs starts on a clean provider session. */
+  freshSession: Schema.optional(Schema.Boolean),
 });
 export type ThreadRoutineReceipt = typeof ThreadRoutineReceipt.Type;

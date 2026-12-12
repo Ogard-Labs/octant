@@ -1,13 +1,6 @@
 import type { ScaffoldEntry, ScaffoldRun } from "@octant/contracts/scaffolds";
 import { planScaffold } from "@octant/domain";
-import {
-  Blocks,
-  ChevronDown,
-  Code2,
-  Globe,
-  type IconComponent,
-  TabletSmartphone,
-} from "../ui/icons";
+import { Puzzle, ChevronDown, Code, Globe, type IconComponent, Smartphone } from "../ui/icons";
 import { useState } from "react";
 import { OctantButton } from "../ui/base/OctantButton";
 import { OctantInput } from "../ui/base/OctantInput";
@@ -16,8 +9,10 @@ import { OctantMenu } from "../ui/base/OctantMenu";
 /** One glyph per kind of project, so a row reads before its words are read. */
 const KIND_ICONS: Readonly<Record<ScaffoldEntry["target"], IconComponent>> = {
   "web-app": Globe,
-  "cross-platform-app": TabletSmartphone,
-  "native-apple-app": Code2,
+  // The phone, not the phone-and-tablet glyph: that one is drawn at 20 only,
+  // and these rows draw 16.
+  "cross-platform-app": Smartphone,
+  "native-apple-app": Code,
 };
 
 /** "Web app, Cross-platform app or Native Swift package": what the menu holds. */
@@ -69,7 +64,7 @@ export function ScaffoldPicker(props: ScaffoldPickerProps) {
   const anyRunnable = props.entries.some(
     (candidate) => props.runnable.get(String(candidate.id)) === true,
   );
-  const EntryIcon = entry === undefined ? Blocks : KIND_ICONS[entry.target];
+  const EntryIcon = entry === undefined ? Puzzle : KIND_ICONS[entry.target];
 
   return (
     <section aria-label="Start from a template" className="empty-start__group">

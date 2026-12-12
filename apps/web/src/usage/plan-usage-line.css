@@ -1,32 +1,75 @@
-/* Plan usage as one quiet line of text in the meta ink. Tabular figures keep
-   its width from shifting as the numbers tick, and it may shrink and clip
-   rather than push the controls beside it. A window close to its limit or
-   spent takes the warning or danger ink with a heavier weight, so the sign is
-   never colour alone (the tooltip says it in words). */
+/* Plan usage as calm centered hairline pills with a micro remaining bar.
+   Tabular figures keep pill widths steady as countdowns tick. Healthy windows
+   stay monochrome; a window low on headroom (<= 20% left) takes the strong ink
+   on a neutral fill, and only a spent one takes the held ink and its wash. */
 .plan-usage-line {
   display: inline-flex;
   flex: 0 1 auto;
-  align-items: baseline;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: center;
+  gap: var(--oct-space-2);
   min-width: 0;
-  overflow: hidden;
   color: var(--oct-meta);
   font-size: var(--oct-text-xs);
   font-variant-numeric: tabular-nums;
-  text-overflow: ellipsis;
+}
+
+.plan-usage-line__part {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--oct-space-2);
+  max-width: 100%;
+  min-width: 0;
+  padding: var(--oct-space-1) var(--oct-space-3);
+  border: 1px solid var(--oct-hairline);
+  border-radius: var(--oct-radius-sm);
+  background: color-mix(in oklab, var(--oct-fg) 4%, transparent);
+  color: var(--oct-meta);
+  line-height: 1.3;
   white-space: nowrap;
 }
 
+.plan-usage-line__text {
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.plan-usage-line__meter {
+  display: inline-block;
+  flex: none;
+  width: 28px;
+  height: 4px;
+  overflow: hidden;
+  border-radius: var(--oct-radius-pill);
+  background: color-mix(in oklab, var(--oct-fg) 10%, transparent);
+}
+
+.plan-usage-line__meter-fill {
+  display: block;
+  height: 100%;
+  border-radius: var(--oct-radius-pill);
+  background: var(--oct-meta);
+}
+
 .plan-usage-line__part[data-level="near"] {
-  color: var(--oct-warn-fg);
+  border-color: var(--octant-border-strong);
+  background: var(--oct-fg-soft);
+  color: var(--oct-fg-strong);
   font-weight: var(--oct-weight-medium);
+}
+
+.plan-usage-line__part[data-level="near"] .plan-usage-line__meter-fill {
+  background: var(--oct-fg-strong);
 }
 
 .plan-usage-line__part[data-level="spent"] {
-  color: var(--oct-danger-fg);
+  border-color: var(--octant-border-strong);
+  background: var(--oct-held-wash);
+  color: var(--octant-warning-text);
   font-weight: var(--oct-weight-medium);
 }
 
-/* The separator carries its own spaces, so the line reads and copies as text. */
-.plan-usage-line__sep {
-  white-space: pre;
+.plan-usage-line__part[data-level="spent"] .plan-usage-line__meter-fill {
+  background: var(--octant-warning-text);
 }

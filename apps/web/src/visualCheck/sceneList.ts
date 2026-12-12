@@ -81,8 +81,27 @@ export const SCENE_LIST: ReadonlyArray<SceneMeta> = [
   // "/" waits in the box; a press in it opens the command menu.
   { id: "new-thread-commands", open: ".composer-input" },
   { id: "new-thread-model-picker", open: ".composer-model-picker__trigger" },
+  // A thread's composer holding a Markdown prompt, drawn as it will read once
+  // the fenced block's colours have landed.
+  { id: "thread-composer-markdown", waitFor: "[data-composer-token]" },
+  // The picker on a thread's composer with three models and with seven, in one
+  // frame size; the seven open with the last one, the chosen one, in view. Each
+  // scene opens its picker itself, so neither names a control to click.
+  { id: "thread-model-picker-three" },
+  { id: "thread-model-picker-seven" },
+  // New thread's list of Projects over the window, and a draft with its one
+  // tool, Environment, open.
+  { id: "new-thread-projects" },
+  {
+    id: "new-thread-environment",
+    open: '.workspace-pane__header-tools [data-dock-tool="environment"]',
+  },
   { id: "first-run", narrow: true },
   { id: "code-side-panel", narrow: true },
+  // A coordinator's pane header (Workers and the Coordinator menu) over its Workers
+  // panel, and the Playbooks dialog with one run waiting at its second step.
+  { id: "coordinator-header-workers" },
+  { id: "coordinator-playbooks", narrow: true },
   { id: "settings-appearance" },
   { id: "settings-sheet-sidebar", waitFor: ".sidebar-row-layout-page" },
   {
@@ -96,11 +115,20 @@ export const SCENE_LIST: ReadonlyArray<SceneMeta> = [
   { id: "agents-table", narrow: true },
   { id: "artifacts-table", narrow: true },
   { id: "automations-table", narrow: true },
+  { id: "routine-webhook-conditions" },
+  { id: "routine-webhook-detail" },
+  {
+    id: "routine-webhook-delivery",
+    open: 'button[aria-label^="Open delivery"]',
+    waitFor: '[role="dialog"]',
+  },
+  { id: "projects-table", narrow: true },
   { id: "where-menu", open: "button[aria-label^='Where this thread works']" },
   { id: "project-picker", open: "button[aria-label^='Project:']" },
   { id: "mode-picker", open: "button[aria-haspopup='menu']" },
   { id: "rail", waitFor: ".rail-usage-ring" },
   { id: "rail-beside", open: "button[aria-label^='Account menu']" },
+  { id: "rail-usage", waitFor: ".rail-usage-ring" },
   { id: "subagent-progress", narrow: true },
   // The application ground under the sidebar and a workspace column; see
   // groundScenes.tsx for what each one covers.
@@ -150,6 +178,18 @@ export const SCENE_LIST: ReadonlyArray<SceneMeta> = [
   { id: "cards-ground-none-subtle", tolerance: GROUND_TOLERANCE },
   { id: "ground-reduced-transparency", tolerance: GROUND_TOLERANCE },
   { id: "ground-increased-contrast", tolerance: GROUND_TOLERANCE },
+  // The composer's Outside content mark at rest in the plain window, under
+  // Glass and in Mono, its review, and the attachment strip in a composer and
+  // on the message it sent; see composerScenes.tsx.
+  { id: "composer-outside-mark", narrow: true },
+  { id: "composer-outside-mark-glass" },
+  { id: "composer-outside-mark-mono" },
+  { id: "outside-content-dialog" },
+  { id: "composer-attachments", narrow: true },
+  // A PDF attachment open in its dialog: its pages drawn by the PDF renderer,
+  // and a file cut short, which the dialog calls damaged.
+  { id: "attachment-pdf" },
+  { id: "attachment-pdf-damaged" },
   { id: "questionnaire-card", narrow: true },
   { id: "questionnaire-card-paged", narrow: true },
   // The cards that ask, in the stack above a thread's composer; see askScenes.tsx.
@@ -162,10 +202,26 @@ export const SCENE_LIST: ReadonlyArray<SceneMeta> = [
     narrow: true,
     scrollTo: ".thread-pending-requests > [data-ask-kind='proposal']",
   },
+  // Decline with a reason, its field open on the first of two approvals.
+  { id: "decline-reason-card", narrow: true, open: ".provider-approval__decline" },
+  // Allow for this session beside Allow once, then as the only allow.
+  { id: "session-answer-card", narrow: true },
   { id: "sign-in-card", narrow: true },
   { id: "sign-in-card-fields", narrow: true },
   { id: "token-card", narrow: true },
   { id: "harness-approval", narrow: true },
+  // A helper opened as its own thread, waiting on its question: the card above
+  // its composer, then the same thread once the question was answered.
+  {
+    id: "helper-question-thread",
+    narrow: true,
+    waitFor: ".subagent-thread__footer .child-requests .ask-card",
+  },
+  {
+    id: "helper-question-thread-answered",
+    narrow: true,
+    waitFor: ".subagent-thread [aria-label='Your answer']",
+  },
   // The surfaces a Code thread works in; see surfaceScenes.tsx.
   {
     id: "code-transcript",
@@ -188,9 +244,17 @@ export const SCENE_LIST: ReadonlyArray<SceneMeta> = [
     id: "message-queue",
     narrow: true,
   },
+  // Links and references in a thread, each kind in one recipe.
+  { id: "reading-references" },
+  // The shared control recipes together, with the pointer on the button whose
+  // tooltip wraps.
+  { id: "control-recipes", hover: "button[data-recipe='wrapped-tooltip']" },
   // Home's board holding the gallery's widgets: CI failures with its rows, the
   // others answered or saying in one sentence why they cannot read here.
   { id: "home-cards", narrow: true },
+  // Home's board holding Your repositories, Branches with work to push,
+  // Routines due today, and Pinned threads, all answered.
+  { id: "home-more-widgets", narrow: true },
   // Home's own page: the header with its date and actions, the status line
   // and the board of fixed tiles.
   { id: "home-page", narrow: true },
@@ -218,14 +282,27 @@ export const SCENE_LIST: ReadonlyArray<SceneMeta> = [
     waitFor: ".code-editor-pane .monaco-editor .view-line span[class^='mtk']:not(.mtk1)",
   },
   { id: "review-pane", narrow: true },
+  { id: "pull-request-side-panel", narrow: true },
+  { id: "pull-request-menu", open: 'button[aria-label="More actions"]' },
+  // A pull request on the Project's Enterprise host; its link opens there.
+  { id: "pull-request-enterprise" },
+  // A Project on a recognised GitHub host with no gh sign-in, signed out.
+  { id: "pull-requests-signed-out-host" },
   { id: "browser-pane", narrow: true },
+  { id: "browser-find", narrow: true },
+  // A recording's poster, an older recording's play mark alone, a screenshot.
+  { id: "browser-captures" },
   { id: "tooltip-rail", hover: "button[aria-label='Home']", waitFor: ".rail-usage-ring" },
   // The whole window, once in each state its frame takes; see shellScenes.tsx.
   { id: "shell-open", full: true, waitFor: ".rail-usage-ring" },
-  { id: "shell-collapsed", waitFor: ".rail-usage-ring" },
-  { id: "shell-collapsed-plain", waitFor: ".rail-usage-ring" },
-  { id: "shell-hidden-no-rail", waitFor: ".open-in-menu__trigger" },
-  { id: "shell-open-no-rail", waitFor: ".open-in-menu__trigger" },
+  // At 760 with the sidebar collapsed the header is at its narrowest: its
+  // Environment mark was cut to a sliver there.
+  { id: "shell-collapsed", narrow: true, waitFor: ".rail-usage-ring" },
+  // The floating Environment over the thread at 1280 and 760: the thread's
+  // column keeps clear of the card at both.
+  { id: "shell-collapsed-plain", narrow: true, waitFor: ".rail-usage-ring" },
+  { id: "shell-hidden-no-rail", waitFor: ".project-action-buttons" },
+  { id: "shell-open-no-rail", waitFor: ".environment-open-in__menu" },
   // The Inbox reads its sources after it mounts: wait for both cards' rows.
   { id: "shell-reader", waitFor: READER_READY },
   { id: "shell-navigator", full: true, waitFor: ".rail-usage-ring" },
@@ -244,6 +321,19 @@ export const SCENE_LIST: ReadonlyArray<SceneMeta> = [
   { id: "shell-panel-split", full: true, waitFor: ".rail-usage-ring" },
   { id: "shell-panel-hidden", waitFor: ".rail-usage-ring" },
   { id: "shell-panel-asked", waitFor: ".rail-usage-ring" },
+  { id: "shell-environment-browser", full: true, waitFor: ".rail-usage-ring" },
+  { id: "shell-project-page", waitFor: ".rail-usage-ring" },
+  // The sidebar's default three-line rows, flat and with headings on, at both
+  // widths. The usage ring loads after the rows at both, so it is what to
+  // wait for: a capture taken on the rows alone drew the face without it.
+  { id: "shell-sidebar-rows", narrow: true, waitFor: ".rail-usage-ring" },
+  { id: "shell-sidebar-headings", waitFor: ".rail-usage-ring" },
+  // The window's notice stack with two notices, and the centred ⌘Q hint, over
+  // the thread with Environment's card open.
+  { id: "shell-notices-stack", narrow: true, waitFor: ".rail-usage-ring" },
+  { id: "shell-notices-quit", narrow: true, waitFor: ".rail-usage-ring" },
+  // A thread's notice standing above its composer, as a failed link does.
+  { id: "thread-notice-composer" },
 ];
 
 /** The window sizes a scene is drawn at: wide, and narrow or full where it asks. */

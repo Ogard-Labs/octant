@@ -126,7 +126,7 @@ function fixture(
         ? ({ status: "not-authorized" } as const)
         : options.authorized === "disconnected"
           ? ({ status: "disconnected" } as const)
-          : ({ status: "authorized", linkedThreadIds: [] } as const),
+          : ({ status: "authorized", host: "github.com", linkedThreadIds: [] } as const),
     ),
   };
   const merge = vi.fn(
@@ -172,27 +172,41 @@ describe("project pull-request actions", () => {
     [
       { kind: "labels", ...target, add: ["bug"], remove: ["wip"] },
       "editLabels",
-      { owner: "octant", name: "octant", number: 12, add: ["bug"], remove: ["wip"] },
+      {
+        host: "github.com",
+        owner: "octant",
+        name: "octant",
+        number: 12,
+        add: ["bug"],
+        remove: ["wip"],
+      },
     ],
     [
       { kind: "comment", ...target, body: "Thanks." },
       "comment",
-      { owner: "octant", name: "octant", number: 12, body: "Thanks." },
+      { host: "github.com", owner: "octant", name: "octant", number: 12, body: "Thanks." },
     ],
     [
       { kind: "reply", ...target, reviewThreadId: "PRRT_1", body: "Fixed." },
       "replyToReviewThread",
-      { owner: "octant", name: "octant", number: 12, threadNodeId: "PRRT_1", body: "Fixed." },
+      {
+        host: "github.com",
+        owner: "octant",
+        name: "octant",
+        number: 12,
+        threadNodeId: "PRRT_1",
+        body: "Fixed.",
+      },
     ],
     [
       { kind: "close", ...target },
       "setState",
-      { owner: "octant", name: "octant", number: 12, state: "closed" },
+      { host: "github.com", owner: "octant", name: "octant", number: 12, state: "closed" },
     ],
     [
       { kind: "reopen", ...target },
       "setState",
-      { owner: "octant", name: "octant", number: 12, state: "open" },
+      { host: "github.com", owner: "octant", name: "octant", number: 12, state: "open" },
     ],
   ] as const)(
     "does a %j for the local user and journals it once",
@@ -237,7 +251,14 @@ describe("project pull-request actions", () => {
           ),
         ).toEqual({ status: "done" });
         expect(forge.review).toHaveBeenLastCalledWith(
-          { owner: "octant", name: "octant", number: 12, event: "approve", headSha: head },
+          {
+            host: "github.com",
+            owner: "octant",
+            name: "octant",
+            number: 12,
+            event: "approve",
+            headSha: head,
+          },
           expect.any(AbortSignal),
         );
         await service.act(
@@ -459,7 +480,7 @@ describe("pull-request action context", () => {
       reviewThreads: [],
     });
     expect(f.forge.readContext).toHaveBeenCalledWith(
-      { owner: "octant", name: "octant", number: 12 },
+      { host: "github.com", owner: "octant", name: "octant", number: 12 },
       expect.any(AbortSignal),
     );
     expect(f.store.recorded()).toHaveLength(0);

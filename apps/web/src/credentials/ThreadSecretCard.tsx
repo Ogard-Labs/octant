@@ -77,6 +77,8 @@ const FAILURES: Readonly<Record<ThreadSecretFailure, string>> = {
   "refused-by-strict": "Strict does not allow that. Choose a shorter time.",
   "lifetime-not-offered": "That time is not offered for this secret. Choose another.",
   "unsupported-mode": "This thread takes no secrets.",
+  "other-purpose": "That secret was asked for another use.",
+  "origin-mismatch": "That secret is bound to another site.",
 };
 
 const NOT_A_REFERENCE = "Use a 1Password reference like op://vault/item/field.";
@@ -85,6 +87,22 @@ const MAX_VALUE_LENGTH = 4096;
 const TOO_LONG = "That is longer than 4,096 characters, so none of it was pasted.";
 const UNKNOWN_OUTCOME =
   "The result is not known. What you entered was cleared and is not sent again.";
+
+/** The host's words for what a value asked for with a purpose is used for; the agent writes none of them. */
+function purposeNote(card: Card): string | undefined {
+  switch (card.purpose) {
+    case "webhook-signing-secret":
+      return "Octant uses this only as a webhook endpoint's signing secret, replacing the one it has.";
+    case "browser-type-secret":
+      return card.targetOrigin === undefined
+        ? "Octant types this only into a page in Octant Browser."
+        : `Octant types this only into ${card.targetOrigin}.`;
+    case "computer-type-secret":
+      return "Octant types this only into a password field on this Mac.";
+    case undefined:
+      return undefined;
+  }
+}
 
 /** A request the person can still answer; any other has ended and is only recorded. */
 export function isWaitingSecret(card: Card): boolean {
@@ -113,7 +131,7 @@ export function ThreadSecretResult({ card }: { readonly card: Card }) {
   const saved = card.state === "saved";
   return (
     <div className="thread-secret-result" role="status" data-state={card.state}>
-      {saved ? <Check size={14} aria-hidden="true" /> : <Minus size={14} aria-hidden="true" />}
+      {saved ? <Check size={16} aria-hidden="true" /> : <Minus size={16} aria-hidden="true" />}
       <span>
         {card.label} ·{" "}
         {saved ? "Saved securely" : card.state === "declined" ? "Declined" : "Closed"}
@@ -266,6 +284,9 @@ function PendingCard({
           </div>
         )}
         {multiple ? <div className="thread-secret-card__fields">{fields}</div> : fields}
+        {purposeNote(card) === undefined ? null : (
+          <p className="thread-secret-card__note">{purposeNote(card)}</p>
+        )}
         {card.kind === "account-password" ? (
           <p className="thread-secret-card__warning">
             An account password unlocks this whole computer, not only what the agent asked for.
@@ -286,7 +307,7 @@ function PendingCard({
       <div className="ask-card__foot">
         <div className="ask-card__where thread-secret-card__where">
           <p id={`${id}-privacy`} className="thread-secret-card__privacy">
-            <ShieldCheck size={14} aria-hidden="true" />
+            <ShieldCheck size={16} aria-hidden="true" />
             <span>{privacyNote(card, lifetime)}</span>
           </p>
           <OctantSelectField
@@ -443,7 +464,7 @@ function SecretField(props: {
                 disabled={props.disabled}
                 onClick={() => props.onChange({ text: "" })}
               >
-                <X size={12} />
+                <X aria-hidden="true" size={12} />
               </OctantIconButton>
             ) : typed && field.secret ? (
               <OctantIconButton
@@ -457,7 +478,7 @@ function SecretField(props: {
                 onMouseDown={(event) => event.preventDefault()}
                 onClick={() => setRevealed((current) => !current)}
               >
-                {revealed ? <EyeOff size={12} /> : <Eye size={12} />}
+                {revealed ? <EyeOff size={16} /> : <Eye size={16} />}
               </OctantIconButton>
             ) : null}
             {draft.source === "onepassword" && props.browse !== undefined ? (
@@ -524,7 +545,9 @@ function answerOf(draft: Draft, card: Card, field: CardField): ThreadSecretAnswe
 function privacyNote(card: Card, lifetime: ThreadSecretLifetime): string {
   const kind = card.kind === "account-password" ? "Account password" : "Token";
   const { until } = LIFETIMES[lifetime];
-  return card.delivery === "handle"
-    ? `${kind} kept out of chat. Only an Octant tool can use it, ${until}.`
-    : `${kind} kept out of chat. Commands in this thread can read it ${until}.`;
+  if (card.delivery === "handle")
+    return `${kind} kept out of chat. Only an Octant tool can use it, ${until}.`;
+  if (card.delivery === "environment")
+    return `${kind} kept out of chat. Octant passes it only as a variable to commands in this thread ${until}, with no file on disk.`;
+  return `${kind} kept out of chat. Commands in this thread can read it ${until}.`;
 }

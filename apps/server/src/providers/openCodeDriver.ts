@@ -9,7 +9,13 @@ import { appToolBridgeReachesLaunchOn } from "./appToolBridgeHost";
 import { readBoundedResponseBody } from "../extensions/boundedResponseBody";
 import { advertisedSlashCommands } from "./providerSlashCommands";
 import { OpenCodeChildSessions } from "./openCodeChildSessions";
-import { OpenCodeRetainedSessions, RememberedOpenCodeEdits } from "./openCodeRetainedSessions";
+import {
+  OpenCodeRetainedSessions,
+  RememberedOpenCodeEdits,
+  openCodeRetainedPostureKey,
+  openCodeRetainedRuntimeKey,
+} from "./openCodeRetainedSessions";
+import { openCodeDataDirectory } from "./openCodeUsageHistory";
 import {
   openCodeOwnRulesAllow,
   readOpenCodeOwnSetup,
@@ -63,6 +69,7 @@ import {
 } from "./openCodeEventMapper";
 import type { ManagedToolAnswer, ManagedToolCallContext } from "./managedMcpTools";
 import {
+  adaptOpenCodeSessionMessage,
   forkOpenCodeSession,
   makeOpenCodeNativeSessions,
   type OpenCodeSessionClient,
@@ -134,7 +141,13 @@ export interface OpenCodeClientPort {
    * The sessions OpenCode keeps for this client's directory, the person's own
    * and Octant's alike (they share OpenCode's store), newest first.
    */
-  readonly listSessions?: (() => Promise<ReadonlyArray<OpenCodeListedSession>>) | undefined;
+  readonly listSessions?:
+    | (() => Promise<{
+        readonly sessions: ReadonlyArray<OpenCodeListedSession>;
+        /** False when the list went on past the pages read. */
+        readonly complete: boolean;
+      }>)
+    | undefined;
   /**
    * The message that follows `messageId` in the session: `next` is absent when
    * it is the newest. `missing` when the session holds no such message.
@@ -149,16 +162,17 @@ export interface OpenCodeClientPort {
     | undefined;
   /**
    * A session's messages, oldest first, each with its role and its parts as
-   * OpenCode keeps them. The official client offers none: OpenCode 2's message
-   * shape is not one Octant reads yet, so a session's earlier messages are
-   * not imported.
+   * OpenCode keeps them, plus any count of earlier messages omitted by the
+   * read bound.
    */
   readonly sessionMessages?:
-    | ((
-        sessionId: string,
-      ) => Promise<
-        ReadonlyArray<{ readonly role: string; readonly parts: ReadonlyArray<unknown> }>
-      >)
+    | ((sessionId: string) => Promise<{
+        readonly messages: ReadonlyArray<{
+          readonly role: string;
+          readonly parts: ReadonlyArray<unknown>;
+        }>;
+        readonly omitted?: number;
+      }>)
     | undefined;
   /**
    * OpenCode's own fork: a new session holding the source's history before
@@ -310,6 +324,8 @@ export interface OpenCodeDriverOptions {
    * record it could not keep two threads off one session.
    */
   readonly sessionOwnership?: ProviderSessionOwnership;
+  /** OpenCode's local data directory, used read-only for prior history import fallback. */
+  readonly dataDirectory?: string;
 }
 
 interface SessionState {
@@ -358,7 +374,7 @@ interface SessionState {
    * what dies with the process is Octant's admission of it, so no new
    * generation's sessions inherit it.
    */
-  readonly rememberedEdits: RememberedOpenCodeEdits;
+  rememberedEdits: RememberedOpenCodeEdits;
   /** Requests Octant itself answered, whose grants it already admitted. */
   readonly answeredRequests: Set<string>;
   readonly questions: Map<
@@ -381,6 +397,8 @@ interface SessionState {
   compaction?: PendingCompaction | undefined;
   /** A prompt was sent and its run has not ended; the session ends it by retiring. */
   turnSent?: boolean;
+  /** True only after a turn reached clean idle completion (`completed`). */
+  completedCleanly?: boolean;
   managedTools: ManagedToolsLease | undefined;
   readonly stopMemory: { current: ProviderOutputStopReason | undefined };
   /**
@@ -560,18 +578,53 @@ interface PendingToolAnswer {
   readonly resolve: (answer: ManagedToolAnswer) => void;
 }
 
+type ManagedToolDispatcher = (
+  name: string,
+  inputJson: string,
+  signal: AbortSignal,
+  context?: ManagedToolCallContext,
+) => Promise<ManagedToolAnswer>;
+
 interface ManagedToolsLease {
   readonly bridge: OpenCodeManagedToolsBridge;
   readonly serverName: string;
   readonly catalogKey: string;
-  /** The bridge survives a same-process resume; route calls to the live session. */
-  readonly owner: { state: SessionState };
+  /**
+   * The bridge survives a retained-server resume across turns; rebind dispatch
+   * to the live connection's session and disarm while parked idle.
+   */
+  readonly owner: { dispatch: ManagedToolDispatcher | undefined };
   /**
    * The launch did not admit Octant's tools, so the bridge was never
    * registered with OpenCode and no turn offers them. The lease is kept so
    * the process's bridge port stays the one it was launched with.
    */
   withheld: boolean;
+}
+
+interface RetainedOpenCodeRuntime {
+  readonly scope: Scope.Closeable;
+  readonly server: OpenCodeServerConnection;
+  readonly monitor: { readonly exited: Promise<void>; readonly cancel: () => void };
+  readonly client: OpenCodeClientPort;
+  readonly rememberedEdits: RememberedOpenCodeEdits;
+  readonly managedTools: ManagedToolsLease | undefined;
+  readonly version: string | undefined;
+  readonly isolated: boolean;
+  readonly privateConfig: boolean;
+  readonly projectConfig: boolean;
+  readonly ownConfig: boolean;
+  readonly unsandboxed: boolean;
+  readonly loopbackPorts: ReadonlyArray<number>;
+  readonly executionPolicy: ProviderExecutionPolicy;
+  readonly fullAccessSandbox: boolean;
+  readonly strict: boolean;
+  readonly ownSkills: boolean;
+  readonly ownSetupKey: string;
+  readonly blockedToolsKey: string;
+  readonly compatibility: string;
+  readonly isExited: () => boolean;
+  readonly setOnExit: (listener: (() => void) | undefined) => void;
 }
 
 const capabilities = {
@@ -1439,11 +1492,15 @@ function mcpStatus(body: unknown, name: string): string | undefined {
 
 /** How many of a directory's sessions are read to offer a thread. */
 const OPENCODE_LISTED_SESSIONS = 100;
+/** Pages of the person's sessions read for one list: 2,000 sessions. */
+const OPENCODE_LISTED_SESSION_PAGES = 20;
 /** The pages of one session's subagent sessions a resume reads before it gives up on holding them. */
 const OPENCODE_CHILD_SESSION_PAGES = 3;
 /** 2.x serves at most 200 messages a page; a fork's anchor is looked for this far back. */
 const OPENCODE_MESSAGE_PAGE_SIZE = 200;
 const OPENCODE_MESSAGE_PAGES = 50;
+/** Bounded page cap when importing prior messages of an existing OpenCode session. */
+const OPENCODE_HISTORY_MESSAGE_PAGES = 5;
 
 function adaptListedSession(
   record: Readonly<Record<string, unknown>>,
@@ -1600,18 +1657,28 @@ export function makeOfficialOpenCodeClient(
     // 2.0.22 and 2.2.0 serve `GET /api/session`, `GET
     // /api/session/{id}/message` and `POST /api/session/{id}/fork` (opencode
     // source, `protocol/src/groups/session.ts` and `message.ts`).
+    // One page holds at most 100, so the list follows `cursor.next` as the
+    // message list does; a folder with more than the pages read is reported
+    // incomplete rather than cut silently.
     listSessions: async () => {
-      const body = await readRoute(
-        `/api/session?${new URLSearchParams({
+      const sessions: OpenCodeListedSession[] = [];
+      let cursor: string | undefined;
+      for (let page = 0; page < OPENCODE_LISTED_SESSION_PAGES; page += 1) {
+        const query = new URLSearchParams({
           directory: projectRoot,
           limit: String(OPENCODE_LISTED_SESSIONS),
-          order: "desc",
-        })}`,
-      );
-      return dataRecords(body).flatMap((record) => {
-        const listed = adaptListedSession(record);
-        return listed === undefined ? [] : [listed];
-      });
+        });
+        if (cursor === undefined) query.set("order", "desc");
+        else query.set("cursor", cursor);
+        const body = await readRoute(`/api/session?${query}`);
+        for (const record of dataRecords(body)) {
+          const listed = adaptListedSession(record);
+          if (listed !== undefined) sessions.push(listed);
+        }
+        cursor = nonEmptyString(asRecord(asRecord(body)?.cursor)?.next);
+        if (cursor === undefined) return { sessions, complete: true };
+      }
+      return { sessions, complete: false };
     },
     messageAfter: async (sessionId, messageId) => {
       // Newest first, so the message read just before the anchor is the one
@@ -1638,6 +1705,33 @@ export function makeOfficialOpenCodeClient(
         if (cursor === undefined) break;
       }
       return { status: "missing" as const };
+    },
+    sessionMessages: async (sessionId) => {
+      // Newest first, bounded to a recent window, then reversed to chronological order.
+      const newestFirst: Array<{
+        readonly role: "user" | "assistant";
+        readonly parts: ReadonlyArray<unknown>;
+      }> = [];
+      let cursor: string | undefined;
+      for (let page = 0; page < OPENCODE_HISTORY_MESSAGE_PAGES; page += 1) {
+        const query = new URLSearchParams({ limit: String(OPENCODE_MESSAGE_PAGE_SIZE) });
+        if (cursor === undefined) query.set("order", "desc");
+        else query.set("cursor", cursor);
+        const body = asRecord(
+          await readRoute(`/api/session/${encodeURIComponent(sessionId)}/message?${query}`),
+        );
+        for (const record of dataRecords(body)) {
+          const adapted = adaptOpenCodeSessionMessage(record);
+          if (adapted !== undefined) newestFirst.push(adapted);
+        }
+        cursor = nonEmptyString(asRecord(body?.cursor)?.next);
+        if (cursor === undefined) break;
+      }
+      const messages = newestFirst.reverse();
+      return {
+        messages,
+        ...(cursor === undefined ? {} : { omitted: 1 }),
+      };
     },
     forkSession: async (sessionId, before) => {
       const response = await fetch(
@@ -1949,6 +2043,7 @@ export function makeOpenCodeDriver(options: OpenCodeDriverOptions): ProviderDriv
             instanceId: options.instanceId,
             heldSessions: () => sessionOwnership.held("opencode"),
             withClient: withSessionClient,
+            dataDirectory: options.dataDirectory ?? openCodeDataDirectory(),
           }),
         }),
     forkSession: (input) =>
@@ -2191,24 +2286,42 @@ function acquireRuntime(
 function monitorProcessExit(pid: number): {
   readonly exited: Promise<void>;
   readonly cancel: () => void;
+  readonly isExited: () => boolean;
+  readonly setOnExit: (listener: (() => void) | undefined) => void;
 } {
   let cancel = () => undefined;
+  let hasExited = false;
+  let cancelled = false;
+  let onExit: (() => void) | undefined;
   const exited = new Promise<void>((resolveExit) => {
     const timer = setInterval(() => {
       try {
         process.kill(pid, 0);
       } catch {
         clearInterval(timer);
+        if (!cancelled) {
+          hasExited = true;
+          onExit?.();
+        }
         resolveExit();
       }
     }, 250);
     timer.unref();
     cancel = () => {
+      cancelled = true;
+      onExit = undefined;
       clearInterval(timer);
       resolveExit();
     };
   });
-  return { exited, cancel };
+  return {
+    exited,
+    cancel,
+    isExited: () => hasExited,
+    setOnExit: (listener) => {
+      onExit = listener;
+    },
+  };
 }
 
 function makeConnection(
@@ -2286,11 +2399,14 @@ function makeConnection(
     let runtimeGeneration = 0;
     // What OpenCode remembers from an `always` answer lives in its own store
     // but is admitted here only for the native process that earned it: the
-    // ledger belongs to this connection's running generation, and is retired
-    // the moment that process ends so no later generation inherits a grant.
-    const rememberedEdits = new RememberedOpenCodeEdits();
+    // ledger belongs to the running process generation, travels with it across
+    // warm reuse, and is retired the moment that process ends so no later
+    // generation inherits a grant.
+    let rememberedEdits = new RememberedOpenCodeEdits();
     let sessionSetupInFlight = false;
     let closing = false;
+    let runtimeInvalidated = false;
+    let explicitlyStopped = false;
     let client: OpenCodeClientPort | undefined;
     /**
      * A Work or Code session opens at its Project root, so its list replaces
@@ -2309,7 +2425,16 @@ function makeConnection(
       );
     };
     let runtimeScope: Scope.Closeable | undefined;
-    let processMonitor: { readonly exited: Promise<void>; readonly cancel: () => void } | undefined;
+    let runtimeServer: OpenCodeServerConnection | undefined;
+    let processMonitor:
+      | {
+          readonly exited: Promise<void>;
+          readonly cancel: () => void;
+          readonly isExited: () => boolean;
+          readonly setOnExit: (listener: (() => void) | undefined) => void;
+        }
+      | undefined;
+    let runtimeCompatibility: string | undefined;
     let runtimePolicy: ProviderExecutionPolicy | undefined;
     // Whether the running server was launched inside the Full access sandbox.
     let runtimeFullAccessSandbox = false;
@@ -2396,6 +2521,7 @@ function makeConnection(
       const lease = state.managedTools;
       if (lease === undefined) return;
       state.managedTools = undefined;
+      lease.owner.dispatch = undefined;
       const release = (async () => {
         await lease.bridge.close();
         await client?.disconnectMcpServer(lease.serverName).catch(() => undefined);
@@ -2414,7 +2540,10 @@ function makeConnection(
       }
       state.pendingToolAnswers.clear();
     };
-    const retireState = (state: SessionState): void => {
+    const retireState = (
+      state: SessionState,
+      retireOptions?: { readonly keepManagedTools?: boolean },
+    ): void => {
       state.terminal = true;
       // A compaction the run did not finish may have replaced the history.
       state.compaction?.settle(
@@ -2437,7 +2566,11 @@ function makeConnection(
       state.questions.clear();
       state.questionAnswers.clear();
       deactivate(state);
-      void releaseManagedTools(state).catch(() => undefined);
+      if (retireOptions?.keepManagedTools === true) {
+        if (state.managedTools !== undefined) state.managedTools.owner.dispatch = undefined;
+      } else {
+        void releaseManagedTools(state).catch(() => undefined);
+      }
     };
     const enforcementFor = (state: SessionState, replySource?: string) => ({
       mode,
@@ -2682,6 +2815,111 @@ function makeConnection(
         message: OPENCODE_PROCESS_LOST_MESSAGE,
       });
     };
+    const postureKeyFor = (input: {
+      readonly executionPolicy: ProviderExecutionPolicy;
+      readonly fullAccessSandbox: boolean;
+      readonly strict: boolean;
+      readonly ownSkills: boolean;
+      readonly ownSetup: ResolvedOwnSetup | undefined;
+      readonly blockedTools: ReadonlyArray<string> | undefined;
+      readonly ownChannels: ProviderOwnChannels | undefined;
+      readonly tools: ReadonlyArray<ProviderToolDefinition>;
+    }): string => {
+      const protectedForLaunch = openCodeProtectedPathsFor(
+        options.protectedPaths?.() ?? NO_PROTECTED_PATHS,
+        input.strict,
+      );
+      return openCodeRetainedPostureKey({
+        binaryPath: options.binaryPath,
+        projectRoot,
+        extraFolders,
+        readOnlyFolders,
+        mode,
+        executionPolicy: input.executionPolicy,
+        fullAccessSandbox: input.fullAccessSandbox,
+        sandboxPolicy: options.sandboxPolicy,
+        strict: input.strict,
+        ownSkills: input.ownSkills,
+        ownSetupKey: ownSetupKey(input.ownSetup),
+        blockedTools: input.blockedTools ?? [],
+        ownChannelsKey: JSON.stringify(
+          input.ownChannels === undefined
+            ? null
+            : launchOwnChannels(input.strict, input.ownChannels),
+        ),
+        protectedPaths: [
+          ...protectedForLaunch.belowFullAccess,
+          "---",
+          ...protectedForLaunch.atFullAccess,
+        ],
+        platform,
+        threadDecidesPersistence,
+        toolsCatalogKey: JSON.stringify(input.tools),
+      });
+    };
+    const closeParkedRuntime = async (parked: RetainedOpenCodeRuntime): Promise<void> => {
+      parked.setOnExit(undefined);
+      parked.rememberedEdits.retire();
+      if (parked.managedTools !== undefined) {
+        parked.managedTools.owner.dispatch = undefined;
+        await parked.managedTools.bridge.close().catch(() => undefined);
+        await parked.client
+          .disconnectMcpServer(parked.managedTools.serverName)
+          .catch(() => undefined);
+      }
+      parked.monitor.cancel();
+      await Effect.runPromise(Scope.close(parked.scope, Exit.void)).catch(() => undefined);
+    };
+    const evictParkedSession = (nativeSessionId: string): void => {
+      void options.runtimeRegistry
+        .takeNativeSessionRuntime(
+          options.instanceId,
+          openCodeRetainedRuntimeKey(nativeSessionId),
+          "",
+        )
+        .catch(() => undefined);
+    };
+    const attachExitHandler = (generation: number) => {
+      processMonitor?.setOnExit(() => {
+        if (closing || generation !== runtimeGeneration) return;
+        rememberedEdits.retire();
+        streamFailure = fail("provider-failed", "Provider runtime exited unexpectedly.");
+        subscriptionAbort.abort();
+        for (const state of sessionsBySource.values()) {
+          holdForRecovery(state);
+        }
+      });
+    };
+    const adoptParkedRuntime = (parked: RetainedOpenCodeRuntime): void => {
+      runtimeGeneration += 1;
+      const generation = runtimeGeneration;
+      runtimeScope = parked.scope;
+      runtimeServer = parked.server;
+      processMonitor = {
+        exited: parked.monitor.exited,
+        cancel: parked.monitor.cancel,
+        isExited: parked.isExited,
+        setOnExit: parked.setOnExit,
+      };
+      client = parked.client;
+      rememberedEdits = parked.rememberedEdits;
+      runtimePolicy = parked.executionPolicy;
+      runtimeFullAccessSandbox = parked.fullAccessSandbox;
+      runtimeStrict = parked.strict;
+      runtimeOwnSkills = parked.ownSkills;
+      runtimeOwnSetupKey = parked.ownSetupKey;
+      runtimeBlockedToolsKey = parked.blockedToolsKey;
+      runtimeVersion = parked.version;
+      runtimeIsolated = parked.isolated;
+      runtimePrivateConfig = parked.privateConfig;
+      runtimeProjectConfig = parked.projectConfig;
+      runtimeOwnConfig = parked.ownConfig;
+      runtimeUnsandboxed = parked.unsandboxed;
+      runtimeLoopbackPorts = parked.loopbackPorts;
+      runtimeCompatibility = parked.compatibility;
+      subscriptionReady = undefined;
+      attachExitHandler(generation);
+    };
     const samePorts = (left: ReadonlyArray<number>, right: ReadonlyArray<number>): boolean =>
       left.length === right.length && left.every((port, index) => port === right[index]);
     const closeRuntime = async (): Promise<void> => {
@@ -2697,7 +2935,9 @@ function makeConnection(
         await Effect.runPromise(Scope.close(runtimeScope, Exit.void));
       }
       runtimeScope = undefined;
+      runtimeServer = undefined;
       processMonitor = undefined;
+      runtimeCompatibility = undefined;
       client = undefined;
       runtimePolicy = undefined;
       runtimeOwnSkills = false;
@@ -2724,6 +2964,7 @@ function makeConnection(
       ownSetup: ResolvedOwnSetup | undefined,
       blockedTools: ReadonlyArray<string> | undefined,
       ownChannels: ProviderOwnChannels | undefined,
+      compatibility: string,
     ): Effect.Effect<OpenCodeClientPort, ProviderFailure> =>
       Effect.tryPromise({
         try: async () => {
@@ -2833,7 +3074,9 @@ function makeConnection(
             const nextClient = clientFactory(started, projectRoot);
             const generation = runtimeGeneration;
             runtimeScope = scope;
+            runtimeServer = started;
             processMonitor = monitor;
+            runtimeCompatibility = compatibility;
             runtimePolicy = executionPolicy;
             runtimeFullAccessSandbox = fullAccessSandbox;
             runtimeStrict = strict;
@@ -2848,15 +3091,7 @@ function makeConnection(
             runtimeUnsandboxed = started.unsandboxed === true;
             runtimeLoopbackPorts = loopbackPorts;
             client = nextClient;
-            void monitor.exited.then(() => {
-              if (closing || generation !== runtimeGeneration) return;
-              rememberedEdits.retire();
-              streamFailure = fail("provider-failed", "Provider runtime exited unexpectedly.");
-              subscriptionAbort.abort();
-              for (const state of sessionsBySource.values()) {
-                holdForRecovery(state);
-              }
-            });
+            attachExitHandler(generation);
             return nextClient;
           } catch (error) {
             await Effect.runPromise(Scope.close(scope, Exit.void));
@@ -2882,6 +3117,7 @@ function makeConnection(
     const removeInvalidation = options.runtimeRegistry.onRuntimeInvalidated(
       options.instanceId,
       () => {
+        runtimeInvalidated = true;
         rememberedEdits.retire();
         for (const state of sessionsBySource.values()) {
           holdForRecovery(state);
@@ -2891,6 +3127,96 @@ function makeConnection(
     yield* Effect.addFinalizer(() =>
       Effect.promise(async () => {
         closing = true;
+        const entries = [...sessionsBySource.entries()];
+        const single = entries.length === 1 ? entries[0] : undefined;
+        const retainedScope = runtimeScope;
+        const retainedServer = runtimeServer;
+        const retainedMonitor = processMonitor;
+        const retainedClient = client;
+        const retainedPolicy = runtimePolicy;
+        const retainedCompatibility = runtimeCompatibility;
+        if (
+          single !== undefined &&
+          retainedScope !== undefined &&
+          retainedServer !== undefined &&
+          retainedMonitor !== undefined &&
+          retainedClient !== undefined &&
+          retainedPolicy !== undefined &&
+          retainedCompatibility !== undefined &&
+          !retainedMonitor.isExited() &&
+          !runtimeInvalidated &&
+          !explicitlyStopped &&
+          streamFailure === undefined &&
+          single[1].sourceId === single[0] &&
+          single[1].completedCleanly === true &&
+          !retained.refusesResume(single[0]) &&
+          single[1].approvals.size === 0 &&
+          single[1].questions.size === 0 &&
+          single[1].pendingToolAnswers.size === 0 &&
+          single[1].compaction === undefined
+        ) {
+          const [sourceId, state] = single;
+          const retainedRememberedEdits = rememberedEdits;
+          const retainedManagedTools = state.managedTools;
+          if (retainedManagedTools !== undefined) {
+            retainedManagedTools.owner.dispatch = undefined;
+            state.managedTools = undefined;
+          }
+          retireState(state, { keepManagedTools: true });
+          runtimeGeneration += 1;
+          subscriptionAbort.abort();
+          runtimeScope = undefined;
+          runtimeServer = undefined;
+          processMonitor = undefined;
+          runtimeCompatibility = undefined;
+          client = undefined;
+          runtimePolicy = undefined;
+          const parked: RetainedOpenCodeRuntime = {
+            scope: retainedScope,
+            server: retainedServer,
+            monitor: { exited: retainedMonitor.exited, cancel: retainedMonitor.cancel },
+            client: retainedClient,
+            rememberedEdits: retainedRememberedEdits,
+            managedTools: retainedManagedTools,
+            version: runtimeVersion,
+            isolated: runtimeIsolated,
+            privateConfig: runtimePrivateConfig,
+            projectConfig: runtimeProjectConfig,
+            ownConfig: runtimeOwnConfig,
+            unsandboxed: runtimeUnsandboxed,
+            loopbackPorts: runtimeLoopbackPorts,
+            executionPolicy: retainedPolicy,
+            fullAccessSandbox: runtimeFullAccessSandbox,
+            strict: runtimeStrict,
+            ownSkills: runtimeOwnSkills,
+            ownSetupKey: runtimeOwnSetupKey,
+            blockedToolsKey: runtimeBlockedToolsKey,
+            compatibility: retainedCompatibility,
+            isExited: retainedMonitor.isExited,
+            setOnExit: retainedMonitor.setOnExit,
+          };
+          let parkedClosed = false;
+          const closeParked = async (): Promise<void> => {
+            if (parkedClosed) return;
+            parkedClosed = true;
+            await closeParkedRuntime(parked);
+          };
+          const retainKey = openCodeRetainedRuntimeKey(sourceId);
+          retainedMonitor.setOnExit(() => {
+            void options.runtimeRegistry
+              .takeNativeSessionRuntime(options.instanceId, retainKey, "")
+              .catch(() => undefined);
+            void closeParked().catch(() => undefined);
+          });
+          await options.runtimeRegistry.retainNativeSessionRuntime(options.instanceId, retainKey, {
+            value: parked,
+            compatibility: retainedCompatibility,
+            close: closeParked,
+          });
+          removeInvalidation();
+          await Effect.runPromise(PubSub.shutdown(events));
+          return;
+        }
         for (const state of sessionsBySource.values()) {
           retireState(state);
         }
@@ -3003,7 +3329,10 @@ function makeConnection(
                   // can be queued for a session state or routed to a child.
                   if (event.type === "session.deleted") {
                     const removed = removedSessionId(event);
-                    if (removed !== undefined) retained.sessionRemoved(removed);
+                    if (removed !== undefined) {
+                      retained.sessionRemoved(removed);
+                      evictParkedSession(removed);
+                    }
                   }
                   const sourceId = sourceSessionId(event);
                   if (sourceId === undefined) continue;
@@ -3065,7 +3394,7 @@ function makeConnection(
       inputJson: string,
       signal: AbortSignal,
       context?: ManagedToolCallContext,
-    ): Promise<{ readonly resultJson: string; readonly isError: boolean }> => {
+    ): Promise<ManagedToolAnswer> => {
       const callerSession = managedToolCallerSession(context);
       if (
         !state.toolNames.has(name) ||
@@ -3137,11 +3466,19 @@ function makeConnection(
               }
               if (state.managedTools === undefined) {
                 const serverName = `octant-${crypto.randomUUID().replaceAll("-", "").slice(0, 16)}`;
-                const owner = { state };
+                const owner: { dispatch: ManagedToolDispatcher | undefined } = {
+                  dispatch: (name, inputJson, signal, context) =>
+                    requestManagedTool(state, name, inputJson, signal, context),
+                };
                 const bridge = await createOpenCodeManagedToolsBridge(
                   definitions,
                   (name, inputJson, signal, context) =>
-                    requestManagedTool(owner.state, name, inputJson, signal, context),
+                    owner.dispatch === undefined
+                      ? Promise.resolve({
+                          resultJson: '{"error":"tool-unavailable"}',
+                          isError: true,
+                        })
+                      : owner.dispatch(name, inputJson, signal, context),
                 );
                 state.managedTools = { bridge, serverName, catalogKey, owner, withheld: false };
                 state.toolNames.clear();
@@ -3292,6 +3629,16 @@ function makeConnection(
                 ownSetup,
                 input.blockedTools,
                 input.ownChannels,
+                postureKeyFor({
+                  executionPolicy: input.executionPolicy,
+                  fullAccessSandbox: keepsFullAccessSandbox(input),
+                  strict: input.strict !== false,
+                  ownSkills: state.nativeSetup?.skills === true,
+                  ownSetup,
+                  blockedTools: input.blockedTools,
+                  ownChannels: input.ownChannels,
+                  tools: input.tools ?? [],
+                }),
               ),
             ),
             Effect.flatMap((runtimeClient) => {
@@ -3413,6 +3760,19 @@ function makeConnection(
                 priorState.managedTools = undefined;
               }
               const ownSetup = ownSetupFor(input.nativeSetup, input.executionPolicy);
+              const resumeStrict = input.strict !== false;
+              const resumeFullAccessSandbox = keepsFullAccessSandbox(input);
+              const resumeOwnSkills = input.nativeSetup?.skills === true;
+              const resumeCompatibility = postureKeyFor({
+                executionPolicy: input.executionPolicy,
+                fullAccessSandbox: resumeFullAccessSandbox,
+                strict: resumeStrict,
+                ownSkills: resumeOwnSkills,
+                ownSetup,
+                blockedTools: input.blockedTools,
+                ownChannels: input.ownChannels,
+                tools,
+              });
               const state = newSessionState(
                 input.sessionId,
                 "unknown/unknown",
@@ -3421,42 +3781,71 @@ function makeConnection(
                 tools,
                 input.nativeSetup,
                 rememberedEdits,
-                ownPermissions(ownSetup, input.blockedTools, input.strict !== false),
+                ownPermissions(ownSetup, input.blockedTools, resumeStrict),
                 openCodeProtectedPathsFor(
                   options.protectedPaths?.() ?? NO_PROTECTED_PATHS,
-                  input.strict !== false,
+                  resumeStrict,
                 ),
-                input.strict !== false,
+                resumeStrict,
               );
+              let reusedManagedTools = false;
               if (inheritedTools !== undefined) {
-                inheritedTools.owner.state = state;
+                inheritedTools.owner.dispatch = (name, inputJson, signal, context) =>
+                  requestManagedTool(state, name, inputJson, signal, context);
                 state.managedTools = inheritedTools;
+                reusedManagedTools = true;
               }
               return Effect.promise(async () => {
                 if (priorState !== undefined) {
                   retireState(priorState);
                   await releaseManagedTools(priorState);
                 }
+                if (client === undefined && state.managedTools === undefined) {
+                  const taken =
+                    await options.runtimeRegistry.takeNativeSessionRuntime<RetainedOpenCodeRuntime>(
+                      options.instanceId,
+                      openCodeRetainedRuntimeKey(input.resumeCursor.value),
+                      resumeCompatibility,
+                    );
+                  const parked = taken?.value;
+                  if (parked !== undefined) {
+                    if (parked.isExited()) {
+                      await closeParkedRuntime(parked);
+                    } else {
+                      adoptParkedRuntime(parked);
+                      state.rememberedEdits = rememberedEdits;
+                      if (parked.managedTools !== undefined) {
+                        parked.managedTools.owner.dispatch = (name, inputJson, signal, context) =>
+                          requestManagedTool(state, name, inputJson, signal, context);
+                        state.managedTools = parked.managedTools;
+                        state.toolNames.clear();
+                        for (const definition of tools) state.toolNames.add(definition.name);
+                        reusedManagedTools = true;
+                      }
+                    }
+                  }
+                }
               }).pipe(
                 Effect.andThen(prepareManagedTools(state, tools)),
                 Effect.flatMap(() =>
                   ensureRuntime(
                     input.executionPolicy,
-                    keepsFullAccessSandbox(input),
-                    input.strict !== false,
+                    resumeFullAccessSandbox,
+                    resumeStrict,
                     state.managedTools === undefined ? [] : [state.managedTools.bridge.port],
                     state.managedTools?.serverName,
-                    state.nativeSetup?.skills === true,
+                    resumeOwnSkills,
                     ownSetup,
                     input.blockedTools,
                     input.ownChannels,
+                    resumeCompatibility,
                   ),
                 ),
                 Effect.flatMap((runtimeClient) => {
-                  withholdUnadmittedTools(state, input.strict !== false);
+                  withholdUnadmittedTools(state, resumeStrict);
                   const attachManagedTools =
                     state.managedTools === undefined ||
-                    inheritedTools !== undefined ||
+                    reusedManagedTools ||
                     state.managedTools.withheld
                       ? Promise.resolve()
                       : runtimeClient.addMcpServer({
@@ -3651,6 +4040,7 @@ function makeConnection(
                         Effect.gen(function* () {
                           if (state.turnSent === true) state.usageTotals = undefined;
                           state.turnSent = true;
+                          if (!state.terminal) state.completedCleanly = false;
                           if (command !== undefined && runCommand !== undefined) {
                             const context =
                               input.context === undefined || input.context.length === 0
@@ -3681,6 +4071,7 @@ function makeConnection(
                                 // session is retired and never resumed, so the next
                                 // turn does not carry it stale.
                                 retained.markStale(source);
+                                evictParkedSession(source);
                                 retireState(state);
                                 return fail("stale-resume", OPENCODE_STALE_CONTEXT_MESSAGE);
                               },
@@ -3829,6 +4220,8 @@ function makeConnection(
         stateFor(sessionId).pipe(
           Effect.flatMap(([source, state]) => {
             const activeClient = client;
+            explicitlyStopped = true;
+            evictParkedSession(source);
             return Effect.sync(() => retireState(state)).pipe(
               Effect.andThen(
                 activeClient === undefined
@@ -4212,7 +4605,7 @@ function mapAndOffer(
   instanceId: ProviderInstanceId,
   clock: () => string,
   offer: (event: ProviderRuntimeEvent) => void,
-  retire: (state: SessionState) => void,
+  retire: (state: SessionState, options?: { readonly keepManagedTools?: boolean }) => void,
   enforcement: {
     readonly mode: "chat" | "work" | "code";
     readonly platform: NodeJS.Platform;
@@ -4531,7 +4924,10 @@ function mapAndOffer(
     // A shutdown's hold ends the turn, as every runner treats `waiting`.
     if (isTerminalEvent(normalized) || event.type === "session.execution.interrupted") {
       state.compactionReported = false;
-      retire(state);
+      const completedCleanly =
+        normalized.kind === "completed" && event.type !== "session.execution.interrupted";
+      if (completedCleanly) state.completedCleanly = true;
+      retire(state, completedCleanly ? { keepManagedTools: true } : undefined);
     }
     state.nextSequence = normalized.sequence + 1;
     offer(normalized);

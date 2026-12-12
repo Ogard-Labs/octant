@@ -99,6 +99,20 @@ export type GitBranchComparisonResult =
   | { readonly status: "unavailable" };
 
 /**
+ * Local-only observation of whether a checkout sits on a named branch with
+ * unpushed commits relative to its configured remote tracking upstream.
+ */
+export type GitBranchAheadResult =
+  | {
+      readonly status: "ahead";
+      readonly branch: string;
+      readonly upstream: string;
+      readonly commitsAhead: number;
+    }
+  | { readonly status: "none" }
+  | { readonly status: "unavailable" };
+
+/**
  * A revision this port will pass to Git. Deliberately narrow: branch names,
  * remote-tracking names, and object IDs, with nothing that could be read as an
  * option or a path.
@@ -612,6 +626,136 @@ export class GitObservationPort {
           ? ("nothing-to-merge" as const)
           : await this.#mergeability(checkoutRoot, baseOid, headOid, signal);
       return { status: "ready", head: headOid, base: baseOid, ahead, behind, mergeability };
+    } catch {
+      return { status: "unavailable" };
+    }
+  }
+
+  /**
+   * Where a local branch of this repository is checked out, read without the
+   * network: the branch's commit, the worktree that holds it, and whether a
+   * remote names it as the repository's default branch (`unknown` when no
+   * remote has a `HEAD`, as after `git init` and `git remote add`). A
+   * `create` from a named head may push and open only a branch that is
+   * checked out in one of the repository's worktrees.
+   */
+  async branchWorktree(
+    root: string,
+    branch: string,
+    signal?: AbortSignal,
+    /** The remote a push would go to; only its `HEAD` counts. */
+    remote?: string,
+  ): Promise<
+    | {
+        readonly status: "checked-out";
+        readonly oid: string;
+        readonly worktreeRoot: string;
+        readonly defaultBranch: "yes" | "no" | "unknown";
+      }
+    | { readonly status: "absent" | "not-checked-out" | "unavailable" }
+  > {
+    let checkoutRoot: string;
+    try {
+      checkoutRoot = await this.#dependencies.realpath(root);
+    } catch {
+      return { status: "unavailable" };
+    }
+    if (!validRevision(branch)) return { status: "unavailable" };
+    try {
+      const listed = await this.#run(
+        [
+          "-C",
+          checkoutRoot,
+          "for-each-ref",
+          "--format=%(refname)%00%(objectname)%00%(worktreepath)",
+          `refs/heads/${branch}`,
+        ],
+        signal,
+      );
+      if (listed.exitCode !== 0) return { status: "unavailable" };
+      // The pattern also lists branches below it (`feature` lists
+      // `feature/x`), so only the exact ref counts.
+      const fields = listed.stdout
+        .split("\n")
+        .map((entry) => entry.split("\0"))
+        .find(([refname]) => refname === `refs/heads/${branch}`);
+      if (fields === undefined) return { status: "absent" };
+      const [, oid, worktreeRoot] = fields;
+      if (oid === undefined || !/^[0-9a-f]{40}(?:[0-9a-f]{24})?$/.test(oid))
+        return { status: "unavailable" };
+      if (worktreeRoot === undefined || !isAbsolute(worktreeRoot))
+        return { status: "not-checked-out" };
+      // A thread may start from another branch than the repository's default,
+      // so its base alone does not tell a named head from the default branch:
+      // a remote whose HEAD names this branch marks it as the default.
+      const heads = await this.#run(
+        ["-C", checkoutRoot, "for-each-ref", "--format=%(refname)%00%(symref)", "refs/remotes"],
+        signal,
+      );
+      if (heads.exitCode !== 0) return { status: "unavailable" };
+      const named = heads.stdout.split("\n").flatMap((entry) => {
+        const [refname, symref] = entry.split("\0");
+        const name = refname?.match(/^refs\/remotes\/([^/]+)\/HEAD$/)?.[1];
+        return name === undefined ||
+          (remote !== undefined && name !== remote) ||
+          symref === undefined ||
+          symref === ""
+          ? []
+          : [symref === `refs/remotes/${name}/${branch}`];
+      });
+      const defaultBranch = named.includes(true) ? "yes" : named.length > 0 ? "no" : "unknown";
+      return { status: "checked-out", oid, worktreeRoot, defaultBranch };
+    } catch {
+      return { status: "unavailable" };
+    }
+  }
+
+  /**
+   * Local-only check of whether `root` is on a named branch ahead of its
+   * tracked upstream (`@{upstream}..HEAD`). Never fetches or contacts a remote.
+   */
+  async observeBranchAhead(root: string, signal?: AbortSignal): Promise<GitBranchAheadResult> {
+    let checkoutRoot: string;
+    try {
+      checkoutRoot = await this.#dependencies.realpath(root);
+    } catch {
+      return { status: "unavailable" };
+    }
+    const run = (args: readonly string[]) => this.#run(["-C", checkoutRoot, ...args], signal);
+    try {
+      const branchResult = await run(["symbolic-ref", "--quiet", "--short", "HEAD"]);
+      if (branchResult.exitCode !== 0) return { status: "none" };
+      const branch = branchResult.stdout.trim();
+      if (
+        branch.length === 0 ||
+        branch.length > 255 ||
+        /\s/.test(branch) ||
+        branch.includes("..")
+      ) {
+        return { status: "none" };
+      }
+      const upstreamResult = await run([
+        "rev-parse",
+        "--abbrev-ref",
+        "--symbolic-full-name",
+        "@{upstream}",
+      ]);
+      if (upstreamResult.exitCode !== 0) return { status: "none" };
+      const upstream = upstreamResult.stdout.trim();
+      if (
+        upstream.length === 0 ||
+        upstream.length > 255 ||
+        upstream === "@{upstream}" ||
+        /\s/.test(upstream) ||
+        upstream.includes("..")
+      ) {
+        return { status: "none" };
+      }
+      const countResult = await run(["rev-list", "--count", "@{upstream}..HEAD"]);
+      if (countResult.exitCode !== 0) return { status: "none" };
+      const commitsAhead = Number.parseInt(countResult.stdout.trim(), 10);
+      if (!Number.isSafeInteger(commitsAhead) || commitsAhead <= 0) return { status: "none" };
+      return { status: "ahead", branch, upstream, commitsAhead };
     } catch {
       return { status: "unavailable" };
     }

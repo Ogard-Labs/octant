@@ -11,8 +11,14 @@
 
 import { createHash } from "node:crypto";
 import {
+  AUTOMATION_WEBHOOK_CONDITION_FILTER_PREFIX,
+  AUTOMATION_WEBHOOK_CONDITIONS_MAX,
   AUTOMATION_WEBHOOK_ENDPOINT_FILTER,
+  AUTOMATION_WEBHOOK_FOLD_BY_FILTER,
+  AUTOMATION_WEBHOOK_FOLD_SECONDS_FILTER,
   AUTOMATION_WEBHOOK_INTEGRATION_ID,
+  AUTOMATION_WEBHOOK_MAX_AGE_FILTER,
+  AUTOMATION_WEBHOOK_REPLAY_KEY_FILTER,
   AUTOMATION_WEBHOOK_SOURCE_ID,
   HUB_WEBHOOK_MAX_ENDPOINTS_PER_SPOKE,
   HubMemberId,
@@ -20,7 +26,12 @@ import {
   WEBHOOK_DEDUPE_RETENTION_MS,
   WEBHOOK_HOLD_MS,
   WEBHOOK_TIMESTAMP_WINDOW_MS,
+  WEBHOOK_PASTED_SECRET_SCHEMES,
+  WEBHOOK_VERIFICATION_HEADERS,
   WebhookEndpointId,
+  publicEntranceDropsHeader,
+  webhookNameMarksCredential,
+  type WebhookSignatureFormat,
   type AutomationIntegrationEvent,
   type HubMembershipChangedPayload,
   type HubSealingKey,
@@ -31,10 +42,19 @@ import {
 } from "@octant/contracts";
 import {
   decideWebhookDelivery,
-  readWebhookHeaders,
+  readWebhookRoutineRules,
   hubSealingKeyPayload,
   replacedWebhookSecretKept,
   replacedWebhookSecretVerifies,
+  foldWebhookDeliveries,
+  webhookDeliveryMatches,
+  webhookDeliveryTooOld,
+  webhookEventData,
+  webhookReplayKey,
+  webhookFoldKey,
+  type WebhookFold,
+  type WebhookRequest,
+  type WebhookRoutineRules,
 } from "@octant/domain";
 import type { IntegrationEventSourceProvider } from "@octant/plugin-api/integration";
 import { Schema } from "effect";
@@ -44,6 +64,7 @@ import {
   type HubStatePort,
   type SpokeWebhookDelivery,
   type SpokeWebhookEndpoint,
+  type SpokeWebhookLogEntry,
   type SpokeWebhookState,
 } from "./hubStateStore";
 import {
@@ -51,8 +72,10 @@ import {
   mintWebhookSecret,
   sealPreviousWebhookSecret,
   sealWebhookSecret,
+  readEnvelopeHeaders,
   verifiedWebhookDeliveryByAny,
 } from "./publicEntranceCrypto";
+import type { WebhookBodyFiles, WebhookDeliveryCopy } from "./webhookBodyFiles";
 
 const decodeEndpointId = Schema.decodeUnknownSync(WebhookEndpointId);
 const decodeMemberId = Schema.decodeUnknownSync(HubMemberId);
@@ -64,11 +87,16 @@ const DELIVERIES_MAX = 1_024;
 const CLAIMED_MAX = 50_000;
 // A routine takes at most 32 waiting events at one look, so a spoke takes no
 // more than this many unread deliveries per endpoint; the rest stay on the hub.
-const UNREAD_PER_ENDPOINT_MAX = 16;
+// A folded burst holds one of them however long it runs.
+const UNREAD_PER_ENDPOINT_MAX = 20;
+/** Headers that only prove a delivery; they are checked and never kept past that. */
+const VERIFICATION_HEADERS: ReadonlySet<string> = new Set(WEBHOOK_VERIFICATION_HEADERS);
 /** The longest part after `whsec_` a pasted Stripe secret may have; it bounds the published list. */
 export const STRIPE_SECRET_BODY_MAX = 240;
 /** Stripe's signing secret as its dashboard shows it; Stripe keys the HMAC with the whole string. */
 const STRIPE_SECRET = new RegExp(`^whsec_[A-Za-z0-9+/=_-]{16,${STRIPE_SECRET_BODY_MAX}}$`);
+/** A signed-body sender's secret: printable text, as long as a pasted Stripe one may be. */
+const HMAC_SECRET = new RegExp(`^[\\x21-\\x7e]{16,${STRIPE_SECRET_BODY_MAX + "whsec_".length}}$`);
 
 /**
  * The hub this spoke hands its endpoints to, and each named standby when the
@@ -103,6 +131,8 @@ export interface SpokeWebhookServiceOptions {
   readonly hub: SpokeWebhookHubPort | undefined;
   readonly record: (change: HubMembershipChangedPayload) => void;
   readonly now: () => number;
+  /** Where each accepted delivery's body waits until a routine reads it. */
+  readonly bodies: WebhookBodyFiles;
 }
 
 export type SpokeWebhookCreated =
@@ -122,7 +152,17 @@ export type SpokeWebhookCreated =
     }
   | {
       readonly status: "refused";
-      readonly kind: "public-not-granted" | "unknown-endpoint" | "full";
+      /**
+       * `missing-signature-format`: an `hmac-sha256` endpoint names no signature
+       * header. `signature-header-dropped`: it names one the public entrance
+       * never passes on, so no delivery could carry its signature.
+       */
+      readonly kind:
+        | "public-not-granted"
+        | "unknown-endpoint"
+        | "full"
+        | "missing-signature-format"
+        | "signature-header-dropped";
     };
 
 export type SpokeWebhookSecretSet =
@@ -186,6 +226,31 @@ export class SpokeWebhookService {
 
   constructor(options: SpokeWebhookServiceOptions) {
     this.#options = options;
+    this.#sweepBodies();
+  }
+
+  /** At start: a body file no unread delivery names is left from a crash or an older read. */
+  #sweepBodies(): void {
+    try {
+      const held = this.#load();
+      const kept = new Map<string, Set<string>>(
+        held.endpoints.map((endpoint) => [String(endpoint.endpointId), new Set<string>()]),
+      );
+      for (const delivery of held.deliveries) {
+        if (delivery.readAt === undefined)
+          kept.get(String(delivery.endpointId))?.add(delivery.deliveryId);
+      }
+      const logged = new Map<string, Set<string>>();
+      for (const entry of held.log) {
+        if (entry.deliveryId === undefined) continue;
+        const names = logged.get(entry.endpointId) ?? new Set<string>();
+        names.add(entry.deliveryId);
+        logged.set(entry.endpointId, names);
+      }
+      this.#options.bodies.sweep(kept, logged);
+    } catch {
+      /* An unreadable state or folder is swept at the next start. */
+    }
   }
 
   view(): SpokeWebhookView {
@@ -209,14 +274,23 @@ export class SpokeWebhookService {
 
   /**
    * Mints a new endpoint and its secret, then hands the hub its sealed copy.
-   * A Stripe endpoint gets no secret here; it waits for {@link setSecret}.
+   * A Stripe endpoint gets no secret here; it waits for {@link setSecret}. An
+   * `hmac-sha256` endpoint gets one the person may give its sender, or replace
+   * with the sender's own through {@link setSecret}.
    */
   async create(input: {
     readonly scheme: WebhookSignatureScheme;
     readonly label: string;
+    readonly signature?: WebhookSignatureFormat;
     readonly formerIds?: ReadonlyArray<WebhookEndpointId>;
   }): Promise<SpokeWebhookCreated> {
     if (!this.#options.publicGranted()) return { status: "refused", kind: "public-not-granted" };
+    if (input.scheme === "hmac-sha256" && input.signature === undefined) {
+      return { status: "refused", kind: "missing-signature-format" };
+    }
+    if (input.signature !== undefined && publicEntranceDropsHeader(input.signature.header)) {
+      return { status: "refused", kind: "signature-header-dropped" };
+    }
     const held = this.#load();
     if (held.endpoints.length >= HUB_WEBHOOK_MAX_ENDPOINTS_PER_SPOKE) {
       return { status: "refused", kind: "full" };
@@ -225,6 +299,9 @@ export class SpokeWebhookService {
       endpointId: decodeEndpointId(mintPublicId()),
       scheme: input.scheme,
       ...(input.scheme === "stripe" ? {} : { secret: mintWebhookSecret() }),
+      ...(input.scheme === "hmac-sha256" && input.signature !== undefined
+        ? { signature: input.signature }
+        : {}),
       label: input.label.trim().slice(0, 128) || "Webhook",
       createdAt: this.#options.now(),
       ...(input.formerIds === undefined || input.formerIds.length === 0
@@ -248,22 +325,31 @@ export class SpokeWebhookService {
   }
 
   /**
-   * Takes the secret Stripe minted for one of this spoke's Stripe endpoints,
-   * first or after the person rolled it in Stripe, and hands the hub its
-   * sealed copy. No other scheme takes a pasted secret. New deliveries signed
+   * Takes the secret a sender minted for one of this spoke's Stripe or
+   * `hmac-sha256` endpoints, first or after the person rolled it, and hands
+   * the hub its sealed copy. The other schemes keep the secret this spoke
+   * minted. New deliveries signed
    * with a replaced secret are still taken for a day, as Stripe itself does,
    * and the secret is kept a further hold after that, because the hub answered
    * Stripe for what it holds and Stripe will not send those deliveries again.
    * So a paste that would have to drop one still kept is refused.
    */
-  async setSecret(endpointId: string, secret: string): Promise<SpokeWebhookSecretSet> {
+  async setSecret(
+    endpointId: string,
+    secret: string,
+    asked?: { readonly threadId: string; readonly confirmedOnCard: boolean },
+  ): Promise<SpokeWebhookSecretSet> {
     if (!this.#options.publicGranted()) return { status: "refused", kind: "public-not-granted" };
     const held = this.#load();
     const endpoint = held.endpoints.find((entry) => String(entry.endpointId) === endpointId);
     if (endpoint === undefined) return { status: "refused", kind: "unknown-endpoint" };
-    if (endpoint.scheme !== "stripe") return { status: "refused", kind: "scheme-mints-its-own" };
+    if (!WEBHOOK_PASTED_SECRET_SCHEMES.includes(endpoint.scheme)) {
+      return { status: "refused", kind: "scheme-mints-its-own" };
+    }
     const trimmed = secret.trim();
-    if (!STRIPE_SECRET.test(trimmed)) return { status: "refused", kind: "invalid-secret" };
+    if (!(endpoint.scheme === "stripe" ? STRIPE_SECRET : HMAC_SECRET).test(trimmed)) {
+      return { status: "refused", kind: "invalid-secret" };
+    }
     const now = this.#options.now();
     // A secret pasted back becomes the current one again, so it leaves the list.
     const previousSecrets = [
@@ -290,7 +376,11 @@ export class SpokeWebhookService {
       ),
       unpublished: true,
     });
-    this.#options.record({ change: "webhook-endpoint-secret-set", actingPrincipal: LOCAL_WINDOW });
+    this.#options.record({
+      change: "webhook-endpoint-secret-set",
+      actingPrincipal: LOCAL_WINDOW,
+      ...(asked === undefined ? {} : { webhookSecretAskedIn: asked }),
+    });
     return { status: "set", published: await this.publish() };
   }
 
@@ -309,6 +399,7 @@ export class SpokeWebhookService {
     return this.create({
       scheme: old.scheme,
       label: old.label,
+      ...(old.signature === undefined ? {} : { signature: old.signature }),
       formerIds: [...(old.formerIds ?? []), old.endpointId],
     });
   }
@@ -387,6 +478,7 @@ export class SpokeWebhookService {
               endpointId: endpoint.endpointId,
               spokeMemberId,
               scheme: endpoint.scheme,
+              ...(endpoint.signature === undefined ? {} : { signature: endpoint.signature }),
               sealedSecrets: (() => {
                 const recipient = {
                   endpointId: String(endpoint.endpointId),
@@ -454,7 +546,8 @@ export class SpokeWebhookService {
     // so a resume within a day still runs what arrived.
     if (this.#options.remoteAccessPaused()) return { status: "refused", kind: "paused" };
     const now = this.#options.now();
-    const held = this.#prune(this.#load(), now);
+    const loaded = this.#load();
+    const held = this.#prune(loaded, now);
     const endpointId = String(envelope.endpointId);
     const endpoint = held.endpoints.find((entry) => String(entry.endpointId) === endpointId);
     const secret = endpoint?.secret;
@@ -462,22 +555,23 @@ export class SpokeWebhookService {
       return { status: "refused", kind: "unknown-endpoint" };
     }
     const body = Buffer.from(envelope.body, "base64");
-    const outcome = (result: WebhookDeliveryAnswer): WebhookDeliveryAnswer => {
+    const outcome = (result: WebhookDeliveryAnswer, deliveryId?: string): WebhookDeliveryAnswer => {
       const latest = this.#load();
-      this.#save({
-        ...latest,
-        log: [
-          ...latest.log,
-          {
-            at: now,
-            endpointId,
-            outcome: result.status === "refused" ? result.kind : result.status,
-          },
-        ].slice(-LOG_MAX),
-      });
+      const log = [
+        ...latest.log,
+        {
+          at: now,
+          endpointId,
+          outcome: result.status === "refused" ? result.kind : result.status,
+          ...(deliveryId === undefined ? {} : { deliveryId }),
+        },
+      ];
+      const kept = log.slice(-LOG_MAX);
+      this.#save({ ...latest, log: kept });
+      this.#dropLogCopies(log.slice(0, log.length - kept.length), kept);
       return result;
     };
-    const reading = readWebhookHeaders(endpoint.scheme, envelope.headers);
+    const reading = readEnvelopeHeaders(endpoint, envelope);
     if (reading.status === "refused") return outcome({ status: "refused", kind: reading.kind });
     const verified = verifiedWebhookDeliveryByAny({
       scheme: endpoint.scheme,
@@ -495,6 +589,8 @@ export class SpokeWebhookService {
       ],
       reading,
       body,
+      // The hub minted an `hmac-sha256` delivery's id; the other schemes name their own.
+      mintedId: envelope.deliveryId,
     });
     const claimed = new Set(
       held.claimed
@@ -520,16 +616,14 @@ export class SpokeWebhookService {
     if (decision.status === "refused") return outcome({ status: "refused", kind: decision.kind });
     // An accepted decision always has a verified delivery; this narrows it.
     if (verified === undefined) return outcome({ status: "refused", kind: "bad-signature" });
-    // Claims are the only replay guard for GitHub, so they are never evicted
-    // to make room; a spoke that is full, or whose routine has not read what
-    // it holds, answers busy and the hub keeps the delivery for a later look.
+    // Dedupe keys are the only replay guard for GitHub, so they are never
+    // evicted to make room; a spoke that is full, or whose routine has not read
+    // what it holds, answers busy and the hub keeps the delivery for a later look.
     const unread = held.deliveries.filter(
       (entry) => String(entry.endpointId) === endpointId && entry.readAt === undefined,
     ).length;
-    if (
-      unread >= UNREAD_PER_ENDPOINT_MAX ||
-      held.claimed.length + decision.claimKeys.length > CLAIMED_MAX
-    ) {
+    const room = claimsWithRoom(held.claimed, decision.claimKeys.length);
+    if (unread >= UNREAD_PER_ENDPOINT_MAX || room === undefined) {
       return outcome({ status: "refused", kind: "busy" });
     }
     const delivery: SpokeWebhookDelivery = {
@@ -539,17 +633,129 @@ export class SpokeWebhookService {
       ...(reading.event === undefined
         ? {}
         : { event: reading.event.replace(/[^A-Za-z0-9_.-]/g, "").slice(0, 64) }),
+      ...(envelope.method === undefined ? {} : { method: envelope.method }),
       data: eventData(body),
     };
+    // The body is on disk before its row, so a crash leaves only an orphan
+    // file, which the next start removes. A spoke that cannot keep the body
+    // answers busy, and the hub keeps the delivery for a later look.
+    const request = keptRequest(envelope, body, endpoint.signature?.header);
+    try {
+      this.#options.bodies.write(endpointId, delivery.deliveryId, request);
+    } catch {
+      return outcome({ status: "refused", kind: "busy" });
+    }
+    try {
+      this.#options.bodies.writeLog(endpointId, delivery.deliveryId, request);
+    } catch {
+      /* The delivery still runs; only opening it later shows nothing. */
+    }
     this.#save({
       ...held,
       deliveries: keepUnread([...held.deliveries, delivery]),
       claimed: [
-        ...held.claimed,
+        ...room,
         ...decision.claimKeys.map((key) => ({ key: `${endpointId}|${key}`, at: now })),
       ],
     });
-    return outcome({ status: "accepted" });
+    // A delivery left unread past the retention leaves with its body, once its
+    // row is gone; a file a failed delete leaves is swept at the next start.
+    for (const pruned of loaded.deliveries) {
+      if (held.deliveries.includes(pruned)) continue;
+      try {
+        this.#options.bodies.remove(String(pruned.endpointId), [pruned.deliveryId]);
+      } catch {
+        /* Swept at the next start. */
+      }
+    }
+    return outcome({ status: "accepted" }, delivery.deliveryId);
+  }
+
+  /**
+   * The endpoint a routine that names this id reads: the endpoint itself, or
+   * the one that replaced it when it was rotated.
+   */
+  #liveEndpoint(endpointId: string): SpokeWebhookEndpoint | undefined {
+    return this.#load().endpoints.find(
+      (entry) =>
+        String(entry.endpointId) === endpointId ||
+        (entry.formerIds ?? []).some((former) => String(former) === endpointId),
+    );
+  }
+
+  /** The ids a routine may name for this endpoint: its own and the ones it replaced. */
+  endpointIds(endpointId: string): ReadonlyArray<string> {
+    const live = this.#liveEndpoint(endpointId);
+    return live === undefined
+      ? []
+      : [String(live.endpointId), ...(live.formerIds ?? []).map(String)];
+  }
+
+  /**
+   * The log entries, newest first, of the endpoint a routine that names this
+   * id reads, and of the ids that endpoint replaced, so a rotate keeps its
+   * history in the routine's detail.
+   */
+  deliveryLog(endpointId: string): ReadonlyArray<SpokeWebhookLogEntry> {
+    const live = this.#liveEndpoint(endpointId);
+    const liveId = live === undefined ? undefined : String(live.endpointId);
+    const ids = new Set(
+      live === undefined
+        ? [endpointId]
+        : [String(live.endpointId), ...(live.formerIds ?? []).map(String)],
+    );
+    // Only the live endpoint's kept copies can still be opened: a rotate or a
+    // remove deleted the rest, so those entries list without a delivery id.
+    return this.#load()
+      .log.filter((entry) => ids.has(entry.endpointId))
+      .map((entry) =>
+        entry.deliveryId === undefined || entry.endpointId === liveId
+          ? entry
+          : { at: entry.at, endpointId: entry.endpointId, outcome: entry.outcome },
+      )
+      .toReversed();
+  }
+
+  /**
+   * One logged delivery's request as the spoke kept it, and the event id a
+   * routine's run names it by. Nothing once it has left the log, or once the
+   * endpoint it reached was rotated away and its copies went with it.
+   */
+  deliveryDetail(
+    endpointId: string,
+    deliveryId: string,
+  ): (WebhookDeliveryCopy & { readonly eventId: string }) | undefined {
+    const live = this.#liveEndpoint(endpointId);
+    if (live === undefined) return undefined;
+    const liveId = String(live.endpointId);
+    const logged = this.#load().log.some(
+      (entry) => entry.endpointId === liveId && entry.deliveryId === deliveryId,
+    );
+    if (!logged) return undefined;
+    const copy = this.#options.bodies.readLog(liveId, deliveryId);
+    if (copy === undefined) return undefined;
+    return { ...copy, eventId: eventIdOf({ endpointId: liveId, deliveryId }) };
+  }
+
+  /** Deletes the copies of entries that left the log, unless a kept entry names them too. */
+  #dropLogCopies(
+    left: ReadonlyArray<SpokeWebhookLogEntry>,
+    kept: ReadonlyArray<SpokeWebhookLogEntry>,
+  ): void {
+    for (const entry of left) {
+      if (entry.deliveryId === undefined) continue;
+      if (
+        kept.some(
+          (other) => other.endpointId === entry.endpointId && other.deliveryId === entry.deliveryId,
+        )
+      )
+        continue;
+      try {
+        this.#options.bodies.removeLog(entry.endpointId, [entry.deliveryId]);
+      } catch {
+        /* The next start sweeps a copy no log entry names. */
+      }
+    }
   }
 
   /** The webhook source a routine names in its integration-event trigger. */
@@ -571,7 +777,52 @@ export class SpokeWebhookService {
                 options: endpoints.map((endpoint) => ({
                   value: String(endpoint.endpointId),
                   label: endpoint.label,
+                  // Its sender signs the body alone, so a captured delivery can be
+                  // sent again with any query or headers.
+                  ...(endpoint.scheme === "hmac-sha256"
+                    ? {
+                        note: {
+                          text: "This sender signs only the body: its query and headers are not signed, and a captured delivery can be sent again. Set a replay key below so a repeat starts nothing.",
+                          untilFilled: AUTOMATION_WEBHOOK_REPLAY_KEY_FILTER,
+                        },
+                      }
+                    : {}),
                 })),
+              },
+              ...Array.from({ length: AUTOMATION_WEBHOOK_CONDITIONS_MAX }, (_, index) => ({
+                id: `${AUTOMATION_WEBHOOK_CONDITION_FILTER_PREFIX}${index + 1}`,
+                label: `Condition ${index + 1}`,
+                required: false,
+                // One condition per field: text after the test is its value, so
+                // two conditions typed in one field save as one that never matches.
+                placeholder:
+                  index === 0
+                    ? "body.action is opened, reopened"
+                    : "body.ref starts-with refs/heads/",
+              })),
+              {
+                id: AUTOMATION_WEBHOOK_FOLD_SECONDS_FILTER,
+                label: "Fold a burst into one run (seconds, up to seven days)",
+                required: false,
+                placeholder: "60",
+              },
+              {
+                id: AUTOMATION_WEBHOOK_FOLD_BY_FILTER,
+                label: "Fold only deliveries with the same",
+                required: false,
+                placeholder: "body.pull_request.number",
+              },
+              {
+                id: AUTOMATION_WEBHOOK_MAX_AGE_FILTER,
+                label: "Skip deliveries older than (minutes, up to seven days)",
+                required: false,
+                placeholder: "60",
+              },
+              {
+                id: AUTOMATION_WEBHOOK_REPLAY_KEY_FILTER,
+                label: "Skip a delivery whose key was seen in the last seven days",
+                required: false,
+                placeholder: "{{body.id}}",
               },
             ],
           },
@@ -585,13 +836,13 @@ export class SpokeWebhookService {
           return undefined;
         const endpointId = selection.filters[AUTOMATION_WEBHOOK_ENDPOINT_FILTER];
         if (endpointId === undefined) return undefined;
+        // A key the spoke does not know, or cannot read, binds nothing, so a
+        // Save refuses it and a stored routine stops rather than run on less.
+        const reading = readWebhookRoutineRules(selection.filters);
+        if (reading.status === "refused") return undefined;
+        const rules = reading.rules;
         // A rotated endpoint answers for the ids it replaced.
-        const current = () =>
-          this.#load().endpoints.find(
-            (entry) =>
-              String(entry.endpointId) === endpointId ||
-              (entry.formerIds ?? []).some((former) => String(former) === endpointId),
-          );
+        const current = () => this.#liveEndpoint(endpointId);
         const endpoint = current();
         if (endpoint === undefined) return undefined;
         const exists = () => this.#options.publicGranted() && current() !== undefined;
@@ -608,17 +859,15 @@ export class SpokeWebhookService {
           label: `Webhook: ${endpoint.label}`,
           semantics: "assignment-set",
           heldWhileAway: true,
+          // An edit of the conditions keeps the identity, so a waiting delivery is judged again.
+          judgesWaitingAgain: true,
           current: exists,
           read: async () => {
             const live = current();
             if (live === undefined || !this.#options.publicGranted()) {
               return { kind: "unavailable", reason: "source-unavailable" };
             }
-            const held = this.#load();
-            const shown = held.deliveries
-              .filter((delivery) => String(delivery.endpointId) === String(live.endpointId))
-              .slice(-EVENTS_PER_READ);
-            return { kind: "complete", events: shown.map(eventOf) };
+            return { kind: "complete", ...this.#read(live, rules, selection.filters) };
           },
           acknowledge: (eventIds) => {
             const live = current();
@@ -627,6 +876,7 @@ export class SpokeWebhookService {
             const held = this.#load();
             let changed = false;
             const readAt = this.#options.now();
+            const read: string[] = [];
             const deliveries = held.deliveries.map((delivery) => {
               if (
                 String(delivery.endpointId) === String(live.endpointId) &&
@@ -634,15 +884,228 @@ export class SpokeWebhookService {
                 ids.has(eventIdOf(delivery))
               ) {
                 changed = true;
+                read.push(delivery.deliveryId);
                 return { ...delivery, readAt };
               }
               return delivery;
             });
-            if (changed) this.#save({ ...held, deliveries });
+            if (!changed) return;
+            this.#save({ ...held, deliveries });
+            // Read is saved first: a file left by a failed delete is swept at
+            // the next start, while a delivery whose file went first could
+            // still be shown without its body.
+            try {
+              this.#options.bodies.remove(String(live.endpointId), read);
+            } catch {
+              /* The next start sweeps a body no unread delivery names. */
+            }
           },
         };
       },
     };
+  }
+
+  /**
+   * What one routine's look shows: every unread delivery in the window, and
+   * as events only those that meet the routine's conditions. A delivery a
+   * routine leaves out is freed once every routine on the endpoint is done
+   * with it.
+   */
+  #read(
+    endpoint: SpokeWebhookEndpoint,
+    rules: WebhookRoutineRules,
+    filters: Readonly<Record<string, string>>,
+  ): {
+    readonly events: ReadonlyArray<AutomationIntegrationEvent>;
+    readonly window: { readonly ids: ReadonlyArray<string>; readonly atLimit: boolean };
+    readonly held?: ReadonlyArray<string>;
+  } {
+    const endpointId = String(endpoint.endpointId);
+    const held = this.#load();
+    const unread = held.deliveries
+      .filter(
+        (delivery) => String(delivery.endpointId) === endpointId && delivery.readAt === undefined,
+      )
+      .slice(-EVENTS_PER_READ);
+    const now = this.#options.now();
+    // Age first: a delivery past the routine's maximum age is let go unread.
+    const fresh = unread.flatMap((delivery) =>
+      webhookDeliveryTooOld(rules, delivery.receivedAt, now)
+        ? []
+        : [{ delivery, request: this.#requestOf(delivery) }],
+    );
+    // Then the replay key, then the conditions.
+    const firstSeen =
+      rules.replayKey === undefined ? fresh : this.#firstSeen(endpoint, rules.replayKey, fresh);
+    const matching = firstSeen.filter(({ request }) => webhookDeliveryMatches(rules, request));
+    const fold = rules.fold;
+    if (fold === undefined) {
+      return {
+        events: matching.map(({ delivery, request }) => eventOf(delivery, request)),
+        window: { ids: unread.map(eventIdOf), atLimit: false },
+      };
+    }
+    const folding = this.#fold(endpointId, fold, matching, filters);
+    const withheld = new Set(folding.withheld.map(eventIdOf));
+    return {
+      events: folding.shown.map(({ delivery, count }) =>
+        eventOf(delivery, this.#requestOf(delivery), count),
+      ),
+      window: {
+        ids: unread.map(eventIdOf).filter((id) => !withheld.has(id)),
+        atLimit: false,
+      },
+      held: [...withheld],
+    };
+  }
+
+  /**
+   * Keeps the deliveries that are not replays. The first delivery, in the
+   * order received, to fill a replay key records it among the endpoint's
+   * claims, by digest and for seven days as dedupe keys are; a later one with
+   * the same key is a replay. Routines with the same template share the
+   * record, so they give the same answer; the record names the template, so
+   * two templates that fill to the same text never answer for each other. A
+   * delivery with no value for a placeholder is never a replay. Records made
+   * under the ids a rotate replaced still count, so a sender that resends to
+   * the new address within the seven days is caught.
+   */
+  #firstSeen<
+    T extends { readonly delivery: SpokeWebhookDelivery; readonly request: WebhookRequest },
+  >(
+    endpoint: SpokeWebhookEndpoint,
+    template: string,
+    deliveries: ReadonlyArray<T>,
+  ): ReadonlyArray<T> {
+    const record = `|replay|${digestOf(template)}|`;
+    const prefixes = [endpoint.endpointId, ...(endpoint.formerIds ?? [])].map(
+      (id) => `${String(id)}${record}`,
+    );
+    const [prefix = ""] = prefixes;
+    const held = this.#load();
+    const firstOf = new Map(
+      held.claimed.flatMap((entry) => {
+        const under = prefixes.find((candidate) => entry.key.startsWith(candidate));
+        return under === undefined || entry.deliveryId === undefined
+          ? []
+          : [[entry.key.slice(under.length), entry.deliveryId] as const];
+      }),
+    );
+    const added: { readonly key: string; readonly at: number; readonly deliveryId: string }[] = [];
+    const kept = deliveries.filter(({ delivery, request }) => {
+      const filled = webhookReplayKey(template, request);
+      if (filled === undefined) return true;
+      const digest = createHash("sha256").update(filled).digest("hex");
+      const first = firstOf.get(digest);
+      if (first !== undefined) return first === delivery.deliveryId;
+      firstOf.set(digest, delivery.deliveryId);
+      added.push({
+        key: `${prefix}${digest}`,
+        at: delivery.receivedAt,
+        deliveryId: delivery.deliveryId,
+      });
+      return true;
+    });
+    // A spoke whose claims hold nothing but dedupe keys and open groups keeps
+    // the answer for this look only.
+    const room = added.length > 0 ? claimsWithRoom(held.claimed, added.length) : undefined;
+    if (room !== undefined) this.#save({ ...held, claimed: [...room, ...added] });
+    return kept;
+  }
+
+  /**
+   * Folds one routine's matching unread deliveries. Each member is recorded
+   * among the endpoint's claims under the routine's fold rules, so a group's
+   * first and its count survive the earlier members being read and their
+   * bodies deleted; a group's records go once it has closed with nothing
+   * unread.
+   */
+  #fold(
+    endpointId: string,
+    fold: WebhookFold,
+    matching: ReadonlyArray<{
+      readonly delivery: SpokeWebhookDelivery;
+      readonly request: WebhookRequest;
+    }>,
+    filters: Readonly<Record<string, string>>,
+  ): {
+    readonly shown: ReadonlyArray<{
+      readonly delivery: SpokeWebhookDelivery;
+      readonly count: number;
+    }>;
+    readonly withheld: ReadonlyArray<SpokeWebhookDelivery>;
+  } {
+    const prefix = `${endpointId}|fold|${digestOf(foldRulesText(filters))}|`;
+    const held = this.#load();
+    const recorded = held.claimed.flatMap((entry) => {
+      if (!entry.key.startsWith(prefix)) return [];
+      const [key = "", id = ""] = entry.key.slice(prefix.length).split("|");
+      return [{ key, id, receivedAt: entry.at }];
+    });
+    const known = new Set(recorded.map((member) => member.id));
+    const unreadById = new Map<string, SpokeWebhookDelivery>();
+    const added: { readonly key: string; readonly at: number }[] = [];
+    for (const { delivery, request } of matching) {
+      const id = digestOf(delivery.deliveryId);
+      unreadById.set(id, delivery);
+      if (known.has(id)) continue;
+      const text = webhookFoldKey(fold, request);
+      // A delivery with no value to fold by is a group of its own.
+      const key = text === undefined ? `own-${id}` : digestOf(text);
+      recorded.push({ key, id, receivedAt: delivery.receivedAt });
+      added.push({ key: `${prefix}${key}|${id}`, at: delivery.receivedAt });
+    }
+    const folding = foldWebhookDeliveries({
+      seconds: fold.seconds,
+      members: recorded.map((member) => ({ ...member, unread: unreadById.has(member.id) })),
+      nowMs: this.#options.now(),
+    });
+    const shownIds = new Set(folding.shown.map((entry) => entry.id));
+    const leftIds = new Set(folding.left);
+    // A group whose window has passed and that holds nothing unread is done.
+    const windowMs = fold.seconds * 1_000;
+    const now = this.#options.now();
+    const openKeys = new Set(
+      recorded
+        .filter((member) => unreadById.has(member.id) || member.receivedAt + windowMs > now)
+        .map((member) => member.key),
+    );
+    const finished = (entryKey: string) => {
+      if (!entryKey.startsWith(prefix)) return false;
+      const [key = ""] = entryKey.slice(prefix.length).split("|");
+      return !openKeys.has(key);
+    };
+    if (added.length > 0 || held.claimed.some((entry) => finished(entry.key))) {
+      const claimed = held.claimed.filter((entry) => !finished(entry.key));
+      // A spoke whose claims are full folds this look from what it read.
+      this.#save({
+        ...held,
+        claimed: claimed.length + added.length <= CLAIMED_MAX ? [...claimed, ...added] : claimed,
+      });
+    }
+    return {
+      shown: folding.shown.flatMap(({ id, count }) => {
+        const delivery = unreadById.get(id);
+        return delivery === undefined ? [] : [{ delivery, count }];
+      }),
+      withheld: [...unreadById]
+        .filter(([id]) => !shownIds.has(id) && !leftIds.has(id))
+        .map(([, delivery]) => delivery),
+    };
+  }
+
+  /** A delivery's kept request; an unread row from before body files is read from its data. */
+  #requestOf(delivery: SpokeWebhookDelivery): WebhookRequest {
+    return (
+      this.#options.bodies.read(String(delivery.endpointId), delivery.deliveryId) ?? {
+        // A row from before methods were kept came by POST, the only method then.
+        method: delivery.method ?? "POST",
+        headers: delivery.event === undefined ? {} : { "x-github-event": delivery.event },
+        query: {},
+        body: delivery.data,
+        lost: true,
+      }
+    );
   }
 
   #drop(endpointId: string): boolean {
@@ -656,6 +1119,11 @@ export class SpokeWebhookService {
       deliveries: held.deliveries.filter((delivery) => String(delivery.endpointId) !== endpointId),
       unpublished: true,
     });
+    try {
+      this.#options.bodies.removeEndpoint(endpointId);
+    } catch {
+      /* The next start sweeps a folder whose endpoint is gone. */
+    }
     this.#options.record({ change: "webhook-endpoint-removed", actingPrincipal: LOCAL_WINDOW });
     return true;
   }
@@ -703,10 +1171,98 @@ function keptPrevious(
   endpoint: SpokeWebhookEndpoint,
   now: number,
 ): NonNullable<SpokeWebhookEndpoint["previousSecrets"]> {
-  if (endpoint.scheme !== "stripe") return [];
+  if (!WEBHOOK_PASTED_SECRET_SCHEMES.includes(endpoint.scheme)) return [];
   return (endpoint.previousSecrets ?? []).filter((previous) =>
     replacedWebhookSecretKept(previous.until, now),
   );
+}
+
+/**
+ * The claims with room for `needed` more, made by dropping the oldest replay
+ * records (the only claims that name a delivery). A busy spoke can reach the
+ * bound inside the seven days, at about five deliveries a minute, and a recent
+ * replay is worth more than an old one. A dedupe key is a sender's only replay
+ * guard and a fold record holds an open group, so neither is dropped; with
+ * only those left there is no room.
+ */
+function claimsWithRoom<T extends { readonly at: number; readonly deliveryId?: string }>(
+  claimed: ReadonlyArray<T>,
+  needed: number,
+): ReadonlyArray<T> | undefined {
+  const over = claimed.length + needed - CLAIMED_MAX;
+  if (over <= 0) return claimed;
+  const oldest = claimed
+    .filter((entry) => entry.deliveryId !== undefined)
+    .toSorted((a, b) => a.at - b.at)
+    .slice(0, over);
+  if (oldest.length < over) return undefined;
+  const dropped = new Set(oldest);
+  return claimed.filter((entry) => !dropped.has(entry));
+}
+
+function digestOf(text: string): string {
+  return createHash("sha256").update(text).digest("base64url");
+}
+
+/**
+ * The keys that decide a routine's groups, in a fixed order: its conditions,
+ * maximum age and replay key, which choose the members, and its folding. Two
+ * routines with the same ones share one record of their groups, and so give
+ * the same answer. Leaving one out let a routine whose replay key dropped a
+ * later delivery read a group whose latest member it never had, so it ran
+ * nothing; an edit of any of them starts new groups.
+ */
+function foldRulesText(filters: Readonly<Record<string, string>>): string {
+  return JSON.stringify(
+    Object.entries(filters)
+      .filter(
+        ([key, value]) =>
+          (key.startsWith(AUTOMATION_WEBHOOK_CONDITION_FILTER_PREFIX) ||
+            key === AUTOMATION_WEBHOOK_FOLD_SECONDS_FILTER ||
+            key === AUTOMATION_WEBHOOK_FOLD_BY_FILTER ||
+            key === AUTOMATION_WEBHOOK_MAX_AGE_FILTER ||
+            key === AUTOMATION_WEBHOOK_REPLAY_KEY_FILTER) &&
+          value.trim() !== "",
+      )
+      .map(([key, value]) => [key, value.trim()])
+      .sort(([a = ""], [b = ""]) => a.localeCompare(b)),
+  );
+}
+
+/**
+ * What the spoke keeps of a verified request for its routines: the content
+ * type, every forwarded header except those that only prove the delivery, the
+ * query (the first value of a repeated name), and the body when it is text.
+ * A header or query value whose name marks a credential is dropped here too,
+ * whatever the hub sent (hard line: Octant never journals a secret value).
+ */
+function keptRequest(
+  envelope: WebhookDeliveryEnvelope,
+  body: Buffer,
+  signatureHeader: string | undefined,
+): WebhookRequest {
+  // Maps, so a name such as `__proto__` or `constructor` is an ordinary key.
+  const headers = new Map<string, string>();
+  for (const [name, value] of Object.entries(envelope.headers)) {
+    if (VERIFICATION_HEADERS.has(name) || name === signatureHeader) continue;
+    if (webhookNameMarksCredential(name)) continue;
+    headers.set(name, value);
+  }
+  const query = new Map<string, string>();
+  for (const [name, value] of new URLSearchParams(envelope.query ?? "")) {
+    if (name === "" || query.has(name) || webhookNameMarksCredential(name)) continue;
+    query.set(name, value);
+  }
+  const contentType = envelope.headers["content-type"];
+  const text = body.toString("utf8");
+  return {
+    method: envelope.method ?? "POST",
+    ...(contentType === undefined ? {} : { contentType }),
+    headers: Object.fromEntries(headers),
+    query: Object.fromEntries(query),
+    ...(Buffer.from(text, "utf8").equals(body) ? { body: text } : {}),
+    ...(envelope.cut === undefined ? {} : { cut: envelope.cut }),
+  };
 }
 
 /** Trims the oldest deliveries a routine already read, never one it has not. */
@@ -729,19 +1285,33 @@ function keepUnread(
  * so a long one is hashed whole rather than cut, which would make two deliveries
  * that share a prefix one event.
  */
-function eventIdOf(delivery: SpokeWebhookDelivery): string {
+function eventIdOf(delivery: { readonly endpointId: string; readonly deliveryId: string }): string {
   const plain = `${String(delivery.endpointId)}:${delivery.deliveryId}`;
   if (plain.length <= 256) return plain;
   const digest = createHash("sha256").update(delivery.deliveryId).digest("base64url");
   return `${String(delivery.endpointId)}:sha256:${digest}`;
 }
 
-function eventOf(delivery: SpokeWebhookDelivery): AutomationIntegrationEvent {
+/**
+ * A delivery as its routine's event: the kept request, whole up to the event
+ * data's bound and shrunk past it, so the routine's placeholders fill from what
+ * the sender sent.
+ */
+function eventOf(
+  delivery: SpokeWebhookDelivery,
+  request: WebhookRequest,
+  folded = 1,
+): AutomationIntegrationEvent {
+  const label =
+    delivery.event === undefined ? "Webhook delivery" : `GitHub ${delivery.event} delivery`;
   return {
     id: eventIdOf(delivery),
-    label: delivery.event === undefined ? "Webhook delivery" : `GitHub ${delivery.event} delivery`,
+    label: folded > 1 ? `${label} (latest of ${folded})` : label,
     occurredAt: decodeTimestamp(new Date(delivery.receivedAt).toISOString()),
-    data: delivery.data,
+    data: webhookEventData(
+      { ...request, path: `/hooks/${String(delivery.endpointId)}` },
+      delivery.event,
+    ),
     routineOutput: false,
   };
 }

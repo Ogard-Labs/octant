@@ -299,10 +299,10 @@ export class ThreadExportService {
   }
 
   /**
-   * One turn's tool-call records, for a local window that can read the
-   * thread. A paired device is refused: what a tool was given and returned is
-   * wider than the step a transcript shows it, and nothing sends it off the
-   * host.
+   * One turn's kept tool-call records, for a local window or a Full
+   * host-person paired device (which the route maps to `"local-window"` after
+   * verifying the device's standing). Any other remote device is refused: what
+   * a tool was given and returned is wider than the step a transcript shows it.
    */
   async readToolCallRecords(
     windowId: WindowId,

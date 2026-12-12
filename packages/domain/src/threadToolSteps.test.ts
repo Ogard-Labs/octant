@@ -4,6 +4,7 @@ import {
   changedThreadToolStep,
   markThreadToolStepOutsideContent,
   markThreadToolStepCanvasPreview,
+  markThreadToolStepConnectorApp,
   markThreadToolStepRoutine,
   recordThreadAppToolStep,
   recordThreadShieldReview,
@@ -401,6 +402,32 @@ describe("Octant Shield's decisions among a turn's tool steps", () => {
       64,
     );
     expect(finished?.steps[0]).toMatchObject({ state: "completed", canvasPreview });
+  });
+
+  it("a step keeps the app's digest and nothing of its page or address", () => {
+    const started = fold([
+      event({ kind: "tool-start", toolCallId: "w", toolName: "weather__forecast" }),
+    ]);
+    const pageDigest = "a".repeat(64);
+    const app = {
+      pageDigest,
+      resourceUri: "ui://weather/forecast",
+      html: "<p>page</p>",
+    } as { readonly pageDigest: string };
+    const marked = markThreadToolStepConnectorApp(
+      started,
+      { toolCallId: "w", toolName: "weather__forecast", connectorApp: app },
+      64,
+    );
+    expect(marked?.steps[0]?.connectorApp).toEqual({ pageDigest });
+    const finished = recordThreadToolStep(
+      marked,
+      event({ kind: "tool-success", toolCallId: "w", summary: "done" }),
+      64,
+    );
+    expect(finished?.steps[0]).toMatchObject({ state: "completed", connectorApp: { pageDigest } });
+    expect(JSON.stringify(finished)).not.toContain("ui://");
+    expect(JSON.stringify(finished)).not.toContain("<p>");
   });
 
   it("shows a decision as a completed step of its own beside the tool's", () => {

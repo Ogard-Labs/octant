@@ -17,13 +17,14 @@ import {
   ChevronRight,
   Maximize,
   Minimize,
-  PenLine,
+  Pencil,
   Play,
   RotateCcw,
-  Square,
+  Stop,
   X,
 } from "../../ui/icons";
 import {
+  CANVAS_DESIGN_BRIDGE_CHANNEL,
   CANVAS_DESIGN_HEARTBEAT_INTERVAL_MS,
   CANVAS_DESIGN_VIEWPORT,
   type CanvasDesignAssetResolution,
@@ -56,6 +57,7 @@ import {
   RUNNING_DESIGN_FIRST_HEARTBEAT_MS,
   RUNNING_DESIGN_HEARTBEAT_TIMEOUT_MS,
   RUNNING_DESIGN_MAX_ERRORS,
+  RUNNING_DESIGN_MAX_HEIGHT,
   RUNNING_DESIGN_MAX_MESSAGES_PER_SECOND,
   RUNNING_DESIGN_MIN_HEIGHT,
   prepareDesktopSurface,
@@ -96,6 +98,12 @@ const BOARD_FRAME_WIDTH: Record<CanvasDesignDeviceSize, number> = {
 export const DESIGN_DOCUMENT_MAX_HEIGHT = 12_000;
 const DESIGN_DOCUMENT_MIN_HEIGHT = 48;
 
+function initialDocumentHeight(block: CanvasDesignBlock, min: number, max: number): number {
+  const hinted = block.size === "document" ? block.frames[0]?.customSize?.height : undefined;
+  if (hinted === undefined) return min;
+  return Math.min(max, Math.max(min, Math.round(hinted)));
+}
+
 /**
  * Screens of an app or site, or the slides of a deck, side by side. Each frame
  * is a picture here; Play (or Present, for slides) opens the design at full
@@ -111,6 +119,7 @@ export function DesignBlock({
   agentEditing,
   inlineStudio = false,
   compactStudio = false,
+  inlineVisual = false,
   previewStress,
   onAttachDesignElement,
   onQuickExport,
@@ -130,6 +139,8 @@ export function DesignBlock({
   readonly inlineStudio?: boolean;
   /** Starts Layers & Inspector collapsed for narrow dock panes. */
   readonly compactStudio?: boolean;
+  /** Renders a thread inline HTML visual chromeless on the conversation surface. */
+  readonly inlineVisual?: boolean;
   readonly previewStress?: CanvasPreviewStressState;
   readonly onAttachDesignElement?: (target: {
     readonly kind: "frame";
@@ -157,6 +168,7 @@ export function DesignBlock({
     return (
       <RunningDesignBlock
         block={block}
+        inlineVisual={inlineVisual}
         {...(runRuntime === undefined ? {} : { runtime: runRuntime })}
       />
     );
@@ -191,6 +203,7 @@ export function DesignBlock({
     <div style={stressStyle}>
       <StaticDesignBlock
         block={block}
+        inlineVisual={inlineVisual}
         {...(assetRuntime === undefined ? {} : { assetRuntime })}
         {...(fontRuntime === undefined ? {} : { fontRuntime })}
         {...(editRuntime === undefined ? {} : { editRuntime })}
@@ -233,6 +246,7 @@ function StaticDesignBlock({
   agentEditing = false,
   inlineStudio = false,
   compactStudio = false,
+  inlineVisual = false,
   onAttachDesignElement,
   onQuickExport,
 }: {
@@ -243,6 +257,7 @@ function StaticDesignBlock({
   readonly agentEditing?: boolean;
   readonly inlineStudio?: boolean;
   readonly compactStudio?: boolean;
+  readonly inlineVisual?: boolean;
   readonly onAttachDesignElement?: (target: {
     readonly kind: "frame";
     readonly blockId: string;
@@ -374,6 +389,7 @@ function StaticDesignBlock({
           agentEditing={agentEditing}
           block={block}
           frame={frame}
+          inlineVisual={inlineVisual}
           studioButton={studioButton}
           {...(onOpenStudio === undefined ? {} : { onOpenStudio })}
         />
@@ -515,12 +531,14 @@ function DesignDocumentBlock({
   block,
   frame,
   agentEditing = false,
+  inlineVisual = false,
   studioButton,
   onOpenStudio,
 }: {
   readonly block: CanvasDesignBlock;
   readonly frame: DesignFrameInputs;
   readonly agentEditing?: boolean;
+  readonly inlineVisual?: boolean;
   readonly studioButton?: RefObject<HTMLButtonElement | null>;
   readonly onOpenStudio?: () => void;
 }) {
@@ -528,28 +546,30 @@ function DesignDocumentBlock({
     <section
       aria-label={`${block.title}, document`}
       aria-roledescription="design"
-      className="canvas-design"
+      className={inlineVisual ? "canvas-design canvas-design--visual" : "canvas-design"}
       data-agent-editing={agentEditing ? "true" : undefined}
       data-canvas-design={String(block.blockId)}
     >
-      <header className="canvas-design__header">
-        <div className="canvas-design__heading">
-          <h3 className="canvas-design__title">{block.title}</h3>
-        </div>
-        {onOpenStudio === undefined ? null : (
-          <OctantButton
-            data-testid="design-open-studio"
-            onClick={onOpenStudio}
-            ref={studioButton}
-            size="sm"
-            type="button"
-            variant="secondary"
-          >
-            <PenLine aria-hidden="true" size={12} />
-            Edit in Studio
-          </OctantButton>
-        )}
-      </header>
+      {inlineVisual ? null : (
+        <header className="canvas-design__header">
+          <div className="canvas-design__heading">
+            <h3 className="canvas-design__title">{block.title}</h3>
+          </div>
+          {onOpenStudio === undefined ? null : (
+            <OctantButton
+              data-testid="design-open-studio"
+              onClick={onOpenStudio}
+              ref={studioButton}
+              size="sm"
+              type="button"
+              variant="secondary"
+            >
+              <Pencil aria-hidden="true" size={16} />
+              Edit in Studio
+            </OctantButton>
+          )}
+        </header>
+      )}
       <DocumentFrame block={block} frame={frame} />
     </section>
   );
@@ -624,7 +644,7 @@ function DesignBoard({
               type="button"
               variant="secondary"
             >
-              <PenLine aria-hidden="true" size={12} />
+              <Pencil aria-hidden="true" size={16} />
               Edit in Studio
             </OctantButton>
           )}
@@ -635,7 +655,7 @@ function DesignBoard({
             type="button"
             variant="secondary"
           >
-            <Play aria-hidden="true" size={12} />
+            <Play aria-hidden="true" size={16} />
             {slides ? "Present" : "Play"}
           </OctantButton>
         </div>
@@ -847,7 +867,7 @@ function DesignPlayer({
                 type="button"
                 variant="ghost"
               >
-                <RotateCcw aria-hidden="true" size={12} />
+                <RotateCcw aria-hidden="true" size={16} />
                 Restart
               </OctantButton>
             )}
@@ -1180,7 +1200,9 @@ function DocumentFrame({
   readonly block: CanvasDesignBlock;
   readonly frame: DesignFrameInputs;
 }) {
-  const [height, setHeight] = useState(DESIGN_DOCUMENT_MIN_HEIGHT);
+  const [height, setHeight] = useState(() =>
+    initialDocumentHeight(block, DESIGN_DOCUMENT_MIN_HEIGHT, DESIGN_DOCUMENT_MAX_HEIGHT),
+  );
   const iframeRef = useRef<HTMLIFrameElement | null>(null);
   const observer = useRef<ResizeObserver | null>(null);
   useEffect(() => () => observer.current?.disconnect(), []);
@@ -1211,7 +1233,13 @@ function DocumentFrame({
     const body = page?.body;
     if (page === null || page === undefined || body === null || body === undefined) return;
     const measure = () => {
-      const content = Math.ceil(body.getBoundingClientRect().height);
+      const rootStyle = page.defaultView?.getComputedStyle(page.documentElement);
+      const htmlPadY =
+        rootStyle === undefined
+          ? 0
+          : (Number.parseFloat(rootStyle.paddingTop) || 0) +
+            (Number.parseFloat(rootStyle.paddingBottom) || 0);
+      const content = Math.ceil(body.getBoundingClientRect().height + htmlPadY);
       page.documentElement.style.overflowY =
         content > DESIGN_DOCUMENT_MAX_HEIGHT ? "auto" : "hidden";
       setHeight(
@@ -1274,9 +1302,11 @@ const STOPPED_TEXT: Record<Exclude<RunStopReason["kind"], "refused">, string> = 
 function RunningDesignBlock({
   block,
   runtime,
+  inlineVisual = false,
 }: {
   readonly block: CanvasDesignBlock;
   readonly runtime?: DesignRunRuntime;
+  readonly inlineVisual?: boolean;
 }) {
   const [state, setState] = useState<RunState>({ kind: "idle" });
   const [errors, setErrors] = useState<ReadonlyArray<string>>([]);
@@ -1284,6 +1314,11 @@ function RunningDesignBlock({
   const runButton = useRef<HTMLButtonElement>(null);
   const frameRef = useRef<HTMLElement | null>(null);
   const fullscreen = useFullscreen<HTMLElement>();
+  const workspaceThemed = block.theme === "workspace";
+  const theme = useWorkspaceFrameTheme(workspaceThemed);
+  const themeRef = useRef<DesignFrameThemeValues | undefined>(theme);
+  themeRef.current = theme;
+  const startedThemeKeyRef = useRef<string | undefined>(undefined);
   // Each start or stop is a new generation, so a page asked for earlier
   // never replaces what the person did since.
   const generation = useRef(0);
@@ -1294,6 +1329,9 @@ function RunningDesignBlock({
     const asked = generation.current;
     setErrors([]);
     setState({ kind: "starting" });
+    const launchTheme = workspaceThemed ? themeRef.current : undefined;
+    startedThemeKeyRef.current =
+      launchTheme === undefined ? undefined : JSON.stringify(launchTheme);
     let next: RunState;
     try {
       // On the desktop's own surface a prototype is asked for only after the
@@ -1304,7 +1342,9 @@ function RunningDesignBlock({
           : ({ status: "ready" } as const);
       const started =
         prepared.status === "ready"
-          ? await runtime.start(String(block.blockId))
+          ? launchTheme === undefined
+            ? await runtime.start(String(block.blockId))
+            : await runtime.start(String(block.blockId), undefined, launchTheme)
           : ({ kind: "refused", reason: prepared.reason } as const);
       next =
         started.kind === "ready"
@@ -1317,7 +1357,7 @@ function RunningDesignBlock({
       };
     }
     if (asked === generation.current) setState(next);
-  }, [block.blockId, runtime]);
+  }, [block.blockId, runtime, workspaceThemed]);
 
   // A new version is a new page; the sidebar starts it again on its own. The
   // page is what the design says, not which object says it: the same version
@@ -1330,6 +1370,36 @@ function RunningDesignBlock({
     setErrors([]);
     if (runsOnOpen) void run();
   }, [page, run, runsOnOpen]);
+
+  const onDesktopSurface = runtime?.drawnIn === "desktop-surface";
+
+  // Keep workspace-themed running visuals synced with dark/light/theme changes.
+  // In a browser iframe, post the new CSS tokens directly so in-frame tab or
+  // toggle state survives intact; on the desktop prototype surface, re-render
+  // cleanly with the updated theme.
+  useEffect(() => {
+    if (!workspaceThemed || theme === undefined || state.kind !== "running") return;
+    const key = JSON.stringify(theme);
+    if (key === startedThemeKeyRef.current) return;
+    if (!onDesktopSurface) {
+      const element = frameRef.current;
+      const target = element instanceof HTMLIFrameElement ? element.contentWindow : null;
+      if (target !== null) {
+        target.postMessage(
+          {
+            channel: CANVAS_DESIGN_BRIDGE_CHANNEL,
+            type: "theme",
+            scheme: theme.scheme,
+            tokens: theme.tokens,
+          },
+          "*",
+        );
+        startedThemeKeyRef.current = key;
+      }
+      return;
+    }
+    void run();
+  }, [onDesktopSurface, run, state.kind, theme, workspaceThemed]);
 
   const stop = useCallback((why: RunStopReason) => {
     generation.current += 1;
@@ -1369,64 +1439,53 @@ function RunningDesignBlock({
   const leave = useCallback(() => stopButton.current?.focus(), []);
 
   const contained = runtime?.contained === true;
-  const onDesktopSurface = runtime?.drawnIn === "desktop-surface";
-  return (
-    <section
-      aria-label={`${block.title}, ${SIZE_NAME[block.size]} prototype`}
-      aria-roledescription="design"
-      className="canvas-design"
-      data-canvas-design={String(block.blockId)}
-      ref={fullscreen.ref}
-    >
-      <header className="canvas-design__header">
-        <div className="canvas-design__heading">
-          <h3 className="canvas-design__title">{block.title}</h3>
-          <span className="canvas-design__meta">{`${SIZE_NAME[block.size]} · prototype`}</span>
-        </div>
-        <div className="canvas-design__run">
-          {state.kind === "running" ? (
-            <>
-              <span className="canvas-design__running" role="status">
-                <OctantStatusDot small tone="success" />
-                Running
-              </span>
-              {block.size === "document" ? null : <FullscreenButton fullscreen={fullscreen} />}
-              <OctantButton
-                onClick={() => {
-                  stop({ kind: "stopped" });
-                  runButton.current?.focus();
-                }}
-                ref={stopButton}
-                size="sm"
-                type="button"
-                variant="secondary"
-              >
-                <Square aria-hidden="true" size={12} />
-                Stop
-              </OctantButton>
-            </>
-          ) : (
-            <>
-              {/* Stopping, by hand or by the watchdog, leaves the section full
-                  screen; the exit control stays until full screen ends. */}
-              {fullscreen.active ? <FullscreenButton fullscreen={fullscreen} /> : null}
-              {runtime === undefined ? null : (
-                <OctantButton
-                  disabled={state.kind === "starting"}
-                  onClick={() => void run()}
-                  ref={runButton}
-                  size="sm"
-                  type="button"
-                  variant="secondary"
-                >
-                  <Play aria-hidden="true" size={12} />
-                  {state.kind === "stopped" ? "Run again" : "Run"}
-                </OctantButton>
-              )}
-            </>
+  const runControls = (
+    <div className="canvas-design__run">
+      {state.kind === "running" ? (
+        <>
+          <span className="canvas-design__running" role="status">
+            <OctantStatusDot small tone="success" />
+            Running
+          </span>
+          {block.size === "document" ? null : <FullscreenButton fullscreen={fullscreen} />}
+          <OctantButton
+            onClick={() => {
+              stop({ kind: "stopped" });
+              runButton.current?.focus();
+            }}
+            ref={stopButton}
+            size="sm"
+            type="button"
+            variant={inlineVisual ? "ghost" : "secondary"}
+          >
+            <Stop aria-hidden="true" size={16} weight="fill" />
+            Stop
+          </OctantButton>
+        </>
+      ) : (
+        <>
+          {/* Stopping, by hand or by the watchdog, leaves the section full
+              screen; the exit control stays until full screen ends. */}
+          {fullscreen.active ? <FullscreenButton fullscreen={fullscreen} /> : null}
+          {runtime === undefined ? null : (
+            <OctantButton
+              disabled={state.kind === "starting"}
+              onClick={() => void run()}
+              ref={runButton}
+              size="sm"
+              type="button"
+              variant={inlineVisual ? "ghost" : "secondary"}
+            >
+              <Play aria-hidden="true" size={16} />
+              {state.kind === "stopped" ? "Run again" : "Run"}
+            </OctantButton>
           )}
-        </div>
-      </header>
+        </>
+      )}
+    </div>
+  );
+  const notices = (
+    <>
       {runtime === undefined ? (
         <p className="canvas-design__notice">
           This prototype runs its own script, which runs only in Octant.
@@ -1454,7 +1513,7 @@ function RunningDesignBlock({
           its own, but it is not without a connection: the line above says
           what it can reach, so this one is not said beside it. */}
       {runtime === undefined ? null : contained ? (
-        runtime.networkOn === true ? null : (
+        runtime.networkOn === true || inlineVisual ? null : (
           <p className="canvas-design__notice">A prototype runs with no network connection.</p>
         )
       ) : (
@@ -1473,6 +1532,60 @@ function RunningDesignBlock({
             : null}
         </p>
       ) : null}
+    </>
+  );
+  if (inlineVisual) {
+    return (
+      <section
+        aria-label={`${block.title}, ${SIZE_NAME[block.size]} prototype`}
+        aria-roledescription="design"
+        className="canvas-design canvas-design--visual"
+        data-canvas-design={String(block.blockId)}
+        ref={fullscreen.ref}
+      >
+        {state.kind === "running" ? (
+          <RunningFrame
+            block={block}
+            fitHeight={fullscreen.active}
+            frameRef={frameRef}
+            inlineVisual
+            key={state.url}
+            onDesktopSurface={onDesktopSurface}
+            onError={reportError}
+            onLeave={leave}
+            onStop={stop}
+            url={state.url}
+            {...(workspaceThemed && theme !== undefined ? { liveTheme: theme } : {})}
+          />
+        ) : null}
+        <div className="canvas-design__visual-bar">{runControls}</div>
+        {notices}
+        {errors.length === 0 ? null : (
+          <ul aria-label="Prototype script errors" className="canvas-design__errors">
+            {errors.map((message, index) => (
+              <li key={`${String(index)}:${message}`}>{message}</li>
+            ))}
+          </ul>
+        )}
+      </section>
+    );
+  }
+  return (
+    <section
+      aria-label={`${block.title}, ${SIZE_NAME[block.size]} prototype`}
+      aria-roledescription="design"
+      className="canvas-design"
+      data-canvas-design={String(block.blockId)}
+      ref={fullscreen.ref}
+    >
+      <header className="canvas-design__header">
+        <div className="canvas-design__heading">
+          <h3 className="canvas-design__title">{block.title}</h3>
+          <span className="canvas-design__meta">{`${SIZE_NAME[block.size]} · prototype`}</span>
+        </div>
+        {runControls}
+      </header>
+      {notices}
       {state.kind === "running" ? (
         <RunningFrame
           block={block}
@@ -1484,6 +1597,7 @@ function RunningDesignBlock({
           onLeave={leave}
           onStop={stop}
           url={state.url}
+          {...(workspaceThemed && theme !== undefined ? { liveTheme: theme } : {})}
         />
       ) : null}
       {errors.length === 0 ? null : (
@@ -1576,6 +1690,8 @@ function RunningFrame({
   block,
   url,
   fitHeight,
+  inlineVisual = false,
+  liveTheme,
   onDesktopSurface,
   frameRef,
   onStop,
@@ -1586,14 +1702,22 @@ function RunningFrame({
   readonly url: string;
   /** Full screen: the window is scaled to the stage's height too, not only its width. */
   readonly fitHeight: boolean;
+  /** Auto-sized inline document visuals leave thread wheel scrolling alone. */
+  readonly inlineVisual?: boolean;
+  /** Latest workspace theme to sync into a browser frame once loaded. */
+  readonly liveTheme?: DesignFrameThemeValues;
   readonly onDesktopSurface: boolean;
   readonly frameRef: RefObject<HTMLElement | null>;
   readonly onStop: (why: RunStopReason) => void;
   readonly onError: (message: string) => void;
   readonly onLeave: () => void;
 }) {
-  const [height, setHeight] = useState(RUNNING_DESIGN_MIN_HEIGHT);
+  const [height, setHeight] = useState(() =>
+    initialDocumentHeight(block, RUNNING_DESIGN_MIN_HEIGHT, RUNNING_DESIGN_MAX_HEIGHT),
+  );
   const loads = useRef(0);
+  const latestThemeRef = useRef<DesignFrameThemeValues | undefined>(liveTheme);
+  latestThemeRef.current = liveTheme;
   const [stageRef, stage] = useSize();
   const { admit, heard } = useBridgeWatchdog(onStop);
   const attach = useCallback(
@@ -1611,10 +1735,29 @@ function RunningFrame({
     },
     [heard, onError],
   );
-  const countLoad = useCallback(() => {
-    loads.current += 1;
-    if (loads.current > 1) onStop({ kind: "navigated" });
-  }, [onStop]);
+  const countLoad = useCallback(
+    (event: SyntheticEvent<HTMLIFrameElement>) => {
+      loads.current += 1;
+      if (loads.current > 1) {
+        onStop({ kind: "navigated" });
+        return;
+      }
+      const theme = latestThemeRef.current;
+      const target = event.currentTarget.contentWindow;
+      if (theme !== undefined && target !== null) {
+        target.postMessage(
+          {
+            channel: CANVAS_DESIGN_BRIDGE_CHANNEL,
+            type: "theme",
+            scheme: theme.scheme,
+            tokens: theme.tokens,
+          },
+          "*",
+        );
+      }
+    },
+    [onStop],
+  );
 
   // A frame in a browser posts to this window; only its own window counts.
   useEffect(() => {
@@ -1647,6 +1790,7 @@ function RunningFrame({
     onDesktopSurface ? (
       <DesktopPrototypeSurface
         attach={attach}
+        captureWheel={!inlineVisual}
         className={className}
         height={page.height}
         onBridge={onBridge}

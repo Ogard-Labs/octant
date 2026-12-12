@@ -1,4 +1,4 @@
-import { render, screen } from "@testing-library/react";
+import { render, screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { describe, expect, it, vi } from "vitest";
 import { SidebarDestinationSettings } from "./SidebarDestinationSettings";
@@ -11,7 +11,6 @@ describe("SidebarDestinationSettings", () => {
 
     for (const label of [
       "New thread",
-      "Inbox",
       "Board",
       "Pull requests",
       "Issues",
@@ -24,9 +23,7 @@ describe("SidebarDestinationSettings", () => {
       "Plugins",
     ]) {
       expect(screen.getByRole("combobox", { name: `${label} visibility` })).toHaveTextContent(
-        ["New thread", "Inbox", "Board", "Pull requests", "Issues", "Linear", "Projects"].includes(
-          label,
-        )
+        ["New thread", "Board", "Pull requests", "Issues", "Linear", "Projects"].includes(label)
           ? "Always show"
           : "Menu only",
       );
@@ -38,12 +35,32 @@ describe("SidebarDestinationSettings", () => {
     const onChange = vi.fn();
     render(<SidebarDestinationSettings customization={untouched} onChange={onChange} />);
 
-    await user.click(screen.getByRole("combobox", { name: "Inbox visibility" }));
+    await user.click(screen.getByRole("combobox", { name: "Board visibility" }));
     await user.click(await screen.findByRole("option", { name: "Don't show" }));
     expect(onChange).toHaveBeenLastCalledWith({
       order: [],
-      visibility: [{ id: "inbox", visibility: "hidden" }],
+      visibility: [{ id: "board", visibility: "hidden" }],
     });
+  });
+
+  it("offers no way to hide Inbox, says it is always shown, and still moves it", async () => {
+    const user = userEvent.setup();
+    const onChange = vi.fn();
+    render(
+      <SidebarDestinationSettings
+        customization={{ order: [], visibility: [{ id: "inbox", visibility: "hidden" }] }}
+        onChange={onChange}
+      />,
+    );
+
+    const row = screen.getByText("Inbox").closest("li");
+    expect(row).not.toBeNull();
+    if (row === null) return;
+    expect(within(row).queryByRole("combobox")).toBeNull();
+    expect(within(row).queryByText("Don't show")).toBeNull();
+    expect(row).toHaveTextContent("Always shown");
+    await user.click(within(row).getByRole("button", { name: "Move Inbox down" }));
+    expect(onChange).toHaveBeenCalledOnce();
   });
 
   it("promotes a menu destination and returns it to the menu", async () => {

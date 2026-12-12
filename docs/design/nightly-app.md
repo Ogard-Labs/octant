@@ -8,11 +8,6 @@ one host per data folder, how updates are verified, and which rings exist
 [current release boundary](../architecture.md#current-release-boundary)).
 DESIGN.md owns Settings presentation.
 
-Scope hold: Nightly as a client of the host it shares with Octant takes no
-new scope until
-[the Full access rule](approvals.md#guardrail-levels-and-strict) is built
-(maintainer request, 2026-11-12).
-
 Status: Octant Nightly is a usable second client. A compatible signed Octant
 registers an ordinary Nightly window, gives its bundled renderer a short-lived
 host capability and admits its native main per window; Nightly's local native
@@ -178,7 +173,7 @@ Nightly runs a host of its own on data that is never Octant's:
 - New host behavior (agents, providers, tools, persistence) from `main` runs
   here, which the client mode cannot test. While Nightly runs on Octant's
   data, its Settings can move its own data to the Trash.
-- The window shows only the Nightly label. Its "Test data" label went when this
+- Settings shows only the Nightly label. Its "Test data" label went when this
   data became the default, because it is now a person's real work.
 - The folder, the Keychain service names and the stored value
   (`"test-data"`) keep the names they had when this was a test-only mode, so
@@ -1109,7 +1104,8 @@ register, renew and revoke, and its close is the peer's exit. The host's
 admission, leases, native-main token routes and Browser presentation are the
 shipped code.
 
-It checks, each timed: the renderer loads with the Nightly label; an API key
+It checks, each timed: the renderer loads as Octant Nightly (its shell is drawn
+and the window holds that product name); an API key
 added through Nightly main reaches a local OpenAI-compatible endpoint during a
 Chat turn; a Project folder pick and an API key list through native-main
 admission, and a real Code approval on a Code thread over a throwaway Git
@@ -1868,13 +1864,12 @@ before it is ever used as a release gate outside CI.
   value, image size and density. `--check` verifies both the generated and
   committed pixels, including every ICNS representation. Linux packaging uses
   these committed assets without requiring a macOS generator.
-- A small neutral "Nightly" chip sits beside "Octant" in one quiet row, the last
-  row of the sidebar's list, under the part that scrolls and level with the icon
-  rail's account face. While the sidebar is hidden the label is not drawn: the
-  window's controls hold controls only, so they stand at one place in every window.
-  Standalone
-  Settings keeps one label in its own sidebar, or in the title bar at narrow
-  widths. It is a quiet label at the meta step, not a warning colour.
+- A small neutral "Nightly" chip sits beside "Octant" in one quiet row in
+  Settings: in its own sidebar, or in the title bar at narrow widths. The main
+  window draws no such row (maintainer decision, 2026-12-07): its sidebar ends
+  with its own rows, and the window's controls hold controls only, so they
+  stand at one place in every window. It is a quiet label at the meta step, not
+  a warning colour.
   The local application bootstrap supplies the closed flavor and product name
   from the existing immutable identity record. The preload requires one matching
   name/flavor pair before exposing this display-only identity; it never

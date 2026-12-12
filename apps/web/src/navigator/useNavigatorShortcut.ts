@@ -4,7 +4,7 @@ import { useKeybindings } from "../keybindings/useKeybindings";
 import { isApplePlatform } from "../platform";
 
 /**
- * Runs `onOpen` on the Navigator chord (Mod+Shift+A by default). It answers in
+ * Runs `onOpen` on the Navigator chord (Mod+Alt+A by default). It answers in
  * a text field too, since the composer is where a question usually occurs to a
  * person and the chord types nothing there. `available` is false in a window
  * that has no Navigator, which leaves the chord to whatever else holds it.

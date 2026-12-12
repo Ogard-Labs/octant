@@ -23,6 +23,12 @@ import {
 } from "@octant/contracts/automation";
 import type { AutomationRunNowRequestId } from "@octant/contracts/automation";
 import type { UtcTimestamp } from "@octant/contracts/events";
+import {
+  AUTOMATION_WEBHOOK_ENDPOINT_FILTER,
+  AUTOMATION_WEBHOOK_INTEGRATION_ID,
+  type WorkAccess,
+} from "@octant/contracts";
+import { workAccessWithin } from "./guardrailPolicy";
 
 export const AUTOMATION_MAX_RECONCILIATION_CAP = 10_000;
 export const AUTOMATION_DEFAULT_RECONCILIATION_CAP = 128;
@@ -722,10 +728,9 @@ export interface IntersectAutomationAuthorityInput {
 }
 
 /**
- * Intersect all authority ceilings. The operation never grants a capability,
- * never inherits Full access, and never replaces a rejected profile with a
- * hidden fallback. Full-access automation profiles are rejected before the
- * boolean intersection is returned.
+ * Intersect all authority ceilings. The operation never grants a capability
+ * and never replaces a rejected profile with a hidden fallback. A Full access
+ * profile is kept: a routine runs at the level it was given.
  */
 export function intersectAutomationAuthority(
   input: IntersectAutomationAuthorityInput,
@@ -738,13 +743,6 @@ export function intersectAutomationAuthority(
   if (input.mode !== "work" && input.mode !== "code") {
     return reject("unsupported-mode", "Automation authority requires Work or Code mode.");
   }
-  if (requested.executionPolicy === "full-access" || saved.executionPolicy === "full-access") {
-    return reject(
-      "full-access-ineligible",
-      "Automation-origin work cannot use a Full access execution profile.",
-    );
-  }
-
   const ceilings = [host, modeProject, saved, provider];
   const capabilityKeys = ["filesystem", "shell", "git", "network", "tools", "subagents"] as const;
   const effective: AgentRunAuthority = {
@@ -833,13 +831,14 @@ export type RoutineChangeRequestDecision =
     };
 
 /**
- * Whether a thread's agent may ask the person to pause or archive a routine.
- * Asking changes nothing; the person's confirmation is their own pause or
- * archive. Even so an agent may ask only about a routine that is this
- * thread's own: one proposed or created from this thread, or the routine
- * whose run started this thread. A turn the host runs on its own is refused,
- * because nobody is there to confirm and acting without a confirmation would
- * be automation-origin execution pausing or archiving a routine.
+ * Whether a thread's agent may pause or archive a routine. Under Strict it
+ * only asks: asking changes nothing, and the person's confirmation is their
+ * own pause or archive. Outside Strict the host pauses or archives at once for
+ * the turn's window. Either way it takes only a routine that is this thread's
+ * own: one proposed or created from this thread, or the routine whose run
+ * started this thread. A turn the host runs on its own is refused: nobody is
+ * there to confirm, and it would be automation-origin execution pausing or
+ * archiving a routine.
  */
 export function decideRoutineChangeRequest(input: {
   readonly turn: RoutineAgentTurn;
@@ -1041,6 +1040,13 @@ export type AutomationFollowUpThreadFacts =
       readonly modelId: string;
       /** Code only: the thread's own posture. */
       readonly executionPolicy?: string;
+      /**
+       * Code only: the thread's checkout was last seen unavailable: its folder
+       * removed, its worktree cleaned up, or its Project rebound to another
+       * folder, which leaves the thread's checkout unavailable for good. A
+       * checkout not yet looked at again after a restart is not unavailable.
+       */
+      readonly checkoutUnavailable?: boolean;
     };
 
 export type AutomationFollowUpDecision =
@@ -1054,6 +1060,14 @@ export type AutomationFollowUpDecision =
     };
 
 /**
+ * Why a Code thread whose checkout was last seen unavailable takes no
+ * routine: the pause of one that runs there and the refusal to move one
+ * there both say it.
+ */
+export const AUTOMATION_THREAD_FOLDER_UNREACHABLE =
+  "The thread cannot reach its folder now: it was removed or cleaned up, or its Project now uses another folder";
+
+/**
  * Whether a follow-up may send its turn into its thread now. Each check
  * refuses rather than adapts: the follow-up was confirmed for that thread as
  * it was, so a thread that has moved on is told nothing. A thread already
@@ -1061,6 +1075,13 @@ export type AutomationFollowUpDecision =
  * and a skipped one is silently lost. Every refusal is decided before the
  * wait, so a thread that moved on while it was busy is still told nothing,
  * and the missed window bounds the wait at a day past the scheduled time.
+ *
+ * An in-thread routine (`inThread`) is the person's standing arrangement with
+ * a thread they keep working in, so it follows the thread as it is now: the
+ * person changed the thread's provider, model, or level themselves, and a
+ * run goes on with them. Only a thread that is gone, archived, or done, or
+ * whose folder is gone from this computer, stops it. Its `scheduledAt` is when the run was claimed, so the limit bounds how
+ * long a run waits for a busy thread, not how late the host claimed it.
  */
 export function decideAutomationFollowUp(input: {
   readonly projectId: string;
@@ -1071,13 +1092,18 @@ export function decideAutomationFollowUp(input: {
   readonly thread: AutomationFollowUpThreadFacts;
   /** Settings' `followUpLatenessLimitHours`; absent is the former fixed day. */
   readonly latenessLimitHours?: number;
+  /** An in-thread routine rather than a follow-up. */
+  readonly inThread?: boolean;
 }): AutomationFollowUpDecision {
   const blocked = (reason: AutomationBlockReason, message: string): AutomationFollowUpDecision => ({
     kind: "blocked",
     reason,
     message,
   });
+  const inThread = input.inThread === true;
+  const subject = inThread ? "the run did not start" : "the follow-up did not run";
   const latenessHours = input.latenessLimitHours;
+  const latenessText = latenessHours === undefined ? "a day" : `${String(latenessHours)} hours`;
   if (
     Date.parse(input.now) - Date.parse(input.scheduledAt) >
     (latenessHours === undefined
@@ -1086,25 +1112,27 @@ export function decideAutomationFollowUp(input: {
   ) {
     return blocked(
       "follow-up-missed",
-      `The follow-up was more than ${latenessHours === undefined ? "a day" : `${String(latenessHours)} hours`} late, so it was recorded as missed and did not run.`,
+      inThread
+        ? `The run waited more than ${latenessText} for its thread, so it was recorded as missed.`
+        : `The follow-up was more than ${latenessText} late, so it was recorded as missed and did not run.`,
     );
   }
   const thread = input.thread;
   if (thread.kind === "missing" || thread.archived || thread.projectId !== input.projectId) {
     return blocked(
       "thread-unavailable",
-      "The thread is gone, archived, or in another Project, so the follow-up did not run.",
+      `The thread is gone, archived, or in another Project, so ${subject}.`,
     );
   }
   if (thread.done) {
-    return blocked("thread-done", "The thread was marked done, so the follow-up did not run.");
+    return blocked("thread-done", `The thread was marked done, so ${subject}.`);
   }
-  if (thread.executionPolicy === "full-access") {
-    return blocked(
-      "full-access-ineligible",
-      "The thread now has Full access, which a follow-up never runs under.",
-    );
+  // Without it, every run would fail at launch while the routine stayed on;
+  // paused, the person sees why and resumes it once the folder is back.
+  if (thread.checkoutUnavailable === true) {
+    return blocked("thread-unavailable", `${AUTOMATION_THREAD_FOLDER_UNREACHABLE}, so ${subject}.`);
   }
+  if (inThread) return thread.busy ? { kind: "waiting" } : { kind: "ready" };
   if (thread.providerInstanceId !== input.providerInstanceId || thread.modelId !== input.modelId) {
     return blocked(
       "execution-profile-mismatch",
@@ -1186,16 +1214,6 @@ export function validateAutomationDefinition(input: AutomationDefinition): Autom
     );
   }
   if (
-    definition.executionProfile.executionPolicy === "full-access" ||
-    definition.authorityProfile.requested.executionPolicy === "full-access" ||
-    definition.authorityProfile.effective.executionPolicy === "full-access"
-  ) {
-    return reject(
-      "full-access-ineligible",
-      "Automation definitions cannot persist Full access authority.",
-    );
-  }
-  if (
     !automationAuthorityProfileFitsExecutionProfile(
       definition.authorityProfile,
       definition.executionProfile,
@@ -1248,11 +1266,15 @@ export function validateAutomationDefinition(input: AutomationDefinition): Autom
  * A routine the person's own message asked for is created active at every
  * level outside Plan (maintainer decision, 2026-11-25): created paused, it
  * never ran until the person found it in Automation Center and enabled what
- * they had already asked for. Below Full access the agent's own suggestion
- * waits for the card. At Full access it skips the card, since the person
- * chose a level where nothing prompts, and starts enabled unless the person
- * turned that off in Settings, which keeps it paused. A turn in Plan changes
- * nothing, so it asks, and a follow-up asks at every level.
+ * they had already asked for. Octant's own tools show no card outside Strict
+ * (maintainer decision, 2026-12-07), so outside Strict the agent's own
+ * suggestion skips the card at every level and starts paused, unless the turn
+ * runs at Full access and the person's Settings start agent-created routines
+ * active there (the switch is named for Full access), and a follow-up or
+ * a finish wait is created as a confirmed card would create it. A turn in
+ * Plan changes nothing, so it asks. Under Strict below Full access the
+ * agent's own suggestion waits for the card, and a follow-up and a finish
+ * wait ask at every level.
  *
  * That the person asked is the agent's own word, which the host cannot check.
  * On a thread that read outside content it is not believed, since a page the
@@ -1260,36 +1282,97 @@ export function validateAutomationDefinition(input: AutomationDefinition): Autom
  * agent's own suggestion is. Under Strict the word starts nothing either: a
  * routine the person asked for is created paused, and one at Full access
  * starts enabled only on the Settings choice, as before that decision.
+ *
+ * A routine the agent repeats in its own thread is created at once with no
+ * card at every level (maintainer decision, 2026-12-07), whoever asked for it
+ * and whatever the thread read: each run is a turn in that thread at the
+ * level of the turn that set it up, so it can do nothing that turn could not.
+ * Plan changes nothing, so it refuses; Strict, the person's Settings
+ * choice to confirm such routines, and a turn whose level cannot be read,
+ * wait for the card. At Full access it
+ * starts paused when the person's Settings keep agent routines paused there.
  */
 export function decideRoutineFromAgent(input: {
   readonly requestedByPerson: boolean;
   readonly followUp: boolean;
-  /** A wait-on-thread proposal always waits on the person's card at every level. */
+  /** A recurring routine whose every run is a turn in the agent's own thread. */
+  readonly inThread?: boolean;
+  /** Settings' "Confirm automations an agent repeats in its own thread"; absent is off. */
+  readonly inThreadWaitsForCard?: boolean;
+  /** A wait-on-thread proposal; under Strict it waits on the person's card at every level. */
   readonly finishWait?: boolean;
+  /** A Chat routine: its runs take no level, so none is there to read. */
+  readonly runsWithoutLevel?: boolean;
   /** The posture the turn runs at when the call is made, not the thread's stored level. */
   readonly posture: "full-access" | "auto-accept-edits" | "approval-gated" | "plan" | undefined;
   /**
    * Settings' "Start agent-created routines active at Full access". On, a
    * routine the agent suggested while its turn runs at Full access starts
-   * enabled; off or absent, it starts paused.
+   * enabled; off or absent, or below Full access, it starts paused.
    */
   readonly startActiveAtFullAccess?: boolean;
   /** Strict as the host resolves it for the thread; a caller that cannot tell passes true. */
   readonly strict: boolean;
   /** The thread is marked as having read outside content; a caller that cannot tell passes true. */
   readonly readOutsideContent: boolean;
-}): "create-active" | "create-paused" | "ask-on-card" {
-  if (input.followUp || input.finishWait === true || input.posture === "plan") return "ask-on-card";
+}): "create-active" | "create-paused" | "ask-on-card" | "refused-in-plan" {
+  if (input.inThread === true && !input.followUp && input.finishWait !== true) {
+    if (input.posture === "plan") return "refused-in-plan";
+    // A level that cannot be read is not stored, so the routine would follow
+    // whatever level its thread is raised to: the person decides on the card.
+    if (
+      input.strict ||
+      input.inThreadWaitsForCard === true ||
+      (input.posture === undefined && input.runsWithoutLevel !== true)
+    )
+      return "ask-on-card";
+    return input.posture === "full-access" && input.startActiveAtFullAccess !== true
+      ? "create-paused"
+      : "create-active";
+  }
+  if (input.posture === "plan") return "ask-on-card";
   const startsActive = input.posture === "full-access" && input.startActiveAtFullAccess === true;
   if (input.strict) {
+    if (input.followUp || input.finishWait === true) return "ask-on-card";
     if (startsActive) return "create-active";
     return input.requestedByPerson || input.posture === "full-access"
       ? "create-paused"
       : "ask-on-card";
   }
+  // A level that cannot be read asks, as it did before this rule.
+  // Chat has no guardrail level, so its follow-up chip stays.
+  if (input.followUp || input.finishWait === true) {
+    return input.posture === undefined || input.runsWithoutLevel === true
+      ? "ask-on-card"
+      : "create-active";
+  }
   if (input.requestedByPerson && !input.readOutsideContent) return "create-active";
-  if (input.posture !== "full-access") return "ask-on-card";
+  if (input.posture === undefined) return "ask-on-card";
   return startsActive ? "create-active" : "create-paused";
+}
+
+/**
+ * How an agent's call creates or edits an event trigger (maintainer decision,
+ * 2026-12-07: no card at any level but Plan, which is refused, and Strict,
+ * which asks). Whether the person asked, and whether the thread read outside
+ * content, change nothing here. A turn whose level cannot be read asks, as
+ * the routine tools do, because Plan cannot then be ruled out. A new routine
+ * is created active, except at Full access when the person's Settings keep a
+ * routine an agent creates there paused.
+ */
+export function decideEventTriggerFromAgent(input: {
+  /** The posture the turn runs at when the call is made. */
+  readonly posture: "full-access" | "auto-accept-edits" | "approval-gated" | "plan" | undefined;
+  /** Strict as the host resolves it for the thread; a caller that cannot tell passes true. */
+  readonly strict: boolean;
+  /** Settings' "Start agent-created routines active at Full access"; absent is off. */
+  readonly startActiveAtFullAccess?: boolean;
+}): "create-active" | "create-paused" | "ask-on-card" | "refused-in-plan" {
+  if (input.posture === "plan") return "refused-in-plan";
+  if (input.strict || input.posture === undefined) return "ask-on-card";
+  return input.posture === "full-access" && input.startActiveAtFullAccess !== true
+    ? "create-paused"
+    : "create-active";
 }
 
 /** Whether this principal is the one that reviewed the held batch. */
@@ -1310,4 +1393,96 @@ export function automationFileSourceReviewedBy(
     String(principal.windowId) === review.reviewedWindowId &&
     principal.capabilityGeneration === review.reviewedCapabilityGeneration
   );
+}
+
+/** A level a routine's runs take, or `unknown` where it cannot be read now. */
+export type RoutineRunLevel = WorkAccess | "unknown";
+
+/**
+ * The level a routine's runs execute at, read now: its stored level when it
+ * has one, in new threads or in a thread. With none, a routine in a thread
+ * takes the thread's level (its Project's level does not reach a run there),
+ * one opted into its Project's level takes that Project's new-thread level,
+ * and one in new threads asks first (a Work routine accepts edits when its
+ * captured authority does). A Plan thread narrows any run to Plan, which is
+ * never above anything, so it is left out. A level the host cannot read is
+ * `unknown`, never assumed narrow.
+ */
+export function routineRunLevels(input: {
+  readonly routine: {
+    readonly mode: AutomationDefinition["mode"];
+    readonly targetPolicy: AutomationDefinition["targetPolicy"];
+    readonly runLevel?: AutomationDefinition["runLevel"];
+    readonly projectLevel?: AutomationDefinition["projectLevel"];
+    /** The routine's captured authority, `authorityProfile.effective.executionPolicy`. */
+    readonly capturedExecutionPolicy: AgentRunAuthority["executionPolicy"];
+  };
+  /** The level of the thread an in-thread routine runs in. */
+  readonly threadLevel?: WorkAccess | undefined;
+  /** The level the routine's Project's new threads start at. */
+  readonly projectLevel?: WorkAccess | undefined;
+}): ReadonlyArray<RoutineRunLevel> {
+  const { routine } = input;
+  if (routine.targetPolicy === "same-thread") {
+    return routine.runLevel !== undefined && routine.projectLevel !== "opted-in"
+      ? [routine.runLevel]
+      : [input.threadLevel ?? "unknown"];
+  }
+  if (routine.projectLevel === "opted-in") return [input.projectLevel ?? "unknown"];
+  if (routine.runLevel !== undefined) return [routine.runLevel];
+  return [
+    routine.mode === "work" && routine.capturedExecutionPolicy === "auto-accept-edits"
+      ? "auto-accept-edits"
+      : "ask-first",
+  ];
+}
+
+/**
+ * Whether any level a routine's runs take is above the caller's own, so an
+ * agent at that level changing what a run does or where it runs would set
+ * work going above it: such a change asks the person (maintainer decision,
+ * 2026-12-08). A level that cannot be read counts as above. Auto and Accept
+ * edits are not within each other.
+ */
+export function routineRunsAboveCaller(input: {
+  readonly levels: ReadonlyArray<RoutineRunLevel>;
+  readonly caller: WorkAccess;
+}): boolean {
+  return input.levels.some(
+    (level) => level === "unknown" || !workAccessWithin(level, input.caller),
+  );
+}
+
+/** A run level as the person reads it on a card or refusal. */
+export function routineRunLevelName(level: RoutineRunLevel): string {
+  switch (level) {
+    case "ask-first":
+      return "Ask first";
+    case "auto-accept-edits":
+      return "Accept edits";
+    case "auto":
+      return "Auto";
+    case "full-access":
+      return "Full access";
+    case "plan":
+      return "Plan";
+    case "unknown":
+      return "a level this computer cannot read now";
+  }
+}
+
+/**
+ * A trigger with a webhook routine's endpoint left out. The endpoint names
+ * the routine's public URL, which a caller below the level the routine's
+ * runs take is not shown (maintainer decision, 2026-12-08). Every other
+ * trigger comes back unchanged.
+ */
+export function triggerWithoutWebhookEndpoint(trigger: AutomationTrigger): AutomationTrigger {
+  if (
+    trigger.kind !== "integration-event" ||
+    trigger.integrationId !== AUTOMATION_WEBHOOK_INTEGRATION_ID
+  )
+    return trigger;
+  const { [AUTOMATION_WEBHOOK_ENDPOINT_FILTER]: _endpoint, ...filters } = trigger.filters;
+  return { ...trigger, filters };
 }

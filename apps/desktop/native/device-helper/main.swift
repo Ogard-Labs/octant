@@ -124,6 +124,7 @@ private final class Session {
     private var simulator: SimulatorBridge?
     private var input: GuestInputConnection?
     private var display: DisplayStream?
+    private var accessibility: AccessibilityTreeInspector?
 
     init(udid: String, developerDirectory: String) {
         self.udid = udid
@@ -304,6 +305,33 @@ private final class Session {
             try input.button(page: button.usage.page, code: button.usage.code, state: .up)
             input.settle()
             return [:]
+        case "describe-ui":
+            let maxElements: Int
+            if let rawMax = request["maxElements"] {
+                guard let parsed = whole(rawMax, in: 1...300) else {
+                    throw Refusal(code: "malformed", message: "maxElements must be a whole number from 1 to 300")
+                }
+                maxElements = Int(parsed)
+            } else {
+                maxElements = 300
+            }
+            let timeoutMs: Int
+            if let rawTimeout = request["timeoutMs"] {
+                guard let parsed = whole(rawTimeout, in: 1_000...60_000) else {
+                    throw Refusal(code: "malformed", message: "timeoutMs must be a whole number from 1000 to 60000")
+                }
+                timeoutMs = Int(parsed)
+            } else {
+                timeoutMs = 8_000
+            }
+            let simulator = try bridge()
+            let inspector = try accessibility ?? AccessibilityTreeInspector(simulator: simulator)
+            accessibility = inspector
+            return try inspector.describe(
+                simulator: simulator,
+                maxElements: maxElements,
+                timeoutSeconds: Double(timeoutMs) / 1_000.0
+            )
         default:
             throw Refusal(code: "malformed", message: "unknown op \(operation)")
         }
@@ -323,6 +351,12 @@ private func refusal(for error: Error) -> Refusal {
         return Refusal(code: "input-service-unavailable", message: detail)
     case DisplayRefusal.noDisplay(let detail):
         return Refusal(code: "stream-unavailable", message: detail)
+    case AccessibilityRefusal.unavailable(let detail):
+        return Refusal(code: "accessibility-unavailable", message: detail)
+    case AccessibilityRefusal.timedOut:
+        return Refusal(
+            code: "accessibility-timed-out",
+            message: "reading the Simulator's accessibility tree timed out")
     case InputRefusal.xpcSymbolsUnavailable:
         return Refusal(code: "input-service-unavailable", message: "this macOS has no Simulator XPC bridge")
     case InputRefusal.connectionFailed:

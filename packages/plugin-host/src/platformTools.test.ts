@@ -14,7 +14,9 @@ import {
   HTML_VISUAL_TOOL_NAME,
   offerPlatformToolPlugin,
   platformToolResultTaintsThread,
+  PLAYBOOKS_TOOL_NAME,
   PROJECTS_TOOL_NAME,
+  PROPOSE_PLAN_TOOL_NAME,
   registerContributedPlatformTools,
   SEND_TO_USER_TOOL_NAME,
   SUBMIT_OUTPUT_TOOL_NAME,
@@ -227,6 +229,147 @@ describe("public platform tool host bridge and built-in plugins", () => {
       inputJson: JSON.stringify({ operation: "read" }),
     });
     expect(revokedRead).toMatchObject({ isError: true, result: { error: "tool-unavailable" } });
+  });
+
+  it("creates, edits and deletes a Project, changes environment preferences, and sets the theme with no card at Ask first when Strict is off, and asks for each under Strict and when Strict cannot be read", async () => {
+    const run = async (strict: boolean | undefined, posture: "approval-gated" | "plan") => {
+      const confirm = vi.fn(async () => "denied" as const);
+      const effects = {
+        create: vi.fn(async () => ({ status: "created" as const, result: {} })),
+        update: vi.fn(async () => ({ status: "updated" as const, result: {} })),
+        delete: vi.fn(async () => ({
+          status: "deleted" as const,
+          projectId: "p-1",
+          result: {},
+        })),
+        updatePreferences: vi.fn(async () => ({ status: "updated" as const, preferences: {} })),
+        set: vi.fn(async () => ({ status: "updated" as const, theme: {} })),
+      };
+      const set = composeBuiltinPlatformToolSet({
+        plugins: BUILTIN_PLATFORM_TOOL_PLUGINS,
+        port: {
+          turn: {
+            mode: "code",
+            inPlan: () => posture === "plan",
+            fullAccess: () => false,
+            ...(strict === undefined ? {} : { strict: () => strict }),
+            allowed: () => true,
+          },
+          confirm,
+          projects: {
+            list: async () => ({ status: "listed", total: 0, projects: [] }),
+            read: async () => ({ status: "read", project: { id: "p-1", name: "Core" } }),
+            create: effects.create,
+            update: effects.update,
+            delete: effects.delete,
+            clone: async () => ({
+              status: "cloned",
+              path: "/tmp/repo",
+              remoteUrl: "https://example.invalid/repo.git",
+            }),
+          },
+          environment: {
+            read: async () => ({
+              status: "read",
+              identity: {},
+              preferences: {},
+              linkedEnvironments: [],
+            }),
+            updatePreferences: effects.updatePreferences,
+          },
+          theme: {
+            read: () => ({
+              status: "read",
+              active: {},
+              version: 1,
+              themes: [],
+              colorRoles: [],
+            }),
+            set: effects.set,
+          },
+        },
+      });
+      const results = [
+        await set.execute({
+          name: PROJECTS_TOOL_NAME,
+          inputJson: JSON.stringify({ operation: "create", title: "Notes", type: "work" }),
+        }),
+        await set.execute({
+          name: PROJECTS_TOOL_NAME,
+          inputJson: JSON.stringify({ operation: "update", projectId: "p-1", title: "Core 2" }),
+        }),
+        await set.execute({
+          name: PROJECTS_TOOL_NAME,
+          inputJson: JSON.stringify({ operation: "delete", projectId: "p-1" }),
+        }),
+        await set.execute({
+          name: ENVIRONMENT_TOOL_NAME,
+          inputJson: JSON.stringify({
+            operation: "update-preferences",
+            newWorktreesStartFromOrigin: false,
+          }),
+        }),
+        await set.execute({
+          name: THEME_TOOL_NAME,
+          inputJson: JSON.stringify({ operation: "set", appearance: "dark" }),
+        }),
+      ];
+      const made = Object.values(effects).reduce((sum, fn) => sum + fn.mock.calls.length, 0);
+      return { results, confirm, made };
+    };
+
+    const off = await run(false, "approval-gated");
+    for (const result of off.results) expect(result).toMatchObject({ isError: false });
+    expect(off.confirm).not.toHaveBeenCalled();
+    expect(off.made).toBe(5);
+
+    for (const strict of [true, undefined]) {
+      const held = await run(strict, "approval-gated");
+      for (const result of held.results) expect(result).toMatchObject({ isError: true });
+      expect(held.confirm).toHaveBeenCalledTimes(5);
+      expect(held.made).toBe(0);
+    }
+
+    const planned = await run(false, "plan");
+    for (const result of planned.results) {
+      expect(result).toMatchObject({ isError: true, result: { error: "plan-mode-read-only" } });
+    }
+    expect(planned.confirm).not.toHaveBeenCalled();
+    expect(planned.made).toBe(0);
+  });
+
+  it("offers the changes with nobody to confirm them when Strict is off, and withholds them under Strict", () => {
+    const opsOf = (strict: boolean | undefined) => {
+      const set = composeBuiltinPlatformToolSet({
+        plugins: BUILTIN_PLATFORM_TOOL_PLUGINS,
+        port: {
+          turn: {
+            mode: "code",
+            inPlan: () => false,
+            fullAccess: () => false,
+            ...(strict === undefined ? {} : { strict: () => strict }),
+            allowed: () => true,
+          },
+          theme: {
+            read: () => ({
+              status: "read",
+              active: {},
+              version: 1,
+              themes: [],
+              colorRoles: [],
+            }),
+            set: async () => ({ status: "updated", theme: {} }),
+          },
+        },
+      });
+      const schema = set.definitions[0]?.inputSchema as {
+        properties?: { operation?: { enum?: unknown[] } };
+      };
+      return schema?.properties?.operation?.enum ?? [];
+    };
+    expect(opsOf(false)).toContain("set");
+    expect(opsOf(true)).toEqual(["help", "read"]);
+    expect(opsOf(undefined)).toEqual(["help", "read"]);
   });
 
   it("withholds unavailable mutation operations when confirmation and Full access are both absent", async () => {
@@ -447,5 +590,231 @@ describe("public platform tool host bridge and built-in plugins", () => {
     // Pathological inputs from polynomial-regex attacks finish linearly with no match.
     expect(detectHtmlInlineLayoutIssues(`\thtml{{${"\tbody{{".repeat(10_000)}`)).toEqual([]);
     expect(detectHtmlInlineLayoutIssues("0".repeat(50_000))).toEqual([]);
+  });
+});
+
+describe("coordinator playbooks tool", () => {
+  function playbooksPort(calls: Array<string>): NonNullable<PlatformToolHostPort["playbooks"]> {
+    const answer = (operation: string) => async () => {
+      calls.push(operation);
+      return { status: "ok" as const, result: { operation } };
+    };
+    return {
+      list: answer("list"),
+      read: answer("read"),
+      save: answer("save"),
+      delete: answer("delete"),
+      run: answer("run"),
+      begin: answer("begin"),
+      complete: answer("complete"),
+      fail: answer("fail"),
+      stop: answer("stop"),
+      ask: answer("ask"),
+      answer: answer("answer"),
+      withdraw: answer("withdraw"),
+    };
+  }
+
+  function turn(overrides: Partial<PlatformToolHostPort["turn"]>): PlatformToolHostPort["turn"] {
+    return {
+      mode: "code",
+      inPlan: () => false,
+      fullAccess: () => false,
+      strict: () => false,
+      allowed: () => true,
+      ...overrides,
+    };
+  }
+
+  const save = JSON.stringify({
+    operation: "save",
+    name: "Release",
+    steps: [{ title: "Build", instructions: "Build it.", kind: "work" }],
+  });
+
+  it("offers playbooks only with the host's playbook port, in Code only", () => {
+    const names = (port: PlatformToolHostPort) =>
+      composeBuiltinPlatformToolSet({ port }).definitions.map((definition) => definition.name);
+    expect(names(basePort())).not.toContain(PLAYBOOKS_TOOL_NAME);
+    expect(names(basePort({ playbooks: playbooksPort([]) }))).toContain(PLAYBOOKS_TOOL_NAME);
+    for (const mode of ["chat", "work"] as const) {
+      expect(names(basePort({ turn: turn({ mode }), playbooks: playbooksPort([]) }))).not.toContain(
+        PLAYBOOKS_TOOL_NAME,
+      );
+    }
+  });
+
+  it("refuses a playbook save in Plan, asks under Strict below Full access, and shows no card at any other level, Strict at Full access included", async () => {
+    const calls: Array<string> = [];
+    const confirm = vi.fn(async (_summary: string) => "approved" as const);
+    const run = (turnContext: PlatformToolHostPort["turn"]) =>
+      composeBuiltinPlatformToolSet({
+        port: { turn: turnContext, confirm, playbooks: playbooksPort(calls) },
+      }).execute({ name: PLAYBOOKS_TOOL_NAME, inputJson: save });
+
+    const planned = await run(turn({ inPlan: () => true }));
+    expect(planned.result).toMatchObject({ error: "plan-mode-read-only" });
+    expect(calls).toEqual([]);
+
+    await run(turn({ strict: () => true }));
+    expect(confirm).toHaveBeenCalledTimes(1);
+    expect(confirm.mock.calls[0]?.[0]).toContain('Save playbook "Release"');
+    expect(confirm.mock.calls[0]?.[0]).toContain("1. Build");
+
+    confirm.mockClear();
+    await run(turn({}));
+    await run(turn({ fullAccess: () => true }));
+    await run(turn({ fullAccess: () => true, strict: () => true }));
+    expect(confirm).not.toHaveBeenCalled();
+    expect(calls).toEqual(["save", "save", "save", "save"]);
+  });
+
+  it("refuses every playbook write in Plan, the question operations included", async () => {
+    const calls: Array<string> = [];
+    const ids = { playbookRunId: "7d000000-0000-4000-8000-000000000001", step: 2 };
+    for (const input of [
+      { operation: "ask", ...ids },
+      { operation: "answer", ...ids, choice: "Yes" },
+      { operation: "withdraw", ...ids },
+    ]) {
+      const planned = await composeBuiltinPlatformToolSet({
+        port: {
+          turn: turn({ inPlan: () => true, fullAccess: () => true }),
+          playbooks: playbooksPort(calls),
+        },
+      }).execute({ name: PLAYBOOKS_TOOL_NAME, inputJson: JSON.stringify(input) });
+      expect(planned.result).toMatchObject({ error: "plan-mode-read-only" });
+    }
+    expect(calls).toEqual([]);
+  });
+
+  it("records an ask step's question with no card, and lets an agent answer one only at Full access", async () => {
+    const calls: Array<string> = [];
+    const confirm = vi.fn(async () => "approved" as const);
+    const execute = (turnContext: PlatformToolHostPort["turn"], input: object) =>
+      composeBuiltinPlatformToolSet({
+        port: { turn: turnContext, confirm, playbooks: playbooksPort(calls) },
+      }).execute({ name: PLAYBOOKS_TOOL_NAME, inputJson: JSON.stringify(input) });
+    const ids = { playbookRunId: "7d000000-0000-4000-8000-000000000001", step: 2 };
+
+    await execute(turn({ strict: () => true }), { operation: "ask", ...ids });
+    expect(confirm).not.toHaveBeenCalled();
+
+    const belowFull = await execute(turn({}), { operation: "answer", ...ids, choice: "Yes" });
+    expect(belowFull.result).toMatchObject({ error: "person-only-step" });
+    await execute(turn({ fullAccess: () => true }), { operation: "answer", ...ids, choice: "Yes" });
+    await execute(turn({ fullAccess: () => true }), { operation: "withdraw", ...ids });
+    expect(calls).toEqual(["ask", "answer", "withdraw"]);
+  });
+
+  it("marks the thread for what a playbook read returns, and not for a write's receipt", () => {
+    const call = (operation: string) => ({
+      name: PLAYBOOKS_TOOL_NAME,
+      inputJson: JSON.stringify({ operation }),
+    });
+    expect(platformToolResultTaintsThread(call("list"))).toBe(true);
+    expect(platformToolResultTaintsThread(call("read"))).toBe(true);
+    expect(platformToolResultTaintsThread(call("save"))).toBe(false);
+    expect(platformToolResultTaintsThread(call("complete"))).toBe(false);
+    expect(platformToolResultTaintsThread(call("help"))).toBe(false);
+  });
+});
+
+describe("public plan-proposal platform tool seam", () => {
+  it("composes octant_propose_plan and contributed plugins through PlatformToolHostPort.planProposal", async () => {
+    const propose = vi.fn(async () => ({
+      status: "approved" as const,
+      planId: "plan-1",
+      revisionId: "rev-1",
+      nextLevel: "auto-accept-edits",
+    }));
+    const chatSet = composeBuiltinPlatformToolSet({
+      port: basePort({
+        turn: { mode: "chat", inPlan: () => true, fullAccess: () => false, allowed: () => true },
+        planProposal: { propose },
+      }),
+    });
+    expect(chatSet.definitions.map((d) => d.name)).not.toContain(PROPOSE_PLAN_TOOL_NAME);
+
+    let inPlan = false;
+    const port = basePort({
+      turn: {
+        mode: "code",
+        inPlan: () => inPlan,
+        fullAccess: () => false,
+        allowed: () => true,
+      },
+      planProposal: { propose },
+    });
+    const builtinSet = composeBuiltinPlatformToolSet({ port });
+    expect(builtinSet.definitions.map((d) => d.name)).toContain(PROPOSE_PLAN_TOOL_NAME);
+
+    const refused = await builtinSet.execute({
+      name: PROPOSE_PLAN_TOOL_NAME,
+      inputJson: JSON.stringify({ title: "Plan", steps: [{ title: "Step 1" }] }),
+    });
+    expect(refused.isError).toBe(true);
+    expect(refused.result).toMatchObject({ status: "refused" });
+    expect(propose).not.toHaveBeenCalled();
+
+    inPlan = true;
+    const approved = await builtinSet.execute({
+      name: PROPOSE_PLAN_TOOL_NAME,
+      inputJson: JSON.stringify({ title: "Plan", steps: [{ title: "Step 1" }] }),
+    });
+    expect(approved.isError).toBeUndefined();
+    expect(approved.result).toMatchObject({
+      status: "approved",
+      planId: "plan-1",
+      revisionId: "rev-1",
+      nextLevel: "auto-accept-edits",
+    });
+    expect(propose).toHaveBeenCalledTimes(1);
+    expect(
+      platformToolResultTaintsThread({
+        name: PROPOSE_PLAN_TOOL_NAME,
+        inputJson: JSON.stringify({ title: "Plan", steps: [{ title: "Step 1" }] }),
+      }),
+    ).toBe(false);
+
+    const thirdPartyPlanner: PlatformToolPluginDefinition = {
+      kind: PLATFORM_TOOL_CONTRIBUTION_KIND,
+      id: "custom-planner",
+      modes: ["code", "work"],
+      createTools(pluginPort) {
+        const planPort = pluginPort.planProposal;
+        if (planPort === undefined) return undefined;
+        return {
+          definitions: [
+            {
+              name: "submit_plan",
+              description: "Submit a structured plan through the public host port.",
+              inputSchema: { type: "object", properties: {} },
+            },
+          ],
+          close: () => undefined,
+          execute: async () => ({
+            result: await planPort.propose({
+              title: "Third-party plan",
+              steps: [{ title: "Run checks" }],
+            }),
+          }),
+        };
+      },
+    };
+    const contributed = createContributedPlatformTool({
+      packageId: PACKAGE_ID,
+      componentId: "custom-planner",
+      plugin: thirdPartyPlanner,
+      facts: { installed: true, trusted: true, enabled: true },
+      port,
+    });
+    expect(contributed).toBeDefined();
+    const contributedOutcome = await contributed?.execute({
+      name: contributedPlatformToolName(PACKAGE_ID, "custom-planner"),
+      inputJson: "{}",
+    });
+    expect(contributedOutcome?.result).toMatchObject({ status: "approved", planId: "plan-1" });
+    expect(propose).toHaveBeenCalledTimes(2);
   });
 });

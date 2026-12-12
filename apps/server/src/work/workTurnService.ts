@@ -33,6 +33,17 @@ import {
   type SideTaskReportAdmission,
 } from "../sideTasks/sideTaskReports";
 import {
+  DELEGATION_RESULT_MARK_REFUSAL,
+  type DelegationResultAdmission,
+} from "../hub/delegationResultAdmission";
+import {
+  HELPER_QUESTION_MARK_REFUSAL,
+  hostOnlyDelivery,
+  markCarries,
+  markHelperQuestionsRead,
+  type HelperQuestionAdmission,
+} from "../agentRun/hostOnlyDelivery";
+import {
   contextSourceKey,
   reusableContextSummaryIds,
   type ContextHarnessService,
@@ -40,7 +51,10 @@ import {
 } from "../context/contextHarnessService";
 import type { AutomaticCompactionSighting } from "../context/automaticCompaction";
 import { observeWorkContext } from "./workContextInspection";
-import type { AgentRunParentContextSelection } from "../agentRun/agentRunParentContext";
+import type {
+  AgentRunParentContextSelection,
+  ImportedConversationHistory,
+} from "../agentRun/agentRunParentContext";
 import {
   conversationHandoffRefusalMessage,
   providerSwitchHandoffRecord,
@@ -87,6 +101,7 @@ import {
   type WorkAttachmentMediaType,
   type WorkAttachmentReference,
   type WorkAccess,
+  type ComputerUseDestinationSelection,
   type WorkThread,
   type WorkThreadId,
   type WorkThreadTranscript,
@@ -122,6 +137,8 @@ import {
   type WorkThreadAdoptedSession,
   decodeThreadWorkingDirectory,
   ProviderNativeSessionId,
+  MAX_AGENT_RUN_ADMITTED_CONTEXT_BLOCKS,
+  MAX_AGENT_RUN_ADMITTED_CONTEXT_CHARACTERS,
   personalSignInRefusals,
   type ImportedSessionHistory,
   type EventActor,
@@ -139,6 +156,7 @@ import { combineAppManagedToolSets, type AppManagedToolSet } from "../providers/
 import type { TurnImage, TurnImagesDescription } from "../harness/imageDescription";
 import type { TurnToolEffects } from "../toolEffects/toolEffectLedger";
 import { nativeSetupOption, sessionNativeSetup } from "../providers/providerNativeSetup";
+import type { RestartCutOffNotes } from "../providers/restartCutOffTasks";
 import { readImportedSessionHistory } from "../providers/nativeSessionHistory";
 import type {
   NativeHarnessTurnAdmission,
@@ -163,6 +181,7 @@ import {
   harnessAutoReviewEffective,
   hostProviderTurnRefusal,
   threadToolStepLimit,
+  workCoordinatorTurnAccess,
   workThreadAccessOf,
   workTurnCapabilityFacts,
   projectExtraFolderRoots,
@@ -330,6 +349,13 @@ export interface WorkTurnStartOptions {
    */
   readonly accessCeiling?: WorkAccess;
   /**
+   * The level a routine's run was given: the turn runs at it, whatever the
+   * thread's own level, since a routine runs at the level it was given.
+   * Set only by the routine dispatcher from the run's snapshot. Host-only:
+   * the wire command cannot carry it.
+   */
+  readonly runLevel?: WorkAccess;
+  /**
    * Set by the host's own usage-limit recovery when it dispatches the
    * authorized continuation: the send is not the person re-engaging, so it
    * must not wake a snooze or reopen a completion. Host-only: the wire
@@ -478,10 +504,23 @@ export interface WorkTurnServiceDependencies {
     threadId: WorkThreadId,
   ) => ImportedSessionHistory | undefined;
   /**
+   * Reads imported session messages (terminal session or adopted native
+   * session, including across same-Project fork ancestors) so host-managed
+   * follow-ups, forks, and switches do not lose imported conversation history.
+   */
+  readonly readImportedConversationHistory?: (
+    threadId: WorkThreadId,
+  ) => ImportedConversationHistory | undefined;
+  /**
    * Stops the thread's session the host kept past its last turn, and every
    * background task in it. Absent, no Work session is kept.
    */
   readonly stopKeptSession?: (threadId: WorkThreadId) => Promise<boolean>;
+  /**
+   * The background tasks a restart cut off on a thread, named once in its
+   * next admitted turn's instructions. Absent, no turn carries the note.
+   */
+  readonly restartCutOffNotes?: RestartCutOffNotes;
   readonly attachments?: WorkAttachmentStore;
   /**
    * Whether a provider can carry its native session on to another of its
@@ -596,7 +635,21 @@ export interface WorkTurnServiceDependencies {
     readonly turnId: StartWorkThreadTurnCommand["turnId"];
     /** The routine run this turn was started for, from the dispatcher only. */
     readonly routineRun?: AutomationRunReference;
+    /** The disposable desktop lease bound to Computer for this turn, if any. */
+    readonly computerUseDestination?: ComputerUseDestinationSelection;
   }) => AppManagedToolSet | undefined;
+  /** The Work thread's sole running desktop when the host has no screen of its own. */
+  readonly threadDesktopDestination?: (
+    thread: WorkThread,
+  ) => ComputerUseDestinationSelection | undefined;
+  /** Whether this turn can bind Computer to the selected disposable desktop lease. */
+  readonly admitsComputerUseDestination?: (input: {
+    readonly windowId: WindowId;
+    readonly thread: WorkThread;
+    readonly turnAccess: WorkAccess;
+    readonly destination: ComputerUseDestinationSelection;
+    readonly routineRun?: AutomationRunReference;
+  }) => boolean;
   /** Work threads in a Project on a registered server, whose turns act there. */
   readonly serverProjects?: ServerWorkTurns;
   /** The harness around a turn: stable instructions in front, the reply observed after. */
@@ -609,8 +662,9 @@ export interface WorkTurnServiceDependencies {
    */
   readonly onTurnRequested?: (threadId: WorkThreadId) => void;
   /**
-   * A side task's report was admitted and its turn is about to be journaled.
-   * Not the person asking for a turn, so it ends a settle but no snooze.
+   * A side task's report or a remote helper's result was admitted and its
+   * turn is about to be journaled. Not the person asking for a turn, so it
+   * ends a settle but no snooze.
    */
   readonly onReportAdmitted?: (threadId: WorkThreadId) => void;
   /**
@@ -663,6 +717,13 @@ export interface WorkTurnServiceDependencies {
   readonly octantInstructionBlocks?: (input: {
     readonly thread: WorkThread;
   }) => ReadonlyArray<OctantInstructionsBlock>;
+  /**
+   * Host-written roster and worker state notices for a designated Work
+   * coordinator's turn; absent for ordinary Work threads.
+   */
+  readonly coordinatorContext?: (threadId: string) => string | undefined;
+  /** Whether the thread is currently its Work Project's designated coordinator. */
+  readonly isCoordinatorThread?: (threadId: string) => boolean;
   readonly nativeHarness?: {
     readonly contextFor: (scope: NativeHarnessTurnScope) => ReadonlyArray<ProviderContextBlock>;
     /** The turn's record of tool calls about to take effect (toolEffects/toolEffectLedger.ts). */
@@ -807,6 +868,19 @@ export interface WorkTurnServiceDependencies {
    */
   readonly sideTaskReports?: SideTaskReportAdmission;
   /**
+   * The results of helpers this host's threads started on other members. A
+   * turn that claims to carry them is admitted only for the host, only into
+   * the thread that sent each request, and only while each is still owed.
+   * Absent means such claims are refused.
+   */
+  readonly delegationResults?: DelegationResultAdmission;
+  /**
+   * Helpers' waiting questions. A turn that wakes the thread for them is
+   * admitted only for the host and only while each still waits; absent means
+   * such claims are refused.
+   */
+  readonly helperQuestions?: HelperQuestionAdmission;
+  /**
    * Where the service records the access each running turn holds. The host
    * passes one it built before the native harness, which reads it; absent,
    * the service keeps its own.
@@ -837,7 +911,9 @@ export class WorkTurnService {
   readonly #adoptingThreads = new Set<string>();
   readonly #recordAdoptedSession: WorkTurnServiceDependencies["recordAdoptedSession"];
   readonly #readImportedSessionHistory: WorkTurnServiceDependencies["readImportedSessionHistory"];
+  readonly #readImportedConversationHistory: WorkTurnServiceDependencies["readImportedConversationHistory"];
   readonly #stopKeptSession: WorkTurnServiceDependencies["stopKeptSession"];
+  readonly #restartCutOffNotes: WorkTurnServiceDependencies["restartCutOffNotes"];
   /**
    * The access each running turn holds, by thread. The native harness checks
    * edits against this rather than the thread's own access, so a goal-loop
@@ -871,11 +947,15 @@ export class WorkTurnService {
   readonly #forgeChanges: RuntimeForgeChangeObserver | undefined;
   readonly #onRequestSettled: WorkTurnServiceDependencies["onRequestSettled"];
   readonly #resolveAppManagedTools: WorkTurnServiceDependencies["resolveAppManagedTools"];
+  readonly #threadDesktopDestination: WorkTurnServiceDependencies["threadDesktopDestination"];
+  readonly #admitsComputerUseDestination: WorkTurnServiceDependencies["admitsComputerUseDestination"];
   readonly #serverProjects: ServerWorkTurns | undefined;
   readonly #nativeHarness: WorkTurnServiceDependencies["nativeHarness"];
   readonly #personMemoryBlock: WorkTurnServiceDependencies["personMemoryBlock"];
   readonly #markTurnTyped: WorkTurnServiceDependencies["markTurnTyped"];
   readonly #octantInstructionBlocks: WorkTurnServiceDependencies["octantInstructionBlocks"];
+  readonly #coordinatorContext: WorkTurnServiceDependencies["coordinatorContext"];
+  readonly #isCoordinatorThread: WorkTurnServiceDependencies["isCoordinatorThread"];
   readonly #spendCeiling: WorkTurnServiceDependencies["spendCeiling"];
   readonly #spendReservations = new Map<
     string,
@@ -913,6 +993,8 @@ export class WorkTurnService {
   readonly #toolStepSettings: NonNullable<WorkTurnServiceDependencies["toolStepSettings"]>;
   readonly #agentRuns: WorkTurnServiceDependencies["agentRuns"];
   readonly #sideTaskReports: WorkTurnServiceDependencies["sideTaskReports"];
+  readonly #delegationResults: WorkTurnServiceDependencies["delegationResults"];
+  readonly #helperQuestions: WorkTurnServiceDependencies["helperQuestions"];
   readonly #controllers = new Map<string, AbortController>();
   readonly #inflight = new Map<string, Promise<void>>();
   readonly #liveResponses = new Map<string, string>();
@@ -957,14 +1039,20 @@ export class WorkTurnService {
     this.#forgeChanges = dependencies.forgeChanges;
     this.#recordAdoptedSession = dependencies.recordAdoptedSession;
     this.#readImportedSessionHistory = dependencies.readImportedSessionHistory;
+    this.#readImportedConversationHistory = dependencies.readImportedConversationHistory;
     this.#stopKeptSession = dependencies.stopKeptSession;
+    this.#restartCutOffNotes = dependencies.restartCutOffNotes;
     this.#onRequestSettled = dependencies.onRequestSettled;
     this.#resolveAppManagedTools = dependencies.resolveAppManagedTools;
+    this.#threadDesktopDestination = dependencies.threadDesktopDestination;
+    this.#admitsComputerUseDestination = dependencies.admitsComputerUseDestination;
     this.#serverProjects = dependencies.serverProjects;
     this.#nativeHarness = dependencies.nativeHarness;
     this.#personMemoryBlock = dependencies.personMemoryBlock;
     this.#markTurnTyped = dependencies.markTurnTyped;
     this.#octantInstructionBlocks = dependencies.octantInstructionBlocks;
+    this.#coordinatorContext = dependencies.coordinatorContext;
+    this.#isCoordinatorThread = dependencies.isCoordinatorThread;
     this.#spendCeiling = dependencies.spendCeiling;
     this.#onTurnRequested = dependencies.onTurnRequested;
     this.#onReportAdmitted = dependencies.onReportAdmitted;
@@ -1007,6 +1095,8 @@ export class WorkTurnService {
       }));
     this.#agentRuns = dependencies.agentRuns;
     this.#sideTaskReports = dependencies.sideTaskReports;
+    this.#delegationResults = dependencies.delegationResults;
+    this.#helperQuestions = dependencies.helperQuestions;
   }
 
   /**
@@ -1288,6 +1378,65 @@ export class WorkTurnService {
     return undefined;
   }
 
+  /**
+   * A turn that claims to carry the results of helpers on other members, or
+   * to wake the thread for its helpers' questions, is admitted only for the
+   * host's own delivery, and only while each named item is still owed to this
+   * thread. A turn already carrying the mark answers a retried command.
+   */
+  #hostOnlyDelivery(
+    command: StartWorkThreadTurnCommand,
+    authenticatedWindowId: WindowId,
+  ): WorkTurnLookupResult | undefined {
+    const delivery = hostOnlyDelivery(command.delivery, String(command.threadId), {
+      delegationResults: this.#delegationResults,
+      helperQuestions: this.#helperQuestions,
+    });
+    if (delivery === undefined) return undefined;
+    if (!isRoutineHostScope(authenticatedWindowId)) {
+      throw this.#failure(
+        "unauthorized",
+        `Only the host may deliver a ${delivery.noun} into a Work thread.`,
+      );
+    }
+    const turns = this.#projection.listForThread(command.threadId);
+    const delivered = turns.find((turn) => markCarries(turn.delivery, delivery));
+    if (delivered !== undefined)
+      return decodeWorkTurnLookupResult({ kind: "accepted", turn: delivered });
+    if (!delivery.owed()) {
+      throw this.#failure("invalid", `A named ${delivery.noun} is not owed to this thread.`);
+    }
+    const existing = this.#projection.lookup(command.requestId);
+    if (existing !== undefined) return this.#lookupMatching(command, existing);
+    const latest = this.#projection.latestForThread(command.threadId);
+    if (
+      latest?.status === "waiting" ||
+      turns.some((turn) => turn.status === "accepted" || turn.status === "running")
+    )
+      throw this.#failure("stale", "The Work parent already has an active turn.");
+    return undefined;
+  }
+
+  /**
+   * Claims the remote results a delivery turn carries just before it is
+   * journaled: the thread is marked as having read them, so a `wait` that took
+   * one first refuses the turn instead.
+   */
+  #claimDelegationResults(command: StartWorkThreadTurnCommand): boolean {
+    const mark = command.delivery;
+    if (mark?.kind !== "delegation-result") return true;
+    return (
+      this.#delegationResults?.claim(String(command.threadId), mark.requestIds.map(String)) === true
+    );
+  }
+
+  /** Settles the claimed results as delivered once their turn is journaled. */
+  #settleDelegationResults(command: StartWorkThreadTurnCommand): void {
+    const mark = command.delivery;
+    if (mark?.kind !== "delegation-result") return;
+    this.#delegationResults?.delivered(String(command.threadId), mark.requestIds.map(String));
+  }
+
   /** Marks the thread before a turn carrying reports is journaled; see `SideTaskReportAdmission`. */
   #markSideTaskReports(command: StartWorkThreadTurnCommand): boolean {
     const mark = command.delivery;
@@ -1496,7 +1645,7 @@ export class WorkTurnService {
       return { threadId, sessions: [], unavailable: listed.failure.message };
     return {
       threadId,
-      sessions: listed.success.flatMap((session) =>
+      sessions: listed.success.sessions.flatMap((session) =>
         isProviderNativeSessionId(session.nativeSessionId)
           ? [
               {
@@ -1766,13 +1915,22 @@ export class WorkTurnService {
       throw this.#failure("stale", THREAD_MOVING_REFUSAL);
     }
     const thread = await this.#threads.read(authenticatedWindowId, command.threadId);
-    // The level this turn runs at, fixed at admission: the thread's own,
-    // clamped to the caller's ceiling. It is journaled with the turn and is
-    // what the provider session starts with.
+    // The level this turn runs at, fixed at admission: a routine run's own
+    // level, otherwise the thread's, clamped to the caller's ceiling. A
+    // routine's level never overrides a Plan thread: its run is a Plan turn,
+    // as a message the person queued there would be. It is journaled with the
+    // turn and is what the provider session starts with.
+    const baseAccess =
+      options?.runLevel !== undefined && thread?.access !== "plan"
+        ? options.runLevel
+        : options?.accessCeiling === undefined
+          ? (thread?.access ?? DEFAULT_WORK_ACCESS)
+          : clampWorkAccess(thread?.access ?? DEFAULT_WORK_ACCESS, options.accessCeiling);
+    const turnStrict = this.#resolveStrict?.(String(command.threadId)) ?? true;
     const turnAccess =
-      options?.accessCeiling === undefined
-        ? (thread?.access ?? DEFAULT_WORK_ACCESS)
-        : clampWorkAccess(thread?.access ?? DEFAULT_WORK_ACCESS, options.accessCeiling);
+      this.#isCoordinatorThread?.(String(command.threadId)) === true
+        ? workCoordinatorTurnAccess(baseAccess, turnStrict)
+        : baseAccess;
     // Judged at that level, not only the thread's stored one, before anything
     // is journaled or started: on a host without Octant's sandbox a turn below
     // Full access runs with the provider's own approvals, and only Strict and
@@ -1885,10 +2043,13 @@ export class WorkTurnService {
     // The host's own limit-recovery dispatch is not the person re-engaging,
     // so it must not wake a snooze or reopen a completion the way their turn
     // would; the spent limit-owned snooze goes in the settle instead.
-    // A side-task report is not the person re-engaging either, and it is
-    // retried until the parent can take it: it changes the parent's rest only
-    // once it is admitted.
-    const reportsBack = command.delivery?.kind === "side-task-report";
+    // A side-task report, a remote helper's result or a helper's question is
+    // not the person re-engaging either, and it is retried until the parent can take it: it
+    // changes the parent's rest only once it is admitted.
+    const reportsBack =
+      command.delivery?.kind === "side-task-report" ||
+      command.delivery?.kind === "delegation-result" ||
+      command.delivery?.kind === "helper-question";
     if (thread !== undefined && options?.limitRecovery !== true && !reportsBack)
       this.#onTurnRequested?.(thread.id);
     const localProject =
@@ -1924,6 +2085,8 @@ export class WorkTurnService {
     if (delivered !== undefined) return delivered;
     const reportDelivered = this.#sideTaskReportDelivery(command, authenticatedWindowId);
     if (reportDelivered !== undefined) return reportDelivered;
+    const remoteDelivered = this.#hostOnlyDelivery(command, authenticatedWindowId);
+    if (remoteDelivered !== undefined) return remoteDelivered;
 
     let projectRoot: string;
     if (server !== undefined) {
@@ -2119,6 +2282,47 @@ export class WorkTurnService {
       await extensionTools.close?.().catch(() => undefined);
       extensionTools = undefined;
     }
+    if (
+      server !== undefined &&
+      (command.computerUseDestination !== undefined || command.computerUseSelection !== undefined)
+    ) {
+      throw this.#failure(
+        "unsupported",
+        "Browser and Computer act on this computer, so a thread in a Project on a server does not offer them. Send the message without them.",
+      );
+    }
+    const admitsDesktopDestination = (destination: ComputerUseDestinationSelection): boolean =>
+      !windowsStrictLocal &&
+      thread !== undefined &&
+      this.#admitsComputerUseDestination?.({
+        windowId: authenticatedWindowId,
+        thread,
+        turnAccess,
+        destination,
+        ...(options?.routineRun === undefined ? {} : { routineRun: options.routineRun }),
+      }) === true;
+    const implicitDestination =
+      server === undefined &&
+      !windowsStrictLocal &&
+      thread !== undefined &&
+      command.computerUseDestination === undefined
+        ? this.#threadDesktopDestination?.(thread)
+        : undefined;
+    if (
+      command.computerUseDestination !== undefined &&
+      !admitsDesktopDestination(command.computerUseDestination)
+    ) {
+      await extensionTools?.close?.().catch(() => undefined);
+      throw this.#failure(
+        "invalid",
+        "The selected desktop is not this thread's running desktop, or this provider cannot carry Octant's Computer tool. Choose a running desktop of this thread and retry.",
+      );
+    }
+    const computerUseDestination =
+      command.computerUseDestination ??
+      (implicitDestination !== undefined && admitsDesktopDestination(implicitDestination)
+        ? implicitDestination
+        : undefined);
     const hostTools =
       server !== undefined
         ? server.tools
@@ -2131,6 +2335,7 @@ export class WorkTurnService {
               windowId: authenticatedWindowId,
               turnId: command.turnId,
               ...(options?.routineRun === undefined ? {} : { routineRun: options.routineRun }),
+              ...(computerUseDestination === undefined ? {} : { computerUseDestination }),
             });
     const preparedTools = windowsStrictLocal
       ? undefined
@@ -2176,15 +2381,19 @@ export class WorkTurnService {
       );
       if (connectorHistoryCurrent?.() !== true)
         throw this.#failure("unauthorized", CONNECTOR_HISTORY_HANDOFF_REFUSAL);
+      // A fresh turn starts a clean provider session with nothing handed
+      // over: it reads no earlier turn, so it resumes, hands over and
+      // rebuilds nothing, and a changed tool catalogue does not stop it.
+      const fresh = command.freshContext === true;
       const accountMove = await this.#carryMovedAccountSession(
         command,
         latest,
         projectRoot,
-        nativeConversation && server === undefined && command.toolCatalogHandoff !== true,
+        nativeConversation && server === undefined && command.toolCatalogHandoff !== true && !fresh,
       );
       // The turn the session decision reads: the moved session under the new
       // account when it came along, otherwise the latest turn as it stands.
-      const previous = accountMove.session ?? latest;
+      const previous = fresh ? undefined : (accountMove.session ?? latest);
       const catalogChanged =
         previous?.resumeCursor !== undefined &&
         String(previous.authority.providerInstanceId) ===
@@ -2294,7 +2503,7 @@ export class WorkTurnService {
       // starts again in a fresh session, as a Code thread rewound to its
       // first message does.
       const adopted =
-        previous === undefined && !this.#projection.rewoundSinceLatest(command.threadId)
+        previous === undefined && !fresh && !this.#projection.rewoundSinceLatest(command.threadId)
           ? thread?.adoptedSession
           : undefined;
       if (adopted !== undefined) {
@@ -2443,7 +2652,8 @@ export class WorkTurnService {
         server !== undefined ||
         command.delivery !== undefined ||
         options?.limitRecovery === true ||
-        options?.accessCeiling !== undefined
+        options?.accessCeiling !== undefined ||
+        options?.runLevel !== undefined
           ? undefined
           : this.#prepareProductFeedbackForTurn?.({
               windowId: authenticatedWindowId,
@@ -2452,9 +2662,11 @@ export class WorkTurnService {
               supportsImages: this.#modelReadsImages(command.authority),
               current: options?.admissionCurrent ?? (() => true),
             });
-      const priorTranscript = nativeConversation
-        ? []
-        : this.#priorTranscriptContributions(command.threadId);
+      const issueContext = this.#issueContextContribution(command.threadId);
+      const priorTranscript =
+        nativeConversation || fresh
+          ? []
+          : this.#priorTranscriptContributions(command.threadId, issueContext.length === 0);
       // A sibling Work thread's messages reach this thread's next turn, as a
       // Code thread's do. Carrying marks the thread as having read outside
       // content before the text is returned. A failed read costs the turn its
@@ -2466,6 +2678,25 @@ export class WorkTurnService {
           : await (
               this.#carryAgentMessages?.(String(command.threadId)) ?? Promise.resolve([])
             ).catch(() => []);
+      // A turn the runtime started sends nothing, so it leaves the note for
+      // the next turn that does.
+      const restartNote =
+        options?.runtimeTurn === true
+          ? undefined
+          : this.#restartCutOffNotes?.note(String(command.threadId));
+      const restartNoteContribution: ReadonlyArray<WorkTurnContextContribution> =
+        restartNote === undefined
+          ? []
+          : [
+              {
+                text: restartNote,
+                sourceKind: "instruction",
+                referenceId: `restart-cut-off-tasks:${String(command.threadId)}`,
+                category: "octant-policy",
+                posture: "required",
+                block: { kind: "turn-instructions", text: restartNote },
+              },
+            ];
       const planCreatedAt = this.#clock();
       const planLeading = harnessContext.map(
         (block, index): WorkTurnContextContribution => ({
@@ -2503,6 +2734,24 @@ export class WorkTurnService {
         ...octantInstructionsContributions(
           thread === undefined ? [] : (this.#octantInstructionBlocks?.({ thread }) ?? []),
         ),
+        ...(() => {
+          const roster =
+            thread === undefined || options?.runtimeTurn === true
+              ? undefined
+              : this.#coordinatorContext?.(String(command.threadId));
+          return roster === undefined
+            ? []
+            : [
+                {
+                  text: roster,
+                  sourceKind: "instruction" as const,
+                  referenceId: `work-coordinator-roster:${String(command.threadId)}`,
+                  category: "octant-policy" as const,
+                  posture: "required" as const,
+                  block: { kind: "turn-instructions" as const, text: roster },
+                },
+              ];
+        })(),
       ];
       const personMemoryFor = (startsFreshSession: boolean) =>
         personMemoryContributions(
@@ -2567,7 +2816,8 @@ export class WorkTurnService {
           authenticatedWindowId,
           command.threadId,
         )),
-        ...this.#issueContextContribution(command.threadId),
+        ...issueContext,
+        ...restartNoteContribution,
         ...agentMessages.map(
           (message): WorkTurnContextContribution => ({
             text: message.text,
@@ -2676,6 +2926,8 @@ export class WorkTurnService {
       if (afterPreparation !== undefined) return afterPreparation;
       const afterPreparationReport = this.#sideTaskReportDelivery(command, authenticatedWindowId);
       if (afterPreparationReport !== undefined) return afterPreparationReport;
+      const afterPreparationRemote = this.#hostOnlyDelivery(command, authenticatedWindowId);
+      if (afterPreparationRemote !== undefined) return afterPreparationRemote;
 
       // A move may have frozen the thread while its context was prepared; the
       // turn is refused here, before anything is accepted, so no message
@@ -2734,6 +2986,16 @@ export class WorkTurnService {
       try {
         if (!this.#markSideTaskReports(command))
           throw this.#failure("unavailable", SIDE_TASK_REPORT_MARK_REFUSAL);
+        if (!this.#claimDelegationResults(command))
+          throw this.#failure("unavailable", DELEGATION_RESULT_MARK_REFUSAL);
+        if (
+          !markHelperQuestionsRead(
+            command.delivery,
+            String(command.threadId),
+            this.#helperQuestions,
+          )
+        )
+          throw this.#failure("unavailable", HELPER_QUESTION_MARK_REFUSAL);
         if (reportsBack && thread !== undefined) this.#onReportAdmitted?.(thread.id);
         this.#append(
           command.requestId,
@@ -2744,6 +3006,7 @@ export class WorkTurnService {
             ...(command.toolCatalogHandoff === undefined
               ? {}
               : { toolCatalogHandoff: command.toolCatalogHandoff }),
+            ...(fresh ? { freshContext: true } : {}),
             requestId: command.requestId,
             threadId: command.threadId,
             turnId: command.turnId,
@@ -2773,6 +3036,14 @@ export class WorkTurnService {
               ? {}
               : { extensionSelections: command.extensionSelections }),
             capabilities: workTurnCapabilityFacts(turnAccess),
+            // Only for a turn held apart from its thread (a routine's own
+            // level, a ceiling that moved it off the thread's) or a usage-limit
+            // continuation of one: its continuation keeps what was chosen for
+            // it, and any other follows its thread, as the next turn would.
+            ...(turnAccess !== (thread?.access ?? DEFAULT_WORK_ACCESS) ||
+            (options?.limitRecovery === true && options.accessCeiling !== undefined)
+              ? { access: turnAccess }
+              : {}),
             ...(command.delivery === undefined ? {} : { delivery: command.delivery }),
             acceptedAt,
           },
@@ -2788,7 +3059,10 @@ export class WorkTurnService {
         }
         throw this.#mapFailure(error);
       }
+      this.#settleDelegationResults(command);
       this.#consumeIssueContextFramed?.(String(command.threadId));
+      // Admitted: the note is this turn's. A refused admission keeps it.
+      if (restartNote !== undefined) this.#restartCutOffNotes?.delivered(String(command.threadId));
       // After the turn, before its run: a turn with no mark is not the
       // person's words, so a failed or missing mark is the safe side.
       if (options?.typedByPerson === true && command.delivery === undefined) {
@@ -3227,6 +3501,9 @@ export class WorkTurnService {
       liveCursor: this.#liveUpdates.head(threadId),
       hasEarlier: start > 0,
       hasLater: end < all.length,
+      ...(request.before === undefined && this.#projection.rewoundSinceLatest(threadId)
+        ? { rewoundSinceLatestTurn: true }
+        : {}),
     });
   }
 
@@ -4300,7 +4577,13 @@ export class WorkTurnService {
    */
   #priorTranscriptContributions(
     threadId: WorkThreadId,
+    includeImported = false,
   ): ReadonlyArray<WorkTurnContextContribution> {
+    const imported = includeImported
+      ? this.#readImportedConversationHistory?.(threadId)
+      : undefined;
+    const importedContributions =
+      imported === undefined ? [] : importedWorkTranscriptContributions(imported, threadId);
     const messages = this.sessionCompactionConversation(threadId);
     const compacted = this.#contextHarness?.compactedConversation(
       decodeContextSubjectRef({ aggregateType: "work-thread", aggregateId: String(threadId) }),
@@ -4325,6 +4608,7 @@ export class WorkTurnService {
         }),
       );
     return [
+      ...importedContributions,
       ...summaries,
       ...messages.map((message): WorkTurnContextContribution => {
         const summaryId = compacted?.summarizedSourceKeys.get(contextSourceKey(message.source));
@@ -4689,6 +4973,7 @@ export class WorkTurnService {
       String(existing.turnId) !== String(command.turnId) ||
       existing.prompt !== command.prompt ||
       (existing.toolCatalogHandoff === true) !== (command.toolCatalogHandoff === true) ||
+      (existing.freshContext === true) !== (command.freshContext === true) ||
       (existing.inputReceipt !== undefined &&
         existing.inputReceipt.policy !== (command.contextInputPolicy ?? "preserve")) ||
       JSON.stringify(existing.delivery ?? null) !== JSON.stringify(command.delivery ?? null) ||
@@ -5110,4 +5395,61 @@ function sessionTermsOption(
 ): { readonly sessionTerms?: string } {
   const terms = thread === undefined ? undefined : workSessionTerms(thread, project);
   return terms === undefined ? {} : { sessionTerms: terms };
+}
+
+/**
+ * Projects imported session messages ahead of native turns for host-managed
+ * Work turns (bounded and tagged with honest imported provenance, matching the
+ * provider-switch and fork handoff limits).
+ */
+function importedWorkTranscriptContributions(
+  imported: ImportedConversationHistory,
+  threadId: WorkThreadId,
+): ReadonlyArray<WorkTurnContextContribution> {
+  const maxMessages = MAX_AGENT_RUN_ADMITTED_CONTEXT_BLOCKS - 1;
+  const nonEmpty = imported.messages
+    .map((message, index) => ({ message, index }))
+    .filter(({ message }) => message.text.trim().length > 0);
+  const kept = nonEmpty.slice(-maxMessages);
+  const label =
+    imported.sourceThreadId !== undefined && imported.sourceThreadId !== String(threadId)
+      ? "Forked imported session source"
+      : "Imported session source";
+  const sourceId = imported.sourceThreadId ?? String(threadId);
+  return kept.map(({ message, index }): WorkTurnContextContribution => {
+    const provenance = {
+      origin: imported.origin,
+      ...(imported.sourceThreadId === undefined ? {} : { threadId: imported.sourceThreadId }),
+      ...(imported.provider === undefined ? {} : { provider: imported.provider }),
+      ...(imported.providerInstanceId === undefined
+        ? {}
+        : { providerInstanceId: imported.providerInstanceId }),
+      ...(imported.sessionId === undefined
+        ? {}
+        : imported.origin === "imported-terminal-session"
+          ? { terminalSessionId: imported.sessionId }
+          : { nativeSessionId: imported.sessionId }),
+      messageIndex: index,
+      role: message.role,
+    };
+    const prefix = `${label}: ${JSON.stringify(provenance)}\n`;
+    const budget = Math.max(0, MAX_AGENT_RUN_ADMITTED_CONTEXT_CHARACTERS - prefix.length);
+    let body = message.text;
+    if (body.length > budget) {
+      const length = Math.max(0, budget - 72);
+      body = `${body.slice(0, length)}\n[${body.length - length} characters omitted]`;
+    }
+    const text = `${prefix}${body}`;
+    return {
+      text,
+      sourceKind: "message",
+      referenceId: `imported-session:${sourceId}:${index}`,
+      category: "conversation",
+      posture: "compressible",
+      block: {
+        kind: message.role === "assistant" ? "assistant-message" : "user-message",
+        text,
+      },
+    };
+  });
 }

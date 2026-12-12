@@ -1,6 +1,7 @@
-import { formatChord } from "@octant/domain";
+import { formatChord, isShadowedKeybinding, matchKeybinding } from "@octant/domain";
 import { useEffect, useRef } from "react";
 import { useKeybindings } from "../keybindings/useKeybindings";
+import { isApplePlatform } from "../platform";
 import type { OctantHostBridge } from "./hostBridge";
 
 export interface ViewMenuActions {
@@ -15,8 +16,11 @@ export interface ViewMenuActions {
 /**
  * The desktop's native View menu runs the window's own commands: the sidebar
  * chord's action and the Terminal and Environment tool buttons. Until
- * 2026-11-29 View held only zoom and Full Screen. The window also reports
- * the sidebar's chord, so a person who rebound it sees their own in the menu.
+ * 2026-11-29 View held only zoom and Full Screen. The terminal's chord
+ * (`terminal-toggle`, Mod+J) runs the same Terminal command from anywhere in
+ * the window, a text field and the code editor included, where it types
+ * nothing. The window reports the sidebar's and the terminal's chords, so a
+ * person who rebound one sees their own in the menu.
  */
 export function useViewMenuCommands(
   hostBridge:
@@ -40,10 +44,32 @@ export function useViewMenuCommands(
   }, [subscribe]);
 
   const { keybindings } = useKeybindings();
+  useEffect(() => {
+    function onKeyDown(event: globalThis.KeyboardEvent): void {
+      if (event.defaultPrevented || event.isComposing) return;
+      if (matchKeybinding(keybindings, event, isApplePlatform()) !== "terminal-toggle") return;
+      event.preventDefault();
+      const opener =
+        document.activeElement instanceof HTMLElement ? document.activeElement : document.body;
+      latest.current.toggleTerminal(opener);
+    }
+    window.addEventListener("keydown", onKeyDown);
+    return () => window.removeEventListener("keydown", onKeyDown);
+  }, [keybindings]);
+
   const report = hostBridge?.setViewMenuShortcuts;
   const sidebarChord = keybindings.bindings.get("toggle-sidebar");
   const sidebar = sidebarChord === undefined ? undefined : formatChord(sidebarChord);
+  // A chord another action holds would run that action, not this one, so the
+  // menu shows none rather than a chord that does something else.
+  const terminalChord = isShadowedKeybinding(keybindings, "terminal-toggle")
+    ? undefined
+    : keybindings.bindings.get("terminal-toggle");
+  const terminal = terminalChord === undefined ? undefined : formatChord(terminalChord);
   useEffect(() => {
-    report?.(sidebar === undefined ? {} : { "toggle-sidebar": sidebar });
-  }, [report, sidebar]);
+    report?.({
+      ...(sidebar === undefined ? {} : { "toggle-sidebar": sidebar }),
+      ...(terminal === undefined ? {} : { "toggle-terminal": terminal }),
+    });
+  }, [report, sidebar, terminal]);
 }

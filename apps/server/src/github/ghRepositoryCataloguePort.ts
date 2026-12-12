@@ -29,7 +29,7 @@ const OWNER_PATTERN = /^[A-Za-z0-9](?:[A-Za-z0-9_-]{0,37}[A-Za-z0-9])?$/;
 const NAME_PATTERN = /^(?!\.{1,2}$)[A-Za-z0-9_.-]{1,100}$/;
 const NODE_ID_PATTERN = /^[A-Za-z0-9+/=_-]{1,128}$/;
 const ISO_PATTERN = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(?:\.\d{1,9})?Z$/;
-const GITHUB_URL_PATTERN = /^https:\/\/github\.com\/[A-Za-z0-9_.\-/#?=&%]*$/;
+const URL_PATH_PATTERN = /^[A-Za-z0-9_.\-/#?=&%]*$/;
 const PROJECTS_QUERY =
   "query($owner:String!,$name:String!,$first:Int!,$after:String){" +
   "repository(owner:$owner,name:$name){" +
@@ -51,6 +51,8 @@ export interface GhRepositoryObservationRow {
   readonly name: string;
   readonly visibility: "public" | "private" | "internal";
   readonly defaultBranch?: string;
+  /** Canonical UTC ISO-8601 timestamp with milliseconds, when GitHub reported `pushed_at`. */
+  readonly pushedAt?: string;
   readonly viewerPermission: "admin" | "maintain" | "write" | "triage" | "read" | "none";
   readonly host?: string;
   readonly accountLogin?: string;
@@ -175,10 +177,25 @@ interface CursorPayload {
 }
 
 /**
+ * Where one read runs: github.com through gh's own default account, or the
+ * host of a signed-in profile through that profile's environment. A read on
+ * an Enterprise host names it on every `gh api` call, so gh can never fall
+ * back to github.com for the same owner and name.
+ */
+interface GhReadScope {
+  readonly host: string;
+  readonly api: (rest: readonly string[]) => readonly string[];
+  readonly environment: NodeJS.ProcessEnv | undefined;
+  /** Prefix that binds a page cursor to the host it was opened on. */
+  readonly cursorHost: string;
+}
+
+/**
  * The only surface through which Octant reads GitHub repository, Issue,
  * pull-request, and Projects metadata. Every command is a fixed, non-mutating
- * `gh api` read against github.com; no caller-selected endpoint, GraphQL,
- * field, header, host, or flag can cross it.
+ * `gh api` read against github.com or the host of a verified signed-in
+ * profile; no caller-selected endpoint, GraphQL, field, header, host, or flag
+ * can cross it.
  */
 export class GhRepositoryCataloguePort implements GhOperationProbePort {
   readonly #command: GhCatalogueCommandPort;
@@ -302,11 +319,32 @@ export class GhRepositoryCataloguePort implements GhOperationProbePort {
       readonly search?: string | undefined;
       readonly assignee?: "none" | undefined;
       readonly closedReason?: GithubIssueClosedReasonFilter | undefined;
+      readonly profile?: ResolvedGithubProfileTarget | undefined;
     },
     signal: AbortSignal,
   ): Promise<GhCatalogueResult<GhCataloguePageObservation<GhIssueObservationRow>>> {
     const repository = validatedRepositoryPath(request.owner, request.name);
     if (repository === undefined) return { kind: "unavailable" };
+    return this.#inScope(request.profile, signal, (scope) =>
+      this.#listIssues(request, repository, scope, signal),
+    );
+  }
+
+  async #listIssues(
+    request: {
+      readonly owner: string;
+      readonly name: string;
+      readonly pageSize: number;
+      readonly cursor?: string | undefined;
+      readonly state: "open" | "closed" | "all";
+      readonly search?: string | undefined;
+      readonly assignee?: "none" | undefined;
+      readonly closedReason?: GithubIssueClosedReasonFilter | undefined;
+    },
+    repository: string,
+    scope: GhReadScope,
+    signal: AbortSignal,
+  ): Promise<GhCatalogueResult<GhCataloguePageObservation<GhIssueObservationRow>>> {
     const search = (request.search ?? "").trim();
     // The repository's issue list cannot filter by closed reason, so a reason
     // reads through issue search even with nothing typed.
@@ -324,15 +362,16 @@ export class GhRepositoryCataloguePort implements GhOperationProbePort {
       if (query === undefined) return ok([], false);
       return this.#paginateRest({
         kind: "issues",
-        discriminator: `${repository}|${request.state}|${search}${
+        discriminator: `${scope.cursorHost}${repository}|${request.state}|${search}${
           request.assignee === "none" ? "|unassigned" : ""
         }${closedReason === undefined ? "" : `|reason=${closedReason}`}`,
+        ...this.#scopedPaging(scope),
         pageSize: request.pageSize,
         cursor: request.cursor,
         pathFor: (page) =>
           `search/issues?q=${encodeURIComponent(query)}` +
           `&sort=updated&order=desc&per_page=${UPSTREAM_PAGE_SIZE}&page=${page}`,
-        decodeItem: decodeIssueItem,
+        decodeItem: (item) => decodeIssueItem(item, scope.host),
         matches: () => true,
         extractItems: extractSearchIssueItems,
         lastPage: SEARCH_LAST_PAGE,
@@ -345,14 +384,17 @@ export class GhRepositoryCataloguePort implements GhOperationProbePort {
     const unassigned = request.assignee === "none";
     return this.#paginateRest({
       kind: "issues",
-      discriminator: `${repository}|${request.state}${unassigned ? "|unassigned" : ""}`,
+      discriminator: `${scope.cursorHost}${repository}|${request.state}${
+        unassigned ? "|unassigned" : ""
+      }`,
+      ...this.#scopedPaging(scope),
       pageSize: request.pageSize,
       cursor: request.cursor,
       pathFor: (page) =>
         `repos/${repository}/issues?state=${request.state}` +
         (unassigned ? "&assignee=none" : "") +
         `&sort=updated&direction=desc&per_page=${UPSTREAM_PAGE_SIZE}&page=${page}`,
-      decodeItem: decodeIssueItem,
+      decodeItem: (item) => decodeIssueItem(item, scope.host),
       matches: () => true,
       signal,
     });
@@ -372,28 +414,49 @@ export class GhRepositoryCataloguePort implements GhOperationProbePort {
       readonly cursor?: string | undefined;
       readonly state: "open" | "closed" | "all";
       readonly match?: "title" | undefined;
+      readonly profile?: ResolvedGithubProfileTarget | undefined;
     },
     signal: AbortSignal,
   ): Promise<GhCatalogueResult<GhCataloguePageObservation<GhSearchObservationRow>>> {
     const repository = validatedRepositoryPath(request.owner, request.name);
     if (repository === undefined) return { kind: "unavailable" };
+    return this.#inScope(request.profile, signal, (scope) =>
+      this.#searchIssuesAndPullRequests(request, repository, scope, signal),
+    );
+  }
+
+  async #searchIssuesAndPullRequests(
+    request: {
+      readonly owner: string;
+      readonly name: string;
+      readonly query?: string;
+      readonly pageSize: number;
+      readonly cursor?: string | undefined;
+      readonly state: "open" | "closed" | "all";
+      readonly match?: "title" | undefined;
+    },
+    repository: string,
+    scope: GhReadScope,
+    signal: AbortSignal,
+  ): Promise<GhCatalogueResult<GhCataloguePageObservation<GhSearchObservationRow>>> {
     if (request.query === undefined) {
       return this.#paginateRest({
         kind: "recent-items",
         // A page of long PR bodies can exceed the command output limit. The picker
         // only consumes list metadata, so omit bodies before reading gh's output.
-        argsFor: (path) => [
-          "api",
-          path,
-          "--jq",
-          "map({number,title,state,state_reason,updated_at,html_url,draft,pull_request,user:{login:.user.login}})",
-        ],
-        discriminator: `${repository}|${request.state}`,
+        argsFor: (path) =>
+          scope.api([
+            path,
+            "--jq",
+            "map({number,title,state,state_reason,updated_at,html_url,draft,pull_request,user:{login:.user.login}})",
+          ]),
+        ...(scope.environment === undefined ? {} : { environment: scope.environment }),
+        discriminator: `${scope.cursorHost}${repository}|${request.state}`,
         pageSize: request.pageSize,
         cursor: request.cursor,
         pathFor: (page) =>
           `repos/${repository}/issues?state=${request.state}&sort=updated&direction=desc&per_page=${UPSTREAM_PAGE_SIZE}&page=${page}`,
-        decodeItem: decodeSearchItem,
+        decodeItem: (item) => decodeSearchItem(item, scope.host),
         matches: () => true,
         signal,
       });
@@ -409,15 +472,16 @@ export class GhRepositoryCataloguePort implements GhOperationProbePort {
     if (query === undefined) return ok([], false);
     return this.#paginateRest({
       kind: "search",
-      discriminator: `${repository}|${request.state}|${request.query.trim()}${
+      discriminator: `${scope.cursorHost}${repository}|${request.state}|${request.query.trim()}${
         request.match === "title" ? "|titles" : ""
       }`,
+      ...this.#scopedPaging(scope),
       pageSize: request.pageSize,
       cursor: request.cursor,
       pathFor: (page) =>
         `search/issues?q=${encodeURIComponent(query)}` +
         `&sort=updated&order=desc&per_page=${UPSTREAM_PAGE_SIZE}&page=${page}`,
-      decodeItem: decodeSearchItem,
+      decodeItem: (item) => decodeSearchItem(item, scope.host),
       matches: () => true,
       extractItems: extractSearchIssueItems,
       lastPage: SEARCH_LAST_PAGE,
@@ -426,7 +490,12 @@ export class GhRepositoryCataloguePort implements GhOperationProbePort {
   }
 
   async readItem(
-    request: { readonly owner: string; readonly name: string; readonly number: number },
+    request: {
+      readonly owner: string;
+      readonly name: string;
+      readonly number: number;
+      readonly profile?: ResolvedGithubProfileTarget | undefined;
+    },
     signal: AbortSignal,
   ): Promise<GhCatalogueResult<GhSearchObservationRow>> {
     const repository = validatedRepositoryPath(request.owner, request.name);
@@ -436,11 +505,17 @@ export class GhRepositoryCataloguePort implements GhOperationProbePort {
     }
     // The issues endpoint answers for a pull request too, with its draft flag
     // and merge time, which is all a search row holds.
-    const result = await this.#run(["api", `repos/${repository}/issues/${request.number}`], signal);
-    if (result.kind !== "ok") return result;
-    const row = decodeSearchItem(tryParseJson(result.stdout));
-    if (row === undefined || row === "skip") return { kind: "unavailable" };
-    return { kind: "ok", value: row };
+    return this.#inScope(request.profile, signal, async (scope) => {
+      const result = await this.#run(
+        scope.api([`repos/${repository}/issues/${request.number}`]),
+        signal,
+        scope.environment,
+      );
+      if (result.kind !== "ok") return result;
+      const row = decodeSearchItem(tryParseJson(result.stdout), scope.host);
+      if (row === undefined || row === "skip") return { kind: "unavailable" };
+      return { kind: "ok", value: row };
+    });
   }
 
   async readIssue(
@@ -449,6 +524,7 @@ export class GhRepositoryCataloguePort implements GhOperationProbePort {
       readonly name: string;
       readonly number: number;
       readonly includePullRequest?: boolean | undefined;
+      readonly profile?: ResolvedGithubProfileTarget | undefined;
     },
     signal: AbortSignal,
   ): Promise<GhCatalogueResult<GhIssueDetailObservation>> {
@@ -457,15 +533,34 @@ export class GhRepositoryCataloguePort implements GhOperationProbePort {
     if (!Number.isSafeInteger(request.number) || request.number <= 0) {
       return { kind: "unavailable" };
     }
+    return this.#inScope(request.profile, signal, (scope) =>
+      this.#readIssue(request, repository, scope, signal),
+    );
+  }
+
+  async #readIssue(
+    request: {
+      readonly number: number;
+      readonly includePullRequest?: boolean | undefined;
+    },
+    repository: string,
+    scope: GhReadScope,
+    signal: AbortSignal,
+  ): Promise<GhCatalogueResult<GhIssueDetailObservation>> {
     const issueResult = await this.#run(
-      ["api", `repos/${repository}/issues/${request.number}`],
+      scope.api([`repos/${repository}/issues/${request.number}`]),
       signal,
+      scope.environment,
     );
     if (issueResult.kind !== "ok") return issueResult;
-    const issue = decodeIssueDetail(issueResult.stdout, request.includePullRequest === true);
+    const issue = decodeIssueDetail(
+      issueResult.stdout,
+      request.includePullRequest === true,
+      scope.host,
+    );
     if (issue === undefined) return { kind: "unavailable" };
     const { commentCount, ...detail } = issue;
-    const comments = await this.#readIssueComments(repository, request.number, signal);
+    const comments = await this.#readIssueComments(repository, request.number, scope, signal);
     if (comments.kind !== "ok") return comments;
     const kept = comments.value.slice(-MAX_ISSUE_COMMENTS);
     return {
@@ -488,23 +583,27 @@ export class GhRepositoryCataloguePort implements GhOperationProbePort {
       readonly pageSize: number;
       readonly cursor?: string | undefined;
       readonly state: "open" | "closed" | "all";
+      readonly profile?: ResolvedGithubProfileTarget | undefined;
     },
     signal: AbortSignal,
   ): Promise<GhCatalogueResult<GhCataloguePageObservation<GhPullRequestObservationRow>>> {
     const repository = validatedRepositoryPath(request.owner, request.name);
     if (repository === undefined) return { kind: "unavailable" };
-    return this.#paginateRest({
-      kind: "pull-requests",
-      discriminator: `${repository}|${request.state}`,
-      pageSize: request.pageSize,
-      cursor: request.cursor,
-      pathFor: (page) =>
-        `repos/${repository}/pulls?state=${request.state}` +
-        `&sort=updated&direction=desc&per_page=${UPSTREAM_PAGE_SIZE}&page=${page}`,
-      decodeItem: decodePullRequestItem,
-      matches: () => true,
-      signal,
-    });
+    return this.#inScope(request.profile, signal, (scope) =>
+      this.#paginateRest({
+        kind: "pull-requests",
+        discriminator: `${scope.cursorHost}${repository}|${request.state}`,
+        ...this.#scopedPaging(scope),
+        pageSize: request.pageSize,
+        cursor: request.cursor,
+        pathFor: (page) =>
+          `repos/${repository}/pulls?state=${request.state}` +
+          `&sort=updated&direction=desc&per_page=${UPSTREAM_PAGE_SIZE}&page=${page}`,
+        decodeItem: (item) => decodePullRequestItem(item, scope.host),
+        matches: () => true,
+        signal,
+      }),
+    );
   }
 
   async listProjects(
@@ -513,11 +612,28 @@ export class GhRepositoryCataloguePort implements GhOperationProbePort {
       readonly name: string;
       readonly pageSize: number;
       readonly cursor?: string | undefined;
+      readonly profile?: ResolvedGithubProfileTarget | undefined;
     },
     signal: AbortSignal,
   ): Promise<GhCatalogueResult<GhCataloguePageObservation<GhProjectObservationRow>>> {
     const repository = validatedRepositoryPath(request.owner, request.name);
     if (repository === undefined) return { kind: "unavailable" };
+    return this.#inScope(request.profile, signal, (scope) =>
+      this.#listProjects(request, `${scope.cursorHost}${repository}`, scope, signal),
+    );
+  }
+
+  async #listProjects(
+    request: {
+      readonly owner: string;
+      readonly name: string;
+      readonly pageSize: number;
+      readonly cursor?: string | undefined;
+    },
+    repository: string,
+    scope: GhReadScope,
+    signal: AbortSignal,
+  ): Promise<GhCatalogueResult<GhCataloguePageObservation<GhProjectObservationRow>>> {
     let after: string | undefined;
     if (request.cursor !== undefined) {
       const payload = decodeCursor(request.cursor);
@@ -532,8 +648,7 @@ export class GhRepositoryCataloguePort implements GhOperationProbePort {
       after = payload.a;
     }
     const result = await this.#run(
-      [
-        "api",
+      scope.api([
         "graphql",
         "-f",
         `query=${PROJECTS_QUERY}`,
@@ -544,11 +659,12 @@ export class GhRepositoryCataloguePort implements GhOperationProbePort {
         "-F",
         `first=${request.pageSize}`,
         ...(after === undefined ? [] : ["-F", `after=${after}`]),
-      ],
+      ]),
       signal,
+      scope.environment,
     );
     if (result.kind !== "ok") return result;
-    return decodeProjectsPage(result.stdout, repository);
+    return decodeProjectsPage(result.stdout, repository, scope.host);
   }
 
   /**
@@ -638,17 +754,18 @@ export class GhRepositoryCataloguePort implements GhOperationProbePort {
   async #readIssueComments(
     repository: string,
     number: number,
+    scope: GhReadScope,
     signal: AbortSignal,
   ): Promise<GhCatalogueResult<readonly GhIssueCommentObservation[]>> {
     const comments: GhIssueCommentObservation[] = [];
     for (let page = 1; page <= MAX_UPSTREAM_FETCHES; page += 1) {
       const result = await this.#run(
-        [
-          "api",
+        scope.api([
           `repos/${repository}/issues/${number}/comments` +
             `?per_page=${UPSTREAM_PAGE_SIZE}&page=${page}`,
-        ],
+        ]),
         signal,
+        scope.environment,
       );
       if (result.kind !== "ok") return result;
       const items = tryParseJson(result.stdout);
@@ -663,6 +780,53 @@ export class GhRepositoryCataloguePort implements GhOperationProbePort {
       if (items.length < UPSTREAM_PAGE_SIZE) break;
     }
     return { kind: "ok", value: comments };
+  }
+
+  /**
+   * Runs one read in the scope of `profile`: github.com through gh's default
+   * account when there is none, otherwise that profile's host and account,
+   * verified first when gh would otherwise pick its own account.
+   */
+  async #inScope<T>(
+    profile: ResolvedGithubProfileTarget | undefined,
+    signal: AbortSignal,
+    read: (scope: GhReadScope) => Promise<GhCatalogueResult<T>>,
+  ): Promise<GhCatalogueResult<T>> {
+    if (profile === undefined) {
+      return read({
+        host: "github.com",
+        api: (rest) => ["api", ...rest],
+        environment: undefined,
+        cursorHost: "",
+      });
+    }
+    const prepared = prepareGhProfileEnvironment(
+      sanitizedEnvironment(this.#inheritedEnvironment),
+      profile,
+    );
+    if (prepared === undefined) return { kind: "unavailable" };
+    try {
+      if (prepared.requiresViewerCheck) {
+        const verified = await this.#verifyProfileViewer(prepared, profile.login, signal);
+        if (verified !== "ok") return verified;
+      }
+      return await read({
+        host: prepared.host,
+        api: (rest) => ["api", "--hostname", prepared.host, ...rest],
+        environment: prepared.environment,
+        cursorHost: prepared.host === "github.com" ? "" : `${prepared.host}|`,
+      });
+    } finally {
+      prepared.cleanup();
+    }
+  }
+
+  #scopedPaging(scope: GhReadScope): {
+    readonly argsFor?: (path: string) => readonly string[];
+    readonly environment?: NodeJS.ProcessEnv;
+  } {
+    if (scope.environment === undefined) return {};
+    return { argsFor: (path) => scope.api([path]), environment: scope.environment };
   }
 
   async #paginateRest<Row>(options: {
@@ -924,22 +1088,36 @@ function decodeRepositoryItem(item: unknown): GhRepositoryObservationRow | "skip
     typeof item.default_branch === "string" && isValidBranch(item.default_branch)
       ? item.default_branch
       : undefined;
+  // `user/repos` and `repos/{owner}/{name}` both include `pushed_at`, so
+  // carrying it costs no extra GitHub call. Empty repos report `null`; omit
+  // missing or malformed values rather than dropping the repository.
+  const pushedAt = normalizeUtcTimestamp(item.pushed_at);
   return {
     nodeId: item.node_id,
     owner,
     name: item.name,
     visibility,
     ...(defaultBranch === undefined ? {} : { defaultBranch }),
+    ...(pushedAt === undefined ? {} : { pushedAt }),
     viewerPermission: viewerPermission(item.permissions),
   };
 }
 
-function decodeIssueItem(item: unknown): GhIssueObservationRow | "skip" | undefined {
+function normalizeUtcTimestamp(value: unknown): string | undefined {
+  if (typeof value !== "string" || !ISO_PATTERN.test(value)) return undefined;
+  const parsed = new Date(value);
+  return Number.isFinite(parsed.getTime()) ? parsed.toISOString() : undefined;
+}
+
+function decodeIssueItem(
+  item: unknown,
+  host = "github.com",
+): GhIssueObservationRow | "skip" | undefined {
   if (!isRecord(item)) return undefined;
   // The Issues REST collection interleaves pull requests; they are served
   // through the dedicated pull-request read instead.
   if (item.pull_request !== undefined) return "skip";
-  const shared = decodeSharedItemFacts(item);
+  const shared = decodeSharedItemFacts(item, host);
   if (shared === undefined) return undefined;
   if (item.state !== "open" && item.state !== "closed") return undefined;
   // Both the issue list and issue search answer with each issue's opening
@@ -974,6 +1152,7 @@ function decodeIssueState(
 function decodeIssueDetail(
   stdout: string,
   includePullRequest: boolean,
+  host: string,
 ):
   | (Omit<GhIssueDetailObservation, "comments" | "commentsOmitted"> & {
       readonly commentCount: number | undefined;
@@ -985,7 +1164,7 @@ function decodeIssueDetail(
   // when it asked to, so an issue reference never resolves to a pull request.
   const pullRequest = item.pull_request !== undefined;
   if (pullRequest && !includePullRequest) return undefined;
-  const shared = decodeSharedItemFacts(item);
+  const shared = decodeSharedItemFacts(item, host);
   if (shared === undefined) return undefined;
   if (item.state !== "open" && item.state !== "closed") return undefined;
   if (typeof item.created_at !== "string" || !ISO_PATTERN.test(item.created_at)) return undefined;
@@ -1005,9 +1184,12 @@ function decodeIssueDetail(
   };
 }
 
-function decodeSearchItem(item: unknown): GhSearchObservationRow | "skip" | undefined {
+function decodeSearchItem(
+  item: unknown,
+  host = "github.com",
+): GhSearchObservationRow | "skip" | undefined {
   if (!isRecord(item)) return undefined;
-  const shared = decodeSharedItemFacts(item);
+  const shared = decodeSharedItemFacts(item, host);
   if (shared === undefined) return undefined;
   if (item.state !== "open" && item.state !== "closed") return undefined;
   if (!isRecord(item.pull_request)) {
@@ -1156,7 +1338,7 @@ function decodeAssignedWorkItem(
   category: "issue" | "pull-request" | "review-request",
 ): GhAssignedWorkObservationItem | "skip" | undefined {
   if (!isRecord(item)) return undefined;
-  const shared = decodeSharedItemFacts(item);
+  const shared = decodeSharedItemFacts(item, "github.com");
   if (shared === undefined) return undefined;
   const repository =
     typeof item.repository_url === "string"
@@ -1174,9 +1356,12 @@ function decodeAssignedWorkItem(
   };
 }
 
-function decodePullRequestItem(item: unknown): GhPullRequestObservationRow | "skip" | undefined {
+function decodePullRequestItem(
+  item: unknown,
+  host = "github.com",
+): GhPullRequestObservationRow | "skip" | undefined {
   if (!isRecord(item)) return undefined;
-  const shared = decodeSharedItemFacts(item);
+  const shared = decodeSharedItemFacts(item, host);
   if (shared === undefined) return undefined;
   if (item.state !== "open" && item.state !== "closed") return undefined;
   const state =
@@ -1197,7 +1382,19 @@ function decodePullRequestItem(item: unknown): GhPullRequestObservationRow | "sk
   };
 }
 
-function decodeSharedItemFacts(item: Record<string, unknown>):
+/**
+ * True when `url` is a web address on `host`, the host the read was made
+ * against; a row pointing anywhere else is refused rather than linked.
+ */
+function isUrlOnHost(url: string, host: string): boolean {
+  const prefix = `https://${host}/`;
+  return url.startsWith(prefix) && URL_PATH_PATTERN.test(url.slice(prefix.length));
+}
+
+function decodeSharedItemFacts(
+  item: Record<string, unknown>,
+  host: string,
+):
   | {
       readonly number: number;
       readonly title: string;
@@ -1214,7 +1411,7 @@ function decodeSharedItemFacts(item: Record<string, unknown>):
     !ISO_PATTERN.test(item.updated_at) ||
     typeof item.html_url !== "string" ||
     item.html_url.length > 512 ||
-    !GITHUB_URL_PATTERN.test(item.html_url)
+    !isUrlOnHost(item.html_url, host)
   ) {
     return undefined;
   }
@@ -1231,6 +1428,7 @@ function decodeSharedItemFacts(item: Record<string, unknown>):
 function decodeProjectsPage(
   stdout: string,
   repository: string,
+  host: string,
 ): GhCatalogueResult<GhCataloguePageObservation<GhProjectObservationRow>> {
   const parsed = tryParseJson(stdout);
   if (!isRecord(parsed)) return { kind: "unavailable" };
@@ -1261,7 +1459,7 @@ function decodeProjectsPage(
       !ISO_PATTERN.test(node.updatedAt) ||
       typeof node.url !== "string" ||
       node.url.length > 512 ||
-      !GITHUB_URL_PATTERN.test(node.url)
+      !isUrlOnHost(node.url, host)
     ) {
       return { kind: "unavailable" };
     }

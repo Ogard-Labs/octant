@@ -24,7 +24,7 @@ fails with that command when a stylesheet edit has left them stale.
 
 **Where it lives.** `@octant/theme` already owns the semantic theme schema and
 the built-in presets, and its stated role is the visual language's portable
-projection (DESIGN.md, [Source of truth and CSS layers](../../DESIGN.md#source-of-truth-and-css-layers)).
+projection (DESIGN.md, [Layers](../../DESIGN.md#layers)).
 Non-colour foundations are the same kind of thing, so they sit beside the colour
 roles in `packages/theme/tokens/` and no new package was made. The generator is
 `scripts/export-design-tokens.ts`, not package code: it reads the renderer's
@@ -151,7 +151,7 @@ them; a value change is a change here, then a re-copy.
 Reach for a role, not a number. The rules below are DESIGN.md's; the section
 that owns each is named.
 
-**Type** ([Scale](../../DESIGN.md#scale)). The interface is 14px by default in the platform
+**Type** ([Type](../../DESIGN.md#type)). The interface is 14px by default in the platform
 face; code and identifiers use `--oct-font-mono`. There are eight roles and the
 export carries each recipe as `--oct-role-<role>-{family,size,weight,tracking,leading}`:
 title, title-hero, page-title, section-label, row-label, row-detail, meta,
@@ -202,19 +202,20 @@ surface it separates, so never hand-pick a grey.
 
 **Colour.** Ink is `--oct-fg` (primary), `--oct-muted` (labels and detail) and
 `--oct-meta` (timestamps, hints). A fact in a list is its name in muted ink and
-its value in primary ink. The accent is for the action and for the one thing a
-surface is for, not for decoration; status colours always travel with text or a
+its value in primary ink. The accent marks what is chosen (a checked box, a
+slider) and is never a button's fill or decoration; status colours always travel with text or a
 shape. Normal text holds 4.5:1, large text and non-text marks 3:1
 ([Accessibility](../../DESIGN.md#accessibility)).
 
-**Icons.** Five sizes: `--oct-icon-xs` (12: disclosure chevrons and status
-marks), `--oct-icon-sm` (14: inside a small control, inline in text),
-`--oct-icon-md` (16: the default), `--oct-icon-rail` (18: the icon rail alone) and
-`--oct-icon-lg` (20: an empty state, a dialog header). One stroke, 1.5, set once by the app's icon defaults
-(`apps/web/src/ui/IconDefaults.tsx`) and taking `currentColor`
-([Icons](../../DESIGN.md#icons)).
-The stroke is a TypeScript constant there, not a custom property, so it is not
-in the export; the recipes write `1.5` for it.
+**Icons.** Four sizes, each a drawing of its own and never a scaled one:
+`--oct-icon-xs` (12: disclosure chevrons and status marks), `--oct-icon-md`
+(16: the default and every control but the rail's, a header's too),
+`--oct-icon-lg` (20: an empty state's mark, a dialog header) and 24, the icon
+rail's controls alone, which has no token because the drawing carries its own
+width and no rule sizes it (maintainer decision, 2026-12-09). Icons are filled
+shapes in `currentColor`, with no stroke to set
+([Icons](../../DESIGN.md#icons)). `--oct-icon-sm` (14) is not an icon size: it
+is the box of a checkbox and the marks the ask cards draw in CSS.
 
 ## The app feel
 
@@ -224,7 +225,7 @@ specified** with its `file:line` at the time this page was written.
 
 ### The interface is soft and flat
 
-Source: [Depth and material](../../DESIGN.md#depth-and-material).
+Source: [Depth](../../DESIGN.md#depth).
 
 A surface at rest has a flat fill one step from what it sits on and, where it
 needs an edge, one 1px hairline. It has no bevel, inner highlight, gradient,
@@ -239,12 +240,12 @@ its own colour.
 | 2 Card     | An object on a pane: a tool or decision card, a Settings group                      | `--octant-card` and one hairline                                                        |
 | 3 Control  | A filled button, a chip, the selected row, a segmented thumb                        | `--octant-control`: a flat fill                                                         |
 | 3 Well     | A segmented track, a capsule of buttons, a stepper, a search                        | `--octant-well` or the field fill, one hairline at most                                 |
-| 4 Floating | A menu, popover, hover card, toast, notice card, dialog, the Settings sheet         | `--octant-float-glass` over `--octant-float-blur`, `--octant-shadow-pop`                |
+| 4 Floating | A menu, popover, hover card, toast, notice card, dialog, the Settings sheet         | `--octant-float-glass` over `--octant-float-blur`, one hairline, `--octant-shadow-pop`  |
 
 - **The resting shadow tokens are `none`** (`--octant-shadow-xs`, `-sm`, `-md`,
   `-lg`, `-control`, `-control-pressed`, `-selected`, `-well`, `-primary`), kept
-  as names so a recipe reads what a surface is. The primary button is the accent
-  as one flat fill.
+  as names so a recipe reads what a surface is. The primary button is the strong
+  ink as one flat fill.
 - **A well is a flat fill**: darker than what it is in (`--octant-well`), no
   inner shadow.
 - **A card is for one object a person acts on as a whole**, not for a plain list,
@@ -276,7 +277,7 @@ its own colour.
 
 ### Density
 
-Source: [Scale](../../DESIGN.md#scale),
+Source: [Type](../../DESIGN.md#type),
 [Spacing](../../DESIGN.md#spacing).
 
 - The interface is 14px by default, on whole pixels: names and running text are 14px, a row
@@ -297,7 +298,7 @@ Source: [Scale](../../DESIGN.md#scale),
 ### Alignment
 
 Source: [Spacing](../../DESIGN.md#spacing),
-[Page shell](../../DESIGN.md#page-shell), [Settings layout](../../DESIGN.md#settings-layout).
+[Page shell](../../DESIGN.md#page-shell), [Settings page](../../DESIGN.md#settings-page).
 
 - **One gutter per surface.** A page has one inline inset and everything stands
   on it. A grouped card takes a 16px inset for everything inside, including
@@ -323,7 +324,7 @@ Source: [Spacing](../../DESIGN.md#spacing),
 ### Behaviour that makes it feel native
 
 Source: [Motion](../../DESIGN.md#motion),
-[Face](../../DESIGN.md#face),
+[Type](../../DESIGN.md#type),
 [Accessibility](../../DESIGN.md#accessibility).
 
 - **No text selection on chrome.** Words in the chrome do not select when the
@@ -370,16 +371,16 @@ Source: [Motion](../../DESIGN.md#motion),
 or shadow of its own; a few tints are mixed from exported colour tokens. A test
 refuses a raw colour or a token the export does not define. Add `class="oct-root"` to the page and use:
 
-| Recipe      | Classes                                                                                               | Built from                                                                                       |
-| ----------- | ----------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------ |
-| Button      | `oct-button`, `--primary`, `--ghost`                                                                  | `--octant-control`, `--octant-accent`, `--oct-radius-sm`                                         |
-| Icon button | `oct-icon-button` with an `svg`                                                                       | `--oct-rail-button-h`, `--oct-icon-md`                                                           |
-| Field       | `oct-field`                                                                                           | `--octant-border-strong`, `--octant-control-hover`                                               |
-| Card        | `oct-card`, `oct-card__row`                                                                           | `--octant-card`, `--oct-hairline`, `--oct-radius-md`                                             |
-| Well        | `oct-well`, `oct-segmented`, `oct-segmented__item`                                                    | `--octant-well`, `--octant-shadow-well`, `--octant-shadow-control`                               |
-| Menu        | `oct-menu`, `oct-menu__row`, `oct-menu__rule`                                                         | `--octant-float-glass`, `--octant-float-blur`, `--octant-shadow-pop`, `--oct-menu-row-h`         |
-| Pane layout | `oct-panes`, `__sidebar`, `__stage`, `__band`, `__body`, `oct-nav-row`                                | `--oct-hairline`, `--oct-sidebar-w`, `--oct-pane-header-h`, `--oct-radius-md`, `--oct-nav-row-h` |
-| Type roles  | `oct-type-title`, `-page-title`, `-section-label`, `-row-label`, `-row-detail`, `-meta`, `-meta-mono` | `--oct-role-*`                                                                                   |
+| Recipe      | Classes                                                                                               | Built from                                                                                                 |
+| ----------- | ----------------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------- |
+| Button      | `oct-button`, `--primary`, `--ghost`                                                                  | `--octant-control`, `--octant-accent`, `--oct-radius-sm`                                                   |
+| Icon button | `oct-icon-button` with an `svg`                                                                       | `--oct-rail-button-h`, `--oct-icon-md`                                                                     |
+| Field       | `oct-field`                                                                                           | `--octant-border-strong`, `--octant-control-hover`                                                         |
+| Card        | `oct-card`, `oct-card__row`                                                                           | `--octant-card`, `--oct-hairline`, `--oct-radius-md`                                                       |
+| Well        | `oct-well`, `oct-segmented`, `oct-segmented__item`                                                    | `--octant-well`, `--octant-shadow-well`, `--octant-shadow-control`                                         |
+| Menu        | `oct-menu`, `oct-menu__row`, `oct-menu__rule`                                                         | `--octant-float-glass`, `--octant-float-blur`, `--oct-hairline`, `--octant-shadow-pop`, `--oct-menu-row-h` |
+| Pane layout | `oct-panes`, `__sidebar`, `__stage`, `__band`, `__body`, `oct-nav-row`                                | `--oct-hairline`, `--oct-sidebar-w`, `--oct-pane-header-h`, `--oct-radius-md`, `--oct-nav-row-h`           |
+| Type roles  | `oct-type-title`, `-page-title`, `-section-label`, `-row-label`, `-row-detail`, `-meta`, `-meta-mono` | `--oct-role-*`                                                                                             |
 
 The button, in full, as the template for the others:
 
@@ -436,9 +437,6 @@ regression.
     (`apps/web/src/styles.css:4835`);
   - at 680px and narrower the hero title's size is replaced by `--oct-text-2xl`
     (`apps/web/src/styles/surface.css:665`).
-- The icon stroke (1.5) is a TypeScript constant in
-  `apps/web/src/ui/IconDefaults.tsx`, not a custom property, so it is not in the
-  export; the recipes write `1.5`.
 - `apps/share` declares its own hand-written radius and type set for an embedded
   frame (`apps/share/src/frames.ts`), with its own values (4 and 8px radii,
   rem sizes) for a sandboxed document that loads nothing. It does not consume the

@@ -1,5 +1,5 @@
 import { useEffect, useId, useState } from "react";
-import { Check, SquareTerminal } from "../ui/icons";
+import { Check, Terminal } from "../ui/icons";
 import type { TerminalSessionClient } from "@octant/client-runtime/terminal-session-client";
 import type {
   ProjectId,
@@ -105,7 +105,7 @@ export function CreateFromTerminalSessionPicker(props: {
                     type="button"
                     variant="bare"
                   >
-                    <SquareTerminal aria-hidden="true" className="create-from__state" size={14} />
+                    <Terminal aria-hidden="true" className="create-from__state" size={16} />
                     <span className="create-from__copy">
                       <span className="create-from__title">{session.title}</span>
                       <span className="oct-menu-detail create-from__meta">
@@ -122,7 +122,7 @@ export function CreateFromTerminalSessionPicker(props: {
                       <Check
                         aria-hidden="true"
                         className="octant-popover-option__check"
-                        size={14}
+                        size={16}
                       />
                     ) : null}
                   </OctantButton>

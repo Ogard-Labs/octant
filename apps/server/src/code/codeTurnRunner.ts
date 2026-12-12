@@ -1,6 +1,8 @@
 import { beginSandboxTurn } from "../process/sandboxRuntimePolicy";
+import type { ConnectorAppCapture } from "../persistence/threadConnectorAppStore";
 import type { ProviderServerPlacement } from "@octant/provider-sdk/driver";
-import type { Questionnaire } from "@octant/contracts";
+import type { ProviderContextBlock, Questionnaire } from "@octant/contracts";
+import { readConnectorAppNotes } from "../persistence/threadConnectorAppNoteStore";
 import type { StalledTurnScope } from "../providers/turnBudget";
 import { isAbsolute } from "node:path";
 import {
@@ -13,6 +15,7 @@ import {
   type ProviderFailure,
   type ProviderInstanceId,
   type ProviderNativeSetup,
+  type ProviderProposedPlan,
   type ProviderRuntimeEvent,
   type ProviderResumeCursor,
   type ProviderUsageLimit,
@@ -20,6 +23,7 @@ import {
   type ThreadForgeReference,
   type ThreadPublishedPage,
   type ThreadCanvasPreviewReceipt,
+  type ThreadConnectorAppReceipt,
   type ThreadRoutineReceipt,
   type ToolOutsideContentMark,
   type TurnLoopNotice,
@@ -185,7 +189,10 @@ export interface CodeTurnEvent {
   readonly levelChange?: {
     readonly kind: "enter-plan" | "exit-plan";
     readonly plan?: string;
+    readonly structuredPlan?: ProviderProposedPlan;
   };
+  /** The driver can keep an allow of this approval for the provider session. */
+  readonly sessionAnswer?: "offered" | "only";
   readonly childObservation?: Extract<ProviderRuntimeEvent, { kind: "child-agent-activity" }>;
   readonly providerKind: ProviderRuntimeEvent["kind"];
   readonly instanceId: ProviderInstanceId;
@@ -230,6 +237,8 @@ export interface CodeTurnEvent {
   readonly routine?: ThreadRoutineReceipt;
   /** The Canvas version the finished call previewed. */
   readonly canvasPreview?: ThreadCanvasPreviewReceipt;
+  /** The connector app the finished call's tool named. */
+  readonly connectorApp?: ThreadConnectorAppReceipt;
   /**
    * The host-measured execute interval for an app-managed call that ended.
    * Bounds come from the recorded call itself — the interval immediately
@@ -297,6 +306,11 @@ export interface CodeTurnRunnerInput {
    * whether the turn it cut off left a call nobody saw finish.
    */
   readonly toolEffects?: TurnToolEffects;
+  /** Keeps a connector call's app and answers the receipt its step carries. */
+  readonly keepConnectorApp?: (call: {
+    readonly toolCallId: string;
+    readonly app: ConnectorAppCapture;
+  }) => ThreadConnectorAppReceipt | undefined;
   /**
    * What this turn sends inside its prompt and what the session already held,
    * counted for the window of a runtime that reports no categories.
@@ -411,6 +425,11 @@ export interface CodeTurnRunnerOptions {
   readonly maxStreamedOutputBytes?: number;
   /** A fixed stalled-turn limit, for a caller with no host setting to read. */
   readonly timeoutMs?: number;
+  /**
+   * The notes connector apps left for the model in a thread, framed as
+   * outside content, read as each turn's prompt is sent.
+   */
+  readonly connectorAppNotes?: (threadId: string) => ReadonlyArray<ProviderContextBlock>;
 }
 
 export class CodeTurnRunner {
@@ -419,9 +438,11 @@ export class CodeTurnRunner {
   readonly #stalledTurnLimitMs: (turn: StalledTurnScope) => number | null;
   readonly #providerToolCallPauseLimitMs: () => number | null;
   readonly #maxStreamedOutputBytes: number;
+  readonly #connectorAppNotes: CodeTurnRunnerOptions["connectorAppNotes"];
 
   constructor(options: CodeTurnRunnerOptions = {}) {
     this.#maxEvents = options.maxEvents;
+    this.#connectorAppNotes = options.connectorAppNotes;
     this.#toolStepLimit =
       options.toolStepLimit ??
       ((fullAccess) => (fullAccess ? undefined : DEFAULT_THREAD_TOOL_STEPS_PER_TURN));
@@ -440,6 +461,7 @@ export class CodeTurnRunner {
     const stalledTurnLimitMs = this.#stalledTurnLimitMs;
     const providerToolCallPauseLimitMs = this.#providerToolCallPauseLimitMs;
     const streamedOutput = makeStreamedOutputBudget(this.#maxStreamedOutputBytes);
+    const connectorAppNotes = this.#connectorAppNotes;
 
     return Effect.gen(function* () {
       yield* Effect.addFinalizer(() =>
@@ -1019,6 +1041,15 @@ export class CodeTurnRunner {
                       isError: answer.isError,
                       ...(execution.images === undefined ? {} : { images: execution.images }),
                     });
+                    // Only the digest reaches the journal; the app itself is
+                    // kept beside the call, under the records setting.
+                    const connectorApp =
+                      answer.isError || execution.connectorApp === undefined
+                        ? undefined
+                        : input.keepConnectorApp?.({
+                            toolCallId: sanitizedEvent.requestId,
+                            app: execution.connectorApp,
+                          });
                     yield* input.persistEvent({
                       ...normalized,
                       occurredAt: clock() as ProviderRuntimeEvent["occurredAt"],
@@ -1032,6 +1063,7 @@ export class CodeTurnRunner {
                       ...(answer.isError || execution.canvasPreview === undefined
                         ? {}
                         : { canvasPreview: execution.canvasPreview }),
+                      ...(answer.isError || connectorApp === undefined ? {} : { connectorApp }),
                       ...(appToolCallTiming === undefined ? {} : { callTiming: appToolCallTiming }),
                       // A refused call carries a mark only when it reached
                       // for a protected secret, which its row then shows.
@@ -1084,11 +1116,12 @@ export class CodeTurnRunner {
               .pipe(Effect.catch((providerFailure) => failForProvider(providerFailure, fail)));
             return;
           }
+          const notes = readConnectorAppNotes(connectorAppNotes, String(input.thread.id));
           yield* connection
             .send({
               sessionId: input.sessionId,
               prompt: input.prompt,
-              ...(input.context === undefined && sandboxTurn.summary === ""
+              ...(input.context === undefined && sandboxTurn.summary === "" && notes.length === 0
                 ? {}
                 : {
                     context: [
@@ -1096,6 +1129,7 @@ export class CodeTurnRunner {
                         ? []
                         : [{ kind: "instructions" as const, text: sandboxTurn.summary }]),
                       ...(input.context ?? []),
+                      ...notes,
                     ],
                   }),
               attachments: input.attachments ?? [],
@@ -1372,6 +1406,7 @@ function normalizeProviderEvent(
         ...(event.requiresUser === undefined ? {} : { requiresUser: event.requiresUser }),
         requestId: text(event.requestId),
         ...(event.toolCallId === undefined ? {} : { toolCallId: text(event.toolCallId) }),
+        ...(event.sessionAnswer === undefined ? {} : { sessionAnswer: event.sessionAnswer }),
         // A description that already names the tool is not prefixed with it
         // again; "Edit: Claude requests permission to use Edit." said the same
         // word twice on every prompt.
@@ -1388,6 +1423,9 @@ function normalizeProviderEvent(
               levelChange: {
                 kind: event.levelChange.kind,
                 ...(event.levelChange.plan === undefined ? {} : { plan: event.levelChange.plan }),
+                ...(event.levelChange.structuredPlan === undefined
+                  ? {}
+                  : { structuredPlan: event.levelChange.structuredPlan }),
               },
             }),
       });

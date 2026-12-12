@@ -97,11 +97,82 @@ export type WebhookEndpointId = typeof WebhookEndpointId.Type;
  * and puts the event id inside it. Stripe mints its own secret, so a Stripe
  * endpoint's secret is pasted in rather than minted.
  */
-export const WebhookSignatureScheme = Schema.Literals(["standard-webhooks", "github", "stripe"]);
+export const WebhookSignatureScheme = Schema.Literals([
+  "standard-webhooks",
+  "github",
+  "stripe",
+  "hmac-sha256",
+]);
 export type WebhookSignatureScheme = typeof WebhookSignatureScheme.Type;
 
+/** The schemes whose secret the sender mints and the person pastes; the spoke mints the others. */
+export const WEBHOOK_PASTED_SECRET_SCHEMES: ReadonlyArray<WebhookSignatureScheme> = [
+  "stripe",
+  "hmac-sha256",
+];
+
+/** A lower-case header name as the envelope carries it. */
+export const WEBHOOK_HEADER_NAME = /^[a-z0-9!#$%&'*+^_`|~.-]{1,128}$/;
+
+/**
+ * Request headers the public entrance never passes to a handler: the
+ * hop-by-hop, cookie, credential and forwarding ones, and every
+ * `x-forwarded-*`. The entrance and every check on a name a person or agent
+ * gives read this one list, so a signature header or condition that names one
+ * is refused when it is set rather than failing on every delivery.
+ */
+export const PUBLIC_ENTRANCE_DROPPED_HEADERS = [
+  "cookie",
+  "authorization",
+  "proxy-authorization",
+  "forwarded",
+  "x-real-ip",
+  "connection",
+  "keep-alive",
+  "upgrade",
+  "transfer-encoding",
+  "te",
+  "trailer",
+  "host",
+] as const;
+
+/** Why an endpoint cannot read its signature from this header, in words a person reads. */
+export function signatureHeaderDroppedMessage(header: string): string {
+  return `The public entrance drops the ${header.toLowerCase()} header before any endpoint reads it, so no delivery would carry its signature. Name the header the sender signs with instead.`;
+}
+
+/** Whether the public entrance drops this request header before any handler reads it. */
+export function publicEntranceDropsHeader(name: string): boolean {
+  const lower = name.toLowerCase();
+  return (
+    (PUBLIC_ENTRANCE_DROPPED_HEADERS as ReadonlyArray<string>).includes(lower) ||
+    lower.startsWith("x-forwarded-")
+  );
+}
+
+/**
+ * Where an `hmac-sha256` endpoint finds its signature: the HMAC-SHA256 of the
+ * raw body with the endpoint's secret, in the named header, hex or base64,
+ * after an optional prefix such as `sha256=`.
+ */
+export const WebhookSignatureFormat = Schema.Struct({
+  header: Schema.String.check(Schema.isPattern(WEBHOOK_HEADER_NAME)),
+  encoding: Schema.Literals(["hex", "base64"]),
+  prefix: Schema.String.check(Schema.isMaxLength(32), Schema.isPattern(/^[\x21-\x7e]*$/)),
+});
+export type WebhookSignatureFormat = typeof WebhookSignatureFormat.Type;
+
+/** The methods a webhook address takes, for every scheme. */
+export const WEBHOOK_METHODS = ["GET", "POST", "PUT", "PATCH"] as const;
+export const WebhookMethod = Schema.Literals(WEBHOOK_METHODS);
+export type WebhookMethod = typeof WebhookMethod.Type;
+
 export const WEBHOOK_TIMESTAMP_WINDOW_MS = 5 * 60 * 1000;
-export const WEBHOOK_BODY_MAX_BYTES = 256 * 1024;
+/**
+ * A sender's body up to 1 MiB, as the largest common senders send; the queue's
+ * byte bound, not this one, keeps the hub's memory and state file in check.
+ */
+export const WEBHOOK_BODY_MAX_BYTES = 1024 * 1024;
 export const WEBHOOK_REQUESTS_PER_MINUTE = 60;
 export const WEBHOOK_QUEUE_MAX_DELIVERIES = 500;
 export const WEBHOOK_QUEUE_MAX_BYTES = 32 * 1024 * 1024;
@@ -145,6 +216,8 @@ export const HubWebhookEndpoint = Schema.Struct({
     Schema.isMinLength(1),
     Schema.isMaxLength(16),
   ),
+  /** An `hmac-sha256` endpoint's signature header, encoding and prefix. */
+  signature: Schema.optionalKey(WebhookSignatureFormat),
 });
 export type HubWebhookEndpoint = typeof HubWebhookEndpoint.Type;
 export const decodeHubWebhookEndpoint = Schema.decodeUnknownSync(
@@ -152,7 +225,11 @@ export const decodeHubWebhookEndpoint = Schema.decodeUnknownSync(
   STRICT_DECODE_OPTIONS,
 );
 
-/** The headers a delivery keeps on its way to the spoke: the ones its scheme signs or names. */
+/**
+ * The headers a scheme reads to verify a delivery. They travel to the spoke
+ * whatever their names, for verification; the spoke never stores the
+ * signature, timestamp and id ones.
+ */
 export const WEBHOOK_FORWARDED_HEADERS = [
   "webhook-id",
   "webhook-timestamp",
@@ -165,9 +242,53 @@ export const WEBHOOK_FORWARDED_HEADERS = [
 ] as const;
 
 /**
- * One delivery as the hub queues and forwards it: the original bytes and the
- * headers the spoke needs to check them again. `deliveryId` is the sender's
- * own id; the spoke's dedupe keys come from it and, for GitHub, the body.
+ * The scheme headers that only prove a delivery. They travel to the spoke for
+ * verification, and the spoke keeps none of them for its routines.
+ */
+export const WEBHOOK_VERIFICATION_HEADERS = [
+  "webhook-id",
+  "webhook-timestamp",
+  "webhook-signature",
+  "x-hub-signature-256",
+  "x-github-delivery",
+  "stripe-signature",
+] as const;
+
+/** The most headers a delivery carries to the spoke, and the longest value of each. */
+export const WEBHOOK_HEADERS_MAX = 64;
+export const WEBHOOK_HEADER_VALUE_MAX_CHARS = 4096;
+/** The longest query string, after `?`, a delivery carries to the spoke. */
+export const WEBHOOK_QUERY_MAX_CHARS = 4096;
+
+/**
+ * The one list of credential carriers, matched by name. Words long enough to
+ * be unambiguous match anywhere in the name; the short ones (`sig`, `pass`,
+ * `pwd`) match only as a whole part between `-`, `_` or `.`, so `assignee`
+ * and `passenger` pass. `code` is left out: it is too common an ordinary name.
+ */
+const CREDENTIAL_NAME =
+  /token|secret|password|passwd|credential|auth|key|jwt|hmac|assertion|signature|cookie|bearer|session|(?:^|[-_.])(?:sig|pass|pwd)(?:$|[-_.])/;
+
+/**
+ * Whether a header or query name marks a credential. Such a value is never
+ * forwarded past the hub or stored on the spoke (hard line: Octant never
+ * journals a secret value), apart from a scheme's own signing headers, which
+ * travel for verification only.
+ */
+export function webhookNameMarksCredential(name: string): boolean {
+  return CREDENTIAL_NAME.test(name.toLowerCase());
+}
+
+/** The parts of a delivery the hub can leave out for passing their bound. */
+export const WEBHOOK_LEFT_OUT_PARTS = ["headers", "query"] as const;
+export type WebhookLeftOutPart = (typeof WEBHOOK_LEFT_OUT_PARTS)[number];
+
+/**
+ * One delivery as the hub queues and forwards it: the original bytes, the
+ * scheme's signing headers the spoke needs to check them again, the sender's
+ * other headers except those that mark a credential, and the raw query.
+ * `deliveryId` is the sender's own id; the spoke's dedupe keys come from it
+ * and, for GitHub, the body.
  */
 export const WebhookDeliveryEnvelope = Schema.Struct({
   endpointId: WebhookEndpointId,
@@ -175,13 +296,34 @@ export const WebhookDeliveryEnvelope = Schema.Struct({
   receivedAt: millis,
   headers: Schema.Record(
     Schema.String.check(
-      Schema.makeFilter((name) =>
-        (WEBHOOK_FORWARDED_HEADERS as ReadonlyArray<string>).includes(name),
+      Schema.makeFilter(
+        (name) =>
+          (WEBHOOK_FORWARDED_HEADERS as ReadonlyArray<string>).includes(name) ||
+          (WEBHOOK_HEADER_NAME.test(name) && !webhookNameMarksCredential(name)),
       ),
     ),
-    Schema.String.check(Schema.isMaxLength(4096)),
+    Schema.String.check(Schema.isMaxLength(WEBHOOK_HEADER_VALUE_MAX_CHARS)),
+  ).check(Schema.makeFilter((headers) => Object.keys(headers).length <= WEBHOOK_HEADERS_MAX)),
+  /** The query string after `?`, as the sender sent it; the spoke drops credential-named values. */
+  query: Schema.optionalKey(Schema.String.check(Schema.isMaxLength(WEBHOOK_QUERY_MAX_CHARS))),
+  /** The request's method; absent means `POST`, as every delivery was before other methods. */
+  method: Schema.optionalKey(WebhookMethod),
+  /**
+   * The parts the hub left out because they passed their bound: a query over
+   * its length, or a header over its length or past the count. The run is
+   * told, in its data's `cut` list, rather than seeing them silently gone.
+   */
+  cut: Schema.optionalKey(
+    Schema.Array(Schema.Literals(WEBHOOK_LEFT_OUT_PARTS)).check(Schema.isMaxLength(2)),
   ),
-  /** The original body as base64; a 256 KiB body is at most this long. */
+  /**
+   * An `hmac-sha256` endpoint's signature header value, carried apart from the
+   * headers so the spoke can check it again and never stores it.
+   */
+  signature: Schema.optionalKey(
+    Schema.String.check(Schema.isMaxLength(WEBHOOK_HEADER_VALUE_MAX_CHARS)),
+  ),
+  /** The original body as base64; a 1 MiB body is at most this long. */
   body: Schema.String.check(
     Schema.isPattern(/^[A-Za-z0-9+/]*={0,2}$/),
     Schema.isMaxLength(Math.ceil(WEBHOOK_BODY_MAX_BYTES / 3) * 4),
@@ -277,8 +419,11 @@ export const decodeHubWebhookHandback = Schema.decodeUnknownSync(
   STRICT_DECODE_OPTIONS,
 );
 
-/** The most raw bytes a forwarded request or its answer carries, before base64. */
-export const PUBLIC_FORWARD_MAX_BODY_BYTES = 512 * 1024;
+/** The longest path a member's entrance forwards. */
+export const PUBLIC_FORWARD_MAX_PATH_CHARS = 2048;
+
+/** The most raw bytes a forwarded request or its answer carries, before base64: a webhook's largest body. */
+export const PUBLIC_FORWARD_MAX_BODY_BYTES = WEBHOOK_BODY_MAX_BYTES;
 
 /**
  * The most bytes a forwarded request or answer takes on the private link: the
@@ -286,7 +431,25 @@ export const PUBLIC_FORWARD_MAX_BODY_BYTES = 512 * 1024;
  * route policy and the pinned transport both hold to it, so neither cuts off
  * an answer the other let through.
  */
-export const PUBLIC_FORWARD_MAX_WIRE_BYTES = 768 * 1024;
+export const PUBLIC_FORWARD_MAX_WIRE_BYTES = 1536 * 1024;
+
+/**
+ * The most bytes a forwarded request's JSON takes, from its parts: the largest
+ * body as base64; the entrance's header, query and path bounds, each doubled
+ * because a quote or backslash doubles when escaped; and 16 KiB for the
+ * envelope's own fields. A standby reads every request its own entrance took.
+ */
+export const PUBLIC_FORWARD_MAX_ENVELOPE_BYTES =
+  Math.ceil(PUBLIC_FORWARD_MAX_BODY_BYTES / 3) * 4 +
+  2 * (PUBLIC_ENTRANCE_MAX_HEADER_BYTES + WEBHOOK_QUERY_MAX_CHARS + PUBLIC_FORWARD_MAX_PATH_CHARS) +
+  16 * 1024;
+
+/**
+ * The most bytes one webhook delivery takes on the private link, from the hub
+ * to its spoke or from a standby back to the hub: the largest body as base64,
+ * every header at its longest, and the query, inside its signed JSON.
+ */
+export const WEBHOOK_DELIVERY_MAX_WIRE_BYTES = 2 * 1024 * 1024;
 
 /**
  * A request a member's entrance admitted and hands to the acting hub over the
@@ -295,7 +458,14 @@ export const PUBLIC_FORWARD_MAX_WIRE_BYTES = 768 * 1024;
  */
 export const PublicForwardEnvelope = Schema.Struct({
   method: Schema.Literals(["GET", "HEAD", "POST", "PUT", "PATCH", "DELETE", "OPTIONS"]),
-  path: Schema.String.check(Schema.isMinLength(1), Schema.isMaxLength(2048)),
+  path: Schema.String.check(
+    Schema.isMinLength(1),
+    Schema.isMaxLength(PUBLIC_FORWARD_MAX_PATH_CHARS),
+  ),
+  /** The query string after `?`; a member forwards it so a webhook's query reaches the hub. */
+  query: Schema.optionalKey(Schema.String.check(Schema.isMaxLength(WEBHOOK_QUERY_MAX_CHARS))),
+  /** The query passed its bound, so the member left it behind; the hub tells the run. */
+  queryLeftOut: Schema.optionalKey(Schema.Literal(true)),
   headers: Schema.Record(Schema.String, Schema.String),
   body: Schema.String,
 });
@@ -374,13 +544,15 @@ export const decodeWebhookDeliveryAnswer = Schema.decodeUnknownSync(
 export const HubWebhookCreateRequest = Schema.Struct({
   scheme: WebhookSignatureScheme,
   label: Schema.String.check(Schema.isMinLength(1), Schema.isMaxLength(128)),
+  /** Required for, and only for, `hmac-sha256`. */
+  signature: Schema.optionalKey(WebhookSignatureFormat),
 });
 export const decodeHubWebhookCreateRequest = Schema.decodeUnknownSync(
   HubWebhookCreateRequest,
   STRICT_DECODE_OPTIONS,
 );
 
-/** A window on a spoke pastes the secret Stripe minted for one of its Stripe endpoints. */
+/** A window on a spoke pastes the secret a sender minted for one of its Stripe or `hmac-sha256` endpoints. */
 export const HubWebhookSecretRequest = Schema.Struct({
   endpointId: WebhookEndpointId,
   secret: Schema.String.check(Schema.isMaxLength(256)),

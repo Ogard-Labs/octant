@@ -41,24 +41,24 @@ export function NewThreadLoading(props: {
         <div aria-hidden="true" className="composer-stack">
           <div className="composer composer--carded">
             <div className="composer-frame">
-              <div className="new-thread-loading__usage" />
-              <div className="thread-composer__surface">
+              <div className="thread-composer__surface" data-shape="box">
                 <div className="composer-field">
                   <div className="composer-field__prompt">
                     <div className="composer-input" />
                   </div>
                 </div>
-              </div>
-              <div className="composer-under" data-start="true">
-                <span className="composer-tray composer-tray--start">
-                  <span className="skeleton skeleton--still new-thread-loading__chip" />
-                </span>
-                <span className="composer-row">
-                  <span className="composer-actions">
+                <div className="composer-row" data-start="true">
+                  <div className="composer-row__leading">
+                    <span className="composer-tray composer-tray--start">
+                      <span className="skeleton skeleton--still new-thread-loading__chip" />
+                    </span>
+                  </div>
+                  <div className="composer-actions">
                     <span className="skeleton skeleton--still new-thread-loading__chip" />
-                  </span>
-                </span>
+                  </div>
+                </div>
               </div>
+              <div className="composer-under" />
             </div>
           </div>
         </div>
@@ -69,6 +69,7 @@ export function NewThreadLoading(props: {
             ))}
           </div>
         )}
+        {props.mode === "work" ? null : <div aria-hidden="true" className="composer-start" />}
         {props.foot === undefined ? null : <NewThreadFoot {...props.foot} />}
       </div>
     </section>

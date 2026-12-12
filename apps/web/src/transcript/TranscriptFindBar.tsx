@@ -4,6 +4,10 @@ import { OctantButton } from "../ui/base/OctantButton";
 import { OctantInput } from "../ui/base/OctantInput";
 
 export interface TranscriptFindBarProps {
+  /** What the field finds in, read as its name and placeholder. */
+  readonly label?: string;
+  /** Places the bar where it is used; the transcript's own needs none. */
+  readonly className?: string;
   readonly query: string;
   readonly count: number;
   readonly pending?: boolean;
@@ -35,13 +39,19 @@ export const TranscriptFindBar = forwardRef<HTMLInputElement, TranscriptFindBarP
       }
     }
     return (
-      <div className="transcript-find" data-transcript-find="" role="search">
+      <div
+        className={
+          props.className === undefined ? "transcript-find" : `transcript-find ${props.className}`
+        }
+        data-transcript-find=""
+        role="search"
+      >
         <OctantInput
-          aria-label="Find in thread"
+          aria-label={props.label ?? "Find in thread"}
           autoComplete="off"
           onChange={(event) => props.onQueryChange(event.target.value)}
           onKeyDown={onKeyDown}
-          placeholder="Find in thread"
+          placeholder={props.label ?? "Find in thread"}
           ref={ref}
           spellCheck={false}
           value={props.query}
@@ -57,7 +67,7 @@ export const TranscriptFindBar = forwardRef<HTMLInputElement, TranscriptFindBarP
           type="button"
           variant="ghost"
         >
-          <ChevronUp size={14} />
+          <ChevronUp size={16} />
         </OctantButton>
         <OctantButton
           aria-label="Next match"
@@ -67,7 +77,7 @@ export const TranscriptFindBar = forwardRef<HTMLInputElement, TranscriptFindBarP
           type="button"
           variant="ghost"
         >
-          <ChevronDown size={14} />
+          <ChevronDown size={16} />
         </OctantButton>
         <OctantButton
           aria-label="Close find"
@@ -76,7 +86,7 @@ export const TranscriptFindBar = forwardRef<HTMLInputElement, TranscriptFindBarP
           type="button"
           variant="ghost"
         >
-          <X size={14} />
+          <X size={16} />
         </OctantButton>
       </div>
     );

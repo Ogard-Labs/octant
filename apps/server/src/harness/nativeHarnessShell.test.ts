@@ -121,6 +121,93 @@ describe("native harness shell environment", () => {
       release();
     }
   });
+
+  it("keeps what a started command printed when its exit status was not read, and marks one that never started", async () => {
+    const directory = mkdtempSync(join(tmpdir(), "octant-harness-unread-"));
+    directories.push(directory);
+    const unread = createNativeHarnessShell({
+      process: {
+        executeShellScript: async () => ({
+          termination: "unavailable",
+          exitCode: null,
+          stdout: Buffer.from("FINAL_ASSERTION_FAILURE_999\n"),
+          stderr: new Uint8Array(),
+          parserFailed: false,
+          cleanupUncertain: false,
+          outputTruncated: true,
+          launched: true,
+        }),
+      },
+      scriptDirectory: directory,
+    });
+    expect(await unread.run({ command: "bun run test", cwd: directory, timeoutMs: 1_000 })).toEqual(
+      {
+        status: "unavailable",
+        output: "FINAL_ASSERTION_FAILURE_999\n",
+        truncated: true,
+      },
+    );
+
+    const refused = createNativeHarnessShell({
+      process: {
+        executeShellScript: async () => ({
+          termination: "unavailable",
+          exitCode: null,
+          stdout: new Uint8Array(),
+          stderr: new Uint8Array(),
+          parserFailed: false,
+          cleanupUncertain: false,
+        }),
+      },
+      scriptDirectory: directory,
+    });
+    expect(
+      await refused.run({ command: "bun run test", cwd: directory, timeoutMs: 1_000 }),
+    ).toEqual({ status: "unavailable", output: "", truncated: false, launched: false });
+  });
+
+  it("prepends Full access scoped SSH wrappers to PATH without overwriting SSH_AUTH_SOCK and closes them afterward", async () => {
+    if (process.platform !== "darwin" && process.platform !== "linux") return;
+    const root = realpathSync(mkdtempSync(join(tmpdir(), "octant-harness-full-ssh-")));
+    directories.push(root);
+    const checkout = join(root, "checkout");
+    const work = join(root, "work");
+    const scripts = join(root, "scripts");
+    const wrappers = join(root, "wrappers");
+    mkdirSync(checkout);
+    mkdirSync(work, { mode: 0o700 });
+    mkdirSync(scripts, { mode: 0o700 });
+    mkdirSync(wrappers, { mode: 0o700 });
+    const close = vi.fn(async () => undefined);
+    const fullAccessServerAccess = vi.fn(async () => ({
+      binDirectory: wrappers,
+      relayPorts: [],
+      agentSocket: join(root, "scoped.sock"),
+      preservePersonAuthSock: true as const,
+      close,
+    }));
+    const port = new RepositoryTestProcessPort({
+      receiptDirectory: join(root, "receipts"),
+      temporaryDirectory: work,
+      harnessShellScriptDirectory: scripts,
+      confinement: { prepare: ({ executable, args }) => ({ command: executable, args }) },
+    });
+    const shell = createNativeHarnessShell({
+      process: port,
+      scriptDirectory: scripts,
+      sshAgentSocket: () => "/tmp/person-ssh-agent.sock",
+      fullAccessServerAccess,
+    });
+    const run = await shell.run({
+      command: 'printf "%s|%s" "${PATH%%:*}" "$SSH_AUTH_SOCK"',
+      cwd: checkout,
+      timeoutMs: 10_000,
+    });
+    expect(run).toMatchObject({ status: "ran", exitCode: 0 });
+    expect(run.output).toBe(`${wrappers}|/tmp/person-ssh-agent.sock`);
+    expect(fullAccessServerAccess).toHaveBeenCalledWith(checkout);
+    expect(close).toHaveBeenCalledTimes(1);
+  });
 });
 
 // These run the real `sandbox-exec`: the shell entry point only matters if a

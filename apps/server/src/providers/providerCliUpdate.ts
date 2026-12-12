@@ -7,19 +7,26 @@ import { childProcessEnvironment } from "../childProcessEnvironment";
 export { providerCliUpdateArgs } from "@octant/domain";
 
 /**
- * Provider-owned update entry points. The command is deliberately run through
- * the configured absolute binary: Octant never downloads, copies, or replaces
- * a provider executable itself.
+ * Provider-owned update and install entry points. An update runs through the
+ * configured absolute binary's own update subcommand. The only download is a
+ * first install the person starts for Claude Code or Codex, which runs the
+ * maker's own installer script (`providerCliInstall.ts`); Octant itself never
+ * copies or replaces a provider executable.
  *
  * This spawn is the documented updater-authority exception, not a
  * silent unconstrained launch. Session work stays under Seatbelt/Bubblewrap;
- * an explicit updater has to write its own installation tree, so it inherits
- * the host environment and uses the binary directory as cwd.
+ * an explicit updater or installer has to write its own installation tree, so
+ * it inherits the host environment, with the binary's folder (an update) or
+ * the home folder (an install) as cwd.
  */
 export interface ProviderCliUpdateInput {
   readonly binaryPath: string;
   readonly args: ReadonlyArray<string>;
   readonly environment?: NodeJS.ProcessEnv;
+  /** Absent, the binary's own folder. */
+  readonly cwd?: string;
+  /** Aborting ends the process tree, as a timeout does, and rejects. */
+  readonly signal?: AbortSignal;
   readonly timeoutMs?: number;
   readonly terminationGraceMs?: number;
   readonly processGroupExists?: (pid: number) => boolean;
@@ -55,7 +62,7 @@ export async function runProviderCliUpdate(
   const graceMs = input.terminationGraceMs ?? TIMEOUT_TERMINATION_GRACE_MS;
   return await new Promise((resolve, reject) => {
     const child = spawn(input.binaryPath, [...input.args], {
-      cwd: dirname(input.binaryPath),
+      cwd: input.cwd ?? dirname(input.binaryPath),
       detached: process.platform !== "win32",
       // A provider's updater is third-party code. It gets the host's
       // environment without the broker addresses, tokens and bridge secret the
@@ -108,8 +115,21 @@ export async function runProviderCliUpdate(
     let cleanup: Promise<"released" | "unconfirmed" | "denied"> | undefined;
     const releaseTree = () =>
       (cleanup ??= ensureProcessTreeExited(groupExists, killGroup, graceMs));
-    const terminateTree = async (reason: "timeout" | "close") => {
+    let stopped = false;
+    const terminateTree = async (reason: "timeout" | "close" | "stop") => {
       const released = await releaseTree();
+      if (reason === "stop" || stopped) {
+        settle(() =>
+          reject({
+            ...failure("interrupted", "Provider CLI process was stopped."),
+            diagnostic: {
+              stage: "update",
+              kind: released === "released" ? "signaled" : "cleanup-unconfirmed",
+            },
+          }),
+        );
+        return;
+      }
       if (reason === "timeout" || timedOut) {
         // A timeout reports as a timeout. A grace window that expires while
         // the OS reaps a SIGKILLed tree is a slow reap, and telling that
@@ -142,6 +162,13 @@ export async function runProviderCliUpdate(
         return;
       }
     };
+    const stop = () => {
+      stopped = true;
+      void terminateTree("stop");
+    };
+    if (input.signal?.aborted === true) stop();
+    else input.signal?.addEventListener("abort", stop, { once: true });
+    child.once("close", () => input.signal?.removeEventListener("abort", stop));
     child.stdout.on("data", capture);
     child.stderr.on("data", boundedStderr.append);
     child.once("error", () => {
@@ -156,6 +183,10 @@ export async function runProviderCliUpdate(
     child.once("close", (exitCode, signal) => {
       if (settled) return;
       void (async () => {
+        if (stopped) {
+          await terminateTree("stop");
+          return;
+        }
         if (timedOut) {
           await terminateTree("timeout");
           return;

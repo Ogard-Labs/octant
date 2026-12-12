@@ -150,18 +150,33 @@ export function PadWorkbench(props: PadWorkbenchProps) {
         entry.kind === "unavailable" ||
         entry.kind === "unauthorized" ||
         entry.kind === "incompatible",
-    ).length;
-    if (attention > 0) {
+    );
+    if (attention.length > 0) {
+      // Amber only while a computer waits on the person: one that refused this
+      // phone must be paired again, and one too old or too new for it must be
+      // updated. One out of reach is a failure; a stale one reconnects itself.
+      const held = attention.some(
+        (entry) => entry.kind === "unauthorized" || entry.kind === "incompatible",
+      );
+      const unreachable = attention.some((entry) => entry.kind === "unavailable");
       return {
         label:
-          attention === 1
+          attention.length === 1
             ? MOBILE_COPY.sidebarComputersAttentionOne
-            : MOBILE_COPY.sidebarComputersAttentionMany(attention),
-        tone: colors.warning,
+            : MOBILE_COPY.sidebarComputersAttentionMany(attention.length),
+        tone: held ? colors.warning : unreachable ? colors.danger : colors.textSecondary,
       };
     }
     return undefined;
-  }, [colors.textSecondary, colors.warning, environment.kind, health, hosts.length, hostsLoaded]);
+  }, [
+    colors.danger,
+    colors.textSecondary,
+    colors.warning,
+    environment.kind,
+    health,
+    hosts.length,
+    hostsLoaded,
+  ]);
 
   // The page's actions first, then how the sidebar's threads are narrowed
   // and arranged, then To-dos, which every place reaches from here.
@@ -237,7 +252,7 @@ export function PadWorkbench(props: PadWorkbenchProps) {
           {
             id: "todos",
             label: MOBILE_SCREEN_TITLES.todos,
-            icon: "checkmark-circle-outline" as const,
+            icon: "checkbox-outline" as const,
             onPress: onOpenTodos,
           },
         ],

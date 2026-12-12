@@ -15,14 +15,24 @@ import {
   decodeBrowserCredentialNativeResult,
 } from "@octant/contracts/browser-credential-use";
 import { decodeHumanBrowserRequest } from "@octant/contracts/browser-presentation";
+import {
+  MAX_PICK_COMPONENT_DEPTH_SETTING,
+  MAX_PICK_COMPONENT_PROPERTY_READS_SETTING,
+} from "@octant/contracts/product-feedback";
+import type { BrowserComponentReadBudget } from "@octant/host-runtime";
 import { createHash, randomBytes, timingSafeEqual } from "node:crypto";
 import { createServer, type IncomingMessage, type ServerResponse } from "node:http";
 import { isAbsolute } from "node:path";
-import type { BrowserContextPolicy, BrowserProfileClearScope } from "@octant/contracts";
+import type {
+  BrowserContextPolicy,
+  BrowserProfileClearScope,
+  BrowserRecordingTruncation,
+} from "@octant/contracts";
 import {
   BROWSER_RESIZE_BOUNDS,
   BrowserActionKind,
   BrowserAuditKind,
+  BrowserRecordingFrameRate,
   BrowserColorScheme,
   BrowserDialogAnswer,
   BrowserObservationPart,
@@ -30,6 +40,7 @@ import {
   decodeBrowserWaitFor,
   decodeImportedCookie,
   MAX_BROWSER_HELD_DOWNLOAD_LIMIT,
+  MAX_BROWSER_RECORDING_BYTES,
   MAX_BROWSER_TRANSFER_FILE_LIMIT_MEGABYTES,
   MAX_BROWSER_UPLOAD_FILE_COUNT_LIMIT,
   decodeStoredBrowserProfile,
@@ -66,6 +77,7 @@ const ROUTES = new Set([
   "/v1/contexts/gone",
   "/v1/contexts/person-input",
   "/v1/contexts/paired-control-reclaimed",
+  "/v1/contexts/recording-ended",
   "/v1/contexts/act",
   "/v1/contexts/inspect-secret-target",
   "/v1/contexts/type-secret",
@@ -80,8 +92,11 @@ const ROUTES = new Set([
   "/v1/profiles/list",
   "/v1/profiles/create-account",
   "/v1/profiles/clear",
+  "/v1/profiles/clear-passkeys",
   "/v1/extensions/sync",
   "/v1/profiles/import-cookies",
+  "/v1/profiles/safari-access",
+  "/v1/profiles/import-safari-cookies",
 ]);
 /** A batch of cookies is larger than any other request, and is bounded by count too. */
 const IMPORT_BODY_LIMIT = 2 * 1_024 * 1_024;
@@ -95,6 +110,11 @@ interface BrokerEvents {
   readonly gone: Set<string>;
   readonly personInput: Set<string>;
   readonly pairedControlReclaimed: Set<string>;
+  /** Recordings that stopped on their own, by context, with why. */
+  readonly recordingEnded: Map<
+    string,
+    { readonly reason: BrowserRecordingTruncation; readonly recordingId: string | undefined }
+  >;
 }
 
 export interface BrowserRuntimeBroker {
@@ -115,6 +135,7 @@ export async function startBrowserRuntimeBroker(
     gone: new Set<string>(),
     personInput: new Set<string>(),
     pairedControlReclaimed: new Set<string>(),
+    recordingEnded: new Map(),
   };
   // Once the app is quitting, its windows closing take their pages with them;
   // that is not the Browser runtime being lost, and the host must not record
@@ -127,6 +148,9 @@ export async function startBrowserRuntimeBroker(
   );
   const removePairedReclaimedListener = host.onPairedControlReclaimed((contextId) =>
     events.pairedControlReclaimed.add(contextId),
+  );
+  const removeRecordingEndedListener = host.onRecordingEnded((contextId, reason, recordingId) =>
+    events.recordingEnded.set(contextId, { reason, recordingId }),
   );
   let brokerUrl: string | undefined;
   const server = createServer((incoming, outgoing) => {
@@ -177,6 +201,7 @@ export async function startBrowserRuntimeBroker(
         removeGoneListener,
         removePersonInputListener,
         removePairedReclaimedListener,
+        removeRecordingEndedListener,
       ]) {
         try {
           unsubscribe();
@@ -328,6 +353,16 @@ async function handleBrokerRequest(
     events.pairedControlReclaimed.clear();
     return Response.json({ contextIds });
   }
+  // The recordings that stopped on their own since the last ask, once each.
+  if (url.pathname === "/v1/contexts/recording-ended") {
+    const ended = [...events.recordingEnded].map(([contextId, { reason, recordingId }]) => ({
+      contextId,
+      reason,
+      ...(recordingId === undefined ? {} : { recordingId }),
+    }));
+    events.recordingEnded.clear();
+    return Response.json({ ended });
+  }
   const body = await jsonBody(request);
   if (body === undefined) return failure("invalid-request", 400);
   try {
@@ -415,6 +450,14 @@ async function handleBrokerRequest(
       await profiles.clear(target, body.scope);
       return Response.json({ ok: true });
     }
+    if (url.pathname === "/v1/profiles/clear-passkeys") {
+      if (profiles === undefined) return failure("profiles-unavailable", 409);
+      const target = storedProfileOf(body.profile);
+      if (target === undefined || Object.keys(body).some((key) => key !== "profile")) {
+        return failure("invalid-request", 400);
+      }
+      return Response.json(await profiles.clearPasskeys(target));
+    }
     if (url.pathname === "/v1/extensions/sync") {
       if (profiles === undefined) return failure("profiles-unavailable", 409);
       const target = storedProfileOf(body.profile);
@@ -429,6 +472,26 @@ async function handleBrokerRequest(
       const cookies = importedCookiesOf(body.cookies);
       if (target === undefined || cookies === undefined) return failure("invalid-request", 400);
       return Response.json(await profiles.importCookies(target, cookies));
+    }
+    if (url.pathname === "/v1/profiles/safari-access") {
+      if (profiles === undefined) return failure("profiles-unavailable", 409);
+      if (Object.keys(body).length > 0) return failure("invalid-request", 400);
+      return Response.json({ status: await profiles.safariCookieAccess() });
+    }
+    if (url.pathname === "/v1/profiles/import-safari-cookies") {
+      if (profiles === undefined) return failure("profiles-unavailable", 409);
+      if (Object.keys(body).some((key) => key !== "profile" && key !== "site")) {
+        return failure("invalid-request", 400);
+      }
+      const target = storedProfileOf(body.profile);
+      const site =
+        body.site === undefined
+          ? undefined
+          : typeof body.site === "string" && body.site.trim().length > 0 && body.site.length <= 512
+            ? body.site.trim()
+            : null;
+      if (target === undefined || site === null) return failure("invalid-request", 400);
+      return Response.json(await profiles.importSafariCookies(target, site));
     }
     if (url.pathname === "/v1/contexts/paired-control") {
       const command = (() => {
@@ -539,9 +602,15 @@ async function handleBrokerRequest(
       return Response.json(await host.inspectTarget(body.contextId, body.selector));
     }
     if (url.pathname === "/v1/contexts/describe-point") {
+      // Only the element picker's read asks for markup, and only it may carry a
+      // component read budget or skip the sign-in check outside Strict.
+      const pickKeys = ["markup", "componentRead", "readsSignInPages"].filter((key) => key in body);
       if (
-        Object.keys(body).length !== ("markup" in body ? 4 : 3) ||
+        Object.keys(body).length !== 3 + pickKeys.length ||
         ("markup" in body && body.markup !== true) ||
+        ("componentRead" in body &&
+          (body.markup !== true || !isComponentRead(body.componentRead))) ||
+        ("readsSignInPages" in body && (body.markup !== true || body.readsSignInPages !== true)) ||
         !isUuid(body.contextId) ||
         !isUuid(body.selectionId) ||
         !isViewportPoint(body.point) ||
@@ -556,6 +625,14 @@ async function handleBrokerRequest(
           signal ?? request.signal,
           body.selectionId,
           body.markup === true,
+          body.markup === true
+            ? {
+                ...(isComponentRead(body.componentRead)
+                  ? { componentRead: body.componentRead }
+                  : {}),
+                ...(body.readsSignInPages === true ? { readsSignInPages: true } : {}),
+              }
+            : undefined,
         ),
       );
     }
@@ -791,9 +868,10 @@ function isBrowserSecretTargetCheckRequest(value: unknown): value is {
   readonly target: string;
   readonly expected?: { readonly role: string; readonly name: string; readonly url: string };
   readonly expectedOrigin?: string;
+  readonly requireCredentialField?: boolean;
 } {
   if (!isRecord(value)) return false;
-  const allowedKeys = new Set(["target", "expected", "expectedOrigin"]);
+  const allowedKeys = new Set(["target", "expected", "expectedOrigin", "requireCredentialField"]);
   if (Object.keys(value).some((key) => !allowedKeys.has(key))) return false;
   if (
     typeof value.target !== "string" ||
@@ -804,6 +882,12 @@ function isBrowserSecretTargetCheckRequest(value: unknown): value is {
   }
   if (value.expected !== undefined && !isSecretTargetExpected(value.expected)) return false;
   if (value.expectedOrigin !== undefined && !isHttpOriginString(value.expectedOrigin)) return false;
+  if (
+    value.requireCredentialField !== undefined &&
+    typeof value.requireCredentialField !== "boolean"
+  ) {
+    return false;
+  }
   return true;
 }
 
@@ -813,9 +897,17 @@ function isBrowserSecretTypeRequest(value: unknown): value is {
   readonly clear?: boolean;
   readonly expected?: { readonly role: string; readonly name: string; readonly url: string };
   readonly expectedOrigin?: string;
+  readonly requireCredentialField?: boolean;
 } {
   if (!isRecord(value)) return false;
-  const allowedKeys = new Set(["target", "value", "clear", "expected", "expectedOrigin"]);
+  const allowedKeys = new Set([
+    "target",
+    "value",
+    "clear",
+    "expected",
+    "expectedOrigin",
+    "requireCredentialField",
+  ]);
   if (Object.keys(value).some((key) => !allowedKeys.has(key))) return false;
   if (
     typeof value.target !== "string" ||
@@ -830,6 +922,12 @@ function isBrowserSecretTypeRequest(value: unknown): value is {
   if (value.clear !== undefined && typeof value.clear !== "boolean") return false;
   if (value.expected !== undefined && !isSecretTargetExpected(value.expected)) return false;
   if (value.expectedOrigin !== undefined && !isHttpOriginString(value.expectedOrigin)) return false;
+  if (
+    value.requireCredentialField !== undefined &&
+    typeof value.requireCredentialField !== "boolean"
+  ) {
+    return false;
+  }
   return true;
 }
 
@@ -867,6 +965,7 @@ function isBrowserAction(value: unknown): value is BrowserSurfaceAction {
     "pixelPoint",
     "clear",
     "values",
+    "recording",
   ]);
   if (Object.keys(value).some((key) => !allowedKeys.has(key))) return false;
   if (!(BrowserActionKind.literals as ReadonlyArray<unknown>).includes(value.kind)) return false;
@@ -907,6 +1006,9 @@ function isBrowserAction(value: unknown): value is BrowserSurfaceAction {
           (file) => typeof file === "string" && file.length <= 4096 && isAbsolute(file),
         ))) &&
     (value.downloads === undefined || value.downloads === "hold") &&
+    // Only a recording's start says how it records.
+    (value.recording === undefined ||
+      (value.kind === "record-start" && isRecordingSettings(value.recording))) &&
     // Only a navigation is ever the person's own; see `BrowserSurfaceAction`.
     (value.startedBy === undefined ||
       (value.startedBy === "person" && value.kind === "navigate")) &&
@@ -992,6 +1094,21 @@ function isPixelPoint(value: unknown): value is { readonly x: number; readonly y
   );
 }
 
+function isComponentRead(value: unknown): value is BrowserComponentReadBudget {
+  return (
+    isRecord(value) &&
+    Object.keys(value).length === 2 &&
+    Number.isInteger(value.propertyReads) &&
+    typeof value.propertyReads === "number" &&
+    value.propertyReads >= 1 &&
+    value.propertyReads <= MAX_PICK_COMPONENT_PROPERTY_READS_SETTING &&
+    Number.isInteger(value.depth) &&
+    typeof value.depth === "number" &&
+    value.depth >= 1 &&
+    value.depth <= MAX_PICK_COMPONENT_DEPTH_SETTING
+  );
+}
+
 function isViewportPoint(value: unknown): value is { readonly x: number; readonly y: number } {
   return (
     isRecord(value) &&
@@ -1024,6 +1141,30 @@ function isRecord(value: unknown): value is Record<string, unknown> {
 
 function failure(error: string, status: number): Response {
   return Response.json({ error }, { status });
+}
+
+/**
+ * A recording's frame rate, whether it checks each frame, and its size limit,
+ * as the server sends them; the limit stays inside what any reader admits.
+ */
+const RECORDING_ID_PATTERN = /^[A-Za-z0-9-]{1,64}$/;
+
+function isRecordingSettings(value: unknown): boolean {
+  return (
+    isRecord(value) &&
+    Object.keys(value).every(
+      (key) => key === "frameRate" || key === "checksFrames" || key === "maxBytes" || key === "id",
+    ) &&
+    (value.id === undefined ||
+      (typeof value.id === "string" && RECORDING_ID_PATTERN.test(value.id))) &&
+    (BrowserRecordingFrameRate.literals as ReadonlyArray<unknown>).includes(value.frameRate) &&
+    typeof value.checksFrames === "boolean" &&
+    (value.maxBytes === undefined ||
+      (typeof value.maxBytes === "number" &&
+        Number.isSafeInteger(value.maxBytes) &&
+        value.maxBytes >= 1 &&
+        value.maxBytes <= MAX_BROWSER_RECORDING_BYTES))
+  );
 }
 
 /** The person's download limits as the server sends them, inside what Settings allows. */

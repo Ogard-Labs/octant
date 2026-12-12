@@ -109,7 +109,7 @@ export function OnePasswordItemPicker(props: {
         if (!next) go([START]);
       }}
       title="Pick a 1Password item"
-      trigger={<List size={12} aria-hidden="true" />}
+      trigger={<List size={16} aria-hidden="true" />}
       triggerClassName="thread-secret-card__reveal thread-secret-card__browse"
       triggerDisabled={props.disabled}
       triggerLabel={props.label}
@@ -123,7 +123,7 @@ export function OnePasswordItemPicker(props: {
             type="button"
             variant="ghost"
           >
-            <ChevronLeft size={14} aria-hidden="true" />
+            <ChevronLeft size={16} aria-hidden="true" />
           </OctantButton>
         ) : null}
         <span className="secret-item-picker__title">{place.title}</span>

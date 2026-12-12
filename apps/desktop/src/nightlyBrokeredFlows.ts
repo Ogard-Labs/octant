@@ -6,13 +6,17 @@ import {
   DESKTOP_IPC_CHANNELS,
   decodeCodeCheckoutOpenRequest,
   decodeCodeExternalEditorRequest,
+  decodeTerminalPathOpenRequest,
 } from "./ipcChannels";
 import { createLocalPluginFolderPicker } from "./localPluginFolderPicker";
 import { NEEDS_NEWER_OCTANT } from "./nightlyClientChannels";
 import type { NativeMainAuthority } from "./nightlyNativeMainAuthority";
 import {
+  launchFileInApplication,
+  printedPathKind,
   launchOpenInApplication,
   openCodeCheckoutInApplicationFromServer,
+  openTerminalPathInApplicationFromServer,
 } from "./openInApplications";
 import { createNativePreviewHandoffExecutor, openPreviewHandoffFromServer } from "./previewHandoff";
 import { createProjectRootPicker } from "./projectRootPicker";
@@ -217,6 +221,37 @@ export function installNightlyBrokeredFlows<TWindow extends BrokeredWindow>(
           applicationId,
           checkoutRoot,
           exists: options.exists,
+          homeDirectory: options.homeDirectory,
+          platform: options.platform,
+          ...(options.pathEnv === undefined ? {} : { pathEnv: options.pathEnv }),
+          shell: options.shell,
+          spawn: (executable, arguments_, spawnOptions) =>
+            options.spawn(executable, [...arguments_], spawnOptions),
+        }),
+    });
+  });
+  // A printed path rides the Open in feature: the host that offers Open in
+  // also answers where a printed path leads.
+  register(DESKTOP_IPC_CHANNELS.openTerminalPathInApplication, async (event, request) => {
+    const call = brokered(event, "code-checkout-open-target");
+    let decoded: ReturnType<typeof decodeTerminalPathOpenRequest>;
+    try {
+      decoded = decodeTerminalPathOpenRequest(request);
+    } catch {
+      throw new Error("Octant rejected an invalid Open in request.");
+    }
+    return await openTerminalPathInApplicationFromServer({
+      serverUrl: call.serverUrl,
+      brokerHeaders: call.brokerHeaders,
+      windowId: call.windowId,
+      request: decoded,
+      fetch: options.fetch,
+      launch: ({ applicationId, file }) =>
+        launchFileInApplication({
+          applicationId,
+          file,
+          exists: options.exists,
+          kindOf: printedPathKind,
           homeDirectory: options.homeDirectory,
           platform: options.platform,
           ...(options.pathEnv === undefined ? {} : { pathEnv: options.pathEnv }),

@@ -385,7 +385,7 @@ export function ModelRoleEditor(props: ModelRoleEditorProps) {
                       size="icon"
                       variant="ghost"
                     >
-                      <ArrowUp aria-hidden="true" size={14} />
+                      <ArrowUp aria-hidden="true" size={16} />
                     </OctantButton>
                     <OctantButton
                       aria-label={`Move ${name} down`}
@@ -394,7 +394,7 @@ export function ModelRoleEditor(props: ModelRoleEditorProps) {
                       size="icon"
                       variant="ghost"
                     >
-                      <ArrowDown aria-hidden="true" size={14} />
+                      <ArrowDown aria-hidden="true" size={16} />
                     </OctantButton>
                     <OctantButton
                       aria-label={`Remove ${name} from ${role.label}`}
@@ -403,7 +403,7 @@ export function ModelRoleEditor(props: ModelRoleEditorProps) {
                       size="icon"
                       variant="ghost"
                     >
-                      <X aria-hidden="true" size={14} />
+                      <X aria-hidden="true" size={16} />
                     </OctantButton>
                   </span>
                 )}
@@ -431,7 +431,7 @@ export function ModelRoleEditor(props: ModelRoleEditorProps) {
             size="icon"
             variant="ghost"
           >
-            <X aria-hidden="true" size={14} />
+            <X aria-hidden="true" size={16} />
           </OctantButton>
         </div>
       ) : null}
@@ -468,7 +468,7 @@ export function ModelRoleEditor(props: ModelRoleEditorProps) {
             size="sm"
             variant="ghost"
           >
-            <Plus aria-hidden="true" size={14} />
+            <Plus aria-hidden="true" size={16} />
             Add fallback
           </OctantButton>
         </div>

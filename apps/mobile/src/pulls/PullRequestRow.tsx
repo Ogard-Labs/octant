@@ -2,19 +2,17 @@ import { useMemo } from "react";
 import { Pressable, StyleSheet, View } from "react-native";
 import { Text } from "../ui/Text";
 import { MOBILE_COPY } from "../copy";
-import {
-  radii,
-  space,
-  typography,
-  useTheme,
-  withAlpha,
-  type ThemeColors,
-} from "../../design-system";
+import { radii, space, typography, useTheme } from "../../design-system";
 import { ThreadRowSwipe, type SwipeAction } from "../inbox/ThreadRowSwipe";
 import { compactAge } from "../inbox/threadRowState";
 import { formatScreenshotSafeLabel } from "../security/screenshotSafeLabel";
 import { Icon } from "../ui/Icon";
-import type { MobileIconName } from "../ui/IconButton";
+import {
+  pullRequestStateInk,
+  STATUS_GLYPH_ICONS,
+  statusChipInk,
+  statusInk,
+} from "../ui/statusPresentation";
 import {
   pullRequestBadges,
   pullRequestChecks,
@@ -22,38 +20,9 @@ import {
   pullRequestReview,
   pullRequestRowAttention,
   pullRequestStateChip,
+  pullRequestStateMark,
   type MobilePullRequest,
-  type PullRequestTone,
 } from "./pullRequestPresentation";
-
-export function toneInk(tone: PullRequestTone, colors: ThemeColors): string {
-  switch (tone) {
-    case "success":
-      return colors.success;
-    case "danger":
-      return colors.danger;
-    case "warning":
-      return colors.warning;
-    case "merged":
-      return colors.merged;
-    case "neutral":
-      return colors.textTertiary;
-  }
-}
-
-export const CHECKS_ICON: Readonly<Record<PullRequestTone, MobileIconName>> = {
-  success: "checkmark-circle-outline",
-  danger: "close-circle-outline",
-  warning: "ellipse-outline",
-  merged: "checkmark-circle-outline",
-  neutral: "ellipse-outline",
-};
-
-function stateGlyphName(row: MobilePullRequest["row"]): MobileIconName {
-  if (row.state === "merged") return "git-merge-outline";
-  if (row.state === "closed") return "close-circle-outline";
-  return "git-pull-request-outline";
-}
 
 /**
  * One pull request in the list using the desktop's row anatomy at phone scale:
@@ -89,7 +58,9 @@ export function PullRequestRow(props: {
   const checks = pullRequestChecks(row);
   const review = pullRequestReview(row);
   const badges = pullRequestBadges(row);
-  const stateInk = toneInk(state.tone, colors);
+  const checksIcon = STATUS_GLYPH_ICONS[checks.glyph];
+  const mark = pullRequestStateMark(row);
+  const markIcon = STATUS_GLYPH_ICONS[mark.glyph];
   const readyCheck =
     row.state === "open" &&
     !row.draft &&
@@ -129,6 +100,9 @@ export function PullRequestRow(props: {
           overflow: "hidden",
           fontSize: typography.meta.fontSize,
           fontWeight: "600",
+          // A chip is the neutral fill; only its word takes a positive or
+          // negative ink, and never amber (DESIGN.md, OctantStatusChip).
+          backgroundColor: colors.control,
         },
         metaRow: { flexDirection: "row", alignItems: "center", gap: space.sm },
         place: { flex: 1, color: colors.textTertiary, fontSize: typography.meta.fontSize },
@@ -140,7 +114,12 @@ export function PullRequestRow(props: {
         facts: { flexDirection: "row", alignItems: "center", flexWrap: "wrap", columnGap: 10 },
         fact: { flexDirection: "row", alignItems: "center", gap: 3 },
         factText: { fontSize: typography.detail.fontSize, fontVariant: ["tabular-nums"] },
-        badge: { color: colors.accent, fontSize: typography.detail.fontSize, fontWeight: "500" },
+        // Queued, auto-merge and babysat are states, so not the accent.
+        badge: {
+          color: colors.textSecondary,
+          fontSize: typography.detail.fontSize,
+          fontWeight: "500",
+        },
         stackText: {
           color: colors.textTertiary,
           fontSize: typography.detail.fontSize,
@@ -177,7 +156,8 @@ export function PullRequestRow(props: {
         id: "review",
         label: MOBILE_COPY.pullRequestSwipeReview,
         icon: "chatbubble-outline",
-        fill: colors.accent,
+        fill: colors.send,
+        ink: colors.sendLabel,
         onPress: () => props.onSwipeReview?.(props.pullRequest),
       });
     }
@@ -204,7 +184,7 @@ export function PullRequestRow(props: {
         id: "refresh",
         label: MOBILE_COPY.pullRequestSwipeRefresh,
         icon: "refresh-outline",
-        fill: colors.warning,
+        fill: colors.paletteTeal,
         onPress: () => props.onSwipeRefresh?.(props.pullRequest),
       });
     }
@@ -243,7 +223,7 @@ export function PullRequestRow(props: {
       testID={`mobile-pr-row-${row.number}`}
     >
       <View style={styles.glyph}>
-        <Icon color={stateInk} name={stateGlyphName(row)} size={16} />
+        <Icon color={pullRequestStateInk(mark.state, colors)} name={markIcon} size={16} />
       </View>
       <View style={styles.body}>
         <View style={styles.line}>
@@ -253,10 +233,7 @@ export function PullRequestRow(props: {
           <View style={styles.trailing}>
             {stale === true ? (
               <Text
-                style={[
-                  styles.chip,
-                  { color: colors.warning, backgroundColor: withAlpha(colors.warning, 0.14) },
-                ]}
+                style={[styles.chip, { color: colors.textSecondary }]}
                 testID={`mobile-pr-stale-${row.number}`}
               >
                 {MOBILE_COPY.pullRequestStaleBadge}
@@ -267,8 +244,10 @@ export function PullRequestRow(props: {
                 style={[
                   styles.chip,
                   {
-                    color: toneInk(attention.tone, colors),
-                    backgroundColor: withAlpha(toneInk(attention.tone, colors), 0.14),
+                    color:
+                      "state" in attention
+                        ? pullRequestStateInk(attention.state, colors)
+                        : statusChipInk(attention.tone, colors),
                   },
                 ]}
               >
@@ -290,12 +269,8 @@ export function PullRequestRow(props: {
           <View style={styles.facts}>
             {row.checkCounts !== undefined ? (
               <View style={styles.fact}>
-                <Icon
-                  color={toneInk(checks.tone, colors)}
-                  name={CHECKS_ICON[checks.tone]}
-                  size={13}
-                />
-                <Text style={[styles.factText, { color: toneInk(checks.tone, colors) }]}>
+                <Icon color={statusInk(checks.tone, colors)} name={checksIcon} size={13} />
+                <Text style={[styles.factText, { color: statusInk(checks.tone, colors) }]}>
                   {checks.label}
                 </Text>
               </View>

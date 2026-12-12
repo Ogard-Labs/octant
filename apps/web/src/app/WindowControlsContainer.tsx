@@ -5,9 +5,14 @@ import type { WindowHistory } from "../shell/windowHistory";
 import type { ShellActions } from "./shellActions";
 
 export interface WindowControlsContainerProps {
-  readonly actions: Pick<ShellActions, "openThreadSearch" | "recoverZen" | "startNewThreadDraft">;
+  readonly actions: Pick<
+    ShellActions,
+    "openThreadSearch" | "recoverZen" | "startNewCoordinator" | "startNewThread"
+  >;
   readonly activeMode: OctantMode;
   readonly presentedSidebarCollapsed: boolean;
+  /** The side panel is shown (the sheet in a narrow window). */
+  readonly sidePanelOpen: boolean;
   readonly setSidebarCollapsed: (collapsed: boolean) => void;
   readonly zenRecoveryNeeded: boolean;
   /** Stable between moves; see useWindowHistory. */
@@ -27,11 +32,13 @@ export const WindowControlsContainer = memo(function WindowControlsContainer(
     <WindowControls
       history={props.windowHistory}
       newThreadLabel={activeMode === "chat" ? "New chat" : "New thread"}
-      onNewThread={() => actions.startNewThreadDraft(activeMode)}
+      onNewCoordinator={activeMode === "code" ? actions.startNewCoordinator : undefined}
+      onNewThread={actions.startNewThread}
       onOpenSearch={actions.openThreadSearch}
       {...(props.zenRecoveryNeeded ? { onRecoverZen: () => void actions.recoverZen() } : {})}
       onToggleSidebar={() => setSidebarCollapsed(!presentedSidebarCollapsed)}
       sidebarHidden={presentedSidebarCollapsed}
+      sidePanelOpen={props.sidePanelOpen}
     />
   );
 });

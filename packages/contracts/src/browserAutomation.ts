@@ -834,39 +834,75 @@ export const BrowserCaptureNotKeptReason = Schema.Literals([
   "no-page-origin",
   "no-picture",
   "unavailable",
+  "handed-to-person",
+  /** An agent's recording asked for while the person records the page. */
+  "person-recording",
+  /** An agent's recording the person's own Record stopped and replaced. */
+  "person-started-recording",
 ]);
 export type BrowserCaptureNotKeptReason = typeof BrowserCaptureNotKeptReason.Type;
 
 /**
- * The bounds of one Browser recording: a short moving picture of the agent's
- * page while one call it asked to record runs. Frames are sampled at most
- * every `BROWSER_RECORDING_FRAME_INTERVAL_MS`, scaled to fit
- * `MAX_BROWSER_RECORDING_EDGE` on their longer side, and an animation stops
- * taking frames at whichever bound it reaches first. The byte bound stays
- * below a Canvas design asset's, so a recording can be drawn wherever a
- * screenshot can.
+ * The bounds of one Browser recording: a WebM video of the page while one call
+ * it asked to record runs. Frames are taken at the page's own size, at most
+ * `browserRecordingFrameRate` a second (a host setting, 30 or 60), and the
+ * video stops taking frames when its encoded bytes would pass the person's
+ * `browserRecordingSizeLimitMegabytes` (a host setting, 50, 100 or 200 MiB).
+ * Length is bounded by size alone: there is no duration, frame-count or edge
+ * bound.
  */
-export const MAX_BROWSER_RECORDING_MS = 60_000;
-export const BROWSER_RECORDING_FRAME_INTERVAL_MS = 250;
-export const MAX_BROWSER_RECORDING_FRAMES =
-  MAX_BROWSER_RECORDING_MS / BROWSER_RECORDING_FRAME_INTERVAL_MS;
-export const MAX_BROWSER_RECORDING_EDGE = 1_280;
-export const MAX_BROWSER_RECORDING_BYTES = 3 * 1024 * 1024;
+export const BrowserRecordingFrameRate = Schema.Literals([30, 60]);
+export type BrowserRecordingFrameRate = typeof BrowserRecordingFrameRate.Type;
+export const DEFAULT_BROWSER_RECORDING_FRAME_RATE: BrowserRecordingFrameRate = 30;
+export const BrowserRecordingSizeLimitMegabytes = Schema.Literals([50, 100, 200]);
+export type BrowserRecordingSizeLimitMegabytes = typeof BrowserRecordingSizeLimitMegabytes.Type;
+export const DEFAULT_BROWSER_RECORDING_SIZE_LIMIT_MEGABYTES: BrowserRecordingSizeLimitMegabytes = 50;
+/**
+ * The largest recording the setting allows, which every store, route and
+ * reader of a kept recording admits. A recording travels as one base64
+ * string, and 200 MiB is about 280 million characters, inside the largest
+ * string the Browser's JavaScript engine holds (about 536 million).
+ */
+export const MAX_BROWSER_RECORDING_BYTES = 200 * 1024 * 1024;
 
-/** Why a recording stopped taking frames before the call it covered ended. */
+/**
+ * Why a recording stopped taking frames before the call it covered ended. A
+ * new recording ends early at `size-limit`, `viewport-changed`, `tab-changed`,
+ * a hand-off of the page to the person (`sign-in`, `taken-over`), the end of
+ * the agent's turn (`turn-ended`), or a video encoder that failed part way
+ * (`encoder-failed`). The duration and frame-count reasons stay so recordings
+ * kept under the earlier bounds still read.
+ */
 export const BrowserRecordingTruncation = Schema.Literals([
   "duration-limit",
   "frame-limit",
   "size-limit",
   "viewport-changed",
   "tab-changed",
+  "sign-in",
+  "taken-over",
+  "turn-ended",
+  "encoder-failed",
 ]);
 export type BrowserRecordingTruncation = typeof BrowserRecordingTruncation.Type;
 
+/**
+ * Why a running recording ended, as the page's state says it: one of the
+ * truncations, after which its stop keeps what was recorded, or
+ * `browser-exited`, the Browser that held the page stopped or crashed (the
+ * desktop app's Browser also stops when the server restarts), after which
+ * nothing of it is kept.
+ */
+export const BrowserRecordingEnding = Schema.Union([
+  BrowserRecordingTruncation,
+  Schema.Literal("browser-exited"),
+]);
+export type BrowserRecordingEnding = typeof BrowserRecordingEnding.Type;
+
 /** What a kept recording holds, as the capture and the tool result report it. */
 export const BrowserRecordingFacts = Schema.Struct({
-  frames: Schema.Int.check(Schema.isBetween({ minimum: 1, maximum: MAX_BROWSER_RECORDING_FRAMES })),
-  durationMs: Schema.Int.check(Schema.isBetween({ minimum: 0, maximum: MAX_BROWSER_RECORDING_MS })),
+  frames: Schema.Int.check(Schema.isGreaterThanOrEqualTo(1)),
+  durationMs: Schema.Int.check(Schema.isGreaterThanOrEqualTo(0)),
   truncated: Schema.optional(BrowserRecordingTruncation),
 });
 export type BrowserRecordingFacts = typeof BrowserRecordingFacts.Type;

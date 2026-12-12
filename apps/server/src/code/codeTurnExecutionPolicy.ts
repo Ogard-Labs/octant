@@ -40,3 +40,30 @@ export function codeTurnExecutionPolicyReader(input: {
     }
   };
 }
+
+/**
+ * Whether a Code thread's running turn may use Auto: a routine's turn keeps
+ * the Auto or Ask first it was given, which share a posture, so the stored
+ * thread's Auto does not answer for it. One that cannot be read is not Auto.
+ */
+export function codeTurnAutoApproveReader(input: {
+  readonly readCodeThread: (
+    threadId: ReturnType<typeof decodeCodeThreadId>,
+  ) => CodeThread | undefined;
+  readonly codeOperationRuntime:
+    | Pick<CodeOperationRuntime, "threadWithActiveTurnPosture">
+    | undefined;
+}): (threadId: string) => boolean | undefined {
+  return (threadId) => {
+    try {
+      const stored = input.readCodeThread(decodeCodeThreadId(threadId));
+      if (stored === undefined) return undefined;
+      return (
+        (input.codeOperationRuntime?.threadWithActiveTurnPosture?.(stored) ?? stored)
+          .autoApprove === true
+      );
+    } catch {
+      return false;
+    }
+  };
+}

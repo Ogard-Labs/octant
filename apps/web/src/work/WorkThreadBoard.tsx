@@ -187,7 +187,7 @@ export function WorkThreadBoard(props: WorkThreadBoardProps) {
       <div aria-label="Board controls" className="surface-toolbar" role="group">
         <label className="surface-toolbar__search code-board__search">
           <span className="sr-only">Search threads</span>
-          <Search aria-hidden="true" size={14} />
+          <Search aria-hidden="true" size={16} />
           <OctantInput
             onChange={(event) => setFilters((prev) => ({ ...prev, text: event.target.value }))}
             placeholder="Search threads"
@@ -204,7 +204,7 @@ export function WorkThreadBoard(props: WorkThreadBoardProps) {
             title="Filters"
             trigger={
               <>
-                <Filter aria-hidden="true" size={14} />
+                <Filter aria-hidden="true" size={16} />
                 <span>Filters</span>
                 {activeAdvancedFilterCount === 0 ? null : (
                   <span aria-hidden="true" className="code-board__filter-count">
@@ -325,7 +325,7 @@ export function WorkThreadBoard(props: WorkThreadBoardProps) {
           type="button"
           variant="ghost"
         >
-          <RefreshCw aria-hidden="true" size={14} />
+          <RefreshCw aria-hidden="true" size={16} />
           <span>{board.status === "refreshing" ? "Refreshing" : "Refresh"}</span>
         </OctantButton>
 
@@ -338,7 +338,7 @@ export function WorkThreadBoard(props: WorkThreadBoardProps) {
             trigger={
               <>
                 <span>View</span>
-                <ChevronDown aria-hidden="true" size={14} />
+                <ChevronDown aria-hidden="true" size={16} />
               </>
             }
             triggerClassName="code-board__view-toggle"
@@ -575,7 +575,7 @@ function cardFacts(
     facts.push({
       key: "binding",
       text: card.binding.workingDirectory,
-      icon: <Folder aria-hidden="true" className="icon" size={12} />,
+      icon: <Folder aria-hidden="true" className="icon" size={16} />,
     });
   }
   facts.push({

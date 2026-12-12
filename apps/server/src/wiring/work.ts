@@ -1,15 +1,23 @@
 import { readCodeThreadFollowUp } from "../persistence/codeProjection";
+import { connectorAppNotesContext } from "../persistence/threadConnectorAppNoteStore";
 import { CodeService } from "../code/codeService";
 import { createCredentialTool } from "../credentials/credentialTool";
-import { workThreadSecrets, type ThreadSecretTurnFacts } from "./threadSecrets";
+import {
+  closeSecretCardsOnMessage,
+  recordDeclineReasonAsMessageSent,
+  webhookSecretCard,
+  workThreadSecrets,
+  type ThreadSecretTurnFacts,
+} from "./threadSecrets";
 import { cleanedUpWorktreeOf } from "../code/cleanedUpWorktrees";
-import type { HubActScopeSlot } from "../hub/hubActScope";
+import { codeOrWorkThreadProjectId, type HubActScopeSlot } from "../hub/hubActScope";
 import { eventActorForPrincipal } from "../principalEventActor";
 import { createProductFeedbackTurnPort } from "../browser/productFeedbackTurnPort";
 import { DesignSystemFiles } from "../designSystems/designSystemFiles";
 import { decodeBrowserThreadId } from "@octant/contracts";
 import { browserToolTransport } from "@octant/domain";
 import { appToolLevelForThread } from "../providers/providerNativeSetup";
+import type { AppManagedToolSet } from "../providers/appManagedToolSet";
 import { threadWorkingDirectoryCurrent } from "../threadWorkingDirectoryAuthority";
 import type { ThreadMoveHolds } from "../hub/threadMoveHolds";
 import { decodeComputerUseOwner } from "@octant/contracts/computer-use-plugin";
@@ -39,12 +47,20 @@ import {
   decodeThreadMessageQueueScope,
   decodeThreadWorkingDirectory,
   decodeProjectId,
+  decodeProviderInstanceId,
+  decodeProviderModelId,
   decodeWindowId,
   decodeWorkThreadId,
   decodeWorkTurnId,
   decodeWorkTurnUpdated,
   THREAD_RETENTION_EVENT_NAMES,
   decodeWorkTurnRequestId,
+  decodeWorkAttachmentId,
+  decodeWorkAttachmentMediaType,
+  decodeWorkQuestionnaireResponse,
+  EventActor,
+  WorkRequestSanitizedText,
+  type WorkRequestResolution,
   LOCAL_HOST_ID,
   personalSignInRefusals,
   type AutomationRunReference,
@@ -53,13 +69,15 @@ import {
   type OctantMode,
   type ProjectId,
   type WindowId,
+  type WorkAccess,
   type WorkThread,
   type WorkThreadId,
   type WorkStatusDatedItem,
 } from "@octant/contracts";
-import { Effect } from "effect";
+import { Effect, Schema } from "effect";
 import { launchCredentialsKey } from "../providers/providerOwnChannels";
 import { OutlivingSessions, type RuntimeTurnStarter } from "../providers/outlivingSessions";
+import { createRestartCutOffTasks } from "../providers/restartCutOffTasks";
 import { readJournaledSessionHistory } from "../providers/nativeSessionHistory";
 import { createWorkSessionRouteHandler } from "../work/workSessionRoutes";
 import { stopKeptSessionsOfChangedWorkThreads } from "../work/workKeptSessions";
@@ -81,19 +99,23 @@ import {
 import { createThreadMessageQueueAttachments } from "../messageQueue/threadMessageQueueAttachments";
 import { createThreadMessageQueueRouteHandler } from "../messageQueue/threadMessageQueueRoutes";
 import { createThreadWakeupRouteHandler } from "../wakeups/threadWakeupRoutes";
+import { scheduleMergeOnHost } from "../wakeups/pullRequestMergeTool";
 import type { ThreadWakeupModePort } from "../wakeups/threadWakeupService";
 import { startEventLoopLagDetector } from "../eventLoopLag";
 import { admittedParentWorkContext } from "../agentRun/agentRunParentContext";
+import { readImportedConversationHistoryWithForkAncestors } from "../agentRun/importedConversationHistory";
 import { WorkTurnFileObserver } from "../work/workTurnFileObserver";
-import { WorkThreadService } from "../work/workThreadService";
+import { WorkThreadService, WorkThreadServiceError } from "../work/workThreadService";
+import { WorkCoordinatorService } from "../work/workCoordinatorService";
 import { WorkTurnRuntime, workSessionKey, workSessionTerms } from "../work/workTurnRuntime";
 import { WorkTurnService, wakeupTurnOutcome } from "../work/workTurnService";
 import { withWorkflowLifecycle } from "../work/workThreadWorkflowHook";
 import { WorkflowEventStore } from "../work/workflowEventStore";
 import { WorkflowProjection } from "../work/workflowProjection";
 import { WorkflowService } from "../work/workflowService";
-import { resolveThreadWorkingDirectory } from "../threadWorkingDirectoryAuthority";
+import { resolveBoundThreadWorkingDirectory } from "../threadWorkingDirectoryAuthority";
 import { attachWorkRequestRuntime } from "../work/workRequestRuntime";
+import { createPlanProposalTools } from "../plan/planProposalTools";
 import { createGoalLoopRouteHandler } from "../goal/goalLoopRoutes";
 import { GoalLoopEventStore } from "../goal/goalLoopEventStore";
 import { GoalLoopService } from "../goal/goalLoopService";
@@ -137,14 +159,36 @@ import {
 } from "../finishedReceipts/finishedReceiptTools";
 import { createWorkThreadMentionDirectory } from "../chat/threadMentionService";
 import { createThreadsTools } from "../siblingThreads/siblingThreadTools";
-import { workSiblingThreadSource } from "../siblingThreads/workSiblingThreadSource";
+import type { WorkThreadsToolsFor } from "../siblingThreads/threadsToolCaller";
+import {
+  workSiblingThreadSource,
+  workSiblingThreadState,
+} from "../siblingThreads/workSiblingThreadSource";
+import { createWorkThreadReadPort } from "../siblingThreads/workThreadReadPort";
+import {
+  formatPendingQuestionResponse,
+  offeredProviderModels,
+} from "../siblingThreads/threadLifecycleService";
+import { createWorkThreadLifecyclePort } from "../siblingThreads/workThreadLifecycleService";
+import type { ThreadReadToolPort } from "../siblingThreads/threadLifecyclePort";
+import {
+  createCrossProjectLaunch,
+  createCrossProjectLaunchHost,
+  type ThreadActionsForOutsideCaller,
+  type WorkThreadActionsSlot,
+} from "../siblingThreads/crossProjectLaunch";
 import {
   hostSiblingThreadSource,
   type HostSiblingThreadsSlot,
 } from "../siblingThreads/hostSiblingThreadSource";
 import { createRoutineProposalTools } from "../automation/routineProposalTools";
-import { createRoutineTools } from "../automation/routineTools";
+import {
+  createRoutineTools,
+  readRoutineRunLevels,
+  type RoutineToolPorts,
+} from "../automation/routineTools";
 import { isRoutineHostScope } from "../routineHostScope";
+import type { StructuredOutputStore } from "../structuredOutput/structuredOutputService";
 import {
   browserTransferLimits,
   chosenAutoReviewer,
@@ -154,6 +198,9 @@ import {
   projectExtraFolderRoots,
   THREAD_MENTION_UNREADABLE_CONTEXT,
   WORK_GOAL_LOOP_CEILING,
+  permissionModeOfWorkAccess,
+  readsAsWorkCoordinator,
+  workProjectNewThreadAccess,
   workThreadAccessOf,
 } from "@octant/domain";
 import {
@@ -227,6 +274,14 @@ export type WorkDependencies = Pick<ServerStart, "persistence"> & {
   readonly threadSecretFacts: ThreadSecretTurnFacts;
   readonly projectHooks: ProjectHookService;
   readonly hostSiblingThreadsSlot?: HostSiblingThreadsSlot;
+  /** Paged reads of the Code threads a Work turn may read whole. */
+  readonly codeThreadReads?: ThreadReadToolPort;
+  /** Filled here once Work has wired, for Code turns acting on Work threads. */
+  readonly workThreadActionsSlot?: WorkThreadActionsSlot;
+  /** Code's thread actions for a Work turn acting on a Code thread in another Project. */
+  readonly codeThreadActionsFor?: ThreadActionsForOutsideCaller;
+  /** Where a Code thread launched from a Work turn keeps its structured result. */
+  readonly structuredOutputs?: StructuredOutputStore;
 } & Pick<
     AuthorityWiring,
     | "agentRunPersistence"
@@ -254,6 +309,8 @@ export type WorkDependencies = Pick<ServerStart, "persistence"> & {
     | "runtimeOutsideContentMarks"
     | "sideTasks"
     | "sideTaskReportAdmission"
+    | "delegationResultAdmission"
+    | "helperQuestions"
     | "threadUnfinishedWork"
     | "threadUnfinishedWorkHost"
     | "finishedReceipts"
@@ -272,7 +329,11 @@ export type WorkDependencies = Pick<ServerStart, "persistence"> & {
   > &
   Pick<
     WorkRequestStateWiring,
-    "runningWorkTurns" | "workLevelChangeHolder" | "workRequestRuntime" | "workRequestService"
+    | "declineReasonHolder"
+    | "runningWorkTurns"
+    | "workLevelChangeHolder"
+    | "workRequestRuntime"
+    | "workRequestService"
   > &
   Pick<
     IntegrationsWiring,
@@ -285,7 +346,7 @@ export type WorkDependencies = Pick<ServerStart, "persistence"> & {
     | "terminalSessionImports"
     | "threadOutsideContentMarks"
   > &
-  Pick<ComputerUseWiring, "computerToolsFor" | "computerUseTools"> &
+  Pick<ComputerUseWiring, "computerToolsFor" | "computerUseTools" | "threadDesktopDestination"> &
   Pick<
     WorkspaceWiring,
     | "authorizeWorkThreadForWindow"
@@ -294,6 +355,7 @@ export type WorkDependencies = Pick<ServerStart, "persistence"> & {
     | "goalService"
     | "keptImageChoices"
     | "keptVideoChoices"
+    | "planService"
     | "projectMemoryAccess"
     | "projectService"
     | "workProjectStatusFiles"
@@ -312,6 +374,7 @@ export type WorkDependencies = Pick<ServerStart, "persistence"> & {
     ProvidersWiring,
     | "chatAttachmentStore"
     | "connectorHistory"
+    | "connectorAppNoteOff"
     | "configuredDriverOptions"
     | "imageJobService"
     | "videoJobService"
@@ -353,6 +416,7 @@ export type WorkDependencies = Pick<ServerStart, "persistence"> & {
     | "personDevices"
     | "providerRuntimeRegistry"
     | "workArtifactProjection"
+    | "workCoordinatorProjection"
     | "workThreadProjection"
     | "workTurnProjection"
     | "resolveThreadStrict"
@@ -364,6 +428,14 @@ export type WorkDependencies = Pick<ServerStart, "persistence"> & {
     readonly threadsWaitingSince?: (
       threadIds?: ReadonlyArray<string>,
     ) => ReadonlyMap<string, string>;
+    /** Inline HTML visual preview and render tool for one Work turn. */
+    readonly htmlVisualToolsFor?: (input: {
+      readonly windowId: WindowId;
+      readonly threadId: string;
+      readonly projectId: string;
+      readonly workspaceRoot?: string;
+      readonly allowed?: () => boolean;
+    }) => AppManagedToolSet | undefined;
   };
 
 export function wireWork(deps: WorkDependencies) {
@@ -405,6 +477,7 @@ export function wireWork(deps: WorkDependencies) {
     codeWorkingDirectoryProbePath,
     computerToolsFor,
     computerUseTools,
+    threadDesktopDestination,
     configuredDriverOptions,
     consumeCreateFromIssueFramed,
     contextHarness,
@@ -448,6 +521,8 @@ export function wireWork(deps: WorkDependencies) {
     routineProposalService,
     sideTasks,
     sideTaskReportAdmission,
+    delegationResultAdmission,
+    helperQuestions,
     threadUnfinishedWork,
     threadUnfinishedWorkHost,
     finishedReceipts,
@@ -465,12 +540,15 @@ export function wireWork(deps: WorkDependencies) {
     windowHoldsProject,
     threadWakeups,
     workArtifactProjection,
+    workCoordinatorProjection,
     workAttachments,
     workProjectStatusFiles,
     workProjectStatusReader,
     workLevelChangeHolder,
+    declineReasonHolder,
     workRequestRuntime,
     workRequestService,
+    planService,
     workThreadProjection,
     workTurnProjection,
     personMemoryAccess,
@@ -487,6 +565,13 @@ export function wireWork(deps: WorkDependencies) {
     // admission, below, once the turn service exists.
     let startWorkRuntimeTurn: RuntimeTurnStarter = () =>
       Promise.resolve({ status: "refused", message: "Work turns are unavailable on this host." });
+    // The live tasks each thread's kept session runs, kept by the host so the
+    // thread's next turn after a restart hears which ones it cut off. Rows
+    // the last run left are marked cut off before this run records any.
+    const restartCutOffWorkTasks = createRestartCutOffTasks(persistence.connection, "work", () =>
+      new Date().toISOString(),
+    );
+    restartCutOffWorkTasks.markCutOffAtStart();
     const outlivingWorkSessions = new OutlivingSessions({
       idleLimitMs: () =>
         backgroundSessionIdleLimitMs(
@@ -517,7 +602,20 @@ export function wireWork(deps: WorkDependencies) {
         }
         return launchCredentialsKey(persistence.readShellSettings()?.settings, driverKind, posture);
       },
-      onChanged: () => machineChangeFeed.publish(["thread-follow-ups", "work-navigation"]),
+      onChanged: (key) => {
+        if (key.startsWith("work:")) {
+          try {
+            restartCutOffWorkTasks.record(
+              key.slice("work:".length),
+              outlivingWorkSessions.liveTasks(key),
+            );
+          } catch (error) {
+            // A lost row only loses the note a restart would leave.
+            console.error("[live tasks] A thread's live tasks were not recorded.", error);
+          }
+        }
+        machineChangeFeed.publish(["thread-follow-ups", "work-navigation"]);
+      },
       onError: (message, error) => console.error(`[live tasks] ${message}`, error),
     });
     // Every change to a Work thread or its Project passes through the journal
@@ -572,7 +670,7 @@ export function wireWork(deps: WorkDependencies) {
         return undefined;
       const selected = approvedWorkingFolderRoot(project, thread.workingFolderId);
       if (selected === undefined) return undefined;
-      return resolveThreadWorkingDirectory(
+      return resolveBoundThreadWorkingDirectory(
         selected,
         thread.workingDirectory ?? decodeThreadWorkingDirectory("."),
       ).catch(() => undefined);
@@ -603,6 +701,8 @@ export function wireWork(deps: WorkDependencies) {
       Effect.promise(async () => {
         unsubscribeWorkTerminalFolders();
         unsubscribeKeptWorkSessionTerms();
+        // A quit leaves the rows as a crash would; the next start marks them.
+        restartCutOffWorkTasks.holdForShutdown();
         await outlivingWorkSessions.close();
       }),
     );
@@ -661,6 +761,7 @@ export function wireWork(deps: WorkDependencies) {
         ? {}
         : { threadsWaitingSince: deps.threadsWaitingSince }),
       runningSubagentCounts: () => persistence.agentRunProjection.runningCountsByParent(),
+      coordinatorThreadIds: () => workCoordinatorProjection.designatedThreadIds(),
       runningTerminalCounts: () => {
         const counts = new Map<string, number>();
         const terminals = deps.codeOperationRuntime?.terminals;
@@ -686,7 +787,7 @@ export function wireWork(deps: WorkDependencies) {
           .externalContentIngested,
       uuid: randomUUID,
       clock: () => new Date().toISOString(),
-      workingDirectories: { resolve: resolveThreadWorkingDirectory },
+      workingDirectories: { resolve: resolveBoundThreadWorkingDirectory },
       onWorkingDirectoryChanged: async () => refreshStandaloneSkills(),
       probeProvider: (providerInstanceId) => probeProviderForThreads(providerInstanceId),
       verifyModelToolsOnFirstUse: deps.verifyModelToolsOnFirstUse,
@@ -727,6 +828,287 @@ export function wireWork(deps: WorkDependencies) {
       }),
       projectLabel: (projectId) => persistence.readProject(projectId as ProjectId)?.name,
     });
+    // Search and paged reads of Work threads for the threads tool, from Work
+    // and Code turns alike. A paged read reaches every turn, and its activity
+    // view each tool call's kept input and output.
+    const workThreadReads = createWorkThreadReadPort({
+      listThreads: () => workThreadProjection.list(),
+      readThread: (threadId) => workThreadProjection.read(threadId),
+      turns: async (windowId, threadId) => await workTurnService.turns(windowId, threadId),
+      toolCallRecords: (threadId, requestId) =>
+        readThreadToolCallRecords(persistence.connection, {
+          mode: "work",
+          threadId: String(threadId),
+          turnId: requestId,
+        }),
+    });
+
+    // The thread actions a Work turn takes on Work threads of its own
+    // Project, through Work's own commands as the turn's window: every
+    // running turn outside Plan gets them, a routine run and a message wake
+    // included. The tool refuses Plan and a restricted paired device's turn;
+    // this port asks under Strict and for a launch above the caller's level.
+    const decodeSanitizedAnswer = Schema.decodeUnknownSync(WorkRequestSanitizedText);
+    const decodeEventActor = Schema.decodeUnknownSync(EventActor);
+    // The card an action asks under Strict, or a launch above its caller's
+    // level, shows on the calling Work thread.
+    const askOnWorkThread =
+      (thread: WorkThread) => async (summary: string, signal?: AbortSignal) => {
+        const outcome = await nativeHarnessApprovals.ask({
+          threadId: String(thread.id),
+          mode: "work",
+          projectId: thread.projectId,
+          lead: {
+            hostId: LOCAL_HOST_ID,
+            providerInstanceId: thread.providerInstanceId,
+            modelId: thread.modelId,
+          },
+          toolName: "provider-action",
+          summary,
+          approvalClass: "threads.manage",
+          singleUse: true,
+          ...(signal === undefined ? {} : { signal }),
+        });
+        return outcome === "too-many-waiting" ? "denied" : outcome;
+      };
+    /** Each provider instance and the models it lists now, which a launch pairs a model from. */
+    const providerModelsNow = () =>
+      offeredProviderModels(persistence.readProviderInstances(), (instanceId) =>
+        providerRuntimeRegistry.observedState(instanceId),
+      );
+    /**
+     * The Work thread actions for one turn: a Work turn's own, or a Code
+     * turn's acting on a Work thread in another Project (`outsideCaller`).
+     */
+    const workThreadActionsFor = (input: {
+      readonly windowId: WindowId;
+      readonly callerProviderInstanceId: WorkThread["providerInstanceId"];
+      readonly askApproval: (
+        summary: string,
+        signal?: AbortSignal,
+      ) => Promise<"approved" | "denied" | "cancelled" | "expired" | "unavailable">;
+      readonly outsideCaller?: { readonly threadId: string; readonly projectId: string };
+      /** The launching caller's level, where it is not its Work thread's own running turn's: a helper's. */
+      readonly callerAccess?: () => WorkAccess;
+    }) => {
+      const readThread = (threadId: WorkThreadId) => {
+        try {
+          return workThreadProjection.read(threadId);
+        } catch {
+          return undefined;
+        }
+      };
+      const turnsOf = (threadId: WorkThreadId) => workTurnProjection.listForThread(threadId);
+      return createWorkThreadLifecyclePort({
+        uuid: randomUUID,
+        clock: () => new Date().toISOString(),
+        reads: workThreadReads,
+        readThread,
+        accessOf: (thread) =>
+          input.callerAccess?.() ??
+          workTurnService.runningTurnAccess(String(thread.id)) ??
+          thread.access,
+        executeThreadCommand: async (windowId, command) => {
+          await workThreadServiceWithWorkflows.execute(windowId, command);
+        },
+        createThread: async (windowId, thread) => {
+          const project = persistence.readProject(thread.projectId);
+          const binding = project?.type === "work" ? project.bindingHistory.at(-1) : undefined;
+          if (binding === undefined) return false;
+          const created = await workThreadServiceWithWorkflows.execute(windowId, {
+            kind: "create-work-thread",
+            threadId: thread.threadId,
+            projectId: thread.projectId,
+            title: thread.title,
+            access: thread.access,
+            providerInstanceId: thread.providerInstanceId,
+            modelId: thread.modelId,
+            hostId: LOCAL_HOST_ID,
+            bindingRevisionId: binding.revisionId,
+          });
+          return "kind" in created && created.kind === "thread-created";
+        },
+        startTurn: async (windowId, turn) => {
+          const thread = readThread(turn.threadId);
+          if (thread === undefined || thread.bindingRevisionId === undefined) return "refused";
+          if (workTurnService.isTurnActive(thread.id) || workTurnService.isTurnStarting(thread.id))
+            return "busy";
+          const result = await workTurnService.startFirstTurn(windowId, {
+            kind: "start-work-thread-turn",
+            requestId: decodeWorkTurnRequestId(randomUUID()),
+            threadId: thread.id,
+            turnId: decodeWorkTurnId(randomUUID()),
+            prompt: turn.prompt,
+            ...(turn.attachmentIds === undefined || turn.attachmentIds.length === 0
+              ? {}
+              : { attachmentIds: turn.attachmentIds.map((id) => decodeWorkAttachmentId(id)) }),
+            // The thread's own folder, as the composer and the queue send it.
+            authority: {
+              hostId: LOCAL_HOST_ID,
+              projectId: thread.projectId,
+              bindingRevisionId: thread.bindingRevisionId,
+              workingDirectory: thread.workingDirectory ?? ".",
+              ...(thread.workingFolderId === undefined
+                ? {}
+                : { workingFolderId: thread.workingFolderId }),
+              confinementPosture: "project-root-confined",
+              providerInstanceId: thread.providerInstanceId,
+              modelId: thread.modelId,
+            },
+          });
+          return result.kind === "accepted" ? "started" : "refused";
+        },
+        cancelRunningTurn: async (windowId, threadId) => {
+          let cancelled = false;
+          for (const turn of turnsOf(threadId)) {
+            if (
+              turn.status === "completed" ||
+              turn.status === "cancelled" ||
+              turn.status === "failed"
+            )
+              continue;
+            await workTurnService.cancelFirstTurn(windowId, {
+              kind: "cancel-work-turn",
+              requestId: turn.requestId,
+              threadId: turn.threadId,
+              turnId: turn.turnId,
+            });
+            cancelled = true;
+          }
+          return cancelled ? "cancelled" : "idle";
+        },
+        forkPoint: (threadId, requested) => {
+          const completed = turnsOf(threadId).filter((turn) => turn.status === "completed");
+          const point =
+            requested === undefined
+              ? completed.at(-1)
+              : completed.find((turn) => String(turn.requestId) === requested);
+          return point?.requestId;
+        },
+        queue: {
+          read: async (scope) => {
+            const read = await threadMessageQueue.read(input.windowId, scope);
+            if (read.status !== "ready") throw new Error(`Queue read refused: ${read.reason}`);
+            return read.snapshot;
+          },
+          execute: async (command) => await threadMessageQueue.execute(input.windowId, command),
+        },
+        questions: {
+          list: (threadId) => {
+            const thread = readThread(threadId);
+            if (thread === undefined) return [];
+            return workRequestService.listForThread(thread.projectId, threadId).flatMap((request) =>
+              request.status === "pending" && request.detail.kind === "user-input"
+                ? [
+                    {
+                      requestId: String(request.requestId),
+                      text: request.detail.prompt,
+                      requestedAt: request.requestedAt,
+                      secret: request.detail.secret === true,
+                      ...(request.detail.questionnaire === undefined
+                        ? {}
+                        : { questionnaire: request.detail.questionnaire }),
+                    },
+                  ]
+                : [],
+            );
+          },
+          answer: async (windowId, answer) => {
+            // The window the turn runs as must reach the thread it answers on,
+            // as the person's own answer must.
+            try {
+              await workTurnService.turns(windowId, answer.threadId);
+            } catch {
+              return { status: "refused", message: "That question is no longer pending." };
+            }
+            const thread = readThread(answer.threadId);
+            const request =
+              thread === undefined
+                ? undefined
+                : workRequestService
+                    .listForThread(thread.projectId, answer.threadId)
+                    .find((entry) => String(entry.requestId) === answer.requestId);
+            if (request === undefined || request.detail.kind !== "user-input") {
+              return { status: "refused", message: "That question is no longer pending." };
+            }
+            const text = formatPendingQuestionResponse(request.detail, answer.answers);
+            let reply: WorkRequestResolution;
+            try {
+              reply = {
+                kind: "user-input",
+                answer:
+                  request.detail.questionnaire === undefined
+                    ? decodeSanitizedAnswer(text)
+                    : decodeWorkQuestionnaireResponse(JSON.parse(text)),
+              };
+            } catch {
+              return {
+                status: "refused",
+                message:
+                  "The answer is not one this question takes: plain text without paths or links, or its listed choices.",
+              };
+            }
+            const caller = readThread(answer.callerThreadId);
+            const resolved = await workRequestService.resolve(
+              {
+                kind: "resolve-work-request",
+                requestId: request.requestId,
+                expectedVersion: request.version,
+                resolution: reply,
+              },
+              undefined,
+              decodeEventActor({
+                kind: "agent",
+                actorId: randomUUID(),
+                providerInstanceId: String(
+                  caller?.providerInstanceId ?? input.callerProviderInstanceId,
+                ),
+                threadId: String(answer.callerThreadId),
+              }),
+            );
+            return resolved.status === "ok"
+              ? { status: "answered" }
+              : { status: "refused", message: resolved.failure.message };
+          },
+        },
+        // A regenerated title is one automatic-model call on the thread's
+        // first message, billed as its first title is.
+        regenerateTitle: async (_windowId, thread) => {
+          const first = turnsOf(thread.id)[0];
+          return first === undefined
+            ? undefined
+            : await nativeHarnessHooks.titleFirstTurn.regenerate(
+                "work",
+                String(thread.id),
+                first.prompt,
+              );
+        },
+        // The folder the caller works in now, as its turn resolves it: an
+        // approved working folder and the thread's directory below it.
+        readFolder: async (thread) => await workThreadFolderNow(thread.id),
+        providerModels: providerModelsNow,
+        stageAttachment: async (windowId, file) => {
+          const staged = await workTurnService.stageAttachment(windowId, {
+            threadId: file.threadId,
+            attachmentId: decodeWorkAttachmentId(randomUUID()),
+            displayName: file.displayName,
+            mediaType: decodeWorkAttachmentMediaType(file.mediaType),
+            bytes: file.bytes,
+          });
+          return String(staged.attachmentId);
+        },
+        discardAttachment: async (windowId, threadId, attachmentId) =>
+          await workTurnService.discardAttachment(
+            windowId,
+            threadId,
+            decodeWorkAttachmentId(attachmentId),
+          ),
+        recordExternalContentIngestion: (mark) => externalContentIngestionStore.record(mark),
+        askApproval: async (_callerThreadId, summary, signal) =>
+          await input.askApproval(summary, signal),
+        ...(input.outsideCaller === undefined ? {} : { outsideCaller: input.outsideCaller }),
+      });
+    };
 
     const feedbackTurns = createProductFeedbackTurnPort({ service: productFeedbackService });
     // A Work turn's routine tools, local or on a server: they act on this
@@ -735,6 +1117,8 @@ export function wireWork(deps: WorkDependencies) {
       readonly windowId: WindowId;
       readonly thread: WorkThread;
       readonly routineRun?: AutomationRunReference;
+      /** The running turn, on this host only; a server Project's turn has none here. */
+      readonly turnId?: unknown;
     }) => {
       const routineTurn = {
         windowId: input.windowId,
@@ -746,11 +1130,43 @@ export function wireWork(deps: WorkDependencies) {
         isAutomationOrigin: input.routineRun !== undefined || isRoutineHostScope(input.windowId),
         now: Date.now,
       };
-      // The running turn's level; with no turn running, none.
+      // The running turn's level, Auto included; with no turn running, none.
+      const readRoutineLevel = () => runningWorkTurns.get(String(input.thread.id))?.access;
       const readRoutinePosture = () => {
-        const access = runningWorkTurns.get(String(input.thread.id))?.access;
+        const access = readRoutineLevel();
         return access === undefined ? undefined : workThreadAccessOf(access).executionPolicy;
       };
+      // A secret card's handle is the turn's own: only a person's turn on this
+      // host, which could have answered the card, may spend one.
+      const webhookSecrets =
+        routineTurn.isAutomationOrigin || input.turnId === undefined
+          ? undefined
+          : webhookSecretCard(threadSecretFacts.service, {
+              windowId: String(input.windowId),
+              threadId: String(input.thread.id),
+              turnId: String(input.turnId),
+              authority: () => {
+                const current = workThreadProjection.read(input.thread.id);
+                const posture = readRoutinePosture();
+                return current === undefined ||
+                  posture === undefined ||
+                  posture === "plan" ||
+                  !threadSecretFacts.windowCurrent(input.windowId) ||
+                  current.lifecycle !== "active" ||
+                  String(current.projectId) !== String(input.thread.projectId)
+                  ? undefined
+                  : {
+                      mode: "work" as const,
+                      strict: resolveThreadStrict(String(input.thread.id)),
+                      commandsConfined: false,
+                      fullAccess: posture === "full-access",
+                    };
+              },
+              signal: new AbortController().signal,
+            });
+      // A Work thread's card is answered only by the person: a device paired
+      // below Full answers just the child requests its own turns raised, so
+      // an ask the routine tools hold to the person needs nothing more here.
       const askWorkRoutineConfirm = routineTurn.isAutomationOrigin
         ? undefined
         : async (summary: string, signal?: AbortSignal) => {
@@ -772,17 +1188,54 @@ export function wireWork(deps: WorkDependencies) {
             return outcome === "too-many-waiting" ? ("denied" as const) : outcome;
           };
       const routineManagement = routineProposalService.managementPort(askWorkRoutineConfirm);
+      const workRoutineLevels: Pick<RoutineToolPorts, "readProjectLevel" | "readThreadLevel"> = {
+        // A Work routine runs in Work threads only.
+        readProjectLevel: ({ mode, projectId }) => {
+          if (mode !== "work") return undefined;
+          try {
+            const project = persistence.readProject(decodeProjectId(projectId));
+            return project?.type === "work"
+              ? workProjectNewThreadAccess(project, workThreadProjection.settings()?.defaultAccess)
+              : undefined;
+          } catch {
+            return undefined;
+          }
+        },
+        readThreadLevel: ({ mode, threadId }) => {
+          if (mode !== "work") return undefined;
+          const thread = workThreadProjection.read(decodeWorkThreadId(threadId));
+          return thread === undefined ||
+            thread.lifecycle === "deleting" ||
+            thread.lifecycle === "deleted"
+            ? undefined
+            : thread.access;
+        },
+      };
       return combineAppManagedToolSets(
         createRoutineProposalTools({
           ...routineTurn,
           proposals: routineProposalService,
+          ...(webhookSecrets === undefined ? {} : { webhookSecrets }),
           ...(askWorkRoutineConfirm === undefined
             ? {}
             : { askWebhookConfirm: askWorkRoutineConfirm }),
           startsActiveAtFullAccess: () =>
             (persistence.readShellSettings()?.settings ?? defaultShellSettings())
               .agentRoutinesStartActiveAtFullAccess,
+          inThreadWaitsForCard: () =>
+            (persistence.readShellSettings()?.settings ?? defaultShellSettings())
+              .agentInThreadRoutinesWaitForCard,
           readPosture: readRoutinePosture,
+          readLevel: readRoutineLevel,
+          readRoutineRun: (routineId) => {
+            const routine = persistence.automationProjection.getDefinition(routineId);
+            return routine === undefined
+              ? undefined
+              : {
+                  projectId: String(routine.projectId),
+                  levels: readRoutineRunLevels(routine, workRoutineLevels),
+                };
+          },
           readStrict: () => resolveThreadStrict(String(input.thread.id)),
           readOutsideContent: () =>
             readThreadExternalContentTaint(persistence.connection, String(input.thread.id))
@@ -790,7 +1243,10 @@ export function wireWork(deps: WorkDependencies) {
         }),
         createRoutineTools({
           ...routineTurn,
+          scheduleMerge: scheduleMergeOnHost(threadWakeups),
           readPosture: readRoutinePosture,
+          readCallerLevel: readRoutineLevel,
+          readStrict: () => resolveThreadStrict(String(input.thread.id)),
           ...(input.routineRun === undefined ? {} : { routineRun: input.routineRun }),
           routines: {
             hostId: LOCAL_HOST_ID,
@@ -798,6 +1254,7 @@ export function wireWork(deps: WorkDependencies) {
             store: automationEventStore,
             changes: routineProposalService,
             ...(routineManagement === undefined ? {} : { management: routineManagement }),
+            ...workRoutineLevels,
           },
           recordExternalContentIngestion: (mark) => externalContentIngestionStore.record(mark),
           uuid: randomUUID,
@@ -805,6 +1262,7 @@ export function wireWork(deps: WorkDependencies) {
       );
     };
     const workTurnService = new WorkTurnService({
+      restartCutOffNotes: restartCutOffWorkTasks,
       connectorHistory: deps.connectorHistory,
       // A Work session hands its runtime's wake-ups to the host's schedule.
       wakeupsForThread: (threadId) => threadWakeups.service?.forSession("work", threadId),
@@ -826,10 +1284,35 @@ export function wireWork(deps: WorkDependencies) {
         workThreadService.recordAdoptedSession(thread, adopted, history, actor),
       readImportedSessionHistory: (threadId) =>
         readJournaledSessionHistory(persistence.journal, String(threadId), "work"),
+      readImportedConversationHistory: (threadId) =>
+        readImportedConversationHistoryWithForkAncestors({
+          journal: persistence.journal,
+          threadId: String(threadId),
+          mode: "work",
+          readThread: (candidateId) => {
+            const candidate = workThreadProjection.read(decodeWorkThreadId(candidateId));
+            return candidate === undefined
+              ? undefined
+              : {
+                  id: String(candidate.id),
+                  projectId: String(candidate.projectId),
+                  ...(candidate.forkedFrom === undefined
+                    ? {}
+                    : { forkedFrom: { threadId: String(candidate.forkedFrom.threadId) } }),
+                };
+          },
+        }),
       // A compaction stops the session kept past the thread's last turn.
       stopKeptSession: (threadId) => outlivingWorkSessions.stopThread(workSessionKey(threadId)),
       turnRuntime: new WorkTurnRuntime({
         outlivingSessions: outlivingWorkSessions,
+        connectorAppNotes: (threadId) =>
+          connectorAppNotesContext(
+            persistence.connection,
+            "work",
+            threadId,
+            deps.connectorAppNoteOff,
+          ),
         stalledTurnLimitMs: (turn) =>
           stalledTurnLimitMs(
             persistence.readShellSettings()?.settings ?? defaultShellSettings(),
@@ -852,7 +1335,12 @@ export function wireWork(deps: WorkDependencies) {
       conversationInputTransfer,
       liveTurns,
       octantInstructionBlocks: ({ thread }) =>
-        octantInstructions.contextBlocks({ projectId: String(thread.projectId) }),
+        octantInstructions.contextBlocks({
+          projectId: String(thread.projectId),
+          orchestrates: isWorkCoordinatorThread(String(thread.id)),
+        }),
+      isCoordinatorThread: (threadId) => isWorkCoordinatorThread(threadId),
+      coordinatorContext: (threadId) => workCoordinatorService.contextFor(threadId),
       markTurnTyped: ({ threadId, projectId, turnId }) =>
         personMemoryAccess.markTurnTyped({ mode: "work", threadId, projectId, turnId }),
       personMemoryBlock: ({ thread, windowId, startsFreshSession }) =>
@@ -886,6 +1374,8 @@ export function wireWork(deps: WorkDependencies) {
       usageStore: workTurnUsageStore,
       agentRuns: agentRunPersistence,
       sideTaskReports: sideTaskReportAdmission,
+      delegationResults: delegationResultAdmission,
+      helperQuestions,
       contextHarness,
       resolveSelectedExtensions,
       pinnedExtensionIds,
@@ -1030,6 +1520,26 @@ export function wireWork(deps: WorkDependencies) {
               };
         },
       },
+      threadDesktopDestination: (thread) => threadDesktopDestination(thread, "work"),
+      admitsComputerUseDestination: ({ windowId, thread, turnAccess, destination, routineRun }) => {
+        if (routineRun !== undefined) return false;
+        const policy = workThreadAccessOf(turnAccess).executionPolicy;
+        return (
+          computerToolsFor(
+            decodeComputerUseOwner({
+              windowId,
+              threadId: thread.id,
+              mode: "work",
+              providerInstanceId: thread.providerInstanceId,
+              modelId: thread.modelId,
+              executionPolicy: policy,
+              leaseId: destination.leaseId,
+            }),
+            () => Promise.resolve("cancelled"),
+            appToolLevelForThread(persistence, thread, resolveThreadStrict(String(thread.id))),
+          ) !== undefined
+        );
+      },
       resolveAppManagedTools: (input) => {
         // Plan in Work is Code's Plan (see `workTurnToolLevel`): the families
         // composed once take the level the turn starts at, and the rest read
@@ -1088,6 +1598,14 @@ export function wireWork(deps: WorkDependencies) {
               // The level the running turn has; with no turn running, none.
               fullAccess: () =>
                 runningWorkTurns.get(String(input.thread.id))?.access === "full-access",
+              // A turn that enters Plan in place keeps tools built for its
+              // starting level, so Plan is read at each call too.
+              inPlan: () => runningLevel().posture === "plan",
+              // A routine's run has nobody to ask, so what would ask stays
+              // refused there; its tool is lent no Strict reader.
+              ...(input.routineRun !== undefined
+                ? {}
+                : { strict: () => resolveThreadStrict(String(input.thread.id)) }),
               resolveAuthority: (threadId, mode) => browserAuthority.resolve(threadId, mode),
               browser: {
                 inspectThread: (ownerWindowId, threadId) =>
@@ -1156,6 +1674,7 @@ export function wireWork(deps: WorkDependencies) {
                                   mode: "work" as const,
                                   strict: resolveThreadStrict(String(input.thread.id)),
                                   commandsConfined: false,
+                                  fullAccess: posture === "full-access",
                                 };
                               },
                               signal: new AbortController().signal,
@@ -1196,20 +1715,8 @@ export function wireWork(deps: WorkDependencies) {
               uuid: randomUUID,
               clock: () => new Date().toISOString(),
             });
-        // The other open Work threads of this Project (and on person-started turns,
-        // every open Work and Code thread this window can reach plus connected hub
-        // members), to read and to message: a Work turn carries the messages its
-        // siblings left it.
-        const fallbackWorkSource = workSiblingThreadSource(
-          {
-            threads: () => workThreadProjection.list(),
-            thread: (threadId) => workThreadProjection.read(threadId),
-            activity: observeWorkThreadRuntime,
-            turnUpdates: (threadId) => workTurnProjection.listForThread(threadId),
-            mentions: workThreadMentions,
-          },
-          input.windowId,
-        );
+        // Every running turn but an outside agent's reads this host's other
+        // Projects; hub members on other computers stay with person-started turns.
         const workPersonTurn =
           input.routineRun === undefined &&
           !isRoutineHostScope(input.windowId) &&
@@ -1218,39 +1725,18 @@ export function wireWork(deps: WorkDependencies) {
             windowAuthorityStore.listWindowIds().includes(input.windowId));
         const threadsTools = !browserSupported
           ? undefined
-          : createThreadsTools({
-              mode: "work",
+          : workThreadsToolsFor({
               windowId: input.windowId,
-              service: siblingThreadsService,
-              messaging: agentMessageService,
-              source:
-                deps.hostSiblingThreadsSlot === undefined
-                  ? fallbackWorkSource
-                  : hostSiblingThreadSource({
-                      slot: deps.hostSiblingThreadsSlot,
-                      callerMode: "work",
-                      windowId: input.windowId,
-                      widerView: workPersonTurn,
-                      callerProviderInstanceId: input.thread.providerInstanceId,
-                      callerModelId: input.thread.modelId,
-                      fallback: fallbackWorkSource,
-                    }),
-              callerThreadId: String(input.thread.id),
-              connectorHistory: {
-                providerInstanceId: input.thread.providerInstanceId,
-                policy: deps.connectorHistory,
-              },
-              toolConstraints: [],
-              profileDisplayName: "the bound profile",
-              // Plan reads its siblings and sends them nothing.
+              thread: input.thread,
               readPosture: () => runningLevel().posture,
-              strict: () => resolveThreadStrict(String(input.thread.id)),
-              readsPerTurn: () =>
-                (persistence.readShellSettings()?.settings ?? defaultShellSettings())
-                  .siblingThreadReadsPerTurn,
-              waitsPerTurn: () =>
-                (persistence.readShellSettings()?.settings ?? defaultShellSettings())
-                  .siblingThreadWaitsPerTurn,
+              callerAccess: () =>
+                workTurnService.runningTurnAccess(String(input.thread.id)) ?? input.thread.access,
+              reader: {
+                providerInstanceId: input.thread.providerInstanceId,
+                modelId: input.thread.modelId,
+              },
+              askApproval: askOnWorkThread(input.thread),
+              hubReads: workPersonTurn,
             });
         const routineTools = !browserSupported ? undefined : routineToolsForWorkTurn(input);
         const agentsTools = !browserSupported
@@ -1258,6 +1744,7 @@ export function wireWork(deps: WorkDependencies) {
           : agentsManagedToolsFor({
               windowId: input.windowId,
               parentThreadId: String(input.thread.id),
+              parentTurnId: String(input.turnId),
               mode: "work",
               projectId: input.thread.projectId,
               // A routine run has nobody to answer, and Plan asks for nothing:
@@ -1286,6 +1773,31 @@ export function wireWork(deps: WorkDependencies) {
                 modelId: input.thread.modelId,
               },
               port: canvasAgentToolPort,
+            });
+        const htmlVisualTools = !browserSupported
+          ? undefined
+          : deps.htmlVisualToolsFor?.({
+              windowId: input.windowId,
+              threadId: String(input.thread.id),
+              projectId: String(input.thread.projectId),
+              ...(input.projectRoot.length > 0 ? { workspaceRoot: input.projectRoot } : {}),
+              allowed: () => {
+                const active = runningWorkTurns.get(String(input.thread.id));
+                const thread = workThreadProjection.read(input.thread.id);
+                return (
+                  active !== undefined &&
+                  thread?.lifecycle === "active" &&
+                  (isRoutineHostScope(input.windowId)
+                    ? true
+                    : isPairedDeviceScope(input.windowId)
+                      ? !isRestrictedDeviceScope(input.windowId)
+                      : windowAuthorityStore.listWindowIds().includes(input.windowId) &&
+                        authorizeWorkThreadForWindow({
+                          windowId: input.windowId,
+                          threadId: String(input.thread.id),
+                        }))
+                );
+              },
             });
         const pinnedRoot =
           input.projectRoot.length > 0
@@ -1369,6 +1881,7 @@ export function wireWork(deps: WorkDependencies) {
               // The level the running turn has; with no turn running, none.
               fullAccess: () =>
                 runningWorkTurns.get(String(input.thread.id))?.access === "full-access",
+              strict: () => resolveThreadStrict(String(input.thread.id)),
               jobs: imageJobService,
               admitsOutsideImageDriver: (instance) => imageJobService.admitsOutsideDriver(instance),
               imageSources: workImageSources,
@@ -1414,6 +1927,7 @@ export function wireWork(deps: WorkDependencies) {
               kept: keptVideoChoices,
               fullAccess: () =>
                 runningWorkTurns.get(String(input.thread.id))?.access === "full-access",
+              strict: () => resolveThreadStrict(String(input.thread.id)),
               jobs: videoJobService,
               recordExternalContentIngestion: (input) =>
                 externalContentIngestionStore.record(input),
@@ -1477,10 +1991,18 @@ export function wireWork(deps: WorkDependencies) {
           modelId: input.thread.modelId,
           // Plan refuses every Computer action, as in Code.
           executionPolicy: composedPolicy,
+          ...(input.computerUseDestination === undefined
+            ? {}
+            : { leaseId: input.computerUseDestination.leaseId }),
         });
+        const computerAsk =
+          input.computerUseDestination === undefined || input.routineRun !== undefined
+            ? undefined
+            : (summary: string, signal?: AbortSignal) =>
+                askOnWorkThread(input.thread)(summary, signal);
         const computer = computerToolsFor(
           computerOwner,
-          undefined,
+          computerAsk,
           appToolLevelForThread(
             persistence,
             input.thread,
@@ -1677,20 +2199,51 @@ export function wireWork(deps: WorkDependencies) {
                   workTurnToolLevel(
                     runningWorkTurns.get(String(input.thread.id))?.access ?? input.thread.access,
                   ).posture,
-                hasHandleConsumer: () =>
-                  threadSecretFacts.service.hasConsumer() &&
-                  ((privateBrowser !== undefined &&
-                    input.routineRun === undefined &&
-                    !isRoutineHostScope(input.windowId)) ||
-                    computer !== undefined),
+                // Each handle consumer accepts only its own purpose.
+                hasHandleConsumer: (purpose) =>
+                  purpose !== undefined &&
+                  threadSecretFacts.service.hasConsumer(purpose) &&
+                  (purpose === "webhook-signing-secret"
+                    ? input.routineRun === undefined && !isRoutineHostScope(input.windowId)
+                    : purpose === "browser-type-secret"
+                      ? privateBrowser !== undefined &&
+                        input.routineRun === undefined &&
+                        !isRoutineHostScope(input.windowId)
+                      : computer !== undefined),
               }),
             });
+        const planProposalTools =
+          !browserSupported ||
+          workThreadAccessOf(input.thread.access).executionPolicy !== "plan" ||
+          input.routineRun !== undefined ||
+          isRoutineHostScope(input.windowId)
+            ? undefined
+            : createPlanProposalTools({
+                mode: "work",
+                threadId: String(input.thread.id),
+                readPosture: () => runningLevel().posture,
+                isUnattended: () =>
+                  input.routineRun !== undefined || isRoutineHostScope(input.windowId),
+                planService,
+                askPlanApproval: (request, signal) =>
+                  workRequestRuntime.askToolPlanApproval({
+                    projectId: input.thread.projectId,
+                    threadId: input.thread.id,
+                    providerInstanceId: input.thread.providerInstanceId,
+                    title: request.title,
+                    formattedPlan: request.formattedPlan,
+                    planRef: request.planRef,
+                    ...(signal === undefined ? {} : { signal }),
+                  }),
+                uuid: randomUUID,
+              });
         if (
           pastThreads === undefined &&
           projectMemoryTools === undefined &&
           reportFinishedTools === undefined &&
           secretTools === undefined &&
           terminalTools === undefined &&
+          planProposalTools === undefined &&
           native === undefined &&
           browser === undefined &&
           sideTaskTools === undefined &&
@@ -1699,6 +2252,7 @@ export function wireWork(deps: WorkDependencies) {
           agentsTools === undefined &&
           computer === undefined &&
           canvasTools === undefined &&
+          htmlVisualTools === undefined &&
           imageTools === undefined &&
           videoTools === undefined &&
           narration === undefined &&
@@ -1715,6 +2269,7 @@ export function wireWork(deps: WorkDependencies) {
           routineTools,
           agentsTools,
           canvasTools,
+          htmlVisualTools,
           imageTools,
           videoTools,
           narration,
@@ -1725,6 +2280,7 @@ export function wireWork(deps: WorkDependencies) {
           reportFinishedTools,
           secretTools,
           terminalTools,
+          planProposalTools,
         );
       },
       nativeHarness: nativeHarnessHooks,
@@ -1737,7 +2293,7 @@ export function wireWork(deps: WorkDependencies) {
       projects: projectService,
       projection: workTurnProjection,
       workingDirectories: {
-        resolve: resolveThreadWorkingDirectory,
+        resolve: resolveBoundThreadWorkingDirectory,
         current: threadWorkingDirectoryCurrent,
       },
       resolveDriver: (providerInstanceId) => {
@@ -1766,6 +2322,24 @@ export function wireWork(deps: WorkDependencies) {
           ).externalContentIngested,
           readThread: (id) => workThreadProjection.read(id),
           readTurns: (id) => workTurnProjection.listForThread(id),
+          readImportedHistory: (id) =>
+            readImportedConversationHistoryWithForkAncestors({
+              journal: persistence.journal,
+              threadId: String(id),
+              mode: "work",
+              readThread: (candidateId) => {
+                const candidate = workThreadProjection.read(decodeWorkThreadId(candidateId));
+                return candidate === undefined
+                  ? undefined
+                  : {
+                      id: String(candidate.id),
+                      projectId: String(candidate.projectId),
+                      ...(candidate.forkedFrom === undefined
+                        ? {}
+                        : { forkedFrom: { threadId: String(candidate.forkedFrom.threadId) } }),
+                    };
+              },
+            }),
         }),
       ...(imageDescriber === undefined
         ? {}
@@ -2451,12 +3025,25 @@ export function wireWork(deps: WorkDependencies) {
      * sends it its first message. The caller names the Project, a title and
      * the message; the model and the access level are what New thread gives
      * in that Project, so nothing a caller says can start a thread above it.
+     * Only the host names a `level`, a model or a worktree: an agent's launch
+     * from another Project, whose level the host decided
+     * (`crossProjectLaunchLevel`), which a routine's run may make too. With no
+     * `prompt` the thread starts empty, for a caller that marks it first.
      */
     const startProjectThread = async (input: {
       readonly windowId: string;
       readonly projectId: string;
       readonly title: string;
-      readonly prompt: string;
+      readonly prompt?: string;
+      readonly level?: WorkAccess;
+      readonly providerInstanceId?: string;
+      readonly modelId?: string;
+      readonly worktree?: {
+        readonly branch?: string;
+        readonly baseRef?: string;
+        readonly startFromOrigin?: boolean;
+      };
+      readonly launchDecidedByHost?: true;
     }): Promise<
       | {
           readonly status: "started";
@@ -2473,6 +3060,7 @@ export function wireWork(deps: WorkDependencies) {
       // reporting nothing started would leave Navigator without the thread's
       // reference, and a retry would create a second one.
       const sendFirstMessage = async (mode: "work" | "code", threadId: string) => {
+        if (input.prompt === undefined) return false;
         try {
           return await sendSideTaskTurn({
             windowId: input.windowId,
@@ -2494,9 +3082,27 @@ export function wireWork(deps: WorkDependencies) {
           if (codeService.startProjectThread === undefined) {
             return notStarted("Starting a Code thread is unavailable.");
           }
+          const defaultModel = persistence.readCodeSettings()?.settings.defaultModel;
+          const providerInstanceId = input.providerInstanceId ?? defaultModel?.providerInstanceId;
+          const modelId = input.modelId ?? defaultModel?.modelId;
           const thread = await codeService.startProjectThread(window, {
             projectId: project.id,
             title: input.title,
+            ...(input.worktree === undefined ? {} : { worktree: input.worktree }),
+            ...(input.launchDecidedByHost === true ? { launchDecidedByHost: true as const } : {}),
+            ...(input.level === undefined
+              ? {}
+              : { permissionMode: permissionModeOfWorkAccess(input.level) }),
+            ...((input.providerInstanceId === undefined && input.modelId === undefined) ||
+            providerInstanceId === undefined ||
+            modelId === undefined
+              ? {}
+              : {
+                  model: {
+                    providerInstanceId: decodeProviderInstanceId(String(providerInstanceId)),
+                    modelId: decodeProviderModelId(String(modelId)),
+                  },
+                }),
           });
           return {
             status: "started",
@@ -2505,24 +3111,32 @@ export function wireWork(deps: WorkDependencies) {
             messageSent: await sendFirstMessage("code", String(thread.id)),
           };
         }
+        // A launch that names its provider and model needs no default of
+        // Settings; one that names neither takes Settings' default.
         const settings = workThreadProjection.settings();
-        if (
-          settings?.defaultProviderInstanceId === undefined ||
-          settings.defaultModelId === undefined
-        ) {
+        const providerInstanceId =
+          input.providerInstanceId === undefined
+            ? settings?.defaultProviderInstanceId
+            : decodeProviderInstanceId(input.providerInstanceId);
+        const modelId =
+          input.modelId === undefined
+            ? settings?.defaultModelId
+            : decodeProviderModelId(input.modelId);
+        if (providerInstanceId === undefined || modelId === undefined) {
           return notStarted("Choose a default Work model in Settings first.");
         }
         const binding = project.bindingHistory.at(-1);
         if (binding === undefined) return notStarted("That Project has no folder yet.");
         const threadId = randomUUID();
-        // No level is named, so the thread takes the Project's own.
+        // With no level named, the thread takes the Project's own.
         const created = await workThreadServiceWithWorkflows.execute(window, {
           kind: "create-work-thread",
           threadId,
           projectId: project.id,
           title: input.title,
-          providerInstanceId: settings.defaultProviderInstanceId,
-          modelId: settings.defaultModelId,
+          ...(input.level === undefined ? {} : { access: input.level }),
+          providerInstanceId,
+          modelId,
           hostId: LOCAL_HOST_ID,
           bindingRevisionId: binding.revisionId,
         });
@@ -2543,6 +3157,147 @@ export function wireWork(deps: WorkDependencies) {
         );
       }
     };
+    const crossProjectLaunchHost = createCrossProjectLaunchHost({
+      readProject: (projectId) => {
+        try {
+          return persistence.readProject(decodeProjectId(projectId));
+        } catch {
+          return undefined;
+        }
+      },
+      codeSettings: () => persistence.readCodeSettings()?.settings,
+      workDefaultAccess: () => workThreadProjection.settings()?.defaultAccess,
+      // Code's start refuses a window its own check refuses; Work's create
+      // admits any window that reaches the Project, which the tool checked.
+      windowMayStartIn: (windowId, project) =>
+        project.type !== "code" || canAccessCodeProject(decodeWindowId(windowId), project.id),
+      defaultModel: (mode) => {
+        if (mode === "code") {
+          const model = persistence.readCodeSettings()?.settings.defaultModel;
+          return model === undefined
+            ? undefined
+            : {
+                providerInstanceId: String(model.providerInstanceId),
+                modelId: String(model.modelId),
+              };
+        }
+        const settings = workThreadProjection.settings();
+        return settings?.defaultProviderInstanceId === undefined ||
+          settings.defaultModelId === undefined
+          ? undefined
+          : {
+              providerInstanceId: String(settings.defaultProviderInstanceId),
+              modelId: String(settings.defaultModelId),
+            };
+      },
+      providerModels: providerModelsNow,
+      startProjectThread: async (input) => {
+        const started = await startProjectThread(input);
+        return started.status === "started"
+          ? { status: "started", mode: started.mode, threadId: started.threadId }
+          : started;
+      },
+      sendTurn: sendSideTaskTurn,
+      ...(deps.structuredOutputs === undefined
+        ? {}
+        : { structuredOutputs: deps.structuredOutputs }),
+    });
+    /**
+     * `octant_threads` for one caller Work thread: a Work turn's own, or the
+     * parent thread of a helper, which reads with its parent turn's scope and
+     * acts at its own level. Everything but the caller is the host's.
+     */
+    const workThreadsToolsFor: WorkThreadsToolsFor = (caller) => {
+      const { thread, windowId, reader } = caller;
+      // The other open Work threads of this Project (and on person-started turns,
+      // every open Work and Code thread this window can reach plus connected hub
+      // members), to read and to message: a Work turn carries the messages its
+      // siblings left it.
+      const fallbackWorkSource = workSiblingThreadSource(
+        {
+          threads: () => workThreadProjection.list(),
+          thread: (threadId) => workThreadProjection.read(threadId),
+          activity: observeWorkThreadRuntime,
+          turnUpdates: (threadId) => workTurnProjection.listForThread(threadId),
+          mentions: workThreadMentions,
+        },
+        windowId,
+      );
+      const askApproval = caller.askApproval ?? (async () => "unavailable" as const);
+      return createThreadsTools({
+        mode: "work",
+        windowId,
+        ...(caller.helper === true ? { helper: true } : {}),
+        service: siblingThreadsService,
+        messaging: agentMessageService,
+        ...(caller.helper === true ? {} : { coordinator: workCoordinatorService }),
+        source:
+          deps.hostSiblingThreadsSlot === undefined
+            ? fallbackWorkSource
+            : hostSiblingThreadSource({
+                slot: deps.hostSiblingThreadsSlot,
+                callerMode: "work",
+                windowId,
+                widerView: !isRestrictedDeviceScope(windowId),
+                hubReads: caller.hubReads,
+                callerProviderInstanceId: reader.providerInstanceId,
+                callerModelId: reader.modelId,
+                fallback: fallbackWorkSource,
+              }),
+        callerThreadId: String(thread.id),
+        connectorHistory: {
+          providerInstanceId: reader.providerInstanceId,
+          policy: deps.connectorHistory,
+        },
+        toolConstraints: [],
+        profileDisplayName: "the bound profile",
+        lifecycle: workThreadActionsFor({
+          windowId,
+          callerProviderInstanceId: reader.providerInstanceId,
+          askApproval,
+          callerAccess: caller.callerAccess,
+        }),
+        deviceRestricted: isRestrictedDeviceScope(windowId),
+        ...(deps.codeThreadReads === undefined ? {} : { codeReads: deps.codeThreadReads }),
+        // A Code thread stands in another Project; acting on one, and
+        // launching into another Project, go through the host's own
+        // paths as this caller's window, with the card on its thread.
+        otherModeLifecycle: () =>
+          deps.codeThreadActionsFor?.({
+            windowId,
+            callerProviderInstanceId: reader.providerInstanceId,
+            askApproval,
+            outsideCaller: {
+              threadId: String(thread.id),
+              projectId: String(thread.projectId),
+            },
+          }),
+        launchAcross: createCrossProjectLaunch({
+          uuid: randomUUID,
+          clock: () => new Date().toISOString(),
+          callerLevel: caller.callerAccess,
+          ...crossProjectLaunchHost,
+          recordExternalContentIngestion: (mark) => externalContentIngestionStore.record(mark),
+          askApproval,
+        }),
+        // Plan reads its siblings and sends them nothing.
+        readPosture: caller.readPosture,
+        ...(caller.callerAccess === undefined ? {} : { callerAccess: caller.callerAccess }),
+        strict: () => resolveThreadStrict(String(thread.id)),
+        askApproval,
+        readsPerTurn: () =>
+          (persistence.readShellSettings()?.settings ?? defaultShellSettings())
+            .siblingThreadReadsPerTurn,
+        waitsPerTurn: () =>
+          (persistence.readShellSettings()?.settings ?? defaultShellSettings())
+            .siblingThreadWaitsPerTurn,
+      });
+    };
+    if (deps.workThreadActionsSlot !== undefined)
+      deps.workThreadActionsSlot.current = {
+        actions: (input) => workThreadActionsFor(input),
+        launchHost: crossProjectLaunchHost,
+      };
     followUpCreation.current = {
       chat: chatService,
       work: workThreadServiceWithWorkflows,
@@ -2595,6 +3350,51 @@ export function wireWork(deps: WorkDependencies) {
             .get(String(threadId), String(attachmentId)) !== undefined
         );
       },
+    });
+    /**
+     * Journals a message on the thread's running turn, as the transcript shows
+     * a steered one: the turn that took it is the thread's newest, or the Code
+     * turn named. A decline reason the runtime took with its denial is shown
+     * the same way, as its answerer's message, and is never marked as typed.
+     */
+    const recordMessageInTurn = (input: {
+      readonly mode: "work" | "code";
+      readonly threadId: string;
+      readonly messageId: string;
+      readonly body: string;
+      readonly turnKey?: string;
+      readonly actor?: EventActor;
+    }): boolean => {
+      const turnKey =
+        input.turnKey ??
+        (input.mode === "work"
+          ? workTurnProjection.latestForThread(decodeWorkThreadId(input.threadId))?.requestId
+          : persistence.journal.latestThreadEvents({
+              aggregateType: "code-operation",
+              threadId: input.threadId,
+              kind: "conversation-turn-started",
+              limit: 1,
+            })[0]?.aggregateId);
+      if (turnKey === undefined) return false;
+      const record = journalThreadMessageSteered(persistence.journal, {
+        mode: input.mode,
+        threadId: input.threadId,
+        turnKey: String(turnKey),
+        messageId: input.messageId,
+        body: input.body,
+        steeredAt: new Date().toISOString(),
+        uuid: randomUUID,
+        actor: input.actor ?? { kind: "local-user", actorId: OCTANT_LOCAL_ACTOR_ID },
+      });
+      // Work keeps its turns in memory; the journal rebuilds them at start.
+      if (input.mode === "work") workTurnService.showSteeredMessage(record);
+      return true;
+    };
+    declineReasonHolder.record = recordDeclineReasonAsMessageSent({
+      record: ({ messageId, ...input }) => {
+        recordMessageInTurn({ ...input, messageId: messageId ?? randomUUID() });
+      },
+      service: threadSecretFacts.service,
     });
     const threadMessageQueuePort = createThreadMessageQueuePort({
       persistence,
@@ -2662,34 +3462,17 @@ export function wireWork(deps: WorkDependencies) {
         // The turn that took the message is the thread's newest: it was
         // running when the runtime accepted it.
         recordSteered: ({ scope, messageId, body, typedByPerson }) => {
+          if (scope.mode === "chat") return;
           const threadId = String(scope.threadId);
-          const turnKey =
-            scope.mode === "work"
-              ? workTurnProjection.latestForThread(decodeWorkThreadId(threadId))?.requestId
-              : scope.mode === "code"
-                ? persistence.journal.latestThreadEvents({
-                    aggregateType: "code-operation",
-                    threadId,
-                    kind: "conversation-turn-started",
-                    limit: 1,
-                  })[0]?.aggregateId
-                : undefined;
-          if (turnKey === undefined || scope.mode === "chat") return;
-          const record = journalThreadMessageSteered(persistence.journal, {
+          const recorded = recordMessageInTurn({
             mode: scope.mode,
             threadId,
-            turnKey: String(turnKey),
             messageId: String(messageId),
             body,
-            steeredAt: new Date().toISOString(),
-            uuid: randomUUID,
-            actor: { kind: "local-user", actorId: OCTANT_LOCAL_ACTOR_ID },
           });
-          // Work keeps its turns in memory; the journal rebuilds them at start.
-          if (scope.mode === "work") workTurnService.showSteeredMessage(record);
           // The message is its own mark: it entered a turn the person did not
           // start with it, so only its own mark makes it their typed words.
-          if (typedByPerson) {
+          if (recorded && typedByPerson) {
             personMemoryAccess.markTurnTyped({
               mode: scope.mode,
               threadId,
@@ -2885,7 +3668,7 @@ export function wireWork(deps: WorkDependencies) {
           return false;
         }
       },
-      startTurn: async (threadId, prompt) => {
+      startTurn: async (threadId, prompt, submissionId, current) => {
         if (
           !enabledModes(
             persistence.readShellSettings()?.settings ?? defaultShellSettings(),
@@ -2897,28 +3680,40 @@ export function wireWork(deps: WorkDependencies) {
         if (thread === undefined || thread.bindingRevisionId === undefined) {
           return { status: "refused", message: "The Work thread is unavailable." };
         }
-        if (workTurnService.isTurnActive(thread.id)) return { status: "busy" };
-        const requestId = randomUUID();
+        const requestId = submissionId ?? randomUUID();
+        if (
+          submissionId !== undefined &&
+          workTurnProjection.lookup(decodeWorkTurnRequestId(requestId))?.threadId === thread.id
+        ) {
+          return { status: "started", turnId: requestId };
+        }
+        if (workTurnService.isTurnActive(thread.id) || workTurnService.isTurnStarting(thread.id)) {
+          return { status: "busy" };
+        }
         return await wakeupTurnOutcome(
-          workTurnService.startHostTurn(ROUTINE_HOST_SCOPE_ID, {
-            kind: "start-work-thread-turn",
-            requestId: decodeWorkTurnRequestId(requestId),
-            threadId: thread.id,
-            turnId: decodeWorkTurnId(randomUUID()),
-            prompt,
-            authority: {
-              hostId: LOCAL_HOST_ID,
-              projectId: thread.projectId,
-              bindingRevisionId: thread.bindingRevisionId,
-              workingDirectory: thread.workingDirectory ?? ".",
-              ...(thread.workingFolderId === undefined
-                ? {}
-                : { workingFolderId: thread.workingFolderId }),
-              confinementPosture: "project-root-confined",
-              providerInstanceId: thread.providerInstanceId,
-              modelId: thread.modelId,
+          workTurnService.startHostTurn(
+            ROUTINE_HOST_SCOPE_ID,
+            {
+              kind: "start-work-thread-turn",
+              requestId: decodeWorkTurnRequestId(requestId),
+              threadId: thread.id,
+              turnId: decodeWorkTurnId(submissionId ?? randomUUID()),
+              prompt,
+              authority: {
+                hostId: LOCAL_HOST_ID,
+                projectId: thread.projectId,
+                bindingRevisionId: thread.bindingRevisionId,
+                workingDirectory: thread.workingDirectory ?? ".",
+                ...(thread.workingFolderId === undefined
+                  ? {}
+                  : { workingFolderId: thread.workingFolderId }),
+                confinementPosture: "project-root-confined",
+                providerInstanceId: thread.providerInstanceId,
+                modelId: thread.modelId,
+              },
             },
-          }),
+            current === undefined ? undefined : { admissionCurrent: current },
+          ),
           requestId,
         );
       },
@@ -3006,6 +3801,63 @@ export function wireWork(deps: WorkDependencies) {
       adoptNativeSession: (windowId, threadId, nativeSessionId, actor) =>
         workTurnService.adoptNativeSession(windowId, threadId, nativeSessionId, actor),
     });
+    const isWorkCoordinatorThread = (threadId: string): boolean => {
+      let thread: WorkThread | undefined;
+      try {
+        thread = workThreadProjection.read(decodeWorkThreadId(threadId));
+      } catch {
+        return false;
+      }
+      if (thread === undefined) return false;
+      return readsAsWorkCoordinator({
+        thread: {
+          id: thread.id,
+          projectId: thread.projectId,
+          lifecycle: thread.lifecycle,
+          coordinatorThreadId: thread.coordinatorThreadId,
+        },
+        designation: workCoordinatorProjection.readDesignation(thread.projectId),
+      });
+    };
+    const startWorkHostTurn = async (
+      threadId: string,
+      prompt: string,
+    ): Promise<
+      | { readonly status: "started"; readonly turnId: string }
+      | { readonly status: "refused"; readonly message: string }
+    > => {
+      const thread = workThreadProjection.read(decodeWorkThreadId(threadId));
+      if (thread === undefined || thread.bindingRevisionId === undefined) {
+        return { status: "refused", message: "The Work thread is unavailable." };
+      }
+      const requestId = randomUUID();
+      // The host starts the turn as itself, as a routine's run is started;
+      // admission rechecks the thread, its Project and its authority, and
+      // the turn runs at the thread's own level.
+      const result = await workTurnService.startFirstTurn(ROUTINE_HOST_SCOPE_ID, {
+        kind: "start-work-thread-turn",
+        requestId: decodeWorkTurnRequestId(requestId),
+        threadId: thread.id,
+        turnId: decodeWorkTurnId(randomUUID()),
+        prompt,
+        authority: {
+          hostId: LOCAL_HOST_ID,
+          projectId: thread.projectId,
+          bindingRevisionId: thread.bindingRevisionId,
+          workingDirectory: thread.workingDirectory ?? ".",
+          ...(thread.workingFolderId === undefined
+            ? {}
+            : { workingFolderId: thread.workingFolderId }),
+          confinementPosture: "project-root-confined",
+          providerInstanceId: thread.providerInstanceId,
+          modelId: thread.modelId,
+        },
+      });
+      return result.kind === "accepted"
+        ? { status: "started", turnId: requestId }
+        : { status: "refused", message: "The turn was not admitted." };
+    };
+    const workCoordinatorCounts = createCoordinatorCountStore(persistence.connection);
     // A message wakes a Work thread whose switch is on, as it wakes a Code
     // thread, counted in the store Code's wakes use so a restart keeps the
     // hourly and round bounds.
@@ -3027,6 +3879,11 @@ export function wireWork(deps: WorkDependencies) {
               lifecycle: thread.lifecycle,
               messageWake: thread.messageWake === true,
               completed: thread.completedAt !== undefined,
+              access: thread.access,
+              ...(thread.coordinatorThreadId === undefined
+                ? {}
+                : { coordinatorThreadId: String(thread.coordinatorThreadId) }),
+              ...(thread.coordinatorWakeOff === true ? { coordinatorWakeOff: true } : {}),
             };
       },
       turnActive: (threadId) => workTurnService.isTurnActive(decodeWorkThreadId(threadId)),
@@ -3034,42 +3891,79 @@ export function wireWork(deps: WorkDependencies) {
         const latest = workTurnProjection.latestForThread(decodeWorkThreadId(threadId));
         return latest === undefined ? undefined : String(latest.requestId);
       },
-      startHostTurn: async (threadId, prompt) => {
-        const thread = workThreadProjection.read(decodeWorkThreadId(threadId));
-        if (thread === undefined || thread.bindingRevisionId === undefined) {
-          return { status: "refused", message: "The Work thread is unavailable." };
-        }
-        const requestId = randomUUID();
-        // The host starts the turn as itself, as a routine's run is started;
-        // admission rechecks the thread, its Project and its authority, and
-        // the turn runs at the thread's own level.
-        const result = await workTurnService.startFirstTurn(ROUTINE_HOST_SCOPE_ID, {
-          kind: "start-work-thread-turn",
-          requestId: decodeWorkTurnRequestId(requestId),
-          threadId: thread.id,
-          turnId: decodeWorkTurnId(randomUUID()),
-          prompt,
-          authority: {
-            hostId: LOCAL_HOST_ID,
-            projectId: thread.projectId,
-            bindingRevisionId: thread.bindingRevisionId,
-            workingDirectory: thread.workingDirectory ?? ".",
-            ...(thread.workingFolderId === undefined
-              ? {}
-              : { workingFolderId: thread.workingFolderId }),
-            confinementPosture: "project-root-confined",
-            providerInstanceId: thread.providerInstanceId,
-            modelId: thread.modelId,
-          },
-        });
-        return result.kind === "accepted"
-          ? { status: "started", turnId: requestId }
-          : { status: "refused", message: "The turn was not admitted." };
-      },
-      counts: createCoordinatorCountStore(persistence.connection),
+      startHostTurn: startWorkHostTurn,
+      counts: workCoordinatorCounts,
       now: () => Date.now(),
       onError: (message, error) => console.error(`[work-wake] ${message}`, error),
     });
+    const workCoordinatorService = new WorkCoordinatorService({
+      journal: persistence.journal,
+      projection: workCoordinatorProjection,
+      readProject: (projectId) => persistence.readProject(projectId),
+      readThread: (threadId) => workThreadProjection.read(threadId),
+      readThreads: () => workThreadProjection.list(),
+      readSettings: () => workThreadProjection.settings(),
+      canAccessProject: (windowId, projectId) =>
+        isPairedDeviceScope(windowId)
+          ? persistence.readProject(projectId)?.type === "work"
+          : windowHoldsProject(windowId, projectId, "work"),
+      providerKnown: (providerInstanceId) => {
+        try {
+          return (
+            persistence.readProviderInstance(decodeProviderInstanceId(providerInstanceId)) !==
+            undefined
+          );
+        } catch {
+          return false;
+        }
+      },
+      isMarked: (threadId) =>
+        readThreadExternalContentTaint(persistence.connection, threadId).externalContentIngested,
+      isStrict: (threadId) => resolveThreadStrict(threadId),
+      threadState: (threadId) => {
+        const thread = workThreadProjection.read(threadId);
+        if (thread === undefined) return undefined;
+        return workSiblingThreadState(thread, {
+          activity: observeWorkThreadRuntime,
+          turnUpdates: (id) => workTurnProjection.listForThread(id),
+        }).state;
+      },
+      latestTurnId: (threadId) => {
+        const latest = workTurnProjection.latestForThread(threadId);
+        return latest === undefined ? undefined : String(latest.requestId);
+      },
+      resolveWorkingDirectory: resolveBoundThreadWorkingDirectory,
+      createThread: async (windowId, creation, executionContext) => {
+        try {
+          return await workThreadServiceWithWorkflows.execute(windowId, creation, executionContext);
+        } catch (error) {
+          if (error instanceof WorkThreadServiceError) {
+            return { kind: "creation-not-started", failure: error.failure };
+          }
+          throw error;
+        }
+      },
+      startHostTurn: (threadId, prompt) => startWorkHostTurn(String(threadId), prompt),
+      enableMessageWake: (threadId, actor) =>
+        workThreadService.enableMessageWakeForCoordinator(threadId, actor),
+      counts: workCoordinatorCounts,
+      uuid: randomUUID,
+      clock: () => new Date().toISOString(),
+      now: () => Date.now(),
+      onWorkerNotice: ({ coordinatorThreadId, workerThreadId, state }) =>
+        workMessageWake.wakeForWorkerNotice({
+          coordinatorThreadId: String(coordinatorThreadId),
+          workerThreadId: String(workerThreadId),
+          state,
+        }),
+    });
+    const workCoordinatorSweepTimer = setInterval(() => {
+      void workCoordinatorService.sweep().catch((error: unknown) => {
+        console.error("[work-coordinator] Sweep failed.", error);
+      });
+    }, 5_000);
+    workCoordinatorSweepTimer.unref();
+    yield* Effect.addFinalizer(() => Effect.sync(() => clearInterval(workCoordinatorSweepTimer)));
     const unsubscribeWorkMessageWake = persistence.journal.subscribeCommitted((append) =>
       workMessageWake.onCommittedEvents(append.events),
     );
@@ -3155,9 +4049,21 @@ export function wireWork(deps: WorkDependencies) {
         await threadMessageQueue.awaitIdle();
       }),
     );
+    const closeSecretCards = closeSecretCardsOnMessage({
+      service: threadSecretFacts.service,
+      threadProjectId: codeOrWorkThreadProjectId({
+        readCodeThread: (threadId) => persistence.readCodeThread(threadId),
+        readWorkThread: (threadId) => workThreadProjection.read(threadId),
+      }),
+      hubActScope: deps.hubActScopeSlot.current,
+    });
     const threadMessageQueueRoutes = createThreadMessageQueueRouteHandler({
       service: threadMessageQueue,
       windowAuthorityStore,
+      // A message cancels a move the thread's agent asked for that waits for its turn.
+      onPersonWrote: (scope) =>
+        deps.threadMoveHolds.personWrote({ mode: scope.mode, threadId: String(scope.threadId) }),
+      onMessageSent: closeSecretCards,
     });
     // A wake-up is read and cancelled where its thread can be opened: a
     // window holding the Work Project, or reaching the Code Project. A device
@@ -3211,8 +4117,11 @@ export function wireWork(deps: WorkDependencies) {
       workSessionRoutes,
       workThreadWakeupPort,
       workArtifactProjection,
+      workCoordinatorService,
       workThreadService,
       workThreadMentions,
+      workThreadReads,
+      workThreadsToolsFor,
       observeWorkThreadRuntime,
       onWorkTurnCancelled,
       workThreadServiceWithWorkflows,

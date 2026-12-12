@@ -4,7 +4,11 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { createFakeSandboxConfinement } from "./process/fakeSandboxConfinement";
-import { createGitCommandEnvironment, GitEnvironmentPort } from "./gitEnvironmentPort";
+import {
+  createGitCommandEnvironment,
+  createHostGitEnvironment,
+  GitEnvironmentPort,
+} from "./gitEnvironmentPort";
 
 const directories: string[] = [];
 
@@ -25,6 +29,22 @@ afterEach(() => {
 });
 
 describe("GitEnvironmentPort", () => {
+  it("gives the host's own Git its configuration and credentials but never a prompt", () => {
+    expect(
+      createHostGitEnvironment({ PATH: "/usr/bin", HOME: "/home/test", SSH_AUTH_SOCK: "/agent" }),
+    ).toMatchObject({
+      PATH: "/usr/bin",
+      HOME: "/home/test",
+      SSH_AUTH_SOCK: "/agent",
+      GIT_TERMINAL_PROMPT: "0",
+      GCM_INTERACTIVE: "Never",
+    });
+    // Apple's Git keeps the keychain credential helper in system configuration.
+    expect(createHostGitEnvironment({ PATH: "/usr/bin" })).not.toHaveProperty(
+      "GIT_CONFIG_NOSYSTEM",
+    );
+  });
+
   it("creates a prompt-disabled allowlisted environment for every Git port", () => {
     expect(
       createGitCommandEnvironment({
@@ -109,6 +129,7 @@ describe("GitEnvironmentPort", () => {
 
     expect(observed).toMatchObject({
       status: "ready",
+      changedFileCount: 2,
       changedFiles: {
         files: [
           { path: "NOTES.md", change: "untracked" },
@@ -118,6 +139,76 @@ describe("GitEnvironmentPort", () => {
         truncated: false,
       },
     });
+  });
+
+  it("counts commits ahead of the branch's upstream when one is configured, and leaves it absent otherwise", async () => {
+    const root = temporaryDirectory();
+    const remote = join(root, "remote.git");
+    const repository = join(root, "repository");
+    mkdirSync(remote);
+    mkdirSync(repository);
+    git(remote, "init", "--bare", "--initial-branch=main");
+    git(repository, "init", "--initial-branch=main");
+    git(repository, "config", "user.name", "Octant Test");
+    git(repository, "config", "user.email", "test@octant.local");
+    writeFileSync(join(repository, "README.md"), "one\n");
+    git(repository, "add", "README.md");
+    git(repository, "commit", "-m", "initial");
+    const port = new GitEnvironmentPort(undefined, confinedOptions());
+
+    const withoutUpstream = await port.observe(realpathSync(repository));
+    expect(withoutUpstream).toMatchObject({ status: "ready" });
+    expect(
+      "commitsAhead" in withoutUpstream ? withoutUpstream.commitsAhead : undefined,
+    ).toBeUndefined();
+
+    git(repository, "remote", "add", "origin", remote);
+    git(repository, "push", "-u", "origin", "main");
+    writeFileSync(join(repository, "README.md"), "one\ntwo\n");
+    git(repository, "add", "README.md");
+    git(repository, "commit", "-m", "second");
+    writeFileSync(join(repository, "README.md"), "one\ntwo\nthree\n");
+    git(repository, "add", "README.md");
+    git(repository, "commit", "-m", "third");
+
+    expect(await port.observe(realpathSync(repository))).toMatchObject({
+      status: "ready",
+      commitsAhead: 2,
+    });
+  });
+
+  it("counts commits behind the delivery remote's branch from the last fetch, and says nothing without one", async () => {
+    const root = temporaryDirectory();
+    const remote = join(root, "remote.git");
+    const repository = join(root, "repository");
+    const other = join(root, "other");
+    mkdirSync(remote);
+    mkdirSync(repository);
+    git(remote, "init", "--bare", "--initial-branch=main");
+    git(repository, "init", "--initial-branch=main");
+    git(repository, "config", "user.name", "Octant Test");
+    git(repository, "config", "user.email", "test@octant.local");
+    writeFileSync(join(repository, "README.md"), "one\n");
+    git(repository, "add", "README.md");
+    git(repository, "commit", "-m", "initial");
+    git(repository, "remote", "add", "origin", remote);
+    git(repository, "push", "origin", "main");
+    git(root, "clone", "--quiet", remote, other);
+    git(other, "config", "user.name", "Octant Test");
+    git(other, "config", "user.email", "test@octant.local");
+    git(other, "commit", "--allow-empty", "-m", "second");
+    git(other, "commit", "--allow-empty", "-m", "third");
+    git(other, "push", "origin", "main");
+    const port = new GitEnvironmentPort(undefined, confinedOptions());
+    const checkout = realpathSync(repository);
+
+    // No fetch has seen the new commits yet, and no ref names the other branch.
+    await expect(port.commitsBehind(checkout, "origin", "main")).resolves.toBe(0);
+    await expect(port.commitsBehind(checkout, "origin", "absent")).resolves.toBeUndefined();
+    await expect(port.commitsBehind(checkout, "--upload-pack=x", "main")).resolves.toBeUndefined();
+
+    git(repository, "fetch", "--quiet", "origin");
+    await expect(port.commitsBehind(checkout, "origin", "main")).resolves.toBe(2);
   });
 
   it("counts a renamed file's lines from both its old and new path", async () => {

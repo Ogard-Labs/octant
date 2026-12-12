@@ -17,6 +17,7 @@ import { ProjectSidebarSection } from "../projects/ProjectSidebarSection";
 import { FloatingEnvironment } from "../shell/FloatingEnvironment";
 import { ShellFrame } from "../shell/ShellFrame";
 import { ShellSidebar } from "../shell/ShellSidebar";
+import type { SidebarThreadSearchModel } from "../shell/SidebarThreadSearch";
 import { usePrefersReducedMotion } from "../shell/useShellPresentation";
 import { WindowControls } from "../shell/WindowControls";
 import { AppBackdrop } from "../theme/AppBackdrop";
@@ -42,6 +43,15 @@ import { SHELL_WINDOW_CONTROLS } from "./shellFixtures";
  */
 
 const noop = (): void => undefined;
+
+/** The sidebar's search with nothing typed, as the window always hands it one. */
+const IDLE_SEARCH: SidebarThreadSearchModel = {
+  query: "",
+  onQueryChange: noop,
+  contentStatus: "idle",
+  onOpen: noop,
+  onShowAll: noop,
+};
 
 const WINDOW_ID = "00000000-0000-4000-8000-000000000301";
 
@@ -426,7 +436,6 @@ function Sidebar(props: { readonly coveredByWorkspace: boolean }) {
       onOpenArchive={noop}
       onOpenNavigator={noop}
       onOpenSettings={noop}
-      onSelectMode={noop}
       projectSection={
         <ProjectSidebarSection
           activityMode="code"
@@ -440,11 +449,25 @@ function Sidebar(props: { readonly coveredByWorkspace: boolean }) {
           onRestore={noop}
           onSelectThread={noop}
           projects={[CODE_PROJECT]}
+          projectViewsEnabled
+          projectViewsMode="code"
           threads={SIDEBAR_THREADS}
         />
       }
+      // The window as a new install draws it: the icon rail beside the open
+      // sidebar. Without it these scenes drew the sidebar of the Icon rail
+      // choices When hidden and Never, with its own destination rows and
+      // profile row, which the shell scenes already cover.
+      railBeside
+      railPins={{
+        projects: [
+          { id: String(CODE_PROJECT.id), name: CODE_PROJECT.name, active: true, onOpen: noop },
+        ],
+        onUnpin: noop,
+      }}
       settings={{ ...defaultShellSettings(), userProfile: PROFILE }}
       settingsShortcut="⌘,"
+      threadSearch={IDLE_SEARCH}
       workspace={{ ...defaultWindowWorkspace(decodeWindowId(WINDOW_ID)), activeMode: "code" }}
     />
   );
@@ -554,6 +577,7 @@ function GroundScene(props: {
         onCommitSidebarWidth={noop}
         onPreviewSidebarWidth={noop}
         sidebar={<Sidebar coveredByWorkspace={behindEverything && resolved.coversSidebar} />}
+        sidebarRailBeside
         sidebarResizable={false}
         sidebarVibrancyMode={accessibleTheme(props.ground).sidebarBackground.vibrancyMode}
         sidebarWidth={280}

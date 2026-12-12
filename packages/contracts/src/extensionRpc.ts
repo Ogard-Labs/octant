@@ -16,6 +16,7 @@ import {
   ExtensionContentDigest,
   ExtensionDiagnostic,
   ExtensionEffectivePackageState,
+  ExtensionHomeWidgetDeclaration,
   ExtensionLanguageServerDeclaration,
   ExtensionDebugAdapterDeclaration,
   ExtensionLicense,
@@ -123,6 +124,17 @@ export const ExtensionToolApproval = Schema.Struct({
   /** Present when the thread has taken in outside content; see `ApprovalOutsideContent`. */
   outsideContent: Schema.optional(ApprovalOutsideContent),
   googleApproval: Schema.optional(GoogleToolApproval),
+  /**
+   * A connector app's page asked for this call, not the model. Its answer
+   * covers this call alone: allow once or decline.
+   */
+  askedByApp: Schema.optional(Schema.Literal(true)),
+  /**
+   * With `askedByApp`: the app asks to send `inputJson` as the person's
+   * message, or to save the files it names, one name per line, rather than
+   * to run a tool.
+   */
+  appAsks: Schema.optional(Schema.Literals(["message", "save-files"])),
 }).annotate(personDecides);
 export type ExtensionToolApproval = typeof ExtensionToolApproval.Type;
 
@@ -967,8 +979,9 @@ export const decodeExtensionPackageReviewLanguageServer = Schema.decodeUnknownSy
 /**
  * What a person reviews before a debug adapter can run: the binary the host
  * will start, that file's own digest, the runtimes it labels, the `launch`
- * body it sends with its placeholders, whether it takes a debug port, and
- * whether it also debugs the child processes of the program it starts.
+ * body it sends with its placeholders, whether it takes a debug port, whether
+ * it also debugs the child processes of the program it starts, and any `attach`
+ * bodies it declares for running processes.
  */
 export const ExtensionPackageReviewDebugAdapter = Schema.Struct({
   runtimes: ExtensionDebugAdapterDeclaration.fields.runtimes,
@@ -977,6 +990,7 @@ export const ExtensionPackageReviewDebugAdapter = Schema.Struct({
   debugPorts: ExtensionDebugAdapterDeclaration.fields.debugPorts,
   childSessions: ExtensionDebugAdapterDeclaration.fields.childSessions,
   childAnnouncement: ExtensionDebugAdapterDeclaration.fields.childAnnouncement,
+  attach: ExtensionDebugAdapterDeclaration.fields.attach,
   binary: PackageRelativePath,
   binaryDigest: ExtensionContentDigest,
 });
@@ -994,6 +1008,7 @@ export const ExtensionPackageReviewComponent = Schema.Struct({
   instructions: Schema.optional(boundedText(MAX_SKILL_PREVIEW_INSTRUCTIONS_LENGTH)),
   languageServer: Schema.optional(ExtensionPackageReviewLanguageServer),
   debugAdapter: Schema.optional(ExtensionPackageReviewDebugAdapter),
+  homeWidget: Schema.optional(ExtensionHomeWidgetDeclaration),
 });
 export type ExtensionPackageReviewComponent = typeof ExtensionPackageReviewComponent.Type;
 

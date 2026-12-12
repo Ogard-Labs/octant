@@ -343,7 +343,13 @@ export class ProductFeedbackService {
       if (execution.signal?.aborted || !current())
         return { kind: "feedback-refused", reason: "thread-unavailable" };
       if (observed.status === "unavailable")
-        return { kind: "feedback-refused", reason: "surface-unavailable" };
+        return {
+          kind: "feedback-refused",
+          reason:
+            observed.reason === "child-frame-unavailable"
+              ? "frame-unavailable"
+              : "surface-unavailable",
+        };
       if (observed.status === "no-element")
         return { kind: "feedback-refused", reason: "element-unavailable" };
       const provenance = productFeedbackProvenance({ surface: "browser" }).element;
@@ -355,6 +361,8 @@ export class ProductFeedbackService {
         ...(observed.url === undefined ? {} : { url: observed.url }),
         ...(observed.title === undefined ? {} : { title: observed.title }),
         ...(observed.markup === undefined ? {} : { markup: observed.markup }),
+        ...(observed.component === undefined ? {} : { component: observed.component }),
+        ...(observed.frameUrl === undefined ? {} : { frameUrl: observed.frameUrl }),
         styles: (observed.element.context?.styles ?? []).filter((style) =>
           reported.has(style.property),
         ),

@@ -30,6 +30,7 @@ import type {
   BrowserActionKind,
   BrowserActionRequest,
   BrowserCaptureNotKeptReason,
+  BrowserRecordingEnding,
   BrowserCaptureId,
   BrowserContextId,
   BrowserProfile,
@@ -53,25 +54,33 @@ import {
   ArrowLeft,
   ArrowRight,
   Camera,
-  Globe2,
+  Globe,
+  History,
   ExternalLink,
   Ellipsis,
   Eye,
   Hand,
   KeyRound,
-  Laptop,
-  LockKeyhole,
+  HostTower,
+  Lock,
   LogOut,
   MessageSquarePlus,
+  Minus,
   MousePointerClick,
   PanelRight,
   PenLine,
-  RefreshCcw,
+  Plus,
+  Radio,
+  RefreshCw,
   Square,
+  Terminal,
   Type,
+  RotateCcw,
   RotateCw,
+  Search,
   ShieldCheck,
   Undo2,
+  Video,
   X,
 } from "../ui/icons";
 import { useEffect, useId, useMemo, useRef, useState } from "react";
@@ -94,6 +103,8 @@ import type { OctantHostBridge } from "../shell/hostBridge";
 import { useNativeBrowserSurface } from "./useNativeBrowserSurface";
 import { BrowserMarkupStage, type MarkupNotice } from "./BrowserMarkupStage";
 import { PairedBrowserHoldStage } from "./PairedBrowserHoldStage";
+import { BrowserFindRow } from "./BrowserFindRow";
+import { BrowserPageRow } from "../shell/BrowserPageRow";
 import {
   MAX_WAITING_OFFERS,
   threadImageOfferKey,
@@ -104,6 +115,7 @@ import { useLocalServersController } from "../environment/useLocalServersControl
 import { readRecentBrowserPages, recordRecentBrowserPage } from "./recentBrowserPages";
 import { recallPageFavicon, rememberPageFavicon } from "./pageFavicons";
 import { PageFavicon } from "../shell/PageFavicon";
+import { BrowserCookieImportDialog } from "./BrowserCookieImportDialog";
 import { BrowserProfileControl, browserProfileMenuItems } from "./BrowserProfileControl";
 import {
   BrowserExtensionsButton,
@@ -121,10 +133,12 @@ import {
 import {
   profileChoiceOf,
   readRememberedProfileChoice,
+  webHostnameOf,
   writeRememberedProfileChoice,
 } from "./browserProfileCopy";
 import { makeBrowserToolAction, normalizeBrowserUrl } from "./browserNavigation";
 import { RENDERER_OVERLAY_SELECTOR } from "./rendererOverlaySelector";
+import { useHeadlessPageWatch } from "./useHeadlessPageWatch";
 import { OctantSpinner } from "../ui/base/OctantSpinner";
 import { OctantStatusDot } from "../ui/base/OctantStatusDot";
 
@@ -194,6 +208,8 @@ export function BrowserWorkspace(props: BrowserWorkspaceProps) {
   const [scope, setScope] = useState<BrowserThreadScope>();
   const [snapshot, setSnapshot] = useState<BrowserAutomationSnapshot>();
   const [pairedLease, setPairedLease] = useState<BrowserAutomationSnapshot["pairedLease"]>();
+  // A take-over waits for the agent's running step before the page is held.
+  const [takingOver, setTakingOver] = useState(false);
   const [agentRead, setAgentRead] = useState<{
     readonly client: BrowserAutomationClient;
     readonly threadId: string;
@@ -233,6 +249,10 @@ export function BrowserWorkspace(props: BrowserWorkspaceProps) {
   const markupRequest = useRef(0);
   const chrome = useRef<HTMLElement>(null);
   const moreAnchor = useRef<HTMLSpanElement>(null);
+  // Whether Shift was held as a More item was chosen: Shift on Screenshot
+  // records instead. Read here, where the menu's events pass through, so the
+  // shared menu needs no Browser-only argument.
+  const moreShift = useRef(false);
   // The more menu's trigger button, found when focus returns to it.
   const moreTrigger = useMemo(
     () => ({
@@ -243,7 +263,22 @@ export function BrowserWorkspace(props: BrowserWorkspaceProps) {
     [],
   );
   const [credentialRequest, setCredentialRequest] = useState(0);
+  // The find row: open or not, a count that asks its field to take focus, and
+  // where focus goes back to when it closes.
+  const [findOpen, setFindOpen] = useState(false);
+  const [findFocusRequest, setFindFocusRequest] = useState(0);
+  const findField = useRef<HTMLInputElement>(null);
+  const findReturnFocus = useRef<HTMLElement | null>(null);
+  const findFocused = useRef(false);
+  // Find pressed inside a page a paired device held: the row opens once the
+  // page is this window's again.
+  const findAwaitingReclaim = useRef<{ readonly contextId: string; readonly at: number }>(
+    undefined,
+  );
+  // The page whose zoom has left 100%, so the return to 100% is announced.
+  const [zoomLeftDefault, setZoomLeftDefault] = useState<string>();
   const [signOutRequest, setSignOutRequest] = useState(0);
+  const [importingCookies, setImportingCookies] = useState(false);
   const focusDrawButton = useRef(false);
   const [starting, setStarting] = useState(false);
   const [ownedContextId, setOwnedContextId] = useState<BrowserContextId | undefined>(
@@ -500,6 +535,17 @@ export function BrowserWorkspace(props: BrowserWorkspaceProps) {
     };
   }, [ownPage, props.client, props.startFresh, props.tab.threadId, shownContextId]);
   const nativeContext = nativeSupported && snapshot?.context?.presentation !== "headless";
+  // A headless page is shown live while the pane is visible; the polled still
+  // stands in whenever the watch is refused, withheld or dropped.
+  const liveFrame = useHeadlessPageWatch(
+    props.client.pairedControl,
+    props.tab.threadId,
+    activeContext &&
+      snapshot?.context?.presentation === "headless" &&
+      pairedLease === undefined &&
+      markupPicture === undefined,
+  );
+  const shownPicture = liveFrame ?? snapshot?.observation?.screenshotDataUrl;
   const nativeSurface = useNativeBrowserSurface({
     ...(props.hostBridge === undefined ? {} : { hostBridge: props.hostBridge }),
     ...(snapshot?.context?.contextId === undefined
@@ -510,6 +556,123 @@ export function BrowserWorkspace(props: BrowserWorkspaceProps) {
     overlaySelector: RENDERER_OVERLAY_SELECTOR,
   });
   const nativeState = nativeSurface.state;
+  // While a paired device holds the page remotely, handing it back from another
+  // window is refused until local input or this action reclaims it, so Reclaim
+  // locally is the action the person needs on desktop; Hand back moves into the
+  // more menu.
+  const remoteHolds =
+    activeContext &&
+    snapshot?.remoteHolder !== undefined &&
+    pairedLease === undefined &&
+    props.client.takeOver !== undefined;
+  // Find on page works on this window's own native page alone: never a
+  // headless picture, the embedded presentation, or a page a paired device
+  // holds, and only where the desktop bridge offers it.
+  const findBridge =
+    props.hostBridge?.findInBrowserSurface !== undefined &&
+    props.hostBridge.subscribeBrowserSurfaceFind !== undefined
+      ? {
+          find: props.hostBridge.findInBrowserSurface,
+          subscribe: props.hostBridge.subscribeBrowserSurfaceFind,
+        }
+      : undefined;
+  const findPage =
+    findBridge !== undefined &&
+    activeContext &&
+    nativeContext &&
+    nativeSurface.embedded === undefined &&
+    pairedLease === undefined &&
+    snapshot?.context !== undefined &&
+    props.tab.threadId !== undefined
+      ? {
+          ...findBridge,
+          contextId: String(snapshot.context.contextId),
+          threadId: String(props.tab.threadId),
+        }
+      : undefined;
+  const findTarget = remoteHolds ? undefined : findPage;
+  const findShown = findOpen && findTarget !== undefined;
+  // Zoom follows find's rule; the page's level comes back in its state.
+  const zoomPage = findTarget === undefined ? undefined : props.hostBridge?.zoomBrowserSurface;
+  const zoomPercent = Math.round((nativeState?.zoomFactor ?? 1) * 100);
+  const zoomPageKey =
+    zoomPage === undefined
+      ? undefined
+      : `${findTarget?.contextId}\u0000${nativeState?.activeTabId}`;
+  useEffect(() => {
+    if (zoomPageKey !== undefined && zoomPercent !== 100) setZoomLeftDefault(zoomPageKey);
+  }, [zoomPageKey, zoomPercent]);
+  // A page that never left 100% says nothing about zoom; once it has, the
+  // return to 100% is a change of text the live region announces.
+  const zoomAnnounced =
+    zoomPageKey !== undefined && (zoomPercent !== 100 || zoomLeftDefault === zoomPageKey);
+  // The find row closes with the page it searched, rather than reopening
+  // over a later page. Focus in the row goes to More, not to the window.
+  const findAvailable = findTarget !== undefined;
+  const findPageContextId = findPage?.contextId;
+  useEffect(() => {
+    if (findAvailable) {
+      const awaiting = findAwaitingReclaim.current;
+      findAwaitingReclaim.current = undefined;
+      // The pane learns of the reclaim from its poll, at most one slow
+      // interval late; a press older than that is not opened under the person.
+      if (
+        awaiting !== undefined &&
+        awaiting.contextId === findPageContextId &&
+        Date.now() - awaiting.at <= BROWSER_MAX_REFRESH_INTERVAL_MS + 1_000
+      ) {
+        findReturnFocus.current = null;
+        setFindOpen(true);
+        setFindFocusRequest((count) => count + 1);
+      }
+      return;
+    }
+    if (!remoteHolds || findAwaitingReclaim.current?.contextId !== findPageContextId)
+      findAwaitingReclaim.current = undefined;
+    setFindOpen(false);
+    findReturnFocus.current = null;
+    if (findFocused.current) {
+      findFocused.current = false;
+      moreTrigger.current?.focus();
+    }
+  }, [findAvailable, findPageContextId, remoteHolds]);
+  // The more menu hands focus back to its trigger a frame or two after it
+  // closes, so the field takes focus after that hand-back, not before it.
+  useEffect(() => {
+    if (findFocusRequest === 0) return;
+    let second = 0;
+    const first = window.requestAnimationFrame(() => {
+      second = window.requestAnimationFrame(() => {
+        findField.current?.focus();
+        findField.current?.select();
+      });
+    });
+    return () => {
+      window.cancelAnimationFrame(first);
+      window.cancelAnimationFrame(second);
+    };
+  }, [findFocusRequest]);
+  const findSubscribe = findPage?.subscribe;
+  const findHeld = useRef(remoteHolds);
+  findHeld.current = remoteHolds;
+  // The host asks for the row when Find is pressed inside the page itself.
+  // While a paired device holds the page the key reclaims it, so the request
+  // waits for that rather than being lost.
+  useEffect(() => {
+    if (findSubscribe === undefined || findPageContextId === undefined) return;
+    return findSubscribe((event) => {
+      if (event.kind !== "open" || event.contextId !== findPageContextId) return;
+      if (findHeld.current) {
+        findAwaitingReclaim.current = { contextId: findPageContextId, at: Date.now() };
+        return;
+      }
+      // Opened from the page: Close returns focus to More, not to a field an
+      // earlier search was opened from.
+      findReturnFocus.current = null;
+      setFindOpen(true);
+      setFindFocusRequest((count) => count + 1);
+    });
+  }, [findPageContextId, findSubscribe]);
   // A page that is gone leaves nothing to draw on.
   useEffect(() => {
     if (!activeContext) leaveMarkup();
@@ -587,6 +750,7 @@ export function BrowserWorkspace(props: BrowserWorkspaceProps) {
     threadId: props.tab.threadId === undefined ? undefined : String(props.tab.threadId),
     native: nativeContext,
     feedback: elementPicker,
+    forPick: true,
     ...(props.hostBridge === undefined ? {} : { bridge: props.hostBridge }),
     ...(feedbackSelectionUnavailable === undefined
       ? {}
@@ -649,13 +813,6 @@ export function BrowserWorkspace(props: BrowserWorkspaceProps) {
   const committedAddress = activeContext
     ? ((nativeContext ? nativeState?.url : undefined) ?? snapshot?.observation?.url)
     : undefined;
-  // Every page the Browser commits counts as recent, however it was reached:
-  // the address bar, a server row, a conversation link that opened its own
-  // context, or a navigation within the open page.
-  useEffect(() => {
-    if (committedAddress === undefined || !/^https?:/i.test(committedAddress)) return;
-    setRecentPages(recordRecentBrowserPage(committedAddress));
-  }, [committedAddress]);
   // The dock names this tab for the page shown here. A page the person drives
   // natively is known only to the pane, not to the server's last read; title
   // and address come from the same source so a label never pairs one page's
@@ -667,6 +824,16 @@ export function BrowserWorkspace(props: BrowserWorkspaceProps) {
   });
   const liveTitle = livePage?.title;
   const liveAddress = livePage?.url;
+  // Every page the Browser commits counts as recent, however it was reached:
+  // the address bar, a server row, a conversation link that opened its own
+  // context, or a navigation within the open page.
+  useEffect(() => {
+    if (committedAddress === undefined || !/^https?:/i.test(committedAddress)) return;
+    const titleForAddress = committedAddress === liveAddress ? liveTitle : undefined;
+    setRecentPages(
+      recordRecentBrowserPage(committedAddress, undefined, undefined, titleForAddress),
+    );
+  }, [committedAddress, liveAddress, liveTitle]);
   const reportThreadId = props.tab.threadId === undefined ? undefined : String(props.tab.threadId);
   useEffect(() => {
     if (props.dockTabId === undefined || reportThreadId === undefined) return;
@@ -697,28 +864,61 @@ export function BrowserWorkspace(props: BrowserWorkspaceProps) {
   // The person holds the page: every agent Browser call on it is refused until
   // they hand it back. The server decides; this only shows it.
   const personHasPage = activeContext && snapshot?.waitingForPerson === "take-over";
-  const driverLabel = personHasPage
-    ? snapshot?.remoteHolder === undefined
-      ? "You have the page"
-      : `Held from ${snapshot.remoteHolder.deviceName}`
-    : snapshot?.waitingForPerson === "sign-in" && snapshot.remoteHolder !== undefined
-      ? `Held from ${snapshot.remoteHolder.deviceName}`
-      : !nativeContext
-        ? "Preview"
-        : nativeSurface.failed
-          ? "Live page unavailable"
-          : nativeState?.control === "agent"
-            ? "Agent active"
-            : nativeState?.control === "user"
-              ? "You control"
-              : "Shared live page";
+  // The person's own recording runs until they stop it; its length shows in
+  // words beside the shape of the Stop control, never in colour alone.
+  // A recording the Browser took with it when it exited is said to be lost,
+  // though the page is no longer live; nothing of it can be saved.
+  const recordingLost =
+    snapshot?.recording?.by === "person" && snapshot.recording.ended?.reason === "browser-exited";
+  const personRecording = (activeContext || recordingLost) && snapshot?.recording?.by === "person";
+  // A recording the Browser stopped on its own (its size bound, a resize,
+  // another tab) no longer grows: its length stops and the words say why,
+  // until Save recording keeps it.
+  const recordingEnded = personRecording ? snapshot?.recording?.ended : undefined;
+  const recordingElapsed = useRecordingElapsed(
+    personRecording ? snapshot?.recording?.startedAt : undefined,
+    recordingEnded?.at,
+  );
+  const recordingEndedWhy =
+    recordingEnded === undefined ? undefined : recordingEndedWords(recordingEnded.reason);
+  const stopRecordingLabel = recordingEnded === undefined ? "Stop recording" : "Save recording";
+  const driverLabel = takingOver
+    ? "Taking over after the agent's current step"
+    : personHasPage
+      ? snapshot?.remoteHolder === undefined
+        ? "You have the page"
+        : `Held from ${snapshot.remoteHolder.deviceName}`
+      : snapshot?.waitingForPerson === "sign-in" && snapshot.remoteHolder !== undefined
+        ? `Held from ${snapshot.remoteHolder.deviceName}`
+        : !nativeContext
+          ? "Preview"
+          : nativeSurface.failed
+            ? "Live page unavailable"
+            : nativeState?.control === "agent"
+              ? "Agent active"
+              : nativeState?.control === "user"
+                ? "You control"
+                : "Shared live page";
   // While the agent drives a signed-in page the indicator names the profile, so
   // it is plain whose account the agent is acting as.
   const drivenProfile = storedProfileOf(snapshot?.context?.policy.profile);
-  const controlLabel =
+  const drivenLabel =
     drivenProfile !== undefined && nativeState?.control === "agent"
       ? `${driverLabel} · ${browserProfileLabel(profileChoiceOf(drivenProfile), accounts)}`
       : driverLabel;
+  const controlLabel =
+    recordingElapsed === undefined
+      ? drivenLabel
+      : recordingEndedWhy === undefined
+        ? `Recording ${recordingElapsed} · ${drivenLabel}`
+        : `Recording ended at ${recordingElapsed}: ${recordingEndedWhy} · ${drivenLabel}`;
+  // The polite live region hears that a recording runs, not its length: the
+  // length changes every second and would be read out again each time.
+  const announcedControlLabel = !personRecording
+    ? drivenLabel
+    : recordingEndedWhy === undefined
+      ? `Recording · ${drivenLabel}`
+      : `Recording ended: ${recordingEndedWhy} · ${drivenLabel}`;
 
   useEffect(() => {
     let active = true;
@@ -1155,6 +1355,51 @@ export function BrowserWorkspace(props: BrowserWorkspaceProps) {
   }
 
   /**
+   * The person's Record and Stop recording: the same route and checks as
+   * Screenshot, kept as the person's capture when it stops. Recording the page
+   * while the agent records it stops the agent's recording; the host decides.
+   */
+  async function recordPage(kind: "record-start" | "record-stop"): Promise<void> {
+    const takeCapture = props.client.takeCapture;
+    if (
+      snapshot?.context === undefined ||
+      scope === undefined ||
+      props.tab.threadId === undefined ||
+      takeCapture === undefined
+    ) {
+      return;
+    }
+    localFailure.current = false;
+    setCapturing(true);
+    setCaptureNotice(undefined);
+    setCaptureNoticeTone("warning");
+    setMessage(undefined);
+    try {
+      const next = await takeCapture.call(props.client, {
+        threadId: props.tab.threadId,
+        request: {
+          actionId: snapshot.context.actionId,
+          contextId: snapshot.context.contextId,
+          correlationId: snapshot.context.correlationId,
+          authority: scope.authority,
+          kind,
+        },
+      });
+      update(next);
+      const capture = next.observation?.capture;
+      if (kind === "record-stop" && capture?.status === "not-kept") {
+        setCaptureNotice(captureNotKeptNotice(capture.reason, "recording"));
+      }
+    } catch (error) {
+      localFailure.current = true;
+      localFailureRevision.current = currentSnapshotRevision.current ?? snapshotRevision(snapshot);
+      applyFailure(error, setStatus, setMessage);
+    } finally {
+      setCapturing(false);
+    }
+  }
+
+  /**
    * Draw on page: keep a screenshot exactly as the Screenshot control does,
    * then draw on that kept picture. No other source of pixels is read, so the
    * credential-field refusal, the journal record and the origin's taint all
@@ -1298,6 +1543,7 @@ export function BrowserWorkspace(props: BrowserWorkspaceProps) {
     if (ask === undefined) return;
     const generation = actionScopeGeneration.current;
     localFailure.current = false;
+    if (hold === "take-over") setTakingOver(true);
     try {
       const next = await ask.call(props.client, {
         threadId: activeThreadId,
@@ -1317,6 +1563,8 @@ export function BrowserWorkspace(props: BrowserWorkspaceProps) {
       localFailure.current = true;
       localFailureRevision.current = currentSnapshotRevision.current ?? snapshotRevision(snapshot);
       applyFailure(error, setStatus, setMessage);
+    } finally {
+      if (hold === "take-over") setTakingOver(false);
     }
   }
 
@@ -1735,7 +1983,7 @@ export function BrowserWorkspace(props: BrowserWorkspaceProps) {
           {
             id: "refresh",
             label: "Refresh notes",
-            icon: <RefreshCcw aria-hidden="true" size={16} />,
+            icon: <RefreshCw aria-hidden="true" size={16} />,
             disabled: feedback.busy || feedbackPointing.pointing,
             onPress: () => void feedback.refresh(),
             group: "notes",
@@ -1780,21 +2028,14 @@ export function BrowserWorkspace(props: BrowserWorkspaceProps) {
   // for how long; the words are its name and tooltip, not a row of text. At
   // rest (no page, nothing loading, the agent not blocked) it is not drawn, and
   // the availability sentence is part of the profile icon's tooltip instead.
-  const statusText = [
-    agentDriving ? undefined : agentNote.message,
-    [controlLabel, idleNote].filter((part) => part !== undefined).join(" · "),
-  ]
-    .filter((part) => part !== undefined)
-    .join(" ");
-  // While a paired device holds the page remotely, handing it back from another
-  // window is refused until local input or this action reclaims it, so Reclaim
-  // locally is the action the person needs on desktop; Hand back moves into the
-  // more menu.
-  const remoteHolds =
-    activeContext &&
-    snapshot?.remoteHolder !== undefined &&
-    pairedLease === undefined &&
-    props.client.takeOver !== undefined;
+  const statusTextOf = (label: string) =>
+    [
+      agentDriving ? undefined : agentNote.message,
+      [label, idleNote].filter((part) => part !== undefined).join(" · "),
+    ]
+      .filter((part) => part !== undefined)
+      .join(" ");
+  const statusText = statusTextOf(controlLabel);
   // Take over and Hand back hold the thread's shared page, the one the agent
   // uses. A tab that shows a page of its own, which no agent reaches, offers
   // neither: asked from there, the host would hold the shared page and answer
@@ -1837,16 +2078,20 @@ export function BrowserWorkspace(props: BrowserWorkspaceProps) {
                   title: "Use the page yourself. The agent can take it back when it needs it",
                 } as const)
               : undefined;
+  // 16 in the more menu's rows and on the toolbar's 28px buttons alike.
   const holdIcon = (hold: "hand-back" | "take-over" | "reclaim") =>
     hold === "hand-back" ? (
       <Undo2 aria-hidden="true" size={16} />
     ) : hold === "reclaim" ? (
-      <Laptop aria-hidden="true" size={16} />
+      <HostTower aria-hidden="true" size={16} />
     ) : (
       <Hand aria-hidden="true" size={16} />
     );
   const showStatus =
-    activeContext || nativeState?.loading === true || agentNote.omission !== undefined;
+    activeContext ||
+    recordingLost ||
+    nativeState?.loading === true ||
+    agentNote.omission !== undefined;
   const storedProfile = storedProfileOf(snapshot?.context?.policy.profile);
   const extensions = useBrowserExtensions({
     client: props.client,
@@ -1855,10 +2100,12 @@ export function BrowserWorkspace(props: BrowserWorkspaceProps) {
   });
   const chromeWidth = useElementWidth(chrome);
   // One predicate for the more menu's Login permission item and the control that
-  // answers it: a live native page or a person-paired device holding the page in
-  // a Work or Code thread has a review to open.
+  // answers it: a live native page or a person-paired device holding a native
+  // page in a Work or Code thread has a review to open. A headless page has no
+  // brokered fill, so the host refuses it there.
   const credentialContext =
-    (nativeContext || pairedLease !== undefined) &&
+    (nativeContext ||
+      (pairedLease !== undefined && snapshot?.context?.presentation !== "headless")) &&
     activeContext &&
     props.client.manageCredentialUse !== undefined &&
     snapshot?.context !== undefined &&
@@ -1876,11 +2123,25 @@ export function BrowserWorkspace(props: BrowserWorkspaceProps) {
     ...(activeContext && props.client.takeCapture !== undefined
       ? [
           {
+            ...(personRecording ? {} : { description: "Shift-click or Shift+Enter to record" }),
             disabled: capturing,
             icon: <Camera aria-hidden="true" size={16} />,
             label: "Screenshot",
             value: "screenshot",
           },
+          personRecording
+            ? {
+                disabled: capturing,
+                icon: <Square aria-hidden="true" size={16} />,
+                label: stopRecordingLabel,
+                value: "record-stop",
+              }
+            : {
+                disabled: capturing,
+                icon: <Video aria-hidden="true" size={16} />,
+                label: "Record",
+                value: "record-start",
+              },
         ]
       : []),
     ...(activeContext &&
@@ -1923,6 +2184,34 @@ export function BrowserWorkspace(props: BrowserWorkspaceProps) {
           },
         ]
       : []),
+    ...(findTarget === undefined
+      ? []
+      : [{ icon: <Search aria-hidden="true" size={16} />, label: "Find on page", value: "find" }]),
+    ...(zoomPage === undefined
+      ? []
+      : [
+          {
+            disabled: zoomPercent >= 500,
+            icon: <Plus aria-hidden="true" size={16} />,
+            label: "Zoom in",
+            value: "zoom-in",
+          },
+          {
+            disabled: zoomPercent <= 25,
+            icon: <Minus aria-hidden="true" size={16} />,
+            label: "Zoom out",
+            value: "zoom-out",
+          },
+          ...(zoomPercent === 100
+            ? []
+            : [
+                {
+                  icon: <RotateCcw aria-hidden="true" size={16} />,
+                  label: `Reset zoom (${zoomPercent}%)`,
+                  value: "zoom-reset",
+                },
+              ]),
+        ]),
     ...(activeContext && props.hostBridge?.openBrowserExternal !== undefined
       ? [
           {
@@ -1947,7 +2236,7 @@ export function BrowserWorkspace(props: BrowserWorkspaceProps) {
       ? [
           {
             description: agentNote.message,
-            icon: <Globe2 aria-hidden="true" size={16} />,
+            icon: <Globe aria-hidden="true" size={16} />,
             label: agentNote.remedy,
             value: "recover",
           },
@@ -1975,6 +2264,9 @@ export function BrowserWorkspace(props: BrowserWorkspaceProps) {
   // Trailing icons that do not fit move into the More menu, from the left of
   // the list; the profile is last and stays.
   const trailing: ReadonlyArray<BrowserToolbarTrailingItem> = [
+    ...(personRecording && !recordingLost && props.client.takeCapture !== undefined
+      ? [{ id: "recording" as const, width: BROWSER_BUTTON_WIDTH }]
+      : []),
     ...(showStatus ? [{ id: "status" as const, width: BROWSER_BUTTON_WIDTH }] : []),
     ...(holdAction === undefined ? [] : [{ id: "hold" as const, width: BROWSER_BUTTON_WIDTH }]),
     ...(extensions.length > 0 && storedProfile !== undefined
@@ -2017,6 +2309,13 @@ export function BrowserWorkspace(props: BrowserWorkspaceProps) {
   };
   const canSignOut =
     !taskProfileApplies && props.client.manageProfiles !== undefined && shownProfile !== "private";
+  const importTargetProfile =
+    storedProfile ?? storedProfileFor(shownProfile, scope?.authority.projectId ?? props.projectId);
+  const canImportCookies =
+    props.client.manageProfiles !== undefined &&
+    nativeSupported &&
+    importTargetProfile !== undefined;
+  const activePageHost = webHostnameOf(committedAddress);
   const moreItems: ReadonlyArray<OctantMenuItem> = [
     ...(folded.has("status")
       ? [
@@ -2041,6 +2340,16 @@ export function BrowserWorkspace(props: BrowserWorkspaceProps) {
             label: `Profile: ${item.label}${item.value === shownProfile ? " (current)" : ""}`,
             value: `profile:${item.value}`,
           })),
+          ...(canImportCookies
+            ? [
+                {
+                  disabled: profileDisabled,
+                  icon: <KeyRound aria-hidden="true" size={16} />,
+                  label: "Import cookies…",
+                  value: "profile-import-cookies",
+                },
+              ]
+            : []),
           ...(canSignOut
             ? [
                 {
@@ -2055,7 +2364,21 @@ export function BrowserWorkspace(props: BrowserWorkspaceProps) {
       : []),
     ...baseMoreItems,
   ];
-  function runMoreItem(value: string): void {
+  function openFind(returnFocus: HTMLElement | null): void {
+    if (findTarget === undefined) return;
+    if (!findOpen) findReturnFocus.current = returnFocus;
+    setFindOpen(true);
+    setFindFocusRequest((count) => count + 1);
+  }
+  function closeFind(): void {
+    setFindOpen(false);
+    findFocused.current = false;
+    const target = findReturnFocus.current;
+    findReturnFocus.current = null;
+    (target?.isConnected === true ? target : moreTrigger.current)?.focus();
+  }
+
+  function runMoreItem(value: string, modifiers?: { readonly shiftKey: boolean }): void {
     if (value.startsWith("popup:") || value.startsWith("options:")) {
       openBrowserExtension({
         value,
@@ -2071,6 +2394,10 @@ export function BrowserWorkspace(props: BrowserWorkspaceProps) {
       return;
     }
     switch (value) {
+      case "profile-import-cookies":
+        if (profileDisabled || !canImportCookies) return;
+        setImportingCookies(true);
+        return;
       case "profile-sign-out":
         if (profileDisabled) return;
         setSignOutRequest((count) => count + 1);
@@ -2081,7 +2408,13 @@ export function BrowserWorkspace(props: BrowserWorkspaceProps) {
         void holdPage(value === "hand-back" ? "hand-back" : "take-over");
         return;
       case "screenshot":
-        void takeScreenshot();
+        // Shift on Screenshot records instead, as Record does.
+        if (modifiers?.shiftKey === true && !personRecording) void recordPage("record-start");
+        else void takeScreenshot();
+        return;
+      case "record-start":
+      case "record-stop":
+        void recordPage(value);
         return;
       case "draw":
         void startMarkup();
@@ -2089,6 +2422,19 @@ export function BrowserWorkspace(props: BrowserWorkspaceProps) {
       case "pick-element":
         setCaptureNotice(undefined);
         elementPicking.toggle();
+        return;
+      case "find":
+        openFind(moreTrigger.current);
+        return;
+      case "zoom-in":
+      case "zoom-out":
+      case "zoom-reset":
+        if (findTarget !== undefined)
+          void zoomPage?.({
+            contextId: findTarget.contextId,
+            threadId: findTarget.threadId,
+            zoom: value === "zoom-in" ? "in" : value === "zoom-out" ? "out" : "reset",
+          }).catch(() => undefined);
         return;
       case "external": {
         const target = validTargetUrl(committedAddress ?? url);
@@ -2115,8 +2461,49 @@ export function BrowserWorkspace(props: BrowserWorkspaceProps) {
   return (
     <section
       aria-label="Browser automation"
-      className={`browser-workspace${notice === undefined && reopenLine === undefined ? "" : " browser-workspace--message"}${showFeedback || annotateTools.length > 0 ? " browser-workspace--feedback" : ""}`}
+      className={`browser-workspace${notice === undefined && reopenLine === undefined ? "" : " browser-workspace--message"}${showFeedback || annotateTools.length > 0 ? " browser-workspace--feedback" : ""}${findShown ? " browser-workspace--find" : ""}`}
+      onKeyDown={(event) => {
+        // Find with focus in the pane is the page's find, never the thread's.
+        // A dialog or menu opened from the pane is portaled elsewhere; its
+        // keys still bubble here and are not the pane's.
+        if (
+          !(event.target instanceof Node) ||
+          !event.currentTarget.contains(event.target) ||
+          findTarget === undefined ||
+          !(event.metaKey || event.ctrlKey) ||
+          event.altKey ||
+          event.shiftKey ||
+          event.key.toLowerCase() !== "f"
+        )
+          return;
+        event.preventDefault();
+        openFind(document.activeElement instanceof HTMLElement ? document.activeElement : null);
+      }}
     >
+      <OctantDialogPresence>
+        {importingCookies && importTargetProfile !== undefined ? (
+          <BrowserCookieImportDialog
+            client={props.client}
+            {...(props.hostBridge === undefined ? {} : { hostBridge: props.hostBridge })}
+            initialSite={activePageHost}
+            onClose={(outcome) => {
+              setImportingCookies(false);
+              if (outcome !== undefined) {
+                setMessage(
+                  activeContext && outcome.startsWith("Imported ")
+                    ? `${outcome} Reload the page to use them.`
+                    : outcome,
+                );
+              }
+            }}
+            profile={{
+              profile: importTargetProfile,
+              label: browserProfileLabel(profileChoiceOf(importTargetProfile), accounts),
+              sizeBytes: 0,
+            }}
+          />
+        ) : null}
+      </OctantDialogPresence>
       <OctantDialogPresence>
         {pendingTaskProfile === undefined ? null : (
           <OctantConfirmDialog
@@ -2184,9 +2571,9 @@ export function BrowserWorkspace(props: BrowserWorkspaceProps) {
               title={secureAddress ? "Secure HTTPS connection" : "HTTP connection is not secure"}
             >
               {secureAddress ? (
-                <LockKeyhole aria-hidden="true" size={14} />
+                <Lock aria-hidden="true" size={16} />
               ) : (
-                <Globe2 aria-hidden="true" size={14} />
+                <Globe aria-hidden="true" size={16} />
               )}
             </span>
           )}
@@ -2220,6 +2607,24 @@ export function BrowserWorkspace(props: BrowserWorkspaceProps) {
             </span>
           </form>
         </div>
+        {!showsTrailing("recording") ? null : (
+          <OctantIconButton
+            disabled={capturing}
+            label={stopRecordingLabel}
+            onClick={() => void recordPage("record-stop")}
+            size="icon-sm"
+            title={
+              recordingEndedWhy !== undefined
+                ? `Recording ended at ${recordingElapsed ?? "0:00"}: ${recordingEndedWhy}. Save recording`
+                : recordingElapsed === undefined
+                  ? "Stop recording"
+                  : `Stop recording (${recordingElapsed})`
+            }
+            type="button"
+          >
+            <Square aria-hidden="true" size={16} />
+          </OctantIconButton>
+        )}
         {!showsTrailing("status") ? null : (
           <span
             aria-label={statusText}
@@ -2228,7 +2633,7 @@ export function BrowserWorkspace(props: BrowserWorkspaceProps) {
             title={statusText}
           >
             {nativeState?.loading || agentDriving ? (
-              <OctantSpinner />
+              <OctantSpinner size={16} />
             ) : (
               <Eye aria-hidden="true" size={16} />
             )}
@@ -2240,6 +2645,7 @@ export function BrowserWorkspace(props: BrowserWorkspaceProps) {
             onClick={() =>
               void holdPage(holdAction.hold === "hand-back" ? "hand-back" : "take-over")
             }
+            size="icon-sm"
             title={holdAction.title}
             type="button"
           >
@@ -2273,18 +2679,40 @@ export function BrowserWorkspace(props: BrowserWorkspaceProps) {
           projectProfileAvailable
           signOutRequest={signOutRequest}
           signedInPagesAvailable={nativeSupported}
+          {...(canImportCookies ? { onImportCookies: () => setImportingCookies(true) } : {})}
           {...(taskProfileApplies || props.client.manageProfiles === undefined
             ? {}
             : { onSignOut: () => signOutOfProfile() })}
         />
         {moreItems.length === 0 ? null : (
-          <span className="browser-workspace__more" ref={moreAnchor}>
+          <span
+            className="browser-workspace__more"
+            onClickCapture={(event) => {
+              // A click the keyboard made carries no modifier (detail 0), so
+              // it keeps the Shift its Enter key reported.
+              if (event.detail !== 0) moreShift.current = event.shiftKey;
+            }}
+            onKeyDownCapture={(event) => {
+              if (event.key !== "Enter" && event.key !== " ") return;
+              // Enter on the trigger opens the menu: its Shift says nothing of
+              // the item chosen next, which a screen reader may choose with a
+              // click that carries no modifier at all.
+              const onTrigger =
+                event.target instanceof Element &&
+                event.target.closest('[role="menuitem"]') === null;
+              moreShift.current = onTrigger ? false : event.shiftKey;
+            }}
+            ref={moreAnchor}
+          >
             <OctantMenu
               items={moreItems}
-              onValueChange={(value) => runMoreItem(value)}
+              onValueChange={(value) => {
+                runMoreItem(value, { shiftKey: moreShift.current });
+                moreShift.current = false;
+              }}
               selectionMode="action"
               trigger={<Ellipsis aria-hidden="true" size={16} />}
-              triggerClassName={`${octantButtonClassName({ variant: "ghost", size: "icon" })} shell-icon-button`}
+              triggerClassName={`${octantButtonClassName({ variant: "ghost", size: "icon-sm" })} shell-icon-button`}
               triggerLabel="More Browser actions"
               triggerTitle="More Browser actions"
               value=""
@@ -2310,9 +2738,26 @@ export function BrowserWorkspace(props: BrowserWorkspaceProps) {
           {snapshot?.observation?.title === undefined ? null : (
             <span>{snapshot.observation.title}</span>
           )}
-          {showStatus ? <span>{statusText}</span> : null}
+          {showStatus ? <span>{statusTextOf(announcedControlLabel)}</span> : null}
+          {zoomAnnounced ? <span>Page zoom {zoomPercent}%</span> : null}
         </span>
       </header>
+      <BrowserPageRow />
+      {findShown ? (
+        <BrowserFindRow
+          contextId={findTarget.contextId}
+          find={findTarget.find}
+          key={findTarget.contextId}
+          onClose={closeFind}
+          onFocusWithin={(focused) => {
+            findFocused.current = focused;
+          }}
+          pageKey={nativeState?.activeTabId ?? ""}
+          ref={findField}
+          subscribe={findTarget.subscribe}
+          threadId={findTarget.threadId}
+        />
+      ) : null}
       {taskProfileSupported && !props.startFresh && taskProfileRead === "error" ? (
         <OctantAlert layout="row" tone="warning">
           The thread’s default could not be loaded. Its saved choice has not changed.
@@ -2410,112 +2855,148 @@ export function BrowserWorkspace(props: BrowserWorkspaceProps) {
       ) : null}
       {!activeContext ? (
         <div className="browser-workspace__start">
-          {serverSuggestions.length > 0 ? (
-            <section aria-label="Local servers" className="browser-workspace__local">
-              <header className="browser-workspace__local-header">
-                <h2>Local</h2>
-                <OctantButton
-                  aria-label="Refresh local servers"
-                  onClick={() => void localServers.refresh()}
-                  size="icon"
-                  type="button"
-                  variant="ghost"
-                >
-                  <RotateCw aria-hidden="true" size={14} />
-                </OctantButton>
-              </header>
-              <ul aria-label="Running servers" className="browser-workspace__servers">
-                {serverSuggestions.map((server) => {
-                  const kind = server.framework ?? server.processName;
-                  const name = server.workspaceLabel ?? kind;
-                  const address = serverAddressLabel(server.url);
-                  return (
-                    <li className="browser-workspace__server-row" key={server.listenerId}>
-                      <OctantButton
-                        aria-label={`Open ${name} at ${address}`}
-                        disabled={starting}
-                        onClick={() => void openServer(server)}
-                        type="button"
-                        variant="ghost"
-                      >
-                        <span className="browser-workspace__server">
-                          <span className="browser-workspace__server-text">
-                            <span className="browser-workspace__server-name">{name}</span>
-                            <span className="browser-workspace__server-meta">
-                              <span className="browser-workspace__server-address">{address}</span>
-                              {name === kind ? null : <span>{` · ${kind}`}</span>}
-                            </span>
-                          </span>
-                          {/* Every listed server answered the host's probe, so the
-                              dot marks it running rather than telling rows apart. */}
-                          <OctantStatusDot tone="success" />
-                        </span>
-                      </OctantButton>
-                    </li>
-                  );
-                })}
-              </ul>
-            </section>
-          ) : null}
-          {recentSuggestions.length > 0 ? (
-            <section aria-label="Recent pages" className="browser-workspace__local">
-              <header className="browser-workspace__local-header">
-                <h2>Recent</h2>
-              </header>
-              <ul aria-label="Recently opened pages" className="browser-workspace__servers">
-                {recentSuggestions.map((page) => {
-                  const address = serverAddressLabel(page.url);
-                  const host = new URL(page.url).host;
-                  return (
-                    <li className="browser-workspace__server-row" key={page.url}>
-                      <OctantButton
-                        aria-label={`Open ${address}`}
-                        disabled={starting}
-                        onClick={() => {
-                          setAddressTyped(true);
-                          void start(page.url);
-                        }}
-                        type="button"
-                        variant="ghost"
-                      >
-                        <span className="browser-workspace__server">
-                          <PageFavicon
-                            fallback={
-                              <Globe2
-                                aria-hidden="true"
-                                className="browser-workspace__recent-icon"
-                                size={14}
-                              />
-                            }
-                            src={
-                              faviconProfile === undefined
-                                ? undefined
-                                : recallPageFavicon(faviconProfile, page.url)
-                            }
-                          />
-                          <span className="browser-workspace__server-text">
-                            <span className="browser-workspace__server-name">{host}</span>
-                            {address === host ? null : (
-                              <span className="browser-workspace__server-meta">
-                                <span className="browser-workspace__server-address">{address}</span>
-                              </span>
-                            )}
-                          </span>
-                        </span>
-                      </OctantButton>
-                    </li>
-                  );
-                })}
-              </ul>
-            </section>
-          ) : null}
           {serverSuggestions.length > 0 || recentSuggestions.length > 0 ? (
-            <p className="browser-workspace__local-note">
-              {startNote(props.startFresh === true && threadHasSharedPage)}
-            </p>
+            <div className="browser-workspace__start-column">
+              {recentSuggestions.length > 0 ? (
+                <section aria-label="Recent pages" className="browser-workspace__local">
+                  <header className="browser-workspace__local-header">
+                    <h2>
+                      <History aria-hidden="true" size={16} />
+                      <span>Recently used</span>
+                    </h2>
+                  </header>
+                  <ul aria-label="Recently opened pages" className="browser-workspace__servers">
+                    {recentSuggestions.map((page) => {
+                      const address = serverAddressLabel(page.url);
+                      const host = new URL(page.url).host;
+                      const heading =
+                        page.title !== undefined && page.title.trim() !== ""
+                          ? page.title.trim()
+                          : host;
+                      const age = formatRecentPageAge(page.openedAt);
+                      const showAddress = heading !== address;
+                      return (
+                        <li className="browser-workspace__server-row" key={page.url}>
+                          <OctantButton
+                            aria-label={`Open ${address}`}
+                            disabled={starting}
+                            onClick={() => {
+                              setAddressTyped(true);
+                              void start(page.url);
+                            }}
+                            type="button"
+                            variant="ghost"
+                          >
+                            <span className="browser-workspace__server">
+                              <span className="browser-workspace__item-icon" aria-hidden="true">
+                                <PageFavicon
+                                  fallback={
+                                    <Globe
+                                      aria-hidden="true"
+                                      className="browser-workspace__recent-icon"
+                                      size={16}
+                                    />
+                                  }
+                                  src={
+                                    faviconProfile === undefined
+                                      ? undefined
+                                      : recallPageFavicon(faviconProfile, page.url)
+                                  }
+                                />
+                              </span>
+                              <span className="browser-workspace__server-text">
+                                <span className="browser-workspace__server-name">{heading}</span>
+                                {showAddress || age !== undefined ? (
+                                  <span className="browser-workspace__server-meta">
+                                    {showAddress ? (
+                                      <span className="browser-workspace__server-address">
+                                        {address}
+                                      </span>
+                                    ) : null}
+                                    {showAddress && age !== undefined ? (
+                                      <span>{` · ${age}`}</span>
+                                    ) : age !== undefined ? (
+                                      <span>{age}</span>
+                                    ) : null}
+                                  </span>
+                                ) : null}
+                              </span>
+                            </span>
+                          </OctantButton>
+                        </li>
+                      );
+                    })}
+                  </ul>
+                </section>
+              ) : null}
+              {serverSuggestions.length > 0 ? (
+                <section aria-label="Local servers" className="browser-workspace__local">
+                  <header className="browser-workspace__local-header">
+                    <h2>
+                      <Radio aria-hidden="true" size={16} />
+                      <span>Local servers</span>
+                    </h2>
+                    <OctantButton
+                      aria-label="Refresh local servers"
+                      onClick={() => void localServers.refresh()}
+                      size="icon"
+                      type="button"
+                      variant="ghost"
+                    >
+                      <RotateCw aria-hidden="true" size={16} />
+                    </OctantButton>
+                  </header>
+                  <ul aria-label="Running servers" className="browser-workspace__servers">
+                    {serverSuggestions.map((server) => {
+                      const kind = server.framework ?? server.processName;
+                      const name = server.workspaceLabel ?? kind;
+                      const address = serverAddressLabel(server.url);
+                      return (
+                        <li className="browser-workspace__server-row" key={server.listenerId}>
+                          <OctantButton
+                            aria-label={`Open ${name} at ${address}`}
+                            disabled={starting}
+                            onClick={() => void openServer(server)}
+                            type="button"
+                            variant="ghost"
+                          >
+                            <span className="browser-workspace__server">
+                              <span className="browser-workspace__item-icon" aria-hidden="true">
+                                <Terminal
+                                  aria-hidden="true"
+                                  className="browser-workspace__recent-icon"
+                                  size={16}
+                                />
+                              </span>
+                              <span className="browser-workspace__server-text">
+                                <span className="browser-workspace__server-name">{name}</span>
+                                <span className="browser-workspace__server-meta">
+                                  <span className="browser-workspace__server-address">
+                                    {address}
+                                  </span>
+                                  {name === kind ? null : <span>{` · ${kind}`}</span>}
+                                </span>
+                              </span>
+                              {/* Every listed server answered the host's probe, so the
+                                  dot marks it running rather than telling rows apart. */}
+                              <OctantStatusDot tone="success" />
+                            </span>
+                          </OctantButton>
+                        </li>
+                      );
+                    })}
+                  </ul>
+                </section>
+              ) : null}
+              <p className="browser-workspace__local-note">
+                {startNote(props.startFresh === true && threadHasSharedPage)}
+              </p>
+            </div>
           ) : (
             <div className="browser-workspace__empty">
-              <ShieldCheck aria-hidden="true" size={20} />
+              <span className="browser-workspace__empty-icon" aria-hidden="true">
+                <ShieldCheck aria-hidden="true" size={20} />
+              </span>
               <h2>Open a private Browser session</h2>
               <p>{startNote(props.startFresh === true && threadHasSharedPage)}</p>
               {/* The one action of a state in a pane is quiet: the accent
@@ -2528,6 +3009,9 @@ export function BrowserWorkspace(props: BrowserWorkspaceProps) {
               >
                 {starting ? "Starting…" : "Start browser"}
               </OctantButton>
+              <p className="browser-workspace__empty-hint">
+                Enter an address above, or start a local server to see it listed here.
+              </p>
             </div>
           )}
         </div>
@@ -2617,7 +3101,7 @@ export function BrowserWorkspace(props: BrowserWorkspaceProps) {
           role="application"
           tabIndex={0}
         >
-          {snapshot?.observation?.screenshotDataUrl === undefined ? (
+          {shownPicture === undefined ? (
             <div className="browser-workspace__remote-empty">
               <p>Waiting for this computer to capture this page.</p>
               <OctantButton
@@ -2630,24 +3114,24 @@ export function BrowserWorkspace(props: BrowserWorkspaceProps) {
             </div>
           ) : (
             <img
-              alt={`${snapshot.observation.title ?? "Current page"} browser preview`}
+              alt={`${snapshot?.observation?.title ?? "Current page"} browser preview`}
               className="browser-workspace__preview"
               draggable={false}
               onClick={(event) => {
                 const point = previewPoint(event.currentTarget, event.clientX, event.clientY);
                 if (point === undefined) return;
                 if (elementPicking.pointing) {
-                  elementPicking.headlessPoint(point, snapshot.observation?.revision);
+                  elementPicking.headlessPoint(point, snapshot?.observation?.revision);
                   return;
                 }
                 if (feedbackPointing.pointing) {
-                  feedbackPointing.headlessPoint(point, snapshot.observation?.revision);
+                  feedbackPointing.headlessPoint(point, snapshot?.observation?.revision);
                   return;
                 }
                 event.currentTarget.parentElement?.focus();
                 queueRemoteAction("click", { point });
               }}
-              src={snapshot.observation.screenshotDataUrl}
+              src={shownPicture}
             />
           )}
           <p className="terminal-leave-hint" data-visible={remoteFocused} id={remoteHintId}>
@@ -2755,6 +3239,19 @@ function serverAddressLabel(value: string): string {
   return `${url.host}${path}`;
 }
 
+function formatRecentPageAge(openedAt: string): string | undefined {
+  const timestamp = Date.parse(openedAt);
+  if (!Number.isFinite(timestamp)) return undefined;
+  const elapsedSeconds = Math.max(0, Math.floor((Date.now() - timestamp) / 1_000));
+  if (elapsedSeconds < 60) return "Just now";
+  const minutes = Math.floor(elapsedSeconds / 60);
+  if (minutes < 60) return `${String(minutes)}m ago`;
+  const hours = Math.floor(minutes / 60);
+  if (hours < 24) return `${String(hours)}h ago`;
+  const days = Math.floor(hours / 24);
+  return `${String(days)}d ago`;
+}
+
 /** The Project or Personal profile a context lives in, if it is in one. */
 function storedProfileOf(profile: BrowserProfile | undefined): StoredBrowserProfile | undefined {
   return profile === undefined || profile.kind === "private" ? undefined : profile;
@@ -2776,6 +3273,7 @@ function snapshotRevision(snapshot: BrowserAutomationSnapshot | undefined): stri
     snapshot.context?.state,
     snapshot.context?.presentation,
     snapshot.waitingForPerson,
+    snapshot.remoteHolder?.leaseId,
     snapshot.observation?.revision,
     snapshot.observation?.observedAt,
     snapshot.observation?.contentHash,
@@ -2783,6 +3281,10 @@ function snapshotRevision(snapshot: BrowserAutomationSnapshot | undefined): stri
     snapshot.evidence.length,
     snapshot.failure?.category,
     snapshot.failure?.message,
+    snapshot.recording?.by,
+    snapshot.recording?.startedAt,
+    snapshot.recording?.ended?.at,
+    snapshot.recording?.ended?.reason,
   ]);
 }
 
@@ -2800,13 +3302,67 @@ function makeAction(scope: BrowserThreadScope): ToolActionRequest {
   );
 }
 
+/** How long the person's recording has run, as m:ss, ticking each second; undefined when none runs. */
+/**
+ * A running recording's length counts on this client's clock from when this
+ * client first read it running, so a device whose clock differs from the
+ * host's shows no length the recording does not have. An ended recording's
+ * length is the host's own, its end less its start, both on the host's clock.
+ */
+function useRecordingElapsed(
+  startedAt: string | undefined,
+  endedAt: string | undefined,
+): string | undefined {
+  const [now, setNow] = useState(() => Date.now());
+  const [seen, setSeen] = useState<{ readonly startedAt: string; readonly at: number }>();
+  if (startedAt !== undefined && seen?.startedAt !== startedAt)
+    setSeen({ startedAt, at: Date.now() });
+  useEffect(() => {
+    if (startedAt === undefined || endedAt !== undefined) return;
+    setNow(Date.now());
+    const timer = setInterval(() => setNow(Date.now()), 1_000);
+    return () => clearInterval(timer);
+  }, [startedAt, endedAt]);
+  if (startedAt === undefined) return undefined;
+  const elapsedMs =
+    endedAt !== undefined
+      ? Date.parse(endedAt) - Date.parse(startedAt)
+      : now - (seen?.startedAt === startedAt ? seen.at : now);
+  const seconds = Math.max(0, Math.floor(elapsedMs / 1_000));
+  return `${Math.floor(seconds / 60)}:${String(seconds % 60).padStart(2, "0")}`;
+}
+
+function recordingEndedWords(reason: BrowserRecordingEnding): string {
+  switch (reason) {
+    case "size-limit":
+      return "it reached its size limit";
+    case "viewport-changed":
+      return "the page changed size";
+    case "tab-changed":
+      return "another tab came to the front";
+    case "duration-limit":
+    case "frame-limit":
+      return "it reached its length limit";
+    case "sign-in":
+      return "sign-in started";
+    case "taken-over":
+      return "you took the page over";
+    case "turn-ended":
+      return "the agent's turn ended";
+    case "encoder-failed":
+      return "the video encoder failed";
+    case "browser-exited":
+      return "the Browser stopped, and nothing of it was kept";
+  }
+}
+
 function statusLabel(status: BrowserWorkspaceStatus): string {
   return `Browser ${status}`;
 }
 
 function captureNotKeptNotice(
   reason: BrowserCaptureNotKeptReason,
-  purpose: "screenshot" | "drawing" = "screenshot",
+  purpose: "screenshot" | "drawing" | "recording" = "screenshot",
 ): string {
   const why: Record<BrowserCaptureNotKeptReason, string> = {
     "too-large": "the picture is too large",
@@ -2814,7 +3370,16 @@ function captureNotKeptNotice(
     "no-page-origin": "the page has no web address",
     "no-picture": "the Browser gave no picture of this page",
     unavailable: "this computer could not store it",
+    "handed-to-person":
+      "the page was handed to you while it was recorded, and this Browser could not stop the recording first",
+    "person-recording": "you are recording this page",
+    "person-started-recording": "you started recording this page",
   };
+  if (purpose === "recording") {
+    return reason === "no-picture"
+      ? "This recording could not be kept: the Browser gave no picture of this page. A page with a sign-in field is never recorded."
+      : `This recording could not be kept: ${why[reason]}.`;
+  }
   if (purpose === "drawing") {
     // Draw on page keeps a screenshot to draw on, so the words say what is missing.
     return reason === "no-picture"

@@ -118,5 +118,5 @@ export function DeviceStage(props: {
 }
 
 export function DeviceSpinner() {
-  return <OctantSpinner size={14} />;
+  return <OctantSpinner size={16} />;
 }

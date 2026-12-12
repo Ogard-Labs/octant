@@ -44,7 +44,8 @@ describe("window glass module", () => {
     if (modulePath === "") return context.skip();
     const symbols = spawnSync("nm", ["-m", modulePath], { encoding: "utf8" });
     expect(symbols.stdout).toMatch(/weak external _OBJC_CLASS_\$_NSGlassEffectView/);
-  });
+    // `nm` on the built module outran the default 5 s on a busy macOS runner.
+  }, 30_000);
 
   it("answers availability anywhere and refuses to touch a window outside Electron's main", (context) => {
     if (modulePath === "") return context.skip();
@@ -57,5 +58,6 @@ describe("window glass module", () => {
     expect(loaded.available()).toBe(Number(release().split(".")[0]) >= 25);
     expect(loaded.attach(Buffer.alloc(8))).toEqual({ status: "unavailable" });
     expect(loaded.detach(Buffer.alloc(8))).toEqual({ status: "unavailable" });
-  });
+    // Loading the native module is the same kind of slow first touch as `nm`.
+  }, 30_000);
 });

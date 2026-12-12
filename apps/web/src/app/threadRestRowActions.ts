@@ -2,7 +2,7 @@ import type { OctantMode } from "@octant/contracts/modes";
 import type { ThreadRowActions } from "../projects/ThreadRowMenu";
 import type { ChatThreadNavigationItem } from "../shell/navigationModel";
 import type { ShellActions } from "./shellActions";
-import { couldNotLoad } from "../shell/windowNotice";
+import { couldNotLoadNotice } from "../shell/windowNotice";
 
 export type ThreadRestRowActions = Pick<
   ThreadRowActions,
@@ -58,7 +58,7 @@ export type ThreadRestShellActions = Pick<
   | "setCodeThreadPin"
   | "markCodeThreadDone"
   | "tryWorkRestCommand"
-  | "setThreadExportNotice"
+  | "setWindowNotice"
   | "threadRestRow"
 >;
 
@@ -85,7 +85,7 @@ export function threadRestRowActions(
     void import("./threadRestRun").then(
       ({ runThreadRestChange }) =>
         runThreadRestChange({ actions, mode, threadId, change, sequence, before }),
-      () => actions.setThreadExportNotice(couldNotLoad("this change to the thread")),
+      () => actions.setWindowNotice(couldNotLoadNotice("this change to the thread")),
     );
   };
   const rowActions = (mode: OctantMode): ThreadRestRowActions => ({

@@ -55,6 +55,7 @@ import {
   type RemoteRouteDefinition,
   type RemoteRouteFacts,
 } from "../remoteRoutePolicy";
+import { createRemoteAdmissionPolicy, type RemoteAdmissionPolicy } from "./remoteAdmissionPolicy";
 import {
   createPrivateListener,
   type PrivateListener,
@@ -172,6 +173,8 @@ export interface RemoteGatewayServices {
   }) => void;
   /** Told when a paired device loses its standing, so its new-device alert is cleared. */
   readonly onDeviceRemoved?: (deviceId: string) => void;
+  /** Told when a paired device rotates its key, so relay fingerprint lists update immediately. */
+  readonly onDeviceKeyRotated?: (deviceId: string) => void;
   readonly hostId: StableHostId;
   readonly displayName: string;
   readonly serverBuildVersion: string;
@@ -207,6 +210,11 @@ export interface RemoteGatewayServices {
     facts?: RemoteRouteFacts,
     pauseSignal?: AbortSignal,
   ) => Promise<Response | undefined>;
+  /**
+   * Rereads the host's private addresses before a device asks which origins
+   * it serves, so a new address is served by the time the answer names it.
+   */
+  readonly refreshRoutes?: () => Promise<void>;
   /** The origin of the hub's web app, when this host holds a roster naming one; see the route policy. */
   readonly hubWebOrigin?: () => string | undefined;
   /** The web origins of the roster members the page this hub serves may connect to; see the route policy. */
@@ -249,7 +257,13 @@ export interface RemoteGatewayServices {
 }
 
 export interface RemoteGatewayConfig {
+  /** The primary listener: the origin pairing codes name and devices register on. */
   readonly listener: PrivateListenerConfig;
+  /**
+   * The host's other private addresses, served on the same key and port. A
+   * device paired on the primary signs in on any of them.
+   */
+  readonly routes?: ReadonlyArray<PrivateListenerConfig>;
 }
 
 export interface RemoteGatewayOptions extends RemoteGatewayServices {
@@ -271,6 +285,8 @@ export interface RemoteGatewayFinalizationFailure {
 export interface RemoteGatewayFacts {
   readonly state: RemoteGatewayState;
   readonly origin: string;
+  /** The other origins served now, each on its own address. */
+  readonly routeOrigins: ReadonlyArray<string>;
   readonly hostId: StableHostId;
   readonly errorCode?: PrivateListenerFailureCode;
   readonly finalizationFailure?: RemoteGatewayFinalizationFailure;
@@ -283,6 +299,12 @@ export interface RemoteGateway {
   readonly start: () => Promise<void>;
   readonly stop: () => Promise<void>;
   readonly restart: (config: RemoteGatewayConfig) => Promise<void>;
+  /**
+   * Serves exactly these other addresses beside the primary: starts each new
+   * one and stops each one that went. Sessions on the primary and on routes
+   * that stay are untouched; nothing is finalized.
+   */
+  readonly setRoutes: (routes: ReadonlyArray<PrivateListenerConfig>) => Promise<void>;
   readonly listener: () => PrivateListener | undefined;
   /** Local packaged-host administration over the loopback desktop bridge. */
   readonly localDeviceAdministration: () => LocalDeviceAdministrationPort | undefined;
@@ -354,7 +376,10 @@ export class RemoteGatewayFinalizationError extends Error {
 }
 
 interface GatewayServices {
-  readonly gatewayFetch: (request: Request, facts?: RequestTransportFacts) => Promise<Response>;
+  /** The fetch a listener calls; each origin gets its own, held to that origin's route policy. */
+  readonly gatewayFetchFor: (
+    origin: string,
+  ) => (request: Request, facts?: RequestTransportFacts) => Promise<Response>;
   readonly localDeviceAdministration: LocalDeviceAdministrationPort;
   readonly stopAdmission: () => void;
   readonly invalidateSessions: () => RemoteCredentialInvalidationResult;
@@ -405,8 +430,22 @@ export function createRemoteGateway(options: RemoteGatewayOptions): RemoteGatewa
   // A2: one mutable, atomically-swapped generation. start() always binds the
   // exact generation's config + services so listener and policy/auth identity
   // cannot mismatch across restart.
-  let generation = buildGeneration(options, options.config, admissionRef, shutdownCommandIdRef);
+  // The origins served now, read by the routes answer.
+  const servedRef: { origins: () => ReadonlyArray<string> } = { origins: () => [] };
+  let generation = buildGeneration(
+    options,
+    options.config,
+    admissionRef,
+    shutdownCommandIdRef,
+    servedRef,
+  );
   let listener: PrivateListener | undefined;
+  // One admission budget for every listener of a generation.
+  let admission: RemoteAdmissionPolicy | undefined;
+  const routeListeners = new Map<string, PrivateListener>();
+  const servedOrigins = (): ReadonlyArray<string> =>
+    listener === undefined ? [] : [generation.identity.origin, ...routeListeners.keys()];
+  servedRef.origins = servedOrigins;
   let proxySweep: ReturnType<typeof setInterval> | undefined;
   let state: RemoteGatewayState = "disabled";
   let errorCode: PrivateListenerFailureCode | undefined;
@@ -415,6 +454,7 @@ export function createRemoteGateway(options: RemoteGatewayOptions): RemoteGatewa
   const facts = (): RemoteGatewayFacts => ({
     state,
     origin: generation.identity.origin,
+    routeOrigins: [...routeListeners.keys()],
     hostId: generation.identity.hostId,
     ...(errorCode === undefined ? {} : { errorCode }),
     ...(finalizationFailure === undefined ? {} : { finalizationFailure }),
@@ -428,19 +468,11 @@ export function createRemoteGateway(options: RemoteGatewayOptions): RemoteGatewa
     finalizationFailure = undefined;
     admissionRef.closed = false;
     try {
-      listener = createPrivateListener({
-        config: generation.config.listener,
-        fetch: generation.services.gatewayFetch,
-        pairingTicketIsLive: generation.services.pairingTicketIsLive,
-        serve: options.serve,
-        // The largest body any route takes is a relayed dev-server upload; every
-        // other route keeps its own smaller budget in the route policy.
-        maxRequestBodySize: REMOTE_SERVER_PROXY_RELAY_MAX_BODY_BYTES,
-        ...(generation.config.listener.admissionLimits === undefined
-          ? {}
-          : { admissionLimits: generation.config.listener.admissionLimits }),
-      });
+      const limits = generation.config.listener.admissionLimits;
+      admission = createRemoteAdmissionPolicy(limits === undefined ? {} : { limits });
+      listener = createListenerFor(generation.config.listener, generation.identity.origin);
       await listener.start();
+      await startRoutes(generation.config.routes ?? []);
       // F1: rotate the shutdown command ID for this new enabled lifetime.
       // A retry of a failed stop keeps the old ID (start is not called between
       // retries); a new enabled lifetime gets a fresh ID so new sessions are
@@ -481,6 +513,55 @@ export function createRemoteGateway(options: RemoteGatewayOptions): RemoteGatewa
     }
   };
 
+  const createListenerFor = (config: PrivateListenerConfig, origin: string): PrivateListener =>
+    createPrivateListener({
+      config,
+      fetch: generation.services.gatewayFetchFor(origin),
+      pairingTicketIsLive: generation.services.pairingTicketIsLive,
+      serve: options.serve,
+      // The largest body any route takes is a relayed dev-server upload; every
+      // other route keeps its own smaller budget in the route policy.
+      maxRequestBodySize: REMOTE_SERVER_PROXY_RELAY_MAX_BODY_BYTES,
+      ...(admission === undefined ? {} : { admission }),
+    });
+
+  // An address that will not bind is left unserved, never a reason to stop
+  // serving the primary: the address may have gone between reading it and
+  // binding it, and the next reread tries it again.
+  const startRoutes = async (routes: ReadonlyArray<PrivateListenerConfig>): Promise<void> => {
+    for (const config of routes) {
+      const origin = listenerConfigOrigin(config);
+      if (origin === generation.identity.origin || routeListeners.has(origin)) continue;
+      let route: PrivateListener;
+      try {
+        route = createListenerFor(config, origin);
+        await route.start();
+      } catch {
+        continue;
+      }
+      routeListeners.set(origin, route);
+    }
+  };
+
+  const stopRoutes = async (keep: ReadonlySet<string>): Promise<void> => {
+    // Deleting the entry being visited is safe while iterating a Map.
+    for (const [origin, route] of routeListeners) {
+      if (keep.has(origin)) continue;
+      try {
+        await route.stop();
+        routeListeners.delete(origin);
+      } catch {
+        // Kept, so a later change or stop retries the unbind.
+      }
+    }
+  };
+
+  const setRoutes = async (routes: ReadonlyArray<PrivateListenerConfig>): Promise<void> => {
+    if (listener === undefined || state !== "ready" || admissionRef.closed) return;
+    await stopRoutes(new Set(routes.map(listenerConfigOrigin)));
+    await startRoutes(routes);
+  };
+
   const stop = async (): Promise<void> => {
     // Deterministic disable/finalization order:
     // 1. Stop admission — the gateway-owned gate closes synchronously so new
@@ -509,6 +590,12 @@ export function createRemoteGateway(options: RemoteGatewayOptions): RemoteGatewa
     // succeeds but before the socket unbinds, so the last observed time is
     // durable across a clean disable/restart.
     persistClockGuardSafely(generation.services);
+    await stopRoutes(new Set());
+    if (routeListeners.size > 0) {
+      state = "failed";
+      errorCode = "shutdown-failed";
+      throw new RemoteGatewayError(errorCode);
+    }
     const current = listener;
     // F2: retain the listener until unbind succeeds. If unbind rejects, the
     // listener handle is preserved so a retry can unbind. Setting
@@ -524,6 +611,8 @@ export function createRemoteGateway(options: RemoteGatewayOptions): RemoteGatewa
       }
     }
     listener = undefined;
+    admission?.reset();
+    admission = undefined;
     state = "disabled";
     errorCode = undefined;
     finalizationFailure = undefined;
@@ -536,7 +625,13 @@ export function createRemoteGateway(options: RemoteGatewayOptions): RemoteGatewa
     // and config are swapped together so start() binds the exact new
     // generation. No Object.assign on readonly service/identity objects.
     await stop();
-    generation = buildGeneration(options, nextConfig, admissionRef, shutdownCommandIdRef);
+    generation = buildGeneration(
+      options,
+      nextConfig,
+      admissionRef,
+      shutdownCommandIdRef,
+      servedRef,
+    );
     await start();
   };
 
@@ -545,6 +640,7 @@ export function createRemoteGateway(options: RemoteGatewayOptions): RemoteGatewa
     start,
     stop,
     restart,
+    setRoutes,
     listener: () => listener,
     localDeviceAdministration: () => generation.services.localDeviceAdministration,
     approvedPairingDevice: (ticket) => generation.services.approvedPairingDevice(ticket),
@@ -570,14 +666,25 @@ function persistClockGuardSafely(services: GatewayServices): void {
   }
 }
 
+/** How long a routes answer reuses the interfaces it last read. */
+const ROUTES_REREAD_COOLDOWN_MS = 5_000;
+
 function buildGeneration(
   options: RemoteGatewayOptions,
   config: RemoteGatewayConfig,
   admissionRef: { closed: boolean },
   shutdownCommandIdRef: { value: string },
+  servedRef: { origins: () => ReadonlyArray<string> },
 ): GatewayGeneration {
   const identity = deriveIdentity(config, options.hostId);
-  const services = assembleServices(options, config, identity, admissionRef, shutdownCommandIdRef);
+  const services = assembleServices(
+    options,
+    config,
+    identity,
+    admissionRef,
+    shutdownCommandIdRef,
+    servedRef,
+  );
   return { config, identity, services };
 }
 
@@ -587,6 +694,7 @@ function assembleServices(
   identity: GatewayIdentity,
   admissionRef: { closed: boolean },
   shutdownCommandIdRef: { value: string },
+  servedRef: { origins: () => ReadonlyArray<string> },
 ): GatewayServices {
   const uuid = options.uuid ?? (() => defaultRandomUUID());
   const wallClock = options.now ?? (() => Date.now());
@@ -645,9 +753,13 @@ function assembleServices(
   // Proof service — challenge/session issuance + request proof verification.
   // resolveNegotiation is wired to the protocol service so session issuance
   // consumes the exact negotiation record.
+  let routesReadAtMs = Number.NEGATIVE_INFINITY;
   const proof = new RemoteRequestProofService(options.connection, {
     now,
     resolveNegotiation: (input) => protocol.resolveNegotiation(input),
+    // A device registered on the primary signs in and makes requests on any
+    // address the host serves now.
+    servedOrigins: () => ({ primary: identity.origin, origins: servedRef.origins() }),
   });
 
   // Request registry — process-scoped active request tracking.
@@ -733,6 +845,18 @@ function assembleServices(
         for (const deviceId of input.deviceIds) {
           try {
             options.onDeviceRemoved?.(String(deviceId));
+          } catch {
+            cancelHookFailures += 1;
+          }
+        }
+      }
+      if (
+        input.reasonCode === "credential-rotated" ||
+        input.reasonCode === "credentials-rotated-all"
+      ) {
+        for (const deviceId of input.deviceIds) {
+          try {
+            options.onDeviceKeyRotated?.(String(deviceId));
           } catch {
             cancelHookFailures += 1;
           }
@@ -976,6 +1100,20 @@ function assembleServices(
     pairedDeviceKeyFingerprint: (deviceId) =>
       lifecycle.listDevices().find((device) => device.deviceId === deviceId)?.deviceKeyFingerprint,
     ...(options.relayAddressFor === undefined ? {} : { relayAddressFor: options.relayAddressFor }),
+    servedOrigins: async () => {
+      // A device asks on every sign-in; reading the interfaces at most once
+      // every 5 seconds keeps a burst of asks from rereading them each time.
+      const at = now();
+      if (at - routesReadAtMs >= ROUTES_REREAD_COOLDOWN_MS) {
+        routesReadAtMs = at;
+        try {
+          await options.refreshRoutes?.();
+        } catch {
+          // The origins already served still answer.
+        }
+      }
+      return servedRef.origins();
+    },
     remoteAccessPaused,
     ...(options.productDispatch === undefined ? {} : { productDispatch: options.productDispatch }),
     ...(proxySessions === undefined || remoteServerGrants === undefined
@@ -991,14 +1129,6 @@ function assembleServices(
         }),
   });
 
-  // Route policy — exact origin from the listener config so policy identity
-  // matches listener identity.
-  const policy = createRemoteRoutePolicy({
-    origin: identity.origin,
-    ...(options.hubWebOrigin === undefined ? {} : { hubWebOrigin: options.hubWebOrigin }),
-    ...(options.spokeWebOrigins === undefined ? {} : { spokeWebOrigins: options.spokeWebOrigins }),
-  });
-
   // Route handler — facts-aware so protocol routes receive the trusted
   // source class from the accepted socket.
   // The server-owned time posture gates trust issuance. When the
@@ -1008,34 +1138,57 @@ function assembleServices(
   // against an unsafe clock frozen at the high-water mark.
   const clockPosture = (): RemoteTimePostureV1 => monotonicClock.posture();
 
-  const routeHandler = createRemoteRouteHandler({
-    policy,
-    webAssets: options.webAssets,
-    preAuth: async (request, route, facts) =>
-      route.id === REMOTE_CANVAS_DESIGN_PAGE_ROUTE_ID
-        ? options.designPage?.(request)
-        : HUB_LINK_ROUTE_IDS.has(route.id)
-          ? options.hubLink?.(request, facts)
-          : AGENT_ACCESS_ROUTE_IDS.has(route.id)
-            ? // A pause leaves nothing remote but the person's own computers'
-              // hub links, so an outside agent's claim and calls are refused
-              // too; its grant is kept for when access resumes.
-              remoteAccessPaused() || facts?.agentAccessPauseSignal?.aborted === true
-              ? remoteAccessPausedResponse()
-              : options.agentAccess?.(request, facts, facts?.agentAccessPauseSignal)
-            : handlePreAuthRoute(request, route, facts, protocol, auth, clockPosture),
-    authenticatedProduct: async (request, route, facts) =>
-      handleAuthenticatedRoute(request, route, facts, auth),
-    hasServerProxySession: (request) => auth.hasServerProxySession(request),
-    serverProxy: async (request, route, facts) =>
-      facts === undefined
-        ? protocolReject(403)
-        : auth.handleServerProxy(request, remoteTransportFacts(facts), route),
-  });
+  // Route policy — exact origin from the listener that received the request,
+  // so policy identity matches listener identity. Each served address has its
+  // own policy and refuses a request naming another origin, even one this
+  // host also serves.
+  const routeHandlerFor = (origin: string) =>
+    createRemoteRouteHandler({
+      policy: createRemoteRoutePolicy({
+        origin,
+        ...(options.hubWebOrigin === undefined ? {} : { hubWebOrigin: options.hubWebOrigin }),
+        ...(options.spokeWebOrigins === undefined
+          ? {}
+          : { spokeWebOrigins: options.spokeWebOrigins }),
+      }),
+      webAssets: options.webAssets,
+      preAuth: async (request, route, facts) =>
+        route.id === REMOTE_CANVAS_DESIGN_PAGE_ROUTE_ID
+          ? options.designPage?.(request)
+          : HUB_LINK_ROUTE_IDS.has(route.id)
+            ? options.hubLink?.(request, facts)
+            : AGENT_ACCESS_ROUTE_IDS.has(route.id)
+              ? // A pause leaves nothing remote but the person's own computers'
+                // hub links, so an outside agent's claim and calls are refused
+                // too; its grant is kept for when access resumes.
+                remoteAccessPaused() || facts?.agentAccessPauseSignal?.aborted === true
+                ? remoteAccessPausedResponse()
+                : options.agentAccess?.(request, facts, facts?.agentAccessPauseSignal)
+              : handlePreAuthRoute(request, route, facts, protocol, auth, clockPosture),
+      authenticatedProduct: async (request, route, facts) =>
+        handleAuthenticatedRoute(request, route, facts, auth),
+      hasServerProxySession: (request) => auth.hasServerProxySession(request),
+      serverProxy: async (request, route, facts) =>
+        facts === undefined
+          ? protocolReject(403)
+          : auth.handleServerProxy(request, remoteTransportFacts(facts), route),
+    });
+  const routeHandlers = new Map<string, ReturnType<typeof routeHandlerFor>>();
 
-  // Gateway fetch — the only fetch the listener ever calls. It checks the
+  // Gateway fetch — the only fetch a listener ever calls. It checks the
   // admission gate synchronously and adapts transport facts.
+  const gatewayFetchFor = (origin: string) => {
+    let routeHandler = routeHandlers.get(origin);
+    if (routeHandler === undefined) {
+      routeHandler = routeHandlerFor(origin);
+      routeHandlers.set(origin, routeHandler);
+    }
+    const handler = routeHandler;
+    return (request: Request, transportFacts?: RequestTransportFacts): Promise<Response> =>
+      gatewayFetch(handler, request, transportFacts);
+  };
   const gatewayFetch = async (
+    routeHandler: ReturnType<typeof routeHandlerFor>,
     request: Request,
     transportFacts?: RequestTransportFacts,
   ): Promise<Response> => {
@@ -1072,9 +1225,12 @@ function assembleServices(
         options.listenerKeyTransition !== undefined
       ) {
         const transition = options.listenerKeyTransition();
+        // A transition is signed for the primary origin and announced on
+        // every served origin's hello; the device checks it against the
+        // primary origin it paired on.
         response.headers.set(
           "x-octant-listener-transition",
-          transition?.origin === new URL(request.url).origin
+          transition?.origin === identity.origin
             ? Buffer.from(JSON.stringify(transition)).toString("base64url")
             : "none",
         );
@@ -1104,7 +1260,7 @@ function assembleServices(
   // `remoteGatewayFinalization` module. The finalizers below are always
   // assembled from real collaborators — no bypass path exists.
   return {
-    gatewayFetch,
+    gatewayFetchFor,
     localDeviceAdministration,
     stopAdmission: () => {
       // Clear ephemeral protocol state (nonces/negotiations). The admission
@@ -1209,7 +1365,7 @@ async function handlePreAuthRoute(
     if (route.id === REMOTE_PROTOCOL_ROUTE_IDS.hello) {
       const helloRequest = readHostHelloRequest(request);
       if (helloRequest === undefined) return protocolReject(400);
-      return Response.json(protocol.issueHostHello(helloRequest), {
+      return Response.json(protocol.issueHostHello(helloRequest, new URL(request.url).origin), {
         headers: { "content-type": "application/json; charset=utf-8" },
       });
     }
@@ -1238,6 +1394,8 @@ async function handlePreAuthRoute(
       const result = protocol.negotiate({
         sourceClass: facts.sourceClass,
         request: body,
+        // The route policy has already held the request to its listener's origin.
+        arrivedOrigin: new URL(request.url).origin,
       });
       return Response.json(result, {
         headers: { "content-type": "application/json; charset=utf-8" },
@@ -1292,10 +1450,14 @@ function remoteTransportFacts(facts: RemoteRouteFacts): RequestTransportFacts {
 }
 
 function deriveIdentity(config: RemoteGatewayConfig, hostId: StableHostId): GatewayIdentity {
-  const origin =
-    config.listener.origin ??
-    `https://${config.listener.hostname}${config.listener.port === 443 ? "" : `:${config.listener.port}`}`;
-  return { origin, hostId };
+  return { origin: listenerConfigOrigin(config.listener), hostId };
+}
+
+function listenerConfigOrigin(config: PrivateListenerConfig): string {
+  return (
+    config.origin ??
+    `https://${config.hostname.includes(":") ? `[${config.hostname}]` : config.hostname}${config.port === 443 ? "" : `:${config.port}`}`
+  );
 }
 
 function classifyGatewayError(error: unknown): PrivateListenerFailureCode {

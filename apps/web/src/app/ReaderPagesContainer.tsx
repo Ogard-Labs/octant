@@ -13,8 +13,20 @@ import { canOpenActiveWork, openActiveWork } from "../activeWork/openActiveWork"
 import { useActiveWorkHosts, type ActiveWorkHostsInput } from "../activeWork/useActiveWorkHosts";
 import type { CodeProjectPullRequestRow } from "@octant/contracts";
 import { ProjectReviewModule } from "../dockModules/ProjectReviewModule";
+import { afterDraftKept } from "../composer/newThreadDrafts";
 import { useMinuteTick } from "../polling/useMinuteTick";
-import { buildAutomationEditorCatalog } from "../automation/automationEditorCatalog";
+import {
+  automationServerProviderChoices,
+  automationThreadOptions,
+  buildAutomationEditorCatalog,
+} from "../automation/automationEditorCatalog";
+import type { AgentProfile } from "@octant/contracts/agent-profile";
+import type { CodeBootstrap } from "@octant/contracts/code";
+import type { ChatThreadNavigationItem } from "../shell/navigationModel";
+import type { CodeThreadProviderChoice } from "../code/codeThreadCreate";
+import type { ServerCodeProject, ServerWorkProject } from "../projects/serverProjectEntries";
+import type { WindowId } from "@octant/contracts/shell";
+import { localHostDisplayName } from "@octant/client-runtime";
 import {
   isChildPendingRequest,
   type WaitingAskAnswerClients,
@@ -23,8 +35,14 @@ import type { InboxDecisionSource } from "../inbox/InboxView";
 import type { buildInboxAttentionItems } from "../inbox/inboxModel";
 import { inboxThreadProjectId } from "../inbox/inboxModel";
 import { ProjectsDirectory } from "../projects/ProjectsDirectory";
+import { listedProjects } from "../projects/scratchProject";
 import type { useProjectController } from "../projects/useProjectController";
 import type { buildModelPickerGroups } from "@octant/domain";
+import {
+  codeProjectAgentsMayComment,
+  codeProjectAgentsMayMerge,
+  codeProjectAgentsMayUpdateIssues,
+} from "@octant/domain/project-policy";
 import type { ReviewActionOutcome, ReviewPageProps } from "../review/ReviewPage";
 import type { TodosPageProps } from "../todos/TodosView";
 import type { HomeLinearIssueRow } from "../home/useStartListRows";
@@ -45,6 +63,19 @@ import type { ShellActions } from "./shellActions";
 
 type ProjectController = ReturnType<typeof useProjectController>;
 type ShellController = ReturnType<typeof useShellController>;
+
+export interface AutomationCatalogSource {
+  readonly actorId: WindowId;
+  readonly localHostDisplayName?: string;
+  readonly agentProfiles: ReadonlyArray<AgentProfile>;
+  readonly chatProviderChoices: ReadonlyArray<CodeThreadProviderChoice>;
+  readonly workProviderChoices: ReadonlyArray<CodeThreadProviderChoice>;
+  readonly codeProviderChoices: ReadonlyArray<CodeThreadProviderChoice>;
+  readonly codeBootstrap?: CodeBootstrap;
+  readonly serverCodeProjects: ReadonlyArray<ServerCodeProject>;
+  readonly serverWorkProjects: ReadonlyArray<ServerWorkProject>;
+  readonly chatNavigationRows: ReadonlyArray<ChatThreadNavigationItem>;
+}
 
 export interface ReaderPagesContainerProps {
   readonly actions: Pick<
@@ -122,7 +153,8 @@ export interface ReaderPagesContainerProps {
   readonly artifactLibraryOpen: boolean;
   readonly automationCenterVisible: boolean;
   readonly automationCenterFocusId?: string;
-  readonly automationEditorCatalog: ReturnType<typeof buildAutomationEditorCatalog>;
+  /** Only populated while the Automation center is open. */
+  readonly automationCatalogSource?: AutomationCatalogSource;
   readonly availabilityByProject: ProjectController["availabilityByProject"];
   readonly boundCodeProjectId: ShellController["boundCodeProjectId"];
   readonly clients: ReturnType<typeof createLaunchedShellClients>;
@@ -223,7 +255,7 @@ export const ReaderPagesContainer = memo(function ReaderPagesContainer(
     artifactLibraryOpen,
     automationCenterVisible,
     automationCenterFocusId,
-    automationEditorCatalog,
+    automationCatalogSource,
     availabilityByProject,
     boundCodeProjectId,
     codeBoardOpen,
@@ -301,6 +333,134 @@ export const ReaderPagesContainer = memo(function ReaderPagesContainer(
   const workerCoordinatorTitles = useMemo(
     () => coordinatorTitleByWorker(codeNavigationRows),
     [codeNavigationRows],
+  );
+
+  // Build the Automation editor catalog strictly on demand when the Automation
+  // center is open so the main shell avoids per-render key building and keeps
+  // `automationEditorCatalog` out of the initial entry chunk.
+  const automationCatalogProjectKey =
+    !automationCenterVisible || automationCatalogSource === undefined
+      ? ""
+      : allProjects
+          .map((project) => {
+            const bindingRevision =
+              "bindingRevisionId" in project ? String(project.bindingRevisionId) : "";
+            return `${String(project.id)}:${project.type}:${project.lifecycle}:${String(project.version)}:${project.name}:${bindingRevision}`;
+          })
+          .join("\0");
+  const automationCatalogProfileKey =
+    !automationCenterVisible || automationCatalogSource === undefined
+      ? ""
+      : automationCatalogSource.agentProfiles
+          .map(
+            (profile) =>
+              `${String(profile.id)}:${String(profile.version)}:${profile.defaultExecutionPolicy}:${profile.compatibleModes.join(",")}:${profile.displayName}`,
+          )
+          .join("\0");
+  const automationCatalogProviderKey =
+    !automationCenterVisible || automationCatalogSource === undefined
+      ? ""
+      : [
+          "chat",
+          ...automationCatalogSource.chatProviderChoices.map(
+            (choice) => `${String(choice.instanceId)}:${String(choice.modelId)}`,
+          ),
+          "work",
+          ...automationCatalogSource.workProviderChoices.map(
+            (choice) => `${String(choice.instanceId)}:${String(choice.modelId)}`,
+          ),
+          "code",
+          ...automationCatalogSource.codeProviderChoices.map(
+            (choice) => `${String(choice.instanceId)}:${String(choice.modelId)}`,
+          ),
+          "harness",
+          ...[...codeProviderGroups, ...workProviderGroups]
+            .filter((group) => group.runtime === "octant-harness")
+            .map((group) => String(group.instance.id)),
+        ].join("\0");
+  const automationCatalogCodeBootstrapKey =
+    !automationCenterVisible || automationCatalogSource?.codeBootstrap === undefined
+      ? ""
+      : [
+          String(automationCatalogSource.codeBootstrap.settings.version),
+          ...automationCatalogSource.codeBootstrap.threads.map(
+            (thread) =>
+              `${String(thread.id)}:${String(thread.projectId)}:${String(thread.checkoutId)}:${String(thread.bindingRevisionId)}:${String(thread.repositoryId)}`,
+          ),
+          ...automationCatalogSource.codeBootstrap.checkouts.map((checkout) => {
+            const ownership =
+              checkout.kind === "managed-worktree" ? String(checkout.ownershipReceiptId) : "";
+            return `${String(checkout.id)}:${checkout.kind}:${checkout.availability}:${ownership}`;
+          }),
+        ].join("\0");
+  const automationEditorCatalogBase = useMemo(() => {
+    if (!automationCenterVisible || automationCatalogSource === undefined) return undefined;
+    return buildAutomationEditorCatalog({
+      hostId: String(LOCAL_HOST_ID),
+      hostLabel: automationCatalogSource.localHostDisplayName ?? localHostDisplayName(),
+      actorId: String(automationCatalogSource.actorId),
+      projects: listedProjects(allProjects),
+      profiles: automationCatalogSource.agentProfiles,
+      providerChoicesByMode: {
+        chat: automationCatalogSource.chatProviderChoices.map((choice) => ({
+          providerInstanceId: String(choice.instanceId),
+          modelId: String(choice.modelId),
+        })),
+        work: automationCatalogSource.workProviderChoices.map((choice) => ({
+          providerInstanceId: String(choice.instanceId),
+          modelId: String(choice.modelId),
+        })),
+        code: automationCatalogSource.codeProviderChoices.map((choice) => ({
+          providerInstanceId: String(choice.instanceId),
+          modelId: String(choice.modelId),
+        })),
+      },
+      ...(automationCatalogSource.codeBootstrap === undefined
+        ? {}
+        : { codeBootstrap: automationCatalogSource.codeBootstrap }),
+      serverProjects: {
+        code: automationCatalogSource.serverCodeProjects,
+        work: automationCatalogSource.serverWorkProjects,
+      },
+      serverProviderChoicesByMode: automationServerProviderChoices(
+        [...codeProviderGroups, ...workProviderGroups],
+        {
+          work: automationCatalogSource.workProviderChoices,
+          code: automationCatalogSource.codeProviderChoices,
+        },
+      ),
+    });
+  }, [
+    automationCenterVisible,
+    automationCatalogCodeBootstrapKey,
+    automationCatalogProfileKey,
+    automationCatalogProjectKey,
+    automationCatalogProviderKey,
+    automationCatalogSource?.serverCodeProjects,
+    automationCatalogSource?.serverWorkProjects,
+    automationCatalogSource?.localHostDisplayName,
+    automationCatalogSource?.actorId,
+  ]);
+  const automationThreadChoices =
+    !automationCenterVisible || automationCatalogSource === undefined
+      ? undefined
+      : automationThreadOptions({
+          chat: automationCatalogSource.chatNavigationRows,
+          work: workNavigationRows,
+          code: codeNavigationRows,
+        });
+  const automationThreadChoicesKey =
+    automationThreadChoices === undefined
+      ? ""
+      : automationThreadChoices
+          .map((thread) => `${thread.mode}:${thread.threadId}:${thread.projectId}:${thread.title}`)
+          .join("\0");
+  const automationEditorCatalog = useMemo(
+    () =>
+      automationEditorCatalogBase === undefined || automationThreadChoices === undefined
+        ? undefined
+        : { ...automationEditorCatalogBase, threads: automationThreadChoices },
+    [automationEditorCatalogBase, automationThreadChoicesKey],
   );
   const { onOpenPairedComputerThread } = props;
   const pairedRevision = useSyncExternalStore(
@@ -500,14 +660,22 @@ export const ReaderPagesContainer = memo(function ReaderPagesContainer(
       : undefined;
 
   const projectThreadCounts = useMemo(() => {
+    // A Project's conversation is not one of its threads: counted, the list
+    // said 3 beside a Project whose own page listed 2.
+    const conversations = new Set(
+      codeNavigationRows
+        .filter((row) => row.projectConversation === true)
+        .map((row) => String(row.threadId)),
+    );
     const counts = new Map<string, number>();
     for (const thread of [...(workThreads ?? []), ...(codeThreads ?? [])]) {
       if (thread.lifecycle === "archived" || thread.projectId === undefined) continue;
+      if (conversations.has(String(thread.id))) continue;
       const key = String(thread.projectId);
       counts.set(key, (counts.get(key) ?? 0) + 1);
     }
     return counts;
-  }, [codeThreads, workThreads]);
+  }, [codeNavigationRows, codeThreads, workThreads]);
 
   const archiveEntries = useMemo<ReadonlyArray<ArchivedThreadEntry>>(
     () => [
@@ -533,7 +701,11 @@ export const ReaderPagesContainer = memo(function ReaderPagesContainer(
     [codeThreads, workThreads],
   );
   const archiveProjects = useMemo(
-    () => allProjects.map((project) => ({ id: String(project.id), name: project.name })),
+    () =>
+      listedProjects(allProjects).map((project) => ({
+        id: String(project.id),
+        name: project.name,
+      })),
     [allProjects],
   );
 
@@ -556,23 +728,25 @@ export const ReaderPagesContainer = memo(function ReaderPagesContainer(
     // the issue to attach, or the words with their Create from and Project.
     // Nothing is sent; the person reads it over and sends it.
     const startThread = (start: HomeThreadStart) => {
-      actions.aimDraftAtThisComputer();
-      // A pull request's review carries no Create from: one left from an
-      // earlier pick sent the review off with an unrelated issue attached.
-      actions.setPendingIssue(start.kind === "issue" ? start.issue : undefined);
-      actions.setPendingCreateFrom(start.kind === "prompt" ? start.createFrom : undefined);
-      if (start.kind === "prompt") actions.setPendingDraftPrompt(start.prompt);
-      const projectId = start.kind === "prompt" ? start.projectId : undefined;
-      if (projectId === undefined) {
-        actions.openDraftInActiveProject("code");
-        return;
-      }
-      actions.closeWorkspaceReaders();
-      actions.setDraftError(undefined);
-      actions.setDraftPendingMessage(undefined);
-      actions.resetNewTaskDraft("code");
-      actions.setDraftProjectSelection((current) => ({ ...current, code: projectId }));
-      void actions.openDraftThread("code", projectId);
+      void afterDraftKept(actions.resetNewTaskDraft("code"), () => {
+        actions.closeWorkspaceReaders();
+        actions.setDraftError(undefined);
+        actions.setDraftPendingMessage(undefined);
+        actions.aimDraftAtThisComputer();
+        // A pull request's review carries no Create from: one left from an
+        // earlier pick sent the review off with an unrelated issue attached.
+        actions.setPendingIssue(start.kind === "issue" ? start.issue : undefined);
+        actions.setPendingCreateFrom(start.kind === "prompt" ? start.createFrom : undefined);
+        if (start.kind === "prompt") actions.setPendingDraftPrompt(start.prompt);
+        const projectId = start.kind === "prompt" ? start.projectId : undefined;
+        if (projectId === undefined) {
+          actions.setDraftProjectSelection(({ code: _previous, ...rest }) => rest);
+          void actions.openDraftThread("code");
+          return;
+        }
+        actions.setDraftProjectSelection((current) => ({ ...current, code: projectId }));
+        void actions.openDraftThread("code", projectId);
+      });
     };
     return {
       sources: homeSources,
@@ -656,6 +830,9 @@ export const ReaderPagesContainer = memo(function ReaderPagesContainer(
         {...(codeClient.mergeProjectPullRequestStack === undefined
           ? {}
           : { mergeStack: codeClient.mergeProjectPullRequestStack.bind(codeClient) })}
+        {...(codeClient.rebaseProjectPullRequestStack === undefined
+          ? {}
+          : { rebaseStack: codeClient.rebaseProjectPullRequestStack.bind(codeClient) })}
         {...(codeClient.queryProjectPullRequestSwitches === undefined
           ? {}
           : { loadSwitches: codeClient.queryProjectPullRequestSwitches.bind(codeClient) })}
@@ -695,7 +872,7 @@ export const ReaderPagesContainer = memo(function ReaderPagesContainer(
               : {})}
             onBack={() => actions.setProjectsListOpen(false)}
             onOpenProject={(project) => void openSelectedProject(project)}
-            projects={allProjects}
+            projects={listedProjects(allProjects)}
             {...(activeProjectId === undefined ? {} : { selectedProjectId: activeProjectId })}
           />
         </div>
@@ -781,10 +958,16 @@ export const ReaderPagesContainer = memo(function ReaderPagesContainer(
         }}
         onCloseGithubIssues={() => actions.setGithubIssuesOpen(false)}
         onStartThreadFromIssue={(issue) => {
-          actions.aimDraftAtThisComputer();
-          actions.setPendingIssue(issue);
-          actions.setGithubIssuesOpen(false);
-          actions.openDraftInActiveProject("code");
+          void afterDraftKept(actions.resetNewTaskDraft("code"), () => {
+            actions.closeWorkspaceReaders();
+            actions.setGithubIssuesOpen(false);
+            actions.setDraftError(undefined);
+            actions.setDraftPendingMessage(undefined);
+            actions.aimDraftAtThisComputer();
+            actions.setPendingIssue(issue);
+            actions.setDraftProjectSelection(({ code: _previous, ...rest }) => rest);
+            void actions.openDraftThread("code");
+          });
         }}
         onSelectProjectPullRequest={actions.selectProjectPullRequest}
         onSelectBoardPullRequest={actions.selectProjectPullRequestIdentity}
@@ -806,9 +989,7 @@ export const ReaderPagesContainer = memo(function ReaderPagesContainer(
           enabledFor: (projectId) =>
             projects.some(
               (project) =>
-                String(project.id) === String(projectId) &&
-                project.type === "code" &&
-                project.agentMerge === "enabled",
+                String(project.id) === String(projectId) && codeProjectAgentsMayMerge(project),
             ),
           setEnabled: (projectId, enabled) =>
             actions.setCodeAgentMerge(projectId, enabled ? "enabled" : "disabled"),
@@ -818,9 +999,7 @@ export const ReaderPagesContainer = memo(function ReaderPagesContainer(
             enabledFor: (projectId) =>
               projects.some(
                 (project) =>
-                  String(project.id) === String(projectId) &&
-                  project.type === "code" &&
-                  project.agentPullRequestComments === "enabled",
+                  String(project.id) === String(projectId) && codeProjectAgentsMayComment(project),
               ),
             setEnabled: (projectId, enabled) =>
               actions.setCodeAgentPullRequestComments(projectId, enabled ? "enabled" : "disabled"),
@@ -852,8 +1031,7 @@ export const ReaderPagesContainer = memo(function ReaderPagesContainer(
               projects.some(
                 (project) =>
                   String(project.id) === String(projectId) &&
-                  project.type === "code" &&
-                  project.agentsMayUpdateIssues === true,
+                  codeProjectAgentsMayUpdateIssues(project),
               ),
             setEnabled: (projectId, enabled) =>
               actions.setCodeIssueUpdates(projectId, { agentsMayUpdateIssues: enabled }),
@@ -963,7 +1141,7 @@ export const ReaderPagesContainer = memo(function ReaderPagesContainer(
         windowCapability={windowCapability}
         automationCenterVisible={automationCenterVisible}
         {...(automationCenterFocusId === undefined ? {} : { automationCenterFocusId })}
-        automationEditorCatalog={automationEditorCatalog}
+        {...(automationEditorCatalog === undefined ? {} : { automationEditorCatalog })}
         automationClient={automationClient}
         environmentNames={environmentNames}
         localHostId={String(LOCAL_HOST_ID)}

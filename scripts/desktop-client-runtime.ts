@@ -53,6 +53,8 @@ export async function prepareDesktopRuntimeFuses(bundlePath: string): Promise<vo
 export const DESKTOP_UNPACKED_FILES = [
   "apps/desktop/node_modules/@trycua/cua-driver-darwin-arm64/libcua_driver_sdk.dylib",
   "apps/desktop/node_modules/@trycua/cua-driver-darwin-arm64/cua_driver_node_runtime.node",
+  // The system passkey sheet's Objective-C bridge, loaded only for a ceremony.
+  "apps/desktop/node_modules/objc-js/prebuilds/darwin-arm64/node.napi.armv8.node",
   "apps/server/node_modules/better-sqlite3/build/Release/better_sqlite3.node",
   "apps/server/node_modules/node-pty/build/Release/pty.node",
   "apps/server/node_modules/node-pty/build/Release/spawn-helper",

@@ -144,6 +144,7 @@ export interface AgentRunSessionPort {
   readonly steer?: (input: {
     readonly runId: AgentRunId;
     readonly message: string;
+    readonly source?: "person" | "lead";
   }) => Promise<"steered" | "unsupported">;
   /** Optional provider-side cleanup performed once at host startup. */
   readonly reconcile?: () => Promise<void>;

@@ -28,3 +28,18 @@ export function ComposerPlanUsage(props: { readonly providerInstanceId: string |
     <PlanUsageLine now={now} resetsAt={reading.resetsAt} windows={reading.windows} />
   );
 }
+
+/**
+ * Centered quota pill strip placed beneath a start screen's composer and
+ * suggestion chips. Reserves height when the active provider reports no windows
+ * so switching accounts or Projects never shifts the layout.
+ */
+export function StartPlanUsageStrip(props: { readonly providerInstanceId: string | undefined }) {
+  return (
+    <div className="composer-start">
+      <div className="composer-start__usage" data-slot="plan-usage">
+        <ComposerPlanUsage providerInstanceId={props.providerInstanceId} />
+      </div>
+    </div>
+  );
+}

@@ -175,7 +175,7 @@ function CompareCell(props: {
             const Icon = result.passed ? CircleCheck : CircleX;
             return (
               <li key={result.index}>
-                <Icon aria-hidden="true" size={14} />
+                <Icon aria-hidden="true" size={16} />
                 <span>
                   {result.passed ? "Passed" : "Failed"}:{" "}
                   {check === undefined ? "A check" : CHECK_KIND_WORDS[check.kind]}
@@ -340,7 +340,7 @@ function StarControl(props: {
           >
             <Star
               aria-hidden="true"
-              fill={stars !== undefined && value <= stars ? "currentColor" : "none"}
+              weight={stars !== undefined && value <= stars ? "fill" : "regular"}
               size={16}
             />
           </OctantRadioGroupItem>

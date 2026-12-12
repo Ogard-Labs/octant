@@ -222,6 +222,25 @@ describe("the tool buttons at the sheet's corner", () => {
     expect(byId(model, "files")).toMatchObject({ pressed: false, press: { kind: "open-dock" } });
   });
 
+  it("brings a held-back panel beside Environment's card instead of closing a tool it holds", () => {
+    const model = buildDockToolButtons(
+      input({
+        tabs: [
+          { id: "environment", surface: "environment" },
+          { id: "files", surface: "files" },
+        ],
+        shownTabIds: ["environment", "files"],
+        environmentSection: true,
+        panelShown: false,
+      }),
+    );
+    expect(byId(model, "files")).toMatchObject({ pressed: false, press: { kind: "open-dock" } });
+    expect(byId(model, "environment")).toMatchObject({
+      pressed: true,
+      press: { kind: "close", tabIds: ["environment"] },
+    });
+  });
+
   it("brings a tool's tab that is open but not on screen to the front", () => {
     const model = buildDockToolButtons(
       input({

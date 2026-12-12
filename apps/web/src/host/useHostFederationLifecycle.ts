@@ -24,6 +24,7 @@ import {
   type HubWindowComputersSync,
 } from "@octant/client-runtime/hub-window-computers";
 import type { OctantHostBridge } from "../shell/hostBridge";
+import { scheduleVisibleInterval } from "../polling/documentVisibility";
 import { createBrowserHostRegistryStorage } from "./browserHostRegistryStorage";
 import { syncHubComputersInWindow, withHubComputerDismissals } from "./hubWindowComputers";
 import { createPairedComputerFetch } from "./pairedComputerFetch";
@@ -94,6 +95,8 @@ export interface HostFederationStack {
   readonly cache: HostReadModelCache;
   /** Latest member refusals from this window's hub sync (e.g. `guest-not-confirmed`). */
   readonly hubWindowRefusals?: HubWindowRefusalsStore;
+  /** Optional loopback hub administration bridge, injected by desktop windows or tests. */
+  readonly hubAdministrationRequest?: OctantHostBridge["hubAdministrationRequest"];
 }
 
 export function useHostFederationLifecycle(
@@ -208,8 +211,9 @@ export function useHostFederationLifecycle(
       }
     };
     // In the desktop app each paired computer tells main where its hub's relay
-    // is, answering only at home; main keeps the address from that answer, so
-    // the window keeps nothing. A browser never relays and never asks.
+    // is, answering only at home, and which private addresses it serves; main
+    // keeps both from those answers, so the window keeps nothing. A browser
+    // never relays, keeps one origin, and never asks.
     let learnedAt = 0;
     const learnRelays = async (): Promise<void> => {
       if (requestComputer.current === undefined) return;
@@ -218,12 +222,9 @@ export function useHostFederationLifecycle(
       learnedAt = Date.now();
       // Loaded only in the desktop app, which alone relays: the main chunk has
       // no room for the relay client (scripts/initial-renderer-budget.json).
-      const { learnRelayAddresses } = await import("@octant/client-runtime/paired-host-relay");
+      const { learnPairedComputerAnswers } = await import("./learnPairedComputerAnswers");
       if (cancelled) return;
-      await learnRelayAddresses({
-        transports: built.transports,
-        remember: () => undefined,
-      }).catch(() => undefined);
+      await learnPairedComputerAnswers(built.transports).catch(() => undefined);
     };
     void built.lifecycle.sync().then(() => {
       if (cancelled) return;
@@ -231,14 +232,14 @@ export function useHostFederationLifecycle(
       void syncHubComputers();
       void learnRelays();
     });
-    const refresh = setInterval(() => {
+    const stopRefresh = scheduleVisibleInterval(() => {
       void syncHubComputers();
       void learnRelays();
     }, HUB_COMPUTERS_REFRESH_MS);
     const stopLearning = built.transports.subscribe(() => void learnRelays());
     return () => {
       cancelled = true;
-      clearInterval(refresh);
+      stopRefresh();
       stopLearning();
     };
   }, [built]);

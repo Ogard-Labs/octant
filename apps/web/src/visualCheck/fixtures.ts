@@ -14,6 +14,7 @@ import {
   decodeProviderInstance,
   decodeProviderObservedState,
   decodeProviderUsageLimitsSnapshot,
+  decodeThreadBoardPullRequestSummaries,
   decodeUtcTimestamp,
   decodeWorkspaceTab,
   decodeWorkspaceTabId,
@@ -26,21 +27,28 @@ import {
   type ProviderInstance,
   type ProviderInstanceId,
   type ProviderObservedState,
+  type ThreadBoardPullRequestSummaries,
   type UsageDashboardResponse,
   type WorkspaceTab,
 } from "@octant/contracts";
 import type { ArtifactLibraryListing } from "@octant/contracts/artifact-library";
+import type {
+  AutomationDefinition,
+  AutomationEventSourceCheckpoint,
+} from "@octant/contracts/automation";
 import { buildModelPickerGroups } from "@octant/domain";
 import {
   AUTOMATION_UI_TEST_IDS,
+  automationDefinitionFixture,
   automationSummaryFixture,
+  automationWorkDraftFixture,
 } from "../automation/automationTestFixtures";
 import type { AgentHierarchyInputEntry } from "../agents/buildAgentHierarchyModel";
 import { buildChildRunStatusSummary } from "../agents/buildChildRunStatusSummary";
 import type { ChildRunStatusController } from "../agents/useChildRunStatus";
 import type { AutomationEditorCatalog } from "../automation/automationCenterModel";
 import { summarizeFirstRunReadiness } from "../onboarding/firstRunReadinessModel";
-import { automationWorkDraftFixture } from "../automation/automationTestFixtures";
+import type { LoadWebhookDeliveries } from "../automation/AutomationWebhookDeliveries";
 
 /**
  * Fixture data for the visual check's scenes. Every value is fixed, and the
@@ -214,6 +222,81 @@ export function automationClient(): AutomationClient {
   } as unknown as AutomationClient;
 }
 
+/** A webhook routine with two conditions, as its detail shows it. */
+export function webhookRoutine(): AutomationDefinition {
+  return {
+    ...automationDefinitionFixture(),
+    displayName: "Review opened pull requests",
+    nextDueAt: null,
+    trigger: {
+      kind: "integration-event",
+      integrationId: "octant.webhooks",
+      sourceId: "endpoint",
+      sourceLabel: "Webhook: Repository events",
+      sourceIdentity: "c".repeat(64),
+      filters: {
+        endpoint: "Cb1xQ3vT9kLmN2pR4sUw8y",
+        "when-1": "headers.x-github-event is pull_request",
+        "when-2": "body.action is opened, reopened",
+      },
+      pollMinutes: 5,
+      automaticStartLimit: 8,
+    },
+  } as AutomationDefinition;
+}
+
+/** The spoke's log for {@link webhookRoutine}, and the one delivery a person opens. */
+export const loadWebhookRoutineDeliveries: LoadWebhookDeliveries = async (
+  automationId,
+  deliveryId,
+) =>
+  deliveryId === undefined
+    ? {
+        kind: "automation-webhook-deliveries",
+        automationId,
+        deliveries: [
+          { at: Date.parse("2026-08-17T09:04:00.000Z"), outcome: "accepted", deliveryId: "d-71" },
+          { at: Date.parse("2026-08-17T08:58:00.000Z"), outcome: "duplicate" },
+          { at: Date.parse("2026-08-17T08:40:00.000Z"), outcome: "bad-signature" },
+        ],
+      }
+    : {
+        kind: "automation-webhook-delivery",
+        automationId,
+        deliveryId,
+        request: {
+          method: "POST",
+          contentType: "application/json",
+          headers: {
+            "content-type": "application/json",
+            "user-agent": "GitHub-Hookshot/7f2c1a",
+            "x-github-event": "pull_request",
+          },
+          query: {},
+          body: JSON.stringify(
+            { action: "opened", number: 71, pull_request: { title: "Add a theme", draft: false } },
+            null,
+            2,
+          ),
+          bodyCut: false,
+        },
+        prompt:
+          'Review the pull request and leave a summary.\n\n<external-content source="routine-integration-event">\n{"source":"Webhook: Repository events","event":{"label":"GitHub pull_request delivery"}}\n</external-content>',
+        promptCut: false,
+      };
+
+export const WEBHOOK_ROUTINE_SOURCE: AutomationEventSourceCheckpoint = {
+  sourceIdentity: "c".repeat(64),
+  observationRevision: 12,
+  automaticStarts: 2,
+  baselineReady: true,
+  seen: [],
+  pending: [],
+  observedAt: "2026-08-17T09:05:00.000Z" as AutomationEventSourceCheckpoint["observedAt"],
+  phase: "watching",
+  coverageGap: false,
+};
+
 export function automationCatalog(): AutomationEditorCatalog {
   const draft = automationWorkDraftFixture();
   return {
@@ -334,13 +417,14 @@ export const ARTIFACT_LISTING = {
 const CODE_PROJECT_ID = decodeProjectId("00000000-0000-4000-8000-000000000901");
 const CODE_THREAD_ID = decodeCodeThreadId("00000000-0000-4000-8000-000000000701");
 
-export const CODE_TAB: Extract<WorkspaceTab, { readonly mode: "code" }> = decodeWorkspaceTab({
-  kind: "code-overview",
-  id: decodeWorkspaceTabId("30000000-0000-4000-8000-00000000000a"),
-  threadId: CODE_THREAD_ID,
-  mode: "code",
-  title: "Issue 204",
-}) as Extract<WorkspaceTab, { readonly mode: "code" }>;
+export const CODE_TAB: Extract<WorkspaceTab, { readonly kind: "code-overview" }> =
+  decodeWorkspaceTab({
+    kind: "code-overview",
+    id: decodeWorkspaceTabId("30000000-0000-4000-8000-00000000000a"),
+    threadId: CODE_THREAD_ID,
+    mode: "code",
+    title: "Issue 204",
+  }) as Extract<WorkspaceTab, { readonly kind: "code-overview" }>;
 
 export const CODE_PROJECT = {
   id: CODE_PROJECT_ID,
@@ -364,10 +448,37 @@ const CODE_OBSERVATION = {
   worktreeRoot: "/Users/example/Dev/Repos/octant/.worktrees/issue-204",
   branch: { kind: "named", name: "feature/issue-204" },
   changes: "dirty",
+  changedFileCount: 4,
+  commitsAhead: 2,
   workingDirectory: ".",
   threadVersion: 1,
   observedAt: "2026-08-18T08:55:00.000Z",
 } as unknown as CodeEnvironmentObservation;
+
+/** Linked pull request shown in Environment's Pull requests group. */
+export const CODE_THREAD_PULL_REQUESTS: ThreadBoardPullRequestSummaries =
+  decodeThreadBoardPullRequestSummaries({
+    items: [
+      {
+        identity: {
+          projectId: CODE_PROJECT_ID,
+          repositoryOwner: "Ogard-Labs",
+          repositoryName: "octant",
+          number: 42,
+        },
+        title: "Group Environment in work order and open pull requests beside the thread",
+        state: "open",
+        checks: "passing",
+        review: "approved",
+        mergeability: "mergeable",
+        freshness: "fresh",
+        readyToMerge: true,
+        additions: 154,
+        deletions: 18,
+      },
+    ],
+    hiddenCount: 0,
+  });
 
 export function codeProjectClient(): ProjectClient {
   return {
@@ -519,11 +630,46 @@ const RAIL_STANDINGS = [
 
 export const RAIL_ACCOUNTS = RAIL_STANDINGS.map((standing) => standing.account);
 
-export function planUsageClient(): ProviderUsageLimitsClient {
+/**
+ * A Claude account and a Codex one, the Codex one nearer its limit: the rail's
+ * foot in each way plan usage can show, the ring in Codex's hue.
+ */
+const RAIL_USAGE_STANDINGS = [
+  {
+    account: claudeAccount("30000000-0000-4000-8000-000000000001", "Claude Max"),
+    status: "allowed",
+    utilization: 0.4,
+  },
+  {
+    account: decodeProviderInstance({
+      id: "30000000-0000-4000-8000-000000000002",
+      displayName: "Codex",
+      driverKind: "codex",
+      configuration: { kind: "codex-cli", binaryPath: "/opt/homebrew/bin/codex" },
+      enabled: true,
+      environmentPolicy: "inherit-host",
+      version: 1,
+      createdAt: VISUAL_NOW,
+      updatedAt: VISUAL_NOW,
+    }),
+    status: "allowed",
+    utilization: 0.7,
+  },
+] as const;
+
+export const RAIL_USAGE_ACCOUNTS = RAIL_USAGE_STANDINGS.map((standing) => standing.account);
+
+export function planUsageClient(
+  standings: ReadonlyArray<{
+    readonly account: ProviderInstance;
+    readonly status: "allowed" | "warning" | "exhausted";
+    readonly utilization: number;
+  }> = RAIL_STANDINGS,
+): ProviderUsageLimitsClient {
   const snapshot = decodeProviderUsageLimitsSnapshot({
     version: 1,
     refreshedAt: VISUAL_NOW,
-    entries: RAIL_STANDINGS.map(({ account, status, utilization }) => ({
+    entries: standings.map(({ account, status, utilization }) => ({
       providerInstanceId: account.id,
       status: "available",
       source: "provider-runtime",
@@ -547,6 +693,11 @@ export function planUsageClient(): ProviderUsageLimitsClient {
     })),
   });
   return { list: async () => snapshot } as unknown as ProviderUsageLimitsClient;
+}
+
+/** The plan readings of the rail-usage scene's two accounts. */
+export function railUsageClient(): ProviderUsageLimitsClient {
+  return planUsageClient(RAIL_USAGE_STANDINGS);
 }
 
 /**
@@ -627,12 +778,14 @@ export const SIDEBAR_THREADS = [
     updatedAt: new Date(Date.parse(VISUAL_NOW) - (index + 2) * 3_600_000).toISOString(),
   })),
   {
-    // A thread carrying every counted mark, with a long issue key, so the
-    // check shows the row's third line at the sidebar's widths.
+    // A thread carrying every counted mark, with a long issue key and its
+    // provider, so the check shows the row's whole third line at the
+    // sidebar's widths.
     projectId: String(CODE_PROJECT.id),
     threadId: "sidebar-counted",
     title: "Move the phone app to the new SDK",
     updatedAt: "2026-08-18T08:40:00.000Z",
+    provider: { displayName: "Codex", driverKind: "codex" },
     pullRequests: {
       items: [1205, 1204, 1203].map((number, index) => ({
         identity: {
@@ -672,7 +825,11 @@ export const SIDEBAR_THREADS = [
     threadId: "sidebar-working",
     title: "Fix the export of wide tables",
     activity: "working" as const,
+    // A working thread carries when its turn started, as the host reports it,
+    // so the row says how long the turn has run.
+    turnStartedAt: "2026-08-18T08:51:00.000Z",
     updatedAt: "2026-08-18T08:55:00.000Z",
+    provider: { displayName: "Claude", driverKind: "claude" },
   },
   {
     projectId: String(CODE_PROJECT.id),
@@ -1029,6 +1186,59 @@ function pickerModel(id: string, displayName: string) {
     inputModalities: ["text"],
     options: [],
   };
+}
+
+const PICKER_MODEL_NAMES = [
+  "Claude Opus 4",
+  "Claude Sonnet 4",
+  "Claude Haiku 4",
+  "Claude Opus 3.7",
+  "Claude Sonnet 3.7",
+  "Claude Sonnet 3.5",
+  "Claude Haiku 3.5",
+] as const;
+
+/**
+ * One account listing `count` models (at most seven), each with reasoning
+ * levels, beside a second provider: the picker's list as short as three models
+ * and as long as seven.
+ */
+export function modelPickerCatalog(count: number) {
+  const claude = claudeAccount("30000000-0000-4000-8000-000000000001", "Claude Code");
+  const codex = USAGE_LIMIT_ACCOUNTS[2] ?? claude;
+  const effort = {
+    kind: "selection",
+    id: "effort",
+    displayName: "Effort",
+    values: ["low", "medium", "high", "xhigh", "max"],
+  };
+  const observed = (instance: ProviderInstance, models: ReadonlyArray<object>) =>
+    [
+      instance.id,
+      decodeProviderObservedState({
+        instanceId: instance.id,
+        readiness: "ready",
+        processState: "running",
+        models,
+        capabilities: PICKER_CAPABILITIES,
+        observedAt: VISUAL_NOW,
+        lastSuccessfulProbeAt: VISUAL_NOW,
+      }),
+    ] as const;
+  return buildModelPickerGroups({
+    instances: [claude, codex],
+    observedByInstance: new Map([
+      observed(
+        claude,
+        PICKER_MODEL_NAMES.slice(0, count).map((name) => ({
+          ...pickerModel(name.toLowerCase().replaceAll(" ", "-"), name),
+          options: [effort],
+        })),
+      ),
+      observed(codex, [pickerModel("gpt-5", "GPT-5"), pickerModel("gpt-5-mini", "GPT-5 mini")]),
+    ]),
+    mode: "code",
+  });
 }
 
 /** Two ready providers with a few models each, as the composer's model picker lists them. */

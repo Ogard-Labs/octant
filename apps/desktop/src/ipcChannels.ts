@@ -1,6 +1,10 @@
-import type {
-  CodeCheckoutOpenRequest,
-  CodeExternalEditorRequest,
+import {
+  MAX_BROWSER_FIND_TEXT,
+  type BrowserSurfaceFindRequest,
+  type CodeCheckoutOpenRequest,
+  type CodeExternalEditorRequest,
+  type TerminalPathOpenOutcome,
+  type TerminalPathOpenRequest,
 } from "@octant/contracts/desktop-bridge";
 import type { OpenInApplicationId } from "@octant/contracts/shell";
 
@@ -21,6 +25,9 @@ export const DESKTOP_IPC_CHANNELS = {
   browserSurfaceAttach: "octant:browser-surface:attach",
   browserSurfaceBounds: "octant:browser-surface:bounds",
   browserSurfaceCommand: "octant:browser-surface:command",
+  browserSurfaceFind: "octant:browser-surface:find",
+  browserSurfaceFindEvent: "octant:browser-surface:find-event",
+  browserSurfaceZoom: "octant:browser-surface:zoom",
   browserSurfacePoint: "octant:browser-surface:point",
   browserSurfaceDetach: "octant:browser-surface:detach",
   browserSurfacePreview: "octant:browser-surface:preview",
@@ -39,6 +46,7 @@ export const DESKTOP_IPC_CHANNELS = {
   canvasPrototypeResize: "octant:canvas:prototype:resize",
   canvasPrototypeClose: "octant:canvas:prototype:close",
   canvasPrototypeDrawn: "octant:canvas:prototype:drawn",
+  canvasPrototypeAppResult: "octant:canvas:prototype:app-result",
   canvasPrototypeEvent: "octant:canvas:prototype:event",
   appUpdateState: "octant:app-update:state",
   appUpdateCheck: "octant:app-update:check",
@@ -80,6 +88,7 @@ export const DESKTOP_IPC_CHANNELS = {
   openCodeExternalEditor: "octant:code:open-external-editor",
   listOpenInApplications: "octant:code:list-open-in-applications",
   openCodeCheckoutInApplication: "octant:code:open-checkout-in-application",
+  openTerminalPathInApplication: "octant:terminal:open-path-in-application",
   openInNewWindow: "octant:window:open-project",
   openSettings: "octant:menu:open-settings",
   viewMenuCommand: "octant:menu:view-command",
@@ -92,6 +101,8 @@ export const DESKTOP_IPC_CHANNELS = {
   requestQuit: "octant:app:request-quit",
   filesCloseRequest: "octant:files-close:request",
   filesCloseReply: "octant:files-close:reply",
+  windowAskRequest: "octant:window-ask:request",
+  windowAskReply: "octant:window-ask:reply",
   previewHandoff: "octant:preview:handoff",
   requestCodeOperationApproval: "octant:code:request-operation-approval",
   updateCodeOperationApprovalAnchor: "octant:code:update-operation-approval-anchor",
@@ -108,9 +119,12 @@ export const DESKTOP_IPC_CHANNELS = {
   saveSupportBundle: "octant:diagnostics:save-support-bundle",
   downloadThreadVideoArchive: "octant:thread-export:download-video-archive",
   saveBrowserProofScreenshots: "octant:browser:save-proof-screenshots",
+  writeBrowserProofScreenshot: "octant:browser:write-proof-screenshot",
   windowCaptureList: "octant:window-capture:list",
   windowCapturePermission: "octant:window-capture:permission",
   windowCaptureTake: "octant:window-capture:take",
+  openFullDiskAccessSettings: "octant:system-settings:full-disk-access",
+  revealAppInFinder: "octant:app:reveal-in-finder",
   setProviderCredential: "octant:provider-credential:set",
   listProviderApiKeys: "octant:provider-api-key:list",
   addProviderApiKey: "octant:provider-api-key:add",
@@ -168,6 +182,7 @@ export const DESKTOP_IPC_CHANNELS = {
   remoteServerPageSigned: "octant:remote-server-page:signed",
   remoteServerPageForgetHost: "octant:remote-server-page:forget-host",
   remotePortForwardOpen: "octant:remote-port-forward:open",
+  remotePortForwardClose: "octant:remote-port-forward:close",
 } as const;
 
 /**
@@ -212,6 +227,115 @@ export function decodeFilesCloseReply(value: unknown): FilesCloseReplyPayload | 
   )
     return undefined;
   return { requestId, answer };
+}
+
+/**
+ * The host asking one window's renderer to show something and, for a dialog,
+ * to report which button the person chose. The request carries the finished
+ * copy, so the sentences are the same ones the native fallback shows.
+ * `dismiss` takes back a dialog the host no longer needs answered.
+ */
+export interface WindowAskDialogCopy {
+  readonly title: string;
+  readonly message: string;
+  readonly detail: string;
+  /** Button labels in native order: the Cancel answer sits at `cancelId`. */
+  readonly buttons: ReadonlyArray<string>;
+  readonly cancelId: number;
+}
+
+/** A notice for the window's own notice stack; `shown` is its only answer. */
+export interface WindowAskNoticeCopy {
+  readonly title: string;
+  readonly detail: string;
+  readonly tone: "neutral" | "success" | "warning" | "danger";
+}
+
+export type WindowAskRequestPayload =
+  | {
+      readonly requestId: number;
+      readonly kind: "dialog";
+      readonly dialog: WindowAskDialogCopy;
+    }
+  | {
+      readonly requestId: number;
+      readonly kind: "notice";
+      readonly notice: WindowAskNoticeCopy;
+    }
+  | { readonly requestId: number; readonly kind: "dismiss" };
+
+export type WindowAskReplyPayload =
+  | { readonly requestId: number; readonly answer: "shown" }
+  | { readonly requestId: number; readonly answer: "choice"; readonly index: number };
+
+const MAX_WINDOW_ASK_TEXT = 2_000;
+const MAX_WINDOW_ASK_BUTTONS = 4;
+
+function isRequestId(value: unknown): value is number {
+  return typeof value === "number" && Number.isSafeInteger(value) && value >= 1;
+}
+
+/** Decodes the host's window question at the boundary it enters; anything else is refused. */
+export function decodeWindowAskRequest(value: unknown): WindowAskRequestPayload | undefined {
+  if (!isRecord(value) || !isRequestId(value.requestId)) return undefined;
+  const requestId = value.requestId;
+  if (value.kind === "dismiss") return { requestId, kind: "dismiss" };
+  if (value.kind === "notice") {
+    if (!isRecord(value.notice)) return undefined;
+    const { title, detail, tone } = value.notice;
+    if (
+      typeof title !== "string" ||
+      typeof detail !== "string" ||
+      title.length === 0 ||
+      title.length > MAX_WINDOW_ASK_TEXT ||
+      detail.length > MAX_WINDOW_ASK_TEXT ||
+      (tone !== "neutral" && tone !== "success" && tone !== "warning" && tone !== "danger")
+    )
+      return undefined;
+    return { requestId, kind: "notice", notice: { title, detail, tone } };
+  }
+  if (value.kind !== "dialog" || !isRecord(value.dialog)) return undefined;
+  const { title, message, detail, buttons, cancelId } = value.dialog;
+  if (
+    typeof title !== "string" ||
+    typeof message !== "string" ||
+    typeof detail !== "string" ||
+    title.length > MAX_WINDOW_ASK_TEXT ||
+    message.length > MAX_WINDOW_ASK_TEXT ||
+    detail.length > MAX_WINDOW_ASK_TEXT ||
+    !Array.isArray(buttons) ||
+    buttons.length < 2 ||
+    buttons.length > MAX_WINDOW_ASK_BUTTONS ||
+    !buttons.every(
+      (label) => typeof label === "string" && label.length > 0 && label.length <= 200,
+    ) ||
+    typeof cancelId !== "number" ||
+    !Number.isSafeInteger(cancelId) ||
+    cancelId < 0 ||
+    cancelId >= buttons.length
+  )
+    return undefined;
+  return {
+    requestId,
+    kind: "dialog",
+    dialog: { title, message, detail, buttons: buttons as ReadonlyArray<string>, cancelId },
+  };
+}
+
+/** Decodes the renderer's window question reply; anything else is ignored, never trusted. */
+export function decodeWindowAskReply(value: unknown): WindowAskReplyPayload | undefined {
+  if (!isRecord(value) || !isRequestId(value.requestId)) return undefined;
+  const requestId = value.requestId;
+  if (value.answer === "shown") return { requestId, answer: "shown" };
+  if (
+    value.answer === "choice" &&
+    typeof value.index === "number" &&
+    Number.isSafeInteger(value.index) &&
+    value.index >= 0 &&
+    value.index < MAX_WINDOW_ASK_BUTTONS
+  )
+    return { requestId, answer: "choice", index: value.index };
+  return undefined;
 }
 
 /** The most a renderer may hand the host as a provider credential. */
@@ -322,4 +446,137 @@ export function decodeCodeCheckoutOpenRequest(value: unknown): CodeCheckoutOpenR
     threadId: requireBridgeUuid(value.threadId),
     applicationId: value.applicationId as OpenInApplicationId,
   };
+}
+
+/** What the main process answered for a printed path; anything else reads as a failure. */
+export function decodeTerminalPathOpenOutcome(value: unknown): TerminalPathOpenOutcome {
+  if (isRecord(value) && value.status === "opened" && hasExactKeys(value, ["status"]))
+    return { status: "opened" };
+  if (
+    isRecord(value) &&
+    value.status === "refused" &&
+    hasExactKeys(value, ["status", "reason"]) &&
+    (value.reason === "missing" || value.reason === "outside-folder")
+  )
+    return { status: "refused", reason: value.reason };
+  throw new TypeError("Invalid terminal path Open in outcome.");
+}
+
+/** A printed path from a window's terminal, to open at its line in an editor. */
+export function decodeTerminalPathOpenRequest(value: unknown): TerminalPathOpenRequest {
+  if (
+    !isRecord(value) ||
+    !Object.keys(value).every((key) =>
+      ["applicationId", "place", "path", "line", "column"].includes(key),
+    ) ||
+    typeof value.applicationId !== "string" ||
+    !OPEN_IN_APPLICATION_IDS.has(value.applicationId) ||
+    typeof value.path !== "string" ||
+    value.path === "" ||
+    value.path.length > 4_096 ||
+    value.path.includes("\0") ||
+    !isRecord(value.place) ||
+    (value.line !== undefined && !isPositiveLine(value.line)) ||
+    (value.column !== undefined && !isPositiveLine(value.column))
+  ) {
+    throw new TypeError("Invalid terminal path Open in request.");
+  }
+  const place = value.place;
+  const decodedPlace =
+    place.kind === "code-thread" && hasExactKeys(place, ["kind", "threadId"])
+      ? ({ kind: "code-thread", threadId: requireBridgeUuid(place.threadId) } as const)
+      : place.kind === "project" && hasExactKeys(place, ["kind", "projectId"])
+        ? ({ kind: "project", projectId: requireBridgeUuid(place.projectId) } as const)
+        : place.kind === "project" && hasExactKeys(place, ["kind", "projectId", "terminalId"])
+          ? ({
+              kind: "project",
+              projectId: requireBridgeUuid(place.projectId),
+              terminalId: requireBridgeUuid(place.terminalId),
+            } as const)
+          : undefined;
+  if (decodedPlace === undefined) throw new TypeError("Invalid terminal path Open in request.");
+  return {
+    applicationId: value.applicationId as OpenInApplicationId,
+    place: decodedPlace,
+    path: value.path,
+    ...(typeof value.line === "number" ? { line: value.line } : {}),
+    ...(typeof value.column === "number" ? { column: value.column } : {}),
+  };
+}
+
+function isPositiveLine(value: unknown): value is number {
+  return typeof value === "number" && Number.isSafeInteger(value) && value > 0;
+}
+
+/** One find request from a window for its own Browser page. */
+export interface BrowserSurfaceFindIpcRequest {
+  readonly contextId: string;
+  readonly threadId: string;
+  readonly find: BrowserSurfaceFindRequest;
+}
+
+function hasExactKeys(value: Record<string, unknown>, keys: ReadonlyArray<string>): boolean {
+  return Object.keys(value).sort().join("\0") === [...keys].sort().join("\0");
+}
+
+/**
+ * Decodes a find request at each process boundary it crosses, the preload
+ * and the main process alike: exact keys, and text the find row's own field
+ * could have held, so nothing longer ever reaches the page.
+ */
+export function decodeBrowserSurfaceFindRequest(value: unknown): BrowserSurfaceFindIpcRequest {
+  if (
+    !isRecord(value) ||
+    !hasExactKeys(value, ["contextId", "threadId", "find"]) ||
+    typeof value.contextId !== "string" ||
+    typeof value.threadId !== "string" ||
+    !PROVIDER_INSTANCE_ID_PATTERN.test(value.contextId) ||
+    !PROVIDER_INSTANCE_ID_PATTERN.test(value.threadId) ||
+    !isRecord(value.find)
+  ) {
+    throw new TypeError("Invalid Browser find request.");
+  }
+  const find = value.find;
+  const identity = { contextId: value.contextId, threadId: value.threadId };
+  if (find.kind === "stop" && hasExactKeys(find, ["kind"])) {
+    return { ...identity, find: { kind: "stop" } };
+  }
+  if (
+    find.kind !== "search" ||
+    !hasExactKeys(find, ["kind", "text", "forward", "next"]) ||
+    typeof find.text !== "string" ||
+    find.text.length === 0 ||
+    find.text.length > MAX_BROWSER_FIND_TEXT ||
+    typeof find.forward !== "boolean" ||
+    typeof find.next !== "boolean"
+  ) {
+    throw new TypeError("Invalid Browser find request.");
+  }
+  return {
+    ...identity,
+    find: { kind: "search", text: find.text, forward: find.forward, next: find.next },
+  };
+}
+
+/** One zoom step from a window for its own Browser page. */
+export interface BrowserSurfaceZoomIpcRequest {
+  readonly contextId: string;
+  readonly threadId: string;
+  readonly zoom: "in" | "out" | "reset";
+}
+
+/** Decodes a zoom request at the preload and again in the main process. */
+export function decodeBrowserSurfaceZoomRequest(value: unknown): BrowserSurfaceZoomIpcRequest {
+  if (
+    !isRecord(value) ||
+    !hasExactKeys(value, ["contextId", "threadId", "zoom"]) ||
+    typeof value.contextId !== "string" ||
+    typeof value.threadId !== "string" ||
+    !PROVIDER_INSTANCE_ID_PATTERN.test(value.contextId) ||
+    !PROVIDER_INSTANCE_ID_PATTERN.test(value.threadId) ||
+    (value.zoom !== "in" && value.zoom !== "out" && value.zoom !== "reset")
+  ) {
+    throw new TypeError("Invalid Browser zoom request.");
+  }
+  return { contextId: value.contextId, threadId: value.threadId, zoom: value.zoom };
 }

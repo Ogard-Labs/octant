@@ -39,21 +39,17 @@ import { useEffect, useId, useState, type DragEvent, type RefObject } from "reac
 import {
   Activity,
   Bot,
-  CircleCheck,
-  CircleDot,
-  CircleHelp,
   Clock,
-  Clock3,
   Cpu,
   Folder,
   GitBranch,
   GitPullRequest,
   GripVertical,
-  Laptop,
+  HostTower,
   Plus,
-  Shield,
   Square,
   Terminal,
+  Ticket,
   Type,
   X,
   type IconComponent,
@@ -64,6 +60,7 @@ import {
   type SidebarThreadRowState,
 } from "../projects/SidebarThreadRowContent";
 import { OctantButton } from "../ui/base/OctantButton";
+import { OctantCollapsible } from "../ui/base/OctantCollapsible";
 import { OctantDialog } from "../ui/base/OctantDialog";
 import { OctantRadioGroup, OctantRadioGroupItem } from "../ui/base/OctantRadioGroup";
 import { OctantSelectField, type OctantSelectOption } from "../ui/base/OctantSelect";
@@ -88,13 +85,13 @@ const FIELD_META: Readonly<
   Record<SidebarRowFieldId, { readonly label: string; readonly Icon: IconComponent }>
 > = {
   title: { label: "Thread title", Icon: Type },
-  "time-and-status": { label: "Time and status", Icon: Clock3 },
+  "time-and-status": { label: "Time and status", Icon: Clock },
   "project-icon": { label: "Project icon", Icon: Square },
   "project-name": { label: "Project name", Icon: Folder },
-  environment: { label: "Environment", Icon: Laptop },
+  environment: { label: "Environment", Icon: HostTower },
   branch: { label: "Branch", Icon: GitBranch },
   "pull-request": { label: "Pull request", Icon: GitPullRequest },
-  "linked-issues": { label: "Linked issues", Icon: CircleDot },
+  "linked-issues": { label: "Linked issues", Icon: Ticket },
   "running-terminals": { label: "Running terminals", Icon: Terminal },
   "running-subagents": { label: "Running agents", Icon: Bot },
   provider: { label: "Provider", Icon: Cpu },
@@ -176,7 +173,9 @@ export const SAMPLE_SIDEBAR_PREVIEW_THREADS: ReadonlyArray<SidebarRowPreviewThre
     id: "working",
     title: "Add customizable sidebar thread row layout",
     projectName: "octant",
-    environment: { label: "Studio Mac", kind: "local" },
+    // The one sample on another computer, so the Environment field shows: a
+    // row on this computer names none.
+    environment: { label: "Studio Mac", kind: "remote" },
     checkout: { checkoutKind: "managed-worktree", label: "feat/row-layout" },
     pullRequest: samplePullRequest(18642, "open", "passing"),
     issueCount: 2,
@@ -184,7 +183,13 @@ export const SAMPLE_SIDEBAR_PREVIEW_THREADS: ReadonlyArray<SidebarRowPreviewThre
     runningSubagentCount: 2,
     provider: { displayName: "Claude", driverKind: "claude-code" },
     age: { label: "4m" },
-    state: { status: "working", text: "Working 4m", word: "Working" },
+    state: {
+      status: "working",
+      text: "Working 4m",
+      word: "Working",
+      tone: "progress",
+      glyph: "spinner",
+    },
     activity: "Running bun run test",
   },
   {
@@ -196,7 +201,7 @@ export const SAMPLE_SIDEBAR_PREVIEW_THREADS: ReadonlyArray<SidebarRowPreviewThre
     checkout: { checkoutKind: "managed-worktree", label: "chore/settings" },
     provider: { displayName: "Codex", driverKind: "codex-cli" },
     age: { label: "2m" },
-    state: { status: "attention", text: "Input", word: "Input", icon: CircleHelp },
+    state: { status: "attention", text: "Input", word: "Input", tone: "held", glyph: "question" },
   },
   {
     id: "unread",
@@ -207,7 +212,13 @@ export const SAMPLE_SIDEBAR_PREVIEW_THREADS: ReadonlyArray<SidebarRowPreviewThre
     issueKey: { reference: "ENG-41", name: "Linear issue ENG-41" },
     provider: { displayName: "Claude", driverKind: "claude-code" },
     age: { label: "12m", title: "12 minutes ago" },
-    state: { status: "unread", text: "Ready", word: "Ready", icon: CircleCheck },
+    state: {
+      status: "unread",
+      text: "Ready",
+      word: "Ready",
+      tone: "positive",
+      glyph: "check-circle",
+    },
   },
   {
     id: "approval",
@@ -222,7 +233,8 @@ export const SAMPLE_SIDEBAR_PREVIEW_THREADS: ReadonlyArray<SidebarRowPreviewThre
       status: "attention",
       text: "Permission",
       word: "Permission",
-      icon: Shield,
+      tone: "held",
+      glyph: "shield",
     },
   },
   {
@@ -232,7 +244,13 @@ export const SAMPLE_SIDEBAR_PREVIEW_THREADS: ReadonlyArray<SidebarRowPreviewThre
     environment: { label: "Studio Mac", kind: "local" },
     pullRequest: samplePullRequest(18664, "open", "failing"),
     provider: { displayName: "Claude", driverKind: "claude-code" },
-    state: { status: "woke", text: "Snooze ended", word: "Snooze ended", icon: Clock },
+    state: {
+      status: "woke",
+      text: "Snooze ended",
+      word: "Snooze ended",
+      tone: "neutral",
+      glyph: "clock",
+    },
   },
 ];
 
@@ -265,7 +283,8 @@ export function SidebarRowPreviewList(props: {
                   ...(sample.projectId === undefined ? {} : { projectId: sample.projectId }),
                 }
               : {})}
-            environment={sample.environment}
+            // As a real row: the computer is named only when it is not this one.
+            {...(sample.environment.kind === "remote" ? { environment: sample.environment } : {})}
             {...(sample.checkout === undefined ? {} : { checkout: sample.checkout })}
             {...(sample.pullRequest === undefined ? {} : { pullRequest: sample.pullRequest })}
             {...(sample.morePullRequests === undefined
@@ -505,6 +524,10 @@ export function SidebarRowLayoutEditor(props: SidebarRowLayoutEditorProps) {
   const hiddenFields = hiddenSidebarRowFields(activeLayout, view);
   const hiddenDisplays = hiddenDisplaysByView[view];
   const activePreset = matchingSidebarRowLayoutPreset(activeLayout, view);
+  const [customFieldsOpen, setCustomFieldsOpen] = useState(() => activePreset === undefined);
+  useEffect(() => {
+    if (activePreset === undefined) setCustomFieldsOpen(true);
+  }, [activePreset]);
   const hasLiveThreads = props.previewThreads !== undefined && props.previewThreads.length > 0;
   const activePreviewThreads =
     previewSource === "live" && hasLiveThreads
@@ -912,8 +935,8 @@ export function SidebarRowLayoutEditor(props: SidebarRowLayoutEditorProps) {
         onDragStart={(event) => handleDragStart({ zone: line, index }, event)}
         onDrop={(event) => handleDropOnChip(line, index, event)}
       >
-        <GripVertical aria-hidden="true" className="sidebar-row-layout-chip__grip" size={12} />
-        <Icon aria-hidden="true" className="sidebar-row-layout-chip__icon" size={12} />
+        <GripVertical aria-hidden="true" className="sidebar-row-layout-chip__grip" size={16} />
+        <Icon aria-hidden="true" className="sidebar-row-layout-chip__icon" size={16} />
         <span className="sidebar-row-layout-chip__label">{meta.label}</span>
         {renderFieldDisplaySelect(item.field, item)}
         <span className="sidebar-row-layout-chip__actions">
@@ -1033,43 +1056,8 @@ export function SidebarRowLayoutEditor(props: SidebarRowLayoutEditorProps) {
       </div>
     </div>
   );
-  const editor = (
-    <div className="sidebar-row-layout-editor">
-      <div className="sidebar-row-layout-editor__bar">
-        <span className="sidebar-row-layout-editor__heading">Layout · drag items to move them</span>
-        <div className="sidebar-row-layout-editor__controls">
-          <OctantToggleGroup<SidebarRowLayoutPresetId>
-            aria-label="Layout preset"
-            onValueChange={(next) => {
-              const chosen = next[0];
-              if (chosen === "compact" || chosen === "default" || chosen === "detailed") {
-                updateActive(sidebarRowLayoutPreset(view, chosen));
-              }
-            }}
-            value={activePreset === undefined ? [] : [activePreset]}
-          >
-            {SIDEBAR_ROW_LAYOUT_PRESET_IDS.map((preset) => (
-              <OctantToggleGroupItem key={preset} value={preset}>
-                {PRESET_LABELS[preset]}
-              </OctantToggleGroupItem>
-            ))}
-          </OctantToggleGroup>
-          <OctantButton
-            draggable
-            onClick={() => updateActive(addSidebarRowSpacer(activeLayout, "middle"))}
-            onDragEnd={clearDrag}
-            onDragStart={(event) => handleDragStart({ zone: "new-spacer" }, event)}
-            size="sm"
-            title="Click to add a spacer to the middle line, or drag onto any line"
-            type="button"
-            variant="ghost"
-          >
-            <Plus aria-hidden="true" size={12} />
-            Spacer
-          </OctantButton>
-        </div>
-      </div>
-
+  const fieldZones = (
+    <>
       <div className="sidebar-row-layout-zones">
         {LINE_LABELS.map(({ key, label }) => {
           const items = activeLayout.lines[key];
@@ -1150,9 +1138,9 @@ export function SidebarRowLayoutEditor(props: SidebarRowLayoutEditorProps) {
                     <GripVertical
                       aria-hidden="true"
                       className="sidebar-row-layout-chip__grip"
-                      size={12}
+                      size={16}
                     />
-                    <Icon aria-hidden="true" className="sidebar-row-layout-chip__icon" size={12} />
+                    <Icon aria-hidden="true" className="sidebar-row-layout-chip__icon" size={16} />
                     <span className="sidebar-row-layout-chip__label">{meta.label}</span>
                     {renderFieldDisplaySelect(field, undefined)}
                     <span className="sidebar-row-layout-chip__actions">
@@ -1192,6 +1180,87 @@ export function SidebarRowLayoutEditor(props: SidebarRowLayoutEditorProps) {
         A thread&apos;s status, such as Working or Needs you, shows in place of its time. With the
         time hidden, the status stays at the end of the top line.
       </p>
+    </>
+  );
+  const editor = (
+    <div className="sidebar-row-layout-editor">
+      <div className="sidebar-row-layout-editor__bar">
+        <span className="sidebar-row-layout-editor__heading">
+          {props.placement === "page" ? "Preset" : "Layout · drag items to move them"}
+        </span>
+        <div className="sidebar-row-layout-editor__controls">
+          <OctantToggleGroup<SidebarRowLayoutPresetId>
+            aria-label="Layout preset"
+            onValueChange={(next) => {
+              const chosen = next[0];
+              if (chosen === "compact" || chosen === "default" || chosen === "detailed") {
+                updateActive(sidebarRowLayoutPreset(view, chosen));
+              }
+            }}
+            value={activePreset === undefined ? [] : [activePreset]}
+          >
+            {SIDEBAR_ROW_LAYOUT_PRESET_IDS.map((preset) => (
+              <OctantToggleGroupItem key={preset} value={preset}>
+                {PRESET_LABELS[preset]}
+              </OctantToggleGroupItem>
+            ))}
+          </OctantToggleGroup>
+          {props.placement === "dialog" ? (
+            <OctantButton
+              draggable
+              onClick={() => updateActive(addSidebarRowSpacer(activeLayout, "middle"))}
+              onDragEnd={clearDrag}
+              onDragStart={(event) => handleDragStart({ zone: "new-spacer" }, event)}
+              size="sm"
+              title="Click to add a spacer to the middle line, or drag onto any line"
+              type="button"
+              variant="ghost"
+            >
+              <Plus aria-hidden="true" size={12} />
+              Spacer
+            </OctantButton>
+          ) : null}
+        </div>
+      </div>
+
+      {props.placement === "page" ? (
+        <OctantCollapsible
+          chevron="end"
+          chevronSize={16}
+          className="sidebar-row-layout-customize"
+          onToggle={(event) => setCustomFieldsOpen(event.currentTarget.open)}
+          open={customFieldsOpen}
+          summary={
+            <span className="sidebar-row-layout-customize__summary">
+              Customize fields{activePreset === undefined ? " · Custom" : ""}
+            </span>
+          }
+        >
+          <div className="sidebar-row-layout-customize__body">
+            <div className="sidebar-row-layout-customize__actions">
+              <span className="sidebar-row-layout-editor__heading">
+                Drag items between lines or hide them
+              </span>
+              <OctantButton
+                draggable
+                onClick={() => updateActive(addSidebarRowSpacer(activeLayout, "middle"))}
+                onDragEnd={clearDrag}
+                onDragStart={(event) => handleDragStart({ zone: "new-spacer" }, event)}
+                size="sm"
+                title="Click to add a spacer to the middle line, or drag onto any line"
+                type="button"
+                variant="ghost"
+              >
+                <Plus aria-hidden="true" size={12} />
+                Spacer
+              </OctantButton>
+            </div>
+            {fieldZones}
+          </div>
+        </OctantCollapsible>
+      ) : (
+        fieldZones
+      )}
     </div>
   );
   const rowHeight = (
@@ -1311,7 +1380,7 @@ export function SidebarRowLayoutEditor(props: SidebarRowLayoutEditorProps) {
         {copyFromOther}
         <div className="sidebar-row-layout-dialog__footer-actions">
           {reset}
-          <OctantButton onClick={props.onClose} size="sm" type="button" variant="solid">
+          <OctantButton onClick={props.onClose} type="button" variant="solid">
             Done
           </OctantButton>
         </div>

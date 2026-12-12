@@ -6,7 +6,7 @@ import type { ComputerUseClient } from "@octant/client-runtime/computer-use-clie
 import type { BrowserThreadId } from "@octant/contracts/browser-automation";
 import type { BrowserAutomationSnapshot } from "@octant/contracts/browser-automation-rpc";
 import type { ComputerUseSessionView } from "@octant/contracts/computer-use";
-import { Eye, EyeOff, MonitorUp, Square } from "../ui/icons";
+import { Eye, EyeOff, MonitorUp, Stop } from "../ui/icons";
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { scheduleVisibleInterval } from "../polling/documentVisibility";
 import { samePollingData } from "../polling/samePollingData";
@@ -261,9 +261,9 @@ export function ThreadActivityPictureInPicture(props: ThreadActivityPictureInPic
         variant="secondary"
       >
         <span className="thread-activity-pip__pulse" />
-        <MonitorUp aria-hidden="true" size={14} />
+        <MonitorUp aria-hidden="true" size={16} />
         <span>Computer Use active</span>
-        <Eye aria-hidden="true" size={14} />
+        <Eye aria-hidden="true" size={16} />
       </OctantButton>
       <div className="thread-activity-pip__collapsed-controls">
         {currentComputerSession.pendingApproval === undefined ? null : (
@@ -339,7 +339,7 @@ export function ThreadActivityPictureInPicture(props: ThreadActivityPictureInPic
             {currentComputerSession.pendingApproval === undefined ? (
               <span className="thread-activity-pip__pulse" />
             ) : null}
-            <MonitorUp aria-hidden="true" size={14} />
+            <MonitorUp aria-hidden="true" size={16} />
             <strong>Computer Use</strong>
             {currentComputerSession.pendingApproval === undefined ? (
               <span>
@@ -357,7 +357,7 @@ export function ThreadActivityPictureInPicture(props: ThreadActivityPictureInPic
             />
             <IconButton
               disabled={busy}
-              icon={Square}
+              icon={Stop}
               label="Stop Computer Use"
               onClick={() => void stopComputerUse()}
             />

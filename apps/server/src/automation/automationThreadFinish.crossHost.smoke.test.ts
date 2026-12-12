@@ -85,8 +85,8 @@ function fakeRemoteHost(mutable: MutableRemoteThreadState): PeerThreadsHostPort 
       String(id) === String(REMOTE_PROJECT)
         ? { id: REMOTE_PROJECT, type: "code", lifecycle: "active" }
         : undefined,
-    listOpenThreads: (projectIds) => {
-      if (mutable.deleted || !projectIds.has(String(REMOTE_PROJECT))) return [];
+    listOpenThreads: (admits) => {
+      if (mutable.deleted || !admits(REMOTE_PROJECT)) return [];
       if (mutable.movedProjectId !== undefined) return [];
       if (mutable.state.state === "done") return [];
       return [
@@ -136,6 +136,7 @@ function fakeRemoteHost(mutable: MutableRemoteThreadState): PeerThreadsHostPort 
         occurredAt: decodeTs("2026-11-29T12:00:00.000Z"),
       },
     ],
+    mayShareText: () => true,
     readThreadState: (projectId, threadId) => {
       if (
         mutable.deleted ||

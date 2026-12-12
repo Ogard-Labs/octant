@@ -3,10 +3,12 @@ import {
   CodeLiveTasks,
   CodeNativeSessions,
   decodeHostAnswer,
+  ImportCodeNativeSessionResult,
   StopCodeLiveTasksResult,
   type CodeLiveTask,
   type CodeNativeSession,
   type CodeNativeSessionId,
+  type CodeNativeSessionsBefore,
   type CodeThreadId,
   type ImportedSessionHistory,
 } from "@octant/contracts";
@@ -21,7 +23,10 @@ export interface ThreadSessionClient<Id extends string> {
     readonly turnRunning: boolean;
   }>;
   readonly stopLiveTasks: (threadId: Id) => Promise<{ readonly stopped: boolean }>;
-  readonly nativeSessions?: (threadId: Id) => Promise<{
+  readonly nativeSessions?: (
+    threadId: Id,
+    before?: CodeNativeSessionsBefore,
+  ) => Promise<{
     readonly adopted?:
       | {
           readonly nativeSessionId: CodeNativeSessionId;
@@ -29,12 +34,21 @@ export interface ThreadSessionClient<Id extends string> {
         }
       | undefined;
     readonly sessions: ReadonlyArray<CodeNativeSession>;
+    /** The provider may hold older sessions: ask again with the last one as `before`. */
+    readonly more?: boolean | undefined;
     readonly unavailable?: string | undefined;
   }>;
   readonly adoptNativeSession?: (
     threadId: Id,
     nativeSessionId: CodeNativeSessionId,
   ) => Promise<{ readonly kind: string } | { readonly kind: string; readonly message: string }>;
+  /** Code only: makes one of the Project's sessions a thread of its own. Work has none. */
+  readonly importNativeSession?: (
+    threadId: Id,
+    nativeSessionId: CodeNativeSessionId,
+    /** The session listed just before it, where the host looks first. */
+    before?: CodeNativeSessionsBefore,
+  ) => Promise<ImportCodeNativeSessionResult>;
 }
 
 /**
@@ -44,11 +58,19 @@ export interface ThreadSessionClient<Id extends string> {
 export interface CodeSessionClient {
   readonly liveTasks: (threadId: CodeThreadId) => Promise<CodeLiveTasks>;
   readonly stopLiveTasks: (threadId: CodeThreadId) => Promise<StopCodeLiveTasksResult>;
-  readonly nativeSessions?: (threadId: CodeThreadId) => Promise<CodeNativeSessions>;
+  readonly nativeSessions?: (
+    threadId: CodeThreadId,
+    before?: CodeNativeSessionsBefore,
+  ) => Promise<CodeNativeSessions>;
   readonly adoptNativeSession?: (
     threadId: CodeThreadId,
     nativeSessionId: CodeNativeSessionId,
   ) => Promise<AdoptCodeNativeSessionResult>;
+  readonly importNativeSession?: (
+    threadId: CodeThreadId,
+    nativeSessionId: CodeNativeSessionId,
+    before?: CodeNativeSessionsBefore,
+  ) => Promise<ImportCodeNativeSessionResult>;
 }
 
 export function createCodeSessionClient(options: {
@@ -78,8 +100,16 @@ export function createCodeSessionClient(options: {
       }
       return live;
     },
-    nativeSessions: async (threadId) => {
-      const query = new URLSearchParams({ threadId: String(threadId) });
+    nativeSessions: async (threadId, before) => {
+      const query = new URLSearchParams({
+        threadId: String(threadId),
+        ...(before === undefined
+          ? {}
+          : {
+              beforeLastModified: String(before.lastModified),
+              beforeSessionId: before.nativeSessionId,
+            }),
+      });
       const listed = decodeHostAnswer(CodeNativeSessions)(
         await json(`/api/code-native-sessions?${query}`, { headers, cache: "no-store" }),
       );
@@ -94,6 +124,21 @@ export function createCodeSessionClient(options: {
           method: "POST",
           headers: { ...headers, "content-type": "application/json" },
           body: JSON.stringify({ kind: "adopt-code-native-session", threadId, nativeSessionId }),
+        }),
+      ),
+    importNativeSession: async (threadId, nativeSessionId, before) =>
+      decodeHostAnswer(ImportCodeNativeSessionResult)(
+        await json("/api/code-native-sessions/import", {
+          method: "POST",
+          headers: { ...headers, "content-type": "application/json" },
+          body: JSON.stringify({
+            kind: "import-code-native-session",
+            threadId,
+            nativeSessionId,
+            ...(before === undefined ? {} : { before }),
+          }),
+          // One import adopts a session and may read its history: allow it longer.
+          signal: AbortSignal.timeout(60_000),
         }),
       ),
     stopLiveTasks: async (threadId) =>

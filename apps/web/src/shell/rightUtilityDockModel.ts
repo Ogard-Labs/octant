@@ -8,6 +8,7 @@ import {
 export type RightUtilityDockSurfaceId =
   | "environment"
   | "side-chat"
+  | "navigator"
   | "browser"
   | "files"
   | "document"
@@ -17,6 +18,7 @@ export type RightUtilityDockSurfaceId =
   | "agents"
   | "review"
   | "pull-requests"
+  | "pull-request"
   | "terminal"
   | "tests"
   | "ios-simulator"
@@ -31,8 +33,8 @@ export type RightUtilityDockSurfaceId =
  *
  * Dock tools are thread-owned. A pane holding no thread is what makes a
  * selected tool unavailable. Retired category ids (Context, Project memory,
- * Navigator, Thread tools) stay decodeable in persisted settings and resolve
- * to a closed dock rather than a panel the dock no longer hosts.
+ * Thread tools) stay decodeable in persisted settings and resolve to a closed
+ * dock rather than a panel the dock no longer hosts.
  */
 export type RightUtilityDockSurfaceScope = "thread";
 
@@ -112,11 +114,13 @@ export type RightUtilityDockResolution =
 /*
  * Direct thread-owned tools restore independently for each active thread.
  * Generic category tabs are gone: Context lives on the composer meter, Project
- * memory in Overview, Navigator on the profile control. Plan and Delivery are
- * still mode-valid here; presence is gated by the thread's current artifact or
- * enabled target, not by this catalog. Agents is conditional: it appears when
- * subagents exist or a composer tray row asks for one. Review is the local-diff tool.
- * Chat admits only Agents, so completed helpers remain inspectable without
+ * memory in Overview, and Navigator opens as its own main workspace thread by
+ * default while remaining addable as a thread dock tab bound to that thread's
+ * context. Plan and Delivery are still mode-valid here; presence is gated by
+ * the thread's current artifact or enabled target, not by this catalog. Agents
+ * is conditional: it appears when subagents exist or a composer tray row asks
+ * for one. Review is the local-diff tool. Chat admits Agents, Artifacts, Tasks,
+ * and Navigator so helpers and thread-scoped bots remain usable without
  * exposing workspace tools or a bottom panel.
  */
 /**
@@ -153,6 +157,7 @@ export const FLEXIBLE_DOCK_SURFACES: ReadonlySet<string> = new Set([
   "browser",
   "terminal",
   "review",
+  "pull-request",
   "artifacts",
   "document",
   "files",
@@ -369,15 +374,25 @@ export const RIGHT_UTILITY_DOCK_SURFACES = [
     scope: "thread",
   },
   {
+    // Navigator bound to the active thread's context; establishes the dock-tab
+    // seam for bots that work beside a thread.
+    id: "navigator",
+    label: "Navigator",
+    modes: ["chat", "work", "code"],
+    scope: "thread",
+  },
+  {
     id: "browser",
     label: "Browser",
     modes: ["work", "code"],
     scope: "thread",
   },
   {
+    // In Chat, Files opens only when the person clicks a file a reply cited;
+    // the generic tool launcher never offers an empty Files tab there.
     id: "files",
     label: "Files",
-    modes: ["work", "code"],
+    modes: ["chat", "work", "code"],
     scope: "thread",
   },
   {
@@ -420,9 +435,19 @@ export const RIGHT_UTILITY_DOCK_SURFACES = [
     scope: "thread",
   },
   {
+    id: "pull-request",
+    label: "Pull request",
+    // One pull request read beside whatever the window is showing; opened for
+    // a specific identity rather than from the generic tool launcher.
+    modes: ["chat", "work", "code"],
+    scope: "thread",
+  },
+  {
     id: "terminal",
     label: "Terminal",
-    modes: ["code"],
+    // In Work the Terminal is the active Work Project's own shell: a Work
+    // thread has no shell of its own.
+    modes: ["work", "code"],
     scope: "thread",
   },
   {
@@ -444,11 +469,10 @@ export const RIGHT_UTILITY_DOCK_SURFACES = [
     scope: "thread",
   },
   {
-    // A thread's disposable desktops. Code is delivered first; Work threads
-    // do not lease yet.
+    // A thread's disposable desktops for Code and Work threads.
     id: "desktop",
     label: "Desktop",
-    modes: ["code"],
+    modes: ["work", "code"],
     scope: "thread",
   },
   {
@@ -486,23 +510,25 @@ const descriptors: Readonly<Record<RightUtilityDockSurfaceId, RightUtilityDockSu
   {
     environment: RIGHT_UTILITY_DOCK_SURFACES[0],
     "side-chat": RIGHT_UTILITY_DOCK_SURFACES[1],
-    browser: RIGHT_UTILITY_DOCK_SURFACES[2],
-    files: RIGHT_UTILITY_DOCK_SURFACES[3],
-    document: RIGHT_UTILITY_DOCK_SURFACES[4],
-    plan: RIGHT_UTILITY_DOCK_SURFACES[5],
-    delivery: RIGHT_UTILITY_DOCK_SURFACES[6],
-    agents: RIGHT_UTILITY_DOCK_SURFACES[7],
-    review: RIGHT_UTILITY_DOCK_SURFACES[8],
-    "pull-requests": RIGHT_UTILITY_DOCK_SURFACES[9],
-    terminal: RIGHT_UTILITY_DOCK_SURFACES[10],
-    tests: RIGHT_UTILITY_DOCK_SURFACES[11],
-    "ios-simulator": RIGHT_UTILITY_DOCK_SURFACES[12],
-    "android-emulator": RIGHT_UTILITY_DOCK_SURFACES[13],
-    desktop: RIGHT_UTILITY_DOCK_SURFACES[14],
-    debug: RIGHT_UTILITY_DOCK_SURFACES[15],
-    vitals: RIGHT_UTILITY_DOCK_SURFACES[16],
-    artifacts: RIGHT_UTILITY_DOCK_SURFACES[17],
-    tasks: RIGHT_UTILITY_DOCK_SURFACES[18],
+    navigator: RIGHT_UTILITY_DOCK_SURFACES[2],
+    browser: RIGHT_UTILITY_DOCK_SURFACES[3],
+    files: RIGHT_UTILITY_DOCK_SURFACES[4],
+    document: RIGHT_UTILITY_DOCK_SURFACES[5],
+    plan: RIGHT_UTILITY_DOCK_SURFACES[6],
+    delivery: RIGHT_UTILITY_DOCK_SURFACES[7],
+    agents: RIGHT_UTILITY_DOCK_SURFACES[8],
+    review: RIGHT_UTILITY_DOCK_SURFACES[9],
+    "pull-requests": RIGHT_UTILITY_DOCK_SURFACES[10],
+    "pull-request": RIGHT_UTILITY_DOCK_SURFACES[11],
+    terminal: RIGHT_UTILITY_DOCK_SURFACES[12],
+    tests: RIGHT_UTILITY_DOCK_SURFACES[13],
+    "ios-simulator": RIGHT_UTILITY_DOCK_SURFACES[14],
+    "android-emulator": RIGHT_UTILITY_DOCK_SURFACES[15],
+    desktop: RIGHT_UTILITY_DOCK_SURFACES[16],
+    debug: RIGHT_UTILITY_DOCK_SURFACES[17],
+    vitals: RIGHT_UTILITY_DOCK_SURFACES[18],
+    artifacts: RIGHT_UTILITY_DOCK_SURFACES[19],
+    tasks: RIGHT_UTILITY_DOCK_SURFACES[20],
   };
 
 export function resolveRightUtilityDockSurface(
@@ -529,6 +555,7 @@ export function resolveRightUtilityDockSurface(
 
   if (
     input.activeThreadId === undefined &&
+    savedSurface !== "pull-request" &&
     !(input.projectPullRequestReviewOpen === true && savedSurface === "review")
   ) {
     return { kind: "unavailable", reason: "thread-required", surface };

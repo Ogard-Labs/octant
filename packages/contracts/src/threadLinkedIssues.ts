@@ -2,6 +2,7 @@ import { Schema } from "effect";
 import { STRICT_DECODE_OPTIONS } from "./schemaPrimitives";
 import { AggregateId, UtcTimestamp } from "./events";
 import { GithubRepositoryName, GithubRepositoryOwner } from "./githubCatalogue";
+import { GithubRepositoryHost } from "./githubOnboarding";
 import { LinearIssueIdentifier, LinearNodeId } from "./linearIssues";
 
 /** The most issues one thread is linked to. */
@@ -15,6 +16,11 @@ export const MAX_THREAD_LINKED_ISSUES = 10;
 export const LinkedIssueRef = Schema.Union([
   Schema.Struct({
     forge: Schema.Literal("github"),
+    /**
+     * The issue's GitHub Enterprise host, set by the server from the Project's
+     * repository; absent means github.com, as for every link made before.
+     */
+    host: Schema.optional(GithubRepositoryHost),
     owner: GithubRepositoryOwner,
     repository: GithubRepositoryName,
     number: Schema.Int.check(Schema.isBetween({ minimum: 1, maximum: 999_999_999 })),

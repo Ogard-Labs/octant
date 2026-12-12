@@ -8,7 +8,7 @@ import {
   type MouseEvent,
   type ReactNode,
 } from "react";
-import { GitPullRequest, Plus, X } from "../ui/icons";
+import { GitPullRequest, GripVertical, Plus, X } from "../ui/icons";
 import { OctantButton, OctantIconButton } from "../ui/base/OctantButton";
 import {
   OctantContextMenuContent,
@@ -42,9 +42,16 @@ import type { RightUtilityDockSurfaceId } from "./rightUtilityDockModel";
 /** One tab in the side panel's bar. */
 export interface SidePanelTabEntry {
   readonly id: string;
+  /**
+   * Keeps the tab's element when its id changes under the keyboard: the
+   * Browser's tab answers to whichever page is in front.
+   */
+  readonly stableKey?: string;
   readonly surface: RightUtilityDockSurfaceId;
   /** What the tab reads: a tool's name, a Browser page's title, a shell's name. */
   readonly label: string;
+  /** Set while a program runs in a Terminal tab's shell: what its mark says. */
+  readonly busy?: string;
   readonly icon: ReactNode;
 }
 
@@ -151,7 +158,7 @@ export function SidePanelTabBar(props: SidePanelTabBarProps) {
                 : undefined
             }
             entry={tab}
-            key={tab.id}
+            key={tab.stableKey ?? tab.id}
             menu={props.menuFor(tab.id)}
             onClose={() => props.onClose(tab.id)}
             onDragEnd={() => {
@@ -175,6 +182,110 @@ export function SidePanelTabBar(props: SidePanelTabBarProps) {
       </div>
       <SidePanelAddMenu {...props.add} />
       {props.trailing}
+    </div>
+  );
+}
+
+const PRIMARY_EMPTY_TOOLS: ReadonlyArray<RightUtilityDockSurfaceId> = [
+  "browser",
+  "terminal",
+  "files",
+  "review",
+  "pull-requests",
+  "side-chat",
+];
+
+/**
+ * Shown inside the side panel when it is open with no tool tabs yet: a quiet,
+ * centred launcher offering the thread's available tools directly (and
+ * answering their single-letter shortcut keys) instead of duplicating the
+ * floating Environment card inside the side panel.
+ */
+export function SidePanelEmptyPicker(props: SidePanelAddMenuProps) {
+  const groups = groupDockTools(props.tools);
+  const allTools = groups.flatMap((group) => group.surfaces);
+  const primarySet = new Set<RightUtilityDockSurfaceId>(PRIMARY_EMPTY_TOOLS);
+  const primary = PRIMARY_EMPTY_TOOLS.flatMap((id) => allTools.filter((tool) => tool.id === id));
+  const secondary = allTools.filter((tool) => !primarySet.has(tool.id));
+  const references = props.references ?? [];
+  if (primary.length === 0 && secondary.length === 0 && references.length === 0) return null;
+
+  function choose(tool: DockToolButton) {
+    if (tool.disabledReason !== undefined) return;
+    props.onChoose(tool.id);
+  }
+
+  function onKeyDown(event: KeyboardEvent<HTMLDivElement>) {
+    if (event.metaKey || event.ctrlKey || event.altKey || event.key.length !== 1) return;
+    const key = event.key.toUpperCase();
+    const tool = allTools.find((candidate) => ADD_KEYS[candidate.id] === key);
+    if (tool === undefined || tool.disabledReason !== undefined) return;
+    event.preventDefault();
+    props.onChoose(tool.id);
+  }
+
+  function renderToolRow(tool: DockToolButton) {
+    const key = ADD_KEYS[tool.id];
+    const disabled = tool.disabledReason !== undefined;
+    return (
+      <OctantButton
+        {...(disabled
+          ? {
+              "aria-description": tool.disabledReason,
+              disabled: true,
+              title: tool.disabledReason,
+            }
+          : {})}
+        {...(key === undefined ? {} : { "aria-keyshortcuts": key })}
+        className="side-panel-empty__item"
+        key={tool.id}
+        onClick={() => choose(tool)}
+        type="button"
+        variant="ghost"
+      >
+        <DockToolIcon surface={tool.id} />
+        <span className="side-panel-empty__label">{tool.label}</span>
+        {key === undefined ? null : <OctantKbd decorative>{key}</OctantKbd>}
+      </OctantButton>
+    );
+  }
+
+  return (
+    <div aria-label="Open a tool" className="side-panel-empty" onKeyDown={onKeyDown} role="region">
+      <div className="side-panel-empty__menu">
+        <h2 className="side-panel-empty__title">Open a tool</h2>
+        {primary.length === 0 ? null : (
+          <div className="side-panel-empty__list">{primary.map(renderToolRow)}</div>
+        )}
+        {secondary.length === 0 ? null : (
+          <>
+            {primary.length === 0 ? null : (
+              <div aria-hidden="true" className="side-panel-empty__divider" />
+            )}
+            <div className="side-panel-empty__list">{secondary.map(renderToolRow)}</div>
+          </>
+        )}
+        {references.length === 0 ? null : (
+          <>
+            <div aria-hidden="true" className="side-panel-empty__divider" />
+            <p className="side-panel-empty__section-label">Relevant to this thread</p>
+            <div className="side-panel-empty__list">
+              {references.map((reference) => (
+                <OctantButton
+                  className="side-panel-empty__item"
+                  key={reference.id}
+                  onClick={reference.onOpen}
+                  type="button"
+                  variant="ghost"
+                >
+                  <GitPullRequest aria-hidden="true" size={16} />
+                  <span className="side-panel-empty__label">{reference.label}</span>
+                </OctantButton>
+              ))}
+            </div>
+          </>
+        )}
+      </div>
     </div>
   );
 }
@@ -253,8 +364,18 @@ function SidePanelTab(props: {
           type="button"
           variant="ghost"
         >
-          {entry.icon}
+          {props.draggable ? (
+            <i aria-hidden="true" className="content-tab__glyph">
+              <span className="content-tab__icon">{entry.icon}</span>
+              <GripVertical aria-hidden="true" className="content-tab__grip" size={16} />
+            </i>
+          ) : (
+            entry.icon
+          )}
           <span className="content-tab__label">{entry.label}</span>
+          {entry.busy === undefined ? null : (
+            <span aria-label={entry.busy} className="content-tab__busy" role="img" />
+          )}
         </OctantButton>
         <OctantIconButton
           className="content-tab__close text-muted-foreground window-no-drag"
@@ -338,7 +459,7 @@ export function SidePanelAddMenu(props: SidePanelAddMenuProps) {
               <Fragment key={group.label}>
                 {index === 0 ? null : <OctantMenuSeparator />}
                 <OctantMenuGroup aria-label={group.label} className="dock-utility-launcher__group">
-                  {groups.length > 1 ? (
+                  {groups.length > 1 && !(index === 0 && group.label === "Core tools") ? (
                     <OctantMenuGroupLabel>{group.label}</OctantMenuGroupLabel>
                   ) : null}
                   {group.surfaces.map((tool) => {
@@ -387,7 +508,7 @@ export function SidePanelAddMenu(props: SidePanelAddMenuProps) {
                         reference.onOpen();
                       }}
                     >
-                      <GitPullRequest aria-hidden="true" size={14} />
+                      <GitPullRequest aria-hidden="true" size={16} />
                       <span className="dock-utility-launcher__reference">
                         <span>{reference.label}</span>
                         {reference.detail === undefined ? null : (

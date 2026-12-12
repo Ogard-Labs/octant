@@ -1,4 +1,9 @@
-import { withTypedSend } from "@octant/client-runtime/typed-composer-text";
+import {
+  composerTextWasTyped,
+  noteTypedComposerText,
+  sendingTyped,
+  withTypedSend,
+} from "@octant/client-runtime/typed-composer-text";
 import { useDroppedFolderMentions } from "../../composer/useDroppedFolderMentions";
 import { MAX_WORK_ATTACHMENT_BYTES, MAX_WORK_TURN_ATTACHMENTS } from "@octant/contracts";
 import {
@@ -15,7 +20,10 @@ import {
   NewTaskDraftScopeContext,
   useNewTaskPrompt,
   useNewTaskTypedScope,
+  type NewTaskCreateFromSelection,
 } from "../../composer/useNewTaskPrompt";
+import { captureDraftStartOutcome, type DraftStartStay } from "../../composer/draftStartStay";
+import { useDraftStayStarts } from "../../composer/useDraftStayStarts";
 import type { ExtensionSelection } from "@octant/contracts/extensions";
 import { ComposerAttachButton } from "../../composer/ComposerAttachButton";
 import type { ProjectId } from "@octant/contracts/projects";
@@ -40,9 +48,12 @@ import type {
 import {
   draftThreadModePresentation,
   type CreateHostViewScope,
+  type ModelPickerSelection,
   type PickerGroup,
 } from "@octant/domain";
-import { FolderOpen, AlertTriangle } from "../../ui/icons";
+import { Folder, TriangleAlert, X } from "../../ui/icons";
+import { serverCodeProjectFor, useServerCodeProjects } from "../../projects/serverProjectEntries";
+import { useCloudMachineProjectWake } from "../../projects/useCloudMachineProjectWake";
 import {
   useCallback,
   useContext,
@@ -75,6 +86,12 @@ import { TrackerReferenceComposerHints } from "../../tracker/TrackerReferenceCom
 import type { MentionableThreadId } from "@octant/contracts";
 import { WorkKindSwitch } from "../../shell/WorkKindSwitch";
 import { ComposerInput, type ComposerInputElement } from "../../composer/ComposerInput";
+import { useComposerSendKeys } from "../../composer/composerSendKey";
+
+export interface WorkDraftStartStay extends DraftStartStay {
+  /** The Create from source captured when this start-and-stay was submitted. */
+  readonly source?: NewTaskCreateFromSelection;
+}
 
 export interface WorkComposerAdapterProps {
   readonly stashSource?: ComposerStashSource;
@@ -106,10 +123,18 @@ export interface WorkComposerAdapterProps {
     computerUseSelection?: ExtensionSelection,
     extensionSelections?: ReadonlyArray<ExtensionSelection>,
     modelOptionValues?: ProviderModelOptionValues,
+    stay?: WorkDraftStartStay,
   ) => boolean | void | Promise<boolean | void>;
+  /**
+   * `onCreateThread` honours a start that stays on the draft, so this composer
+   * may offer ⌘↩ (start and stay).
+   */
+  readonly startsInBackground?: boolean;
   readonly extensionClient?: ExtensionClient;
   readonly serverUrl?: string;
   readonly windowCapability?: string;
+  /** Allows submitting with no Project so the host makes a scratch folder for this thread. */
+  readonly allowNoProject?: boolean;
   readonly onAttachFolder?: () => void;
   /** The line at the column's foot: New thread's counts and the way Home. */
   readonly foot?: ReactNode;
@@ -125,7 +150,17 @@ export interface WorkComposerAdapterProps {
 }
 
 export function WorkComposerAdapter(props: WorkComposerAdapterProps) {
+  const serverWorkProject = serverCodeProjectFor(
+    useServerCodeProjects().workProjects,
+    props.projectId,
+  );
+  const cloudMachineWakeNotice = useCloudMachineProjectWake({ project: serverWorkProject });
   const [prompt, setPrompt] = useNewTaskPrompt();
+  const primaryModel: ModelPickerSelection | undefined =
+    props.selectedProviderInstanceId === undefined || props.selectedModelId === undefined
+      ? undefined
+      : { providerInstanceId: props.selectedProviderInstanceId, modelId: props.selectedModelId };
+  const startsInBackground = props.startsInBackground === true;
   const typedScope = useNewTaskTypedScope();
   const drafts = useContext(NewTaskDraftsContext);
   const draftScope = useContext(NewTaskDraftScopeContext);
@@ -197,6 +232,17 @@ export function WorkComposerAdapter(props: WorkComposerAdapterProps) {
     ...(props.projectId === undefined ? {} : { trackerProjectId: String(props.projectId) }),
     ...(storedMentionChips.length === 0 ? {} : { initialChips: storedMentionChips }),
   });
+  const stayStarts = useDraftStayStarts({
+    providerGroups: props.providerGroups,
+    fallbackSelection: primaryModel,
+    prompt,
+    stashSource: props.stashSource,
+    hasNextDraft: () =>
+      images.staged.length > 0 ||
+      images.whenScaled() !== undefined ||
+      extensionDraft.stagedReceipts.length > 0 ||
+      threadMentions.chips.length > 0,
+  });
   const structuredDraftScope = useRef(draftScope);
   useLayoutEffect(() => {
     if (drafts === undefined || draftScope === undefined) return;
@@ -224,6 +270,7 @@ export function WorkComposerAdapter(props: WorkComposerAdapterProps) {
     attachDroppedThread: threadMentions.attachDroppedThread,
   });
   const trimmed = prompt.trim();
+  const sendKeys = useComposerSendKeys();
   const hasFolder = props.projectId !== undefined;
   const [projectRequired, setProjectRequired] = useState(false);
   // A model that cannot read images may still take one when Sees images can
@@ -250,6 +297,7 @@ export function WorkComposerAdapter(props: WorkComposerAdapterProps) {
   const canSubmit = trimmed.length > 0 && !props.creating && !submitting && !atMenu.resolving;
   const stash = useNewTaskComposerStash({
     mode: "work",
+    link: { providerInstanceId: props.selectedProviderInstanceId, modelId: props.selectedModelId },
     host: props.fixedHostId ?? props.selectedHostId,
     projectId: props.projectId,
     prompt: prompt,
@@ -277,70 +325,129 @@ export function WorkComposerAdapter(props: WorkComposerAdapterProps) {
     if (props.projectId !== undefined) setProjectRequired(false);
   }, [props.projectId]);
 
-  const submit = useCallback(() => {
-    if (!canSubmit) return;
-    // A Work thread belongs to a Project, so the first turn
-    // cannot start until one is chosen. Refusing here, with a visible reason,
-    // is what makes the Project control a requirement rather than a suggestion.
-    if (!hasFolder) {
-      setProjectRequired(true);
-      return;
-    }
-    // A picture still being scaled down is waited for, then the same submit
-    // runs again with the files that fit.
-    const scaling = images.whenScaled();
-    if (scaling !== undefined) {
-      setSubmitting(true);
-      void scaling.then(() => {
-        setSubmitting(false);
-        submit();
-      });
-      return;
-    }
-    const extensionSelections = extensionDraft.receipts.flatMap((receipt) =>
-      receipt.selection === undefined ? [] : [receipt.selection],
-    );
-    setSubmitting(true);
-    const staged = images.filesForSend();
-    void threadMentions
-      .resolveForSend()
-      .then(async (threadMentionIds) => {
-        const options: [
-          (ExtensionSelection | undefined)?,
-          (ReadonlyArray<ExtensionSelection> | undefined)?,
-          (ProviderModelOptionValues | undefined)?,
-        ] = [];
-        if (extensionSelections.length > 0 || Object.keys(modelOptionValues).length > 0)
-          options[0] = undefined;
-        if (extensionSelections.length > 0 || Object.keys(modelOptionValues).length > 0)
-          options[1] = extensionSelections.length === 0 ? undefined : extensionSelections;
-        if (Object.keys(modelOptionValues).length > 0) options[2] = modelOptionValues;
-        const created = await withTypedSend(props.onCreateThread, typedScope, trimmed)(
-          trimmed,
-          staged,
-          threadMentionIds,
-          ...options,
-        );
-        if (created !== false) {
-          images.clearAfterAccepted();
-          if (extensionSelections.length > 0) extensionDraft.clear();
-        }
-        return created;
-      })
-      .catch(() => undefined)
-      .finally(() => {
-        setSubmitting(false);
-      });
-  }, [
-    canSubmit,
-    extensionDraft,
-    hasFolder,
-    images,
-    modelOptionValues,
-    props,
-    threadMentions,
-    trimmed,
-  ]);
+  const submit = useCallback(
+    (how: "open" | "stay" = "open") => {
+      if (!canSubmit) return;
+      // A Work thread belongs to a Project. Unless the host supports making a
+      // scratch folder for No project, refuse here with a visible reason so the
+      // Project control reads as a requirement rather than a suggestion.
+      if (!hasFolder && props.allowNoProject !== true) {
+        setProjectRequired(true);
+        return;
+      }
+      // A picture still being scaled down is waited for, then the same submit
+      // runs again with the files that fit.
+      const scaling = images.whenScaled();
+      if (scaling !== undefined) {
+        setSubmitting(true);
+        void scaling.then(() => {
+          setSubmitting(false);
+          submit(how);
+        });
+        return;
+      }
+      const extensionSelections = extensionDraft.receipts.flatMap((receipt) =>
+        receipt.selection === undefined ? [] : [receipt.selection],
+      );
+      const staged = images.filesForSend();
+      const stays = startsInBackground && how === "stay";
+      if (!stays) {
+        setSubmitting(true);
+        void threadMentions
+          .resolveForSend()
+          .then(async (threadMentionIds) => {
+            const options: [
+              (ExtensionSelection | undefined)?,
+              (ReadonlyArray<ExtensionSelection> | undefined)?,
+              (ProviderModelOptionValues | undefined)?,
+            ] = [];
+            if (extensionSelections.length > 0 || Object.keys(modelOptionValues).length > 0)
+              options[0] = undefined;
+            if (extensionSelections.length > 0 || Object.keys(modelOptionValues).length > 0)
+              options[1] = extensionSelections.length === 0 ? undefined : extensionSelections;
+            if (Object.keys(modelOptionValues).length > 0) options[2] = modelOptionValues;
+            const created = await withTypedSend(props.onCreateThread, typedScope, trimmed)(
+              trimmed,
+              staged,
+              threadMentionIds,
+              ...options,
+            );
+            if (created !== false) {
+              images.clearAfterAccepted();
+              if (extensionSelections.length > 0) extensionDraft.clear();
+            }
+            return created;
+          })
+          .catch(() => undefined)
+          .finally(() => {
+            setSubmitting(false);
+          });
+        return;
+      }
+      // Start and stay: hand off the prompt and clear the composer for the next
+      // draft at once, keeping its Project and working folder.
+      const sentPrompt = trimmed;
+      const typedByPerson = composerTextWasTyped(typedScope, sentPrompt);
+      const sentReceipts = extensionDraft.stagedReceipts;
+      const sentMentionChips = threadMentions.chips;
+      const resolveMentions = threadMentions.resolveForSend;
+      const sentSource = props.stashSource?.current;
+      const sentModelOptions =
+        Object.keys(modelOptionValues).length > 0 ? modelOptionValues : undefined;
+      const sentSelection = primaryModel;
+      setPrompt("");
+      images.clearAfterAccepted();
+      extensionDraft.clear();
+      threadMentions.clear();
+      if (sentSource !== undefined) props.stashSource?.change(undefined);
+      stayStarts.enqueue(
+        async () => {
+          const threadMentionIds = await resolveMentions();
+          const outcome = await captureDraftStartOutcome((stay) =>
+            sendingTyped(typedByPerson, sentPrompt, () =>
+              props.onCreateThread(
+                sentPrompt,
+                staged,
+                threadMentionIds,
+                undefined,
+                extensionSelections.length === 0 ? undefined : extensionSelections,
+                sentModelOptions,
+                {
+                  ...stay,
+                  ...(sentSource === undefined ? {} : { source: sentSource }),
+                },
+              ),
+            ),
+          );
+          return [{ selection: sentSelection, outcome }];
+        },
+        ({ mounted, nextDraftStarted, restoreSource }) => {
+          if (!mounted || nextDraftStarted) return;
+          if (typedByPerson) noteTypedComposerText(typedScope, sentPrompt);
+          setPrompt((current) => (current === "" ? sentPrompt : current));
+          if (staged.length > 0) images.restore(staged);
+          if (sentReceipts.length > 0) extensionDraft.restore(sentReceipts);
+          if (sentMentionChips.length > 0) threadMentions.restore(sentMentionChips);
+          if (sentSource !== undefined) restoreSource(sentSource);
+        },
+      );
+    },
+    [
+      canSubmit,
+      extensionDraft,
+      hasFolder,
+      images,
+      modelOptionValues,
+      primaryModel,
+      props,
+      setPrompt,
+      startsInBackground,
+      stayStarts,
+      threadMentions,
+      trimmed,
+      typedScope,
+    ],
+  );
 
   const folderDrops = useDroppedFolderMentions({
     scope:
@@ -383,9 +490,12 @@ export function WorkComposerAdapter(props: WorkComposerAdapterProps) {
     if (atMenu.handleKeyDown(event)) return;
     if (slash.handleKeyDown(event)) return;
     if (mention.handleKeyDown(event)) return;
-    if (event.key === "Enter" && !event.shiftKey) {
+    const intent = sendKeys.intentOf(event, prompt);
+    if (intent !== undefined) {
       event.preventDefault();
-      submit();
+      // The other send (⌘↩, or ⌘⇧↩ while ⌘↩ sends) starts the thread and
+      // leaves a fresh draft here.
+      submit(startsInBackground && intent === "send-other" ? "stay" : "open");
     }
     if (event.key === "Escape") {
       event.preventDefault();
@@ -402,12 +512,12 @@ export function WorkComposerAdapter(props: WorkComposerAdapterProps) {
       props.folderControl
     ) : hasFolder && props.projectName !== undefined ? (
       <span className="composer-tray__item" title={props.projectRoot}>
-        <FolderOpen aria-hidden="true" size={12} />
+        <Folder aria-hidden="true" size={16} />
         <span>{props.projectName}</span>
       </span>
     ) : (
       <span className="composer-tray__item">
-        <AlertTriangle aria-hidden="true" size={12} />
+        <TriangleAlert aria-hidden="true" size={16} />
         <span>No folder</span>
         {props.onAttachFolder !== undefined ? (
           <OctantButton
@@ -454,6 +564,8 @@ export function WorkComposerAdapter(props: WorkComposerAdapterProps) {
               ...(images.message === undefined
                 ? []
                 : [{ key: "image", tone: "warning" as const, text: images.message }]),
+              ...(stayStarts.notice === undefined ? [] : [stayStarts.notice]),
+              ...(cloudMachineWakeNotice === undefined ? [] : [cloudMachineWakeNotice]),
               ...(props.errorMessage !== undefined
                 ? [
                     {
@@ -536,7 +648,7 @@ export function WorkComposerAdapter(props: WorkComposerAdapterProps) {
                           type="button"
                           variant="bare"
                         >
-                          ×
+                          <X aria-hidden="true" size={12} />
                         </OctantButton>
                       </li>
                     ))}
@@ -680,7 +792,7 @@ export function WorkComposerAdapter(props: WorkComposerAdapterProps) {
                   ariaLabel:
                     props.errorMessage === undefined ? "Create thread" : "Retry creating thread",
                   disabled: !canSubmit,
-                  onSend: submit,
+                  onSend: () => submit(),
                 },
               },
             }}

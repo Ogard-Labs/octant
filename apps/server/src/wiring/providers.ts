@@ -25,6 +25,10 @@ import {
   makeAcpAgentInstallPorts,
   runAcpAgentInstallScripts,
 } from "../providers/acpAgentInstall";
+import {
+  makeProviderCliInstaller,
+  makeProviderCliInstallLivePorts,
+} from "../providers/providerCliInstall";
 import { makeProcessConfinementLive } from "../process/seatbeltProfile";
 import { resolvePackagedWindowsConfineLauncher } from "../process/windowsConfinement";
 import { WindowsConfinementLeaseStore } from "../process/windowsConfinementRecovery";
@@ -73,7 +77,7 @@ import {
 } from "@octant/provider-sdk";
 import { Effect, Schema } from "effect";
 import { admittedBundledProviderDriverKinds } from "@octant/plugin-host";
-import { resolveThreadWorkingDirectory } from "../threadWorkingDirectoryAuthority";
+import { resolveBoundThreadWorkingDirectory } from "../threadWorkingDirectoryAuthority";
 import { attachWorkRequestRuntime } from "../work/workRequestRuntime";
 import type {
   CodeWorktreeBranchNamesPort,
@@ -206,6 +210,16 @@ import {
 import { redactProviderRuntimeSecrets } from "../providers/secretRedactingDriver";
 import { withRecordedApprovalAnswers } from "../toolEffects/recordedApprovalAnswers";
 import type { ToolEffectLedger } from "../toolEffects/toolEffectLedger";
+import { createConnectorAppRequests } from "../extensions/connectorAppRequests";
+import {
+  connectorAppNoteConnectionOn,
+  writeThreadConnectorAppNote,
+} from "../persistence/threadConnectorAppNoteStore";
+import {
+  connectorAppCallThread,
+  createConnectorAppToolCalls,
+  type ConnectorAppReadsSlot,
+} from "../extensions/connectorAppToolCalls";
 import { OCTANT_LOCAL_ACTOR_ID } from "../shellService";
 import { NativeHarnessLeadFallbackService } from "../harness/nativeHarnessLeadFallback";
 import { GeneratedImageStore } from "../image/generatedImageStore";
@@ -217,6 +231,8 @@ import {
   createLocalUsageHistorySourceForDriver,
   localUsageHistorySourceKey,
 } from "../providers/providerUsageHistorySources";
+import { openCodeDataDirectory } from "../providers/openCodeUsageHistory";
+import { piPersonSessionDirectory } from "../providers/piNativeSessions";
 import { BUILTIN_PROVIDER_FOLDER_DISCOVERY_PORTS } from "../providers/providerFolderDiscoveryAdapters";
 import { createExtensionRouteHandler } from "../extensionRoutes";
 import { createProviderToolingRouteHandler } from "../providerToolingRoutes";
@@ -276,6 +292,7 @@ import type {
 import { LocalPluginImportReceiptStore } from "../extensions/localPluginImportReceiptStore";
 import {
   askForGoogleToolApproval,
+  createConnectorAppToolCallAuthorizer,
   createExtensionToolCallAuthorizer,
 } from "../extensions/extensionToolCallAuthorizer";
 import {
@@ -592,6 +609,13 @@ export function makeConfiguredProviderDriver(
             candidate.driverKind === "claude" &&
             candidate.configuration.artifactDelivery === true,
         ) === true,
+      claudeCodeMode: (instanceId) =>
+        options.claudeInstances?.some(
+          (candidate) =>
+            String(candidate.id) === String(instanceId) &&
+            candidate.driverKind === "claude" &&
+            candidate.configuration.codeMode === true,
+        ) === true,
       // Read from the journal at every launch, so the next process a Claude
       // Code or Codex account starts follows the person's current switch.
       // The getter the artifact switch reads holds every account, Codex's too.
@@ -813,6 +837,7 @@ export type ProvidersDependencies = Pick<
     | "managedWorktreeReceipts"
     | "managedWorktreeSetReceipts"
     | "nativeHarnessRouter"
+    | "capacityScheduler"
   > &
   Pick<HarnessStateWiring, "nativeHarnessSessions" | "serverProjectStore" | "serverRegistry"> &
   Pick<IntegrationsWiring, "githubExtensionSnapshot" | "providerRuntimeNetwork"> &
@@ -829,13 +854,19 @@ export type ProvidersDependencies = Pick<
   > & {
     /** The member's Act item for its hub, bound by the hub side after this is built. */
     readonly hubActScopeSlot: HubActScopeSlot;
-    readonly toolEffectLedger: Pick<ToolEffectLedger, "approvalAnswered">;
+    readonly toolEffectLedger: Pick<ToolEffectLedger, "approvalAnswered" | "forTurn">;
+    /** A connector app's thread reads, bound once the Canvas routes are built. */
+    readonly connectorAppReads: ConnectorAppReadsSlot;
+    /** Marks a thread's running turn as answered from outside a local window. */
+    readonly answeredElsewhere: (threadId: string) => void;
   };
 
 export function wireProviders(deps: ProvidersDependencies) {
   const {
+    answeredElsewhere,
     hubActScopeSlot,
     agentRunChildWorktree,
+    capacityScheduler,
     agentRunProcessSupervisor,
     agentRunSessionStore,
     computerUseProcess,
@@ -938,11 +969,13 @@ export function wireProviders(deps: ProvidersDependencies) {
             token: options.credentialBrokerToken,
           });
     const serverAccess: ProviderServerAccessPort = {
-      open: (root) => {
+      open: (root, openOptions) => {
+        if (process.platform === "win32") return Promise.resolve(undefined);
         const projectId = resolveRuntimeProject(persistence, root);
         return openRuntimeServerAccess(() => serverRegistry.serversFor?.(projectId) ?? [], {
           personAgentSocket: () => resolvePersonSshAgent().socket,
           keys: serverSshKeys,
+          ...(openOptions?.mode === undefined ? {} : { mode: openOptions.mode }),
         });
       },
     };
@@ -1014,8 +1047,17 @@ export function wireProviders(deps: ProvidersDependencies) {
         import.meta.url,
       ),
     );
+    const cloudMachineWorkerEntryPoint = fileURLToPath(
+      new URL(
+        import.meta.url.endsWith(".ts")
+          ? "../cloudMachines/cloudMachineWorker.mjs"
+          : "./cloudMachineWorker.mjs",
+        import.meta.url,
+      ),
+    );
     const extensionPackageStore = new ExtensionPackageStore({
       canvasExportWorkerEntryPoint,
+      cloudMachineWorkerEntryPoint,
       dataDirectory: providerDataDirectory,
       uuid: randomUUID,
       ...(outsideDriverRuntime === undefined ? {} : { outsideDriverRuntime }),
@@ -1026,6 +1068,14 @@ export function wireProviders(deps: ProvidersDependencies) {
       new ExtensionSupervisor({
         process: createNodeExtensionProcessPort({
           receiptDirectory: join(providerDataDirectory, "extensions", "runtime-receipts"),
+          ...(packagedWindowsLauncher === undefined
+            ? {}
+            : {
+                windowsConfinement: {
+                  launcherPath: packagedWindowsLauncher,
+                  leaseStore: windowsConfinementLeases,
+                },
+              }),
         }),
         clock: () => new Date().toISOString(),
         authorizeLaunch: (input) => extensionPackageStore.authorizeRuntimeLaunch(input),
@@ -1086,7 +1136,7 @@ export function wireProviders(deps: ProvidersDependencies) {
         ...persistence.readCodeThreads().map((thread) => ({ ...thread, mode: "code" as const })),
         ...workThreadProjection.list().map((thread) => ({ ...thread, mode: "work" as const })),
       ],
-      resolveWorkingDirectory: resolveThreadWorkingDirectory,
+      resolveWorkingDirectory: resolveBoundThreadWorkingDirectory,
       userGlobalSkillsRoot,
     });
     const extensionSkillRoots: SkillDiscoveryRootProvider = options.extensionSkillRoots ?? {
@@ -1409,6 +1459,11 @@ export function wireProviders(deps: ProvidersDependencies) {
         },
         authorizeGoogleToolCall: (call, approval) =>
           askForGoogleToolApproval(extensionToolApprovalService, call, approval),
+        authorizeAppToolCall: createConnectorAppToolCallAuthorizer({
+          approvals: extensionToolApprovalService,
+          connectorAccess: (call) => connectorAccess.modeFor(call),
+          threadStrict: (threadId) => deps.resolveThreadStrict(threadId),
+        }),
         authorizeToolCall: createExtensionToolCallAuthorizer({
           grants: extensionToolGrantStore,
           approvals: extensionToolApprovalService,
@@ -1458,6 +1513,7 @@ export function wireProviders(deps: ProvidersDependencies) {
         readCodeThread: (threadId) => persistence.readCodeThread(threadId),
       },
       process.platform,
+      { windowsConfinementAvailable: packagedWindowsLauncher !== undefined },
     );
     const extensionActivationService = new ExtensionActivationService({
       policy: options.extensionActivationPolicy ?? persistedExtensionActivationPolicy,
@@ -1803,12 +1859,50 @@ export function wireProviders(deps: ProvidersDependencies) {
         },
       },
       toolApprovals: extensionToolApprovalService,
+      appToolCalls: createConnectorAppToolCalls({
+        mayDrive: async (scopeId, thread) =>
+          (await deps.connectorAppReads.current?.mayDrive(scopeId, thread)) === true,
+        findApp: async (scopeId, request) =>
+          await deps.connectorAppReads.current?.findApp(scopeId, request),
+        thread: (mode, threadId) =>
+          connectorAppCallThread(mode, threadId, {
+            readChatThread: (id) => persistence.readChatThread(decodeChatThreadId(id)),
+            readWorkThread: (id) => workThreadProjection.read(decodeWorkThreadId(id)),
+            readCodeThread: (id) => persistence.readCodeThread(decodeCodeThreadId(id)),
+          }),
+        sessions: agentPluginMcpSessionManager,
+        ledger: deps.toolEffectLedger,
+        uuid: randomUUID,
+      }),
+      appRequests: createConnectorAppRequests({
+        mayDrive: async (scopeId, thread) =>
+          (await deps.connectorAppReads.current?.mayDrive(scopeId, thread)) === true,
+        findApp: async (scopeId, request) =>
+          await deps.connectorAppReads.current?.findApp(scopeId, request),
+        thread: (mode, threadId) =>
+          connectorAppCallThread(mode, threadId, {
+            readChatThread: (id) => persistence.readChatThread(decodeChatThreadId(id)),
+            readWorkThread: (id) => workThreadProjection.read(decodeWorkThreadId(id)),
+            readCodeThread: (id) => persistence.readCodeThread(decodeCodeThreadId(id)),
+          }),
+        sessions: agentPluginMcpSessionManager,
+        approvals: extensionToolApprovalService,
+        writeNote: (note) =>
+          writeThreadConnectorAppNote(persistence.connection, {
+            ...note,
+            recordedAt: new Date().toISOString(),
+          }),
+        recordIngestion: (input) => externalContentIngestionStore.record(input),
+        sendMessage: () => deps.connectorAppReads.sendMessage,
+        uuid: randomUUID,
+      }),
       toolGrants: extensionToolGrantStore,
       hubActScope: hubActScopeSlot.current,
       codeOrWorkThreadProjectId: codeOrWorkThreadProjectId({
         readCodeThread: (threadId) => persistence.readCodeThread(threadId),
         readWorkThread: (threadId) => workThreadProjection.read(threadId),
       }),
+      answeredElsewhere,
     });
     const preparationProcess = new RepositoryTestProcessPort({
       resourceBudget: deps.hostResourceBudget,
@@ -2310,8 +2404,19 @@ export function wireProviders(deps: ProvidersDependencies) {
       confinement: makeProcessConfinementLive(),
       clock: () => new Date().toISOString(),
     });
+    const cliInstaller = makeProviderCliInstaller(
+      makeProviderCliInstallLivePorts({
+        dataDirectory: providerDataDirectory,
+        isFetchAllowed: isMarketplaceFetchAllowed,
+        scan: async () => (await discoveryService.scan()).candidates,
+        log: (line) => console.info(`[providers] ${line}`),
+      }),
+    );
+    // A host that closes mid-install must not leave the installer running.
+    yield* Effect.addFinalizer(() => Effect.promise(() => cliInstaller.stopAll()));
     const providerService = new ProviderService({
       latestNpmVersion: createProviderLatestVersionCheck({ isAllowed: isMarketplaceFetchAllowed }),
+      cliInstaller,
       acpAgentInstall: {
         install: (instance) =>
           installAcpAgent(
@@ -2666,6 +2771,12 @@ export function wireProviders(deps: ProvidersDependencies) {
           ...(instance.driverKind === "codex" && instance.configuration.codexHome !== undefined
             ? { codexHome: instance.configuration.codexHome }
             : {}),
+          ...(instance.driverKind === "pi"
+            ? { piRoots: [piPersonSessionDirectory(), dirname(piHome(instance.id))] }
+            : {}),
+          ...(instance.driverKind === "opencode"
+            ? { openCodeDataDirectory: openCodeDataDirectory() }
+            : {}),
           checkpointStore: createLocalUsageHistoryCheckpointStore(
             join(persistence.dataDirectory, "local-usage-cache.sqlite3"),
             openUsageCache,
@@ -2833,6 +2944,11 @@ export function wireProviders(deps: ProvidersDependencies) {
     const providerUsageLimitsService = new ProviderUsageLimitsService({
       restoredEntries: restoredUsageReadings,
       persistEntries: (entries) => providerUsageReadingStore.save(entries),
+      // The same reading a Chat turn takes, so routines, managed children and
+      // compactions are never held on facts only a Chat turn would refresh.
+      observedProviderFacts: (limits) => {
+        capacityScheduler.observeProviderFacts({ limits });
+      },
       onStop: () => {
         stopAntigravityStatusLineWatch?.();
         stopAntigravityStatusLineWatch = undefined;
@@ -3058,6 +3174,12 @@ export function wireProviders(deps: ProvidersDependencies) {
       bindCodeToolHost,
       agentPluginMcpSessionManager,
       connectorHistory,
+      connectorAppNoteOff: (target: ConnectorAccessTarget) =>
+        connectorAccess.turnedOff(target) ||
+        !connectorAppNoteConnectionOn(
+          readExtensionRecord(persistence.connection, target.extensionId),
+          target.componentId,
+        ),
       githubRoutineEventSources: githubRoutineEventSources(() => mcpServerSignInHolder.current),
       chatAttachmentStore,
       chatDataDirectory,
@@ -3077,6 +3199,15 @@ export function wireProviders(deps: ProvidersDependencies) {
           extensionSupervisor instanceof ExtensionSupervisor ? extensionSupervisor : undefined,
         runtime: outsideDriverRuntime,
         workerEntryPoint: canvasExportWorkerEntryPoint,
+        platform: process.platform,
+        ...(packagedWindowsLauncher === undefined ? {} : { windowsConfinementAvailable: true }),
+      },
+      cloudMachineWorkerOptions: {
+        store: extensionPackageStore,
+        supervisor:
+          extensionSupervisor instanceof ExtensionSupervisor ? extensionSupervisor : undefined,
+        runtime: outsideDriverRuntime,
+        workerEntryPoint: cloudMachineWorkerEntryPoint,
         platform: process.platform,
       },
       extensionRoutes,

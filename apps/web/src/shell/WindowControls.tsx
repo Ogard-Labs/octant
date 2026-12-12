@@ -1,13 +1,18 @@
-import { PanelLeftClose, PanelLeftOpen, Search, SquarePen, TriangleAlert } from "../ui/icons";
+import { PanelLeftClose, PanelLeftOpen, Search, TriangleAlert } from "../ui/icons";
 import { useActionShortcut } from "../keybindings/useActionShortcut";
 import { OctantTooltip } from "../ui/base/OctantTooltip";
+import { NewThreadButton } from "./NewThreadButton";
 import { IconButton } from "./IconButton";
-import { useMeasuredClusterWidth } from "./useMeasuredClusterWidth";
 import type { WindowHistory } from "./windowHistory";
 import { WindowHistoryButtons } from "./WindowHistoryButtons";
 
 export interface WindowControlsProps {
   readonly sidebarHidden: boolean;
+  /**
+   * The side panel is shown. With the sidebar hidden, Back and Forward give
+   * way to it in a window 840px wide or narrower (shell.css).
+   */
+  readonly sidePanelOpen?: boolean;
   /** Hides the sidebar while it is open and shows it while it is hidden. */
   readonly onToggleSidebar: () => void;
   readonly history: WindowHistory;
@@ -16,6 +21,7 @@ export interface WindowControlsProps {
   readonly newThreadLabel: string;
   /** Starts a thread; drawn here only while the list that offers it is hidden. */
   readonly onNewThread: () => void;
+  readonly onNewCoordinator?: (() => void) | undefined;
   /** Present only while Zen needs recovery. */
   readonly onRecoverZen?: () => void;
 }
@@ -23,30 +29,32 @@ export interface WindowControlsProps {
 /**
  * The window's own controls, at its top-left corner after the Mac window
  * buttons: one cluster at one place, whatever the sidebar and the icon rail
- * are doing. Hide sidebar, Back and Forward were drawn by the sidebar while it
- * was open and by a bar of their own while it was hidden, each with a start of
- * its own and the app's name among them there: Back stood at x 110 over an open
- * sidebar and at x 220 beside a hidden one (measured 2026-12-03).
- *
- * Search and New thread stand in the list's own head, so they join the cluster
- * only while the list is hidden, after Forward, and nothing before them moves.
- *
- * Where the cluster starts is the stylesheet's business: after the window
- * buttons while the page carries their mark, at the window's inset without it.
+ * are doing. Hide sidebar, Back and Forward stand in both sidebar states;
+ * Search and New thread join after Forward only while the sidebar list that
+ * holds them is hidden. Mode switching lives in the expanded sidebar header
+ * and command palette rather than floating in a collapsed top bar.
  */
 export function WindowControls(props: WindowControlsProps) {
-  const newThreadShortcut = useActionShortcut("new-thread");
   const searchShortcut = useActionShortcut("thread-search");
-  const cluster = useMeasuredClusterWidth("--octant-window-chrome-leading-width");
   return (
-    <div aria-label="Window controls" className="window-controls" ref={cluster} role="group">
+    <div
+      aria-label="Window controls"
+      className="window-controls"
+      data-history-gives-way={
+        props.sidebarHidden && props.sidePanelOpen === true ? "true" : undefined
+      }
+      role="group"
+    >
       <IconButton
         className="window-chrome__button"
         icon={props.sidebarHidden ? PanelLeftOpen : PanelLeftClose}
         label={props.sidebarHidden ? "Show sidebar" : "Hide sidebar"}
         onClick={props.onToggleSidebar}
       />
-      <WindowHistoryButtons className="window-chrome__button" history={props.history} />
+      <WindowHistoryButtons
+        className="window-chrome__button window-controls__history"
+        history={props.history}
+      />
       {props.sidebarHidden ? (
         <>
           <OctantTooltip label="Search threads" shortcut={searchShortcut}>
@@ -58,16 +66,11 @@ export function WindowControls(props: WindowControlsProps) {
               title=""
             />
           </OctantTooltip>
-          <OctantTooltip label={props.newThreadLabel} shortcut={newThreadShortcut}>
-            <IconButton
-              className="window-chrome__button"
-              icon={SquarePen}
-              label={props.newThreadLabel}
-              onClick={props.onNewThread}
-              // The tooltip names the button; a native title would say it twice.
-              title=""
-            />
-          </OctantTooltip>
+          <NewThreadButton
+            label={props.newThreadLabel}
+            onNewThread={props.onNewThread}
+            onNewCoordinator={props.onNewCoordinator}
+          />
         </>
       ) : null}
       {props.onRecoverZen === undefined ? null : (

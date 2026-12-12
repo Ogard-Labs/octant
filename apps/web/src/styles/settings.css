@@ -14,7 +14,7 @@
   background: var(--octant-app-background);
   font-family: var(--oct-font-display);
   --oct-settings-gutter: clamp(32px, 5vw, 64px);
-  --oct-settings-reading-width: 920px;
+  --oct-settings-reading-width: 760px;
   --oct-settings-control: 180px;
   --oct-settings-control-height: 28px;
   /* A group card is the page with a 2% wash of ink over it and one hairline,
@@ -109,18 +109,22 @@ html:not([data-octant-reduced-transparency="true"], [data-octant-increased-contr
     background: var(--octant-window-surface);
   }
 
+  .settings-view:not(.settings-view--narrow) {
+    grid-template-columns: 232px minmax(0, 1fr);
+  }
+
   .settings-view:not(.settings-view--narrow) > .settings-view__sidebar {
     background: transparent;
-    border-right: 0;
+    border-right: 1px solid var(--octant-border-soft);
     backdrop-filter: none;
   }
 
   .settings-view:not(.settings-view--narrow) > .settings-view__workspace {
     grid-template-rows: var(--oct-toolbar-h) minmax(0, 1fr);
-    margin: var(--oct-space-2);
+    margin: 0;
     background: var(--octant-panel-opaque);
-    border: 1px solid var(--octant-border-soft);
-    border-radius: var(--oct-radius-md);
+    border: 0;
+    border-radius: 0;
   }
 
   /* The native band matches the page's toolbar, so the two read as one band
@@ -183,12 +187,13 @@ html:not([data-octant-reduced-transparency="true"], [data-octant-increased-contr
 @property --settings-rail-fade-bottom {
   syntax: "<length>";
   inherits: false;
-  initial-value: 0px;
+  initial-value: 24px;
 }
 
 .settings-view__navigation-scroll {
   min-height: 0;
   flex: 1 1 auto;
+  padding-bottom: var(--oct-space-6);
   overflow-y: auto;
   overscroll-behavior-y: contain;
   scrollbar-gutter: stable;
@@ -208,7 +213,8 @@ html:not([data-octant-reduced-transparency="true"], [data-octant-increased-contr
   animation-timeline: scroll(self block), scroll(self block);
 }
 
-/* Each keyframe names one end; the other is the property's 0px rest. */
+/* Each keyframe names one end; the bottom keeps a 24px fade at rest (including
+   under reduced motion) and clears as the list reaches its padded end. */
 @keyframes settings-rail-fade-top {
   to {
     --settings-rail-fade-top: var(--oct-space-6);
@@ -216,8 +222,8 @@ html:not([data-octant-reduced-transparency="true"], [data-octant-increased-contr
 }
 
 @keyframes settings-rail-fade-bottom {
-  from {
-    --settings-rail-fade-bottom: var(--oct-space-6);
+  to {
+    --settings-rail-fade-bottom: 0px;
   }
 }
 
@@ -297,7 +303,7 @@ html:not([data-octant-reduced-transparency="true"], [data-octant-increased-contr
   gap: var(--oct-space-1);
   margin: 0;
   color: var(--octant-text-secondary);
-  font-size: var(--oct-text-xs);
+  font-size: var(--oct-type-meta);
   line-height: 1.45;
   white-space: nowrap;
 }
@@ -395,28 +401,31 @@ html:not([data-octant-reduced-transparency="true"], [data-octant-increased-contr
    this surface it rests on the chip fill); only an inline link in a sentence is
    text, in the accent ink with an underline when pointed at. A section's own
    collapse toggle is its heading and keeps no fill. */
+/* Use background-color rather than the background shorthand so ghost buttons
+   keep the shared button recipe's background-clip: padding-box and paint at the
+   same height as adjacent default, secondary, and outline buttons. */
 .settings-view
   [data-slot="button"][data-variant="ghost"]:not([data-size^="icon"]):not(
     .settings-collapse__toggle
   ) {
-  background: var(--oct-fill-4);
+  background-color: var(--oct-fill-4);
 }
 
 .settings-view
   [data-slot="button"][data-variant="ghost"]:not([data-size^="icon"]):not(
     .settings-collapse__toggle
   ):hover {
-  background: var(--oct-fill-3);
+  background-color: var(--oct-fill-3);
 }
 .settings-view
   [data-slot="button"][data-variant="ghost"]:not([data-size^="icon"]):not(
     .settings-collapse__toggle
   ):active {
-  background: var(--oct-wash-pressed);
+  background-color: var(--oct-wash-pressed);
 }
 
 .settings-view [data-slot="button"][data-variant="link"] {
-  color: var(--oct-accent);
+  color: var(--oct-accent-fg);
 }
 
 /* The Saved mark has a slot of its own width, so it arriving and leaving moves
@@ -499,7 +508,7 @@ html:not([data-octant-reduced-transparency="true"], [data-octant-increased-contr
 }
 
 .settings-view__field--search .settings-view__text-input {
-  min-height: 34px;
+  min-height: 32px;
   font-family: var(--oct-font-display);
   font-size: var(--oct-text-xs);
   padding-right: 36px;
@@ -507,7 +516,7 @@ html:not([data-octant-reduced-transparency="true"], [data-octant-increased-contr
 }
 
 .settings-view__field--search input {
-  min-height: 34px;
+  min-height: 32px;
   border-radius: var(--oct-radius-sm);
 }
 
@@ -515,12 +524,17 @@ html:not([data-octant-reduced-transparency="true"], [data-octant-increased-contr
   appearance: none;
 }
 
-/* The shortcut that focuses the field, where the clear button will be once
-   there is something to clear. */
+/* The shortcut that focuses the field, quiet at rest and revealed on hover or
+   focus so the search input stays calm and uncluttered. */
 .settings-view__search-shortcut {
   position: absolute;
   right: var(--oct-space-2);
+  opacity: 0;
   pointer-events: none;
+}
+
+.settings-view__field--search:is(:hover, :focus-within) .settings-view__search-shortcut {
+  opacity: 0.72;
 }
 
 .settings-view__search-clear {
@@ -738,12 +752,12 @@ html[data-octant-native-host="true"] .settings-view__mobile-titlebar {
 
 .settings-fact-list dt {
   color: var(--octant-text-muted);
-  font-size: var(--oct-text-xs);
+  font-size: var(--oct-type-meta);
 }
 
 .settings-fact-list dd {
   color: var(--octant-text-primary);
-  font-size: var(--oct-text-sm);
+  font-size: var(--oct-type-row-label);
 }
 
 /* A loading or status line is one quiet sentence on the page ground. Boxed,
@@ -828,7 +842,7 @@ html[data-octant-native-host="true"] .settings-view__mobile-titlebar {
   max-width: 64ch;
   color: var(--octant-text-secondary);
   font-family: var(--oct-font-display);
-  font-size: var(--oct-text-sm);
+  font-size: var(--oct-type-meta);
   line-height: 1.45;
 }
 
@@ -855,7 +869,8 @@ html[data-octant-native-host="true"] .settings-view__mobile-titlebar {
 .setrow[data-setting-id="sandbox-policy-add-folder"],
 .setrow[data-setting-id="sandbox-policy-local-services"],
 .setrow[data-setting-id="provider-credential-pass-through-add"],
-.setrow:has(> .setrow-control .settings-accent) {
+.setrow:has(> .setrow-control .settings-accent),
+.setrow:has(> .setrow-control .settings-transparency) {
   grid-template-columns: minmax(0, 1fr);
 }
 
@@ -877,7 +892,8 @@ html[data-octant-native-host="true"] .settings-view__mobile-titlebar {
 .setrow[data-setting-id="sandbox-policy-add-folder"] > .setrow-control,
 .setrow[data-setting-id="sandbox-policy-local-services"] > .setrow-control,
 .setrow[data-setting-id="provider-credential-pass-through-add"] > .setrow-control,
-.setrow:has(> .setrow-control .settings-accent) > .setrow-control {
+.setrow:has(> .setrow-control .settings-accent) > .setrow-control,
+.setrow:has(> .setrow-control .settings-transparency) > .setrow-control {
   grid-column: 1;
   grid-row: auto;
   justify-self: stretch;
@@ -1043,14 +1059,14 @@ html[data-octant-native-host="true"] .settings-view__mobile-titlebar {
   padding: 8px var(--oct-space-3);
   cursor: default;
   border-bottom: 1px solid var(--octant-border);
-  font-size: var(--oct-text-detail);
+  font-size: var(--oct-type-row-label);
 }
 
 .settings-search-results__option:last-child {
   border-bottom: 0;
 }
 
-/* Meta on the lit row steps up to the secondary ink (see `.oct-menu-option`). */
+/* Meta on the lit row steps up to the primary ink (see `.oct-menu-option`). */
 .settings-search-results__option[aria-selected="true"],
 .settings-search-results__option:hover {
   --octant-text-muted: var(--octant-text-primary);
@@ -1077,12 +1093,13 @@ html[data-octant-native-host="true"] .settings-view__mobile-titlebar {
 
 .settings-search-results__section {
   color: var(--octant-text-muted);
-  font-size: var(--oct-text-xs);
+  font-size: var(--oct-type-section-head);
+  font-weight: var(--oct-weight-medium);
 }
 
 .settings-search-results__scope {
   color: var(--octant-text-muted);
-  font-size: var(--oct-text-xs);
+  font-size: var(--oct-type-meta);
   font-weight: var(--oct-weight-medium);
   text-transform: none;
   letter-spacing: 0;
@@ -1091,7 +1108,7 @@ html[data-octant-native-host="true"] .settings-view__mobile-titlebar {
 .settings-search-results__empty {
   margin: 0;
   color: var(--octant-text-muted);
-  font-size: var(--oct-text-detail);
+  font-size: var(--oct-type-meta);
 }
 
 .settings-view__content {
@@ -1352,15 +1369,15 @@ html[data-octant-native-host="true"] .settings-view__mobile-titlebar {
 }
 
 .settings-card-section--open > .settings-fact-list dt {
-  color: var(--octant-text-primary);
-  font-size: var(--oct-text-sm);
-  font-weight: var(--oct-weight-medium);
+  color: var(--oct-meta);
+  font-size: var(--oct-type-meta);
+  font-weight: var(--oct-weight-regular);
   line-height: 1.35;
 }
 
 .settings-card-section--open > .settings-fact-list dd {
-  color: var(--octant-text-secondary);
-  font-size: var(--oct-text-detail);
+  color: var(--oct-fg);
+  font-size: var(--oct-type-row-label);
   text-align: end;
 }
 
@@ -1552,10 +1569,10 @@ html[data-octant-native-host="true"] .settings-view__mobile-titlebar {
 .setgroup-head {
   min-height: 0;
   padding: 0 0 12px;
-  color: var(--octant-text-secondary);
+  color: var(--oct-meta);
   font-family: var(--oct-font-display);
-  font-size: var(--oct-text-detail);
-  font-weight: var(--oct-weight-regular);
+  font-size: var(--oct-type-section-head);
+  font-weight: var(--oct-weight-medium);
 }
 
 .settings-view__field,
@@ -1597,8 +1614,8 @@ html[data-octant-native-host="true"] .settings-view__mobile-titlebar {
 .setrow-label {
   color: var(--octant-text-primary);
   font-family: var(--oct-font-display);
-  font-size: var(--oct-text-sm);
-  font-weight: var(--oct-weight-medium);
+  font-size: var(--oct-type-row-label);
+  font-weight: var(--oct-weight-regular);
   line-height: var(--oct-line-label);
 }
 
@@ -1606,7 +1623,7 @@ html[data-octant-native-host="true"] .settings-view__mobile-titlebar {
   max-width: 62ch;
   color: var(--oct-meta);
   font-family: var(--oct-font-display);
-  font-size: var(--oct-text-xs);
+  font-size: var(--oct-type-meta);
   line-height: var(--oct-line-detail);
 }
 
@@ -1623,7 +1640,7 @@ html[data-octant-native-host="true"] .settings-view__mobile-titlebar {
   margin-top: var(--oct-space-1);
   color: var(--oct-meta);
   font-family: var(--oct-font-display);
-  font-size: var(--oct-text-xs);
+  font-size: var(--oct-type-meta);
   line-height: var(--oct-line-detail);
 }
 
@@ -1666,7 +1683,7 @@ html[data-octant-native-host="true"] .settings-view__mobile-titlebar {
 
 .setrow-default {
   color: var(--oct-meta);
-  font-size: var(--oct-text-xs);
+  font-size: var(--oct-type-meta);
   font-variant-numeric: tabular-nums;
   white-space: nowrap;
 }
@@ -1800,14 +1817,14 @@ textarea.settings-view__text-input {
   display: grid;
   gap: var(--oct-space-1);
   color: var(--oct-fg);
-  font-size: var(--oct-text-detail);
+  font-size: var(--oct-type-row-label);
   font-weight: var(--oct-weight-medium);
 }
 
 .settings-view__setting-copy p {
   margin: 0;
   color: var(--oct-muted);
-  font-size: var(--oct-text-xs);
+  font-size: var(--oct-type-meta);
   font-weight: 400;
   line-height: 1.4;
 }
@@ -1879,10 +1896,13 @@ textarea.settings-view__text-input {
 
 .settings-scheme__card[aria-checked="true"] {
   background: var(--secondary);
+  outline: 2px solid var(--oct-accent);
+  outline-offset: -2px;
 }
 
 .settings-scheme__card[aria-checked="true"] .settings-scheme__label::before {
   content: "✓ ";
+  color: var(--oct-accent-fg);
 }
 
 /* The panes keep fixed Light and Dark colours, so against the panel they sit
@@ -1891,7 +1911,7 @@ textarea.settings-view__text-input {
 .settings-scheme__preview {
   position: relative;
   display: flex;
-  height: 88px;
+  height: 92px;
   overflow: hidden;
   border: 1px solid var(--oct-border);
   border-bottom: 0;
@@ -1901,8 +1921,8 @@ textarea.settings-view__text-input {
 .settings-scheme__preview-pane {
   display: flex;
   flex: 1 1 50%;
-  gap: var(--oct-space-1);
-  padding: var(--oct-space-3);
+  gap: var(--oct-space-2);
+  padding: var(--oct-space-2);
 }
 
 .settings-scheme__preview--light .settings-scheme__preview-pane--dark,
@@ -1914,54 +1934,133 @@ textarea.settings-view__text-input {
    Dark would look like, so they must not follow the theme that is active. */
 /* ui-style-exception: fixed-scheme */
 .settings-scheme__preview-pane--light {
-  background: #fafafb;
+  background: #f8f8f7;
 }
 
 /* ui-style-exception: fixed-scheme */
 .settings-scheme__preview-pane--dark {
-  background: #1e1e1e;
+  background: #0b0b0c;
 }
 
 .settings-scheme__preview-sidebar {
-  width: 24%;
+  display: flex;
+  flex-direction: column;
+  gap: var(--oct-space-1);
+  width: 30%;
+  padding: var(--oct-space-1);
   border-radius: 4px;
 }
 
 /* ui-style-exception: fixed-scheme */
 .settings-scheme__preview-pane--light .settings-scheme__preview-sidebar {
-  background: #eceded;
+  background: #efefef;
 }
 
 /* ui-style-exception: fixed-scheme */
 .settings-scheme__preview-pane--dark .settings-scheme__preview-sidebar {
-  background: #191919;
+  background: #141416;
+}
+
+.settings-scheme__preview-dots {
+  display: flex;
+  gap: 2px;
+  margin-bottom: 2px;
+}
+
+.settings-scheme__preview-dots > span {
+  width: 4px;
+  height: 4px;
+  border-radius: var(--oct-radius-pill);
+}
+
+/* ui-style-exception: fixed-scheme */
+.settings-scheme__preview-pane--light .settings-scheme__preview-dots > span {
+  background: #d0d2d7;
+}
+
+/* ui-style-exception: fixed-scheme */
+.settings-scheme__preview-pane--dark .settings-scheme__preview-dots > span {
+  background: #35353c;
+}
+
+.settings-scheme__preview-nav {
+  height: 4px;
+  border-radius: 2px;
+  width: 80%;
+}
+
+.settings-scheme__preview-nav--active {
+  width: 100%;
+}
+
+/* ui-style-exception: fixed-scheme */
+.settings-scheme__preview-pane--light .settings-scheme__preview-nav {
+  background: #d8dade;
+}
+
+/* ui-style-exception: fixed-scheme */
+.settings-scheme__preview-pane--light .settings-scheme__preview-nav--active {
+  background: #1f6feb;
+}
+
+/* ui-style-exception: fixed-scheme */
+.settings-scheme__preview-pane--dark .settings-scheme__preview-nav {
+  background: #28282f;
+}
+
+/* ui-style-exception: fixed-scheme */
+.settings-scheme__preview-pane--dark .settings-scheme__preview-nav--active {
+  background: #1f6feb;
 }
 
 .settings-scheme__preview-content {
   position: relative;
-  display: grid;
+  display: flex;
   flex: 1;
-  align-content: start;
-  gap: var(--oct-space-2);
+  flex-direction: column;
+  gap: var(--oct-space-1);
+  padding-top: var(--oct-space-2);
 }
 
 .settings-scheme__preview-content > span {
-  height: 6px;
-  border-radius: 3px;
+  height: 4px;
+  border-radius: 2px;
 }
 
 /* ui-style-exception: fixed-scheme */
 .settings-scheme__preview-pane--light .settings-scheme__preview-content > span {
-  background: #dfe1e4;
+  background: #dfe1e5;
 }
 
 /* ui-style-exception: fixed-scheme */
 .settings-scheme__preview-pane--dark .settings-scheme__preview-content > span {
-  background: #333333;
+  background: #2b2b31;
 }
 
 .settings-scheme__preview-content > span:nth-child(2) {
-  width: 70%;
+  width: 68%;
+}
+
+.settings-scheme__preview-content > .settings-scheme__preview-composer {
+  margin-top: auto;
+  height: 16px;
+  border-radius: 4px;
+}
+
+/* ui-style-exception: fixed-scheme */
+.settings-scheme__preview-pane--light
+  .settings-scheme__preview-content
+  > .settings-scheme__preview-composer {
+  background: #ffffff;
+  border: 1px solid #e2e2e7;
+}
+
+/* ui-style-exception: fixed-scheme */
+.settings-scheme__preview-pane--dark
+  .settings-scheme__preview-content
+  > .settings-scheme__preview-composer {
+  background: #161619;
+  border: 1px solid #28282d;
 }
 
 .settings-view__slider-field {
@@ -1995,6 +2094,217 @@ textarea.settings-view__text-input {
   color: var(--oct-fg);
 }
 
+/* Transparency scope cards (Off | Sidebar | Window): live miniature desktop
+   previews following the active theme and the Opacity slider below them. */
+.settings-transparency {
+  display: grid;
+  width: 100%;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: var(--oct-space-3);
+}
+
+.settings-transparency__card {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 0;
+  height: auto;
+  padding: 0;
+  align-items: stretch;
+  justify-content: stretch;
+  justify-items: stretch;
+  overflow: hidden;
+  border: 1px solid var(--oct-hairline-strong);
+  border-radius: var(--oct-radius-md);
+  background: var(--octant-card);
+  text-align: start;
+  white-space: normal;
+  cursor: default;
+}
+
+.settings-transparency__card:hover {
+  border-color: var(--octant-border-strong);
+  background: var(--muted);
+}
+
+.settings-transparency__card:active {
+  background: var(--oct-wash-pressed);
+}
+
+.settings-transparency__card[aria-pressed="true"] {
+  border-color: var(--octant-accent);
+  box-shadow: 0 0 0 1px color-mix(in oklab, var(--octant-accent) 28%, transparent);
+}
+
+:root[data-octant-style="mono"] .settings-transparency__card[aria-pressed="true"] {
+  border-color: var(--oct-fg-strong);
+  box-shadow: 0 0 0 1px color-mix(in oklab, var(--oct-fg-strong) 24%, transparent);
+}
+
+/* Miniature wallpaper behind the preview window is fixed so the translucency
+   difference between Off, Sidebar, and Window is legible in every theme. */
+/* ui-style-exception: fixed-scheme */
+.settings-transparency__desktop {
+  display: block;
+  height: 88px;
+  padding: 8px;
+  background:
+    radial-gradient(circle at 18% 24%, #f59e0b 0%, transparent 48%),
+    radial-gradient(circle at 74% 30%, #ec4899 0%, transparent 52%),
+    radial-gradient(circle at 84% 80%, #38bdf8 0%, transparent 54%),
+    radial-gradient(circle at 46% 86%, #8b5cf6 0%, transparent 52%),
+    linear-gradient(135deg, #1e1b4b 0%, #3b1d6a 52%, #0c4a6e 100%);
+}
+
+.settings-transparency__window {
+  display: grid;
+  width: 100%;
+  height: 100%;
+  grid-template-columns: 16px 46px minmax(0, 1fr);
+  overflow: hidden;
+  border: 1px solid var(--oct-hairline-strong);
+  border-radius: var(--oct-radius-sm);
+}
+
+.settings-transparency__rail {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: var(--oct-space-1);
+  padding-top: var(--oct-space-2);
+  border-right: 1px solid var(--oct-border-faint);
+  background: var(--octant-sidebar-opaque);
+}
+
+.settings-transparency__rail > span {
+  width: 6px;
+  height: 6px;
+  border-radius: 2px;
+  background: color-mix(in oklab, var(--octant-text-strong) 28%, transparent);
+}
+
+.settings-transparency__sidebar {
+  display: flex;
+  flex-direction: column;
+  gap: var(--oct-space-1);
+  padding: var(--oct-space-2) var(--oct-space-1);
+  background: var(--octant-sidebar-opaque);
+}
+
+.settings-transparency__dots {
+  display: flex;
+  gap: 2px;
+  margin-bottom: 2px;
+}
+
+.settings-transparency__dots > span {
+  width: 4px;
+  height: 4px;
+  border-radius: 50%;
+  background: color-mix(in oklab, var(--octant-text-strong) 34%, transparent);
+}
+
+.settings-transparency__stage {
+  display: flex;
+  padding: var(--oct-space-1) var(--oct-space-1) var(--oct-space-1) 0;
+  background: var(--octant-sidebar-opaque);
+}
+
+.settings-transparency__sheet {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  justify-content: space-between;
+  padding: var(--oct-space-2);
+  border: 1px solid var(--oct-hairline);
+  border-radius: calc(var(--oct-radius-sm) - 2px);
+  background: var(--octant-workspace);
+}
+
+.settings-transparency__prose {
+  display: flex;
+  flex-direction: column;
+  gap: var(--oct-space-1);
+}
+
+.settings-transparency__line {
+  display: block;
+  height: 4px;
+  border-radius: 2px;
+  background: color-mix(in oklab, var(--octant-text-strong) 24%, transparent);
+}
+
+.settings-transparency__line--short {
+  width: 62%;
+}
+
+.settings-transparency__composer {
+  display: block;
+  height: 10px;
+  border: 1px solid var(--oct-hairline);
+  border-radius: 3px;
+  background: color-mix(in oklab, var(--octant-text-strong) 8%, transparent);
+}
+
+.settings-transparency__card:is([data-scope="sidebar"], [data-scope="window"])
+  :is(
+    .settings-transparency__rail,
+    .settings-transparency__sidebar,
+    .settings-transparency__stage
+  ) {
+  background: color-mix(
+    in oklab,
+    var(--octant-sidebar-opaque) var(--settings-transparency-opacity, 72%),
+    transparent
+  );
+}
+
+.settings-transparency__card[data-scope="window"] .settings-transparency__sheet {
+  background: color-mix(
+    in oklab,
+    var(--octant-workspace) var(--settings-transparency-opacity, 72%),
+    transparent
+  );
+}
+
+.settings-transparency__foot {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--oct-space-1);
+  padding: var(--oct-space-2) var(--oct-space-3);
+  border-top: 1px solid var(--oct-border-faint);
+}
+
+.settings-transparency__label {
+  color: var(--oct-muted);
+  font-family: var(--oct-font-display);
+  font-size: var(--oct-text-xs);
+  font-weight: var(--oct-weight-medium);
+}
+
+.settings-transparency__card[aria-pressed="true"] .settings-transparency__label {
+  color: var(--oct-fg-strong);
+}
+
+/* The mark is for the eye: the card already says it is pressed, and without
+   the empty alternative a screen reader named it "check mark Window". */
+.settings-transparency__card[aria-pressed="true"] .settings-transparency__label::before {
+  content: "✓ ";
+  content: "✓ " / "";
+}
+
+.settings-transparency__hint {
+  color: var(--oct-meta);
+  font-size: var(--oct-text-2xs);
+  white-space: nowrap;
+}
+
+@container settings-sheet (max-width: 520px) {
+  .settings-transparency {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+
 /* A labelled control inside a group is a row of that group, so it takes the
    group's row metrics rather than the looser spacing it used when each block
    was its own card. */
@@ -2022,8 +2332,8 @@ textarea.settings-view__text-input {
 
 .settings-theme-editor .settings-view__field > span:first-child {
   color: var(--octant-text-primary);
-  font-size: var(--oct-text-sm);
-  font-weight: var(--oct-weight-medium);
+  font-size: var(--oct-type-row-label);
+  font-weight: var(--oct-weight-regular);
   line-height: 1.3;
 }
 
@@ -2209,6 +2519,7 @@ textarea.settings-view__text-input {
 
 /* The sheet is drawn outside the shell, so it carries the fact itself. */
 .shell--material-translucent .settings-view__effective-note,
+.shell--sidebar-translucent .settings-view__effective-note,
 .octant-sheet--over-glass .settings-view__effective-note {
   display: none;
 }
@@ -2226,7 +2537,7 @@ textarea.settings-view__text-input {
 }
 
 @supports ((not (backdrop-filter: blur(1px))) and (not (-webkit-backdrop-filter: blur(1px)))) {
-  .shell--material-translucent .settings-view__effective-note {
+  :is(.shell--material-translucent, .shell--sidebar-translucent) .settings-view__effective-note {
     display: block;
   }
 }
@@ -2282,13 +2593,13 @@ textarea.settings-view__text-input {
     --oct-settings-card-fill: color-mix(in oklab, var(--oct-fg) 3%, var(--oct-bg));
   }
 
-  .shell--material-translucent .settings-view__effective-note {
+  :is(.shell--material-translucent, .shell--sidebar-translucent) .settings-view__effective-note {
     display: block;
   }
 }
 
 html[data-octant-increased-contrast="true"]
-  .shell--material-translucent
+  :is(.shell--material-translucent, .shell--sidebar-translucent)
   .settings-view__effective-note {
   display: block;
 }
@@ -2467,7 +2778,7 @@ html[data-octant-increased-contrast="true"]
 }
 
 .github-settings__capability-state--unavailable {
-  color: var(--oct-warn-fg);
+  color: var(--oct-meta);
 }
 
 @media (max-width: 720px) {
@@ -3506,7 +3817,7 @@ html[data-octant-increased-contrast="true"]
   padding: 0 0 var(--oct-space-3);
   line-height: var(--oct-line-detail);
   color: var(--octant-text-secondary);
-  font-size: var(--oct-text-xs);
+  font-size: var(--oct-type-meta);
 }
 
 /* The grouped card. A row list, a fact list, and a panel body are the three
@@ -3971,8 +4282,14 @@ html[data-octant-increased-contrast="true"]
   gap: var(--oct-space-6);
 }
 
+/* Give a non-empty status line clean breathing room above Overview so it never
+   touches the section heading while keeping the compact 24px rhythm at rest. */
+.settings-view .provider-history__content:has(> .provider-history__status:not(:empty)) {
+  padding-top: calc(var(--oct-space-6) + var(--oct-space-3));
+}
+
 .settings-view .provider-history__status {
-  top: var(--oct-space-1);
+  top: var(--oct-space-2);
   inset-inline: 0;
   overflow: hidden;
   white-space: nowrap;
@@ -4125,16 +4442,32 @@ html[data-octant-increased-contrast="true"]
 /* Appearance › Accent: one round swatch per colour, the chosen one ringed in
    the primary ink. The dot inside paints the shape and the ring, so the
    shared button recipe is placed but never repainted. */
+.settings-accent-wrap {
+  display: grid;
+  gap: var(--oct-space-2);
+}
+
 .settings-accent {
   display: flex;
   flex-wrap: wrap;
   gap: var(--oct-space-2);
 }
 
+.settings-accent__meta {
+  display: flex;
+  align-items: center;
+  gap: var(--oct-space-2);
+}
+
+.settings-accent__name {
+  color: var(--oct-meta);
+  font-size: var(--oct-text-xs);
+}
+
 .settings-accent__swatch {
   display: grid;
-  width: 24px;
-  height: 24px;
+  width: 28px;
+  height: 28px;
   min-height: 0;
   padding: 0;
   place-items: center;
@@ -4142,8 +4475,8 @@ html[data-octant-increased-contrast="true"]
 
 .settings-accent__dot {
   display: block;
-  width: 16px;
-  height: 16px;
+  width: 20px;
+  height: 20px;
   border-radius: var(--oct-radius-pill);
   background: var(--settings-accent-swatch);
   box-shadow: inset 0 0 0 1px color-mix(in oklab, var(--oct-fg) 18%, transparent);
@@ -4152,7 +4485,34 @@ html[data-octant-increased-contrast="true"]
 .settings-accent__swatch[aria-checked="true"] .settings-accent__dot {
   box-shadow:
     0 0 0 2px var(--oct-bg),
-    0 0 0 4px var(--oct-fg);
+    0 0 0 4px var(--oct-accent);
+}
+
+.settings-color-seed {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--oct-space-2);
+}
+
+.settings-color-seed__swatch {
+  width: 24px;
+  height: 24px;
+  flex: none;
+  border-radius: var(--oct-radius-sm);
+  background: var(--settings-seed-swatch);
+  box-shadow: inset 0 0 0 1px color-mix(in oklab, var(--oct-fg) 22%, transparent);
+}
+
+.settings-color-seed__input {
+  width: 104px;
+  font-family: var(--oct-font-mono);
+  font-variant-numeric: tabular-nums;
+}
+
+.settings-app-background__source {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--oct-space-2);
 }
 
 /* Touch keeps the 16px dot but widens the hit area to the 44px target. */
@@ -4259,7 +4619,7 @@ html[data-octant-increased-contrast="true"]
 }
 
 .worktree-location__status--warning {
-  color: var(--oct-warn-fg);
+  color: var(--oct-fg);
 }
 
 .worktree-location__status--error {
@@ -4427,8 +4787,8 @@ html[data-octant-increased-contrast="true"]
    the rail head's inset from the top, so the control is on the line of the
    rail's "Settings" title, and its box then stands 14px from the top: that
    inset and the 2px a 28px button stands inside the head's 32px line. The end
-   inset is the same 14px, so the glyph is 20px from both edges of a corner
-   rounded at 20px. On the page gutter the glyph stood 38px in from the right
+   inset is the same 14px, so the glyph stands as far from both edges of a
+   corner rounded at 20px. On the page gutter the glyph stood 38px in from the right
    and 14px from the top; on the reading column's edge, 64px in. */
 .settings-view--sheet .settings-view__workspace-titlebar {
   padding-top: var(--oct-space-3);
@@ -4523,7 +4883,7 @@ html[data-octant-increased-contrast="true"]
 .crow__name {
   min-width: 0;
   overflow: hidden;
-  font-size: var(--oct-text-sm);
+  font-size: var(--oct-type-row-label);
   font-weight: var(--oct-weight-medium);
   text-overflow: ellipsis;
   white-space: nowrap;
@@ -4544,7 +4904,7 @@ html[data-octant-increased-contrast="true"]
   min-width: 0;
   overflow: hidden;
   color: var(--oct-meta);
-  font-size: var(--oct-text-detail);
+  font-size: var(--oct-type-meta);
   text-overflow: ellipsis;
   white-space: nowrap;
 }
@@ -4567,7 +4927,7 @@ html[data-octant-increased-contrast="true"]
 }
 
 .crow[data-attention="true"] .crow__meta {
-  color: var(--oct-warn-fg);
+  color: var(--octant-warning-text);
 }
 
 .crow__control {
@@ -4583,7 +4943,7 @@ html[data-octant-increased-contrast="true"]
   gap: var(--oct-space-2);
   padding: 0 var(--oct-space-4) var(--oct-space-3);
   color: var(--oct-fg-2);
-  font-size: var(--oct-text-detail);
+  font-size: var(--oct-type-meta);
   overflow-wrap: anywhere;
 }
 
@@ -4597,12 +4957,16 @@ html[data-octant-increased-contrast="true"]
   align-items: center;
   gap: 2px;
   padding: 0 8px;
-  background: var(--background);
-  border: 1px solid var(--input);
+  background: var(--oct-fill-4);
+  border: 1px solid var(--oct-hairline);
   border-radius: var(--radius-md);
 }
 
-/* Meta in the lit field steps up to the secondary ink (see `.oct-menu-option`). */
+.octant-number-field:hover {
+  border-color: var(--oct-hairline-strong);
+}
+
+/* Meta in the lit field steps up to the primary ink (see `.oct-menu-option`). */
 .octant-number-field:focus-within {
   --octant-text-muted: var(--octant-text-primary);
   --oct-meta: var(--octant-text-primary);

@@ -1,11 +1,13 @@
 import { STRICT_DECODE_OPTIONS } from "./schemaPrimitives";
 import { Schema } from "effect";
+import { UtcTimestamp } from "./events";
 import {
   GithubCapability,
   GithubCapabilityKind,
   GithubHostname,
   GithubProfileLogin,
   GithubProfileRef,
+  GithubRepositoryHost,
 } from "./githubOnboarding";
 
 const SECRETISH =
@@ -75,14 +77,16 @@ const isoTimestamp = Schema.String.check(
   Schema.makeFilter((value) => /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(?:\.\d{1,9})?Z$/.test(value)),
 );
 
-// Row URLs are display-only conveniences; pin them to github.com and reject
-// userinfo so a crafted URL can never smuggle credential material.
+// Row URLs are display-only conveniences. They name a GitHub host (github.com
+// or the Enterprise host the read was made on; the server checks which) and
+// reject userinfo so a crafted URL can never smuggle credential material.
+const GITHUB_URL = /^https:\/\/([^/@]+)\/[A-Za-z0-9_.\-/#?=&%]*$/;
 const githubUrl = Schema.String.check(
   Schema.isMaxLength(512),
-  Schema.makeFilter(
-    (value) =>
-      /^https:\/\/github\.com\/[A-Za-z0-9_.\-/#?=&%]*$/.test(value) && !SECRETISH.test(value),
-  ),
+  Schema.makeFilter((value) => {
+    const host = GITHUB_URL.exec(value)?.[1];
+    return host !== undefined && Schema.is(GithubRepositoryHost)(host) && !SECRETISH.test(value);
+  }),
 );
 
 const branchName = safeText(255).check(
@@ -109,6 +113,8 @@ export const GithubRepositoryRow = Schema.Struct({
   name: GithubRepositoryName,
   visibility: GithubRepositoryVisibility,
   defaultBranch: Schema.optional(branchName),
+  /** When commits were last pushed; absent when GitHub reported none or from an older host. */
+  pushedAt: Schema.optional(UtcTimestamp),
   viewerPermission: GithubViewerPermission,
   capabilities: Schema.Array(GithubCapability).check(Schema.isMaxLength(4)),
   /** Present when read for a specific connected `gh` profile; absent implies github.com. */

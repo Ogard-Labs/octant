@@ -1,22 +1,38 @@
-import { useState } from "react";
+import { useId, useState } from "react";
 import type {
   AutomationDefinition,
   AutomationDefinitionDraft,
   AutomationEventSourceCheckpoint,
 } from "@octant/contracts";
+import { AUTOMATION_WEBHOOK_INTEGRATION_ID } from "@octant/contracts/automation";
 import { OctantButton } from "../ui/base/OctantButton";
 import { OctantDialog } from "../ui/base/OctantDialog";
 import { OctantAlert } from "../ui/base/OctantAlert";
 import { OctantDialogPresence } from "../ui/base/OctantDialogPresence";
 import { automationAuthoritySummary } from "./automationCenterModel";
 import type { AutomationCenterController } from "./useAutomationCenterController";
+import {
+  AutomationWebhookDeliveries,
+  type LoadWebhookDeliveries,
+} from "./AutomationWebhookDeliveries";
+
+function notRunSentence(count: number, integrationId: string): string {
+  if (integrationId === AUTOMATION_WEBHOOK_INTEGRATION_ID)
+    return `${count} ${count === 1 ? "delivery" : "deliveries"} did not start a run since this automation was armed: they did not match its conditions, were too old, repeated an earlier one, or folded into a later one.`;
+  return `${count} ${count === 1 ? "event" : "events"} did not start a run since this automation was armed, because they did not match it.`;
+}
 
 export function AutomationEventSourceStatus(props: {
   readonly automation: AutomationDefinition;
   readonly source: AutomationEventSourceCheckpoint | undefined;
+  /** Events the source left out while the routine watched, since it was last armed. */
+  readonly notRun?: number;
+  /** Reads a webhook routine's recent deliveries; absent where the host offers none. */
+  readonly webhookDeliveries?: LoadWebhookDeliveries;
   readonly execute: AutomationCenterController["execute"];
   readonly refresh: () => void;
 }) {
+  const titleId = useId();
   const [review, setReview] = useState<AutomationDefinition>();
   const [busy, setBusy] = useState(false);
   const [message, setMessage] = useState<string>();
@@ -43,6 +59,8 @@ export function AutomationEventSourceStatus(props: {
       ...(review.projectLevel === undefined ? {} : { projectLevel: review.projectLevel }),
       ...(review.runLevel === undefined ? {} : { runLevel: review.runLevel }),
       ...(review.agentMerge === undefined ? {} : { agentMerge: review.agentMerge }),
+      ...(review.sessionPolicy === undefined ? {} : { sessionPolicy: review.sessionPolicy }),
+      ...(review.playbookName === undefined ? {} : { playbookName: review.playbookName }),
     };
     setBusy(true);
     const result = await props.execute(
@@ -72,9 +90,17 @@ export function AutomationEventSourceStatus(props: {
         {automation.lifecycle === "enabled" ? (source?.phase ?? "arming") : "paused"}.
       </p>
       <p>
-        {Math.max(0, automation.trigger.automaticStartLimit - (source?.automaticStarts ?? 0))}{" "}
-        automatic runs remaining.
+        {automation.trigger.automaticStartLimit === undefined
+          ? "No limit on automatic starts."
+          : `${Math.max(0, automation.trigger.automaticStartLimit - (source?.automaticStarts ?? 0))} automatic runs remaining.`}
       </p>
+      {props.notRun === undefined || props.notRun === 0 ? null : (
+        <p>{notRunSentence(props.notRun, automation.trigger.integrationId)}</p>
+      )}
+      {props.webhookDeliveries === undefined ||
+      automation.trigger.integrationId !== AUTOMATION_WEBHOOK_INTEGRATION_ID ? null : (
+        <AutomationWebhookDeliveries automationId={automation.id} load={props.webhookDeliveries} />
+      )}
       {source?.reason === undefined ? null : (
         <p role="status">
           {source.reason === "busy-input"
@@ -87,9 +113,11 @@ export function AutomationEventSourceStatus(props: {
                   ? "The automatic allowance is used up."
                   : source.reason === "source-limit"
                     ? "Octant could not see everything from this source. Narrow it, or review and re-arm."
-                    : source.reason === "source-changed"
-                      ? "The source changed. Check its connection, and make a new automation for a different account or source."
-                      : "The source is unavailable. Its place and allowance are kept."}
+                    : source.reason === "events-lost"
+                      ? "Octant stopped before it recorded events it had seen, so they will not run. Review the source, then re-arm."
+                      : source.reason === "source-changed"
+                        ? "The source changed. Check its connection, and make a new automation for a different account or source."
+                        : "The source is unavailable. Its place and allowance are kept."}
         </p>
       )}
       {source?.coverageGap ? (
@@ -136,7 +164,11 @@ export function AutomationEventSourceStatus(props: {
               if (!busy) setReview(undefined);
             }}
             label="Review event input"
+            labelledBy={titleId}
           >
+            <h2 className="octant-dialog__title" id={titleId}>
+              Review event input
+            </h2>
             <p>{review?.taskPrompt}</p>
             <p>{review?.deliveryTarget.summary}</p>
             {review === undefined ? null : (
@@ -153,21 +185,23 @@ export function AutomationEventSourceStatus(props: {
                   "The automation changed. Close this review and refresh its current state."}
               </OctantAlert>
             )}
-            <OctantButton
-              type="button"
-              variant="outline"
-              disabled={busy}
-              onClick={() => setReview(undefined)}
-            >
-              Cancel
-            </OctantButton>
-            <OctantButton
-              type="button"
-              disabled={busy || stale || unconfirmed}
-              onClick={() => void rearm()}
-            >
-              Re-arm and skip held events
-            </OctantButton>
+            <div className="octant-dialog__actions">
+              <OctantButton
+                type="button"
+                variant="outline"
+                disabled={busy}
+                onClick={() => setReview(undefined)}
+              >
+                Cancel
+              </OctantButton>
+              <OctantButton
+                type="button"
+                disabled={busy || stale || unconfirmed}
+                onClick={() => void rearm()}
+              >
+                Re-arm and skip held events
+              </OctantButton>
+            </div>
           </OctantDialog>
         ) : null}
       </OctantDialogPresence>

@@ -631,6 +631,11 @@ function octantFirstSequences(connection: SqliteConnection): ReadonlyMap<string,
  * the threads that came over, subject-keyed content the aggregates that
  * did, and Code evidence the files Octant's Code projection lists for those
  * threads. Content of a held-back or purged thread never comes over.
+ *
+ * App notes are the exception to add only: an app replaces or removes its
+ * note in place, so a thread that came over takes Octant's notes whole, or a
+ * revised note would keep Nightly's older text and a removed one would stay.
+ * A held-back thread is not in `threads`, so it keeps its own.
  */
 function copyContent(
   connection: SqliteConnection,
@@ -648,11 +653,26 @@ function copyContent(
       "INSERT INTO temp.octant_import_aggregate (id) VALUES (?)",
     );
     for (const id of aggregateIds) addAggregate.run(id);
+    connection
+      .prepare(
+        `DELETE FROM main.thread_connector_app_note_store
+         WHERE thread_id IN (SELECT id FROM temp.octant_import_thread)`,
+      )
+      .run();
     const statements = [
       `INSERT OR IGNORE INTO main.chat_content_store SELECT * FROM octant.chat_content_store
        WHERE thread_id IN (SELECT id FROM temp.octant_import_thread)`,
       `INSERT OR IGNORE INTO main.thread_tool_call_record_store
        SELECT * FROM octant.thread_tool_call_record_store
+       WHERE thread_id IN (SELECT id FROM temp.octant_import_thread)`,
+      `INSERT OR IGNORE INTO main.thread_connector_app_page_store
+       SELECT * FROM octant.thread_connector_app_page_store
+       WHERE thread_id IN (SELECT id FROM temp.octant_import_thread)`,
+      `INSERT OR IGNORE INTO main.thread_connector_app_store
+       SELECT * FROM octant.thread_connector_app_store
+       WHERE thread_id IN (SELECT id FROM temp.octant_import_thread)`,
+      `INSERT OR IGNORE INTO main.thread_connector_app_note_store
+       SELECT * FROM octant.thread_connector_app_note_store
        WHERE thread_id IN (SELECT id FROM temp.octant_import_thread)`,
       `INSERT OR IGNORE INTO main.context_summary_content_store
        SELECT * FROM octant.context_summary_content_store

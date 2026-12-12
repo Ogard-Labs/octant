@@ -323,6 +323,15 @@ describe("the agent grant guard", () => {
     ).toBe("refused");
     expect(guard({ path: "/api/secret-stores", method: "GET" })).toBe("refused");
     expect(guard({ path: "/api/shell/bootstrap", method: "POST" })).toBe("refused");
+    // The message queue, a message the person queued included, is not the grant's.
+    expect(
+      guard({
+        path: "/api/thread-message-queue/commands",
+        method: "POST",
+        body: { kind: "edit", scope: { mode: "code", threadId: ownThread }, prompt: "Edited." },
+      }),
+    ).toBe("refused");
+    expect(guard({ path: "/api/thread-message-queue", method: "GET" })).toBe("refused");
   });
 });
 

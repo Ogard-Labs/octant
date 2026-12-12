@@ -1,7 +1,10 @@
-/* The Project page: a header, then the Project's threads and context in a main
-   column with a side column for where it lives and how work starts. It reads
-   like the pull request page: quiet rows, a status word beside a small dot,
-   cards in the Settings family (12px radius, 2% ink, a hairline).
+/* The Project page: a header, then the Project's threads and its settings in a
+   main column, with a side column for where the Project lives. The main column
+   is the surface grammar (surface.css): a section label over a hairline, then
+   rows that each end on one. The one card is the Repository card in the side
+   column (12px radius, 2% ink, a hairline). Until 2026-12-08 the thread list,
+   Context and Access and limits were cards too, beside a planner card as tall
+   as the list, and five boxes competed on one page (maintainer request).
 
    Every rule is scoped to the page (`[data-project-type]`), so the thread
    Overview and the Chat Project keep the older layout this file overrides.
@@ -67,9 +70,6 @@ html:not([data-octant-reduced-transparency="true"], [data-octant-increased-contr
 .project-overview[data-project-type] .project-overview__repo {
   order: 5;
 }
-.project-overview[data-project-type] .code-project-overview__side {
-  order: 6;
-}
 
 .project-overview[data-project-type]
   :is(
@@ -80,12 +80,18 @@ html:not([data-octant-reduced-transparency="true"], [data-octant-increased-contr
     .code-project-overview__sessions,
     .code-project-overview__quick-start,
     .project-overview__group,
-    .project-overview__repo,
-    .code-project-overview__side
+    .project-overview__repo
   ) {
   min-width: 0;
   margin-block-end: var(--project-overview-gap);
   align-self: start;
+}
+
+/* A list ends on its last row's hairline, so the next label needs more room
+   above it than a card's edge did. */
+.project-overview[data-project-type]
+  :is(.code-project-overview__sessions, .project-overview__threads, .project-overview__group) {
+  margin-block-end: var(--oct-space-8);
 }
 
 .project-overview[data-project-type] > .project-overview__warning {
@@ -94,14 +100,30 @@ html:not([data-octant-reduced-transparency="true"], [data-octant-increased-contr
 
 /* ---- header ---------------------------------------------------------- */
 
+/* The mark and the actions stand on the name's own line. Centred on the name
+   and the line under it together, the mark and New thread sat 10px below the
+   name's middle (measured 2026-12-07). The line is the title's leading and the
+   name field's border. */
+.project-overview[data-project-type] {
+  --project-overview-title-line: calc(var(--oct-text-title) * 1.15 + 2px);
+}
+
+.project-overview[data-project-type] > .project-overview__toolbar {
+  align-items: start;
+}
+
 .project-overview[data-project-type] .project-overview__identity {
-  align-items: center;
+  align-items: start;
   gap: var(--oct-space-3);
 }
 
+.project-overview[data-project-type]
+  .project-overview__identity
+  > :not(.project-overview__heading) {
+  margin-block-start: calc((var(--project-overview-title-line) - 20px) / 2);
+}
+
 .project-overview[data-project-type] .project-overview__identity .project-tile {
-  width: 24px;
-  height: 24px;
   border-radius: var(--oct-radius-sm);
   font-size: var(--oct-text-xs);
 }
@@ -130,6 +152,7 @@ html:not([data-octant-reduced-transparency="true"], [data-octant-increased-contr
 
 .project-overview[data-project-type] .project-overview__actions {
   position: relative;
+  min-height: var(--project-overview-title-line);
   gap: var(--oct-space-2);
 }
 
@@ -151,42 +174,32 @@ html:not([data-octant-reduced-transparency="true"], [data-octant-increased-contr
 
 /* ---- cards ----------------------------------------------------------- */
 
-.project-overview[data-project-type] :is(.project-overview__repo, .code-project-overview__side) {
+.project-overview[data-project-type] .project-overview__repo {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  align-content: start;
+  /* One rhythm for the card: title row, the folders, one-line help. */
+  gap: var(--oct-space-3);
+  padding: var(--oct-space-4);
   border: 1px solid var(--oct-border);
   border-radius: var(--oct-radius-md);
   background: var(--project-overview-card-fill);
 }
 
-/* Nothing to show (no planner on this computer, settings not read yet): no
-   empty card. */
-.project-overview[data-project-type] .code-project-overview__side:empty {
-  display: none;
-}
-
-.project-overview[data-project-type] :is(.project-overview__repo, .code-project-planner) {
+/* The planner, Starting workers and Show workers are the three parts of the
+   Planner and workers panel: a title row, one-line help and the control, each
+   part under a hairline. One column that may shrink under its content: a
+   planner thread's long title must not widen the panel. */
+.project-overview[data-project-type] .code-project-planner {
   display: grid;
-  /* One column that may shrink under its content: a planner thread's long
-     title must not widen the card past the side column. */
   grid-template-columns: minmax(0, 1fr);
   align-content: start;
-  /* One rhythm for every card: title row, one-line help, control. */
-  gap: var(--oct-space-3);
-  padding: var(--oct-space-4);
+  gap: var(--oct-space-2);
 }
 
-/* The planner, Starting workers and Show workers are sections of one card,
-   divided by a hairline inset from its edges. */
-.project-overview[data-project-type] .code-project-planner {
-  position: relative;
-}
-
-.project-overview[data-project-type] .code-project-planner + .code-project-planner::before {
-  position: absolute;
-  top: 0;
-  right: var(--oct-space-4);
-  left: var(--oct-space-4);
+.project-overview[data-project-type] .code-project-planner + .code-project-planner {
+  padding-block-start: var(--oct-space-3);
   border-top: 1px solid var(--oct-hairline);
-  content: "";
 }
 
 .project-overview[data-project-type] .project-overview__card-title {
@@ -195,10 +208,6 @@ html:not([data-octant-reduced-transparency="true"], [data-octant-increased-contr
   font-family: var(--oct-font-display);
   font-size: var(--oct-text-sm);
   font-weight: var(--oct-weight-strong);
-}
-
-.project-overview[data-project-type] .project-overview__repo {
-  grid-template-columns: minmax(0, 1fr);
 }
 
 /* The folder rows stack in a narrow card: the kind of folder above its path. */
@@ -287,11 +296,24 @@ html:not([data-octant-reduced-transparency="true"], [data-octant-increased-contr
 
 /* A refusal takes the help line's place, in the warning ink. */
 .project-overview[data-project-type] .code-project-planner__help[data-refused="true"] {
-  color: var(--oct-warn-fg);
+  color: var(--oct-fg);
 }
 
+/* Show workers checkboxes may mount on Project Overview before Settings'
+   stylesheet loads, so flex layout and label spacing belong here too. */
 .project-overview[data-project-type] .code-project-planner .coordinator-worker-listing {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
   gap: var(--oct-space-2) var(--oct-space-4);
+}
+
+.project-overview[data-project-type] .code-project-planner .coordinator-worker-listing__choice {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--oct-space-2);
+  font-size: var(--oct-text-xs);
+  line-height: var(--oct-line-chrome-sm);
 }
 
 .project-overview[data-project-type] .code-project-planner__proposals:empty {
@@ -305,17 +327,115 @@ html:not([data-octant-reduced-transparency="true"], [data-octant-increased-contr
   gap: var(--oct-space-2);
 }
 
-/* A select takes the card's whole row, so its button sits under it at the
-   same gap every other control in the card uses. */
-.project-overview[data-project-type] .code-project-planner__controls > [role="combobox"] {
-  flex: 1 1 100%;
+/* A select is as wide as a thread's title needs and no wider, with its button
+   beside it. In the 320px card it took the whole row; across the panel that
+   was a 770px field for one choice. The select field wraps its trigger in a
+   box of no size, so the trigger is matched wherever it stands. */
+.project-overview[data-project-type] .code-project-planner__controls [role="combobox"] {
+  min-width: 0;
+  max-width: 100%;
+  flex: 0 1 22rem;
+}
+
+/* ---- sections: a label, a rule, rows ---------------------------------- */
+
+/* A section is its label over a hairline, then rows that each end on one,
+   set straight on the page with no card around them. Text stands on the
+   column's edge, so the labels, the titles and the setting rows share one
+   left edge and the counts and chevrons one right edge. */
+.project-overview[data-project-type]
+  :is(.code-project-overview__sessions, .project-overview__group) {
+  gap: 0;
 }
 
 .project-overview[data-project-type]
-  .code-project-planner__controls
-  > :is([role="combobox"], .octant-select) {
-  min-width: 0;
-  max-width: 100%;
+  :is(
+    .code-project-overview__sessions > .code-project-overview__section-header,
+    .project-overview__section-label
+  ) {
+  padding-block-end: var(--oct-space-2);
+  border-bottom: 1px solid var(--oct-hairline);
+}
+
+.project-overview[data-project-type]
+  :is(
+    .code-project-overview__sessions
+      > :is(.code-project-overview__threads, .code-project-overview__note),
+    .project-overview__card
+  ) {
+  border: 0;
+  border-radius: 0;
+  background: transparent;
+}
+
+.project-overview[data-project-type]
+  :is(
+    .code-project-overview__threads > li,
+    .code-project-overview__sessions > .code-project-overview__note,
+    .code-project-overview__empty,
+    .project-overview-inspector
+  ) {
+  border-bottom: 1px solid var(--oct-hairline);
+}
+
+.project-overview[data-project-type]
+  :is(
+    .code-project-overview__threads > li + li,
+    .project-overview-inspector + .project-overview-inspector
+  )::before {
+  content: none;
+}
+
+.project-overview[data-project-type]
+  .code-project-overview__sessions
+  > .code-project-overview__note {
+  padding: var(--oct-space-3) 0;
+}
+
+/* The place the Code overview draws its row into adds no box of its own. */
+.project-overview__mode-rows {
+  display: contents;
+}
+
+/* The place is there on every Code Project's page, so a group holding only an
+   empty place is not drawn, as a group with no rows is not. */
+.project-overview__group:has(
+  > .project-overview__card > .project-overview__mode-rows:only-child:empty
+) {
+  display: none;
+}
+
+/* A Work Project's threads are the sidebar's rows under the same label and
+   rule. They keep the sidebar's height and its wash, and stand out by their
+   own inset, so a title starts on the label's edge and an age ends on the
+   rule's. The list closes on a hairline like the lists under it. */
+.project-overview[data-project-type] .project-overview__threads {
+  gap: 0;
+}
+
+.project-overview[data-project-type] .project-overview__threads-header {
+  padding-block-end: var(--oct-space-2);
+  border-bottom: 1px solid var(--oct-hairline);
+}
+
+.project-overview[data-project-type] .project-overview__threads-header h2 {
+  color: var(--oct-muted);
+  font-weight: var(--oct-weight-strong);
+  line-height: var(--oct-line-chrome);
+}
+
+.project-overview[data-project-type]
+  .project-overview__threads
+  > :not(.project-overview__threads-header) {
+  padding: var(--oct-space-2) 0;
+  border: 0;
+  border-bottom: 1px solid var(--oct-hairline);
+  border-radius: 0;
+  background: transparent;
+}
+
+.project-overview[data-project-type] .project-overview__threads .sidebar-navigation__thread-row {
+  margin-inline: calc(-1 * var(--oct-space-3));
 }
 
 /* ---- threads --------------------------------------------------------- */
@@ -326,23 +446,99 @@ html:not([data-octant-reduced-transparency="true"], [data-octant-increased-contr
 
 .project-overview[data-project-type] .code-project-thread {
   position: relative;
-  gap: 2px;
-  padding: var(--oct-space-3) var(--oct-space-4);
+  gap: 0;
+  padding: 0;
 }
 
-/* The title line keeps a slot at its end for the Details chevron, so every
-   row's status stands in one column whether it has details or not. */
+/* One line: the title, what is new on it, then the status and the age in
+   columns of their own, so a list reads down its right side. The line keeps a
+   slot at its end for the Details chevron whether the row has details or not. */
 .project-overview[data-project-type] .code-project-thread__row {
+  min-height: 44px;
   gap: var(--oct-space-3);
-  padding-inline-end: calc(28px + var(--oct-space-1));
+  padding-inline-end: var(--oct-space-8);
 }
 
-/* Details opens from a chevron at the end of the title line; its facts open
-   under the row's quiet line. */
+/* The title is a button with a 1px edge of its own; its text stands on the
+   column's edge with the labels above and below. */
+.project-overview[data-project-type] .code-project-thread__title {
+  margin-inline-start: -1px;
+}
+
+.code-project-thread__tags {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  gap: var(--oct-space-1);
+}
+
+.code-project-thread__age {
+  min-width: 2.25rem;
+  flex: none;
+  color: var(--oct-meta);
+  font-size: var(--oct-text-xs);
+  font-variant-numeric: tabular-nums;
+  text-align: end;
+  white-space: nowrap;
+}
+
+/* Pin takes the age's place while the row is under the pointer or holds
+   focus, so it needs no slot of its own on a line that is short of room: with
+   a slot, a title beside a tag was cut at 140px in a 530px column (measured
+   2026-12-08). A pinned row says so in its tag, so its control waits as the
+   others do. */
+.project-overview[data-project-type] .code-project-thread__pin {
+  position: absolute;
+  top: 8px;
+  right: var(--oct-space-8);
+  width: 28px;
+  height: 28px;
+  padding: 0;
+}
+
+.project-overview[data-project-type]
+  .code-project-thread:not(:hover, :focus-within)
+  .code-project-thread__pin {
+  opacity: 0;
+}
+
+/* The age gives way by its ink, not its presence, so a screen reader still
+   reads it on the row that holds focus. */
+.project-overview[data-project-type]
+  .code-project-thread:is(:hover, :focus-within):has(.code-project-thread__pin)
+  .code-project-thread__age {
+  opacity: 0;
+}
+
+/* No pointer hovers on a touch screen, so there Pin stands in a slot of its
+   own before the chevron and the age stays beside it. */
+@media (hover: none) {
+  .project-overview[data-project-type]
+    .code-project-thread:has(.code-project-thread__pin)
+    .code-project-thread__row {
+    padding-inline-end: calc(var(--oct-space-8) + 28px + var(--oct-space-1));
+  }
+
+  .project-overview[data-project-type]
+    .code-project-thread:not(:hover, :focus-within)
+    .code-project-thread__pin {
+    opacity: 1;
+  }
+
+  .project-overview[data-project-type]
+    .code-project-thread:is(:hover, :focus-within):has(.code-project-thread__pin)
+    .code-project-thread__age {
+    opacity: 1;
+  }
+}
+
+/* Details opens from a chevron at the end of the line, and its facts open
+   under the line. The chevron's 28px target hangs 6px past the column's edge,
+   so its mark stands under the chevrons of the setting rows below. */
 .project-overview[data-project-type] .code-project-thread__more > summary {
   position: absolute;
-  top: var(--oct-space-3);
-  right: var(--oct-space-4);
+  top: 8px;
+  right: -6px;
   display: inline-flex;
   width: 28px;
   height: 28px;
@@ -358,6 +554,31 @@ html:not([data-octant-reduced-transparency="true"], [data-octant-increased-contr
   color: var(--oct-fg-2);
 }
 
+.project-overview[data-project-type] .code-project-thread__more[open] {
+  padding-block-end: var(--oct-space-3);
+}
+
+.project-overview[data-project-type] .code-project-thread__more .kv {
+  margin-top: 0;
+}
+
+/* Details opens under its row, as a setting row's panel does, so its chevron
+   is theirs: down when shut, up when open. Pointing right at the row's end it
+   read as the way into the thread, which the title is. */
+.project-overview[data-project-type]
+  .code-project-thread__more
+  > summary
+  > [data-slot="collapsible-chevron"] {
+  rotate: 90deg;
+}
+
+.project-overview[data-project-type]
+  .code-project-thread__more[open]
+  > summary
+  > [data-slot="collapsible-chevron"] {
+  rotate: -90deg;
+}
+
 .project-overview[data-project-type] .code-project-thread__more-label {
   position: absolute;
   width: 1px;
@@ -367,11 +588,50 @@ html:not([data-octant-reduced-transparency="true"], [data-octant-increased-contr
   white-space: nowrap;
 }
 
+/* Too narrow for one line, the title takes the first and the rest follows. */
+@container project-page (max-width: 560px) {
+  .project-overview[data-project-type] .code-project-thread__row {
+    flex-wrap: wrap;
+    row-gap: 2px;
+    padding-block: var(--oct-space-2);
+  }
+
+  .project-overview[data-project-type] .code-project-thread__title {
+    flex-basis: 100%;
+  }
+
+  .project-overview[data-project-type] .code-project-thread__age {
+    margin-inline-start: auto;
+  }
+
+  /* Pin follows the age down to the second line, where it takes its place.
+     Left on the first it covered the end of a long title. */
+  .project-overview[data-project-type] .code-project-thread__pin {
+    top: 30px;
+  }
+
+  /* On the second line a tag is as tall as the line, so a row with one is no
+     taller than the rows around it. Its hairline hangs outside the line box. */
+  .project-overview[data-project-type] .code-project-thread__tags > .tag {
+    min-height: 0;
+    margin-block: -1px;
+    padding-block: 0;
+    line-height: var(--oct-leading-snug);
+  }
+
+  .project-overview[data-project-type] .code-project-thread__status {
+    line-height: var(--oct-leading-snug);
+  }
+}
+
 /* The status is a small dot and a word in a column of its own, so a list of
-   threads reads down its right edge. */
+   threads reads down its right edge. The marks are the board's: a ring for
+   Ready, a dot in the page's ink for In progress and a quieter dot for
+   Waiting. Waiting is a status, not a warning; until 2026-12-07 it took the
+   amber warning ink here while the board and the sidebar drew it plain. */
 .code-project-thread__status {
   display: inline-flex;
-  min-width: 6.5rem;
+  min-width: 5.75rem;
   flex: none;
   align-items: center;
   gap: var(--oct-space-1);
@@ -403,29 +663,17 @@ html:not([data-octant-reduced-transparency="true"], [data-octant-increased-contr
   color: var(--oct-fg);
 }
 
-.code-project-thread__status[data-state="attention"] {
-  color: var(--oct-warn-fg);
-}
-
 .code-project-thread__status[data-state="danger"] {
   color: var(--octant-danger-text);
 }
 
-.code-project-thread__meta > span:not(.tag):not(.badge) {
-  color: var(--oct-meta);
-  font-size: var(--oct-text-xs);
-  line-height: var(--oct-leading-snug);
-}
-
+/* An empty list is one row: the words, and New thread at its end. */
 .code-project-overview__empty {
   display: flex;
+  min-height: 44px;
   align-items: center;
   justify-content: space-between;
   gap: var(--oct-space-3);
-  padding: var(--oct-space-4);
-  border: 1px solid var(--oct-border);
-  border-radius: var(--oct-radius-md);
-  background: var(--project-overview-card-fill);
 }
 
 .code-project-overview__empty > .code-project-overview__note {
@@ -436,13 +684,13 @@ html:not([data-octant-reduced-transparency="true"], [data-octant-increased-contr
 
 /* ---- context and access ----------------------------------------------- */
 
-.project-overview[data-project-type] .project-overview__card {
-  border-color: var(--oct-border);
-  border-radius: var(--oct-radius-md);
+.project-overview[data-project-type] .project-overview-inspector {
+  padding-inline: 0;
 }
 
 .project-overview[data-project-type] .project-overview-inspector__row {
-  min-height: 52px;
+  min-height: 44px;
+  padding-block: var(--oct-space-2);
 }
 
 .project-overview[data-project-type] .project-overview-inspector__row p {
@@ -450,19 +698,25 @@ html:not([data-octant-reduced-transparency="true"], [data-octant-increased-contr
   overflow-wrap: anywhere;
 }
 
-/* A row that opens a panel is one button across the card: its label and
+/* A row that opens a panel is one button across the column: its label and
    one-line summary, and a chevron at the end. Under the pointer it takes the
-   hover wash edge to edge, its corners following the card's. */
+   hover wash, which reaches 12px past the text on both sides so the label
+   does not stand on the wash's edge. */
 .project-overview[data-project-type] .project-overview-inspector__heading {
   margin: 0;
   font: inherit;
 }
 
+/* The button recipe's fixed height held the row at 44px, so its two lines
+   stood 3px from the hairlines above and below instead of the 8px a row
+   with a switch keeps (measured 2026-12-07). */
 .project-overview[data-project-type] .project-overview-inspector__toggle {
-  width: calc(100% + 2 * var(--oct-space-4));
-  margin-inline: calc(-1 * var(--oct-space-4));
-  padding-inline: var(--oct-space-4);
+  width: calc(100% + 2 * var(--oct-space-3));
+  height: auto;
+  margin-inline: calc(-1 * var(--oct-space-3));
+  padding-inline: var(--oct-space-3);
   border-width: 0;
+  border-radius: var(--oct-radius-sm);
   color: inherit;
   font-weight: inherit;
   text-align: start;
@@ -472,24 +726,6 @@ html:not([data-octant-reduced-transparency="true"], [data-octant-increased-contr
 .project-overview[data-project-type]
   .project-overview-inspector__toggle:is(:hover, :focus-visible) {
   background: var(--oct-wash-hover);
-}
-
-.project-overview[data-project-type]
-  .project-overview__card
-  > .project-overview-inspector:first-child
-  > h3
-  > .project-overview-inspector__toggle {
-  border-start-start-radius: calc(var(--oct-radius-md) - 1px);
-  border-start-end-radius: calc(var(--oct-radius-md) - 1px);
-}
-
-.project-overview[data-project-type]
-  .project-overview__card
-  > .project-overview-inspector:last-child:not([data-open])
-  > h3
-  > .project-overview-inspector__toggle {
-  border-end-start-radius: calc(var(--oct-radius-md) - 1px);
-  border-end-end-radius: calc(var(--oct-radius-md) - 1px);
 }
 
 .project-overview[data-project-type] .project-overview-inspector__copy {
@@ -506,7 +742,7 @@ html:not([data-octant-reduced-transparency="true"], [data-octant-increased-contr
 }
 
 .project-overview[data-project-type] .project-overview-inspector__summary {
-  color: var(--oct-fg-2);
+  color: var(--oct-meta);
   font-size: var(--oct-text-xs);
   font-weight: var(--oct-weight-regular);
   line-height: var(--oct-leading-snug);
@@ -523,18 +759,12 @@ html:not([data-octant-reduced-transparency="true"], [data-octant-increased-contr
   color: var(--oct-fg-2);
 }
 
-/* A switch is a plain on or off, so on is the page's ink, not the accent. */
-.project-overview[data-project-type] .octant-switch[data-slot="switch"][data-checked] {
-  border-color: var(--oct-fg);
-  background: var(--oct-fg);
-}
-
 /* ---- two columns -------------------------------------------------------- */
 
-/* Wide enough, the side cards float in the right-hand column and everything
-   else keeps a margin that clears them. Two stacks of different heights share
-   no rows this way: the Context card follows the list even when the side cards
-   run longer, and the short side cards never stretch to the list's height. */
+/* Wide enough, the Repository card floats in the right-hand column and
+   everything else keeps a margin that clears it. The two share no rows this
+   way: Context follows the list whatever the card's height, and the short card
+   never stretches to the list's. */
 @container project-page (min-width: 880px) {
   .projects-workspace--detail-only
     > .project-overview[data-project-type]:not([data-project-type="chat"]) {
@@ -551,8 +781,7 @@ html:not([data-octant-reduced-transparency="true"], [data-octant-increased-contr
     margin-inline-end: calc(var(--project-overview-side) + var(--oct-space-8));
   }
 
-  .project-overview[data-project-type]:not([data-project-type="chat"])
-    :is(.project-overview__repo, .code-project-overview__side) {
+  .project-overview[data-project-type]:not([data-project-type="chat"]) .project-overview__repo {
     float: right;
     clear: right;
     width: var(--project-overview-side);
@@ -569,9 +798,9 @@ html:not([data-octant-reduced-transparency="true"], [data-octant-increased-contr
 
 /* ---- Manage panels ------------------------------------------------------- */
 
-/* A panel opened from a row is one inset section under that row: a faint well
-   inside the card, one rhythm between its parts, quiet 12px help, and buttons
-   in a row. It repeats nothing the row above already says. */
+/* A panel opened from a row is one inset section under that row: a faint
+   well, one rhythm between its parts, quiet 12px help, and buttons in a row.
+   It repeats nothing the row above already says. */
 .project-overview[data-project-type] .project-overview-inspector__content {
   display: grid;
   gap: var(--oct-space-3);

@@ -1,6 +1,13 @@
 import { randomUUID } from "node:crypto";
 import { join } from "node:path";
-import { decodeCodeThreadId, type CodeThread } from "@octant/contracts";
+import {
+  decodeCodeThreadId,
+  decodeUtcTimestamp,
+  decodeWorkThreadId,
+  type CodeThread,
+  type WindowId,
+  type WorkThread,
+} from "@octant/contracts";
 import { defaultShellSettings } from "@octant/domain";
 import { readThreadExternalContentTaint } from "../context/externalContentTaintProjection";
 import { deriveToolHostId } from "../browser/browserAuthorityResolver";
@@ -15,7 +22,9 @@ import {
   childCredentialTools,
   childImageTools,
   childMemoryTools,
+  childSendToUserTools,
 } from "../agentRun/agentRunChildAskTools";
+import type { AgentRunLiveConversationStore } from "../agentRun/agentRunLiveConversationStore";
 import {
   childDebugTools,
   childLanguageTools,
@@ -30,6 +39,7 @@ import {
   shutDownChildSimulator,
   type ChildDeviceToolInput,
 } from "../agentRun/agentRunChildDevices";
+import { childThreadsTools } from "../agentRun/agentRunChildThreadTools";
 import { childGithubTools, childLookTools } from "../agentRun/agentRunChildReadTools";
 import type { AgentRunChildToolHost } from "../agentRun/agentRunChildTools";
 import type { CredentialRequests } from "../credentials/credentialRequests";
@@ -49,7 +59,9 @@ import { modelLabelOf } from "./imageDescriber";
 import type { IntegrationsWiring } from "./integrations";
 import type { ProvidersWiring } from "./providers";
 import type { ServerStart } from "./serverShape";
+import { childThreadSecrets, type ThreadSecretTurnFacts } from "./threadSecrets";
 import type { WorkspaceWiring } from "./workspace";
+import type { WorkWiring } from "./work";
 
 export type ChildToolsDependencies = Pick<ServerStart, "persistence"> &
   Pick<
@@ -61,10 +73,14 @@ export type ChildToolsDependencies = Pick<ServerStart, "persistence"> &
     | "externalContentIngestionStore"
   > &
   Pick<AuthorityWiring, "browserCaptures" | "imageGenerationOffers" | "windowAuthorityStore"> &
-  Pick<CodeRuntimeWiring, "codeOperationRuntime"> &
+  Pick<CodeRuntimeWiring, "codeOperationRuntime" | "codeThreadsToolsFor"> &
+  Pick<WorkWiring, "workThreadsToolsFor"> &
   Pick<CodeToolingWiring, "debugService" | "languageService"> &
   Pick<DevicesWiring, "androidToolchainService" | "appleToolchainService" | "recordAppleEvidence"> &
-  Pick<FoundationsWiring, "providerRuntimeRegistry" | "resolveThreadStrict"> &
+  Pick<
+    FoundationsWiring,
+    "providerRuntimeRegistry" | "resolveThreadStrict" | "workThreadProjection"
+  > &
   Pick<HarnessWiring, "imageDescriber"> &
   Pick<
     IntegrationsWiring,
@@ -73,13 +89,18 @@ export type ChildToolsDependencies = Pick<ServerStart, "persistence"> &
   Pick<ProvidersWiring, "imageJobService" | "providerDataDirectory"> &
   Pick<WorkspaceWiring, "keptImageChoices" | "projectMemoryAccess"> & {
     readonly credentialRequests: CredentialRequests;
+    /** Whether a scope can answer a one-use credential card; defaults to live local windows. */
+    readonly credentialScopeCurrent?: (scopeId: WindowId) => boolean;
     readonly structuredOutputs?: StructuredOutputStore;
+    readonly threadSecretFacts?: ThreadSecretTurnFacts;
+    readonly agentRunLiveConversations?: Pick<AgentRunLiveConversationStore, "appendStatus">;
   };
 
 /**
  * The thread tools a child run inherits, each built again from the child's
  * own run, workspace and level. Every tool a child is not offered here it does
- * not get: the tools that act for a thread itself are never contributed.
+ * not get: the tools that act for a thread itself are never contributed, and
+ * `octant_threads` acts as the parent thread at the child's own level.
  */
 export function wireChildTools(deps: ChildToolsDependencies): {
   /** Shuts down devices a child run had booted when an earlier host stopped. */
@@ -152,6 +173,28 @@ export function wireChildTools(deps: ChildToolsDependencies): {
       readThread: () => parentThread(host),
     }),
   );
+  // A helper acts as its parent thread, which a person may have removed since.
+  const readCodeParent = (threadId: string): CodeThread | undefined => {
+    try {
+      return persistence.readCodeThread(decodeCodeThreadId(threadId));
+    } catch {
+      return undefined;
+    }
+  };
+  const readWorkParent = (threadId: string): WorkThread | undefined => {
+    try {
+      return deps.workThreadProjection.read(decodeWorkThreadId(threadId));
+    } catch {
+      return undefined;
+    }
+  };
+  contribute("octant_threads", (host) =>
+    childThreadsTools({
+      host,
+      work: { build: deps.workThreadsToolsFor, readThread: readWorkParent },
+      code: { build: deps.codeThreadsToolsFor, readThread: readCodeParent },
+    }),
+  );
   contribute("octant_code", (host) =>
     childLanguageTools({ ...codeInput(host), language: deps.languageService }),
   );
@@ -173,6 +216,8 @@ export function wireChildTools(deps: ChildToolsDependencies): {
         (persistence.readShellSettings()?.settings ?? defaultShellSettings()).imageGeneration
           .defaultProfileInstanceId,
       readsImages: () => readsImages(host),
+      // A helper acts for its parent thread, so that thread's Strict decides.
+      strict: () => deps.resolveThreadStrict(host.parentThreadId),
       // Only what is the child's own: files of its folder, and its own page's captures.
       imageSources: {
         latestAttachments: () => [],
@@ -191,15 +236,50 @@ export function wireChildTools(deps: ChildToolsDependencies): {
         saveGeneratedImageUnder({ root, relativePath, bytes }),
     }),
   );
-  contribute("octant_credential", (host) =>
-    childCredentialTools({
+  contributeChildTools((input: AgentRunChildToolsInput) => {
+    const credentialHost = deps.childToolHost(input, "octant_credential");
+    const secretHost = deps.childToolHost(input, "octant_request_secret");
+    const host = credentialHost ?? secretHost;
+    if (host === undefined) return undefined;
+    const secrets =
+      secretHost === undefined || deps.threadSecretFacts === undefined
+        ? undefined
+        : childThreadSecrets(deps.threadSecretFacts, {
+            host: secretHost,
+            hasHandleConsumer: (purpose) =>
+              purpose === "computer-type-secret" &&
+              deps.threadSecretFacts?.service.hasConsumer(purpose) === true &&
+              deps.childToolHost(input, "octant_computer") !== undefined,
+          });
+    return childCredentialTools({
       host,
       service: deps.credentialRequests,
       operations: deps.credentialOperations,
       readParent: () => parentThread(host),
       windowCurrent: (windowId) =>
-        deps.windowAuthorityStore.listWindowIds().some((id) => String(id) === String(windowId)),
-    }),
+        deps.credentialScopeCurrent !== undefined
+          ? deps.credentialScopeCurrent(windowId)
+          : deps.windowAuthorityStore.listWindowIds().some((id) => String(id) === String(windowId)),
+      ...(secrets === undefined ? {} : { secrets, resources: childResources }),
+      ...(credentialHost === undefined ? { allowCredentialTool: false } : {}),
+    });
+  });
+  contribute("octant_send_to_user", (host) =>
+    deps.agentRunLiveConversations === undefined
+      ? undefined
+      : childSendToUserTools({
+          host,
+          deliver: (message) => {
+            const delivered = deps.agentRunLiveConversations?.appendStatus(
+              host.run.id,
+              `notice: ${message}`,
+              decodeUtcTimestamp(new Date().toISOString()),
+            );
+            return delivered === true
+              ? { delivered: true }
+              : { delivered: false, reason: "This child run is no longer live." };
+          },
+        }),
   );
   contribute("octant_debug", (host) =>
     childDebugTools({ ...codeInput(host), debug: deps.debugService }),
@@ -243,6 +323,8 @@ export function wireChildTools(deps: ChildToolsDependencies): {
       return `${message}\n${detail}`;
     },
     head: (threadId) => childCodeThreads.head(threadId),
+    // A helper acts for its parent thread, so that thread's Strict decides.
+    strict: () => deps.resolveThreadStrict(host.parentThreadId),
   });
   const appleArtifacts = join(deps.providerDataDirectory, "apple-runtime", "artifacts");
   const androidArtifacts = join(deps.providerDataDirectory, "android-runtime", "artifacts");

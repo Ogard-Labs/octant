@@ -230,6 +230,65 @@ describe("GitService", () => {
     expect(unbornMutation.push).not.toHaveBeenCalled();
   });
 
+  it("pushes a named branch only while its own worktree still holds the confirmed commit", async () => {
+    const observation = readyObservation();
+    const otherOid = "f".repeat(40);
+    let holderHead: GitObservation & { readonly status: "ready" } = {
+      ...observation,
+      checkoutRoot: "/worktrees/stack-two",
+      head: { kind: "branch", name: "stack-two", oid: otherOid },
+    };
+    const observe = vi.fn(async (root: string) =>
+      root === "/worktrees/stack-two" ? holderHead : observation,
+    );
+    const mutation = mutationPort();
+    const service = new GitService({ observe }, mutation);
+    const base = {
+      checkoutId: "checkout-1",
+      checkoutRoot: "/repo",
+      remote: "origin",
+      localRef: "refs/heads/stack-two",
+      remoteRef: "refs/heads/stack-two",
+      confirmation: { remote: "origin", refspec: "refs/heads/stack-two:refs/heads/stack-two" },
+      expectedHeadOid: otherOid,
+      expectedStateToken: observation.stateToken,
+      authority: "full-access",
+      namedHead: { branch: "stack-two", worktreeRoot: "/worktrees/stack-two" },
+    } as const;
+
+    await expect(service.push(base)).resolves.toEqual({ status: "applied" });
+    expect(mutation.push).toHaveBeenCalledWith(
+      expect.objectContaining({
+        checkoutRoot: "/repo",
+        localRef: "refs/heads/stack-two",
+        remoteRef: "refs/heads/stack-two",
+      }),
+      undefined,
+    );
+    expect(mutation.push).toHaveBeenCalledWith(
+      expect.not.objectContaining({ force: expect.anything() }),
+      undefined,
+    );
+
+    await expect(
+      service.push({ ...base, force: { mode: "with-lease", expectedRemoteOid: headOid } }),
+    ).resolves.toEqual({ status: "rejected", reason: "branch-mismatch" });
+    await expect(service.push({ ...base, localRef: "refs/heads/main" })).resolves.toEqual({
+      status: "rejected",
+      reason: "branch-mismatch",
+    });
+    holderHead = { ...holderHead, head: { kind: "branch", name: "stack-two", oid: headOid } };
+    await expect(service.push(base)).resolves.toEqual({
+      status: "rejected",
+      reason: "stale-state",
+    });
+    await expect(service.push({ ...base, authority: "approval-gated" })).resolves.toEqual({
+      status: "rejected",
+      reason: "approval-required",
+    });
+    expect(mutation.push).toHaveBeenCalledTimes(1);
+  });
+
   it("serializes mutations for the same checkout", async () => {
     const observation = readyObservation();
     let active = 0;
@@ -656,6 +715,82 @@ describe("GitService", () => {
       { checkoutRoot: "/repo", branch: "feature", dirty: "refuse", current: admission },
       undefined,
     );
+  });
+
+  it("pulls only the checked-out branch from the observation the person saw", async () => {
+    const observation = readyObservation();
+    const mutation = {
+      ...mutationPort(),
+      fastForward: vi.fn(async () => ({ status: "applied" as const, oid: "b".repeat(40) })),
+    };
+    const service = new GitService({ observe: vi.fn(async () => observation) }, mutation);
+    const base = {
+      checkoutId: "checkout-1",
+      checkoutRoot: "/repo",
+      remote: "origin",
+      expectedHeadOid: headOid,
+      expectedStateToken: observation.stateToken,
+      git: "host" as const,
+      timeoutMs: 1_000,
+    };
+
+    await expect(service.pull({ ...base, expectedStateToken: "stale" })).resolves.toEqual({
+      status: "rejected",
+      reason: "stale-state",
+    });
+    await expect(service.pull({ ...base, expectedHeadOid: "c".repeat(40) })).resolves.toEqual({
+      status: "rejected",
+      reason: "stale-state",
+    });
+    await expect(service.pull({ ...base, remote: "upstream" })).resolves.toEqual({
+      status: "rejected",
+      reason: "remote-unavailable",
+    });
+    await expect(service.pull({ ...base, current: () => false })).resolves.toEqual({
+      status: "rejected",
+      reason: "stale-state",
+    });
+    expect(mutation.fastForward).not.toHaveBeenCalled();
+
+    await expect(service.pull(base)).resolves.toEqual({ status: "applied", oid: "b".repeat(40) });
+    expect(mutation.fastForward).toHaveBeenCalledWith(
+      expect.objectContaining({
+        checkoutRoot: "/repo",
+        remote: "origin",
+        branch: "main",
+        expectedHeadOid: headOid,
+        git: "host",
+        timeoutMs: 1_000,
+      }),
+      undefined,
+    );
+  });
+
+  it("refuses a pull as stale when the checkout changed while the branch was fetched", async () => {
+    const observation = readyObservation();
+    const observe = vi.fn(async () => observation);
+    const mutation = {
+      ...mutationPort(),
+      fastForward: vi.fn(async (input: { readonly stillCurrent?: () => Promise<boolean> }) => {
+        // The person stages a file while the fetch is on the network.
+        observe.mockResolvedValue({ ...observation, stateToken: "after-staging" });
+        return (await input.stillCurrent?.()) === false
+          ? ({ status: "rejected", reason: "stale-state" } as const)
+          : ({ status: "applied", oid: "b".repeat(40) } as const);
+      }),
+    };
+    const service = new GitService({ observe }, mutation);
+    await expect(
+      service.pull({
+        checkoutId: "checkout-1",
+        checkoutRoot: "/repo",
+        remote: "origin",
+        expectedHeadOid: headOid,
+        expectedStateToken: observation.stateToken,
+        git: "host",
+        timeoutMs: 1_000,
+      }),
+    ).resolves.toEqual({ status: "rejected", reason: "stale-state" });
   });
 
   it("lets a detached checkout switch to a local branch with the same protections", async () => {

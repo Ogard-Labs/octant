@@ -4,7 +4,7 @@ import type {
   ThreadFinishedReceipt,
 } from "@octant/contracts";
 import { useId, useState } from "react";
-import { Check, CheckCircle2, ChevronDown, CircleAlert, Clock, Minus, X } from "../ui/icons";
+import { Check, CircleCheck, ChevronDown, CircleAlert, Clock, Minus, X } from "../ui/icons";
 import { OctantButton } from "../ui/base/OctantButton";
 import { useThreadFinishedReceipts } from "./FinishedReceiptProvider";
 import "./finished-receipt.css";
@@ -154,9 +154,9 @@ export function FinishedReceiptCard(props: { readonly receipt: ThreadFinishedRec
       <header className="finished-receipt__head">
         <div className="finished-receipt__title-group">
           {receipt.stale || failedCount > 0 ? (
-            <CircleAlert aria-hidden="true" size={14} />
+            <CircleAlert aria-hidden="true" size={16} />
           ) : (
-            <CheckCircle2 aria-hidden="true" size={14} />
+            <CircleCheck aria-hidden="true" size={16} />
           )}
           <h3 className="finished-receipt__title">Finished, with proof</h3>
           <span className="finished-receipt__badge" data-tone={badge.tone}>

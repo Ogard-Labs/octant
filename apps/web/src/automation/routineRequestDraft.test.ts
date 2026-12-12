@@ -44,6 +44,13 @@ describe("drafting a routine from a plain-English request", () => {
     });
   });
 
+  it("summarises a request to repeat every minute as Every minute", () => {
+    const draft = draftRoutineFromRequest("Every minute, check the queue", context);
+
+    expect(draft.trigger).toMatchObject({ kind: "interval", intervalMinutes: 1 });
+    expect(draft.scheduleSummary).toMatch(/^Every minute from /);
+  });
+
   it("anchors a daily routine at the time that was asked for", () => {
     expect(draftRoutineFromRequest("Every day at 17:00, write a digest", context).trigger).toEqual({
       kind: "interval",

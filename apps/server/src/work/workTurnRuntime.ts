@@ -1,4 +1,5 @@
 import { beginSandboxTurn } from "../process/sandboxRuntimePolicy";
+import { readConnectorAppNotes } from "../persistence/threadConnectorAppNoteStore";
 import { DEFAULT_THREAD_TOOL_STEPS_PER_TURN, MAX_PROVIDER_ATTACHMENTS } from "@octant/contracts";
 import type { StalledTurnScope } from "../providers/turnBudget";
 import type {
@@ -18,6 +19,7 @@ import {
   isNativeHarnessDriverKind,
   projectExtraFolderRoots,
   markThreadToolStepCanvasPreview,
+  markThreadToolStepConnectorApp,
   markThreadToolStepOutsideContent,
   markThreadToolStepRoutine,
   outsideContentRecordedOnly,
@@ -35,7 +37,6 @@ import type { RuntimeForgeChangeObserver } from "../shield/runtimeForgeChanges";
 import { boundedToolResultJson } from "../providers/toolResultJson";
 import type { ThreadToolCallRecorder } from "../threadToolCallRecorder";
 import {
-  MAX_PROVIDER_CONTEXT_BLOCKS,
   MAX_WORK_TURN_RESPONSE_BYTES,
   type ProviderAttachmentInput,
   type ProviderModelOptionValues,
@@ -52,8 +53,6 @@ import {
   type Project,
   type WorkThread,
   type WorkThreadId,
-  type WorkTurnRequestId,
-  type WorkTurnState,
   MAX_THREAD_TASKS_PER_TURN,
   restateThreadTaskList,
   upsertThreadTaskProgress,
@@ -286,6 +285,8 @@ export interface WorkTurnRuntimeOptions {
    * when its turn ends.
    */
   readonly outlivingSessions?: Pick<OutlivingSessions, "acquire">;
+  /** The notes connector apps left for the model in a thread, sent with each turn. */
+  readonly connectorAppNotes?: (threadId: string) => ReadonlyArray<ProviderContextBlock>;
 }
 
 /** The key a Work thread's kept provider session is held under. */
@@ -366,9 +367,11 @@ export class WorkTurnRuntime implements WorkTurnRuntimePort {
   /** Each running turn's stop, by thread, read by a kept session's request reviews. */
   readonly #turnSignals = new Map<string, AbortSignal>();
   readonly #outlivingSessions: Pick<OutlivingSessions, "acquire"> | undefined;
+  readonly #connectorAppNotes: WorkTurnRuntimeOptions["connectorAppNotes"];
 
   constructor(options: WorkTurnRuntimeOptions = {}) {
     this.#outlivingSessions = options.outlivingSessions;
+    this.#connectorAppNotes = options.connectorAppNotes;
     const fixedLimitMs = options.timeoutMs ?? DEFAULT_STALLED_TURN_LIMIT_MS;
     this.#stalledTurnLimitMs = options.stalledTurnLimitMs ?? (() => fixedLimitMs);
     this.#providerToolCallPauseLimitMs =
@@ -489,6 +492,7 @@ export class WorkTurnRuntime implements WorkTurnRuntimePort {
     const turnSignals = this.#turnSignals;
     const keeper = this.#outlivingSessions;
     const forceStops = this.#forceStops;
+    const connectorAppNotes = this.#connectorAppNotes;
     return Effect.gen(function* () {
       yield* Effect.addFinalizer(() =>
         Effect.promise(async () => {
@@ -1039,6 +1043,26 @@ export class WorkTurnRuntime implements WorkTurnRuntimePort {
                   if (execution.outsideContent !== undefined) {
                     markToolRow(event.requestId, event.toolName, execution.outsideContent.labels);
                   }
+                  // Only the digest reaches the step; the app itself is kept
+                  // beside the call's record, under the same setting.
+                  const connectorApp =
+                    execution.isError === true || execution.connectorApp === undefined
+                      ? undefined
+                      : input.toolCallRecords?.connectorApp({
+                          toolCallId: event.requestId,
+                          app: execution.connectorApp,
+                        });
+                  if (connectorApp !== undefined) {
+                    const next = markThreadToolStepConnectorApp(
+                      toolSteps,
+                      { toolCallId: event.requestId, toolName: event.toolName, connectorApp },
+                      stepLimit,
+                    );
+                    if (next !== undefined && next !== toolSteps) {
+                      toolSteps = next;
+                      input.onToolSteps?.(next);
+                    }
+                  }
                   if (execution.isError !== true && execution.canvasPreview !== undefined) {
                     const next = markThreadToolStepCanvasPreview(
                       toolSteps,
@@ -1203,6 +1227,7 @@ export class WorkTurnRuntime implements WorkTurnRuntimePort {
             ...(feedback?.context === undefined
               ? []
               : [{ kind: "user-message" as const, text: feedback.context }]),
+            ...readConnectorAppNotes(connectorAppNotes, String(input.command.threadId)),
           ];
           meter.sent();
           // Report the prompt sent only once the provider accepted it: the
@@ -1443,27 +1468,4 @@ function truncateMessage(message: string): string {
   const bytes = textEncoder.encode(message);
   if (bytes.byteLength <= 8_192) return message;
   return new TextDecoder().decode(bytes.slice(0, 8_192));
-}
-
-/**
- * Prior Work turns on the same thread, as provider context for a follow-up.
- * The current request is omitted so the new prompt is not duplicated.
- */
-export function workTurnFollowUpContext(
-  turns: ReadonlyArray<WorkTurnState>,
-  currentRequestId: WorkTurnRequestId,
-): ReadonlyArray<ProviderContextBlock> {
-  const blocks: ProviderContextBlock[] = [];
-  for (const turn of turns) {
-    if (String(turn.requestId) === String(currentRequestId)) continue;
-    for (const entry of turn.transcript) {
-      if (entry.text.trim() === "") continue;
-      blocks.push({
-        kind: entry.role === "user" ? "user-message" : "assistant-message",
-        text: entry.text,
-      });
-      if (blocks.length >= MAX_PROVIDER_CONTEXT_BLOCKS) return blocks;
-    }
-  }
-  return blocks;
 }

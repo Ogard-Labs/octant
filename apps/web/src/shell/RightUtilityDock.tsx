@@ -1,5 +1,13 @@
 import { MIN_CONTEXT_SIDEBAR_WIDTH } from "@octant/contracts/shell";
-import { useLayoutEffect, useRef, useState, type ReactNode, type RefObject } from "react";
+import {
+  useContext,
+  useLayoutEffect,
+  useRef,
+  useState,
+  type ReactNode,
+  type RefObject,
+} from "react";
+import { PaneDockToolsContext } from "./PaneDockTools";
 import { OctantDialog } from "../ui/base/OctantDialog";
 import { RightUtilityDockSurface, type DockPanelControls } from "./RightUtilityDockSurface";
 import { OctantDialogPresence } from "../ui/base/OctantDialogPresence";
@@ -51,6 +59,7 @@ export interface RightUtilityDockProps {
   readonly resolution: RightUtilityDockResolution;
   readonly renderTab?: (tab: RightUtilityDockTabDescriptor) => ReactNode;
   readonly restoreFocus?: RefObject<HTMLElement | null>;
+  readonly navigator?: ReactNode;
   readonly sideChat?: ReactNode;
   readonly tabs: ReadonlyArray<RightUtilityDockSurfaceDescriptor | RightUtilityDockTabDescriptor>;
   readonly terminal?: ReactNode;
@@ -61,6 +70,9 @@ export interface RightUtilityDockProps {
 
 export function RightUtilityDock(props: RightUtilityDockProps) {
   const closeButton = useRef<HTMLButtonElement>(null);
+  // Maximized, the panel covers the thread column and keeps no handle: there
+  // is nothing beside it to resize against.
+  const maximized = useContext(PaneDockToolsContext)?.sidePanelMaximized === true;
   const dock = useRef<HTMLElement>(null);
   const [workspaceWidth, setWorkspaceWidth] = useState<number>();
   // What is drawn, not what is stored: the stylesheet clamps the stored width
@@ -74,9 +86,9 @@ export function RightUtilityDock(props: RightUtilityDockProps) {
   // hides a dock marked card-only, so a shown panel must never carry the mark.
   const cardOnly =
     !props.isNarrow &&
-    props.panel.asked !== true &&
     surfaces.includes("environment") &&
-    surfaces.every((surface) => surface === "environment");
+    (props.panel.held === true ||
+      (props.panel.asked !== true && surfaces.every((surface) => surface === "environment")));
   // Fixed tools never resize, so their column draws no handle.
   const columnFixed = dockColumnIsFixed(surfaces);
   const tileColumns = props.isNarrow || props.panel.split === undefined ? 1 : 2;
@@ -169,6 +181,7 @@ export function RightUtilityDock(props: RightUtilityDockProps) {
       {...(props.plan === undefined ? {} : { plan: props.plan })}
       resolution={props.resolution}
       {...(props.renderTab === undefined ? {} : { renderTab: props.renderTab })}
+      {...(props.navigator === undefined ? {} : { navigator: props.navigator })}
       {...(props.sideChat === undefined ? {} : { sideChat: props.sideChat })}
       tabs={props.tabs}
       {...(props.terminal === undefined ? {} : { terminal: props.terminal })}
@@ -210,10 +223,11 @@ export function RightUtilityDock(props: RightUtilityDockProps) {
       aria-label="Side panel"
       className="right-utility-dock"
       data-dock-card-only={cardOnly ? "true" : undefined}
+      data-maximized={maximized ? "true" : undefined}
       id="right-utility-dock"
       ref={dock}
     >
-      {cardOnly || columnFixed ? null : resizeHandle}
+      {cardOnly || columnFixed || maximized ? null : resizeHandle}
       {surface}
     </aside>
   );

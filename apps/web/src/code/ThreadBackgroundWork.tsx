@@ -16,7 +16,6 @@ import type {
 } from "@octant/contracts/thread-waits";
 import { lazy, Suspense, useCallback, useContext, useEffect, useRef, useState } from "react";
 import { ThreadSubagentOpenContext } from "../agents/threadSubagents";
-import { ComposerWaitingRowContext } from "../composer/ComposerSubagents";
 import {
   THREAD_ACTIVITY_RECOVERY_MS,
   useThreadActivityRevision,
@@ -26,13 +25,7 @@ import { ThreadReferencesContext } from "../threadReferences/ThreadReferences";
 import { OctantButton } from "../ui/base/OctantButton";
 import type { ThreadSessionClient } from "./codeSessionClient";
 import type { ThreadWaitClient, UnifiedThreadWaitsClient } from "./threadWaitClient";
-import {
-  firstLineText,
-  waitKey,
-  waitLabel,
-  waitRepository,
-  wakeupFireTime,
-} from "./threadWaitCopy";
+import { firstLineText, waitKey, waitLabel, waitRepository, wakeupLabel } from "./threadWaitCopy";
 import "./thread-background-work.css";
 
 const ThreadBackgroundWorkDetails = lazy(() =>
@@ -98,7 +91,6 @@ export function ThreadBackgroundWork<Id extends string>(props: {
   const section = useRef<HTMLElement>(null);
   const references = useContext(ThreadReferencesContext);
   const contextOpenSubagent = useContext(ThreadSubagentOpenContext);
-  const waitingRow = useContext(ComposerWaitingRowContext);
   // Each source's answers apply in the order they were asked, so a slow poll
   // asked before a Stop cannot bring the stopped entry back.
   const asked = useRef({ unified: 0, tasks: 0, waits: 0 });
@@ -175,13 +167,6 @@ export function ThreadBackgroundWork<Id extends string>(props: {
   const totalCount =
     shownTasks.length + shownWaits.length + shownWakeups.length + shownSubagents.length;
   const shown = totalCount > 0;
-
-  // Quiet the composer's folded agents card head line while this row owns
-  // working agents, so the two never repeat each other.
-  useEffect(() => {
-    waitingRow?.setVisible(shown);
-    return () => waitingRow?.setVisible(false);
-  }, [waitingRow, shown]);
 
   const act = async (
     key: string,
@@ -403,7 +388,7 @@ export function ThreadBackgroundWork<Id extends string>(props: {
     <section aria-label="Background work" className="thread-background-work" ref={section}>
       {shown ? (
         <div className="thread-background-work__row">
-          <Terminal aria-hidden="true" size={14} className="thread-background-work__icon" />
+          <Terminal aria-hidden="true" size={16} className="thread-background-work__icon" />
           <div className="thread-background-work__summary">
             <span className="thread-background-work__state">
               {backgroundSummary(
@@ -437,9 +422,7 @@ export function ThreadBackgroundWork<Id extends string>(props: {
               ))}
               {shownWakeups.map((wakeup) => (
                 <li key={`wakeup:${String(wakeup.id)}`} title={wakeup.prompt}>
-                  {wakeup.status === "missed"
-                    ? `Missed ${wakeupFireTime(wakeup.nextFireAt)}`
-                    : `Wakes ${wakeupFireTime(wakeup.nextFireAt)}`}
+                  {wakeupLabel(wakeup)}
                 </li>
               ))}
               {shownSubagents.map((agent) => (
@@ -493,10 +476,14 @@ export function ThreadBackgroundWork<Id extends string>(props: {
                 variant="bare"
                 className="thread-background-work__action"
                 disabled={stopping !== undefined}
-                aria-label={`Cancel the wake-up: ${onlyPendingWakeup.prompt}`}
+                aria-label={
+                  onlyPendingWakeup.schedule.kind === "pull-request-merged"
+                    ? `Stop merge watch: ${onlyPendingWakeup.humanSchedule}`
+                    : `Cancel the wake-up: ${onlyPendingWakeup.prompt}`
+                }
                 onClick={() => cancelWakeup(onlyPendingWakeup)}
               >
-                Cancel
+                {onlyPendingWakeup.schedule.kind === "pull-request-merged" ? "Stop" : "Cancel"}
               </OctantButton>
             ) : onlyStoppableAgent !== undefined ? (
               <OctantButton

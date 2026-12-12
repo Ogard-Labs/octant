@@ -11,6 +11,21 @@
   color: var(--octant-text-secondary);
 }
 
+.composer-context-meter__button--labeled {
+  width: auto;
+  display: inline-flex;
+  align-items: center;
+  gap: var(--oct-space-1);
+  padding-inline: var(--oct-space-2);
+}
+
+.composer-context-meter__percent {
+  font-size: var(--oct-text-xs);
+  font-variant-numeric: tabular-nums;
+  color: inherit;
+  white-space: nowrap;
+}
+
 .composer-context-meter__button:hover,
 .composer-context-meter__button:focus-visible,
 .composer-context-meter__button[aria-expanded="true"] {
@@ -19,24 +34,25 @@
 
 .composer-context-meter__ring {
   display: block;
-  width: 16px;
-  height: 16px;
+  width: 14px;
+  height: 14px;
   overflow: visible;
 }
 
-/* The context ring is the one composer mark that carries colour in every
-   style: a reader checks how full the window is at a glance, and a grey arc
-   beside grey controls had to be read rather than seen. The arc takes the
-   palette's amber and a near-full window turns it red. The track is a faint step
-   of the text ink rather than of the arc's hue: at a low share a tinted track
-   nearly vanished on both grounds and the short arc read as a spinner on a
-   finished thread, where a neutral groove reads as a gauge in light and dark. */
+/* Calm monochrome gauge while healthy; the strong ink at warning alert and danger red
+   from 80% used or exhausted so colour signals real pressure rather than
+   clashing beside quiet composer pills. */
 .composer-context-meter {
-  --composer-context-meter-ink: var(--octant-palette-orange, var(--octant-text-primary));
+  --composer-context-meter-ink: var(--oct-meta);
 }
 
-.composer-context-meter[data-fill="high"] {
-  --composer-context-meter-ink: var(--octant-palette-red, var(--oct-warn-fg));
+.composer-context-meter[data-limit-alert="warning"] {
+  --composer-context-meter-ink: var(--oct-fg-strong);
+}
+
+.composer-context-meter[data-fill="high"],
+.composer-context-meter[data-limit-alert="exhausted"] {
+  --composer-context-meter-ink: var(--oct-danger-fg);
 }
 
 .composer-context-meter__track {
@@ -199,7 +215,7 @@
 .context-window-popover__total {
   margin-left: auto;
   font-variant-numeric: tabular-nums;
-  font-weight: 500;
+  font-weight: var(--oct-weight-regular);
   white-space: nowrap;
 }
 
@@ -376,7 +392,7 @@
   margin: 0;
   color: var(--octant-text-secondary);
   font-size: var(--oct-text-xs);
-  font-weight: 500;
+  font-weight: var(--oct-weight-regular);
 }
 
 .context-window-popover__limits-heading time {
@@ -428,7 +444,7 @@
 }
 
 .context-window-popover__limit-state[data-state="rate-limited"] > span:last-child {
-  color: var(--oct-warn-fg);
+  color: var(--octant-warning-text);
 }
 
 /* A window's share is a quantity, and a number alone makes the reader compare
@@ -444,27 +460,29 @@
 }
 
 /* Limit bars fill in the palette's blue, so a glance at the panel tells how
-   much is used without reading each figure; near and spent keep their own
-   warning and danger inks. */
+   much is used without reading each figure; near takes the strong ink and
+   spent the held ink, since only a reached limit waits on the person. */
 .context-window-popover__limit-meter > span {
   display: block;
+  width: 100%;
   height: 100%;
   background: var(--octant-palette-blue, var(--oct-fg));
   border-radius: inherit;
-  transition: width var(--oct-motion-base) var(--oct-ease-motion);
+  transform-origin: left center;
+  transition: transform var(--oct-motion-base) var(--oct-ease-motion);
 }
 
 .context-window-popover__limit[data-level="near"] .context-window-popover__limit-meter > span {
-  background: var(--oct-warn-fg);
+  background: var(--oct-fg-strong);
 }
 
 .context-window-popover__limit[data-level="spent"] .context-window-popover__limit-meter > span {
-  background: var(--oct-danger-fg);
+  background: var(--octant-warning-text);
 }
 
 .context-window-popover__limit[data-level="near"] .context-window-popover__limit-value,
 .context-window-popover__limit[data-level="spent"] .context-window-popover__limit-value {
-  font-weight: 500;
+  font-weight: var(--oct-weight-regular);
 }
 
 @media (prefers-reduced-motion: reduce) {

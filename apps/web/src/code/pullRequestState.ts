@@ -1,10 +1,10 @@
 import {
-  GitMerge,
-  GitPullRequest,
-  GitPullRequestClosed,
-  GitPullRequestDraft,
-  type IconComponent,
-} from "../ui/icons";
+  PULL_REQUEST_PRESENTATION,
+  type StatusGlyph,
+  type StatusTone,
+} from "@octant/theme/status-presentation";
+import { STATUS_GLYPH_ICONS } from "../ui/StatusGlyph";
+import type { IconComponent } from "../ui/icons";
 
 export type PullRequestStateKind = "open" | "draft" | "merged" | "closed" | "unknown";
 
@@ -13,15 +13,29 @@ export interface PullRequestStateMark {
   readonly label: string;
   /** Names the `--oct-pr-*` token the `data-pr-state` rule paints with. */
   readonly tone: PullRequestStateKind;
+  /** The state's tone and glyph name in the shared presentation table. */
+  readonly statusTone: StatusTone;
+  readonly glyph: StatusGlyph;
   readonly Icon: IconComponent;
 }
 
+function markOf(state: PullRequestStateKind): PullRequestStateMark {
+  const presentation = PULL_REQUEST_PRESENTATION[state];
+  return {
+    label: presentation.label,
+    tone: state,
+    statusTone: presentation.tone,
+    glyph: presentation.glyph,
+    Icon: STATUS_GLYPH_ICONS[presentation.glyph],
+  };
+}
+
 const MARKS: Readonly<Record<PullRequestStateKind, PullRequestStateMark>> = {
-  open: { label: "Open", tone: "open", Icon: GitPullRequest },
-  draft: { label: "Draft", tone: "draft", Icon: GitPullRequestDraft },
-  merged: { label: "Merged", tone: "merged", Icon: GitMerge },
-  closed: { label: "Closed", tone: "closed", Icon: GitPullRequestClosed },
-  unknown: { label: "Pull request", tone: "unknown", Icon: GitPullRequest },
+  open: markOf("open"),
+  draft: markOf("draft"),
+  merged: markOf("merged"),
+  closed: markOf("closed"),
+  unknown: markOf("unknown"),
 };
 
 export function pullRequestStateMark(state: PullRequestStateKind): PullRequestStateMark {

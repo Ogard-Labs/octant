@@ -17,6 +17,7 @@ export const BUNDLED_PLUGIN_SWITCH_PROJECTION = "bundled-plugin-switches";
 export class BundledPluginSwitchProjection implements Projection {
   readonly name = BUNDLED_PLUGIN_SWITCH_PROJECTION;
   readonly dependencies: ReadonlyArray<string> = ["aggregate-heads"];
+  readonly aggregateTypes: ReadonlyArray<string> = [BUNDLED_PLUGIN_SWITCH_AGGREGATE];
 
   reset(connection: SqliteConnection): void {
     connection.exec("DELETE FROM bundled_plugin_switch_projection;");

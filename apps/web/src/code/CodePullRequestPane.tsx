@@ -4,7 +4,12 @@ import {
 } from "@octant/client-runtime/browser-automation-client";
 import type { CodeClient } from "@octant/client-runtime/code-client";
 import type { BrowserCapture, BrowserStep, BrowserThreadId } from "@octant/contracts";
-import type { CodeCheckoutId, CodeEvidenceContentId, CodeThreadId } from "@octant/contracts/code";
+import type {
+  CodeCheckoutId,
+  CodeEvidenceContentId,
+  CodeGitOperationId,
+  CodeThreadId,
+} from "@octant/contracts/code";
 import type {
   CodeOperationId,
   CodeOperationResult,
@@ -22,7 +27,8 @@ import {
 } from "@octant/domain";
 import { useEffect, useRef, useState } from "react";
 import { PullRequestStatePill } from "./PullRequestStatePill";
-import { OctantBadge, type OctantBadgeProps } from "../ui/base/OctantBadge";
+import type { StatusTone } from "@octant/theme/status-presentation";
+import { OctantStatusChip } from "../ui/base/OctantStatusChip";
 import {
   browserProofSaveLabel,
   browserProofSaveMessage,
@@ -35,6 +41,7 @@ import { OctantCheckbox } from "../ui/base/OctantCheckbox";
 import { OctantInput } from "../ui/base/OctantInput";
 import { OctantTextarea } from "../ui/base/OctantTextarea";
 import { PullRequestConversation } from "./CodeReviewPane";
+import { PullRequestCheckDetailsLink } from "./PullRequestChecksPopover";
 import { OctantAlert } from "../ui/base/OctantAlert";
 
 type ProofState =
@@ -48,6 +55,7 @@ type ProofState =
   | { readonly kind: "unavailable"; readonly message: string };
 
 type PullRequestResult = Extract<CodeOperationResult, { readonly kind: "pull-request-state" }>;
+type GitObservation = Extract<CodeOperationResult, { readonly kind: "git-observed" }>;
 
 const CHECK_STATE_LABELS: Record<CodePullRequestReviewObserved["checks"][number]["state"], string> =
   {
@@ -58,15 +66,15 @@ const CHECK_STATE_LABELS: Record<CodePullRequestReviewObserved["checks"][number]
     unknown: "Unknown",
   };
 
-const CHECK_STATE_VARIANTS: Record<
+const CHECK_STATE_TONES: Record<
   CodePullRequestReviewObserved["checks"][number]["state"],
-  NonNullable<OctantBadgeProps["variant"]>
+  StatusTone
 > = {
-  success: "success",
-  failure: "destructive",
-  pending: "warning",
-  neutral: "secondary",
-  unknown: "secondary",
+  success: "positive",
+  failure: "negative",
+  pending: "progress",
+  neutral: "neutral",
+  unknown: "neutral",
 };
 
 export interface CodePullRequestPaneProps {
@@ -82,6 +90,24 @@ export interface CodePullRequestPaneProps {
   readonly onNavigateWorktree?: () => void;
   readonly onOpenModeMenu?: () => void;
   readonly onRefresh?: () => void;
+  /**
+   * The checkout's Git state and where its branch goes, so creating the pull
+   * request also commits what is staged and pushes the branch first. Absent,
+   * the form only opens the pull request. Commit and push each keep the
+   * person's approval the Git pane asks for.
+   */
+  readonly git?: {
+    readonly observation: GitObservation;
+    readonly deliveryBranch: string;
+    readonly baseBranch: string;
+    readonly remote: string;
+    readonly createGitOperationId: () => CodeGitOperationId;
+    /** Reads the checkout again, so the form's label follows what already ran. */
+    readonly refresh?: () => Promise<void>;
+    readonly requestApproval?: (
+      command: Parameters<CodeClient["executeOperation"]>[0],
+    ) => Promise<CodeApprovalId | undefined>;
+  };
   /**
    * Where this thread's Browser proof can be read. Absent on a host that keeps
    * none; the pull request form then offers no choice about it.
@@ -154,7 +180,7 @@ function ReviewWindow(
           <span>Pull request #{review.number}</span>
           <h1>{review.title.length === 0 ? `Pull request #${review.number}` : review.title}</h1>
           <p className="code-pr-review__meta">
-            <PullRequestStatePill solid state={review.pullRequestState} />
+            <PullRequestStatePill state={review.pullRequestState} />
             <span>
               {review.headBranch} → {review.baseRepository}:{review.baseBranch}
             </span>
@@ -288,10 +314,13 @@ function ReviewWindow(
           <ul className="code-pr-review__checks">
             {review.checks.map((check, index) => (
               <li key={`${check.name}-${index}`}>
-                <span>{check.name}</span>
-                <OctantBadge variant={CHECK_STATE_VARIANTS[check.state]}>
-                  {CHECK_STATE_LABELS[check.state]}
-                </OctantBadge>
+                <span className="code-pr-review__check-name">{check.name}</span>
+                <span className="code-pr-review__check-trailing">
+                  <OctantStatusChip tone={CHECK_STATE_TONES[check.state]}>
+                    {CHECK_STATE_LABELS[check.state]}
+                  </OctantStatusChip>
+                  <PullRequestCheckDetailsLink check={check} />
+                </span>
               </li>
             ))}
           </ul>
@@ -511,6 +540,153 @@ function CreatePullRequest(
     }
   };
 
+  const git = props.git;
+  const staged =
+    git?.observation.status.filter((entry) => entry.index !== " " && entry.index !== "?") ?? [];
+  const leftOut = git?.observation.status.some((entry) => entry.worktree !== " ") === true;
+  const pushes = (head: GitObservation["head"] | undefined) =>
+    git !== undefined &&
+    head?.kind === "branch" &&
+    head.name === git.deliveryBranch &&
+    head.name !== git.baseBranch;
+  const willCommit = staged.length > 0;
+  const willPush = pushes(git?.observation.head);
+  const createLabel =
+    willCommit && willPush
+      ? "Commit, push and create pull request"
+      : willCommit
+        ? "Commit and create pull request"
+        : willPush
+          ? "Push and create pull request"
+          : "Create pull request";
+
+  /**
+   * Commit what is staged and push the thread's branch, stopping at the first
+   * step that does not complete and saying which steps already ran. Never
+   * stages anything: the person chose what is staged in the Git pane. Each
+   * step asks for the person's approval as the Git pane does. It reads the
+   * checkout afresh first, because a retry after a commit that landed must not
+   * send that commit again with the token it already used up.
+   */
+  const commitAndPush = async (finalBody: string): Promise<"ready" | "declined" | string> => {
+    if (git === undefined) return "ready";
+    const done: Array<string> = [];
+    const stopped = (reason: string) => [...done, reason].join(" ");
+    const approved = async (
+      command: Parameters<CodeClient["executeOperation"]>[0],
+    ): Promise<
+      | { readonly kind: "full-access" }
+      | { readonly kind: "approved"; readonly approvalId: CodeApprovalId }
+      | "declined"
+      | "plan"
+      | "unavailable"
+    > => {
+      if (props.executionPolicy === "full-access") return { kind: "full-access" };
+      if (props.executionPolicy === "plan") return "plan";
+      if (git.requestApproval === undefined) return "unavailable";
+      const approvalId = await git.requestApproval(command);
+      return approvalId === undefined ? "declined" : { kind: "approved", approvalId };
+    };
+    const notAuthorized = (answer: "declined" | "plan" | "unavailable", nothing: string) =>
+      answer === "plan"
+        ? stopped(`Plan mode is read-only. ${nothing}`)
+        : answer === "unavailable"
+          ? stopped(`Approval is unavailable here, so ${nothing.toLowerCase()}`)
+          : done.length === 0
+            ? "declined"
+            : stopped(nothing);
+    const mutated = (result: CodeOperationResult, step: string) =>
+      result.kind === "git-mutation-state" && result.state === "completed"
+        ? undefined
+        : result.kind === "operation-failed"
+          ? `${step} failed: ${result.failure.message}`
+          : result.kind === "git-mutation-state" &&
+              result.state === "failed" &&
+              result.detail !== undefined
+            ? `${step} failed: ${result.detail}`
+            : `${step} did not complete. Refresh the Git pane and retry.`;
+    const observe = () =>
+      props.client.executeOperation({
+        kind: "observe-git",
+        operationId: props.createOperationId(),
+        gitOperationId: git.createGitOperationId(),
+        maxDiffBytes: 1,
+        ...props.scope,
+      });
+    const current = await observe();
+    if (current.kind !== "git-observed") {
+      return "The checkout's Git state could not be read, so nothing was committed or pushed.";
+    }
+    const nowStaged = current.status.filter((entry) => entry.index !== " " && entry.index !== "?");
+    // The commit is the one the form named: if what is staged changed since
+    // it was shown (an agent staged another file), nothing is committed.
+    const named = (entries: ReadonlyArray<{ readonly path: string; readonly index: string }>) =>
+      entries
+        .map((entry) => `${entry.index}\0${entry.path}`)
+        .sort()
+        .join("\n");
+    if (nowStaged.length > 0 && named(nowStaged) !== named(staged)) {
+      return stopped(
+        "What is staged changed since this form was shown, so nothing more was committed or pushed. Check the Git pane and try again.",
+      );
+    }
+    if (nowStaged.length > 0) {
+      const commit = {
+        kind: "commit-git",
+        operationId: props.createOperationId(),
+        gitOperationId: git.createGitOperationId(),
+        message: finalBody.trim().length === 0 ? title : `${title}\n\n${finalBody}`,
+        stagedSummary: nowStaged as never,
+        expectedStateToken: current.stateToken,
+        ...props.scope,
+      } as const;
+      const authorization = await approved(commit);
+      if (typeof authorization === "string") {
+        return notAuthorized(authorization, "Nothing was committed or pushed.");
+      }
+      const failed = mutated(await props.client.executeOperation(commit), "The commit");
+      if (failed !== undefined) return stopped(failed);
+      done.push("Committed the staged files.");
+    }
+    const observed = nowStaged.length > 0 ? await observe() : current;
+    if (observed.kind !== "git-observed") {
+      return stopped("The checkout's Git state could not be read, so nothing was pushed.");
+    }
+    if (!pushes(observed.head) || observed.head.kind !== "branch") return "ready";
+    const ref = `refs/heads/${observed.head.name}` as const;
+    const push = {
+      kind: "push-git",
+      operationId: props.createOperationId(),
+      gitOperationId: git.createGitOperationId(),
+      remote: git.remote,
+      localRef: ref,
+      remoteRef: ref,
+      expectedHeadOid: observed.head.oid,
+      expectedStateToken: observed.stateToken,
+      confirmation: { remote: git.remote, refspec: `${ref}:${ref}` },
+      authorization: { kind: "full-access" },
+      ...props.scope,
+    } as const;
+    const authorization = await approved(push);
+    if (typeof authorization === "string") {
+      return notAuthorized(authorization, "Nothing was pushed.");
+    }
+    const failed = mutated(
+      await props.client.executeOperation({ ...push, authorization } as never),
+      "The push",
+    );
+    if (failed !== undefined) return stopped(`${failed} No pull request was opened.`);
+    done.push("Pushed the branch.");
+    pushedBeforeOpen.current = done.join(" ");
+    return "ready";
+  };
+
+  // What already ran before the pull request was opened, so a failed open
+  // still says the branch is on the remote and a retry will not push it again.
+  const pushedBeforeOpen = useRef<string | undefined>(undefined);
+  const withPushedSteps = (message: string) =>
+    pushedBeforeOpen.current === undefined ? message : `${pushedBeforeOpen.current} ${message}`;
+
   const create = async () => {
     if (creating) return;
     setCreating(true);
@@ -548,6 +724,12 @@ function CreatePullRequest(
           browserProofPullRequestSection(current.steps, current.captures),
         );
       }
+      pushedBeforeOpen.current = undefined;
+      const prepared = await commitAndPush(finalBody);
+      if (prepared !== "ready") {
+        if (prepared !== "declined") setFailure(prepared);
+        return;
+      }
       const operationId = props.createOperationId();
       const command = {
         kind: "create-pull-request",
@@ -557,23 +739,33 @@ function CreatePullRequest(
         authorization: { kind: "full-access" },
         ...props.scope,
       } as const;
-      const approvalId = decidesCodeEffectsByApproval(props.executionPolicy)
-        ? await props.requestApproval?.(command)
-        : undefined;
-      if (decidesCodeEffectsByApproval(props.executionPolicy) && approvalId === undefined) return;
+      const asks = decidesCodeEffectsByApproval(props.executionPolicy);
+      if (asks && props.requestApproval === undefined) {
+        setFailure(withPushedSteps("Approval is unavailable here, so no pull request was opened."));
+        return;
+      }
+      const approvalId = asks ? await props.requestApproval?.(command) : undefined;
+      if (asks && approvalId === undefined) return;
       const next = await props.client.executeOperation({
         ...command,
         authorization:
           approvalId === undefined ? { kind: "full-access" } : { kind: "approved", approvalId },
       });
       if (next.kind === "pull-request-state") setResult(next);
-      if (next.kind === "operation-failed") setFailure(next.failure.message);
+      if (next.kind === "operation-failed") {
+        setFailure(withPushedSteps(next.failure.message));
+      }
     } catch {
       setFailure(
-        "Pull request command failed. Retry, and confirm the GitHub CLI is installed and signed in.",
+        withPushedSteps(
+          "Pull request command failed. Retry, and confirm the GitHub CLI is installed and signed in.",
+        ),
       );
     } finally {
       setCreating(false);
+      // The commit or push may have run; the button and its label read the
+      // checkout as it is now.
+      void git?.refresh?.();
     }
   };
 
@@ -676,8 +868,13 @@ function CreatePullRequest(
             type="button"
             variant="secondary"
           >
-            {creating ? "Creating pull request…" : "Create pull request"}
+            {creating ? "Creating pull request…" : createLabel}
           </OctantButton>
+          {leftOut ? (
+            <p className="code-delivery-pane__notice" role="status">
+              Only staged files are committed. Unstaged and untracked files are left out.
+            </p>
+          ) : null}
         </div>
       )}
       {result?.state === "unavailable" || result?.state === "failed" ? (

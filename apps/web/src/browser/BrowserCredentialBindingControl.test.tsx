@@ -439,3 +439,148 @@ describe("Browser login permission asked from the more menu", () => {
     expect(grantReads(manageCredentialUse)).toBe(2);
   });
 });
+
+describe("streamlined 1Password fill outside Strict", () => {
+  const candidate = {
+    item,
+    accountName: "Personal",
+    vaultName: "Work",
+    title: "Staging",
+  };
+
+  it("reviews the form automatically for a single matching login and grants plus fills in one click", async () => {
+    const manageCredentialUse = vi.fn(async (command: BrowserCredentialCommand) =>
+      decodeBrowserCredentialResult(
+        command.kind === "list-browser-credential-candidates"
+          ? {
+              kind: "browser-credential-candidates",
+              topOrigin: target.topOrigin,
+              candidates: [candidate],
+              truncated: false,
+              streamlinedFill: true,
+            }
+          : command.kind === "review-browser-credential-fill"
+            ? {
+                kind: "browser-credential-fill-review",
+                planId: id(30),
+                metadata,
+                target,
+                usernameLabel: "Email",
+                passwordLabel: "Password",
+                submissionOrigin: target.topOrigin,
+                expiresAt: "2026-11-03T10:03:00.000Z",
+              }
+            : command.kind === "allow-and-fill-browser-credential"
+              ? {
+                  kind: "browser-credential-fill-outcome",
+                  planId: id(30),
+                  status: "filled",
+                  effect: "completed",
+                  message: "The selected fields were filled.",
+                }
+              : { kind: "browser-credential-grants", grants: [] },
+      ),
+    );
+    render(
+      <BrowserCredentialBindingControl
+        client={{ manageCredentialUse }}
+        context={target}
+        profile={target.profile}
+        held
+      />,
+    );
+    fireEvent.click(screen.getByRole("button", { name: "Login permission" }));
+    expect(await screen.findByText("Fields: Email and Password")).toBeTruthy();
+    fireEvent.click(screen.getByRole("button", { name: "Fill login" }));
+    expect(await screen.findByText("The selected fields were filled.")).toBeTruthy();
+    expect(manageCredentialUse).toHaveBeenCalledWith(
+      expect.objectContaining({
+        kind: "allow-and-fill-browser-credential",
+        scope: "task",
+      }),
+      expect.any(AbortSignal),
+    );
+    expect(screen.getByRole("button", { name: "Submit sign-in form" })).toBeTruthy();
+  });
+
+  it("drops out of streamlined mode cleanly when Strict turns on mid-flow", async () => {
+    const manageCredentialUse = vi.fn(async (command: BrowserCredentialCommand) =>
+      decodeBrowserCredentialResult(
+        command.kind === "list-browser-credential-candidates"
+          ? {
+              kind: "browser-credential-candidates",
+              topOrigin: target.topOrigin,
+              candidates: [candidate],
+              truncated: false,
+              streamlinedFill: true,
+            }
+          : command.kind === "review-browser-credential-fill"
+            ? {
+                kind: "browser-credential-fill-review",
+                planId: id(30),
+                metadata,
+                target,
+                usernameLabel: "Email",
+                passwordLabel: "Password",
+                submissionOrigin: target.topOrigin,
+                expiresAt: "2026-11-03T10:03:00.000Z",
+              }
+            : command.kind === "allow-and-fill-browser-credential"
+              ? {
+                  kind: "browser-credential-refused",
+                  reason: "unsupported",
+                  message: "Strict requires separate item permission and form review.",
+                }
+              : command.kind === "review-browser-credential"
+                ? review
+                : { kind: "browser-credential-grants", grants: [] },
+      ),
+    );
+    render(
+      <BrowserCredentialBindingControl
+        client={{ manageCredentialUse }}
+        context={target}
+        profile={target.profile}
+        held
+      />,
+    );
+    fireEvent.click(screen.getByRole("button", { name: "Login permission" }));
+    expect(await screen.findByText("Fields: Email and Password")).toBeTruthy();
+    fireEvent.click(screen.getByRole("button", { name: "Fill login" }));
+    expect(
+      await screen.findByText("Strict requires separate item permission and form review."),
+    ).toBeTruthy();
+    // Stale Fill login UI is gone and Strict's Review item button is available instead.
+    expect(screen.queryByRole("button", { name: "Fill login" })).toBeNull();
+    fireEvent.click(screen.getByRole("button", { name: "Review item" }));
+    expect(await screen.findByRole("button", { name: "Allow selected item" })).toBeTruthy();
+  });
+
+  it("offers Allow without filling when no unambiguous password form is visible yet", async () => {
+    const manageCredentialUse = vi.fn(async (command: BrowserCredentialCommand) =>
+      decodeBrowserCredentialResult(
+        command.kind === "list-browser-credential-candidates"
+          ? {
+              kind: "browser-credential-candidates",
+              topOrigin: target.topOrigin,
+              candidates: [candidate],
+              truncated: false,
+              streamlinedFill: true,
+            }
+          : command.kind === "review-browser-credential-fill"
+            ? review
+            : { kind: "browser-credential-grants", grants: [] },
+      ),
+    );
+    render(
+      <BrowserCredentialBindingControl
+        client={{ manageCredentialUse }}
+        context={target}
+        profile={target.profile}
+        held
+      />,
+    );
+    fireEvent.click(screen.getByRole("button", { name: "Login permission" }));
+    expect(await screen.findByRole("button", { name: "Allow without filling" })).toBeTruthy();
+  });
+});

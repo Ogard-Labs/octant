@@ -66,7 +66,7 @@ export function SyncedArtifactDialog(props: SyncedArtifactDialogProps) {
     >
       {detail === undefined ? (
         <>
-          <h2 className="oct-row-label" id="synced-artifact-title">
+          <h2 className="octant-dialog__title" id="synced-artifact-title">
             Synced artifact
           </h2>
           <p className="oct-row-detail" id="synced-artifact-detail" role="status">
@@ -240,7 +240,7 @@ export function SyncedArtifactDialog(props: SyncedArtifactDialogProps) {
         </>
       )}
       <div className="synced-artifact__footer">
-        <OctantButton onClick={props.onClose} size="sm" type="button" variant="ghost">
+        <OctantButton onClick={props.onClose} type="button" variant="outline">
           Close
         </OctantButton>
       </div>
@@ -275,7 +275,7 @@ function ThreadChoice(props: {
               Start a thread
             </OctantButton>
           )}
-          <OctantButton onClick={props.onClose} size="sm" type="button" variant="ghost">
+          <OctantButton onClick={props.onClose} size="sm" type="button" variant="outline">
             Keep it in the library
           </OctantButton>
         </div>

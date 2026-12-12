@@ -11,6 +11,7 @@ import type {
 } from "@octant/contracts/projects";
 import { useEffect, useRef, useState } from "react";
 import { OctantButton } from "../ui/base/OctantButton";
+import { X } from "../ui/icons";
 import { OctantSelectField } from "../ui/base/OctantSelect";
 import { MemoryEntryDialog } from "./MemoryEntryDialog";
 import { MemoryTransferDialog } from "./MemoryTransferDialog";
@@ -119,7 +120,7 @@ export function ProjectMemoryInspector(props: ProjectMemoryInspectorProps) {
             type="button"
             variant="ghost"
           >
-            ×
+            <X aria-hidden="true" size={16} />
           </OctantButton>
         )}
       </header>
@@ -385,7 +386,13 @@ function agentRetractionLabel(origin: AgentAuthoredMemoryProvenance): string {
 
 function formatActor(actor: {
   readonly actorId: string;
-  readonly kind: "local-user" | "system" | "remote-device" | "owner-unlock" | "agent";
+  readonly kind:
+    | "local-user"
+    | "system"
+    | "remote-device"
+    | "owner-unlock"
+    | "agent"
+    | "peer-agent";
 }) {
   const label =
     actor.kind === "local-user"
@@ -396,6 +403,8 @@ function formatActor(actor: {
           ? "Owner device"
           : actor.kind === "agent"
             ? "Agent"
-            : "System";
+            : actor.kind === "peer-agent"
+              ? "Agent on another member"
+              : "System";
   return `${label} · ${actor.actorId}`;
 }

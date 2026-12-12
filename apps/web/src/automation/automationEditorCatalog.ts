@@ -25,6 +25,7 @@ import type {
   AutomationEditorCatalog,
   AutomationExecutionProfileOption,
   AutomationProjectOption,
+  AutomationThreadOption,
 } from "./automationCenterModel";
 
 export interface AutomationProviderChoice {
@@ -84,6 +85,42 @@ export interface BuildAutomationEditorCatalogInput {
     readonly work: ReadonlyArray<AutomationProviderChoice>;
     readonly code: ReadonlyArray<AutomationProviderChoice>;
   };
+}
+
+/** A sidebar row, as much of it as says whether a routine may run in that thread. */
+interface ListedThread {
+  readonly threadId: string;
+  readonly title: string;
+  readonly projectId?: string;
+  readonly completedAt?: string;
+  readonly markedDone?: boolean;
+  readonly workDone?: boolean;
+}
+
+/**
+ * The open threads a routine may be moved into, from the rows this window
+ * already lists. The host checks the thread again when the routine is saved,
+ * so a row that went stale is refused there, not trusted.
+ */
+export function automationThreadOptions(threads: {
+  readonly chat?: ReadonlyArray<ListedThread>;
+  readonly work: ReadonlyArray<ListedThread>;
+  readonly code: ReadonlyArray<ListedThread>;
+}): ReadonlyArray<AutomationThreadOption> {
+  const open = (mode: "chat" | "work" | "code", rows: ReadonlyArray<ListedThread>) =>
+    rows.flatMap((row) =>
+      row.projectId === undefined ||
+      row.completedAt !== undefined ||
+      row.markedDone === true ||
+      row.workDone === true
+        ? []
+        : [{ threadId: row.threadId, projectId: row.projectId, mode, title: row.title }],
+    );
+  return [
+    ...open("chat", threads.chat ?? []),
+    ...open("work", threads.work),
+    ...open("code", threads.code),
+  ];
 }
 
 /**

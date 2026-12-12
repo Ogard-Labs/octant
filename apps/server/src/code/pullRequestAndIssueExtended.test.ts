@@ -1,4 +1,5 @@
 import { describe, expect, it, vi } from "vitest";
+import { codeProjectAgentsMayUpdateIssues } from "@octant/domain/project-policy";
 import {
   MAX_PROVIDER_TOOL_RESULT_BYTES,
   decodeAggregateVersion,
@@ -11,6 +12,8 @@ import {
   LINEAR_ISSUE_CREATE_OPERATION,
   type CodeProjectPullRequestMergeRecorded,
   type CodeThread,
+  type LinkedIssueRef,
+  type WindowId,
 } from "@octant/contracts";
 import { CodeProjectPullRequestService } from "./codeProjectPullRequestService";
 import { GhPullRequestActionPort } from "./ghPullRequestActionPort";
@@ -27,7 +30,9 @@ import {
   LinearReadToolService,
   LINEAR_READ_TOOL_NAME,
 } from "../plugins/linear/linearReadToolService";
+import { ROUTINE_HOST_SCOPE_ID } from "../routineHostScope";
 import { linkedIssueUpdatePort } from "../trackerIssues/agentIssueUpdates";
+import type { ProjectForgeHost } from "../github/projectForgeHost";
 
 const windowId = decodeWindowId("10000000-0000-4000-8000-000000000001");
 
@@ -96,14 +101,28 @@ describe("extended pull-request forge actions", () => {
     });
 
     const resolved = await port.resolveReviewThread(
-      { owner: "octant", name: "core", number: 12, threadNodeId: "PRRT_1", resolved: true },
+      {
+        host: "github.com",
+        owner: "octant",
+        name: "core",
+        number: 12,
+        threadNodeId: "PRRT_1",
+        resolved: true,
+      },
       new AbortController().signal,
     );
     expect(resolved).toEqual({ status: "done" });
     expect(calls.some((args) => args.some((a) => a.includes("resolveReviewThread")))).toBe(true);
 
     const wrongPr = await port.resolveReviewThread(
-      { owner: "octant", name: "core", number: 99, threadNodeId: "PRRT_1", resolved: true },
+      {
+        host: "github.com",
+        owner: "octant",
+        name: "core",
+        number: 99,
+        threadNodeId: "PRRT_1",
+        resolved: true,
+      },
       new AbortController().signal,
     );
     expect(wrongPr).toEqual({ status: "refused", reason: "invalid" });
@@ -136,14 +155,14 @@ describe("extended pull-request forge actions", () => {
 
     expect(
       await port.fastForwardMerge(
-        { owner: "octant", name: "core", number: 12, headSha: otherSha },
+        { host: "github.com", owner: "octant", name: "core", number: 12, headSha: otherSha },
         new AbortController().signal,
       ),
     ).toEqual({ status: "refused", reason: "stale" });
 
     expect(
       await port.fastForwardMerge(
-        { owner: "octant", name: "core", number: 12, headSha: sha },
+        { host: "github.com", owner: "octant", name: "core", number: 12, headSha: sha },
         new AbortController().signal,
       ),
     ).toEqual({ status: "done" });
@@ -162,7 +181,7 @@ describe("extended pull-request forge actions", () => {
     });
     const service = createPullRequestExtendedPort({
       readThread: () => makeThread(),
-      resolveRepository: async () => ({ owner: "octant", name: "core" }),
+      resolveRepository: async () => ({ host: "github.com", owner: "octant", name: "core" }),
       refreshBoard: vi.fn(),
       refreshDetail: vi.fn(),
       mergePullRequest: vi.fn(),
@@ -198,10 +217,99 @@ describe("extended pull-request forge actions", () => {
       result: { status: "updated", number: 42, updated: ["draft", "reviewers"], draft: true },
     });
     expect(calls).toEqual([
-      ["pr", "ready", "42", "--repo", "octant/core"],
-      ["pr", "ready", "42", "--repo", "octant/core", "--undo"],
-      ["pr", "edit", "42", "--repo", "octant/core", "--add-reviewer", "alice"],
+      ["pr", "ready", "42", "--repo", "github.com/octant/core"],
+      ["pr", "ready", "42", "--repo", "github.com/octant/core", "--undo"],
+      ["pr", "edit", "42", "--repo", "github.com/octant/core", "--add-reviewer", "alice"],
     ]);
+  });
+
+  it("ends the thread's own watch without a final wake when its own call merges or closes the pull request", async () => {
+    const thread = makeThread();
+    const unwatchPullRequest = vi.fn(async (input: { readonly target?: unknown }) => ({
+      status: "unwatched" as const,
+      target: input.target as never,
+    }));
+    const service = createPullRequestExtendedPort({
+      readThread: () => thread,
+      resolveRepository: async () => ({ host: "github.com", owner: "octant", name: "core" }),
+      refreshBoard: vi.fn(async () => ({
+        rows: [
+          {
+            number: 42,
+            state: "open",
+            repositoryOwner: "octant",
+            repositoryName: "core",
+            headBranch: "feat/demo",
+            baseBranch: "main",
+          },
+        ],
+      })) as never,
+      refreshDetail: vi.fn(),
+      mergePullRequest: vi.fn(async () => ({
+        status: "merged" as const,
+        number: 42,
+        method: "squash" as const,
+        mergedAt: "2026-11-01T10:00:00.000Z",
+      })) as never,
+      mergeStack: vi.fn(async () => ({ status: "merged" as const, merged: [42] })),
+      setMergeWhenReady: vi.fn(async () => ({ status: "applied" })) as never,
+      actions: {
+        summary: vi.fn(async () => ({ status: "read", headSha: "a".repeat(40) })),
+        setState: vi.fn(async () => ({ status: "done" })),
+        edit: vi.fn(async () => ({ status: "done" })),
+      } as never,
+      links: { listForThread: () => [], recordLink: vi.fn() } as never,
+      unlinkFromThread: vi.fn(),
+      guides: () => undefined,
+      unwatchPullRequest,
+    });
+    const target = expect.objectContaining({
+      repositoryOwner: "octant",
+      repositoryName: "core",
+      number: 42,
+    });
+
+    // A stack merge is not the plain merge the decision names: the watch stays on.
+    expect(
+      await service.mergeExtended({
+        windowId,
+        threadId: thread.id,
+        number: 42,
+        method: "squash",
+        headSha: "a".repeat(40),
+        stack: true,
+      }),
+    ).toMatchObject({ isError: false, result: { status: "merged", layers: [42] } });
+    // Turning auto-merge on or editing the title merges and closes nothing.
+    await service.mergeExtended({
+      windowId,
+      threadId: thread.id,
+      number: 42,
+      method: "squash",
+      headSha: "a".repeat(40),
+      auto: true,
+    });
+    await service.updateExtended({ windowId, threadId: thread.id, number: 42, title: "Renamed" });
+    expect(unwatchPullRequest).not.toHaveBeenCalled();
+
+    expect(
+      await service.mergeExtended({
+        windowId,
+        threadId: thread.id,
+        number: 42,
+        method: "squash",
+        headSha: "a".repeat(40),
+      }),
+    ).toMatchObject({ isError: false, result: { status: "merged" } });
+    expect(unwatchPullRequest).toHaveBeenLastCalledWith({
+      threadId: thread.id,
+      providerInstanceId: String(thread.providerInstanceId),
+      target,
+    });
+
+    await service.updateExtended({ windowId, threadId: thread.id, number: 42, state: "closed" });
+    expect(unwatchPullRequest).toHaveBeenCalledTimes(2);
+    expect(unwatchPullRequest).toHaveBeenLastCalledWith(expect.objectContaining({ target }));
   });
 
   it("parses GitHub pull request URLs and rejects invalid URLs", () => {
@@ -437,7 +545,7 @@ describe("extended pull-request forge actions", () => {
     });
     const service = createPullRequestExtendedPort({
       readThread: () => thread,
-      resolveRepository: async () => ({ owner: "octant", name: "core" }),
+      resolveRepository: async () => ({ host: "github.com", owner: "octant", name: "core" }),
       refreshBoard: async () => ({ rows: boardRows }) as never,
       refreshDetail: vi.fn(),
       mergePullRequest: (wid, command, signal) =>
@@ -594,13 +702,65 @@ describe("extended pull-request forge actions", () => {
     );
   });
 
+  it("arms the calling thread's follow-up for a numbered PR in its Project repository", async () => {
+    const thread = makeThread();
+    const resolveObservedRepository = vi.fn(async () => ({
+      host: "github.com",
+      owner: "octant",
+      name: "core",
+    }));
+    const scheduleMerge = vi.fn(async () => ({
+      status: "scheduled" as const,
+      wakeup: { id: "wait-1" },
+    }));
+    const watchPullRequest = vi.fn();
+    const service = createPullRequestExtendedPort({
+      readThread: () => thread,
+      resolveRepository: async () => undefined,
+      refreshBoard: vi.fn(),
+      refreshDetail: vi.fn(),
+      mergePullRequest: vi.fn(),
+      mergeStack: vi.fn(),
+      setMergeWhenReady: vi.fn(),
+      actions: undefined,
+      links: { listForThread: () => [], recordObservation: vi.fn() } as never,
+      unlinkFromThread: vi.fn(),
+      guides: () => undefined,
+      watchPullRequest,
+      mergeWatch: { resolveRepository: resolveObservedRepository, schedule: scheduleMerge },
+    });
+    const result = await service.watchExtended?.({
+      windowId,
+      threadId: thread.id,
+      number: 41,
+      until: "merged",
+      prompt: "Run the release checks.",
+      base: "main",
+    });
+    expect(result).toMatchObject({
+      isError: false,
+      result: { status: "watching", wakeupId: "wait-1" },
+    });
+    expect(scheduleMerge).toHaveBeenCalledWith(
+      expect.objectContaining({
+        mode: "code",
+        threadId: thread.id,
+        repository: "octant/core",
+        number: 41,
+        baseBranch: "main",
+        prompt: "Run the release checks.",
+      }),
+    );
+    expect(watchPullRequest).not.toHaveBeenCalled();
+  });
+
   it("preserves review-comment startLine ranges and refuses inverted ranges", async () => {
     const thread = makeThread();
     const headSha = "e".repeat(40);
     const review = vi.fn(async () => ({ status: "done" as const }));
     const service = createPullRequestExtendedPort({
       readThread: () => thread,
-      resolveRepository: async () => ({ owner: "octant", name: "core" }),
+      resolveRepository: async () => ({ host: "github.com", owner: "octant", name: "core" }),
       refreshBoard: async () => ({ rows: [] }) as never,
       refreshDetail: vi.fn(),
       mergePullRequest: vi.fn(),
@@ -650,6 +810,45 @@ describe("extended pull-request forge actions", () => {
     expect(review).toHaveBeenCalledTimes(1);
   });
 
+  it("refuses an approval whose head moved since the agent read it, and posts nothing", async () => {
+    const thread = makeThread();
+    const review = vi.fn(async () => ({ status: "done" as const }));
+    const service = createPullRequestExtendedPort({
+      readThread: () => thread,
+      resolveRepository: async () => ({ host: "github.com", owner: "octant", name: "core" }),
+      refreshBoard: async () => ({ rows: [] }) as never,
+      refreshDetail: vi.fn(),
+      mergePullRequest: vi.fn(),
+      mergeStack: vi.fn(),
+      setMergeWhenReady: vi.fn(),
+      links: { listForThread: () => [], recordObservation: vi.fn() } as never,
+      unlinkFromThread: vi.fn(),
+      guides: () => undefined,
+      actions: {
+        summary: async () => ({
+          status: "read",
+          state: "open",
+          headSha: "b".repeat(40),
+          baseBranch: "main",
+          headBranch: "feature/test",
+          url: "https://github.com/octant/core/pull/42",
+        }),
+        review,
+      } as never,
+    });
+
+    expect(
+      await service.review({
+        windowId,
+        threadId: thread.id,
+        number: 42,
+        verdict: "approve",
+        expectedHeadSha: "a".repeat(40),
+      }),
+    ).toMatchObject({ isError: true, result: { error: "pull-request-stale" } });
+    expect(review).not.toHaveBeenCalled();
+  });
+
   it("confines linking and all pull-request operations to the thread's connected repository", async () => {
     const thread = makeThread();
     const sha = "f".repeat(40);
@@ -692,7 +891,7 @@ describe("extended pull-request forge actions", () => {
     };
     const service = createPullRequestExtendedPort({
       readThread: () => thread,
-      resolveRepository: async () => ({ owner: "octant", name: "core" }),
+      resolveRepository: async () => ({ host: "github.com", owner: "octant", name: "core" }),
       refreshBoard: async () => ({ rows: [] }) as never,
       refreshDetail: vi.fn(),
       mergePullRequest: vi.fn(),
@@ -782,6 +981,52 @@ describe("extended pull-request forge actions", () => {
     );
   });
 
+  it("does not link a github.com pull request in a Project bound to a same-named Enterprise repository", async () => {
+    const recordObservation = vi.fn(async () => ({ status: "recorded" as const }));
+    const summary = vi.fn(async () => ({ status: "unavailable" as const }));
+    const service = createPullRequestExtendedPort({
+      readThread: () => makeThread(),
+      resolveRepository: async () => ({
+        host: "code.example.com",
+        owner: "octant",
+        name: "core",
+      }),
+      refreshBoard: vi.fn(),
+      refreshDetail: vi.fn(),
+      mergePullRequest: vi.fn(),
+      mergeStack: vi.fn(),
+      setMergeWhenReady: vi.fn(),
+      links: { listForThread: () => [], recordObservation } as never,
+      unlinkFromThread: vi.fn(),
+      guides: () => undefined,
+      actions: { summary } as never,
+    });
+
+    expect(
+      await service.link({
+        windowId,
+        threadId: makeThread().id,
+        urls: ["https://github.com/octant/core/pull/42"],
+      }),
+    ).toMatchObject({ isError: true, result: { error: "pull-request-repository-mismatch" } });
+    expect(summary).not.toHaveBeenCalled();
+    expect(recordObservation).not.toHaveBeenCalled();
+
+    await service.link({
+      windowId,
+      threadId: makeThread().id,
+      urls: ["https://code.example.com/octant/core/pull/42"],
+    });
+    expect(summary).toHaveBeenCalledWith(
+      { host: "code.example.com", owner: "octant", name: "core", number: 42 },
+      expect.any(AbortSignal),
+    );
+    expect(recordObservation).toHaveBeenCalledWith(
+      expect.objectContaining({ host: "code.example.com", repositoryOwner: "octant", number: 42 }),
+      expect.any(AbortSignal),
+    );
+  });
+
   it("bounds large PR read diff, body, and comment sections within the 64 KiB tool response budget", async () => {
     const thread = makeThread();
     const hugeDiff = `diff --git a/big.ts b/big.ts\n${"+const line = 'x';\n".repeat(12_000)}`;
@@ -800,7 +1045,7 @@ describe("extended pull-request forge actions", () => {
     }));
     const service = createPullRequestExtendedPort({
       readThread: () => thread,
-      resolveRepository: async () => ({ owner: "octant", name: "core" }),
+      resolveRepository: async () => ({ host: "github.com", owner: "octant", name: "core" }),
       refreshBoard: async () => ({ rows: [] }) as never,
       refreshDetail: async () =>
         ({
@@ -880,7 +1125,12 @@ describe("extended pull-request forge actions", () => {
 });
 
 describe("extended octant_pull_request tool operations", () => {
-  function setup(executionPolicy: CodeThread["executionPolicy"] = "full-access") {
+  /** `strict` left out leaves the option absent, which reads as Strict. */
+  function setup(
+    executionPolicy: CodeThread["executionPolicy"] = "full-access",
+    turnWindowId: WindowId = windowId,
+    strict?: boolean,
+  ) {
     const t = makeThread({ executionPolicy });
     const extended: CodePullRequestExtendedPort = {
       read: vi.fn(async () => ({ result: { status: "read", number: 42 }, isError: false })),
@@ -904,6 +1154,10 @@ describe("extended octant_pull_request tool operations", () => {
         result: { status: "auto-merge-enabled", number: 42 },
         isError: false,
       })),
+      watchExtended: vi.fn(async () => ({
+        result: { status: "watching", wakeupId: "wait-1" },
+        isError: false,
+      })),
       link: vi.fn(async () => ({ result: { status: "linked", linked: [] }, isError: false })),
       unlink: vi.fn(async () => ({
         result: { status: "unlinked", wasLinked: true, unlinked: [] },
@@ -918,9 +1172,11 @@ describe("extended octant_pull_request tool operations", () => {
         isError: false,
       })),
     };
-    const askExtended = vi.fn(async (_summary: string) => "approved" as const);
+    const askExtended = vi.fn(
+      async (_summary: string, _signal?: AbortSignal): Promise<"approved" | "denied"> => "approved",
+    );
     const tools = createCodeAppManagedTools({
-      windowId,
+      windowId: turnWindowId,
       thread: t,
       readThread: () => t,
       uuid: () => "70000000-0000-4000-8000-000000000001",
@@ -929,6 +1185,7 @@ describe("extended octant_pull_request tool operations", () => {
       pullRequestApproval: { request: vi.fn() },
       pullRequestExtended: extended,
       pullRequestExtendedApproval: { request: askExtended },
+      ...(strict === undefined ? {} : { strict: () => strict }),
     });
     const run = (input: Record<string, unknown>) =>
       tools.execute({ name: CODE_PULL_REQUEST_TOOL_NAME, inputJson: JSON.stringify(input) });
@@ -954,6 +1211,33 @@ describe("extended octant_pull_request tool operations", () => {
       result: { error: "plan-mode-read-only" },
     });
     expect(extended.link).not.toHaveBeenCalled();
+  });
+
+  it("passes the confirmed merge condition and continuation from the agent tool", async () => {
+    const input = {
+      operation: "watch",
+      until: "merged",
+      number: 42,
+      base: "main",
+      prompt: "Continue the assessment.",
+    };
+    const { run, extended, askExtended } = setup("approval-gated");
+    expect(await run({ ...input, until: "checks" })).toMatchObject({ isError: true });
+    expect(extended.watchExtended).not.toHaveBeenCalled();
+    expect(await run(input)).toMatchObject({ isError: false, result: { wakeupId: "wait-1" } });
+    expect(askExtended).toHaveBeenCalledWith(
+      expect.stringContaining("Continue the assessment."),
+      undefined,
+    );
+    expect(extended.watchExtended).toHaveBeenCalledWith(
+      expect.objectContaining({
+        until: "merged",
+        number: 42,
+        base: "main",
+        prompt: "Continue the assessment.",
+      }),
+      undefined,
+    );
   });
 
   it("supports review, thread resolution, reviewer updates, auto/stack/ff merge, link/unlink, and batch guides", async () => {
@@ -1080,6 +1364,184 @@ describe("extended octant_pull_request tool operations", () => {
     expect(extended.updateExtended).toHaveBeenCalledTimes(1);
     expect(extended.respondThread).not.toHaveBeenCalled();
     expect(extended.review).toHaveBeenCalledTimes(1);
+  });
+  it("posts an agent's approving review with no card at Ask first and at Full access when Strict is off, with or without a number", async () => {
+    const sha = "e".repeat(40);
+    for (const level of ["approval-gated", "full-access"] as const) {
+      const { run, extended, askExtended } = setup(level, windowId, false);
+      expect(
+        await run({
+          operation: "review",
+          number: 42,
+          verdict: "approve",
+          expectedHeadSha: sha,
+          body: "Ship it.",
+        }),
+      ).toMatchObject({ isError: false });
+      expect(extended.review).toHaveBeenLastCalledWith(
+        expect.objectContaining({ number: 42, verdict: "approve", expectedHeadSha: sha }),
+        undefined,
+      );
+      expect(
+        await run({ operation: "review", verdict: "approve", expectedHeadSha: sha }),
+      ).toMatchObject({ isError: false });
+      expect(askExtended, level).not.toHaveBeenCalled();
+      expect(extended.review).toHaveBeenCalledTimes(2);
+    }
+  });
+
+  it("posts an approving review with no card at Full access under Strict", async () => {
+    const { run, extended, askExtended } = setup("full-access", windowId, true);
+    const sha = "e".repeat(40);
+    expect(
+      await run({ operation: "review", number: 42, verdict: "approve", expectedHeadSha: sha }),
+    ).toMatchObject({ isError: false });
+    expect(
+      await run({ operation: "review", verdict: "approve", expectedHeadSha: sha }),
+    ).toMatchObject({ isError: false });
+    expect(askExtended).not.toHaveBeenCalled();
+    expect(extended.review).toHaveBeenCalledTimes(2);
+  });
+
+  it("refuses an approving review that names no pull request number under Strict below Full access, before asking and without reaching GitHub", async () => {
+    const { run, extended, askExtended } = setup("approval-gated");
+    expect(
+      await run({ operation: "review", verdict: "approve", expectedHeadSha: "e".repeat(40) }),
+    ).toMatchObject({ isError: true, result: { error: "invalid-pull-request-input" } });
+    expect(askExtended).not.toHaveBeenCalled();
+    expect(extended.review).not.toHaveBeenCalled();
+  });
+
+  it("posts an approving review with no card in a turn Octant started on its own when Strict is off", async () => {
+    for (const level of ["approval-gated", "full-access"] as const) {
+      const { run, extended, askExtended } = setup(level, ROUTINE_HOST_SCOPE_ID, false);
+      expect(
+        await run({
+          operation: "review",
+          number: 42,
+          verdict: "approve",
+          expectedHeadSha: "e".repeat(40),
+        }),
+      ).toMatchObject({ isError: false });
+      expect(askExtended, level).not.toHaveBeenCalled();
+      expect(extended.review).toHaveBeenCalledTimes(1);
+    }
+  });
+
+  it("asks before each approval under Strict below Full access, again for a second one, and sends nothing to GitHub when the person declines", async () => {
+    const { run, extended, askExtended } = setup("approval-gated", windowId, true);
+    const sha = "e".repeat(40);
+    const approve = {
+      operation: "review",
+      number: 42,
+      verdict: "approve",
+      expectedHeadSha: sha,
+      body: "Ship it.",
+    };
+    expect(await run(approve)).toMatchObject({ isError: false });
+    expect(await run(approve)).toMatchObject({ isError: false });
+    expect(askExtended).toHaveBeenCalledTimes(2);
+    expect(extended.review).toHaveBeenCalledTimes(2);
+    const asked = askExtended.mock.calls[0] ?? [];
+    expect(asked).toHaveLength(2);
+    expect(String(asked[0]).split("\n")[0]).toBe(
+      `Submit approve review on PR #42 at head ${sha.slice(0, 12)}?`,
+    );
+    expect(String(asked[0])).toContain("Ship it.");
+
+    askExtended.mockResolvedValueOnce("denied");
+    expect(await run(approve)).toMatchObject({
+      isError: true,
+      result: { error: "pull-request-approval-denied" },
+    });
+    expect(askExtended).toHaveBeenCalledTimes(3);
+    expect(extended.review).toHaveBeenCalledTimes(2);
+  });
+
+  it("posts comment and request-changes reviews with no card at Ask first when Strict is off, and asks for them under Strict", async () => {
+    const review = (run: ReturnType<typeof setup>["run"], verdict: string) =>
+      run({ operation: "review", number: 42, verdict, body: "Please rename this." });
+    const off = setup("approval-gated", windowId, false);
+    const strict = setup("approval-gated", windowId, true);
+    for (const verdict of ["comment", "request-changes"]) {
+      expect(await review(off.run, verdict)).toMatchObject({ isError: false });
+      expect(await review(strict.run, verdict)).toMatchObject({ isError: false });
+    }
+    expect(off.askExtended).not.toHaveBeenCalled();
+    expect(off.extended.review).toHaveBeenCalledTimes(2);
+    expect(strict.askExtended).toHaveBeenCalledTimes(2);
+    expect(strict.extended.review).toHaveBeenCalledTimes(2);
+  });
+
+  it("updates, closes and reopens its pull request with no card at Ask first when Strict is off", async () => {
+    for (const level of ["approval-gated", "auto-accept-edits"] as const) {
+      const { run, extended, askExtended } = setup(level, windowId, false);
+      for (const change of [
+        { title: "Clearer title", addLabels: ["ready"] },
+        { state: "closed" },
+        { state: "open" },
+        { draft: false },
+      ]) {
+        expect(await run({ operation: "update", number: 42, ...change })).toMatchObject({
+          isError: false,
+        });
+      }
+      expect(askExtended, level).not.toHaveBeenCalled();
+      expect(extended.updateExtended).toHaveBeenCalledTimes(4);
+      expect(extended.updateExtended).toHaveBeenNthCalledWith(
+        2,
+        expect.objectContaining({ number: 42, state: "closed" }),
+        undefined,
+      );
+    }
+  });
+
+  it("sets a resume prompt on a watch with no card at Auto when Strict is off", async () => {
+    const { run, extended, askExtended } = setup("auto-accept-edits", windowId, false);
+    expect(
+      await run({ operation: "watch", until: "merged", number: 42, prompt: "Deploy it." }),
+    ).toMatchObject({ isError: false, result: { wakeupId: "wait-1" } });
+    expect(askExtended).not.toHaveBeenCalled();
+    expect(extended.watchExtended).toHaveBeenCalledWith(
+      expect.objectContaining({ number: 42, prompt: "Deploy it." }),
+      undefined,
+    );
+  });
+
+  it("asks before an update, a close and a watch's resume prompt under Strict below Full access, and sends nothing when the person declines", async () => {
+    for (const strict of [true, undefined]) {
+      const { run, extended, askExtended } = setup("approval-gated", windowId, strict);
+      askExtended.mockResolvedValue("denied");
+      for (const input of [
+        { operation: "update", number: 42, title: "Clearer title" },
+        { operation: "update", number: 42, state: "closed" },
+        { operation: "watch", until: "merged", number: 42, prompt: "Deploy it." },
+      ]) {
+        expect(await run(input)).toMatchObject({
+          isError: true,
+          result: { error: "pull-request-approval-denied" },
+        });
+      }
+      expect(askExtended).toHaveBeenCalledTimes(3);
+      expect(extended.updateExtended).not.toHaveBeenCalled();
+      expect(extended.watchExtended).not.toHaveBeenCalled();
+    }
+  });
+
+  it("refuses an update and a watch's resume prompt in Plan whatever Strict says", async () => {
+    const { run, extended, askExtended } = setup("plan", windowId, false);
+    for (const input of [
+      { operation: "update", number: 42, state: "closed" },
+      { operation: "watch", until: "merged", number: 42, prompt: "Deploy it." },
+    ]) {
+      expect(await run(input)).toMatchObject({
+        isError: true,
+        result: { error: "plan-mode-read-only" },
+      });
+    }
+    expect(askExtended).not.toHaveBeenCalled();
+    expect(extended.updateExtended).not.toHaveBeenCalled();
+    expect(extended.watchExtended).not.toHaveBeenCalled();
   });
 });
 
@@ -1363,6 +1825,89 @@ describe("extended issue creation and linking for GitHub and Linear", () => {
     expect(linked).toHaveLength(0);
   });
 
+  it("places every GitHub issue write, create, link and unlink on the Project's Enterprise host, and refuses them all while it is signed out", async () => {
+    let projectHost: ProjectForgeHost = { status: "host", host: "github.acme.example" };
+    const agentSetState = vi.fn(async (_threadId: string, _issue: LinkedIssueRef) => ({
+      status: "applied" as const,
+    }));
+    const agentComment = vi.fn(async () => ({ status: "applied" as const }));
+    const agentCreateGithub = vi.fn(
+      async (input: { host?: string; owner: string; repository: string; title: string }) => ({
+        status: "created" as const,
+        issue: {
+          forge: "github" as const,
+          ...(input.host === undefined ? {} : { host: input.host }),
+          owner: input.owner,
+          repository: input.repository,
+          number: 7,
+        },
+        url: `https://${input.host ?? "github.com"}/${input.owner}/${input.repository}/issues/7`,
+        title: input.title,
+      }),
+    );
+    const linkStore = vi.fn((_issue: LinkedIssueRef) => ({ status: "linked" as const }));
+    const unlinkStore = vi.fn((_issue: LinkedIssueRef) => ({ status: "unlinked" as const }));
+    const updates = linkedIssueUpdatePort({
+      linked: () => [],
+      repositoryHost: async () => projectHost,
+      projectAllowsUpdates: () => true,
+      readOutsideContent: () => false,
+      readStrict: () => false,
+      ask: async () => "approved",
+      allowUnlinked: true,
+      writes: { agentSetState, agentComment, agentCreateGithub },
+      links: { link: linkStore, unlink: unlinkStore },
+    });
+    // The agent names github.com; the server places the issue on the Project's host.
+    const issue: LinkedIssueRef = {
+      forge: "github",
+      host: "github.com",
+      owner: "acme",
+      repository: "site",
+      number: 7,
+    };
+    const thread = makeThread({ executionPolicy: "full-access" });
+    const call = { turnThread: thread, current: thread };
+
+    await updates.update({ ...call, issue, action: { kind: "set-state", state: "closed" } });
+    await updates.create?.({
+      ...call,
+      issue: { forge: "github", owner: "acme", repository: "site", title: "Tracked" },
+    });
+    await updates.link?.({ ...call, issue });
+    await updates.unlink?.({ ...call, issue });
+    const onEnterprise = expect.objectContaining({ host: "github.acme.example" });
+    expect(agentSetState.mock.calls[0]?.[1]).toEqual(onEnterprise);
+    expect(agentCreateGithub.mock.calls[0]?.[0]).toEqual(onEnterprise);
+    // A created issue is linked to the thread too, on the same host.
+    expect(linkStore.mock.calls.map(([linked]) => linked)).toEqual([onEnterprise, onEnterprise]);
+    expect(unlinkStore).toHaveBeenCalledWith(onEnterprise);
+
+    projectHost = { status: "signed-out", host: "github.acme.example" };
+    const refused = {
+      isError: true,
+      result: {
+        error: "unauthorized",
+        message: expect.stringContaining("gh auth login --hostname github.acme.example"),
+      },
+    };
+    expect(
+      await updates.update({ ...call, issue, action: { kind: "comment", body: "Done." } }),
+    ).toMatchObject(refused);
+    expect(
+      await updates.create?.({
+        ...call,
+        issue: { forge: "github", owner: "acme", repository: "site", title: "Tracked" },
+      }),
+    ).toMatchObject(refused);
+    expect(await updates.link?.({ ...call, issue })).toMatchObject(refused);
+    expect(await updates.unlink?.({ ...call, issue })).toMatchObject(refused);
+    expect(agentComment).not.toHaveBeenCalled();
+    expect(agentCreateGithub).toHaveBeenCalledTimes(1);
+    expect(linkStore).toHaveBeenCalledTimes(2);
+    expect(unlinkStore).toHaveBeenCalledTimes(1);
+  });
+
   it("shows the complete GitHub and Linear issue creation payload in approval and refuses oversized payloads", async () => {
     const ask = vi.fn(async (_summary: string) => "approved" as const);
     const agentCreateGithub = vi.fn(
@@ -1468,6 +2013,76 @@ describe("extended issue creation and linking for GitHub and Linear", () => {
     // Oversized payloads are refused before asking or writing to the tracker.
     expect(ask).toHaveBeenCalledTimes(2);
     expect(agentCreateGithub).toHaveBeenCalledTimes(1);
+    expect(agentCreateLinear).toHaveBeenCalledTimes(1);
+  });
+
+  it("writes to a linked issue, an unlinked one and a new one with no card outside Strict when the Project never set its switch, asks once it is turned off, and under Strict still asks for the unlinked and the new one", async () => {
+    const linked: LinkedIssueRef = { forge: "linear", identifier: "ENG-1", issueId: "lin-1" };
+    const other: LinkedIssueRef = { forge: "linear", identifier: "ENG-2", issueId: "lin-2" };
+    const project: { agentsMayUpdateIssues?: boolean } = {};
+    let strict = false;
+    const ask = vi.fn(async (_summary: string) => "denied" as const);
+    const agentComment = vi.fn(async () => ({ status: "applied" as const }));
+    const agentCreateLinear = vi.fn(async (_threadId: string, input: { title: string }) => ({
+      status: "created" as const,
+      issue: { forge: "linear" as const, issueId: "lin-9", identifier: "ENG-9" },
+      url: "https://linear.app/octant/issue/ENG-9",
+      title: input.title,
+    }));
+    const updates = linkedIssueUpdatePort({
+      linked: () => [linked],
+      projectAllowsUpdates: () => codeProjectAgentsMayUpdateIssues({ type: "code", ...project }),
+      readOutsideContent: () => false,
+      readStrict: () => strict,
+      ask,
+      allowUnlinked: true,
+      writes: {
+        agentSetState: async () => ({ status: "applied" }),
+        agentComment,
+        agentCreateLinear,
+      },
+    });
+    const gatedThread = makeThread({ executionPolicy: "approval-gated" });
+    const writeAll = async () => [
+      await updates.update({
+        turnThread: gatedThread,
+        current: gatedThread,
+        issue: linked,
+        action: { kind: "comment", body: "Fixed on the branch." },
+      }),
+      await updates.update({
+        turnThread: gatedThread,
+        current: gatedThread,
+        issue: other,
+        action: { kind: "comment", body: "Related." },
+      }),
+      await updates.create?.({
+        turnThread: gatedThread,
+        current: gatedThread,
+        issue: { forge: "linear", teamId: "team-1", title: "Follow the new rule" },
+      }),
+    ];
+    for (const result of await writeAll()) expect(result).toMatchObject({ isError: false });
+    expect(ask).not.toHaveBeenCalled();
+    expect(agentComment).toHaveBeenCalledTimes(2);
+    expect(agentCreateLinear).toHaveBeenCalledTimes(1);
+
+    project.agentsMayUpdateIssues = false;
+    for (const result of await writeAll()) expect(result).toMatchObject({ isError: true });
+    expect(ask).toHaveBeenCalledTimes(3);
+    expect(agentComment).toHaveBeenCalledTimes(2);
+    expect(agentCreateLinear).toHaveBeenCalledTimes(1);
+
+    // Under Strict the switch still stands in for the linked issue's ask, but
+    // an unlinked issue and a new one ask below Full access as they always have.
+    delete project.agentsMayUpdateIssues;
+    strict = true;
+    const [linkedResult, otherResult, created] = await writeAll();
+    expect(linkedResult).toMatchObject({ isError: false });
+    expect(otherResult).toMatchObject({ isError: true });
+    expect(created).toMatchObject({ isError: true });
+    expect(ask).toHaveBeenCalledTimes(5);
+    expect(agentComment).toHaveBeenCalledTimes(3);
     expect(agentCreateLinear).toHaveBeenCalledTimes(1);
   });
 });

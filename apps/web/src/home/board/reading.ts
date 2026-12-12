@@ -1,24 +1,32 @@
+import type { ThreadBoardPullRequestIdentity } from "@octant/contracts";
 import type {
   HomeWidgetFigure,
   HomeWidgetRead,
   HomeWidgetSeries,
 } from "@octant/contracts/home-widgets";
 import type { ReactNode } from "react";
-import type { HomeListTone } from "../homeListModel";
+import type { StatusGlyph } from "@octant/theme/status-presentation";
+import type { HomeListPullRequestState, HomeListTone } from "../homeListModel";
 
-/** The host's glyph for a row; the row kind it belongs to decides it. */
-export type HomeBoardRowGlyph =
+/** The glyph of a row whose kind decides it, rather than a state. */
+export type HomeBoardKindGlyph =
   | "ask"
-  | "running"
   | "thread"
-  | "pull-request"
-  | "pull-request-draft"
   | "issue"
   | "service"
   | "computer"
   | "automation"
   | "handover"
-  | "check-failed";
+  | "check-failed"
+  | "repository"
+  | "branch"
+  | "pin";
+
+/**
+ * The host's glyph for a row: its kind's, or its state's glyph from the shared
+ * presentation table, so a state draws the same glyph here as in the sidebar.
+ */
+export type HomeBoardRowGlyph = HomeBoardKindGlyph | StatusGlyph;
 
 /**
  * One row of a list tile, in one 48px slot: a glyph, the title over one line
@@ -30,6 +38,8 @@ export interface HomeBoardRow {
   readonly id: string;
   readonly glyph: HomeBoardRowGlyph;
   readonly tone: HomeListTone;
+  /** A pull request row's own state, which alone colours its glyph. */
+  readonly pullRequestState?: HomeListPullRequestState;
   /** The glyph's name for a screen reader, such as "Failing" or "Draft". */
   readonly label: string;
   readonly title: string;
@@ -43,6 +53,11 @@ export interface HomeBoardRow {
   readonly onOpen?: () => void;
   /** The row's own controls at its end, beside the part that opens it. */
   readonly controls?: ReactNode;
+  /** Pull request identity for the shared right-click and More menu. */
+  readonly pullRequest?: {
+    readonly identity: ThreadBoardPullRequestIdentity;
+    readonly title: string;
+  };
   /**
    * A row that draws itself in its slot. It is told when it left its read
    * while the tile held it, so it can say how it left and offer no answer.
@@ -87,6 +102,8 @@ export type HomeFigure =
       /** "60% left", or "limit reached". */
       readonly standing: string;
       readonly level: "ok" | "near" | "spent";
+      /** Share of the window's time still remaining (0 to 1), for an even-pace tick. */
+      readonly pace?: number;
       /** "Resets in 2h 52m", where the provider said. */
       readonly note?: string;
     };
@@ -178,6 +195,10 @@ export const HOME_READ_EMPTY_SENTENCES: { readonly [Read in HomeWidgetRead]: str
   automations: "No automations yet.",
   handovers: "No handovers waiting.",
   "failing-checks": "No failing checks on your pull requests.",
+  "your-repositories": "No repositories to clone.",
+  "branches-to-push": "No local branches have commits waiting to push.",
+  "routines-due-today": "No automations due today.",
+  "pinned-threads": "No pinned threads.",
 };
 
 /** A drawn row, and whether it has left its read while the tile held it in place. */

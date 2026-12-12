@@ -1,7 +1,7 @@
 import type { BrowserProfileSummary } from "@octant/contracts/browser-profiles";
 import { decodeBrowserProfileChoice } from "@octant/contracts/project-browser";
 import type { BrowserProfileChoice } from "@octant/contracts/project-browser";
-import { EyeOff, FolderOpen, LogOut, UserRound } from "../ui/icons";
+import { EyeOff, Folder, KeyRound, LogOut, User, type IconComponent } from "../ui/icons";
 import { useEffect, useRef, useState } from "react";
 import { OctantConfirmDialog } from "../ui/base/OctantConfirmDialog";
 import { OctantDialogPresence } from "../ui/base/OctantDialogPresence";
@@ -37,15 +37,17 @@ export interface BrowserProfileControlProps {
   /** A new number asks for the sign-out confirmation, which the folded menu cannot draw itself. */
   readonly signOutRequest?: number;
   readonly onChange: (choice: BrowserProfileChoice) => void;
+  /** Absent where cookie import is unavailable; the menu then omits the action. */
+  readonly onImportCookies?: () => void;
   /** Absent where the host cannot clear a profile; the menu then omits the action. */
   readonly onSignOut?: () => Promise<void> | void;
 }
 
 const ICONS = {
-  private: <EyeOff aria-hidden="true" size={14} />,
-  project: <FolderOpen aria-hidden="true" size={14} />,
-  personal: <UserRound aria-hidden="true" size={14} />,
-} as const;
+  private: EyeOff,
+  project: Folder,
+  personal: User,
+} as const satisfies Readonly<Record<string, IconComponent>>;
 
 type MenuInputs = Pick<
   BrowserProfileControlProps,
@@ -61,10 +63,14 @@ const choicesOf = (inputs: MenuInputs): ReadonlyArray<BrowserProfileChoice> => [
     .map((entry) => profileChoiceOf(entry.profile)),
 ];
 
-const iconOf = (choice: BrowserProfileChoice) =>
-  choice === "private" || choice === "project" || choice === "personal"
-    ? ICONS[choice]
-    : ICONS.personal;
+/** 16 in a menu row and on the Browser toolbar's 28px controls alike. */
+const iconOf = (choice: BrowserProfileChoice) => {
+  const Icon =
+    choice === "private" || choice === "project" || choice === "personal"
+      ? ICONS[choice]
+      : ICONS.personal;
+  return <Icon aria-hidden="true" size={16} />;
+};
 
 function unavailableReason(inputs: MenuInputs, choice: BrowserProfileChoice): string | undefined {
   if (choice === "private") return undefined;
@@ -115,13 +121,26 @@ export function BrowserProfileControl(props: BrowserProfileControlProps) {
       {props.folded === true ? null : (
         <OctantMenu
           actions={
-            stored && props.onSignOut !== undefined
+            stored
               ? [
-                  {
-                    icon: <LogOut aria-hidden="true" size={14} />,
-                    label: "Sign out of this profile…",
-                    onSelect: () => setConfirmingSignOut(true),
-                  },
+                  ...(props.onImportCookies === undefined
+                    ? []
+                    : [
+                        {
+                          icon: <KeyRound aria-hidden="true" size={16} />,
+                          label: "Import cookies…",
+                          onSelect: () => props.onImportCookies?.(),
+                        },
+                      ]),
+                  ...(props.onSignOut === undefined
+                    ? []
+                    : [
+                        {
+                          icon: <LogOut aria-hidden="true" size={16} />,
+                          label: "Sign out of this profile…",
+                          onSelect: () => setConfirmingSignOut(true),
+                        },
+                      ]),
                 ]
               : []
           }
@@ -152,7 +171,7 @@ export function BrowserProfileControl(props: BrowserProfileControlProps) {
           }
           triggerClassName={
             props.iconOnly === true
-              ? `${octantButtonClassName({ variant: "ghost", size: "icon" })} shell-icon-button${stored ? " browser-workspace__profile--named" : ""}`
+              ? `${octantButtonClassName({ variant: "ghost", size: "icon-sm" })} shell-icon-button${stored ? " browser-workspace__profile--named" : ""}`
               : "browser-profile-control"
           }
           triggerDisabled={props.disabled === true}

@@ -6,7 +6,7 @@ import { createGhCommandPort, type GhCommandPort, type GhCommandResult } from ".
 import { GhPullRequestSwitchPort } from "./ghPullRequestSwitchPort";
 
 const signal = new AbortController().signal;
-const request = { owner: "octant", name: "octant", number: 12 };
+const request = { host: "github.com", owner: "octant", name: "octant", number: 12 };
 
 function port(answer: (arguments_: readonly string[]) => GhCommandResult) {
   const run = vi.fn<GhCommandPort["run"]>(async (arguments_) => answer(arguments_));
@@ -14,6 +14,98 @@ function port(answer: (arguments_: readonly string[]) => GhCommandResult) {
 }
 
 describe("forge switch port", () => {
+  it("reads the merged revision, target branch and stable identity for a thread waiting on a merge", async () => {
+    const facts = {
+      number: request.number,
+      url: "https://github.com/octant/octant/pull/12",
+      id: "PR_abc",
+      state: "MERGED",
+      baseRefName: "main",
+      mergeCommit: { oid: "a".repeat(40) },
+    };
+    const { run, port: forge } = port(() => ({ exitCode: 0, stdout: JSON.stringify(facts) }));
+    await expect(forge.readPullRequestMerge(request, signal)).resolves.toEqual({
+      status: "merged",
+      pullRequestId: facts.id,
+      baseBranch: "main",
+      mergeCommit: facts.mergeCommit.oid,
+    });
+    expect(run.mock.calls[0]?.[0]).toEqual([
+      "pr",
+      "view",
+      "12",
+      "--repo",
+      "github.com/octant/octant",
+      "--json",
+      "number,url,id,state,baseRefName,mergeCommit",
+    ]);
+    facts.state = "CLOSED";
+    await expect(forge.readPullRequestMerge(request, signal)).resolves.toMatchObject({
+      status: "closed",
+    });
+    facts.state = "MERGED";
+    facts.mergeCommit.oid = "";
+    await expect(forge.readPullRequestMerge(request, signal)).resolves.toMatchObject({
+      status: "unavailable",
+    });
+    facts.state = "OPEN";
+    facts.url = "https://github.com/somewhere/else/pull/12";
+    await expect(forge.readPullRequestMerge(request, signal)).resolves.toMatchObject({
+      status: "unavailable",
+    });
+  });
+
+  it("reads a merge on the repository's Enterprise host, naming that host to gh", async () => {
+    const facts = {
+      number: 12,
+      url: "https://code.example.com:8443/octant/octant/pull/12",
+      id: "PR_abc",
+      state: "MERGED",
+      baseRefName: "main",
+      mergeCommit: { oid: "b".repeat(40) },
+    };
+    const { run, port: forge } = port(() => ({ exitCode: 0, stdout: JSON.stringify(facts) }));
+    await expect(
+      forge.readPullRequestMerge({ ...request, host: "code.example.com:8443" }, signal),
+    ).resolves.toMatchObject({ status: "merged", mergeCommit: facts.mergeCommit.oid });
+    expect(run.mock.calls[0]?.[0]).toEqual([
+      "pr",
+      "view",
+      "12",
+      "--repo",
+      "code.example.com:8443/octant/octant",
+      "--json",
+      "number,url,id,state,baseRefName,mergeCommit",
+    ]);
+    facts.url = "https://github.com/octant/octant/pull/12";
+    await expect(
+      forge.readPullRequestMerge({ ...request, host: "code.example.com:8443" }, signal),
+    ).resolves.toMatchObject({ status: "unavailable" });
+  });
+
+  it("names the base repository of a pull request it observes on an Enterprise host", async () => {
+    const view = {
+      url: "https://code.example.com/octant/renamed/pull/12",
+      state: "OPEN",
+      headRefOid: "a1",
+      headRefName: "feature/x",
+      baseRefName: "main",
+    };
+    const { port: forge } = port((arguments_) =>
+      arguments_[0] === "pr" && arguments_[1] === "view"
+        ? { exitCode: 0, stdout: JSON.stringify(view) }
+        : { exitCode: 0, stdout: "[]" },
+    );
+    const reads = { failures: false, activity: false } as const;
+    const enterprise = { ...request, host: "code.example.com" };
+    await expect(forge.observe(enterprise, signal, reads)).resolves.toMatchObject({
+      status: "observed",
+      baseRepository: "octant/renamed",
+    });
+    view.url = "https://github.com/octant/renamed/pull/12";
+    expect(await forge.observe(enterprise, signal, reads)).not.toHaveProperty("baseRepository");
+  });
+
   it("asks the forge for auto-merge pinned to the seen head, never a direct merge", async () => {
     const { run, port: forge } = port(() => ({ exitCode: 0, stdout: "" }));
     const result = await forge.enableAutoMerge(
@@ -26,7 +118,7 @@ describe("forge switch port", () => {
       "merge",
       "12",
       "--repo",
-      "octant/octant",
+      "github.com/octant/octant",
       "--auto",
       "--squash",
       "--match-head-commit",
@@ -568,7 +660,8 @@ describe("forge switch port", () => {
           },
     );
     const observation = await forge.observe(request, signal, { failures: false, activity: true });
-    expect(run).toHaveBeenCalledTimes(2);
+    // The view, the discussion, and the read of the branch's standing.
+    expect(run).toHaveBeenCalledTimes(3);
     const view = run.mock.calls[0]?.[0] ?? [];
     expect(view.slice(0, 2)).toEqual(["pr", "view"]);
     expect(view.at(-1)).toContain("statusCheckRollup");
@@ -607,6 +700,191 @@ describe("forge switch port", () => {
         { id: "IC_1", author: "teammate", at: "2026-11-01T10:40:00Z", body: "Looks close." },
       ],
     });
+  });
+
+  it("reads that the branch is behind, which runs await approval and which queue removals happened, in one extra read", async () => {
+    const { run, port: forge } = port((arguments_) => {
+      const query = arguments_.find((argument) => argument.startsWith("query=")) ?? "";
+      if (query.includes("REMOVED_FROM_MERGE_QUEUE_EVENT")) {
+        return { exitCode: 0, stdout: JSON.stringify(standing()) };
+      }
+      if (arguments_[0] === "api") {
+        return { exitCode: 0, stdout: JSON.stringify({ reviews: [], comments: [] }) };
+      }
+      return { exitCode: 0, stdout: JSON.stringify(openView({ mergeStateStatus: "BEHIND" })) };
+    });
+    const observation = await forge.observe(request, signal, { failures: false, activity: true });
+    expect(run).toHaveBeenCalledTimes(3);
+    const view = run.mock.calls[0]?.[0] ?? [];
+    expect(view.at(-1)?.split(",")).toEqual(
+      expect.arrayContaining(["mergeStateStatus", "mergeCommit", "mergedBy"]),
+    );
+    const extra = run.mock.calls[2]?.[0] ?? [];
+    expect(extra.slice(0, 2)).toEqual(["api", "graphql"]);
+    const query = extra.find((argument) => argument.startsWith("query=")) ?? "";
+    expect(query).toContain("viewer{login}");
+    expect(query).toContain("timelineItems(last:10,itemTypes:[REMOVED_FROM_MERGE_QUEUE_EVENT])");
+    expect(query).toContain("checkSuites(first:50)");
+    expect(query).not.toContain("octant");
+    expect(extra).toEqual(
+      expect.arrayContaining(["-F", "owner=octant", "-F", "name=octant", "-F", "number=12"]),
+    );
+    if (observation.status !== "observed") throw new Error("expected an observation");
+    expect(observation.activity).toMatchObject({
+      behind: true,
+      awaitingApproval: ["Deploy preview", "Tests from a fork"],
+      queueRemovals: [
+        { id: "RFMQE_queue", at: "2026-11-01T11:00:00Z", reason: "failed checks" },
+        { id: "RFMQE_gone", at: "2026-11-01T11:05:00Z", reason: "" },
+      ],
+    });
+    expect(observation.activity?.merged).toBeUndefined();
+
+    const settledStanding = async (mergeStateStatus: string | undefined, mergeable: string) => {
+      const { port: other } = port((arguments_) =>
+        arguments_[0] === "api"
+          ? { exitCode: 0, stdout: JSON.stringify({ reviews: [], comments: [] }) }
+          : {
+              exitCode: 0,
+              stdout: JSON.stringify(openView({ mergeStateStatus, mergeable })),
+            },
+      );
+      const read = await other.observe(request, signal, { failures: false, activity: true });
+      return read.status === "observed" ? read.activity : undefined;
+    };
+    // Up to date, conflicting, or not yet computed by the forge.
+    expect((await settledStanding("CLEAN", "MERGEABLE"))?.behind).toBe(false);
+    expect((await settledStanding("BEHIND", "CONFLICTING"))?.behind).toBe(false);
+    expect((await settledStanding("UNKNOWN", "UNKNOWN"))?.behind).toBeUndefined();
+    expect((await settledStanding(undefined, "MERGEABLE"))?.behind).toBeUndefined();
+  });
+
+  it("names at most ten workflows awaiting approval and counts the rest", async () => {
+    const answer = standing();
+    const suites = answer.data.repository.pullRequest.commits.nodes[0]?.commit.checkSuites.nodes;
+    if (suites === undefined) throw new Error("expected check suites");
+    suites.splice(
+      0,
+      suites.length,
+      ...Array.from({ length: 12 }, (_, index) => ({
+        status: "COMPLETED",
+        conclusion: "ACTION_REQUIRED",
+        workflowRun: {
+          workflow: { name: `Workflow ${String(index).padStart(2, "0")}` },
+          pendingDeploymentRequests: { totalCount: 0 },
+        },
+      })),
+    );
+    const { port: forge } = port((arguments_) => {
+      const query = arguments_.find((argument) => argument.startsWith("query=")) ?? "";
+      if (query.includes("REMOVED_FROM_MERGE_QUEUE_EVENT")) {
+        return { exitCode: 0, stdout: JSON.stringify(answer) };
+      }
+      if (arguments_[0] === "api") {
+        return { exitCode: 0, stdout: JSON.stringify({ reviews: [], comments: [] }) };
+      }
+      return { exitCode: 0, stdout: JSON.stringify(openView({ mergeStateStatus: "CLEAN" })) };
+    });
+    const observation = await forge.observe(request, signal, { failures: false, activity: true });
+    if (observation.status !== "observed") throw new Error("expected an observation");
+    expect(observation.activity?.awaitingApproval).toHaveLength(10);
+    expect(observation.activity?.awaitingApprovalUnnamed).toBe(2);
+  });
+
+  it("still observes the pull request when the extra read fails", async () => {
+    const { run, port: forge } = port((arguments_) => {
+      const query = arguments_.find((argument) => argument.startsWith("query=")) ?? "";
+      if (query.includes("REMOVED_FROM_MERGE_QUEUE_EVENT")) return { exitCode: 1, stdout: "" };
+      if (arguments_[0] === "api") {
+        return { exitCode: 0, stdout: JSON.stringify({ reviews: [], comments: [] }) };
+      }
+      return { exitCode: 0, stdout: JSON.stringify(openView({ mergeStateStatus: "BEHIND" })) };
+    });
+    const observation = await forge.observe(request, signal, { failures: false, activity: true });
+    expect(run).toHaveBeenCalledTimes(3);
+    if (observation.status !== "observed") throw new Error("expected an observation");
+    expect(observation.activity).toMatchObject({ checks: "none", behind: true });
+    expect(observation.activity?.awaitingApproval).toBeUndefined();
+    expect(observation.activity?.queueRemovals).toBeUndefined();
+  });
+
+  it("leaves out a queue removal the host's own login made", async () => {
+    const { port: forge } = port((arguments_) => {
+      const query = arguments_.find((argument) => argument.startsWith("query=")) ?? "";
+      if (query.includes("REMOVED_FROM_MERGE_QUEUE_EVENT")) {
+        return { exitCode: 0, stdout: JSON.stringify(standing()) };
+      }
+      if (arguments_[0] === "api") {
+        return { exitCode: 0, stdout: JSON.stringify({ reviews: [], comments: [] }) };
+      }
+      return { exitCode: 0, stdout: JSON.stringify(openView({ mergeStateStatus: "CLEAN" })) };
+    });
+    const observation = await forge.observe(request, signal, { failures: false, activity: true });
+    if (observation.status !== "observed") throw new Error("expected an observation");
+    const removals = observation.activity?.queueRemovals ?? [];
+    expect(removals.map((removal) => removal.id)).toEqual(["RFMQE_queue", "RFMQE_gone"]);
+    expect(removals.map((removal) => removal.id)).not.toContain("RFMQE_mine");
+  });
+
+  it("leaves out a queue removal made because the pull request merged", async () => {
+    const answer = standing();
+    answer.data.repository.pullRequest.timelineItems.nodes.push({
+      id: "RFMQE_merged",
+      createdAt: "2026-11-01T11:10:00Z",
+      reason: "merged",
+      actor: { login: "github-merge-queue" },
+    });
+    const { port: forge } = port((arguments_) => {
+      const query = arguments_.find((argument) => argument.startsWith("query=")) ?? "";
+      if (query.includes("REMOVED_FROM_MERGE_QUEUE_EVENT")) {
+        return { exitCode: 0, stdout: JSON.stringify(answer) };
+      }
+      if (arguments_[0] === "api") {
+        return { exitCode: 0, stdout: JSON.stringify({ reviews: [], comments: [] }) };
+      }
+      return { exitCode: 0, stdout: JSON.stringify(openView({ mergeStateStatus: "CLEAN" })) };
+    });
+    const observation = await forge.observe(request, signal, { failures: false, activity: true });
+    if (observation.status !== "observed") throw new Error("expected an observation");
+    expect(observation.activity?.queueRemovals?.map((removal) => removal.id)).toEqual([
+      "RFMQE_queue",
+      "RFMQE_gone",
+    ]);
+  });
+
+  it("reads the merge commit and who merged, and nothing from a malformed commit id", async () => {
+    const merged = (mergeCommit: unknown) =>
+      port((arguments_) =>
+        arguments_[0] === "api"
+          ? { exitCode: 0, stdout: JSON.stringify({ reviews: [], comments: [] }) }
+          : {
+              exitCode: 0,
+              stdout: JSON.stringify({
+                ...openView({ mergeStateStatus: "UNKNOWN" }),
+                state: "MERGED",
+                mergeCommit,
+                mergedBy: { login: "maintainer" },
+              }),
+            },
+      );
+    const good = merged({ oid: "b".repeat(40) });
+    const observation = await good.port.observe(request, signal, {
+      failures: false,
+      activity: true,
+    });
+    // A merged pull request has no branch standing left to read.
+    expect(good.run).toHaveBeenCalledTimes(2);
+    if (observation.status !== "observed") throw new Error("expected an observation");
+    expect(observation.activity?.merged).toEqual({ commit: "b".repeat(40), by: "maintainer" });
+    expect(observation.activity?.behind).toBeUndefined();
+    for (const malformed of [{ oid: "b".repeat(39) }, { oid: "not-a-sha" }, null, "b".repeat(40)]) {
+      const bad = await merged(malformed).port.observe(request, signal, {
+        failures: false,
+        activity: true,
+      });
+      if (bad.status !== "observed") throw new Error("expected an observation");
+      expect(bad.activity?.merged).toBeUndefined();
+    }
   });
 
   it("calls checks settled only once none on the head is still running", async () => {
@@ -1887,7 +2165,7 @@ describe("CI logs and reruns for a thread's agent", () => {
       "7",
       "--failed",
       "--repo",
-      "octant/octant",
+      "github.com/octant/octant",
     ]);
     const named = await forge.planCiRerun(request, { check: "lint", maxReruns: 3 }, signal);
     expect(named).toEqual({
@@ -1904,7 +2182,7 @@ describe("CI logs and reruns for a thread's agent", () => {
       "--job",
       "71",
       "--repo",
-      "octant/octant",
+      "github.com/octant/octant",
     ]);
     expect(await forge.planCiRerun(request, { check: "build", maxReruns: 3 }, signal)).toEqual({
       status: "refused",
@@ -2048,8 +2326,52 @@ describe("CI logs and reruns for a thread's agent", () => {
       "--job",
       "70",
       "--repo",
-      "octant/octant",
+      "github.com/octant/octant",
     ]);
+  });
+
+  it("reads and reruns a failing job on an Enterprise host, and treats a link on another host as an outside service's", async () => {
+    const enterprise = { ...request, host: "code.example.com" };
+    const { run, port: forge } = port((arguments_) => {
+      if (arguments_[1] === "view" && arguments_[0] === "pr") return head("h2");
+      if (arguments_[1] === "checks") {
+        return checks([
+          {
+            name: "test",
+            bucket: "fail",
+            link: "https://code.example.com/octant/octant/actions/runs/7/job/70",
+          },
+          { name: "mirror", bucket: "fail", link: actionsLink(8, 80) },
+        ]);
+      }
+      if (arguments_.includes("--log-failed")) return { exitCode: 0, stdout: "failed here\n" };
+      if (arguments_[0] === "run" && arguments_[1] === "view") return runOn("h2");
+      return { exitCode: 0, stdout: "" };
+    });
+
+    expect(
+      await forge.readCiLogs(enterprise, { tailLines: 200, maxBytes: 32_768 }, signal),
+    ).toMatchObject({
+      status: "read",
+      logs: [
+        { check: "test", status: "log", log: "failed here" },
+        { check: "mirror", status: "no-log", reason: "external" },
+      ],
+    });
+    expect(run.mock.calls.find(([arguments_]) => arguments_.includes("--log-failed"))?.[0]).toEqual(
+      expect.arrayContaining(["--repo", "code.example.com/octant/octant"]),
+    );
+    const plan = await forge.planCiRerun(enterprise, { check: "test", maxReruns: 3 }, signal);
+    expect(plan).toEqual({
+      status: "planned",
+      headSha: "h2",
+      maxReruns: 3,
+      runs: [{ runId: "7", jobId: "70", checks: ["test"], attempt: 1 }],
+    });
+    expect(await forge.planCiRerun(enterprise, { check: "mirror", maxReruns: 3 }, signal)).toEqual({
+      status: "refused",
+      reason: "external-check",
+    });
   });
 
   it("neither reads nor reruns a job a link pairs with a run that does not hold it", async () => {
@@ -2174,3 +2496,82 @@ describe("CI logs and reruns for a thread's agent", () => {
     });
   });
 });
+
+/** An open pull request as `gh pr view --json` prints it for a watch. */
+function openView(overrides: { mergeStateStatus?: string | undefined; mergeable?: string }) {
+  return {
+    state: "OPEN",
+    headRefOid: "h".repeat(40),
+    headRefName: "feature/x",
+    baseRefName: "main",
+    mergeable: overrides.mergeable ?? "MERGEABLE",
+    autoMergeRequest: null,
+    reviewDecision: "",
+    statusCheckRollup: [],
+    ...(overrides.mergeStateStatus === undefined
+      ? {}
+      : { mergeStateStatus: overrides.mergeStateStatus }),
+  };
+}
+
+/** The extra read's answer: two runs awaiting approval and three queue removals. */
+function standing() {
+  const suite = (
+    name: string | undefined,
+    status: string,
+    conclusion: string | null,
+    pending = 0,
+  ) => ({
+    status,
+    conclusion,
+    workflowRun:
+      name === undefined
+        ? null
+        : { workflow: { name }, pendingDeploymentRequests: { totalCount: pending } },
+  });
+  return {
+    data: {
+      viewer: { login: "me" },
+      repository: {
+        pullRequest: {
+          timelineItems: {
+            nodes: [
+              {
+                id: "RFMQE_queue",
+                createdAt: "2026-11-01T11:00:00Z",
+                reason: "failed checks",
+                actor: { login: "github-merge-queue" },
+              },
+              {
+                id: "RFMQE_mine",
+                createdAt: "2026-11-01T11:02:00Z",
+                reason: "manual",
+                actor: { login: "me" },
+              },
+              { id: "RFMQE_gone", createdAt: "2026-11-01T11:05:00Z", actor: null },
+            ],
+          },
+          commits: {
+            nodes: [
+              {
+                commit: {
+                  oid: "h".repeat(40),
+                  checkSuites: {
+                    nodes: [
+                      suite("CI", "COMPLETED", "SUCCESS"),
+                      suite("Tests from a fork", "COMPLETED", "ACTION_REQUIRED"),
+                      suite("Deploy preview", "WAITING", null, 1),
+                      suite("Tests from a fork", "COMPLETED", "ACTION_REQUIRED"),
+                      suite(undefined, "COMPLETED", "ACTION_REQUIRED"),
+                      suite("Lint", "QUEUED", null),
+                    ],
+                  },
+                },
+              },
+            ],
+          },
+        },
+      },
+    },
+  };
+}

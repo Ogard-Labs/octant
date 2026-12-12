@@ -1,7 +1,8 @@
 import { act, render, screen } from "@testing-library/react";
+import userEvent from "@testing-library/user-event";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
-import { TurnHeader, TurnLiveLine, turnTimeTitle } from "./TurnHeader";
+import { TurnHeader, TurnLiveLine, TurnTime, turnTimeTitle } from "./TurnHeader";
 
 describe("TurnHeader", () => {
   it("keeps successful reply status without a Completed word and leaves the actions to the reply's end", () => {
@@ -120,5 +121,26 @@ describe("TurnHeader", () => {
       render(<TurnHeader outcome="running" />);
       expect(screen.getByText("Working…")).toBeVisible();
     });
+  });
+});
+
+describe("TurnTime", () => {
+  it("offers a prompt link of a sent message beside Copy message", async () => {
+    const user = userEvent.setup();
+    const writeText = vi.fn(async () => undefined);
+    Object.defineProperty(navigator, "clipboard", { configurable: true, value: { writeText } });
+    render(<TurnTime copyValue="Plan the launch" linkMode="work" />);
+
+    expect(screen.getByRole("button", { name: "Copy message" })).toBeVisible();
+    await user.click(await screen.findByRole("button", { name: "Copy prompt link" }));
+
+    expect(writeText).toHaveBeenCalledWith("octant://work/new?prompt=Plan%20the%20launch");
+  });
+
+  it("offers no prompt link for a message with nothing a link can carry", async () => {
+    render(<TurnTime copyValue={"\u200B"} linkMode="chat" />);
+    await act(async () => vi.dynamicImportSettled());
+
+    expect(screen.queryByRole("button", { name: "Copy prompt link" })).toBeNull();
   });
 });

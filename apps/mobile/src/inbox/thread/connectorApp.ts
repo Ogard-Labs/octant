@@ -1,0 +1,232 @@
+import type { MobileRemoteTransport } from "@octant/client-runtime";
+import { decodeHostAnswer } from "@octant/contracts";
+import type { ConnectorAppToolCall } from "@octant/client-runtime/connector-app-calls";
+import {
+  ConnectorAppHostOutcome,
+  ConnectorAppRunOutcome,
+  ConnectorAppToolCallOutcome,
+  type ConnectorAppHostAsk,
+  type ConnectorAppHostRequest,
+  type ConnectorAppPermission,
+  type ConnectorAppRunRequest,
+  type ConnectorAppToolCallRequest,
+} from "@octant/contracts/connector-apps";
+
+/*
+ * The phone's side of a connector app: asking the host for the app a call
+ * kept, and the rules its WebView is held to. Kept apart from the view so
+ * they can be checked without drawing a WebView.
+ */
+
+export type KeptConnectorApp = Extract<ConnectorAppRunOutcome, { readonly kind: "ready" }>;
+
+/** The turn whose calls' apps the phone draws, and the host it asks. */
+export interface ConnectorAppTurn {
+  readonly transport: MobileRemoteTransport;
+  /** The paired computer's address, which the app's page is loaded from. */
+  readonly origin: string;
+  readonly mode: "work" | "code";
+  readonly threadId: string;
+  /** A Work turn's request id or a Code operation id. */
+  readonly turnId: string;
+}
+
+const UNREACHABLE = "Octant could not reach the computer for this app.";
+
+/**
+ * Asks the host for the app one call kept: its row facts, and with `run` a
+ * one-load ticket for its page. A host that cannot be reached or answers out
+ * of contract is an unavailable app, never a throw.
+ */
+export async function askForConnectorApp(
+  turn: ConnectorAppTurn,
+  toolCallId: string,
+  run: boolean,
+  scheme: "light" | "dark",
+): Promise<ConnectorAppRunOutcome> {
+  const request: ConnectorAppRunRequest = {
+    mode: turn.mode,
+    threadId: turn.threadId,
+    turnId: turn.turnId,
+    toolCallId,
+    run,
+    platform: "mobile",
+    ...(run ? { scheme } : {}),
+  };
+  try {
+    const response = await turn.transport.authenticatedFetch({
+      method: "POST",
+      path: "/api/canvas/connector-app-run",
+      body: JSON.stringify(request),
+    });
+    if (!response.ok) return { kind: "unavailable", reason: UNREACHABLE };
+    return decodeHostAnswer(ConnectorAppRunOutcome)(await response.json());
+  } catch {
+    return { kind: "unavailable", reason: UNREACHABLE };
+  }
+}
+
+/**
+ * Asks the computer for a tool call the app's page made. The answer waits
+ * while the computer asks a person; aborting (Stop, or the view going away)
+ * withdraws the ask. A computer that cannot be reached is a refusal.
+ */
+export async function askForConnectorAppCall(
+  turn: ConnectorAppTurn,
+  toolCallId: string,
+  call: ConnectorAppToolCall,
+  signal: AbortSignal,
+): Promise<ConnectorAppToolCallOutcome> {
+  const request: ConnectorAppToolCallRequest = {
+    mode: turn.mode,
+    threadId: turn.threadId,
+    turnId: turn.turnId,
+    toolCallId,
+    name: call.name,
+    inputJson: call.inputJson,
+  };
+  try {
+    const response = await turn.transport.authenticatedFetch({
+      method: "POST",
+      path: "/api/extensions/app-tool-calls",
+      body: JSON.stringify(request),
+      signal,
+    });
+    if (!response.ok) return { kind: "refused", reason: "failed" };
+    return decodeHostAnswer(ConnectorAppToolCallOutcome)(await response.json());
+  } catch {
+    return { kind: "refused", reason: "failed" };
+  }
+}
+
+/**
+ * Asks the computer for one of the app's other requests: a read of its
+ * server, a note, a message or a save, under the same checks and asks as on
+ * the computer. A computer that cannot be reached is a refusal.
+ */
+export async function askForConnectorAppRequest(
+  turn: ConnectorAppTurn,
+  toolCallId: string,
+  ask: ConnectorAppHostAsk,
+  signal: AbortSignal,
+): Promise<ConnectorAppHostOutcome> {
+  const request: ConnectorAppHostRequest = {
+    mode: turn.mode,
+    threadId: turn.threadId,
+    turnId: turn.turnId,
+    toolCallId,
+    request: ask,
+  };
+  try {
+    const response = await turn.transport.authenticatedFetch({
+      method: "POST",
+      path: "/api/extensions/app-requests",
+      body: JSON.stringify(request),
+      signal,
+    });
+    if (!response.ok) return { kind: "refused", reason: "failed" };
+    return decodeHostAnswer(ConnectorAppHostOutcome)(await response.json());
+  } catch {
+    return { kind: "refused", reason: "failed" };
+  }
+}
+
+/** An app runs as soon as its row is shown, unless Strict holds it for Run. */
+export function connectorAppOpening(app: Pick<KeptConnectorApp, "strict">): "run" | "wait" {
+  return app.strict ? "wait" : "run";
+}
+
+const ORIGIN = /^https?:\/\/[^/?#@\s]+$/;
+const TICKETED_PAGE = /^\/api\/canvas\/design-page\?ticket=[A-Za-z0-9_-]{43}$/;
+
+/**
+ * The absolute address the WebView loads: the ticketed page on the paired
+ * computer's own address, and nothing else. Undefined when either part is not
+ * what the host is allowed to hand out. The address is written as the WebView
+ * reports it back (lower case, no default port), since the load check
+ * compares the two exactly.
+ */
+export function connectorAppPageUrl(origin: string, page: string): string | undefined {
+  const base = (origin.endsWith("/") ? origin.slice(0, -1) : origin)
+    .toLowerCase()
+    .replace(/^(https:\/\/[^/]+):443$/, "$1")
+    .replace(/^(http:\/\/[^/]+):80$/, "$1");
+  if (!ORIGIN.test(base) || !TICKETED_PAGE.test(page)) return undefined;
+  return `${base}${page}`;
+}
+
+/** The page the WebView shows and the origins its policy lets it frame. */
+export interface ConnectorAppShownPage {
+  readonly url: string;
+  readonly frameOrigins: ReadonlyArray<string>;
+}
+
+/** An address the WebView is about to load, and whether it is the page's own frame. */
+export interface ConnectorAppLoadRequest {
+  readonly url: string;
+  readonly isTopFrame: boolean;
+}
+
+/** A subframe's document that comes from the page itself and so reaches nothing. */
+const LOCAL_FRAME = /^(?:blob:|about:blank$|about:srcdoc$)/;
+const HTTPS_ORIGIN = /^https:\/\/([a-z0-9.-]+)(?::([0-9]{1,5}))?(?:[/?#]|$)/;
+
+/** The `https:` origin of an address, written as the host's policy writes it. */
+function httpsOrigin(address: string): string | undefined {
+  const match = HTTPS_ORIGIN.exec(address.toLowerCase());
+  if (match === null) return undefined;
+  const port = match[2] === undefined || match[2] === "443" ? "" : `:${match[2]}`;
+  return `https://${match[1] ?? ""}${port}`;
+}
+
+/**
+ * Whether the WebView may load `requested` while it shows `page`. The page's
+ * own frame loads the one ticketed page or a blank document and nothing else:
+ * a link, a form, a script or a redirect that leaves the page is refused. iOS
+ * also asks for every subframe, and the page's policy already lets it frame
+ * `blob:` and its declared frame origins, so a subframe may load those and a
+ * blank or `srcdoc` document as well; a refusal there would break an app the
+ * policy admits.
+ */
+export function connectorAppAllowsLoad(
+  page: ConnectorAppShownPage,
+  requested: ConnectorAppLoadRequest,
+): boolean {
+  if (requested.url === page.url || requested.url === "about:blank") return true;
+  if (requested.isTopFrame) return false;
+  if (LOCAL_FRAME.test(requested.url)) return true;
+  const origin = httpsOrigin(requested.url);
+  return (
+    origin !== undefined && page.frameOrigins.some((declared) => httpsOrigin(declared) === origin)
+  );
+}
+
+/**
+ * What the WebView may grant the page: the camera and microphone prompt only
+ * when the app declared one of them, and location only when it declared it.
+ */
+export function connectorAppWebViewGrants(permissions: ReadonlyArray<ConnectorAppPermission>): {
+  readonly mediaCapturePermissionGrantType: "prompt" | "deny";
+  readonly geolocationEnabled: boolean;
+} {
+  const media = permissions.includes("camera") || permissions.includes("microphone");
+  return {
+    mediaCapturePermissionGrantType: media ? "prompt" : "deny",
+    geolocationEnabled: permissions.includes("geolocation"),
+  };
+}
+
+const LEFT_OUT_WORDS = {
+  input: "The call's input was too large to keep, so the app does not have it.",
+  result: "The call's result was too large to keep, so the app does not have it.",
+  both: "The call's input and result were too large to keep, so the app has neither.",
+} as const;
+
+export function connectorAppLeftOutNote(leftOut: KeptConnectorApp["leftOut"]): string | undefined {
+  const input = leftOut.includes("input");
+  const result = leftOut.includes("result");
+  if (input && result) return LEFT_OUT_WORDS.both;
+  if (input) return LEFT_OUT_WORDS.input;
+  if (result) return LEFT_OUT_WORDS.result;
+  return undefined;
+}

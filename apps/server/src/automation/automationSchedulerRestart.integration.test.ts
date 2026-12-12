@@ -2,13 +2,14 @@ import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { Schema } from "effect";
-import { afterEach, describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import {
   deriveAutomationOccurrenceKey,
   type AutomationDefinition,
   type UtcTimestamp,
 } from "@octant/contracts";
 import { EventActor } from "@octant/contracts/events";
+import type { AutomationFollowUpThreadFacts } from "@octant/domain";
 import { Journal } from "../persistence/journal";
 import { applyMigrations, MIGRATIONS } from "../persistence/migrations";
 import { catchUpProjection } from "../persistence/projection";
@@ -22,6 +23,10 @@ import {
 } from "./automationEventStore";
 import { hydrateAutomationProjection, type AutomationProjection } from "./automationProjection";
 import { automationRunIdForOccurrence } from "./automationRunIdentity";
+import {
+  AutomationDispatchService,
+  buildAutomationAuthorityFactsFromHost,
+} from "./automationDispatchService";
 import { AutomationSchedulerService } from "./automationSchedulerService";
 import { AUTOMATION_TEST_IDS, automationDefinitionFixture } from "./automationTestFixtures";
 
@@ -132,6 +137,7 @@ describe("automation scheduler restart recovery", () => {
       },
       appendRunCreated: (input) => first.store.appendRunCreated(input),
       appendRunStatusChanged: (input) => first.store.appendRunStatusChanged(input),
+      transaction: (body) => body(),
       replayEach: (apply) => first.store.replayEach(apply),
     };
     const crashing = new AutomationSchedulerService({
@@ -414,5 +420,107 @@ describe("automation scheduler restart recovery", () => {
     expect(scheduler.runPass().claimedRunIds).toHaveLength(0);
     expect(offers).toHaveLength(0);
     connection.close();
+  });
+
+  it("offers a held run again after a restart and sends its turn once", async () => {
+    const path = storePath("octant-scheduler-held-in-thread-");
+    const origin = "aa000000-0000-4000-8000-0000000000f3";
+    const definition = intervalDefinition({
+      missedRunPolicy: "skip" as never,
+      targetPolicy: "same-thread",
+      originThreadId: origin as never,
+    });
+    const idle: AutomationFollowUpThreadFacts = {
+      kind: "present",
+      projectId: String(definition.projectId),
+      archived: false,
+      done: false,
+      busy: false,
+      providerInstanceId: String(definition.executionProfile.providerInstanceId),
+      modelId: String(definition.executionProfile.modelId),
+    };
+    const launch = vi.fn(async () => ({
+      kind: "accepted" as const,
+      runtimeReceipt: "work-turn:held",
+      acceptedAt: "2026-08-10T13:10:00.000Z" as UtcTimestamp,
+    }));
+    const dispatcherFor = (session: Session, thread: AutomationFollowUpThreadFacts, now: string) =>
+      new AutomationDispatchService({
+        store: session.store,
+        projection: session.projection,
+        code: {
+          createApprovalGatedThread: vi.fn(),
+          startOrRecoverFirstTurn: vi.fn(),
+        },
+        work: {
+          available: true,
+          unavailableReason: undefined,
+          createThread: vi.fn(),
+          startOrRecoverFirstTurn: launch,
+        },
+        capacity: { admit: () => ({ kind: "admitted", release: () => undefined }) },
+        resolveFacts: () =>
+          buildAutomationAuthorityFactsFromHost({
+            hostId: "local",
+            project: {
+              id: definition.projectId,
+              type: definition.mode,
+              lifecycle: "active",
+              version: definition.projectVersion,
+              binding: { canonicalRoot: "/tmp/project" },
+              bindingHistory: [
+                {
+                  revisionId: AUTOMATION_TEST_IDS.bindingRevision,
+                  currentBinding: { canonicalRoot: "/tmp/project" },
+                },
+              ],
+            } as never,
+            providerInstance: { id: AUTOMATION_TEST_IDS.providerInstance, enabled: true } as never,
+            providerSupportsModel: true,
+            executionProfileMatches: true,
+            authorityDigestMatches: true,
+            codeBindingMatches: true,
+            workBindingMatches: true,
+          }),
+        readFollowUpThread: () => thread,
+        now: () => now as UtcTimestamp,
+      });
+
+    // The run comes due while the person's turn is running, so it waits.
+    const first = openSession(path);
+    first.store.appendDefinitionCreated({ automation: definition });
+    const claimed = first.scheduler(() => "2026-08-10T13:00:10.000Z").runPass();
+    const runId = claimed.claimedRunIds[0];
+    if (runId === undefined) throw new Error("expected a claimed run");
+    await dispatcherFor(first, { ...idle, busy: true }, "2026-08-10T13:00:20.000Z").dispatchNow(
+      definition.id,
+      runId,
+    );
+    expect(launch).not.toHaveBeenCalled();
+    expect(first.projection.getRun(runId)?.lifecycle).toBe("dispatching");
+    first.connection.close();
+
+    // After the restart the scheduler offers the held run again, and once the
+    // thread is free its turn goes out once.
+    const second = openSession(path);
+    // A held run is offered on every pass rather than recovered through a
+    // lease, so the restart journals nothing for it.
+    const scheduler = second.scheduler(() => "2026-08-10T13:10:00.000Z");
+    const before = journalEventCount(second.connection);
+    expect(scheduler.runPass().recoveredRunIds).toEqual([]);
+    expect(journalEventCount(second.connection)).toBe(before);
+    expect(second.offers.map((offer) => offer.run.id)).toEqual([runId]);
+    const dispatcher = dispatcherFor(second, idle, "2026-08-10T13:10:00.000Z");
+    await dispatcher.dispatchNow(definition.id, runId);
+    await dispatcher.dispatchNow(definition.id, runId);
+    expect(launch).toHaveBeenCalledTimes(1);
+    expect(launch).toHaveBeenCalledWith(expect.objectContaining({ threadId: origin }));
+    expect(second.projection.getRun(runId)?.lifecycle).toBe("running");
+    scheduler.runPass();
+    expect(second.offers.map((offer) => offer.run.id)).toEqual([runId]);
+    expect(
+      second.projection.listRuns({ automationId: definition.id, limit: 10 }).runs,
+    ).toHaveLength(1);
+    second.connection.close();
   });
 });

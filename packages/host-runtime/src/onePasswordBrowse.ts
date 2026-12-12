@@ -12,8 +12,8 @@ const ID = /^[a-z0-9]{26}$/i;
 /** What a secret reference may hold between its slashes without being quoted. */
 const REFERENCE_PART = /^[A-Za-z0-9_.-]{1,64}$/;
 const MAX_LABEL_LENGTH = 128;
-/** A one-time code's field holds its seed, which is no value a command wants. */
-const UNREADABLE_TYPES = new Set(["OTP", "FILE", "SSHKEY"]);
+/** Binary attachments and SSH keys cannot be read as a plain text secret value. */
+const UNREADABLE_TYPES = new Set(["FILE", "SSHKEY"]);
 
 /** The arguments that list one step, or undefined where a step's ids are not ids. */
 export function onePasswordBrowseArguments(
@@ -97,11 +97,13 @@ function fieldEntry(
     return undefined;
   const name = plainLabel(row.label) ?? id;
   const sectionName = isRecord(section) ? plainLabel(section.label) : undefined;
+  const otp = type === "OTP";
   return {
     id: sectionId === undefined ? id : `${sectionId}/${id}`,
     label: sectionName === undefined ? name : `${sectionName} · ${name}`,
-    // By id, so a renamed vault, item or field still answers.
-    reference: `op://${step.vaultId}/${step.itemId}/${sectionId === undefined ? "" : `${sectionId}/`}${id}`,
+    // By id, so a renamed vault, item or field still answers. OTP fields ask
+    // for `?attribute=otp` so `op read` returns the live code, never the seed.
+    reference: `op://${step.vaultId}/${step.itemId}/${sectionId === undefined ? "" : `${sectionId}/`}${id}${otp ? "?attribute=otp" : ""}`,
   };
 }
 

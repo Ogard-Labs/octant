@@ -190,6 +190,48 @@ export function providerCliUpdateArgs(
 }
 
 /**
+ * How a missing Claude Code or Codex is installed: the host fetches the
+ * maker's installer script from this address over HTTPS, writes it to a fresh
+ * file, and runs that file with the program and arguments here, never
+ * through a shell command string. Codex's script is told not to prompt
+ * (`CODEX_NON_INTERACTIVE`). Neither needs Node or npm.
+ */
+export interface ProviderCliInstallPlan {
+  readonly scriptUrl: string;
+  /** A program found on `PATH` that runs the script file. */
+  readonly program: "bash" | "sh" | "powershell.exe";
+  /** The arguments before the script file's path, which is always last. */
+  readonly argsBeforeScript: ReadonlyArray<string>;
+  readonly scriptExtension: ".sh" | ".ps1";
+  readonly environment: Readonly<Record<string, string>>;
+}
+
+const WINDOWS_SCRIPT_ARGS = [
+  "-NoProfile",
+  "-NonInteractive",
+  "-ExecutionPolicy",
+  "Bypass",
+  "-File",
+];
+
+export function providerCliInstallPlan(
+  driverKind: ProviderDriverKind,
+  platform: string,
+): ProviderCliInstallPlan | undefined {
+  if (driverKind !== "claude" && driverKind !== "codex") return undefined;
+  const windows = platform === "win32";
+  const base =
+    driverKind === "claude" ? "https://claude.ai/install" : "https://chatgpt.com/codex/install";
+  return {
+    scriptUrl: `${base}${windows ? ".ps1" : ".sh"}`,
+    program: windows ? "powershell.exe" : driverKind === "claude" ? "bash" : "sh",
+    argsBeforeScript: windows ? WINDOWS_SCRIPT_ARGS : [],
+    scriptExtension: windows ? ".ps1" : ".sh",
+    environment: driverKind === "codex" ? { CODEX_NON_INTERACTIVE: "1" } : {},
+  };
+}
+
+/**
  * The npm package whose `latest` dist-tag names the newest release of a CLI that
  * Octant can already update. Only a CLI whose official distribution is that
  * package is listed; any other CLI has no check and shows no "update available".
@@ -224,6 +266,25 @@ export function isNewerProviderRelease(latest: string, installed: string): boole
     if (difference !== 0) return difference > 0;
   }
   return false;
+}
+
+/**
+ * Whether a runtime's reported version is at least `floor`, as a release:
+ * a prerelease such as `2.1.330-beta.1` predates `2.1.330`, while
+ * `2.1.331-beta.1` is newer than `2.1.330`. Shared by drivers and Settings UI.
+ */
+export function isAtLeastProviderRelease(
+  version: string,
+  floor: readonly [number, number, number],
+): boolean {
+  const match = /^(\d+)\.(\d+)\.(\d+)(-)?/.exec(version.trim());
+  if (match === null) return false;
+  const core = [Number(match[1]), Number(match[2]), Number(match[3])];
+  for (const [index, part] of core.entries()) {
+    const floorPart = floor[index] ?? 0;
+    if (part !== floorPart) return part > floorPart;
+  }
+  return match[4] === undefined;
 }
 
 export function supportsProviderCliUpdate(driverKind: ProviderDriverKind): boolean {
@@ -287,6 +348,30 @@ export function isNativeHarnessDriverKind(
  */
 export function providerKeepsConversation(driverKind: ProviderDriverKind): boolean {
   return !(isNativeHarnessDriverKind(driverKind) || isMediaProfileDriverKind(driverKind));
+}
+
+/**
+ * Whether the provider's own session can be copied to another account of the
+ * same provider, so a thread moved between the two may keep it. The host's
+ * account session carrier keeps the text handoff for every provider this does
+ * not name, and the server's driver factory test pins that each one it names
+ * builds a driver that can carry a session. A window that told the person
+ * their session might come along for any other provider promised a copy the
+ * host never tries.
+ */
+export function providerCopiesSessionBetweenAccounts(driverKind: ProviderDriverKind): boolean {
+  return driverKind === "claude";
+}
+
+/**
+ * Whether two instances of this driver are accounts of one provider, which
+ * list the same models under the same names. An endpoint driver
+ * (`openai-compatible` and its kind) and an added ACP agent share only the
+ * driver: each instance is a service of its own, and a model id one of them
+ * names says nothing about the same id on another.
+ */
+export function providerInstancesAreAccounts(driverKind: ProviderDriverKind): boolean {
+  return providerKeepsConversation(driverKind) && driverKind !== "acp-agent";
 }
 
 function nextVersion(version: AggregateVersion): AggregateVersion {
@@ -2479,9 +2564,39 @@ export function changeClaudeConfiguration(
   // account to publish to, so moving to one turns it off.
   const keepsArtifactDelivery =
     current.configuration.artifactDelivery === true && normalized.authentication === "subscription";
+  // Code Mode is the person's own switch too, never part of an account edit.
+  // Claude Code refuses Code Mode through a gateway, so moving to one turns it off.
+  const keepsCodeMode =
+    current.configuration.codeMode === true && normalized.authentication !== "gateway";
   return {
     ...current,
-    configuration: keepsArtifactDelivery ? { ...normalized, artifactDelivery: true } : normalized,
+    configuration: {
+      ...normalized,
+      ...(keepsArtifactDelivery ? { artifactDelivery: true as const } : {}),
+      ...(keepsCodeMode ? { codeMode: true as const } : {}),
+    },
+    version: nextVersion(current.version),
+    updatedAt: input.updatedAt,
+  };
+}
+
+/**
+ * Turns Claude Code's experimental Code Mode on or off for this account.
+ * Turning it on works for a claude.ai sign-in or direct API-key account;
+ * Claude Code refuses Code Mode through a gateway. It changes no process
+ * input of a running session: the driver reads the switch again on each launch.
+ */
+export function setClaudeCodeMode(
+  current: ClaudeProviderInstance,
+  input: { readonly enabled: boolean; readonly updatedAt: UtcTimestamp },
+): ClaudeProviderInstance {
+  if (input.enabled && current.configuration.authentication === "gateway") {
+    reject("invalid-authentication", "Claude Code Mode does not work through a gateway account.");
+  }
+  const { codeMode: _previous, ...rest } = current.configuration;
+  return {
+    ...current,
+    configuration: input.enabled ? { ...rest, codeMode: true } : rest,
     version: nextVersion(current.version),
     updatedAt: input.updatedAt,
   };

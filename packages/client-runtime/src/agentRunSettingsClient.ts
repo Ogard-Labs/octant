@@ -1,7 +1,6 @@
 import {
   type AgentRunConcurrency,
   type HostResourcePolicy,
-  HostResourceBudgetSnapshot,
   AgentRunPolicySettings,
   type AgentRunSelectableCreationPosture,
   decodeHostAnswer,
@@ -14,8 +13,12 @@ export interface AgentRunSettingsClientOptions {
 }
 
 export interface AgentRunSettingsClient {
+  /**
+   * This host, for the clients that load with the Settings page: the playbook
+   * limits and the resource figures (`readHostResourceBudget`).
+   */
+  readonly playbookHost?: AgentRunSettingsClientOptions;
   current(): Promise<AgentRunPolicySettings>;
-  resources?(): Promise<HostResourceBudgetSnapshot>;
   update(input: {
     readonly workingTimeLimitMinutes?: number;
     /** Absent keeps the current choice. */
@@ -51,16 +54,9 @@ export function createAgentRunSettingsClient(
   validateLoopbackBaseUrl(options.baseUrl);
   const headers = { "x-octant-window-capability": options.windowCapability };
   return {
-    async resources() {
-      const body = await requestJson(
-        options.fetch,
-        new URL("/api/agent-run-settings/resources", options.baseUrl).toString(),
-        { method: "GET", headers },
-      );
-      return decodeHostAnswer(HostResourceBudgetSnapshot)(body);
-    },
+    playbookHost: options,
     async current() {
-      const body = await requestJson(
+      const body = await requestAgentRunSettingsJson(
         options.fetch,
         new URL("/api/agent-run-settings", options.baseUrl).toString(),
         { method: "GET", headers },
@@ -68,7 +64,7 @@ export function createAgentRunSettingsClient(
       return decodeSettings(body);
     },
     async update(input) {
-      const body = await requestJson(
+      const body = await requestAgentRunSettingsJson(
         options.fetch,
         new URL("/api/agent-run-settings", options.baseUrl).toString(),
         {
@@ -93,7 +89,8 @@ function decodeSettings(body: unknown): AgentRunPolicySettings {
   }
 }
 
-async function requestJson(
+/** One request to the settings routes, with their failures as typed values. */
+export async function requestAgentRunSettingsJson(
   fetchImpl: typeof globalThis.fetch,
   url: string,
   init: RequestInit,

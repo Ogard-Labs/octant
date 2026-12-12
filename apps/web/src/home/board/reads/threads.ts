@@ -1,3 +1,4 @@
+import { ASK_PRESENTATION, THREAD_STATUS_PRESENTATION } from "@octant/theme/status-presentation";
 import { useMemo } from "react";
 import { compactRelativeTimeLabel } from "../../../lib/relativeTime";
 import { useMinuteNow } from "../../../polling/useMinuteTick";
@@ -8,7 +9,7 @@ import { useActiveAgentRuns } from "../../useActiveAgentRuns";
 import { buildWorkingNowRows, type WorkingNowRow, type WorkingNowThread } from "../../workingNow";
 import { LOADING, readyReading, type HomeBoardRow, type HomeWidgetReading } from "../reading";
 import { boardRowOf } from "./rows";
-import type { HomeBoardSources, WorkingThreadsReadSource } from "./sources";
+import type { HomeBoardSources, PinnedCodeThreadEntry, WorkingThreadsReadSource } from "./sources";
 
 /**
  * Threads that are running, then agent runs whose thread is resting, from the
@@ -120,5 +121,71 @@ export function useRecentThreadsReading(sources: HomeBoardSources): HomeWidgetRe
         };
       });
     return readyReading(rows);
+  }, [now, source]);
+}
+
+function pinnedThreadState(entry: PinnedCodeThreadEntry): {
+  readonly glyph: HomeBoardRow["glyph"];
+  readonly tone: HomeBoardRow["tone"];
+  readonly label: string;
+} {
+  if (entry.awaitingInput === true || entry.awaitingKind !== undefined) {
+    const question = entry.awaitingKind === "user-input";
+    const ask = ASK_PRESENTATION[question ? "user-input" : "approval"];
+    // A pinned row shows no state word, so the glyph's name is the only
+    // statement of the wait: it says it in full rather than in the
+    // sidebar's one word beside its visible word.
+    return {
+      tone: ask.tone,
+      glyph: ask.glyph,
+      label: question ? "Waiting for your answer" : "Waiting for approval",
+    };
+  }
+  if (entry.executing === true) return THREAD_STATUS_PRESENTATION.working;
+  if (entry.markedDone === true || entry.completedAt !== undefined) {
+    return THREAD_STATUS_PRESENTATION.done;
+  }
+  return { glyph: "thread", tone: "neutral", label: "Pinned thread" };
+}
+
+/**
+ * Active Code threads the person pinned, read directly from window memory so
+ * Home lists the same pinned threads across Chat, Work, and Code.
+ */
+export function usePinnedThreadsReading(sources: HomeBoardSources): HomeWidgetReading {
+  const source = sources.pinnedThreads;
+  const now = useMinuteNow(sources.now);
+  return useMemo(() => {
+    const pinned = source.threads
+      .filter(
+        (entry) =>
+          entry.pinned === true &&
+          entry.lifecycle !== "archived" &&
+          entry.projectConversation !== true,
+      )
+      .toSorted(
+        (left, right) =>
+          (right.updatedAt ?? "").localeCompare(left.updatedAt ?? "") ||
+          left.title.localeCompare(right.title),
+      );
+    return readyReading(
+      pinned.map((entry): HomeBoardRow => {
+        const state = pinnedThreadState(entry);
+        return {
+          id: `pinned:${entry.threadId}`,
+          glyph: state.glyph,
+          tone: state.tone,
+          label: state.label,
+          title: entry.title,
+          meta: [
+            source.projectNames.get(entry.projectId) ?? "",
+            entry.branch ?? "",
+            entry.updatedAt === undefined ? "" : compactRelativeTimeLabel(entry.updatedAt, now),
+          ],
+          ...(entry.updatedAt === undefined ? {} : { at: entry.updatedAt }),
+          onOpen: () => source.onOpenThread(entry.threadId),
+        };
+      }),
+    );
   }, [now, source]);
 }

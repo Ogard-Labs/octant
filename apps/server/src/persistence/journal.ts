@@ -132,6 +132,15 @@ export class Journal {
   /** In-memory projections mutated inside the outermost open transaction, rehydrated on rollback. */
   #touchedInMemory: Set<Projection> | undefined;
   readonly #batchCheckpointStatements = new Map<string, SqliteStatement>();
+  #cachedProjectionList: ReadonlyArray<Projection> | undefined;
+  #cachedDerivedNames: ReadonlySet<string> = new Set();
+  readonly #projectionsByAggregateType = new Map<
+    string,
+    {
+      readonly authoritative: ReadonlyArray<Projection>;
+      readonly derived: ReadonlyArray<Projection>;
+    }
+  >();
   readonly #hasActorJson: boolean;
   readonly #selectHead: SqliteStatement;
   readonly #insertEvent: SqliteStatement;
@@ -603,25 +612,24 @@ export class Journal {
           throw new JournalWriteFailed({ operation: "append" });
         }
         const projections = this.#projections.all();
-        const authoritative = projections.filter((projection) => projection.derived !== true);
-        const derived = projections.filter((projection) => projection.derived === true);
+        const aggregateType = request.aggregate.aggregateType;
+        const { authoritative, derived } = this.#projectionsFor(projections, aggregateType);
         // A derived view with a quarantine row is held: it skips every later
         // event and keeps its checkpoint, so its lag stays visible until
         // db:rebuild replays it whole. Applying it past the gap would report a
         // view that silently missed an event as current.
         const held = new Set<string>();
-        if (derived.length > 0) {
+        if (this.#cachedDerivedNames.size > 0) {
           for (const row of this.#selectQuarantinedProjections.all() as ReadonlyArray<{
             readonly projection_name: string;
           }>) {
-            if (derived.some((projection) => projection.name === row.projection_name)) {
+            if (this.#cachedDerivedNames.has(row.projection_name)) {
               held.add(row.projection_name);
             }
           }
         }
         for (const event of events) {
           for (const projection of authoritative) {
-            if (!projectionMatchesEvent(projection, event)) continue;
             try {
               if (projection.holdsStateInMemory === true) touchedInMemory.add(projection);
               projection.apply(this.#connection, event);
@@ -634,7 +642,9 @@ export class Journal {
               });
             }
           }
-          this.#applyDerivedViews(derived, held, event, touchedInMemory);
+          if (derived.length > 0) {
+            this.#applyDerivedViews(derived, held, event, touchedInMemory);
+          }
         }
         // One checkpoint update per append, not per event or per projection:
         // the whole append commits or rolls back together, so intermediate
@@ -715,6 +725,44 @@ export class Journal {
     return committed;
   }
 
+  #projectionsFor(
+    projections: ReadonlyArray<Projection>,
+    aggregateType: string,
+  ): {
+    readonly authoritative: ReadonlyArray<Projection>;
+    readonly derived: ReadonlyArray<Projection>;
+  } {
+    if (
+      this.#cachedProjectionList === undefined ||
+      this.#cachedProjectionList.length !== projections.length
+    ) {
+      this.#cachedProjectionList = projections;
+      this.#projectionsByAggregateType.clear();
+      const derivedNames = new Set<string>();
+      for (const projection of projections) {
+        if (projection.derived === true) derivedNames.add(projection.name);
+      }
+      this.#cachedDerivedNames = derivedNames;
+    }
+    const cached = this.#projectionsByAggregateType.get(aggregateType);
+    if (cached !== undefined) return cached;
+    const authoritative: Array<Projection> = [];
+    const derived: Array<Projection> = [];
+    for (const projection of projections) {
+      if (
+        projection.aggregateTypes !== undefined &&
+        !projection.aggregateTypes.includes(aggregateType)
+      ) {
+        continue;
+      }
+      if (projection.derived === true) derived.push(projection);
+      else authoritative.push(projection);
+    }
+    const entry = { authoritative, derived };
+    this.#projectionsByAggregateType.set(aggregateType, entry);
+    return entry;
+  }
+
   /**
    * Applies the derived views to one event inside a savepoint, so a view that
    * throws leaves none of its writes behind. The failing view is quarantined
@@ -728,9 +776,8 @@ export class Journal {
     touchedInMemory: Set<Projection>,
   ): void {
     for (;;) {
-      const live = derived.filter(
-        (projection) => !held.has(projection.name) && projectionMatchesEvent(projection, event),
-      );
+      const live =
+        held.size === 0 ? derived : derived.filter((projection) => !held.has(projection.name));
       if (live.length === 0) return;
       let applying: Projection | undefined;
       this.#connection.exec("SAVEPOINT octant_derived_views");
@@ -1420,13 +1467,6 @@ function replayEventInvalid(
     eventVersion: row.event_version,
     reason,
   });
-}
-
-function projectionMatchesEvent(projection: Projection, event: EventEnvelope): boolean {
-  return (
-    projection.aggregateTypes === undefined ||
-    projection.aggregateTypes.includes(event.aggregateType)
-  );
 }
 
 function serializeJsonPayload(payload: unknown, eventName: string, eventVersion: number): string {

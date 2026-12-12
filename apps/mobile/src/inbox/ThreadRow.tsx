@@ -1,4 +1,4 @@
-import { memo, useMemo } from "react";
+import { memo, useMemo, useState } from "react";
 import {
   ActivityIndicator,
   Alert,
@@ -22,19 +22,22 @@ import {
 } from "../../design-system";
 import { formatScreenshotSafeLabel } from "../security/screenshotSafeLabel";
 import { useMobileSession } from "../session/MobileSessionContext";
-import type { MobileIconName } from "../ui/IconButton";
 import { MOBILE_COPY } from "../copy";
 import { useOutbox } from "../outbox/OutboxContext";
 import { PointerHover } from "../ui/PointerHover";
 import { ProviderMark } from "../ui/ProviderMark";
 import { useMobileThreads } from "./MobileThreadsContext";
+import { PromoteScratchProjectSheet } from "./PromoteScratchProjectSheet";
 import { useProjectIcon } from "./projectIcons";
 import { threadRowActions } from "./threadRowActions";
 import { ThreadRowMenu } from "./ThreadRowMenu";
 import { ThreadRowSwipe, type SwipeAction } from "./ThreadRowSwipe";
 import { useThreadRowAction } from "./useThreadRowAction";
+import { PULL_REQUEST_PRESENTATION } from "@octant/theme/status-presentation";
+import { pullRequestStateInk, STATUS_GLYPH_ICONS } from "../ui/statusPresentation";
 import {
   rowStepsBack,
+  THREAD_ROW_PRESENTATION,
   threadModeIcon,
   threadModeLabel,
   threadRowInk,
@@ -42,21 +45,9 @@ import {
 import {
   projectMonogram,
   pullRequestChip,
+  pullRequestSpoken,
   threadRowState,
-  type ThreadRowKind,
 } from "./threadRowState";
-
-const STATE_ICON: Readonly<Record<ThreadRowKind, MobileIconName | undefined>> = {
-  input: "chatbubble-ellipses-outline",
-  waiting: "alert-circle-outline",
-  failed: "close-circle-outline",
-  finished: "checkmark-circle-outline",
-  review: "eye-outline",
-  // A spinner, drawn beside the word.
-  working: undefined,
-  idle: undefined,
-  settled: undefined,
-};
 
 /** One hue per Project name, the same on every launch. */
 function projectHue(name: string, colors: ThemeColors): string {
@@ -72,13 +63,13 @@ function projectHue(name: string, colors: ThemeColors): string {
   return hues[sum % hues.length] ?? colors.paletteBlue;
 }
 
-const PULL_REQUEST_INK = (state: string, colors: ThemeColors): string =>
-  state === "merged" ? colors.merged : state === "open" ? colors.paletteGreen : colors.textTertiary;
-
 const SMALL_SPINNER = 20;
 
 /** From here a title and its state no longer fit one line side by side. */
 export const LARGE_TEXT = 1.4;
+
+/** The system's menu acts on a held row; the row itself does nothing with it. */
+function holdForSystemMenu(): void {}
 
 /**
  * One thread in any list, at one of two heights. A thread still in play is a
@@ -121,16 +112,39 @@ export const ThreadRow = memo(function ThreadRow(props: {
     [selected, themeColors],
   );
   const { transports } = useMobileSession();
-  const { hostLabel, projectName, provider: providerOf, refresh, settled } = useMobileThreads();
+  const {
+    hostLabel,
+    isScratchProject,
+    lastStanding,
+    projectFor,
+    projectName,
+    provider: providerOf,
+    refresh,
+    settled,
+  } = useMobileThreads();
+  const [promoteOpen, setPromoteOpen] = useState(false);
   const transport = transports.find((entry) => entry.hostId === row.hostId);
   const project = projectName(row);
+  const scratchProject =
+    row.projectId !== undefined &&
+    typeof isScratchProject === "function" &&
+    isScratchProject(row) &&
+    typeof projectFor === "function"
+      ? projectFor(row.hostId, row.projectId)
+      : undefined;
+  const hostStanding = typeof lastStanding === "function" ? lastStanding(row.hostId) : undefined;
+  const canPromoteScratch =
+    scratchProject !== undefined &&
+    transport !== undefined &&
+    hostStanding?.actsAsHostPerson === true &&
+    hostStanding.accessLevel !== "read-only";
   const provider = providerOf(row);
   const outgoing = useOutbox().waitingFor(row).length > 0;
   const now = new Date();
   const held = threadRowState(row, now);
   const state = outgoing
     ? ({
-        kind: "waiting",
+        kind: "sending",
         word: MOBILE_COPY.outboxRow,
         spoken: MOBILE_COPY.outboxWaiting,
         age: held.age,
@@ -242,10 +256,12 @@ export const ThreadRow = memo(function ThreadRow(props: {
   const sidebarPlace =
     project === undefined ? place : `${formatScreenshotSafeLabel(project)} · ${place}`;
   const branch = row.branch === undefined ? undefined : formatScreenshotSafeLabel(row.branch);
-  const icon = STATE_ICON[state.kind];
+  const stateGlyphName = THREAD_ROW_PRESENTATION[state.kind].glyph;
   const pullRequests = row.pullRequests;
+  // The pull request's own state colours its glyph and number; its checks and
+  // review say theirs on the thread's bar.
   const pullRequestInk =
-    pullRequests === undefined ? "" : PULL_REQUEST_INK(pullRequests.state, colors);
+    pullRequests === undefined ? "" : pullRequestStateInk(pullRequests.state, colors);
   const { run } = useThreadRowAction({
     row,
     transport,
@@ -270,7 +286,7 @@ export const ThreadRow = memo(function ThreadRow(props: {
     ...swiped("wake", colors.palettePurple),
   ];
   const stateGlyph =
-    state.kind === "working" ? (
+    stateGlyphName === "spinner" ? (
       // The system's small spinner is 20pt; it takes the glyphs' size and room.
       <ActivityIndicator
         color={ink}
@@ -280,8 +296,8 @@ export const ThreadRow = memo(function ThreadRow(props: {
           transform: [{ scale: glyph(15) / SMALL_SPINNER }],
         }}
       />
-    ) : icon === undefined ? null : (
-      <Icon color={ink} name={icon} size={glyph(15)} />
+    ) : stateGlyphName === undefined ? null : (
+      <Icon color={ink} name={STATUS_GLYPH_ICONS[stateGlyphName]} size={glyph(15)} />
     );
   // In the sidebar the state's glyph leads the row in place of the badge.
   const glyphLeads = inset && stateGlyph !== null;
@@ -296,7 +312,11 @@ export const ThreadRow = memo(function ThreadRow(props: {
   const pullRequestChipView =
     pullRequests === undefined ? null : (
       <View style={styles.pullRequest}>
-        <Icon color={pullRequestInk} name="git-pull-request-outline" size={glyph(14)} />
+        <Icon
+          color={pullRequestInk}
+          name={STATUS_GLYPH_ICONS[PULL_REQUEST_PRESENTATION[pullRequests.state].glyph]}
+          size={glyph(14)}
+        />
         <Text style={[styles.pullRequestText, { color: pullRequestInk }]}>
           {pullRequestChip(pullRequests)}
         </Text>
@@ -308,7 +328,12 @@ export const ThreadRow = memo(function ThreadRow(props: {
       surfaceColor={inset ? colors.sidebar : undefined}
       trailing={trailing}
     >
-      <ThreadRowMenu onChanged={() => void refresh()} row={row} transport={transport}>
+      <ThreadRowMenu
+        onChanged={() => void refresh()}
+        onPromoteScratch={canPromoteScratch ? () => setPromoteOpen(true) : undefined}
+        row={row}
+        transport={transport}
+      >
         {({ onLongPress, onOffer }) => (
           <Pressable
             accessibilityActions={[{ name: "longpress", label: "Thread actions" }]}
@@ -319,11 +344,7 @@ export const ThreadRow = memo(function ThreadRow(props: {
               project === undefined ? "" : formatScreenshotSafeLabel(project),
               place,
               branch === undefined ? "" : `Branch ${branch}`,
-              pullRequests === undefined
-                ? ""
-                : pullRequests.count === 1
-                  ? `Pull request ${pullRequests.number}`
-                  : `${pullRequests.count} pull requests`,
+              pullRequests === undefined ? "" : pullRequestSpoken(pullRequests),
               provider === undefined ? "" : formatScreenshotSafeLabel(provider.displayName),
             ]
               .filter((part) => part.length > 0)
@@ -331,7 +352,11 @@ export const ThreadRow = memo(function ThreadRow(props: {
             accessibilityRole="button"
             accessibilityState={{ selected }}
             onAccessibilityAction={onOffer}
-            {...(onLongPress === undefined ? {} : { onLongPress })}
+            // Where the system's menu answers a long press, the row still claims
+            // the hold, so letting go never also opens the thread: on a slow iOS
+            // Simulator the release reached the row while the menu was open, and
+            // the thread opened under it.
+            onLongPress={onLongPress ?? holdForSystemMenu}
             onPress={() => props.onOpen(row)}
             style={({ pressed }) => [
               styles.row,
@@ -440,6 +465,17 @@ export const ThreadRow = memo(function ThreadRow(props: {
           </Pressable>
         )}
       </ThreadRowMenu>
+      {canPromoteScratch && scratchProject !== undefined && transport !== undefined ? (
+        <PromoteScratchProjectSheet
+          expectedVersion={scratchProject.version}
+          initialName={row.title}
+          onClose={() => setPromoteOpen(false)}
+          onPromoted={() => void refresh()}
+          projectId={scratchProject.projectId}
+          transport={transport}
+          visible={promoteOpen}
+        />
+      ) : null}
     </ThreadRowSwipe>
   );
 });

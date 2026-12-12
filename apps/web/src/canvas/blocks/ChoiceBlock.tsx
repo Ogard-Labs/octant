@@ -239,7 +239,7 @@ function InlineQuickReplyChoice(props: {
               className="canvas-choice__pill"
               onClick={() => toggleOption(option.id)}
             >
-              {selected ? <Check aria-hidden="true" size={14} /> : null}
+              {selected ? <Check aria-hidden="true" size={16} /> : null}
               <span>{option.label}</span>
             </OctantButton>
           );

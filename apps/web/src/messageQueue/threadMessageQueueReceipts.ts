@@ -200,27 +200,36 @@ export function purgeQueueReceipts(
     return false;
   }
 }
+const wrappedReceiptStorage = new WeakMap<object, QueueReceiptStorage>();
+
 export function asQueueReceiptStorage(
   storage: Pick<Storage, "getItem" | "setItem" | "removeItem"> | undefined,
 ): QueueReceiptStorage | undefined {
-  return storage !== undefined &&
-    "key" in storage &&
-    typeof storage.key === "function" &&
-    "length" in storage &&
-    typeof storage.length === "number"
-    ? {
-        getItem: (key) => storage.getItem(key),
-        setItem: (key, value) => storage.setItem(key, value),
-        removeItem: (key) => storage.removeItem(key),
-        key: (index) => {
-          const method = storage.key;
-          if (typeof method !== "function") return null;
-          const result: unknown = method.call(storage, index);
-          return typeof result === "string" ? result : null;
-        },
-        get length() {
-          return typeof storage.length === "number" ? storage.length : 0;
-        },
-      }
-    : undefined;
+  if (
+    storage === undefined ||
+    !("key" in storage) ||
+    typeof storage.key !== "function" ||
+    !("length" in storage) ||
+    typeof storage.length !== "number"
+  ) {
+    return undefined;
+  }
+  const existing = wrappedReceiptStorage.get(storage);
+  if (existing !== undefined) return existing;
+  const wrapped: QueueReceiptStorage = {
+    getItem: (key) => storage.getItem(key),
+    setItem: (key, value) => storage.setItem(key, value),
+    removeItem: (key) => storage.removeItem(key),
+    key: (index) => {
+      const method = storage.key;
+      if (typeof method !== "function") return null;
+      const result: unknown = method.call(storage, index);
+      return typeof result === "string" ? result : null;
+    },
+    get length() {
+      return typeof storage.length === "number" ? storage.length : 0;
+    },
+  };
+  wrappedReceiptStorage.set(storage, wrapped);
+  return wrapped;
 }

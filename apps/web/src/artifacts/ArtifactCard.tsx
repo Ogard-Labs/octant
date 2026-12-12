@@ -1,6 +1,6 @@
 import type { ArtifactLibraryEntry } from "@octant/contracts/artifact-library";
 import { artifactEditedAgo } from "@octant/domain";
-import { Link2, Lock } from "../ui/icons";
+import { Link, Lock } from "../ui/icons";
 import { OctantButton } from "../ui/base/OctantButton";
 import { ArtifactSyncStatus } from "./ArtifactSyncStatus";
 import { ArtifactTags } from "./ArtifactTags";
@@ -80,7 +80,7 @@ export function ArtifactCard(props: ArtifactCardProps) {
             <span className="artifact-card__share">
               {entry.shared ? (
                 <>
-                  <Link2 aria-hidden="true" size={12} />
+                  <Link aria-hidden="true" size={12} />
                   Shared
                 </>
               ) : (

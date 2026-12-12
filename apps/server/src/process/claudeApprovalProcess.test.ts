@@ -66,6 +66,64 @@ describe.skipIf(process.platform === "win32" || executable === undefined)(
         commandWrites: "xx",
       });
     }, 35000);
+
+    it("delivers Code Mode settings.env and REPL PreToolUse matchers with block-on-failure to the real Claude Code runtime and falls back cleanly on gateway refusal", () => {
+      const result = spawnSync(
+        process.execPath,
+        [fixture, executable ?? "", "default", "code-mode"],
+        { encoding: "utf8", timeout: 30000 },
+      );
+      expect(result.status, result.stderr).toBe(0);
+      expect(JSON.parse(result.stdout.trim())).toMatchObject({
+        hookOnFailureSupported: true,
+        hooksApplied: true,
+        hookCalls: 2,
+        permissionCalls: 2,
+        commandWrites: "x",
+        // Against the offline local ANTHROPIC_BASE_URL, Claude Code reads
+        // settings.env, negotiates hook_on_failure_supported, reports the
+        // gateway refusal via code-mode-opt-in, and falls back to ordinary tools.
+        notifications: expect.arrayContaining([
+          expect.objectContaining({ key: "code-mode-opt-in" }),
+        ]),
+        result: { subtype: "success", is_error: false },
+      });
+    }, 35000);
+
+    it("keeps a tool call blocked when a Code Mode PreToolUse hook fails with onFailure: block", () => {
+      const result = spawnSync(
+        process.execPath,
+        [fixture, executable ?? "", "bypassPermissions", "code-mode-hook-failure"],
+        { encoding: "utf8", timeout: 30000 },
+      );
+      expect(result.status, result.stderr).toBe(0);
+      expect(JSON.parse(result.stdout.trim())).toMatchObject({
+        hookOnFailureSupported: true,
+        hooksApplied: true,
+        hookCalls: 2,
+        permissionCalls: 0,
+        commandWrites: "",
+        result: { subtype: "success", is_error: false },
+      });
+    }, 35000);
+
+    it("suppresses Code Mode on the real Claude Code runtime when process env sets CLAUDE_CODE_EXPERIMENTAL_CODE_MODE=0 even if user settings.json and settings.env set 1", () => {
+      const result = spawnSync(
+        process.execPath,
+        [fixture, executable ?? "", "default", "code-mode-suppressed"],
+        { encoding: "utf8", timeout: 30000 },
+      );
+      expect(result.status, result.stderr).toBe(0);
+      expect(JSON.parse(result.stdout.trim())).toMatchObject({
+        notifications: expect.arrayContaining([
+          expect.objectContaining({
+            key: "code-mode-opt-in",
+            text: expect.stringMatching(/off value in the environment/i),
+          }),
+        ]),
+        result: { subtype: "success", is_error: false },
+      });
+    }, 35000);
     it.skipIf(!nativeSandboxReady)(
       "permits a native sandbox write inside the Project and denies the same write outside it, with an unrestricted control",
       () => {

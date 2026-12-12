@@ -36,7 +36,7 @@ Octant never forces the feature on; that lease is a process of its own, like
 the one that runs Codex's subagents. It applies to Work and Code sessions
 outside Plan, and to Claude Code in Plan and Chat. Plan and Chat may write
 nothing a later session would load, and the runtime's memory folder is exactly
-that ([Plan launch writes](decisions.md#plan-launch-writes-and-sign-in)),
+that ([Sandbox and confinement matrix](provider-confinement.md#sandbox-and-confinement-matrix)),
 so there a provider's memory loads only read-only: Claude Code's, which only
 its file tools write, loads with its writes refused, and Codex's, which Codex
 writes in the background, stays off at every setting
@@ -71,7 +71,8 @@ authoritative.
   active entries and is open to the turn. At Full access an agent's write is
   accepted without a confirmation, marked agent-written with its thread and
   shown in the thread; below Full access the Project setting "Agents may
-  write Project memory without asking" (off by default) does the same
+  write Project memory without asking" (on until turned off; maintainer
+  decision, 2026-12-07) does the same
   (maintainer request, 2026-11-12; built). The setting is on every mode's
   Project, in Project Overview; a person sets it from a local window or a
   device the host's own person paired (maintainer decision, 2026-11-12;
@@ -97,9 +98,12 @@ authoritative.
   decision, 2026-11-13). Plan mode refuses every write before asking; a turn
   the host starts with no person behind it (a routine's run, a resumed turn) is
   refused a write that needs a card, because no card can reach the person. A
-  paired device's turn is offered the card on that device, as a window's turn is
-  (maintainer decision, 2026-11-12; not built yet: today it is refused like a
-  host-started turn). Rationale: memory reaches every later turn in the Project,
+  host-person-paired Full device's turn is offered the card on that device
+  (paired browser, desktop paired-computer view, and phone app), as a window's
+  turn is, and confirmations record the paired device's `EventActor` (maintainer
+  decision, 2026-11-12); restricted, read-only, hub-introduced guest,
+  agent-grant, and revoked or expired devices fail closed. Rationale: memory
+  reaches every later turn in the Project,
   so below
   Full access an
   unreviewed write would be a lasting prompt-injection path. No answer is

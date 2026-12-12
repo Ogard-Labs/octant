@@ -1,4 +1,4 @@
-import { Check, Copy, GitBranch, RotateCcw, Square, Volume2 } from "../ui/icons";
+import { Check, Copy, GitFork, RotateCcw, Stop, Volume2 } from "../ui/icons";
 import { useEffect, useRef, useState } from "react";
 
 import { useTimestampFormat } from "../theme/ThemeSettingsProvider";
@@ -74,9 +74,9 @@ export function TurnActions(props: TurnActionsProps) {
           variant="ghost"
         >
           {copyState === "copied" ? (
-            <Check aria-hidden="true" size={14} />
+            <Check aria-hidden="true" size={16} />
           ) : (
-            <Copy aria-hidden="true" size={14} />
+            <Copy aria-hidden="true" size={16} />
           )}
         </OctantIconButton>
       )}
@@ -93,7 +93,7 @@ export function TurnActions(props: TurnActionsProps) {
           size="icon-sm"
           variant="ghost"
         >
-          <GitBranch aria-hidden="true" size={14} />
+          <GitFork aria-hidden="true" size={16} />
         </OctantIconButton>
       )}
       {text.length === 0 || readAloud.voice === "none" ? null : readAloud.speaking ? (
@@ -103,7 +103,7 @@ export function TurnActions(props: TurnActionsProps) {
           size="icon-sm"
           variant="ghost"
         >
-          <Square aria-hidden="true" fill="currentColor" size={12} />
+          <Stop aria-hidden="true" size={16} weight="fill" />
         </OctantIconButton>
       ) : (
         <OctantIconButton
@@ -112,7 +112,7 @@ export function TurnActions(props: TurnActionsProps) {
           size="icon-sm"
           variant="ghost"
         >
-          <Volume2 aria-hidden="true" size={14} />
+          <Volume2 aria-hidden="true" size={16} />
         </OctantIconButton>
       )}
       {props.onRegenerate === undefined ? null : (
@@ -122,7 +122,7 @@ export function TurnActions(props: TurnActionsProps) {
           size="icon-sm"
           variant="ghost"
         >
-          <RotateCcw aria-hidden="true" size={14} />
+          <RotateCcw aria-hidden="true" size={16} />
         </OctantIconButton>
       )}
       {label === undefined ? null : (

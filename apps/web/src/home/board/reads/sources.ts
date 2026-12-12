@@ -1,14 +1,23 @@
 import type { AutomationClient, LocalServerClient } from "@octant/client-runtime";
 import type { AgentRunClient } from "@octant/client-runtime/agent-run-client";
+import type { CanvasClient } from "@octant/client-runtime/canvas-client";
 import type { GithubClient } from "@octant/client-runtime/github-client";
-import type { CodeClient } from "@octant/client-runtime/code-client";
+import type { GithubCloneClient } from "@octant/client-runtime/github-clone-client";
+import { CodeClientFailure, type CodeClient } from "@octant/client-runtime/code-client";
 import type { UsageClient } from "@octant/client-runtime/usage-client";
 import {
   decodeUtcTimestamp,
   type AutomationSummary,
+  type CanvasGetOutcome,
+  type CanvasId,
   type CodeBoardCard,
+  type CodeBranchToPush,
+  type CodeBranchesToPushView,
   type CodeProjectPullRequestView,
+  type CodeThread,
+  type GithubRepositoryRow,
   type LocalServerOpenTarget,
+  type ProjectId,
   type RunningService,
   type TurnDiagnosticsReport,
 } from "@octant/contracts";
@@ -16,7 +25,7 @@ import type { HomeActivityCustomization } from "@octant/contracts/code-home-acti
 import type { HostResourceSnapshot } from "@octant/contracts/host-resources";
 import type { OctantMode } from "@octant/contracts/modes";
 import type { PendingRequest, WaitingAsk } from "@octant/contracts/pending-requests";
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import type { ContinueCards } from "../../../code/useContinueCards";
 import type { ThreadMoveClient } from "../../../environment/threadMove/threadMoveClient";
 import type { RepositoryIssueRow } from "../../../github/readIssuesAcrossRepositories";
@@ -26,6 +35,7 @@ import type { CiFailureCardRow, CodeProjectCurrentBranch } from "../../ciFailure
 import type { ActivityThreadTarget } from "../../CodeHomeActivity";
 import type { ComputersCardHost } from "../../computers";
 import type { PullRequestCardRow } from "../../pullRequests";
+import { readYourRepositories, type YourRepositoriesReadResult } from "../../repositories";
 import type {
   RemoteForwardOutcome,
   RemoteOpenMode,
@@ -86,9 +96,65 @@ export interface IssuesReadSource {
 
 export interface AutomationsReadSource {
   readonly client: AutomationClient;
+  /** Every Project name by id, used when Routines due today lists across all Projects. */
+  readonly projectNames?: ReadonlyMap<string, string>;
+  /** Overrides the local time zone for deterministic calendar-day tests. */
+  readonly timeZone?: string;
   readonly onOpen: (automationId: string) => void;
   /** The Automations page. */
   readonly onOpenAll: () => void;
+}
+
+export interface RepositoriesReadSource {
+  readonly availability: HomeReadAvailability;
+  readonly client: GithubClient | undefined;
+  /** Best-effort check for completed local clones so already-cloned repos are not offered again. */
+  readonly cloneClient?: GithubCloneClient | undefined;
+  /** Normalized `host/owner/name` keys of active Code Projects already on this computer. */
+  readonly localRepositoryKeys: ReadonlySet<string>;
+  /** Opens Octant's existing GitHub clone dialog with this repository pre-selected. */
+  readonly onClone: (repository: GithubRepositoryRow) => void;
+  /** Opens Octant's existing bulk Clone repositories dialog; absent while GitHub is off. */
+  readonly onOpenAll?: (() => void) | undefined;
+}
+
+export type BranchesToPushReadResult =
+  | { readonly status: "ready"; readonly view: CodeBranchesToPushView }
+  | { readonly status: "unavailable"; readonly sentence: string }
+  | { readonly status: "failed" };
+
+export interface BranchesToPushReadSource {
+  readonly availability: HomeReadAvailability;
+  /** Local-only bounded host Git read; absent on remote windows or older hosts. */
+  readonly read: CodeClient["readBranchesToPush"] | undefined;
+  /** Closes Home and opens the thread's Git commit/push pane or the Project. */
+  readonly onPush: (branch: CodeBranchToPush) => void;
+}
+
+/** One active Code thread entry already in window memory, for Pinned threads. */
+export interface PinnedCodeThreadEntry {
+  readonly threadId: string;
+  readonly title: string;
+  readonly projectId: string;
+  readonly pinned?: boolean;
+  readonly lifecycle: CodeThread["lifecycle"];
+  readonly projectConversation?: true;
+  readonly executing?: boolean;
+  readonly awaitingInput?: boolean;
+  readonly awaitingKind?: "approval" | "user-input";
+  readonly completedAt?: string;
+  readonly markedDone?: true;
+  readonly branch?: string;
+  readonly updatedAt?: string;
+}
+
+export interface PinnedThreadsReadSource {
+  /** Active Code threads held in window memory regardless of active mode. */
+  readonly threads: ReadonlyArray<PinnedCodeThreadEntry>;
+  readonly projectNames: ReadonlyMap<string, string>;
+  readonly onOpenThread: (threadId: string) => void;
+  /** Back to the workspace, where the sidebar lists every thread. */
+  readonly onOpenList: () => void;
 }
 
 /**
@@ -251,6 +317,18 @@ export interface ActivityReadSource {
   readonly weekStartsOn?: number;
 }
 
+export interface CanvasBlockReadSource {
+  /** Authorized Canvas reader; absent where this window cannot read Canvases. */
+  readonly client: Pick<CanvasClient, "get"> | undefined;
+  /** Closes Home and opens the source Canvas in the workspace. */
+  readonly onOpenCanvas?: (request: {
+    readonly canvasId: CanvasId;
+    readonly mode: OctantMode;
+    readonly projectId: ProjectId | null;
+    readonly title: string;
+  }) => void;
+}
+
 /**
  * Everything Home's reads read from and act through, one entry per source.
  * A widget never fetches: it names a read, and the read takes what it needs
@@ -258,6 +336,8 @@ export interface ActivityReadSource {
  */
 export interface HomeBoardSources {
   readonly mode: OctantMode;
+  /** The active Project id, when one is open; absent scopes Routines due today to all Projects. */
+  readonly activeProjectId?: ProjectId | undefined;
   /** The clock ages read, advanced once a minute by the shell. */
   readonly now: number;
   /** Absent where this window cannot ask its host what waits on the person. */
@@ -273,10 +353,15 @@ export interface HomeBoardSources {
   readonly automations: AutomationsReadSource | undefined;
   readonly handovers: HandoversReadSource;
   readonly failingChecks: FailingChecksReadSource;
+  readonly repositories: RepositoriesReadSource;
+  readonly branchesToPush: BranchesToPushReadSource;
+  readonly pinnedThreads: PinnedThreadsReadSource;
   /** Absent where this window has no usage client. */
   readonly turns: TurnsReadSource | undefined;
   /** Absent where the host cannot read activity. */
   readonly activity: ActivityReadSource | undefined;
+  /** Authorized Canvas reader and opener for pinned Canvas block widgets. */
+  readonly canvas?: CanvasBlockReadSource | undefined;
   /** Settings › Usage, which owns plan usage and the turns' history. */
   readonly onOpenUsage: () => void;
 }
@@ -306,6 +391,10 @@ export interface HomeSharedReads {
   readonly automations: (() => Promise<ReadonlyArray<AutomationSummary>>) | undefined;
   readonly issues: (() => Promise<OpenIssues>) | undefined;
   readonly turns: (() => Promise<TodayTurns>) | undefined;
+  readonly repositories: (() => Promise<YourRepositoriesReadResult>) | undefined;
+  readonly branchesToPush: (() => Promise<BranchesToPushReadResult>) | undefined;
+  /** Deduplicated per-Canvas read for pinned Canvas block tiles, refreshed per generation. */
+  readonly canvasDocument?: ((canvasId: CanvasId) => Promise<CanvasGetOutcome>) | undefined;
 }
 
 function once<T>(load: () => Promise<T>): () => Promise<T> {
@@ -316,6 +405,27 @@ function once<T>(load: () => Promise<T>): () => Promise<T> {
   };
 }
 
+async function readBranchesToPushResult(
+  read: NonNullable<CodeClient["readBranchesToPush"]>,
+): Promise<BranchesToPushReadResult> {
+  try {
+    return { status: "ready", view: await read() };
+  } catch (error) {
+    if (error instanceof CodeClientFailure) {
+      if (error.status === 403 || error.category === "unauthorized") {
+        return {
+          status: "unavailable",
+          sentence: "Branches with work to push are only checked on this computer.",
+        };
+      }
+      if (error.status === 404 || error.status === 503) {
+        return { status: "unavailable", sentence: "This computer cannot check local branches." };
+      }
+    }
+    return { status: "failed" };
+  }
+}
+
 export function useHomeSharedReads(sources: HomeBoardSources, generation: number): HomeSharedReads {
   const pullRequestsReadable = sources.pullRequests.availability.status === "available";
   const { load } = sources.pullRequests;
@@ -324,8 +434,17 @@ export function useHomeSharedReads(sources: HomeBoardSources, generation: number
   const loadOpenLinearIssues = sources.issues?.loadOpenLinearIssues;
   const issuesReadable = sources.issues !== undefined;
   const turnsClient = sources.turns?.client;
-  return useMemo(
-    () => ({
+  const repositoriesReadable = sources.repositories.availability.status === "available";
+  const repositoriesClient = sources.repositories.client;
+  const repositoriesCloneClient = sources.repositories.cloneClient;
+  const localRepositoryKeysRef = useRef(sources.repositories.localRepositoryKeys);
+  localRepositoryKeysRef.current = sources.repositories.localRepositoryKeys;
+  const branchesReadable = sources.branchesToPush.availability.status === "available";
+  const readBranchesToPush = sources.branchesToPush.read;
+  const canvasClient = sources.canvas?.client;
+  return useMemo(() => {
+    const canvasReads = new Map<string, Promise<CanvasGetOutcome>>();
+    return {
       generation,
       pullRequests: pullRequestsReadable ? once(() => load({ version: 1 })) : undefined,
       automations:
@@ -354,18 +473,49 @@ export function useHomeSharedReads(sources: HomeBoardSources, generation: number
               });
               return { from: midnight.getTime(), report };
             }),
-    }),
-    [
-      automationClient,
-      generation,
-      githubClient,
-      issuesReadable,
-      load,
-      loadOpenLinearIssues,
-      pullRequestsReadable,
-      turnsClient,
-    ],
-  );
+      repositories:
+        repositoriesReadable && repositoriesClient !== undefined
+          ? once(() =>
+              readYourRepositories({
+                client: repositoriesClient,
+                cloneClient: repositoriesCloneClient,
+                localRepositoryKeys: localRepositoryKeysRef.current,
+                refresh: generation > 0,
+              }),
+            )
+          : undefined,
+      branchesToPush:
+        branchesReadable && readBranchesToPush !== undefined
+          ? once(() => readBranchesToPushResult(readBranchesToPush))
+          : undefined,
+      canvasDocument:
+        canvasClient === undefined
+          ? undefined
+          : (canvasId: CanvasId) => {
+              const key = String(canvasId);
+              const cached = canvasReads.get(key);
+              if (cached !== undefined) return cached;
+              const pending = canvasClient.get(canvasId);
+              canvasReads.set(key, pending);
+              return pending;
+            },
+    };
+  }, [
+    automationClient,
+    branchesReadable,
+    canvasClient,
+    generation,
+    githubClient,
+    issuesReadable,
+    load,
+    loadOpenLinearIssues,
+    pullRequestsReadable,
+    readBranchesToPush,
+    repositoriesClient,
+    repositoriesCloneClient,
+    repositoriesReadable,
+    turnsClient,
+  ]);
 }
 
 export type Loaded<T> =

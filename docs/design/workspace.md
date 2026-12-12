@@ -32,8 +32,6 @@ remain owned by [Architecture: provider cloud jobs](provider-runtimes.md#provide
 
 ## Continuing after a restart
 
-Status: Done (2026-10-28). Approved by a maintainer on 2026-10-28.
-
 A conversation whose turn was cut off by a host restart shows a notice above
 its composer: "Octant restarted before this turn finished. Review any changes
 before continuing." Its **Resume** button explicitly submits one continuation
@@ -44,7 +42,7 @@ off in Settings or for the thread, its last effect is uncertain (a push or pull
 request step whose outcome is unknown, or a tool call that may change something
 and has no record of finishing, which the notice names by its tool), or its provider
 cannot resume it. Only a held thread shows this notice (maintainer request,
-2026-11-12; [Continuing a turn a restart cut off](decisions.md#continuing-a-turn-a-restart-cut-off)).
+2026-11-12; [Journal and replay](journal-and-replay.md#diagnostics-recovery-and-reads)).
 
 The server tracks turn start and settlement for every provider through the
 existing session journal; routing and advisor behavior remain provider-specific.
@@ -127,7 +125,11 @@ composer; these rows had each been added to the page on their own, at four
 places, two of them outside the reading column.
 
 The rows stay mounted while the card is closed, so a read or a review in one
-of them does not restart when it opens. A row that waits for the person (a
+of them does not restart when it opens. Environment defaults to a calm floating
+card beside the thread header and also offers a **Pin** toggle beside Close to
+dock flat as a slim trailing column inside the thread pane (persisted locally;
+maintainer decision, 2026-12-07). Opening Environment never collapses the
+sidebar or closes an open side panel. A row that waits for the person (a
 credential command awaiting review) writes "Review required" on the button in
 the warning ink, the one thing the button says in words. A control elsewhere that leads to a row (the access shortcut)
 opens the card. Escape or a press outside closes it and returns focus to the
@@ -173,10 +175,11 @@ tool (its Computer card), under
 
 ## Navigation and Projects
 
-The window is mode-first: a persistent left sidebar headed by the Work and
-Code icon buttons (Work presents the Chat and Work domains together; see
-[architecture](../architecture.md#modes-chat-work-and-code)), optional count tiles, mode-aware destinations, Projects and
-threads, and settings (the sidebar's anatomy is in [Sidebar](#sidebar)); an
+The window is mode-first: the Work and Code icon buttons among the window's own
+controls (Work presents the Chat and Work domains together; see
+[architecture](../architecture.md#modes-chat-work-and-code)), a persistent left
+sidebar with mode-aware destinations, Projects and threads, and settings (the
+sidebar's anatomy is in [Sidebar](workspace-presentation.md#sidebar)); an
 a central workspace on one sheet whose top row is its columns' headers; and an
 optional right dock on the same sheet. Mode changes alter content, authority, default composition, and density,
 never the navigation grammar.
@@ -242,10 +245,10 @@ collapsed rail, where it stands at the same height; it shows the Project's icon 
 label beside the rail, and is current while that Project is the open one.
 A pinned Code Project always opens its conversation and preserves the remembered
 view. Unpinning preserves the conversation and its history. In the
-collapsed rail the automatic list follows them, after the mode switch, and fills
+collapsed rail the automatic list follows them and fills
 what is left of six Project tiles without repeating a pinned one; the rail draws no more
-than six pinned tiles, so a long list of pins never pushes Settings or the usage
-rings out of the window; once six Projects are pinned, Pin to rail in another
+than six pinned tiles, so a long list of pins never pushes the account face out
+of the window; once six Projects are pinned, Pin to rail in another
 Project's menu is disabled with the reason "The rail holds 6 Projects" and
 Unpin from rail stays available, and pins saved beyond six are kept, and the Projects page still lists every Project. Pins
 are the shell setting `sidebarPinnedProjects`, a list of Project ids saved the
@@ -272,7 +275,13 @@ without such an open find no icon), it is a regular file of at most 256 KB, and 
 its extension (PNG and ICO signatures; an SVG must open as an SVG document). The
 host serves it on the authenticated Project API at `GET /api/projects/{id}/icon`
 with `nosniff`, a content security policy that forbids script, and an ETag, and
-answers a plain 404 when there is none. A person can choose the icon instead: the
+answers a plain 404 when there is none. A request may name the picture types it
+draws in its `Accept` header, and the host then answers with the first file of
+one of those types: a paired phone draws no SVG, so it names PNG (and ICO on
+iOS) and is served the `favicon.png` beside a `favicon.svg` that a window
+gets, where it showed letters before. A chosen icon of a type the asker does
+not draw is answered as none there, so the folder's icon the person replaced
+does not come back on that device. A person can choose the icon instead: the
 Project page's actions menu offers Change icon… (the desktop's native file
 picker; disabled with its reason in a browser), Use found icon, and Remove
 custom icon. The chosen PNG, SVG or ICO (256 KB at most, same checks) is
@@ -298,35 +307,57 @@ The icon source belongs to the window's current host and credential. Replacing
 either or unmounting its provider cancels pending icon requests and revokes its
 object URLs; a late answer cannot retain a blob after that lifetime ends.
 
-The Project overview starts 24px below the sheet's top row, and its page is
-clipped at that row so a card never scrolls up over the window's controls. The
-header sits on the page: the Project's own icon, or its colour tile where the folder has none, at 24px (the colour picker), the name as the editable
+A Project's page stands in a pane under that pane's header, as a thread does.
+The header names the Project where a thread's header names it (the mark, then
+the name, at the same inset, size and ink) with no slash or title after it, and
+on a Code Project the **Conversation** and **Overview** switch stands after the
+name, where a thread's title is; with content tabs open it follows the tabs. So
+the row keeps one shape from a thread to its Project and back. Until 2026-12-07
+a lone Project page had no pane header and drew a 40px bar of its own instead
+(Projects, the name and the view at 12px over a hairline, the switch at its far
+end), and the Project conversation drew that bar under its pane's header, so
+the top of the pane jumped on every switch (maintainer request). At 680px and
+under, where a thread's header drops the Project and keeps the title, this
+header keeps the Project's name, since nothing else names the pane. The page
+starts 24px under the header (16px at 680px and under) and scrolls under it;
+it pads itself, and its pane's panel adds nothing. The
+page's own header sits on the page: the Project's own icon, or its colour tile where the folder has none, at 20px (the colour picker), the name as the editable
 title, and one quiet line under it, the kind ("Code Project") then the folder
-read from home as `~/…`. The one primary action is **New thread** in the
+read from home as `~/…`. The mark and the actions stand on the name's line, not
+midway down the name and the line under it. The one primary action is **New thread** in the
 neutral solid paint. While the page is the active surface, the Project's saved
 actions stand before it, as in a thread's header (see
-[Shell grid and thread header](#shell-grid-and-thread-header)), so where they run ("Run in") stays
+[Shell grid and thread header](workspace-presentation.md#shell-grid-and-thread-header)), so where they run ("Run in") stays
 reachable outside a thread; **Relink folder** and **Archive Project** (Archive on a
 Chat Project) wait in a **More Project actions** menu at its right, and
 Archive keeps its confirmation. When the Project's folder is unavailable,
 **Choose new root** stays beside New thread, because it is then the remedy.
 At 880px of page width and up the page has two columns: the main column holds
 Threads, then Context, then Access and limits, and a 320px side column holds
-the Repository card (Folders on a Work Project), then on a Code Project one
-card whose sections, divided by an inset hairline, are Planner (its refresh an
-icon control at the section's end), Starting workers and Show workers. Below
-that it is one column in the order Threads, Context, Access and limits,
-Repository, then that card. The side cards float beside the
-main column rather than sharing rows with it, so a short card never stretches
-to the list's height and Context follows Threads whatever the side's height;
-in the source the planner card therefore precedes the list. A refused Starting
-workers or Show workers choice says so in place of that section's one-line
-description, so the card neither grows nor keeps a blank line for it. Until
-December 2026 the three were cards of their own, and their descriptions ended
-in an ellipsis at the side column's width (maintainer request). Every heading
-on the page above a card (Threads, Context, Access and limits) and every card's
-title is the section label. Cards are the
-Settings family: a 12px radius, a 2% ink fill, a hairline. The Repository card
+the Repository card (Folders on a Work Project). Below that it is one column
+in the order Threads, Context, Access and limits, Repository. The card floats
+beside the main column rather than sharing rows with it, so it never stretches
+to the list's height and Context follows Threads whatever the card's height.
+The main column has no cards. A section is its label (Threads, Context, Access
+and limits; the section label) over a hairline, then rows that each end on a
+hairline, set straight on the page: text stands on the column's edge, so the
+labels, the thread titles and the setting rows share one left edge and the
+ages and the chevrons one right edge. Until 2026-12-08 every section was a
+card, so a Code Project's page was five boxes in two columns (maintainer
+request). The Repository card is the page's one card, in the Settings family:
+a 12px radius, a 2% ink fill, a hairline, its title the section label. A Code
+Project's **Coordinator and workers** row comes first in Access and limits.
+It holds **Board survey**, **Starting workers** and **Show workers**. The
+survey heading ends in a refresh control. The row names the designated
+coordinator and says it always proposes. Hosts without board surveys show
+**Workers** with just the two worker settings. A proposal waits on the person's decision, so while one waits
+the line says how many do and the row stands open without a press. A refused
+Starting workers or Show workers choice says so in place of that part's
+one-line description, so the panel neither grows nor keeps a blank line for
+it. Until 2026-12-08 the three were one card in the side column, as tall as
+the thread list beside it, and before December 2026 three cards of their own
+whose descriptions ended in an ellipsis at the side column's width (maintainer
+requests). The Repository card
 holds the project's folders (the main folder first, labelled Main directory
 or Main repository, in mono, read from home as `~/…` with the full path on
 hover and for screen readers; when the main folder is the only repository the
@@ -348,24 +379,40 @@ shows nothing when there are none. The Files tool lists the extra folders'
 files after the main folder's, each file by its own name with its folder's
 full path beside the size (in Code, each extra folder is a tree of its own beneath the checkout's, headed by its last component, and its files open in the editor), and the Overview's folder list adds each extra
 folder's top level labelled with the folder's name. Rules for what an extra folder grants are
-in [Architecture: Projects with several folders](#projects-with-several-folders). Threads are rows
-in one card. A row holds the title, the status as a small dot and a word in
-a column of its own (the dot is filled for in progress, hollow for ready, warm
-for waiting, cool-grey for done, red for interrupted; the word always says it),
-and under the title one quiet line of branch, change size (`+6 −0`) and age,
-with the New activity, Follow-up and Pinned tags. **Details**, a chevron in a
-slot kept at the end of the title line (so every row's status stands in one
-column), opens the rest under the row: approval posture, the full change count
-with staged and committed-ahead, checks,
+in [Architecture: Projects with several folders](#projects-with-several-folders). A thread is a
+row of one line: the title, then the New activity, Follow-up and Pinned tags,
+then the status as a small dot and a word in
+a column of its own (the board's marks: the dot is hollow for ready, filled in
+the page's ink for in progress, filled in the secondary ink for waiting and
+done, red for interrupted; the word always says it. Waiting is a status, not a
+warning: it took the amber warning ink here until 2026-12-07, while the board
+drew it plain),
+then the age in its short form (`2m`, `1d`); the date and time are Last
+activity in Details. **Pin** takes the age's place while the pointer is on the
+row or the row holds focus, so the age carries no tooltip, and a screen reader
+still reads it; on a touch screen Pin stands in a slot of its own beside the
+age. At
+560px of page width and under the title takes the first line and the rest
+follows on a second. The Project conversation is not a row here (see
+[Project conversations](#project-conversations)). **Details**, a chevron in a
+slot kept at the end of the line (so every row's status stands in one
+column), pointing down and turning up when open as a settings row's does,
+opens the rest under the row: approval posture, the branch, the full change
+count with staged and committed-ahead, checks,
 review, pull request, agents, recovery, why the thread is blocked, the
-worktree, delivery and last activity. It was a third line under every row
-until December 2026. An empty list says so and offers **New
-thread**. A Work Project's thread list takes the same labelled card. Settings
+worktree, delivery and last activity. Until 2026-12-08 the branch, the change
+size (`+6 −0`) and the age were a second line under every title (maintainer
+request); the rest was a third until December 2026. An empty list says so and
+offers **New thread**. A Work Project's threads are the sidebar's rows under
+the same label and rule, their titles on the label's edge, closed by a
+hairline. Settings
 rows keep a 13px label, a one-line 12px description (a longer explanation is the
 description's tooltip and its accessible description, never a paragraph) and the
 control at the right, with switches in neutral ink. A row that opens a panel is
-one button across the card (a heading around it, named "Manage" and the row's
-label), with a chevron at its end and the hover wash edge to edge; a ghost
+one button across the column (a heading around it, named "Manage" and the row's
+label), with a chevron at its end and the hover wash a rounded band 12px wider
+than the column on each side, and it keeps
+8px above and below its two lines as a row with a switch does; a ghost
 **Manage** button on each of them repeated one word down the page until
 December 2026. Settings
 rows split into **Context** (Memory, Instructions ([Octant instructions](octant-instructions.md#settings)), Design system on a Work or Code Project ([Project design systems](design-systems.md#the-design-system-panel)), Brand kit, Canvases) and **Access and
@@ -375,14 +422,17 @@ rows is not drawn. **Guardrail level** shows the level the Project's threads
 start at and where it came from, changeable in one click, and is the same row
 in Work and Code. **Developer tools** is the Work Project's switch for
 showing developer surfaces (Git panels, pull request and review surfaces,
-issue-tracker integrations, the worktree and checkout pickers, and the
-Project terminal), off by default, set only by a person. Its row says it
-changes what the Project shows, not what its threads may do: a Work thread
-has the same shell, Git, and tools as a Code thread at the same level either
-way ([Modes](../architecture.md#modes-chat-work-and-code)). Built today it
-shows the Project terminal and Project actions. On a server Work Project its
+issue-tracker integrations, and the worktree and checkout pickers), off by
+default, set only by a person. Its row says it changes what the Project shows,
+not what its threads may do: a Work thread has the same shell, Git, and tools
+as a Code thread at the same level either way
+([Modes](../architecture.md#modes-chat-work-and-code)). Built today it shows
+Project actions. A local Work Project's terminal shows whatever the switch says
+([Project terminals](#project-and-provider-terminals)). On a server Work Project its
 existing Settings → Permissions → Servers row instead offers the same default-off
-presentation choice for saved actions and the person's Project terminal.
+presentation choice for saved actions; that row offers the person's Project
+terminal whatever the switch says outside Strict, and only with it on under
+Strict.
 Only this window's bound Work Project offers **Open terminal** in that row;
 the shell has Full remote SSH access and closes when the panel or that
 presentation closes. Saved action authority remains separate. No general
@@ -418,24 +468,30 @@ group's collapse as it was. Status and the Activity feed are alternative views
 of the same threads; neither is shown as a duplicate list beneath the Project
 tree. **Status** is each mode's default until a person picks another
 arrangement, and each mode keeps its own pick (a pick made before Status
-existed is kept). It lists the threads flat under counted headings in the
-order a person acts on them: **Pinned**, **Needs you** (waiting on an
-approval or an answer), **Ready for review** (a finished turn nobody has
-looked at), **Waiting** (a Code thread waiting on its pull request), and
-**Idle** (everything else), newest first within each. A
-thread appears once, under the first heading that holds it.
+existed is kept). By default it is one flat list with no headings, in the
+order a person acts on it: the threads waiting on the person (an approval or
+an answer) first, then the pinned threads and coordinators, then every other
+thread newest first (maintainer decision, 2026-12-07). Settings › Sidebar ›
+Headings in the thread list brings back its counted headings: **Pinned**,
+**Needs you**, **Ready for review** (a finished turn nobody has looked at),
+**Waiting** (a Code thread waiting on its pull request), and **Idle**
+(everything else), newest first within each. A thread appears once, under the
+first heading that holds it.
 
-In Status and the Activity feed, **Working** (threads whose turn is running)
-and **Settled** sit together at the foot of the sidebar, below the list and
+In Status and the Activity feed, **Working** (threads whose turn is running),
+**Snoozed** and **Settled** sit together at the foot of the sidebar, below the list and
 the Archive. The foot stays in sight while the list above scrolls, takes at
 most 40% of the sidebar's height and scrolls inside itself beyond that, with a
 hairline above it and no ground of its own: the list scrolls above it, never
 under it, because an opaque ground drew a slab on the translucent sidebar (the
 narrow drawer scrolls as one column, so there the foot sticks and paints the
-drawer's opaque ground). Both headings have one form: the label, a trailing
-chevron and the count at the right edge. A running thread is listed only there, with its spinner
-and live time; one waiting on an approval or an answer is not working and stays
-at the top under Needs you, with its Permission or Input word and how long it has waited. A pinned thread and a
+drawer's opaque ground). Its headings have one form: the label, a trailing
+chevron and the count at the right edge. Its rows are the list's rows: plain at
+rest, washed when pointed at, and in the one selected look when open; the
+hairline alone sets the foot off from the list. A running thread is listed only
+there, with its spinner and live time; one waiting on an approval or an answer
+is not working and stays at the top of the list (under Needs you with headings
+on), with its Permission or Input word and how long it has waited. A pinned thread and a
 coordinator keep their place among the pins, and in the Activity feed a thread
 waiting on an approval or an answer sits under Priority whatever its read
 state. Settled rows are the compact
@@ -514,7 +570,7 @@ interaction.
 
 ### Reply detail in the thread in front
 
-The `reply-detail-cycle` keybinding (Mod+Shift+D by default) and the palette's
+The `reply-detail-cycle` keybinding (Mod+Alt+R by default) and the palette's
 Reply detail commands act on the thread in the active pane, setting that
 thread's own level, and only while that thread is on screen: a page or Settings
 covering the workspace leaves no thread in front. The palette also sets the
@@ -533,17 +589,26 @@ within a reason, in the order the signals are listed. The jump goes to the entry
 after the open thread and wraps from the last to the first; when the open thread
 is not waiting it goes to the first, and when nothing waits it does nothing and
 the command is absent from the palette. A failed turn is not in the order: the
-thread listing reports no failure, and a status is never inferred from silence.
+thread listing reports a failed latest turn, which raises a notification (see
+[Desktop notifications](#desktop-notifications)) but is not in the jump order,
+and a status is never inferred from silence.
 A due follow-up is a reminder, not a waiting thread, and is left out. The
 Status arrangement's **Needs you** and **Ready for review** headings are the
 list-side counterpart, so no second priority group is added to the Projects tree.
 
 ### Project conversations
 
-The Project header names the Code Project and offers Conversation and Overview.
-The conversation stays outside thread lists, status buckets, and the Board.
-It shows worker activity, pending decisions and reports linked to their workers.
-Project-wide listings name each worker’s coordinator. Opening a worker lets the
+The pane's header names the Code Project and offers Conversation and Overview
+after the name, where a thread's title stands
+([Navigation and Projects](#navigation-and-projects)).
+The conversation stays outside thread lists (the Project page's Threads among
+them), status buckets, and the Board.
+Opening Conversation gets or creates the Project’s permanent coordinator on
+demand. It shows worker activity, pending decisions and reports. Each report
+links to its worker and names its coordinator. A report from another active
+coordinator links there, one from this conversation says so, and a former or
+unavailable owner has no action. Opening a report never transfers ownership.
+Opening a worker lets the
 person inspect and steer it. **Open beside** focuses a visible worker or opens a
 second pane, preserving the Project draft. A narrow window opens the worker in
 place and offers a return to the Project conversation. Read state and pending
@@ -582,21 +647,24 @@ where a coordinator and its workers appear. Built; rendered against mocked threa
   completion and settle rules. The window remembers each coordinator's fold
   state as session storage. A worker whose coordinator is not listed (stopped
   coordinating, archived, settled) stays an ordinary row. The Project's
-  designated planner is listed among its coordinators.
+  designated board survey coordinator is listed among its coordinators.
 - **Status arrangement.** Coordinators are listed under **Pinned**. Workers
   are left out unless Show workers lists them in the sidebar, and then keep
   their ordinary headings, with their coordinator's name as secondary text on
   the row.
 - **Board.** A coordinator is never a board card: the host's board read
-  leaves it out, the designated planner included. With Show workers off for the
+  leaves it out, the board survey coordinator included. With Show workers off for the
   board (the default) a Project's workers are not cards either, and the
   Filters popover has no Coordinator choice for it. With it on, each worker's
   card carries the worker mark and names its coordinator (the id comes from the
   host), and the **Coordinator** choice asks the host for one coordinator's
   workers. A person's pick of a coordinator that stops being offered stops
   filtering.
-- **Menus.** A Code Project's sidebar menu has **New coordinator**, which
-  opens the ordinary Code draft under a "New coordinator" heading and makes the
+- **New coordinator.** In Code, **New thread** always starts or resumes an
+  ordinary draft. Its chevron offers **New coordinator**, also available
+  from the palette or `Mod+Alt+C`. Choose or add a Code Project. Escape
+  cancels the coordinator picker. A Project’s own **New coordinator** menu
+  item skips the picker. Each route opens the Code draft under a "New coordinator" heading and makes the
   thread a coordinator once its creation is confirmed, before the first
   message is sent. The heading says in one line what a coordinator does, with
   **Start an ordinary thread instead** on its own line, and the composer comes
@@ -607,9 +675,14 @@ where a coordinator and its workers appear. Built; rendered against mocked threa
   settings**: **Workers start at** (this thread's level or lower, or always at
   one named level, Full access included) and a stepper per bound, each named
   with what it limits and its default
-  ([Coordinator threads: Bounds](coordinator-threads.md#bounds)). The settings
-  sat above the composer as a select and three number fields until 2026-11-15;
-  most people keep the defaults, and the box for the work came after them. A thread's row menu keeps its everyday actions on top (Pin in pane, Pin, Rename; Mark as read or unread, Mark done, Settle (Un-settle once settled, or Reopen on a Code thread marked Done but not settled), Snooze; the pull-request destinations) and files the rest under **More**, with Archive last and alone (maintainer request, 2026-11-16). A Code thread's row menu has **Make coordinator**, a submenu
+  ([Coordinator threads: Bounds](coordinator-threads.md#bounds)). The draft
+  also shows the default worker model choice. Without a configured Builder,
+  workers default to the coordinator’s model. With roles, the draft names the
+  preferred Builder and any Project overrides. **Edit model routing** opens
+  Settings and **Project overview → Models** reaches overrides. Unavailable
+  routing is shown as unavailable. This is a preference. The host selects an
+  available candidate for each task when the worker starts.
+- **Thread menus.** A thread's row menu keeps its everyday actions on top (Pin in pane, Pin, Rename; Mark as read or unread, Mark done, Settle (Un-settle once settled, or Reopen on a Code thread marked Done but not settled), Snooze; the pull-request destinations) and files the rest under **More**, with Archive last and alone (maintainer request, 2026-11-16). A Code thread's row menu has **Make coordinator**, a submenu
   with the same worker-level choice, or **Stop
   coordinating** on a coordinator (never on a worker); on a coordinator
   **Coordinator limits…**, which opens the same dialog with the three bounds,
@@ -622,16 +695,16 @@ where a coordinator and its workers appear. Built; rendered against mocked threa
   A Chat or Work thread's row menu carries the same **Continue after restart**
   checkbox, and a Work thread's the **Wake when a message arrives** checkbox.
   The same items appear in a Code thread pane's header menu (right-click the
-  header), above Close pane, through the same handlers. On the designated
-  planner the role item is left out, since its role follows the designation.
+  header), above Close pane, through the same handlers. The board survey coordinator’s role follows its designation,
+  so its menu omits the role item.
   A proposed worker's card above the coordinator's composer reads "<role> ·
   <model> · <why>" when the roles chose its model, and offers **Use Builder
   instead** beside Review and approve and Decline when the role is not
   Builder. Settings › Code › Coordinators holds **Starting workers**, **Show workers**
   and **Open workers per coordinator**, and a Code Project's overview holds its
   own **Starting workers** choice (Use Settings, Start without asking, Propose
-  for approval) and its own **Show workers** choice after the Project planner
-  section.
+  for approval) and its own **Show workers** choice under **Coordinator and
+  workers**. The coordinator designated for board surveys always proposes.
 - **Show workers.** Settings › Code › Coordinators › **Show workers** has two
   checkboxes, both off by default: **In the sidebar** (workers listed folded
   under their coordinator) and **On the board** (worker cards and the
@@ -643,11 +716,23 @@ where a coordinator and its workers appear. Built; rendered against mocked threa
   `coordinatorWorkerListingByProject`). It carries no authority: it never
   changes what a worker may do or who sees its requests, and only a person,
   at a local window, changes it.
-- **Workers panel.** A coordinator's pane header has a **Done when** button
-  (showing the configured condition count and opening **Coordinator limits**)
-  beside its **Workers** button
-  (with the worker count, and a screen-reader note of how many need you) that
-  opens a panel beside the transcript, and a sheet over it on a narrow window.
+- **Workers panel.** A Code coordinator’s pane header keeps **Workers**
+  visible with its count and an accessible count of workers needing a decision.
+  It opens a panel beside the transcript or a sheet on a narrow window. The
+  adjacent **Coordinator** menu offers Playbooks and Model routing and, where
+  available, **Limits and Done when…** with the count of conditions and
+  **Wake when a message arrives**. Requests stay
+  above the composer. The panel loads on first open. **Playbooks** opens
+  a dialog with each live run of this
+  coordinator (its steps in order with their state in words and, for a done
+  step, where its result came from; a waiting ask step's question, choices,
+  reason field where its author allows one, and when it is recorded
+  unanswered, with **Withdraw**; **Stop run**) and the Project's saved
+  playbooks with **Delete**, which asks once more. The dialog, its client and
+  its schemas load on first press
+  ([Coordinator threads: Playbooks](coordinator-threads.md#playbooks)). If
+  the panel or the dialog cannot load, its slot says so in one line with
+  **Retry**, and the rest of the pane keeps working.
   Sections, in order: **Needs you**, **Working**, **In review** (delivered
   with a pull request still open), **Done** (marked Done, or its pull request
   merged or closed; folded as "Done · N" with **Show more**), and **Settled**
@@ -708,7 +793,7 @@ where a coordinator and its workers appear. Built; rendered against mocked threa
   ([Coordinator threads: Questions and approvals](coordinator-threads.md#questions-and-approvals)).
 - **Proposals.** A coordinator's pending proposals show as cards above its
   composer (title, intent, **Review and approve**, **Decline**), beside the
-  routine and memory proposal prompts, sharing the Project planner section's
+  routine and memory proposal prompts, sharing the Project planner's
   read, review dialog, and one-decision-at-a-time guard. The review starts on
   the requested provider, model, and level and offers no mode above that level.
   A paired browser's Code workspace and the phone's Code thread screen show the
@@ -731,13 +816,15 @@ The sidebar speaks about what a thread is doing now with one vocabulary, in
 descending strength: `working` (Working), `attention` (Needs attention),
 `limited` (Limited), `woke` (Snooze ended), `unread` (Ready for review), and
 `waiting` (Waiting). A row draws each as a word and its mark at the end of its
-second line, in the state's colour (maintainer decision, 2026-12-04): Working
+first line, in the state's colour, with the time after it, and says it nowhere
+else on the row (maintainer decisions, 2026-12-04 and 2026-12-07; until then the
+word ended the second line and the time the first): Working
 with a spinner, Permission or Input for Needs you (a shield, or a question
 mark; a wait on the person is not a failure, so the alert mark is kept for
 Limited), Limited, Ready with a check mark for Ready for review, Waiting and
-Snooze ended. The first line ends in a time: the age since the turn started,
+Snooze ended. The time after the word is the age since the turn started,
 since the thread last moved, or until a limit resets, and for Ready the plain
-age. The longer words stay in the tooltip and the row's accessible name, which
+age; with no state the line ends in the age alone. The longer words stay in the tooltip and the row's accessible name, which
 says Ready for review and, for a wait on the person, Permission or Input.
 Waiting (maintainer request, 2026-11-25; extended across Work and Code,
 2026-11-26) is a Work or Code thread between turns that still waits on any item
@@ -748,7 +835,7 @@ since host start, or started side-task child thread). The host projects the
 earliest start of those waits as the thread's `waitingSince`, never while a
 turn runs or waits on the person, and never for a settled or archived thread,
 and the row draws a fading-clock mark and the word Waiting, with "6m" at the end
-of its first line (its tooltip "Waiting 6m"), as Working gives its elapsed
+of its first line after the word (its tooltip "Waiting 6m"), as Working gives its elapsed
 time. It ranks last because a watch or wake-up stays on after it wakes the
 thread: ranked higher, every turn it started would hide behind "Waiting" and
 drop out of a view saved for Ready for review, so the row says Ready until the
@@ -851,8 +938,10 @@ when that turn fails; one that completes, or that the person stops, wakes
 nothing, and a usage-limit snooze keeps its own rules. A snooze that had
 already ended with the turn it was set during is dropped when the report's turn
 starts, so that turn does not hide the thread again. A report the thread cannot
-take yet changes neither rest, however often it is retried. Managed child
-results are not changed by this.
+take yet changes neither rest, however often it is retried. A remote helper's
+result keeps the snooze the same way, in Work and Code, and waits while the
+parent is marked Done ([Agent runs](agent-runs.md#delegation-and-managed-child-runs)).
+Managed child results are not changed by this.
 
 One host sweep archives
 completed threads of every mode once their completion is older than the
@@ -866,7 +955,10 @@ they're done**, `putAwayThreadsWhenDone`, on by default; maintainer request,
 without a second click. The agent settles its own thread: when a Work or Code
 lead's `octant_report_finished` passes, the host settles the thread, as the
 `system` actor, once the turn that filed the report completes, since a thread
-cannot settle while its turn runs. It acts on that completion, and again only as
+cannot settle while its turn runs. An agent may also settle a thread with
+`octant_threads` `organize` `settle`
+([Thread messaging](thread-messaging.md#agent-to-agent-messaging-and-sibling-reads)),
+which runs a person's Settle command under the same refusals. It acts on that completion, and again only as
 described under open follow-up suggestions below, and only
 when the completed turn is the one the thread's latest finished report names
 (the Work turn id or the Code operation id) and that report is still fresh (a
@@ -936,7 +1028,8 @@ has settled, in place of Archive, which stays in the row menu.
 same pointer drag as a drop on a pane. Dropped on the **Pinned** group a Code
 row is pinned; on the **Settled** shelf a row is settled. Dragged out of the
 Pinned group, the Settled shelf or the Snoozed shelf, onto anywhere else in the
-list, a row is unpinned, un-settled or woken. Snoozed is never a target,
+list, a row is unpinned, un-settled or woken (with the list's headings off a
+pinned row has no Pinned group to leave, so no drop unpins it). Snoozed is never a target,
 because a snooze needs a time; the row menu and the palette keep it. While the
 row is over a target, that group or shelf takes the pane drop's wash and the
 dragged label leads with what letting go does ("Pin", "Unpin", "Settle",
@@ -971,12 +1064,11 @@ it. It is a name only.
 The stored `completedAt` field, the `complete-*-thread` commands, the
 `completedThreadArchiveAfterDays` setting and the `thread-completed` end reason
 keep their names, and it is a different state from a Work thread marked Done.
-The sidebar's **Done today** tile keeps its name and opens the Settled group;
-the shelf's `data-shelf` value stays `completed`, separate from its label.
+The shelf's `data-shelf` value stays `completed`, separate from its label.
 
-The **Review page** lists the threads the sidebar's To review count counts, by
-the same predicate (`isWaitingForReview`: unread, not working, not on a shelf),
-so the tile's number and the page's rows never disagree. A Code thread's
+The **Review page** lists the threads waiting for review, by one predicate
+(`isWaitingForReview`: unread, not working, not on a shelf), so every count of
+them and the page's rows never disagree. A Code thread's
 checkout diff remembers Unified or Side by side in this window, set from the Review bar's
 **More review actions** menu together with Ignore whitespace (maintainer request,
 2026-11-16; the menu's button wears a dot while either is off its default, and
@@ -997,8 +1089,8 @@ may be a bare key because only the focused page dispatches them, and the
 window-level listeners never run them. Focus left on the window's body is not
 the page; when the control holding focus leaves with its thread, the page takes
 focus back so its keys keep working. The page holds no pull-request action
-and no destructive one. The To review tile, Code's **Review N changes** tile and
-the command palette open it.
+and no destructive one. Code's **Review N changes** tile and the command
+palette open it.
 
 A thread stopped on a provider usage limit that disclosed a reset can also be
 hidden until that reset — a distinct command whose wake time the host derives
@@ -1087,9 +1179,13 @@ when the thread runs on this computer, a cloud glyph and the host's name when
 it runs on another host) and the pull-request chip. With content tabs open the
 mark leads the tabs as before. The Project keeps its width (capped at a fixed character count,
 not a share of the header) and the title truncates first (it shrinks much
-faster, with no fixed floor so a narrow pane keeps its status chip); without a
-Project the breadcrumb is the title alone. In a narrow header the Project's name
-drops to its mark (the mark and the slash stay) only once no Project action is
+faster, down to a floor of about six characters; a mark or chip the handle would
+then cut is not drawn); without a
+Project the breadcrumb is the title alone. A pane that shows a Project's own
+page, or a Code Project's conversation, is named by the Project alone: the
+mark and the name in the same place, then on a Code Project the Conversation
+and Overview switch where the title would be. In a narrow header the Project's name
+drops to its mark (the mark stays, and the slash goes with the name) only once no Project action is
 inline; in a window showing several Projects the name folds the same way, and
 its 10ch cap applies only at 680px and under. The title then truncates and keeps
 its full text in the tooltip. The branch is not repeated here: it
@@ -1110,7 +1206,7 @@ Project and branch there.
 The model stays in the composer, not the title row. The tile holds its glyph
 so a later per-environment icon can replace it in place. Tab
 geometry and close-control presentation are shared with dock tools under
-[Content tabs](#content-tabs).
+[Content tabs](workspace-presentation.md#content-tabs).
 
 These tabs add no persisted layout or authority.
 
@@ -1222,8 +1318,9 @@ A drag that carries no files passes over the row.
 top of the transcript. It matches text in every row, including rows the
 transcript has not mounted, shows "n of m" (or "No matches"), highlights the
 matches, and steps with Enter and Shift+Enter or the arrows. Escape or the close
-button dismisses it. The shortcut does nothing while focus is in the code editor
-or a terminal, which have their own find, and it acts only in the thread the
+button dismisses it. The shortcut does nothing while focus is in the code editor,
+a terminal or the Browser pane, which have their own find
+([Browser toolbar](workspace-presentation.md#browser-toolbar)), and it acts only in the thread the
 person is in. This is separate from Thread Search, which looks across threads.
 
 A thread opened from a sidebar search result opens with Find already holding
@@ -1322,15 +1419,27 @@ main area is the only way to open a file as a workspace Code file tab, which
 draws the same actions at the end of the path's row. The file's name is its
 tab's; the pane names it once more only in the quiet path (a title row of its
 own drew "package.json" three times). The editor boxes its current line only
-while it has the keyboard; an editor just opened boxed line 1. Binary files and files
-larger than 5 MiB open as a read-only metadata notice; on a local desktop window
-for a local checkout that notice offers **Open in default app** through the
-existing desktop file-open bridge (without requiring a configured external code
-editor), while a paired browser or remote session keeps the plain notice with no
-desktop-open button. Tree rows are 28px, 13px
+while it has the keyboard; an editor just opened boxed line 1. Markdown
+(`.md`, `.markdown`), HTML (`.html`, `.htm`), and SVG (`.svg`) files offer an
+inline **Preview / Source** toggle in the Files viewer: HTML renders inside a
+strictly sandboxed `<iframe sandbox="">` (no scripts, same-origin, forms,
+popups, or top navigation) and SVG renders as an `<img>` (never inline DOM).
+Verified images (`.png`, `.jpg`, `.jpeg`, `.gif`, `.webp`, `.avif`, `.ico`,
+`.svg`) within the 5 MiB limit render read-only as images; non-image binary
+files and files larger than 5 MiB open as a read-only metadata notice; on a
+local desktop window for a local checkout that notice offers **Open in default
+app** through the existing desktop file-open bridge (without requiring a
+configured external code editor), while a paired browser or remote session keeps
+the plain notice with no desktop-open button. Tree rows are 28px, 13px
 text at weight 400 in the reading ink, with 12px of indent per level. A folder is
 a 12px muted chevron (rotated when open) and its name, with no folder icon; a
-file is a 16px glyph by type (code, document, image, file) and its name.
+file is a 16px glyph by kind and its name: TypeScript, JavaScript, data
+(`json`, `yaml`, `toml`, `xml`), style (`css`, `scss`), document (Markdown and
+text), image, shell, package (`package.json`, lock files, `Cargo.toml`,
+`go.mod`), Git (`.gitignore`, `.gitattributes`), other source, and a plain
+file. Under the Colour style each kind takes a hue from the palette roles,
+paired with its own glyph; under Mono and Increased contrast the glyphs keep
+the muted ink (maintainer decision, 2026-12-10; the tool stays named Files).
 Dotfolders, dotfiles and ignored folders (`node_modules`, `dist` and the like)
 are drawn in the muted ink. Rows ellipsise long names, mark the selected file
 with the full-row selected fill, take a hover fill on the others, and end a changed file's row with a small dot (warning for modified,
@@ -1354,7 +1463,7 @@ another view does not ask: the buffer stays open there. **Save** uses the
 file's existing revision check; a failed save cannot close the file.
 **Don't save** drops that draft, and **Cancel** leaves the target open.
 Switching threads, hiding the dock and moving a tab do not ask. Desktop
-window close uses the same check for that window. See [Quitting](#quitting)
+window close uses the same check for that window. See [Quitting](workspace-presentation.md#quitting)
 for a quit across windows. If a window does not respond to the check, a
 native confirmation offers Cancel or Close anyway; a missing reply never
 approves a close on its own. A window closed anyway stops taking input
@@ -1396,29 +1505,48 @@ file. Save remains the explicit disk write.
 
 ### Files a reply cites
 
-A file a Code thread's reply cites opens in that thread's Files tool, beside
-the thread (maintainer request, 2026-11-30). A citation is a Markdown link
-whose target is a path (absolute, under `~/`, relative to the thread's folder,
-or a `file://` URL) or inline code that names a path with a folder, either
-with an optional line (`src/app.ts:42`, `#L42`). It reads as the link or code
-it was written as; activating it opens the file, never the browser. Where the
-surface cannot show the thread's files, and in Work and Chat for now, a cited
-path is its text, not a link: resolved as a web address, `/Users/me/app.ts`
-pointed at the app's own address.
+A file a Code, Work, or Chat reply cites opens in that thread's Files tool,
+beside the thread (maintainer request, 2026-11-30). A citation is a Markdown
+link whose target is a path (absolute, under `~/`, relative to the thread's
+folder, or a `file://` URL) or inline code that names a path with a folder,
+either with an optional line (`src/app.ts:42`, `#L42`). It reads as a link, as
+code when it was written as code
+([DESIGN.md: Transcript rows](../../DESIGN.md#transcript-rows)); activating it
+opens the file, never the browser. Where a surface cannot show the thread's
+files, a cited path stays plain text rather than a web address.
 
 The renderer sends the path as written and the host places it, because only
-the host knows the checkout's root and its own home. A file inside the
-checkout opens in the editor at the cited line, as a tree click does. A file
-elsewhere on the host, such as an agent's scratch page, opens read-only in a
-tab of its own named by its full path, with no Save, edits or selection to
-the agent; a binary or oversized one shows a notice. Reading outside the
-folder is the person's own act, as a terminal they open is: the host gives it
-to a local window and to a device its person paired at Full, refuses every
-other caller, and refuses a path the person's protected-files list covers for
-everyone. The open refuses a link in any part of the path, so the file read
-is the one judged. A server Project's thread places only a path relative to
-its folder, since an absolute one could name either machine. A refusal is
-one line above the editor, naming the path and the host's reason.
+the host knows the thread's folders and its own home.
+
+- **Code**: a file inside the checkout opens in the editor at the cited line,
+  as a tree click does (defaulting to Preview for Markdown, HTML, and SVG when
+  no line number was cited, with a one-click **Preview / Source** toggle). A
+  file elsewhere on the host opens read-only in a tab of its own named by its
+  full path, with no Save, edits, or selection to the agent.
+- **Work**: `GET /api/work/files/cited` resolves the path against the Work
+  Project's main folder and extra folders first, returning a host-minted opaque
+  preview reference that opens in Work's file preview. A path outside those
+  folders follows the same host read-only rules as Code and opens read-only in
+  Work's Files tool. A server Work Project refuses with an honest notice because
+  its files have no local preview.
+- **Chat**: Chat has no bound Project folder and its authority is never widened.
+  `POST /api/chat/cited-file` refuses relative paths, refuses all host paths
+  under Strict, refuses protected files, and refuses non-host-person callers;
+  otherwise it opens the file read-only in a Files dock tab for that session
+  (never offered from Chat's `+` tool launcher).
+
+Reading outside a bound folder is the person's own act, as a terminal they open
+is: the host gives it to a local window and to a device its person paired at
+Full, refuses every other caller, and refuses a path the person's
+protected-files list covers for everyone. Under Strict it refuses any file
+outside the thread's bound folders (all host paths in Chat), symbolic links
+included: the open refuses a link in any part of a host path, so the file read
+is the one judged. A verified image within 5 MiB renders read-only via `<img>`;
+HTML renders inside `<iframe sandbox="">` with no scripts or same-origin access;
+SVG renders via `<img>` and never inline DOM; oversized images and non-image
+binaries show the read-only notice. A server Code Project's thread places only a
+path relative to its folder, since an absolute one could name either machine. A
+refusal is one line above the viewer, naming the path and the host's reason.
 
 ### Thread tools in a paired browser
 
@@ -1469,10 +1597,54 @@ and reads are specified in [Start screen](start-screen.md).
   the sheet's top, so nothing under it can move it, and while the composer loads
   New thread draws its own outline. See
   [Start screen: New thread](start-screen.md#new-thread).
+- **New thread starts from a list of Projects.** The compose button, Mod+N and
+  the palette open a palette-shaped list of the mode's Projects (search, each
+  with its computer and folder, the current one first and marked, Mod+1 to
+  Mod+9, No project where the mode allows it). Enter picks a Project.
+  Escape opens an ordinary draft directly. **New coordinator** requires a Code
+  Project and Escape cancels. Each action resumes a draft of its own kind
+  that holds words. Switching kinds keeps the words in Drafts before starting
+  fresh. Reopening the current draft preserves its kind. Saved content carries
+  no coordinator designation or worker settings.
+- **Drafts.** A draft with words is kept, on this client only, until it is sent
+  or discarded, survives a restart, and is listed in the sidebar's **Drafts**.
+  Save draft (beside Send, or Mod+S in the draft's composer) keeps it and opens
+  a new one; Discard is in a Draft row's menu and the draft's own menu. Nothing
+  reaches the host before Send. See
+  [Start screen: New thread](start-screen.md#new-thread).
+- **Links** open a draft the person reviews; a link never sends, and the
+  host decides authority at Send as for any draft (maintainer decisions,
+  2026-12-07). `octant://<mode>/new?prompt=…` (mode `code`, `work` or `chat`)
+  opens New thread holding the prompt; it may add `projectId`, or for Code
+  `repo=owner/name` (or `host/owner/name`) and `branch`, and `provider`,
+  `model` or both; a draft cannot pick an existing checkout, so a link cannot
+  name one. The provider and model apply to that
+  draft only and are never remembered; one the window does not offer leaves the
+  mode's usual choice and says so. A repository that more than one Project uses
+  opens the one with the latest activity and offers Switch Project; one no
+  Project uses offers Clone and Start without a Project. `octant://<mode>/thread/<id>?prompt=…`
+  fills that thread's composer, and `octant://code/pull?repo=owner/name&number=<n>&prompt=…`
+  fills the composer of a thread linked to that pull request, or opens a Code
+  draft holding the prompt and the pull request's address; without a prompt
+  it opens the pull request in the Side panel. Replacing an open
+  draft or words in a composer asks first, and the replaced draft stays in
+  Drafts. Octant removes hidden characters from a linked prompt and says how
+  many it removed: what can hide content goes, and what a script needs to be
+  read stays. A presentation selector stays only after an emoji (after a digit,
+  `#` or `*` only when a keycap follows) and every other variation selector
+  goes, since one per digit can carry hidden values; a single joiner or
+  non-joiner stays inside an emoji sequence or between letters of Arabic
+  script or an Indic script, and goes elsewhere or in a run; tag characters
+  all go, so a subdivision flag shows as a plain black flag, because text
+  hidden in tags is the larger risk; and fillers that draw nothing go; a link longer than the desktop launch bound (16,384
+  characters), or with an unknown, repeated or empty key, opens nothing. Copy
+  prompt link and Copy prompt link with Project and model sit in every
+  composer's + menu, and Copy prompt link beside Copy message on a sent message.
 - **Home** is a page of its own over the workspace, like the Inbox: the rail's
   Home, the sidebar's head, Mod+Shift+H, the palette and the foot line open it,
   and Back returns to the workspace. Chat, Work and Code open the same board. It
-  has no frosted or glass cards; its tiles are flat on the veil. See
+  has no frosted or glass cards; its tiles are the in-page card, unblurred, on
+  the veil. See
   [Start screen: Home](start-screen.md#home).
 - **What opens at launch.** A window that puts back no thread opens Home when
   the host has threads and New thread when it has none; a restored thread or
@@ -1636,8 +1808,8 @@ under rules.
   quiet text button. A GitHub or Linear source still loading is one quiet
   skeleton row, never a sentence that reads as an error; empty and failed are
   one sentence in their card.
-- The Inbox shows no plan usage: that reading lives in the rail's usage rings
-  (the account menu where no rail shows), the start screen's composer line and Settings › Usage (maintainer
+- The Inbox shows no plan usage: that reading lives in the usage ring round the
+  rail's account face and the account menu's Plan usage group, the start screen's composer line and Settings › Usage (maintainer
   request, 2026-11-18).
 - **Inset.** A card's label, its rows' glyphs and text and its notes stand on one
   16px inset, and a row's trailing items end 16px in, on the filters' right edge.
@@ -1647,781 +1819,9 @@ under rules.
 
 ## Tool lifecycles
 
-In current Code Review, **Select Git hunks** (an action in the toolbar's ⋯ menu) opens separate **Index → Working
-tree** and **HEAD → Index** comparisons. The selected unified hunk shows its
-file and both line ranges before Stage, Unstage or Reverse. Selection always
-uses exact whitespace, independently of the ordinary diff's display preference.
-Reversal asks confirmation and changes only selected unstaged hunks; its
-confirmation does not bypass ordinary approvals. Plan may inspect these
-comparisons but cannot mutate. Unsupported binary, rename, conflict or
-unavailable bytes are explicit. After applying, Review rereads the index and
-working tree. Stale selections require a new comparison; captured run and Git
-History views do not offer mutations. When a Code thread is in Plan mode, its
-read-only Git, Pull request, Terminal, and Tests panes offer a **Change mode**
-button beside the Plan-mode notice that opens the composer's mode menu so the
-person can choose a mode themselves; nothing switches automatically. The
-authority, native preflight and writer
-rules are in [Architecture: Code](../architecture.md#modes-chat-work-and-code).
-
-Thread utilities live in the side panel (the right dock) outside the split
-tree. Every open tool is a tab in the panel's one tab bar, and every Browser
-page and every Terminal session is a tab of its own;
-[Side panel tabs](#side-panel-tabs) owns the bar, its + menu, the split and
-the moves. Tiles in columns and rows (at most two columns of three) came
-before it: a tile's bar named its tool beside the tool's own row of pages,
-arranging lived on a context menu few people found, and three tiles in a
-column left each too short to use, so the panel shows one tool, or two side by
-side when the person splits it (maintainer decision, 2026-12-05). A thread
-keeps its open tabs, the tab in front and its split as window-local
-presentation in local storage: it grants nothing, starts nothing, and the
-bottom panel never has one. Only the tabs on screen are mounted; a tab behind
-them is not, as a hidden tab never was, while its shell or page keeps running
-on the host. Each tab on screen resolves its own availability against the
-active pane, and the panel still never shows another pane's content. A layout
-stored before the tabs opens as tabs and loses none: every tool it held stays
-a tab in the order it was opened, the tool in front stays in front, two
-columns side by side become a split of the tool in front and the top of the
-other column, and a tool that stood as a minimised card is an ordinary open
-tab.
-
-Under the tab bar each tool on screen is a flat pane that shares its edges
-with its neighbour and with the stage: no gap, no corner of its own and no
-shadow, one 1px line between two panes
-([DESIGN.md](../../DESIGN.md#depth-and-material) owns the material). A pane
-has one bar, 32px, that holds the tool's own controls and names nothing, since
-its tab names it (navigation as words, actions as icons, status as text; when
-they do not fit, each view switch folds into one control naming the current
-view, then every named control — word buttons, view switches, icon actions and
-menu buttons — folds into the one More menu before any state the tool reports
-about itself does; state is the last thing to leave the bar and then it is the
-menu's first rows, whole, with a badge on the More button in the worst tone
-any folded state reports; a control the tool draws itself never folds and only
-then may take the one secondary row under the bar, which nothing else may
-share). A tool with nothing to put there has no bar. The two sides of a split
-have a divider whose hit area is 8px wide, centred on the line between them,
-as the sidebar's is; it is empty at rest, shows the strong border while
-hovered and the meta ink while grabbed, and keeps no accent line after a
-click. A drag resizes the two sides, neither narrower than 280px, Escape
-abandons it, a double click returns them to an even split, and a focused
-divider takes the arrow keys (Shift for a larger step, Home and End for the
-ends of its range), is named for the two tools it sits between and reports its
-share as `aria-valuenow`; the share is part of the window-local state. A
-native Browser page stays in the window while the divider is held: it follows
-the divider live, held 40px clear of the pointer on its own side so it never
-takes the drag, and it is placed at the final bounds when the divider is let
-go. A tab is dragged only along the bar, so no drag takes the page out of the
-window.
-A menu, popover, toast or panel takes the page out of the window only while its rectangle meets
-the page's, the rectangle it settles into rather than the 98% it arrives at on its first frame; a
-dialog's or sheet's backdrop always does. Taken out for any menu anywhere, a page
-went blank whenever More tools opened in the thread's header, nowhere near it (maintainer report,
-2026-12-05). While an overlay holds it out, the pane shows the page's last picture instead of an
-empty area: a display-only picture the window asks its own host for (at most one every two
-seconds, refused to a window or thread that does not own the page), taken as the page leaves and
-once shortly after it first appears, so the first menu already has one to show.
-The page's bounds are sent one at a time, so a page taken out and put back is never removed after
-it was shown again. At 960px and below the panel is a sheet over the page (a
-floating container with its own 16px corner) with the same tab bar, showing
-one tab at a time and never split, so its pane is the same flat pane with no
-neighbour. A split is offered only where the tool room the thread's minimum
-leaves holds two 280px sides and the panel's own handle (568px), so a split
-that is offered is never then drawn one above the other. Where the window has
-960px of tool room a split widens the panel to it (480px a side); with less
-the two sides share the room there is, and once the person drags the panel's
-edge they follow that width, down to their floor (568px). A split kept in a
-window that has since narrowed stands one side above the other, neither
-shorter than 140px. The thread keeps its 560px minimum beside a split (from a
-1100px window up), so a split never takes the thread under it or moves
-Environment, which floats. A tool the bottom panel takes leaves the bar, and
-one that becomes unavailable says so in its own pane while the other side
-stays. Opening a tool in the side panel leaves the bottom panel open; only a
-tool the bottom panel already shows leaves it for the side panel.
-The shell loads each tool through `dockModuleRegistry`; modules under
-`apps/web/src/dockModules` receive only declared inputs and contain render
-failures. Review owns local Working tree and Git History views. History reads
-through `GitHistoryReader` and the authenticated Code checkout-read boundary;
-its Git subprocesses are network-denied and its data is an ephemeral read,
-not a second journal. Git History stays read-only at every level, Plan
-included: browsing or refreshing it never fetches, checks out, stages, reverts
-or resets. Pages anchor to immutable Git tips, and commit details
-compare immutable object IDs with an explicit parent for merges.
-Review also owns Local commits: the commits on the thread's branch that its
-upstream does not have, or that its base branch does not have when it has no
-upstream, each opening to its own diff. The host picks the comparison and
-names it in the view; it never fetches. A listing holds the newest 100
-commits and says when older ones are not shown. **Ignore whitespace** is one
-per-person choice, kept in the browser profile and followed by every mounted view, that the Working tree and
-commit diffs apply by asking Git for `-w`. It changes only the diff text: the
-changed-path list, line totals and checkout state token are unchanged.
-Local review findings belong to the Code thread and checkout that supplied the
-comparison. When the person resolves a finding they can add a correction note
-to propose a [repository lesson](octant-instructions.md#repository-lessons) in that
-thread. A completed turn's changed-file row opens that file in Review only
-when its recorded checkout is still the thread's binding. Older receipts that
-did not record a checkout say so; a rebind never retargets their files. Review
-shows its current captured comparison for an unversioned receipt. A receipt with a
-retained turn capture opens that exact version instead; it never substitutes
-today’s Working tree for missing captured evidence.
-Changed-file receipts and Review cover the checkout only, not extra Project folders.
-
-A running local Code turn can publish versioned comparisons from the durable
-working-tree checkpoint recorded when it started. Each capture names its turn,
-checkout, starting tree, captured tree, immutable journal cursor, version and
-capture time. These are checkout observations that can include another person’s
-or agent’s writes, never proof of exclusive authorship. Relevant normalized file
-edit/diff events and admitted app-managed terminal write completion or timeout
-request captures; text tokens, generic tool progress and passive metadata reads
-do not. Bursts coalesce for 500 ms, background captures start at most once per
-five seconds, and one in-flight capture owns a twenty-second deadline. Explicit
-**Capture now** requests one bounded current comparison of the same live turn.
-Every capture rechecks current standing Project access, operation, model,
-checkout and writable posture, including after queued native work. The existing
-root authority must still resolve the original Project binding, repository and
-checkout, including the admitted physical directory identity; replacing a root
-under the same IDs cannot authorize fresh capture. Plan can read
-retained captures but creates no scratch-index capture. Missing baselines,
-server/unreadable checkouts, changed bindings, expired authority and failed
-capture have explicit unavailable states; none silently reopens another source.
-
-A capture retains at most the existing 256 KiB diff limit in the bounded,
-deduplicating Code evidence store. Binary files, omitted paths and truncated
-patches are visible; partial captures cannot anchor a new line finding. The last
-valid version remains readable while another capture runs or fails. A delayed
-failure notice belongs only to its own capture attempt and cannot supersede a
-newer successful version. Final
-capture precedes a settled receipt when authority and the original baseline are
-still available; otherwise the missing final capture is explained. Temporary
-native checkpoint anchors are released even after cancellation. Host close or a
-purged/rebound owner permits no late fresh preview or orphaned captured bytes.
-These observations create no execution grant or persistent unattended owner.
-
-Captured Review pins the person’s displayed immutable version. Newer and final
-versions are announced separately and replace it only when the person chooses
-**View newer capture** or **View final capture**, after the bytes’ length, digest
-and UTF-8 are validated. File selection and scroll survive refresh/reconnect;
-a selected path absent from the chosen version requires a new selection.
-Existing notes retain their original capture and never follow the displayed
-version silently. The shared whitespace preference is preserved, but this view
-labels its bounded display-only behavior **Ignore edge whitespace**: paired
-leading/trailing-whitespace-only changes are unhighlighted in unified view and
-Monaco ignores trim whitespace. This does not claim full Git `-w` equivalence;
-canonical bytes, source line numbers, captured version and note references stay
-unchanged. Opening the current file in an editor remains separate from reading
-its captured compared regions.
-
-The person selects a real source line on the original or modified side of a
-retained Working tree or run diff. The host binds the local finding to its own
-comparison evidence, digest, revision and side. Reconstructed hunks identify only
-those compared regions, never the full file. A deleted file supports its captured
-original lines; binary, missing, purged and uncaptured lines say why a line note
-is unavailable. Outdated anchors stay visible on their original revision and are
-never moved silently. Legacy findings remain readable with unrecorded comparison
-identity labeled explicitly.
-
-Creating or resolving a local note journals review data and grants no execution;
-it works in Plan under ordinary thread, checkout and Project access. The person
-may select open findings to prepare a bounded correction request in that same
-task's editable unsent draft. Existing draft text, caret and extra context are
-kept, including while the task is busy. The request names its selected finding
-versions and captured anchors and says which files or comments were omitted.
-It sends, queues and approves nothing automatically. Ordinary send or queue
-delivery revalidates the typed references and records outside-content provenance
-before the provider reads; missing or changed provenance refuses actionably.
-Editing prose preserves its references. Clearing a damaged reference requires
-clearing the imported draft or preparing a truthful replacement, not silently
-retaining the excerpt as trusted plain prose.
-
-Line notes are the lighter way to answer a turn from its change view
-(maintainer decision, 2026-11-14) or a pull request from its diff
-(maintainer decision, 2026-11-21). In Review opened from a turn's changed-file
-row, and in a pull request's diff (Review › pull request › Changes and the
-dock's pull-request review), the line-number button on either side of the diff
-opens a note anchored to that file, side (new or old) and line; the note may
-extend through a later line on the same side. Notes stay pending in that view,
-where the person edits or removes each one. They are this window's unsent
-drafts: they journal nothing and close with the view. **Send notes** sends them
-together as one ordinary follow-up message through the normal send path, so
-mode, access level, Plan and every host check apply unchanged. On a pull
-request's diff a small thread picker under **Send notes** chooses which linked
-Code thread receives the message, defaulting to the first linked thread (as
-Auto-fix does); with no thread linked, notes can still be written and **Send
-notes** is disabled with "Link a Code thread to send notes". Sending line notes
-never posts comments or reviews to GitHub, which stays a separate explicit
-action. The message lists each note with its file, side and line or lines, the
-first line's text quoted and cut to 120 characters, then the note. Send waits
-while the thread runs a turn or a pending note is being edited. Notes count as
-sent once the host accepts the message, whatever its turn then does, so a turn
-that waits, stops or fails never invites sending them twice; only a refusal
-keeps them. On a turn's change view, a line note carries no finding reference:
-its message is plain person text, the same as typing the quoted line into the
-composer, so the outside-content record that a correction draft's references
-take does not apply. On a pull request's diff, the host checks the observed
-pull request's author against the signed-in `gh` user before starting the turn:
-when they match, the message is sent as plain person text; when they differ or
-either cannot be read, the host marks the thread as having read outside content
-first (the same mechanism Auto-fix uses) and refuses the send if that mark
-cannot be recorded. Local findings and their correction draft stay the path for
-review that is tracked and resolved.
-
-After a correction, Refresh reads the new comparison and latest recorded checks.
-Checks that lack a comparison binding are labeled as such. An agent reply never
-resolves a finding: the person inspects the resulting changes and explicitly
-resolves or dismisses it.
-
-A pull request opened in Review shows, under its header, an **Automatic
-actions** section with two switches: **Merge when ready** and **Auto-fix**.
-Each has one status line under its name that says what it is doing now (off,
-on and waiting on checks, reviews, or a conflict, merged, turned off by
-GitHub; on and watching, waiting while you type or while a turn runs, last
-woke the thread and which try, stopped and why). Auto-fix names the linked
-thread it wakes, the first linked one; with none linked it stays off and its
-hover reason says to link a thread. A refused or unsupported change keeps the
-switch where it was and says why in one alert line under the section. The
-review re-reads the switches every 20 seconds while open. Turning Merge when
-ready on first opens an inline confirmation naming the reviewed head, as Merge
-does. Under the switches a **Your actions** section holds the person's own
-controls: the pull request's labels (a button removes one) and the
-repository's other labels (a button adds one; no free-text label), a comment
-box, a reply box on each open review thread, and Close or Reopen pull request.
-A comment or reply says it posts under the person's name; a refusal is one
-alert line under the section, and, until a paired device uses the same controls
-(not built yet), it is told only the desktop window can do it.
-
-**The Pull requests reading pane.** The destination reads a pull request beside
-its list; the dock's Review tool keeps the one-column arrangement above with
-the same actions and refusals. The pane has three regions. A tab row (Summary,
-Changes with "+added −removed" in success and danger ink, Timeline, and Guide
-where the host offers guides) carries, at
-its trailing edge, icon buttons (Open on GitHub, Copy link, Refresh), a quiet
-Open chat button, a **Merge** split button (primary; the chevron's menu picks
-Squash and merge, Merge commit or Rebase and merge, squash by default; Merge
-still asks first in an inline confirmation naming the reviewed head) and a "..."
-menu holding Close or Reopen pull request. Under it, the state pill with
-"repository #number", the title in the page-title role (26px, 600), one meta
-line (author, age, head → base) and, on Summary, the description as markdown at
-13px with a 720px measure; Summary holds no form. Changes lists commits, changed
-files and the diff (with clickable line numbers and window-local line notes sent
-to a linked Code thread). In a local window each changed file has a Viewed
-checkbox that reads and writes GitHub's own viewed state for the person, a file
-GitHub reset after a new push shows "Changed" in warning ink, and the list opens
-with "n of m viewed"; on a paired device the list stays plain. A mark made
-after a push moved the head is refused and asks the person to refresh and
-look again. Guide lists the
-review guide written for this push: numbered stops, each a bordered row with its
-title, a "Needs your decision" warning badge where it applies, why it matters,
-and its anchors as quiet `path:start–end` buttons that open Changes at that
-file; a stop with no anchor in the diff says "Not anchored to the diff." J and K
-step between stops and mark the current one with the accent border. A meta line
-names the stop count, the model and the head, with Rewrite at its end. A guide
-written for an older push sits under a warning row, "Written for an older push.",
-with Rewrite; with no guide yet the tab offers Write guide, and with no guide
-model picked it says where to pick one (Project settings, Pull request reviews,
-Guide model) and runs nothing. A closed or merged pull request keeps its guide
-to read and offers neither Write guide nor Rewrite: "Guides are written while
-a pull request is open." A guide for an older push still says so there. While a run is going it says "Writing a guide for
-this push…" and looks again every few seconds. The Guide tab and the Viewed
-checkboxes load with their own module the first time they are shown. Timeline lists the reviews and comments, newest last, then
-the labels, review-thread replies, the comment form and the review form
-(Approve, Request changes with a note) at the end. The status column (260px,
-sticky) has small captions in the navigation-group role: Merge status (one
-sentence), Checks (failing first, View all), Reviews (each reviewer's latest
-state), Comments (a count that opens Timeline), linked threads, and Automatic
-actions as two compact switch rows whose sentence is a tooltip and still read to
-a screen reader. There is no Request reviewers action: no host command asks a
-reviewer. The text column (720px) and the status column (260px) sit together with a 32px gap on one grid
-that the tab row and the body share, so the tabs start at the text column's left edge and the
-actions end exactly on the status column's right edge (the actions are 2px apart and fit the
-column; none reaches past it), and switching a tab moves none of them. There is no divider line
-beside the status column. The block is centred in the pane, except where centring would leave
-more than 96px between the pane's edge and the text (a pane wider than 1204px, a window of about
-1900px or more with the sidebar open): then it sits 48px in from the pane's left edge, so the
-reading column stays near the list. The **Merge** control is one split button: the label and a
-20px chevron share the small button's height and radius, divided by one 1px line inside the
-accent fill. A description's lists keep their bullets and numbers. Where the pane is under 760px the status column folds under the title
-into columns on Summary and is not shown on the other tabs. Loading, an
-unavailable read and a missing detail are each one quiet line, not a card.
-Rules and limits
-are owned by
-[Architecture: modes](../architecture.md#modes-chat-work-and-code).
-The side panel's toggle reveals the panel only when the active pane has a bound thread
-or a valid launchable tool. A start screen (the welcome screen, or a new task in
-Chat, Work or Code before its thread exists) has no side panel, no bottom panel,
-no controls for them in its header and no change count, with a Project chosen as
-well, and nothing opens them; a request made there is dropped, so it cannot
-surface when a thread appears. They return once the task has a thread
-(maintainer request, 2026-11-18; see
-[Start screen: Welcome screen](start-screen.md#welcome-screen)). An available empty panel opens on a stack of fact cards (Environment with
-the local window's Remote access switch, Local servers, Context, Changes,
-Outputs, Subagents, Running now; see [Right dock and bottom panel](#right-dock-and-bottom-panel))
-under its tab bar, which then holds only the **+**, and every tool opens from
-that + ([Side panel tabs](#side-panel-tabs)).
-
-**The thread's header controls.** Each thread pane's header ends with the
-thread's own controls, in this order: **Environment**, whose card floats over
-that thread (see [Right dock and bottom panel](#right-dock-and-bottom-panel));
-**Show side panel** / **Hide side panel**; and the bottom panel's toggle,
-**Show bottom panel** / **Hide bottom panel**, where the thread can have one
-(not in Chat, and not in a window 960px wide or narrower). Each is the shell's
-icon button with a tooltip; the panel toggles carry `aria-expanded` and the side
-one `aria-controls` the panel. Hiding a panel closes nothing: it keeps its tabs,
-the tab in front and any split, and showing it brings back the same panel. The
-side panel's visibility is the window's, so it holds across threads, and
-`Mod+Shift+B` (`toggle-side-panel`, see
-[Reserved keybindings](#reserved-keybindings)) shows or hides it from anywhere a
-thread has one, a focused Browser page and a text field included. With only
-Environment's card open the panel is not drawn, so its toggle reads **Show side
-panel** and shows the panel, + and all, beside the card. That ask is the
-thread's own: another thread with only its card open still shows the card alone. Hiding the bottom panel
-is the panel's own Hide; shown with nothing in it, it opens on the thread's
-Terminal (the shell beside the thread, if it is there, moves below), so it
-is never blank. In every pane of a split the header has its own controls, from
-its own thread's mode (a Chat thread beside a Code thread has no Environment and
-no bottom panel toggle). A pane at rest reads both panels as hidden, because the
-panels on screen hold the focused thread's tools, and a press there focuses that
-pane and only ever shows, never hides. A start screen has no title, so its
-header is these controls alone, laid over the sheet's top row, and it has none
-of them (above).
-
-A row of tool buttons stood at the sheet's top-right corner until 2026-12-05,
-one tray of segments for Terminal, Review, Browser and Files with **More tools**
-for the rest, and a window 960px wide or narrower folded it into **More window
-actions**. It named five tools beside a side panel that already listed every
-open one as a tab, so the tools open from the panel's + alone and the header
-holds only the controls above (maintainer decision, 2026-12-05). Nothing stands
-at the corner now, so the pane headers and the side panel's tab bar run to the
-sheet's edge. At 960px and under the side panel is a sheet over an inert window
-that shows one tab at a time, with the same tab bar and +; Environment is one of
-its tabs there, since the sheet has no card, and Escape returns focus to the
-toggle. The bottom panel keeps its tab strip and Add tool. Direct tools are Side Chat, Browser, Files,
-Document, Canvas, artifact-gated Plan, conditional Delivery, Review, Terminal,
-Tests, Run and debug ([language services](language-services.md#debugger-panel-rules)),
-iOS Simulator, Android emulator, Desktop, and Vitals, as mode and capability allow. Chat
-admits only the [Agents dock](#subagents) and has no bottom panel. **Vitals**
-(Work and Code) shows the load on the host the dock is connected to, local or
-remote, from the host-resources read: a CPU history line with the core count,
-memory used and total, network in and out, disk throughput, disk space, GPU
-utilisation, and **Energy**. The readings are plain rows on the dock's own
-surface with a hairline between them, never boxes on a fill of their own, and a
-history line appears once it has two samples to join. Each reading is drawn
-only when that host reports it; a host with no battery draws no Energy row (maintainer request, 2026-11-16), and a figure the host cannot read
-is left out rather than drawn as zero. The tool keeps the last five minutes of
-samples in the window (nothing is stored), reads about every five seconds only
-while it is mounted and the window is visible, never overlaps reads, abandons one
-after five seconds, and on a failed read drops its figures and history instead
-of showing old ones as current. A window without authority to read the host is
-told so. For a thread in a server Project the tool shows the
-load on that server, read over the Project's SSH connection by
-`GET /api/server-projects/resources` (a local window, or a device the host's own person paired, whose own view of it is not built yet; Linux servers only,
-and it says so for any other, and stops asking). The tool reads no
-host until the server Project catalog has answered, so it never shows this
-computer's load under a server thread's name, and a new target starts a new
-history. Side
-Chat is a Chat conversation about the pane's thread: it reads that thread's
-conversation, current state, files, and subagent results, and changes none of
-them ([authority](../architecture.md#security-and-authority)). Its notice says
-what the source offers once the host names the source's mode. Document shows the
-Markdown or text file the Code thread's turn most recently wrote, read through
-the host-authorized file open; the renderer offers a written document, or a
-Canvas the thread's agent authored in Work or Code that the thread does not
-draw inline, in the dock once per document, never after the person closed its tab,
-and never by moving focus. Every Canvas a thread wrote appears at the end of
-the turn that wrote it, on the reply's card face. One the agent asked to show
-inline is drawn there read-only, within a fixed height that fades out instead
-of scrolling, and is never offered in the dock, because it is already in front
-of the person. One the agent asked to show inline that holds a plan, a mockup,
-or a device-size design is a sidebar Canvas, shown as a preview card (the live
-miniature across the column, its title and facts beneath) that opens it; any
-other is a single row (a live miniature, its title, one line of facts) that
-opens it ([Canvas: Presentation](canvas.md#presentation-and-schema-versions)).
-The person may expand any Canvas in place,
-including one shown as a row: **Expand in thread** on the frame, the card, or the row, or
-**Show the whole Canvas** under a faded one. Expanded, the frame grows with
-its content up to about the thread viewport instead of fading. The thread
-keeps the wheel until the person focuses the region inside the frame (a click
-or Tab); then the wheel scrolls only the Canvas, and Escape hands it back. A
-board pans by drag and zooms on ctrl/meta wheel, never on a plain wheel. The
-drawing in the thread is read-only at every size: it gets no layout, plan,
-comment, or action runtime, so nothing drawn there writes a version. The
-inline frame holds **Show as card**, a fold the window remembers, and the
-window remembers an expansion the same way; **Collapse** returns an inline
-Canvas to its faded frame, and **Show as card** returns an expanded row to its
-row. In Work and Code the frame also holds **Open in sidebar**, which opens
-the same Canvas in the dock tool, and a row opens it there too. Chat has no
-Canvas dock tool, so there the frame holds **Open Canvas**, and the frame and a row open
-the Canvas as a content tab beside the thread. Editing, comments, and sharing stay there.
-A design that runs script is a prototype. Wherever it is drawn, a note under its
-header says what it can still send out: on desktop that it runs with no network
-connection, and in a browser that its script can still connect to another
-computer. Its header
-shows a **Running** label and **Stop** while it runs, and **Run again** with
-the reason once it stops (stopped responding, loaded another page, or, on
-desktop, could not be started in its contained
-surface). In the thread it starts only when the person
-presses **Run**; the sidebar runs it when it is shown. Octant never moves focus into a running
-prototype, however it started; it is in the tab order, so the person reaches it
-with Tab or a click. On desktop,
-Command-Escape (Control-Escape elsewhere) moves focus from a running prototype
-to its Stop. In a browser the Run control says the prototype is not
-network-contained. An
-agent-authored Canvas belongs to the thread's own scope as the host resolves
-it: the active Chat Project, the Work thread's confined root, or the Code
-thread's checkout; a thread whose binding the host cannot resolve is refused
-rather than given an assumed scope. Hand off
-([route](host-reads-and-commands.md#hand-off)) starts from the thread export cut, asks the thread's
-own provider for a six-section hand-off document in one tool-free request,
-keeps it as a Canvas of the thread, and opens that Canvas in the dock; a
-running turn, an unready provider, or a thread outside a Project is refused as
-an ordinary answer. Hand off is authorized exactly as export is: an unreadable
-thread is refused identically, and a paired device may hand off only threads
-it may read. The dock follows the active
-pane's thread and Project, restores that subject's open tools, and presents an
-explicit unavailable state when the newly active pane cannot describe the
-selected tool — never the previous pane's content. Hiding a Browser or Terminal
-tool does not stop its server-owned lifecycle. Restoring a Terminal tab may
-reattach to an existing process, but a saved layout is not permission to start
-a new shell. When no process remains, the tab offers **Start terminal**. A
-shell a host restart ended reads Interrupted with a **Restart terminal** button
-beside it: one click starts a new shell through the ordinary start, checked
-against the thread's posture and authority at that moment, with a fresh
-terminal and no Browser grant or other permission the ended shell held. Plan
-shows no button.
-Explicitly opening or selecting the tab in the current window session also
-requests a shell. The host still checks the thread's checkout and authority;
-Plan cannot start or stop terminals. Restored transcripts never replay commands.
-**Provider terminal.** A Code thread whose provider has its own command-line
-program (Claude Code, Codex, and the ACP agents whose CLI has an interactive
-mode: Google Antigravity, Gemini CLI) adds **Open <provider> terminal** to a
-terminal's actions, beside New terminal. A Work task with such a provider adds
-the same entry to its Project terminal card's actions in Zen, beside Stop
-terminal, and opens it as a Project terminal for that task, in the task's
-folder. It opens a terminal tab named for the program,
-which starts that program interactively, in its own interface, in the thread's
-folder: the binary, account folder (`CLAUDE_CONFIG_DIR`, `CODEX_HOME`) and
-environment the thread's own turns launch with (for an ACP agent, the environment its ACP driver builds, the home a turn of that thread runs on, which outside Strict is the person's real home for most agents ([Provider runtimes](provider-runtimes.md#the-home-an-acp-agent-runs-on)), and its sign-in folder),
-resolved by the host from the thread's provider (maintainer decision,
-2026-11-21). Only the person opens one or types
-into it, from their own window or a device they paired; the host refuses
-every agent and every other remote principal, approval or not. The tab says
-the program runs on its own, with its own approvals: what happens in it is
-outside the thread's record, transcript and usage, and Octant does not read it
-back. Plan, a Project on a server, and a provider without such a program offer
-none; restarting the tab restarts the program, and it lends no Browser.
-The program runs the way the thread's turns do (maintainer decision,
-2026-11-21): outside Strict and outside Plan, with no kept Full-access sandbox and
-no chosen sandbox policy, it runs without Octant's sandbox (no confinement
-wall, no egress proxy) on the provider's own approvals. Under Strict, or where
-the thread kept its sandbox or a turn holds a chosen sandbox policy, it is
-confined exactly as an Octant terminal at the thread's level, not widened for
-the program: an account folder outside the thread's folders stays outside its
-writable roots, so a program that must write there can fail to sign in or save
-its session; on Linux such a folder is not mounted at all. On Windows, which
-has no Octant terminal sandbox, a provider terminal that would be confined is
-refused instead: under Strict (Codex at Full access included, though its turns
-run there) and for a thread that kept its sandbox. A Work task's runs by the
-same rule at the task's own level.
-An ACP agent's program keeps every guard its turns set except the ones that
-only keep the piped ACP stream clean (`NO_COLOR`), since the terminal is a TTY:
-its self-update, telemetry and configuration guards hold (the first two lifted
-outside Strict by the person's provider switches, as for a turn; Google
-Antigravity's `--disable-telemetry` is a launch argument, which the bare program
-does not take), and a person's own `NO_COLOR` stays. A Work task's Zen card records that it runs the provider
-program, as the host says when the card is pinned, so restarting the card
-after the program ends or the host restarts asks for the program again (still
-decided by the host at that start, for the window's current Work task), and
-the terminal's start in the journal records `program: "provider"`.
-Not built yet: the other ACP agents (offered once a CLI's interactive mode is
-confirmed), an added ACP agent, and the other providers with a command-line
-program.
-A terminal never traps the keyboard: it sends Tab, Escape and function keys to its shell, so `Mod+Escape` (next control) and `Mod+Shift+Escape` (previous) move focus out without sending anything (moving between a thread's terminals is a separate pair, under [Cycling between terminals](#cycling-between-terminals)), the pane names the chord while it has focus, and the rule is recorded in [DESIGN.md](../../DESIGN.md#accessibility). A focused Browser page does not trap the window's shortcuts either: at their default chords the command palette (`Mod+K`), sidebar (`Mod+\`), next waiting thread (`Mod+Shift+J`), side panel (`Mod+Shift+B`) and focus composer (`Ctrl+Escape`) are held back from the page and handed to the window, and Settings (`Mod+,`) stays a menu accelerator; Zen's `Mod+Shift+E` stays with the page, as the renderer leaves it to a focused text field, and so does thread search's `Mod+Shift+K`.
-
-**An agent's Browser session.** While an agent's Browser session is live, the
-host announces it and the side panel opens the thread's shared Browser page as
-a tab once, so the page is a tab the person can bring to the front; a session
-whose page is already a tab opens nothing. There is no card of it: minimised
-Browser and Terminal cards, on a shelf at the foot of the dock and later inside
-the Environment card, stood for a tool that was open but not on screen, which a
-tab in the bar now does by itself (maintainer decision, 2026-12-05).
-
-Computer Use keeps its own activity card over the thread.
-
-**Browser availability.** While no agent drives the page, the thread's pane and
-Project dock show a server-reported availability fact: available (read-only in
-Plan), omitted with its specific tool-transport, task-constraint or host-capability
-reason and an existing recovery action, or Unknown when disconnected/unreported.
-The same policy composes the Browser tool; the renderer never infers permission.
-The status is an icon after the address field whose name and tooltip carry the
-sentence (drawn only while a page is open, loading, or the agent cannot use the Browser; at rest the sentence is in the
-profile icon's tooltip); its recovery action is an item in the toolbar's More menu. Site approvals,
-Take over, Hand back and the active-agent indicator retain their existing behavior. This fact is a reading, never a grant. The provider remedy opens the owning
-thread's existing provider/model picker. A constraints remedy opens that task's
-access report; saved profile constraints cannot be removed by raising its access
-level, so the report directs the person to start a task with a permitting profile.
-A host-capability omission names the missing host capability and links to the
-existing host Settings. Neither recovery grants access by navigation.
-
-**Browser start.** A Browser with no page opens on an empty
-address bar, never a placeholder site. In a Code thread it lists the servers the
-host reports as openable for the thread's Project, this checkout's first and
-then leftovers from elsewhere, leaving out any the host could not reach, the
-same reading Local servers shows. It fills the address with the first until the
-person types, and choosing one opens it. It reads the servers only while no page
-is open. Under them, Recent lists the last eight pages the Browser showed, however
-they were reached (address bar, server row, conversation link, or a navigation
-inside the page), newest first. It is kept in the renderer's local storage,
-which the computer's windows share like a browser's history, and never sent
-to the host; a running server's address is not repeated there, and choosing a row
-opens it. With neither, the start page invites an address. After a restart or crash that
-took the page the person had open, a line above it offers **Reopen page**, which
-reserves that page for this window, moves focus to the address field and
-preselects the page's profile for the next address, and **Dismiss**, which
-moves focus to the address field too
-([Browser profiles](browser-profiles.md#reopening-a-page-a-restart-took)). **Browser profiles.**
-A page is Private unless the person picks the Project or Personal profile from
-the profile icon after the address field, which names a signed-in profile beside
-itself (a Private page stays an icon) and whose menu also signs out of a
-stored profile. A puzzle-piece extensions button precedes it when an extension is
-enabled in the page's profile: it lists them, opens a popup or options page, and
-carries a count while the agent drives the page; the status icon and the
-Browser card name a stored profile while the agent drives it. **Take over.**
-While a page is open, the toolbar carries a **Take over** icon button after the
-address field (in the More menu when the trailing icons do not fit). One click
-gives the person the page until they hand it back or the agent's next call takes
-it back; the status icon then reads "You have the page" and **Hand back**
-replaces Take over. While the agent's own sign-in ask is open,
-neither shows. While a remote owner holds the page, **Reclaim locally** is the trailing
-button in place of Take over and Hand back, which moves into the More menu. The person's typing and clicking in the page while the agent
-acts is delivered, never dropped, and the indicator keeps saying "Agent active".
-The rules are in [Browser for agents](browser-agent-tool.md#person-and-agent-together). The Project
-browser dock has the same controls. The rules are in
-[Browser profiles and extensions](browser-profiles.md). **Project browser tab
-strip.** When threads of the Project have live agent pages, the Project browser
-dock shows a tab strip under its title: "Your page" for the person's own page,
-then one tab per thread's page in front. A tab names the page (its title, else
-its host) and the thread that owns it by thread title, with an "Agent active"
-mark while that thread's agent drives the page and for 15 seconds after its
-last action. Choosing a tab shows that thread's own picture of the page, the one
-its Browser card shows, with no address bar and nothing to click, and an
-Open thread control that opens the owning thread; choosing "Your page" returns
-to the person's browser. No tab action moves a page from one thread to another,
-and a thread's agent never sees another thread's page. A paired device sees the
-same strip, but a page in a stored profile reads "Signed-in page — open it on
-this Mac." with no title, host, or picture. The strip draws nothing when no
-thread has a live page. Rationale: the thread Browser pane is bound to one
-thread, so it can only ever show that thread's page; the Project browser dock is
-the one Browser surface scoped to a Project rather than a thread, and the
-person's own page already lives there, so it is where several threads' pages
-sit side by side without giving any thread a view of another's. The tabs use
-the shared tab rail, which wraps rather than scrolls so no tab hides off the
-edge of a narrow dock. **Browser toolbar.** One row under the pane's bar: plain back, forward and reload
-icons, the address field (the control corner, never a pill) with only the
-connection mark inside its start, then trailing icon buttons (status, Take over,
-extensions, profile) and a More menu; the exact rules are in [Design system](../../DESIGN.md). **Browser captures.** The Browser pane toolbar has a
-Screenshot item in its More menu (a camera icon, with Open in default browser) that keeps the
-page's picture with the thread, and, in a Work or Code thread's Browser, a
-**Draw on page** item (a pen-line icon after it) that keeps the same capture,
-shows it still in place of the page, and floats a drawing bar ("Drawing tools":
-Select, Pen, Box, Arrow, Text, one ink control, one stroke toggle, Undo, Redo,
-Delete, then **Add to chat** and **Discard drawing**) over its bottom centre; **Add to chat** puts the
-marked-up picture in that thread's composer as an ordinary image and sends
-nothing, and a thread that kept screenshots shows a
-_Browser captures_ strip in its transcript beside the generated images, and a
-thread with Browser steps also shows a folded _Browser proof_ panel there: the
-agent's steps as a numbered list with each capture under the step that took it.
-An agent's recording sits in the strip and the panel like a screenshot, still,
-with a play mark and its length, and plays when the person opens it.
-The rules are in [Browser captures](browser-captures.md),
-[Marking up a capture](browser-captures.md#marking-up-a-capture) and
-[Proof](browser-captures.md#proof). The iOS Simulator and Android emulator are separate device destinations. An
-agent's device open raises the relevant in-app pane once per request. Both use
-one device-first pane that adapts to its container's width: a toolbar (device
-switcher, OS and state in words, Back on Android, Home, Screenshot, Lock when
-wide, and More with Type text, Switch device, Diagnostics, Stop live view, and
-Shut down), at most one line under it (error, then, on the Android emulator, a note
-that an approval is waiting for the person's answer, then the notice that the live view is
-off or lost, then approval, then typing, then any other notice, so Resume or
-Reconnect never waits on an input grant; one sentence and at most one fix,
-such as Repair input after the host refuses input as disconnected), and the device on a stage with an original
-silhouette whose screen is the only input region; the row under the device says
-where keys go while the screen has focus and otherwise, quietly, how the picture
-arrives (Android's live stream or snapshots and why). The pane offers only
-actions the host supports and hides the rest rather than disabling them. When
-more than one device is running and neither the person nor an agent chose one,
-the pane asks which to show; a person's choice holds until the next agent open.
-Setup, nothing running, booting, live, live view lost, interrupted, and stale
-states stay explicit; closing a pane does not shut down its device. Allow input
-is the explicit destination approval, asked per destination from that
-destination's own grant: the line's Allow opens the native confirmation that
-issues the grant, Not now leaves the screen view only, and clicking the screen or
-a key button cannot grant it. Toolbar Home, Lock, Back, and Type text share the
-ordered input queue with taps and typing. The host owns observation,
-input, and evidence safety under the [device transport contract](device-workbench.md#device-transport-and-evidence).
-**Desktop** is a Code thread's disposable desktops
-([Disposable desktops](disposable-desktops.md)), always offered on Code. It
-uses the device pane's toolbar, line, and cards. The toolbar names the
-provider and, for a provider with placements, where the desktop runs (the
-computer its recipe names, or the placement), the state in words with elapsed minutes and the end time (never a
-cost), a switch between the thread's two desktops when it has two, **Add 30
-minutes** while the recipe maximum allows, and Release, which asks first. The
-states are setup (what the thread lacks to start one, in one sentence, or
-**Start desktop**), starting, live, not shown (a running desktop this tab is
-not showing, with **Show desktop**), interrupted (the view stopped; **Reconnect**),
-not shown because the connection could be read on its way (the host refused
-the view; the desktop keeps running; **Try again**), ending, still running (release not verified, with the provider and **Retry**),
-and ended (why, and **Start a new desktop** when one may start). A tab shows a
-screen only after the person starts a desktop in it or presses Show desktop,
-Reconnect, or Try again: a restored or reloaded tab never reconnects on its own, and the
-host holds no view across a restart. The live screen is a focusable region:
-clicks, the wheel, and keys go to the desktop while it has focus, printable
-characters cross as typed text, and `Mod+Escape` moves focus out without
-sending anything. Closing the tab leaves the desktop running. The host owns
-authority, frames, and attribution under the slice 5 rules there.
-Dock visibility and responsive presentation follow [Right dock and bottom panel](#right-dock-and-bottom-panel) and [DESIGN.md: Breakpoints](../../DESIGN.md#breakpoints).
-
-### Routines
-
-Every Work and Code thread's Environment has a **Routines** row, because both
-ways to create one start there. Its body opens with two actions, **Follow up
-later** and **New routine**, and then lists every active and paused routine of
-the thread's Project, not only those this thread created, in this order: this
-thread's pending follow-ups, then routines created from this thread, then the
-rest of the Project's routines (another thread's follow-up among them); within
-each group, soonest next run first. The header shows the count. Each entry is
-its name over one quiet line joining how it relates to the thread ("Follow-up
-here", "From this thread", "Follow-up in another thread", or nothing for the
-rest), the schedule in plain words with the next run (and the time zone of a
-weekly one), and Paused when it is paused. Its actions sit in a "…" menu in a
-fixed slot at the row's end: **Change time** and **Cancel follow-up** for a
-follow-up here, because a one-time turn is moved or cancelled rather than
-paused, **Pause** or **Resume** for every other entry, and **Open in
-Automations** (maintainer request, 2026-11-17). These are the ordinary
-Automation commands. In Work the "+" menu also offers **Set a goal…** while the
-thread has no goal; Work's Goal group appears only once a goal exists or one is
-being set, and a thread without one re-reads it while the window is visible,
-stopping once a read is refused. Past five entries the row shows
-the first five and **Show all**. A Project with no routines shows only the two
-actions. The row reads the Project's whole list, page by page, so a busy
-Project cannot push this thread's older routine out of it.
-
-**New routine** opens a small form: a name, the task for each run, and the
-Automation Center editor's own schedule fields (once at a time, every N
-minutes, or weekly on chosen days at a time in a time zone, prefilled with
-weekdays at 9:00 in the person's zone) and missed-run choice. It names no
-Project, mode, or profile: the host takes them from the thread, and the form
-says each run starts a new thread in this Project with at most this thread's
-access, asking before it changes anything.
-
-**Follow up later** opens a small picker with **In 1 hour**, **Tomorrow at
-9:00** (the person's local clock), and **Pick a time**, and a short prompt,
-prefilled, for what to check. A pending follow-up reads "Follows up tomorrow
-at 9:00".
-
-An agent's proposal, a routine or a follow-up, waits as a suggestion chip at
-the foot of the thread, in the same card as the reply's suggested tasks (a routine the agent suggests in a turn running at Full access is not a chip: it is created, active unless the person's Settings keep it paused, and shown as the **Created automation** card,
-[Architecture: modes](../architecture.md#modes-chat-work-and-code)). It is
-labelled "Routine · suggested" or "Follow-up here · suggested" and states the
-name, the schedule and its time zone, the first run, the missed-run policy,
-what each run does, and the exact prompt. Its one action, **Create routine**
-or **Schedule follow-up**, creates it as the person; dismissing the chip
-declines, so nothing is created and the agent is told so. The turn a
-follow-up sends is shown in the transcript under a "Scheduled follow-up" line
-with only its prompt, so a reader can tell it was scheduled and not typed. The
-sidebar row shows no mark for a pending follow-up: no existing row mark fits a
-scheduled turn, and the Environment row is where it is managed.
-
-An agent's request to pause or archive one of its thread's routines waits in
-the same place, labelled "Pause routine · asked by the agent" or "Archive
-routine · asked by the agent" ("Cancel follow-up" for a follow-up). It states
-the routine's name, what the change does, and the agent's reason in its own
-words. Its one action does it as the person; dismissing it leaves the routine
-as it was and the agent is told so. In Automation Center's run
-history, a run whose agent reported a result shows "Agent reported:" with the
-outcome and summary beside the run's own status, in the warning colour for
-Needs attention and Did not succeed; the latest-run line carries the outcome.
-
-### Subagents
-
-Environment belongs to a
-thread as a context-aware card opened from its button at the end of the thread's header. Its
-Agents row counts the active thread's server-authored child AgentRuns
-(working, to review, done) and opens into the full list, working and finished;
-a row opens that subagent in the Agents dock, where reading, steering, and every
-other AgentRun control stay. A compact, collapsible Agents card sits above
-the composer in normal layout, as wide as the message surface. Its head counts each
-state (failed, waiting, to review, working, done) and keeps failures, waits and
-unreviewed results first while collapsed; a result the parent already received is
-done, not to review. While a Chat thread's host connection is lost it dims and
-withholds Stop without repeating the connection notice; expansion previews up to three active or
-unresolved children. Rows open the corresponding detail in Agents, and View all
-keeps completed history reachable. Chat admits Agents, and Tasks while the
-thread shows a task list or its tab is retained
-([Mode-specific utility chrome](#mode-specific-utility-chrome)),
-as its only dock tools; opening either does not expose Work or Code tools or
-the bottom panel. Every
-subagent of the thread is one row in the same list, whether Octant started it
-through `octant_agents` or the thread's provider runtime started it itself, and
-every row in the Agents tool names its provider and its model ("Model unknown"
-when the runtime does not report one); the Environment card's narrower rows
-carry them in the tooltip and accessible name. Each list row also leads with the provider's logo beside
-its status mark, when the "Provider icons in thread list" setting is on, and
-names the model as the picker does; a run that reports no provider or model
-draws no logo and no model, never its parent's (maintainer request,
-2026-11-16). A provider-started row reads "Started by <provider>",
-sits under the run or subagent that started it, and has no managed controls;
-it offers Stop only when the thread's running turn can stop that one subagent
-on its own (built for Claude and OpenCode), and keeps its reported state until
-the provider reports it finished. Task-plan progress remains a
-separate disclosure. See
-[Thread view: Subagents in a thread](thread-view.md#subagents-in-a-thread).
-The Agents dock is a list and a page, and it shows and controls subagents
-without starting them: only the thread's agent starts one, through the Octant
-Harness `delegate` tool, and collects its result. The list has one title, then
-Working and Finished sections of one-button rows —
-status icon, task, and state, role, model, and age in words — with finished
-rows newest first and an unreviewed result marked "Needs review" unless the
-parent already received it. On a thread with at least one subagent, a List and
-Graph switch sits beside the title. **Graph** arranges the same subagents by
-what waits for what: a run sits below every run it runs after and below the run
-that started it, with an arrow from each run it waits for and a dashed line
-from the run that started it, and a row keeps the order its runs were requested
-in. A provider-started subagent is a leaf card under its parent, with the
-dashed started-by line and no dependency arrows. Siblings the agent labelled
-with the same `compareGroup` render as one labelled group of side-by-side
-cards (provider, model, state, how long it ran, task, latest result preview)
-in the order they were requested; the host groups them and ranks nothing, and
-the composer card shows the group as one line with counts by state. A card
-carries the task, the provider's mark and the model, the effort and
-role, and the state in words, which reads "Waiting on N" while the host holds
-the run for N unfinished runs; it opens the page a row opens, and Back returns
-to the graph. A row of cards wider than the dock scrolls sideways.
-Provider-observed children have no such links and stay a list above the graph.
-The host names a run another run waits for only when the window may read that
-run. A row opens
-that subagent's page in place of the list, with a back control: its task as
-the title, a status line, the runs it runs after, and a small transcript that starts with the task as
-the brief, then the replies as rendered Markdown and status events as quiet
-lines, live while it runs. When the live read is unavailable or gone after
-completion, the retained final reply stands in; when neither exists the page
-says so. Mark reviewed, Steer, Retry, Resume, and Cancel sit in one bar pinned
-under the transcript. A run parked on a provider usage limit that disclosed
-its reset additionally shows the limit and offers Resume at reset — the same
-journaled per-record opt-in a thread's own limit stop takes — and Stop
-scheduled resume while it is armed; the row never presents that wait as a
-finished or failed run. A thread with none says subagents appear when the agent
-hands off part of its work, or that they are turned off in Settings. The workspace-rail Agents Center is that same
-hierarchy across modes for the threads this window holds (the thread in each mode's panes, pinned ones included), because the host
-authorizes a parent's runs only to a window whose workspace contains that thread on the matching Project (a coordinator's window may also read its workers' runs as facts, without replies or controls: [Coordinator threads](coordinator-threads.md#seeing-workers-subagents)); on a wide window it can draw the current query as a
-forest of parent threads and the runs they launched, and Graph can save that forest as a Canvas diagram document for the parent thread. The Agents dock shows the host's bounded, process-local child conversation read: entries are
-cursor-readable and byte- and count-bounded, with explicit complete, stale, and
-unavailable states. Provider-native live transcripts remain unavailable unless
-their normalized provider capability supplies an equivalent host-authorized
-read; a host-retained final reply stays readable after completion.
-
-Saved child-generation file comparisons open in the existing Review tool from
-Agents result history. The selection carries the parent, managed child and
-generation, never a filesystem path or the parent's live checkout. Changing the
-active thread clears that selection. Saved comparisons use the normal read-only
-diff renderer, expose capture/truncation facts, and offer a return to the thread's
-ordinary Review views.
+Workspace tool lifecycles—Code Review hunk selection, Browser, Terminals,
+Tests, Debugger, Environment, Routines, and Subagents—live in
+[Workspace tool lifecycles](workspace-tool-lifecycles.md).
 
 ## Active work
 
@@ -2551,7 +1951,9 @@ Status; each counts the rows the list would hold under every other choice, so a
 chip never promises rows the list lacks); a **Repository** control beside the
 count (below); then the rows and, once more than 50 are listed, a quiet **Show more**.
 A soft one-line note at the foot says when some Project repositories could not
-be refreshed and that their cached pull requests are still shown. The pane is
+be refreshed; it says nothing about cached rows, because the count already says
+how many are cached, and with none cached the list adds no empty line of its own.
+The pane is
 described under **The Pull requests reading pane** below. Before any Project has been
 refreshed (while the first-visit fetch runs, or when it cannot start) the page is one
 centred empty state, a single sentence and a **Refresh** button,
@@ -2613,10 +2015,12 @@ number and linked threads.
 With grouping on, each repository has a slim header: its name, the count and a
 "..." menu. That menu holds what the old Project header held: **Auto-refresh**
 and **Agents may merge**, with the same labels and the same setters as before,
-then **Agents may comment on pull requests**, which is off until chosen, closes
+then **Agents may comment on pull requests**, which is on until turned off (maintainer decision, 2026-12-07), closes
 the menu on one activation as Agents may merge does, and shows no chip, and
-Refresh. **Agents may push to the default branch** is not in the menu until an
-agent push path to the default branch exists (maintainer decision, 2026-11-12). With grouping off those switches are in the page's **Repository
+Refresh. **Agents may push to the default branch** sits before Agents may
+comment, off until turned on, and closes the menu on one activation: an
+agent's `create` from a named head can push to the default branch (maintainer
+decision, 2026-11-12). With grouping off those switches are in the page's **Repository
 settings** menu, one group per connected repository, because they act on a
 Project and must stay one step from the list; they are never in Filter, which
 only narrows what is shown. The permission is readable without opening a menu: where Agents may merge is
@@ -2849,8 +2253,9 @@ Linear issues with no GitHub repository):
   follow-up line names the remedy instead).
 - **Agents may update linked issues.** The agent's `set-state` and `comment`
   operations ([agent tools](agent-tools.md)) skip the ask below Full access on
-  a thread that has read no outside content, as Agents may comment on pull
-  requests does for pull requests. A comment that still asks must fit the
+  a thread that has read no outside content under Strict, as Agents may
+  comment on pull requests does for pull requests. It is on until turned off
+  (maintainer decision, 2026-12-07). A comment that still asks must fit the
   approval, which shows it whole (about 1.9 KB); otherwise it is refused
   before the ask with `comment-too-long-to-approve`. Without an ask a comment
   may be 4 KB: it posts under the person's name with nobody reading it first,
@@ -2873,7 +2278,10 @@ turns on GitHub's own auto-merge. Nothing
 here merges, and Merge when ready stays the person's act.
 
 Composer `Create from…` also has a Terminal tab in a Work or Code draft with a
-Project, for a local window. It lists the newest Claude Code and Codex sessions
+Project, for a local window; a paired browser acting as the host's own person
+offers the same **From session…** text-handoff picker in its Work and Code
+thread start controls (and shows the imported session history on the opened
+thread), while restricted and read-only sessions see neither. It lists the newest Claude Code and Codex sessions
 in the Project's canonical bound root and its subfolders. A Code Project also
 includes available managed worktrees whose ready ownership receipt matches its
 current binding, thread, repository and checkout. Clients supply no source
@@ -2942,20 +2350,7 @@ the latest turns says those rows cover only the turns still listed. There is no 
 Project overviews retain loaded content during same-Project refreshes
 on the same client connection. Changing Project or client clears retained
 content; disconnect and authorization failures remain explicit unavailable
-states. Project memory lives on every mode's Project Overview. Navigator is one host-owned conversation. In a
-window at least 1280px wide it opens in its own panel at the window's right
-edge, 340px to 440px wide, beside the thread and its dock, which move over to
-make room; the sidebar and the icon rail keep their places (the sidebar gives
-width only as **How the width is shared** says), and the window
-stays in use while it is open. In a narrower window it opens as an app-wide
-popover (maintainer request, 2026-12-01: Navigator opens as a popup, or to
-the right in its own panel, and leaves the sidebar and rail alone). It opens
-from its rail icon, the account menu, the command palette's Open Navigator, or
-its chord; the rail icon and the chord close it again. Opening it never
-changes the active Project or thread. The account menu shows
-the Navigator row in every window that has a Navigator, before a model is
-chosen too: Navigator then offers the model chooser in place and saves the
-choice as its default model, and it never picks a model itself. It
+states. Project memory lives on every mode's Project Overview. Navigator is one host-owned conversation. By default it opens as a primary thread in the main workspace stage at every window width, using the full centered reading column of a thread while leaving the sidebar and icon rail in place (maintainer decision, 2026-12-07). On the icon rail, Home leads the places at the top while Navigator (and future pinned bots) sit anchored in the lower rail directly above the usage rings and account control, separated by a hairline rule. Navigator opens from its lower-rail icon, the account menu, the command palette's Open Navigator, or its chord; the rail icon, the chord, or Close return to the active thread underneath without changing the active Project or thread. In addition, Navigator can be added as a tab inside any thread's side dock (from the `+` launcher's **Bots** group, establishing the seam future bots share), automatically binding that thread as Navigator's context chip (`pageThread`) so Navigator receives the thread's context without leaving it. The account menu shows the Navigator row in every window that has a Navigator, before a model is chosen too: Navigator then centers a calm setup card with the model chooser in place and saves the choice as its default model, and it never picks a model itself. It
 shows the conversation with the Chat thread workspace, so a reply
 streams, renders as markdown, shows its tool activity and can be stopped.
 Opening Navigator is what creates the conversation, if the host has none, and
@@ -2963,16 +2358,14 @@ puts it on the configured model; the composer names that model and offers no
 other, and **Change model** opens the setting. Navigator is one surface: its
 head holds its face (the first bot's compass on a round tile), its name and
 three icon controls (read replies aloud, Change model, Close), the thread runs
-to its edges on the head's inset, and the caret starts in the composer. Closed,
-the panel only hides: its conversation keeps following a reply still on its
+to its edges on the head's inset, and the caret starts in the composer. Closed, the main workspace surface only hides: its conversation keeps following a reply still on its
 way, and it opens again where it was, the draft in its composer included.
-The panel is Navigator's alone; other bots keep the conversation tab of
-[Bots](bots.md) (maintainer decision, 2026-12-01). The thread menu is not offered, because
+The thread menu is not offered, because
 Navigator's conversation is not one to file, move or hand off. Beside its name
 (under it in the popover and in Zen)
 the head says which model the host has it on, and "Replying…" while a reply is
-on its way. Above the conversation Navigator shows what is waiting and what is
-in progress on every computer the window reaches, in the Board's words: one
+on its way. Above the conversation in the main workspace Navigator shows what is waiting and what is
+in progress on every computer the window reaches inside a grouped hairline card, in the Board's words: one
 line that counts them, up to four waiting threads that each open their thread,
 and **Show all**, which opens the Agents page. It shows nothing when nothing
 is waiting or in progress. These are the facts the window already reads for
@@ -2981,10 +2374,10 @@ Navigator should be useful in the main window and be the baseline for a bot).
 On Zen's desk each waiting thread on this computer also offers **Pin**, which
 puts it on the desk as a thread card through the desk's own pin, unless it is
 there already. A person hands Navigator a thread by typing `#` in its composer, which offers
-the threads any composer in this window reaches. Its composer also shows a chip
-naming the thread the window is showing ("Sees: Fix login bug"); the next
+the threads any composer in this window reaches. When opened as a thread dock tab, Navigator's composer shows a chip
+naming that thread ("Sees: Fix login bug"); the next
 message carries that thread as a `#thread` mention unless the person removes
-the chip, which stays removed until the window shows a different thread. Zen,
+the chip, which stays removed until the dock binds a different thread. Zen,
 Settings and pages over the workspace offer none, and a Settings page or a
 Project is not offered: the mention names threads only (maintainer decision,
 2026-12-01: chip, sent unless removed). Navigator's model also looks
@@ -3010,7 +2403,7 @@ decision, 2026-12-01). The settings it may ask about are
 the ones for appearance and thread behaviour; for access levels, limits,
 providers and grants it opens the Settings page instead. Asked to show a
 thread or a Settings page, Navigator opens it in the window at once, with no
-card. The panel stays open beside what it showed; the popover steps aside.
+card, stepping out of Navigator's workspace view to show it.
 Above the composer a **Following** list names the threads this window's
 confirmed cards started or messaged, the newest eight, each with its state from
 this computer's active work in the Board's words (or Finished once it is no
@@ -3053,8 +2446,8 @@ place; a refused start leaves the card as it was. Authority, lifecycle,
 and the journal record follow the
 [Project terminal rule](#project-and-provider-terminals). A Code
 Project's saved actions (Run, Test, Dev) are buttons in the active thread's header and on
-the Project's own page, after Open in, up to three inline (fewer when the header is
-narrow) and the rest under More (see [Shell grid and thread header](#shell-grid-and-thread-header)), and entries in the command palette's Actions
+the Project's own page, up to three inline (fewer when the header is
+narrow) and the rest under More (see [Shell grid and thread header](workspace-presentation.md#shell-grid-and-thread-header)), and entries in the command palette's Actions
 group. More is the one menu for this group: it also holds where the
 actions run ("Run in") and the task's Worktrees setup, which used to be text
 controls of their own beside it. Where to run is offered only when there
@@ -3082,11 +2475,12 @@ explains where checks run, that Plan skips them, and that shell commits have
 their own lifecycle. See [Project hooks](code-worktrees.md#project-actions-hooks-and-worktree-setup)
 for the host's execution and authority rules.
 
-## Project planner
+## Board survey
 
-The Code Project overview's **Planner** card designates an existing
-thread of that Project, shows its current proposals and offers versioned
-approve/decline decisions. Proposal review keeps the exact intent and Project
+The **Board survey** part of a Code Project’s **Coordinator and workers** row
+designates an existing thread of that Project, shows its current proposals and
+offers versioned approve/decline decisions. The row stands open while a
+proposal waits (see [Navigation and Projects](#navigation-and-projects)). Proposal review keeps the exact intent and Project
 fixed while reusing the ordinary provider/model, checkout and access controls.
 The final action says **Approve and start described task**; only confirmed
 creation sends the intent through the normal first-message path. Refused or
@@ -3098,10 +2492,9 @@ or missing task never releases it. Only confirmed creation or a newer host-prove
 precreation failure allows progress; an explicit retry reviews that new version.
 A disconnect disables decisions until the
 current host state has been refreshed. Resulting tasks remain reachable from
-approved proposals. See the [Project planner rule](coordinator-threads.md#coordinator-and-planner-threads).
-The designated planner is a [coordinator](coordinator-threads.md) whose starts
-always need approval, and coordinators' proposals appear both here and as a
-card in the coordinator's own thread.
+approved proposals. See the [board survey rule](coordinator-threads.md#coordinator-and-planner-threads).
+Every worker proposed by a [board survey coordinator](coordinator-threads.md)
+needs approval. Proposals appear here and in the coordinator’s own thread.
 
 ## Local-server ownership
 
@@ -3297,1991 +2690,11 @@ Existing children retain their recorded source. The rule belongs to
 
 ## Presentation
 
-This section is how the workspace's screens look. Shared foundations, components and patterns are in [DESIGN.md](../../DESIGN.md); this section uses them and adds what belongs to one screen or tool.
-
-### Shell grid and thread header
-
-The shell is a CSS grid on the window's ground: the icon rail and the sidebar,
-which stand on the ground itself, then one sheet that holds the central workspace
-and the optional right dock, and beside it Navigator's own sheet while it is open.
-A horizontal bottom panel is an optional sibling below
-the central workspace, on the same sheet. The central pane remains the thread, board, Project
-overview, or Project-level list. Nothing runs across the top of the window: each
-column's header is the sheet's top row, 32px, on the Mac window buttons' line
-([Window frame](../../DESIGN.md#window-frame)). An unsplit conversation's header
-holds the Project/thread breadcrumb and compact thread strip, so the transcript
-does not repeat a second title block. Split panes and utility surfaces retain
-their own pane headers and lifecycle controls.
-
-One cluster stands on that row and belongs to the window, not to a pane: at its
-left, the window's controls ([Icon rail and window controls](#icon-rail-and-window-controls)).
-Nothing stands at the sheet's top-right corner, so the last header of the row
-runs to the sheet's edge and a thread's title has all the room up to the
-thread's own controls at the end of its header
-([Window frame](../../DESIGN.md#window-frame);
-[Tool lifecycles](#tool-lifecycles)). Open in and the Project actions stand in
-the active thread's pane header, after its breadcrumb and the thread's own
-status, in two places the header owns, so Open in always comes first
-(a pane at rest in a split has neither), and the Project's own page holds the same
-two places in its toolbar when it is the active surface. They stand in no split's
-file, preview, settings or Project pane header, and in no start screen, draft or
-reader page. In a narrow header the free run gives way first; the Project actions
-fold into their More menu one at a time from the last; only when no action is inline
-does the Project's name drop to its mark (the mark stays); then the title truncates.
-Coming back is the reverse: the name returns before any action, and an action
-returns only while the name is shown. A Project with no actions folds its name the
-same way. Open in never folds, and neither does the status chip. The side panel and the
-bottom panel are shown and hidden from the toggles at the end of the thread's
-header, and their tools open from the side panel's + and the bottom panel's
-Add tool. Every Browser page is a tab of its own in the side panel
-([Side panel tabs](#side-panel-tabs)), and closing a tab closes its page. A page opened from
-a new Browser tab (an address, a local server) stays that tab, and the tab
-takes the page's title. A Browser tab is named for its page's live title, as
-the pane reports it, else the page's host, and reads "New tab" only while it
-has no page; the side panel's tab, the bottom panel's tab and a tab's close
-label all use that one name, and the server's last
-read of the thread's pages names only a tab whose pane has not reported. The
-title is page-authored text: shown as plain text, trimmed, on one line, with
-control and bidirectional-control characters removed and capped at 200
-characters, and used for nothing but display. A name outlives its pane (a pane
-that has nothing to report never clears it) and goes when the tab leaves the
-thread's stored tabs. Every Browser page tab has one fixed width (160px, the
-label ellipsizing inside it), so a title arriving moves nothing (maintainer
-request, 2026-11-16). The host announces that page as it announces an
-agent's session; an announcement whose every session is already a tab of the
-dock's Browser opens nothing, where it used to open the thread's shared
-Browser tab and leave an empty "New tab" beside the page.
-The Browser's toolbar is one row of plain icon buttons, the address field and
-trailing icons, as the Browser toolbar rules above set out. The side panel's
-tools open from the + at the end of its tab bar ([Side panel tabs](#side-panel-tabs));
-Environment's button is the shell's icon button at the end of the thread's own
-header, `aria-pressed` while its card is open, with its context menu's Close
-and nothing to arrange. At 960px and under the side panel is a modal sheet over
-an inert window with the same tab bar, and there is no dragging. Zen remains in
-the account menu.
-
-### Content tabs
-
-Workspace content and dock tool tabs share a compact recipe for height,
-spacing, selected fill and edge, and close controls: panel tabs are 28px with a
-raised selected fill and a 16px close (see DESIGN.md, Panel tabs), and a Files
-tab with unsaved edits shows a dot and asks Save, Don't save or Cancel before it
-closes. A pane's own tabs (its conversation and the files, previews and canvases opened over it)
-are a row of equal soft tabs with the control corner, 28px tall at a shared 196px (never
-narrower than 112px), 8px apart: every tab carries a faint wash of the ink, the
-hovered one a little more, and the open one the brightest wash with a hairline
-edge, so the row reads as a set of open things rather than a line of
-links with one highlighted. A pane tab's own button spans the whole tab with
-the × laid over its end, so the shared keyboard focus edge outlines the whole
-tab: drawn on the label alone it boxed the title and left the × outside. A tab whose
-thread runs shows a spinner in place of its provider mark; one waiting on the
-person ends in a small dot in the warning ink. A tab picked for side by side (Cmd/Ctrl- or
-Shift-click) sits a step between the two, with a fainter edge. Dock tool tabs
-keep the bare recipe. Close controls retain their
-width; inactive controls appear on hover or keyboard focus and stay visible on
-touch devices. Thread tabs retain provider marks when enabled. The pane's drag
-handle stays quiet: an environment mark (a 20px neutral tile, laptop for this
-computer, cloud for another host), the thread title as a navigation name (14px
-at the default interface size, medium weight), a chip naming the Project in meta ink, and in Code a second
-chip naming the checkout's branch in the mono identifier face — no provider
-mark. The two chips shrink before the title does. While the host projects the
-thread as executing, a "Running" chip with a small spinner follows the chips.
-The host reports that a turn is executing but not when it began, so the chip
-names the state and claims no elapsed time. A thread parked on the agent's own
-approval, or on a question its turn asked, shows "Needs you" in its place,
-without the spinner. See
-[Workspace](workspace.md).
-
-Main-pane content opens in a closable tab beside its conversation. Files, previews,
-canvases and a Code thread's pull requests (one tab per pull request, opened from
-the Environment's list) retain navigation references, and selecting one uses the ordinary
-host-authorized open command. Image creation is a pane-owned view that retains
-its draft while the user switches back to the conversation. The strip occupies
-the existing pane title row, the 32px header, rather than adding a second header.
-
-### Sidebar
-
-The app has three server-enforced modes—Chat, Work, and Code—shown as two:
-**Work**, which lists Chat and Work threads together and whose new-thread
-composer opens with a Chat / In a folder switch in its context tray, and
-**Code**. Work reopens on the kind last used. Mode switching is two compact icon buttons at the top of the sidebar, never on the window row above it, when Work
-and Code are both on: a conversation mark for Work and a code mark for Code.
-A tooltip names the mode on hover and keyboard focus; the label is clipped
-from view and stays the button's accessible name. The active mode carries
-`aria-current="page"` and a fill plus hairline, not colour alone. The fill is
-the primary text at 12%, one step over the tray's 6%: the selection role drew
-as the tray itself (1.01:1 in light). With one
-mode enabled the header is a single label and no control. Settings still
-offers a dropdown that names the current mode; a host that stored that choice
-keeps it. Code and Work keep separate Project View sets. The
-sidebar keeps Projects as a first-class destination alongside the active mode's
-compact thread list. When Work has no Chat or Work Projects but Code does, the
-empty Projects line says "Your Projects are in Code." with a Switch to Code
-link; starting a Work Project stays on the section header. Code does not
-mirror that hint. The Projects directory and the selected Project overview
-occupy the main workspace in turn, following the
-[workspace navigation rule](#navigation-and-projects).
-The sidebar slides open and shut like a Mac sidebar: the sheet's left edge moves
-with it over `--oct-motion-panel` (300ms) on the surface spring
-(`--oct-ease-spring-surface`, [Motion](../../DESIGN.md#motion)), and the sheet
-travels whole, round at all four corners on the way. On a Mac window the notch that
-makes room for the window's controls ([Window frame](../../DESIGN.md#window-frame))
-never travels with it: it forms after the slide has landed when the sidebar shuts,
-and is gone before the edge moves when it opens. The window's controls and the part
-of the window that drags it do not move. The slide is for opening and shutting only: dragging the sidebar's edge or resizing the window follows the pointer exactly. The sidebar keeps its full width through the slide and its column clips it, so its contents travel with the edge. There is no motion under
-the system's reduced-motion setting or the app's own.
-Dragging the sidebar's edge also hides and shows it, with the same one hidden
-state as **Hide sidebar** and **Show sidebar**, in whichever collapsed form the
-Icon rail setting names, and with the same slide. A drag past the minimum width stops at the minimum;
-64px further it hides the sidebar while the pointer is still down. Hiding this
-way keeps the width from before the drag. While the sidebar is hidden, its edge
-(the window's left edge, or the icon rail's right edge) stays grabbable: pulling
-it 64px out shows the sidebar, no narrower than the minimum, and the width on
-release is saved; a click or a shorter pull does nothing. Escape, losing the
-window's focus, or a cancelled pointer puts back the state and width the drag
-started with. Hiding or showing the sidebar another way while its edge is held
-ends the drag there, with no width saved. The edge stays one separator in both states. While hidden it
-reports 0 and "Hidden"; the arrow that widens it shows the sidebar at its saved
-width, and Home and End show it at the minimum and maximum. No key hides it from
-the separator. At 960px and narrower, the phone drawer included, there is no
-edge to drag.
-The directory provides search and All, Chat, Work, and Code filters, and is the
-[page table](../../DESIGN.md#lists-and-rows): a row is the Project's mark (its
-icon, else its letter tile), its name over its folder read from home in mono
-(with Relink required, Unverified or Archived after it, and a healthy Project
-saying nothing more), its mode, and how many threads it holds. With no
-Projects the page is its empty state alone. Until December 2026 it was a list
-of full-width rows whose name and thread count stood the window's width apart,
-the mode repeated under every name and the folder shown nowhere (maintainer
-request). Project
-detail is thread-first, with memory, provider access, and canvases in compact
-expandable rows below the primary work; its layout is in
-[Workspace](#navigation-and-projects). A Work Project other than the default
-folder also has a **Status file** row whose switch sits in place of the expand
-control: off by default, its copy says what turning it on keeps in the folder. Threads without a listed Project appear once in **No Project**, a collapsible
-folder row in the Project tree with the same nested-thread layout as Projects.
-It has no horizontal divider or separate section heading and is absent when empty.
-It is a navigation group, not a persisted Project. Rows are hairline rails, never cards;
-provider marks are fixed-size inline and can be hidden without changing row
-height or indentation. What a thread row carries, where each item sits across
-its three lines (**Top**, **Middle**, **Bottom**), whether it uses spacers or
-display variants (**One line** / **Two lines** for the title; **Compact** /
-**With label** for Time and status; **Icon and name**, **Icon only**, or **Name
-only** for Environment and Branch; **Icon and number**, **Icon only**, or **With
-checks** for Pull request), and whether rows **Fit each thread** or keep **Same
-height** is each view's own layout choice (**Activity & Status** and **Projects**,
-edited in **Settings › Sidebar › Thread rows**, on the page, or **Customize
-thread rows…** in the sidebar view/filter menu, as a dialog over the app;
-maintainer decision, 2026-11-29; in Settings the editor was a dialog over the
-sheet until 2026-11-30). The customizer
-offers one-click presets (**Compact**, **Default**, **Detailed**), copying a
-layout from the other view (stripping Activity-only Project fields when copying
-into Projects), editable display pickers on hidden chips, half-chip drag
-insertion with a draggable **+ Spacer**, keyboard left/right/up/down reordering,
-and a live preview that switches between curated samples and the current
-sidebar's real threads. Available tokens cover Thread title (required on one
-line), Time and status, Project icon and Project name (Activity & Status only),
-Environment, Branch, Pull request (with stack count), Linked issues, Running
-terminals, Running agents, Provider, and Live step. A hidden item is omitted
-rather than left as a gap, and hiding Time and status hides the age while
-keeping a snooze's wake time pinned at the end of the top line; a thread's state
-word still ends its row. Every view
-starts with the default three-line arrangement and last-updated age shown (a
-store saved before slot layouts shipped projects its earlier `sidebarRowProperties`
-and provider-icon choices into the slot layout automatically).
-The age reads now, 12m, 5h, 3d, 2w, 52w, 2y, flooring each unit and never
-longer than three characters; it updates once a minute from one shared clock
-and carries the full date and time as its tooltip and accessible label. It is
-13px meta ink (at the default interface size), right-aligned in a slot of fixed width, so a title never moves
-as an age changes, and it ends at the same edge on every row, left of the
-provider mark. The end of a row is one fixed order, never changed by hover,
-focus or an open menu: the title, then the slot (the age, or the row's hover
-actions, which fade in over the age inside a slot sized for them), with the
-provider mark at the end of the line beneath, or the thread's state word and
-mark in its place. The provider mark and the title's truncation never move when
-the pointer arrives. The Project tree and the Activity feed draw the same row:
-up to three lines, title first (maintainer decision, 2026-11-28; see [the
-sidebar in DESIGN.md](../../DESIGN.md#lists-and-rows)). The title line carries
-the thread's name, the strongest text in the row, and ends with how the thread
-stands: a short age in the meta ink (how long a turn has run, "9m"; how long
-it has waited on the person, "5m"; the time until a usage limit resets, "2h")
-or, with no state to report, how long ago it moved. The state itself is the
-word and mark that end the second line (Working, Permission, Input, Limited,
-Ready, Waiting, Snooze ended; maintainer decision, 2026-12-04), whose tooltip
-carries the longer words ("Working 9m", "Limited 2h"), and the row's accessible
-name says the state with its age in words ("Working, 9 minutes", "Needs
-attention, Permission, 5 minutes", "Limited, resets in 2 hours", "Ready for
-review"). A quiet second line in the meta
-ink names where the thread lives and what it carries, in a fixed order: the
-Project's 12px mark and name, the branch in the mono face, the counted marks,
-and the provider's mark at its end. A third line appears only for who started
-the thread, a worker's coordinator, or a running turn's activity. Every Working
-row, while the view shows Status, says on it what the turn is doing, in plain words made from the live step
-the host already sends ("Running bun bench.ts", "Editing
-composerThreadDraft.ts", "Reading notes.md", "Searching for useDraft"), and
-"Thinking" before the turn's first tool or from a host that reports no step;
-the step names one tool at a time, so the line never counts files. A server
-Project's working row names the server after it, its glyph and alias in a
-hairline, read from the server Project catalog the window already holds; a
-local Project names no host (maintainer decision, 2026-11-28). The activity
-truncates first, and both are read after the state in the row's accessible
-name. The Project tree's second line has no
-Project, because the Project is its heading. A row with nothing for its second
-line keeps the provider's mark at the end of the title line. The row is one
-button whose accessible name reads title, Project, branch, the counted marks,
-then state or time; a state is never colour alone. Before 2026-11-28 the place
-stood on a small top line above the title and the state was a word, which read
-as a web list rather than a Mac sidebar.
-
-The counted marks let a person scan the list for how much each thread carries
-(maintainer decision, 2026-11-26). Each is a 12px glyph and a number, and each
-has its own tooltip and name:
-
-- **Pull requests:** the first pull request in the order below, by its state
-  glyph and number, in that state's colour, with the rest counted after it
-  (#327 +15). Its name says "pull request #327 open and 15 more pull requests".
-- **Stack:** when one of those pull requests stands in a stack, a layers glyph
-  and the stack's size (its tooltip says "Layer 2 of 4 of a stack, on #326").
-- **Issue:** the key of the issue the thread belongs to (its Linear key, or #3
-  for GitHub). A thread belongs to an issue when it is linked to exactly one, or,
-  linked to none, when its tool calls wrote to exactly one.
-- **Issues:** how many other issues its tool calls wrote to.
-
-The marks come from the navigation entry the host already sends; drawing a row
-asks no forge or tracker anything. The row's **Pull request** property shows or
-hides all four, and the details card below keeps the full lists. In a narrow
-sidebar the issue key truncates first, so the counts after it stay whole; its
-tooltip and name keep the whole key.
-
-Pointing at a row, or focusing it, opens its details card after a short delay,
-beside the sidebar: the title and age, the states in words, then, while the
-thread works or waits on the person, its live state with the running step or
-what it waits on ("Working 14m · Running tests"), the Project under its own
-mark, the branch, the provider under its own glyph with the model ("Claude ·
-Opus 5.5", the model read from its id), and fork lineage, one fact per line. A
-mentioned thread's chip opens the same card
-([Mentioning a thread in a prompt](thread-view.md#mentioning-a-thread-in-a-prompt)). Below a rule come the pull requests the
-thread worked on, up to 50, in flight first (open and draft), then merged, then
-closed, each group newest first, with any past 50 counted as "+N more". Each is
-one line: the state glyph in the state colour, a checks dot while it can still
-merge, the number and the title, and the repository only when the thread's pull
-requests span more than one. A stack (below) keeps its layers together, bottom
-first, where its newest layer would stand. Checks, review, conflicts and freshness are in the
-line's tooltip and accessible name. Past ten lines the list scrolls inside the
-card. A click opens the pull request in Review; Cmd-click, or the line's GitHub
-control, which appears with the line's hover or focus, opens it on GitHub. The
-row's menus reach the same destinations: up to three pull requests inline, more
-under one Pull requests submenu of the right-click menu, while the flat
-overflow menu keeps the first three. After them come the thread's issues, at
-most five with the rest counted, as facts rather than links: first those it is
-linked to, each marked "Linked", then the others its tool calls wrote to. An
-issue both linked and written to is one line, with the title and state the write
-gave; a link no write has described shows its key and "Linked" under a neutral
-mark. The card draws them from the navigation entry alone, with no forge or
-tracker call. A pull request the thread's tool calls
-created, merged or reviewed links the thread as its own branch does, and every
-GitHub and Linear issue those calls touched is listed in the thread's
-Environment tool and in the card (maintainer decisions, 2026-11-23). A write
-counts (created, merged, reviewed, commented on, edited, closed, reopened), by
-the exact identity the call itself gave. A read of one pull request counts
-too (maintainer request, 2026-11-30: a thread asked to assess pull requests
-lists them as it reads them): `gh pr view`, `diff`, `checks` or `checkout` of a
-pull request the command names, and a GitHub tool that reads one by owner,
-repository and number. A read that names a number and no repository, which
-`gh` resolves against the folder it ran in, is placed in the thread's own
-repository, as the number of one of Octant's own pull-request operations is;
-in a Project of several repositories that can name another repository's pull
-request, and the person unlinks it. A list, a status or a search links
-nothing, or a thread would list every open pull request its agent glanced at,
-and reading an issue links nothing. A thread that only read a pull request is
-listed with it and is not taken to be working on it: while every record of the
-pull request in its journal is a read and the pull request is not on its
-branch, the second-model reviewer neither runs for that thread nor hands
-findings back to it, and failing checks open no follow-up on it. Its first
-write to the pull request ends that. What a person starts by hand (Auto-fix, a
-watch, a guide) may still name such a thread. The Claude and
-Codex adapters report them, and an adapter that cannot see a call's command and
-result reports none. Thread rows
-are not indented under their Project, so every row's fill sits the same
-distance from both edges of the sidebar. In Code, a Project whose threads run
-in two or more checkouts nests them under one heading per checkout, primary
-checkouts first: a branch glyph, the branch in a small mono chip, and a quiet
-"Primary checkout" or "Worktree" label. The heading is inert text, not a
-button, so keyboard focus skips it; its threads take one more step of indent on
-their content, never on their fill, and drop the branch fact the heading already
-states. A Project with a single checkout shows no heading. The Activity feed
-and Status stay flat. A hovered row takes the soft ink wash and the row
-the workspace is showing takes a stronger neutral ink wash (never the
-theme-tinted selection or control fill, which drew a coloured slab on tinted
-presets), the same two states the thread tab strip draws, so pointing never looks like
-being there. Provider identity remains at the leading edge. A Project row leads with a 20px
-rounded letter tile: the Project's first letter, white, on the colour the person
-picked from the theme palette, or a neutral tile when none is set. The same tile
-heads the Project overview, where it is the colour picker; the row's actions menu
-offers Colour with a No colour choice, and an archived Project cannot change it.
-A Project with an icon (one a person chose, else the favicon or app icon in its
-folder) shows that picture, drawn as an image at the same 20px, in place of the
-tile (and in place of the folder glyph in lists); the tile and glyph remain for a
-Project without one.
-The colour is identity, never status: it never stands in for a warning, a
-selection, or an activity mark. One fixed trailing
-status position shows a working spinner, an attention symbol, a clock when a
-snooze ends, or a Ready check mark, in that priority order. Its accessible
-label and hover details retain overlapping states; a row never renders a
-second activity mark or a separate "Woke" label. A list longer than eight rows folds behind one quiet "Show
-more (n)" row that becomes "Show less"; the active thread stays visible while
-folded. Under checkout headings each checkout folds its own list, so a worktree's
-threads are never hidden behind the primary checkout's Show more. Project View and
-Project Overview are real features, not
-decorative shortcuts.
-
-The sidebar starts under the window row, which holds the window's own controls and
-none of the list's. Its header carries the mode switcher, Search, and New thread (New
-chat in Chat, New thread in Work and Code), the one such control in the list (see above),
-and Home where no rail stands beside it. In the Nightly app the sidebar's
-last row names the app, under the part that scrolls and level with the rail's account
-face; it is not drawn while the sidebar is hidden. Under the header sit four count tiles in a 2×2 grid: Inbox (what
-the Inbox marks new: the threads that need the person, that is an approval, a
-question, a follow-up that is due, or a subagent request waiting on them, plus
-the GitHub and Linear rows that still carry the unseen dot; a finished turn is
-not one. The dock badge counts the threads alone. The window reads the assigned
-work once when it starts, so the count is right before the Inbox is opened, and
-seeing a row there lowers it at once; the rail's Inbox icon carries the same
-count. Until 2026-11-29 the count held threads only and read "Inbox, 0" over a
-page of unseen GitHub rows, maintainer request), Running (threads the host projects as
-executing), To review (finished turns not opened since), and Done today
-(threads settled since local midnight). Each tile is one button whose name
-carries its count ("Running, 2"); Inbox opens the Inbox, Running opens the
-Board (the Activity feed in Chat, which has no board), To review opens the
-Review page, and Done today opens the Settled group (see [Workspace](#thread-visibility-and-completion)). With the tiles on,
-the Inbox and Board rows are left out because their tiles go to the same
-place. Settings › Sidebar › Count tiles turns them off and brings the rows
-back. Tiles show only where the sidebar stands without a rail in a window wider
-than 960px, that is, when Settings › Sidebar › Icon rail is Never, or When
-hidden while the sidebar is open. They are neutral faces under Mono; under
-Colour each takes a palette hue, as a solid face with primary-foreground text in
-the light theme and as a tint with a coloured count in the dark one. At 960px and
-narrower, where no rail shows (the same breakpoint as the rail's own, one
-number), and in the phone drawer, the four destinations are compact rows
-instead: icon, name, and the count at the trailing edge, with no fill, so they
-sit quieter than the thread list under them. The row's icon, like every icon in
-the rail, stays in the sidebar ink in every style, and each count has one mark
-wherever it shows (Inbox, a play circle for Running, an eye for To review, a
-ticked circle for Done today); the name and the count stay in the sidebar ink. Each row keeps its name with its
-count and its destination. The drawer itself paints the opaque sidebar surface
-in every material, since it overlays the page and a transparent drawer let the
-page's text show through it.
-
-Primary sidebar destinations are Board and Pull requests when valid for the
-active mode. The destinations a person placed under Menu
-only wait in a More row that closes the destination list (the rail's More
-button when the rail stands beside the sidebar) — an ellipsis opening a popup
-beside the rail with those destinations and Customize sidebar; the
-setting that turns the More row off returns them to the account menu. The
-account menu leads with Settings (its key, ⌘, in the Mac app, stands at the
-row's end; a browser has no such key and names none), Usage, Providers and
-Customize sidebar, then the destinations that wait in it, then Navigator,
-Archive, Zen desk and the tour. It opens beside the rail from the account face,
-or, where no rail shows, above the sidebar's profile row, aligned to the
-row’s leading edge.
-
-**Thread search in the sidebar.** The Search threads field is the first
-control of the list's head and is always shown. `thread-search` (Mod+Shift+K
-by default) focuses it and selects its text; while the sidebar is hidden, in
-Zen, or behind a page that stands in for the shell (Settings, Usage), the key
-opens the full search instead. The empty field names that key at its end. Off
-the Mac the key reads Ctrl+Shift+K, too wide beside "Search threads" at the
-sidebar's default width, so the placeholder there is "Search"; the field's
-name stays Search threads (maintainer decision, 2026-12-04). Once
-it holds text, a 24px Clear button stands there instead, and the results take
-the place of the count tiles and the list. The list stays drawn underneath,
-hidden, so each Project's fold and the list's scroll are where the person left
-them when the field is cleared.
-
-The search looks where the list looks: the list's mode (Chat and Work
-together, or Code) and the Projects its view shows. Under All Projects it
-searches every Project and the threads filed in none. Titles and Project names
-among the listed threads match at once. After a 150ms pause, and from two
-characters, the host's search across modes (`GET /api/search`) adds the
-threads that matched inside, narrowed to the view's Projects with the
-repeatable `project` key before the host's cap
-([Host reads and commands](host-reads-and-commands.md#search-across-modes)).
-Typing on abandons the request in flight. Each thread is one row, and the
-whole row is one target: its title with its state (or its age when it has
-none), its Project's mark and name, up to two matched lines with the matched
-words marked and their source named (`Tool output`, `Canvas`, `Imported`),
-and "+N more matches" for the rest of the host's answer. A line above the rows
-counts them ("4 threads · 7 matches", "50+ matches" when the host cut its answer
-off). Archived threads follow under their own heading, and a cut-off answer
-ends with More matches, which opens the full search with the text. While the
-host answers the line says "Searching messages…". A failed search says
-"Message search is unavailable." rather than showing nothing as if nothing
-matched.
-
-The open thread keeps the open row's fill and the row the keyboard is on gets
-an inset edge, so the two never read as one; the keyboard row is held by its
-thread, so a late answer that reorders the rows does not move it. Arrows, Home
-and End move without opening. Enter opens the keyboard row, or the first
-result, or, when nothing matched, hands the text to the full search. The first
-Escape clears the field and the second leaves it. A result opens its thread at
-the matched turn with the thread's Find open on the matched words
-([Find in a thread](#find-in-a-thread-and-a-new-thread-from-a-selection)), and
-the field keeps its text, so the next result is one press away. Rationale: the
-filter it replaces only narrowed titles, so a thread found by what it said
-took the full search's dialog, which covered the thread it was about to open.
-
-The setting that once chose between an icon and a field
-(`sidebarSearchPresentation`) stays in the stored settings and is no longer
-read, and Navigator cannot offer to change it, because removing it would
-change what a stored settings event decodes to; its Settings row is gone.
-
-**The full search.** A dialog, opened by the window's Search button while the
-sidebar is hidden (its tooltip names `thread-search`), by Enter or More
-matches in the sidebar's search, and from the command palette. It searches
-every mode at once by default, with an All, Chat, Work, and Code filter under
-its field, through the same host search, which matches thread titles,
-messages, and tool output, attachment names, and Canvas text among the threads
-each mode's sidebar and Archived group list.
-Every word must appear, and a quoted phrase must appear as written. Titles the
-current mode listed match at once; the host's hits follow, each naming its
-mode when the filter is All, `Tool output` when a tool's text matched, and
-`Canvas` when a Canvas the thread made matched; a Canvas hit opens the Canvas
-itself, in its thread's mode and Project. A
-message or tool hit names the turn that holds it and opens the thread
-scrolled to that turn in every mode: Chat reads the page that ends with the
-turn, and Work and Code read earlier pages, one at a time, until it arrives.
-The jump happens once; a turn the thread no longer holds (an edit or rewind
-removed it) leaves the thread at its newest turns
-([Host reads and commands](host-reads-and-commands.md)). The list's three
-arrangements, Status (the default), the Project tree, and the Activity feed,
-are the first group of the list's filter menu on the row the Project view
-picker uses ("Show threads as", a radio group; the button's count is for filters
-only), not a three-button switch and not an icon in the header. A list with no
-Project views to filter keeps the choice behind one glyph on that row
-(maintainer request, 2026-11-16). The phone's Work and Code tabs offer the
-same three as a segmented control above their thread list
-([Mobile maturity](mobile-maturity.md#exists-today)). That row stands in the same place in
-all three, with the Project tree's own Projects heading under it, so choosing
-an arrangement moves nothing but the list. Status headings carry their count in
-meta ink after the label ("Needs you 2"), the same face as the feed's folded
-Earlier count. A row whose pull request's checks pass adds a 12px check in the
-success ink after the PR number.
-
-### Icon rail and window controls
-
-**Window controls.** Hide sidebar (Show sidebar while it is hidden), Back and
-Forward are one group named "Window controls" at the window's top-left corner. The
-window places them, not the sidebar, the rail or the sheet, so they stand at one
-place whatever those are doing and under every Icon rail choice: after the window
-buttons on a Mac window, and at the window's inset where there are none (macOS full
-screen, Windows, Linux, a browser). While the sidebar is hidden, Search and New
-thread follow Forward, because the list that offers them is away; nothing before
-them moves. Search there opens the thread search overlay, and New thread starts one
-in the current mode. While Zen needs recovery, **Recover Zen** is the group's last
-item in both sidebar states, announced as "Zen needs recovery.", and nothing
-else in the window repeats it. The group comes before the
-rail and the list in the document, so Tab moves through the window in reading
-order. Positions, sizes and the reason they are one group are in
-[DESIGN.md: Window frame](../../DESIGN.md#window-frame).
-
-**Where the sheet gives them room.** With the sidebar open they stand on the
-ground, over the rail and the list. Hidden, they stand where the sheet's top-left
-corner would be. On a Mac window that draws its buttons the sheet steps aside for
-them with a notch in its own shape. Everywhere else there is no notch: they float
-over the sheet's first header, which starts after them. A destination page has no
-header there, and starts below the row.
-
-**Icon rail foot.** The rail's destinations scroll, with the same short fade at
-their edges and no scrollbar, above a foot (plan usage, then the account face)
-that stays on screen. One column that scrolled as a whole put Settings out of reach in a short
-window and cut the last destination through its icon at the window's edge.
-
-**Icon rail.** By default (Settings › Sidebar › Icon rail: Always) an icon
-rail stands in its own column in front of the open sidebar, and stays when the
-sidebar is hidden. It is one rail in both states: as wide (44px,
-[DESIGN.md: Window frame](../../DESIGN.md#window-frame)), starting under the window
-row, with the same places in the same order at the same heights, so a place never
-moves when the sidebar is hidden or shown. It stands on the window's own ground,
-with the list, and nothing is drawn round it or between the two; the sheet begins
-at the sidebar's right edge, or at the rail's while the sidebar is hidden.
-From the top the rail holds:
-
-1. Navigator, alone over a divider.
-2. Home, then the places.
-3. Under a divider, Projects and More.
-4. Under a divider, a tile for each Project the person pinned, in both states.
-5. Only while the sidebar is hidden: the mode switch, stood on end (with one mode
-   there is none), then the first Projects of the automatic list, up to six tiles
-   with the pinned ones.
-6. The foot: plan usage and the account face.
-
-The pinned Projects come before the mode switch because they stand in both states;
-after it they would move each time the sidebar was hidden. New thread and Search are
-not on the rail: they are in the sidebar's header, and among the window's controls
-while it is hidden. A place the person has hidden is hidden on the rail in both
-states, Projects among them.
-
-Navigator, the first bot, leads the rail
-in both states, before Home, in every window that has a Navigator: its
-icon opens and closes Navigator, shows as pressed while Navigator is open (it
-is not a place, so the current place stays marked), and focus goes back to
-where the person was when Navigator closes. Its face is round, as the person's
-own at the rail's foot is, and says what Navigator is doing in the words of
-[Bots](bots.md), one at a time in this order: the count of asks waiting on the
-person as its badge ("Navigator, 2 waiting for you"), a breathing dot while
-a reply is on its way ("Navigator, replying"), the danger dot after a reply
-failed ("Navigator, reply failed"), and the accent dot for a reply that ended
-while Navigator was closed ("Navigator, new reply"), until Navigator opens. An
-ask's card is inside Navigator's conversation, and its turn holds until it is
-answered, so with Navigator closed nothing else would say it is waiting
-(maintainer request, 2026-12-01). The face shows only what this window saw: a
-reply is new only when the window saw it end.
-The places are Home, the Inbox as an icon with its count (under
-Colour the icon takes the Inbox tile's blue; the hover and current fills and
-the count stay neutral, and under Mono and increased contrast the icon stays
-grey), the Board, which stands for Running, To review and Done today (three
-look-alike count icons made the rail the busiest column in the window; they
-stay as tiles in a sidebar with no rail beside it, maintainer request,
-2026-11-17), and the destination
-rows the person keeps shown (Settings › Sidebar › Sidebar destinations decides
-which and in what order, for the rail as for the sidebar). More holds the menu-only
-destinations and Customize sidebar. A Project tile shows its icon, or its initial
-outlined at icon size in the icons' muted ink, on the rail's own 32px face; a
-context menu on a pinned one unpins it. The Activity feed is not a rail place: it is one of the list's three
-arrangements, chosen on the list itself, and its rail button changed how the
-list was drawn while looking like a page (and opened a hidden sidebar to do it;
-maintainer request, 2026-11-25). The sidebar keeps its two-row head (the filter
-field and New thread; then the Project scope, the view-and-filter control and the
-mode switch, [DESIGN.md: Window frame](../../DESIGN.md#window-frame)) and the
-threads; its profile row is not drawn beside the rail, whose account face is
-the same control, so nothing is offered twice. Rail icons are 20px on a 32px face,
-larger than the 16px of a row's icon, which has a label beside it: at 16px the rail
-read as a column of small marks (maintainer request, 2026-11-30), and at 18px on a
-28px face it still read as small and thin (maintainer request, 2026-12-03). A
-selected place keeps its glyph and takes the
-face's fill and the primary ink; a count is a small filled badge on the face's
-upper trailing corner (16px tall, `--oct-text-2xs`, tabular figures, 99+ past
-99), in the destination's hue under Colour and the secondary ink under Mono,
-with the digits in the ground's colour, a 2px ring of the ground and no border. It replaces the plain
-numeral of 2026-11-28, whose two digits were drawn across the glyph's own
-strokes ("32" over the Inbox tray, maintainer request, 2026-11-30); every rail control names itself in its accessible name and in a
-label that opens beside the rail on hover or keyboard focus. Destinations
-have their own marks: Inbox a tray, Running a spinner, To review a checked
-clipboard, Done today a double check, Board a kanban, Issues the issue dot,
-Pull requests the pull-request arrow, Linear a checklist, Projects stacked
-folders, Agents a bot, Automations a calendar clock, Artifacts layers, Image
-generator images, and Plugins blocks.
-To-dos is a circle whose check runs out past it, so it does not read as the
-ticked circle of Done today ([To-dos](todos.md#the-to-dos-destination)).
-
-**Sidebar header width.** The mode tray never shrinks. Where the sidebar header
-(modes, Home when no rail stands beside it, Search and New thread) cannot fit one
-row (at the default interface size it fits at 220px, the narrowest sidebar), the actions wrap to a second row
-under the tray instead of sliding beneath it. The tray's row stays first at the
-top of the sidebar, and the header keeps its full wrapped height however long
-the thread list is, so the list always starts under both rows.
-
-**Account face.** The last thing in either rail is one round face: the person's
-picture, else the initials of the name they gave, else a person glyph (24px).
-It opens the account menu beside the rail, headed by their name, with Settings
-first; the rail has no Settings gear of its own, because the face and a gear
-side by side offered Settings twice. While its menu is open the face stays
-held, as More does, and its focus ring is the circle it is.
-
-**Plan usage.** Above the face stands one 26px ring for each account that
-reports a plan window, the provider's mark inside it: the arc is what is left
-of the window with the least left, in the meta ink, or the warning ink close to
-its limit; a spent window is an empty ring in the danger ink and says "limit
-reached" in place of a share, whatever the provider left unused, and it comes
-before any window with room. An account with no
-reported figure has no ring, because an empty ring would claim a limit nobody
-reported. Pointing at a ring or focusing it opens a card with every window, its
-share left, its reset, and the reading's age when it is hours old; its
-accessible name says each window's standing, and pressing it opens Settings ›
-Usage. The card scrolls inside the room beside the rail. The rail draws the
-three accounts with the least left, in the person's own account order;
-with more than three, and wherever no rail shows, the account menu carries a
-Plan usage group with every account. The one ring the avatar carried before
-(2026-11-17) showed the tightest window of all accounts without saying whose it
-was, so the menu had to be opened to find out (maintainer request, 2026-11-25).
-The reading is the host's last observation, the one the start screen's composer
-line reads, never a fresh provider call, and it survives a restart.
-
-**Back and forward.** Back and Forward stand beside the sidebar control, among the
-window's controls, in every window and in both sidebar states. They step
-through the pages (Inbox, Board, Pull requests, Projects, the other sidebar
-places, Review, and the archive) and the tabs (threads, drafts, canvases) this
-window opened. A step in another mode switches to that exact mode (Chat and
-Work keep separate layouts though they share one visible mode) and opens the
-page or tab once that mode is on screen, without the home landing a person's
-own mode switch makes. The history belongs to the window and is never stored; it holds
-the last 50 steps, a new place drops the steps ahead of the current one, and
-a step whose tab was closed since is skipped. Each button stays in place,
-disabled, at its end of the history.
-
-**Hiding the sidebar.** Hide sidebar, or Mod+\ (rebindable, "Show or hide
-the sidebar", answered in text fields too and leaving focus where it was),
-hides the list. When the control that has the focus leaves with the layout (Search
-and New thread among the window's controls as the list returns, a row or a button of
-the list as it goes), the focus goes to the window's sidebar control instead of
-being dropped. What is left is the Icon rail choice:
-
-- **Always**: the rail beside the open sidebar, and the rail alone while it is
-  hidden, with the mode switch and the automatic Projects added after More
-  (above).
-- **When hidden**: no rail while the sidebar is open, so the list stands alone from
-  the window's left edge with Home in its header, its own destination rows, count
-  tiles and profile row. Hidden, it is the same rail as Always.
-- **Never**: the open sidebar is the one When hidden draws. Hidden, nothing stands
-  before the sheet, which then keeps its 4px from the window's left edge too. There
-  is no mode switch in that state.
-
-The window's controls are the same in all three, so Show sidebar, Back, Forward,
-Search and New thread are always at hand while the sidebar is hidden. No rail
-appears below the narrow-window breakpoint (960px): there the width belongs to
-the page, and below the drawer breakpoint a hidden sidebar is a closed
-drawer.
-
-### Right dock and bottom panel
-
-The right dock is the **side panel**: one tab bar over the tool in front, or
-over two tools side by side when the person splits it
-([Side panel tabs](#side-panel-tabs)). Environment is not part of it: it is a
-card that floats over the focused thread's top-right corner and takes no width
-from the thread or the dock. With only Environment open the dock draws no column or handle
-and reserves nothing, and with tools open it is exactly the panel.
-
-The card (`ENVIRONMENT_CARD_WIDTH`) is 308px wide, its right edge 10px inside the
-thread pane's right edge and its top 8px under the pane's header. It is as tall as its
-content, down to 12px above the pane's foot, and its body scrolls past that under a
-head that stays. The focused thread's pane owns the place it stands in and the dock
-portals the card there, so it overlays the thread it describes and never a tool
-column beside it; with no thread pane in focus the shell keeps a place at the
-stage's top-right corner. It stands above pane content and
-below menus, popovers, tooltips and dialogs. It draws the floating level
-([DESIGN.md: Depth](../../DESIGN.md#depth)) with the sheet's 12px corners, so Glass,
-reduced transparency and increased contrast treat it as every floating surface.
-Its head is one row: the word "Environment" (13px, the muted ink, 12px from the
-card's edge) as its only heading, and a **Close Environment** icon button at its
-end; its landmark is the region named Environment. The card stays open, pinned, until
-it is closed: by Close, by its button in the thread's header, or by Escape while
-focus is inside it (unless a menu inside handled the key first). Opening it moves no
-focus; closing it by Close or Escape hands focus to Environment's button
-when that is on screen. In a split each thread pane's header has its own
-Environment button; pressed in a pane that is not the focused one, it focuses
-that pane and opens the card over its thread. A press in the thread does not dismiss it, it traps no
-focus, and no listener stands on the document. It is hidden in the narrow
-layout (`isNarrow`: windows 960px wide or less, where the dock becomes a sheet).
-
-Its content is a flat list that takes its own height (the card's body scrolls as
-one). The first section is untitled and does not fold (the card's head names it); it carries the thread's place as rows:
-the computer it runs on (and, where a thread can move, the row that moves it),
-the Project (folder icon, its name, then its folder
-path in muted ink, home shortened to `~`, the path cut before the name), the
-branch with its checkout kind (Worktree, Main folder or Shared folder), then
-the checkout's state. The computer was a section of its own, a label over one
-row and a hairline, 68px for one fact. An unavailable checkout is one muted warning row whose
-short text has the full reason as tooltip and description. "Changes" follows,
-with Commit or push and Create pull request as plain action rows only where they could do something (see "What the card shows at rest"). A section is a
-muted 12px sentence-case label over rows; a row is a 16px muted icon, a 14px
-medium label in body ink and an optional right-aligned detail in muted ink as plain
-text (no chip, no border), 28px tall, filled across its width by the pointer
-only, with no ring on click and a chevron only on hover for a row that opens
-something. The label ellipsises first; the detail keeps its whole value. A
-hairline sets sections apart and rows have none.
-
-A native Browser page gives way to the card: while the card overlaps the page's
-rectangle the page ends 8px before the card's left edge, and if the card covers the
-page's whole width it starts below the card. The rest of the column shows its own
-fill, and the card is not a renderer overlay, so the page stays in the window.
-
-Environment is never a tab beside the tools. The panel keeps it apart from
-them in every wide state (`environmentApart`): it takes no place in the bar, is
-never a side of a split, and no tool replaces it. Its button opens and closes
-the card and arranges nothing. As a tile it could be the one a press replaced,
-which took it off screen while its tab stayed open. In the narrow sheet, which
-has no card, it is one of the sheet's tabs.
-
-Every tool has one of two size classes (`rightUtilityDockModel.ts`). **Fixed**
-tools are the panel tools (Vitals, Plan, Tasks, Agents,
-Delivery, Side Chat, Artifacts, Pull requests, Tests and Debug) at 360px
-(`COMPACT_DOCK_WIDTH`): they never change width whatever opens or closes beside
-them and have no resize handle. **Flexible** tools (Browser, Terminal, Review,
-Canvas, Document, Files, iOS Simulator, Android Emulator and Desktop;
-`FLEXIBLE_DOCK_SURFACES`) open at 640px, resize between 480px
-(`FLEXIBLE_DOCK_MIN_WIDTH`) and the dock's ceiling, and carry the handle on
-their column's edge. When a flexible and a fixed tool share the tool column, the
-column follows the flexible rules; when only fixed tools are open it is fixed at
-360px with no handle. Opening or closing any tool never moves the Environment
-card, which stays at the stage's top-right corner.
-
-**How the width is shared.** One rule, in this order. The thread keeps its
-minimum whatever is open: 560px from 1100px up, 360px below
-(`--octant-wide-primary-min`, `WIDE_PRIMARY_MIN`); there is no smaller minimum
-beside a split. Environment asks for none of it, since it floats. The tool
-columns take what is left, up to the one width they ask for (640px, the width a person dragged to,
-or 360px for fixed tools) and, unsplit, half the workspace; however
-many tools are open, that width does not change. A tool opens as a tab in front,
-so the panel shows one tool at that width. A split is the person's own
-arrangement (**Open to the side** on a tab's menu); where the panel can be
-960px (`TILED_DOCK_WIDTH`, two sides at the flexible minimum) beside the
-thread's minimum it takes 960px (or a wider dragged width) while split, and
-elsewhere the two sides share what there is (see
-[Tool lifecycles](#tool-lifecycles)).
-When the window cannot hold even the dock's own minimum (one
-280px tool column) beside the thread's 560px, the thread gives first, never
-under 360px, and only then the sidebar, down to its 220px minimum. Navigator's panel
-is part of what the window holds: it was left out of that sum, and at 1280px with
-the sidebar and Navigator open the dock ran 46px under the sheet's edge
-(2026-12-03). Measured before, when Environment was a column
-(1600px window, 2026-11-15): a second tool took the thread from 560px to 440px
-and moved Environment 120px, and the two tools then stacked anyway; at 1280px
-the sidebar was drawn 88px wide. With the sidebar giving first (1400px window,
-2026-11-16), opening Environment beside a tool moved the thread, its title and
-the tools at the end of its header 60px. As a card it moves none of them.
-
-**A window too narrow for both.** The card takes no room, so no window is too
-narrow for Environment beside a tool, and its button is never disabled for want
-of room. The dock's tool columns keep the rules above, so nothing runs past the
-window's edge and no pane control meets the window's trailing controls (Close
-stands 24px before the first of them, measured 2026-12-03).
-
-**The thread box.** The thread has a narrowest width for a
-window (`threadBoxMinimum`, `--octant-thread-box-min`): its own minimum, or what a
-tool region at its asked width (640px) leaves where that is more, up to the
-thread's minimum. The tool region takes only the room past that line, in one
-column or two, and the resize handle stops there (`dockWidthCeiling`). The
-Environment card floats over the stage and adds nothing to the line. The panes
-of a split keep 440px each beside the side panel (`splitPrimaryMinimum`), so
-each header still holds its title and its own controls; the side panel gives
-first, down to its 280px. Measured (1800px window, two threads, Files open,
-2026-11-16): without that floor the panes stood 409px each.
-
-The tool columns' handle stands on the dock's own edge. Opening a flexible tool
-widens a narrower tool column to 640px once (the person can drag it back; the
-next such opening widens it again). A terminal in the dock is an inset,
-rounded plate rather than an edge-to-edge slab; under Glass the plate and
-its cells are the page colour with 12% of the ink, a grey that sits with the
-frosted panels instead of a black slab. A fresh window
-starts with it
-closed; choosing a tool or restoring an explicit prior choice opens it. Every
-header on the sheet is `--oct-pane-header-h` on every host and the status
-bar is `--oct-statusbar-h`.
-
-The right dock follows the active pane and never leaks another pane's content.
-The dock and the bottom panel both step aside while a reader route (Board,
-Inbox, pull requests, issues, Archive) holds the pane: a reader is a page about
-many threads and shows none of them, so one thread's tools do not keep a
-quarter of the viewport there. Both keep their tabs and their height and return
-with the thread, and their toggle leaves the reader rather than closing a
-region that was only stepped aside.
-On wide windows it may use at most half of the workspace beside the sidebar
-(`dockWidthCeiling`, never under the sidebar minimum or over its maximum; the
-Environment card is not part of that half),
-which keeps the thread readable beside any tool, and the resize handle stops there
-too; split in two side by side it may take all the thread's own
-minimum leaves (560px from 1100px up and 360px below, the same minimum one column keeps); the bottom panel may use at most 38 percent of the
-viewport height while preserving 320px for the primary workspace, and it hosts
-exactly Review, Terminal, Browser, Files and Side chat. The dock can host
-Review, Pull requests (open rows for a Code thread's Project), Files, Document
-(only once a turn has written one), Browser, Terminal, Canvas, Plan (only for a
-real plan artifact), Delivery (only for a configured target), Agents (when
-children exist or explicitly invoked), Tasks (opened by the person; see
-[Thread view: Plans and task lists](thread-view.md#plans-and-task-lists)),
-Artifacts (a Work or Code thread in a Project on this host), Simulator, and
-Side chat. The Artifacts tool lists the thread's Project's artifacts, scoped by
-the host as the Artifacts page is, and opens a Canvas by `canvasId` in the
-dock; Chat has no Project to list, and a server Project's thread is not offered
-it (maintainer request, 2026-11-13). A Markdown or
-text file a Code turn creates or rewrites, and a Canvas a Work or Code turn
-authors, open in the dock beside the transcript once, the first time they appear: the
-offer never moves focus from the composer, a rewrite never reopens a tab, and a
-tab the person closed stays closed. Document
-reads the file through the same host-authorized open the editor uses and
-renders Markdown with the preview's own viewer. With no open tab, the dock
-opens on a stack of cards, one fact group each and each omitted when the window
-has nothing true to put in it. A card is the overview's own recipe: the surface
-fill, a hairline, a medium-weight title, and rows at the 28px step, with a
-figure or word in meta ink at the title's right. **Environment** names where
-the thread runs (the host, the Project, the branch with Worktree when it runs
-in one) and the mode at its right, and, in the desktop app's own window for a
-thread on this computer, a **Remote access** switch read once from the host's
-listener status: on turns the listener off through the same host action
-Settings uses, and off opens Settings › Remote access, where the address and
-certificate enabling needs are chosen and confirmed; **Local servers** lists the servers this
-thread's checkout is serving, each a dot (the success ink when it answers) and
-its name with the port, from one observation when the overview opens, never a
-poll; both titles open the Environment tool. **Context** shows the share used
-at its right beside a short neutral bar, with used of total under it, from the
-composer meter's own source. **Changes** (Code only) shows the board's observed
-`+`/`-` totals over the file count, never a stale observation, as the row that
-opens Review, and the thread's pull request with its checks in words.
-**Outputs** lists the documents and Canvases the window knows the thread has
-(those it had when opened and those its turns wrote since, never a deleted
-file), newest first and at most five, each a row that opens it in Document or
-Canvas, with the count at the title's right. **Agents** lists the
-runs the thread's agent handed work to, from the same read and cadence as the
-Environment tab's Agents row: each running one a spinner, task, and how long
-it has run, with the running count at the title's right, and the finished ones
-folded under one "N finished" row; each row shows its run time at the trailing
-edge in a fixed-width slot, by the same rule as the transcript's subagent rows
-([Thread view: Subagents in a thread](thread-view.md#subagents-in-a-thread)); a
-row opens that run in Agents.
-**Running now** lists the other threads the window knows are working (any
-mode, at most five, newest first, never the thread on screen), each a spinner,
-title, Project, and age, and opens that thread. Model and access are not
-repeated here: they are on the composer. Tools open from the side panel's +, whose menu opens in a
-portal anchored to it, aligned to its end edge and kept inside the
-window by collision handling; it takes focus on its first item, closes on a pick,
-on Escape or on an outside press, and returns focus to the +. The bottom
-panel uses the compact tool-tab and Add tool model for Review, Terminal, Browser,
-Files, and Side chat where supported. Opening a tool in the dock leaves the
-bottom panel open: a Terminal below and a simulator and a page beside it are the
-point of having both regions. Only a tool the panel is already showing moves out
-of it, because one instance appears in one region at a time; Terminal
-immediately attaches or starts and preserves one server session when moved.
-
-Browser and Terminal are repeatable right-dock workspaces: choosing Terminal or Browser from the side panel's + creates a
-new tab identity, an isolated Browser context or Terminal session, and a stable
-numbered label when siblings are open. The first Browser page opened in a
-thread is the thread's shared page, the one the agent's Browser tool uses. A
-Browser page opened while that page is live opens a context of its own and
-says so to the host: an ordinary Open answers with the shared page, so a second
-tab that asked the ordinary way showed the first tab's page and was refused the
-site it had been given (found 2026-11-16). A page of its own is the person's
-alone, and its start screen says so. Such a page offers no Take over or Hand
-back: those hold the thread's shared page, so asked from it they would hold
-that page and show it there. Every Browser tab opened from the + is
-opened the same way, the first one too, so the tab does not choose: it asks the
-host for the shared page if the thread has none and a page of its own if it
-has, and the host decides as it registers the page. Two tabs that open at the
-same moment, or a tab and the agent, therefore never end up on one page. A tab
-asks once which of the two it holds. A tab names the page it opened to the dock
-as soon as the host has opened it, before the page loads, and keeps that page
-from then on. The host announces the page like an agent's session, and the
-dock opens the thread's shared Browser tab for a page no tab holds; a tab that
-named its page only once the page had loaded left the announcement unheld, so a
-second tab opened on that page and both followed it (reported 2026-12-03).
-The host lists a page while it is still opening, and a cold headless start
-outlasts the read that announces it, so the dock also waits for the pages this
-window's Browser tabs are opening before it opens a tab for an announcement,
-and opens none for a page one of them opened.
-Files, Document, Review, Agents, Canvas,
-Plan, Delivery, Simulator, and Side chat are singleton destinations. One instance
-still appears in only one region at a time.
-
-The tool columns have one width whatever they show, so a click inside them moves
-nothing: the launcher and every tool use the width the person last dragged them
-to. They never take more than half the workspace, and their handle stops at the
-same half. Any open flexible tool holds 640px (and a column of only fixed tools 360px) while that tab stays
-open, including one restored after a restart, and does not save it. A split never changes that
-width unless the window has room for two sides (see "How the width is shared"). A width the
-person drags to stands until the next tool opens. A pane appears at its final
-size: no width animates from narrow to wide.
-
-Without a saved show or hide choice, a wide window starts with the right dock open and a narrow window starts with it closed. The bottom panel starts closed. An explicit dock show or hide is restored per window; merely mounting the default records no choice, so an initial narrow frame does not become a saved close. The active-pane eligibility rules below still determine whether dock chrome is shown.
-
-A welcome, Project, or other pane with neither a bound thread nor a valid
-launchable tool keeps the dock closed and draws no panel toggles. So does a new task's
-pane before its thread exists, in every mode, with a Project chosen as well: no
-dock, no bottom panel and no controls for them, and nothing opens them, so the window's
-saved choice is neither shown nor changed there; once the task has a thread the
-window's own choice applies again (maintainer request, 2026-11-18; before, a Code
-task's dock stayed available there, with the Project's quick tools). Restored presentation for another subject never makes unavailable
-chrome visible.
-
-The right Tools launcher starts directly beneath the sheet's top row, without an extra top spacer.
-
-### Side panel tabs
-
-**One bar of tabs.** The side panel is one tab bar over the tool on screen. A
-maintainer testing an app in the simulator beside the page it served had to
-choose between them; tiles in columns and rows answered that at the price of a
-bar for every tile, so the panel keeps one bar for everything open and splits
-in two only when the person asks (maintainer decision, 2026-12-05). Every open
-tool is a tab of its own: each Browser page a tab named for what it shows (see
-[Shell grid and thread header](#shell-grid-and-thread-header)), each Terminal session a
-tab ("Terminal", then "Terminal 1", "Terminal 2" while there are several), and
-every other tool one tab named for the tool. A tab is the thread tab's recipe
-([Content tabs](#content-tabs)): the tool's icon, its name truncating with an
-ellipsis, and a close; the tab in front reads as a thread tab in front does.
-The bar is the panel's top row, on the thread header's line and as tall, with
-no fill and no rule of its own, and it runs to the sheet's edge, where nothing
-stands any more. On a Mac its empty run moves the window, as the header's
-does, while the tabs, their closes and the + take a press. The tabs are a
-tablist named "Side panel" with one Tab stop: the arrows, Home and End move
-between tabs and bring one to the front, and a tab that does not fit scrolls
-into view as it is chosen. With no tool open the bar holds only the +, over
-the overview.
-
-**The +.** At the bar's end a **+** named "Open a tool" opens a menu of every
-tool the thread can use, grouped as the overview groups them, then the pull
-requests the thread is about under "Relevant to this thread". A tool the thread
-cannot use now is listed disabled with its reason (on a new Code task,
-"Available once the task starts"), and one already open is described as open.
-While the menu is open a single letter chooses one of the tools reached for
-most: **B** Browser, **T** Terminal, **F** Files, **R** Review, **P** Pull
-requests and **S** Side Chat. The item shows its letter at its end; the other
-tools have none, since a letter for every tool would collide. Choosing Browser
-or Terminal opens a tab of its own, even while the bottom panel holds one, which
-then steps aside with its tabs kept. Where neither panel holds that tool's own
-tab (the bottom panel holds it, shown or stepped aside, until its Hide), the new
-tab is the tool's own: the thread's Terminal, the shell that moves to the bottom
-panel and back, or the thread's Browser page, where an agent's Browser session
-lands. Otherwise it is a new page or a new shell of its own. Choosing any other
-tool opens its tab, or brings it to the front where it is open. A new tab opens
-in front, at the bar's end.
-
-**A tab's menu.** A tab's context menu (right click, the menu key or Shift+F10)
-offers, where each applies: **Open to the side**, **Show alone** (a tab on
-screen in a split), **Move to bottom panel**, **Move tab left**, **Move tab
-right**, and **Close <tab>**. A middle press or Delete on a tab closes it as its
-close does, and closing the tab that held the keyboard hands it to the tab now
-in front, else to the +. A tab dragged along the bar marks the place it would
-take with one line between two tabs and takes it on the drop. Closing a tab
-closes that tool as closing a tool always did: a page or a shell the + added
-ends with its tab, and the thread's Browser page ends the thread's session. The
-View menu's **Show or hide the terminal** closes the Terminal tab in front the
-same way, so with an added Terminal in front its shell ends too. The
-thread's Terminal is the thread's shell, which keeps running when its tab
-closes, as when it moves below, so the + or the bottom panel brings it back with
-its output. An added shell is stopped once its start has been answered, so a
-close right after the + still reaches it, and the stop names the thread's
-checkout now, the only one the host reaches a stop on; a tab that followed a
-new shell after the thread moved to another checkout ends that one too. Where
-the host refuses a stop a later close can get past (Plan refuses every shell
-operation, or this computer cannot be reached), the shell runs on, so its tab
-comes back with a notice that says why, and a close once the host allows it
-ends the shell. Any other refusal (the shell is held under a checkout the
-thread has left, or for another window, or the host could not resolve the
-checkout) closes the tab anyway, since no close from this window could get past
-it, with a notice that the shell could not be stopped from here and may still
-be running. Only the host's answer that it no longer has the shell counts as
-nothing left to stop. A shell a thread ran stays with the checkout it started
-in, so after a move it runs on until the host ends it. Every dock Terminal once
-showed that one shell, so a "new" Terminal was a second view of the first.
-
-**The split.** **Open to the side** shows that tab beside the tab in front, one
-on each side, and the panel splits in two; each side is a pane of its own, and
-the bar marks the tab of each as shown. Choosing another tab while split shows
-it in place of the tab in front, on that side. Closing a tab on one side fills
-that side with its neighbour, and with no other tab left the remaining side
-shows alone. **Show alone** ends the split and keeps every tab open. Environment
-is never a side. With one tab open, or where the window cannot hold two sides
-(see [Tool lifecycles](#tool-lifecycles)), no tab offers a place to the side. A
-tool never remounts when the panel splits, when its side changes, or when it is
-shown alone again.
-
-**To the bottom panel and back.** A tool the bottom panel holds (Review,
-Terminal, Files, Side chat) moves there from its tab's menu with **Move to bottom
-panel**, on the tool's own first tab only, since the bottom panel holds one of
-each tool. The Browser does not: closing its tab beside the thread ends the
-thread's session, and a move must not end what it moves. A bottom-panel tab's
-menu offers **Move to side panel**, which opens that tool as a tab in front of
-the side panel. One instance appears in one region at a time, and a Terminal
-keeps its one server session when moved.
-
-**The narrow sheet.** At 960px and below the side panel is a modal sheet over
-an inert window with the same tab bar, Environment one of its tabs, one tool
-shown at a time, no split and no dragging, and a **Close side panel** button
-after the +, which closes the sheet. A stored split stays for a wider window.
-
-### Environment tool
-
-Environment is opened from its button at the end of the thread's header and nowhere else, and
-floats as a card over the stage's top-right corner rather than standing as a dock
-column (see [Right dock and bottom panel](#right-dock-and-bottom-panel)). It reads
-top to bottom as cards in the Settings kit's grouped-card look: one header card,
-then two captioned cards of rows. A card is a faint wash of the ink over the
-dock with no ring (increased contrast adds one), so it never paints the opaque
-page colour onto the glass. The header card names what the thread works
-in: the name on its own line, then the branch glyph, the branch, a dot, and the
-home-relative folder in mono, with the full summary (working folder, running
-servers) kept as one sentence for assistive technology. Inside it, an inner
-soft box says what the checkout holds (a file-diff glyph tile, Uncommitted
-changes with its added and removed counts under it, and a chevron, opening
-Review; No uncommitted changes when clean), a detached HEAD or separate
-worktree when true, and Commit or push and Create pull request sit under it as
-two equal buttons. The rows follow in two cards, Running (Local servers, open by
-default only when this checkout is serving something; Subagents; Computer use) and Delivery (Pull requests,
-Sources, Delivers, Working folder, and Usage, closed by default; totals, one
-Spend ceiling row whose popover holds the form for tokens, turns, hours, and US
-dollars, and Open Usage dashboard inside). Delivers is one row that opens its
-choices as a menu. A fixed Working folder says "Fixed for this task. Start a
-new task to change it." and keeps the longer caveat in the row's tooltip. Chat
-shows a Memory row only when memory is unavailable (maintainer request,
-2026-11-17). A card with no
-rows to show is omitted with its caption. Every row has one grammar: a 26px
-glyph tile, the name, the row's state as a small neutral chip, and a trailing
-chevron where the row opens (a row's own action, such as All pull requests,
-wraps under it when the dock is narrow rather than squeezing the chip). A
-row's icon action (Automations' +) stands in that chevron column, so its value
-still ends on the edge every value ends on. A path is in the mono face
-wherever the panel shows one (the Project's folder after its name, a worktree),
-and the gap after the name is its only separator, with no "·" (maintainer
-request, 2026-11-29). Rows are 44px, lift their ink on hover
-rather than taking a fill, and an open row's content starts under its name.
-Other servers stay behind a nested disclosure; none are stopped or removed by
-hiding them. The cards sit one step above the dock's own background. Sources list the current thread's journaled image attachments when present, one to a line under the row's name: a 20px thumbnail, then the file's name. Pull request review leads with a glyph like every other row.
-Computer use offers Picture in Picture show/hide for its live activity card
-that floats over the main conversation. The Browser has no preview card: its
-pages are tabs in the side panel (see [Side panel tabs](#side-panel-tabs)).
-The activity card does not occupy Environment, and hiding it never stops its
-session. Computer-use approval and
-stop controls stay with its card. It does not duplicate the Agents dock. Missing checkout context
-is neutral explanatory text rather than a warning callout.
-
-**Folding sections, and Context.** Every section title of the card (Context, Changes, Running, Delivery) is a button that folds its rows away. Folded,
-the section is one row: the title, a small right-pointing chevron straight after
-it, and at the right edge a short summary in the meta ink: the percent used with a small meter for
-Context; the counts the Changes row shows, "Clean", "Uncommitted" when there are
-changes the host has not counted, or "Unavailable"; "N running"
-(servers serving this checkout, working subagents, a live computer-use session)
-or "Nothing running"; and the pull request state ("N pull requests", "Not on
-GitHub"). A summary appears only when something true is already known, so
-nothing is claimed before a read answers. Open, the card looks as it did and
-the chevron (pointing down) shows only while the title row is pointed at or
-holds the keyboard, and always on touch. The title row keeps one height. The
-rows stay mounted while folded, so a summary keeps following them, but they
-leave the tab order; no section folds or unfolds by itself (a subagent starting
-under a folded Running changes its summary to "1 running" and nothing else).
-The choice is this device's, kept in local storage per window and per mode and
-never sent to the host; it defaults to all open. The dock overview's
-Environment card is its own summary and does not follow it.
-
-Context sits after Environment. It says how full the thread's context window is
-from what the host or the provider reported, read through the same selector as
-the composer's ring: "N% used" with "used / maximum" at the right, one 4px
-meter (segmented by category in the categorical hues only when categories are
-reported), and one row per reported category (swatch, name, tokens, percent).
-With used tokens but no named maximum it shows the used figure alone, with no
-percent and no meter; with nothing reported it is one meta line saying so, with
-no meter, no zero and no summary. It never estimates. A Compact session button
-sits at its foot where the thread offers one, through the composer's own
-confirmation and host path (maintainer request, 2026-11-16).
-
-**Agents in Environment.** The Agents row carries the working, to
-review and done counts. It opens by itself when a subagent starts working and
-then stays as the person left it; it never closes by itself, so the rows and
-the result lines do not vanish when the last run ends. Open, it holds one 28px
-row per running subagent, at most five and then "+N more": the provider's logo
-(the status mark when the host reported no provider), the title on one line,
-and at the right edge how long it has run, or its state word when the host
-does not say when it began. The model is in the row's tooltip and name, not
-its text, because the card is 308px wide. Under the rows stand "N to review"
-and "N finished", each on a line of its own. A row opens that subagent in the
-Agents tool and the lines open the tool; the card has no Stop, and reading and
-steering a subagent belong in Agents (maintainer request, 2026-11-16).
-
-**What the card shows at rest.** A thread with nothing running, no pull
-request and no changes shows only what is true and what can be started
-(maintainer request, 2026-11-16). Local servers is a row only while a server
-runs on this computer, and Computer use only while a session exists; Running's
-folded summary says "Nothing running" otherwise. Agents stays as "None", and
-with nothing to open it is a plain row with no chevron and no button, as is any
-group whose opened body would only repeat its value. Pull requests is absent
-when the Project is not on GitHub (Delivery's summary says "Not on GitHub");
-when it is, "All pull requests" is the last row of its opened body and the
-count is not said again. Usage's own value is the total, or "No usage yet";
-its body is one line of the request count ("· N without usage" when some
-requests reported none) and Open Usage dashboard, and the input and output
-split lives in the dashboard. Its Spend ceiling row shows only when Settings
-› Usage › Show spend ceiling is on (off by default) or a ceiling is set on the
-thread or its Project, or has refused a turn; the Project page's row follows
-the same rule, so a ceiling set earlier always keeps a place to raise or clear
-it (maintainer request, 2026-11-17). Its Spend ceiling is one row (label, and "None" or a short reading such as
-"2M tokens · $5") that opens a popover under it holding the four fields, Set,
-Raise and Clear, the money note and every refusal message, with the same
-handlers; Escape or a press outside closes it and leaves the ceiling as it was.
-Commit or push shows for a checkout with changes or a named branch, and Create
-pull request for a named branch, because the section reads the working tree and
-the branch only, not how far the branch is ahead. Neither shows for an
-unreadable checkout. The items of a
-"…" menu (More for changes) at the right end of the Changes title row, shown
-while the section is open, hold only New thread in this Project.
-
-The rows above the section are themselves the actions their facts describe.
-The **Branch row** opens a menu (Branch) with Switch branch…, Move to a new
-worktree…, New thread on another branch…, and Worktrees. Move to a new
-worktree… appears only for a thread on the checkout it shares with its
-Project, greyed with the reason while a turn runs or under Plan; its dialog
-(loaded when opened) takes an optional branch name, says the uncommitted
-changes are copied and the Project's folder keeps them, and after the move
-names the new branch and repeats that the source still has the changes
-([Architecture: moving a thread into its own worktree](code-worktrees.md#rebinding-and-managing-worktrees)). Switch branch… appears only while the host
-reports a readable local Git checkout — a remote root or a plain folder has
-no local HEAD to move, and neither gets it — and waits, greyed with the
-reason, while a turn runs: switching under a running turn would move the
-ground beneath it, so the host also refuses mid-turn. New thread on another
-branch… opens the ordinary new-task draft in this Project on the New
-worktree choice with its Where > Start from picker already open and loading
-the checkout's real refs; it is absent without a connected, readable
-Project. The **Project row** opens the same Move to Project dialog the
-sidebar row menu opens — never a second move surface — whenever another
-active Code Project exists, even one the host would refuse: the dialog
-lists every destination and greys the refused ones with the reason — a
-different folder, the thread's working folder being bound to its current
-Project, a remote-root or unavailable checkout, or a provider policy the
-thread's provider or model fails, naming the unknown instead when the
-model is not yet known. Only with no other active Code Project does the
-row state the Project as a fact.
-
-**Switching a thread's branch.** The Switch branch dialog reads the working
-tree as it opens — the status entries and the state token, one observation —
-and lists the checkout's existing local branches beside it (the
-server-authoritative ref list, minus the current branch, remote refs, and
-branches another worktree holds). That one reading is the consent: the
-switch sends `switch-git-branch` with the observed state token, and the
-dirty-checkout choices show the observed entries themselves. A switch is
-the person's act only: no agent path exists. The host verifies the branch
-is an exact local ref, that no other worktree holds it, that the checkout's
-state still matches the token, and that no turn is running or starting. The
-first attempt asks the host to refuse a dirty checkout; only then does the
-dialog offer Commit (which opens the Git pane's own reviewed stage-and-commit
-form — nothing auto-stages or auto-commits), Stash and switch (an explicit
-`git stash push --include-untracked` against the same observed token, never
-a pop, and a failure after the stash reports that the changes stayed in the
-stash), and Cancel, which sends nothing. A checkout that moved since the
-reading refuses the token as stale: the dialog re-reads and re-shows it and
-sends nothing until the person chooses again, so a stash never carries
-changes nobody saw. A detached HEAD can switch onto a named branch the same
-way. On a completed switch the host journals the checkout's new head —
-branch and OID — against the exact checkout identity, so the next
-Environment read and the thread's binding both show the branch the checkout
-actually holds; a managed worktree is never re-observed through its
-Project's root.
-
-**Moving a busy thread.** The Move to Project dialog offers turn timing while
-a Code turn is executing or waiting for the person's input. An idle thread
-with an open follow-up offers an immediate move. The two timing choices are
-**Move after this turn**, the default, and **Stop and move now**. The first queues an intent scoped to
-that thread and that turn — the dialog stays open with the queue visible;
-Cancel move, Escape, the backdrop and every other way the dialog goes away
-drop that one queued request and resolve it, never leaving a promise open or
-a move to dispatch silently, and a newer queued request ends the one it
-replaces the same way. A turn that settles and another starting in its place
-ends the intent with a refusal rather than chasing the new turn, and the real
-`move-code-thread` dispatches once, with the thread's version as it stands
-then, so the host's binding, authority, and busy checks decide again. Stop
-and move now interrupts only the turn this window started — it names that
-turn's operation, and when the running turn's identity is not this window's
-to stop, the choice refuses with the reason rather than cancelling whatever
-turn happens to run; the move itself still waits for the stopped turn to
-settle before it dispatches. Routines keeps its row; Follow up later and
-New routine are the two items of one "+" menu (Add a routine) at its right
-end.
-
-**The thread's pull requests.** Under its other rows, a Code thread's Changes
-section lists the pull requests this thread opened or is tied to, up to 50, in
-flight first (open and draft), then merged, then closed, each group newest
-first, under a small "Pull requests" caption. A stack's layers stay together, bottom
-first, joined by a line, each with its place ("2 of 4") above its checks at the
-row's end ([Stacks](#pull-requests-and-issues)); the place is not on the second
-line, which gives way to the row's next step. Past ten, the rest fold behind
-one quiet "Show more (n)" row that becomes "Show less", as the sidebar folds a
-long thread list. Each pull request is one row of fixed height with the
-state's mark in its colour (open, draft, merged, closed, or a neutral mark when
-the state is not known), the title on up to two lines, then the repository, the
-number and the state in the meta ink, with "Ready to merge" and a stale or
-unavailable reading said in words, then the pull request's added and removed
-lines as "+A −D" in the two inks of the changes row. An open pull request that
-is on its way in says so instead of "Open": "Merging" while it sits in the
-repository's merge queue (with the merge glyph in the pending tone), "Merges
-when ready" while auto-merge is switched on. An open or draft pull request ends
-with a small dot for its checks (passing, failing, pending), preceded by
-"passed/total" in tabular digits (19/26) until every counted check has passed;
-skipped, neutral and cancelled checks are not counted. The trailing cluster
-holds one width on every row, so a count arriving moves nothing. The row's name
-says the state, the checks, the counts and the lines in words, so colour is
-never the only sign. The host sends each of these facts only when its refresh
-read it: the line counts and checks come with the list read, auto-merge with it
-and with the single-pull-request read, and the merge queue from one read-only
-GraphQL query per refreshed repository through the same `gh`, on the same
-explicit or background refresh; that query reads the 100 most recently updated
-open pull requests, so one in the queue beyond them reads as open. A snapshot from before a fact was recorded, a
-pull request known only from a thread, and a failed queue read send nothing for
-it, and an absent fact draws nothing (never a zero, never "0/0"). A merged or
-closed pull request keeps its line counts and has no checks or merging state.
-Pressing a row
-opens that pull request as a tab of the thread's pane, named by its number
-(#917), drawn with the Pull requests page's reading view (Summary, Changes and
-Timeline, the status column, Merge with its method and confirmation); its More
-actions menu starts with **Unlink from this thread**, which journals the
-person's unlink on the thread: the thread stops listing the pull request and
-stops being one of its linked threads (for babysitting and line notes too)
-until the thread touches it again, whatever the branch or an earlier
-operation said, and across a repository rename. The thread keeps its newest 50
-unlinks; an older one lapses. The page says when the unlink is done or why it
-was refused. Only a person may unlink (maintainer decision,
-2026-11-24), at a window on this computer or on a device they paired at Full; a
-routine, an agent grant, a device paired at a narrower level and a device only
-the hub introduced are refused (maintainer decision, 2026-11-25). A "…" menu beside the row (More for pull request
-#N), shown on hover and keyboard focus and always on touch, offers Open on
-GitHub and Copy link. The list is the host's cached reading: opening the card
-reaches no forge, and the link is built from the repository and number, never
-taken as text. The host sends at most 50 and a count of the rest, which the
-list says as "N more not shown". A thread with no pull request shows no caption
-and no row, and the folded Changes summary adds the count ("Clean · 1 PR").
-An open or draft pull request ends with the one next step it waits on, by
-what blocks it first: **Resolve ↗** while it has conflicts, which opens its
-conflicts on GitHub; **Fix ↗** while its checks fail, which opens its checks on
-GitHub; and **Merge** once it is ready to merge, which opens the pull request,
-whose Merge asks for the method before it acts. A pull request already in the
-merge queue or set to merge on its own offers no Merge, and a merged or closed
-one offers no step (maintainer decision, 2026-11-24).
-The Project's own open pull requests stay under Delivery (maintainer request,
-2026-11-16).
-**The thread's issues.** Under its pull requests, a small "Issues" caption lists
-every GitHub and Linear issue the thread's tool calls created, commented on,
-edited, closed or reopened, open ones first, then finished ones (closed, done,
-canceled), each newest first, in the same row recipe: an open or finished mark,
-the title, then the repository or "Linear", the reference (#3, ENG-991) and the
-state the latest call reported. Past ten the rest fold behind "Show more (n)".
-A row opens the issue's page outside Octant: a GitHub address is built from the
-repository and number, and a Linear one is the address the call's result gave,
-so a Linear issue without one is a plain row. The host lists a GitHub issue only
-in the thread's own repository or one the window's pull-request reading already
-covers and only while GitHub is not revoked, and a Linear issue only while
-Linear is switched on and connected on this host, which it reads locally; the
-list reaches no forge (maintainer decisions, 2026-11-23 and 2026-11-24).
-Chat's fact list leaves out a fact whose value is none.
-
-On the phone, a thread's header button (Views and panes) is the one way to
-reach anything beside the conversation. Its sheet lists the full-screen views
-the host would fill (Browser today) under Views; choosing one replaces the
-transcript, and a Conversation chip under the header leads back, so no thread
-carries a tab row it rarely uses. Below them it opens Environment, Review,
-Context & usage, and Agents with a segmented control, read-only and in this
-section's wording at phone scale: the header card's name, branch, and folder
-name; Uncommitted changes with its counts, opening Review's changed files and
-their unified diffs, with the checkout's recent commits under them; Running
-(Local servers, Subagents) and Delivery (the linked pull request). Environment
-and Review appear only on a Code thread. Commit, push, Stop, and steering a
-subagent stay at a window, and a subagent is shown by its counts rather than
-one row per run, because AgentRun reads authorize a local window only. The
-reads it uses and the gaps are in
-[Mobile maturity](mobile-maturity.md#exists-today).
-
-### Browser toolbar
-
-The Browser toolbar is one row under the pane's bar and never wraps. It holds back,
-forward and reload as plain icon buttons (no capsule, no fill at rest, the
-standard hover fill and disabled look); then the address field, which takes the
-rest of the width up to 720px and stands centred in it past that (across a full
-window it ran 1,140px); then icon-only buttons. The field is the system's text field:
-the control corner (`--oct-radius-sm`, never a pill), the field border, the hover
-edge and the keyboard-focus fill, at the 28px rail height. It holds at most one
-mark: the connection mark (lock or globe) of a loaded page. With no page it is
-empty but for its placeholder. After the field, in this order and each only when
-it applies: a **status** icon (who may use the page, who holds it, how long it
-idles, or that the agent cannot use it, as its name and tooltip; a spinner while
-the page loads or the agent drives it), **Take over** or **Hand back**, the
-extensions button (when an extension is on in the page's profile), and the
-**profile** icon, a menu button named for the page's profile that also signs out
-of a stored profile. The status icon is not drawn at rest; the availability
-sentence is then part of the profile icon's tooltip. The last button is **More
-Browser actions**, which holds Screenshot, Draw on page (only in a Work or Code
-thread's Browser), Open in default browser (desktop), Login permission, Hand
-back while a remote owner holds the page, the agent-availability recovery
-action, Dock on the Zen desk and Stop this Browser session, each only when it
-applies; the menu is absent when it would be empty. While a remote owner holds
-the page, **Reclaim locally** replaces Take over and Hand back as the trailing
-button, because a hand back is refused until the page is reclaimed. The profile
-icon names a signed-in profile (Project, Personal or a named account) beside
-itself in the meta ink and extra-small size the dock's cards use, so a page that
-acts as the person's own account is named at rest as it is everywhere else; a
-Private page, which signs nothing in, stays an icon. The name shortens with an
-ellipsis before the address gives up width, and the icon and tooltip stay. No
-more than three icons trail the field besides More. When there would be more, or
-the address would otherwise be narrower than 120px, the left-most move into More
-(status as a non-interactive first line, then Take over, then the extensions),
-each counted at its own width (the extensions button grows a count while the
-agent drives). When only the profile is left and the floor still fails, the
-profile's choices and its sign-out move into More as well. Back, forward and
-reload always stay. The row's inset follows the pane's bar: its first glyph
-stands on the bar's 12px lead inset and its last button ends 8px from the edge,
-as the bar's does, with 4px between controls. With no page open the row is the history buttons, the
-empty field and the profile icon, and the page under it offers **Open page** as
-a secondary button, never the accent fill, which was the loudest mark on an
-empty page.
-
-**Page tools.** Under a page the Browser pane ends in one band, 44px high, with
-one toolbar centred in it ("Page tools"): a pill, a wash of the ink with no
-edge and no shadow, holding round 28px icon buttons with a 16px glyph and the
-platform's own tooltip. In order: **Pick element** and **Point at something**
-(the two ways of pointing at an element: for the message, or to leave a note),
-a hairline, **Draw on page**, **Box on page** and **Text on page** (each opens
-the drawing on that tool), a hairline, **Refresh notes**, a hairline, and
-**Cancel**, which ends whatever is armed (pointing, picking, or the open
-drawing, where it reads **Discard the drawing**) and is disabled while nothing
-is. Each stands for something the Browser could already do, and a tool the
-page, the thread or this build cannot offer is not drawn; with none the band is
-absent. An armed tool is pressed (`aria-pressed`) and a tool that must wait
-says why in its tooltip. The band has one height whatever is armed, said or
-counted: what the armed tool waits for, or what the host last said about a
-note, reads as one muted line at its left, and the count of notes ("2 notes",
-whose tooltip says they go with the next message) at its right opens and closes
-their list. A live page is a window-level view placed by its rectangle, and
-nothing can be drawn over it, so the toolbar stands under the page and never
-floats on it, and arming a tool resizes nothing. The note being written, and
-the list of notes when it is open, stand between the page and the band at
-their own height (at most 45% of the pane, 420px, scrolling past it) and keep
-the height they had for as long as pointing is armed. Pick element and Draw on
-page stay in More Browser actions as well.
-
-### Board
-
-The Board is an operational reading surface with four fixed,
-server-authoritative statuses: Ready, In Progress, Waiting, and Done. All
-four lanes show by default as soft wells: a faint tint of the text ink (3%)
-over the workspace colour, one soft hairline, `--oct-radius-md`, 8px of inner
-padding, and 12px between wells. A well's head names it once by mark, name,
-and count, with no rule under it: the name at the section-label step in the
-secondary ink and the count pinned to the trailing edge in the meta ink. The
-mark is told apart by shape, not hue: Ready a hollow ring, In Progress a small
-turning arc while any card in the column is executing and a filled dot when
-none is, Waiting a filled dot, Done a check. Under the Colour style the marks
-take palette colours (Ready stays grey, In Progress orange, Waiting purple,
-Done green). A Board/List toggle leads the toolbar, and every control on it
-(the segmented choices, search, Filters, Refresh, View) is one rail control
-(`--oct-rail-button-h`). A card is a flat object inside its well: the card fill, a hairline,
-`--oct-radius-inset`, and 12px of padding. It carries the Project as an
-eyebrow, the title, and, while the thread is executing, a live line under the
-title (a small turning arc and the latest sub-agent line in the mono meta voice,
-or "Working…" before one reports). Under that come what the thread waits on,
-active runs and failing checks, and each linked pull request as a compact
-preview box (the PR mark and title, then the repository, state, and checks).
-The card ends with a footer row: the provider mark (the same glyph as the
-sidebar's, 16px, named for assistive technology), the worktree branch in a mono
-chip and the diff size in the existing green and red roles (Code only, and only
-when the tree changed), and the age at the trailing edge. Checkout, plan, and
-review facts live on the list view and the thread. Waiting does not become a
-warning wall. Labels and facts use the selected
-interface typography. Thread listing, pull-request snapshot, and per-thread
-runtime reads overlap where independent.
-
-### Zen
-
-Zen is a desk: the place to follow several threads at once, from any mode,
-beside their terminals, a browser, a canvas and notes. No other surface mixes
-modes; a split tree holds one. The account menu, the command palette and
-Settings › Keybindings name it the Zen desk, and an empty space asks for
-threads to put side by side. Its calm ground, pictures and timer are how the
-desk looks, not what it is for (maintainer decision, 2026-11-30). Every card is a window: its title bar moves it, every edge and
-corner resizes it, the arrow keys nudge it and Alt with the arrows resizes it,
-and it stays exactly where it was left. There is no pan or zoom; everything is
-on the one screen. **Tidy**, top right, re-tiles every window in reading order
-into the room the surface has, leaving the spaces bar and the Navigator bar
-their own edges; the column count follows the window count and drops when the
-area is too narrow for a readable measure. A space that has never been arranged
-is tiled once when it opens and that tiling is written down as each window's
-own geometry, so nothing jumps when a person first drags one.
-
-A window's title bar is one quiet line: a small mark for its kind, its name,
-how long ago it moved for a thread, and two icons, minimize and remove, that
-brighten on hover. The corner handle shows a small bracket on hover so a person
-can tell windows resize. Windows are glass panes: the regular step of the glass ladder over a lighter
-floor, so the ground's colour reads through the blur, with a one-pixel light
-edge along the top, a hairline stroke, and a long soft shadow; the window in
-front takes a brighter edge and a stronger lift, and reduced transparency or
-increased contrast turns them opaque. A new space stands on a first-party picture rather than
-a flat colour, and a space still carrying the old flat default is shown on that
-picture too. Add terminal and Add browser list the threads they can open in,
-the focused card's first: a terminal runs in a Code thread's checkout and a
-browser in a Work or Code thread's browsing context, under that thread's
-authority. The browser is a window too; it moves by its bar and resizes from
-the edges away from its anchor, for the session.
-
-A card is a reading of one thread. Its head carries the thread's name in the
-interface face at the body size, and beside it how long ago that thread last
-moved; the editor face and the metadata ink are for code, paths, and
-identifiers, not for the one label that says which thread this is. A card that is not streaming
-reads its host, mode, Project, and the model that answers, in that order. It
-does not print a stored ISO timestamp or a provider instance id.
-
-Zen's own chrome is one dock and one sheet. The dock is a row of icon keys,
-each named in a tooltip and to assistive technology: Threads, Add, Navigator,
-Appearance, then Hide and Exit Zen after a divider. Asking the Navigator lives
-in the Navigator panel, which shows the conversation as a thread under the
-same waiting and in-progress lines the popover shows. The panel docks at the
-desk's left edge, 400px wide, between the spaces bar and the dock. On a wall
-the cards stand beside it; in a window under 880px wide a card beside it would
-be narrower than the wall allows, so the wall keeps the whole width and the
-panel lies over it. Floating over the middle of the desk, the panel covered
-the windows a person was asking about. Putting
-something on the desk is one destination, not two: the Add sheet shows each
-kind of window as a tile (Thread, Terminal, Browser, Notes, Checklist) and the
-two that take a value, a timer's minutes and a link, as one line each. A panel
-is a page in a sheet, so its title is the page title and its close is an icon,
-and it stops above the dock. The dock, the bars, the sheets, and the empty
-space's guidance wear the windows' glass one step lighter and with a larger
-radius, the same step for every floating object. The Appearance sheet reads
-Look (one Dim dial that darkens every ground, window opacity, picture fit),
-Effect (Off, Pixelate, or Dither, with pixel size and tones), then Background
-as one grid of pictures that opens on App background and Your picture. Pixelate
-and Dither print a picture ground at one canvas pixel per cell and upscale it
-without smoothing; dither quantizes each cell through the same ordered
-threshold as the application ground. They print pictures only; the app ground
-keeps its own dither in Settings. Escape closes the open panel and only leaves
-Zen when none is open. Pinning shows no notice: the card that arrives says the
-same thing, and the notice landed on top of it.
-
-### File editors
-
-File editors share a compact command toolbar and one Editor settings disclosure.
-The primary Save and the unsaved/saving/error state stay visible above the
-source; preferences are secondary. Source/preview switching retains selection
-and undo, and a Markdown split stacks at narrow widths. Each source/preview
-region owns its scrolling. Conflicts show a bounded disk-versus-draft comparison
-with explicit keep-draft or discard actions. A selection proposal or replacement
-review remains a separate disclosure above the editor, with its own before/after
-comparison and an explicit apply action. Colors and typography come from the
-existing editor projection and shared controls. Behavioral detail is in
-[Workspace: File editing](#file-editing).
-
-### Pull requests and issues
-
-Pull requests and usage surfaces use explicit loaded, refreshing, stale,
-rate-limited, empty, unavailable, and error states. GitHub refresh is user
-triggered and asks `gh` only for open/draft rows. Connected repositories refresh
-with at most four concurrent reads, then reconcile in stable Project order under
-the global preview bound. Known closed or merged identities are recovered
-separately. Stale cached data is visibly stale. Provider usage follows the same
-provider-neutral context/limit model and preserves unavailable values.
-
-The Issues surface is laid out as the Pull requests page is: a 384px list
-column with the title and count, the Repository control in the same place and
-at the same fixed width (All repositories, or one repository, from the picker),
-Sort, a search field at the column's width, and Open, Closed and All as the
-same chips; rows are the shared row (state glyph, title, one meta line).
-
-A closed issue says why it was closed, as GitHub reports it: the state pill and
-the row glyph's name read Closed as completed, Closed as not planned or Closed
-as duplicate, and a not-planned or duplicate issue takes a struck-circle glyph
-instead of the check, so the difference is not carried by colour. An issue
-GitHub gives no reason for, or a reason this host does not know, reads plain
-Closed with the check. While Closed is chosen a second row of the same chips
-offers All closed, Completed and Not planned; it applies to one repository and
-to All repositories alike, and leaving Closed forgets the choice. GitHub's
-repository issue list cannot filter by reason, so Completed and Not planned read
-through GitHub's issue search, which has its own tighter rate limit; the list
-ends at search's first 1,000 results.
-GitHub Project status is not shown, because reading it needs access the sign-in
-does not ask for. Pull requests keep their own states.
-
-The reading
-pane shares the pull request pane's columns: the text column (720px) and a
-260px facts column, centred together with a 32px gap, and the action (Start a
-Code thread) at the facts column's right edge. The title, state pill and meta
-line sit above the description, which is rendered as markdown by the same
-renderer as a pull request's description, with its task list as read-only
-checkboxes, in a plain reading column with no border and no card. Comments are
-quiet rows (author, age, body as markdown), not cards. With no recent
-repository the page asks for one in a single panel rather than opening on the
-whole catalogue. Start a Code thread leaves the surface with the issue
-attached to a new draft as its Create from context.
-
-The Pull requests page is the list column and reading pane above: rows of a
-13px title (up to two lines in the page's list, one in the dock) and one 12px meta line (repository, author, age, and the
-number in tabular numerals at the trailing edge), 52px tall (a two-line title makes it taller) with 8px above and
-below; the state (open, draft, merged, closed) is a 16px glyph at the row's start
-in the meta ink or its semantic ink, so a draft has no pill; one
-quiet chip for what needs the person (Review pending, Conflicts) or a success
-check at the trailing edge of the title line instead of three chips; no hairline between rows. Rows carry no avatar or folder mark and
-the filter has no Labels submenu or Closed and Merged status, because the
-snapshot holds no avatar, label or closed pull request. Grouping by repository gives each group a slim header with a "..." menu holding
-Auto-refresh, Agents may merge, Agents may comment on pull requests and Refresh. A Project that is not on GitHub is
-one notice at the foot, never an empty block. Where agents may merge is on, the
-group shows a quiet chip and the Repository settings button a dot. The Issues
-place uses the same row, group head and Sort menu. The dock packs its search,
-freshness and rows at the top of its scroll area in the same row anatomy, one
-flat list with no menus.
-
-Pull-request state is one shared mapping (`code/pullRequestState.ts`: state to
-glyph, words and token) used by the review panes, the lists, the chips and the
-Inbox's GitHub rows. Open is green (`--oct-pr-open`) with the pull-request
-glyph, merged purple (`--oct-pr-merged`) with the merge glyph, closed red
-(`--oct-pr-closed`) with the closed glyph, draft grey (`--oct-pr-draft`) with
-the draft glyph; links are blue (`--oct-link`). At the head of a request's own
-page or pane the state is a filled badge in the state's fill with white text,
-the title is the largest text with its number after it in meta ink, the two
-branches are mono chips, and the lines added and removed stand in the open and
-closed inks with tabular figures; Merge is the one filled button. The description, checks, changed files, commits, diff and conversation
-come first and the person's own actions (labels, comment, review) last; the
-labels a repository offers stay folded under "Add a label" until asked for,
-because thirty of them in the open buried the request's text. Passing checks
-use the success ink, failing checks the danger ink, pending checks the
-warning ink. In the Mono style open, merged and links fall back to greys and keep
-their glyphs; closed and failures keep red. The snapshot holds no label, so no
-surface draws one.
-
-**Stacks.** Open pull requests of one repository that each build on the one
-before (its base is the other's head) are shown as one stack (maintainer
-decision, 2026-11-25). The host reads the stack from the cached snapshot's
-branches, every row of it the window may read, and asks the forge for nothing;
-a list that shows part of a stack still says the true place. A stack is one
-line of two or more. A fork's pull request is in none, because its head names a
-branch of another repository; neither is one, the top included, whose head branch
-another open pull request shares, nor one that several are based on. The last is usually a
-long-lived branch on its way to another: linked, an open development-to-main
-pull request made every feature a layer of the release. The place is the words
-"2 of 4" in the meta ink, with "Layer 2 of 4 of a stack, on #12" in the tooltip
-or accessible name; layers that stand next to each other are joined by one 1px
-line from glyph to glyph and are never indented, because an indent per layer
-takes the title's width. A layer a filter hid, or the thread never touched,
-leaves no line across the gap. The hover card, the thread's Environment list and
-the Pull requests list (under any sort, inside any group) keep a stack's layers
-together, bottom first, where the first of them would stand. Board cards and the
-Project's list in Environment are unchanged.
-
-The review lists the stack in its status column (the dock, under its header),
-this pull request marked. On the bottom layer Merge stack reads every layer from
-GitHub again, then asks inline with each head and the branch the stack lands on;
-a draft, a conflict, a closed, unreadable or stale layer, or one no longer based
-on the layer below, is named instead of a confirmation. With a method that
-rewrites commits the confirmation says a layer can conflict with the one below
-it. The result says what merged, why it stopped, the branch a stopped layer is
-now based on, and when GitHub only queued a layer, and stays when the stack is
-gone. A list cut at its bound says the stack may have more layers. A higher layer
-points to the bottom. Its own Merge stays, because a pull request whose base is
-another's branch is sometimes merged alone on purpose, and its confirmation says
-which branch it merges into. The Merge shortcut of the thread's list is the
-bottom layer's alone.
-
-The pull-request merge warning stays inline and nonmodal. Opening it focuses
-Cancel; Tab can leave the warning to continue reviewing. Escape within the warning
-or Cancel returns focus to Merge (or the review heading if Merge is unavailable).
-An attempted merge keeps its existing freshness and reviewed-head checks, and
-focus moves to its result when the attempt completes. It is not a trusted task
-approval surface. Who may merge (a person, or a Code thread the person
-allowed) and what the host checks are owned by
-[architecture](../architecture.md#modes-chat-work-and-code).
-
-### Git history in Review
-
-History uses the existing interface face and monospace identifiers, semantic
-text/status tokens, and shared `OctantInput`, `OctantSelectField`,
-`OctantToggleGroup`, and `OctantButton` controls. One 36px toolbar row holds the
-search field (it takes the width; Enter searches, emptying it returns the whole
-history), the branch as a compact select and a Refresh icon button; one 28px
-status line follows ("13 commits · main"). A semantic commit table owns
-its vertical scroller and virtualizes fixed-height 40px rows of two columns: the
-graph, whose first lane starts on the pane's 12px inset, and the commit as two
-lines, the subject cut with an ellipsis over one meta line (refs, author, date,
-SHA; a pane under 360px keeps the refs and the date). The whole row opens the
-commit. Three stacked rows of controls took 190px before the first commit, and
-a subject was clipped mid-word (measured 2026-11-15).
-
-A row opens an immutable commit comparison inside Review. Back restores the
-history list and keyboard focus; search, branch choice, and loaded pages stay
-within that thread/checkout presentation, not the URL or journal. Search results
-show individual nodes rather than inventing graph edges across omitted commits.
-Loading, unavailable, no-result, shallow, and truncated states remain explicit.
-Historical file inspection is read-only. Existing unified diffs and Monaco own
-diff presentation; file disclosures mount only their open preview. Unified and
-Side by side are a compact Settings row on Code, used only until this window
-stores a layout for that thread.
-
-### Review layout
-
-Review is its pane bar, one status line and the diffs. The bar holds the view
-switch (Working tree, Local commits, History) after the name and, for the
-working tree, the diff's actions as icon buttons with tooltips: Show side by
-side or Show unified (one button that names the other layout), an Ignore
-whitespace toggle, a refresh that
-re-reads the comparison, findings and checks, and Select Git
-hunks; they fold into the bar's More menu when it is narrow. A row of their own
-under the bar held four icons at its right end and nothing else. Where no pane bar hosts them (the bottom panel) they end the status line;
-a 36px toolbar row of their own held a lone "⋯" over an empty bar (2026-11-29).
-One 32px status line follows and never wraps (the marks shorten first): "N files changed · +a −d" at the left and, at
-the right, the recorded checks ("No tests run") and the finding count ("No
-findings") as quiet meta text with icons (in a tile narrower than 520px the
-words leave and the icons stay, the words kept as each mark's name and tooltip,
-before any text is cut), then an info icon whose tooltip carries
-the scope sentences (checkout changes only; extra Project folders are not
-included; local only, GitHub review mutation unavailable). No paragraph states
-an empty result: a "Findings" header with its count appears only when findings
-exist. The changed files are a list of rows (status letter M, A, D or R in the
-diff tokens, the folder muted and the name strong, the counts at the right) that
-takes the diff to that file: a 240px left column when the pane is at least 840px
-wide, a short scrolling list above the diffs when narrower (at 760px the column
-squeezed the diff). The name stays whole and the folder gives way, cut from its
-start ("…composer/"); cutting the whole path drew "…hreadComposer.tsx". The
-folder keeps its own order (a dot-folder's leading dot stays where it is:
-`.config/` drew as `config/.`). A file's header names its change in words (New
-file, Deleted, Modified, Renamed) and its mode only when it matters
-(Executable, Symlink, Submodule, Made executable, No longer executable), never
-git's text: a new file read "new mode 100644 added". Diffs run edge to
-edge of the pane, each file under a sticky 28px header, with hunks in the existing diff
-colours and line numbers in meta ink. An added and a removed line are tinted
-with one strength (13%) of their own diff inks, so the pair weighs the same in
-both themes; on the general success and danger washes an added line read about
-twice as heavy as a removed one in the light theme. Every diff line, in Review, a commit and a
-pull request's diff, is one height, `--oct-line-diff` (the body leading on the 12px
-size, in whole pixels): since 2026-11-16, because two panels drew the same line
-at 28px (the line-number buttons set the row) and 22px.
-
-**Attribute lines** marks the modified gutter on a text file in Changes and in
-a final turn's captured review, in Unified and Side by side. The legend names
-the turns and other line origins. The working comparison must still match
-the file on disk. Captured review reads the exact final capture shown,
-including after the checkout changes. Older captures may be unavailable after
-Git cleanup.
-
-### What's new card and announcement
-
-After an update the person chose finishes applying, the full sidebar shows one
-small flat card at its foot, above the profile row where one shows. A 64px band carries the Octant
-aperture on a soft wash of the theme's ink with a hint of the accent, so the
-card is depth and not an accent banner. Under it sit a "New · v{version}" line,
-the notes' first line as a one-line strong headline, the next paragraph as a
-muted two-line summary, and a quiet "Find out what's new" button with a
-trailing arrow that opens the notes dialog. A "Dismiss" icon button sits top
-right. Either one acknowledges
-the update, so the card shows once. The collapsed icon rail never draws the
-card and does not acknowledge it; it waits for the sidebar to open. A browser
-or remote client has no card.
-
-A release may bundle announcements beside its notes: one to five, shown in a
-row. They replace the card as a modal dialog laid out as a poster: a 200px
-picture running to the dialog's edges at its top (the aperture band with the
-mark at 56px when there is none), then a title, a body and the answers, all
-centred. (With the picture inset and the text ranged left it read as a settings
-dialog that happened to hold an image.) The dialog shows one announcement at a
-time. "Not now" is the quiet filled button on every step, and the primary
-button opens the notes, labelled "See what's new" unless the announcement names
-its own. With a single announcement that is the whole dialog: it opens with
-focus on the primary button and has no paging.
-
-With several, a position line ("2 of 3") sits under the body and is part of the
-dialog's accessible description; it is a polite status, so each step is read
-out. A "Back" button (a ghost button before "Not now") is absent on the first
-announcement. "Next" is the primary button on every announcement but the last;
-on the last the announcement's own button (or "See what's new") takes its
-place. An announcement that names its own action keeps that button, quiet,
-beside "Next" on its step. Left and Right arrow move between announcements
-unless focus is in a field or widget that uses them, and stop at the ends;
-Escape closes. Focus stays in the dialog and lands on the primary button after
-each step. The step changes with no animation of its own, so reduced motion
-needs nothing extra; the dialog's open and close follow the overlay rules.
-
-The set is acknowledged once, however it ends: closing at any step, pressing an
-action, or finishing the last announcement acknowledges the update, and neither
-the dialog nor the card is shown afterwards. The acknowledgement is the app
-version, which names the whole bundle, so changing, adding or removing an
-announcement means a new release and the set shows again. Reason: a row of
-announcements is one message from one release, and asking again for each one
-would turn a courtesy into a chore.
-
-The announcements are one bounded file and optional bundled pictures; none of
-them can run code or name anything outside the resources folder. The file is
-`{ "schemaVersion": 2, "announcements": [ ... ] }` with entries of `title` (80
-characters), `body` (600), and optionally `actionLabel` (32), `picture` (a bare
-png, jpg or webp name, 524,288 bytes at most, whose bytes must match its
-name) and `pictureAlt` (160). The file is at most 16,384 characters: five full
-entries, pretty-printed and escaped, come to about 3,000 characters each. A
-version 1 file (one announcement object) still works as a list of one. A file
-that is not valid as a whole (bad JSON, an unknown top-level field, a wrong
-shape) shows nothing. Inside a valid version 2 file an entry that is invalid by
-itself, including one whose picture is missing, too large or the wrong format,
-is skipped and the others still show in order; beyond five, the first five
-valid ones show. Pictures are read only for entries that will be shown, and all
-of them cross to the renderer together as data URLs (at most about 3.5 MB, once
-per launch, only when the notes are due), because a second round trip would
-make the Next button wait on disk. Settings › General › Updates links the
-running build's notes at any time. First-run setup never shows the notes,
-opening them is never counted or reported, and nothing here contacts a
-network. The rule is in
-[Decisions and requirements](decisions.md#whats-new-after-an-update).
-
-When a verified app update finishes downloading, its notice offers a direct
-link to the Updates control; applying the update still requires an explicit
-request from the person.
-
-### Guided tour
-
-A short tour points at the real controls, once, on the first start. A card
-stands beside the control with a 2px ring in the accent around it (with a soft
-glow of the accent outside it, the spotlight), and nothing else on the page is
-dimmed. The card has one 1px hairline and the 16px floating corner, and a 20px
-title; its picture band is about two fifths of its height, a faint dotted grid
-under a soft glow of the accent. The card is a floating surface (the shared recipe in
-`components.css`, 336px wide) at `--oct-z-floating`: over the page, under a
-notice or a menu. It holds a picture of the feature, a label ("2 of 5 · Projects"
-in the accent text colour), a title, one or two short lines, progress dots, a
-quiet Back (absent on the first step), a filled Next (Done on the last), and a
-Close button. The picture is drawn from rows, chips and lines over a faint dotted
-grid, in ink and the accent, so it follows the theme in both schemes. The card
-never covers the control it points at (with its ring) or the account row: on its
-side of the control it slides along until it clears, and a side where nothing
-clears is passed over. It takes the desktop's dense float fill, so no text shows
-through it.
-
-| Step | Points at                                               | Says                                                                    |
-| ---- | ------------------------------------------------------- | ----------------------------------------------------------------------- |
-| 1    | New chat or New thread                                  | Start work in Chat, Work or Code; pick the agent and model              |
-| 2    | The Projects list in the sidebar (or the rail's button) | Each Project keeps its threads, files and settings together             |
-| 3    | The Tools buttons in the thread's header                | Environment, Terminal, Review, Browser and Files open beside the thread |
-| 4    | The composer                                            | Attach files, choose the mode, see what the agent may do                |
-| 5    | The account face or row, whose menu holds Settings      | Providers, look and feel, and permissions                               |
-
-A step whose control is not drawn (a hidden sidebar, a narrow window, a Chat
-thread with no tool buttons, a hidden tool) is skipped, and the label counts
-only the steps shown, so it never points at nothing. The ring and card follow the
-control as the window is resized or the layout changes; a step that loses its
-control mid-tour drops out, and the tour ends when none is left.
-
-Focus moves to Next when the card opens and returns to where it was when the
-tour closes (the account menu row when that element is gone). Escape closes the
-tour; Left and Right move between steps unless focus is in a field or a menu;
-Tab stays within the card. The card is a non-modal dialog: it does not trap
-the pointer, and the page behind stays usable. It fades in over 150ms and under
-reduced motion, from the system or the setting, it does not fade.
-
-It is offered once, to an installation that starts fresh: while first-run setup
-is unanswered the window records that the tour is due, and once the host reports
-setup completed or skipped the tour opens as soon as the window is quiet. It
-waits, and does not give up, while a dialog or menu is open, Settings or Project
-create is up, a What's new announcement is showing, Zen is active, or the Inbox
-counts anything that needs attention, and it closes if a dialog opens over it.
-A person who finished setup before the tour existed has no record and is never
-offered it. Showing the tour's card, however it was opened, records it as seen in
-the same renderer-local storage the host notices use for their dismissals (no host
-setting, network call or count); a card whose code cannot load records nothing, so
-the offer returns on a later start. Where the storage cannot be read the offer may
-come back too, which is harmless. The account
-menu's "Take the tour" opens it again at any time, in any window with the
-sidebar showing, and records nothing else.
-
-### Mode-specific utility chrome
-
-Chat admits only the Agents dock when helpers exist, it was explicitly requested,
-or its tab is retained; see the [workspace rule](#subagents). It also admits
-the Tasks dock tool while the thread shows a task list, or while its tab is
-retained, so the side panel's + can offer it; nothing opens it for the person
-(maintainer decision, 2026-11-24). A Chat thread's side panel shows for its
-agents or an open tool, or when the toggle in its header asks for it, since the
-panel's + is the only way to its tools. Chat has no bottom panel. With the dock
-closed, the conversation uses the available workspace width. A Chat Canvas opens
-as a content tab beside the thread (**Open Canvas**). Work shares Code's quiet
-transcript edge: Browser is a dock tool and completion lives in the add menu's
-Mark done, preserving its confirmation flow.
-
-### Shell edge cases
-
-- The native window is transparent; the shell root paints the one window
-  surface, so no column may leave its own opaque backing. Without Cover the
-  sidebar, an application ground shown behind everything keeps to the sheet, in both
-  sidebar states and with its corners and its notch.
-- Whether the window draws its own window buttons can change while the app runs:
-  entering full screen takes the notch, the buttons' room and the dragging row
-  away, and leaving it brings them back, with no reload. Windows, Linux and a
-  browser never have them; Windows and Linux keep the system's own title bar above
-  the page.
-- At 220px, the narrowest sidebar, the window's controls stand whole over the open
-  list, with the rail beside it or without one.
-- Dock tab fitting subtracts window-control padding and measures actual tab
-  widths. Overflow and Add tool controls must never sit under window controls.
-- A selected Project pull request may keep Review open beside its list. Other
-  global destinations hide unrelated dock content and are mutually exclusive.
-- PR readers own a compact, scrollable hierarchy. Descriptions and discussion
-  use shared Markdown without executing HTML or fetching remote images. The
-  original description remains available when unsupported HTML is omitted;
-  diffs use the shared code block.
-- Surface actions wrap before titles are squeezed into narrow columns. Settings
-  navigation remains a vertical, full-width list inside its narrow drawer.
-
-### Readability and scroll containment
-
-Activity group labels align with their thread titles at the same content inset.
-Titles use primary text; project attribution uses secondary text and a separate
-line with comfortable leading. Native document scrolling is clipped: Settings
-occupies a fixed viewport while content and navigation scroll independently.
-A terminal turn cannot present an unresolved tool call as still running; it
-shows Unfinished unless the tool has its own recorded outcome. Usage resolves
-known provider and task names locally, with original identifiers in tooltips.
-
-### Sidebar operation progress
-
-Sidebar operation progress and results stay visible until dismissed or replaced
-by a later operation, rather than expiring while work is still running. The
-compact notice has a keyboard-accessible Dismiss action. Export files remain in
-downloads and hand-off documents remain in the dock; this single latest-result
-surface is not a notification history or queue.
-
-### Reserved keybindings
-
-Settings › Keybindings refuses to bind a global action to a chord that text
-fields, the message editor or the desktop Edit menu already answer, and says
-which command the chord is: `Mod+Z` (Undo); `Mod+Shift+Z`, `Mod+Y` and
-`Mod+Shift+Y` (Redo); `Mod+X` (Cut); `Mod+C` (Copy); `Mod+V` (Paste); `Mod+A`
-(Select All). A saved override on one is reported and the action uses its
-default. The Review page's and the terminal's own actions keep their own chord
-rules. Rationale: the message editor and the window listeners act on the same
-key press, in a browser and in the desktop app alike. Bound to `Mod+Z`, Dictate
-undid the text and started recording; bound to `Mod+C`, it recorded instead of
-copying.
-
-Zen's default is `Mod+Shift+E`, because its first default, `Mod+Shift+Z`, is
-Redo. It is listed last among the actions, so a chord a person had already saved
-on another action keeps working. The other way round, a chord saved for Zen that
-another action also holds now stays with that action, and Settings marks Zen as
-the one that will not run.
-
-Navigator's default is `Mod+Shift+A`, held by no other default and no desktop
-menu item. It answers in a text field, because the composer is where a question
-usually occurs to a person and the chord types nothing there. It is listed after
-every earlier action, so a chord already saved on one of them stays with it.
-
-Thread search's default is `Mod+Shift+K`, beside the command palette's `Mod+K`:
-one key finds a command, the other a thread (maintainer, 2026-12-04, who kept
-the palette on `Mod+K` rather than move it). No other default and no desktop
-menu item holds it. It answers in a text field, where it types nothing, but not
-in the code editor, which keeps Delete Line on it. It is listed after every
-earlier action, so a chord already saved on another action stays with that
-action, and a key hint is drawn only for a chord its action actually holds.
-
-The side panel's toggle (`toggle-side-panel`) defaults to `Mod+Shift+B`, B for
-beside, held by no other default and no desktop menu item. It answers in a text
-field, where it types nothing, because hiding the tools while writing is when a
-person wants the room, and a focused Browser page hands it to the window. It is
-listed last, so a chord already saved on another action stays with that action
-(maintainer decision, 2026-12-05).
-
-### Command palette and agent-page strip
-
-The command palette groups results and shows a shortcut badge when a row maps to a user-bindable chord.
-
-The Project browser's agent-page strip is one `OctantTabs` rail whose tabs hold
-two lines (the page, then the thread that owns it, with an "Agent active"
-badge). In a narrow dock it wraps onto further rows rather than scrolling, so
-no tab hides past an edge.
-
-### Terminal actions
-
-A terminal's More terminal actions menu stands in the pane's bar where one
-hosts it. Where none does, it floats at the pane's top right corner and the
-output keeps a gutter as wide as the button and its inset, so no line runs
-under it: without the gutter the button covered the end of the first lines.
-
-### Code editor and terminal scrollbars
-
-The code editor and the terminal draw their scrollbars as elements of their
-own, out of reach of that rule, and are set to the same picture through each
-library's own options and theme colours: a thumb 6px wide with round ends,
-standing 2px in from the edge, in the strong border role. The role travels
-through the editor and terminal projections, so both modes and a custom
-theme reach it.
-Nothing else is painted at the edge: no track, no shadow where the text has
-scrolled, no outline or cursor mark on the editor's ruler, and no strip
-beside a comparison for a map of its changes. The editor's ruler still marks
-errors and search matches under the thumb. Where the system floats
-scrollbars the thumb shows while the surface scrolls or the pointer is over
-it and hides at rest; where the system keeps a strip for them the editor's
-thumb stays for as long as its text overflows. Three things still differ
-from a pane, because neither library has an option for them. The thumb
-cannot widen under the pointer as a floating system thumb does, so it takes
-the strong divider role there and while it is dragged. The terminal's thumb
-hides at rest even where the system keeps scrollbars on screen. And the
-terminal keeps its engine's 14px lane clear of text, where a pane's text
-runs under a floating thumb: the one option that narrows that lane stops the
-terminal opening where a canvas is refused. A fourth is not built: under
-forced colours a pane's scrollbar falls back to the system's, and theirs
-keeps the theme's roles. The measurements are in
-`apps/web/src/code/scrollbarTreatment.ts`; the two rules that shape the
-thumb where no option exists are in `styles/code.css` and name the library
-classes they hold on.
-
-### Keybinding conflicts
-
-Settings › Keybindings says an action "Shares … with another action and will not
-run" only where that is true. Two actions on one chord conflict when they answer
-in the same place: two global actions, two commands of the same page, or two
-terminal commands. A terminal command also conflicts with a global action listed
-ahead of it, because the terminal yields that chord. The action listed first
-keeps the chord. A page's command never conflicts with a global or a terminal
-action, and a terminal command listed ahead of a global action keeps the chord
-in the terminal while the global action runs everywhere else.
-
-### Terminal keyboard exit
-
-A surface that takes Tab and Escape for its own use is never a keyboard trap.
-The terminal sends every key to its shell, so it has one documented way out:
-`Mod+Escape` moves focus to the next control and `Mod+Shift+Escape` to the
-previous one (Command on Apple hardware, Control elsewhere), sending nothing
-to the shell, and both are remappable under Settings › Keyboard shortcuts.
-Chosen because a shell reads a bare Escape and Control letters but nothing
-distinctive from a modified Escape, Command chords never reach a shell on
-Apple hardware, and no application-menu accelerator claims it; Windows and
-KDE take Control+Escape and Control+Shift+Escape for the OS, which is why the
-chord can be rebound. The terminal draws the chord in a muted line under its
-output only while it holds the keyboard (the row keeps its height, so
-focusing never moves the output) and always lists it in the terminal's
-accessible description. Tab, Shift+Tab, a bare Escape and function keys still
-reach the shell.
-
-### Cycling between terminals
-
-With several terminals open for one thread, `Mod+Shift+ArrowDown`
-(`terminal-cycle-next`) and `Mod+Shift+ArrowUp` (`terminal-cycle-previous`),
-pressed in a terminal, put the caret in the next or previous one, wrapping at
-the ends. Both are remappable under Settings › Keyboard shortcuts, send nothing
-to the shell, and never move focus out of the terminals; with one terminal they
-do nothing. The order is the panes as laid out, then the bottom panel's
-Terminal, then the dock's Terminal sessions in tab order. Provider program
-terminals take part like shells. Choosing a session behind another brings it to
-the front of its own region and focuses it once it has attached; if the person
-clicks or moves focus elsewhere first, or it has not attached within 15 seconds,
-the caret stays where it is. Left out: other threads' terminals, anything a focused pane, narrow window, covering content
-view, or closed dock or panel hides, a Terminal tab behind the one in front,
-a pane whose shell is not running, Zen's cards and Project terminals, which belong to no thread view.
-Only Code threads have thread terminals. The commands are keyboard only: the
-command palette lists no terminal focus command.
-
-The defaults were chosen because shells read the arrows alone, with Alt or with
-Control, and bind none with both Mod and Shift, and no browser, desktop menu or
-system chord holds Mod+Shift with Up or Down. Rejected: Mod+Alt with arrows or
-brackets (desktop workspace switching, browser tab switching, AltGr, the focus
-space chords, and Option rewriting the printed key on Apple hardware),
-Mod+Shift with brackets, Page Up or Down (browser tab switching, and keys Apple
-laptops lack), Mod+Shift with Left or Right (word selection in a Windows
-shell), and Mod+Shift with a letter (the control code the shell would read, or a
-browser's own command).
-
-### Quitting
-
-- Explicit Quit — from the app menu, the macOS Dock menu, or the quit
-  shortcut — checks unsaved edits in the Files tools of every open app
-  window before closing any window or starting shutdown. Cancel in any
-  window stops Quit. If a window is already asking about unsaved edits,
-  Quit brings it forward and stops there; the person answers it and quits
-  again. A file already saved stays saved. System shutdown, updater
-  restarts and forced exits do not wait for these decisions.
-- The macOS status menu always offers **Fully quit Octant**. Ordinary Quit and
-  Fully quit share one guarded shutdown: refresh current host activity, ask for
-  confirmation when provider sessions remain open or the desktop cannot confirm
-  what the host is running, then stop only the
-  desktop-owned host and its child resources. Cancellation leaves both app and
-  host running. The session count can include idle sessions kept for another turn;
-  the warning names open sessions without claiming they are executing turns.
-  When this host is in a hub and another member can take one of its threads,
-  the confirmation adds **Move threads first…**, which opens Prepare to shut
-  down (above) instead of quitting; Cancel stays the default.
-  Once the person confirms, quitting never waits on a person: a
-  failed or stalled window-state save or host stop is logged rather than shown
-  in an alert, and a fixed deadline ends the app (after force-stopping the
-  managed server) if shutdown has not finished.
-- The **⌘Q keyboard shortcut** needs a second press within 1.5 seconds while
-  the setting "Press ⌘Q twice to quit" is on, which is its default; with it
-  off, one press enters the guarded shutdown (maintainer request, 2026-11-12).
-  The switch is in Settings › General under Quitting, shown only in the Mac
-  app; the app starts guarded and learns the choice when settings load. The
-  first press quits nothing and shows a short "Press ⌘Q again to quit Octant"
-  toast in the focused window; the second enters the guarded shutdown above
-  unchanged, including its session confirmation. With no window open, the first
-  press quits directly. Choosing Quit with the pointer skips the second-press
-  guard, not the unsaved-edits check. A menu accelerator cannot tell a held key from a tap, so a
-  double press stands in for hold-to-quit.
+Workspace presentation—the shell grid and thread header, content tabs, sidebar,
+icon rail, right dock and bottom panel, side panel tabs, Environment, Browser
+toolbar, Board, Zen, Review, What's new, guided tour, keybindings, terminal
+actions, scrollbars, and quitting—lives in
+[Workspace presentation](workspace-presentation.md).
 
 ## Renderer startup and read budgets
 
@@ -5301,16 +2714,21 @@ and window-authority registration remain required before renderer navigation.
 
 The renderer defers code and styles used only by workspaces such as Browser
 and Canvas until they open, and the sidebar's search results until the first
-search. Shared shell controls keep their styles in the initial load. The command palette uses the Settings page labels from the shell.
+search. The embedded Browser page (its picture, accessibility mirror and text
+input) loads when a page is first shown, and the paired-device control client
+on its first call; a page that cannot load says so in its own slot, with
+Retry. Shared shell controls keep their styles in the initial load. The command palette uses the Settings page labels from the shell.
 Settings loads the full registry of controls and search terms when it opens.
 
 The renderer's first load has a byte budget, recorded in
 `scripts/initial-renderer-budget.json` and enforced by `bun run renderer:check`
 in CI. The budget counts the static graph Vite loads for `index.html`: the main
-entry is at most 1,609,737 B (1,572 KiB), the initial CSS at most 664,479 B
-(649 KiB), and the initial JavaScript and CSS at most 1,158,343 B after gzip
-level 6. A change that grows any measure past its budget fails. A change that
-shrinks one lowers the recorded budget. Raising a budget is a maintainer
+entry is at most 1,551,242 B (1,515 KiB), the initial CSS at most 664,204 B
+(649 KiB), and the initial JavaScript and CSS at most 1,149,626 B after gzip
+level 6. A change that grows any measure past its budget fails. The budgets
+are a fixed ceiling: a change that shrinks a measure leaves the recorded budget
+as it is, and the bytes it frees stay as headroom any later change may use
+(maintainer decision, 2026-12-09). Raising or lowering a budget is a maintainer
 decision; the editable composer prompt that holds inline `@model` chips raised
 it once (maintainer decision, 2026-11-23), its picker and chip loading on first
 use. Before the workspace tree-shaking re-baseline, the maintainer also
@@ -5322,7 +2740,7 @@ kind's payload schema loads with its card, which lowered the gzip budget by the
 phone's React Native needs and the workspace shares, raised it by its own size
 (maintainer decision, 2026-11-25), and the
 Settled thread state raised it by 1,592 B of main entry, 187 B of CSS and 358 B
-gzipped (maintainer decision, 2026-11-24). On 2026-11-26 the gzip budget had 57 B left while several features waited to land, each already loading its own views on first use, and further cuts meant moving existing menus off the first load; the maintainer raised it once by 2,048 B so those features stop competing for the same few bytes. On 2026-11-28 the maintainer set it to the measured need of the pull requests then in flight, each measured on main when it lands: one questionnaire card for an agent's question set needed 460 B on main 9fe249043. The refreshed sidebar (title-first rows, the Working line, answers on a Needs-you row, the rail's numeral) costs about 2,400 B gzipped and needed 2,296 B of main's room on main 543c6a37f. The calmer thread and Home on top of it (the plain approval question with its well, the rounded composer, the plate) fit the gzip budget on main 241992d7c and bring the stylesheet to 648,454 B, 755 B over its budget. The scoped spring for a dialog, Settings' sheet and the sidebar's slide brings it to 648,743 B, 289 B more than main 316a47aba. The frosted desktop float under Glass, with its meta lifted to the secondary ink, brings it to 649,045 B, 302 B more than main 2cd2700a5 (maintainer decision, 2026-11-29, under the standing OK to set the budget to the measured need). Backing that frost out, since the packaged window did not draw it, together with the packaged-app polish that followed (clear start screens under Glass, the first-run groups, the square checkbox), brings it to 648,216 B, 829 B less than main caba1f91b, and the budget comes down to that measure. The second polish round brings it to 653,381 B, 5,165 B more than main 271c1ee69 (maintainer decision, 2026-11-29, under the standing OK to set the budget to the measured need): one row of controls under a start screen's box, the composer's typeaheads floating as menus with group labels and the model picker's worded Effort head (1,697 B); a calmer Code Home, filled word buttons, the Settings list's edge fade, carded Permissions rows and the start screen's glow (9 B); the window on the glass (798 B); and the cards above the composer as one native panel family, opaque with the strong edge under reduced transparency and increased contrast (2,653 B); and the start screens cleared under Glass without outranking their wash over a ground (8 B). The final polish round brings it to 657,158 B, 3,777 B more than main fb425f1e6 (maintainer decision, 2026-11-29, under the standing OK to set the budget to the measured need): the compact question card, one question at a time or all at once (4,302 B); the thread surfaces, with the Environment panel's paths and icon action, the Agents card's names and the plan usage line's window names (523 B); the desktop page painted in macOS full screen (9 B); and the transcript and panes, whose dropped Review bar and shared card widths save 1,057 B. Settings, the tables and the wording changed no initial CSS. The cards above the composer made slightly see-through under Glass with no ground, with a notice opaque and strongly edged under reduced transparency and increased contrast like the other cards, bring it to 657,770 B, 612 B more than main 5e81ddcc9 (maintainer decision, 2026-11-29, under the standing OK to set the budget to the measured need). The start screen, thread and Settings polish (the message queue above the composer, one kind of section under a start screen's composer with frosted cards that follow Glass, status chips on its rows, and the Environment panel's rows) brings it to 663,347 B, 2,528 B more than main b719a17f1, which measured 660,819 B (maintainer decision, 2026-12-01); the main entry and the gzipped graph stay under their budgets. Navigator's own panel column, its round face and status dot on the icon rail, and the glass tokens Zen's panes use bring it to 664,354 B, 506 B over the 663,848 B main 948515278 records, after Navigator's waiting list, which brought the Board's stylesheet, and the panel's own rules moved to load with Navigator (maintainer decision, 2026-12-01). The sidebar's thread search field, with its key hint, its clear button, its text and its key, brings the CSS to 664,479 B and the gzipped graph to 1,158,343 B, 125 B and 1,187 B more than main 953be4e67, after the results, their styles and the code that builds them moved to load with the first search (maintainer decision, 2026-12-04). The budgets are exact bytes with no margin for measurement noise, because the same
+gzipped (maintainer decision, 2026-11-24). On 2026-11-26 the gzip budget had 57 B left while several features waited to land, each already loading its own views on first use, and further cuts meant moving existing menus off the first load; the maintainer raised it once by 2,048 B so those features stop competing for the same few bytes. On 2026-11-28 the maintainer set it to the measured need of the pull requests then in flight, each measured on main when it lands: one questionnaire card for an agent's question set needed 460 B on main 9fe249043. The refreshed sidebar (title-first rows, the Working line, answers on a Needs-you row, the rail's numeral) costs about 2,400 B gzipped and needed 2,296 B of main's room on main 543c6a37f. The calmer thread and Home on top of it (the plain approval question with its well, the rounded composer, the plate) fit the gzip budget on main 241992d7c and bring the stylesheet to 648,454 B, 755 B over its budget. The scoped spring for a dialog, Settings' sheet and the sidebar's slide brings it to 648,743 B, 289 B more than main 316a47aba. The frosted desktop float under Glass, with its meta lifted to the secondary ink, brings it to 649,045 B, 302 B more than main 2cd2700a5 (maintainer decision, 2026-11-29, under the standing OK to set the budget to the measured need). Backing that frost out, since the packaged window did not draw it, together with the packaged-app polish that followed (clear start screens under Glass, the first-run groups, the square checkbox), brings it to 648,216 B, 829 B less than main caba1f91b, and the budget comes down to that measure. The second polish round brings it to 653,381 B, 5,165 B more than main 271c1ee69 (maintainer decision, 2026-11-29, under the standing OK to set the budget to the measured need): one row of controls under a start screen's box, the composer's typeaheads floating as menus with group labels and the model picker's worded Effort head (1,697 B); a calmer Code Home, filled word buttons, the Settings list's edge fade, carded Permissions rows and the start screen's glow (9 B); the window on the glass (798 B); and the cards above the composer as one native panel family, opaque with the strong edge under reduced transparency and increased contrast (2,653 B); and the start screens cleared under Glass without outranking their wash over a ground (8 B). The final polish round brings it to 657,158 B, 3,777 B more than main fb425f1e6 (maintainer decision, 2026-11-29, under the standing OK to set the budget to the measured need): the compact question card, one question at a time or all at once (4,302 B); the thread surfaces, with the Environment panel's paths and icon action, the Agents card's names and the plan usage line's window names (523 B); the desktop page painted in macOS full screen (9 B); and the transcript and panes, whose dropped Review bar and shared card widths save 1,057 B. Settings, the tables and the wording changed no initial CSS. The cards above the composer made slightly see-through under Glass with no ground, with a notice opaque and strongly edged under reduced transparency and increased contrast like the other cards, bring it to 657,770 B, 612 B more than main 5e81ddcc9 (maintainer decision, 2026-11-29, under the standing OK to set the budget to the measured need). The start screen, thread and Settings polish (the message queue above the composer, one kind of section under a start screen's composer with frosted cards that follow Glass, status chips on its rows, and the Environment panel's rows) brings it to 663,347 B, 2,528 B more than main b719a17f1, which measured 660,819 B (maintainer decision, 2026-12-01); the main entry and the gzipped graph stay under their budgets. Navigator's own panel column, its round face and status dot on the icon rail, and the glass tokens Zen's panes use bring it to 664,354 B, 506 B over the 663,848 B main 948515278 records, after Navigator's waiting list, which brought the Board's stylesheet, and the panel's own rules moved to load with Navigator (maintainer decision, 2026-12-01). The sidebar's thread search field, with its key hint, its clear button, its text and its key, brings the CSS to 664,479 B and the gzipped graph to 1,158,343 B, 125 B and 1,187 B more than main 953be4e67, after the results, their styles and the code that builds them moved to load with the first search (maintainer decision, 2026-12-04). Pull requests, issues and Home on GitHub Enterprise hosts, which also load the release announcement and its notes only when they open, bring the main entry to 1,478,823 B and the gzipped graph to 1,149,792 B, 1,259 B and 483 B less than main 18c72947f, and those two budgets come down by the same amounts, to 1,552,633 B and 1,149,797 B; the CSS is unchanged. Coordinator playbooks moved the Workers panel's body off the first load, to load when **Workers** is first opened, and added the header's Playbooks button and the dialog's lazy load; against main a737c5917, which measured 1,478,823 B of main entry, 659,803 B of CSS and 1,149,792 B gzipped, they measure 1,477,432 B, 659,803 B and 1,149,635 B, so the main entry and gzip budgets come down by those 1,391 B and 157 B, to 1,551,242 B and 1,149,640 B; the CSS is unchanged (2026-12-09). Webhook automations' conditions, delivery log, payload placeholders and signing-secret card bring the main entry to 1,477,598 B, 166 B more than main c3a3c2629 and within its budget, for the launched-shell wiring that hands the Automations view its delivery log; the delivery-log, event-source and list, detail and history answer schemas now load with the lazy automation client, which brings the gzipped graph to 1,149,612 B, 14 B less than main's 1,149,626 B, and the gzip budget comes down by the same amount, to 1,149,626 B; the CSS is unchanged. The budgets are exact bytes with no margin for measurement noise, because the same
 source measures identically on macOS and Linux with Bun 1.4.4.
 
 The window build marks every `Schema` call pure and treats every workspace
@@ -5432,6 +2850,71 @@ Requests that send the window capability set
 `redirect: "error"` so a later hop cannot carry the header to an address the
 parser never judged.
 
+## Desktop notifications
+
+A thread the person is not watching raises one notification per event, for six
+reasons: a finished turn, an approval, a question, a due follow-up, a failed
+turn and a usage-limit stop. The last two take the place of "Turn finished" for
+the same thread, so one event makes one notification. Their words are fixed:
+"Turn failed" and "Usage limit reached", with the thread title and, for a
+limit, the time until the reset the host named. A notification never carries a
+provider's error text, because a banner can show on a locked screen.
+
+The host says a turn failed; the renderer never infers it. A thread's
+navigation row reports a failed latest turn until a retry or a later turn
+replaces it. Chat counts an attempt whose outcome is failed; Work counts a
+failed turn unless a host restart cut it off (journaled failed with the
+category interrupted, which Chat and Code call interrupted); Code counts a
+failed provider turn. An interrupted, cancelled or completed turn, and a turn a
+fork or branch copied from its source, report no failure; nor does a Chat
+turn an edit replaced, even once the edit was rewound. A snoozed or put-away
+thread raises neither stop. A Chat or Code stop raises only while the thread is
+unread, as the "Turn finished" it replaces does; Work threads carry no read
+state. Every row names its stop: the Chat attempt, or the Work or Code turn.
+A retry or a later turn that stops again names a new one, so it is announced
+even when no read saw the thread running in between. Each client remembers on
+its own device which stop it last announced, or showed in the thread the
+person was watching, per thread, so a standing stop is announced once per
+client, not on every window load.
+
+**Desktop notifications** in General decides how every notification reaches
+the person on this device: **Banner**, **Sound**, **Banner and sound** or
+**Off**. It is kept on this device only, never on the host. The desktop app
+starts at Banner, which keeps every banner as it was: approvals and questions
+carry the system sound, and the rest are quiet. A browser client starts at Off,
+which shows nothing, as before. In a browser, choosing a mode with banners asks
+the browser's permission from that click; the browser's own banners then show
+while the page is not in front, one per thread, and the tab's icon carries the
+waiting count the dock badge shows in the desktop app while the mode is not
+Off. A newer banner for the same thread replaces the older one and still
+alerts. A browser that refuses to construct a banner (Chrome on Android shows
+them only from a service worker, which Octant does not register) is
+remembered on that device, and the row says Banner shows nothing there while
+Sound still works. Banner and sound, and Sound, play Octant's own two sounds, shipped with the
+app (`apps/web/public/SOUNDS-LICENSE.txt`): one for a finished turn and one for
+anything that needs the person. Each plays at most once per evaluation, whether
+or not the window is in front, and a banner shown with them is shown silent, so
+the system sound never plays on top. A browser plays sound only after the first
+click or key press in the page. Off shows no banner, plays no sound and draws
+no tab count.
+
+**Show notices in the app**, off by default and kept on this device, shows an
+event announced while the window is in front as a notice inside the window, in
+the same fixed words, with **Open thread**, in place of a banner. It works in
+every mode, Off included; the sounds still follow the mode. A finished turn's
+notice leaves by itself; the others stay until dismissed, and opening the
+thread any way closes its notices. The watched thread in a focused window is
+never announced at all.
+
+What each mode's first loaded thread list holds was already waiting when the
+window loaded: it gets the banner an unfocused window always got, but no sound
+and no notice, so a reload never chimes or stacks notices for a standing list.
+Each mode sets its own baseline, so a mode whose first read failed and whose
+retry loads later does not chime either.
+
+No mode changes the Inbox, the dock badge, the jump, the sidebar's words or the
+menu bar: they are not notifications, and a stop is not in them.
+
 ## Desktop menu bar
 
 The menu bar is the closed-window fleet roster; the Inbox is the in-window list.
@@ -5512,13 +2995,20 @@ View leads with **Show or hide the sidebar**, **Show or hide the terminal** and
 2026-11-29; until then View held only zoom and Full Screen). Each sends one
 fixed command id to the focused window, which runs its own action: the sidebar
 chord's, and the Terminal and Environment tool buttons of the focused pane, so
-the menu reaches nothing a window could not already do. Only the sidebar has a
-chord, and the menu shows the one the window reports from Settings ›
-Keybindings (`Mod+\` by default); the terminal and Environment have none, so
-their items carry none. The menu shows the chord without registering it, so
+the menu reaches nothing a window could not already do. The sidebar and the
+terminal have chords, and the menu shows the ones the window reports from
+Settings › Keybindings (`Mod+\` and `Mod+J` by default); Environment has none,
+so its item carries none. The menu shows a chord without registering it, so
 only the window's own listener runs it and the action never runs twice: on
 Windows and Linux a registered menu accelerator can fire beside the page's
-listener.
+listener. The View menu's Actual Size, Zoom In and Zoom Out zoom Octant's
+window; while a Browser page has the keyboard, the page takes their chords
+and zooms itself instead ([Browser toolbar](workspace-presentation.md#browser-toolbar)).
+
+On Windows and Linux, File › **Close** closes the window without registering
+Control+W, as Quit there registers no Control+Q, so Control+W reaches the shell
+(delete the word before the caret). Alt+F4 and the menu item still close the
+window.
 
 ## Desktop context menus
 
@@ -5556,7 +3046,7 @@ user's home, and stored by its real path when chosen; see
 mirror under its `Artifacts` subfolder until a mirror setting says otherwise. It sits at the top of home rather than in
 `~/Documents`, which macOS guards with a privacy prompt. Work always offers its
 default Project. Code has one choice, the `requireGitRepository` setting ("Code
-needs a Git repository", on by default). Off, a Code thread may start in a
+needs a Git repository", off by default; maintainer decision, 2026-12-07). Off, a Code thread may start in a
 folder that is not a repository on a `plain-folder` checkout whose head is
 `none`, and that includes the Code default Project; every Git-backed feature
 reports itself unavailable there rather than inventing a revision. On, both are
@@ -5583,6 +3073,109 @@ Git requirement each install stored is the one choice it keeps. The host only
 ever stored that switch on with Git not required, so on-and-on never existed;
 an install that had Git off and the switch off now also offers the Code
 default Project, which is the one combination the single choice cannot keep.
+
+### Scratch folders
+
+A thread started with **No project** runs in a **scratch folder**: a new folder
+the host makes for that one thread, bound as a Work Project marked
+`origin: "scratch"`. The command is `create-scratch-project` (a title, no
+path); it journals the existing `project.created@1`. The thread is an ordinary
+Work thread rooted at its folder: the same file and shell tools at its level and
+nothing wider. Git branch, worktree and diff controls stay hidden for it, and
+lists group these threads under the one **No Project** row rather than offering
+their folders where real Projects are. Existing threads in the default Work
+Project stay where they are; `ensure-default-project` is unchanged.
+
+- **Where.** `~/.octant/scratch/<date>-<slug>-<id>` on macOS and Linux while
+  the data directory is the platform's usual one (maintainer decision,
+  2026-12-09). A host whose data directory is elsewhere (a test or Nightly
+  host) uses `<data directory>/scratch-folders` instead, so it never writes
+  into the person's home; the desktop passes `OCTANT_DATA_DIR` to every host,
+  so the test is the directory, not the variable. Never `<data
+directory>/scratch`, which Chat empties. Windows is designed, not built (see
+  [Windows](windows-platform.md)).
+- **Names.** `<date>` is the host's local date, `<slug>` is the title folded to
+  ASCII letters and digits joined by `-` (at most 32, else `thread`), `<id>` is
+  the first 8 hex digits of the Project id, 12 on a clash, then refused. A
+  folder is made new and private (0700) and never reused or followed when its
+  name already exists.
+- **Refusals.** The host refuses a scratch root with a symbolic link on its
+  path below the person's home folder (the home folder is resolved first, as
+  on some Linux systems `/home` is itself a link), owned by another user, or
+  writable by others, and a new folder whose owner is not the person. It
+  accepts the commands only from a local window that names the person or from
+  a non-read-only device paired directly by the host's own person
+  (`actsAsHostPerson === true`, never an agent grant, restricted, watching, or
+  hub-introduced session), never from an agent (whose tools name no one) or a
+  routine, and journals paired-device actions with the device as actor. Both
+  protect the hard line "Authority is checked on the host before any side
+  effect; a phone or web client never exceeds what the person allowed on the
+  host" ([architecture](../architecture.md#hard-lines)): a linked or shared
+  root, or a folder an agent made itself, would bind a folder nobody chose.
+  On the phone, New thread in Work mode offers **No project** for host-person
+  sessions (calling `create-scratch-project`), scratch-Project Work threads
+  group under **No Project** while staying hidden from Project pickers, and
+  thread actions offer **Turn into project** (`promote-scratch-project`).
+  Work switched off refuses, as for any Work Project. A scratch root inside a
+  Git repository protects no hard line, so only Strict (Work's Settings
+  default) refuses it; otherwise the thread starts and the result carries a
+  warning New thread shows. A folder an agent replaced with a symbolic link
+  is refused at the next turn, as for every bound root
+  ([Thread lifecycle](thread-lifecycle.md#mode-and-capability-invariants)).
+- **Turn into project.** `promote-scratch-project` turns the Project into an
+  ordinary Work Project where it stands: the folder, binding, threads, trust,
+  hooks and access stay; the scratch mark goes and the Project takes the new
+  name, journaled as `project.scratch-promoted@1`. With **Initialise Git** the
+  host runs `git init` in the bound folder first and journals nothing if that
+  fails. The Project and its threads stay Work (kinds never convert); the
+  window then turns the Project's Developer tools on so Git panels show.
+- **Retention.** Deleting the thread leaves its folder. The person's worktree
+  cleanup choices for inactivity and settled threads (off by default) also
+  remove scratch folders nobody uses. A folder qualifies when every thread is
+  deleted, or inactive or settled past the count as the
+  [worktree cleanup](code-worktrees.md#rebinding-and-managing-worktrees)
+  defines them (its latest turn or change; its `completedAt`, with or without
+  the Done mark), and a Project with no thread by its own age before any
+  archive; no thread has work (a turn starting, running or
+  waiting on the person, an ask waiting on the person, a child or subagent
+  run, a debug session, a command running in the thread's agent shell, a
+  terminal of its Project, a queued message, or a pending wake-up); no enabled
+  routine targets the Project or any thread in it; its binding is still the
+  one journaled when the folder was made, and no other Project, archived or
+  not, binds it, holds it, sits inside it or has it as an extra folder (so a
+  Project bound to the home folder or to `~/.octant` keeps every scratch
+  folder); and no `.git` sits anywhere in it (a folder with more than 5,000
+  folders to look through counts as holding one). The agent shell outlives its
+  turns and has no idle expiry (it ends when the agent stops it, the thread is
+  archived or moves, its ceiling narrows, or the host stops), so an open shell
+  at its prompt is not work. The host decides with no disk read first and
+  looks for `.git` only in a folder that would otherwise go. It needs the
+  system `rm` at `/bin/rm` or `/usr/bin/rm` that accepts staying on one volume
+  (`-x` on macOS, `--one-file-system` on Linux), tried on a name that does not
+  exist; without one it keeps every folder and changes nothing. It then
+  archives the Project at the version it read, which stops new turns, and
+  reads the threads, their work, routines and the choices again, as the
+  worktree cleanup does right before a removal; a folder that turns out to
+  stay makes its Project active again. Right before removal the folder must be
+  a real directory the person owns, directly inside the scratch root by its
+  real path, on the root's volume. A volume mounted at a scratch folder or
+  anywhere inside one is never emptied. The host renames the folder to
+  `.octant-removing-<Project id>-<archived version>` inside the root, checks it
+  is still that directory, gives the person's own read-only directories back
+  owner access, and removes it with that `rm`, which follows no link.
+  Removal is permanent (a scratch folder has no branch to restore from) and
+  the Project stays archived with the system as actor. Once removal starts it
+  is never undone: one that stops partway leaves the Project archived and the
+  rest at the staged name, and is reported as partly removed. Each pass first
+  finishes a staged folder whose Project is an archived scratch Project at
+  exactly that version, after the same folder checks, at most once per host
+  run after a failure; any other staged name is left alone. Each removal,
+  partial removal, leftover and keep for a reason other than recent use or
+  rules off goes to the host's own log by Project id, with one line per pass
+  counting the rest. Relinking a scratch
+  Project drops its scratch mark, as Turn into project does, since a folder
+  the person chose is never the host's to remove; a promoted Project is never
+  a candidate. The number of scratch folders is not capped.
 
 Code task creation accepts a plain-folder checkout when the server admits it under
 Code settings. The renderer preserves its proposed branch as delivery intent without
@@ -5731,8 +3324,9 @@ thread's [guardrail level](approvals.md#guardrail-levels-and-strict). New tasks 
   hooks (`core.hooksPath=/dev/null`) and `file` transport
   (`protocol.file.allow=never`) disabled; an initialization failure leaves the
   thread usable and surfaces a **Try again** action alongside the checkout's
-  submodule listing (state and commit pointer diff; committing and pushing
-  inside submodules stay deferred).
+  submodule listing (state and commit pointer diff; committing, pushing, and
+  file rewinds inside submodules are out of scope, maintainer decision
+  2026-12-11).
   Archiving or removing a worktree set is all-or-nothing across every member
   (locking member receipts in receipt order; every member must be clean,
   delivered on archive, and idle, or nothing is removed). Any worktree holding
@@ -5904,13 +3498,31 @@ only, with no telemetry and no copy kept by the shell.
 - **Project terminals.** A person may open a terminal for a Code Project with
   no thread. It is the person's shell, not an agent's: no provider, tool call,
   AgentRun, or thread can address it, read its output, or type into it, and
-  nothing it prints enters a prompt. An active Work or Code Project has one;
-  a Work window shows it once the person turns on the Project's **Developer
-  tools**, since a terminal is a developer surface, not authority (the host
-  serves a Work Project's terminal either way, as Work's shell is not the
-  switch's to grant). A server Work Project instead uses the explicit
-  person-operated SSH terminal in its bound Settings row, with Developer
-  tools required throughout its lifetime; its Full remote posture and exact
+  nothing it prints enters a prompt. An active Work or Code Project has one.
+  A Work window shows a local Work Project's terminal whatever its
+  **Developer tools** switch says, in the dock's Terminal tool and in Zen's
+  This Project: a terminal is the person's own surface, and the switch grants
+  no authority (maintainer decision, 2026-12-07). The Terminal tool starts the
+  shell when it opens, in the Work thread's folder, and keeps it while the
+  person looks at another tool and across a reload: the window remembers each
+  tab's shell for this sitting by Project, thread and tab, from the moment it
+  asks for it rather than when the host answers, and reattaches it while the
+  host still lists it running. A shell starts only on the person's own act in
+  this sitting: opening or adding the tab, bringing it forward, or pressing
+  **Start terminal**. A tab the layout restored starts none, even shown in
+  front, until one of those; it still reattaches a shell the host lists. A
+  list that did not come back is neither read as an ended shell nor replaced:
+  the tab says so and offers **Try again**. Moving the tool to the bottom
+  panel and back keeps its shell and output. Closing the tab, beside the
+  thread or in the bottom panel, stops the shell, asking first while a
+  program runs in it, as every Work Terminal's close does, by its button, its
+  menu, `Mod+W` or the tool's close. The shell holds only while its thread stays active, unmarked Done
+  and at the folder, level and provider it started with; an archive, a Done
+  mark or a delete ends it, and a rename or a model switch does not. A server Work Project instead uses the explicit
+  person-operated SSH terminal in its bound Settings row, offered whatever
+  the Developer tools switch says outside Strict and only with it on under
+  Strict, which then holds throughout the shell's lifetime (maintainer
+  decision, 2026-12-08); its Full remote posture and exact
   window/registry/binding checks are owned by
   [Server Projects](server-projects.md#threads). It confers no task
   authority and a closed SSH session is not proof all remote programs ended.
@@ -5938,9 +3550,13 @@ only, with no telemetry and no copy kept by the shell.
   went quiet was considered and rejected, because a command started from the
   phone would still end when the phone locks. A shell left running is never
   out of reach: the person picks it up or stops it from any of their windows
-  and devices. Worktree setup stays at a window. The host answers a
-  device's saved-action run and its shell in a server Project as it answers a
-  window's, and no phone or paired-browser screen offers either yet. A device the hub's
+  and devices. Worktree setup stays intentionally host-local (maintainer
+  decision, 2026-12-11). The host answers a Full host-person device's
+  saved-action run and its shell in a server Project as it answers a window's;
+  the paired browser's Project tools surfaces both (Work Projects only when
+  Developer tools are enabled; restricted, read-only, and hub-introduced
+  sessions are refused), and the mobile companion runs saved Project actions
+  through the host's action routes. A device the hub's
   roster introduced is refused: a remote Code terminal is gated as an agent,
   and a Project terminal has no thread to hold that approval.
   **Picking a shell up** (maintainer decisions, 2026-11-30; built). A plain
@@ -6012,7 +3628,7 @@ only, with no telemetry and no copy kept by the shell.
   `NO_COLOR`), on the home a turn of that thread runs on (the person's real
   home outside Strict where the profile's sessions stay in one place, else
   its managed home;
-  [Provider runtimes](provider-runtimes.md#the-home-an-acp-agent-runs-on)),
+  [Provider runtimes](runtime-acp.md#the-home-an-acp-agent-runs-on)),
   with its host sign-in folder's variables, and no API key. A Work task's start journals `program: "provider"` on
   `code.project-terminal-started@1` (optional; absent is a shell), and a Zen
   card pinned for it records the same, with the program's name, from the
@@ -6081,7 +3697,17 @@ only, with no telemetry and no copy kept by the shell.
   offset starts from the transcript's current tail as a replace; a window that
   lost the stream resumes from the `characters` of its last frame and is sent
   only what it missed, or the tail as a replace when the host no longer holds
-  that offset. A window may therefore see output that was never journaled: up
+  that offset. A window names the lines of output it keeps (its scrollback
+  setting, `replayLines`); one the host cannot continue is replayed that many
+  of the last lines from the transcript rather than a 64 KiB tail, so a reload,
+  another window or a shell picked up again shows as much as the window will
+  hold (maintainer decision, 2026-12-07; the terminal Octant follows replays
+  5,000 lines). A window that names none, being older, still gets the tail, and
+  a reader that fell behind while following is sent the tail as before, so a
+  flooding shell never makes it re-read megabytes. The host's 8 MiB transcript
+  still bounds every replay, and nothing more is journaled. A Project
+  terminal's attach and read take the same field. A window may therefore see
+  output that was never journaled: up
   to one record window (about 50 ms) of it before the journal catches up, and
   any the evidence store refused when it closed the shell. The journal is the
   record; the live path is only how fast a window sees it. A window that also
@@ -6102,6 +3728,81 @@ only, with no telemetry and no copy kept by the shell.
   reaches it under the read authority of its window and sees only a terminal
   that window owns. Project terminals are unchanged: their output is never
   journaled and a window reads it from the host's transcript by offset.
+- **Links in terminal output.** A terminal finds `http` and `https`
+  addresses and file paths in each line of output, a line that wrapped across
+  rows read as one, with a `:line`, `:line:column`, `(line,column)` or
+  `", line N"` suffix. A path counts when it starts at `/` or `~/`, or names a
+  folder and an extension, or carries a line; prose, version numbers, bare
+  names and Windows paths (a drive letter or backslashes, which Octant does
+  not resolve) stay text. Trailing punctuation and an unmatched closing bracket are
+  left out. An address opens as a reply's link does: in the thread's Browser
+  where the pane has one, otherwise the default browser, and `Mod`+click opens
+  the default browser. A path opens at its line, a folder as a folder. In a
+  Code thread's terminal a plain click opens it in the Files tab, through the
+  same host resolution as a reply's cited file. In a Project terminal, a Work
+  window's Terminal tool among them, a plain click opens it in the person's
+  editor where the window can launch one (the desktop app); otherwise a local
+  Work Project's path opens in Work's own file preview. `Mod`+click opens the
+  editor from any terminal, a Code thread's included, except a thread on a
+  server, whose files the desktop's editor cannot reach: there it opens the
+  thread's Files tab too. A relative path is read
+  from the folder its shell started in: a Code thread's working directory
+  inside its checkout, or the extra folder a restart picked; a Project
+  terminal's main or extra folder. The renderer never names a root: a Code
+  thread's pane puts the thread's working directory before the path and names
+  the thread, whose checkout the host resolves; a Project terminal names the
+  Project and itself, and the host answers with the folder that shell started
+  in, only for a shell the window reaches, otherwise the Project's main
+  folder. A path that opens nothing (missing, or in a place with no file view,
+  such as a server Work Project, whose previews are not built) says why in
+  one line under the output.
+
+  _Where a path may lead._ Outside Strict a printed path opens wherever it
+  points on the host, inside the Project or not, for the host's own person: a
+  stack trace names files in libraries and toolchains, and the terminal
+  Octant follows opens any printed path the same way (maintainer decision,
+  2026-12-08). The editor opens any existing file or folder; a Code thread's
+  Files tab shows a file outside the checkout read-only, as it does a reply's
+  cited file, and only to the host's own person; Work's file preview follows
+  the same rule as far as it can show a file, which is the Project's folder
+  alone, so a path outside it says that instead. Under Strict every route
+  keeps the path inside the folders the terminal is bound to (the checkout or
+  Project folder, the Project's extra folders, and the folder the host
+  started the shell in as the host recorded it, never as a window names it,
+  such as a Work task's own worktree or a checkout's working root), judged
+  after following
+  symbolic links, so a link inside the Project that points out of it is
+  refused too. The host decides, from the Strict value of the thread, or of
+  the Project for a Project terminal, read when the click arrives: the
+  editor's route (`/api/desktop/terminal-path-target`, reached only by the
+  desktop over its own bridge, never by an agent, helper, plugin or paired
+  device) answers the real path to open or a refusal, and the desktop opens
+  only that path; the Files tab's route refuses with "Strict is on" (a
+  reply's cited file outside the thread's folders is refused under Strict by
+  the same route, since a caller cannot prove where a path came from); Work's
+  preview (`GET /api/work/files/printed-path`) answers a preview token, never
+  a path, and tells a server Project's "no preview" only to the host's own
+  person. A server Project's path never opens in the desktop's editor: its
+  files are on the server.
+
+  _What opens it._ A file or folder link opens in the person's editor: the
+  first one installed in Settings › Open in applications, passing over a
+  terminal app or the file manager listed before it, so a person whose first
+  choice is a terminal app still gets their editor and never a refusal. A
+  link never opens in a terminal app, because a terminal app handed an
+  executable file runs it, and a click opens what the output names; it never
+  runs it. This holds back nothing the terminal Octant follows allows (it
+  offers editors and the file manager), so it needs no hard line. The launch
+  passes the absolute path as one argument with no shell, so a path never
+  reads as an option (it always starts with `/`), and the program is the
+  person's chosen editor, never one the printed text names.
+
+  An OSC 8 hyperlink opens by the same rule: an `http` or `https` target as an address, a `file:` target on this
+  computer as a path, and any other target is not a link. It shows its target
+  under the pointer when that differs from its text, and opens with no
+  confirmation, as a person's own terminal does (maintainer decisions,
+  2026-12-07 and 2026-12-08).
+
 - **Terminal shell configuration.** On Windows a terminal opens the shell
   Settings › Code › Terminal shell names, only at Full access (the
   [Windows sequence](windows-platform.md#windows-sequence), step 3). On macOS a thread or Project terminal is
@@ -6125,3 +3826,32 @@ only, with no telemetry and no copy kept by the shell.
   grant; adding one is a change to the list under this rule. On Linux the
   shell's HOME is its state directory with a minimal rc, so none of this
   applies there.
+- **Keys and glyphs.** A terminal answers the first level of the progressive
+  keyboard protocol full-screen programs ask for ("disambiguate escape codes"):
+  a program that asks (`CSI > 1 u`) is sent Escape, and Enter, Tab and
+  Backspace with a modifier, and a letter with Control (or Alt, off Apple
+  hardware) as `CSI … u`, so Shift+Enter is not Enter; a program that never
+  asks, a plain shell among them, gets the legacy bytes. Bare Enter, Tab and
+  Backspace stay legacy, so `reset` still types after a program that asked
+  exits without undoing it. Option on a Mac keeps typing characters. The main
+  and alternate screens keep their own flags, a full reset clears them, and a
+  program that asks for more is told it has this level, and the alternate
+  screen's flags end with that screen, so a program killed without undoing
+  them hands none on. The engine's stable
+  release has no such protocol, so the terminal answers through the engine's
+  parser hooks. What a program asks the terminal (its flags, the device
+  attributes, where the cursor is, a mode, a colour) is answered only for
+  output arriving now: output written again on attach or after a reload
+  carries questions answered back then, and an answer sent again would reach
+  the shell as typed text. Of several views of one shell in a window, only
+  the one last focused answers, so a program gets one reply; separate windows
+  or devices each answer for their own, which only the host could settle. Emoji and combined characters take the cells they draw in
+  (the engine's grapheme add-on). With ligatures on, the GPU renderer joins
+  the arrows and comparisons a coding font draws as one glyph, from the
+  ligature add-on's fallback set: the add-on itself reads the font file and
+  asks the browser for access to local fonts, which Octant does not ask
+  for. `Symbols Nerd Font Mono` ships with the app, loaded before a terminal
+  opens, after the person's faces and before the generic family, so a
+  prompt's icons draw without a Nerd Font installed; its licences ship
+  beside the app's other notices (`SYMBOLS-NERD-FONT-LICENSE.txt`, maintainer
+  decision, 2026-12-07).

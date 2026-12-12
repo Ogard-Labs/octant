@@ -10,7 +10,9 @@ import {
   stat,
   writeFile,
 } from "node:fs/promises";
-import { dirname, isAbsolute, join, relative } from "node:path";
+import { dirname, isAbsolute, join, relative, win32 } from "node:path";
+import { windowsNativePath } from "@octant/domain/windows-confinement-policy";
+import { approvedWindowsMcpHostDirectories } from "./agentPluginMcpRuntime";
 import type { ExtensionProcessSandbox, OutsideDriverRuntime } from "./extensionSupervisor";
 import type { InspectedExtensionPackage } from "./packageInspector";
 import { calculateExtensionPackageDigest, type ExtensionArchiveEntry } from "./packageInspector";
@@ -71,6 +73,7 @@ export class ExtensionPackageStore {
   readonly #metadata: string;
   readonly #pluginData: string;
   readonly #canvasExportWorkerEntryPoint: string | undefined;
+  readonly #cloudMachineWorkerEntryPoint: string | undefined;
   readonly #outsideDriverRuntime: OutsideDriverRuntime | undefined;
 
   constructor(options: {
@@ -82,9 +85,11 @@ export class ExtensionPackageStore {
      */
     readonly outsideDriverRuntime?: OutsideDriverRuntime;
     readonly canvasExportWorkerEntryPoint?: string;
+    readonly cloudMachineWorkerEntryPoint?: string;
   }) {
     this.#uuid = options.uuid;
     this.#canvasExportWorkerEntryPoint = options.canvasExportWorkerEntryPoint;
+    this.#cloudMachineWorkerEntryPoint = options.cloudMachineWorkerEntryPoint;
     this.#outsideDriverRuntime = options.outsideDriverRuntime;
     this.#root = join(options.dataDirectory, "extensions");
     this.#staging = join(this.#root, "staging");
@@ -286,7 +291,7 @@ export class ExtensionPackageStore {
   async verifiedModuleEntry(
     target: ExtensionVersionReference,
     componentId: string,
-    kind: "provider-driver" | "canvas-export-target",
+    kind: "provider-driver" | "canvas-export-target" | "cloud-machine-target",
   ): Promise<{ readonly packageRoot: string; readonly entryPoint: string } | undefined> {
     try {
       validateTarget(target);
@@ -421,6 +426,28 @@ export class ExtensionPackageStore {
           input.sandbox.workerEntryPoint === worker
         );
       }
+      if (component?.kind === "cloud-machine-target") {
+        const runtime = this.#outsideDriverRuntime;
+        const worker = this.#cloudMachineWorkerEntryPoint;
+        if (relativeEntryPoint === undefined || runtime === undefined || worker === undefined) {
+          return false;
+        }
+        const entry = receipt.files.find((file) => file.path === relativeEntryPoint);
+        const expectedEntryPoint = safeContentPath(contentRoot, relativeEntryPoint);
+        return (
+          entry?.executable === false &&
+          input.entryPoint === expectedEntryPoint &&
+          input.command === runtime.path &&
+          input.args?.length === 2 &&
+          input.args[0] === worker &&
+          input.args[1] === expectedEntryPoint &&
+          input.cwd === contentRoot &&
+          input.sandbox?.kind === "cloud-machine" &&
+          input.sandbox.runtime === runtime.kind &&
+          input.sandbox.packageRoot === contentRoot &&
+          input.sandbox.workerEntryPoint === worker
+        );
+      }
       if (component?.kind === "provider-driver") {
         // A stored provider driver is an outside driver: the package ships no
         // executable, so the host's own runtime runs its one entry module, in
@@ -462,8 +489,7 @@ export class ExtensionPackageStore {
       if (configurationReference === undefined) return false;
       if (
         input.entryPoint === safeContentPath(contentRoot, configurationReference) &&
-        isAbsolute(input.command) &&
-        APPROVED_HOST_EXECUTABLE_DIRECTORIES.has(dirname(input.command))
+        isApprovedHostExecutable(input.command, this.#outsideDriverRuntime)
       ) {
         return cwdAllowed;
       }
@@ -867,4 +893,24 @@ async function mode(path: string): Promise<number> {
 
 function opaqueVersionId(extensionId: string, packageId: string, version: string): string {
   return `${extensionId.slice(0, 8)}:${packageId.slice(0, 8)}:${version.slice(0, 24)}`;
+}
+
+function isApprovedHostExecutable(
+  command: string,
+  outsideDriverRuntime: OutsideDriverRuntime | undefined,
+): boolean {
+  if (isAbsolute(command) && APPROVED_HOST_EXECUTABLE_DIRECTORIES.has(dirname(command))) {
+    return true;
+  }
+  const windowsCommand = windowsNativePath(command);
+  if (windowsCommand === undefined || !/\.exe$/iu.test(windowsCommand)) return false;
+  if (outsideDriverRuntime !== undefined) {
+    const runtimePath = windowsNativePath(outsideDriverRuntime.path);
+    if (runtimePath !== undefined && windowsCommand.toLowerCase() === runtimePath.toLowerCase()) {
+      return true;
+    }
+  }
+  const directory = win32.dirname(windowsCommand).toLowerCase();
+  const approved = new Set(approvedWindowsMcpHostDirectories().map((entry) => entry.toLowerCase()));
+  return approved.has(directory);
 }

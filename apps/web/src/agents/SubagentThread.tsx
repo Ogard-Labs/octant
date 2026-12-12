@@ -4,7 +4,7 @@ import {
   type AgentRunClient,
   type AgentRunParentSummaryResponse,
 } from "@octant/client-runtime/agent-run-client";
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useContext, useEffect, useMemo, useRef, useState } from "react";
 import { ComposerInput } from "../composer/ComposerInput";
 import { ThreadComposer, type ThreadComposerActions } from "../composer/ThreadComposer";
 import { relativeTimeLabel } from "../lib/relativeTime";
@@ -15,13 +15,16 @@ import { OctantAlert } from "../ui/base/OctantAlert";
 import { OctantButton } from "../ui/base/OctantButton";
 import { OctantEmpty } from "../ui/base/OctantEmpty";
 import type { AgentResultReviewRequest } from "../gitHistory/SavedAgentReview";
+import { ThreadConnectionLostContext } from "../transcript/ThreadConnectionNotice";
 import { AgentRunResults } from "./AgentRunResults";
+import { ChildRunRequests, type ChildRunInteractionsClient } from "./ChildRunRequests";
 import { buildAgentHierarchyModel, isActiveAgentHierarchyStatus } from "./buildAgentHierarchyModel";
 import { SubagentStatusIcon, subagentRoleWord, subagentStatusWord } from "./subagentStatus";
 import { subagentTranscript } from "./subagentTranscript";
 import { useAgentRunControlCommands } from "./useAgentRunControlCommands";
 import { useAgentRunConversation } from "./useAgentRunConversation";
 import "./subagent-thread.css";
+import { useComposerSendKeys } from "../composer/composerSendKey";
 
 const ACTIVE_REFRESH_MS = 2_000;
 const IDLE_REFRESH_MS = 30_000;
@@ -51,11 +54,18 @@ export function SubagentThread(props: {
   readonly onOpenParent?: (() => void) | undefined;
   /** Opens a result's captured comparison in Review (Code). */
   readonly onReviewChanges?: ((request: AgentResultReviewRequest) => void) | undefined;
+  /**
+   * Reads and answers the approvals and questions this agent waits on. They
+   * are its parent thread's pending requests, so an answer here settles the
+   * same card the parent shows.
+   */
+  readonly requests?: ChildRunInteractionsClient | undefined;
 }) {
   const [read, setRead] = useState<AgentRunParentSummaryResponse>();
   const [status, setStatus] = useState<"loading" | "ready" | "error">("loading");
   const [errorMessage, setErrorMessage] = useState<string>();
   const [draft, setDraft] = useState("");
+  const sendKeys = useComposerSendKeys();
   const [sending, setSending] = useState(false);
   const [notice, setNotice] = useState<string>();
   const issuedRead = useRef(0);
@@ -129,6 +139,11 @@ export function SubagentThread(props: {
     [conversation.conversation],
   );
   const controls = useAgentRunControlCommands(props.client, readSummary);
+  const connectionLost = useContext(ThreadConnectionLostContext);
+  const ownEntries = useMemo(
+    () => entries.filter((entry) => String(entry.runId) === props.runId),
+    [entries, props.runId],
+  );
 
   const lineage = (
     <p className="subagent-thread__lineage">
@@ -332,6 +347,14 @@ export function SubagentThread(props: {
         </ol>
       </div>
       <footer className="subagent-thread__footer thread-column">
+        {props.requests === undefined || !active ? null : (
+          <ChildRunRequests
+            client={props.requests}
+            disconnected={connectionLost || conversation.reconnecting}
+            entries={ownEntries}
+            threadId={String(props.parentThreadId)}
+          />
+        )}
         {conversation.reconnecting ? (
           <OctantAlert layout="row" tone="neutral">
             Reconnecting. Showing what it reported so far.
@@ -398,11 +421,7 @@ export function SubagentThread(props: {
                     disabled={sending || disabledReason !== undefined}
                     onChange={(event) => setDraft(event.target.value)}
                     onKeyDown={(event) => {
-                      if (
-                        event.key === "Enter" &&
-                        !event.shiftKey &&
-                        !event.nativeEvent.isComposing
-                      ) {
+                      if (sendKeys.intentOf(event, draft) !== undefined) {
                         event.preventDefault();
                         void send();
                       }

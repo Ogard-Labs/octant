@@ -49,6 +49,19 @@ export const BrowserProfileClearScope = Schema.Literals(["cookies", "all"]);
 export type BrowserProfileClearScope = typeof BrowserProfileClearScope.Type;
 
 /**
+ * Outcome of cleaning up a profile's scoped passkey / WebAuthn state when the
+ * profile is signed out (`all`) or its Project is purged. Never carries a
+ * credential id, account name, user handle or site.
+ */
+export const BrowserProfilePasskeyCleanupStatus = Schema.Literals([
+  "cleared",
+  "not-applicable",
+  "unavailable",
+  "partial-failure",
+]);
+export type BrowserProfilePasskeyCleanupStatus = typeof BrowserProfilePasskeyCleanupStatus.Type;
+
+/**
  * One stored profile as Settings lists it. The size is what the profile
  * occupies on disk; the host never reads a cookie to produce it.
  */
@@ -61,15 +74,27 @@ export type BrowserProfileSummary = typeof BrowserProfileSummary.Type;
 
 /** A browser installed on this Mac whose cookies a person can import. */
 export const CookieImportBrowserId = Schema.Literals([
+  "safari",
   "chrome",
   "chromium",
   "brave",
   "edge",
   "vivaldi",
   "arc",
+  "opera",
+  "dia",
   "firefox",
+  "zen",
+  "librewolf",
 ]);
 export type CookieImportBrowserId = typeof CookieImportBrowserId.Type;
+
+/**
+ * Whether Octant can read this browser's cookie store as-is, or needs an
+ * optional macOS privacy permission first.
+ */
+export const CookieImportSourceAccess = Schema.Literals(["ready", "full-disk-access-required"]);
+export type CookieImportSourceAccess = typeof CookieImportSourceAccess.Type;
 
 /** A website to import, as a host or a pasted address; the host decides what it names. */
 const ImportSite = Schema.Trimmed.check(Schema.isNonEmpty(), Schema.isMaxLength(512));
@@ -87,6 +112,7 @@ export const CookieImportSource = Schema.Struct({
   browser: CookieImportBrowserId,
   label: Schema.Trimmed.check(Schema.isNonEmpty(), Schema.isMaxLength(64)),
   profiles: Schema.Array(CookieImportSourceProfile).check(Schema.isMaxLength(64)),
+  access: Schema.optional(CookieImportSourceAccess),
 });
 export type CookieImportSource = typeof CookieImportSource.Type;
 
@@ -145,14 +171,17 @@ export type BrowserProfilesCommand = typeof BrowserProfilesCommand.Type;
 /**
  * Why an import found nothing to import: `source-not-found` is a browser or
  * profile that is not on this Mac, `keychain-refused` is a Keychain prompt the
- * person declined (or could not answer), and `source-unreadable` is a cookie
- * database Octant could not open or decrypt.
+ * person declined (or could not answer), `full-disk-access-required` is a
+ * Safari store protected until the person grants Full Disk Access in macOS
+ * System Settings, and `source-unreadable` is a cookie store Octant could not
+ * open or decrypt.
  */
 export const BrowserProfilesRefusalReason = Schema.Literals([
   "unauthorized",
   "invalid",
   "source-not-found",
   "keychain-refused",
+  "full-disk-access-required",
   "source-unreadable",
   ...BrowserProfileRefusalReason.literals,
 ]);
@@ -172,6 +201,7 @@ export const BrowserProfilesResult = Schema.Union([
     kind: Schema.Literal("browser-profile-cleared"),
     profile: StoredBrowserProfile,
     scope: BrowserProfileClearScope,
+    passkeyCleanup: Schema.optional(BrowserProfilePasskeyCleanupStatus),
   }),
   Schema.Struct({
     kind: Schema.Literal("browser-cookie-sources"),
@@ -208,6 +238,7 @@ export const BrowserProfileCleared = Schema.Struct({
   kind: Schema.Literal("browser-profile-cleared"),
   profile: StoredBrowserProfile,
   scope: BrowserProfileClearScope,
+  passkeyCleanup: Schema.optional(BrowserProfilePasskeyCleanupStatus),
 });
 export type BrowserProfileCleared = typeof BrowserProfileCleared.Type;
 

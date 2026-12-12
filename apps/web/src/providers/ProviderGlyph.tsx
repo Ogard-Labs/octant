@@ -1,5 +1,5 @@
 import type { ProviderDriverKind } from "@octant/contracts";
-import { providerGlyphColorForKind } from "@octant/theme";
+import { PROVIDER_GLYPH_COLOR_FALLBACKS, providerGlyphColorForKind } from "@octant/theme";
 import type { CSSProperties, ReactNode } from "react";
 import { PROVIDER_LOGOS } from "./providerLogoPaths";
 
@@ -60,6 +60,11 @@ export function ProviderGlyph(props: ProviderGlyphProps) {
       aria-hidden="true"
       className={className}
       data-driver-kind={props.driverKind}
+      // A logo with no colour of its own says so, so a surface whose own icons
+      // are brighter than the secondary ink can give it theirs.
+      {...(PROVIDER_GLYPH_COLOR_FALLBACKS[props.driverKind] === undefined
+        ? { "data-ink-mark": "" }
+        : {})}
       focusable="false"
       height={size}
       style={{ "--provider-glyph-color": providerGlyphColor(props.driverKind) } as CSSProperties}

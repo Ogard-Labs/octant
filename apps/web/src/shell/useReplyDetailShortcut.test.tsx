@@ -11,8 +11,8 @@ function Shortcut(props: { readonly onCycle: () => boolean }) {
 function pressReplyDetailChord(): KeyboardEvent {
   const apple = isApplePlatform();
   const event = new KeyboardEvent("keydown", {
-    key: "D",
-    shiftKey: true,
+    key: "r",
+    altKey: true,
     metaKey: apple,
     ctrlKey: !apple,
     cancelable: true,
@@ -22,7 +22,7 @@ function pressReplyDetailChord(): KeyboardEvent {
 }
 
 describe("the reply detail shortcut", () => {
-  it("changes the thread in front on Mod+Shift+D and keeps the key from the browser", () => {
+  it("changes the thread in front on Mod+Alt+R and keeps the key from the browser", () => {
     const onCycle = vi.fn(() => true);
     render(<Shortcut onCycle={onCycle} />);
     const event = pressReplyDetailChord();

@@ -24,11 +24,14 @@ import {
 import { Schema } from "effect";
 const decodeCodeDigest = Schema.decodeUnknownSync(CodeDigest);
 import { OctantCheckbox } from "../ui/base/OctantCheckbox";
+import { OctantCollapsible } from "../ui/base/OctantCollapsible";
 import { ClipboardCheck, MessageCircle } from "../ui/icons";
-import { Markdown } from "../markdown/Markdown";
+import { PullRequestMarkdown, ReviewFindingBadge, firstPlainLine } from "./pullRequestMarkdown";
 import "./project-pull-request-review.css";
 import { useState } from "react";
-import { OctantBadge, type OctantBadgeProps } from "../ui/base/OctantBadge";
+import type { StatusTone } from "@octant/theme/status-presentation";
+import { OctantBadge } from "../ui/base/OctantBadge";
+import { OctantStatusChip } from "../ui/base/OctantStatusChip";
 import { OctantButton } from "../ui/base/OctantButton";
 import { OctantTextarea } from "../ui/base/OctantTextarea";
 import { OctantAlert } from "../ui/base/OctantAlert";
@@ -43,16 +46,13 @@ const REVIEW_STATE_LABELS: Record<CodePullRequestReviewOpinion["state"], string>
   unknown: "Unknown state",
 };
 
-const REVIEW_STATE_VARIANTS: Record<
-  CodePullRequestReviewOpinion["state"],
-  NonNullable<OctantBadgeProps["variant"]>
-> = {
-  approved: "success",
-  "changes-requested": "destructive",
-  commented: "secondary",
-  dismissed: "outline",
-  pending: "warning",
-  unknown: "secondary",
+const REVIEW_STATE_TONES: Record<CodePullRequestReviewOpinion["state"], StatusTone> = {
+  approved: "positive",
+  "changes-requested": "negative",
+  commented: "neutral",
+  dismissed: "neutral",
+  pending: "neutral",
+  unknown: "neutral",
 };
 
 export interface PullRequestConversationProps {
@@ -74,7 +74,7 @@ export function PullRequestConversation(props: PullRequestConversationProps) {
       <section aria-label="Pull request reviews" className="code-pr-review__section">
         <header className="code-pr-review__section-header">
           <span className="code-pr-review__section-heading">
-            <ClipboardCheck aria-hidden="true" size={14} />
+            <ClipboardCheck aria-hidden="true" size={16} />
             <h2>
               Reviews <span className="code-pr-review__section-count">{props.reviews.length}</span>
             </h2>
@@ -89,15 +89,17 @@ export function PullRequestConversation(props: PullRequestConversationProps) {
         ) : (
           <ul className="code-pr-review__reviews">
             {props.reviews.map((review, index) => (
-              <li key={`${review.author}-${index}`}>
-                <strong>{review.author.length === 0 ? "Unknown reviewer" : review.author}</strong>
-                <OctantBadge variant={REVIEW_STATE_VARIANTS[review.state]}>
-                  {REVIEW_STATE_LABELS[review.state]}
-                </OctantBadge>
-                {review.body.length === 0 ? null : (
-                  <Markdown body={review.body} className="code-pr-review__prose" />
-                )}
-              </li>
+              <ConversationItem
+                author={review.author.length === 0 ? "Unknown reviewer" : review.author}
+                badge={
+                  <OctantStatusChip tone={REVIEW_STATE_TONES[review.state]}>
+                    {REVIEW_STATE_LABELS[review.state]}
+                  </OctantStatusChip>
+                }
+                body={review.body}
+                defaultOpen={props.reviews.length <= 4 || index >= props.reviews.length - 2}
+                key={`${review.author}-${index}`}
+              />
             ))}
           </ul>
         )}
@@ -105,7 +107,7 @@ export function PullRequestConversation(props: PullRequestConversationProps) {
       <section aria-label="Pull request comments" className="code-pr-review__section">
         <header className="code-pr-review__section-header">
           <span className="code-pr-review__section-heading">
-            <MessageCircle aria-hidden="true" size={14} />
+            <MessageCircle aria-hidden="true" size={16} />
             <h2>
               Comments{" "}
               <span className="code-pr-review__section-count">{props.comments.length}</span>
@@ -118,17 +120,69 @@ export function PullRequestConversation(props: PullRequestConversationProps) {
         ) : (
           <ul className="code-pr-review__comments">
             {props.comments.map((comment, index) => (
-              <li key={`${comment.author}-${index}`}>
-                <strong>{comment.author.length === 0 ? "Unknown author" : comment.author}</strong>
-                {comment.body.length === 0 ? null : (
-                  <Markdown body={comment.body} className="code-pr-review__prose" />
-                )}
-              </li>
+              <ConversationItem
+                author={comment.author.length === 0 ? "Unknown author" : comment.author}
+                body={comment.body}
+                defaultOpen={props.comments.length <= 4 || index >= props.comments.length - 2}
+                key={`${comment.author}-${index}`}
+              />
             ))}
           </ul>
         )}
       </section>
     </div>
+  );
+}
+
+function ConversationItem(props: {
+  readonly author: string;
+  readonly badge?: React.ReactNode;
+  readonly body: string;
+  readonly defaultOpen: boolean;
+}) {
+  const [open, setOpen] = useState(props.defaultOpen);
+  const initial = [...props.author][0]?.toUpperCase() ?? "?";
+  const hasBody = props.body.trim().length > 0;
+  const preview = !open && hasBody ? firstPlainLine(props.body) : "";
+  if (!hasBody) {
+    return (
+      <li>
+        <div className="pr-comment__head">
+          <span aria-hidden="true" className="pr-comment__avatar">
+            {initial}
+          </span>
+          <strong className="pr-comment__author">{props.author}</strong>
+          {props.badge}
+        </div>
+      </li>
+    );
+  }
+  return (
+    <li>
+      <OctantCollapsible
+        chevron="end"
+        chevronSize={12}
+        className="pr-comment"
+        onToggle={(event) => setOpen(event.currentTarget.open)}
+        open={open}
+        summary={
+          <span className="pr-comment__head">
+            <span aria-hidden="true" className="pr-comment__avatar">
+              {initial}
+            </span>
+            <strong className="pr-comment__author">{props.author}</strong>
+            {props.badge}
+            <ReviewFindingBadge body={props.body} />
+            {preview.length === 0 ? null : <span className="pr-comment__preview">{preview}</span>}
+          </span>
+        }
+        summaryClassName="pr-comment__trigger"
+      >
+        <div className="pr-comment__body">
+          <PullRequestMarkdown body={props.body} className="code-pr-review__prose" />
+        </div>
+      </OctantCollapsible>
+    </li>
   );
 }
 
@@ -176,12 +230,10 @@ const FINDING_SEVERITY_LABELS: Readonly<Record<CodeReviewFinding["severity"], st
   note: "Note",
 };
 
-const FINDING_SEVERITY_VARIANTS: Readonly<
-  Record<CodeReviewFinding["severity"], NonNullable<OctantBadgeProps["variant"]>>
-> = {
-  error: "destructive",
-  warning: "warning",
-  note: "secondary",
+const FINDING_SEVERITY_TONES: Readonly<Record<CodeReviewFinding["severity"], StatusTone>> = {
+  error: "negative",
+  warning: "neutral",
+  note: "neutral",
 };
 
 function findingProvenanceText(finding: CodeReviewFinding): string | undefined {
@@ -330,13 +382,15 @@ export function CodeReviewPane(props: CodeReviewPaneProps) {
                   </label>
                 ) : null}
                 <div className="pr-reviewer-finding__badges">
-                  <OctantBadge variant={FINDING_SEVERITY_VARIANTS[finding.severity]}>
+                  <OctantStatusChip tone={FINDING_SEVERITY_TONES[finding.severity]}>
                     {FINDING_SEVERITY_LABELS[finding.severity]}
-                  </OctantBadge>
+                  </OctantStatusChip>
                   {finding.author.kind === "agent" ? (
                     <OctantBadge variant="secondary">Agent review</OctantBadge>
                   ) : null}
-                  {staleAnchor ? <OctantBadge variant="warning">Stale anchor</OctantBadge> : null}
+                  {staleAnchor ? (
+                    <OctantStatusChip tone="neutral">Stale anchor</OctantStatusChip>
+                  ) : null}
                 </div>
                 <strong>{finding.summary}</strong>
                 {provenanceText === undefined ? null : (

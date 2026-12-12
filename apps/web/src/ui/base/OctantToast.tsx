@@ -1,17 +1,19 @@
-import { useEffect, useRef, useState, type FocusEvent } from "react";
+import { Fragment, useEffect, useRef, useState, type FocusEvent } from "react";
 import { CircleAlert, CircleCheck, Info, TriangleAlert, X } from "../icons";
 import { OctantButton, OctantIconButton } from "./OctantButton";
+
+export interface OctantToastAction {
+  readonly label: string;
+  readonly onSelect: () => void;
+  /** An action that acts where the person is, such as Undo, draws no leave-arrow. */
+  readonly inPlace?: boolean;
+}
 
 export interface OctantToastProps {
   readonly title: string;
   readonly detail: string;
   readonly tone?: "neutral" | "success" | "warning" | "danger";
-  readonly action?: {
-    readonly label: string;
-    readonly onSelect: () => void;
-    /** An action that acts where the person is, such as Undo, draws no leave-arrow. */
-    readonly inPlace?: boolean;
-  };
+  readonly action?: OctantToastAction | ReadonlyArray<OctantToastAction>;
   readonly onDismiss: () => void;
   /**
    * A notice that only reports something done leaves by itself after this
@@ -21,6 +23,13 @@ export interface OctantToastProps {
    * as the person did not go and close it.
    */
   readonly leavesAfterMs?: number;
+  /**
+   * A notice that stands for as long as a condition does (a lost connection, an
+   * offer waiting on the person). A native Browser page leaves the window only
+   * where such a notice stands over it, and the window-wide overlay report to
+   * the desktop host does not count it.
+   */
+  readonly lasting?: boolean;
 }
 
 export function OctantToast({
@@ -30,12 +39,15 @@ export function OctantToast({
   action,
   onDismiss,
   leavesAfterMs,
+  lasting,
 }: OctantToastProps) {
   // The pointer and the keyboard each hold the notice. As one flag, the
   // pointer leaving let go of a notice the keyboard was still on.
   const [pointerOn, setPointerOn] = useState(false);
   const [focusOn, setFocusOn] = useState(false);
   const held = pointerOn || focusOn;
+  const actions: ReadonlyArray<OctantToastAction> =
+    action === undefined ? [] : "label" in action ? [action] : action;
   const dismiss = useRef(onDismiss);
   dismiss.current = onDismiss;
   useEffect(() => {
@@ -63,26 +75,32 @@ export function OctantToast({
           ? TriangleAlert
           : Info;
   return (
-    <div className="toast" data-tone={tone} role={tone === "danger" ? "alert" : "status"} {...hold}>
+    <div
+      className="toast"
+      data-lasting={lasting === true ? "true" : undefined}
+      data-tone={tone}
+      role={tone === "danger" ? "alert" : "status"}
+      {...hold}
+    >
       <Icon aria-hidden="true" className="toast__icon" size={16} />
       <div className="toast__content">
         <strong className="toast-title">{title}</strong>
         <p>
           {detail}
-          {action === undefined ? null : (
-            <>
+          {actions.map((entry) => (
+            <Fragment key={entry.label}>
               {" "}
               <OctantButton
                 className="toast__action"
-                onClick={action.onSelect}
+                onClick={entry.onSelect}
                 type="button"
                 variant="link"
               >
-                {action.label}
-                {action.inPlace === true ? null : <span aria-hidden="true">↗</span>}
+                {entry.label}
+                {entry.inPlace === true ? null : <span aria-hidden="true">↗</span>}
               </OctantButton>
-            </>
-          )}
+            </Fragment>
+          ))}
         </p>
       </div>
       <OctantIconButton
@@ -92,7 +110,7 @@ export function OctantToast({
         size="icon-sm"
         type="button"
       >
-        <X aria-hidden="true" size={14} />
+        <X aria-hidden="true" size={16} />
       </OctantIconButton>
     </div>
   );

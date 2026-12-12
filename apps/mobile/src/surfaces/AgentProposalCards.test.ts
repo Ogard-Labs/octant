@@ -247,9 +247,9 @@ describe("Routine proposal on the phone", () => {
     expect(container.textContent).toContain("Morning triage");
     expect(container.textContent).toContain("Triage new issues.");
     expect(container.textContent).toContain("Every hour");
-    expect(choices(container)).toEqual(["Create routine", "Decline"]);
+    expect(choices(container)).toEqual(["Create automation", "Decline"]);
 
-    await press(container, "Create routine");
+    await press(container, "Create automation");
 
     expect(answers).toEqual([
       {
@@ -292,7 +292,7 @@ describe("Routine proposal on the phone", () => {
       }),
     );
 
-    await press(container, "Create routine");
+    await press(container, "Create automation");
 
     expect(answers.map((entry) => entry.body)).toEqual([{ proposalId, decision: "confirm" }]);
     expect(container.querySelector('[data-testid="mobile-routine-proposal"]')).toBeNull();
@@ -351,13 +351,13 @@ describe("Routine proposal on the phone", () => {
       }),
     );
 
-    await press(container, "Create routine");
+    await press(container, "Create automation");
 
     expect(
       container.querySelector('[data-testid="mobile-routine-proposal-failed"]')?.textContent,
     ).toContain("The answer could not be saved; nothing was changed. Try again.");
     expect(container.querySelector('[data-testid="mobile-routine-proposal"]')).not.toBeNull();
-    expect(choices(container)).toEqual(["Dismiss", "Create routine", "Decline"]);
+    expect(choices(container)).toEqual(["Dismiss", "Create automation", "Decline"]);
 
     await press(container, "Decline");
 
@@ -367,6 +367,55 @@ describe("Routine proposal on the phone", () => {
     ]);
     expect(container.querySelector('[data-testid="mobile-routine-proposal"]')).toBeNull();
     expect(container.querySelector('[data-testid="mobile-routine-proposal-failed"]')).toBeNull();
+  });
+
+  it("shows that each run is a turn in this thread", async () => {
+    const { transport } = routineHost({
+      mode: "code",
+      displayName: "Hourly triage",
+      taskPrompt: "Triage new issues.",
+      trigger: { kind: "interval", intervalMinutes: 60, anchorAt: "2026-11-20T09:00:00.000Z" },
+      missedRunPolicy: "skip",
+      targetPolicy: "same-thread",
+      firstRunAt: "2026-11-20T10:00:00.000Z",
+    });
+    const container = await render(
+      createElement(RoutineProposalCard, {
+        transport,
+        threadId,
+        actsAsHostPerson: true,
+        authenticator: confirming(),
+        refreshIntervalMs: 60_000,
+      }),
+    );
+
+    expect(container.textContent).toContain("Each run is a new turn in this thread");
+    expect(container.textContent).not.toContain("follow-up");
+    expect(choices(container)).toEqual(["Create automation", "Decline"]);
+  });
+
+  it("names the level a Work proposal's runs take instead of saying they ask first", async () => {
+    const { transport } = routineHost({
+      mode: "code",
+      displayName: "New thread each hour",
+      taskPrompt: "Triage new issues.",
+      trigger: { kind: "interval", intervalMinutes: 60, anchorAt: "2026-11-20T09:00:00.000Z" },
+      missedRunPolicy: "skip",
+      runLevel: "full-access",
+      firstRunAt: "2026-11-20T10:00:00.000Z",
+    });
+    const container = await render(
+      createElement(RoutineProposalCard, {
+        transport,
+        threadId,
+        actsAsHostPerson: true,
+        authenticator: confirming(),
+        refreshIntervalMs: 60_000,
+      }),
+    );
+
+    expect(container.textContent).toContain("with this prompt, at Full access.");
+    expect(container.textContent).not.toContain("asks before it changes anything");
   });
 
   it("names the zone a weekly routine repeats in, and the phone's own when they differ", async () => {
@@ -432,7 +481,7 @@ describe("Routine proposal on the phone", () => {
 
     expect(container.textContent).toContain("Nightly build");
     expect(container.textContent).toContain("The build is red until the fix lands.");
-    expect(choices(container)).toEqual(["Pause routine", "Keep it"]);
+    expect(choices(container)).toEqual(["Pause automation", "Keep it"]);
 
     await press(container, "Keep it");
 

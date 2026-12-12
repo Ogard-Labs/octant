@@ -4,6 +4,7 @@ import "../styles/project-overview.css";
 import type { KeyProviderDriverKinds, PermissionMode } from "@octant/contracts/providers";
 import type { DesignSystemChoice } from "@octant/contracts/design-systems";
 import type { AutoReviewer } from "@octant/contracts/shield";
+import { crossProjectThreadsOpen } from "@octant/domain";
 import { createDesktopPaneClient } from "@octant/client-runtime/desktop-pane-client";
 import { createProjectRepositoriesClient } from "@octant/client-runtime/project-repositories-client";
 import { createProjectTerminalClient } from "@octant/client-runtime/project-terminal-client";
@@ -22,7 +23,7 @@ import type { CanvasDesignBrand } from "@octant/contracts/canvas";
 import type { DesktopRecipe, DesktopRecipeKeyChange } from "@octant/contracts/desktop-lease";
 import type { ProjectColor, ProjectProviderPolicy } from "@octant/contracts/projects";
 import type { ProviderInstance } from "@octant/contracts/providers";
-import { ChevronDown, Ellipsis, SquarePen } from "../ui/icons";
+import { Ellipsis, SquarePen } from "../ui/icons";
 import {
   Children,
   lazy,
@@ -57,6 +58,7 @@ import { ProjectFoldersSection } from "./ProjectFoldersSection";
 import type { ExtraFolderChange, ProjectChange } from "./useProjectController";
 import { ProjectDesktopRecipeSection } from "./ProjectDesktopRecipeSection";
 import { ProjectAutoReviewerSection } from "./ProjectAutoReviewerSection";
+import { KeptGenerationChoice } from "./KeptGenerationChoice";
 import { ProjectPullRequestReviewerSection } from "../code/PullRequestReviewerSettings";
 
 const LazyProjectLinearTargetSection = lazy(() =>
@@ -84,6 +86,8 @@ import {
 import { ProjectInstructionsSettings } from "../settings/OctantInstructionsSettings";
 import { OctantAlert } from "../ui/base/OctantAlert";
 import { OctantDialogPresence } from "../ui/base/OctantDialogPresence";
+
+import { ProjectOverviewInspector, ProjectSettingRowSlotContext } from "./ProjectOverviewInspector";
 
 export interface ProjectOverviewProps {
   readonly allowRootRelink?: boolean;
@@ -117,10 +121,10 @@ export interface ProjectOverviewProps {
   readonly onRename: (projectId: ProjectId, name: string) => Promise<boolean>;
   /** Absent when the host cannot accept a colour change; the tile is then only a mark. */
   /**
-   * Whether this page is the active surface. Open in and the Project actions
-   * stand in a thread's header, and a page has none, so the active Project
-   * page offers their places in its own toolbar: the Run in choice stays
-   * reachable outside a thread.
+   * Whether this page is the active surface. The Project actions stand in a
+   * thread's header, and a page has none, so the active Project page offers
+   * their place in its own toolbar: the Run in choice stays reachable outside
+   * a thread.
    */
   readonly offersPaneActions?: boolean;
   readonly onColorChange?: (projectId: ProjectId, color: ProjectColor | null) => Promise<boolean>;
@@ -239,7 +243,7 @@ function ProjectPageMark(props: { readonly project: ProjectOverviewProps["projec
     <ProjectIcon
       fallback={<ProjectTile project={props.project} />}
       projectId={String(props.project.id)}
-      size={24}
+      size={20}
     />
   );
 }
@@ -256,6 +260,7 @@ export function ProjectOverview(props: ProjectOverviewProps) {
   const [relinkStatus, setRelinkStatus] = useState("");
   const [relinkFailed, setRelinkFailed] = useState(false);
   const [picking, setPicking] = useState(false);
+  const [modeRows, setModeRows] = useState<HTMLElement | null>(null);
   const archived = props.project.lifecycle === "archived";
   const connectionStale = props.connectionStale === true;
   const allowRootRelink = props.allowRootRelink !== false;
@@ -549,7 +554,7 @@ export function ProjectOverview(props: ProjectOverviewProps) {
             {props.offersPaneActions === true ? <PaneActionsPlaces /> : null}
             {props.onNewThread === undefined || archived || connectionStale ? null : (
               <OctantButton onClick={props.onNewThread} size="sm" type="button" variant="solid">
-                <SquarePen aria-hidden="true" size={14} />
+                <SquarePen aria-hidden="true" size={16} />
                 {props.project.type === "chat" ? "New chat" : "New thread"}
               </OctantButton>
             )}
@@ -719,7 +724,9 @@ export function ProjectOverview(props: ProjectOverviewProps) {
           {props.project.type === "chat" && props.chatOverview !== undefined ? (
             props.chatOverview
           ) : props.project.type === "code" && props.codeOverview !== undefined ? (
-            props.codeOverview
+            <ProjectSettingRowSlotContext.Provider value={modeRows}>
+              {props.codeOverview}
+            </ProjectSettingRowSlotContext.Provider>
           ) : props.project.type === "work" && props.workOverview !== undefined ? (
             <div className="project-overview__stack">
               {props.workOverview}
@@ -850,6 +857,11 @@ export function ProjectOverview(props: ProjectOverviewProps) {
             )}
           </ProjectOverviewGroup>
           <ProjectOverviewGroup label="Access and limits">
+            {/* The Code overview draws Planner and workers here: how the
+                Project's work is started stands with what it may reach. */}
+            {props.project.type === "code" && props.codeOverview !== undefined ? (
+              <div className="project-overview__mode-rows" ref={setModeRows} />
+            ) : null}
             {props.project.type !== "chat" && props.onProviderPolicyChange !== undefined ? (
               <ProjectOverviewInspector
                 key={`${String(props.project.id)}-providers`}
@@ -884,7 +896,7 @@ export function ProjectOverview(props: ProjectOverviewProps) {
             {props.onAgentMemoryWritesChange === undefined ? null : (
               <AgentMemoryWritesSetting
                 disabled={archived || connectionStale}
-                enabled={props.project.agentMemoryWrites === "enabled"}
+                enabled={props.project.agentMemoryWrites !== "disabled"}
                 onChange={(enabled) => props.onAgentMemoryWritesChange?.(props.project.id, enabled)}
               />
             )}
@@ -892,7 +904,7 @@ export function ProjectOverview(props: ProjectOverviewProps) {
             props.onCrossProjectThreadReadsChange === undefined ? null : (
               <CrossProjectThreadReadsSetting
                 disabled={archived || connectionStale}
-                enabled={props.project.crossProjectThreadReads === "enabled"}
+                enabled={crossProjectThreadsOpen(props.project)}
                 onChange={(enabled) =>
                   props.onCrossProjectThreadReadsChange?.(props.project.id, enabled)
                 }
@@ -1017,7 +1029,7 @@ export function ProjectOverview(props: ProjectOverviewProps) {
             ) : null}
             {props.project.type === "code" && props.onCodeIssueUpdatesChange !== undefined ? (
               <LinkedIssueSettings
-                agentsMayUpdate={props.project.agentsMayUpdateIssues === true}
+                agentsMayUpdate={props.project.agentsMayUpdateIssues !== false}
                 disabled={archived || connectionStale}
                 keepCurrent={props.project.keepLinkedIssuesCurrent === true}
                 onChange={(change) => props.onCodeIssueUpdatesChange?.(props.project.id, change)}
@@ -1034,7 +1046,8 @@ export function ProjectOverview(props: ProjectOverviewProps) {
                 }
               />
             ) : null}
-            {props.project.type === "code" && props.onDesktopRecipeChange !== undefined ? (
+            {(props.project.type === "code" || props.project.type === "work") &&
+            props.onDesktopRecipeChange !== undefined ? (
               <ProjectOverviewInspector
                 key={`${String(props.project.id)}-desktop-recipe`}
                 label="Disposable desktop"
@@ -1097,7 +1110,7 @@ const STATUS_FILE_RULE =
   "Keep a STATUS.md in this folder. Threads read it and update it, and dated follow-ups become reminders. Off: Octant writes nothing to the folder.";
 
 const DEVELOPER_TOOLS_RULE =
-  "Show this Project's terminal and its Run, Test and Dev actions. Threads can still run commands and Git either way; this only changes what you see.";
+  "Show this Project's Run, Test and Dev actions. Its terminal shows either way, and threads can still run commands and Git; this only changes what you see.";
 
 /**
  * The opt-in for the STATUS.md Octant keeps in a Work folder. Not offered for
@@ -1173,17 +1186,18 @@ function CrossProjectThreadReadsSetting(props: {
     <section className="project-overview-inspector">
       <div className="project-overview-inspector__row">
         <div>
-          <h3>Thread reads from other Projects</h3>
+          <h3>Agents from other Projects</h3>
           <p id={descriptionId}>
-            Let threads you start in other Projects on this computer read recent conversation text
-            here, subject to this Project's provider access rule. Off by default.
+            Let agents in other Projects on this computer read the threads here, start threads, and
+            message, stop and organize them, subject to this Project's provider access rule. On by
+            default, except in a Project with a provider rule.
           </p>
         </div>
         <OctantSwitch
           checked={props.enabled}
           describedBy={descriptionId}
           disabled={props.disabled || pending}
-          label="Agents in other Projects may read threads here"
+          label="Agents in other Projects may read and work with threads here"
           onCheckedChange={(enabled) => run(() => props.onChange(enabled))}
         />
       </div>
@@ -1216,48 +1230,6 @@ function AgentMemoryWritesSetting(props: {
           label="Agents may write Project memory without asking"
           onCheckedChange={(enabled) => run(() => props.onChange(enabled))}
         />
-      </div>
-      {failed ? <OctantAlert tone="warning">Could not update this setting.</OctantAlert> : null}
-    </section>
-  );
-}
-
-/**
- * The model a person told a thread of this Project to keep using
- * ("Don't ask again" on the generation card). It is shown only while one is kept,
- * because the card is where a model is chosen; here the person takes the
- * standing permission back.
- */
-function KeptGenerationChoice(props: {
-  readonly disabled: boolean;
-  readonly media: "image" | "video";
-  readonly modelId: string;
-  readonly onAskAgain: () => Promise<boolean> | undefined;
-}) {
-  const { pending, failed, run } = useSettingToggleFeedback();
-  const label = props.media === "image" ? "Image generation" : "Video generation";
-  const output = props.media === "image" ? "images" : "video clips";
-  const unit = props.media === "image" ? "image" : "clip";
-  return (
-    <section aria-label={label} className="project-overview-inspector">
-      <div className="project-overview-inspector__row">
-        <div>
-          <h3>{label}</h3>
-          <p>
-            Agents in this Project generate {output} with {props.modelId} without asking, in
-            routines too. Each {unit} is billed to your {props.media} provider. Plan never
-            generates.
-          </p>
-        </div>
-        <OctantButton
-          disabled={props.disabled || pending}
-          onClick={() => run(() => props.onAskAgain())}
-          size="sm"
-          type="button"
-          variant="secondary"
-        >
-          Ask again
-        </OctantButton>
       </div>
       {failed ? <OctantAlert tone="warning">Could not update this setting.</OctantAlert> : null}
     </section>
@@ -1355,9 +1327,9 @@ function LinkedIssueSettings(props: {
 }
 
 /**
- * A Work Project's Developer tools switch: its Project terminal and actions
- * appear when on. Work threads keep the shell and Git at their level either
- * way, so the switch says that it only changes what the Project shows.
+ * A Work Project's Developer tools switch: its actions appear when on. Its
+ * terminal shows either way, and Work threads keep the shell and Git at their
+ * level, so the switch says that it only changes what the Project shows.
  */
 function WorkDeveloperToolsSetting(props: {
   readonly disabled: boolean;
@@ -1371,7 +1343,7 @@ function WorkDeveloperToolsSetting(props: {
       <div className="project-overview-inspector__row">
         <div>
           <h3>Developer tools</h3>
-          <p title={DEVELOPER_TOOLS_RULE}>Show this Project&apos;s terminal and actions.</p>
+          <p title={DEVELOPER_TOOLS_RULE}>Show this Project&apos;s actions.</p>
           <span className="sr-only" id={descriptionId}>
             {DEVELOPER_TOOLS_RULE}
           </span>
@@ -1399,49 +1371,6 @@ function ProjectOverviewGroup(props: { readonly children: ReactNode; readonly la
         {props.label}
       </h2>
       <div className="project-overview__card">{props.children}</div>
-    </section>
-  );
-}
-
-/**
- * A setting row that opens its panel under itself. The whole row is the
- * disclosure, a heading around one button, with a chevron at its end: a
- * "Manage" button on every row said one word fifteen times down the page
- * (December 2026).
- */
-function ProjectOverviewInspector(props: {
-  readonly children: ReactNode;
-  readonly label: string;
-  readonly summary: string;
-}) {
-  const [open, setOpen] = useState(false);
-  const summaryId = useId();
-  return (
-    <section className="project-overview-inspector" data-open={open ? "true" : undefined}>
-      <h3 className="project-overview-inspector__heading">
-        <OctantButton
-          aria-describedby={summaryId}
-          aria-expanded={open}
-          aria-label={`Manage ${props.label}`}
-          className="project-overview-inspector__row project-overview-inspector__toggle"
-          onClick={() => setOpen((current) => !current)}
-          type="button"
-          variant="bare"
-        >
-          <span className="project-overview-inspector__copy">
-            <span className="project-overview-inspector__label">{props.label}</span>
-            <span className="project-overview-inspector__summary" id={summaryId}>
-              {props.summary}
-            </span>
-          </span>
-          <ChevronDown
-            aria-hidden="true"
-            className="project-overview-inspector__chevron"
-            size={16}
-          />
-        </OctantButton>
-      </h3>
-      {open ? <div className="project-overview-inspector__content">{props.children}</div> : null}
     </section>
   );
 }

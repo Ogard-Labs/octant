@@ -387,6 +387,22 @@ Claude Code gets instead, for its life, from the host
 A launch receives the folder through the runtime network seam
 (`ProviderServerAccessPort` in `apps/server/src/network/providerRuntimeNetwork.ts`),
 which the host fills, so no driver reaches the server registry itself.
+At Full access outside Plan, on macOS and Linux, provider runtimes and the
+Octant Harness `fullAccessShell` also receive this wrapper folder when the
+Project has registered servers (`mode: "full-access"`; maintainer decision,
+2026-12-09): registered `Host` blocks (with `IdentityAgent` pinned to Octant's
+host-key-bound socket, `IdentityFile none`, and `<folder>/known_hosts`) come
+first, followed by `Host * !<aliases>` with `Include ~/.ssh/config` and
+`Include /etc/ssh/ssh_config`, and the
+person's `SSH_AUTH_SOCK` stays untouched (`preservePersonAuthSock: true`). That
+routes `ssh <registered-alias>` (including `octant-key` servers) through
+Octant's scoped signer automatically while keeping user and system SSH configs,
+`git` over SSH, and unregistered hosts working unchanged even when either
+config file is absent. Registered aliases enforce agent or `octant-key`
+sign-in (`IdentityFile none`, `BatchMode yes`, and verified `known_hosts`) at
+Full access too, matching Shield registration. At Full access this is an honest
+soft default, not an OS confinement wall: the runtime runs unconfined and could
+still call `/usr/bin/ssh` directly.
 Claude Code's own process runs outside Octant's profile below Full access,
 so a command it runs outside its own sandbox could rewrite the folder; the
 agent socket's host-key check, which lives on the host, still decides what

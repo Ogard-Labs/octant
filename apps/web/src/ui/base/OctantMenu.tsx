@@ -54,19 +54,25 @@ export {
 };
 
 export interface OctantMenuChoiceItemProps {
-  /** The line beside the name: what the choice does, in a few words. */
+  /** Quiet pill badge beside the label, e.g. "Recommended". */
+  readonly badge?: ReactNode;
+  /** The line under the name: what the choice does, in a few words. */
   readonly description?: ReactNode;
   readonly disabled?: boolean;
+  /** Leading semantic icon aligned with the choice's title line. */
+  readonly icon?: ReactNode;
   readonly label: ReactNode;
+  /** The danger ink for the leading icon of a higher-risk choice (Full access),
+   *  the ink its label takes in the composer. It was amber, which now means a
+   *  wait on the person and nothing else. */
+  readonly tone?: "default" | "risk";
   readonly value: string;
 }
 
 /**
- * One choice of an `OctantMenuChoiceList`: its name, then its description on
- * the same line, then the check when it is the chosen one. Its accessible
- * name is the name alone and the description is its description, as on
- * every adapter's item. Picking it closes the menu and returns focus to the
- * trigger.
+ * One choice of an `OctantMenuChoiceList`: optional leading icon, stacked name
+ * (+ optional badge) over its description, and a trailing check on the chosen
+ * item. Picking it closes the menu and returns focus to the trigger.
  */
 export function OctantMenuChoiceItem(props: OctantMenuChoiceItemProps) {
   const id = useId();
@@ -78,14 +84,38 @@ export function OctantMenuChoiceItem(props: OctantMenuChoiceItemProps) {
       disabled={props.disabled === true}
       value={props.value}
     >
-      <span className="whitespace-nowrap" id={`${id}-label`}>
-        {props.label}
-      </span>
-      {props.description === undefined ? null : (
-        <span className="oct-menu-detail" id={`${id}-description`}>
-          {props.description}
+      {props.icon === undefined ? null : (
+        <span
+          aria-hidden="true"
+          className={cn(
+            menuIconColumn,
+            "mt-px",
+            props.tone === "risk"
+              ? "text-(--oct-danger-fg)"
+              : "text-muted-foreground group-data-[checked]:text-foreground",
+          )}
+        >
+          {props.icon}
         </span>
       )}
+      <span className="flex min-w-0 flex-1 flex-col">
+        <span className="inline-flex min-w-0 items-center gap-2 font-medium" id={`${id}-label`}>
+          <span className="truncate">{props.label}</span>
+          {props.badge === undefined ? null : (
+            <>
+              {" "}
+              <span className="inline-flex shrink-0 items-center rounded-sm bg-(--oct-fill-3) px-1 py-px text-[length:var(--oct-text-2xs)] font-medium leading-none text-muted-foreground">
+                {props.badge}
+              </span>
+            </>
+          )}
+        </span>
+        {props.description === undefined ? null : (
+          <span className="oct-menu-detail whitespace-normal leading-snug" id={`${id}-description`}>
+            {props.description}
+          </span>
+        )}
+      </span>
     </DropdownMenuChoiceItem>
   );
 }

@@ -3,13 +3,14 @@ import { LOCAL_HOST_ID } from "@octant/contracts/host";
 import type { ProjectSummary } from "@octant/contracts/projects";
 import { render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
-import type { ComponentProps } from "react";
+import { useContext, type ComponentProps } from "react";
+import { createPortal } from "react-dom";
 import { describe, expect, it, vi } from "vitest";
 import { ProjectIconContext, createProjectIconSource } from "./ProjectIcon";
 import { decodeProjectAction } from "@octant/contracts/projects";
-import { OpenInMenu } from "../environment/OpenInMenu";
 import { ProjectActionButtons } from "./ProjectActionButtons";
 import { ProjectOverview } from "./ProjectOverview";
+import { ProjectSettingRowSlotContext } from "./ProjectOverviewInspector";
 import { ProjectsDirectory } from "./ProjectsDirectory";
 import { ProjectThreadsProvider, type ProjectThreadsAccess } from "./ProjectThreadsSection";
 
@@ -252,7 +253,7 @@ describe("ProjectOverview", () => {
     });
   });
 
-  it("offers every Project a switch, off until chosen, that lets agents write its memory without asking", async () => {
+  it("offers every Project a switch, on until the person turns it off, that lets agents write its memory without asking", async () => {
     const user = userEvent.setup();
     const onAgentMemoryWritesChange = vi.fn(async () => true);
     const chatProject = {
@@ -280,15 +281,15 @@ describe("ProjectOverview", () => {
     const toggle = screen.getByRole("switch", {
       name: "Agents may write Project memory without asking",
     });
-    expect(toggle).not.toBeChecked();
+    expect(toggle).toBeChecked();
     expect(toggle).toHaveAccessibleDescription(/Full access never asks/);
     await user.click(toggle);
-    expect(onAgentMemoryWritesChange).toHaveBeenCalledWith(chatProject.id, true);
+    expect(onAgentMemoryWritesChange).toHaveBeenCalledWith(chatProject.id, false);
 
-    rerender(overview({ ...chatProject, agentMemoryWrites: "enabled" } as ProjectSummary));
+    rerender(overview({ ...chatProject, agentMemoryWrites: "disabled" } as ProjectSummary));
     expect(
       screen.getByRole("switch", { name: "Agents may write Project memory without asking" }),
-    ).toBeChecked();
+    ).not.toBeChecked();
   });
 
   it("lets the person restore video confirmation separately from image confirmation", async () => {
@@ -490,26 +491,12 @@ describe("ProjectOverview", () => {
       directory: ".",
     });
     const actions = (
-      <>
-        <OpenInMenu
-          applications={["finder"]}
-          hostBridge={
-            {
-              listOpenInApplications: async () => [
-                { id: "finder", label: "Finder", available: true },
-              ],
-              openCodeCheckoutInApplication: async () => undefined,
-            } as never
-          }
-          threadId="20000000-0000-4000-8000-000000000002"
-        />
-        <ProjectActionButtons
-          actions={[dev]}
-          extraFolders={["/work/notes"]}
-          mainFolder="/work/app"
-          onRun={vi.fn()}
-        />
-      </>
+      <ProjectActionButtons
+        actions={[dev]}
+        extraFolders={["/work/notes"]}
+        mainFolder="/work/app"
+        onRun={vi.fn()}
+      />
     );
 
     it("keeps the Project actions reachable on the Project's page, with the Run in choice", async () => {
@@ -533,11 +520,6 @@ describe("ProjectOverview", () => {
         name: "Project actions",
       });
       expect(within(group).getByRole("button", { name: "Dev" })).toBeVisible();
-      expect(
-        await within(toolbar as HTMLElement).findByRole("button", {
-          name: "Open checkout in an application. Default Finder",
-        }),
-      ).toBeVisible();
       await user.click(within(group).getByRole("button", { name: "More Project actions" }));
       expect(await screen.findByRole("menuitemradio", { name: "notes" })).toBeVisible();
       await user.keyboard("{Escape}");
@@ -679,6 +661,41 @@ describe("ProjectOverview", () => {
       "Authoritative sessions",
     );
     expect(screen.queryByRole("heading", { name: "Project workspace" })).not.toBeInTheDocument();
+  });
+
+  it("offers the Code overview a place for a row of its own in Access and limits", async () => {
+    function RowOfItsOwn() {
+      const place = useContext(ProjectSettingRowSlotContext);
+      return place === undefined || place === null
+        ? null
+        : createPortal(<p>Coordinator and workers</p>, place);
+    }
+    render(
+      <ProjectOverview
+        codeOverview={<RowOfItsOwn />}
+        onArchive={vi.fn()}
+        onRelink={vi.fn()}
+        onRename={vi.fn()}
+        project={
+          {
+            id: "20000000-0000-4000-8000-000000000001",
+            name: "Octant",
+            lifecycle: "active",
+            pinned: true,
+            rank: "0/1",
+            version: 1,
+            createdAt: "2026-07-21T12:00:00.000Z",
+            updatedAt: "2026-07-21T12:00:00.000Z",
+            type: "code",
+            binding: { canonicalRoot: "/opaque/repository" },
+            codeAccessPersistence: "current-session",
+          } as never
+        }
+      />,
+    );
+
+    const group = await screen.findByRole("region", { name: "Access and limits" });
+    expect(within(group).getByText("Coordinator and workers")).toBeVisible();
   });
 
   it("shows a Code Project's threads once: the sessions list owns the page", () => {
@@ -965,7 +982,7 @@ describe("ProjectOverview", () => {
     expect(screen.queryByRole("button", { name: /relink|new root/i })).not.toBeInTheDocument();
   });
 
-  it("shows the cross-Project thread-read switch for Work and Code Projects only and saves toggles", async () => {
+  it("the switch shows on when never set and sends the off command, for Work and Code Projects only", async () => {
     const user = userEvent.setup();
     const onCrossProjectThreadReadsChange = vi.fn(async () => true);
     const { rerender } = render(
@@ -992,13 +1009,15 @@ describe("ProjectOverview", () => {
     );
 
     const toggle = screen.getByRole("switch", {
-      name: "Agents in other Projects may read threads here",
+      name: "Agents in other Projects may read and work with threads here",
     });
-    expect(toggle).toHaveAttribute("aria-checked", "false");
+    // Never set and no provider rule: the switch shows on, and turning it
+    // off sends the off command.
+    expect(toggle).toHaveAttribute("aria-checked", "true");
     await user.click(toggle);
     expect(onCrossProjectThreadReadsChange).toHaveBeenCalledWith(
       "20000000-0000-4000-8000-000000000007",
-      true,
+      false,
     );
 
     rerender(
@@ -1023,8 +1042,40 @@ describe("ProjectOverview", () => {
       />,
     );
     expect(
-      screen.queryByRole("switch", { name: "Agents in other Projects may read threads here" }),
+      screen.queryByRole("switch", {
+        name: "Agents in other Projects may read and work with threads here",
+      }),
     ).not.toBeInTheDocument();
+
+    // A Project with a provider rule shows the switch off until its person turns it on.
+    rerender(
+      <ProjectOverview
+        onArchive={vi.fn()}
+        onCrossProjectThreadReadsChange={onCrossProjectThreadReadsChange}
+        onRelink={vi.fn()}
+        onRename={vi.fn()}
+        project={
+          {
+            id: "20000000-0000-4000-8000-000000000009",
+            name: "Ruled",
+            lifecycle: "active",
+            pinned: false,
+            rank: "0/1",
+            version: 1,
+            createdAt: "2026-07-21T12:00:00.000Z",
+            updatedAt: "2026-07-21T12:00:00.000Z",
+            type: "code",
+            binding: { canonicalRoot: "/opaque/ruled-root" },
+            providerPolicy: { mode: "whitelist", providerInstanceIds: [] },
+          } as never
+        }
+      />,
+    );
+    expect(
+      screen.getByRole("switch", {
+        name: "Agents in other Projects may read and work with threads here",
+      }),
+    ).toHaveAttribute("aria-checked", "false");
   });
 });
 

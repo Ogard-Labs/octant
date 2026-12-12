@@ -17,6 +17,7 @@ import {
   useMemo,
   useRef,
   useState,
+  type CSSProperties,
   type ReactNode,
   type RefObject,
 } from "react";
@@ -39,6 +40,7 @@ import {
 import {
   DEFAULT_APP_BACKGROUND,
   GLASS_TINT_DEFAULTS,
+  GLASS_TINT_FLOOR,
   decodeSidebarBackgroundPresetId,
   decodeThemeHexColor,
   type SidebarBackground,
@@ -53,6 +55,10 @@ import { glassOffNote } from "./useShellPresentation";
 import { ProviderSettingsView } from "../providers/ProviderSettingsView";
 import { ProviderDiscoverySection } from "../providers/ProviderDiscoverySection";
 import { ProviderCatalogView } from "../providers/catalog/ProviderCatalogView";
+import {
+  installProviderCli,
+  stopProviderCliInstall,
+} from "../providers/providerCliInstallRequests";
 import { ProviderSettingsList } from "../providers/ProviderSettingsList";
 import { OctantAlert } from "../ui/base/OctantAlert";
 import { OctantButton, OctantIconButton } from "../ui/base/OctantButton";
@@ -66,6 +72,8 @@ import { SliderField } from "../settings/SliderField";
 import { DefaultFolderSettings } from "../settings/DefaultFolderSettings";
 import { NextMessageSuggestionsSettings } from "../settings/NextMessageSuggestionsSettings";
 import { TurnSendSettings } from "../settings/TurnSendSettings";
+import { ComposerSendKeySettings } from "../settings/ComposerSendKeySettings";
+import { MarkdownAsYouTypeSettings } from "../settings/MarkdownAsYouTypeSettings";
 import { OctantSwitch } from "../ui/base/OctantSwitch";
 import { OctantNumberStepper } from "../ui/base/OctantNumberStepper";
 import { OctantToggleGroup, OctantToggleGroupItem } from "../ui/base/OctantToggleGroup";
@@ -100,7 +108,7 @@ import { UsageDashboard } from "../usage/UsageDashboard";
 import { ProviderUsageHistoryWorkspace } from "../usage/ProviderUsageHistoryWorkspace";
 import { TurnDiagnosticsWorkspace } from "../usage/TurnDiagnosticsWorkspace";
 import { BenchmarksWorkspace } from "../usage/benchmarks/BenchmarksWorkspace";
-import type { ProviderInstance } from "@octant/contracts";
+import type { ProviderCliInstallDriverKind, ProviderInstance } from "@octant/contracts";
 import type { LocalUsageHistoryClient } from "@octant/client-runtime/provider-usage-history-client";
 import type { CanvasClient } from "@octant/client-runtime/canvas-client";
 import type { UsageClient } from "@octant/client-runtime/usage-client";
@@ -135,6 +143,7 @@ import {
 } from "../host/HostSettingsSection";
 import { RememberedToolApprovalsPanel } from "../extensions/RememberedToolApprovalsPanel";
 import { BrowserHubSection } from "../host/BrowserHubSection";
+import { BrowserUploadsAndDownloadsSettings } from "../browser/BrowserUploadsAndDownloadsSettings";
 import { RemoteAccessSettingsSection } from "../host/RemoteAccessSettingsSection";
 import { AgentAccessSettingsSection } from "../agentAccess/AgentAccessSettingsSection";
 import type { AgentGrantClient } from "@octant/client-runtime/agent-grant-client";
@@ -165,6 +174,7 @@ import { RemoteSetupGuide } from "../settings/RemoteSetupGuide";
 import type { ReplicaSyncStatusClient } from "@octant/client-runtime/replica-sync-status-client";
 import { AutomationNotificationSettings } from "../host/AutomationNotificationSettings";
 import { PhoneNotificationSettings } from "../host/PhoneNotificationSettings";
+import { DesktopNotificationSettings } from "../settings/DesktopNotificationSettings";
 import { FederatedHostsLifecyclePanel } from "../host/FederatedHostsLifecyclePanel";
 import {
   type SettingsNativeCapabilities,
@@ -265,6 +275,7 @@ import {
 import { providerSettingsViewProps } from "../providers/providerSettingsViewProps";
 import { ApplicationIdentity } from "./ApplicationIdentity";
 import { OctantRadioGroup, OctantRadioGroupItem } from "../ui/base/OctantRadioGroup";
+import { TerminalTextSettings } from "../code/TerminalTextSettings";
 import "../styles/settings.css";
 import "../styles/settings-specialty.css";
 import "../styles/extensions-settings.css";
@@ -276,6 +287,7 @@ import "../styles/extension-library.css";
 export { RemoteHostPermissions } from "../remote/RemoteHostPermissions";
 export {
   RemoteHostAutomaticModels,
+  RemoteHostModelEndpoints,
   RemoteHostSyncAndMirror,
 } from "../remote/RemoteHostParitySections";
 export { RemoteProviderTooling } from "../remote/RemoteProviderTooling";
@@ -746,7 +758,7 @@ export function SettingsView(props: SettingsViewProps) {
               <span className="settings-view__saved window-no-drag">
                 {saved ? (
                   <span role="status">
-                    <Check aria-hidden="true" size={14} />
+                    <Check aria-hidden="true" size={16} />
                     Saved
                   </span>
                 ) : null}
@@ -783,7 +795,7 @@ export function SettingsView(props: SettingsViewProps) {
             <span className="settings-view__saved window-no-drag">
               {saved ? (
                 <span role="status">
-                  <Check aria-hidden="true" size={14} />
+                  <Check aria-hidden="true" size={16} />
                   Saved
                 </span>
               ) : null}
@@ -943,7 +955,7 @@ function SettingsSearchField(props: {
       <label className="settings-view__search-label" htmlFor={inputId}>
         Search settings
       </label>
-      <Search aria-hidden="true" className="settings-view__search-icon" size={14} />
+      <Search aria-hidden="true" className="settings-view__search-icon" size={16} />
       <OctantInput
         aria-keyshortcuts="Meta+F Control+F"
         className="settings-view__text-input"
@@ -976,7 +988,7 @@ function SettingsSearchField(props: {
         value={props.value}
       />
       {props.value === "" ? (
-        <OctantKbd className="settings-view__search-shortcut" decorative>
+        <OctantKbd className="settings-view__search-shortcut" decorative form="bare">
           {isApplePlatform() ? "⌘F" : "Ctrl+F"}
         </OctantKbd>
       ) : (
@@ -989,7 +1001,7 @@ function SettingsSearchField(props: {
           }}
           type="button"
         >
-          <X aria-hidden="true" size={14} />
+          <X aria-hidden="true" size={16} />
         </OctantIconButton>
       )}
     </div>
@@ -1729,6 +1741,9 @@ function ActiveSectionContent({
           <ServerAccessSettings
             codeProjectId={props.codeProjectId}
             workProjectId={props.workProjectId}
+            {...(props.workSettings?.settings?.defaultStrict === undefined
+              ? {}
+              : { workStrict: props.workSettings.settings.defaultStrict })}
             {...(props.onOpenServerProject === undefined
               ? {}
               : { onOpenServerProject: props.onOpenServerProject })}
@@ -1774,113 +1789,11 @@ function ActiveSectionContent({
               })
             }
           />
-          <SettingsSection
-            description="Files an agent sends to or saves from a page. At Full access, threads download and upload without asking. Downloads you start yourself go to your Downloads folder."
-            title="Browser uploads and downloads"
-          >
-            <div className="setgroup">
-              <SettingRow
-                description="Below Full access, lets a page an agent drives start a download; Octant asks before saving."
-                more="Off blocks those downloads."
-                focused={focusedSetting === settingId("browser-agent-downloads")}
-                label="Let agents download files"
-                scope="host"
-                settingId="browser-agent-downloads"
-              >
-                <OctantSwitch
-                  checked={props.settings.agentBrowserDownloads}
-                  label="Let agents download files"
-                  onCheckedChange={(checked) =>
-                    props.onSettingsChange({ agentBrowserDownloads: checked })
-                  }
-                />
-              </SettingRow>
-              <SettingRow
-                description="The largest file an agent may upload through a page or save from one."
-                focused={focusedSetting === settingId("browser-transfer-file-limit")}
-                label="Largest file"
-                scope="host"
-                settingId="browser-transfer-file-limit"
-              >
-                <BrowserTransferLimitSelect
-                  choices={BROWSER_TRANSFER_FILE_LIMIT_CHOICES}
-                  id="browser-transfer-file-limit"
-                  label="Largest file"
-                  onChange={(megabytes) =>
-                    props.onSettingsChange({ browserTransferFileLimitMegabytes: megabytes })
-                  }
-                  optionLabel={(megabytes) =>
-                    megabytes >= 1024 ? `${String(megabytes / 1024)} GB` : `${String(megabytes)} MB`
-                  }
-                  value={props.settings.browserTransferFileLimitMegabytes}
-                />
-              </SettingRow>
-              <SettingRow
-                description="How many downloads wait for an agent to save."
-                more="A new one replaces the oldest."
-                focused={focusedSetting === settingId("browser-held-download-limit")}
-                label="Downloads kept waiting"
-                scope="host"
-                settingId="browser-held-download-limit"
-              >
-                <BrowserTransferLimitSelect
-                  choices={BROWSER_HELD_DOWNLOAD_LIMIT_CHOICES}
-                  id="browser-held-download-limit"
-                  label="Downloads kept waiting"
-                  onChange={(count) => props.onSettingsChange({ browserHeldDownloadLimit: count })}
-                  optionLabel={(count) => `${String(count)} per page`}
-                  value={props.settings.browserHeldDownloadLimit}
-                />
-              </SettingRow>
-              <SettingRow
-                description="How many files an agent may send to a page in one upload."
-                focused={focusedSetting === settingId("browser-upload-file-count-limit")}
-                label="Files per upload"
-                scope="host"
-                settingId="browser-upload-file-count-limit"
-              >
-                <BrowserTransferLimitSelect
-                  choices={BROWSER_UPLOAD_FILE_COUNT_LIMIT_CHOICES}
-                  id="browser-upload-file-count-limit"
-                  label="Files per upload"
-                  onChange={(count) =>
-                    props.onSettingsChange({ browserUploadFileCountLimit: count })
-                  }
-                  optionLabel={(count) => (count === 1 ? "1 file" : `${String(count)} files`)}
-                  value={props.settings.browserUploadFileCountLimit}
-                />
-              </SettingRow>
-              {props.settings.rememberedBrowserTransfers.map((transfer, index) => (
-                <SettingRow
-                  description={
-                    transfer.direction === "upload"
-                      ? `Agents upload files from ${transfer.workspaceRoot} to this site ${rememberedTransferProfile(transfer)} without asking.`
-                      : `Agents save downloads from this site ${rememberedTransferProfile(transfer)} into ${transfer.workspaceRoot} without asking.`
-                  }
-                  key={`${transfer.direction}\0${transfer.origin}\0${transfer.workspaceRoot}\0${transfer.profile === undefined && transfer.privatePage !== true ? "any" : browserProfileKey(transfer.profile)}`}
-                  label={`${transfer.direction === "upload" ? "Uploads to" : "Downloads from"} ${transfer.origin}`}
-                  scope="host"
-                  settingId={`browser-agent-downloads-${index}`}
-                >
-                  <OctantButton
-                    onClick={() =>
-                      void props.onSettingsChange({
-                        rememberedBrowserTransfers:
-                          props.settings.rememberedBrowserTransfers.filter(
-                            (entry) => entry !== transfer,
-                          ),
-                      })
-                    }
-                    size="sm"
-                    type="button"
-                    variant="secondary"
-                  >
-                    Forget
-                  </OctantButton>
-                </SettingRow>
-              ))}
-            </div>
-          </SettingsSection>
+          <BrowserUploadsAndDownloadsSettings
+            focusedSetting={focusedSetting}
+            onSettingsChange={props.onSettingsChange}
+            settings={props.settings}
+          />
           <SettingsSection title="Browser captures">
             <div className="setgroup">
               <SettingRow
@@ -2002,6 +1915,7 @@ function ActiveSectionContent({
                 settingId="runtime-turns-per-turn"
               >
                 <OctantNumberStepper
+                  field
                   label="Turns a runtime starts by itself"
                   max={MAX_RUNTIME_TURNS_PER_TURN_SETTING}
                   min={1}
@@ -2372,6 +2286,7 @@ function ProviderCatalogSection(props: {
   readonly onOpenProviders: () => void;
 }) {
   const controller = props.providerController;
+  const client = controller.client;
   const discoveryController = props.discoveryController;
   const onLocateBinary = locateRuntimeBinary(controller, discoveryController, props.hostBridge);
   const onUseScannedBinary = adoptScannedRuntimeBinary(controller, discoveryController);
@@ -2410,6 +2325,14 @@ function ProviderCatalogSection(props: {
           {...(controller.message === undefined ? {} : { message: controller.message })}
           observedByInstance={controller.observedByInstance}
           onAddOutsideProvider={controller.createOutsideProvider}
+          {...(client === undefined
+            ? {}
+            : {
+                onInstallCli: (driverKind: ProviderCliInstallDriverKind) =>
+                  installProviderCli(client, driverKind),
+                onStopCliInstall: (driverKind: ProviderCliInstallDriverKind) =>
+                  stopProviderCliInstall(client, driverKind),
+              })}
           {...(controller.snapshot?.outsideDrivers === undefined
             ? {}
             : { outsideDrivers: controller.snapshot.outsideDrivers })}
@@ -2574,47 +2497,6 @@ function StalledTurnLimitSelect(props: {
         { id: "off", label: "Off" },
       ]}
       value={props.minutes === null ? "off" : String(props.minutes)}
-    />
-  );
-}
-
-const BROWSER_TRANSFER_FILE_LIMIT_CHOICES: ReadonlyArray<number> = [
-  10, 25, 50, 100, 250, 500, 1024,
-];
-const BROWSER_HELD_DOWNLOAD_LIMIT_CHOICES: ReadonlyArray<number> = [5, 10, 20, 50];
-const BROWSER_UPLOAD_FILE_COUNT_LIMIT_CHOICES: ReadonlyArray<number> = [1, 5, 10, 20, 50];
-
-/** One of the Browser transfer limits; a stored value outside the choices stays selectable. */
-/** Where a remembered upload or download answer applies: the profile the page was in. */
-function rememberedTransferProfile(
-  transfer: SettingsViewProps["settings"]["rememberedBrowserTransfers"][number],
-): string {
-  const profile = transfer.profile;
-  // Remembered before the page was recorded: it covered every page then and still does.
-  if (profile === undefined && transfer.privatePage !== true) return "on any page";
-  if (profile === undefined) return "on Private pages";
-  if (profile.kind === "personal") return "in the Personal profile";
-  return profile.kind === "project" ? "in a Project profile" : "in an added account profile";
-}
-
-function BrowserTransferLimitSelect(props: {
-  readonly id: string;
-  readonly label: string;
-  readonly choices: ReadonlyArray<number>;
-  readonly value: number;
-  readonly optionLabel: (value: number) => string;
-  readonly onChange: (value: number) => void;
-}) {
-  const choices = props.choices.includes(props.value)
-    ? props.choices
-    : [...props.choices, props.value].sort((left, right) => left - right);
-  return (
-    <OctantSelectField
-      aria-label={props.label}
-      id={props.id}
-      onValueChange={(value) => props.onChange(Number(value))}
-      options={choices.map((choice) => ({ id: String(choice), label: props.optionLabel(choice) }))}
-      value={String(props.value)}
     />
   );
 }
@@ -2957,6 +2839,10 @@ function GeneralSection({ focusedSetting, props }: SectionProps) {
           </SettingRow>
         </div>
       </SettingsSection>
+      <DesktopNotificationSettings
+        desktopApp={props.hostBridge?.notifyAttention !== undefined}
+        focusedSetting={focusedSetting}
+      />
       <PhoneNotificationSettings
         focusedSetting={focusedSetting}
         hub={hubAdministrationOf(props.hostBridge)}
@@ -3130,6 +3016,14 @@ function KeybindingsSection({ focusedSetting }: Pick<SectionProps, "focusedSetti
           </SettingRow>
         </div>
       </SettingsSection>
+      <SettingsSection title="Composer">
+        <div className="setgroup">
+          <ComposerSendKeySettings focused={focusedSetting === settingId("send-key")} />
+          <MarkdownAsYouTypeSettings
+            focused={focusedSetting === settingId("markdown-as-you-type")}
+          />
+        </div>
+      </SettingsSection>
     </section>
   );
 }
@@ -3156,57 +3050,121 @@ function AppearanceSection({
     );
   const sidebarBackground =
     props.themeController?.draft?.sidebarBackground ?? props.settings.sidebarBackground;
-  // One control for what used to be two: a Translucent sidebar switch and a
-  // Vibrancy mode select that read and wrote the same material.
-  const glass: SidebarVibrancyMode =
-    props.settings.sidebarMaterial === "system" ? sidebarBackground.vibrancyMode : "off";
+  // Simple scope choice: solid (Off), translucent sidebar + rail only (Sidebar),
+  // or translucent whole window (Window), paired with one Opacity slider.
+  type TransparencyScope = "off" | "sidebar" | "window";
+  const transparency: TransparencyScope =
+    props.settings.sidebarMaterial !== "system" || sidebarBackground.vibrancyMode === "off"
+      ? "off"
+      : props.settings.workspaceMaterial === "system"
+        ? "window"
+        : "sidebar";
   const themeDraft = props.themeController?.draft ?? props.themeController?.settings;
-  // Until a person moves the slider it shows what the chosen level uses.
-  const glassTint =
+  const resolvedMode =
+    themeDraft === undefined
+      ? "dark"
+      : resolveEffectiveThemeMode(
+          themeDraft,
+          typeof window !== "undefined" &&
+            window.matchMedia?.("(prefers-color-scheme: dark)").matches === true,
+        );
+  const minOpacity = GLASS_TINT_FLOOR[resolvedMode];
+  // Until a person moves the slider it shows the mode's default opacity.
+  const opacity = Math.max(
+    minOpacity,
     themeDraft?.glassTint ??
-    GLASS_TINT_DEFAULTS[
-      themeDraft === undefined
-        ? "dark"
-        : resolveEffectiveThemeMode(
-            themeDraft,
-            typeof window !== "undefined" &&
-              window.matchMedia?.("(prefers-color-scheme: dark)").matches === true,
-          )
-    ][glass === "strong" ? "strong" : "subtle"];
+      GLASS_TINT_DEFAULTS[resolvedMode][
+        sidebarBackground.vibrancyMode === "strong" ? "strong" : "subtle"
+      ],
+  );
+  const applyTransparencyScope = (selected: TransparencyScope) => {
+    props.onSettingsChange({
+      sidebarMaterial: selected === "off" ? "opaque" : "system",
+      workspaceMaterial: selected === "window" ? "system" : "opaque",
+    });
+    const nextVibrancy: SidebarVibrancyMode = selected === "off" ? "off" : "subtle";
+    if (nextVibrancy === sidebarBackground.vibrancyMode) return;
+    const next = { ...sidebarBackground, vibrancyMode: nextVibrancy };
+    if (props.themeController !== undefined) {
+      void props.themeController.applyPatch({ sidebarBackground: next });
+    } else {
+      props.onSettingsChange({ sidebarBackground: next });
+    }
+  };
   const windowSection = () => (
     <SettingsSection title="Window">
       <div className="setgroup">
         {isAvailable("sidebar-material") ? (
           <SettingRow
-            description="The frosted look behind the window."
-            more="Off makes it solid."
+            description="Let the desktop show softly behind the sidebar or the whole window."
+            more="Off makes the window solid."
             focused={focusedSetting === settingId("sidebar-material")}
-            label="Glass"
+            label="Transparency"
             scope="app"
             settingId="sidebar-material"
           >
-            <OctantToggleGroup<SidebarVibrancyMode>
-              aria-label="Glass"
-              onValueChange={(value) => {
-                const selected = value[0];
-                if (selected === undefined) return;
-                props.onSettingsChange({
-                  sidebarMaterial: selected === "off" ? "opaque" : "system",
-                });
-                if (selected === sidebarBackground.vibrancyMode) return;
-                const next = { ...sidebarBackground, vibrancyMode: selected };
-                if (props.themeController !== undefined) {
-                  void props.themeController.applyPatch({ sidebarBackground: next });
-                } else {
-                  props.onSettingsChange({ sidebarBackground: next });
-                }
-              }}
-              value={[glass]}
+            <div
+              aria-label="Transparency"
+              className="settings-transparency"
+              role="group"
+              style={
+                {
+                  "--settings-transparency-opacity": `${String(opacity)}%`,
+                } as CSSProperties
+              }
             >
-              <OctantToggleGroupItem value="off">Off</OctantToggleGroupItem>
-              <OctantToggleGroupItem value="subtle">Subtle</OctantToggleGroupItem>
-              <OctantToggleGroupItem value="strong">Strong</OctantToggleGroupItem>
-            </OctantToggleGroup>
+              {(
+                [
+                  { value: "off", label: "Off", hint: "Solid window" },
+                  { value: "sidebar", label: "Sidebar", hint: "Solid sheet" },
+                  { value: "window", label: "Window", hint: "Whole frame" },
+                ] as const
+              ).map((option) => (
+                <OctantButton
+                  aria-label={option.label}
+                  aria-pressed={transparency === option.value}
+                  className="settings-transparency__card window-no-drag"
+                  data-scope={option.value}
+                  key={option.value}
+                  onClick={() => applyTransparencyScope(option.value)}
+                  type="button"
+                  variant="bare"
+                >
+                  <span aria-hidden="true" className="settings-transparency__desktop">
+                    <span className="settings-transparency__window">
+                      <span className="settings-transparency__rail">
+                        <span />
+                        <span />
+                        <span />
+                      </span>
+                      <span className="settings-transparency__sidebar">
+                        <span className="settings-transparency__dots">
+                          <span />
+                          <span />
+                          <span />
+                        </span>
+                        <span className="settings-transparency__line" />
+                        <span className="settings-transparency__line settings-transparency__line--short" />
+                        <span className="settings-transparency__line" />
+                      </span>
+                      <span className="settings-transparency__stage">
+                        <span className="settings-transparency__sheet">
+                          <span className="settings-transparency__prose">
+                            <span className="settings-transparency__line settings-transparency__line--short" />
+                            <span className="settings-transparency__line" />
+                          </span>
+                          <span className="settings-transparency__composer" />
+                        </span>
+                      </span>
+                    </span>
+                  </span>
+                  <span aria-hidden="true" className="settings-transparency__foot">
+                    <span className="settings-transparency__label">{option.label}</span>
+                    <span className="settings-transparency__hint">{option.hint}</span>
+                  </span>
+                </OctantButton>
+              ))}
+            </div>
             {props.settings.sidebarMaterial === "system" ? (
               <p
                 className="settings-view__effective-note"
@@ -3218,28 +3176,30 @@ function AppearanceSection({
             ) : null}
           </SettingRow>
         ) : null}
-        {isAvailable("glass-tint") && glass !== "off" && props.themeController !== undefined ? (
+        {isAvailable("glass-tint") &&
+        transparency !== "off" &&
+        props.themeController !== undefined ? (
           <SettingRow
-            description="How much colour sits over the glass."
-            more="Lower is more see-through."
+            description="How solid the translucent surface stays."
+            more="Lower lets more of the desktop through."
             focused={focusedSetting === settingId("glass-tint")}
-            label="Tint"
+            label="Opacity"
             scope="app"
             settingId="glass-tint"
           >
             <SliderField
-              aria-label="Glass tint"
+              aria-label="Opacity"
               className="settings-view__range"
               format={(value) => `${String(value)}%`}
               max={90}
-              min={0}
+              min={minOpacity}
               onChange={(event) => {
                 void props.themeController?.applyPatch({
                   glassTint: Number(event.currentTarget.value),
                 });
               }}
               step={1}
-              value={glassTint}
+              value={opacity}
             />
           </SettingRow>
         ) : null}
@@ -3322,6 +3282,10 @@ function AppearanceSection({
       </div>
     </SettingsSection>
   );
+  const terminalSection = () =>
+    isAvailable("terminal-scrollback") ? (
+      <TerminalTextSettings focusedSetting={focusedSetting} />
+    ) : null;
   if (page === "background") {
     const theme = props.themeController;
     return (
@@ -3379,10 +3343,18 @@ function AppearanceSection({
     return (
       <section aria-label="Text" className="settings-section-stack" id="settings-text">
         {props.themeController === undefined ? (
-          readingSection()
+          <>
+            {readingSection()}
+            {terminalSection()}
+          </>
         ) : (
           <ThemeAppearanceEditor
-            afterTypography={readingSection()}
+            afterTypography={
+              <>
+                {readingSection()}
+                {terminalSection()}
+              </>
+            }
             controller={props.themeController}
             part="text"
             {...(focusedSetting === undefined ? {} : { focusedSetting })}
@@ -3541,21 +3513,21 @@ function SidebarSection({ focusedSetting, props, capabilities }: AppearanceSecti
               />
             </SettingRow>
           ) : null}
-          {isAvailable("sidebar-count-tiles") ? (
+          {isAvailable("sidebar-list-headings") ? (
             <SettingRow
-              description="Show Inbox, Running, To review, and Done today as count tiles."
-              more="Off shows plain Inbox and Board rows."
-              focused={focusedSetting === settingId("sidebar-count-tiles")}
-              label="Count tiles"
+              description="Group the Status list under headings such as Needs you and Idle."
+              more="Off lists every thread in one run: what waits on you first, then the rest by activity."
+              focused={focusedSetting === settingId("sidebar-list-headings")}
+              label="Headings in the thread list"
               scope="app"
-              settingId="sidebar-count-tiles"
+              settingId="sidebar-list-headings"
             >
               <OctantSwitch
-                checked={props.settings.sidebarCountTiles}
-                describedBy="sidebar-count-tiles-description"
-                label="Count tiles"
+                checked={props.settings.sidebarListHeadings === true}
+                describedBy="sidebar-list-headings-description"
+                label="Headings in the thread list"
                 onCheckedChange={(checked) =>
-                  props.onSettingsChange({ sidebarCountTiles: checked })
+                  props.onSettingsChange({ sidebarListHeadings: checked })
                 }
               />
             </SettingRow>
@@ -3584,9 +3556,33 @@ function SidebarSection({ focusedSetting, props, capabilities }: AppearanceSecti
               </OctantToggleGroup>
             </SettingRow>
           ) : null}
+          {isAvailable("sidebar-usage") ? (
+            <SettingRow
+              description="A ring round your account face for the plan that runs out first, a Usage button above it, or neither."
+              focused={focusedSetting === settingId("sidebar-usage")}
+              label="Plan usage"
+              scope="app"
+              settingId="sidebar-usage"
+            >
+              <OctantToggleGroup<ShellSettings["sidebarUsagePresentation"]>
+                aria-label="Plan usage"
+                onValueChange={(value) => {
+                  const selected = value[0];
+                  if (selected !== undefined) {
+                    props.onSettingsChange({ sidebarUsagePresentation: selected });
+                  }
+                }}
+                value={[props.settings.sidebarUsagePresentation]}
+              >
+                <OctantToggleGroupItem value="ring">Ring</OctantToggleGroupItem>
+                <OctantToggleGroupItem value="button">Button</OctantToggleGroupItem>
+                <OctantToggleGroupItem value="hidden">Hidden</OctantToggleGroupItem>
+              </OctantToggleGroup>
+            </SettingRow>
+          ) : null}
           {isAvailable("mode-switcher") ? (
             <SettingRow
-              description="Two icon buttons, or a dropdown showing the current mode."
+              description="Two icon buttons, at the top of the icon rail when it always shows, or a dropdown showing the current mode."
               focused={focusedSetting === settingId("mode-switcher")}
               label="Mode switcher"
               scope="app"
@@ -3756,55 +3752,6 @@ function UsageSettingsSection(props: {
   );
   return (
     <div className="settings-usage-stack" id="settings-usage">
-      <div className="setgroup">
-        <SettingRow
-          description="Show the spend ceiling row on threads and Projects."
-          more="A ceiling that is set always shows."
-          focused={props.focusedSetting === settingId("spend-ceiling-shown")}
-          label="Show spend ceiling"
-          scope="app"
-          settingId="spend-ceiling-shown"
-        >
-          <OctantSwitch
-            checked={props.settings.spendCeilingShown}
-            describedBy="spend-ceiling-shown-description"
-            label="Show spend ceiling"
-            onCheckedChange={(checked) => props.onSettingsChange({ spendCeilingShown: checked })}
-          />
-        </SettingRow>
-        <SettingRow
-          description="When a provider's usage limit stops a turn you sent and says when it resets, schedule the resume at that reset."
-          focused={props.focusedSetting === settingId("usage-limit-resume-by-default")}
-          label="Resume at reset by default"
-          more="Never for a billing problem, a turn an automation or an agent started, or a provider that refuses Octant's own continuations."
-          scope="host"
-          settingId="usage-limit-resume-by-default"
-        >
-          <OctantSwitch
-            checked={props.settings.usageLimitResumeAtResetByDefault === true}
-            label="Resume at reset by default"
-            onCheckedChange={(checked) =>
-              props.onSettingsChange({ usageLimitResumeAtResetByDefault: checked })
-            }
-          />
-        </SettingRow>
-        <SettingRow
-          description="When a provider's usage limit stops a turn you sent and says when it resets, hide the thread until then."
-          focused={props.focusedSetting === settingId("usage-limit-snooze-by-default")}
-          label="Snooze until reset by default"
-          more="It starts nothing."
-          scope="host"
-          settingId="usage-limit-snooze-by-default"
-        >
-          <OctantSwitch
-            checked={props.settings.usageLimitSnoozeUntilResetByDefault === true}
-            label="Snooze until reset by default"
-            onCheckedChange={(checked) =>
-              props.onSettingsChange({ usageLimitSnoozeUntilResetByDefault: checked })
-            }
-          />
-        </SettingRow>
-      </div>
       {source === "diagnostics" ? (
         <TurnDiagnosticsWorkspace
           client={props.client}
@@ -3836,15 +3783,66 @@ function UsageSettingsSection(props: {
         />
       ) : (
         <>
-          {sourceControl}
           <UsageDashboard
             client={props.client}
             {...(props.isNarrow === undefined ? {} : { isNarrow: props.isNarrow })}
             showHeading={false}
+            sourceControl={sourceControl}
           />
           {props.limits}
         </>
       )}
+      <SettingsSection ariaLabel="Usage preferences" title="Preferences">
+        <div className="setgroup">
+          <SettingRow
+            description="Show the spend ceiling row on threads and Projects."
+            more="A ceiling that is set always shows."
+            focused={props.focusedSetting === settingId("spend-ceiling-shown")}
+            label="Show spend ceiling"
+            scope="app"
+            settingId="spend-ceiling-shown"
+          >
+            <OctantSwitch
+              checked={props.settings.spendCeilingShown}
+              describedBy="spend-ceiling-shown-description"
+              label="Show spend ceiling"
+              onCheckedChange={(checked) => props.onSettingsChange({ spendCeilingShown: checked })}
+            />
+          </SettingRow>
+          <SettingRow
+            description="When a provider's usage limit stops any turn and says when it resets, schedule the resume at that reset."
+            focused={props.focusedSetting === settingId("usage-limit-resume-by-default")}
+            label="Resume at reset by default"
+            more="Whoever started the turn. Never for a billing problem or a provider that refuses Octant's own continuations."
+            scope="host"
+            settingId="usage-limit-resume-by-default"
+          >
+            <OctantSwitch
+              checked={props.settings.usageLimitResumeAtResetByDefault === true}
+              label="Resume at reset by default"
+              onCheckedChange={(checked) =>
+                props.onSettingsChange({ usageLimitResumeAtResetByDefault: checked })
+              }
+            />
+          </SettingRow>
+          <SettingRow
+            description="When a provider's usage limit stops any turn and says when it resets, hide the thread until then."
+            focused={props.focusedSetting === settingId("usage-limit-snooze-by-default")}
+            label="Snooze until reset by default"
+            more="Whoever started the turn. It starts nothing."
+            scope="host"
+            settingId="usage-limit-snooze-by-default"
+          >
+            <OctantSwitch
+              checked={props.settings.usageLimitSnoozeUntilResetByDefault === true}
+              label="Snooze until reset by default"
+              onCheckedChange={(checked) =>
+                props.onSettingsChange({ usageLimitSnoozeUntilResetByDefault: checked })
+              }
+            />
+          </SettingRow>
+        </div>
+      </SettingsSection>
     </div>
   );
 }
@@ -4044,7 +4042,7 @@ function SidebarBackgroundSettings({
                 >
                   {selected ? (
                     <span aria-hidden="true" className="settings-view__selection-mark">
-                      <Check size={14} />
+                      <Check size={16} />
                     </span>
                   ) : null}
                 </OctantRadioGroupItem>

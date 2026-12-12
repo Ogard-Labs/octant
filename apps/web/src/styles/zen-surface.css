@@ -4,7 +4,6 @@
 .zen-surface__canvas {
   position: absolute;
   inset: 0;
-  will-change: transform;
   z-index: 2;
 }
 
@@ -843,10 +842,10 @@
 }
 
 .zen-el .zen-el-actions button {
-  width: 24px;
-  min-width: 24px;
-  height: 24px;
-  min-height: 24px;
+  width: var(--oct-rail-button-h);
+  min-width: var(--oct-rail-button-h);
+  height: var(--oct-rail-button-h);
+  min-height: var(--oct-rail-button-h);
 }
 
 .zen-el-resize--n,

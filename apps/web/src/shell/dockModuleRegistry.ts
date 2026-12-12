@@ -14,6 +14,7 @@ function inputs<K extends keyof ThreadUtilityDockContentProps>(
 
 const AgentsModule = lazy(() => import("../dockModules/AgentsModule"));
 const SideChatModule = lazy(() => import("../dockModules/SideChatModule"));
+const NavigatorModule = lazy(() => import("../dockModules/NavigatorModule"));
 const BrowserModule = lazy(() => import("../dockModules/BrowserModule"));
 const FilesModule = lazy(() => import("../dockModules/FilesModule"));
 const DocumentModule = lazy(() => import("../dockModules/DocumentModule"));
@@ -61,6 +62,7 @@ export const dockModuleInputs = {
     "subject",
     "windowCapability",
   ],
+  navigator: ["navigator", "subject"],
   browser: [
     "onAgentBrowserRecovery",
     "browserAutomationClient",
@@ -73,10 +75,12 @@ export const dockModuleInputs = {
     "windowCapability",
   ],
   files: [
+    "chatClient",
     "codeController",
     "codeThreadView",
     "hostBridge",
     "onOpenFile",
+    "onOpenWorkFile",
     "projectExtraFolders",
     "requestedCitedFile",
     "serverUrl",
@@ -109,6 +113,7 @@ export const dockModuleInputs = {
     "selectedProjectPullRequestKey",
     "subject",
   ],
+  "pull-request": [],
   terminal: [
     "appleProjectPath",
     "appleToolchainClient",
@@ -186,6 +191,7 @@ export const dockModules: Readonly<
   agents: (props) => createElement(AgentsModule, inputs(props, dockModuleInputs.agents)),
   "side-chat": (props) =>
     createElement(SideChatModule, inputs(props, dockModuleInputs["side-chat"])),
+  navigator: (props) => createElement(NavigatorModule, inputs(props, dockModuleInputs.navigator)),
   browser: (props) => createElement(BrowserModule, inputs(props, dockModuleInputs.browser)),
   files: (props) => createElement(FilesModule, inputs(props, dockModuleInputs.files)),
   document: (props) => createElement(DocumentModule, inputs(props, dockModuleInputs.document)),
@@ -194,6 +200,7 @@ export const dockModules: Readonly<
   review: (props) => createElement(ReviewModule, inputs(props, dockModuleInputs.review)),
   "pull-requests": (props) =>
     createElement(ProjectPullRequestsModule, inputs(props, dockModuleInputs["pull-requests"])),
+  "pull-request": () => null,
   terminal: (props) => createElement(TerminalModule, inputs(props, dockModuleInputs.terminal)),
   tests: (props) => createElement(TestsModule, inputs(props, dockModuleInputs.tests)),
   "ios-simulator": (props) =>

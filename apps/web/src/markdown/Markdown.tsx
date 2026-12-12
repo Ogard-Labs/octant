@@ -1,3 +1,11 @@
+import { parseConnectedGithubPullRequestUrl } from "@octant/domain";
+import {
+  PullRequestReferenceChip,
+  pullRequestCatalogKey,
+  usePullRequestCatalog,
+  usePullRequestThreadScope,
+  type HeldPullRequestFact,
+} from "../code/PullRequestReferenceCatalog";
 import { MarkdownFileActionsContext, MarkdownLinkActionsContext } from "./markdownLinkActions";
 import { citedFileFromCode, citedFileFromHref, type CitedFile } from "./citedFile";
 import {
@@ -17,7 +25,8 @@ import { flushSync } from "react-dom";
 import ReactMarkdown, { type Components } from "react-markdown";
 import remarkGfm from "remark-gfm";
 import { CodeBlock } from "../transcript/CodeBlock";
-import { AppWindow, ExternalLink, Link2 } from "../ui/icons";
+import { AppWindow, ExternalLink, Link } from "../ui/icons";
+import { READING_LINK_CLASS } from "../ui/InlineReference";
 import { OctantButton } from "../ui/base/OctantButton";
 import { OctantCheckbox } from "../ui/base/OctantCheckbox";
 import {
@@ -409,7 +418,7 @@ function CitedFileButton(props: {
   const where = props.file.line === undefined ? "" : ` at line ${props.file.line}`;
   return (
     <OctantButton
-      className="markdown-cited-file"
+      className={`markdown-cited-file ${READING_LINK_CLASS}`}
       onClick={() => props.onOpen(props.file)}
       title={`Open ${props.file.path}${where}`}
       type="button"
@@ -429,8 +438,49 @@ function CitedFileButton(props: {
  */
 function MarkdownLink(props: { readonly href: string; readonly children: ReactNode }) {
   const actions = useContext(MarkdownLinkActionsContext);
+  const prCatalog = usePullRequestCatalog();
+  const prThreadScope = usePullRequestThreadScope();
   const [menuMounted, setMenuMounted] = useState(false);
   const anchorRef = useRef<HTMLAnchorElement>(null);
+  if (prCatalog !== undefined) {
+    const matched = parseConnectedGithubPullRequestUrl(
+      props.href,
+      prCatalog.connectedRepositoryKeys ?? new Set(prCatalog.connectedRepositories.keys()),
+    );
+    if (matched !== undefined) {
+      const repoKey = `${matched.owner}/${matched.name}`.toLowerCase();
+      const projectId = prCatalog.connectedRepositories.get(repoKey);
+      const prKey = pullRequestCatalogKey(matched.owner, matched.name, matched.number);
+      const held = prCatalog.entriesByKey.get(prKey);
+      const fact: HeldPullRequestFact | undefined =
+        held ??
+        (projectId === undefined
+          ? undefined
+          : {
+              identity: {
+                projectId,
+                repositoryOwner: matched.owner,
+                repositoryName: matched.name,
+                number: matched.number,
+              },
+              state: "unknown",
+            });
+      if (fact !== undefined) {
+        const text = collectText(props.children).trim();
+        const sameProject =
+          prThreadScope?.projectId !== undefined &&
+          String(prThreadScope.projectId) === String(fact.identity.projectId);
+        const defaultLabel = sameProject
+          ? `#${String(matched.number)}`
+          : `${matched.owner}/${matched.name}#${String(matched.number)}`;
+        const label =
+          text === "" || text === props.href || text === props.href.replace(/\/$/, "")
+            ? defaultLabel
+            : props.children;
+        return <PullRequestReferenceChip fact={fact} label={label} />;
+      }
+    }
+  }
   const openExternal = () => {
     if (actions?.openExternal !== undefined) {
       actions.openExternal(props.href);
@@ -461,7 +511,7 @@ function MarkdownLink(props: { readonly href: string; readonly children: ReactNo
   };
   const anchor = (
     <a
-      className="window-no-drag"
+      className={`${READING_LINK_CLASS} window-no-drag`}
       href={props.href}
       onClick={(event) => {
         event.preventDefault();
@@ -494,7 +544,7 @@ function MarkdownLink(props: { readonly href: string; readonly children: ReactNo
             aria-hidden="true"
             className="flex size-(--oct-icon-md) items-center justify-center"
           >
-            <AppWindow size={14} />
+            <AppWindow size={16} />
           </span>
           <span className="flex min-w-0 flex-1">Open in Octant</span>
         </OctantContextMenuItem>
@@ -503,7 +553,7 @@ function MarkdownLink(props: { readonly href: string; readonly children: ReactNo
             aria-hidden="true"
             className="flex size-(--oct-icon-md) items-center justify-center"
           >
-            <ExternalLink size={14} />
+            <ExternalLink size={16} />
           </span>
           <span className="flex min-w-0 flex-1">Open in external browser</span>
         </OctantContextMenuItem>
@@ -512,7 +562,7 @@ function MarkdownLink(props: { readonly href: string; readonly children: ReactNo
             aria-hidden="true"
             className="flex size-(--oct-icon-md) items-center justify-center"
           >
-            <Link2 size={14} />
+            <Link size={16} />
           </span>
           <span className="flex min-w-0 flex-1">Copy URL</span>
         </OctantContextMenuItem>

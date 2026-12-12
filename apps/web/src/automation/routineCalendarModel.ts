@@ -260,12 +260,12 @@ function isoDate(dateMs: number): string {
   return new Date(dateMs).toISOString().slice(0, 10);
 }
 
-function isoDateInZone(epochMs: number, timeZone: string): string {
+export function isoDateInZone(epochMs: number, timeZone: string): string {
   const parts = localParts(epochMs, timeZone);
   return `${String(parts.year).padStart(4, "0")}-${String(parts.month).padStart(2, "0")}-${String(parts.day).padStart(2, "0")}`;
 }
 
-function clockInZone(epochMs: number, timeZone: string): string {
+export function clockInZone(epochMs: number, timeZone: string): string {
   const parts = localParts(epochMs, timeZone);
   // Assembled by hand: `hourCycle: "h23"` pads to "09", and one row saying
   // 09:00 beside another saying 9:00 reads as two different schedules.

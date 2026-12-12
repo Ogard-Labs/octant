@@ -17,7 +17,7 @@ export function UsageInfoMark(props: { readonly label: string; readonly children
       open={open}
       openOnHover
       title={props.label}
-      trigger={<Info aria-hidden="true" size={14} />}
+      trigger={<Info aria-hidden="true" size={16} />}
       triggerClassName="usage-info-mark"
       triggerLabel={props.label}
       triggerVariant="ghost-icon"

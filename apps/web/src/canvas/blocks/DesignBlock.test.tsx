@@ -6,6 +6,7 @@ import {
   type CanvasDesignBlock,
 } from "@octant/contracts/canvas";
 import {
+  DESIGN_FRAME_THEME_TOKEN_SOURCES,
   launchDeckExampleBlock,
   onboardingFlowExampleBlock,
   searchSpecExampleBlock,
@@ -254,6 +255,8 @@ afterEach(() => {
   const root = document.documentElement;
   delete root.dataset.octantThemeMode;
   root.style.removeProperty("--oct-fg");
+  root.style.removeProperty("--octant-warning-text");
+  root.style.removeProperty("--octant-warning-surface");
 });
 
 describe("design block", () => {
@@ -730,6 +733,26 @@ describe("design block", () => {
         }
       }
       cleanup();
+    }
+  });
+
+  it("draws a workspace-themed frame in the person's warning colour, not the default theme's", () => {
+    const root = document.documentElement;
+    root.style.setProperty("--octant-warning-text", "rgb(1, 2, 3)");
+    root.style.setProperty("--octant-warning-surface", "rgb(4, 5, 6)");
+    render(
+      <CanvasDocument definition={{ ...canvasFixture, blocks: [searchSpecExampleBlock()] }} />,
+    );
+
+    const article = screen.getByRole("region", { name: "Search ranking spec, document" });
+    const srcdoc = frames(article)[0]?.srcdoc ?? "";
+    const expected: Readonly<Record<string, string>> = {
+      "--octant-warning-text": "rgb(1, 2, 3)",
+      "--octant-warning-surface": "rgb(4, 5, 6)",
+    };
+    expect(DESIGN_FRAME_THEME_TOKEN_SOURCES.size).toBeGreaterThan(0);
+    for (const [name, source] of DESIGN_FRAME_THEME_TOKEN_SOURCES) {
+      expect(srcdoc).toContain(`${name}: ${expected[source] ?? "unexpected source"};`);
     }
   });
 
@@ -1397,6 +1420,42 @@ describe("running prototype in the desktop app", () => {
     ]);
   });
 
+  it("lets wheel scrolling pass through to the thread on an inline document visual on desktop", async () => {
+    installDesktopBridge({ prepareCanvasPrototypeSurface: async () => ({ status: "ready" }) });
+    const visualBlock = decodeCanvasBlock({
+      blockId: "inline-visual",
+      schemaVersion: 32,
+      kind: "design",
+      title: "Interface Audit",
+      size: "document",
+      theme: "workspace",
+      runsScript: true,
+      frames: [
+        {
+          frameId: "page",
+          title: "Interface Audit",
+          customSize: { width: 728, height: 640 },
+          html: "<button>Compare</button>",
+        },
+      ],
+    });
+    const run = runRuntime({ contained: true, drawnIn: "desktop-surface", runsOnOpen: true });
+    render(
+      <CanvasDocument
+        definition={{ ...canvasFixture, blocks: [visualBlock] }}
+        designRunRuntime={run.runtime}
+        placement="thread"
+      />,
+    );
+    const view = await screen.findByTitle("Interface Audit, running prototype");
+    expect(prototypeHost.opened).toEqual([expect.objectContaining({ height: 640 })]);
+    prototypeHost.inputs.length = 0;
+    const wheelEvent = new WheelEvent("wheel", { deltaY: 120, cancelable: true, bubbles: true });
+    view.dispatchEvent(wheelEvent);
+    expect(wheelEvent.defaultPrevented).toBe(false);
+    expect(prototypeHost.inputs).toEqual([]);
+  });
+
   it("types into the page, and hands focus to Stop on the reserved shortcut without the page seeing it", async () => {
     runDesktop();
     fireEvent.click(screen.getByRole("button", { name: "Run" }));
@@ -1883,6 +1942,80 @@ describe("design bridge messages", () => {
       expect(loadSpies.every((spy) => spy.mock.calls.length === 1)).toBe(true);
     } finally {
       iframe.remove();
+    }
+  });
+
+  it("starts a workspace-themed inline visual with frameTheme, initializes height from customSize, syncs live theme changes without reload, and keeps Stop outside the frame", async () => {
+    const previousMode = document.documentElement.dataset.octantThemeMode;
+    document.documentElement.dataset.octantThemeMode = "dark";
+    try {
+      const visualBlock = decodeCanvasBlock({
+        blockId: "inline-visual",
+        schemaVersion: 32,
+        kind: "design",
+        title: "Design System Audit",
+        size: "document",
+        theme: "workspace",
+        runsScript: true,
+        frames: [
+          {
+            frameId: "page",
+            title: "Design System Audit",
+            customSize: { width: 728, height: 520 },
+            html: "<button>Compare</button>",
+          },
+        ],
+      });
+      const { start, runtime } = runRuntime({
+        contained: true,
+        drawnIn: "frame",
+        runsOnOpen: true,
+      });
+      render(
+        <CanvasDocument
+          definition={{ ...canvasFixture, blocks: [visualBlock] }}
+          designRunRuntime={runtime}
+          placement="thread"
+        />,
+      );
+
+      const frame = (await screen.findByTitle(
+        "Design System Audit, running prototype",
+      )) as HTMLIFrameElement;
+      expect(start).toHaveBeenCalledTimes(1);
+      expect(start).toHaveBeenCalledWith(
+        "inline-visual",
+        undefined,
+        expect.objectContaining({ scheme: "dark" }),
+      );
+      expect(frame.style.height).toBe("520px");
+      // Chromeless: no inner heading or redundant containment paragraph; Stop stays outside frame.
+      expect(screen.queryByRole("heading", { name: "Design System Audit" })).toBeNull();
+      expect(screen.queryByText("A prototype runs with no network connection.")).toBeNull();
+      const stop = screen.getByRole("button", { name: "Stop" });
+      expect(frame.contains(stop)).toBe(false);
+
+      const postMessage = vi.fn();
+      Object.defineProperty(frame, "contentWindow", {
+        configurable: true,
+        value: { postMessage },
+      });
+      await act(async () => {
+        document.documentElement.dataset.octantThemeMode = "light";
+        await Promise.resolve();
+      });
+      expect(start).toHaveBeenCalledTimes(1);
+      expect(postMessage).toHaveBeenCalledWith(
+        expect.objectContaining({
+          channel: "octant-design-frame@1",
+          type: "theme",
+          scheme: "light",
+        }),
+        "*",
+      );
+    } finally {
+      if (previousMode === undefined) delete document.documentElement.dataset.octantThemeMode;
+      else document.documentElement.dataset.octantThemeMode = previousMode;
     }
   });
 });

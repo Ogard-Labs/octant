@@ -21,7 +21,7 @@ gate their domains: with one off, the composer offers only the other kind.
 | Mode     | Binds to                                                                                                                                                                                                                               | Authority                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                           |
 | -------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | **Chat** | A virtual, memory-scoped Project, or no Project at all                                                                                                                                                                                 | No filesystem or shell authority. Optional safe research tools; scratch space is isolated per thread.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                               |
-| **Work** | One OS-confined main folder, plus any [extra folders](workspace.md#projects-with-several-folders) the person adds                                                                                                                      | The shared capability set at the thread's [guardrail level](approvals.md#guardrail-levels-and-strict): file reads and writes, shell, Git, local command-line tools, SSH to the person's own machines, provider-native tools, and subagents, as in Code. Focus: documents and artifacts with document adapters (docx, pptx, pdf, image), research with citations, local tasks, and the server-authoritative board; Done by a person. Developer surfaces stay hidden until the person turns them on for the Project (below).                                                                                                                                                                                                                          |
+| **Work** | One OS-confined main folder (a Project root, or a [scratch folder](workspace.md#scratch-folders) the host makes), plus any [extra folders](workspace.md#projects-with-several-folders) the person adds                                 | The shared capability set at the thread's [guardrail level](approvals.md#guardrail-levels-and-strict): file reads and writes, shell, Git, local command-line tools, SSH to the person's own machines, provider-native tools, and subagents, as in Code. Focus: documents and artifacts with document adapters (docx, pptx, pdf, image), research with citations, local tasks, and the server-authoritative board; Done by a person. Developer surfaces stay hidden until the person turns them on for the Project (below).                                                                                                                                                                                                                          |
 | **Code** | One main directory, ideally a repository root, plus any [extra folders](workspace.md#projects-with-several-folders) the person adds; Code threads select a checkout (current checkout or a managed worktree) inside the main directory | The same shared capability set at the thread's guardrail level, which starts in the mode the person picked at first run (Auto pre-selected; Ask first where the provider has no Auto) or later set for the Project or in Settings › Code › Access; any thread switches mode from its composer. Plan mode is always read-only. Focus: Git, terminals, tests, pull requests, review, and managed subagents inside the bound root, with checkouts, managed worktrees, and the objective delivery target. Creating a Code Project may explicitly initialize Git in that folder so a Code thread can prepare a checkout immediately; if that initialization fails, creation is refused and no Project is journaled. Binding without Git remains allowed. |
 
 A No-project Chat thread can be filed into a Chat Project from its thread menu
@@ -454,7 +454,18 @@ It accepts a summary (at most 1,000 characters) and up to 12 check commands
 criterion check once in the thread's checkout or folder under the thread's
 guardrail level (no prompt at Full access, normal approval rules below it),
 marks goal criteria without a check `claimed`, and records the observed diff
-file and line counts (or `unavailable` when no folder exists). If any check
+file and line counts (or `unavailable` when no folder exists). A check passes
+only when it ran and exited 0. A check that exited non-zero, was ended by a
+signal, timed out, had its approval denied or cancelled, or may have run
+without an exit status the host could read fails, and how much of its output
+the host kept never changes that. Failing a check whose exit status the host
+could not read applies with Strict off; it holds the
+[hard line](../architecture.md#hard-lines) "Providers report capabilities
+honestly and fail closed": the receipt is the host's proof of what the
+provider's agent claims, and a result the host never saw is not proof. A check is `unavailable`, which does not stop
+the report and is never counted as proven, only when it never started: the
+thread has no folder, the host has no way to run it, or Octant refused it on
+purpose. If any check
 fails, nothing is recorded as finished and each failed check returns with the
 last 2,000 characters of its output in the same turn so the agent can fix and
 report again; outside Strict Octant adds no retry cap and never starts a new
@@ -527,28 +538,37 @@ already running when the mark lands finishes normally.
 
 ## Delivery and cloud-account scope
 
-**Delivery (publishing to a user-owned target) is dormant.** The ship service
-and its journaled events exist, but the host wires no target source, no
-artifact observer that saw a build produced, and no issuer of the per-act
-approval bound to the exact target, revision, and build (the host's workspace
-wiring, `apps/server/src/wiring/workspace.ts`, passes an empty target list,
-`observedArtifact` and `approval` that return nothing, and a publish path that
-fails). A ship integration never receives a secret: it names a credential
-reference, and the host hands it a bounded, purpose-scoped handle at use. The renderer shows Delivery only when a thread has an
-enabled target (`hasActionableDelivery`), so it stays absent. It stays absent
-until all three exist; a standing grant never substitutes for the per-act
-approval.
+**Delivery (publishing to a user-owned `git-branch` destination, built).** Octant
+operates no deployment infrastructure and offers no destination of its own: a
+person configures a `git-branch` destination on a Git remote their checkout
+already owns (backed by the switchable bundled `git-branch-delivery` plugin or
+an enabled `ship-target` plugin), starting disabled until explicitly enabled.
+Configured destinations, credential references, and publication receipts are
+journaled under `ship-target` and replayed idempotently on restart. Before
+planning or publishing, the host observes live Git working-tree cleanliness,
+branch `HEAD`, configured remotes, and the latest clean `run-reviewed`
+revision; dirty, detached, or unreviewed checkouts and Plan mode are refused.
+Artifact digests are measured deterministically on disk only after a
+host-watched build or repository test run exits cleanly at the exact `HEAD`
+revision and are re-verified immediately before push to catch post-build
+tampering (`artifact-digest-mismatch`). Publishing requires a short-lived,
+single-use, local-window-bound per-act approval tied to the exact target,
+revision, and artifact digest — a standing grant never substitutes for one —
+and pushes directly without a shell or silent force-push using a bounded
+credential handle (`git:host-helper` or a brokered secret reference) that never
+leaks into events, logs, or UI. The dock offers Delivery once a destination is
+enabled (`hasActionableDelivery`), and Code Environment lets the person
+configure destinations on demand. Additional non-Git delivery targets remain
+absent until wired with their own artifact observer and per-act approval.
 
-**Machines in the person's own cloud account** (maintainer decision,
-2026-11-14; partly built). A delivery target may also be a machine Octant
-creates in the person's own cloud account, through a credential reference the
-credential broker holds. It appears as a
-[Server Project](server-projects.md#machines-in-the-persons-cloud-account)
-and can be suspended and resumed by the person. A cloud machine target plugin
-does the provider work; every act is the person's, server-enforced and
-journaled, and destroying asks once. Built: the seam and the host lifecycle;
-no target plugin ships. Octant operates no hosted machines of its own; an
-Octant-operated hosted service stays out of scope
+**Machines in the person's own cloud account (built).** A cloud machine target
+plugin creates and manages Ubuntu cloud computers in the person's own cloud
+account through a credential reference the credential broker holds, exposing
+them as [Server Projects](server-projects.md#machines-in-the-persons-cloud-account)
+with suspend, resume, wake-on-open, and confirmed destroy. Boat.dev ships as a
+bundled switchable first-party plugin (`octant.boat/cloud-machine`); every act
+is the person's, server-enforced and journaled. Octant operates no hosted
+machines of its own; an Octant-operated hosted service stays out of scope
 ([Current Release Boundary](../architecture.md#current-release-boundary)).
 
 ## Work fork
@@ -583,6 +603,27 @@ marked source starts marked (label `work-fork`).
   created with; the choice never converts a thread, and moving work between
   Work and Code is a person's choice
   ([Modes](../architecture.md#modes-chat-work-and-code)).
+- **A scratch folder is an ordinary Work Project.** A thread started with No
+  project gets a Work Project bound to a new folder the host made
+  ([Scratch folders](workspace.md#scratch-folders)). Its authority is exactly
+  a Work thread's at its level, rooted at that folder: outside it asks below
+  Full access, is allowed at Full access, and is refused in Plan; sibling
+  scratch folders are outside like any other folder. **Turn into project**
+  drops the scratch mark in place and changes neither the binding nor the
+  thread's kind, so it is not a move. Chat is not widened.
+- **A bound root that became a link is refused.** A Work or Code turn, its
+  agent shell, and a change of working directory start only while the bound
+  root (the Project folder, checkout or extra folder the thread works in) is
+  not itself a symbolic link. An agent can write inside its own folder, so it
+  can remove the folder and leave a link to anywhere in its place; following
+  it would hand the next turn file and shell tools somewhere nobody chose.
+  This protects the hard line "Authority is checked on the host before any
+  side effect" ([architecture](../architecture.md#hard-lines)). A link above
+  the root, such as a folder of Projects the person moved to another disk,
+  or a parent renamed by case only, still resolves, since an agent cannot
+  replace a parent of its own root. When a Project's folder itself was moved and a
+  link left at its old path, the person relinks the Project to the folder's
+  new place.
 - **Work and Code share one capability set.** Chat Projects are virtual,
   memory-scoped containers with no implicit filesystem or shell authority.
   Work binds one project root and Code binds one directory (each with any extra

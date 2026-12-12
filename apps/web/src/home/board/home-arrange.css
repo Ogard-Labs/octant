@@ -58,6 +58,12 @@
   outline-offset: -2px;
 }
 
+/* Increased contrast strengthens every card's edge; the tile a drag would
+   land on must still differ from the tiles at rest. */
+html[data-octant-increased-contrast="true"] .home-tile[data-drop-target="true"] {
+  outline-color: var(--oct-accent);
+}
+
 /* Add stands at the board's end at a Small tile's box, drawn as a place
    rather than a tile. The focus edge keeps its own solid line. */
 /* The button recipe's own height would hold it to one control's line; the
@@ -138,9 +144,9 @@
   transform: translateY(-50%);
 }
 
-/* Past the 14px glyph at the field's 8px inset. */
+/* Past the 16px glyph at the field's 8px inset, with an 8px gap. */
 .home-gallery__search-field {
-  padding-inline-start: 28px;
+  padding-inline-start: var(--oct-space-8);
 }
 
 .home-gallery__body {
@@ -213,4 +219,66 @@
   padding: 0 var(--oct-space-3);
   color: var(--oct-meta);
   font-size: var(--oct-text-detail);
+}
+
+.home-gallery__section-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--oct-space-2);
+  padding-inline-end: var(--oct-space-3);
+}
+
+.home-gallery__delete {
+  flex: none;
+}
+
+.home-gallery__maker {
+  display: grid;
+  gap: var(--oct-space-2);
+  margin: var(--oct-space-1) var(--oct-space-3) var(--oct-space-2);
+  padding: var(--oct-space-3);
+  border: 1px solid var(--oct-border-faint);
+  border-radius: var(--oct-radius-md);
+  background: var(--octant-well);
+}
+
+.home-gallery__maker-field {
+  display: grid;
+  gap: var(--oct-space-1);
+}
+
+.home-gallery__maker-label {
+  color: var(--oct-meta);
+  font-size: var(--oct-text-xs);
+  font-weight: var(--oct-weight-medium);
+}
+
+.home-gallery__maker-hint {
+  margin: 0;
+  color: var(--oct-meta);
+  font-size: var(--oct-text-xs);
+}
+
+.home-gallery__maker-sizes {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--oct-space-1);
+}
+
+.home-gallery__maker-icons {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--oct-space-1);
+}
+
+.home-gallery__maker-icon {
+  min-width: 28px;
+}
+
+.home-gallery__maker-actions {
+  display: flex;
+  align-items: center;
+  gap: var(--oct-space-2);
+  padding-top: var(--oct-space-1);
 }

@@ -37,7 +37,18 @@ export type ServerCall =
       readonly truncated: boolean;
     }
   /** The server could not be reached, or the connection dropped; `message` says what ssh reported. */
-  | { readonly status: "unreachable"; readonly message: string; readonly errorOutput?: string };
+  | {
+      readonly status: "unreachable";
+      readonly message: string;
+      readonly errorOutput?: string;
+      /**
+       * Proof the script never ran: the host refused the call before starting
+       * ssh, or ssh itself could not be started. Absent, ssh ran, and the
+       * server prints its mark and starts the script at once, so a connection
+       * that failed before the mark arrived may still have run it.
+       */
+      readonly notStarted?: true;
+    };
 
 export interface ServerCallInput {
   /** A POSIX `sh` script; its arguments arrive as `$1`, `$2`, …. */
@@ -92,6 +103,39 @@ export interface ServerStreamInput {
    */
   readonly script: string;
   readonly args?: ReadonlyArray<string>;
+  /**
+   * An agent socket offering only the key Octant keeps for this server, used
+   * in place of the person's agent. Never shares a connection made with the
+   * person's keys.
+   */
+  readonly identityAgent?: string;
+}
+
+/** Why no interactive login may start on the server now. */
+export interface ServerLoginRefusal {
+  readonly kind: "refused";
+  readonly message: string;
+}
+
+/** A prepared SSH login command whose scoped key agent closes when the terminal ends. */
+export interface PreparedServerLoginCommand {
+  readonly command: string;
+  readonly args: ReadonlyArray<string>;
+  readonly environment: NodeJS.ProcessEnv;
+  readonly close: () => Promise<void>;
+}
+
+/** The SSH command for an interactive terminal or saved action on a registered server. */
+export interface ServerLoginCommand {
+  readonly command: string;
+  readonly args: ReadonlyArray<string>;
+  readonly environment: NodeJS.ProcessEnv;
+  /**
+   * Opens a scoped kept-key agent socket when launching a server registered
+   * with `octant-key`, returning the final `ssh` command and its cleanup hook.
+   * Absent for `ssh-agent` logins, which spawn `command`/`args` directly.
+   */
+  readonly prepare?: () => Promise<PreparedServerLoginCommand | ServerLoginRefusal>;
 }
 
 /** How long a stopped stream's connection has to close on its own before it is ended. */
@@ -396,17 +440,15 @@ export class ServerConnection {
   loginCommand(
     server: ServerAddress,
     remoteCommand: string,
-  ): {
-    readonly command: string;
-    readonly args: ReadonlyArray<string>;
-    readonly environment: NodeJS.ProcessEnv;
-  } {
+    options?: { readonly identityAgent?: string | undefined },
+  ): ServerLoginCommand {
     return {
       command: this.#options.sshPath ?? "ssh",
       args: serverSshArguments(server, remoteCommand, {
         terminal: true,
         configFile: this.#options.configFile,
         pinnedKnownHosts: this.pinnedKnownHostsFile(server),
+        identityAgent: options?.identityAgent,
       }),
       environment: this.#environment(),
     };
@@ -414,7 +456,8 @@ export class ServerConnection {
 
   run(server: ServerAddress, input: ServerCallInput): Promise<ServerCall> {
     const refusal = this.refusal(server);
-    if (refusal !== undefined) return Promise.resolve({ status: "unreachable", message: refusal });
+    if (refusal !== undefined)
+      return Promise.resolve({ status: "unreachable", message: refusal, notStarted: true });
     const terminal = input.terminal === true;
     const words = input.args ?? [];
     // A NUL cannot travel in a server argument: the decoder would drop it and
@@ -423,6 +466,7 @@ export class ServerConnection {
       return Promise.resolve({
         status: "unreachable",
         message: "This call holds a NUL byte, which no server command can carry. Nothing ran.",
+        notStarted: true,
       });
     }
     const remoteCommand = serverRemoteCommand(
@@ -435,6 +479,7 @@ export class ServerConnection {
       return Promise.resolve({
         status: "unreachable",
         message: "This call is too long to send to the server. Nothing ran.",
+        notStarted: true,
       });
     }
     // Read once, so the shared connection and the file it checks name one pin.
@@ -448,6 +493,7 @@ export class ServerConnection {
       return Promise.resolve({
         status: "unreachable",
         message: "Octant could not make the folder its server connections share.",
+        notStarted: true,
       });
     }
     const args = serverSshArguments(server, remoteCommand, {
@@ -534,7 +580,14 @@ export class ServerConnection {
         input.signal?.removeEventListener("abort", onAbort);
         resolve(result);
       };
-      child.on("error", (error) => finish({ status: "unreachable", message: error.message }));
+      // Without a pid ssh never started; an error after it started proves nothing.
+      child.on("error", (error) =>
+        finish({
+          status: "unreachable",
+          message: error.message,
+          ...(child.pid === undefined ? { notStarted: true as const } : {}),
+        }),
+      );
       child.on("close", (code) => {
         const raw = Buffer.concat(chunks);
         const output = terminal ? Buffer.from(raw.toString("utf8").replaceAll("\r\n", "\n")) : raw;
@@ -598,9 +651,11 @@ export class ServerConnection {
       };
     }
     const pinned = this.#options.pinnedHostKeys?.(server) ?? [];
-    let controlSocket: string;
+    let controlSocket: string | undefined;
     try {
-      controlSocket = this.#controlSocket(server, pinned);
+      if (input.identityAgent === undefined) {
+        controlSocket = this.#controlSocket(server, pinned);
+      }
     } catch {
       return {
         status: "unreachable",
@@ -616,6 +671,7 @@ export class ServerConnection {
           controlSocket,
           pinnedKnownHosts: this.pinnedKnownHostsFile(server, pinned),
           readsStandardInput: true,
+          identityAgent: input.identityAgent,
         }),
       ],
       { env: this.#environment(), stdio: ["pipe", "pipe", "pipe"] },

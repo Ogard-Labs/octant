@@ -274,6 +274,26 @@ describe("Octant Shield on the host", () => {
     expect(port.complete).toHaveBeenCalledOnce();
   });
 
+  it("drops the model's verdict when it is no longer the reviewer by the time the model answers", async () => {
+    let atAuto = true;
+    const { port } = fakeModel(async () => {
+      // The person lowers the thread off Auto while the model is thinking.
+      atAuto = false;
+      return {
+        status: "answered",
+        text: '{"verdict":"allow","reason":"Listing the folder serves the request."}',
+      };
+    });
+    const shield = shieldWith(port, {
+      reviewing: () =>
+        atAuto ? { level: "provider-review", model: port, projectId: "project-1" } : undefined,
+    });
+    await expect(
+      shield.review({ threadId: "t", call: bash("ls -la"), boundRoot: root }),
+    ).resolves.toBeUndefined();
+    expect(port.complete).toHaveBeenCalledOnce();
+  });
+
   it("journals the model's verdict, reason, model and latency", async () => {
     const { port } = fakeModel({
       status: "answered",

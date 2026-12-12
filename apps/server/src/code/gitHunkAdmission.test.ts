@@ -16,13 +16,13 @@ import {
   decodeCodeCheckoutIdentity,
   decodeCodeEvidenceReference,
   decodeCodeEvidenceContentId,
-  decodeCodeOperationEventFrame,
   decodeCodeOperationId,
   decodeCodeRelativePath,
   decodeCodeThread,
   decodeWindowId,
   type CodeOperationEventFrame,
 } from "@octant/contracts";
+import { decodeCodeOperationEventFrame } from "@octant/contracts/code-operation-events";
 import { createExistingWorktreeCodeFileRootAuthority } from "../wiring/code";
 import { CodeProjectAccess } from "../codeProjectAccess";
 import { createCodeRouteHandler } from "../codeRoutes";

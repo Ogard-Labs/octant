@@ -14,17 +14,18 @@ const PositiveSequence = Schema.Int.check(
 );
 const Coordinate = Schema.Number.check(Schema.isBetween({ minimum: 0, maximum: 1 }));
 
-export const MAX_PAIRED_BROWSER_FRAME_BYTES = 4 * 1024 * 1024;
-export const MAX_PAIRED_BROWSER_FRAME_WIDTH = 1920;
-export const MAX_PAIRED_BROWSER_FRAME_HEIGHT = 1200;
-export const MAX_PAIRED_BROWSER_FPS = 10;
+/**
+ * A full-size frame of an 8K page fits: a lease and a watch stream the page at
+ * its own size. A lease ends on Hand back, disconnect, revocation, archive,
+ * page end or host restart; it has no idle end and no input rate cap.
+ */
+export const MAX_PAIRED_BROWSER_FRAME_BYTES = 16 * 1024 * 1024;
+export const MAX_PAIRED_BROWSER_FRAME_WIDTH = 7680;
+export const MAX_PAIRED_BROWSER_FRAME_HEIGHT = 4320;
+export const MAX_PAIRED_BROWSER_FPS = 30;
 export const MAX_PAIRED_BROWSER_EVENTS_PER_REQUEST = 60;
-export const MAX_PAIRED_BROWSER_EVENTS_PER_SECOND = 240;
-export const MAX_PAIRED_BROWSER_TEXT_CHARS_PER_MINUTE = 4_096;
 export const MAX_PAIRED_BROWSER_TEXT_LENGTH = 256;
-export const MAX_PAIRED_BROWSER_LEASES_PER_HOST = 4;
 export const PAIRED_BROWSER_STREAM_DISCONNECT_MS = 30_000;
-export const PAIRED_BROWSER_IDLE_MS = 60_000;
 export const MAX_PAIRED_BROWSER_FILE_BYTES = 10 * 1024 * 1024;
 
 export const PairedBrowserLeaseId = Schema.String.pipe(
@@ -168,6 +169,12 @@ export const PairedBrowserStreamRequest = Schema.Struct({
 });
 export type PairedBrowserStreamRequest = typeof PairedBrowserStreamRequest.Type;
 
+/** A view-only live picture of the thread's headless page; it holds nothing. */
+export const PairedBrowserWatchRequest = Schema.Struct({
+  threadId: BrowserThreadId,
+});
+export type PairedBrowserWatchRequest = typeof PairedBrowserWatchRequest.Type;
+
 export const PairedBrowserViewport = Schema.Struct({
   width: Schema.Int.check(
     Schema.isBetween({ minimum: 1, maximum: MAX_PAIRED_BROWSER_FRAME_WIDTH }),
@@ -192,6 +199,7 @@ export const PairedBrowserEndReason = Schema.Literals([
   "revoked",
   "page-ended",
   "agent-sign-in",
+  "taken-over",
 ]);
 export type PairedBrowserEndReason = typeof PairedBrowserEndReason.Type;
 
@@ -246,6 +254,7 @@ export const PairedBrowserResponse = Schema.Union([
   Schema.Struct({
     status: Schema.Literal("held"),
     leaseId: PairedBrowserLeaseId,
+    /** When the hold ends if the device has opened no frame stream by then. */
     expiresAt: UtcTimestamp,
     target: PairedBrowserTarget,
   }),
@@ -294,6 +303,10 @@ export const decodePairedBrowserRequest = Schema.decodeUnknownSync(
 );
 export const decodePairedBrowserStreamRequest = Schema.decodeUnknownSync(
   PairedBrowserStreamRequest,
+  STRICT_DECODE_OPTIONS,
+);
+export const decodePairedBrowserWatchRequest = Schema.decodeUnknownSync(
+  PairedBrowserWatchRequest,
   STRICT_DECODE_OPTIONS,
 );
 export const decodePairedBrowserStreamEvent = Schema.decodeUnknownSync(

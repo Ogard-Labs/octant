@@ -14,6 +14,7 @@ import {
   resolveWorktreeSettingsForProject,
   type ResolvedWorktreeSettings,
 } from "@octant/domain/code-worktree-cleanup-policy";
+import { BACKGROUND_FETCH_DEFAULT_SECONDS } from "@octant/domain/code-checkout-fetch-policy";
 import { DEFAULT_BRANCH_PREFIX, isValidBranchPrefix } from "@octant/domain/code-worktree-naming";
 import { useEffect, useRef, useState } from "react";
 import { SettingRow, SettingsDisclosure, SettingsSection } from "../settings/primitives";
@@ -252,6 +253,9 @@ function WorktreeSettingsControls(
 
   const [location, setLocation] = useState(policy.location ?? "");
   const [prefix, setPrefix] = useState(policy.branchPrefix ?? DEFAULT_BRANCH_PREFIX);
+  const fetchSeconds = worktrees.backgroundFetchSeconds ?? BACKGROUND_FETCH_DEFAULT_SECONDS;
+  const [fetchSecondsText, setFetchSecondsText] = useState(String(fetchSeconds));
+  useEffect(() => setFetchSecondsText(String(fetchSeconds)), [fetchSeconds]);
   const [days, setDays] = useState(
     String(policy.cleanup?.inactivityDays ?? DEFAULT_INACTIVITY_DAYS),
   );
@@ -501,6 +505,23 @@ function WorktreeSettingsControls(
     }
   }
 
+  // The interval is one host-wide choice, so it is saved on the global
+  // policy whichever scope the section shows.
+  function commitFetchSeconds() {
+    const parsed = Number(fetchSecondsText.trim());
+    if (!Number.isSafeInteger(parsed) || parsed < 0 || parsed > 86_400) {
+      setMessage("Enter a whole number of seconds from 0 to 86,400.");
+      return;
+    }
+    if (parsed === fetchSeconds) return;
+    const { backgroundFetchSeconds: _previous, ...rest } = worktrees;
+    void save(
+      parsed === BACKGROUND_FETCH_DEFAULT_SECONDS
+        ? rest
+        : { ...rest, backgroundFetchSeconds: parsed },
+    );
+  }
+
   function commitPrefix() {
     if (readOnlyInherited) return;
     const trimmed = prefix.trim();
@@ -714,6 +735,52 @@ function WorktreeSettingsControls(
                       return checked ? rest : { ...rest, startFromOrigin: false };
                     },
                     (current) => ({ ...current, startFromOrigin: checked }),
+                  ),
+                )
+              }
+            />
+          </SettingRow>
+          <SettingRow
+            atDefault={fetchSeconds === BACKGROUND_FETCH_DEFAULT_SECONDS}
+            defaultValue={String(BACKGROUND_FETCH_DEFAULT_SECONDS)}
+            description="Seconds between fetches of each open Project's remote, so Environment can show how far a branch is behind. 0 turns it off."
+            focused={props.focusedSetting === "code-background-fetch"}
+            label="Fetch in the background"
+            more="Applies to every Project. A fetch updates remote-tracking branches only and never changes your branches or files. Outside Strict it uses your own Git setup and credentials, without prompts."
+            scope="app"
+            settingId="code-background-fetch"
+          >
+            <OctantInput
+              aria-label="Seconds between background fetches"
+              className="settings-view__text-input"
+              id="code-background-fetch"
+              inputMode="numeric"
+              onBlur={commitFetchSeconds}
+              onChange={(event) => setFetchSecondsText(event.currentTarget.value)}
+              type="text"
+              value={fetchSecondsText}
+            />
+          </SettingRow>
+          <SettingRow
+            description="After a background fetch, fast-forward the Project folder on its default branch if it is clean with nothing to push."
+            focused={props.focusedSetting === "code-auto-pull-default-branch"}
+            label="Pull the default branch"
+            more="Fast-forward only: a branch that has diverged is left as it is. Worktrees and other branches are never pulled."
+            scope="app"
+            settingId="code-auto-pull-default-branch"
+          >
+            <OctantSwitch
+              checked={policy.autoPullDefaultBranch === true}
+              disabled={readOnlyInherited}
+              label="Pull the default branch"
+              onCheckedChange={(checked) =>
+                void save(
+                  updateGlobalOrProject(
+                    (current) => {
+                      const { autoPullDefaultBranch: _previous, ...rest } = current;
+                      return checked ? { ...rest, autoPullDefaultBranch: true } : rest;
+                    },
+                    (current) => ({ ...current, autoPullDefaultBranch: checked }),
                   ),
                 )
               }

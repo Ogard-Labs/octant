@@ -22,7 +22,7 @@ import {
   type SubagentModelTag,
   type SubagentModelTagMatch,
 } from "@octant/domain";
-import { Bot, File, Folder, Globe2, Monitor, Plug, Sparkles } from "../ui/icons";
+import { Bot, File, Folder, Globe, Monitor, Plug, Sparkles } from "../ui/icons";
 import { filterOctantCommands } from "../palette/commandModel";
 import { useOctantCommands } from "../palette/CommandRegistry";
 import { readPathMentionQuery, type PathMentionCandidate } from "../code/pathMentions";
@@ -527,7 +527,7 @@ const ICONS = {
   skill: Sparkles,
   server: Plug,
   computer: Monitor,
-  browser: Globe2,
+  browser: Globe,
   file: File,
   folder: Folder,
   model: Bot,
@@ -581,7 +581,7 @@ export function ComposerAtTypeahead(props: {
               size: "sm",
               variant: row.id === controller.active?.id ? "secondary" : "ghost",
             },
-            createElement(ICONS[row.icon], { "aria-hidden": true, size: 12 }),
+            createElement(ICONS[row.icon], { "aria-hidden": true, size: 16 }),
             createElement("span", null, row.title),
             createElement("span", { className: "chat-composer__command-meta" }, row.meta),
           ),

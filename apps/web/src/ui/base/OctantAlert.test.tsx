@@ -42,7 +42,7 @@ describe("OctantAlert", () => {
     expect(screen.queryByRole("alert")).not.toBeInTheDocument();
   });
 
-  it("draws a neutral alert's icon in neutral ink and only the warning variant's in the warning ink", () => {
+  it("draws a neutral alert's icon in the quiet ink, a warning's in the strong ink and never amber, and a failure's in red", () => {
     const system = readFileSync(join(process.cwd(), "src/styles/octant.css"), "utf8");
     const tone = (selector: string) =>
       new RegExp(`${selector.replace(/[.*+?^${}()|[\]\\="]/g, "\\$&")} \\{([^}]*)\\}`).exec(
@@ -51,7 +51,9 @@ describe("OctantAlert", () => {
     // The tone is one property the icon and its dot read; nothing else on the
     // card changes colour, so no tone tints the fill or the edge.
     expect(tone(".callout")).toContain("--callout-tone: var(--oct-meta);");
-    expect(tone('.callout[data-tone="warning"]')).toContain("--callout-tone: var(--oct-warn-fg);");
+    expect(tone('.callout[data-tone="warning"]')).toContain(
+      "--callout-tone: var(--oct-fg-strong);",
+    );
     expect(tone('.callout[data-tone="danger"]')).toContain("--callout-tone: var(--oct-danger-fg);");
     expect(tone(".callout > svg")).toContain("color: var(--callout-tone);");
     expect(tone('.callout[data-tone="warning"]')).not.toMatch(/background|border/);

@@ -11,6 +11,8 @@ import {
   type ActivityQuery,
   type ActivityView,
 } from "@octant/contracts/code-home-activity";
+import { decodeCodeBranchesToPushView } from "@octant/contracts/code-branches-to-push";
+import type { CodeBranchesToPushReadOutcome } from "./code/codeBranchesToPushService";
 import {
   decodeCodeProviderFileReviewRequest,
   decodeCodeProviderFileReviewRead,
@@ -78,6 +80,8 @@ import {
   decodeCodeProjectPullRequestMergeOutcome,
   decodeCodeProjectPullRequestStackMergeCommand,
   decodeCodeProjectPullRequestStackMergeOutcome,
+  decodeCodeProjectPullRequestStackRebaseCommand,
+  decodeCodeProjectPullRequestStackRebaseOutcome,
   decodeCodeProjectPullRequestMergeWhenReadyCommand,
   decodeCodeProjectPullRequestSwitchOutcome,
   decodeCodeProjectPullRequestSwitchTarget,
@@ -90,8 +94,6 @@ import {
   decodeCodeEventFrame,
   decodeCodeFailure,
   decodeCodeOperationCommand,
-  decodeCodeOperationEventFrame,
-  decodeCodeOperationStreamFrame,
   decodeCodeOperationId,
   decodeCodeOperationResult,
   decodeCodeTerminalInspection,
@@ -141,6 +143,8 @@ import {
   type CodeProjectPullRequestMergeCommand,
   type CodeProjectPullRequestStackMergeCommand,
   type CodeProjectPullRequestStackMergeOutcome,
+  type CodeProjectPullRequestStackRebaseCommand,
+  type CodeProjectPullRequestStackRebaseOutcome,
   type CodeProjectPullRequestMergeOutcome,
   type CodeProjectPullRequestMergeWhenReadyCommand,
   type CodeProjectPullRequestSwitchOutcome,
@@ -200,6 +204,10 @@ import {
   type CodeTranscriptSearch,
 } from "@octant/contracts";
 import {
+  decodeCodeOperationEventFrame,
+  decodeCodeOperationStreamFrame,
+} from "@octant/contracts/code-operation-events";
+import {
   decodeCodeLanguageApprovalRequest,
   decodeCodeLanguageApprovalResult,
   decodeCodeLanguageDocumentRequest,
@@ -213,6 +221,8 @@ import {
 import {
   decodeCodeDebugApprovalRequest,
   decodeCodeDebugApprovalResult,
+  decodeCodeDebugAttachRequest,
+  decodeCodeDebugAttachResult,
   decodeCodeDebugConfigurationsRequest,
   decodeCodeDebugConfigurationsResult,
   decodeCodeDebugSessionCall,
@@ -239,11 +249,8 @@ import {
   resolveLocalWindowPrincipal,
   WINDOW_CAPABILITY_HEADER,
 } from "./clientPrincipal";
-import {
-  authenticateRoutePrincipal,
-  boundPrincipalIsThePerson,
-  retainRouteAdmissionCurrent,
-} from "./principalRouteContext";
+import { authenticateRoutePrincipal, retainRouteAdmissionCurrent } from "./principalRouteContext";
+import { approvalAnswersRead, withoutApprovalAnswers } from "./approvalAnswersRead";
 import { eventActorForPrincipal } from "./principalEventActor";
 import { isLoopbackHostname } from "./shellRoutes";
 import { WindowAuthorityError, type WindowAuthorityStore } from "./windowAuthorityStore";
@@ -348,6 +355,8 @@ export type PullRequestPairedSession = ProjectTerminalDeviceBinding & {
 export interface CodeRouteService {
   /** Starts a thread in a Code Project on what New thread gives there; see `CodeService`. */
   readonly startProjectThread?: CodeService["startProjectThread"];
+  /** Running Code threads for lightweight fleet/status polling; see `CodeService`. */
+  readonly runningThreads?: CodeService["runningThreads"];
   readonly readProviderFileReview?: (
     windowId: WindowId,
     request: CodeProviderFileReviewRequest,
@@ -457,6 +466,14 @@ export interface CodeRouteService {
     caller: "local-window" | "remote-device",
     actor?: EventActor,
   ) => Promise<CodeProjectPullRequestStackMergeOutcome>;
+  /** Rebase a whole stack onto its base and push every layer, or none, under a lease. */
+  readonly rebaseProjectPullRequestStack?: (
+    authenticatedWindowId: WindowId,
+    command: CodeProjectPullRequestStackRebaseCommand,
+    signal: AbortSignal,
+    caller: "local-window" | "remote-device",
+    actor?: EventActor,
+  ) => Promise<CodeProjectPullRequestStackRebaseOutcome>;
   /** The person's labels, comment, review reply, close, and reopen. */
   readonly actOnProjectPullRequest?: (
     authenticatedWindowId: WindowId,
@@ -687,6 +704,11 @@ export interface CodeRouteService {
 }
 
 export interface CodeRouteDependencies {
+  /**
+   * Marks the thread's running turn as answered from outside its window, when
+   * a paired device answers its approval or question, before the turn takes it.
+   */
+  readonly answeredElsewhere?: (threadId: string) => void;
   readonly proposeFindingLesson?: (
     windowId: WindowId,
     finding: CodeReviewFinding,
@@ -697,12 +719,6 @@ export interface CodeRouteDependencies {
   readonly service: CodeRouteService;
   /** Makes the smaller pictures of image attachments; absent, the route answers unavailable. */
   readonly attachmentPictures?: AttachmentPictures;
-  /**
-   * Records a turn the person sent (a window on this host or a device they
-   * paired; never an outside agent's grant or a device only the hub
-   * introduced), which alone the usage-limit defaults may arm for.
-   */
-  readonly notePersonSentTurn?: (turnId: string) => void;
   /**
    * The owner unlock a paired client's merge may need. Absent, or with its
    * switch off, a paired client's merge keeps its confirmation and checks gate.
@@ -721,7 +737,10 @@ export interface CodeRouteDependencies {
    * Debug sessions; absent on a host without them, which then answers
    * `unavailable` rather than 404.
    */
-  readonly debug?: Pick<CodeDebugService, "configurations" | "approve" | "start" | "session">;
+  readonly debug?: Pick<
+    CodeDebugService,
+    "configurations" | "approve" | "start" | "attach" | "session"
+  >;
   /**
    * Authorized Code Home activity reads; absent on a host without the
    * journal-backed history, which then answers `unavailable` rather than 404.
@@ -733,6 +752,16 @@ export interface CodeRouteDependencies {
       admission: () => boolean,
       signal?: AbortSignal,
     ) => Promise<ActivityView>;
+  };
+  /**
+   * Local-only host Git read for Home's "Branches with work to push" widget;
+   * absent on hosts that do not support it, which answer `unavailable` (503).
+   */
+  readonly branchesToPush?: {
+    readonly read: (
+      windowId: WindowId,
+      signal?: AbortSignal,
+    ) => Promise<CodeBranchesToPushReadOutcome>;
   };
   /** Submodule status listing and on-demand retry init for a thread checkout. */
   readonly checkoutSubmodules?: {
@@ -1217,7 +1246,8 @@ export function createCodeRouteHandler(dependencies: CodeRouteDependencies) {
             );
           }
           // Moving a thread into a worktree ends its session and changes its
-          // checkout, so it is the person's act; an agent asks through its tool.
+          // checkout, so from a route it is the person's act; an agent
+          // schedules it through its own tool, which asks only under Strict.
           if (
             callerAuthority !== "local-window" &&
             command?.kind === "move-code-thread-to-worktree"
@@ -1342,6 +1372,20 @@ export function createCodeRouteHandler(dependencies: CodeRouteDependencies) {
               origin,
             );
           }
+          if (
+            operation.kind === "revoke-terminal-browser-grant" &&
+            (callerAuthority !== "local-window" || agentGrantSession)
+          ) {
+            return failureResponse(
+              {
+                category: "unauthorized",
+                message:
+                  "Switching a terminal Browser grant off requires a window on this computer or your own device.",
+              },
+              403,
+              origin,
+            );
+          }
           const operationActRefusal = hubIntroduced
             ? await hubActOperationRefusal(operation)
             : undefined;
@@ -1353,12 +1397,11 @@ export function createCodeRouteHandler(dependencies: CodeRouteDependencies) {
             );
           }
           if (
-            operation.kind === "start-provider-turn" &&
-            !agentGrantSession &&
-            !hubIntroduced &&
-            boundPrincipalIsThePerson(request)
+            callerKind === "remote-device" &&
+            (operation.kind === "answer-provider-approval" ||
+              operation.kind === "answer-provider-input")
           ) {
-            dependencies.notePersonSentTurn?.(String(operation.operationId));
+            dependencies.answeredElsewhere?.(String(operation.threadId));
           }
           const proposeFindingLesson = dependencies.proposeFindingLesson;
           const operationResult = decodeCodeOperationResult(
@@ -1396,6 +1439,7 @@ export function createCodeRouteHandler(dependencies: CodeRouteDependencies) {
               // A switch may wait behind another Git mutation in the queue;
               // its admission is asked again when its turn to run arrives.
               operation.kind === "switch-git-branch" ||
+              operation.kind === "pull-git" ||
               [
                 "prepare-git-hunks",
                 "stage-git-hunks",
@@ -1505,6 +1549,7 @@ export function createCodeRouteHandler(dependencies: CodeRouteDependencies) {
         case "debug-configurations":
         case "debug-approvals":
         case "debug-start":
+        case "debug-attach":
         case "debug-session": {
           requireMethodAndEmptyQuery(request, url, "POST");
           requireJsonContentType(request);
@@ -1570,6 +1615,14 @@ export function createCodeRouteHandler(dependencies: CodeRouteDependencies) {
               const start = decoded(decodeCodeDebugStartRequest);
               return jsonResponse(
                 decodeCodeDebugStartResult(await dependencies.debug.start(caller, start)),
+                200,
+                origin,
+              );
+            }
+            case "debug-attach": {
+              const attach = decoded(decodeCodeDebugAttachRequest);
+              return jsonResponse(
+                decodeCodeDebugAttachResult(await dependencies.debug.attach(caller, attach)),
                 200,
                 origin,
               );
@@ -1811,7 +1864,8 @@ export function createCodeRouteHandler(dependencies: CodeRouteDependencies) {
           }
           const threadId = decodePathThreadId(route.threadId);
           const operationId = decodePathOperationId(route.operationId);
-          const afterCursor = decodeOperationReplayCursor(url);
+          const answersRead = approvalAnswersRead(url, request);
+          const afterCursor = decodeOperationReplayCursor(answersRead.url);
           const frames: CodeOperationEventFrame[] = [];
           let cursor = afterCursor;
           for await (const value of dependencies.service.subscribeOperation(
@@ -1897,23 +1951,28 @@ export function createCodeRouteHandler(dependencies: CodeRouteDependencies) {
               }
             }
           }
-          return ndjsonResponse(streamFrames, origin);
+          return ndjsonResponse(
+            answersRead.reads ? streamFrames : withoutApprovalAnswers(streamFrames),
+            origin,
+          );
         }
         case "conversation": {
           if (request.method !== "GET" || dependencies.service.conversation === undefined) {
             throw new CodeRouteRejected("Code conversation is unavailable.", 503);
           }
           const threadId = decodePathThreadId(route.threadId);
-          const { afterCursor, limit } = decodeConversationPageQuery(url);
-          return jsonResponse(
-            decodeCodeConversationPage(
-              await dependencies.service.conversation(
-                authenticatedWindowId,
-                threadId,
-                afterCursor,
-                limit,
-              ),
+          const answersRead = approvalAnswersRead(url, request);
+          const { afterCursor, limit } = decodeConversationPageQuery(answersRead.url);
+          const page = decodeCodeConversationPage(
+            await dependencies.service.conversation(
+              authenticatedWindowId,
+              threadId,
+              afterCursor,
+              limit,
             ),
+          );
+          return jsonResponse(
+            answersRead.reads ? page : withoutApprovalAnswers(page),
             200,
             origin,
             { "cache-control": "no-store" },
@@ -1924,7 +1983,8 @@ export function createCodeRouteHandler(dependencies: CodeRouteDependencies) {
             throw new CodeRouteRejected("Code conversation is unavailable.", 503);
           }
           const threadId = decodePathThreadId(route.threadId);
-          const windowRequest = decodeConversationWindowQuery(url);
+          const answersRead = approvalAnswersRead(url, request);
+          const windowRequest = decodeConversationWindowQuery(answersRead.url);
           const read = await dependencies.service.conversationWindow(
             authenticatedWindowId,
             threadId,
@@ -1938,9 +1998,13 @@ export function createCodeRouteHandler(dependencies: CodeRouteDependencies) {
               origin,
             );
           }
-          return jsonResponse(decodeCodeConversationWindow(read.window), 200, origin, {
-            "cache-control": "no-store",
-          });
+          const page = decodeCodeConversationWindow(read.window);
+          return jsonResponse(
+            answersRead.reads ? page : withoutApprovalAnswers(page),
+            200,
+            origin,
+            { "cache-control": "no-store" },
+          );
         }
         case "follow-up": {
           const threadId = decodePathThreadId(route.threadId);
@@ -2025,7 +2089,10 @@ export function createCodeRouteHandler(dependencies: CodeRouteDependencies) {
           requireMethodAndEmptyQuery(request, url, "GET");
           if (dependencies.service.readPlanner === undefined) {
             return failureResponse(
-              { category: "unavailable", message: "Code planner is unavailable." },
+              {
+                category: "unavailable",
+                message: "Board surveys and coordinator proposals are unavailable.",
+              },
               503,
               origin,
             );
@@ -2048,14 +2115,17 @@ export function createCodeRouteHandler(dependencies: CodeRouteDependencies) {
             return failureResponse(
               {
                 category: "unauthorized",
-                message: "Planner designation requires the local user.",
+                message: "Only a local user can designate a coordinator for board surveys.",
               },
               origin,
             );
           }
           if (dependencies.service.executePlanner === undefined) {
             return failureResponse(
-              { category: "unavailable", message: "Code planner is unavailable." },
+              {
+                category: "unavailable",
+                message: "Board surveys and coordinator proposals are unavailable.",
+              },
               503,
               origin,
             );
@@ -2067,7 +2137,7 @@ export function createCodeRouteHandler(dependencies: CodeRouteDependencies) {
           try {
             command = decodeCodePlannerCommand(value);
           } catch {
-            throw new CodeRouteRejected("Code planner command is invalid.", 400);
+            throw new CodeRouteRejected("The board survey command is invalid.", 400);
           }
           return jsonResponse(
             decodeCodePlannerCommandOutcome(
@@ -2091,14 +2161,17 @@ export function createCodeRouteHandler(dependencies: CodeRouteDependencies) {
             return failureResponse(
               {
                 category: "unauthorized",
-                message: "Resolving a planner proposal requires the local user.",
+                message: "Only a local user can resolve this coordinator proposal.",
               },
               origin,
             );
           }
           if (dependencies.service.executePlannerProposal === undefined) {
             return failureResponse(
-              { category: "unavailable", message: "Code planner is unavailable." },
+              {
+                category: "unavailable",
+                message: "Board surveys and coordinator proposals are unavailable.",
+              },
               503,
               origin,
             );
@@ -2110,7 +2183,7 @@ export function createCodeRouteHandler(dependencies: CodeRouteDependencies) {
           try {
             command = decodeCodePlannerProposalCommand(value);
           } catch {
-            throw new CodeRouteRejected("Code planner proposal command is invalid.", 400);
+            throw new CodeRouteRejected("The coordinator proposal command is invalid.", 400);
           }
           return jsonResponse(
             decodeCodePlannerProposalOutcome(
@@ -2328,6 +2401,53 @@ export function createCodeRouteHandler(dependencies: CodeRouteDependencies) {
           return jsonResponse(
             decodeCodeProjectPullRequestStackMergeOutcome(
               await dependencies.service.mergeProjectPullRequestStack(
+                authenticatedWindowId,
+                command,
+                request.signal,
+                callerAuthority,
+                callerActor,
+              ),
+            ),
+            200,
+            origin,
+          );
+        }
+        case "project-pull-requests-rebase-stack": {
+          requireMethodAndEmptyQuery(request, url, "POST");
+          requireJsonContentType(request);
+          // Force-pushing every layer is the person's own act: the local
+          // window, or a Full-access device paired by the host's own person
+          // (mapped to "local-window" above, the device kept as
+          // `callerActor`). Restricted, hub-introduced and agent-grant
+          // devices are refused, and no agent tool sends this route.
+          if (agentGrantSession || callerAuthority !== "local-window") {
+            return failureResponse(
+              {
+                category: "unauthorized",
+                message: "Rebasing a stack requires the local user.",
+              },
+              403,
+              origin,
+            );
+          }
+          if (dependencies.service.rebaseProjectPullRequestStack === undefined) {
+            return failureResponse(
+              { category: "unavailable", message: "Stack rebase is unavailable." },
+              503,
+              origin,
+            );
+          }
+          const value = parseJson(await readBoundedBytes(request, jsonLimit));
+          refuseRendererAuthoredIdentity(value);
+          let command: CodeProjectPullRequestStackRebaseCommand;
+          try {
+            command = decodeCodeProjectPullRequestStackRebaseCommand(value);
+          } catch {
+            throw new CodeRouteRejected("Code project pull-request stack rebase is invalid.", 400);
+          }
+          return jsonResponse(
+            decodeCodeProjectPullRequestStackRebaseOutcome(
+              await dependencies.service.rebaseProjectPullRequestStack(
                 authenticatedWindowId,
                 command,
                 request.signal,
@@ -2645,6 +2765,50 @@ export function createCodeRouteHandler(dependencies: CodeRouteDependencies) {
             throw new CodeRouteRejected("Code Home activity admission ended during the read.", 409);
           }
           return jsonResponse(encodeActivityView(view), 200, origin);
+        }
+        case "branches-to-push": {
+          requireMethodAndEmptyQuery(request, url, "GET");
+          // Bounded local Git inspection belongs strictly to a local window on
+          // this computer; remote, paired, and agent-grant callers are refused.
+          if (agentGrantSession || callerKind !== "local-window") {
+            return failureResponse(
+              {
+                category: "unauthorized",
+                message: "Branches with work to push is only available on this computer.",
+              },
+              403,
+              origin,
+            );
+          }
+          if (dependencies.branchesToPush === undefined) {
+            return failureResponse(
+              { category: "unavailable", message: "Branches with work to push is unavailable." },
+              503,
+              origin,
+            );
+          }
+          if (!admissionCurrent()) {
+            throw new CodeRouteRejected("Branches-to-push admission ended before the read.", 409);
+          }
+          const outcome = await dependencies.branchesToPush.read(
+            authenticatedWindowId,
+            AbortSignal.any(
+              principalAbortSignal === undefined
+                ? [request.signal]
+                : [request.signal, principalAbortSignal],
+            ),
+          );
+          if (!admissionCurrent()) {
+            throw new CodeRouteRejected("Branches-to-push admission ended during the read.", 409);
+          }
+          if (outcome.status === "failed") {
+            return failureResponse(
+              { category: "failed", message: outcome.message },
+              outcome.reason === "timeout" ? 504 : 500,
+              origin,
+            );
+          }
+          return jsonResponse(decodeCodeBranchesToPushView(outcome.view), 200, origin);
         }
         case "composer-activity": {
           requireMethodAndEmptyQuery(request, url, "POST");
@@ -3040,10 +3204,8 @@ export function createCodeRouteHandler(dependencies: CodeRouteDependencies) {
             status: 200,
             headers: {
               ...Object.fromEntries(corsHeaders(origin).entries()),
-              "content-type": identity.mediaType,
+              ...attachmentReadHeaders(identity.mediaType),
               "content-length": String(bytes.byteLength),
-              // The bytes are pinned by digest, so a cache can keep them.
-              "cache-control": "private, max-age=31536000, immutable",
             },
           });
         }
@@ -3171,6 +3333,7 @@ type MatchedRoute =
         | "debug-configurations"
         | "debug-approvals"
         | "debug-start"
+        | "debug-attach"
         | "debug-session"
         | "file-save"
         | "file-open"
@@ -3195,6 +3358,7 @@ type MatchedRoute =
         | "project-pull-requests-detail-refresh"
         | "project-pull-requests-merge"
         | "project-pull-requests-merge-stack"
+        | "project-pull-requests-rebase-stack"
         | "project-pull-requests-actions"
         | "project-pull-requests-action-context"
         | "project-pull-requests-work-thread"
@@ -3203,6 +3367,7 @@ type MatchedRoute =
         | "project-pull-requests-auto-fix"
         | "composer-activity"
         | "home-activity"
+        | "branches-to-push"
         | "provider-file-review";
     }>
   | Readonly<{ kind: "planner"; projectId: string }>
@@ -3293,6 +3458,44 @@ function readAttachmentPictureSize(url: URL): AttachmentPictureSize {
   }
 }
 
+/**
+ * Types a Code attachment's bytes are served as, because the renderer draws,
+ * plays or reads them as themselves. The type is the caller's own query, so
+ * echoing it served an attached `text/html` or `image/svg+xml` as an active
+ * page; anything else is handed back as a download of bytes.
+ */
+const CODE_ATTACHMENT_SERVED_TYPES: ReadonlySet<string> = new Set([
+  "image/png",
+  "image/jpeg",
+  "image/gif",
+  "image/webp",
+  "video/mp4",
+  "video/webm",
+  "video/quicktime",
+  "application/pdf",
+  "text/plain",
+]);
+
+/**
+ * The renderer reads these bytes with `fetch` and wraps them in a blob of the
+ * recorded type, so the answer's own type never decides how they show. The
+ * headers make opening this address directly safe as well: never sniffed,
+ * sandboxed with no origin, and a download unless the type is one the
+ * renderer shows. Pictures and videos stay cacheable, since the address names
+ * their digest; other files are not kept.
+ */
+function attachmentReadHeaders(mediaType: string): Readonly<Record<string, string>> {
+  const shown = CODE_ATTACHMENT_SERVED_TYPES.has(mediaType);
+  const media = shown && (mediaType.startsWith("image/") || mediaType.startsWith("video/"));
+  return {
+    "content-type": shown ? mediaType : "application/octet-stream",
+    "x-content-type-options": "nosniff",
+    "content-security-policy": "default-src 'none'; sandbox",
+    ...(shown ? {} : { "content-disposition": "attachment" }),
+    "cache-control": media ? "private, max-age=31536000, immutable" : "private, no-store",
+  };
+}
+
 function readAttachmentIdentity(url: URL): {
   readonly threadId: CodeThreadId;
   readonly attachmentId: CodeAttachmentId;
@@ -3354,6 +3557,9 @@ function matchRoute(pathname: string): MatchedRoute | undefined {
   if (pathname === "/api/code/project-pull-requests/merge-stack") {
     return { kind: "project-pull-requests-merge-stack" };
   }
+  if (pathname === "/api/code/project-pull-requests/rebase-stack") {
+    return { kind: "project-pull-requests-rebase-stack" };
+  }
   if (pathname === "/api/code/project-pull-requests/action-context") {
     return { kind: "project-pull-requests-action-context" };
   }
@@ -3374,6 +3580,7 @@ function matchRoute(pathname: string): MatchedRoute | undefined {
   }
   if (pathname === "/api/code/composer-activity") return { kind: "composer-activity" };
   if (pathname === "/api/code/home-activity") return { kind: "home-activity" };
+  if (pathname === "/api/code/branches-to-push") return { kind: "branches-to-push" };
   if (pathname === "/api/code/provider-file-review") return { kind: "provider-file-review" };
   if (pathname === "/api/code/language/documents") return { kind: "language-documents" };
   if (pathname === "/api/code/language/read") return { kind: "language-read" };
@@ -3381,6 +3588,7 @@ function matchRoute(pathname: string): MatchedRoute | undefined {
   if (pathname === "/api/code/debug/configurations") return { kind: "debug-configurations" };
   if (pathname === "/api/code/debug/approvals") return { kind: "debug-approvals" };
   if (pathname === "/api/code/debug/start") return { kind: "debug-start" };
+  if (pathname === "/api/code/debug/attach") return { kind: "debug-attach" };
   if (pathname === "/api/code/debug/session") return { kind: "debug-session" };
   if (pathname === "/api/code/files/content") return { kind: "file-save" };
   if (pathname === "/api/code/files/open") return { kind: "file-open" };
@@ -3712,7 +3920,12 @@ function decodeFileWatchQuery(url: URL): Omit<CodeFileWatchInput, "signal"> {
 function decodeTerminalLiveQuery(url: URL): CodeTerminalLiveRequest {
   const afterCharacters = url.searchParams.get("afterCharacters");
   const operationId = url.searchParams.get("operationId");
-  const allowed = 3 + (afterCharacters === null ? 0 : 1) + (operationId === null ? 0 : 1);
+  const replayLines = url.searchParams.get("replayLines");
+  const allowed =
+    3 +
+    (afterCharacters === null ? 0 : 1) +
+    (operationId === null ? 0 : 1) +
+    (replayLines === null ? 0 : 1);
   if (url.searchParams.size !== allowed) {
     throw new CodeRouteRejected("Code terminal live query is invalid.", 400);
   }
@@ -3723,6 +3936,7 @@ function decodeTerminalLiveQuery(url: URL): CodeTerminalLiveRequest {
       terminalId: url.searchParams.get("terminalId"),
       ...(afterCharacters === null ? {} : { afterCharacters: Number(afterCharacters) }),
       ...(operationId === null ? {} : { operationId }),
+      ...(replayLines === null ? {} : { replayLines: Number(replayLines) }),
     });
   } catch {
     throw new CodeRouteRejected("Code terminal live query is invalid.", 400);

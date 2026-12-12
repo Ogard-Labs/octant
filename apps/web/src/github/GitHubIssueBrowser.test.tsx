@@ -274,6 +274,35 @@ describe("GitHubIssueBrowser", () => {
     expect(detail.querySelector("pre.github-issue-browser__body-text")).toBeNull();
   });
 
+  it("keeps an issue's title ahead of its text and its facts, on the issue layout the shared pane stylesheet leaves alone", async () => {
+    const readCatalogue = vi.fn(async (request: GithubCatalogueReadRequest) => {
+      if (request.kind === "recent-repositories") return recents;
+      if (request.kind === "repositories") return repositories;
+      if (request.kind === "issues") return issuesPageOne;
+      if (request.kind === "issue") {
+        return {
+          kind: "issue",
+          issue: issueDetail(request.number),
+          freshness: { status: "fresh" },
+        } as GithubCatalogueReadResponse;
+      }
+      throw new Error(`unexpected ${request.kind}`);
+    });
+    render(<GitHubIssueBrowser client={makeClient(readCatalogue)} />);
+    await selectFirstRepository();
+    fireEvent.click(await screen.findByRole("button", { name: /Issue 1/ }));
+    const detail = await screen.findByRole("article", { name: "Issue #1" });
+
+    expect(detail).toHaveAttribute("data-layout", "issues");
+    const title = detail.querySelector("h1.pr-detail__title");
+    const meta = detail.querySelector("p.pr-detail__meta");
+    expect(title).not.toBeNull();
+    expect(meta).not.toBeNull();
+    const content = detail.querySelector(".pr-detail__content") as Node;
+    expect(title?.compareDocumentPosition(content)).toBe(Node.DOCUMENT_POSITION_FOLLOWING);
+    expect(detail.querySelector(".pr-detail__fact-icon")).toBeNull();
+  });
+
   it("reads an issue's description as markdown with its checklist as read-only boxes and no bordered box", async () => {
     const body =
       "## Problem and evidence\n\nIt is **broken**.\n\n- [ ] Show open pull requests\n- [x] List repositories";

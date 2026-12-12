@@ -8,9 +8,9 @@ Owner: maintainer · Started: 2026-11-11
 Build status: all six slices are built: grants, the endpoint, the bridge,
 direct keys, visibility (Settings › Remote access › Agent access, "Started
 by" on threads and in Needs you, push labels, and the paired-device view and
-revoke), with each turn an agent sent named for it, and local MCP clients. The built rules are in
-[Architecture: Security and authority](../architecture.md#security-and-authority)
-and [Decisions and requirements](decisions.md).
+revoke), with each turn an agent sent named for it, and local MCP clients. The built rules live here, in
+[Architecture: Security and authority](../architecture.md#security-and-authority),
+and in [Remote client authority](remote-client-authority.md#remote-client-authority-and-pairing).
 
 An agent running on another machine can start and follow work in Octant: a bot
 on a home server, a coding CLI on a second laptop, a script on a build box. It
@@ -208,7 +208,7 @@ The tool definitions and argument schemas move to
 
 ### Milestone subscriptions
 
-An agent grant with `read_thread` can follow one thread it may read using
+An agent grant with `read_thread` can follow the threads it may read using
 [MCP Events (SEP-3415)](https://modelcontextprotocol.io/seps/3415-events-extension)
 on MCP `2026-07-28`. The private Streamable HTTP endpoint and the signed
 `octant agent mcp --connection <file>` stdio bridge advertise the extension.
@@ -218,13 +218,65 @@ on the host with `--local`. The existing network boundary in AA-11 applies.
 
 - `thread.turn_settled` carries a thread ID, turn ID and completed or failed
   status. `thread.input_required` carries a thread ID, request ID and
-  question or approval kind for journaled requests. The event catalog gives
-  both types a required `threadId` filter. Agents read details through the
-  grant and people answer approvals in Octant.
+  question or approval kind for journaled requests. Agents read details
+  through the grant and people answer approvals in Octant.
+- `thread.turn_stopped` carries a turn ID and `interrupted` or `cancelled`:
+  an interrupted or cancelled Chat attempt, a cancelled Work turn (not a
+  fork's carried copy) and an interrupted Code provider turn. A Code turn that
+  ends `ambiguous` emits nothing, because nobody can say whether it stopped.
+- `thread.input_resolved` carries the request ID and kind that
+  `thread.input_required` carried, for every ask that emits it: a Work
+  request resolved, cancelled, interrupted or expired; a Code approval
+  answered or settled by an owner; a Code provider question answered; a Code
+  question or approval its turn left open, or withdrawn; a Code question or
+  approval whose answer could not be sent; a settled harness approval or
+  question; and a Chat question answered, or left when its attempt ended. The Code cases come from
+  the `input-settled` operation event, which carries no answer text and names
+  the ask (`question` or `approval`) and how it ended: `answered`,
+  `unanswered` (the turn ended or the ask was withdrawn with no answer),
+  `undelivered` (the answer could not be sent, and the ask cannot be answered
+  again, as before) or `interrupted` (the turn was interrupted, or a host
+  restart ended it, also on a thread too long to read whole). After an upgrade,
+  a question answered before it can be reported once as `interrupted`. Phone
+  push ignores the event, and a phone app skips an operation event kind it
+  does not know when it reconciles a create retry; an app built before this
+  event refuses that read. A
+  Chat attempt repeats its answered questions on later rows, so each request
+  keeps one event ID and a stream or webhook delivers it once. An attempt that
+  ends drops its open question from the row that ends it, so the feed reads
+  the thread's previous 64 Chat rows for the question the attempt last waited
+  on; a waiting attempt writes nothing, so its waiting row sits just before.
+- `thread.pull_request_wake` is published only for a wake that started the
+  thread; a refused or unmarked wake started nothing and emits nothing. It carries the repository (`owner/name`), number,
+  the distinct watch signal kinds and a one-sentence summary Octant writes
+  from those closed values ("owner/name#12: checks failed and the branch is
+  behind its base."). It comes from a pull request watch's wake and from a
+  wake-up that waited for a merge (signal `merged`). The journal keeps no
+  forge text, so no text a pull request's author wrote reaches a client.
+  Watch changes other than a wake, and delay and cron wake-ups, emit nothing.
+- Every type takes an optional `threadIds` list of at most 64 threads (or
+  today's single `threadId`); no thread means every thread the grant may
+  read. The cap bounds what one request asks the host to check; a client
+  that follows more threads names none and gets every thread it may read.
+  `thread.milestones` also takes optional `types` and delivers each event
+  with a `type` field, so one subscription follows several types and uses one
+  slot. A subscription that names a thread the grant cannot read is refused.
+  The read right is checked for each event: an event from a thread the grant
+  can no longer read is skipped, and a subscription ends only when the grant
+  ends or loses `read_thread`. An event keeps its own type's ID whichever
+  entry delivers it. Limits are unchanged (maintainer decisions, 2026-12-07,
+  approved 2026-12-08).
 - Poll and push share the committed journal. Cursor tokens are encrypted,
-  scoped to the grant and filter, and survive restart on the same host.
-  Event IDs are stable for receiver deduplication. An expired or unusable
-  position is reported as a gap. Streams recheck access and release their
+  scoped to the grant and the sorted filter, and survive restart on the same
+  host; a filter of one thread keeps the binding it had before lists, so
+  earlier cursors and webhook subscriptions keep working.
+  Event IDs are stable for receiver deduplication. A cursor names a journal
+  row, never a place inside one, so a poll returns at most `maxEvents`
+  events, or every event of one row when that row alone holds more (a Chat
+  attempt row can hold several); the catalog's descriptions say so. A poll
+  keeps no record of what it delivered, so a Chat question answered on one
+  row can reach a poll client again from a later row, under the same event ID.
+  An expired or unusable position is reported as a gap. Streams recheck access and release their
   slot when they end.
 - MCP tool clients can set `wait: true` on `read_thread` to wait for a
   running turn to settle or need attention. This is a bounded read (25

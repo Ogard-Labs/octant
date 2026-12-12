@@ -31,6 +31,7 @@ import {
   decodeProjectFolderPath,
   decodeProjectExtraFolderAdded,
   decodeProjectExtraFolderRemoved,
+  decodeScratchProjectPromoted,
 } from "./projects";
 
 const ids = {
@@ -173,6 +174,21 @@ describe("Project read contracts", () => {
       expect(() => decodeProject({ ...project, brandKit: { "color-primary": "" } })).toThrow();
     },
   );
+
+  it("reads a scratch Project and its summary, and still reads Projects with no origin or the default folder's", () => {
+    const originOf = (value: unknown) => {
+      const project = decodeProject(value);
+      return project.type === "chat" ? "chat" : project.origin;
+    };
+    expect(originOf({ ...workProject, origin: "scratch" })).toBe("scratch");
+    expect(originOf(workProject)).toBeUndefined();
+    expect(originOf({ ...workProject, origin: "default-folder" })).toBe("default-folder");
+    expect(() => decodeProject({ ...workProject, origin: "elsewhere" })).toThrow();
+    const { bindingHistory: _history, ...summary } = workProject;
+    expect(
+      decodeProjectSummary({ ...summary, bindingRevisionId: ids.revision, origin: "scratch" }),
+    ).toMatchObject({ origin: "scratch" });
+  });
 
   it("carries a Project colour into the compact summary", () => {
     const { bindingHistory: _history, ...summary } = codeProject;
@@ -382,6 +398,47 @@ describe("Project command contracts", () => {
 
   it.each(commands)("decodes $kind", (command) => {
     expect(decodeProjectCommand(command)).toMatchObject(command);
+  });
+
+  it("decodes the commands that make a scratch Project and turn it into a Project", () => {
+    expect(
+      decodeProjectCommand({
+        kind: "create-scratch-project",
+        projectId: ids.project,
+        expectedVersion: 0,
+        hostId: "local",
+        title: "Plan the trip",
+      }),
+    ).toMatchObject({ kind: "create-scratch-project", title: "Plan the trip" });
+    expect(
+      decodeProjectCommand({
+        kind: "promote-scratch-project",
+        projectId: ids.project,
+        expectedVersion: 3,
+        name: "Trip",
+        initializeGit: true,
+      }),
+    ).toMatchObject({ kind: "promote-scratch-project", initializeGit: true });
+    // A renderer cannot name the folder; the host makes it.
+    expect(() =>
+      decodeProjectCommand({
+        kind: "create-scratch-project",
+        projectId: ids.project,
+        expectedVersion: 0,
+        hostId: "local",
+        title: "Plan",
+        canonicalRoot: "/tmp/elsewhere",
+      }),
+    ).toThrow();
+    expect(() =>
+      decodeProjectCommand({
+        kind: "promote-scratch-project",
+        projectId: ids.project,
+        expectedVersion: 3,
+        name: "Trip",
+        initializeGit: false,
+      }),
+    ).toThrow();
   });
 
   it("rejects a colour outside the theme palette roles", () => {
@@ -651,6 +708,12 @@ describe("Project and memory event payload contracts", () => {
       project: workProject,
     });
     expect(() => decodeProjectBindingRelinked({ project: chatProject })).toThrow();
+    const scratch = { ...workProject, origin: "scratch" };
+    expect(decodeProjectCreated({ project: scratch })).toMatchObject({ project: scratch });
+    expect(decodeScratchProjectPromoted({ project: workProject })).toMatchObject({
+      project: workProject,
+    });
+    expect(() => decodeScratchProjectPromoted({ project: chatProject })).toThrow();
     expect(
       decodeCodeProjectAccessChanged({
         project: { ...codeProject, codeAccessPersistence: "project-default" },

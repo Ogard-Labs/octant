@@ -3,11 +3,13 @@ import {
   threadDraftScope,
   typedClaimFor,
 } from "@octant/client-runtime/typed-composer-text";
-import { createEditorDraftStore } from "../editor/editorDraftStore";
+import type { EditorDraftSlot, EditorDraftStore } from "../editor/editorDraftStore";
 import type { ConversationInputPolicy } from "@octant/contracts/conversation-inputs";
 import type {
+  ApprovalDeclineReasonOutcome,
   CodePullRequestLineNotesSource,
   CodeReviewFindingReference,
+  ComputerUseDestinationSelection,
   CoordinatorBounds,
   CoordinatorDoneWhen,
   CoordinatorOpenWorkerLimit,
@@ -112,6 +114,7 @@ import {
   readOperationText,
   refreshActiveThreadView,
   replaceById,
+  sessionStartedAfter,
   totalTurnUsage,
   worthAskingAgain,
 } from "./codeControllerState";
@@ -201,6 +204,10 @@ export type CodeProviderAnswer =
       readonly decision: "approved" | "denied";
       /** With `approved`, on an ask that offered it: "Remember for this Project". */
       readonly rememberForProject?: true;
+      /** With `denied`, on an ask that offered it: why, handed to the agent. */
+      readonly reason?: string;
+      /** With `approved`, on an ask that offered it: "Allow for this session". */
+      readonly keepForSession?: true;
     }
   | {
       readonly kind: "input";
@@ -230,6 +237,10 @@ export interface CodeThreadNavigationItem {
   readonly turnStartedAt?: string;
   readonly liveStep?: ThreadLiveStep;
   readonly limited?: ThreadUsageLimited;
+  /** The host says the latest turn failed; absent otherwise. */
+  readonly latestTurnFailed?: true;
+  /** The provider turn the row's failure or usage-limit stop belongs to. */
+  readonly stopId?: string;
   /** Between turns the thread waits on a pull request, since this time. */
   readonly waitingSince?: string;
   /** Running terminals owned by this thread; absent when zero. */
@@ -857,6 +868,29 @@ export function useCodeController(options: CodeControllerOptions) {
     [],
   );
   const setRestoreUndo = noteRestoreUndo;
+  // The host's word that the conversation was rewound after its latest
+  // session was recorded, with the message that was newest when it said so. A
+  // turn sent since starts a session of its own, so the mark stops counting
+  // once a reply that ran in one follows that message, without waiting for
+  // the next read.
+  const [rewoundMark, setRewoundMark] = useState<{
+    readonly threadId: string;
+    readonly newestMessageId: string;
+  }>();
+  const noteRewoundAfterSession = useCallback(
+    (
+      threadId: CodeThreadId,
+      rewound: true | undefined,
+      messages: ReadonlyArray<CodeConversationMessage>,
+    ) => {
+      setRewoundMark(
+        rewound === true
+          ? { threadId: String(threadId), newestMessageId: messages.at(-1)?.id ?? "" }
+          : undefined,
+      );
+    },
+    [],
+  );
   const [keptUsage] = useState(() => new Map<string, CodeTurnUsage>(kept?.usageByOperation));
   const usageByOperation = useRef(keptUsage);
   // The host's fold of every own turn older than the oldest loaded one.
@@ -1023,8 +1057,8 @@ export function useCodeController(options: CodeControllerOptions) {
     void readSteeredMessages();
   }, [options.messageQueueRevision, readSteeredMessages]);
   const turnAbort = useRef<AbortController | undefined>(undefined);
-  const editorDrafts = useMemo(
-    () => createEditorDraftStore(options.serverUrl ?? "local"),
+  const editorDraftSlot = useMemo(
+    (): EditorDraftSlot => ({ scope: options.serverUrl ?? "local" }),
     [options.serverUrl],
   );
   const mounted = useRef(true);
@@ -1409,6 +1443,10 @@ export function useCodeController(options: CodeControllerOptions) {
             retainThreadUsage(current, { ...totalTurnUsage(usage), limits: pageLimits }),
           );
           setRestoreUndo(page.restoreUndo);
+          noteRewoundAfterSession(threadId, page.rewoundAfterSession, [
+            ...inheritedConversation.current,
+            ...messages,
+          ]);
           showConversation(threadId, [...inheritedConversation.current, ...messages]);
         }
         if (projected.activity.size > 0) {
@@ -1511,6 +1549,7 @@ export function useCodeController(options: CodeControllerOptions) {
         }),
       );
       setRestoreUndo(window.restoreUndo);
+      noteRewoundAfterSession(threadId, window.rewoundAfterSession, joined.messages);
       showConversation(threadId, joined.messages);
       // A turn the journal no longer holds (another window rewound it away)
       // takes its tool activity with it, so nothing keeps watching its tools.
@@ -1773,6 +1812,7 @@ export function useCodeController(options: CodeControllerOptions) {
         let openingReadFailed = false;
         try {
           const hydrated = await conversationRead;
+          if (!isActive(request, threadGeneration, mounted)) return;
           conversationIncomplete = hydrated?.incomplete === true;
           conversationOperationId = hydrated?.activeOperationId;
           conversationCursor = hydrated?.nextCursor ?? 0;
@@ -2241,20 +2281,38 @@ export function useCodeController(options: CodeControllerOptions) {
           }
           return true;
         };
-        const lookAtNewestTurn = async () => {
+        const lookAtNewestTurn = async (activity: number) => {
           if (!readsConversationWindow(client)) return true;
           const latest = await client.conversationWindow(threadId, { limit: 1 }, controller.signal);
           const newest = latest.turns.at(-1);
           if (!isActive(request, threadGeneration, mounted) || controller.signal.aborted)
             return true;
-          if (
-            newest === undefined ||
-            (newest.status !== "incomplete" &&
-              conversationRef.current.some(
-                (message) => String(message.operationId) === String(newest.operationId),
-              ))
-          )
+          const shown =
+            newest === undefined
+              ? []
+              : conversationRef.current.filter(
+                  (message) => String(message.operationId) === String(newest.operationId),
+                );
+          if (newest === undefined || (newest.status !== "incomplete" && shown.length > 0)) {
+            // The transcript holds the newest turn exactly as the host has it,
+            // so what moved the activity was not a turn: a terminal's output,
+            // a Git or review read. Those are journaled on the thread too, and
+            // nothing rendered them as read, so starting a shell in the open
+            // thread sent its row back to Ready for review. A turn shown in an
+            // older state, as one answered from a phone while it waited here,
+            // keeps its mark: its reply has not been on screen.
+            if (
+              newest === undefined ||
+              shown.some(
+                (message) =>
+                  message.role === "assistant" &&
+                  message.status === newest.status &&
+                  message.at === String(newest.updatedAt),
+              )
+            )
+              readCursorStore.markDeferred(threadId, activity);
             return true;
+          }
           return followTurn();
         };
         const follow = (activity: number, working: boolean): void => {
@@ -2289,7 +2347,7 @@ export function useCodeController(options: CodeControllerOptions) {
               follow(activity, working);
             });
           };
-          void (working || unread ? followTurn() : lookAtNewestTurn())
+          void (working || unread ? followTurn() : lookAtNewestTurn(activity))
             .then((read) => {
               if (!read) lookAgainLater();
             })
@@ -2444,6 +2502,7 @@ export function useCodeController(options: CodeControllerOptions) {
       installView,
       markRenderedActivity,
       noteSteeredMessages,
+      readCursorStore,
       readEarlierPage,
       reconnectDelayMs,
       recordSeenActivity,
@@ -2650,6 +2709,8 @@ export function useCodeController(options: CodeControllerOptions) {
         readonly turnStartedAt?: string;
         readonly liveStep?: ThreadLiveStep;
         readonly limited?: ThreadUsageLimited;
+        readonly latestTurnFailed?: true;
+        readonly stopId?: string;
         readonly waitingSince?: string;
         readonly runningTerminalCount?: number;
         readonly runningSubagentCount?: number;
@@ -2664,6 +2725,8 @@ export function useCodeController(options: CodeControllerOptions) {
         ...(entry.turnStartedAt === undefined ? {} : { turnStartedAt: entry.turnStartedAt }),
         ...(entry.liveStep === undefined ? {} : { liveStep: entry.liveStep }),
         ...(entry.limited === undefined ? {} : { limited: entry.limited }),
+        ...(entry.latestTurnFailed === true ? { latestTurnFailed: true as const } : {}),
+        ...(entry.stoppedTurnId === undefined ? {} : { stopId: String(entry.stoppedTurnId) }),
         ...(entry.waitingSince === undefined ? {} : { waitingSince: entry.waitingSince }),
         ...(entry.checkoutChip === undefined ? {} : { checkoutChip: entry.checkoutChip }),
         ...(pullRequestSummaries === undefined ? {} : { pullRequestSummaries }),
@@ -2744,6 +2807,8 @@ export function useCodeController(options: CodeControllerOptions) {
               : { turnStartedAt: runtime.turnStartedAt }),
             ...(runtime?.liveStep === undefined ? {} : { liveStep: runtime.liveStep }),
             ...(runtime?.limited === undefined ? {} : { limited: runtime.limited }),
+            ...(runtime?.latestTurnFailed === true ? { latestTurnFailed: true as const } : {}),
+            ...(runtime?.stopId === undefined ? {} : { stopId: runtime.stopId }),
             ...(runtime?.waitingSince === undefined ? {} : { waitingSince: runtime.waitingSince }),
             ...(runtime?.checkoutChip === undefined ? {} : { checkoutChip: runtime.checkoutChip }),
             ...(runtime?.pullRequestSummaries === undefined
@@ -2990,6 +3055,7 @@ export function useCodeController(options: CodeControllerOptions) {
       readonly attachmentIds?: ReadonlyArray<CodeAttachmentId>;
       readonly fileMentionPaths?: ReadonlyArray<string>;
       readonly computerUseSelection?: ExtensionSelection;
+      readonly computerUseDestination?: ComputerUseDestinationSelection;
       readonly extensionSelections?: ReadonlyArray<ExtensionSelection>;
       readonly toolCatalogHandoff?: boolean;
       /** The person typed this message into the composer; a button's text is not. */
@@ -3022,6 +3088,9 @@ export function useCodeController(options: CodeControllerOptions) {
         ...(input.computerUseSelection === undefined
           ? {}
           : { computerUseSelection: input.computerUseSelection }),
+        ...(input.computerUseDestination === undefined
+          ? {}
+          : { computerUseDestination: input.computerUseDestination }),
         ...(input.extensionSelections === undefined || input.extensionSelections.length === 0
           ? {}
           : { extensionSelections: [...input.extensionSelections] }),
@@ -3060,6 +3129,7 @@ export function useCodeController(options: CodeControllerOptions) {
       readonly attachmentIds?: ReadonlyArray<CodeAttachmentId>;
       readonly fileMentionPaths?: ReadonlyArray<string>;
       readonly computerUseSelection?: ExtensionSelection;
+      readonly computerUseDestination?: ComputerUseDestinationSelection;
       readonly extensionSelections?: ReadonlyArray<ExtensionSelection>;
       /** The person typed the prompt where it was written; it keeps the claim if it is put back. */
       readonly typedByPerson?: true;
@@ -3676,6 +3746,7 @@ export function useCodeController(options: CodeControllerOptions) {
         readonly pullRequestLineNotesSource?: CodePullRequestLineNotesSource;
       },
       onQuoteSend?: (messageId: string | null, prompt: string) => void,
+      computerUseDestination?: ComputerUseDestinationSelection,
     ): Promise<boolean> => {
       const outsideComposer = fromOutsideComposer !== undefined;
       const trimmed = prompt.trim();
@@ -3782,6 +3853,7 @@ export function useCodeController(options: CodeControllerOptions) {
           attachmentIds: attachments.map((attachment) => attachment.attachmentId),
           fileMentionPaths,
           ...(computerUseSelection === undefined ? {} : { computerUseSelection }),
+          ...(computerUseDestination === undefined ? {} : { computerUseDestination }),
           ...(extensionSelections === undefined || extensionSelections.length === 0
             ? {}
             : { extensionSelections: [...extensionSelections] }),
@@ -4237,8 +4309,10 @@ export function useCodeController(options: CodeControllerOptions) {
     [activeView, beginProviderTurn, client, sendFollowUp, turnStatus],
   );
 
-  const answerProviderRequest = useCallback(
-    async (answer: CodeProviderAnswer): Promise<boolean> => {
+  const answerWithOutcome = useCallback(
+    async (
+      answer: CodeProviderAnswer,
+    ): Promise<false | { readonly declineReason?: ApprovalDeclineReasonOutcome }> => {
       const view = activeView;
       if (view === undefined) return false;
       const scope = {
@@ -4255,6 +4329,8 @@ export function useCodeController(options: CodeControllerOptions) {
                 approvalId: answer.approvalId,
                 decision: answer.decision,
                 ...(answer.rememberForProject === true ? { rememberForProject: true } : {}),
+                ...(answer.reason === undefined ? {} : { reason: answer.reason }),
+                ...(answer.keepForSession === true ? { keepForSession: true } : {}),
               })
             : answer.secret === true
               ? await client.executeOperation({
@@ -4287,7 +4363,9 @@ export function useCodeController(options: CodeControllerOptions) {
               : !(request.kind === "input" && request.requestId === answer.requestId),
           ),
         );
-        return true;
+        const declineReason =
+          result.kind === "provider-turn-state" ? result.declineReason : undefined;
+        return declineReason === undefined ? {} : { declineReason };
       } catch (error) {
         if (!mounted.current) return false;
         const message = codeFailure(error).message;
@@ -4297,6 +4375,37 @@ export function useCodeController(options: CodeControllerOptions) {
       }
     },
     [activeView, client],
+  );
+  const answerProviderRequest = useCallback(
+    async (answer: CodeProviderAnswer): Promise<boolean> =>
+      (await answerWithOutcome(answer)) !== false,
+    [answerWithOutcome],
+  );
+  /**
+   * Deny an approval and hand the agent why. A reason the runtime took shows
+   * as a message sent into the running turn; one it did not take is the
+   * caller's to send as the next message. `false` when the denial itself was
+   * refused.
+   */
+  const declineProviderApproval = useCallback(
+    async (
+      approvalId: CodeApprovalId,
+      reason: string,
+    ): Promise<false | ApprovalDeclineReasonOutcome> => {
+      const answered = await answerWithOutcome({
+        kind: "approval",
+        approvalId,
+        decision: "denied",
+        reason,
+      });
+      if (answered === false) return false;
+      if (answered.declineReason === "delivered") {
+        void readSteeredMessages();
+        return "delivered";
+      }
+      return "not-delivered";
+    },
+    [answerWithOutcome, readSteeredMessages],
   );
 
   const forceStopTurn = useCallback(async (): Promise<boolean> => {
@@ -4435,6 +4544,7 @@ export function useCodeController(options: CodeControllerOptions) {
     setAccessNotice,
     announceFirstPrompt,
     answerProviderRequest,
+    declineProviderApproval,
     cancelTurn,
     forceStopTurn,
     archiveThread,
@@ -4449,6 +4559,16 @@ export function useCodeController(options: CodeControllerOptions) {
     bootstrap,
     client,
     conversation: shownConversation,
+    /**
+     * The conversation was rewound and no session has started since: the
+     * session of its last kept turn still holds the removed turns, so the
+     * host neither resumes it nor copies it to another account.
+     */
+    rewoundAfterSession:
+      rewoundMark !== undefined &&
+      activeView !== undefined &&
+      rewoundMark.threadId === String(activeView.thread.id) &&
+      !sessionStartedAfter(conversation, rewoundMark.newestMessageId),
     /** The Load earlier row's state, or undefined for a thread with nothing earlier. */
     earlierConversation: earlierRow,
     loadEarlierConversation,
@@ -4461,7 +4581,7 @@ export function useCodeController(options: CodeControllerOptions) {
     mergeForkContext,
     lastExecuteError,
     lastStartRefusal,
-    editorDrafts,
+    editorDraftSlot,
     execute,
     markFollowUp,
     markProjectReportsRead,
@@ -4520,11 +4640,20 @@ export function useCodeController(options: CodeControllerOptions) {
 }
 
 type CodeControllerResult = ReturnType<typeof useCodeController>;
-export type CodeController = Omit<CodeControllerResult, "keepThread" | "writePendingDraftFor"> & {
+export type CodeController = Omit<
+  CodeControllerResult,
+  "keepThread" | "writePendingDraftFor" | "declineProviderApproval" | "editorDraftSlot"
+> & {
+  /** Optional for injected fixtures, which offer no decline reason on their asks. */
+  readonly declineProviderApproval?: CodeControllerResult["declineProviderApproval"];
   /** Optional for injected fixtures, which have no transcript to come back to. */
   readonly keepThread?: CodeControllerResult["keepThread"];
   /** Optional for injected fixtures and hosts that do not persist drafts by thread. */
   readonly writePendingDraftFor?: (threadId: string, value: string) => void;
+  /** Optional for injected fixtures, whose editors keep no drafts unless one is injected. */
+  readonly editorDraftSlot?: EditorDraftSlot;
+  /** A draft store injected by a test or fixture in place of the controller's own. */
+  readonly editorDrafts?: EditorDraftStore | undefined;
 };
 
 function required(value: string | undefined): string {

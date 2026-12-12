@@ -4,7 +4,13 @@ import type {
   RemotePortForwardAsker,
   RemotePortForwardService,
 } from "./remotePortForwardService";
-import { decodeRemotePortForwardRequest, encodeRemotePortForwardResult } from "@octant/contracts";
+import {
+  decodeRemotePortForwardCloseRequest,
+  decodeRemotePortForwardRequest,
+  encodeRemotePortForwardCloseResult,
+  encodeRemotePortForwardListResult,
+  encodeRemotePortForwardResult,
+} from "@octant/contracts";
 import {
   REMOTE_ACCESS_PAUSED_REASON,
   type DeviceAccessLevel,
@@ -47,6 +53,7 @@ import {
 import type { RemoteAuthenticatedRequestResultV1 } from "@octant/contracts/remote-request-proof";
 import { buildRemoteSessionMetadataPayload, canonicalizeRemotePathQuery } from "@octant/domain";
 import {
+  AGENT_ACCESS_ORIGIN,
   isAgentGrantSession,
   principalAccessLevel,
   principalActsAsHostPerson,
@@ -86,6 +93,7 @@ export const REMOTE_AUTH_ROUTE_IDS = {
   pushDeliveries: "remote-auth-push-deliveries",
   liveStatusToken: "remote-auth-live-status-token",
   relayAddress: "remote-relay-address",
+  routes: "remote-routes",
   serverProxySession: "remote-auth-server-proxy-session",
 } as const;
 
@@ -93,6 +101,7 @@ export const REMOTE_AUTH_ROUTE_IDS = {
 export const REMOTE_SERVER_PROXY_ROUTE_IDS = {
   grants: "server-proxy-grants",
   forwards: "server-proxy-forwards",
+  forwardsClose: "server-proxy-forwards-close",
   relay: "server-proxy-relay",
 } as const;
 
@@ -331,6 +340,8 @@ export interface RemoteHttpAuthenticationOptions {
   readonly pairedDeviceKeyFingerprint?: (deviceId: string) => string | undefined;
   /** What this host tells one of its paired devices about reaching it through the hub. */
   readonly relayAddressFor?: (deviceId: string) => RemoteRelayAddressAnswer;
+  /** The origins the host serves now, primary first; it rereads the host's addresses first. */
+  readonly servedOrigins?: () => Promise<ReadonlyArray<string>>;
   readonly signNegotiationMetadata: (payload: string) => string;
   readonly admission?: RemoteAdmissionPort;
   readonly credentialSelfService?: RemoteCredentialSelfServicePort;
@@ -748,6 +759,17 @@ export function createRemoteHttpAuthentication(
         return jsonResponse(200, options.relayAddressFor(String(principal.deviceId)));
       }
 
+      if (route?.id === REMOTE_AUTH_ROUTE_IDS.routes) {
+        registryRelease?.();
+        registryRelease = undefined;
+        const origins = (await options.servedOrigins?.()) ?? [];
+        // A session always arrives on a served origin, so the list is never
+        // empty while one is open; the arriving origin stands in if it is.
+        return jsonResponse(200, {
+          origins: origins.length > 0 ? origins : [new URL(request.url).origin],
+        });
+      }
+
       if (isPushTokenRoute) {
         const response = await handlePushTokenRoute(handoff, sessionId, options);
         registryRelease?.();
@@ -868,6 +890,19 @@ export function createRemoteHttpAuthentication(
               });
       if (route.id === REMOTE_SERVER_PROXY_ROUTE_IDS.forwards) {
         if (proxy.forwards === undefined) throw new RemoteHttpAuthFailure(503, "unavailable");
+        const asker = forwardAsker(handoff.principal);
+        if (handoff.requestFacts.method === "GET") {
+          if (asker === "agent-grant") throw new RemoteHttpAuthFailure(403, "unauthorized");
+          return jsonResponse(
+            200,
+            encodeRemotePortForwardListResult(
+              proxy.forwards.listForDevice({
+                deviceId: String(verified.principal.deviceId),
+                sessionIdDigest: digestRemoteServerProxySessionId(sessionId),
+              }),
+            ),
+          );
+        }
         const forwardRequest = decodeBounded(
           decodeRemotePortForwardRequest,
           await readJsonObject(handoff.request),
@@ -877,12 +912,32 @@ export function createRemoteHttpAuthentication(
           encodeRemotePortForwardResult(
             await proxy.forwards.open({
               deviceId: String(verified.principal.deviceId),
-              asker: forwardAsker(handoff.principal),
+              asker,
               sessionIdDigest: digestRemoteServerProxySessionId(sessionId),
               request: forwardRequest,
               ...(observeServer === undefined ? {} : { observeServer }),
               stillAuthorized: () => proxy.sessions.describe(sessionId) !== undefined,
               signal: request.signal,
+            }),
+          ),
+        );
+      }
+      if (route.id === REMOTE_SERVER_PROXY_ROUTE_IDS.forwardsClose) {
+        if (proxy.forwards === undefined) throw new RemoteHttpAuthFailure(503, "unavailable");
+        if (forwardAsker(handoff.principal) === "agent-grant") {
+          throw new RemoteHttpAuthFailure(403, "unauthorized");
+        }
+        const closeRequest = decodeBounded(
+          decodeRemotePortForwardCloseRequest,
+          await readJsonObject(handoff.request),
+        );
+        return jsonResponse(
+          200,
+          encodeRemotePortForwardCloseResult(
+            proxy.forwards.closeForDevice({
+              deviceId: String(verified.principal.deviceId),
+              sessionIdDigest: digestRemoteServerProxySessionId(sessionId),
+              forwardId: String(closeRequest.forwardId),
             }),
           ),
         );
@@ -1532,6 +1587,16 @@ async function authenticateRequest(
   if (!/^[A-Z][A-Z0-9-]{0,15}$/.test(method)) throw new RemoteHttpAuthFailure(400, "invalid");
   const safe = SAFE_METHODS.has(method);
 
+  // A session stays on the origin it was negotiated on. With one origin per
+  // host this always held; a host that serves several private addresses must
+  // not let a session made on one be used on another. An agent grant's
+  // session names no address, so it keeps answering on every one.
+  if (
+    sessionFacts.origin !== AGENT_ACCESS_ORIGIN &&
+    new URL(request.url).origin !== sessionFacts.origin
+  ) {
+    throw new RemoteHttpAuthFailure(401, "unauthorized");
+  }
   const origin = request.headers.get("origin");
   if (origin !== null && origin !== sessionFacts.origin) {
     throw new RemoteHttpAuthFailure(401, "unauthorized");

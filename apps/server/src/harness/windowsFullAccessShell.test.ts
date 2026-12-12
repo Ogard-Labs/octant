@@ -131,6 +131,43 @@ describe("the harness shell at Full access on a Windows host", () => {
     expect(stopTree).toHaveBeenCalledWith(4242);
   });
 
+  it("keeps what a command printed when it runs on with no receipt and is stopped", async () => {
+    const root = mkdtempSync(join(tmpdir(), "octant-windows-harness-"));
+    directories.push(root);
+    const folder = join(root, "scripts", "octant-harness-3");
+    mkdirSync(folder, { recursive: true });
+    const script = join(folder, "command.ps1");
+    writeFileSync(script, "Write-Output partial; Start-Sleep -Seconds 300\n");
+    // A pid a live process holds: the command is still running.
+    const child = Object.assign(new EventEmitter(), {
+      pid: process.pid,
+      stdout: new EventEmitter(),
+      stderr: new EventEmitter(),
+    });
+    const port = createWindowsFullAccessShellPort({
+      shell: () => "C:\\Windows\\System32\\WindowsPowerShell\\v1.0\\powershell.exe",
+      scriptDirectory: join(root, "scripts"),
+      receiptDirectory: join(root, "receipts"),
+      stopTree: async () => {
+        child.emit("close", null);
+        return "stopped" as const;
+      },
+      processIdentity: async () => {
+        child.stdout.emit("data", Buffer.from("partial\n"));
+        throw new Error("The identity read failed.");
+      },
+      spawn: (() => child) as never,
+    });
+    const result = await port.executeShellScript({
+      script,
+      cwd: root,
+      environment: {},
+      timeoutMs: 60_000,
+    });
+    expect(result).toMatchObject({ termination: "unavailable", launched: true });
+    expect(Buffer.from(result.stdout).toString("utf8")).toBe("partial\n");
+  });
+
   it("returns a short command's real result when it ended before its identity could be read", async () => {
     const root = mkdtempSync(join(tmpdir(), "octant-windows-harness-"));
     directories.push(root);

@@ -1,4 +1,3 @@
-import { Fragment } from "react";
 import type { ComposerLimitWindow } from "../context/composerLimitWindows";
 import { OctantTooltip } from "../ui/base/OctantTooltip";
 import { resetCountdown, windowHours } from "./railUsageReading";
@@ -24,15 +23,14 @@ function partLabel(window: ComposerLimitWindow, countdown: string | undefined): 
 }
 
 /**
- * What a part says on the line: which window, then what is left of it. The
- * figures alone ("85% 4d 21h") left a person to guess what was measured, so
- * the words say it (maintainer request, 2026-11-29), and "60% left · 80% left"
- * still left them to guess which window each was, so each part leads with the
- * window's short name: "5h: 60% left, resets in 4h 59m".
+ * What a pill says: window name, share remaining (or limit reached), and
+ * reset countdown separated by middots so each segment scans cleanly.
  */
 function partText(window: ComposerLimitWindow, countdown: string | undefined, name: string) {
   const standing = window.level === "spent" ? "limit reached" : `${String(window.percent)}% left`;
-  return `${name}: ${countdown === undefined ? standing : `${standing}, resets in ${countdown}`}`;
+  const parts = [name, standing];
+  if (countdown !== undefined) parts.push(`resets in ${countdown}`);
+  return parts.join(" · ");
 }
 
 /**
@@ -46,14 +44,11 @@ function partName(window: ComposerLimitWindow, all: ReadonlyArray<ComposerLimitW
 }
 
 /**
- * How much of the plan is left, as one quiet line of text: every window the
- * provider reported, each named, with the share left and the time to its reset
- * ("5h: 100% left, resets in 4h 59m · Week: 70% left, resets in 1d 19h"). It is text, not a bar, so it reads the same at
- * any width and never shifts the controls beside it while the numbers tick
- * (tabular figures). A window close to its limit takes the warning ink and a
- * spent one the danger ink, and each part's tooltip and accessible name say
- * which window it is and its standing in words. Nothing renders without a
- * window, because a figure nobody reported would be invented.
+ * How much of the plan is left, rendered as calm centered hairline pills with
+ * a micro progress bar per reported window ("Week · 66% left · resets in 2d 10h").
+ * Healthy windows stay neutral monochrome; amber/danger ink appears only when
+ * headroom is actually low (<= 20% left) or spent, and each pill's tooltip and
+ * accessible name carry the full standing in words.
  */
 export function PlanUsageLine(props: {
   readonly windows: ReadonlyArray<ComposerLimitWindow>;
@@ -66,27 +61,30 @@ export function PlanUsageLine(props: {
   const windows = [...props.windows].sort((a, b) => windowHours(a.window) - windowHours(b.window));
   return (
     <span aria-label="Plan usage left" className="plan-usage-line" role="group">
-      {windows.map((window, index) => {
+      {windows.map((window) => {
         const countdown = resetCountdown(props.resetsAt.get(window.window), props.now);
         const label = partLabel(window, countdown);
+        const fillPercent =
+          window.level === "spent" ? 0 : Math.max(0, Math.min(100, window.percent));
         return (
-          <Fragment key={window.window}>
-            {index === 0 ? null : (
-              <span aria-hidden="true" className="plan-usage-line__sep">
-                {" · "}
+          <OctantTooltip key={window.window} label={label} side="top">
+            <span
+              aria-label={label}
+              className="plan-usage-line__part"
+              data-level={window.level}
+              role="img"
+            >
+              <span aria-hidden="true" className="plan-usage-line__meter">
+                <span
+                  className="plan-usage-line__meter-fill"
+                  style={{ width: `${String(fillPercent)}%` }}
+                />
               </span>
-            )}
-            <OctantTooltip label={label} side="top">
-              <span
-                aria-label={label}
-                className="plan-usage-line__part"
-                data-level={window.level}
-                role="img"
-              >
+              <span className="plan-usage-line__text">
                 {partText(window, countdown, partName(window, windows))}
               </span>
-            </OctantTooltip>
-          </Fragment>
+            </span>
+          </OctantTooltip>
         );
       })}
     </span>

@@ -1,5 +1,6 @@
 import { isAbsolute, join } from "node:path";
 import { homedir } from "node:os";
+import { openCodeDataDirectory } from "./openCodeUsageHistory";
 import {
   type PermissionPersistence,
   type ProviderFailure,
@@ -107,6 +108,11 @@ export interface ProviderDriverFactoryOptions {
    * journal at each call. Absent leaves artifact delivery off.
    */
   readonly claudeArtifactDelivery?: (instanceId: ProviderInstanceId) => boolean;
+  /**
+   * A Claude account's current Code Mode switch, read from the journal at each
+   * launch. Absent leaves Code Mode off.
+   */
+  readonly claudeCodeMode?: (instanceId: ProviderInstanceId) => boolean;
   /** The person's runtime-turn count from Settings, read each time Claude starts a turn itself. */
   readonly runtimeTurnsPerTurn?: () => number;
   /** The person's current own-memory switch for a Claude Code or Codex account. */
@@ -268,10 +274,7 @@ export function makeProviderDriver(
         // not from the runtime.
         contextFacts: makeOpenCodeGoUsageFacts({
           instanceId: instance.id,
-          dataDirectory: join(
-            process.env.XDG_DATA_HOME ?? join(homedir(), ".local", "share"),
-            "opencode",
-          ),
+          dataDirectory: openCodeDataDirectory(),
         }),
       };
     case "codex": {
@@ -402,6 +405,7 @@ export function makeProviderDriver(
       // account as "requires an assigned account directory".
       const configDirectory = effectiveClaudeAccountConfigDirectory(instance, homedir());
       const readArtifactDelivery = options.claudeArtifactDelivery;
+      const readCodeMode = options.claudeCodeMode;
       const readClaudeOwnMemory = options.providerOwnMemory;
       const claudeDriver = makeClaudeDriver({
         ...(options.hostStrict === undefined ? {} : { hostStrict: options.hostStrict }),
@@ -417,6 +421,7 @@ export function makeProviderDriver(
         ...(readArtifactDelivery === undefined
           ? {}
           : { artifactDelivery: () => readArtifactDelivery(instance.id) }),
+        ...(readCodeMode === undefined ? {} : { codeMode: () => readCodeMode(instance.id) }),
         gitIdentity: readClaudeGitIdentity,
         instanceId: instance.id,
         binaryPath: instance.configuration.binaryPath,

@@ -690,6 +690,31 @@ describe("code client", () => {
     expect(fetch).toHaveBeenCalledTimes(2);
   });
 
+  it("sends a confirmed stack rebase and rejects an unconfirmed one locally", async () => {
+    const rebase = {
+      projectId: decodeProjectId("10000000-0000-4000-8000-000000000001"),
+      repositoryOwner: "octant",
+      repositoryName: "octant",
+      confirmed: true,
+      baseBranch: "main",
+      items: [{ number: 1, headSha: "a".repeat(40) }],
+    } as const;
+    const fetch = vi.fn().mockResolvedValueOnce(Response.json({ status: "up-to-date" }));
+    const client = createCodeClient({ baseUrl, fetch, windowCapability: capability });
+
+    await expect(client.rebaseProjectPullRequestStack?.(rebase)).resolves.toEqual({
+      status: "up-to-date",
+    });
+    expect(fetch).toHaveBeenCalledWith(
+      `${baseUrl}/api/code/project-pull-requests/rebase-stack`,
+      expect.objectContaining({ method: "POST", body: JSON.stringify(rebase) }),
+    );
+    await expect(
+      client.rebaseProjectPullRequestStack?.({ ...rebase, confirmed: false } as never),
+    ).rejects.toMatchObject({ category: "invalid" });
+    expect(fetch).toHaveBeenCalledTimes(1);
+  });
+
   it("reads the labels and review threads the person's controls name", async () => {
     const query = {
       projectId: decodeProjectId("10000000-0000-4000-8000-000000000001"),
@@ -1251,7 +1276,7 @@ describe("code client", () => {
     }).rejects.toBeInstanceOf(CodeClientSnapshotRequiredError);
     expect(observed).toEqual([1]);
     expect(fetch).toHaveBeenCalledWith(
-      `${baseUrl}/api/code/threads/${ids.thread}/operations/${operationId}/events?afterCursor=0`,
+      `${baseUrl}/api/code/threads/${ids.thread}/operations/${operationId}/events?afterCursor=0&reads=approval-answers`,
       expect.objectContaining({ method: "GET" }),
     );
   });
@@ -1460,9 +1485,38 @@ describe("code client", () => {
       client.conversation(ids.thread as never, 40, 25, controller.signal),
     ).resolves.toEqual(page);
     expect(fetch).toHaveBeenCalledWith(
-      `${baseUrl}/api/code/threads/${ids.thread}/conversation?afterCursor=40&limit=25`,
+      `${baseUrl}/api/code/threads/${ids.thread}/conversation?afterCursor=40&limit=25&reads=approval-answers`,
       expect.objectContaining({ method: "GET", signal: controller.signal }),
     );
+  });
+
+  it("asks for what an ask can be answered with, and reads as before from a host built before that word", async () => {
+    const page = {
+      version: 3,
+      threadId: ids.thread,
+      turns: [],
+      nextCursor: 42,
+      hasMore: false,
+    };
+    const fetch = vi.fn(async (url: RequestInfo | URL) =>
+      String(url).includes("reads=approval-answers")
+        ? Response.json(
+            { category: "invalid", message: "Code conversation cursor is invalid." },
+            {
+              status: 400,
+            },
+          )
+        : Response.json(page),
+    );
+    const client = createCodeClient({ baseUrl, fetch, windowCapability: capability });
+    await expect(client.conversation(ids.thread as never, 40, 25)).resolves.toEqual(page);
+    await client.conversation(ids.thread as never, 40, 25);
+    // The host refused the word once; later reads send one request.
+    expect(fetch.mock.calls.map(([url]) => String(url).includes("reads="))).toEqual([
+      true,
+      false,
+      false,
+    ]);
   });
 
   it("reads a conversation window with its page size and anchor, ignoring fields it does not know", async () => {
@@ -1481,7 +1535,7 @@ describe("code client", () => {
       client.conversationWindow?.(ids.thread as never, { limit: 20, through: anchor as never }),
     ).resolves.toEqual(window);
     expect(fetch).toHaveBeenCalledWith(
-      `${baseUrl}/api/code/threads/${ids.thread}/conversation/window?limit=20&through=${anchor}`,
+      `${baseUrl}/api/code/threads/${ids.thread}/conversation/window?limit=20&through=${anchor}&reads=approval-answers`,
       expect.objectContaining({ method: "GET" }),
     );
   });
@@ -1808,5 +1862,35 @@ it("forwards cancellation for scoped local review reads", async () => {
   expect(fetch).toHaveBeenCalledWith(
     `${baseUrl}/api/code/commands`,
     expect.objectContaining({ signal: controller.signal }),
+  );
+});
+
+it("reads local branches with work to push from /api/code/branches-to-push", async () => {
+  const payload = {
+    branches: [
+      {
+        checkoutId: ids.checkout,
+        projectId: ids.project,
+        projectName: "Octant",
+        branch: "feature/widgets",
+        upstream: "origin/feature/widgets",
+        commitsAhead: 2,
+        threadId: ids.thread,
+        threadTitle: "Home widgets",
+        observedAt: "2026-12-06T10:00:00.000Z",
+      },
+    ],
+    observedAt: "2026-12-06T10:00:00.000Z",
+  };
+  const fetch = vi.fn().mockResolvedValue(Response.json(payload));
+  const client = createCodeClient({ baseUrl, fetch, windowCapability: capability });
+  const result = await client.readBranchesToPush?.();
+  expect(result).toEqual(payload);
+  expect(fetch).toHaveBeenCalledWith(
+    `${baseUrl}/api/code/branches-to-push`,
+    expect.objectContaining({
+      method: "GET",
+      headers: expect.objectContaining({ "x-octant-window-capability": capability }),
+    }),
   );
 });

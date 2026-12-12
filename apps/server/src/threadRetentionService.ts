@@ -14,7 +14,9 @@ import {
   type SetThreadRetentionOutcome,
   type SetThreadRetentionRequest,
   type ThreadRetentionState,
+  type ThreadPurgeKeptFile,
   type ThreadRetentionThreadId,
+  THREAD_PURGE_KEPT_FILES_LISTED,
 } from "@octant/contracts";
 import {
   decidePurgeThreads,
@@ -32,6 +34,10 @@ import { readAggregateVersion } from "./persistence/chatProjection";
 import type { Journal } from "./persistence/journal";
 import type { SqliteConnection } from "./persistence/sqlitePort";
 import { threadIdHeldByAnotherMode } from "./persistence/threadIdentity";
+import {
+  mirroredFilesStillThere,
+  type MirrorFileCandidate,
+} from "./persistence/threadArtifactPurge";
 import {
   erasePurgedProjectData,
   erasePurgedThread,
@@ -68,14 +74,20 @@ export interface ThreadRetentionServiceOptions {
   readonly forgetWorkThread?: (threadId: string) => void;
   /** Drops erased Canvases from the live projection so reads stop serving them at once. */
   readonly forgetCanvases?: (canvasIds: ReadonlyArray<string>) => void;
-  /** Removes the files an erased Project's Canvases mirrored, while their receipts still exist. */
-  readonly purgeCanvasFiles?: (canvasIds: ReadonlyArray<string>) => Promise<void> | void;
+  /**
+   * Removes the files an erased Project's Canvases mirrored, while their
+   * receipts still exist, and returns the files it did not delete.
+   */
+  readonly purgeCanvasFiles?: (
+    canvasIds: ReadonlyArray<string>,
+  ) => Promise<ReadonlyArray<MirrorFileCandidate> | void> | void;
   /** Drops what live services hold for an erased Project's data, such as its egress rules. */
   readonly forgetProjectData?: (projectId: string) => void;
+  /** Removes a thread's files and side stores, and returns the mirrored files it did not delete. */
   readonly purgeThreadArtifacts?: (input: {
     readonly mode: OctantMode;
     readonly threadId: ThreadRetentionThreadId;
-  }) => Promise<void> | void;
+  }) => Promise<ReadonlyArray<MirrorFileCandidate> | void> | void;
   /**
    * Drops presentation choices kept for erased threads outside their own
    * records, such as a thread's own Reply detail level in shell settings, so
@@ -191,9 +203,25 @@ export class ThreadRetentionService {
             },
           ]
         : [];
+    const notDeleted: MirrorFileCandidate[] = [];
+    const erased: Array<{ readonly mode: OctantMode; readonly threadId: ThreadRetentionThreadId }> =
+      [];
     for (const subject of selected) {
       if (this.#purgeThreadArtifacts !== undefined) {
-        await this.#purgeThreadArtifacts({ mode: subject.mode, threadId: subject.threadId });
+        let kept: ReadonlyArray<MirrorFileCandidate> | void;
+        try {
+          kept = await this.#purgeThreadArtifacts({
+            mode: subject.mode,
+            threadId: subject.threadId,
+          });
+        } catch (error) {
+          // A step that cannot finish stops the purge on this thread, after
+          // the threads before it were erased: their presentation choices go
+          // now, not at the next purge.
+          if (erased.length > 0) this.#forgetThreadPresentation?.(erased);
+          throw error;
+        }
+        if (kept !== undefined) notDeleted.push(...kept);
       }
       this.#append(
         THREAD_RETENTION_EVENT_NAMES.threadPurged,
@@ -218,16 +246,18 @@ export class ThreadRetentionService {
       });
       if (canvasIds.length > 0) this.#forgetCanvases?.(canvasIds);
       if (subject.mode === "work") this.#forgetWorkThread?.(String(subject.threadId));
+      erased.push({ mode: subject.mode, threadId: subject.threadId });
     }
-    if (selected.length > 0) {
-      this.#forgetThreadPresentation?.(
-        selected.map((subject) => ({ mode: subject.mode, threadId: subject.threadId })),
-      );
-    }
-    const projectScopeDeleted =
+    if (erased.length > 0) this.#forgetThreadPresentation?.(erased);
+    const projectErase =
       request.scope.kind === "project"
         ? await this.#eraseProjectData(String(request.scope.projectId))
-        : [];
+        : { deleted: [], notDeleted: [] };
+    const projectScopeDeleted = projectErase.deleted;
+    // Checked once, after every thread's removals and the Project's, so a
+    // file one of them went on to delete is not named as left.
+    const candidates = [...notDeleted, ...projectErase.notDeleted];
+    const keptFiles = candidates.length === 0 ? [] : await mirroredFilesStillThere(candidates);
     return {
       operation: "purge-threads",
       scope: request.scope,
@@ -245,6 +275,7 @@ export class ThreadRetentionService {
         selected.length === 0
           ? [...projectScopeDeleted]
           : [...THREAD_PURGE_DELETED_SCOPES, ...projectScopeDeleted],
+      ...keptFilesReport(keptFiles, principalKind),
       occurredAt,
     };
   }
@@ -328,13 +359,16 @@ export class ThreadRetentionService {
    * files. Files go first, while receipts still name them; the journal and
    * projection rows follow; the live Canvas projection is evicted last so
    * inventory and reads stop serving the Canvases at once, not at restart.
-   * Returns the scopes this pass deleted so the report names what went.
+   * Returns the scopes this pass deleted and the mirrored files it did not
+   * delete, so the report names what went and what may remain.
    */
-  async #eraseProjectData(
-    projectId: string,
-  ): Promise<ReadonlyArray<"project-memory" | "project-canvases">> {
+  async #eraseProjectData(projectId: string): Promise<{
+    readonly deleted: ReadonlyArray<"project-memory" | "project-canvases">;
+    readonly notDeleted: ReadonlyArray<MirrorFileCandidate>;
+  }> {
     const canvasIds = listProjectCanvasIds(this.#connection, projectId);
-    if (canvasIds.length > 0) await this.#purgeCanvasFiles?.(canvasIds);
+    const notDeleted =
+      canvasIds.length === 0 ? undefined : await this.#purgeCanvasFiles?.(canvasIds);
     const { memoryErased } = erasePurgedProjectData({
       connection: this.#connection,
       projectId,
@@ -342,9 +376,37 @@ export class ThreadRetentionService {
     });
     if (canvasIds.length > 0) this.#forgetCanvases?.(canvasIds);
     this.#forgetProjectData?.(projectId);
-    return [
-      ...(memoryErased ? (["project-memory"] as const) : []),
-      ...(canvasIds.length > 0 ? (["project-canvases"] as const) : []),
-    ];
+    return {
+      deleted: [
+        ...(memoryErased ? (["project-memory"] as const) : []),
+        ...(canvasIds.length > 0 ? (["project-canvases"] as const) : []),
+      ],
+      notDeleted: notDeleted ?? [],
+    };
   }
+}
+
+/**
+ * What the purge report says about files it left on disk. Paths go to a
+ * local window only: a paired device, even one paired at Full, is told how
+ * many stayed and not where, since these paths name folders on this computer
+ * that the device was not otherwise shown. Past the listed limit, and for a
+ * path too long for the report, files are counted rather than named.
+ */
+function keptFilesReport(
+  keptFiles: ReadonlyArray<ThreadPurgeKeptFile>,
+  principalKind: PrincipalKind,
+): {
+  readonly keptFiles?: ReadonlyArray<ThreadPurgeKeptFile>;
+  readonly keptFileCount?: number;
+} {
+  if (keptFiles.length === 0) return {};
+  const keptFileCount = keptFiles.length;
+  if (principalKind !== "local-window") return { keptFileCount };
+  const listed = keptFiles
+    .filter(
+      (file) => file.folder.length <= 4_096 && file.path.length > 0 && file.path.length <= 4_096,
+    )
+    .slice(0, THREAD_PURGE_KEPT_FILES_LISTED);
+  return { ...(listed.length === 0 ? {} : { keptFiles: listed }), keptFileCount };
 }

@@ -9,7 +9,8 @@ import { build } from "vite";
  * initial gzip graph past it. The sizes are exact bytes with no margin for
  * measurement noise: the
  * same source measured identically on an Apple M5 Max and a Linux runner with
- * Bun 1.4.4. A change that shrinks the graph should lower the recorded budget.
+ * Bun 1.4.4. The budget is a fixed ceiling: a change that shrinks the graph
+ * leaves it as it is, and only a maintainer raises or lowers it.
  */
 export const BUDGET_PATH = "scripts/initial-renderer-budget.json";
 

@@ -6,6 +6,7 @@ import {
   fetchMobileCodeProjects,
   listMobileCodeProjects,
 } from "./mobileCodeCreateClient";
+import { decodeOperationEvidenceLine } from "./operationEvidenceLine";
 import type { MobileRemoteTransport } from "./mobileInboxClient";
 
 const hostId = "11111111-1111-4111-8111-111111111111";
@@ -56,7 +57,7 @@ describe("mobile Code creation", () => {
         codeProject,
         { ...codeProject, id: "20000000-0000-4000-8000-000000000002", lifecycle: "archived" },
       ] as never),
-    ).toEqual([{ projectId, name: "Octant", root: "/repos/octant" }]);
+    ).toEqual([{ projectId, name: "Octant", root: "/repos/octant", version: 1 }]);
   });
 
   it("carries a stored new-thread workspace habit with the listed Project", () => {
@@ -67,6 +68,7 @@ describe("mobile Code creation", () => {
         projectId,
         name: "Octant",
         root: "/repos/octant",
+        version: 1,
         newThreadWorkspace: "managed-worktree",
       },
     ]);
@@ -85,6 +87,7 @@ describe("mobile Code creation", () => {
         projectId,
         name: "Octant",
         root: "/repos/octant",
+        version: 1,
         connectedRepository: "octocat/octant",
       },
     ]);
@@ -430,7 +433,7 @@ describe("mobile Code creation", () => {
     };
 
     await expect(fetchMobileCodeProjects(transport)).resolves.toEqual([
-      { projectId, name: "Octant", root: "/repos/octant" },
+      { projectId, name: "Octant", root: "/repos/octant", version: 1 },
     ]);
     await expect(
       createMobileCodeFromPrompt({
@@ -792,6 +795,24 @@ describe("mobile Code creation", () => {
         path: `/api/code/threads/${threadId}/operations/${operationId}/events?afterCursor=0`,
       }),
     );
+  });
+
+  it("skips an operation event of a kind this app does not know, and still refuses a known kind that is malformed", () => {
+    const operationId = "81000000-0000-4000-8000-000000000001";
+    const line = (event: Record<string, unknown>) => ({
+      threadId,
+      operationId,
+      cursor: 1,
+      occurredAt: now,
+      event,
+    });
+    expect(decodeOperationEvidenceLine(line({ kind: "asked-in-a-later-build" }))).toBeUndefined();
+    expect(
+      decodeOperationEvidenceLine(line({ kind: "operation-state", state: "running" })),
+    ).toMatchObject({ event: { kind: "operation-state", state: "running" } });
+    expect(() =>
+      decodeOperationEvidenceLine(line({ kind: "operation-state", state: "nowhere" })),
+    ).toThrow();
   });
 
   it("rejects an oversized Code prompt before creating a thread", async () => {

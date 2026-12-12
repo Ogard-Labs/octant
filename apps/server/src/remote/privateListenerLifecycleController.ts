@@ -29,7 +29,12 @@
 // or race the owned handle across their `await` points.
 
 import { createHash, X509Certificate } from "node:crypto";
-import { classifyRemoteListenerAddress } from "@octant/domain";
+import { isIP } from "node:net";
+import {
+  classifyRemoteListenerAddress,
+  remoteListenerOrigin,
+  type PrivateListenerAddress,
+} from "@octant/domain";
 import type { ListenerKeyTransition } from "@octant/contracts";
 import {
   isPrivateListenerFailureCode,
@@ -39,7 +44,7 @@ import {
   type PrivateListenerFailureCode,
   type PrivateListenerNamedTls,
 } from "../privateListener";
-import type { RemoteGatewayConfig } from "./remoteGateway";
+import type { RemoteGateway, RemoteGatewayConfig } from "./remoteGateway";
 import type { SelfMadeListenerCertificateStore } from "./selfMadeListenerCertificate";
 
 export type PrivateListenerHostState = "disabled" | "ready" | "failed";
@@ -56,6 +61,24 @@ export interface SelfMadePrivateListenerConfig extends Omit<PrivateListenerConfi
 
 /** What the host was asked to serve: a pasted certificate and key, or its own. */
 export type RequestedPrivateListenerConfig = PrivateListenerConfig | SelfMadePrivateListenerConfig;
+
+/**
+ * One private address the host has. `served` is served now; `not-named` is
+ * left out because a pasted certificate does not name it; `not-served` is not
+ * served yet: the listener is off, or the address did not bind and is tried
+ * again at the next reread.
+ */
+export interface PrivateListenerHostAddress {
+  readonly address: string;
+  /** Null while the listener is off, before a port is chosen. */
+  readonly origin: string | null;
+  readonly addressClass: PrivateListenerHostExposureClass;
+  readonly primary: boolean;
+  readonly serving: "served" | "not-named" | "not-served";
+}
+
+/** How often an enabled listener rereads the host's addresses. */
+export const PRIVATE_LISTENER_ADDRESS_REREAD_MS = 30_000;
 
 /**
  * The authoritative public status projection returned to the packaged host
@@ -81,6 +104,8 @@ export interface PrivateListenerHostStatus {
   readonly tlsPin: string | null;
   readonly keyTransition?: ListenerKeyTransition;
   readonly errorCode?: PrivateListenerFailureCode;
+  /** Every private address found, the primary first; while off, those it would serve. */
+  readonly addresses?: ReadonlyArray<PrivateListenerHostAddress>;
 }
 
 /**
@@ -92,11 +117,13 @@ export interface PrivateListenerGatewayLifecycle {
   readonly facts: () => {
     readonly state: PrivateListenerHostState;
     readonly origin: string;
+    readonly routeOrigins?: ReadonlyArray<string>;
     readonly errorCode?: PrivateListenerFailureCode;
   };
   readonly start: () => Promise<void>;
   readonly stop: () => Promise<void>;
   readonly restart: (config: RemoteGatewayConfig) => Promise<void>;
+  readonly setRoutes?: RemoteGateway["setRoutes"];
 }
 
 export interface CreatePrivateListenerLifecycleControllerOptions {
@@ -117,6 +144,14 @@ export interface CreatePrivateListenerLifecycleControllerOptions {
   readonly hostId?: () => string;
   /** Signed roster pins have their own authority; activation must not rewrite them. */
   readonly allowKeyActivation?: () => boolean;
+  /**
+   * The host's private LAN and Tailscale addresses now. The listener serves
+   * every one beside the primary, on the same key and port. Absent, it serves
+   * the primary alone.
+   */
+  readonly readAddresses?: () => ReadonlyArray<PrivateListenerAddress>;
+  /** Starts the reread timer; returns its cancel (test seam). */
+  readonly everyReread?: (reread: () => void) => () => void;
 }
 
 /** Why a tailnet certificate was not applied; the listener serves what it served before. */
@@ -124,6 +159,8 @@ export type TailnetCertificateRefusal = "invalid-certificate" | "could-not-apply
 
 export interface PrivateListenerLifecycleController {
   readonly status: () => PrivateListenerHostStatus;
+  /** Rereads the host's addresses now and serves exactly those found. */
+  readonly refreshRoutes: () => Promise<void>;
   readonly enable: (config: RequestedPrivateListenerConfig) => Promise<PrivateListenerHostStatus>;
   readonly disable: () => Promise<PrivateListenerHostStatus>;
   readonly restart: (config: RequestedPrivateListenerConfig) => Promise<PrivateListenerHostStatus>;
@@ -240,10 +277,42 @@ export function createPrivateListenerLifecycleController(
   let activePin: string | null = null;
   let state: PrivateListenerHostState = "disabled";
   let errorCode: PrivateListenerFailureCode | undefined;
+  // The private addresses found at the last read, and the timer that rereads
+  // them while the listener is ready.
+  let found: ReadonlyArray<PrivateListenerAddress> = [];
+  let cancelReread: (() => void) | undefined;
+  const readFound = (): ReadonlyArray<PrivateListenerAddress> => {
+    try {
+      return options.readAddresses?.() ?? [];
+    } catch {
+      return found;
+    }
+  };
+  const othersThan = (hostname: string): ReadonlyArray<PrivateListenerAddress> => {
+    const primary = hostname.replace(/^\[|\]$/g, "").toLowerCase();
+    return found.filter((each) => each.address !== primary);
+  };
+
+  // While the listener is off, the addresses it would serve, so the
+  // confirmation to enable it can list them.
+  const withFoundNow = (off: PrivateListenerHostStatus): PrivateListenerHostStatus => {
+    const now = readFound();
+    if (now.length === 0) return off;
+    return {
+      ...off,
+      addresses: now.map((each) => ({
+        address: each.address,
+        origin: null,
+        addressClass: each.addressClass,
+        primary: false,
+        serving: "not-served" as const,
+      })),
+    };
+  };
 
   const status = (): PrivateListenerHostStatus => {
-    if (state === "disabled") return disabledStatus();
-    if (state === "failed") return failedStatus(errorCode ?? "bind-failed");
+    if (state === "disabled") return withFoundNow(disabledStatus());
+    if (state === "failed") return withFoundNow(failedStatus(errorCode ?? "bind-failed"));
     // Ready: project authoritative endpoint facts. `activeConfig` and
     // `gateway` are always set in the ready state.
     const config = activeConfig!;
@@ -263,6 +332,31 @@ export function createPrivateListenerLifecycleController(
     const port = derivePort(facts.origin, config.port);
     const transition =
       activeSource === "self-made" ? options.selfMadeCertificate?.transition() : undefined;
+    const routeOrigins = new Set(facts.routeOrigins ?? []);
+    const addresses: Array<PrivateListenerHostAddress> = [];
+    if (exposureClass !== null) {
+      addresses.push({
+        address: config.hostname,
+        origin: facts.origin,
+        addressClass: exposureClass,
+        primary: true,
+        serving: "served",
+      });
+    }
+    for (const other of othersThan(config.hostname)) {
+      const origin = remoteListenerOrigin(other.address, port);
+      addresses.push({
+        address: other.address,
+        origin,
+        addressClass: other.addressClass,
+        primary: false,
+        serving: routeOrigins.has(origin)
+          ? "served"
+          : activeSource === "pasted" && !certificateNames(config.tls.cert, other.address)
+            ? "not-named"
+            : "not-served",
+      });
+    }
     return {
       enabled: true,
       state: "ready",
@@ -275,12 +369,14 @@ export function createPrivateListenerLifecycleController(
       certificateSource: activeSource,
       tlsPin: activeSource === "self-made" ? activePin : null,
       ...(transition?.origin === facts.origin ? { keyTransition: transition } : {}),
+      addresses,
     };
   };
 
   const apply = async (
     requested: RequestedPrivateListenerConfig,
   ): Promise<PrivateListenerHostStatus> => {
+    found = readFound();
     const resolved = resolveCertificate(requested);
     if (resolved.status === "refused") return await refuse(resolved.code);
     const { source, pin } = resolved;
@@ -307,6 +403,7 @@ export function createPrivateListenerLifecycleController(
         activePin = pin;
         state = "ready";
         errorCode = undefined;
+        await serveRoutes();
         return status();
       } catch (error) {
         // A failed restart can leave the previous gateway generation live —
@@ -342,6 +439,7 @@ export function createPrivateListenerLifecycleController(
       activePin = pin;
       state = "ready";
       errorCode = undefined;
+      await serveRoutes();
       return status();
     } catch (error) {
       gateway = undefined;
@@ -377,6 +475,8 @@ export function createPrivateListenerLifecycleController(
     } catch (error) {
       return { status: "refused", code: classifyLifecycleFailure(error, "invalid-bind") };
     }
+    // The primary's certificate names the primary alone; each other address
+    // gets its own on the same key (see serveRoutes).
     const made = options.selfMadeCertificate.ensure(requested.hostname);
     if (made.status === "refused") return { status: "refused", code: made.code };
     return {
@@ -387,9 +487,70 @@ export function createPrivateListenerLifecycleController(
     };
   };
 
+  // Serves every other private address on the primary's key and port. With
+  // a self-made certificate each address gets its own on the same key, naming
+  // that address alone, so the pin never changes and a peer on one network
+  // reads none of the host's other addresses before it signs in. A pasted
+  // certificate serves only the addresses it names. Nothing here is refused:
+  // an address left out is listed in status.
+  const serveRoutes = async (): Promise<void> => {
+    const current = gateway;
+    const config = activeConfig;
+    const requested = activeRequested;
+    if (state !== "ready" || current === undefined || config === undefined || !requested) return;
+    const port = derivePort(current.facts().origin, config.port);
+    const others = othersThan(config.hostname);
+    const selfMade = requested.tls === "self-made" ? options.selfMadeCertificate : undefined;
+    const tlsFor = (address: string): PrivateListenerConfig["tls"] | undefined => {
+      if (selfMade === undefined) {
+        return activeSource === "pasted" && !certificateNames(config.tls.cert, address)
+          ? undefined
+          : config.tls;
+      }
+      const made = selfMade.ensureRoute(address);
+      return made.status === "ready" && made.tlsPin === activePin ? made.tls : undefined;
+    };
+    const routes = others.flatMap((other) => {
+      const tls = tlsFor(other.address);
+      return tls === undefined
+        ? []
+        : [
+            {
+              hostname: other.address,
+              port,
+              origin: remoteListenerOrigin(other.address, port),
+              tls,
+            } satisfies PrivateListenerConfig,
+          ];
+    });
+    try {
+      await current.setRoutes?.(routes);
+    } catch {
+      // The primary still serves; status lists what is not served.
+    }
+    if (cancelReread === undefined) {
+      const every =
+        options.everyReread ??
+        ((reread: () => void) => {
+          const timer = setInterval(reread, PRIVATE_LISTENER_ADDRESS_REREAD_MS);
+          timer.unref?.();
+          return () => clearInterval(timer);
+        });
+      cancelReread = every(() => {
+        void refreshRoutes().catch(() => undefined);
+      });
+    }
+  };
+
+  const stopRereading = (): void => {
+    cancelReread?.();
+    cancelReread = undefined;
+  };
+
   // A refused certificate leaves nothing served, as a failed restart does: a
   // running generation is stopped rather than left serving the old config.
   const refuse = async (code: PrivateListenerFailureCode): Promise<never> => {
+    stopRereading();
     if (gateway !== undefined) {
       try {
         await gateway.stop();
@@ -405,6 +566,7 @@ export function createPrivateListenerLifecycleController(
   };
 
   const disable = async (): Promise<PrivateListenerHostStatus> => {
+    stopRereading();
     if (gateway === undefined) {
       state = "disabled";
       errorCode = undefined;
@@ -443,6 +605,13 @@ export function createPrivateListenerLifecycleController(
     );
     return result;
   };
+
+  const refreshRoutes = (): Promise<void> =>
+    serialize(async () => {
+      if (state !== "ready") return;
+      found = readFound();
+      await serveRoutes();
+    });
 
   // Neither server can swap its TLS contexts in place, so a change restarts the
   // listener the way the administration routes already do, onto the request it
@@ -483,6 +652,7 @@ export function createPrivateListenerLifecycleController(
 
   return {
     status,
+    refreshRoutes,
     enable: (config) => serialize(() => apply(config)),
     restart: (config) => serialize(() => apply(config)),
     transitionKey: (input) =>
@@ -531,4 +701,16 @@ function derivePort(origin: string, configuredPort: number): number {
     // Fall through to the configured port below.
   }
   return configuredPort;
+}
+
+/** Whether a pasted certificate names this address, so a client checking names would accept it. */
+function certificateNames(certificate: string | Buffer, address: string): boolean {
+  try {
+    const x509 = new X509Certificate(certificate);
+    return isIP(address) === 0
+      ? x509.checkHost(address) !== undefined
+      : x509.checkIP(address) !== undefined;
+  } catch {
+    return false;
+  }
 }

@@ -11,7 +11,7 @@ import type {
   CodeThreadId,
 } from "@octant/contracts";
 import { decodeCodeProjectFilePath } from "@octant/contracts";
-import { CornerDownLeft, FileText, Search } from "../ui/icons";
+import { FileText, Search } from "../ui/icons";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { matchKeybinding, resolveKeybindings, type OctantKeybindings } from "@octant/domain";
 import { isApplePlatform } from "../platform";
@@ -43,7 +43,7 @@ function optionId(index: number): string {
  */
 export function isCodePathSearchEvent(
   event: globalThis.KeyboardEvent,
-  keybindings: OctantKeybindings = resolveKeybindings(),
+  keybindings: OctantKeybindings = resolveKeybindings({}, isApplePlatform()),
 ): boolean {
   return matchKeybinding(keybindings, event, isApplePlatform()) === "code-file-search";
 }
@@ -51,7 +51,7 @@ export function isCodePathSearchEvent(
 /** Report whether a keyboard event opens search across file contents. */
 export function isCodeContentSearchEvent(
   event: globalThis.KeyboardEvent,
-  keybindings: OctantKeybindings = resolveKeybindings(),
+  keybindings: OctantKeybindings = resolveKeybindings({}, isApplePlatform()),
 ): boolean {
   return matchKeybinding(keybindings, event, isApplePlatform()) === "code-content-search";
 }
@@ -259,7 +259,7 @@ export function CodeSearchDialog(props: CodeSearchDialogProps) {
           restoreFocus={restoreFocusRef}
         >
           <div className="command-palette__field">
-            <Search aria-hidden="true" size={14} />
+            <Search aria-hidden="true" size={16} />
             <OctantListboxInput
               activeDescendantId={active >= 0 ? optionId(active) : undefined}
               aria-label={label}
@@ -336,7 +336,7 @@ export function CodeSearchDialog(props: CodeSearchDialogProps) {
                 selected={index === active}
               >
                 <span className="command-palette__result-title">
-                  <FileText aria-hidden="true" size={12} />
+                  <FileText aria-hidden="true" size={16} />
                   {match.folder === undefined ? "" : `${folderName(match.folder)}/`}
                   {match.scope === "content"
                     ? `${String(match.path)}:${match.line}`
@@ -347,7 +347,6 @@ export function CodeSearchDialog(props: CodeSearchDialogProps) {
                 ) : null}
                 {index === active ? (
                   <span className="command-palette__result-hint">
-                    <CornerDownLeft aria-hidden="true" size={12} />
                     <span>Enter</span>
                   </span>
                 ) : null}

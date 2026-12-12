@@ -7,10 +7,14 @@ import type {
   AutomationSummary,
   AutomationThreadRoutineRequest,
 } from "@octant/contracts/automation";
-import { CalendarClock, MoreHorizontal, Plus } from "../ui/icons";
+import { CalendarClock, Ellipsis, Plus } from "../ui/icons";
 import { lazy, Suspense, useCallback, useState } from "react";
 import { automationLifecycleLabel } from "../automation/automationCenterModel";
-import { followUpWhenLabel, routineScheduleLine } from "../automation/routinePresentation";
+import {
+  followUpWhenLabel,
+  routineCadence,
+  routineScheduleLine,
+} from "../automation/routinePresentation";
 import {
   THREAD_ACTIVITY_RECOVERY_MS,
   useThreadActivityRevision,
@@ -42,31 +46,48 @@ const MAX_ROUTINE_PAGES = 10;
 /** Past this many the row shows the first few and a Show all. */
 const COLLAPSED_ROUTINE_COUNT = 5;
 
-type Place = "follow-up-here" | "from-here" | "follow-up-elsewhere" | "project";
+type Place =
+  | "follow-up-here"
+  | "runs-here"
+  | "from-here"
+  | "follow-up-elsewhere"
+  | "runs-elsewhere"
+  | "project";
 type Opened =
   | { readonly kind: "follow-up"; readonly editing: Editing }
   | { readonly kind: "finish-wait" }
   | { readonly kind: "new" };
 
-/** Where a routine stands to this thread: its own follow-ups first, then what it created. */
+/**
+ * Where a routine stands to this thread: what runs in it first (its
+ * follow-ups and the routines that run each time in it), then what it
+ * created.
+ */
 function placeOf(summary: AutomationSummary, threadId: string): Place {
   const here = String(summary.originThreadId) === threadId;
-  if (summary.targetPolicy === "same-thread")
+  if (summary.targetPolicy === "same-thread") {
+    if (routineCadence(summary.trigger) === "recurring")
+      return here ? "runs-here" : "runs-elsewhere";
     return here ? "follow-up-here" : "follow-up-elsewhere";
+  }
   return here ? "from-here" : "project";
 }
 
 const PLACE_ORDER: Record<Place, number> = {
   "follow-up-here": 0,
+  "runs-here": 0,
   "from-here": 1,
   "follow-up-elsewhere": 2,
+  "runs-elsewhere": 2,
   project: 2,
 };
 
 const PLACE_LABEL: Record<Place, string | undefined> = {
   "follow-up-here": "Follow-up here",
+  "runs-here": "Runs in this thread",
   "from-here": "From this thread",
   "follow-up-elsewhere": "Follow-up in another thread",
+  "runs-elsewhere": "Runs in another thread",
   project: undefined,
 };
 
@@ -84,6 +105,7 @@ export function arrangeThreadRoutines(
         // wait visible so the person can act on it.
         !(
           item.targetPolicy === "same-thread" &&
+          routineCadence(item.trigger) === "one-time" &&
           item.latestRunLifecycle !== undefined &&
           item.finishWait?.state !== "armed" &&
           item.finishWait?.state !== "missed" &&
@@ -109,11 +131,11 @@ function dueOrder(summary: AutomationSummary): number {
  * from the thread what already runs in its folder: this thread's own
  * follow-ups first, then the routines it created, then the rest. Each one can
  * be paused, resumed, or opened in Automations from its "…" menu, and a follow-up here
- * moved or cancelled. The row is always offered in a Work or Code thread,
- * because both ways to create one start here: Follow up later, and New
- * routine, which the host builds from this thread's Project and mode. A Chat
- * thread in a Chat Project offers Follow up later only; a Chat routine that
- * starts a new thread per run is made in Automations.
+ * moved or cancelled. The row is always offered, because both ways to
+ * create one start here: Follow up later, and New automation, which the host
+ * builds from this thread's Project and mode. A Chat thread's new automation
+ * runs in that thread; a Chat routine that starts a new thread per run is
+ * made in Automations.
  *
  * The read lives outside the collapsible group because the group mounts its
  * body only while open, and a closed row could otherwise never show its count.
@@ -129,6 +151,8 @@ export function EnvironmentRoutines(props: {
    * thread has no goal, so the goal group appears only once there is one.
    */
   readonly onSetGoal?: () => void;
+  /** True on a coordinator thread, whose automations may start a playbook. */
+  readonly coordinator?: boolean;
 }) {
   const { client, threadId, projectId, mode } = props;
   const [routines, setRoutines] = useState<ReadonlyArray<AutomationSummary>>([]);
@@ -266,9 +290,7 @@ export function EnvironmentRoutines(props: {
           items={[
             { value: "follow-up", label: "Follow up later", disabled: busy },
             { value: "finish-wait", label: "Follow up when a thread finishes", disabled: busy },
-            ...(mode === "chat"
-              ? []
-              : [{ value: "routine", label: "New automation", disabled: busy }]),
+            { value: "routine", label: "New automation", disabled: busy },
             ...(props.onSetGoal === undefined ? [] : [{ value: "goal", label: "Set a goal…" }]),
           ]}
           onValueChange={(value) =>
@@ -322,9 +344,10 @@ export function EnvironmentRoutines(props: {
           />
         </Suspense>
       ) : null}
-      {opened?.kind === "new" && mode !== "chat" ? (
+      {opened?.kind === "new" ? (
         <EnvironmentRoutineForm
           busy={busy}
+          {...(props.coordinator === true ? { coordinator: true } : {})}
           mode={mode}
           onClose={() => setOpened(undefined)}
           onSubmit={(request) => void submitRoutine(request)}
@@ -504,7 +527,7 @@ export function EnvironmentRoutines(props: {
                     }
                   }}
                   selectionMode="action"
-                  trigger={<MoreHorizontal aria-hidden="true" size={16} />}
+                  trigger={<Ellipsis aria-hidden="true" size={16} />}
                   triggerClassName="environment-menu-trigger"
                   triggerLabel={`Actions for ${summary.displayName}`}
                   value=""

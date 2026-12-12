@@ -110,7 +110,7 @@ describe("ProjectThreadRows", () => {
     const row = screen.getByRole("button", { name: /Controller foundation/ });
     expect(within(row).getByText("#12")).toBeVisible();
     expect(within(row).getByText("2h")).toBeVisible();
-    expect(within(row).getByTitle("Pull request #12 · open · checks passing")).toHaveAttribute(
+    expect(within(row).getByTitle("Pull request #12 · open · checks passed")).toHaveAttribute(
       "data-state",
       "open",
     );
@@ -137,7 +137,7 @@ describe("ProjectThreadRows", () => {
 
     const row = screen.getByRole("button", { name: /Controller foundation/ });
     const chip = within(row).getByTitle(
-      "Pull request #327 · open · checks passing and 15 more pull requests",
+      "Pull request #327 · open · checks passed and 15 more pull requests",
     );
     expect(chip).toHaveTextContent(/^#327\+15$/);
     expect(row).toHaveAccessibleName(
@@ -167,9 +167,10 @@ describe("ProjectThreadRows", () => {
       <ProjectThreadRows actions={{}} onSelectThread={vi.fn()} threads={[entry]} />,
     );
     const row = screen.getByRole("button", { name: /Controller foundation/ });
-    expect(within(row).getByTitle("Linear issue OCT-7")).toHaveTextContent(/^OCT-7$/);
-    expect(within(row).getByTitle("Wrote to 1 issue besides OCT-7")).toHaveTextContent(/^1$/);
-    expect(row).toHaveAccessibleName(/issue OCT-7, and 1 issue/);
+    expect(
+      within(row).getByTitle("Linear issue OCT-7 · Wrote to 1 issue besides OCT-7"),
+    ).toHaveTextContent(/^OCT-7\+1$/);
+    expect(row).toHaveAccessibleName(/issue OCT-7 and 1 issue/);
 
     rerender(
       <SidebarRowPropertiesContext.Provider
@@ -1447,7 +1448,7 @@ describe("ProjectThreadRows", () => {
     expect(merged.querySelector("[data-pr-state]")).toHaveAttribute("data-pr-state", "merged");
     expect(merged).toHaveAttribute(
       "title",
-      "#2 Sidebar pull request 2\noctant/octant · Merged · Checks passing · Approved\nOpens in Review. Cmd-click opens on GitHub.",
+      "#2 Sidebar pull request 2\noctant/octant · Merged · Checks passing · Approved\nOpens in side panel. Cmd-click opens in system browser.",
     );
     // One repository: the line spends its width on the title instead.
     expect(merged).not.toHaveTextContent("octant/octant");

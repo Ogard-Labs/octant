@@ -5,8 +5,25 @@
 // per-member peer grants (allowing hub, standby-hub, and spoke senders while
 // refusing guests and self).
 
-import { HubMemberId, type AuditActingPrincipal, type RosterMember } from "@octant/contracts";
-import { peerGrantAllowsMoveIn, type EffectiveReadThreadsScope } from "@octant/domain";
+import {
+  HubMemberId,
+  type AuditActingPrincipal,
+  type PeerGrant,
+  type ProjectId,
+  type RosterMember,
+  type WorkAccess,
+} from "@octant/contracts";
+import {
+  fullMemberPeerGrant,
+  peerAgentsMayDo,
+  peerGrantThreadActionLevel,
+  type PeerAgentsMayDo,
+  peerGrantAllowsMoveIn,
+  peerThreadActionAllowed,
+  type EffectiveReadThreadsScope,
+  type PeerThreadActionDecision,
+  type PeerThreadActionTarget,
+} from "@octant/domain";
 import { Schema } from "effect";
 import { HubLinkVerifier } from "./hubLink";
 import type { HubService } from "./hubService";
@@ -30,6 +47,14 @@ export type AuthenticatedMemberSender =
       readonly actingPrincipal: AuditActingPrincipal;
       readonly moveIn: boolean;
       readonly readThreads: EffectiveReadThreadsScope | undefined;
+      /** What this member's agents may do here, as this computer tells them. */
+      readonly mayDo: PeerAgentsMayDo;
+      /** Whether this member's agent may take a thread action here, and at most at what level. */
+      readonly threadActions: (input: {
+        readonly projectId: ProjectId;
+        readonly callerLevel: WorkAccess;
+        readonly target?: PeerThreadActionTarget;
+      }) => PeerThreadActionDecision;
     }
   | { readonly status: "refused" };
 
@@ -41,13 +66,41 @@ export interface HubMemberSenders {
     readonly memberId: HubMemberId;
     readonly name: string;
   }>;
+  /**
+   * The highest level a member's agents may still run threads at in a Project
+   * here, or undefined where they may no longer act there.
+   */
+  readonly threadActionsLevel: (memberId: string, projectId: ProjectId) => WorkAccess | undefined;
+  /**
+   * The highest level a member's agents may run a thread at in a Project
+   * here: the hub, which keeps no grants, holds every member at Ask first.
+   */
+  readonly threadLevelIn: (memberId: string, projectId: string) => WorkAccess | undefined;
+}
+
+function threadActionsUnder(
+  member: RosterMember,
+  grant: PeerGrant | undefined,
+): Extract<AuthenticatedMemberSender, { readonly status: "member" }>["threadActions"] {
+  return (input) =>
+    grant === undefined
+      ? { status: "refused" }
+      : peerThreadActionAllowed({ peer: { member, grant }, ...input });
 }
 
 export function createHubMemberSenders(options: {
-  readonly spoke: Pick<SpokeLinkService, "authenticateMember" | "memberTarget" | "status">;
+  readonly spoke: Pick<
+    SpokeLinkService,
+    "authenticateMember" | "memberTarget" | "status" | "peerThreadActionLevel" | "peerThreadLevel"
+  >;
   readonly hub: Pick<
     HubService,
-    "status" | "memberKey" | "hubMemberId" | "acceptsMovedThreads" | "ownReadThreads"
+    | "status"
+    | "memberKey"
+    | "hubMemberId"
+    | "acceptsMovedThreads"
+    | "ownReadThreads"
+    | "acceptsThreadActions"
   >;
   readonly now: () => number;
 }): HubMemberSenders {
@@ -70,6 +123,11 @@ export function createHubMemberSenders(options: {
           actingPrincipal: verified.principal,
           moveIn: verified.grant !== undefined && peerGrantAllowsMoveIn(verified.grant),
           readThreads: verified.readThreads,
+          mayDo:
+            verified.grant === undefined
+              ? {}
+              : peerAgentsMayDo({ member: verified.member, grant: verified.grant }),
+          threadActions: threadActionsUnder(verified.member, verified.grant),
         };
       }
       const roster = hubRoster();
@@ -101,6 +159,16 @@ export function createHubMemberSenders(options: {
         actingPrincipal: { kind: "peer", memberId: member.memberId },
         moveIn: options.hub.acceptsMovedThreads(),
         readThreads: options.hub.ownReadThreads(),
+        // The hub keeps no peer grants: its own switch stands for a
+        // full-member grant to every member, at Ask first and fenced, with
+        // no helpers through it.
+        mayDo: options.hub.acceptsThreadActions()
+          ? peerAgentsMayDo({ member, grant: fullMemberPeerGrant(member) })
+          : {},
+        threadActions: threadActionsUnder(
+          member,
+          options.hub.acceptsThreadActions() ? fullMemberPeerGrant(member) : undefined,
+        ),
       };
     },
     target: (memberId) => {
@@ -114,6 +182,19 @@ export function createHubMemberSenders(options: {
         member,
       };
     },
+    threadActionsLevel: (memberId, projectId) => {
+      if (hubRoleOn()) {
+        const member = hubRoster()?.members.find((entry) => String(entry.memberId) === memberId);
+        return member !== undefined &&
+          (member.role === "spoke" || member.role === "standby-hub") &&
+          options.hub.acceptsThreadActions()
+          ? peerGrantThreadActionLevel({ member, grant: fullMemberPeerGrant(member) }, projectId)
+          : undefined;
+      }
+      return options.spoke.peerThreadActionLevel(memberId, projectId);
+    },
+    threadLevelIn: (memberId, projectId) =>
+      hubRoleOn() ? "ask-first" : options.spoke.peerThreadLevel(memberId, projectId),
     listFullMembers: () => {
       if (hubRoleOn()) {
         const roster = hubRoster();

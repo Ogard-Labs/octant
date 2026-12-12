@@ -426,7 +426,6 @@ async function startClient(host: Awaited<ReturnType<typeof startHost>>) {
     now: () => nowMs,
   });
   const proxy = createRemoteServerProxyClient({
-    origin: ORIGIN,
     hostName: "Studio Mac",
     fetch: host.fetch,
     issueSession: () => connection.issueServerProxySession(),

@@ -32,6 +32,7 @@ import {
   type ProjectColor,
   type ProjectCommandResult,
   type ProjectProviderPolicy,
+  type WorkProject,
   type WorkProjectStatusFile,
 } from "@octant/contracts/projects";
 import type { CanvasDesignBrand } from "@octant/contracts/canvas";
@@ -49,6 +50,26 @@ const PROJECT_CHANGED_ELSEWHERE = "The Project changed in another window. Review
 /** Whether a command changed the Project, or why the host refused it. */
 export type ProjectChange =
   | { readonly status: "changed" }
+  | { readonly status: "refused"; readonly message: string };
+
+/** Result of creating a Work scratch Project for a thread started with No project. */
+export type CreateScratchProjectOutcome =
+  | {
+      readonly status: "created";
+      readonly project: WorkProject;
+      /** Non-blocking notice when scratch folders sit inside a Git repository outside Strict. */
+      readonly warning?: string;
+    }
+  | { readonly status: "refused"; readonly message: string };
+
+/** Result of turning a scratch Project into an ordinary Work Project in place. */
+export type PromoteScratchProjectOutcome =
+  | {
+      readonly status: "promoted";
+      readonly project: WorkProject;
+      /** Present only if Developer tools could not be turned on after Git initialization. */
+      readonly developerToolsWarning?: string;
+    }
   | { readonly status: "refused"; readonly message: string };
 
 /**
@@ -420,9 +441,10 @@ export function useProjectController(options: ProjectControllerOptions) {
   }
 
   /**
-   * Let a Code Project's agents merge the pull requests their threads own
-   * without asking each time, or stop that. The server is the authority and
-   * accepts it only from a window on the host.
+   * Stop a Code Project's agents merging the pull requests their threads own
+   * without asking each time, or let them again. A Project that never set it
+   * lets them. The server is the authority and accepts it only from the
+   * host's own person.
    */
   async function setCodeAgentMerge(
     projectId: ProjectId,
@@ -430,7 +452,7 @@ export function useProjectController(options: ProjectControllerOptions) {
   ): Promise<boolean> {
     const project = projectById.get(projectId);
     if (project?.type !== "code") return false;
-    if ((project.agentMerge ?? "disabled") === agentMerge) return true;
+    if ((project.agentMerge ?? "enabled") === agentMerge) return true;
     return execute(
       {
         kind: "change-code-project-agent-merge",
@@ -505,7 +527,7 @@ export function useProjectController(options: ProjectControllerOptions) {
   ): Promise<boolean> {
     const project = projectById.get(projectId);
     if (project?.type !== "code") return false;
-    if ((project.agentPullRequestComments ?? "disabled") === agentPullRequestComments) return true;
+    if ((project.agentPullRequestComments ?? "enabled") === agentPullRequestComments) return true;
     return execute(
       {
         kind: "change-code-project-agent-pull-request-comments",
@@ -560,8 +582,11 @@ export function useProjectController(options: ProjectControllerOptions) {
     if (project?.type !== "code") return false;
     const keep = "keepLinkedIssuesCurrent" in change;
     const enabled = keep ? change.keepLinkedIssuesCurrent : change.agentsMayUpdateIssues;
-    const current = keep ? project.keepLinkedIssuesCurrent : project.agentsMayUpdateIssues;
-    if ((current ?? false) === enabled) return true;
+    // Agents may update linked issues reads as on until the person turns it off.
+    const current = keep
+      ? (project.keepLinkedIssuesCurrent ?? false)
+      : (project.agentsMayUpdateIssues ?? true);
+    if (current === enabled) return true;
     return execute(
       {
         kind: "change-code-project-issue-updates",
@@ -609,7 +634,7 @@ export function useProjectController(options: ProjectControllerOptions) {
   async function setAgentMemoryWrites(projectId: ProjectId, enabled: boolean): Promise<boolean> {
     const project = projectById.get(projectId);
     if (project === undefined) return false;
-    if ((project.agentMemoryWrites === "enabled") === enabled) return true;
+    if ((project.agentMemoryWrites !== "disabled") === enabled) return true;
     return execute(
       {
         kind: "change-project-agent-memory-writes",
@@ -718,9 +743,9 @@ export function useProjectController(options: ProjectControllerOptions) {
   }
 
   /**
-   * Set, replace, or (with `null`) remove a Code Project's disposable desktop
-   * recipe, entering or removing its cloud provider's key with it. The key
-   * goes to the host in this one request and is kept nowhere here.
+   * Set, replace, or (with `null`) remove a Code or Work Project's disposable
+   * desktop recipe, entering or removing its cloud provider's key with it. The
+   * key goes to the host in this one request and is kept nowhere here.
    */
   async function setDesktopRecipe(
     projectId: ProjectId,
@@ -728,10 +753,13 @@ export function useProjectController(options: ProjectControllerOptions) {
     key?: DesktopRecipeKeyChange,
   ): Promise<boolean> {
     const project = projectById.get(projectId);
-    if (project?.type !== "code") return false;
+    if (project?.type !== "code" && project?.type !== "work") return false;
     return execute(
       {
-        kind: "change-code-project-desktop-recipe",
+        kind:
+          project.type === "work"
+            ? "change-work-project-desktop-recipe"
+            : "change-code-project-desktop-recipe",
         projectId,
         expectedVersion: project.version,
         recipe,
@@ -779,7 +807,7 @@ export function useProjectController(options: ProjectControllerOptions) {
   }
 
   /**
-   * Turn a Work Project's developer surfaces (its terminal and actions) on or
+   * Turn a Work Project's developer surfaces (its actions) on or
    * off. The host journals who and when; it changes what the Project shows,
    * not what its threads may do.
    */
@@ -826,7 +854,7 @@ export function useProjectController(options: ProjectControllerOptions) {
     );
   }
 
-  /** Sets whether agents in other Projects on this computer may read transcripts here. */
+  /** Sets whether agents in other Projects on this computer may read and work with threads here. */
   async function setCrossProjectThreadReads(
     projectId: ProjectId,
     enabled: boolean,
@@ -834,7 +862,7 @@ export function useProjectController(options: ProjectControllerOptions) {
     const project = projectById.get(projectId);
     if (project === undefined || project.type === "chat") return false;
     const crossProjectThreadReads = enabled ? "enabled" : "disabled";
-    if ((project.crossProjectThreadReads ?? "disabled") === crossProjectThreadReads) return true;
+    if (project.crossProjectThreadReads === crossProjectThreadReads) return true;
     return execute(
       {
         kind: "change-project-cross-project-thread-reads",
@@ -843,8 +871,8 @@ export function useProjectController(options: ProjectControllerOptions) {
         crossProjectThreadReads,
       },
       enabled
-        ? "Agents in other Projects may now read threads here."
-        : "Agents in other Projects can no longer read transcripts here.",
+        ? "Agents in other Projects may now read and work with threads here."
+        : "Agents in other Projects can no longer read or work with threads here.",
     );
   }
 
@@ -933,6 +961,139 @@ export function useProjectController(options: ProjectControllerOptions) {
       announce(message);
       return undefined;
     }
+  }
+
+  /**
+   * Makes a new scratch folder on this host and binds a Work Project to it for
+   * one thread started with No project.
+   */
+  async function createScratch(
+    title: string,
+    hostId: HostId = LOCAL_HOST_ID,
+  ): Promise<CreateScratchProjectOutcome> {
+    const projectId = decodeProjectId(crypto.randomUUID());
+    const normalizedTitle = title.trim().slice(0, 200) || "Untitled thread";
+    setErrorMessage(undefined);
+    try {
+      let project: WorkProject;
+      let warning: string | undefined;
+      if (fallbackClient.createScratchProject !== undefined) {
+        const created = await fallbackClient.createScratchProject({
+          projectId,
+          hostId,
+          title: normalizedTitle,
+        });
+        project = created.project;
+        warning = created.warning;
+      } else {
+        const result = await fallbackClient.executeProject({
+          kind: "create-scratch-project",
+          projectId,
+          expectedVersion: 0 as AggregateVersion,
+          hostId,
+          title: normalizedTitle,
+        });
+        if (result.kind !== "scratch-project-created") {
+          return { status: "refused", message: PROJECT_UNAVAILABLE };
+        }
+        project = result.project;
+        warning = result.warning;
+      }
+      await load("revision");
+      if (!mounted.current) return { status: "refused", message: PROJECT_UNAVAILABLE };
+      return {
+        status: "created",
+        project,
+        ...(warning === undefined ? {} : { warning }),
+      };
+    } catch (error) {
+      if (!mounted.current) return { status: "refused", message: PROJECT_UNAVAILABLE };
+      const message = failureMessage(error, PROJECT_UNAVAILABLE);
+      setErrorMessage(message);
+      announce(message);
+      return { status: "refused", message };
+    }
+  }
+
+  /**
+   * Turns a scratch Project into an ordinary Work Project in place. With
+   * `initializeGit`, the host runs `git init` before journaling promotion, and
+   * this window then turns the Project's Developer tools on at the promoted
+   * Project's version so Git panels show.
+   */
+  async function promoteScratch(
+    projectId: ProjectId,
+    name: string,
+    initializeGit = false,
+  ): Promise<PromoteScratchProjectOutcome> {
+    const project = projectById.get(projectId);
+    if (project === undefined || project.type !== "work" || project.origin !== "scratch") {
+      return { status: "refused", message: "Project was not found." };
+    }
+    const normalizedName = name.trim();
+    if (normalizedName === "") {
+      return { status: "refused", message: "Enter a Project name." };
+    }
+    setErrorMessage(undefined);
+    let promoted: WorkProject;
+    try {
+      if (fallbackClient.promoteScratchProject !== undefined) {
+        promoted = await fallbackClient.promoteScratchProject({
+          projectId,
+          expectedVersion: project.version,
+          name: normalizedName,
+          ...(initializeGit ? { initializeGit: true } : {}),
+        });
+      } else {
+        const result = await fallbackClient.executeProject({
+          kind: "promote-scratch-project",
+          projectId,
+          expectedVersion: project.version,
+          name: normalizedName,
+          ...(initializeGit ? { initializeGit: true as const } : {}),
+        });
+        if (result.kind !== "scratch-project-promoted") {
+          return { status: "refused", message: PROJECT_UNAVAILABLE };
+        }
+        promoted = result.project;
+      }
+    } catch (error) {
+      if (!mounted.current) return { status: "refused", message: PROJECT_UNAVAILABLE };
+      if (failureCategory(error) === "conflict") {
+        await load("conflict");
+        return { status: "refused", message: PROJECT_CHANGED_ELSEWHERE };
+      }
+      const message = failureMessage(error, PROJECT_UNAVAILABLE);
+      setErrorMessage(message);
+      announce(message);
+      return { status: "refused", message };
+    }
+
+    let developerToolsWarning: string | undefined;
+    if (initializeGit && promoted.developerTools?.enabled !== true) {
+      try {
+        await fallbackClient.executeProject({
+          kind: "change-work-project-developer-tools",
+          projectId: promoted.id,
+          expectedVersion: promoted.version,
+          enabled: true,
+        });
+      } catch (error) {
+        developerToolsWarning = failureMessage(
+          error,
+          "Project created, but Developer tools could not be turned on.",
+        );
+      }
+    }
+
+    await load("revision");
+    if (!mounted.current) return { status: "refused", message: PROJECT_UNAVAILABLE };
+    announce(`${promoted.name} is now a Work Project.`);
+    return {
+      status: "promoted",
+      project: promoted,
+      ...(developerToolsWarning === undefined ? {} : { developerToolsWarning }),
+    };
   }
 
   async function rename(projectId: ProjectId, name: string): Promise<boolean> {
@@ -1261,7 +1422,9 @@ export function useProjectController(options: ProjectControllerOptions) {
     availabilityByProject,
     client: fallbackClient,
     create,
+    createScratch,
     ensureDefault,
+    promoteScratch,
     importProviderFolders,
     scanProviderFolders,
     createMemory,

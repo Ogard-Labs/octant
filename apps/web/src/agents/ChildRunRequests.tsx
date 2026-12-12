@@ -152,9 +152,13 @@ export function ChildRunRequests(props: {
       ) : null}
     </>
   );
+  // A connection's id is a UUID on a real host, so the line names it as the
+  // host reports it (its name in Settings) and falls back to the id only when
+  // the host has none, as the line above does.
   const connection = (
     <span>
-      Connection: {source.providerInstanceId} · {source.targetFolder ?? "No folder reported"}
+      Connection: {source.providerName ?? String(source.providerInstanceId)} ·{" "}
+      {source.targetFolder ?? "No folder reported"}
     </span>
   );
   return (

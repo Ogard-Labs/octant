@@ -1,7 +1,6 @@
 .sidebar-row-layout-dialog {
   --octant-dialog-width: 680px;
-  width: min(680px, calc(100vw - var(--oct-space-8)));
-  max-height: min(86vh, 780px);
+  --octant-dialog-height: 780px;
   display: flex;
   flex-direction: column;
   gap: var(--oct-space-4);
@@ -24,7 +23,7 @@
 
 .sidebar-row-layout-dialog__title {
   margin: 0;
-  color: var(--oct-fg);
+  color: var(--oct-fg-strong);
   font-size: var(--oct-text-lg);
   font-weight: var(--oct-weight-strong);
   line-height: 1.25;
@@ -101,9 +100,9 @@
   display: flex;
   width: 100%;
   min-width: 0;
-  --thread-line-context: 18px;
+  --thread-line-context: 16px;
   --thread-line-title: 20px;
-  padding-block: var(--oct-space-1);
+  padding-block: var(--oct-space-2);
   padding-inline: var(--oct-space-2);
   border-radius: var(--oct-radius-sm);
   color: var(--oct-muted);
@@ -113,8 +112,9 @@
 
 /* The preview follows the density the sidebar is drawn at. */
 html[data-octant-density="compact"] .sidebar-row-layout-preview__row {
-  --thread-line-context: 16px;
+  --thread-line-context: 14px;
   --thread-line-title: 18px;
+  padding-block: var(--oct-space-1);
 }
 
 .sidebar-row-layout-preview__row[data-active="true"] {
@@ -124,6 +124,37 @@ html[data-octant-density="compact"] .sidebar-row-layout-preview__row {
 .sidebar-row-layout-editor {
   display: flex;
   flex-direction: column;
+  gap: var(--oct-space-2);
+}
+
+.sidebar-row-layout-customize {
+  border-radius: var(--oct-radius-md);
+  background: var(--oct-fill-4);
+  outline: 1px solid var(--oct-hairline);
+  outline-offset: -1px;
+}
+
+.sidebar-row-layout-customize > summary {
+  padding: var(--oct-space-2) var(--oct-space-3);
+}
+
+.sidebar-row-layout-customize__summary {
+  color: var(--oct-fg);
+  font-size: var(--oct-text-xs);
+  font-weight: var(--oct-weight-medium);
+}
+
+.sidebar-row-layout-customize__body {
+  display: flex;
+  flex-direction: column;
+  gap: var(--oct-space-2);
+  padding: 0 var(--oct-space-3) var(--oct-space-3);
+}
+
+.sidebar-row-layout-customize__actions {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
   gap: var(--oct-space-2);
 }
 
@@ -304,11 +335,17 @@ html[data-octant-density="compact"] .sidebar-row-layout-preview__row {
   gap: var(--oct-space-3);
 }
 
+/* A card holds its words: the button recipe keeps its text on one line, and
+   "Every row keeps matching tracks" ran 43px past a 264px card at 1280 and
+   the page's columns 103px past a 421px page at 760. The words wrap, and a
+   page too narrow for two cards stacks them. */
 .sidebar-row-layout-height__option {
   display: flex;
   align-items: center;
   gap: var(--oct-space-3);
   width: 100%;
+  min-width: 0;
+  white-space: normal;
   height: auto;
   justify-content: flex-start;
   padding: var(--oct-space-3);
@@ -353,6 +390,7 @@ html[data-octant-density="compact"] .sidebar-row-layout-preview__row {
 
 .sidebar-row-layout-height__copy {
   display: flex;
+  flex: 1 1 auto;
   flex-direction: column;
   gap: 2px;
   min-width: 0;
@@ -448,6 +486,10 @@ html[data-octant-density="compact"] .sidebar-row-layout-preview__row {
 
   .sidebar-row-layout-page .sidebar-row-layout-preview__viewport {
     max-height: 248px;
+  }
+
+  .sidebar-row-layout-page .sidebar-row-layout-height__grid {
+    grid-template-columns: minmax(0, 1fr);
   }
 }
 

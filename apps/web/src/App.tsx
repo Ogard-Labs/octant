@@ -20,25 +20,38 @@ import type { CodeReviewFileRequest } from "./code/codeReviewNavigation";
 import type { CitedFile } from "./markdown/citedFile";
 import { SidebarThreadTabsContext, type SidebarThreadTabs } from "./shell/sidebarThreadTabs";
 import { autoReviewFor } from "./code/autoReview";
-import { stopTabShells } from "./code/terminalTabShells";
 import {
   createTabActivationRegistry,
   TabActivationProvider,
   type TabActivationRegistry,
 } from "./shell/TabActivation";
-import { addedTerminalId, workspaceDockTabId } from "./dockModules/workspaceDockTab";
+import {
+  addedTerminalId,
+  dockTerminalTabKey,
+  workspaceDockTabId,
+} from "./dockModules/workspaceDockTab";
 import { useMenuBarThread } from "./shell/useMenuBarThread";
 import {
   MODEL_CHOICE_CHANGED,
+  holdBackLinkedModel,
   readLastModelChoice,
   rememberModelChoice,
 } from "./providers/modelChoiceMemory";
 import {
   createNewTaskDrafts,
   discardNewTaskDraftForPane,
+  discardNewThreadDraft,
   NewTaskDraftsContext,
+  newThreadDraftHasContent,
+  newThreadDraftScope,
   type NewTaskCreateFromSelection,
 } from "./composer/useNewTaskPrompt";
+import {
+  afterDraftKept,
+  keepNewThreadDraft,
+  type KeepNewThreadDraftResult,
+} from "./composer/newThreadDrafts";
+import type { SavedComposerDraft } from "./composer/composerStashStore";
 import type { ComposerStashTodo } from "./composer/composerStashDraft";
 import { StreamRepliesContext } from "./transcript/streamReplies";
 import { useThreadTaskList } from "./transcript/threadTaskLists";
@@ -74,10 +87,6 @@ import {
 import { SpeechCapabilityProvider } from "./voice/SpeechCapabilityContext";
 import { providerTerminalOffer } from "./code/providerTerminalOffer";
 import { workThreadAccessOf } from "@octant/domain/guardrail-policy";
-import {
-  automationServerProviderChoices,
-  buildAutomationEditorCatalog,
-} from "./automation/automationEditorCatalog";
 import type { ComputerUseClient } from "@octant/client-runtime/computer-use-client";
 import type { WorkThreadClient } from "@octant/client-runtime/work-thread-client";
 import { useWorkSettings } from "./work/useWorkSettings";
@@ -123,8 +132,30 @@ import { OctantSheet } from "./ui/base/OctantSheet";
 import { SurfaceLoading } from "./surface/SurfaceLoading";
 import { NewThreadLoading } from "./shell/NewThreadLoading";
 import { DockModuleBoundary } from "./shell/DockModuleBoundary";
-import { couldNotLoad, LazyPartBoundary, WindowNoticeContext } from "./shell/windowNotice";
-import type { ShellActions, ThreadMoveRequest } from "./app/shellActions";
+import {
+  couldNotDo,
+  couldNotLoadNotice,
+  LazyPartBoundary,
+  WindowNoticeContext,
+  QuitHint,
+  WindowNoticeStackContext,
+  type WindowNotice,
+} from "./shell/windowNotice";
+import { ThreadNoticeProvider, useThreadNoticeStore } from "./shell/threadNotices";
+import { HostConnectionNotice, useHostConnectionReports } from "./host/HostConnectionNotice";
+import { WindowConnectionContext } from "./transcript/ThreadConnectionNotice";
+import type {
+  PromoteScratchProjectRequest,
+  ShellActions,
+  ThreadMoveRequest,
+} from "./app/shellActions";
+import {
+  isScratchProject,
+  listedProjects,
+  projectNamesWithNoProject,
+} from "./projects/scratchProject";
+import type { LinkedModels } from "./app/PromptLinkHost";
+import { PromptLinkScopeContext } from "./composer/promptLinkProjects";
 import { SidebarContainer } from "./app/SidebarContainer";
 import { threadRestRowActions } from "./app/threadRestRowActions";
 import { TerminalShellContext, type TerminalShellFacts } from "./shell/terminalSlot";
@@ -167,7 +198,6 @@ import { decodeContextSubjectRef, type ContextHealth } from "@octant/contracts/c
 import {
   decodeBrowserContextId,
   decodeBrowserThreadId,
-  decodeMentionableThreadId,
   decodeWorkAttachmentId,
   decodeWorkAttachmentMediaType,
   decodeWorkThreadId,
@@ -188,6 +218,7 @@ import {
 import { useSnoozeClock } from "./polling/useSnoozeClock";
 import { useMachineChangeFeed } from "./polling/useMachineChangeFeed";
 import { ThreadActivityRevisionsProvider } from "./polling/ThreadActivityRevisions";
+import { samePollingData } from "./polling/samePollingData";
 import type {
   CodeOperationId,
   NativeHarnessFollowUpCreation,
@@ -203,16 +234,20 @@ import type {
   CodeProjectPullRequestMergeMethod,
   CodeProjectPullRequestMergeOutcome,
   CodeProjectPullRequestRow,
+  GithubRepositoryRow,
   LocalServerOpenTarget,
   RunningService,
   RemoteServerGrantSource,
   ThreadBoardPullRequestIdentity,
 } from "@octant/contracts";
 import {
+  DEFAULT_OPEN_IN_APPLICATIONS,
   decodeWorkspaceTabId,
   type PaneId,
   type ReplyDetailLevel,
   type WindowId,
+  type WindowWorkspace,
+  type WorkspaceLayoutNode,
 } from "@octant/contracts/shell";
 import type { ProductSurfaceSettings } from "@octant/contracts/modes";
 import type { OctantMode } from "@octant/contracts/modes";
@@ -226,6 +261,7 @@ import { decodeAppleProjectPath } from "@octant/contracts/apple-toolchain";
 import { LOCAL_TOOL_HOST_ID } from "@octant/contracts/tool-actions";
 import {
   decodeProjectId,
+  type BindingRevisionId,
   type ProjectAction,
   type ProjectId,
   type ProjectSummary,
@@ -267,7 +303,7 @@ import "./styles/environment.css";
 import { threadMoveClientForBridge } from "./environment/threadMove/threadMoveClient";
 // The shared component/material layer loads last so its assignments win.
 import "./styles/components.css";
-import { countSidebarTiles } from "./shell/sidebarTileCounts";
+import { countRunningThreads } from "./shell/runningThreadCount";
 import { createFocusedDockTool } from "./shell/dockBarControls";
 import { WorkKindChoiceContext, type WorkKindChoice } from "./shell/WorkKindSwitch";
 import {
@@ -299,6 +335,16 @@ import {
   releaseBrowserContext,
 } from "./browser/dedicatedBrowserContext";
 import { MarkdownLinkActionsContext } from "./markdown/markdownLinkActions";
+import {
+  TerminalOpenerInputsContext,
+  type TerminalOpenerInputs,
+} from "./code/terminalOpenerInputs";
+import { PullRequestActionsContext, type PullRequestActions } from "./code/PullRequestActionsMenu";
+import {
+  PullRequestCatalogContext,
+  buildPullRequestCatalog,
+} from "./code/PullRequestReferenceCatalog";
+import { githubPullRequestUrl, projectRepositoryHost } from "./threadBoard/githubPullRequestUrl";
 import { useDesktopWindowAuthority } from "./shell/useDesktopWindowAuthority";
 import { buildInboxAttentionItems, inboxWaitingThreadIds } from "./inbox/inboxModel";
 import {
@@ -306,7 +352,11 @@ import {
   loadAssignedLinearIssuesAcrossAccounts,
 } from "./inbox/loadAssignedLinearIssues";
 import { useInboxAssignedWork } from "./inbox/useInboxAssignedWork";
-import { collectThreadAttentionSignals } from "./notifications/collectThreadAttention";
+import {
+  collectThreadAttentionSignals,
+  collectThreadStops,
+} from "./notifications/collectThreadAttention";
+import { AttentionNotices } from "./notifications/AttentionNotices";
 import { nextWaitingThread } from "./notifications/nextWaitingThread";
 import { evaluateThreadAttention } from "./notifications/threadAttention";
 import { useThreadAttentionNotifications } from "./notifications/useThreadAttentionNotifications";
@@ -385,7 +435,6 @@ import {
   useHostWindowActive,
   useHostReportedSidebarVibrancy,
   useNarrowViewport,
-  useNavigatorPanelViewport,
   useSidebarDrawerViewport,
   useBackgroundImageLibrary,
   usePrefersReducedMotion,
@@ -472,12 +521,45 @@ import { useTodoListHost } from "./todos/useTodoListHost";
 import { decodeStableHostId } from "@octant/contracts/remote-access";
 import { TodoListHostSettingsContext } from "./todos/todoListHostSettingsContext";
 import { useNewTodoShortcut } from "./todos/useNewTodoShortcut";
+import { noteWorkspaceCovered } from "./composer/composerControl";
 
 const TodoQuickAddDialog = lazy(() =>
   import("./todos/TodoQuickAddDialog").then((module) => ({
     default: module.TodoQuickAddDialog,
   })),
 );
+const PromptLinkHost = lazy(() =>
+  import("./app/PromptLinkHost").then(({ PromptLinkHost }) => ({ default: PromptLinkHost })),
+);
+const NewThreadProjectList = lazy(() =>
+  import("./shell/NewThreadProjectList").then((module) => ({
+    default: module.NewThreadProjectList,
+  })),
+);
+const BusyTerminalClosePrompt = lazy(() =>
+  import("./code/BusyTerminalDialog").then((module) => ({
+    default: module.BusyTerminalClosePrompt,
+  })),
+);
+
+/**
+ * The question a tab strip's close waits on while a program runs. Its dialog
+ * loads the first time a close asks, and stays so it can animate away.
+ */
+function BusyTerminalCloseHost() {
+  if (!useBusyTerminalQuestionAsked()) return null;
+  return (
+    <LazyPartBoundary what="terminal stop question">
+      <Suspense fallback={null}>
+        <BusyTerminalClosePrompt />
+      </Suspense>
+    </LazyPartBoundary>
+  );
+}
+const SidebarDrafts = lazy(() =>
+  import("./shell/SidebarDrafts").then((module) => ({ default: module.SidebarDrafts })),
+);
+import type { NewThreadProjectChoice } from "./shell/NewThreadProjectList";
 import type { ProjectActionButtonsProps } from "./projects/ProjectActionButtons";
 import { coordinatorDoneWhenEqual } from "@octant/domain";
 import type { ProjectActionTarget } from "./projects/ProjectActionRunDialog";
@@ -508,6 +590,7 @@ import type { ThreadSearchScope } from "./shell/threadSearchViewModel";
 import { createChatReadCursorStore, useChatController } from "./chat/useChatController";
 import { autoConfigureChatDefaults } from "./chat/autoConfigureChatDefaults";
 import { ShellFrame } from "./shell/ShellFrame";
+import { HomePinningContext, useHomePinningPort } from "./home/homePinningContext";
 import { PluginContributionsProvider, useHostPluginContributions } from "./theme/pluginGrounds";
 import { useHostPluginThemes } from "./theme/pluginThemes";
 import { useRepositoryPullRequests } from "./environment/useRepositoryPullRequests";
@@ -530,7 +613,9 @@ import {
   announcedBrowserSessionsHeld,
   changeDisplayedUtilityState,
   closeUtilityTabState,
-  moveUtilityTab,
+  moveBarEntry,
+  openPullRequestUtilityTabState,
+  openThreadPullRequestUtilityTab,
   openThreadUtilityTab,
   openUtilityTabState,
   removeUtilityTabs,
@@ -581,7 +666,6 @@ import type { DockToolCapabilities } from "./shell/dockToolAvailability";
 import {
   NO_WRITTEN_DOCUMENTS,
   forgetDeletedWrittenDocument,
-  isDocumentPath,
   noteExistingDocuments,
   noteWrittenDocument,
   showWrittenDocument,
@@ -601,8 +685,8 @@ import { resolveThreadHandOffClient } from "./thread/threadHandOff";
 import type { NavigatorConversationClients } from "./navigator/NavigatorPanel";
 import { useNavigatorAsks, type NavigatorShown } from "./navigator/useNavigatorAsks";
 import type { NavigatorActiveWorkProps } from "./navigator/NavigatorActiveWork";
-import { NavigatorPopover } from "./navigator/NavigatorPopover";
 import { NavigatorSidePanel } from "./navigator/NavigatorSidePanel";
+import type { NavigatorDockContext } from "./shell/dockModuleContext";
 import { useNavigatorActivity } from "./navigator/useNavigatorActivity";
 import {
   navigatorConfigurationKey,
@@ -619,13 +703,22 @@ import type { ComposerCompaction } from "./context/composerContextMeterScope";
 import type { ContextInspectorSnapshot } from "@octant/contracts/context-rpc";
 import { confirmFilesClose, filesCloseScope } from "./code/filesCloseGuard";
 import { FilesClosePrompt } from "./code/FilesClosePrompt";
+import { WindowAskHost } from "./shell/WindowAskHost";
+import { HostNotices, addHostNotice, removeHostNotice, type HostNotice } from "./shell/HostNotices";
+import {
+  loadTerminalCloses,
+  runningProgramOf,
+  useBusyTerminalQuestionAsked,
+} from "./code/terminalRunningPrograms";
+import type { DockTerminalEnds } from "./code/terminalTabShells";
 import { useDesktopFilesClose } from "./code/useDesktopFilesClose";
 import { createCodeReadCursorStore, useCodeController } from "./code/useCodeController";
-import { sidebarThreadsWithWorkers } from "./code/coordinatorWorkerListing";
+import { coordinatorThreads, sidebarThreadsWithWorkers } from "./code/coordinatorWorkerListing";
+import { readCoordinatorFilter, writeCoordinatorFilter } from "./shell/coordinatorFilter";
 import {
   CodeThreadControllerSlots,
   createCodeThreadControllers,
-  useCodeThreadController,
+  useCodeThreadShellFacts,
   useOpenCodeThreadProviderRequests,
 } from "./code/codeThreadControllers";
 import { planCodeThreadCreate, type CodeThreadProviderChoice } from "./code/codeThreadCreate";
@@ -665,6 +758,10 @@ import { buildReviewEntries } from "./review/reviewModel";
 import { createReviewSource } from "./review/reviewSource";
 import type { ReviewActionOutcome } from "./review/ReviewPage";
 import { pullRequestCardCapability, type PullRequestCardCapability } from "./home/pullRequests";
+import {
+  repositoryCatalogueCardCapability,
+  type RepositoryCatalogueCapability,
+} from "./home/repositories";
 import { remoteHostLabel, type WorkingNowThread } from "./home/workingNow";
 import { ComputerUseActivitySurface } from "./computerUse/ComputerUseActivitySurface";
 import {
@@ -699,7 +796,7 @@ import { SidebarPendingRequestsProvider } from "./projects/sidebarPendingRequest
 import { usePendingRequests } from "./palette/usePendingRequests";
 import { usePendingRequests as usePendingRequestRead } from "./pendingRequests/usePendingRequests";
 import { useCommandExtensions } from "./palette/useCommandSkills";
-import { HostPlatformContext } from "./platform";
+import { HostNetworkNameContext, HostPlatformContext } from "./platform";
 import { CodeDebugWindowProvider } from "./debug/CodeDebugWindowProvider";
 
 export type { ShellLaunch } from "./shell/shellLaunch";
@@ -825,11 +922,47 @@ const MoveThreadToProjectDialog = lazy(() =>
     default: MoveThreadToProjectDialog,
   })),
 );
+const PromoteScratchProjectDialog = lazy(() =>
+  import("./projects/PromoteScratchProjectDialog").then(({ PromoteScratchProjectDialog }) => ({
+    default: PromoteScratchProjectDialog,
+  })),
+);
 const WorktreePreparationDialog = lazy(() =>
   import("./projects/WorktreePreparationDialog").then(({ WorktreePreparationDialog }) => ({
     default: WorktreePreparationDialog,
   })),
 );
+
+function collectWorkspaceContexts(node: WorkspaceLayoutNode, contexts: Set<string>): void {
+  if (node.kind === "pane") {
+    if (node.context !== undefined) contexts.add(String(node.context));
+    return;
+  }
+  collectWorkspaceContexts(node.first, contexts);
+  collectWorkspaceContexts(node.second, contexts);
+}
+
+/**
+ * Only the contexts bound in this window affect `/api/pending-requests`.
+ * Layout splits, pane focus, and tab changes inside the same Project leave
+ * this key unchanged so they do not re-fetch pending requests.
+ */
+function pendingRequestWorkspaceScopeKey(workspace: WindowWorkspace | undefined): string {
+  if (workspace === undefined) return "";
+  const contexts = new Set<string>([
+    String(workspace.contextByMode.chat),
+    String(workspace.contextByMode.work),
+    String(workspace.contextByMode.code),
+  ]);
+  collectWorkspaceContexts(workspace.layouts.chat, contexts);
+  collectWorkspaceContexts(workspace.layouts.work, contexts);
+  collectWorkspaceContexts(workspace.layouts.code, contexts);
+  for (const stowed of workspace.stowedLayouts) {
+    contexts.add(String(stowed.context));
+    collectWorkspaceContexts(stowed.layout, contexts);
+  }
+  return [...contexts].sort().join("\0");
+}
 
 // Matches the desktop's double-press window for ⌘Q.
 const QUIT_HINT_VISIBLE_MS = 1500;
@@ -1124,6 +1257,26 @@ function LaunchedShell(
     windowCapability: props.projectWindowCapability,
     windowId: props.launch.windowId,
   });
+  // `useShellController` returns fresh action closures per render; indirect
+  // context providers through this ref so shell re-renders do not cascade into
+  // memoized transcripts, terminals, and panes.
+  const shellControllerRef = useRef(controller);
+  shellControllerRef.current = controller;
+  const updateShellSettings = useCallback(
+    (...args: Parameters<typeof controller.updateSettings>) =>
+      shellControllerRef.current.updateSettings(...args),
+    [],
+  );
+  const openShellPreview = useCallback(
+    (...args: Parameters<typeof controller.openPreview>) =>
+      shellControllerRef.current.openPreview(...args),
+    [],
+  );
+  const openShellCodeThread = useCallback(
+    (...args: Parameters<typeof controller.openCodeThread>) =>
+      shellControllerRef.current.openCodeThread(...args),
+    [],
+  );
   // How Settings is presented is decided when it opens and kept until it
   // closes. Deciding it from the live window width remounted Settings when a
   // resize crossed the narrow breakpoint, and the page a person was on went
@@ -1258,18 +1411,27 @@ function LaunchedShell(
     });
   }, [controller.settings, controller.updateSettings]);
   const [createOpen, setCreateOpen] = useState(false);
+  const [creatingForCoordinator, setCreatingForCoordinator] = useState(false);
   const [projectCreateMode, setProjectCreateMode] = useState<OctantMode | undefined>(undefined);
   const [projectCreateSource, setProjectCreateSource] = useState<"folder" | "github" | undefined>(
     undefined,
   );
   const [projectCreateBulk, setProjectCreateBulk] = useState(false);
+  const [projectCreateInitialRepository, setProjectCreateInitialRepository] = useState<
+    GithubRepositoryRow | undefined
+  >(undefined);
   function openProjectCreate(
     mode?: OctantMode,
-    options?: { readonly source?: "folder" | "github"; readonly bulk?: boolean },
+    options?: {
+      readonly source?: "folder" | "github";
+      readonly bulk?: boolean;
+      readonly initialRepository?: GithubRepositoryRow;
+    },
   ) {
     setProjectCreateMode(mode);
     setProjectCreateSource(options?.source);
     setProjectCreateBulk(options?.bulk === true);
+    setProjectCreateInitialRepository(options?.initialRepository);
     setCreateOpen(true);
   }
   const [draftCreating, setDraftCreating] = useState(false);
@@ -1281,24 +1443,101 @@ function LaunchedShell(
     () => createNewTaskDrafts(String(props.launch.windowId)),
     [props.launch.serverUrl, props.launch.windowId],
   );
-  function resetNewTaskDraft(mode: OctantMode, paneId?: PaneId): void {
-    if (todoStartRef.current !== undefined) setTodoStart(undefined);
-    const target = paneId ?? controller.workspace?.activePaneIds[mode];
-    if (target !== undefined) {
-      const paneKey = String(target);
-      discardNewTaskDraftForPane(newTaskDrafts, mode, paneKey);
-      setDraftResetRevisions((current) => ({
-        ...current,
-        [paneKey]: (current[paneKey] ?? 0) + 1,
-      }));
+  /**
+   * Start the mode's New thread draft over. A draft that holds words is kept
+   * among the sidebar's Drafts first, since a draft stays until it is sent or
+   * discarded (maintainer decision, 2026-12-05); `discarded` drops it, and
+   * `sent` does when `paneId` is the New thread pane that sent it.
+   * `takeIn` is a kept draft for the composer that starts over to take in.
+   */
+  function resetNewTaskDraft(
+    mode: OctantMode,
+    paneId?: PaneId,
+    outcome: "keep" | "sent" | "discarded" = "keep",
+    takeIn?: SavedComposerDraft,
+    expectedGeneration?: number,
+  ): KeepNewThreadDraftResult | Promise<KeepNewThreadDraftResult> {
+    const scope = newThreadDraftScope(mode);
+    const clearCodeDraftState = () => {
+      if (mode === "code") {
+        setDraftPermissionMode(undefined);
+        setDraftPermissionPersistence(undefined);
+        setPendingDraftBranch(undefined);
+        setPendingDraftCoordinator(undefined);
+        setPendingDraftCoordinatorChoices({});
+      }
+    };
+    const clear = () => {
+      if (todoStartRef.current !== undefined) setTodoStart(undefined);
+      // Chat's welcome keeps its own text per pane, and only the pane that sent
+      // or started over loses it. The draft is the window's, so the active pane
+      // says nothing about it: discarding the draft from its Drafts row while a
+      // welcome was active emptied that welcome.
+      if (paneId !== undefined) discardNewTaskDraftForPane(newTaskDrafts, mode, String(paneId));
+      discardNewThreadDraft(newTaskDrafts, mode);
+      setDraftResetRevisions((current) => ({ ...current, [scope]: (current[scope] ?? 0) + 1 }));
+      // Handed over with the clear, the kept draft reaches only the composer
+      // that starts over. Handed over at once, it reached the one being left
+      // while its words were still being kept, and landed under them.
+      setPendingSavedDraft(takeIn);
+      clearCodeDraftState();
+      setLinkedModels((current) => ({ ...current, [mode]: undefined }));
+    };
+    if (outcome === "keep") {
+      if (!newThreadDraftHasContent(newTaskDrafts, mode)) {
+        clear();
+        return { status: "nothing" };
+      }
+      // Wait for the saved copy to commit before clearing so a failed or
+      // unavailable keep never overwrites an open draft with a handover seed.
+      return keepNewThreadDraft({
+        drafts: newTaskDrafts,
+        mode,
+        host: String(LOCAL_HOST_ID),
+        projectId: draftProjectSelectionRef.current[mode] ?? null,
+        clear,
+        deferClear: true,
+      }).then((result) => {
+        if (result.status === "unavailable" || result.status === "failed") {
+          closeWorkspaceReaders();
+          setDraftError(
+            result.status === "unavailable"
+              ? "This browser profile cannot keep drafts. Send or discard your open draft first."
+              : "Your open draft could not be saved on this client. Send or discard it before starting another.",
+          );
+          void controller.openDraftThread(mode, draftProjectSelectionRef.current[mode]);
+        } else if (result.status === "changed") {
+          if (result.retracked) {
+            setDraftResetRevisions((current) => ({
+              ...current,
+              [scope]: (current[scope] ?? 0) + 1,
+            }));
+          }
+          setDraftError("Your open draft changed while it was being saved, so it was kept open.");
+        }
+        return result;
+      });
     }
-    if (mode === "code") {
-      setDraftPermissionMode(undefined);
-      setDraftPermissionPersistence(undefined);
-      setPendingDraftBranch(undefined);
-      setPendingDraftCoordinator(undefined);
-      setPendingDraftCoordinatorChoices({});
+    // Only New thread's own composer sends the window's draft. A welcome sends
+    // its own words: clearing the draft then deleted one written in a New
+    // thread pane closed before, with its record. When a newer draft replaced
+    // the submitted one while creation was in flight, leave that newer draft
+    // and its to-do link intact.
+    const sentDraft =
+      paneId !== undefined &&
+      controller.workspace !== undefined &&
+      findWorkspacePane(controller.workspace.layouts[mode], paneId)?.surface.kind ===
+        "draft-thread";
+    const draftStillCurrent =
+      expectedGeneration === undefined || newTaskDrafts.generation(scope) === expectedGeneration;
+    if (outcome === "discarded" || (sentDraft && draftStillCurrent)) {
+      clear();
+    } else if (!sentDraft) {
+      if (todoStartRef.current !== undefined) setTodoStart(undefined);
+      if (paneId !== undefined) discardNewTaskDraftForPane(newTaskDrafts, mode, String(paneId));
+      clearCodeDraftState();
     }
+    return { status: "nothing" };
   }
   // The Project an unbound draft composer targets, per mode. The draft lives
   // in local state and unmounts while Settings covers the workspace; this is
@@ -1317,6 +1556,15 @@ function LaunchedShell(
   const [draftProjectSelection, setDraftProjectSelection] = useState<
     Partial<Readonly<Record<OctantMode, ProjectId>>>
   >({});
+  const draftProjectSelectionRef = useRef(draftProjectSelection);
+  draftProjectSelectionRef.current = draftProjectSelection;
+  // New thread's list of Projects, open for this mode.
+  const [newThreadProjectList, setNewThreadProjectList] = useState<{
+    readonly mode: OctantMode;
+    readonly coordinator: boolean;
+  }>();
+  // A Draft row's saved draft, waiting for New thread's composer to take it in.
+  const [pendingSavedDraft, setPendingSavedDraft] = useState<SavedComposerDraft>();
   const [draftPendingMessage, setDraftPendingMessage] = useState<string>();
   const [railPlaceholder, setRailPlaceholder] = useState<{
     readonly title: string;
@@ -1382,6 +1630,10 @@ function LaunchedShell(
   // The Move to Project request the sidebar's dialog answers; the Code
   // Environment asks through the same action rather than a second surface.
   const [moveRequest, setMoveRequest] = useState<ThreadMoveRequest | undefined>(undefined);
+  // The Turn into project request for a thread living in a scratch folder.
+  const [promoteScratchRequest, setPromoteScratchRequest] = useState<
+    PromoteScratchProjectRequest | undefined
+  >(undefined);
   // New coordinator opens an ordinary Code draft in its Project; the thread it
   // creates becomes a coordinator before its first message is sent. It holds
   // only for that Project, so choosing another one in the draft drops it.
@@ -1395,6 +1647,9 @@ function LaunchedShell(
   // answer rather than saying GitHub cannot be read and then filling in.
   const [githubPullRequestCapability, setGithubPullRequestCapability] = useState<
     PullRequestCardCapability | undefined
+  >(undefined);
+  const [githubRepositoryCatalogueCapability, setGithubRepositoryCatalogueCapability] = useState<
+    RepositoryCatalogueCapability | undefined
   >(undefined);
   const [linearIssuesOpen, setLinearIssuesOpen] = useState(false);
   const [linearIssuesRead, setLinearIssuesRead] = useState(false);
@@ -1461,6 +1716,9 @@ function LaunchedShell(
   // The Thread Search query lives here as well as in the overlay, because the
   // archived half of the Chat listing is fetched from the host per query.
   const [searchQuery, setSearchQuery] = useState("");
+  const [coordinatorFilter, setCoordinatorFilter] = useState(() =>
+    readCoordinatorFilter(globalThis.sessionStorage),
+  );
   const [preferredWorkKind, setPreferredWorkKind] = useState<WorkKind | undefined>(() =>
     readPreferredWorkKind(globalThis.localStorage),
   );
@@ -1560,9 +1818,16 @@ function LaunchedShell(
   const [chatProjectThreadListRequest, setChatProjectThreadListRequest] = useState<
     { readonly projectId: ProjectId; readonly sequence: number } | undefined
   >(undefined);
+  // Environment's button was pressed while the side panel was hidden: its card
+  // shows alone and the panel stays hidden, tools and all, until the panel's
+  // own toggle or a tool asks for it. The dock has one visible flag for the
+  // card and the panel, so without this the card brought back a panel the
+  // person had hidden whenever that panel held a tool. It holds for the
+  // window, so moving to another thread does not show that thread's panel.
+  const [panelHeldBack, setPanelHeldBack] = useState(false);
   const {
     dockVisible,
-    setDockVisible,
+    setDockVisible: setDockVisibleFlag,
     dockStatesByThread,
     setDockStatesByThread,
     fallbackDockState,
@@ -1573,7 +1838,12 @@ function LaunchedShell(
     setBottomPanelStatesByThread,
     fallbackBottomPanelState,
     setFallbackBottomPanelState,
-  } = useThreadUtilityPresentation(String(props.launch.windowId), globalThis, !isNarrow);
+  } = useThreadUtilityPresentation(
+    String(props.launch.windowId),
+    globalThis,
+    !isNarrow,
+    panelHeldBack && !isNarrow,
+  );
   // A start screen (the welcome screen or a new task before its thread exists)
   // has no dock: the tools belong to a thread, so nothing there can open them
   // (maintainer request, 2026-11-18). Every dock opening goes through this
@@ -1591,6 +1861,17 @@ function LaunchedShell(
   // not drawn. It names one thread because one flag for the window opened an
   // empty panel beside a thread that never asked.
   const [panelAskedIn, setPanelAskedIn] = useState<string>();
+  // Whatever shows or hides the dock means the panel too: a cited file, a
+  // written document, a device or the agent's Browser opens a tool the person
+  // must see, so each releases the hold. Environment's button holds the panel
+  // back again after asking.
+  const setDockVisible = useCallback(
+    (next: boolean) => {
+      setPanelHeldBack(false);
+      setDockVisibleFlag(next);
+    },
+    [setDockVisibleFlag],
+  );
   const setActivePaneDockVisible = useCallback(
     (next: boolean) => {
       if (next && startScreenRef.current) return;
@@ -1601,10 +1882,20 @@ function LaunchedShell(
   const [previewBottomPanelHeight, setPreviewBottomPanelHeight] = useState<number>();
   const [navigatorOpen, setNavigatorOpen] = useState(false);
   const navigatorOpener = useRef<HTMLElement | null>(null);
-  // Navigator opens in its own panel at the window's right edge where the
-  // window holds it beside a thread, and as the popover where it does not.
-  const navigatorPanelFits = useNavigatorPanelViewport();
-  const navigatorInPanel = navigatorPanelFits && !isNarrow;
+  const navigatorReturnsFocus = useRef(false);
+  // Focus goes back once the commit that hides Navigator has shown the pane it
+  // covered again. Navigator covers the workspace, and a control in a hidden
+  // pane does not take focus: handed back before the commit, focus from the
+  // Navigator chord pressed in the composer fell to the document body.
+  useLayoutEffect(() => {
+    if (navigatorOpen || !navigatorReturnsFocus.current) return;
+    navigatorReturnsFocus.current = false;
+    const opener = navigatorOpener.current;
+    (opener !== null && opener.isConnected && opener.closest("[hidden]") === null
+      ? opener
+      : document.querySelector<HTMLElement>('[data-rail-item="navigator"]')
+    )?.focus();
+  }, [navigatorOpen]);
   const navigatorActivity = useNavigatorActivity(navigatorOpen);
   const [addAgentInvokedByThread, setAddAgentInvokedByThread] = useState(() => new Set<string>());
   // Retain the destination across dock remounts until Back or another request.
@@ -1620,6 +1911,9 @@ function LaunchedShell(
     readonly threadKey: string;
     readonly request: { readonly file: CitedFile };
   }>();
+  const [citedFileOpenedByThread, setCitedFileOpenedByThread] = useState<
+    ReadonlySet<ThreadUtilityDockKey>
+  >(() => new Set());
   const [requestedAgentReview, setRequestedAgentReview] = useState<{
     readonly threadKey: string;
     readonly request: AgentResultReviewRequest;
@@ -1720,8 +2014,8 @@ function LaunchedShell(
   );
   useSidebarToggleShortcut(toggleSidebarFromKeyboard);
   useHomeShortcut(openHome);
-  // A count tile on the collapsed rail asks for a list the rail cannot show,
-  // so it expands the sidebar first; an open sidebar only switches its list.
+  // Home asks for a list a hidden sidebar cannot show, so it expands the
+  // sidebar first; an open sidebar only switches its list.
   const openSidebarList = useCallback(
     (view: "activity" | "completed") => {
       if (presentedSidebarCollapsed) setSidebarCollapsedPersistent(false);
@@ -1772,6 +2066,12 @@ function LaunchedShell(
   const [previewContextWidth, setPreviewContextWidth] = useState<number>();
   const [dockWidthChosen, setDockWidthChosen] = useState(false);
   const [pendingCodeDeepLink, setPendingCodeDeepLink] = useState<CodeDeepLink>();
+  // The model a link chose lasts for that mode's draft only: never saved as a
+  // choice. Each mode holds its own, so a link or a pick in another mode leaves
+  // it alone.
+  const [linkedModels, setLinkedModels] = useState<LinkedModels>({});
+  const [linkHost, setLinkHost] = useState(false);
+  useEffect(() => holdBackLinkedModel(linkedModels), [linkedModels]);
   const [computerUseSessionRepresentationCounts, setComputerUseSessionRepresentationCounts] =
     useState<ReadonlyMap<string, ReadonlyMap<string, number>>>(new Map());
   const onComputerUseSessionChange = useCallback(
@@ -1811,6 +2111,7 @@ function LaunchedShell(
   >(new Map());
   const dockOpener = useRef<InspectorOpener | undefined>(undefined);
   const pendingDockFocus = useRef<InspectorOpener | undefined>(undefined);
+  const dockToggleHeldFocus = useRef(false);
   const previousActiveDraftKey = useRef<string | undefined>(undefined);
   const previousProjectLifecycle = useRef<
     | {
@@ -1820,7 +2121,7 @@ function LaunchedShell(
     | undefined
   >(undefined);
   const activeMode = controller.workspace?.activeMode ?? "chat";
-  useNewThreadShortcut(() => startNewThreadDraft(activeMode));
+  useNewThreadShortcut(startNewThread, activeMode === "code" ? startNewCoordinator : undefined);
   // Opening a Chat or Work thread from anywhere also counts as using that kind.
   useEffect(() => {
     if (activeMode === "code") return;
@@ -2087,7 +2388,7 @@ function LaunchedShell(
             (rules) => {
               sidebarRowDropRules.current = rules;
             },
-            () => setThreadExportNotice(couldNotLoad("dragging rows within the sidebar")),
+            () => setWindowNotice(couldNotLoadNotice("dragging rows within the sidebar")),
           );
         }
         const dragKey = `thread:${row.rowId}`;
@@ -2115,8 +2416,11 @@ function LaunchedShell(
         // The offer store loads with the first file drop: the same store the
         // thread composers take from.
         void import("./composer/threadFileOffers").then(
-          ({ offerRowFiles }) => offerRowFiles(mode, threadId, files, setThreadExportNotice),
-          () => setThreadExportNotice(couldNotLoad("the dropped files")),
+          ({ offerRowFiles }) =>
+            offerRowFiles(mode, threadId, files, (sentence) =>
+              setWindowNotice({ title: "Dropped files", detail: sentence, tone: "warning" }),
+            ),
+          () => setWindowNotice(couldNotLoadNotice("the dropped files")),
         );
       },
     }),
@@ -2299,6 +2603,12 @@ function LaunchedShell(
     enabled: controller.status === "ready",
     configuration: navigatorConfigurationKey(controller.settings?.navigatorAssistant),
   });
+  // A window with no Navigator client has nothing to open; every other state,
+  // the one with no model chosen included, is somewhere the person can act.
+  const navigatorAvailable = navigatorAssistant.state.kind !== "unsupported";
+  // By default Navigator opens as a full-width primary thread in the main
+  // workspace; it can also be added as a tab inside any thread's side dock.
+  const navigatorWorkspaceOpen = navigatorAvailable && navigatorOpen;
   // The one Zen plugin switch. Every Zen entry point below reads `zen.enabled`
   // (derived from `zenSwitchedOn`) rather than the plugin map again.
   const zen = useZenController({
@@ -2402,7 +2712,12 @@ function LaunchedShell(
   // shows no Export item rather than one that could not carry it out.
   // The row menu closes before this operation finishes. Keep its progress or
   // result available until the user dismisses it or a later operation replaces it.
-  const [threadExportNotice, setThreadExportNotice] = useState<string>();
+  const [windowNotice, setWindowNotice] = useState<WindowNotice>();
+  // The desktop's own failures stay here until dismissed; the slot above is replaced by the next notice.
+  const [hostNotices, setHostNotices] = useState<ReadonlyArray<HostNotice>>([]);
+  const threadNotices = useThreadNoticeStore();
+  const hostConnection = useHostConnectionReports();
+  const [noticeStack, setNoticeStack] = useState<HTMLElement | null>(null);
   // The running coordinator whose limits a person is changing, from its row
   // menu or its pane's header menu.
   const [coordinatorBoundsThreadId, setCoordinatorBoundsThreadId] = useState<CodeThreadId>();
@@ -2471,10 +2786,14 @@ function LaunchedShell(
   ): void => {
     void answerPendingApproval({ request, decision, workRequestClient, codeClient }).then(
       (outcome) =>
-        setThreadExportNotice(
+        setWindowNotice(
           outcome.status === "refused"
-            ? outcome.message
-            : `${decision === "approved" ? "Approved" : "Denied"}: ${request.threadTitle}`,
+            ? couldNotDo(outcome.message)
+            : {
+                title: decision === "approved" ? "Approved" : "Denied",
+                detail: request.threadTitle,
+                tone: "success",
+              },
         ),
     );
   };
@@ -2486,10 +2805,14 @@ function LaunchedShell(
       request,
       { kind: "choice", label: option },
     ).then((outcome) => {
-      setThreadExportNotice(
+      setWindowNotice(
         outcome.status === "refused"
-          ? outcome.message
-          : `Sent “${option}” to ${request.threadTitle}`,
+          ? couldNotDo(outcome.message)
+          : {
+              title: "Answer sent",
+              detail: `Sent “${option}” to ${request.threadTitle}`,
+              tone: "success",
+            },
       );
       pendingRequests.refresh();
     });
@@ -2573,6 +2896,7 @@ function LaunchedShell(
       ) => {
         const snapshot = await synced.executeAuthenticationCommand(command);
         setGithubPullRequestCapability(pullRequestCardCapability(snapshot));
+        setGithubRepositoryCatalogueCapability(repositoryCatalogueCardCapability(snapshot));
         return snapshot;
       },
     };
@@ -2667,6 +2991,7 @@ function LaunchedShell(
       setGithubIssuesReadAvailable(false);
       // Switched back on, GitHub is not known again until it answers.
       setGithubPullRequestCapability(undefined);
+      setGithubRepositoryCatalogueCapability(undefined);
       setGithubIssuesOpen(false);
       return;
     }
@@ -2677,11 +3002,13 @@ function LaunchedShell(
         if (cancelled) return;
         setGithubIssuesReadAvailable(snapshotAllowsGithubIssuesRead(snapshot));
         setGithubPullRequestCapability(pullRequestCardCapability(snapshot));
+        setGithubRepositoryCatalogueCapability(repositoryCatalogueCardCapability(snapshot));
       })
       .catch(() => {
         if (!cancelled) {
           setGithubIssuesReadAvailable(false);
           setGithubPullRequestCapability({ readable: false });
+          setGithubRepositoryCatalogueCapability({ readable: false });
         }
       });
     return () => {
@@ -2765,9 +3092,11 @@ function LaunchedShell(
   // Copy that names the host's computer reads the platform the window's own
   // host reports. The federation registry's entries are the client's records of
   // hosts and carry no platform, so this reads the host's answer directly.
-  const hostPlatform = observedHosts.find(
+  const localHostIdentity = observedHosts.find(
     (host) => String(host.hostId) === String(LOCAL_HOST_ID),
-  )?.platform;
+  );
+  const hostPlatform = localHostIdentity?.platform;
+  const hostNetworkName = localHostIdentity?.networkName;
   const environmentNames = useMemo(
     () => new Map(hosts.map((host) => [String(host.hostId), host.displayName] as const)),
     [hosts],
@@ -3162,6 +3491,74 @@ function LaunchedShell(
             source,
             mode,
           );
+  const pairedComputerPortForwards = useMemo(() => {
+    const opener = remoteServerLiveOpener;
+    const registry = federation?.registry;
+    const deviceKeyStore = federation?.deviceKeyStore;
+    if (
+      opener === undefined ||
+      opener.openForward === undefined ||
+      opener.listForwards === undefined ||
+      opener.closeForward === undefined ||
+      registry === undefined ||
+      deviceKeyStore === undefined ||
+      pairedComputerCodeBridge === undefined ||
+      pairedComputerOrigin === undefined ||
+      pairedComputerName === undefined
+    ) {
+      return undefined;
+    }
+    const hostId = String(createHostId);
+    const hostName = pairedComputerName;
+    const origin = pairedComputerOrigin;
+    const bridge = pairedComputerCodeBridge;
+    const resolveHost = async () => {
+      const credential = (await registry.get(hostId))?.credential;
+      const connection = bridge.connection();
+      if (credential === undefined || connection === undefined) return undefined;
+      const deviceKey = createPairingDeviceKeyAdapter(deviceKeyStore, credential.keyId);
+      return {
+        hostId,
+        hostName,
+        origin,
+        credentialKeyId: credential.keyId,
+        issueSession: () => connection.issueServerProxySession(),
+        sign: (payload: string) => deviceKey.sign(payload),
+        ...(pairedComputerFetch === undefined || !isRemotePairingOrigin(origin)
+          ? {}
+          : { fetch: pairedComputerFetch }),
+      };
+    };
+    const unreachable = {
+      kind: "refused" as const,
+      message: `Can't reach ${hostName}. Check that it's on and on the same network.`,
+    };
+    const openForward = opener.openForward;
+    const listForwards = opener.listForwards;
+    const closeForward = opener.closeForward;
+    return {
+      open: async (target: number | RemoteServerGrantSource) => {
+        const host = await resolveHost();
+        return host === undefined ? unreachable : openForward(host, target);
+      },
+      list: async () => {
+        const host = await resolveHost();
+        return host === undefined ? unreachable : listForwards(host);
+      },
+      close: async (forwardId: string) => {
+        const host = await resolveHost();
+        return host === undefined ? unreachable : closeForward(host, forwardId);
+      },
+    };
+  }, [
+    remoteServerLiveOpener,
+    federation,
+    pairedComputerCodeBridge,
+    pairedComputerOrigin,
+    createHostId,
+    pairedComputerName,
+    pairedComputerFetch,
+  ]);
   const pairedComputersBridge = pairedComputersOf(props.hostBridge);
   const renderPairedComputerCodeStart =
     pairedComputerCodeBridge === undefined
@@ -3193,6 +3590,9 @@ function LaunchedShell(
                 {...(pairedComputerServerOpener === undefined
                   ? {}
                   : { openServer: pairedComputerServerOpener })}
+                {...(pairedComputerPortForwards === undefined
+                  ? {}
+                  : { portForwards: pairedComputerPortForwards })}
                 {...(pairedProject !== undefined &&
                 String(pairedProject.hostId) === String(createHostId)
                   ? { selectProjectRequest: pairedProject }
@@ -3289,18 +3689,13 @@ function LaunchedShell(
         : openLocalCodeThreadIds(controller.workspace.layouts.code),
     [controller.workspace],
   );
-  const activeCodeThreadController = useCodeThreadController(
-    codeThreadControllers,
-    activeCodeThreadId,
-  );
+  const activeCodeThreadFacts = useCodeThreadShellFacts(codeThreadControllers, activeCodeThreadId);
   const codeProviderRequestsByThreadId = useOpenCodeThreadProviderRequests(
     codeThreadControllers,
     openCodeThreadIds,
   );
-  const activeCodeThreadView = activeCodeThreadController?.activeView;
-  const activeCodeThreadDisplayReady =
-    activeCodeThreadController !== undefined &&
-    activeCodeThreadController.conversationHistory === "loaded";
+  const activeCodeThreadView = activeCodeThreadFacts?.activeView;
+  const activeCodeThreadDisplayReady = activeCodeThreadFacts?.displayReady === true;
   // The Apple projects the host lists at the root of the Code thread in view.
   // The window's own Code reader binds to no thread, so the root comes from
   // that thread's own controller. Nothing is inferred from the Project name: a
@@ -3360,7 +3755,6 @@ function LaunchedShell(
   // Reply detail: the default and each thread's own level live in this host's
   // shell settings, so every window and paired device draws a thread alike.
   const replyDetailSettings = controller.settings;
-  const updateShellSettings = controller.updateSettings;
   const replyDetailSource = useMemo<ReplyDetailSource>(
     () => ({
       reading: {
@@ -3404,7 +3798,8 @@ function LaunchedShell(
     // were left out of this list, so the thread underneath
     // stayed in the tab order and the page had two h1s.
     artifactLibraryOpen ||
-    imageLibraryOpen;
+    imageLibraryOpen ||
+    navigatorWorkspaceOpen;
   // The threads whose panes are on screen, for the sidebar's inline answers.
   // A page that covers the workspace keeps the panes behind it, so their
   // threads stay open in the sidebar while none of their cards can be seen.
@@ -3424,16 +3819,14 @@ function LaunchedShell(
     codeThreadId: activeCodeThreadId === undefined ? undefined : String(activeCodeThreadId),
     covered: workspaceHidden || controller.settingsOpen || usageOpen || zen.active,
   });
-  const [replyDetailNotice, setReplyDetailNotice] = useState<ReplyDetailLevel>();
-  useEffect(() => {
-    if (replyDetailNotice === undefined) return;
-    const timer = setTimeout(() => setReplyDetailNotice(undefined), 4_000);
-    return () => clearTimeout(timer);
-  }, [replyDetailNotice]);
   const setCurrentThreadReplyDetail = (level: ReplyDetailLevel | undefined): void => {
     if (replyDetailThread === undefined) return;
     replyDetailSource.setThreadLevel?.(replyDetailThread, level);
   };
+  // The composer pickers' chords reach a composer on screen, never one a
+  // covering page hides, unless that composer itself holds focus.
+  const composersCovered = workspaceHidden || controller.settingsOpen || usageOpen || zen.active;
+  useEffect(() => noteWorkspaceCovered(composersCovered), [composersCovered]);
   useReplyDetailShortcut(() => {
     const setThreadLevel = replyDetailSource.setThreadLevel;
     if (replyDetailThread === undefined || setThreadLevel === undefined) return false;
@@ -3441,13 +3834,36 @@ function LaunchedShell(
       effectiveReplyDetail(replyDetailSource.reading, replyDetailThread),
     );
     setThreadLevel(replyDetailThread, next);
-    setReplyDetailNotice(next);
+    threadNotices.say(replyDetailThread.threadId, {
+      tone: "neutral",
+      passing: true,
+      text: `Reply detail: ${REPLY_DETAIL_LABELS[next]}. This thread: ${REPLY_DETAIL_DESCRIPTIONS[next]}`,
+    });
     return true;
   });
-  useThreadAttentionNotifications({
+  // A failed or usage-limited turn raises its own notification but stays out
+  // of the signals above, so the Inbox, the badge and the jump never list it.
+  const threadStops = useMemo(
+    () =>
+      collectThreadStops({
+        chatThreads: chatController.navigation,
+        workThreads: workNavigation.navigation,
+        codeThreads: codeController.navigation,
+      }),
+    [chatController.navigation, workNavigation.navigation, codeController.navigation],
+  );
+  const attentionNotifications = useThreadAttentionNotifications({
     ...(props.hostBridge === undefined ? {} : { hostBridge: props.hostBridge }),
     signals: attentionSignals,
+    stops: threadStops,
     ...(watchedThreadId === undefined ? {} : { watchedThreadId }),
+    // What each mode's first loaded list holds was already waiting when the
+    // window loaded: it gets no sound and no in-app notice.
+    loadedSources: [
+      ...(chatController.status === "ready" ? (["chat"] as const) : []),
+      ...(workNavigation.status === "ready" ? (["work"] as const) : []),
+      ...(codeController.status === "ready" ? (["code"] as const) : []),
+    ],
   });
   // The row count mirrors the dock badge: distinct threads waiting, minus the
   // one the user is looking at, whose signal the open thread already answers.
@@ -3458,11 +3874,19 @@ function LaunchedShell(
   // tool-approvals topic. Chat navigation moves on every streaming delta, so
   // following it would re-read pending requests for every token. The sidebar's
   // Needs-you rows list from this same read instead of reading on their own.
+  const pendingRequestSettingsKey = useMemo(
+    () => (controller.settings === undefined ? "" : enabledModes(controller.settings).join(",")),
+    [controller.settings],
+  );
+  const pendingRequestWorkspaceKey = useMemo(
+    () => pendingRequestWorkspaceScopeKey(controller.workspace),
+    [controller.workspace],
+  );
   const windowPendingRequestRead = usePendingRequestRead(pendingRequestClient, {
     feedRevision:
       machineChanges.workNavigation + machineChanges.codeNavigation + machineChanges.toolApprovals,
-    settings: controller.settings,
-    workspace: controller.workspace,
+    settings: pendingRequestSettingsKey,
+    workspace: pendingRequestWorkspaceKey,
   });
   const subagentWaitRead = windowPendingRequestRead.read;
   // A Review request pressed before this window's thread list held the parent
@@ -3479,9 +3903,11 @@ function LaunchedShell(
       openSubagentRequest(awaitedSubagentOpen.request);
     } else if (awaitedSubagentOpen.refreshed) {
       setAwaitedSubagentOpen(undefined);
-      setThreadExportNotice(
-        `Octant could not open ${awaitedSubagentOpen.request.threadTitle}: this window no longer lists that thread.`,
-      );
+      setWindowNotice({
+        title: "Couldn't open the thread",
+        detail: `Octant could not open ${awaitedSubagentOpen.request.threadTitle}: this window no longer lists that thread.`,
+        tone: "warning",
+      });
     }
     // The helpers read the lists named here; nothing else decides when to look again.
   }, [awaitedSubagentOpen, workNavigation.navigation, codeController.navigation]);
@@ -3514,7 +3940,7 @@ function LaunchedShell(
   const activeProjectId =
     selectedProjectTabId ??
     (activeMode === "code"
-      ? (activeCodeThreadController?.activeView?.thread.projectId ??
+      ? (activeCodeThreadView?.thread.projectId ??
         codeController.bootstrap?.threads.find((thread) => thread.id === activeCodeThreadId)
           ?.projectId)
       : undefined) ??
@@ -3787,7 +4213,7 @@ function LaunchedShell(
   const todoProjects = useMemo(
     () =>
       projectController.allProjects
-        .filter((project) => project.lifecycle === "active")
+        .filter((project) => project.lifecycle === "active" && !isScratchProject(project))
         .map((project) => ({ id: project.id, name: project.name })),
     [projectController.allProjects],
   );
@@ -3844,7 +4270,7 @@ function LaunchedShell(
         attentionSignals,
         // Every mode's Projects: the Inbox lists threads from all of them, and
         // the current mode's list alone left other modes' rows unnamed.
-        new Map(projectController.allProjects.map((project) => [String(project.id), project.name])),
+        projectNamesWithNoProject(projectController.allProjects),
         visibleModeOf(activeMode),
       ),
     [attentionSignals, projectController.allProjects, activeMode],
@@ -3948,7 +4374,10 @@ function LaunchedShell(
   useEffect(() => {
     const subscribe = props.hostBridge?.subscribeCodeDeepLinks;
     if (subscribe === undefined) return;
-    return subscribe((target) => setPendingCodeDeepLink(target));
+    return subscribe((target) => {
+      setPendingCodeDeepLink(target);
+      setLinkHost(true);
+    });
   }, [props.hostBridge]);
   useEffect(() => {
     const subscribe = props.hostBridge?.subscribeStartNewAgent;
@@ -3980,8 +4409,15 @@ function LaunchedShell(
   }, [props.hostBridge?.subscribeOpenSettings]);
   useEffect(() => {
     const target = pendingCodeDeepLink;
-    if (target === undefined || controller.status !== "ready") return;
-    if (target.kind === "project" || target.kind === "new-thread") {
+    if (
+      target === undefined ||
+      controller.status !== "ready" ||
+      target.kind === "new-thread" ||
+      target.kind === "thread" ||
+      target.kind === "pull-request"
+    )
+      return;
+    if (target.kind === "project") {
       const project = projectController.allProjects.find(
         (candidate) => String(candidate.id) === target.projectId && candidate.type === "code",
       );
@@ -3994,11 +4430,6 @@ function LaunchedShell(
       (candidate) => String(candidate.id) === target.threadId,
     );
     if (thread === undefined) return;
-    if (target.kind === "thread") {
-      setPendingCodeDeepLink(undefined);
-      void controller.openCodeThread(thread.id, thread.title, undefined, thread.projectId);
-      return;
-    }
     if ("checkoutId" in target && String(thread.checkoutId) !== target.checkoutId) {
       setPendingCodeDeepLink(undefined);
       return;
@@ -4128,30 +4559,38 @@ function LaunchedShell(
         (thread) => String(thread.id) === String(activeWorkThreadId),
       )?.projectId,
     ) !== undefined;
+  const dockChatMode = activeMode === "chat";
+  const dockHasCitedFile =
+    dockThreadKey !== undefined && citedFileOpenedByThread.has(dockThreadKey);
   const dockToolCapabilities = useMemo<DockToolCapabilities>(
     () => ({
       ...(dockServerCheckout ? { serverCheckout: true } : {}),
       ...(dockServerWork ? { serverWork: true } : {}),
+      ...(dockChatMode ? { chatMode: true, hasCitedFile: dockHasCitedFile } : {}),
       addAgentInvoked: dockAddAgentInvoked,
       hasAppleSimulator: dockHasAppleSimulator,
       hasCanvasDocument: writtenCanvasKind === "canvas" ? true : dockHasCanvasDocument,
       hasChildRuns: dockHasChildRuns,
       hasDelivery: dockHasDelivery,
       hasExistingThread: dockHasExistingThread,
+      hasNavigator: navigatorAvailable,
       hasPlanArtifact: dockHasPlanArtifact,
       hasWrittenDocument: dockHasWrittenDocument,
     }),
     [
       dockAddAgentInvoked,
+      dockChatMode,
       dockHasAppleSimulator,
       dockHasCanvasDocument,
       dockHasChildRuns,
+      dockHasCitedFile,
       dockHasDelivery,
       dockHasExistingThread,
       dockHasPlanArtifact,
       dockHasWrittenDocument,
       dockServerCheckout,
       dockServerWork,
+      navigatorAvailable,
       writtenCanvasKind,
     ],
   );
@@ -4159,22 +4598,19 @@ function LaunchedShell(
   // the dock's Document tool once, beside the transcript, the way a written
   // handoff sits next to the conversation. The offer never moves focus: the
   // composer keeps the caret, and a tab the person closed stays closed.
-  const activeCodeTurnActivity = activeCodeThreadController?.turnActivity;
+  const activeCodeWrittenDocumentPaths = activeCodeThreadFacts?.writtenDocumentPaths;
   useEffect(() => {
-    if (activeCodeThreadId === undefined || activeCodeTurnActivity === undefined) return;
+    if (activeCodeThreadId === undefined || activeCodeWrittenDocumentPaths === undefined) return;
     const key = threadUtilityDockKey("code", String(activeCodeThreadId));
     const offers = writtenDocumentsByThread.get(key) ?? NO_WRITTEN_DOCUMENTS;
     let next = offers;
     let open = false;
     const livePaths = new Set<string>();
-    for (const activity of activeCodeTurnActivity.values()) {
-      for (const path of activity.writtenPaths ?? []) {
-        if (!isDocumentPath(path)) continue;
-        livePaths.add(path);
-        const noted = noteWrittenDocument(next, { kind: "file", path });
-        next = noted.offers;
-        if (noted.open) open = true;
-      }
+    for (const path of activeCodeWrittenDocumentPaths) {
+      livePaths.add(path);
+      const noted = noteWrittenDocument(next, { kind: "file", path });
+      next = noted.offers;
+      if (noted.open) open = true;
     }
     const previousPaths = writtenPathsSeen.current.get(key) ?? new Set<string>();
     writtenPathsSeen.current.set(key, livePaths);
@@ -4186,26 +4622,15 @@ function LaunchedShell(
     setDockStatesByThread((current) => openThreadUtilityTab(current, key, "document"));
   }, [
     activeCodeThreadId,
-    activeCodeTurnActivity,
+    activeCodeWrittenDocumentPaths,
     setDockStatesByThread,
     setDockVisible,
     writtenDocumentsByThread,
   ]);
-  const appleToolActivity = useMemo(() => {
-    if (activeCodeTurnActivity === undefined) {
-      return { watch: false, activityKey: "" };
-    }
-    const keys: string[] = [];
-    let watch = false;
-    for (const activity of activeCodeTurnActivity.values()) {
-      for (const row of activity.rows) {
-        if (row.kind !== "tool" || row.toolName !== "octant_apple") continue;
-        keys.push(`${row.id}:${row.state}`);
-        if (row.state === "started" || row.state === "running") watch = true;
-      }
-    }
-    return { watch, activityKey: keys.join("|") };
-  }, [activeCodeTurnActivity]);
+  const appleToolActivity = activeCodeThreadFacts?.appleToolActivity ?? {
+    watch: false,
+    activityKey: "",
+  };
   const applePaneSnapshotRequest = useMemo(() => {
     const thread = activeCodeThreadView?.thread;
     const checkoutId = activeCodeThreadView?.checkout.id;
@@ -4248,21 +4673,10 @@ function LaunchedShell(
     simulatorPaneOffersByThread,
     simulatorPaneRequest,
   ]);
-  const androidToolActivity = useMemo(() => {
-    if (activeCodeTurnActivity === undefined) {
-      return { watch: false, activityKey: "" };
-    }
-    const keys: string[] = [];
-    let watch = false;
-    for (const activity of activeCodeTurnActivity.values()) {
-      for (const row of activity.rows) {
-        if (row.kind !== "tool" || row.toolName !== "octant_android") continue;
-        keys.push(`${row.id}:${row.state}`);
-        if (row.state === "started" || row.state === "running") watch = true;
-      }
-    }
-    return { watch, activityKey: keys.join("|") };
-  }, [activeCodeTurnActivity]);
+  const androidToolActivity = activeCodeThreadFacts?.androidToolActivity ?? {
+    watch: false,
+    activityKey: "",
+  };
   const androidPaneSnapshotRequest = useMemo(() => {
     const thread = activeCodeThreadView?.thread;
     const checkoutId = activeCodeThreadView?.checkout.id;
@@ -4565,6 +4979,7 @@ function LaunchedShell(
     const bottomHeldSurfaces = bottomPanelOpen ? [...bottomPanelSurfaceIds] : [];
     const dockToolSurfaces = RIGHT_UTILITY_DOCK_SURFACES.filter(
       (surface) =>
+        surface.id !== "pull-request" &&
         resolveDockSurface(surface.id).kind === "surface" &&
         (isDockToolLaunchable(surface.id, dockToolCapabilities) ||
           displayedDockState.tabs.some((tab) => tab.surface === surface.id) ||
@@ -4654,27 +5069,35 @@ function LaunchedShell(
   );
   const dockThreadShowsTasks =
     useThreadTaskList(dockThreadId === undefined ? "" : String(dockThreadId)) !== undefined;
+  const dockHasPullRequestTab = displayedDockState.tabs.some(
+    (tab) => tab.surface === "pull-request",
+  );
   // A Chat thread shows its side panel only for its agents or an open tool,
   // or when the panel's toggle in its header asks for it: the + there is the
-  // only way to its tools.
+  // only way to its tools. An open pull-request tab keeps the side panel
+  // available in every mode and even beside a start screen.
   const dockAvailable =
-    (activeMode !== "chat" ||
+    dockHasPullRequestTab ||
+    ((activeMode !== "chat" ||
       dockHasChildRuns === true ||
       dockAddAgentInvoked ||
       dockTabs.length > 0 ||
       emptyPanelAsked) &&
-    (dockThreadId !== undefined ||
-      projectPullRequestReviewOpen ||
-      dockTabs.length > 0 ||
-      launchableDockSurfaces.length > 0) &&
-    !startScreenActive;
+      (dockThreadId !== undefined ||
+        projectPullRequestReviewOpen ||
+        dockTabs.length > 0 ||
+        launchableDockSurfaces.length > 0) &&
+      !startScreenActive);
   const dockOpen =
     dockVisible && dockAvailable && !(emptyDockDismissed && dockState.tabs.length === 0);
+  // The narrow window's sheet holds Environment as a tab, so nothing is held there.
+  const panelHeld = panelHeldBack && !isNarrow;
   // A Browser tab bound to one host-opened context (a link or a local server)
   // is not the thread's shared Browser, so it does not stand in for the agent's
   // session: only a tab with no context of its own counts as that view.
   const sharedBrowserInDock =
     dockOpen &&
+    !panelHeld &&
     dockShownTabs.some((tab) => tab.surface === "browser" && tab.browserContextId === undefined);
   const sharedBrowserInBottomPanel =
     bottomPanelOpen &&
@@ -4866,14 +5289,14 @@ function LaunchedShell(
     hostBridge: props.hostBridge,
     firstRunVisible: firstRunController.visible,
   });
-  const firstRunProjects: ReadonlyArray<FirstRunHandoffProject> = projectController.allProjects.map(
-    (project) => ({
-      id: project.id,
-      name: project.name,
-      type: project.type,
-      lifecycle: project.lifecycle,
-    }),
-  );
+  const firstRunProjects: ReadonlyArray<FirstRunHandoffProject> = listedProjects(
+    projectController.allProjects,
+  ).map((project) => ({
+    id: project.id,
+    name: project.name,
+    type: project.type,
+    lifecycle: project.lifecycle,
+  }));
   const firstRunHostStrict =
     codeController.bootstrap?.settings.defaultStrict === true ||
     workSettings.settings?.defaultStrict === true;
@@ -4929,10 +5352,10 @@ function LaunchedShell(
         );
         if (thread === undefined) return;
         setRevealTurn({ mode: "code", threadId, operationId });
-        void controller.openCodeThread(threadId, thread.title, undefined, thread.projectId);
+        void openShellCodeThread(threadId, thread.title, undefined, thread.projectId);
       },
     }),
-    [codeProviderGroups, codeController.navigation, controller.openCodeThread],
+    [codeProviderGroups, codeController.navigation, openShellCodeThread],
   );
   const workProviderGroups = useMemo(
     () =>
@@ -5030,17 +5453,11 @@ function LaunchedShell(
       providerController.snapshot,
     ],
   );
-  // A window with no Navigator client has nothing to open; every other state,
-  // the one with no model chosen included, is somewhere the person can act.
-  const navigatorAvailable = navigatorAssistant.state.kind !== "unsupported";
   // Navigator shows a thread or a Settings page by asking this window to; the
-  // window leaves Navigator and opens it the way a click would.
+  // window leaves Navigator's workspace view and opens it the way a click would.
   showForNavigator.current = (open) => {
-    // Beside the thread Navigator's panel stays open: what it shows opens next
-    // to it, the way Navigator is meant to be used. The popover covers the
-    // window, so it steps aside.
     if (zen.active) zen.exitZen();
-    else if (!navigatorInPanel) setNavigatorOpen(false);
+    else setNavigatorOpen(false);
     if (open.kind === "open-settings") void controller.openSettings(open.target);
     else showNavigatorThread(open.mode, open.threadId);
   };
@@ -5080,9 +5497,12 @@ function LaunchedShell(
       else selectWorkThread(threadId);
     } else if (refreshed) {
       setAwaitedNavigatorOpen(undefined);
-      setThreadExportNotice(
-        "Octant could not open the thread Navigator asked to show: this window does not list it.",
-      );
+      setWindowNotice({
+        title: "Couldn't open the thread",
+        detail:
+          "Octant could not open the thread Navigator asked to show: this window does not list it.",
+        tone: "warning",
+      });
     }
     // The helpers read the lists named here; nothing else decides when to look again.
   }, [awaitedNavigatorOpen, workNavigation.navigation, codeController.navigation]);
@@ -5202,7 +5622,10 @@ function LaunchedShell(
   const workBoardProjects = useMemo(
     () =>
       projectController.allProjects
-        .filter((project) => project.type === "work" && project.lifecycle === "active")
+        .filter(
+          (project) =>
+            project.type === "work" && project.lifecycle === "active" && !isScratchProject(project),
+        )
         .map((project) => ({ id: project.id, name: project.name })),
     [projectController.allProjects],
   );
@@ -5244,11 +5667,12 @@ function LaunchedShell(
       ),
     [chatProviderGroups],
   );
+  const workSelection = linkedModels.work ?? workComposerSelection;
   const workProviderChoice = resolveWorkDraftChoice({
     choices: workProviderChoices,
     settingsStatus: workSettings.status,
     defaults: workSettings.settings,
-    ...(workComposerSelection === undefined ? {} : { workSelection: workComposerSelection }),
+    ...(workSelection === undefined ? {} : { workSelection }),
     ...(draftProviderInstanceId === undefined || draftModelId === undefined
       ? {}
       : {
@@ -5266,13 +5690,14 @@ function LaunchedShell(
       ? { providerInstanceId: draftProviderInstanceId, modelId: draftModelId }
       : undefined;
   const codeDraftPreferredSelection =
-    codeDraftProviderInstanceId !== undefined && codeDraftModelId !== undefined
+    linkedModels.code ??
+    (codeDraftProviderInstanceId !== undefined && codeDraftModelId !== undefined
       ? { providerInstanceId: codeDraftProviderInstanceId, modelId: codeDraftModelId }
-      : codeController.bootstrap?.settings.defaultModel;
+      : codeController.bootstrap?.settings.defaultModel);
   const rawDraftSelection =
     activeMode === "code" ? codeDraftPreferredSelection : sharedDraftSelection;
   const preferredChatSelection =
-    resolveDraftProviderSelection(chatProviderGroups, sharedDraftSelection) ??
+    resolveDraftProviderSelection(chatProviderGroups, linkedModels.chat ?? sharedDraftSelection) ??
     resolveDraftProviderSelection(chatProviderGroups, firstRunChatDefault) ??
     firstSelectableProviderSelection(chatProviderGroups);
   const visibleDraftSelection =
@@ -5291,6 +5716,7 @@ function LaunchedShell(
     else setDraftProviderInstanceId(selection);
   };
   const setDraftModelIdForMode: typeof setDraftModelId = (selection) => {
+    setLinkedModels((current) => ({ ...current, [activeMode]: undefined }));
     if (activeMode === "code") setCodeDraftModelId(selection);
     else setDraftModelId(selection);
   };
@@ -5313,115 +5739,44 @@ function LaunchedShell(
     [codeController.bootstrap?.settings, workSettings.settings, projectController.allProjects],
   );
   const agentProfiles = useAgentProfiles(agentProfileClient);
-  // Editor catalog from Projects already loaded in App, approval-gated agent
-  // profiles, and Code bootstrap / prepared checkout receipts when present.
-  // Work Projects with a binding revision always qualify; Code Projects
-  // require complete managed or prepared checkout facts. Durable receipts are
-  // binding-revision-backed; incomplete Code binding facts stay omitted.
-  //
-  // Build synchronously from content fingerprints. `allProjects` and provider
-  // choice arrays allocate new wrappers every render; depending on those
-  // references in an effect/setState path would loop forever and hang App tests.
-  const automationCatalogProjects = projectController.allProjects;
-  const automationCatalogProfiles = agentProfiles;
-  const automationCatalogProjectKey = automationCatalogProjects
-    .map((project) => {
-      const bindingRevision =
-        "bindingRevisionId" in project ? String(project.bindingRevisionId) : "";
-      return `${String(project.id)}:${project.type}:${project.lifecycle}:${String(project.version)}:${project.name}:${bindingRevision}`;
-    })
-    .join("\0");
-  const automationCatalogProfileKey = automationCatalogProfiles
-    .map(
-      (profile) =>
-        `${String(profile.id)}:${String(profile.version)}:${profile.defaultExecutionPolicy}:${profile.compatibleModes.join(",")}:${profile.displayName}`,
-    )
-    .join("\0");
-  const automationCatalogProviderKey = [
-    "chat",
-    ...chatProviderChoices.map(
-      (choice) => `${String(choice.instanceId)}:${String(choice.modelId)}`,
-    ),
-    "work",
-    ...workProviderChoices.map(
-      (choice) => `${String(choice.instanceId)}:${String(choice.modelId)}`,
-    ),
-    "code",
-    ...codeProviderChoices.map(
-      (choice) => `${String(choice.instanceId)}:${String(choice.modelId)}`,
-    ),
-    "harness",
-    ...[...codeProviderGroups, ...workProviderGroups]
-      .filter((group) => group.runtime === "octant-harness")
-      .map((group) => String(group.instance.id)),
-  ].join("\0");
-  const automationCatalogCodeBootstrapKey =
-    codeController.bootstrap === undefined
-      ? ""
-      : [
-          String(codeController.bootstrap.settings.version),
-          ...codeController.bootstrap.threads.map(
-            (thread) =>
-              `${String(thread.id)}:${String(thread.projectId)}:${String(thread.checkoutId)}:${String(thread.bindingRevisionId)}:${String(thread.repositoryId)}`,
-          ),
-          ...codeController.bootstrap.checkouts.map((checkout) => {
-            const ownership =
-              checkout.kind === "managed-worktree" ? String(checkout.ownershipReceiptId) : "";
-            return `${String(checkout.id)}:${checkout.kind}:${checkout.availability}:${ownership}`;
-          }),
-        ].join("\0");
-  const automationEditorCatalog = useMemo(
+  const automationCatalogSource = useMemo(
     () =>
-      buildAutomationEditorCatalog({
-        hostId: String(LOCAL_HOST_ID),
-        hostLabel: localHost?.displayName ?? localHostDisplayName(),
-        actorId: String(props.launch.windowId),
-        projects: automationCatalogProjects,
-        profiles: automationCatalogProfiles,
-        providerChoicesByMode: {
-          chat: chatProviderChoices.map((choice) => ({
-            providerInstanceId: String(choice.instanceId),
-            modelId: String(choice.modelId),
-          })),
-          work: workProviderChoices.map((choice) => ({
-            providerInstanceId: String(choice.instanceId),
-            modelId: String(choice.modelId),
-          })),
-          code: codeProviderChoices.map((choice) => ({
-            providerInstanceId: String(choice.instanceId),
-            modelId: String(choice.modelId),
-          })),
-        },
-        ...(codeController.bootstrap === undefined
-          ? {}
-          : { codeBootstrap: codeController.bootstrap }),
-        // The host lists its server catalog only to its own person, so a
-        // restricted device's lists are empty and its editor offers none.
-        serverProjects: {
-          code: serverCodeProjects.projects,
-          work: serverCodeProjects.workProjects,
-        },
-        serverProviderChoicesByMode: automationServerProviderChoices(
-          [...codeProviderGroups, ...workProviderGroups],
-          { work: workProviderChoices, code: codeProviderChoices },
-        ),
-      }),
-    // Content keys keep the memo referentially stable across renders that only
-    // allocate new Project/profile/provider array wrappers with identical facts.
+      !automationCenterVisible
+        ? undefined
+        : {
+            actorId: props.launch.windowId,
+            ...(localHost?.displayName === undefined
+              ? {}
+              : { localHostDisplayName: localHost.displayName }),
+            agentProfiles,
+            chatProviderChoices,
+            workProviderChoices,
+            codeProviderChoices,
+            ...(codeController.bootstrap === undefined
+              ? {}
+              : { codeBootstrap: codeController.bootstrap }),
+            serverCodeProjects: serverCodeProjects.projects,
+            serverWorkProjects: serverCodeProjects.workProjects,
+            chatNavigationRows: chatController.navigation,
+          },
     [
-      automationCatalogCodeBootstrapKey,
-      automationCatalogProfileKey,
-      automationCatalogProjectKey,
-      automationCatalogProviderKey,
+      automationCenterVisible,
+      props.launch.windowId,
+      localHost?.displayName,
+      agentProfiles,
+      chatProviderChoices,
+      workProviderChoices,
+      codeProviderChoices,
+      codeController.bootstrap,
       serverCodeProjects.projects,
       serverCodeProjects.workProjects,
-      localHost?.displayName,
-      props.launch.windowId,
+      chatController.navigation,
     ],
   );
   const activeWorkProject =
     projectController.activeProject?.type === "work" &&
-    projectController.activeProject.lifecycle === "active"
+    projectController.activeProject.lifecycle === "active" &&
+    !isScratchProject(projectController.activeProject)
       ? projectController.activeProject
       : undefined;
   /**
@@ -5431,10 +5786,9 @@ function LaunchedShell(
    * reported window always wins — the declared figure only answers what the
    * provider did not.
    */
-  const activeCodeThreadProviderInstanceId =
-    activeCodeThreadController?.activeView?.thread.providerInstanceId;
-  const activeCodeThreadModelId = activeCodeThreadController?.activeView?.thread.modelId;
-  const activeCodeThreadUsage = activeCodeThreadController?.threadUsage;
+  const activeCodeThreadProviderInstanceId = activeCodeThreadView?.thread.providerInstanceId;
+  const activeCodeThreadModelId = activeCodeThreadView?.thread.modelId;
+  const activeCodeThreadUsage = activeCodeThreadFacts?.threadUsage;
   const activeCodeThreadUsageFallback = useMemo(() => {
     const usage = activeCodeThreadUsage;
     if (
@@ -5759,8 +6113,16 @@ function LaunchedShell(
     setDockVisible(true);
     setDockStatesByThread((current) => openThreadUtilityTab(current, key, "agents"));
   }
-  function openCitedFileForThread(threadId: string, file: CitedFile) {
-    const key = threadUtilityDockKey("code", threadId);
+  function openCitedFileForThread(threadId: string, file: CitedFile, mode: OctantMode = "code") {
+    const key = threadUtilityDockKey(mode, threadId);
+    if (mode === "chat") {
+      setCitedFileOpenedByThread((current) => {
+        if (current.has(key)) return current;
+        const next = new Set(current);
+        next.add(key);
+        return next;
+      });
+    }
     // A new object each time, so citing the same file again opens it again.
     setRequestedCitedFile({ threadKey: key, request: { file } });
     setDockVisible(true);
@@ -5823,8 +6185,8 @@ function LaunchedShell(
     noteTerminalShown(tabId);
     changeDockTiles((state) => showUtilityTabAlone(state, tabId));
   }
-  function moveDockTab(tabId: string, toIndex: number) {
-    changeDockTiles((state) => moveUtilityTab(state, tabId, toIndex));
+  function moveDockTab(tabId: string, neighbourId: string, after: boolean) {
+    changeDockTiles((state) => moveBarEntry(state, tabId, neighbourId, after));
   }
   function resizeDockSplit(share: number) {
     changeDockTiles((state) => resizeUtilityTabSplit(state, share));
@@ -5860,9 +6222,7 @@ function LaunchedShell(
       return;
     }
     if (button.press.kind === "reveal" || button.press.kind === "close-bottom") {
-      if (!bottomPanelPresentation.open) {
-        persistBottomPanelPresentation({ ...bottomPanelPresentation, open: true });
-      }
+      showBottomPanel();
       return;
     }
     openDockTab(surface);
@@ -5873,7 +6233,35 @@ function LaunchedShell(
    * move the tool (to the bottom panel, back beside the thread, or to the
    * shelf) close directly: the tool keeps running and nothing is asked.
    */
-  function closeToolTab(surface: RightUtilityDockSurfaceId | undefined, close: () => void) {
+  function closeToolTab(
+    surface: RightUtilityDockSurfaceId | undefined,
+    close: () => void,
+    tabIds: ReadonlyArray<string> = [],
+  ) {
+    if (surface === "terminal") {
+      // The tool's button and menu close every Terminal tab at once, and each
+      // one the + added, and every one in Work, stops its shell, so each busy
+      // one is asked about first, as its own tab's close asks.
+      const busy = tabIds.filter(
+        (tabId) =>
+          (addedTerminalId(tabId) !== undefined || activeMode === "work") &&
+          runningProgramOf(dockTerminalTabKey(tabId, dockThread?.threadId)) !== undefined,
+      );
+      if (busy.length === 0) {
+        close();
+        return;
+      }
+      const asked = dockThreadKey;
+      void (async () => {
+        const { confirmBusyTerminalClose } = await loadTerminalCloses();
+        for (const tabId of busy) {
+          if (!(await confirmBusyTerminalClose(dockTerminalTabKey(tabId, dockThread?.threadId))))
+            return;
+        }
+        if (dockThreadKeyRef.current === asked) close();
+      })();
+      return;
+    }
     if (surface !== "files" || dockThread === undefined || dockThreadKey === undefined) {
       close();
       return;
@@ -5915,56 +6303,65 @@ function LaunchedShell(
       setPanelAskedIn((asked) => (asked === closing ? undefined : asked));
     }
   }
+  /**
+   * Ends what a closed panel Terminal tab ran (`closeDockTerminal`): a shell
+   * the + added, or Work's Project shell. A stop a later close can get past
+   * (Plan refuses every shell operation) brings the tab back, or the shell
+   * would run on with no tab to reach it.
+   */
+  function closeDockTerminalTab(closedTabId: string) {
+    const programKey = dockTerminalTabKey(closedTabId, dockThread?.threadId);
+    const terminalId = addedTerminalId(closedTabId);
+    const closedIn = dockThreadKey;
+    const closedThread = dockThreadId === undefined ? undefined : String(dockThreadId);
+    const ends: DockTerminalEnds | undefined =
+      activeMode === "work" && activeProjectId !== undefined && dockThread !== undefined
+        ? {
+            kind: "work",
+            client: projectTerminalClient,
+            place: {
+              projectId: activeProjectId,
+              workThreadId: dockThread.threadId,
+              tabId: closedTabId,
+            },
+          }
+        : activeMode === "code" &&
+            terminalId !== undefined &&
+            dockThread?.checkoutId !== undefined &&
+            closedIn !== undefined
+          ? {
+              kind: "added",
+              client: codeController.client,
+              tabTerminalId: terminalId,
+              tabId: closedTabId,
+              threadId: decodeCodeThreadId(dockThread.threadId),
+              checkoutId: dockThread.checkoutId,
+            }
+          : undefined;
+    void loadTerminalCloses().then(async ({ closeDockTerminal }) => {
+      const closed = await closeDockTerminal({ programKey, ends });
+      if (closed.status === "stopped") return;
+      if (closed.status === "reopened" && closedIn !== undefined) {
+        setDockStatesByThread((current) =>
+          addThreadUtilityTab(current, closedIn, "terminal", closedTabId),
+        );
+      }
+      if (closedThread === undefined)
+        setWindowNotice({ title: "Terminal", detail: closed.notice, tone: "warning" });
+      else threadNotices.say(closedThread, { tone: "warning", text: closed.notice });
+    });
+  }
+
   function closeDockTab(tabId: string) {
     const closedTab = dockState.tabs.find((tab) => tab.id === tabId);
     removeDockTab(tabId);
+    // The tab that named its program is gone; a Terminal opened again names
+    // it afresh from the host.
+    if (closedTab?.surface === "terminal") closeDockTerminalTab(closedTab.id);
     // A dock Browser tab bound to a context owns it: closing the tab is the
     // only close path a dedicated context has, so the context stops here.
     // The shared tab binds the thread's context the same way once it exists,
     // so closing it stops the thread's session too.
-    // A Terminal the + added runs a shell of its own that only its tab knows,
-    // so closing the tab ends the shell, or it runs on with nothing able to
-    // reach it. The thread's own Terminal is the thread's shell, which moves
-    // between the panels and keeps running when its tab closes. A stop a
-    // later close can get past (Plan refuses every shell operation) brings the
-    // tab back, or the shell would run on with no tab to reach it.
-    if (
-      closedTab?.surface === "terminal" &&
-      closedTab.id !== "terminal" &&
-      activeMode === "code" &&
-      dockThread !== undefined &&
-      dockThread.checkoutId !== undefined &&
-      dockThreadKey !== undefined
-    ) {
-      const terminalId = addedTerminalId(closedTab.id);
-      const closedIn = dockThreadKey;
-      if (terminalId !== undefined) {
-        void stopTabShells({
-          client: codeController.client,
-          tabTerminalId: terminalId,
-          threadId: decodeCodeThreadId(dockThread.threadId),
-          checkoutId: dockThread.checkoutId,
-        }).then((stop) => {
-          if (stop.status === "stopped") return;
-          const reason = stop.reason.replace(/\.$/, "");
-          // A tab that came back on a refusal no close can get past could
-          // never be closed, so only Plan's, or this computer out of reach,
-          // brings it back.
-          if (stop.status === "out-of-reach") {
-            setThreadExportNotice(
-              `This Terminal's shell could not be stopped from here (${reason}), so it may still be running.`,
-            );
-            return;
-          }
-          setDockStatesByThread((current) =>
-            addThreadUtilityTab(current, closedIn, "terminal", closedTab.id),
-          );
-          setThreadExportNotice(
-            `This Terminal's shell could not be stopped (${reason}), so its tab is open again.`,
-          );
-        });
-      }
-    }
     if (
       dockThreadKey !== undefined &&
       closedTab?.browserContextId !== undefined &&
@@ -6034,17 +6431,24 @@ function LaunchedShell(
       // The shell recovers a rejected tab mutation rather than throwing, so
       // only the adoption answer proves the context gained a close path;
       // without one it is released here and the Open is reported as failed.
-      const adopted = await controller.openSurfaceInSplit("browser", request.paneId, contextId);
+      const adopted = await controller.openSurfaceInSplit(
+        "browser",
+        request.paneId,
+        contextId,
+        threadId,
+      );
       if (adopted) return;
       await releaseBrowserContext(client, threadId, contextId);
       throw new Error("No Browser tab adopted the context opened for this link.");
     } catch (error) {
       const reason = error instanceof Error ? error.message : "unknown error";
-      setThreadExportNotice(
-        "The link could not open in Octant (" +
+      threadNotices.say(threadId, {
+        tone: "warning",
+        text:
+          "The link could not open in Octant (" +
           reason +
           "); it opened in the external browser instead.",
-      );
+      });
       openExternalUrl(props.hostBridge, request.url);
     }
   }
@@ -6069,7 +6473,7 @@ function LaunchedShell(
         url: String(target.url),
         ...(target.acceptsLocalCertificate ? { acceptsLocalCertificate: true } : {}),
       });
-      const adopted = await controller.openSurfaceInSplit("browser", paneId, contextId);
+      const adopted = await controller.openSurfaceInSplit("browser", paneId, contextId, threadId);
       if (adopted) {
         // Home is a page over the workspace and the split opened under it, so
         // the tab was nowhere to be seen. Only an adopted tab closes Home: a
@@ -6142,19 +6546,20 @@ function LaunchedShell(
     }
     persistBottomPanelPresentation({ ...bottomPanelPresentation, open: false });
     if (restoreFocus) {
-      // Focus goes to the panel's toggle in the thread's header, which brings
-      // it back.
+      // Focus goes to the panel's toggle (at the side panel bar's trailing edge
+      // while expanded, or at the focused thread header's end while hidden).
       queueMicrotask(() => {
         document
           .querySelector<HTMLElement>(
-            '.workspace-pane[data-active="true"] [data-panel-toggle="bottom"]',
+            '.side-panel-bar [data-panel-toggle="bottom"], .workspace-pane[data-active="true"] [data-panel-toggle="bottom"]',
           )
           ?.focus();
       });
     }
   }
 
-  function closeBottomPanelTab(surface: RightUtilityDockSurfaceId, restoreFocus = true) {
+  /** Takes a tool out of the bottom panel and leaves what it shows running. */
+  function removeBottomPanelTab(surface: RightUtilityDockSurfaceId, restoreFocus: boolean) {
     const nextState = closeUtilityTabState(renderedBottomPanelState, surface);
     if (dockThreadKey === undefined) {
       setFallbackBottomPanelState(nextState);
@@ -6167,6 +6572,22 @@ function LaunchedShell(
       });
     }
     if (nextState.tabs.length === 0) closeBottomPanel(restoreFocus);
+  }
+  /**
+   * Closes a tool in the bottom panel. Work's Terminal is its Project's own
+   * shell, which only its tab reaches, so every close of it there (its ×,
+   * the tool's button, the close chord) stops the shell, as its close beside
+   * the thread does, asking first while a program runs in it.
+   */
+  function closeBottomPanelTab(surface: RightUtilityDockSurfaceId, restoreFocus = true) {
+    if (surface !== "terminal" || activeMode !== "work") {
+      removeBottomPanelTab(surface, restoreFocus);
+      return;
+    }
+    closeToolTab(surface, () => {
+      removeBottomPanelTab(surface, restoreFocus);
+      closeDockTerminalTab(surface);
+    }, [surface]);
   }
   function openBottomTool(surface: RightUtilityDockSurfaceId) {
     if (!bottomPanelSurfaces.some((candidate) => candidate.id === surface)) return;
@@ -6185,8 +6606,21 @@ function LaunchedShell(
         new Map(current).set(dockThreadKey, nextBottomState),
       );
     }
-    closeDockTab(surface);
-    persistBottomPanelPresentation({ ...bottomPanelPresentation, open: true });
+    // A move, not a close: the tool keeps running below, a Terminal's shell
+    // and its output, and a Browser's page.
+    removeDockTab(surface);
+    showBottomPanel();
+  }
+  /**
+   * Shows the bottom panel. A maximized side panel covers it, so showing the
+   * panel ends the maximize, as the bottom panel's own toggle does; otherwise a
+   * tool sent below vanishes behind the side panel.
+   */
+  function showBottomPanel() {
+    setSidePanelMaximizedFor(undefined);
+    if (!bottomPanelPresentation.open) {
+      persistBottomPanelPresentation({ ...bottomPanelPresentation, open: true });
+    }
   }
   /**
    * A tool's button: opens the tool as a tab in front, or closes it when it is
@@ -6194,7 +6628,11 @@ function LaunchedShell(
    * button, so the two cannot disagree. Focus stays on the button: nothing here
    * asks the panel to take it.
    */
-  function toggleDockTool(surface: RightUtilityDockSurfaceId, opener: HTMLElement) {
+  function toggleDockTool(
+    surface: RightUtilityDockSurfaceId,
+    opener: HTMLElement,
+    keepShells = false,
+  ) {
     const button = allDockToolButtons(dockToolButtons).find(
       (candidate) => candidate.id === surface,
     );
@@ -6204,12 +6642,22 @@ function LaunchedShell(
     // reader that shows the dock beside it (a pull request's review) stays.
     if (readerOpen && !dockPresentedOpen) closeWorkspaceReaders();
     const press = button.press;
+    // A tool's own button asks for the panel; Environment's never does.
+    if (
+      surface !== "environment" &&
+      (press.kind === "open-dock" || press.kind === "open" || press.kind === "select")
+    ) {
+      setPanelHeldBack(false);
+    }
     switch (press.kind) {
       case "open-dock":
         if (!dockOpen) {
           markInteraction("renderer", "dock-open-requested");
           markInteractionAfterPaint("dock-open");
           setActivePaneDockVisible(true);
+          // Environment's button shows its card again, not the panel it was
+          // hidden with.
+          if (surface === "environment" && !isNarrow) setPanelHeldBack(true);
         }
         return;
       case "open-section":
@@ -6217,6 +6665,11 @@ function LaunchedShell(
           // Environment's own button shows its card, not the side panel.
           setPanelAskedIn(undefined);
           setActivePaneDockVisible(true);
+          setPanelHeldBack(true);
+        } else if (dockColumnOpen && dockSplit.toolTabIds.length === 0) {
+          // Keep an already-open empty side panel visible so toggling
+          // Environment never slams the side panel shut or bounces layout.
+          setPanelAskedIn(dockThreadKey ?? "");
         }
         changeDockTiles(withEnvironmentOpen);
         return;
@@ -6228,9 +6681,23 @@ function LaunchedShell(
         selectDockTab(press.tabId);
         return;
       case "close":
-        closeToolTab(surface, () => {
-          for (const tabId of press.tabIds) closeDockTab(tabId);
-        });
+        // A Terminal the + added, and Work's Terminal, stop their shells as
+        // their tabs close, so the terminal's toggle hides the panel instead
+        // and every shell runs on.
+        if (
+          keepShells &&
+          (activeMode === "work" || press.tabIds.some((tabId) => tabId !== surface))
+        ) {
+          setActivePaneDockVisible(false);
+          return;
+        }
+        closeToolTab(
+          surface,
+          () => {
+            for (const tabId of press.tabIds) closeDockTab(tabId);
+          },
+          press.tabIds,
+        );
         return;
       case "close-bottom":
         // The panel's own close sends focus to its toggle; this press came
@@ -6252,9 +6719,7 @@ function LaunchedShell(
         // a reader that hides the dock, and a review shows the dock beside
         // it, so without this the press did nothing there.
         if (readerOpen) closeWorkspaceReaders();
-        if (!bottomPanelPresentation.open) {
-          persistBottomPanelPresentation({ ...bottomPanelPresentation, open: true });
-        }
+        showBottomPanel();
         return;
     }
   }
@@ -6270,7 +6735,7 @@ function LaunchedShell(
    * side panel it opens as the same tool, not a second one.
    */
   function moveBottomToolToSide(surface: RightUtilityDockSurfaceId) {
-    closeBottomPanelTab(surface, false);
+    removeBottomPanelTab(surface, false);
     // It comes back as a tab in front, as the tool was before it moved.
     if (surface === "review") setRequestedAgentReview(undefined);
     if (surface === "terminal") {
@@ -6300,18 +6765,23 @@ function LaunchedShell(
     if (value === "close") {
       closeToolTab(surface, () => {
         closeDockTab(tabId);
-      });
+      }, [tabId]);
       return;
     }
     if (value === "to-bottom") openBottomTool(surface);
   }
   useViewMenuCommands(props.hostBridge, {
     toggleSidebar: toggleSidebarFromKeyboard,
-    toggleTerminal: (opener) => toggleDockTool("terminal", opener),
+    toggleTerminal: (opener) => toggleDockTool("terminal", opener, true),
     toggleEnvironment: (opener) => toggleDockTool("environment", opener),
   });
   function toggleDock(opener: HTMLElement) {
     dockOpener.current = { element: opener, logicalTarget: "dock" };
+    // Set before every return below: the panel's column can open without the
+    // dock's own state changing, as when only Environment's card was up.
+    dockToggleHeldFocus.current = document.activeElement === opener;
+    // The toggle asks for the panel, so nothing holds it back any more.
+    setPanelHeldBack(false);
     // The toggle asks for the dock as it is, empty or not.
     if (emptyDockDismissed) {
       setEmptyDockDismissed(false);
@@ -6337,6 +6807,7 @@ function LaunchedShell(
       return;
     }
     if (dockOpen) return;
+    pendingDockFocus.current = dockOpener.current;
     markInteraction("renderer", "dock-open-requested");
     markInteractionAfterPaint("dock-open");
     setActivePaneDockVisible(true);
@@ -6381,24 +6852,208 @@ function LaunchedShell(
     if (isNarrow) setPreviewSidebarWidth(undefined);
   }, [isNarrow]);
 
-  function selectProjectPullRequestIdentity(identity: ThreadBoardPullRequestIdentity): void {
+  function selectProjectPullRequestIdentity(
+    identity: ThreadBoardPullRequestIdentity,
+    title?: string,
+  ): void {
+    closeWorkspaceReaders();
     setSelectedProjectPullRequest({
       projectId: identity.projectId,
       repositoryOwner: identity.repositoryOwner,
       repositoryName: identity.repositoryName,
       number: identity.number,
     });
-    openDockTab("review");
+    markInteraction("renderer", "dock-open-requested");
+    markInteractionAfterPaint("dock-open");
+    setActivePaneDockVisible(true);
+    if (dockThreadKey === undefined) {
+      setFallbackDockState((current) => openPullRequestUtilityTabState(current, identity, title));
+    } else {
+      setDockStatesByThread((current) =>
+        openThreadPullRequestUtilityTab(current, dockThreadKey, identity, title),
+      );
+    }
   }
 
   function selectProjectPullRequest(row: CodeProjectPullRequestRow): void {
-    selectProjectPullRequestIdentity({
-      projectId: row.projectId,
-      repositoryOwner: row.repositoryOwner,
-      repositoryName: row.repositoryName,
-      number: row.number,
+    selectProjectPullRequestIdentity(
+      {
+        projectId: row.projectId,
+        repositoryOwner: row.repositoryOwner,
+        repositoryName: row.repositoryName,
+        number: row.number,
+      },
+      row.title,
+    );
+  }
+
+  function openPullRequestAsTab(
+    identity: ThreadBoardPullRequestIdentity,
+    title?: string,
+    explicitThreadId?: CodeThreadId,
+  ): void {
+    closeWorkspaceReaders();
+    const tabTitle =
+      title !== undefined && title.trim().length > 0
+        ? `#${String(identity.number)} ${title.trim()}`
+        : `#${String(identity.number)}`;
+    void controller.openCodeSurface({
+      kind: "code-pr",
+      title: tabTitle,
+      pullRequest: identity,
+      ...(explicitThreadId === undefined ? {} : { threadId: explicitThreadId }),
     });
   }
+
+  function openPullRequestInBrowser(
+    identity: ThreadBoardPullRequestIdentity,
+    explicitThreadId?: CodeThreadId,
+  ): void {
+    const url = githubPullRequestUrl(
+      identity,
+      projectRepositoryHost(projectController.allProjects, identity.projectId),
+    );
+    if (url === undefined) return;
+    if (activeMode === "chat") return;
+    closeWorkspaceReaders();
+    const fallbackCodeThread =
+      codeController.navigation.find((row) =>
+        row.pullRequestSummaries?.items.some(
+          (item) =>
+            String(item.identity.projectId) === String(identity.projectId) &&
+            item.identity.repositoryOwner.toLowerCase() ===
+              identity.repositoryOwner.toLowerCase() &&
+            item.identity.repositoryName.toLowerCase() === identity.repositoryName.toLowerCase() &&
+            item.identity.number === identity.number,
+        ),
+      ) ??
+      codeController.navigation.find(
+        (row) => String(row.projectId) === String(identity.projectId),
+      ) ??
+      codeController.navigation[0];
+    // Prefer the thread currently in view so context creation and tab ownership
+    // stay on the same thread (opening directly in its side panel rather than
+    // minting a context for an unfocused sidebar thread).
+    const visibleThread =
+      dockThread !== undefined && (dockThread.mode === "code" || dockThread.mode === "work")
+        ? { mode: dockThread.mode, threadId: dockThread.threadId }
+        : undefined;
+    const targetMode: "work" | "code" = visibleThread?.mode ?? activeMode;
+    const targetThreadId =
+      visibleThread?.threadId ??
+      (targetMode === "code"
+        ? explicitThreadId !== undefined
+          ? String(explicitThreadId)
+          : fallbackCodeThread !== undefined
+            ? String(fallbackCodeThread.threadId)
+            : undefined
+        : workNavigation.navigation[0] !== undefined
+          ? String(workNavigation.navigation[0].threadId)
+          : undefined);
+    if (targetThreadId === undefined || activePaneId === undefined) {
+      openExternalUrl(props.hostBridge, url);
+      return;
+    }
+    void openLinkInApp({
+      threadId: targetThreadId,
+      mode: targetMode,
+      paneId: activePaneId,
+      url,
+    });
+  }
+
+  function copyPullRequestLink(identity: ThreadBoardPullRequestIdentity): void {
+    const url = githubPullRequestUrl(
+      identity,
+      projectRepositoryHost(projectController.allProjects, identity.projectId),
+    );
+    if (url === undefined) return;
+    void navigator.clipboard?.writeText(url).catch(() => undefined);
+  }
+
+  const [cachedPullRequestRows, setCachedPullRequestRows] = useState<
+    ReadonlyArray<CodeProjectPullRequestRow>
+  >([]);
+  useEffect(() => {
+    if (controller.status !== "ready") return;
+    const query = codeClient.queryProjectPullRequests;
+    if (query === undefined) return;
+    let active = true;
+    void query({ version: 1 })
+      .then((view) => {
+        if (!active) return;
+        setCachedPullRequestRows((previous) =>
+          samePollingData(previous, view.rows) ? previous : view.rows,
+        );
+      })
+      .catch(() => undefined);
+    return () => {
+      active = false;
+    };
+  }, [codeClient, codeController.navigation, controller.status]);
+
+  const pullRequestCatalog = useMemo(
+    () =>
+      buildPullRequestCatalog({
+        projects: projectController.allProjects,
+        rows: cachedPullRequestRows,
+        threadSummaries: codeController.navigation.map((row) => row.pullRequestSummaries),
+      }),
+    [cachedPullRequestRows, codeController.navigation, projectController.allProjects],
+  );
+
+  const pullRequestActionsLatestRef = useRef({
+    selectProjectPullRequestIdentity,
+    openPullRequestAsTab,
+    openPullRequestInBrowser,
+    copyPullRequestLink,
+    allProjects: projectController.allProjects,
+    hostBridge: props.hostBridge,
+    unlinkFromThread: codeController.unlinkPullRequest,
+  });
+  pullRequestActionsLatestRef.current = {
+    selectProjectPullRequestIdentity,
+    openPullRequestAsTab,
+    openPullRequestInBrowser,
+    copyPullRequestLink,
+    allProjects: projectController.allProjects,
+    hostBridge: props.hostBridge,
+    unlinkFromThread: codeController.unlinkPullRequest,
+  };
+  const pullRequestActions = useMemo<PullRequestActions>(
+    () => ({
+      activeMode,
+      openInSidePanel: (identity) =>
+        pullRequestActionsLatestRef.current.selectProjectPullRequestIdentity(identity),
+      openAsTab: (identity) => pullRequestActionsLatestRef.current.openPullRequestAsTab(identity),
+      ...(activeMode === "chat"
+        ? {}
+        : {
+            openInBrowser: (identity) =>
+              pullRequestActionsLatestRef.current.openPullRequestInBrowser(identity),
+          }),
+      openInSystemBrowser: (identity) => {
+        const latest = pullRequestActionsLatestRef.current;
+        const url = githubPullRequestUrl(
+          identity,
+          projectRepositoryHost(latest.allProjects, identity.projectId),
+        );
+        if (url !== undefined) openExternalUrl(latest.hostBridge, url);
+      },
+      copyLink: (identity) => pullRequestActionsLatestRef.current.copyPullRequestLink(identity),
+      addressOf: (identity) =>
+        githubPullRequestUrl(
+          identity,
+          projectRepositoryHost(
+            pullRequestActionsLatestRef.current.allProjects,
+            identity.projectId,
+          ),
+        ),
+      unlinkFromThread: (threadId, identity) =>
+        pullRequestActionsLatestRef.current.unlinkFromThread(threadId, identity),
+    }),
+    [activeMode],
+  );
 
   function openLinkedProjectPullRequestThread(
     thread: CodeProjectPullRequestRow["linkedThreads"][number],
@@ -6417,17 +7072,26 @@ function LaunchedShell(
     openReviewForThread(String(thread.threadId));
   }
 
-  function openProjectPullRequestChat(detail: CodeProjectPullRequestDetailObserved): void {
+  function openProjectPullRequestChat(
+    detail: CodeProjectPullRequestDetailObserved,
+    question?: string,
+  ): void {
     const title = detail.title.length === 0 ? `Pull request #${detail.number}` : detail.title;
-    const prompt = [`Help me understand pull request #${detail.number}: ${title}`, detail.url].join(
-      "\n",
-    );
-    closeWorkspaceReaders();
-    setDraftError(undefined);
-    setDraftPendingMessage(prompt);
-    resetNewTaskDraft("chat");
-    setDraftProjectSelection(({ chat: _previous, ...rest }) => rest);
-    void controller.openDraftThread("chat");
+    const trimmed = question?.trim() ?? "";
+    const prompt = [
+      trimmed.length > 0 ? trimmed : `Help me understand pull request #${detail.number}: ${title}`,
+      trimmed.length > 0 ? `Pull request #${detail.number}: ${title}` : undefined,
+      detail.url,
+    ]
+      .filter((line): line is string => line !== undefined && line.length > 0)
+      .join("\n");
+    void afterDraftKept(resetNewTaskDraft("chat"), () => {
+      closeWorkspaceReaders();
+      setDraftError(undefined);
+      setDraftPendingMessage(prompt);
+      setDraftProjectSelection(({ chat: _previous, ...rest }) => rest);
+      void controller.openDraftThread("chat");
+    });
   }
   // This model is rebuilt only when its inputs change. It used to be recomputed
   // by every App render — including the once-a-minute clock tick and every
@@ -6545,7 +7209,7 @@ function LaunchedShell(
     );
     const sidebarThreadGroups = sidebarThreadGroupsForMode({
       activeMode,
-      codeThreads: codeSidebarThreads,
+      codeThreads: coordinatorFilter ? coordinatorThreads(codeSidebarThreads) : codeSidebarThreads,
       workThreads: workProjectThreads,
     });
 
@@ -6646,38 +7310,67 @@ function LaunchedShell(
     codeController.status,
     listedCodeThreads,
     codeProviderRequestsByThreadId,
+    coordinatorFilter,
     snoozeClockNow,
     providerController.instances,
     workNavigation.navigation,
   ]);
-  // Navigator's composer offers the thread in front as what the person is
-  // looking at: the same thread reply detail acts on, so Settings, Usage, Zen
-  // and a page over the workspace offer none. Kept to the id and the title so
-  // a streamed event that leaves both alone does not re-render Navigator.
-  const navigatorPageThreadId = replyDetailThread?.threadId;
-  const navigatorPageSurface =
-    controller.workspace === undefined || activePaneId === undefined
-      ? undefined
-      : findWorkspacePane(controller.workspace.layouts[activeMode], activePaneId)?.surface;
-  const navigatorPageThreadTitle =
-    navigatorPageThreadId === undefined
-      ? undefined
-      : (navigationModel.liveThreadTitles.get(navigatorPageThreadId) ??
-        (navigatorPageSurface !== undefined &&
-        "threadId" in navigatorPageSurface &&
-        String(navigatorPageSurface.threadId) === navigatorPageThreadId
-          ? navigatorPageSurface.title
-          : undefined));
-  const navigatorPageThread = useMemo(
+  const chooseNavigatorModelRef = useRef((model: NavigatorAssistantModelRef) => {
+    void model;
+  });
+  chooseNavigatorModelRef.current = (defaultProvider) => {
+    void controller.updateSettings({
+      navigatorAssistant: {
+        ...controller.settings?.navigatorAssistant,
+        defaultProvider,
+      },
+    });
+  };
+  const chooseNavigatorModel = useCallback(
+    (defaultProvider: NavigatorAssistantModelRef) =>
+      chooseNavigatorModelRef.current(defaultProvider),
+    [],
+  );
+  const openNavigatorSettings = useCallback(
+    (target: Parameters<typeof controller.openSettings>[0]) => void controller.openSettings(target),
+    [controller],
+  );
+  const navigatorDock = useMemo<NavigatorDockContext | undefined>(
     () =>
-      navigatorPageThreadId === undefined || navigatorPageThreadTitle === undefined
+      !navigatorAvailable
         ? undefined
         : {
-            threadId: decodeMentionableThreadId(navigatorPageThreadId),
-            title: navigatorPageThreadTitle,
+            controller: navigatorAssistant,
+            ...(navigatorConversation === undefined ? {} : { conversation: navigatorConversation }),
+            onActivity: navigatorActivity.noteSecondView,
+            onChooseModel: chooseNavigatorModel,
+            onOpenSettings: openNavigatorSettings,
           },
-    [navigatorPageThreadId, navigatorPageThreadTitle],
+    [
+      chooseNavigatorModel,
+      navigatorActivity.noteSecondView,
+      navigatorAssistant,
+      navigatorAvailable,
+      navigatorConversation,
+      openNavigatorSettings,
+    ],
   );
+  // The thread's own title, handed to thread-scoped dock bots such as Navigator.
+  const dockThreadTitle =
+    dockThread === undefined
+      ? undefined
+      : (navigationModel.liveThreadTitles.get(dockThread.threadId) ??
+        (dockThread.mode === "code"
+          ? codeController.bootstrap?.threads.find(
+              (thread) => String(thread.id) === dockThread.threadId,
+            )?.title
+          : dockThread.mode === "work"
+            ? workNavigation.bootstrap?.threads.find(
+                (thread) => String(thread.id) === dockThread.threadId,
+              )?.title
+            : chatController.bootstrap?.threads.find(
+                (thread) => String(thread.id) === dockThread.threadId,
+              )?.title));
 
   const threadReferences = useThreadReferenceLists({
     chat: navigationModel.markedChatNavigation,
@@ -6691,9 +7384,9 @@ function LaunchedShell(
     externalHost: props.hostBridge,
   });
 
-  const sidebarTileCounts = useMemo(
+  const runningThreadCount = useMemo(
     () =>
-      countSidebarTiles(
+      countRunningThreads(
         activeMode === "code"
           ? navigationModel.codeProjectThreads
           : // Work counts its Chat and Work threads together, as its list shows them.
@@ -6701,9 +7394,8 @@ function LaunchedShell(
               ...(chatController.status === "ready" ? navigationModel.markedChatNavigation : []),
               ...navigationModel.workProjectThreads,
             ],
-        snoozeClockNow,
       ),
-    [activeMode, chatController.status, snoozeClockNow, navigationModel],
+    [activeMode, chatController.status, navigationModel],
   );
 
   // The start-screen cards read these, so they are held here with the other
@@ -6732,8 +7424,7 @@ function LaunchedShell(
   );
   // Every Project, archived ones too: a grant outlives the Project's listing.
   const projectNamesById = useMemo(
-    () =>
-      new Map(projectController.allProjects.map((project) => [String(project.id), project.name])),
+    () => projectNamesWithNoProject(projectController.allProjects),
     [projectController.allProjects],
   );
   // Only Code and Work Projects: Act governs thread starts there, and a Chat
@@ -6742,7 +7433,7 @@ function LaunchedShell(
     () =>
       new Map(
         projectController.allProjects
-          .filter((project) => project.type !== "chat")
+          .filter((project) => project.type !== "chat" && !isScratchProject(project))
           .map((project) => [String(project.id), project.name]),
       ),
     [projectController.allProjects],
@@ -6752,11 +7443,11 @@ function LaunchedShell(
     [projectController.allProjects],
   );
   const workingNowProjectNames = useMemo(
-    () => new Map(projectController.projects.map((project) => [String(project.id), project.name])),
+    () => projectNamesWithNoProject(projectController.projects),
     [projectController.projects],
   );
-  // The To review count's own rows: the same threads the tile counted, so the
-  // page and the number cannot disagree.
+  // The threads waiting for review, by the one predicate every count of them
+  // reads, so the page and a number cannot disagree.
   const reviewEntries = useMemo(
     () =>
       buildReviewEntries({
@@ -6787,14 +7478,19 @@ function LaunchedShell(
       ),
     [providerController.instances],
   );
-  const workKindChoice: WorkKindChoice | undefined =
-    activeMode === "code" || controller.settings === undefined
-      ? undefined
-      : {
-          kind: activeMode,
-          kinds: enabledWorkKinds(enabledModes(controller.settings)),
-          onSwitch: switchWorkKind,
-        };
+  const switchWorkKindRef = useRef(switchWorkKind);
+  switchWorkKindRef.current = switchWorkKind;
+  const workKindChoice = useMemo<WorkKindChoice | undefined>(
+    () =>
+      activeMode === "code" || controller.settings === undefined
+        ? undefined
+        : {
+            kind: activeMode,
+            kinds: enabledWorkKinds(enabledModes(controller.settings)),
+            onSwitch: (kind) => switchWorkKindRef.current(kind),
+          },
+    [activeMode, controller.settings],
+  );
 
   useMenuBarThread({
     bridge: props.hostBridge,
@@ -6826,6 +7522,23 @@ function LaunchedShell(
   const rootLinkActions = useMemo(
     () => ({ openExternal: (url: string) => openExternalUrl(props.hostBridge, url) }),
     [props.hostBridge],
+  );
+  const terminalApplications = controller.settings?.openInApplications;
+  const terminalOpeners = useMemo<TerminalOpenerInputs>(
+    () => ({
+      hostBridge: props.hostBridge,
+      applications: terminalApplications ?? DEFAULT_OPEN_IN_APPLICATIONS,
+      serverUrl: props.launch.serverUrl,
+      windowCapability: props.projectWindowCapability,
+      openPreview: openShellPreview,
+    }),
+    [
+      openShellPreview,
+      props.hostBridge,
+      props.launch.serverUrl,
+      props.projectWindowCapability,
+      terminalApplications,
+    ],
   );
 
   // Choosing a thread or destination from the phone drawer is the reason it
@@ -6959,6 +7672,7 @@ function LaunchedShell(
       arrangeSideBySide: controller.arrangeSideBySide,
       closeDock,
       closeDockTab,
+      closeToolTab,
       closePane: controller.closePane,
       closeHome,
       closeWorkspaceReaders,
@@ -6978,6 +7692,11 @@ function LaunchedShell(
       handleDraftCreateThread,
       handleSelectCreateHost,
       handleSelectVisibleMode,
+      setCoordinatorFilter: (active) => {
+        setCoordinatorFilter(active);
+        writeCoordinatorFilter(active, globalThis.sessionStorage);
+      },
+      startNewCoordinator,
       loadCodeBoard,
       markChatThreadRead: chatController.markThreadRead,
       markCodeFollowUp: codeController.markFollowUp,
@@ -6994,6 +7713,7 @@ function LaunchedShell(
         return (slot ?? codeController).moveThread(threadId, projectId, options);
       },
       requestMoveToProject: setMoveRequest,
+      requestPromoteScratchProject: setPromoteScratchRequest,
       moveProject: projectController.move,
       noteCanvasReferences,
       noteHandedOffDocument,
@@ -7017,7 +7737,9 @@ function LaunchedShell(
       openCrossContextInNewWindow: controller.openCrossContextInNewWindow,
       openDockTab,
       openDraftInActiveProject,
-      openDraftInProject,
+      openDraftInProject: async (projectId, options) => {
+        await openDraftInProject(projectId, options);
+      },
       openCoordinatorDraftInProject,
       cancelCoordinatorDraft: () => {
         setPendingDraftCoordinator(undefined);
@@ -7045,6 +7767,7 @@ function LaunchedShell(
       openReviewForThread,
       openCitedFileForThread,
       openRunningService,
+      openSavedNewThreadDraft,
       openSelectedProject,
       openSettings: openSettingsVisible,
       openSideChat: controller.openSideChat,
@@ -7097,6 +7820,7 @@ function LaunchedShell(
       selectMode: handleSelectMode,
       selectProjectPullRequest,
       selectProjectPullRequestIdentity,
+      unlinkThreadPullRequest: codeController.unlinkPullRequest,
       selectWorkThread,
       sendBackChatTurn: chatController.sendBackTurn,
       sendBackCodeTurn: codeController.sendBackTurn,
@@ -7162,7 +7886,7 @@ function LaunchedShell(
       setRequestedAgentView,
       setReviewOpen,
       setSelectedProjectPullRequest,
-      setThreadExportNotice,
+      setWindowNotice,
       setUsageOpen,
       setWorkBoardOpen,
       setWorkComposerSelection,
@@ -7176,6 +7900,7 @@ function LaunchedShell(
       snoozeCodeThread: codeController.snoozeThread,
       spendRevealTurn,
       splitPane: controller.splitPane,
+      startNewThread,
       startNewThreadDraft,
       toggleDock,
       toggleDockTool,
@@ -7193,6 +7918,32 @@ function LaunchedShell(
       wakeChatThread: chatController.wakeThread,
       wakeCodeThread: codeController.wakeThread,
     }),
+  );
+
+  // The sidebar is memoized, so its Drafts keep one identity while the shell
+  // renders again for a streamed event.
+  const openDraftProjectId = draftProjectSelection[activeMode];
+  const hasCoordinatorDraft =
+    pendingDraftCoordinator !== undefined && pendingDraftCoordinator === draftProjectSelection.code;
+  const allProjects = projectController.allProjects;
+  const sidebarDrafts = useMemo(
+    () => (
+      <Suspense fallback={null}>
+        <SidebarDrafts
+          drafts={newTaskDrafts}
+          host={String(LOCAL_HOST_ID)}
+          mode={activeMode}
+          onDiscardOpen={() => void actions.resetNewTaskDraft(activeMode, undefined, "discarded")}
+          onOpenDraft={() => actions.startNewThreadDraft(activeMode, hasCoordinatorDraft)}
+          onOpenSaved={actions.openSavedNewThreadDraft}
+          openProjectId={openDraftProjectId === undefined ? undefined : String(openDraftProjectId)}
+          projectName={(projectId) =>
+            allProjects.find((project) => String(project.id) === projectId)?.name
+          }
+        />
+      </Suspense>
+    ),
+    [actions, activeMode, allProjects, hasCoordinatorDraft, newTaskDrafts, openDraftProjectId],
   );
 
   const dockReferences = useDockReferences({
@@ -7260,9 +8011,17 @@ function LaunchedShell(
   const threadCounts = useMemo(
     (): HomeThreadCounts => ({
       needYou: threadsNeedingYouCount,
-      working: sidebarTileCounts.running,
+      working: runningThreadCount,
     }),
-    [sidebarTileCounts.running, threadsNeedingYouCount],
+    [runningThreadCount, threadsNeedingYouCount],
+  );
+  const homeActiveCodeProjects = useMemo(
+    () =>
+      allProjects.filter(
+        (project): project is Extract<ProjectSummary, { readonly type: "code" }> =>
+          project.type === "code" && project.lifecycle === "active",
+      ),
+    [allProjects],
   );
   const homeSources = useRetainedRecord<HomeSources>({
     ...(homeStartHub === undefined || props.hostBridge === undefined
@@ -7272,19 +8031,29 @@ function LaunchedShell(
     onOpenRoutine: actions.openRoutine,
     actions,
     activeMode,
+    ...(activeProjectId === undefined ? {} : { activeProjectId }),
+    allProjectNames: projectNamesById,
     threadBoardAvailable,
     activePaneId,
     agentRunClient,
     browserAutomationClient,
+    canvasClient,
     chatClient,
     codeCheckouts: codeController.bootstrap?.checkouts ?? NO_CODE_CHECKOUTS,
     codeClient,
+    codeNavigation: codeController.navigation,
     codeNavigationRevision: machineChanges.codeNavigation,
+    codeProjects: homeActiveCodeProjects,
     codeThreads: codeController.bootstrap?.threads ?? NO_CODE_THREADS,
     counts: threadCounts,
     feedRevision: pendingRequestFeedRevision,
     computerSnapshots,
+    ...(githubPluginEffective ? { githubClient } : {}),
+    ...(projectCreateGithub?.cloneClient === undefined
+      ? {}
+      : { githubCloneClient: projectCreateGithub.cloneClient }),
     githubPullRequestCapability,
+    githubRepositoryCatalogueCapability,
     githubPluginEffective: firstPartyPluginsEffective.get("github-integration") === true,
     hostFederationTransports,
     hostResourceClient,
@@ -7314,6 +8083,12 @@ function LaunchedShell(
     workspace: controller.workspace,
   });
 
+  const homePinning = useHomePinningPort({
+    customization: controller.settings?.homeCards,
+    continuesHandovers: props.hostBridge !== undefined,
+    onCustomizationChange: (next) => void actions.updateSettings({ homeCards: next }),
+  });
+
   // Derived before the loading and recovery returns below: the window history
   // is a hook, and it must run on every render.
   // A reader (Board, Inbox, pull requests, issues, archive) is a page about
@@ -7336,7 +8111,8 @@ function LaunchedShell(
     automationCenterOpen ||
     agentsCenterOpen ||
     artifactLibraryOpen ||
-    imageLibraryOpen;
+    imageLibraryOpen ||
+    navigatorWorkspaceOpen;
   // Names the open reader, so a failed reader boundary clears when the sidebar
   // switches readers: that switch never renders with none open.
   const readerKey = [
@@ -7361,19 +8137,54 @@ function LaunchedShell(
     .join("");
   // Readers hide unrelated thread tools. Selecting a pull request explicitly
   // opens its Review beside that list, so the detail must remain visible.
-  const dockPresentedOpen =
-    dockOpen && (!readerOpen || (codePullRequestsOpen && projectPullRequestReviewOpen));
   // Environment is a card over the thread, so the stored and the presented
   // widths are the side panel's tools' and the panel is exactly them.
   const dockSplit = splitEnvironmentCard(displayedDockState);
+  // While the panel is held back the dock is on screen only as Environment's
+  // card: a thread with no card open shows nothing of it.
+  const dockPresentedOpen =
+    dockOpen &&
+    (!readerOpen || (codePullRequestsOpen && projectPullRequestReviewOpen)) &&
+    !(panelHeld && dockSplit.environmentTabId === undefined);
   const dockEnvironmentOpen = !isNarrow && dockSplit.environmentTabId !== undefined;
   // The panel takes a column of the stage only for its tools, or when its
   // toggle asked for it: with nothing but Environment open, the card floats
   // and the thread keeps the whole sheet. The thread's header reads the panel
-  // as shown only then.
+  // as shown only then. Held back, it takes none though it holds tools.
   const dockColumnOpen =
     dockPresentedOpen &&
+    !panelHeld &&
     !(dockEnvironmentOpen && dockSplit.toolTabIds.length === 0 && !emptyPanelAsked);
+  // Maximize covers the thread column and the bottom panel with the side panel
+  // (maintainer decision, 2026-12-10). It belongs to the thread it was asked on
+  // and is never stored: hiding the panel, choosing another thread or a reader,
+  // closing the last tool or a narrow window each end it, so the next time the
+  // panel shows it is beside the thread as before.
+  // Keyed like `emptyPanelAsked`: a panel with no thread (a standalone tab) is "".
+  const [sidePanelMaximizedFor, setSidePanelMaximizedFor] = useState<string>();
+  const maximizeKey = dockThreadKey ?? "";
+  const sidePanelMaximizable =
+    !isNarrow && !readerOpen && dockColumnOpen && dockSplit.toolTabIds.length > 0;
+  const sidePanelMaximized =
+    sidePanelMaximizable &&
+    sidePanelMaximizedFor !== undefined &&
+    sidePanelMaximizedFor === maximizeKey;
+  useEffect(() => {
+    if (sidePanelMaximizedFor !== undefined && !sidePanelMaximized) {
+      setSidePanelMaximizedFor(undefined);
+    }
+  }, [sidePanelMaximized, sidePanelMaximizedFor]);
+  // Showing the side panel's column on a wide window unmounts the header toggle
+  // that was pressed: both toggles move to the panel's bar. Focus follows the
+  // toggle there; without this the press left it on the document body. It is
+  // the column that moves the toggles, so the column is what this follows.
+  useEffect(() => {
+    const held = dockToggleHeldFocus.current;
+    dockToggleHeldFocus.current = false;
+    if (!dockColumnOpen || !held) return;
+    if (document.activeElement !== null && document.activeElement !== document.body) return;
+    document.querySelector<HTMLElement>('.side-panel-bar [data-panel-toggle="side"]')?.focus();
+  }, [dockColumnOpen]);
   // The bottom panel steps aside for the same reason, and it had not been:
   // a terminal opened on a thread kept a quarter of the viewport on Board,
   // Inbox, and the pull request list, pages that are about many threads and
@@ -7412,6 +8223,7 @@ function LaunchedShell(
           dockOpen,
           narrow: isNarrow,
           dockPresentedOpen,
+          panelShown: dockColumnOpen,
           bottomHeld: bottomHeldSurfaces,
           ...(bottomPanelAvailable && !isNarrow
             ? { bottomAccepts: bottomPanelSurfaces.map((surface) => surface.id) }
@@ -7550,20 +8362,58 @@ function LaunchedShell(
   const paneDockTools = useMemo<PaneDockTools>(
     () => ({
       model: dockToolButtons,
+      ...(activePaneId === undefined ? {} : { activePaneId }),
+      narrow: isNarrow,
       sidePanelShown: dockColumnOpen,
-      ...(bottomPanelToggled ? { bottomPanelShown: bottomPanelPresentedOpen } : {}),
+      // Maximized, the bottom panel is covered, so its button offers to show it.
+      ...(bottomPanelToggled
+        ? { bottomPanelShown: bottomPanelPresentedOpen && !sidePanelMaximized }
+        : {}),
       onPress: actions.pressPaneDockTool,
       onMenuAction: actions.runDockToolMenu,
-      onTogglePanel: actions.togglePanelFromPane,
+      onTogglePanel: (
+        paneId: PaneId,
+        panel: ThreadPanel,
+        opener: HTMLElement,
+        fromRest: boolean,
+      ) => {
+        // Showing the bottom panel while the side panel covers it restores the
+        // side panel; a panel already open then simply stands in view, so the
+        // press never looks like it did nothing.
+        if (panel === "bottom" && sidePanelMaximized) {
+          setSidePanelMaximizedFor(undefined);
+          if (bottomPanelPresentedOpen) return;
+        }
+        actions.togglePanelFromPane(paneId, panel, opener, fromRest);
+      },
+      ...(sidePanelMaximizable
+        ? {
+            sidePanelMaximized,
+            onToggleSidePanelMaximized: () =>
+              setSidePanelMaximizedFor(sidePanelMaximized ? undefined : maximizeKey),
+          }
+        : {}),
     }),
-    [actions, bottomPanelPresentedOpen, bottomPanelToggled, dockColumnOpen, dockToolButtons],
+    [
+      actions,
+      activePaneId,
+      bottomPanelPresentedOpen,
+      bottomPanelToggled,
+      dockColumnOpen,
+      maximizeKey,
+      dockToolButtons,
+      isNarrow,
+      sidePanelMaximizable,
+      sidePanelMaximized,
+    ],
   );
   useSidePanelToggleShortcut(() => {
-    // Only where a thread has a side panel: its header then holds the toggle.
+    // Only where a thread has a side panel: its toggle lives on the expanded
+    // side panel bar or at the end of the focused thread header.
     if (allDockToolButtons(dockToolButtons).length === 0) return;
     const opener =
       document.querySelector<HTMLElement>(
-        '.workspace-pane[data-active="true"] [data-panel-toggle="side"]',
+        '.side-panel-bar [data-panel-toggle="side"], .workspace-pane[data-active="true"] [data-panel-toggle="side"]',
       ) ?? document.activeElement;
     if (opener instanceof HTMLElement) toggleDock(opener);
   });
@@ -7784,6 +8634,70 @@ function LaunchedShell(
     if (opens === "home") openHome();
   });
 
+  const promptLinkScope = useMemo(
+    () => ({
+      projects: projectController.allProjects,
+      instances: providerController.instances,
+    }),
+    [projectController.allProjects, providerController.instances],
+  );
+  const canRestoreTodoSource = useCallback(
+    (source: ComposerStashTodo): boolean =>
+      todoList.read.status === "ready" &&
+      String(todoList.read.view.hostId) === source.listHostId &&
+      todoList.read.view.todos.some(
+        (todo) => String(todo.id) === source.todoId && todo.state === "open",
+      ),
+    [todoList.read],
+  );
+  const settlePendingSavedDraft = useCallback(() => setPendingSavedDraft(undefined), []);
+  const pendingSavedDraftProp = useMemo(
+    () =>
+      pendingSavedDraft === undefined
+        ? undefined
+        : {
+            entry: pendingSavedDraft,
+            onSettled: settlePendingSavedDraft,
+          },
+    [pendingSavedDraft, settlePendingSavedDraft],
+  );
+  const changeDraftTodoSource = useCallback(
+    (source: ComposerStashTodo | undefined) =>
+      setTodoStart(
+        source === undefined
+          ? undefined
+          : {
+              ...source,
+              mode: activeMode,
+              ...(frontDraft === undefined ? {} : { draft: frontDraft }),
+              ...(frontDraftProjectId === undefined ? {} : { projectId: frontDraftProjectId }),
+            },
+      ),
+    [activeMode, frontDraft, frontDraftProjectId],
+  );
+  const matchingTodoStart =
+    frontDraft !== undefined && todoStart?.draft === frontDraft ? todoStart : undefined;
+  const draftTodoSourceProp = useMemo(
+    () =>
+      frontDraft === undefined
+        ? undefined
+        : {
+            draft: frontDraft,
+            seed: matchingTodoStart?.seed,
+            current:
+              matchingTodoStart === undefined
+                ? undefined
+                : {
+                    todoId: matchingTodoStart.todoId,
+                    title: matchingTodoStart.title,
+                    listHostId: matchingTodoStart.listHostId,
+                  },
+            canRestore: canRestoreTodoSource,
+            change: changeDraftTodoSource,
+          },
+    [frontDraft, matchingTodoStart, canRestoreTodoSource, changeDraftTodoSource],
+  );
+
   if (controller.status === "loading") {
     return (
       <main className="shell-boundary">
@@ -7923,22 +8837,25 @@ function LaunchedShell(
     archivedChatSearch.status,
   );
   const threadSearchContentListing = threadSearchContentListingForStatus(transcriptSearch.status);
-  const threadSearchProjects = [
+  const threadSearchProjects = listedProjects([
     ...projectController.projects,
     ...projectController.archivedProjects,
-  ].map((project) => ({ id: String(project.id), name: project.name }));
+  ]).map((project) => ({ id: String(project.id), name: project.name }));
 
   const activeSurface = searchOpen
     ? "Search threads"
-    : activeSurfaceTitle(
-        controller.workspace.layouts[activeMode],
-        controller.workspace.activePaneIds[activeMode],
-        navigationModel.liveThreadTitles,
-      );
+    : navigatorWorkspaceOpen
+      ? "Navigator"
+      : activeSurfaceTitle(
+          controller.workspace.layouts[activeMode],
+          controller.workspace.activePaneIds[activeMode],
+          navigationModel.liveThreadTitles,
+        );
   const visibleComputerUseSessions =
     controller.settingsOpen ||
     zen.active ||
     homeOpen ||
+    navigatorWorkspaceOpen ||
     railPlaceholder !== undefined ||
     codeBoardOpen ||
     codePullRequestsOpen ||
@@ -8019,7 +8936,7 @@ function LaunchedShell(
     command: (expectedVersion: WorkThread["version"]) => WorkThreadCommand,
   ): Promise<void> {
     const outcome = await tryWorkRestCommand(threadId, command);
-    if (outcome.status === "refused") setThreadExportNotice(outcome.message);
+    if (outcome.status === "refused") setWindowNotice(couldNotDo(outcome.message));
   }
 
   function pinChatThreadInPane(threadId: string): void {
@@ -8254,10 +9171,13 @@ function LaunchedShell(
       failedProjectAutoOpens.current.add(project.id);
       if (!needsProjectSurface)
         await controller.openProject(project.id, project.type, project.name);
-      setThreadExportNotice(
-        codeController.lastExecuteError.current?.message ??
+      setWindowNotice({
+        title: "Couldn't open the Project conversation",
+        detail:
+          codeController.lastExecuteError.current?.message ??
           "The Project conversation could not be opened.",
-      );
+        tone: "warning",
+      });
       return;
     }
     failedProjectAutoOpens.current.delete(project.id);
@@ -8341,42 +9261,38 @@ function LaunchedShell(
     setGithubIssuesOpen(false);
     setLinearIssuesOpen(false);
     setArchiveOpen(false);
+    setNavigatorOpen(false);
   }
 
   /** New coordinator: an ordinary Code draft whose thread becomes a coordinator. */
   async function openCoordinatorDraftInProject(projectId: ProjectId) {
-    await openDraftInProject(projectId);
-    setPendingDraftCoordinator(projectId);
-    setPendingDraftCoordinatorChoices({});
+    await openDraftInProject(projectId, { coordinator: true });
   }
 
   async function openDraftInProject(
     projectId: ProjectId,
-    options?: { readonly startFrom?: boolean | undefined },
-  ) {
+    options?: {
+      readonly coordinator?: boolean;
+      readonly startFrom?: boolean | undefined;
+      readonly takeIn?: SavedComposerDraft | undefined;
+    },
+  ): Promise<boolean> {
     const serverProject = serverCodeProjectFor(serverCodeProjects.projects, projectId);
     if (serverProject !== undefined) {
-      await openDraftInKnownProject(
-        serverProject.projectId,
-        "code",
-        serverProject.name,
-        options?.startFrom,
-      );
-      return;
+      return openDraftInKnownProject(serverProject.projectId, "code", serverProject.name, options);
     }
     const serverWorkProject = serverCodeProjectFor(serverCodeProjects.workProjects, projectId);
     if (serverWorkProject !== undefined) {
-      await openDraftInKnownProject(
+      return openDraftInKnownProject(
         serverWorkProject.projectId,
         "work",
         serverWorkProject.name,
-        options?.startFrom,
+        options,
       );
-      return;
     }
     const project = projectController.allProjects.find((candidate) => candidate.id === projectId);
-    if (project === undefined || project.lifecycle !== "active") return;
-    await openDraftInKnownProject(project.id, project.type, project.name, options?.startFrom);
+    if (project === undefined || project.lifecycle !== "active") return false;
+    return openDraftInKnownProject(project.id, project.type, project.name, options);
   }
 
   // Used right after creation, when the Project is not yet in this render's
@@ -8385,8 +9301,20 @@ function LaunchedShell(
     projectId: ProjectId,
     mode: OctantMode,
     _name: string,
-    startFrom?: boolean,
-  ) {
+    options?: {
+      readonly coordinator?: boolean;
+      readonly startFrom?: boolean | undefined;
+      readonly takeIn?: SavedComposerDraft | undefined;
+    },
+  ): Promise<boolean> {
+    // The draft being left is kept under the Project it was in before this
+    // one is named.
+    const outcome = resetNewTaskDraft(mode, undefined, "keep", options?.takeIn);
+    const kept = "then" in outcome ? await outcome : outcome;
+    if (kept.status !== "kept" && kept.status !== "nothing") return false;
+    if (mode === "code" && options?.coordinator) {
+      setPendingDraftCoordinator(projectId);
+    }
     // The draft carries its Project itself. Opening the Project first put its
     // overview on screen for a frame before the draft replaced it, which read
     // as an old page flashing past every time a task was started from a row.
@@ -8399,13 +9327,18 @@ function LaunchedShell(
     // The branch-start intent belongs to exactly this draft: keyed to the
     // Project it was opened for and cleared for every other way a draft
     // opens, so a later same-Project draft does not inherit it.
-    setDraftStartFrom(startFrom === true ? { projectId: String(projectId) } : undefined);
+    setDraftStartFrom(options?.startFrom === true ? { projectId: String(projectId) } : undefined);
     // A new draft starts clean: a prompt seeded by an earlier PR-review
     // handoff must not reappear as this draft's text.
     setDraftError(undefined);
     setDraftPendingMessage(undefined);
-    resetNewTaskDraft(mode);
+    // The selection is the open draft's Project for everything that outlives
+    // the draft's surface: keeping it, its Drafts row and New thread's way
+    // back. A draft opened from a Project's row named only its surface, so it
+    // was kept and listed under the Project picked before it.
+    setDraftProjectSelection((current) => ({ ...current, [mode]: projectId }));
     await controller.openDraftThread(mode, projectId);
+    return true;
   }
 
   // The global New thread action starts a clean draft. Project-scoped actions
@@ -8436,23 +9369,110 @@ function LaunchedShell(
     setDraftStartFrom(undefined);
   }
 
-  function openDraftInActiveProject(mode: "work" | "code") {
-    closeWorkspaceReaders();
-    setDraftStartFrom(undefined);
-    setDraftError(undefined);
-    setDraftPendingMessage(undefined);
-    resetNewTaskDraft(mode);
-    setDraftProjectSelection(({ [mode]: _previous, ...rest }) => rest);
-    void controller.openDraftThread(mode);
+  function openDraftInActiveProject(mode: "work" | "code"): boolean | Promise<boolean> {
+    return afterDraftKept(resetNewTaskDraft(mode), () => {
+      closeWorkspaceReaders();
+      setDraftStartFrom(undefined);
+      setDraftError(undefined);
+      setDraftPendingMessage(undefined);
+      setDraftProjectSelection(({ [mode]: _previous, ...rest }) => rest);
+      void controller.openDraftThread(mode);
+    });
   }
 
-  // Every other way to ask for a new thread (the command palette, thread
-  // search, the menu bar's Start new agent) starts the same clean draft as the
-  // sidebar's New task. Opening the draft alone kept the last draft's text and
-  // a branch a Start a fix had handed it.
-  function startNewThreadDraft(mode: OctantMode) {
-    if (mode === "chat") createChat();
-    else openDraftInActiveProject(mode);
+  // Every way to ask for a new thread (the compose buttons, Mod+N, the
+  // command palette, thread search, the menu bar's Start new agent) asks for a
+  // Project first, from a list over the window (maintainer decision,
+  // 2026-12-05). A draft that already holds words is where the person was, so
+  // New thread returns to it instead. A mode with no Project to list opens the
+  // draft at once, where its own picker can add a folder. Never return to a
+  // draft of the other kind. Keep its words when the new draft opens.
+  function startNewThreadDraft(mode: OctantMode, coordinator = false) {
+    const asksForCoordinator = coordinator && mode === "code";
+    if (
+      newThreadDraftHasContent(newTaskDrafts, mode) &&
+      (mode !== "code" || asksForCoordinator === hasCoordinatorDraft)
+    ) {
+      closeWorkspaceReaders();
+      void controller.openDraftThread(mode, draftProjectSelection[mode]);
+      return;
+    }
+    if (!asksForCoordinator && newThreadProjectChoices(mode).length === 0) {
+      openNewThreadIn(mode, undefined);
+      return;
+    }
+    setNewThreadProjectList({ mode, coordinator: asksForCoordinator });
+  }
+
+  function startNewThread() {
+    startNewThreadDraft(activeMode);
+  }
+
+  function startNewCoordinator() {
+    if (activeMode === "code") startNewThreadDraft("code", true);
+  }
+
+  /** The Projects New thread's list offers in a mode: the active ones of that mode. */
+  function newThreadProjectChoices(mode: OctantMode): ReadonlyArray<NewThreadProjectChoice> {
+    return projectController.allProjects.flatMap((project) =>
+      project.type !== mode || project.lifecycle !== "active" || isScratchProject(project)
+        ? []
+        : [
+            {
+              id: project.id,
+              name: project.name,
+              location: "Local",
+              folder: project.type === "chat" ? "" : project.binding.canonicalRoot,
+            },
+          ],
+    );
+  }
+
+  /** Opens a ready draft in the Project picked from New thread's list, or with none. */
+  function openNewThreadIn(
+    mode: OctantMode,
+    projectId: ProjectId | undefined,
+    start?: { readonly takeIn?: SavedComposerDraft; readonly coordinator?: boolean },
+  ) {
+    const takeIn = start?.takeIn;
+    setNewThreadProjectList(undefined);
+    if (projectId !== undefined) {
+      // New coordinator asked for the Project and opens its draft there.
+      if (start?.coordinator === true) {
+        void openCoordinatorDraftInProject(projectId);
+        return;
+      }
+      void openDraftInProject(projectId, { takeIn });
+      return;
+    }
+    void afterDraftKept(resetNewTaskDraft(mode, undefined, "keep", takeIn), () => {
+      closeWorkspaceReaders();
+      setDraftStartFrom(undefined);
+      setDraftError(undefined);
+      setDraftPendingMessage(undefined);
+      setDraftProjectSelection(({ [mode]: _previous, ...rest }) => rest);
+      void controller.openDraftThread(
+        mode,
+        undefined,
+        mode === "chat" ? { unfiled: true } : undefined,
+      );
+    });
+  }
+
+  /**
+   * A Draft row opens its draft in New thread, in the Project it was kept
+   * from. What the composer held is kept first, then the draft is taken in.
+   */
+  function openSavedNewThreadDraft(entry: SavedComposerDraft) {
+    const mode = entry.source.mode;
+    const projectId = entry.source.projectId;
+    const project =
+      projectId === null
+        ? undefined
+        : projectController.allProjects.find(
+            (candidate) => String(candidate.id) === projectId && !isScratchProject(candidate),
+          );
+    openNewThreadIn(mode, project?.id, { takeIn: entry });
   }
 
   function createChat(
@@ -8461,15 +9481,17 @@ function LaunchedShell(
     paneId?: PaneId,
     extensionSelections?: ReadonlyArray<import("@octant/contracts/extensions").ExtensionSelection>,
     attachments?: ReadonlyArray<File>,
+    stay?: import("./composer/draftStartStay").DraftStartStay,
   ): Promise<boolean | void> | void {
     if (prompt === undefined || prompt.trim() === "") {
-      closeWorkspaceReaders();
-      setDraftError(undefined);
-      setDraftPendingMessage(undefined);
-      resetNewTaskDraft("chat", paneId);
-      setDraftProjectSelection(({ chat: _previous, ...rest }) => rest);
-      void controller.openDraftThread("chat");
-      return;
+      const done = afterDraftKept(resetNewTaskDraft("chat", paneId), () => {
+        closeWorkspaceReaders();
+        setDraftError(undefined);
+        setDraftPendingMessage(undefined);
+        setDraftProjectSelection(({ chat: _previous, ...rest }) => rest);
+        void controller.openDraftThread("chat");
+      });
+      return typeof done === "boolean" ? undefined : done;
     }
     return handleDraftCreateThread(
       "chat",
@@ -8486,6 +9508,9 @@ function LaunchedShell(
       undefined,
       modelOptionValues,
       paneId,
+      undefined,
+      undefined,
+      stay,
     );
   }
 
@@ -8680,7 +9705,8 @@ function LaunchedShell(
     // see Code Projects that already exist, or Switch to Code also opens an
     // unscoped draft over the Code workspace.
     const hasProject = projectController.allProjects.some(
-      (project) => project.type === mode && project.lifecycle === "active",
+      (project) =>
+        project.type === mode && project.lifecycle === "active" && !isScratchProject(project),
     );
     if (!hasProject) {
       void controller.openDraftThread(mode);
@@ -8763,26 +9789,14 @@ function LaunchedShell(
         ? active
         : (document.querySelector<HTMLElement>('[data-rail-item="navigator"]') ??
           document.querySelector<HTMLElement>(".sidebar-profile .sidebar-item"));
+    closeWorkspaceReaders();
     setNavigatorOpen(true);
   }
-  function chooseNavigatorModel(defaultProvider: NavigatorAssistantModelRef) {
-    void controller.updateSettings({
-      navigatorAssistant: {
-        ...controller.settings?.navigatorAssistant,
-        defaultProvider,
-      },
-    });
-  }
   function closeNavigator() {
-    // The popover hands focus back itself. The panel only hides, and focus in
-    // a hidden panel would fall to the page, so it is handed back first.
-    if (navigatorInPanel && document.activeElement?.closest(".navigator-side-panel") != null) {
-      const opener = navigatorOpener.current;
-      (opener?.isConnected === true
-        ? opener
-        : document.querySelector<HTMLElement>('[data-rail-item="navigator"]')
-      )?.focus();
-    }
+    // Navigator stays mounted while hidden, so focus inside it is handed back
+    // (above, after the commit) and never drops to document.body.
+    navigatorReturnsFocus.current =
+      document.activeElement?.closest(".navigator-workspace-layer") != null;
     setNavigatorOpen(false);
   }
   function renameCodeThread(threadId: string, title: string): void {
@@ -8827,10 +9841,12 @@ function LaunchedShell(
           );
     if (target.kind === "project" && project === undefined) return;
     const mode: OctantMode = project?.type ?? "chat";
+    const outcome = resetNewTaskDraft(mode);
+    const kept = "then" in outcome ? await outcome : outcome;
+    if (kept.status !== "kept" && kept.status !== "nothing") return;
     closeWorkspaceReaders();
     setDraftError(undefined);
     setDraftPendingMessage(undefined);
-    resetNewTaskDraft(mode);
     const seed = todo.notes === "" ? todo.title : `${todo.title}\n\n${todo.notes}`;
     setPendingDraftPrompt(seed);
     setTodoStart({
@@ -8842,19 +9858,11 @@ function LaunchedShell(
       ...(project === undefined ? {} : { projectId: String(project.id) }),
     });
     // A Chat start files the thread in no Project, so the draft must not keep
-    // the Project the last Chat draft chose.
-    if (project === undefined) setDraftProjectSelection(({ chat: _previous, ...rest }) => rest);
-    await controller.openDraftThread(mode, project?.id);
-  }
-
-  function canRestoreTodoSource(source: ComposerStashTodo): boolean {
-    return (
-      todoList.read.status === "ready" &&
-      String(todoList.read.view.hostId) === source.listHostId &&
-      todoList.read.view.todos.some(
-        (todo) => String(todo.id) === source.todoId && todo.state === "open",
-      )
+    // the Project the last Chat draft chose; any other start names its own.
+    setDraftProjectSelection(({ [mode]: _previous, ...rest }) =>
+      project === undefined ? rest : { ...rest, [mode]: project.id },
     );
+    await controller.openDraftThread(mode, project?.id);
   }
 
   /**
@@ -8919,8 +9927,8 @@ function LaunchedShell(
     else await controller.openCodeThread(decodeCodeThreadId(threadId), title);
   }
 
-  // The To review tile, the start screen's review card, and the palette all
-  // land on the one page that lists the threads the tile counted.
+  // The start screen's review card and the palette land on the one page that
+  // lists the threads waiting for review.
   function openReview() {
     closeWorkspaceReaders();
     setReviewOpen(true);
@@ -9226,7 +10234,7 @@ function LaunchedShell(
           plannerReview.proposal.status !== "pending" ||
           input.prompt !== plannerReview.proposal.intent)
       ) {
-        showDraftError("The described planner proposal changed. Refresh it before approving.");
+        showDraftError("The coordinator’s proposal changed. Refresh it before approving.");
         return false;
       }
       if (codeController.bootstrap === undefined) {
@@ -9544,7 +10552,8 @@ function LaunchedShell(
     initiatingPaneId?: PaneId,
     terminalSession?: import("@octant/contracts").TerminalSessionImportRequest,
     workingFolder?: import("@octant/contracts").ThreadWorkingFolderChoice,
-  ): Promise<boolean | void> {
+    stay?: import("./composer/draftStartStay").DraftStartStay,
+  ): Promise<boolean> {
     const typedClaim = typedSendClaim(prompt);
     const sentFromTodo = todoStartOfSentDraft(mode);
     const paneToReset =
@@ -9552,17 +10561,34 @@ function LaunchedShell(
       (mode === "chat" || mode === "work" || mode === "code"
         ? controller.workspace?.activePaneIds[mode]
         : undefined);
-    setDraftCreating(true);
-    setDraftError(undefined);
-    setDraftPendingMessage(undefined);
-    setRailPlaceholder(undefined);
+    // A start the composer stays on (⌘↩) leaves the window on the draft: the
+    // thread is not opened, and a refusal goes to that composer, which is
+    // already the next draft.
+    let createdThreadId: string | undefined;
+    const showDraftError = (message: string | undefined): void => {
+      if (stay === undefined) setDraftError(message);
+      else if (message !== undefined)
+        stay.report({
+          status: "refused",
+          reason: message,
+          ...(createdThreadId === undefined ? {} : { threadId: createdThreadId }),
+        });
+    };
+    if (stay === undefined) {
+      setDraftCreating(true);
+      setDraftError(undefined);
+      setDraftPendingMessage(undefined);
+      setRailPlaceholder(undefined);
+    }
     let firstPromptAnnouncedFor: import("@octant/contracts").CodeThreadId | undefined;
     try {
       if (mode === "chat") {
         const draftSelection = preferredChatSelection;
         if (draftSelection === undefined && chatProviderGroups.length > 0) {
-          setDraftError("No visible Chat model is available. Re-enable a model in Settings first.");
-          return;
+          showDraftError(
+            "No visible Chat model is available. Re-enable a model in Settings first.",
+          );
+          return false;
         }
         const title = prompt.length > 60 ? `${prompt.slice(0, 57)}…` : prompt;
         const chatDraftProjectId =
@@ -9570,22 +10596,41 @@ function LaunchedShell(
           (controller.workspace === undefined || activePaneId === undefined
             ? undefined
             : activeDraftProjectId(controller.workspace.layouts.chat, activePaneId));
-        const result = await chatController.execute({
-          kind: "create-chat-thread",
-          title,
-          ...(chatDraftProjectId === undefined ? {} : { projectId: chatDraftProjectId }),
-          ...(issueContext === undefined ? {} : { issueContext }),
-          ...(linearIssueContext === undefined ? {} : { linearIssueContext }),
-        });
+        const submittedChatDraftGeneration = newTaskDrafts.generation(newThreadDraftScope("chat"));
+        const chatExecuteOptions = stay === undefined ? undefined : { silent: true as const };
+        const result = await chatController.execute(
+          {
+            kind: "create-chat-thread",
+            title,
+            ...(chatDraftProjectId === undefined ? {} : { projectId: chatDraftProjectId }),
+            ...(issueContext === undefined ? {} : { issueContext }),
+            ...(linearIssueContext === undefined ? {} : { linearIssueContext }),
+          },
+          chatExecuteOptions,
+        );
         if (result?.kind !== "thread-created") {
-          setDraftError(chatController.errorMessage ?? "The chat thread could not be created.");
-          return;
+          showDraftError(
+            chatController.lastExecuteError.current ??
+              chatController.errorMessage ??
+              "The chat thread could not be created.",
+          );
+          return false;
         }
+        createdThreadId = String(result.thread.id);
         await linkStartedTodo(sentFromTodo, "chat", String(result.thread.id));
         // Clear the pane that submitted this create. Welcome panes cannot
         // become active, and another Chat pane can be current by the time
-        // create finishes, so the caller passes the submitting pane.
-        resetNewTaskDraft("chat", paneToReset);
+        // create finishes, so the caller passes the submitting pane. A start
+        // the composer stays on already cleared it for the next draft.
+        if (stay === undefined) {
+          void resetNewTaskDraft(
+            "chat",
+            paneToReset,
+            "sent",
+            undefined,
+            submittedChatDraftGeneration,
+          );
+        }
         let thread = result.thread;
         if (
           draftSelection !== undefined &&
@@ -9593,40 +10638,58 @@ function LaunchedShell(
             thread.modelId !== draftSelection.modelId ||
             modelOptionValues !== undefined)
         ) {
-          const changed = await chatController.execute({
-            kind: "change-chat-provider",
-            threadId: thread.id,
-            expectedVersion: thread.version,
-            providerInstanceId: draftSelection.providerInstanceId,
-            modelId: draftSelection.modelId,
-            ...(modelOptionValues === undefined ? {} : { modelOptionValues }),
-          });
+          const changed = await chatController.execute(
+            {
+              kind: "change-chat-provider",
+              threadId: thread.id,
+              expectedVersion: thread.version,
+              providerInstanceId: draftSelection.providerInstanceId,
+              modelId: draftSelection.modelId,
+              ...(modelOptionValues === undefined ? {} : { modelOptionValues }),
+            },
+            chatExecuteOptions,
+          );
           if (changed?.kind !== "thread-updated") {
-            if (
-              await openCreatedChatThread(
-                thread.id,
-                thread.title,
-                prompt,
-                undefined,
-                typedClaim.typedByPerson === true,
-              )
-            ) {
-              chatController.reportError(
-                "The selected Chat provider and model could not be applied. Retry from the open thread.",
-              );
-              seedOpenedComposerDraft(
-                "chat",
-                String(thread.id),
-                prompt,
-                false,
-                typedClaim.typedByPerson === true,
-              );
+            if (stay === undefined) {
+              if (
+                await openCreatedChatThread(
+                  thread.id,
+                  thread.title,
+                  prompt,
+                  undefined,
+                  typedClaim.typedByPerson === true,
+                )
+              ) {
+                chatController.reportError(
+                  "The selected Chat provider and model could not be applied. Retry from the open thread.",
+                );
+                seedOpenedComposerDraft(
+                  "chat",
+                  String(thread.id),
+                  prompt,
+                  false,
+                  typedClaim.typedByPerson === true,
+                );
+              }
+              return true;
             }
-            return true;
+            seedOpenedComposerDraft(
+              "chat",
+              String(thread.id),
+              prompt,
+              (images ?? []).length > 0,
+              typedClaim.typedByPerson === true,
+            );
+            showDraftError(
+              chatController.lastExecuteError.current ??
+                "The selected Chat provider and model could not be applied. Open the thread to retry.",
+            );
+            return false;
           }
           thread = changed.thread;
         }
         if (
+          stay === undefined &&
           !(await openCreatedChatThread(
             thread.id,
             thread.title,
@@ -9661,45 +10724,64 @@ function LaunchedShell(
             attachmentIds.length === 0 || chatClient === undefined
               ? thread.version
               : (await chatClient.thread(thread.id)).thread.version;
-          const sent = await chatController.execute({
-            kind: "send-chat-turn",
-            ...(attachmentIds.length === 0 ? {} : { attachmentIds }),
-            ...(draftExtensionSelections.length === 0
-              ? {}
-              : { extensionSelections: draftExtensionSelections }),
-            threadId: thread.id,
-            expectedVersion,
-            prompt,
-            ...typedClaim,
-          });
+          const sent = await chatController.execute(
+            {
+              kind: "send-chat-turn",
+              ...(attachmentIds.length === 0 ? {} : { attachmentIds }),
+              ...(draftExtensionSelections.length === 0
+                ? {}
+                : { extensionSelections: draftExtensionSelections }),
+              threadId: thread.id,
+              expectedVersion,
+              prompt,
+              ...typedClaim,
+            },
+            chatExecuteOptions,
+          );
           if (sent === undefined) {
-            chatController.reportError(
-              "The first message could not be sent. Retry from the open thread.",
-            );
             seedOpenedComposerDraft(
               "chat",
               String(thread.id),
               prompt,
-              false,
+              stay !== undefined && (images ?? []).length > 0,
               typedClaim.typedByPerson === true,
             );
+            if (stay === undefined) {
+              chatController.reportError(
+                "The first message could not be sent. Retry from the open thread.",
+              );
+            } else {
+              showDraftError(
+                chatController.lastExecuteError.current ??
+                  "The thread was created, but its first message could not be sent.",
+              );
+            }
             // False keeps the files the welcome composer staged, so a failed
             // first send does not drop them along with the message.
             return false;
           }
-        } catch {
-          chatController.reportError(
-            "The first message could not be sent. Retry from the open thread.",
-          );
+        } catch (error) {
           seedOpenedComposerDraft(
             "chat",
             String(thread.id),
             prompt,
-            false,
+            stay !== undefined && (images ?? []).length > 0,
             typedClaim.typedByPerson === true,
           );
+          if (stay === undefined) {
+            chatController.reportError(
+              "The first message could not be sent. Retry from the open thread.",
+            );
+          } else {
+            showDraftError(
+              error instanceof Error && error.message !== ""
+                ? error.message
+                : "The thread was created, but its first message could not be sent.",
+            );
+          }
           return false;
         }
+        stay?.report({ status: "started", threadId: String(thread.id) });
       } else if (mode === "code") {
         const destinationHostId = refuseUnlessCreatableDestination({
           action: "create-code-thread",
@@ -9715,7 +10797,7 @@ function LaunchedShell(
         });
         if (resolution.kind === "unresolved-selection") {
           setDraftError(UNRESOLVED_DRAFT_PROJECT_MESSAGE);
-          return;
+          return false;
         }
         const project = resolution.project;
         // Two different problems wore one sentence. "No active Code Project"
@@ -9723,7 +10805,7 @@ function LaunchedShell(
         // real answer was that Code had not finished loading on this host.
         if (project?.type !== "code") {
           setDraftError("Choose a Code Project before starting a thread.");
-          return;
+          return false;
         }
         if (codeController.bootstrap === undefined) {
           setDraftError(
@@ -9734,7 +10816,7 @@ function LaunchedShell(
                 : { errorMessage: codeController.errorMessage }),
             }),
           );
-          return;
+          return false;
         }
         // A send can outrun the Project the user just chose. Wait for that
         // binding before asking for a checkout, so the request carries the
@@ -9743,7 +10825,7 @@ function LaunchedShell(
           await draftProjectBinding.current;
         } catch {
           setDraftError("That Project could not be selected. Choose it again before starting.");
-          return;
+          return false;
         }
 
         const prepared = await codeController.execute({
@@ -9755,11 +10837,11 @@ function LaunchedShell(
             codeController.lastExecuteError.current?.message ??
               checkoutNotPreparedMessage(project.name),
           );
-          return;
+          return false;
         }
         if (prepared.checkout.head.kind !== "branch") {
           setDraftError("Create or select a branch before starting a Code thread.");
-          return;
+          return false;
         }
         const codeDraftSelection = resolveDraftProviderSelection(
           codeProviderGroups,
@@ -9772,13 +10854,13 @@ function LaunchedShell(
           setDraftError(
             "No provider is available. Configure a provider before starting a Code thread.",
           );
-          return;
+          return false;
         }
         // The composer reads the outcome from the prompt and always sends one;
         // a thread never starts without a delivery target to be Done against.
         if (deliveryOutcome === undefined) {
           setDraftError("Confirm a delivery outcome before starting a Code thread.");
-          return;
+          return false;
         }
         const timestamp = new Date().toISOString();
         const title = prompt.length > 60 ? `${prompt.slice(0, 57)}…` : prompt;
@@ -9820,7 +10902,7 @@ function LaunchedShell(
         });
         if (created?.kind !== "thread-created") {
           setDraftError("The Code thread could not be created.");
-          return;
+          return false;
         }
         await linkStartedTodo(sentFromTodo, "code", String(created.thread.id));
         firstPromptAnnouncedFor = created.thread.id;
@@ -9856,56 +10938,97 @@ function LaunchedShell(
         const destinationHostId = refuseUnlessCreatableDestination({
           action: "create-work-thread",
           requiredCapability: "work",
-          onRefuse: (reason) => setDraftError(reason),
+          onRefuse: (reason) => showDraftError(reason),
         });
         if (destinationHostId === undefined) return false;
-        // A Work Project on a server is not in the Project catalog. Its thread
-        // is made against the binding the host derives for it, in its folder,
-        // with no issue, terminal session, or extension of this host.
-        const resolution = resolveWorkDraftProject({
-          draftProjectId,
-          serverProjects: serverCodeProjects.workProjects,
-          candidates: projectController.projects.filter(
-            (
-              candidate,
-            ): candidate is Extract<
-              (typeof projectController.projects)[number],
-              { type: "work" }
-            > => candidate.type === "work",
-          ),
-          activeProject: activeWorkProject,
-        });
-        if (resolution.kind === "unresolved-selection") {
-          setDraftError(UNRESOLVED_DRAFT_PROJECT_MESSAGE);
-          return false;
-        }
-        const serverWorkProject = resolution.kind === "server" ? resolution.project : undefined;
-        const project =
-          resolution.kind === "server"
-            ? {
-                id: resolution.project.projectId,
-                bindingRevisionId: resolution.project.bindingRevisionId,
-              }
-            : resolution.project?.type === "work"
-              ? resolution.project
-              : undefined;
-        if (project === undefined) {
-          setDraftError("No active Work Project is available.");
-          return false;
-        }
         const providerInstanceId = workProviderChoice?.instanceId;
         const modelId = workProviderChoice?.modelId;
-        if (providerInstanceId === undefined || modelId === undefined) {
-          setDraftError("No provider is available. Configure a provider before starting a thread.");
-          return false;
+        const title = prompt.length > 60 ? `${prompt.slice(0, 57)}…` : prompt;
+        const useScratchFolder =
+          draftProjectId === undefined &&
+          String(destinationHostId) === String(LOCAL_HOST_ID) &&
+          hostPlatform !== "win32";
+        let project:
+          | { readonly id: ProjectId; readonly bindingRevisionId: BindingRevisionId }
+          | undefined;
+        let onServer = false;
+        let scratchWarning: string | undefined;
+        if (useScratchFolder) {
+          // Verify a provider is ready before making a folder on disk so a
+          // refused start never leaves an empty scratch folder behind.
+          if (providerInstanceId === undefined || modelId === undefined) {
+            showDraftError(
+              "No provider is available. Configure a provider before starting a thread.",
+            );
+            return false;
+          }
+          const createdScratch = await projectController.createScratch(title, destinationHostId);
+          if (createdScratch.status === "refused") {
+            showDraftError(createdScratch.message);
+            return false;
+          }
+          const latestRevision = createdScratch.project.bindingHistory.at(-1);
+          if (latestRevision === undefined) {
+            showDraftError("The thread's folder is not available.");
+            return false;
+          }
+          project = {
+            id: createdScratch.project.id,
+            bindingRevisionId: latestRevision.revisionId,
+          };
+          scratchWarning = createdScratch.warning;
+        } else {
+          // A Work Project on a server is not in the Project catalog. Its thread
+          // is made against the binding the host derives for it, in its folder,
+          // with no issue, terminal session, or extension of this host.
+          const resolution = resolveWorkDraftProject({
+            draftProjectId,
+            serverProjects: serverCodeProjects.workProjects,
+            candidates: projectController.projects.filter(
+              (
+                candidate,
+              ): candidate is Extract<
+                (typeof projectController.projects)[number],
+                { type: "work" }
+              > => candidate.type === "work" && !isScratchProject(candidate),
+            ),
+            activeProject: activeWorkProject,
+          });
+          if (resolution.kind === "unresolved-selection") {
+            showDraftError(UNRESOLVED_DRAFT_PROJECT_MESSAGE);
+            return false;
+          }
+          const serverWorkProject = resolution.kind === "server" ? resolution.project : undefined;
+          onServer = serverWorkProject !== undefined;
+          project =
+            resolution.kind === "server"
+              ? {
+                  id: resolution.project.projectId,
+                  bindingRevisionId: resolution.project.bindingRevisionId,
+                }
+              : resolution.project?.type === "work"
+                ? {
+                    id: resolution.project.id,
+                    bindingRevisionId: resolution.project.bindingRevisionId,
+                  }
+                : undefined;
+          if (project === undefined) {
+            showDraftError("No active Work Project is available.");
+            return false;
+          }
+          if (providerInstanceId === undefined || modelId === undefined) {
+            showDraftError(
+              "No provider is available. Configure a provider before starting a thread.",
+            );
+            return false;
+          }
         }
-        const onServer = serverWorkProject !== undefined;
         const bindingRevisionId = project.bindingRevisionId;
         const created = await workThreadClient.execute({
           kind: "create-work-thread",
           threadId: decodeWorkThreadId(globalThis.crypto.randomUUID()),
           projectId: project.id,
-          title: prompt.length > 60 ? `${prompt.slice(0, 57)}…` : prompt,
+          title,
           providerInstanceId,
           modelId,
           ...(modelOptionValues === undefined ? {} : { modelOptionValues }),
@@ -9917,18 +11040,28 @@ function LaunchedShell(
           ...(terminalSession === undefined || onServer ? {} : { terminalSession }),
         });
         if (!("kind" in created) || created.kind !== "thread-created") {
-          setDraftError("The thread could not be created.");
+          showDraftError("The thread could not be created.");
           return false;
         }
+        createdThreadId = String(created.thread.id);
         await linkStartedTodo(sentFromTodo, "work", String(created.thread.id));
-        await controller.openWorkThread(
-          created.thread.id,
-          created.thread.title,
-          undefined,
-          created.thread.projectId,
-        );
+        if (stay === undefined) {
+          await controller.openWorkThread(
+            created.thread.id,
+            created.thread.title,
+            undefined,
+            created.thread.projectId,
+          );
+        }
+        if (scratchWarning !== undefined) {
+          threadNotices.say(String(created.thread.id), {
+            tone: "warning",
+            text: scratchWarning,
+          });
+        }
         await workNavigation.refresh();
         let firstTurnFailed = false;
+        let firstTurnFailureReason: string | undefined;
         try {
           const attachmentIds = await stageWorkImages(created.thread.id, images ?? []);
           const started = await workTurnClient.startFirstTurn({
@@ -9961,8 +11094,13 @@ function LaunchedShell(
               : { threadMentionIds }),
           });
           firstTurnFailed = started.kind !== "accepted";
-        } catch {
+          if (started.kind !== "accepted" && started.message !== "") {
+            firstTurnFailureReason = started.message;
+          }
+        } catch (error) {
           firstTurnFailed = true;
+          firstTurnFailureReason =
+            error instanceof Error && error.message !== "" ? error.message : undefined;
         }
         if (firstTurnFailed) {
           seedOpenedComposerDraft(
@@ -9972,6 +11110,16 @@ function LaunchedShell(
             (images ?? []).length > 0,
             typedClaim.typedByPerson === true,
           );
+          if (stay !== undefined) {
+            showDraftError(
+              firstTurnFailureReason ??
+                "The thread was created, but its first turn could not be started.",
+            );
+            return false;
+          }
+        } else if (stay !== undefined) {
+          void workNavigation.refresh();
+          stay.report({ status: "started", threadId: String(created.thread.id) });
         }
       }
       return true;
@@ -9989,11 +11137,13 @@ function LaunchedShell(
         error instanceof Error && error.message.trim() !== ""
           ? error.message
           : "Review the provider and project status.";
-      setDraftError(`The thread could not be created. ${detail}`);
+      showDraftError(`The thread could not be created. ${detail}`);
       return false;
     } finally {
-      setDraftCreating(false);
-      setDraftPendingMessage(undefined);
+      if (stay === undefined) {
+        setDraftCreating(false);
+        setDraftPendingMessage(undefined);
+      }
     }
   }
 
@@ -10069,12 +11219,16 @@ function LaunchedShell(
       });
     } catch {
       // The reply was lost, not necessarily the start.
-      setThreadExportNotice("The Project terminal could not be started.");
+      setWindowNotice({
+        title: "Project terminal",
+        detail: "The Project terminal could not be started.",
+        tone: "warning",
+      });
       await stop();
       return undefined;
     }
     if (started.kind === "project-terminal-refused") {
-      setThreadExportNotice(started.message);
+      setWindowNotice({ title: "Project terminal", detail: started.message, tone: "warning" });
       return undefined;
     }
     if (started.kind !== "project-terminal" || started.terminal.state !== "running") {
@@ -10194,7 +11348,7 @@ function LaunchedShell(
     narrow: isNarrow,
     dock: {
       threadId: dockThread?.mode === "code" ? dockThread.threadId : undefined,
-      open: dockPresentedOpen,
+      open: dockPresentedOpen && !panelHeld,
       tabs: displayedDockState.tabs,
     },
     bottom: {
@@ -10210,6 +11364,7 @@ function LaunchedShell(
     activeMode,
     modes: enabledModes(controller.settings),
     onSelectMode: handleSelectMode,
+    onNewCoordinator: startNewCoordinator,
     onNewThread: () => startNewThreadDraft(activeMode),
     onOpenSearch: openThreadSearch,
     onOpenSettings: () => void openSettingsVisible(),
@@ -10309,7 +11464,12 @@ function LaunchedShell(
       })),
     onOpenThread: openCommandThread,
     projects: projectController.projects
-      .filter((project) => project.lifecycle === "active" && enabledProjectTypes.has(project.type))
+      .filter(
+        (project) =>
+          project.lifecycle === "active" &&
+          enabledProjectTypes.has(project.type) &&
+          !isScratchProject(project),
+      )
       .map((project) => ({
         projectId: String(project.id),
         name: project.name,
@@ -10361,7 +11521,16 @@ function LaunchedShell(
   // controller and view reach the dock only while a tool that declares reading
   // them is open, so a tool that shows nothing of a streaming turn sits still.
   const presentedToolSurfaces: ReadonlyArray<RightUtilityDockSurfaceId> = [
-    ...(dockPresentedOpen ? [...new Set(dockShownTabs.map((tab) => tab.surface))] : []),
+    ...(dockPresentedOpen
+      ? [
+          ...new Set(
+            dockShownTabs
+              .map((tab) => tab.surface)
+              // Held back, only Environment's card is on screen.
+              .filter((surface) => !panelHeld || surface === "environment"),
+          ),
+        ]
+      : []),
     ...(bottomPanelPresentedOpen && activeBottomSurface !== undefined
       ? [activeBottomSurface.id]
       : []),
@@ -10519,6 +11688,7 @@ function LaunchedShell(
               activeMode={activeMode}
               presentedSidebarCollapsed={presentedSidebarCollapsed}
               setSidebarCollapsed={setSidebarCollapsedPersistent}
+              sidePanelOpen={dockColumnOpen}
               windowHistory={windowHistory}
               zenRecoveryNeeded={zen.recoveryNeeded}
             />
@@ -10541,34 +11711,11 @@ function LaunchedShell(
                 onSidebarCollapsedChange: (collapsed: boolean) =>
                   setSidebarCollapsedPersistent(collapsed, { keepFocus: true }),
               })}
-          {...(navigatorInPanel && navigatorAvailable
-            ? {
-                navigatorPanelOpen: navigatorOpen,
-                navigatorPanel: (
-                  <NavigatorSidePanel
-                    controller={navigatorAssistant}
-                    {...(navigatorConversation === undefined
-                      ? {}
-                      : { conversation: navigatorConversation })}
-                    onActivity={navigatorActivity.note}
-                    onChooseModel={chooseNavigatorModel}
-                    onClose={closeNavigator}
-                    onOpenSettings={(target) => void controller.openSettings(target)}
-                    open={navigatorOpen}
-                    {...(navigatorPageThread === undefined
-                      ? {}
-                      : { pageThread: navigatorPageThread })}
-                  >
-                    {/* Beside the thread a row opens next to Navigator, which stays. */}
-                    {navigatorActiveWork(() => {})}
-                  </NavigatorSidePanel>
-                ),
-              }
-            : {})}
           sidebarCollapsed={presentedSidebarCollapsed}
           sidebarRail={sidebarRail}
           sidebarRailBeside={sidebarRailBeside}
           sidebarVibrancyMode={presentedShellSettings?.sidebarBackground.vibrancyMode ?? "off"}
+          workspaceMaterial={presentedShellSettings?.workspaceMaterial ?? "opaque"}
           showThreadProviderIcons={controller.settings.showThreadProviderIcons}
           transcriptTextSize={controller.settings.transcriptTextSize}
           transcriptWidth={controller.settings.transcriptWidth}
@@ -10579,12 +11726,14 @@ function LaunchedShell(
                 source={sidebarPendingRequests}
               >
                 <SidebarContainer
+                  drafts={sidebarDrafts}
                   zenEnabled={zen.enabled}
                   threadSearchFocusRequest={threadSearchFocusRequest}
                   actions={actions}
                   {...(activeChatThreadId === undefined ? {} : { activeChatThreadId })}
                   {...(activeCodeThreadId === undefined ? {} : { activeCodeThreadId })}
                   activeMode={activeMode}
+                  coordinatorFilter={coordinatorFilter}
                   {...(activeProjectId === undefined ? {} : { activeProjectId })}
                   {...(activeSidebarDestination === undefined ? {} : { activeSidebarDestination })}
                   homeActive={homeOpen}
@@ -10638,7 +11787,6 @@ function LaunchedShell(
                   sidebarRail={sidebarRail}
                   sidebarRailBeside={sidebarRailBeside}
                   whatsNew={whatsNew}
-                  sidebarTileCounts={sidebarTileCounts}
                   {...(projectThreadsAccess.errorMessage === undefined
                     ? {}
                     : { threadErrorMessage: projectThreadsAccess.errorMessage })}
@@ -10656,6 +11804,7 @@ function LaunchedShell(
           sidebarWidth={sidebarWidth}
           splitPrimaryMinimum={dockSplitPrimaryMinimum}
           wideContextOpen={!isNarrow && dockColumnOpen}
+          sidePanelMaximized={sidePanelMaximized}
           dockTileColumns={dockColumnOpen ? dockToolColumns : 1}
           {...(dockColumnOpen && dockTwoColumnWidth !== undefined
             ? { contextSidebarTwoColumnWidth: dockTwoColumnWidth }
@@ -10663,8 +11812,24 @@ function LaunchedShell(
           workspace={
             <ThreadNativeSetupProvider services={threadNativeSetupServices}>
               <ThreadNotesProvider services={launchedClients.threadNotesClient}>
-                <div className="primary-workspace-layer">
-                  {readerOpen ? (
+                <div className="primary-workspace-layer" inert={sidePanelMaximized || undefined}>
+                  {navigatorAvailable ? (
+                    <NavigatorSidePanel
+                      controller={navigatorAssistant}
+                      {...(navigatorConversation === undefined
+                        ? {}
+                        : { conversation: navigatorConversation })}
+                      onActivity={navigatorActivity.note}
+                      onChooseModel={chooseNavigatorModel}
+                      onClose={closeNavigator}
+                      onOpenSettings={openNavigatorSettings}
+                      open={navigatorWorkspaceOpen}
+                      presentation="workspace"
+                    >
+                      {navigatorActiveWork(() => setNavigatorOpen(false))}
+                    </NavigatorSidePanel>
+                  ) : null}
+                  {readerOpen && !navigatorWorkspaceOpen ? (
                     <DockModuleBoundary resetKey={readerKey}>
                       <Suspense
                         fallback={
@@ -10687,7 +11852,9 @@ function LaunchedShell(
                           {...(automationCenterFocusId === undefined
                             ? {}
                             : { automationCenterFocusId })}
-                          automationEditorCatalog={automationEditorCatalog}
+                          {...(automationCatalogSource === undefined
+                            ? {}
+                            : { automationCatalogSource })}
                           availabilityByProject={projectController.availabilityByProject}
                           boundCodeProjectId={controller.boundCodeProjectId}
                           clients={launchedClients}
@@ -10815,6 +11982,9 @@ function LaunchedShell(
                       draftProjectSelection={draftProjectSelection}
                       draftProviderGroups={draftProviderGroups}
                       draftResetRevisions={draftResetRevisions}
+                      {...(pendingSavedDraftProp === undefined
+                        ? {}
+                        : { pendingSavedDraft: pendingSavedDraftProp })}
                       {...(effectiveDraftModelId === undefined ? {} : { effectiveDraftModelId })}
                       {...(effectiveDraftProviderInstanceId === undefined
                         ? {}
@@ -10822,6 +11992,7 @@ function LaunchedShell(
                       environmentNames={environmentNames}
                       githubClient={githubClient}
                       hidden={workspaceHidden}
+                      settingsOpen={controller.settingsOpen}
                       {...(props.hostBridge === undefined ? {} : { hostBridge: props.hostBridge })}
                       hosts={hosts}
                       {...(imageGenerationProfiles === undefined
@@ -10832,7 +12003,11 @@ function LaunchedShell(
                         ? {}
                         : { lastSelectedHealthyHostId })}
                       linearClient={linearClient}
-                      machineChanges={machineChanges}
+                      codeNavigationRevision={machineChanges.codeNavigation}
+                      workNavigationRevision={machineChanges.workNavigation}
+                      activeModeNavigationRevision={machineChanges[`${activeMode}Navigation`]}
+                      pendingRequestSettingsKey={pendingRequestSettingsKey}
+                      pendingRequestWorkspaceKey={pendingRequestWorkspaceKey}
                       navigation={navigationModel}
                       threadsNeedingYou={threadCounts.needYou}
                       threadsWorking={threadCounts.working}
@@ -10843,36 +12018,9 @@ function LaunchedShell(
                         : { pendingDraftCoordinator })}
                       pendingDraftCoordinatorChoices={pendingDraftCoordinatorChoices}
                       {...(pendingDraftPrompt === undefined ? {} : { pendingDraftPrompt })}
-                      {...(frontDraft === undefined
+                      {...(draftTodoSourceProp === undefined
                         ? {}
-                        : {
-                            draftTodoSource: {
-                              draft: frontDraft,
-                              seed: todoStart?.draft === frontDraft ? todoStart.seed : undefined,
-                              current:
-                                todoStart?.draft === frontDraft
-                                  ? {
-                                      todoId: todoStart.todoId,
-                                      title: todoStart.title,
-                                      listHostId: todoStart.listHostId,
-                                    }
-                                  : undefined,
-                              canRestore: canRestoreTodoSource,
-                              change: (source) =>
-                                setTodoStart(
-                                  source === undefined
-                                    ? undefined
-                                    : {
-                                        ...source,
-                                        mode: activeMode,
-                                        draft: frontDraft,
-                                        ...(frontDraftProjectId === undefined
-                                          ? {}
-                                          : { projectId: frontDraftProjectId }),
-                                      },
-                                ),
-                            },
-                          })}
+                        : { draftTodoSource: draftTodoSourceProp })}
                       {...(pendingIssue === undefined ? {} : { pendingIssue })}
                       {...(pendingCreateFrom === undefined ? {} : { pendingCreateFrom })}
                       presentedLayout={controller.presentedLayout}
@@ -10900,25 +12048,6 @@ function LaunchedShell(
                     />
                   </WorktreeLaunchContext.Provider>
                 </div>
-                <NavigatorPopover
-                  controller={navigatorAssistant}
-                  {...(navigatorConversation === undefined
-                    ? {}
-                    : { conversation: navigatorConversation })}
-                  onChooseModel={chooseNavigatorModel}
-                  onClose={() => setNavigatorOpen(false)}
-                  onOpenSettings={(target) => {
-                    setNavigatorOpen(false);
-                    void controller.openSettings(target);
-                  }}
-                  open={navigatorOpen && !navigatorInPanel}
-                  {...(navigatorPageThread === undefined
-                    ? {}
-                    : { pageThread: navigatorPageThread })}
-                  restoreFocus={navigatorOpener}
-                >
-                  {navigatorActiveWork(() => setNavigatorOpen(false))}
-                </NavigatorPopover>
                 <TabActivationProvider registry={dockTabActivation}>
                   <DockContainer
                     focusedTool={focusedDockTool}
@@ -10943,8 +12072,8 @@ function LaunchedShell(
                     clients={launchedClients}
                     codeNavigationRevision={machineChanges.codeNavigation}
                     codeProviderGroups={codeProviderGroups}
-                    {...(toolsReadCodeController && activeCodeThreadController !== undefined
-                      ? { codeThreadController: activeCodeThreadController }
+                    {...(toolsReadCodeController && activeCodeThreadId !== undefined
+                      ? { codeThreadControllers, codeThreadId: activeCodeThreadId }
                       : {})}
                     {...(toolsReadCodeThreadView && activeCodeThreadView !== undefined
                       ? { codeThreadView: activeCodeThreadView }
@@ -10959,6 +12088,7 @@ function LaunchedShell(
                     dockPresentedOpen={dockPresentedOpen}
                     dockReferences={dockReferences}
                     emptyPanelAsked={emptyPanelAsked}
+                    panelHeld={panelHeld}
                     dockToolButtons={dockToolButtons}
                     dockResolution={dockResolution}
                     dockResolveSurface={dockResolveSurface}
@@ -10968,15 +12098,20 @@ function LaunchedShell(
                     {...(dockThreadHost === undefined ? {} : { dockThreadHost })}
                     {...(dockThreadHostId === undefined ? {} : { dockThreadHostId })}
                     dockThreadOnThisComputer={dockThreadHostId === String(LOCAL_HOST_ID)}
+                    {...(dockThreadTitle === undefined ? {} : { dockThreadTitle })}
                     {...(dockThreadKey === undefined ? {} : { dockThreadKey })}
                     {...(props.hostBridge === undefined ? {} : { hostBridge: props.hostBridge })}
                     isNarrow={isNarrow}
                     navigation={navigationModel}
+                    {...(presentedToolSurfaces.includes("navigator") && navigatorDock !== undefined
+                      ? { navigatorDock }
+                      : {})}
                     {...(dockOverviewThread === undefined
                       ? {}
                       : { overviewThread: dockOverviewThread })}
                     projectNames={workingNowProjectNames}
                     projectClient={projectController.client}
+                    projectTerminalClient={projectTerminalClient}
                     projects={projectController.allProjects}
                     projectPullRequestReviewOpen={projectPullRequestReviewOpen}
                     {...(toolsPresented ? { providerController } : {})}
@@ -10999,12 +12134,64 @@ function LaunchedShell(
             </ThreadNativeSetupProvider>
           }
         >
+          {newThreadProjectList === undefined
+            ? null
+            : (() => {
+                const rawCurrentProjectId =
+                  draftProjectSelection[newThreadProjectList.mode] ??
+                  controller.workspace?.contextByMode[newThreadProjectList.mode].projectId ??
+                  undefined;
+                const currentProject =
+                  rawCurrentProjectId === undefined
+                    ? undefined
+                    : projectController.allProjects.find(
+                        (candidate) => String(candidate.id) === String(rawCurrentProjectId),
+                      );
+                const currentProjectId = isScratchProject(currentProject)
+                  ? undefined
+                  : rawCurrentProjectId;
+                return (
+                  <Suspense fallback={null}>
+                    <NewThreadProjectList
+                      coordinator={newThreadProjectList.coordinator}
+                      closeHint={newThreadProjectList.coordinator ? "Cancel" : "Open draft"}
+                      currentProjectId={currentProjectId}
+                      offersNoProject={
+                        !newThreadProjectList.coordinator &&
+                        (newThreadProjectList.mode !== "code" ||
+                          codeController.bootstrap?.settings.requireGitRepository !== true)
+                      }
+                      onAddProject={() => {
+                        const mode = newThreadProjectList.mode;
+                        setNewThreadProjectList(undefined);
+                        setCreatingForCoordinator(newThreadProjectList.coordinator);
+                        setProjectCreateMode(mode);
+                        setCreateOpen(true);
+                      }}
+                      onClose={() =>
+                        newThreadProjectList.coordinator
+                          ? setNewThreadProjectList(undefined)
+                          : openNewThreadIn(newThreadProjectList.mode, currentProjectId)
+                      }
+                      onPick={(projectId) =>
+                        openNewThreadIn(newThreadProjectList.mode, projectId, {
+                          coordinator: newThreadProjectList.coordinator,
+                        })
+                      }
+                      projects={newThreadProjectChoices(newThreadProjectList.mode)}
+                    />
+                  </Suspense>
+                );
+              })()}
           <ShellDialogHost
             createOpen={createOpen}
             {...(projectCreateSource === undefined
               ? {}
               : { createInitialSource: projectCreateSource })}
             {...(projectCreateBulk ? { createInitialGithubMode: "bulk" as const } : {})}
+            {...(projectCreateInitialRepository === undefined
+              ? {}
+              : { createInitialGithubRepository: projectCreateInitialRepository })}
             folderBrowseClient={folderBrowseClient}
             {...(projectCreateGithub === undefined ? {} : { github: projectCreateGithub })}
             hostId={createHostId}
@@ -11016,9 +12203,11 @@ function LaunchedShell(
             mode={projectCreateMode ?? controller.workspace.activeMode}
             onCloseCreate={() => {
               setCreateOpen(false);
+              setCreatingForCoordinator(false);
               setProjectCreateMode(undefined);
               setProjectCreateSource(undefined);
               setProjectCreateBulk(false);
+              setProjectCreateInitialRepository(undefined);
             }}
             onCreateProject={(mode, name, receiptId, initializeGit) => {
               const destinationHostId = refuseUnlessCreatableDestination({
@@ -11043,7 +12232,9 @@ function LaunchedShell(
               // or clearing an active draft thread; first-run also stays in place.
               if (options?.bulk === true) return;
               if (controller.settings?.firstRunOnboarding === "pending") return;
-              void openDraftInKnownProject(projectId, mode, name);
+              void openDraftInKnownProject(projectId, mode, name, {
+                coordinator: creatingForCoordinator,
+              });
             }}
             searchOpen={searchOpen}
             searchQuery={searchQuery}
@@ -11163,9 +12354,9 @@ function LaunchedShell(
                 ? {}
                 : { discoveryNotice: firstRunDiscoveryNotice }),
               onOpenProviderSettings: () => void controller.openSettings({ section: "providers" }),
-              onRescan: () => void discoveryController.scan(),
-              onSetProviderEnabled: (instanceId, enabled) =>
-                providerController.setEnabled(instanceId, enabled),
+              onRescan: discoveryController.scan,
+              onSetProviderEnabled: providerController.setEnabled,
+              providerClient: providerController.client,
               scanning: discoveryController.scanning,
             }}
             announcement={controller.announcement}
@@ -11184,6 +12375,15 @@ function LaunchedShell(
         </Suspense>
       </LazyPartBoundary>
       <FilesClosePrompt />
+      <WindowAskHost
+        hostBridge={props.hostBridge}
+        onNotice={(id, notice) =>
+          setHostNotices((current) => addHostNotice(current, { id, notice }))
+        }
+        onNoticeDismissed={(id) => setHostNotices((current) => removeHostNotice(current, id))}
+        onQuestionShown={() => setQuitHintVisible(false)}
+      />
+      <BusyTerminalCloseHost />
       {hostFederationTransports === undefined ||
       !computerSnapshots.some((entry) => String(entry.hostId) !== String(LOCAL_HOST_ID)) ? null : (
         <LazyPartBoundary what="repository bootstrap">
@@ -11271,6 +12471,54 @@ function LaunchedShell(
             </Suspense>
           </DockModuleBoundary>
         )}
+        {promoteScratchRequest === undefined
+          ? null
+          : (() => {
+              const targetProject = projectController.allProjects.find(
+                (candidate) =>
+                  String(candidate.id) === String(promoteScratchRequest.projectId) &&
+                  isScratchProject(candidate),
+              );
+              const folderPath =
+                targetProject?.type === "work" ? targetProject.binding.canonicalRoot : undefined;
+              return (
+                <DockModuleBoundary
+                  onClose={() => setPromoteScratchRequest(undefined)}
+                  resetKey={`promote:${String(promoteScratchRequest.projectId)}`}
+                >
+                  <Suspense fallback={null}>
+                    <PromoteScratchProjectDialog
+                      {...(folderPath === undefined ? {} : { folderPath })}
+                      initialName={
+                        promoteScratchRequest.threadTitle.trim() ||
+                        targetProject?.name ||
+                        "Untitled"
+                      }
+                      onClose={() => setPromoteScratchRequest(undefined)}
+                      onPromote={async (name, initializeGit) => {
+                        if (targetProject === undefined) {
+                          return { status: "refused", message: "Project was not found." };
+                        }
+                        const outcome = await projectController.promoteScratch(
+                          targetProject.id,
+                          name,
+                          initializeGit,
+                        );
+                        if (outcome.status === "refused") return outcome;
+                        if (outcome.developerToolsWarning !== undefined) {
+                          setWindowNotice({
+                            title: "Project created, but Developer tools stayed off",
+                            detail: outcome.developerToolsWarning,
+                            tone: "warning",
+                          });
+                        }
+                        return { status: "promoted" };
+                      }}
+                    />
+                  </Suspense>
+                </DockModuleBoundary>
+              );
+            })()}
       </OctantDialogPresence>
       {(() => {
         const coordinator = codeController.bootstrap?.threads.find(
@@ -11330,7 +12578,7 @@ function LaunchedShell(
                           bounds,
                         );
                         if (outcome.status === "refused") {
-                          setThreadExportNotice(outcome.message);
+                          setWindowNotice(couldNotDo(outcome.message));
                           return;
                         }
                       }
@@ -11339,7 +12587,8 @@ function LaunchedShell(
                           coordinator.id,
                           nextDoneWhen,
                         );
-                        if (outcome.status === "refused") setThreadExportNotice(outcome.message);
+                        if (outcome.status === "refused")
+                          setWindowNotice(couldNotDo(outcome.message));
                       }
                     })();
                   },
@@ -11358,7 +12607,40 @@ function LaunchedShell(
 
   const rootNotices = (
     <>
-      <div className="toast-stack">
+      <div className="toast-stack" ref={setNoticeStack}>
+        {linkHost ? (
+          <LazyPartBoundary what="the link's notices">
+            <Suspense fallback={null}>
+              <PromptLinkHost
+                actions={actions}
+                code={codeController}
+                draftProjects={draftProjectSelection}
+                forProject={providerGroupsForProject}
+                githubOn={githubPluginEffective}
+                groups={{
+                  chat: chatProviderGroups,
+                  work: workProviderGroups,
+                  code: codeProviderGroups,
+                }}
+                link={pendingCodeDeepLink}
+                onLinkedModels={setLinkedModels}
+                onTaken={() => setPendingCodeDeepLink(undefined)}
+                projects={projectController.allProjects}
+                ready={
+                  controller.status === "ready" &&
+                  projectController.status === "ready" &&
+                  providerController.status !== "loading"
+                }
+                threads={restartNoticeThreads}
+              />
+            </Suspense>
+          </LazyPartBoundary>
+        ) : null}
+        <HostConnectionNotice
+          lost={hostConnection.lost}
+          onRetry={hostConnection.retry}
+          recoveries={hostConnection.recoveries}
+        />
         <LazyPartBoundary what="host notices">
           <Suspense fallback={null}>
             <LazyHostNoticeToasts
@@ -11372,6 +12654,18 @@ function LaunchedShell(
             />
           </Suspense>
         </LazyPartBoundary>
+        <AttentionNotices
+          notices={attentionNotifications.notices}
+          onDismiss={attentionNotifications.dismissNotice}
+          onOpenThread={(item) =>
+            openCommandThread({
+              threadId: item.threadId,
+              title: item.title,
+              mode: item.source,
+              ...(item.projectId === undefined ? {} : { projectId: item.projectId }),
+            })
+          }
+        />
         {updateReadyNotice ? (
           <OctantToast
             action={{
@@ -11385,409 +12679,491 @@ function LaunchedShell(
             tone="success"
           />
         ) : null}
-        {quitHintVisible ? (
-          <OctantToast
-            detail="Press ⌘Q again to quit Octant"
-            onDismiss={() => setQuitHintVisible(false)}
-            title="Quit Octant?"
-          />
-        ) : null}
-        {replyDetailNotice === undefined ? null : (
-          <OctantToast
-            detail={`This thread: ${REPLY_DETAIL_DESCRIPTIONS[replyDetailNotice]}`}
-            onDismiss={() => setReplyDetailNotice(undefined)}
-            title={`Reply detail: ${REPLY_DETAIL_LABELS[replyDetailNotice]}`}
-          />
-        )}
         <LazyPartBoundary what="the Undo notice">
           <Suspense fallback={null}>
             <LazyThreadRestUndoHost hostKey={props.launch.serverUrl} />
           </Suspense>
         </LazyPartBoundary>
-        {threadExportNotice === undefined ? null : (
+        <HostNotices
+          notices={hostNotices}
+          onDismiss={(id) => setHostNotices((current) => removeHostNotice(current, id))}
+        />
+        {windowNotice === undefined ? null : (
           <OctantToast
-            detail={threadExportNotice}
-            onDismiss={() => setThreadExportNotice(undefined)}
-            title="Workspace activity"
+            detail={windowNotice.detail}
+            onDismiss={() => setWindowNotice(undefined)}
+            title={windowNotice.title}
+            {...(windowNotice.tone === undefined ? {} : { tone: windowNotice.tone })}
           />
         )}
+        <ComputerUseActivitySurface
+          changeRevision={machineChanges.computerUse}
+          client={computerUseClient}
+          excludedSessions={visibleComputerUseSessions}
+        />
       </div>
-      <ComputerUseActivitySurface
-        changeRevision={machineChanges.computerUse}
-        client={computerUseClient}
-        excludedSessions={visibleComputerUseSessions}
-      />
+      {quitHintVisible ? <QuitHint /> : null}
     </>
   );
 
   return (
-    <WindowNoticeContext.Provider value={setThreadExportNotice}>
-      <AgentThreadAttributionProvider client={launchedClients.agentGrantClient}>
-        <SubagentProvidersProvider
-          instances={providerController.instances}
-          observedByInstance={providerController.observedByInstance}
-          showMarks={controller.settings.showThreadProviderIcons}
-        >
-          <GuardrailDefaultsContext.Provider value={guardrailDefaults}>
-            <FirstPartyPluginsEffectiveContext.Provider value={firstPartyPluginsEffective}>
-              <PluginContributionsProvider
-                grounds={pluginContributions.grounds}
-                homeWidgets={pluginContributions.homeWidgets}
-                themes={pluginThemes}
-              >
-                <ImageJobChangeRevisionContext.Provider value={machineChanges.imageJobs}>
-                  <CanvasChoiceAnswersChangeRevisionContext.Provider
-                    value={machineChanges.canvasChoiceAnswers}
-                  >
-                    <ThreadActivityRevisionsProvider value={threadActivityRevisions}>
-                      <SpeechCapabilityProvider
-                        client={speechClient}
-                        instances={providerController.snapshot?.instances ?? NO_PROVIDER_INSTANCES}
-                        settings={controller.settings?.voice ?? NO_VOICE_SETTINGS}
+    <WindowNoticeContext.Provider value={setWindowNotice}>
+      <WindowNoticeStackContext value={noticeStack}>
+        <ThreadNoticeProvider value={threadNotices.slot}>
+          <WindowConnectionContext value={hostConnection.reports}>
+            <PromptLinkScopeContext value={promptLinkScope}>
+              <AgentThreadAttributionProvider client={launchedClients.agentGrantClient}>
+                <SubagentProvidersProvider
+                  instances={providerController.instances}
+                  observedByInstance={providerController.observedByInstance}
+                  showMarks={controller.settings.showThreadProviderIcons}
+                >
+                  <GuardrailDefaultsContext.Provider value={guardrailDefaults}>
+                    <FirstPartyPluginsEffectiveContext.Provider value={firstPartyPluginsEffective}>
+                      <PluginContributionsProvider
+                        grounds={pluginContributions.grounds}
+                        homeWidgets={pluginContributions.homeWidgets}
+                        themes={pluginThemes}
                       >
-                        <TodoListHostSettingsContext.Provider value={todoListHostSettings}>
-                          <OctantCommandProvider
-                            commands={
-                              zen.active
-                                ? commandsInZen(octantCommands, zen.exitZen)
-                                : octantCommands
-                            }
-                          >
-                            <OctantDialogPresence>
-                              {remoteTodo === undefined ? null : (
-                                <OctantDialog
-                                  label={
-                                    remoteTodo.destination?.project.name ??
-                                    "Thread on paired computer"
+                        <HomePinningContext.Provider value={homePinning}>
+                          <ImageJobChangeRevisionContext.Provider value={machineChanges.imageJobs}>
+                            <CanvasChoiceAnswersChangeRevisionContext.Provider
+                              value={machineChanges.canvasChoiceAnswers}
+                            >
+                              <ThreadActivityRevisionsProvider value={threadActivityRevisions}>
+                                <SpeechCapabilityProvider
+                                  client={speechClient}
+                                  instances={
+                                    providerController.snapshot?.instances ?? NO_PROVIDER_INSTANCES
                                   }
-                                  open
-                                  onClose={() => setRemoteTodo(undefined)}
+                                  settings={controller.settings?.voice ?? NO_VOICE_SETTINGS}
                                 >
-                                  {remoteTodoSlot?.bridge === undefined ? (
-                                    <p>Pair with this computer to open its thread.</p>
-                                  ) : (
-                                    <DockModuleBoundary onClose={() => setRemoteTodo(undefined)}>
-                                      <Suspense fallback={<SurfaceLoading label="Opening to-do" />}>
-                                        <RemoteTodoDraft
-                                          key={`${remoteTodo.hostId}:${remoteTodo.todo?.id ?? remoteTodo.thread?.threadId}`}
-                                          bridge={remoteTodoSlot.bridge}
-                                          hostId={remoteTodo.hostId}
-                                          ownerWindowId={props.launch.windowId}
-                                          hostName={remoteTodoSlot.displayName}
-                                          connected={remoteTodoSlot.state.kind === "ready"}
-                                          {...(remoteTodo.destination === undefined
-                                            ? {}
-                                            : { project: remoteTodo.destination.project })}
-                                          {...(remoteTodo.todo === undefined
-                                            ? {}
-                                            : { todo: remoteTodo.todo })}
-                                          {...(remoteTodo.todoListHostId === undefined
-                                            ? {}
-                                            : { todoListHostId: remoteTodo.todoListHostId })}
-                                          canRestoreTodo={canRestoreTodoSource}
-                                          {...(remoteTodo.thread === undefined
-                                            ? {}
-                                            : { thread: remoteTodo.thread })}
-                                          onCreated={async (link) => {
-                                            if (remoteTodo.todo !== undefined)
-                                              await recordTodoLink(
-                                                String(remoteTodo.todo.id),
-                                                link,
-                                              );
-                                          }}
-                                          onClose={() => setRemoteTodo(undefined)}
-                                        />
-                                      </Suspense>
-                                    </DockModuleBoundary>
-                                  )}
-                                </OctantDialog>
-                              )}
-                            </OctantDialogPresence>
-                            <OctantDialogPresence>
-                              {todoQuickAddOpen ? (
-                                <Suspense fallback={null}>
-                                  <TodoQuickAddDialog
-                                    list={todoList}
-                                    listKey={todoListChoiceKey}
-                                    {...(todoThisHostId === undefined
-                                      ? {}
-                                      : { thisHostId: todoThisHostId })}
-                                    onClose={() => setTodoQuickAddOpen(false)}
-                                    open
-                                    projects={todoProjects}
-                                    readOnly={todoListReadOnly}
-                                  />
-                                </Suspense>
-                              ) : null}
-                            </OctantDialogPresence>
-                            <OctantDialogPresence>
-                              {projectActionRun === undefined ? null : (
-                                <DockModuleBoundary
-                                  onClose={() => setProjectActionRun(undefined)}
-                                  resetKey={`${projectActionRun.open ? "open" : "closed"}:${JSON.stringify(projectActionRun.target)}`}
-                                >
-                                  <Suspense
-                                    fallback={<SurfaceLoading label="Opening Project action" />}
+                                  <TodoListHostSettingsContext.Provider
+                                    value={todoListHostSettings}
                                   >
-                                    <ProjectActionRunDialog
-                                      key={JSON.stringify(projectActionRun.target)}
-                                      client={projectTerminalClient}
-                                      target={projectActionRun.target}
-                                      storageKey={`octant.action-run:${props.launch.serverUrl}:${props.launch.windowId}:${JSON.stringify(projectActionRun.target)}`}
-                                      open={projectActionRun.open}
-                                      onClose={() =>
-                                        setProjectActionRun((current) =>
-                                          current === undefined
-                                            ? undefined
-                                            : { ...current, open: false },
-                                        )
+                                    <OctantCommandProvider
+                                      commands={
+                                        zen.active
+                                          ? commandsInZen(octantCommands, zen.exitZen)
+                                          : octantCommands
                                       }
-                                      {...(zen.enabled &&
-                                      !serverCodeProjects.workProjects.some(
-                                        (project) =>
-                                          project.projectId === projectActionRun.target.projectId,
-                                      )
-                                        ? {
-                                            onOpenTerminal: (
-                                              terminalId: ReturnType<typeof decodeCodeTerminalId>,
-                                            ) => {
-                                              void (async () => {
-                                                if (!zen.active) await zen.enterZen();
-                                                await zen.pinProjectTerminal({
-                                                  projectId: projectActionRun.target.projectId,
-                                                  terminalId,
-                                                });
-                                              })();
-                                            },
-                                          }
-                                        : {})}
-                                    />
-                                  </Suspense>
-                                </DockModuleBoundary>
-                              )}
-                            </OctantDialogPresence>
+                                    >
+                                      <OctantDialogPresence>
+                                        {remoteTodo === undefined ? null : (
+                                          <OctantDialog
+                                            label={
+                                              remoteTodo.destination?.project.name ??
+                                              "Thread on paired computer"
+                                            }
+                                            open
+                                            onClose={() => setRemoteTodo(undefined)}
+                                          >
+                                            {remoteTodoSlot?.bridge === undefined ? (
+                                              <p>Pair with this computer to open its thread.</p>
+                                            ) : (
+                                              <DockModuleBoundary
+                                                onClose={() => setRemoteTodo(undefined)}
+                                              >
+                                                <Suspense
+                                                  fallback={
+                                                    <SurfaceLoading label="Opening to-do" />
+                                                  }
+                                                >
+                                                  <RemoteTodoDraft
+                                                    key={`${remoteTodo.hostId}:${remoteTodo.todo?.id ?? remoteTodo.thread?.threadId}`}
+                                                    bridge={remoteTodoSlot.bridge}
+                                                    hostId={remoteTodo.hostId}
+                                                    ownerWindowId={props.launch.windowId}
+                                                    hostName={remoteTodoSlot.displayName}
+                                                    connected={
+                                                      remoteTodoSlot.state.kind === "ready"
+                                                    }
+                                                    {...(remoteTodo.destination === undefined
+                                                      ? {}
+                                                      : {
+                                                          project: remoteTodo.destination.project,
+                                                        })}
+                                                    {...(remoteTodo.todo === undefined
+                                                      ? {}
+                                                      : { todo: remoteTodo.todo })}
+                                                    {...(remoteTodo.todoListHostId === undefined
+                                                      ? {}
+                                                      : {
+                                                          todoListHostId: remoteTodo.todoListHostId,
+                                                        })}
+                                                    canRestoreTodo={canRestoreTodoSource}
+                                                    {...(remoteTodo.thread === undefined
+                                                      ? {}
+                                                      : { thread: remoteTodo.thread })}
+                                                    onCreated={async (link) => {
+                                                      if (remoteTodo.todo !== undefined)
+                                                        await recordTodoLink(
+                                                          String(remoteTodo.todo.id),
+                                                          link,
+                                                        );
+                                                    }}
+                                                    onClose={() => setRemoteTodo(undefined)}
+                                                  />
+                                                </Suspense>
+                                              </DockModuleBoundary>
+                                            )}
+                                          </OctantDialog>
+                                        )}
+                                      </OctantDialogPresence>
+                                      <OctantDialogPresence>
+                                        {todoQuickAddOpen ? (
+                                          <Suspense fallback={null}>
+                                            <TodoQuickAddDialog
+                                              list={todoList}
+                                              listKey={todoListChoiceKey}
+                                              {...(todoThisHostId === undefined
+                                                ? {}
+                                                : { thisHostId: todoThisHostId })}
+                                              onClose={() => setTodoQuickAddOpen(false)}
+                                              open
+                                              projects={todoProjects}
+                                              readOnly={todoListReadOnly}
+                                            />
+                                          </Suspense>
+                                        ) : null}
+                                      </OctantDialogPresence>
+                                      <OctantDialogPresence>
+                                        {projectActionRun === undefined ? null : (
+                                          <DockModuleBoundary
+                                            onClose={() => setProjectActionRun(undefined)}
+                                            resetKey={`${projectActionRun.open ? "open" : "closed"}:${JSON.stringify(projectActionRun.target)}`}
+                                          >
+                                            <Suspense
+                                              fallback={
+                                                <SurfaceLoading label="Opening Project action" />
+                                              }
+                                            >
+                                              <ProjectActionRunDialog
+                                                key={JSON.stringify(projectActionRun.target)}
+                                                client={projectTerminalClient}
+                                                target={projectActionRun.target}
+                                                storageKey={`octant.action-run:${props.launch.serverUrl}:${props.launch.windowId}:${JSON.stringify(projectActionRun.target)}`}
+                                                open={projectActionRun.open}
+                                                onClose={() =>
+                                                  setProjectActionRun((current) =>
+                                                    current === undefined
+                                                      ? undefined
+                                                      : { ...current, open: false },
+                                                  )
+                                                }
+                                                {...(zen.enabled &&
+                                                !serverCodeProjects.workProjects.some(
+                                                  (project) =>
+                                                    project.projectId ===
+                                                    projectActionRun.target.projectId,
+                                                )
+                                                  ? {
+                                                      onOpenTerminal: (
+                                                        terminalId: ReturnType<
+                                                          typeof decodeCodeTerminalId
+                                                        >,
+                                                      ) => {
+                                                        void (async () => {
+                                                          if (!zen.active) await zen.enterZen();
+                                                          await zen.pinProjectTerminal({
+                                                            projectId:
+                                                              projectActionRun.target.projectId,
+                                                            terminalId,
+                                                          });
+                                                        })();
+                                                      },
+                                                    }
+                                                  : {})}
+                                              />
+                                            </Suspense>
+                                          </DockModuleBoundary>
+                                        )}
+                                      </OctantDialogPresence>
 
-                            <OctantDialogPresence>
-                              {preparationTarget === undefined ? null : (
-                                <DockModuleBoundary
-                                  onClose={() => setPreparationTarget(undefined)}
-                                  resetKey={JSON.stringify(preparationTarget)}
-                                >
-                                  <Suspense fallback={null}>
-                                    <WorktreePreparationDialog
-                                      key={JSON.stringify(preparationTarget)}
-                                      client={projectTerminalClient}
-                                      runs={agentRunClient}
-                                      target={preparationTarget}
-                                      onClose={() => setPreparationTarget(undefined)}
-                                    />
-                                  </Suspense>
-                                </DockModuleBoundary>
-                              )}
-                            </OctantDialogPresence>
-                            {actionsProject === undefined ? null : (
-                              <ProjectActionButtons
-                                actions={activeProjectActions}
-                                {...(activeMode === "code" &&
-                                activeCodeThreadView !== undefined &&
-                                activeCodeThreadView.checkout.kind !== "remote-root" &&
-                                String(activeCodeThreadView.thread.projectId) ===
-                                  String(actionsProject.id)
-                                  ? {
-                                      onSetup: () => {
-                                        const view = activeCodeThreadView;
-                                        setPreparationTarget({
-                                          projectId: actionsProject.id,
-                                          thread: {
-                                            threadId: view.thread.id,
-                                            checkoutId: view.checkout.id,
-                                            ...(view.checkout.head.kind === "none"
-                                              ? {}
-                                              : { head: view.checkout.head.oid }),
-                                          },
-                                        });
-                                      },
-                                    }
-                                  : {})}
-                                {...(activeMode === "code" &&
-                                activeCodeThreadView !== undefined &&
-                                String(activeCodeThreadView.thread.projectId) ===
-                                  String(actionsProject.id)
-                                  ? { defaultFolderLabel: "Active checkout" }
-                                  : {})}
-                                {...(actionsProject.type === "code"
-                                  ? {
-                                      mainFolder: actionsProject.binding.canonicalRoot,
-                                      extraFolders: (actionsProject.extraFolders ?? []).map(
-                                        (folder) => folder.canonicalRoot,
-                                      ),
-                                    }
-                                  : {})}
-                                onRun={(action, folder) =>
-                                  void runProjectAction(actionsProject.id, action, folder)
-                                }
-                              />
-                            )}
-                            {serverActionsProject === undefined ? null : (
-                              <ProjectActionButtons
-                                actions={serverActionsProject.actions ?? NO_PROJECT_ACTIONS}
-                                {...(serverActionsProject.folder === undefined
-                                  ? {}
-                                  : { mainFolder: serverActionsProject.folder })}
-                                defaultFolderLabel={
-                                  activeMode === "work" ? "Thread folder" : "Active server checkout"
-                                }
-                                onRun={(action, folder) =>
-                                  void runProjectAction(
-                                    serverActionsProject.projectId,
-                                    action,
-                                    folder,
-                                  )
-                                }
-                              />
-                            )}
-                            <NeedsYouProvider source={needsYouSource}>
-                              {/* Held here rather than with any Code pane: a thread's controller has to
+                                      <OctantDialogPresence>
+                                        {preparationTarget === undefined ? null : (
+                                          <DockModuleBoundary
+                                            onClose={() => setPreparationTarget(undefined)}
+                                            resetKey={JSON.stringify(preparationTarget)}
+                                          >
+                                            <Suspense fallback={null}>
+                                              <WorktreePreparationDialog
+                                                key={JSON.stringify(preparationTarget)}
+                                                client={projectTerminalClient}
+                                                runs={agentRunClient}
+                                                target={preparationTarget}
+                                                onClose={() => setPreparationTarget(undefined)}
+                                              />
+                                            </Suspense>
+                                          </DockModuleBoundary>
+                                        )}
+                                      </OctantDialogPresence>
+                                      {actionsProject === undefined ? null : (
+                                        <ProjectActionButtons
+                                          actions={activeProjectActions}
+                                          {...(activeMode === "code" &&
+                                          activeCodeThreadView !== undefined &&
+                                          activeCodeThreadView.checkout.kind !== "remote-root" &&
+                                          String(activeCodeThreadView.thread.projectId) ===
+                                            String(actionsProject.id)
+                                            ? {
+                                                onSetup: () => {
+                                                  const view = activeCodeThreadView;
+                                                  setPreparationTarget({
+                                                    projectId: actionsProject.id,
+                                                    thread: {
+                                                      threadId: view.thread.id,
+                                                      checkoutId: view.checkout.id,
+                                                      ...(view.checkout.head.kind === "none"
+                                                        ? {}
+                                                        : { head: view.checkout.head.oid }),
+                                                    },
+                                                  });
+                                                },
+                                              }
+                                            : {})}
+                                          {...(activeMode === "code" &&
+                                          activeCodeThreadView !== undefined &&
+                                          String(activeCodeThreadView.thread.projectId) ===
+                                            String(actionsProject.id)
+                                            ? { defaultFolderLabel: "Active checkout" }
+                                            : {})}
+                                          {...(actionsProject.type === "code"
+                                            ? {
+                                                mainFolder: actionsProject.binding.canonicalRoot,
+                                                extraFolders: (
+                                                  actionsProject.extraFolders ?? []
+                                                ).map((folder) => folder.canonicalRoot),
+                                              }
+                                            : {})}
+                                          onRun={(action, folder) =>
+                                            void runProjectAction(actionsProject.id, action, folder)
+                                          }
+                                        />
+                                      )}
+                                      {serverActionsProject === undefined ? null : (
+                                        <ProjectActionButtons
+                                          actions={
+                                            serverActionsProject.actions ?? NO_PROJECT_ACTIONS
+                                          }
+                                          {...(serverActionsProject.folder === undefined
+                                            ? {}
+                                            : { mainFolder: serverActionsProject.folder })}
+                                          defaultFolderLabel={
+                                            activeMode === "work"
+                                              ? "Thread folder"
+                                              : "Active server checkout"
+                                          }
+                                          onRun={(action, folder) =>
+                                            void runProjectAction(
+                                              serverActionsProject.projectId,
+                                              action,
+                                              folder,
+                                            )
+                                          }
+                                        />
+                                      )}
+                                      <NeedsYouProvider source={needsYouSource}>
+                                        {/* Held here rather than with any Code pane: a thread's controller has to
         outlive the surfaces reading it, so closing a diff tab never tears down
         the turn that thread is running. */}
-                              <CodeThreadControllerSlots
-                                client={codeClient}
-                                navigationBootstrap={codeController.bootstrap}
-                                readCursorStore={codeReadCursorStore}
-                                registry={codeThreadControllers}
-                                threadIds={openCodeThreadIds}
-                              />
-                              <TrackerReferenceProvider ports={trackerReferencePorts}>
-                                <SidebarThreadDragContext.Provider value={sidebarThreadDrag}>
-                                  <SidebarThreadTabsContext.Provider value={sidebarThreadTabs}>
-                                    <ProjectIconProvider
-                                      serverUrl={props.launch.serverUrl}
-                                      windowCapability={props.projectWindowCapability}
-                                    >
-                                      <ProjectIconPrefetch projectIds={projectIconIds} />
-                                      <StableProjectThreadsProvider value={projectThreadsAccess}>
-                                        <ThreadReferencesContext.Provider value={threadReferences}>
-                                          <NewTaskDraftsContext.Provider value={newTaskDrafts}>
-                                            <StreamRepliesContext.Provider
-                                              value={controller.settings?.streamReplies !== false}
+                                        <CodeThreadControllerSlots
+                                          client={codeClient}
+                                          navigationBootstrap={codeController.bootstrap}
+                                          readCursorStore={codeReadCursorStore}
+                                          registry={codeThreadControllers}
+                                          threadIds={openCodeThreadIds}
+                                        />
+                                        <TrackerReferenceProvider ports={trackerReferencePorts}>
+                                          <SidebarThreadDragContext.Provider
+                                            value={sidebarThreadDrag}
+                                          >
+                                            <SidebarThreadTabsContext.Provider
+                                              value={sidebarThreadTabs}
                                             >
-                                              <NextMessageSuggestionsContext.Provider
-                                                value={controller.settings?.nextMessageSuggestions}
+                                              <ProjectIconProvider
+                                                serverUrl={props.launch.serverUrl}
+                                                windowCapability={props.projectWindowCapability}
                                               >
-                                                <ReplyDetailSourceContext.Provider
-                                                  value={replyDetailSource}
+                                                <ProjectIconPrefetch projectIds={projectIconIds} />
+                                                <StableProjectThreadsProvider
+                                                  value={projectThreadsAccess}
                                                 >
-                                                  <ReplyDetailContext.Provider
-                                                    value={replyDetailSource.reading.defaultLevel}
+                                                  <ThreadReferencesContext.Provider
+                                                    value={threadReferences}
                                                   >
-                                                    {/* The floor for every rendered link: panes that can host a
+                                                    <NewTaskDraftsContext.Provider
+                                                      value={newTaskDrafts}
+                                                    >
+                                                      <StreamRepliesContext.Provider
+                                                        value={
+                                                          controller.settings?.streamReplies !==
+                                                          false
+                                                        }
+                                                      >
+                                                        <NextMessageSuggestionsContext.Provider
+                                                          value={
+                                                            controller.settings
+                                                              ?.nextMessageSuggestions
+                                                          }
+                                                        >
+                                                          <ReplyDetailSourceContext.Provider
+                                                            value={replyDetailSource}
+                                                          >
+                                                            <ReplyDetailContext.Provider
+                                                              value={
+                                                                replyDetailSource.reading
+                                                                  .defaultLevel
+                                                              }
+                                                            >
+                                                              {/* The floor for every rendered link: panes that can host a
                     Browser layer their in-app open over this, and surfaces that
                     never can — dock tools, dialogs, Chat — still get the
                     external open and copy rather than a dead anchor. */}
-                                                    <MarkdownLinkActionsContext.Provider
-                                                      value={rootLinkActions}
-                                                    >
-                                                      <WorkKindChoiceContext.Provider
-                                                        value={workKindChoice}
-                                                      >
-                                                        <ModelToolVerificationContext.Provider
-                                                          value={
-                                                            providerController.verifyModelTools
-                                                          }
-                                                        >
-                                                          <HostFederationStackContext.Provider
-                                                            value={federation}
-                                                          >
-                                                            <PlanUsageProvider
-                                                              client={
-                                                                launchedClients.providerUsageLimitsClient
-                                                              }
-                                                              instances={
-                                                                providerController.instances
-                                                              }
-                                                              order={
-                                                                providerController.defaults
-                                                                  .providerOrder
-                                                              }
-                                                            >
-                                                              <HostPlatformContext.Provider
-                                                                value={hostPlatform}
+                                                              <MarkdownLinkActionsContext.Provider
+                                                                value={rootLinkActions}
                                                               >
-                                                                <ServerCodeProjectsContext.Provider
-                                                                  value={serverCodeProjects}
+                                                                <PullRequestActionsContext.Provider
+                                                                  value={pullRequestActions}
                                                                 >
-                                                                  <CodeDebugWindowProvider
-                                                                    origin={
-                                                                      new URL(
-                                                                        props.launch.serverUrl,
-                                                                      ).origin
-                                                                    }
-                                                                    windowId={String(
-                                                                      props.launch.windowId,
-                                                                    )}
+                                                                  <PullRequestCatalogContext.Provider
+                                                                    value={pullRequestCatalog}
                                                                   >
-                                                                    <QuestionnaireDraftsProvider
-                                                                      serverUrl={
-                                                                        props.launch.serverUrl
-                                                                      }
-                                                                      windowId={
-                                                                        props.launch.windowId
-                                                                      }
+                                                                    <WorkKindChoiceContext.Provider
+                                                                      value={workKindChoice}
                                                                     >
-                                                                      <PaneDockToolsContext.Provider
-                                                                        value={paneDockTools}
+                                                                      <ModelToolVerificationContext.Provider
+                                                                        value={
+                                                                          providerController.verifyModelTools
+                                                                        }
                                                                       >
-                                                                        <BenchmarkAdviceContext.Provider
-                                                                          value={
-                                                                            benchmarkAdviceValue
-                                                                          }
+                                                                        <HostFederationStackContext.Provider
+                                                                          value={federation}
                                                                         >
-                                                                          <TerminalShellContext.Provider
-                                                                            value={terminalShell}
+                                                                          <PlanUsageProvider
+                                                                            client={
+                                                                              launchedClients.providerUsageLimitsClient
+                                                                            }
+                                                                            instances={
+                                                                              providerController.instances
+                                                                            }
+                                                                            order={
+                                                                              providerController
+                                                                                .defaults
+                                                                                .providerOrder
+                                                                            }
                                                                           >
-                                                                            <CodeTurnAttributionRevealContext.Provider
-                                                                              value={
-                                                                                codeTurnAttributionReveal
-                                                                              }
+                                                                            <HostPlatformContext.Provider
+                                                                              value={hostPlatform}
                                                                             >
-                                                                              {shell}
-                                                                            </CodeTurnAttributionRevealContext.Provider>
-                                                                            {rootNotices}
-                                                                          </TerminalShellContext.Provider>
-                                                                        </BenchmarkAdviceContext.Provider>
-                                                                      </PaneDockToolsContext.Provider>
-                                                                    </QuestionnaireDraftsProvider>
-                                                                  </CodeDebugWindowProvider>
-                                                                </ServerCodeProjectsContext.Provider>
-                                                              </HostPlatformContext.Provider>
-                                                            </PlanUsageProvider>
-                                                          </HostFederationStackContext.Provider>
-                                                        </ModelToolVerificationContext.Provider>
-                                                      </WorkKindChoiceContext.Provider>
-                                                    </MarkdownLinkActionsContext.Provider>
-                                                  </ReplyDetailContext.Provider>
-                                                </ReplyDetailSourceContext.Provider>
-                                              </NextMessageSuggestionsContext.Provider>
-                                            </StreamRepliesContext.Provider>
-                                          </NewTaskDraftsContext.Provider>
-                                        </ThreadReferencesContext.Provider>
-                                      </StableProjectThreadsProvider>
-                                    </ProjectIconProvider>
-                                  </SidebarThreadTabsContext.Provider>
-                                </SidebarThreadDragContext.Provider>
-                              </TrackerReferenceProvider>
-                            </NeedsYouProvider>
-                          </OctantCommandProvider>
-                        </TodoListHostSettingsContext.Provider>
-                      </SpeechCapabilityProvider>
-                    </ThreadActivityRevisionsProvider>
-                  </CanvasChoiceAnswersChangeRevisionContext.Provider>
-                </ImageJobChangeRevisionContext.Provider>
-              </PluginContributionsProvider>
-            </FirstPartyPluginsEffectiveContext.Provider>
-          </GuardrailDefaultsContext.Provider>
-        </SubagentProvidersProvider>
-      </AgentThreadAttributionProvider>
+                                                                              <HostNetworkNameContext.Provider
+                                                                                value={
+                                                                                  hostNetworkName
+                                                                                }
+                                                                              >
+                                                                                <ServerCodeProjectsContext.Provider
+                                                                                  value={
+                                                                                    serverCodeProjects
+                                                                                  }
+                                                                                >
+                                                                                  <CodeDebugWindowProvider
+                                                                                    origin={
+                                                                                      new URL(
+                                                                                        props.launch
+                                                                                          .serverUrl,
+                                                                                      ).origin
+                                                                                    }
+                                                                                    windowId={String(
+                                                                                      props.launch
+                                                                                        .windowId,
+                                                                                    )}
+                                                                                  >
+                                                                                    <QuestionnaireDraftsProvider
+                                                                                      serverUrl={
+                                                                                        props.launch
+                                                                                          .serverUrl
+                                                                                      }
+                                                                                      windowId={
+                                                                                        props.launch
+                                                                                          .windowId
+                                                                                      }
+                                                                                    >
+                                                                                      <PaneDockToolsContext.Provider
+                                                                                        value={
+                                                                                          paneDockTools
+                                                                                        }
+                                                                                      >
+                                                                                        <BenchmarkAdviceContext.Provider
+                                                                                          value={
+                                                                                            benchmarkAdviceValue
+                                                                                          }
+                                                                                        >
+                                                                                          <TerminalShellContext.Provider
+                                                                                            value={
+                                                                                              terminalShell
+                                                                                            }
+                                                                                          >
+                                                                                            <CodeTurnAttributionRevealContext.Provider
+                                                                                              value={
+                                                                                                codeTurnAttributionReveal
+                                                                                              }
+                                                                                            >
+                                                                                              <TerminalOpenerInputsContext
+                                                                                                value={
+                                                                                                  terminalOpeners
+                                                                                                }
+                                                                                              >
+                                                                                                {
+                                                                                                  shell
+                                                                                                }
+                                                                                              </TerminalOpenerInputsContext>
+                                                                                            </CodeTurnAttributionRevealContext.Provider>
+                                                                                            {
+                                                                                              rootNotices
+                                                                                            }
+                                                                                          </TerminalShellContext.Provider>
+                                                                                        </BenchmarkAdviceContext.Provider>
+                                                                                      </PaneDockToolsContext.Provider>
+                                                                                    </QuestionnaireDraftsProvider>
+                                                                                  </CodeDebugWindowProvider>
+                                                                                </ServerCodeProjectsContext.Provider>
+                                                                              </HostNetworkNameContext.Provider>
+                                                                            </HostPlatformContext.Provider>
+                                                                          </PlanUsageProvider>
+                                                                        </HostFederationStackContext.Provider>
+                                                                      </ModelToolVerificationContext.Provider>
+                                                                    </WorkKindChoiceContext.Provider>
+                                                                  </PullRequestCatalogContext.Provider>
+                                                                </PullRequestActionsContext.Provider>
+                                                              </MarkdownLinkActionsContext.Provider>
+                                                            </ReplyDetailContext.Provider>
+                                                          </ReplyDetailSourceContext.Provider>
+                                                        </NextMessageSuggestionsContext.Provider>
+                                                      </StreamRepliesContext.Provider>
+                                                    </NewTaskDraftsContext.Provider>
+                                                  </ThreadReferencesContext.Provider>
+                                                </StableProjectThreadsProvider>
+                                              </ProjectIconProvider>
+                                            </SidebarThreadTabsContext.Provider>
+                                          </SidebarThreadDragContext.Provider>
+                                        </TrackerReferenceProvider>
+                                      </NeedsYouProvider>
+                                    </OctantCommandProvider>
+                                  </TodoListHostSettingsContext.Provider>
+                                </SpeechCapabilityProvider>
+                              </ThreadActivityRevisionsProvider>
+                            </CanvasChoiceAnswersChangeRevisionContext.Provider>
+                          </ImageJobChangeRevisionContext.Provider>
+                        </HomePinningContext.Provider>
+                      </PluginContributionsProvider>
+                    </FirstPartyPluginsEffectiveContext.Provider>
+                  </GuardrailDefaultsContext.Provider>
+                </SubagentProvidersProvider>
+              </AgentThreadAttributionProvider>
+            </PromptLinkScopeContext>
+          </WindowConnectionContext>
+        </ThreadNoticeProvider>
+      </WindowNoticeStackContext>
     </WindowNoticeContext.Provider>
   );
 }

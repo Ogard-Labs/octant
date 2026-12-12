@@ -1,8 +1,9 @@
 import { WorkspaceViewStateContext, type WorkspaceViewStore } from "../shell/workspaceViewState";
-import { fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { useEffect, useState, type ReactNode } from "react";
-import { describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { TranscriptWindow } from "./TranscriptWindow";
+import { outlineExcerpt } from "./TranscriptOutline";
 import { TurnActivityRows } from "./TurnActivityRows";
 import { ReplyDetailContext } from "./replyDetail";
 import { TranscriptFindSeedContext } from "./transcriptFindSeed";
@@ -677,6 +678,35 @@ describe("TranscriptWindow", () => {
     expect(screen.queryByRole("textbox", { name: "Find in thread" })).not.toBeInTheDocument();
   });
 
+  it("leaves thread Find closed when Find is pressed inside the Browser pane", async () => {
+    render(
+      <section>
+        <TranscriptWindow
+          itemKey={(item: Row) => item.id}
+          items={rows(10)}
+          listLabel="Transcript"
+          renderItem={(item: Row) => <button type="button">{item.label}</button>}
+          restoreKey="thread-a"
+        />
+        <div className="browser-workspace">
+          <button type="button">Reload</button>
+        </div>
+        <button type="button">Beside the pane</button>
+      </section>,
+    );
+    fireEvent.keyDown(screen.getByRole("button", { name: "Reload" }), {
+      key: "f",
+      metaKey: true,
+    });
+    expect(screen.queryByRole("textbox", { name: "Find in thread" })).not.toBeInTheDocument();
+    // The same thread outside the pane still opens its own Find.
+    fireEvent.keyDown(screen.getByRole("button", { name: "Beside the pane" }), {
+      key: "f",
+      metaKey: true,
+    });
+    expect(await screen.findByRole("textbox", { name: "Find in thread" })).toBeInTheDocument();
+  });
+
   it("places rows of differing heights without overlapping", () => {
     const items: ReadonlyArray<Row> = [
       { id: "short", label: "Short", height: 40 },
@@ -987,6 +1017,236 @@ describe("TranscriptWindow", () => {
     // 100 rows of 80px: the end is past 7000px, the remembered offset was 640.
     await waitFor(() => {
       expect(scroller().scrollTop).toBeGreaterThan(7000);
+    });
+  });
+
+  describe("the turn rail", () => {
+    // A jump settles by reading where its row stands against the frame. The
+    // test document gives every box a zero rectangle, so the row always read
+    // 16px too low and the settle scrolled up 16px a frame until its time ran
+    // out, racing the virtualizer's own correction: on loaded runners the end
+    // settled 912 to 1,312px away. Rows here stand where the window placed
+    // them, against the frame's top.
+    const rectangle = (top: number, height: number) =>
+      ({
+        top,
+        bottom: top + height,
+        left: 0,
+        right: 0,
+        width: 0,
+        height,
+        x: 0,
+        y: top,
+        toJSON: () => ({}),
+      }) as DOMRect;
+    beforeEach(() => {
+      const zeroRectangle = HTMLElement.prototype.getBoundingClientRect;
+      vi.spyOn(HTMLElement.prototype, "getBoundingClientRect").mockImplementation(
+        function (this: HTMLElement) {
+          if (this.hasAttribute("data-transcript-window")) return rectangle(0, this.clientHeight);
+          if (this.hasAttribute("data-transcript-row")) {
+            return rectangle(translateY(this) - scroller().scrollTop, this.clientHeight);
+          }
+          return zeroRectangle.call(this);
+        },
+      );
+    });
+    afterEach(() => {
+      vi.restoreAllMocks();
+    });
+
+    // Every tenth row opens a turn, as a person's message does in Work and Code.
+    const opensTurn = (item: Row) => Number(item.id.slice("row-".length)) % 10 === 0;
+    const preview = (items: ReadonlyArray<Row>, index: number) => ({
+      prompt: `Prompt of ${items[index]?.label ?? ""}`,
+      reply: `**Reply** to ${items[index]?.label ?? ""}`,
+    });
+
+    function renderRail(items: ReadonlyArray<Row>, estimateSize?: number) {
+      return render(
+        <TranscriptWindow
+          {...(estimateSize === undefined ? {} : { estimateSize })}
+          itemKey={(item) => item.id}
+          items={items}
+          listLabel="Transcript"
+          outlineMarks={opensTurn}
+          outlinePreview={preview}
+          renderItem={(item) => (
+            <div {...(item.height === undefined ? {} : { "data-row-height": String(item.height) })}>
+              <button type="button">{item.label}</button>
+            </div>
+          )}
+          restoreKey="rail"
+        />,
+      );
+    }
+
+    it("marks each turn once and takes the reader to the turn a mark names", async () => {
+      renderRail(rows(1000));
+      const rail = screen.getByRole("navigation", { name: "Turns in this thread" });
+      const marks = rail.querySelectorAll("button");
+      expect(marks).toHaveLength(100);
+      // A following thread opens at its end, on its newest turn.
+      expect(screen.getByRole("button", { name: "Turn 100 of 100" })).toHaveAttribute(
+        "aria-current",
+        "location",
+      );
+
+      fireEvent.click(screen.getByRole("button", { name: "Turn 50 of 100" }));
+      // The test document does not report a scroll it was told to make.
+      fireEvent.scroll(scroller());
+
+      expect(await screen.findByRole("button", { name: "Row 490" })).toBeVisible();
+      expect(screen.getByRole("button", { name: "Turn 50 of 100" })).toHaveAttribute(
+        "aria-current",
+        "location",
+      );
+      expect(screen.getByRole("button", { name: "Jump to latest" })).toBeVisible();
+    });
+
+    it("previews the prompt and the reply as words when a mark is pointed at", async () => {
+      renderRail(rows(1000));
+      const mark = screen.getByRole("button", { name: "Turn 3 of 100" });
+
+      fireEvent.pointerEnter(mark);
+
+      expect(await screen.findByText("Prompt of Row 20")).toBeInTheDocument();
+      expect(screen.getByText("Reply to Row 20")).toBeInTheDocument();
+      expect(mark).toHaveAccessibleDescription("Prompt of Row 20 Reply to Row 20");
+      fireEvent.pointerLeave(
+        within(screen.getByRole("navigation", { name: "Turns in this thread" })).getByRole("list"),
+      );
+      expect(screen.queryByText("Prompt of Row 20")).not.toBeInTheDocument();
+    });
+
+    it("closes the card on Escape before a surrounding panel hears it", async () => {
+      // A Zen panel closes on Escape from a document listener in the capture phase.
+      const panelCloses = vi.fn();
+      const closePanel = (event: KeyboardEvent) => {
+        if (event.key === "Escape") panelCloses();
+      };
+      document.addEventListener("keydown", closePanel, true);
+      try {
+        renderRail(rows(1000));
+        const mark = screen.getByRole("button", { name: "Turn 3 of 100" });
+        fireEvent.pointerEnter(mark);
+        expect(await screen.findByText("Prompt of Row 20")).toBeInTheDocument();
+
+        fireEvent.keyDown(mark, { key: "Escape" });
+
+        expect(screen.queryByText("Prompt of Row 20")).not.toBeInTheDocument();
+        expect(panelCloses).not.toHaveBeenCalled();
+        // With no card open, Escape is the panel's again.
+        fireEvent.keyDown(mark, { key: "Escape" });
+        expect(panelCloses).toHaveBeenCalledTimes(1);
+      } finally {
+        document.removeEventListener("keydown", closePanel, true);
+      }
+    });
+
+    it("is one tab stop the arrow keys move along", () => {
+      renderRail(rows(1000));
+      const tabStops = screen
+        .getByRole("navigation", { name: "Turns in this thread" })
+        .querySelectorAll('button[tabindex="0"]');
+      expect(tabStops).toHaveLength(1);
+      const newest = screen.getByRole("button", { name: "Turn 100 of 100" });
+      newest.focus();
+
+      fireEvent.keyDown(newest, { key: "ArrowUp" });
+      expect(screen.getByRole("button", { name: "Turn 99 of 100" })).toHaveFocus();
+      fireEvent.keyDown(document.activeElement ?? newest, { key: "Home" });
+      expect(screen.getByRole("button", { name: "Turn 1 of 100" })).toHaveFocus();
+      expect(screen.getByRole("button", { name: "Turn 1 of 100" })).toHaveAttribute(
+        "tabindex",
+        "0",
+      );
+    });
+
+    it("names the turn a jump shows even when the end of the thread is in view", async () => {
+      // Short turns: the one before the newest fills the frame with the end
+      // 16px below it, inside the margin that still counts as following.
+      renderRail(rows(1000, 16), 16);
+
+      fireEvent.click(screen.getByRole("button", { name: "Turn 98 of 100" }));
+      // The test document reports no scroll it was told to make: not the jump,
+      // and not where it settled once the row mounted.
+      fireEvent.scroll(scroller());
+      expect(await screen.findByRole("button", { name: "Row 970" })).toBeVisible();
+      // Settled 16px short of the end, inside the margin that still follows.
+      // A reveal settles for up to 1.5s, past waitFor's 1s default; on a busy
+      // CI runner it was still 928px short when the default ran out.
+      await waitFor(
+        () =>
+          expect(scroller().scrollHeight - scroller().scrollTop - scroller().clientHeight).toBe(16),
+        { timeout: 2_500 },
+      );
+      fireEvent.scroll(scroller());
+
+      expect(screen.getByRole("button", { name: "Turn 98 of 100" })).toHaveAttribute(
+        "aria-current",
+        "location",
+      );
+      expect(screen.getByRole("button", { name: "Jump to latest" })).toBeVisible();
+    });
+
+    it("keeps following when the turn a mark names ends the thread", async () => {
+      renderRail(rows(1000, 16), 16);
+
+      fireEvent.click(screen.getByRole("button", { name: "Turn 100 of 100" }));
+
+      // The jump settles at the very end, which is the latest output.
+      await waitFor(
+        () => expect(screen.queryByRole("button", { name: "Jump to latest" })).toBeNull(),
+        { timeout: 2_500 },
+      );
+      expect(screen.getByRole("button", { name: "Turn 100 of 100" })).toHaveAttribute(
+        "aria-current",
+        "location",
+      );
+    });
+
+    it("steps from the focused mark and keeps it the only tab stop", () => {
+      renderRail(rows(1000));
+      const third = screen.getByRole("button", { name: "Turn 3 of 100" });
+      third.focus();
+      // The reader then reads elsewhere: the current turn moves on without focus.
+      fireEvent.click(screen.getByRole("button", { name: "Turn 50 of 100" }));
+
+      const rail = screen.getByRole("navigation", { name: "Turns in this thread" });
+      expect(rail.querySelectorAll('button[tabindex="0"]')).toHaveLength(1);
+      expect(third).toHaveAttribute("tabindex", "0");
+      fireEvent.keyDown(third, { key: "ArrowDown" });
+      expect(screen.getByRole("button", { name: "Turn 4 of 100" })).toHaveFocus();
+    });
+
+    it("hands the tab stop back to the current turn once focus leaves the rail", () => {
+      renderRail(rows(1000));
+      const newest = screen.getByRole("button", { name: "Turn 100 of 100" });
+      newest.focus();
+      fireEvent.keyDown(newest, { key: "Home" });
+      const first = screen.getByRole("button", { name: "Turn 1 of 100" });
+      expect(first).toHaveAttribute("tabindex", "0");
+
+      fireEvent.blur(first, { relatedTarget: scroller() });
+
+      expect(first).toHaveAttribute("tabindex", "-1");
+      expect(newest).toHaveAttribute("tabindex", "0");
+    });
+
+    it("is left out while the whole thread fits in the frame", () => {
+      renderRail(rows(4));
+      expect(screen.queryByRole("navigation", { name: "Turns in this thread" })).toBeNull();
+    });
+
+    it("reads a reply's Markdown as words", () => {
+      expect(
+        outlineExcerpt(
+          "## Done\n\n- Fixed **user_id** in [the parser](https://x.test)\n```ts\nconst a = 1;\n```\nShipped `v2`.",
+          200,
+        ),
+      ).toBe("Done Fixed user_id in the parser Shipped v2.");
+      expect(outlineExcerpt("a".repeat(20), 10)).toBe(`${"a".repeat(9)}…`);
     });
   });
 });

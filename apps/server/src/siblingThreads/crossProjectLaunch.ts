@@ -1,0 +1,521 @@
+import path from "node:path";
+import {
+  MAX_CODE_OPERATION_SUMMARY_BYTES,
+  type Project,
+  type ProviderInstanceId,
+  type WindowId,
+  type WorkAccess,
+} from "@octant/contracts";
+import {
+  crossProjectLaunchLevel,
+  defaultPermissionModeFor,
+  effectiveProjectProviderPolicy,
+  launchModelPair,
+  workAccessOfPosture,
+  workProjectNewThreadAccess,
+  workThreadAccessOfMode,
+  type OfferedProviderModels,
+} from "@octant/domain";
+import type {
+  ExternalContentIngestionResult,
+  RecordExternalContentIngestionInput,
+} from "../context/externalContentIngestionStore";
+import type { StructuredOutputStore } from "../structuredOutput/structuredOutputService";
+import { formatAgentAuthoredPrompt } from "./threadLifecycleService";
+import type {
+  CrossProjectLaunch,
+  ThreadLaunchLevel,
+  ThreadLaunchSpec,
+  ThreadLifecycleToolOutcome,
+  ThreadLifecycleToolPort,
+  ThreadWorkspaceStrategy,
+  OutsideCaller,
+} from "./threadLifecyclePort";
+
+type AskPerson = (
+  summary: string,
+  signal?: AbortSignal,
+) => Promise<"approved" | "denied" | "cancelled" | "expired" | "unavailable">;
+
+/** The host side of a launch into another Project, the same for every turn. */
+export type CrossProjectLaunchHost = Pick<
+  CrossProjectLaunchDeps,
+  "newThreadLevel" | "admitEntry" | "start" | "send" | "structuredOutputs"
+>;
+
+/**
+ * One mode's thread actions for a turn of the other mode, which act on that
+ * mode's threads in another Project, and its asks show on the caller's thread.
+ */
+export type ThreadActionsForOutsideCaller = (input: {
+  readonly windowId: WindowId;
+  readonly callerProviderInstanceId: ProviderInstanceId;
+  readonly askApproval: AskPerson;
+  readonly outsideCaller: OutsideCaller;
+}) => ThreadLifecycleToolPort | undefined;
+
+/** One mode's thread actions for a turn: its own mode's, or (with `outsideCaller`) the other's. */
+export type ThreadActionsForCaller = (input: {
+  readonly windowId: WindowId;
+  readonly callerProviderInstanceId: ProviderInstanceId;
+  readonly askApproval?: AskPerson;
+  readonly outsideCaller?: OutsideCaller;
+}) => ThreadLifecycleToolPort | undefined;
+
+/**
+ * Work's thread actions and launch host, handed to the Code runtime once Work
+ * has wired, as the Work read port is.
+ */
+export interface WorkThreadActionsSlot {
+  current?: {
+    readonly actions: ThreadActionsForOutsideCaller;
+    readonly launchHost: CrossProjectLaunchHost;
+  };
+}
+
+/** What the host does for one launch into another Project, bound to the calling turn. */
+export interface CrossProjectLaunchDeps {
+  readonly uuid: () => string;
+  readonly clock: () => string;
+  /** The calling turn's level now, in the Work vocabulary the launch rules compare in. */
+  readonly callerLevel: () => WorkAccess;
+  /**
+   * The level New thread gives in that Project, or `undefined` when this
+   * window cannot start a thread there, so nothing asks for a launch that
+   * could never run.
+   */
+  readonly newThreadLevel: (windowId: WindowId, projectId: string) => WorkAccess | undefined;
+  /**
+   * Whether one entry can start in that Project, decided before any card, and
+   * the provider and model it starts on when it names either: both, or
+   * neither for New thread's own.
+   */
+  readonly admitEntry: (
+    windowId: WindowId,
+    projectId: string,
+    spec: Pick<ThreadLaunchSpec, "title" | "providerInstanceId" | "modelId" | "workspaceStrategy">,
+  ) =>
+    | {
+        readonly status: "admitted";
+        readonly providerInstanceId?: string;
+        readonly modelId?: string;
+      }
+    | { readonly status: "refused"; readonly message: string };
+  /** Creates the thread as the window at the level the host decided. */
+  readonly start: (
+    windowId: WindowId,
+    input: {
+      readonly projectId: string;
+      readonly title: string;
+      readonly level: WorkAccess;
+      readonly providerInstanceId?: string;
+      readonly modelId?: string;
+      /** A Code thread's checkout in that Project: its root, or a new worktree. */
+      readonly workspaceStrategy?: ThreadWorkspaceStrategy;
+    },
+  ) => Promise<
+    | { readonly status: "started"; readonly mode: "work" | "code"; readonly threadId: string }
+    | { readonly status: "not-started"; readonly message: string }
+  >;
+  /** Sends the thread a turn; false when it did not go. */
+  readonly send: (
+    windowId: WindowId,
+    input: { readonly mode: "work" | "code"; readonly threadId: string; readonly prompt: string },
+  ) => Promise<boolean>;
+  readonly recordExternalContentIngestion?: (
+    input: RecordExternalContentIngestionInput,
+  ) => ExternalContentIngestionResult;
+  /** Asks the person on the caller's thread. */
+  readonly askApproval?: AskPerson;
+  /** Where a launched Code thread's structured result is expected and kept. */
+  readonly structuredOutputs?: Pick<StructuredOutputStore, "expect" | "clear">;
+  /**
+   * Records who started a thread before its first message goes; false keeps
+   * that message back. Another member's launch records its start, and the
+   * fence with it, here, so the new thread's first turn is already held.
+   */
+  readonly onStarted?: (threadId: string) => LaunchStartRecord;
+}
+
+/**
+ * Whether a launched thread's start is on record, and may take its first
+ * message: `unrecorded` and `above-grant` hold that message back.
+ */
+export type LaunchStartRecord = "recorded" | "unrecorded" | "above-grant";
+
+/**
+ * Starts threads an agent launches in another Project of this host. Every
+ * entry's level, checkout and model are decided before anything asks or
+ * starts, so a card is never shown for an entry that could not run. One card
+ * covers the call when Strict is on or an entry names a level above the
+ * caller's; on a decline, or any entry refused, nothing starts. A Code thread may start on a new worktree of that
+ * Project and be asked for a structured result, as in the caller's own
+ * Project; a Work thread takes neither, as Work's own launch refuses them.
+ */
+export function createCrossProjectLaunch(deps: CrossProjectLaunchDeps): CrossProjectLaunch {
+  return async (input, signal) => {
+    const newThread = deps.newThreadLevel(input.windowId, input.projectId);
+    if (newThread === undefined) {
+      return fail("project-unavailable", "No thread can be started in that Project now.");
+    }
+    if (
+      input.mode === "work" &&
+      input.threads.some(
+        (spec) => spec.workspaceStrategy !== undefined || spec.outputSchema !== undefined,
+      )
+    ) {
+      return fail(
+        "invalid-input",
+        "workspaceStrategy and outputSchema are for Code threads; a Work thread takes neither.",
+      );
+    }
+    const outputs = deps.structuredOutputs;
+    if (outputs === undefined && input.threads.some((spec) => spec.outputSchema !== undefined)) {
+      return fail(
+        "structured-output-unavailable",
+        "Structured output submission is unavailable on this host.",
+      );
+    }
+    const caller = deps.callerLevel();
+    const planned = [];
+    for (const spec of input.threads) {
+      const admitted = deps.admitEntry(input.windowId, input.projectId, spec);
+      if (admitted.status === "refused") {
+        return fail("entry-refused", `"${spec.title}": ${admitted.message}`);
+      }
+      planned.push({
+        spec: {
+          ...spec,
+          ...(admitted.providerInstanceId === undefined
+            ? {}
+            : { providerInstanceId: admitted.providerInstanceId }),
+          ...(admitted.modelId === undefined ? {} : { modelId: admitted.modelId }),
+        },
+        ...crossProjectLaunchLevel({
+          named: spec.level === undefined ? undefined : workAccessOf(spec.level),
+          caller,
+          newThread,
+        }),
+      });
+    }
+    // A thread above its caller is a lowered guardrail the journal records
+    // with who allowed it, so it asks at every level; Strict asks for all.
+    if (input.strict || planned.some((entry) => entry.asks)) {
+      const summary = [
+        `Start ${String(planned.length)} thread(s) in another Project?`,
+        ...planned.map(
+          (entry) =>
+            `- "${entry.spec.title}" at ${entry.level}${launchDetails(entry.spec)}${entry.spec.message === undefined ? "" : `: ${entry.spec.message}`}`,
+        ),
+      ]
+        .join("\n")
+        .trim();
+      if (deps.askApproval === undefined) {
+        return fail("approval-unavailable", "Human confirmation is required for this action.");
+      }
+      if (new TextEncoder().encode(summary).byteLength > MAX_CODE_OPERATION_SUMMARY_BYTES) {
+        return fail(
+          "approval-too-large",
+          "This launch's details are too long to show whole in the approval. Shorten the text and ask again.",
+        );
+      }
+      const answer = await deps.askApproval(summary, signal);
+      if (answer !== "approved") {
+        return fail(
+          `action-${answer}`,
+          answer === "denied" ? "The person declined this action." : "The action was not approved.",
+        );
+      }
+    }
+    const launched: Array<Readonly<Record<string, unknown>>> = [];
+    for (const { spec, level } of planned) {
+      const started = await deps
+        .start(input.windowId, {
+          projectId: input.projectId,
+          title: spec.title,
+          level,
+          ...(spec.providerInstanceId === undefined
+            ? {}
+            : { providerInstanceId: spec.providerInstanceId }),
+          ...(spec.modelId === undefined ? {} : { modelId: spec.modelId }),
+          ...(spec.workspaceStrategy === undefined
+            ? {}
+            : { workspaceStrategy: spec.workspaceStrategy }),
+        })
+        .catch(() => ({
+          status: "not-started" as const,
+          message: "The thread could not be started.",
+        }));
+      if (started.status !== "started") {
+        launched.push({ title: spec.title, status: "failed", error: started.message });
+        continue;
+      }
+      const reference = `${started.threadId}@${input.projectId}`;
+      const record = deps.onStarted?.(started.threadId) ?? "recorded";
+      if (record !== "recorded") {
+        launched.push({
+          title: spec.title,
+          status: "created",
+          reference,
+          level,
+          error:
+            record === "unrecorded"
+              ? "Created the thread, but could not record who started it, so no message was sent."
+              : "Created the thread, but the grant here was lowered meanwhile, so it is held to the grant and no message was sent.",
+        });
+        continue;
+      }
+      // Expected before the first message, so a result submitted on the
+      // thread's first turn is kept.
+      const schema = spec.outputSchema;
+      if (schema !== undefined) outputs?.expect(started.threadId, schema);
+      const unexpect = () => {
+        if (schema !== undefined) outputs?.clear(started.threadId);
+      };
+      if (spec.message === undefined) {
+        launched.push({ title: spec.title, status: "created", reference, level });
+        continue;
+      }
+      // The new thread is marked as holding outside content before the
+      // agent's text reaches it, and that text arrives framed as data.
+      const marked = deps.recordExternalContentIngestion?.({
+        threadId: started.threadId,
+        provenance: { origin: "external-content", sourceLabel: "agent-message" },
+        contentReference: `agent-thread-launch-${deps.uuid()}`,
+        correlationId: deps.uuid(),
+        authorized: true,
+      });
+      if (
+        marked === undefined ||
+        (marked.kind !== "recorded" && marked.kind !== "already-recorded")
+      ) {
+        unexpect();
+        launched.push({
+          title: spec.title,
+          status: "created",
+          reference,
+          level,
+          error:
+            "Created the thread, but could not mark it before its first message, so none was sent.",
+        });
+        continue;
+      }
+      const prompt = formatAgentAuthoredPrompt({
+        callerThreadId: input.callerThreadId,
+        callerProjectId: input.callerProjectId,
+        ...(input.fromComputer === undefined ? {} : { fromComputer: input.fromComputer }),
+        targetProjectId: input.projectId,
+        sentAt: deps.clock(),
+        body: spec.message,
+        ...(schema === undefined
+          ? {}
+          : {
+              suffix: `Submit your final structured result using octant_submit_output matching this JSON Schema:\n${JSON.stringify(schema)}`,
+            }),
+      });
+      const sent = await deps
+        .send(input.windowId, { mode: started.mode, threadId: started.threadId, prompt })
+        .catch(() => false);
+      if (!sent) unexpect();
+      launched.push({
+        title: spec.title,
+        status: sent ? "started" : "created",
+        reference,
+        level,
+        ...(sent ? {} : { error: "Created the thread, but its first message did not go." }),
+      });
+    }
+    return {
+      result: { status: "launched", projectId: input.projectId, threads: launched },
+      isError: launched.every((entry) => entry.status === "failed"),
+    };
+  };
+}
+
+/** What the host reads and does to start threads for a launch into another Project. */
+export interface CrossProjectLaunchHostDeps {
+  /** A Project of this host; `undefined` for an unknown or malformed id. */
+  readonly readProject: (projectId: string) => Project | undefined;
+  /** Code Settings' defaults for a new thread, when they are saved. */
+  readonly codeSettings: () =>
+    | Parameters<typeof defaultPermissionModeFor>[0]["settings"]
+    | undefined;
+  /** Work Settings' level for a new thread, when it is saved. */
+  readonly workDefaultAccess: () => WorkAccess | undefined;
+  /**
+   * Whether the window may start a thread in that Project, by the target
+   * mode's own check, which the start runs again.
+   */
+  readonly windowMayStartIn: (windowId: string, project: Project) => boolean;
+  /** The model New thread gives in a Project of that mode, when Settings name one. */
+  readonly defaultModel: (
+    mode: "work" | "code",
+  ) => { readonly providerInstanceId: string; readonly modelId: string } | undefined;
+  /** Each provider instance and the models it lists now. */
+  readonly providerModels: () => ReadonlyArray<OfferedProviderModels>;
+  /** Starts the thread as the window, at the level the host decided. */
+  readonly startProjectThread: (input: {
+    readonly windowId: string;
+    readonly projectId: string;
+    readonly title: string;
+    readonly level: WorkAccess;
+    readonly providerInstanceId?: string;
+    readonly modelId?: string;
+    readonly worktree?: {
+      readonly branch?: string;
+      readonly baseRef?: string;
+      readonly startFromOrigin?: boolean;
+    };
+    readonly launchDecidedByHost: true;
+  }) => Promise<
+    | { readonly status: "started"; readonly mode: "work" | "code"; readonly threadId: string }
+    | { readonly status: "not-started"; readonly message: string }
+  >;
+  readonly sendTurn: (input: {
+    readonly windowId: string;
+    readonly mode: "work" | "code";
+    readonly threadId: string;
+    readonly prompt: string;
+  }) => Promise<boolean>;
+  readonly structuredOutputs?: Pick<StructuredOutputStore, "expect" | "clear">;
+}
+
+/**
+ * Where an agent's launch into another Project starts its threads, for a Work
+ * or a Code turn: New thread's level there, a start at the level the host
+ * decided, and the framed first message once the thread is marked. The window
+ * plays no part in the level, so a routine's run gets the level any turn gets;
+ * the start tells Code the host decided it, which lets that run's window
+ * through (`CodeService.startProjectThread`).
+ */
+export function createCrossProjectLaunchHost(
+  deps: CrossProjectLaunchHostDeps,
+): CrossProjectLaunchHost {
+  return {
+    newThreadLevel: (windowId, projectId) => {
+      const project = deps.readProject(projectId);
+      if (project === undefined || project.lifecycle !== "active") return undefined;
+      if (!deps.windowMayStartIn(String(windowId), project)) return undefined;
+      if (project.type === "code") {
+        const settings = deps.codeSettings() ?? {
+          defaultExecutionPolicy: "approval-gated" as const,
+        };
+        return workThreadAccessOfMode(defaultPermissionModeFor({ project, settings }));
+      }
+      if (project.type !== "work") return undefined;
+      return workProjectNewThreadAccess(project, deps.workDefaultAccess());
+    },
+    admitEntry: (_windowId, projectId, spec) => {
+      const project = deps.readProject(projectId);
+      if (project === undefined || project.type === "chat") {
+        return { status: "refused", message: "No thread can be started in that Project now." };
+      }
+      // A named model must be one the Project's provider rule admits; a
+      // Project with a rule takes New thread's model.
+      if (
+        (spec.modelId !== undefined || spec.providerInstanceId !== undefined) &&
+        effectiveProjectProviderPolicy(project).mode !== "all"
+      ) {
+        return {
+          status: "refused",
+          message: "That Project's provider rule chooses its model; start the thread without one.",
+        };
+      }
+      // As Code's own launch: an existing worktree is only the Project's
+      // checkout itself, and a worktree is a new one of that Project.
+      const ws = spec.workspaceStrategy;
+      if (ws?.type === "existing_worktree") {
+        const requested = ws.worktreePath?.trim();
+        if (
+          requested === undefined ||
+          requested.length === 0 ||
+          path.resolve(requested) !== path.resolve(project.binding.canonicalRoot)
+        ) {
+          return {
+            status: "refused",
+            message:
+              'A new thread in another Project starts on its checkout or a new worktree; use workspaceStrategy.type "root" or "worktree".',
+          };
+        }
+      }
+      const pair = launchModelPair({
+        providerInstanceId: spec.providerInstanceId,
+        modelId: spec.modelId,
+        fallback: deps.defaultModel(project.type),
+        offered: deps.providerModels(),
+      });
+      if (pair.status === "refused") return pair;
+      // New thread's model is Settings' default; with none saved, the start
+      // would refuse after the card.
+      if (pair.status === "unnamed" && deps.defaultModel(project.type) === undefined) {
+        return {
+          status: "refused",
+          message: `No default ${project.type === "code" ? "Code" : "Work"} model is saved in Settings; name providerInstanceId and modelId.`,
+        };
+      }
+      return pair.status === "unnamed"
+        ? { status: "admitted" }
+        : {
+            status: "admitted",
+            providerInstanceId: pair.providerInstanceId,
+            modelId: pair.modelId,
+          };
+    },
+    start: async (windowId, { workspaceStrategy, ...input }) =>
+      await deps.startProjectThread({
+        windowId: String(windowId),
+        ...input,
+        ...(workspaceStrategy?.type === "worktree"
+          ? {
+              worktree: {
+                ...(workspaceStrategy.branch === undefined
+                  ? {}
+                  : { branch: workspaceStrategy.branch }),
+                ...(workspaceStrategy.baseRef === undefined
+                  ? {}
+                  : { baseRef: workspaceStrategy.baseRef }),
+                ...(workspaceStrategy.startFromOrigin === undefined
+                  ? {}
+                  : { startFromOrigin: workspaceStrategy.startFromOrigin }),
+              },
+            }
+          : {}),
+        launchDecidedByHost: true,
+      }),
+    send: async (windowId, input) => await deps.sendTurn({ windowId: String(windowId), ...input }),
+    ...(deps.structuredOutputs === undefined ? {} : { structuredOutputs: deps.structuredOutputs }),
+  };
+}
+
+/** What the card names beside a thread's level: its worktree and a structured result. */
+/** A launch entry's workspace and structured result, as its approval names them. */
+export function launchDetails(spec: {
+  readonly workspaceStrategy?: ThreadWorkspaceStrategy;
+  readonly outputSchema?: Readonly<Record<string, unknown>>;
+}): string {
+  const ws = spec.workspaceStrategy;
+  const parts = [
+    ...(ws === undefined
+      ? []
+      : [
+          `workspace: ${
+            ws.type === "worktree" && ws.branch !== undefined
+              ? `worktree:${ws.branch}`
+              : ws.type === "existing_worktree" && ws.worktreePath !== undefined
+                ? `existing_worktree:${ws.worktreePath}`
+                : ws.type
+          }`,
+        ]),
+    ...(spec.outputSchema === undefined ? [] : ["structured output"]),
+  ];
+  return parts.length === 0 ? "" : ` [${parts.join(", ")}]`;
+}
+
+/** A launch level in the Work vocabulary: Code's levels read as their Work equivalents. */
+export function workAccessOf(level: ThreadLaunchLevel): WorkAccess {
+  return level === "approval-gated" ? workAccessOfPosture(level) : level;
+}
+
+function fail(error: string, message: string): ThreadLifecycleToolOutcome {
+  return { result: { status: "refused", error, message }, isError: true };
+}

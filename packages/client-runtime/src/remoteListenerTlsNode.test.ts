@@ -30,6 +30,7 @@ import {
 import {
   listenerPinFromSha256,
   ListenerTrustRefused,
+  ListenerUnreachable,
   type ListenerOriginTrust,
 } from "./remoteListenerTrust";
 
@@ -397,7 +398,7 @@ describe("the address a listener connection reaches", () => {
         },
         dial: dialLoopback.bind(undefined, 1),
       }),
-    ).resolves.toEqual({ status: "failed", reason: "unreachable" });
+    ).resolves.toEqual({ status: "failed", reason: "unreachable", stage: "address" });
     await expect(
       connectOver(options, {
         resolve: async () => ["100.101.102.103"],
@@ -405,7 +406,7 @@ describe("the address a listener connection reaches", () => {
           throw new Error("ECONNREFUSED");
         },
       }),
-    ).resolves.toEqual({ status: "failed", reason: "unreachable" });
+    ).resolves.toEqual({ status: "failed", reason: "unreachable", stage: "reach" });
   });
 
   it("refuses an origin whose address is public before dialling it", async () => {
@@ -422,9 +423,16 @@ describe("a fetch held to a listener's trust", () => {
   const ORIGIN = "https://listener.example-tailnet.ts.net:8443";
 
   /** An HTTPS listener on loopback that answers every request and records what reached it. */
-  async function startHttpsListener(responseHeaders: () => Record<string, string> = () => ({})) {
+  async function startHttpsListener(
+    responseHeaders: () => Record<string, string> = () => ({}),
+    onRequest?: (
+      req: import("node:http").IncomingMessage,
+      res: import("node:http").ServerResponse,
+    ) => boolean,
+  ) {
     const requests: string[] = [];
     const server = createHttpsServer({ cert: SELF_MADE_CERT, key: SELF_MADE_KEY }, (req, res) => {
+      if (onRequest?.(req, res) === true) return;
       let body = "";
       req.on("data", (chunk: Buffer) => (body += chunk.toString("utf8")));
       req.on("end", () => {
@@ -472,13 +480,14 @@ describe("a fetch held to a listener's trust", () => {
     );
   }
 
-  it("records a signed transition under the old TLS key, persists promotion and refuses missed or expired windows", async () => {
+  /** A transition from the self-made key to the platform-trusted one, signed for `origin`. */
+  function signedTransition(origin: string) {
     const unsigned = Schema.decodeUnknownSync(
       ListenerKeyTransition.mapFields(Struct.omit(["signature"])),
     )({
       version: 1,
       hostId: "11111111-1111-4111-8111-111111111111",
-      origin: ORIGIN,
+      origin,
       oldPin: SELF_MADE_PIN,
       newPin: PLATFORM_TRUSTED_PIN,
       oldPublicKey: new X509Certificate(SELF_MADE_CERT).publicKey
@@ -487,13 +496,59 @@ describe("a fetch held to a listener's trust", () => {
       preparedAt: new Date(NOW).toISOString(),
       expiresAt: new Date(NOW + LISTENER_KEY_TRANSITION_WINDOW_MS).toISOString(),
     });
-    const transition = {
+    return {
       ...unsigned,
       signature: sign("sha256", Buffer.from(listenerKeyTransitionPayload(unsigned)), {
         key: SELF_MADE_KEY,
         dsaEncoding: "ieee-p1363",
       }).toString("base64url"),
     };
+  }
+
+  it("stages a transition signed for the paired origin when it arrives on another of the host's addresses", async () => {
+    const route = "https://100.101.102.103:8443";
+    const transition = signedTransition(ORIGIN);
+    const listener = await startHttpsListener(() => ({
+      [LISTENER_KEY_TRANSITION_HEADER]: Buffer.from(JSON.stringify(transition)).toString(
+        "base64url",
+      ),
+    }));
+    const over = (pairedOrigin?: string) => {
+      let saved = pinned(SELF_MADE_PIN);
+      const fetch = testOnlyListenerTls.createListenerFetchOver(
+        {
+          origin: route,
+          ...(pairedOrigin === undefined ? {} : { pairedOrigin }),
+          trust: saved,
+          now: () => NOW,
+          onTrust: (_previous, next) => {
+            saved = next;
+          },
+        },
+        {
+          resolve: async () => ["100.101.102.103"],
+          dial: async () => {
+            const socket = await dialLoopback(listener.port);
+            Object.defineProperty(socket, "remoteAddress", { value: "100.101.102.103" });
+            return socket;
+          },
+          handshakeTimeoutMs: 5_000,
+        },
+      );
+      return { fetch, saved: () => saved };
+    };
+    const paired = over(ORIGIN);
+    await (await paired.fetch(`${route}/api/remote/hello`)).text();
+    expect(paired.saved().staged?.trust).toEqual({ kind: "pinned", pin: PLATFORM_TRUSTED_PIN });
+
+    // Without the paired origin, a transition naming another origin is refused.
+    const alone = over();
+    await (await alone.fetch(`${route}/api/remote/hello`)).text();
+    expect(alone.saved().staged).toBeUndefined();
+  });
+
+  it("records a signed transition under the old TLS key, persists promotion and refuses missed or expired windows", async () => {
+    const transition = signedTransition(ORIGIN);
     const listener = await startHttpsListener(() => ({
       [LISTENER_KEY_TRANSITION_HEADER]: Buffer.from(JSON.stringify(transition)).toString(
         "base64url",
@@ -566,6 +621,29 @@ describe("a fetch held to a listener's trust", () => {
     expect(listener.requests).toEqual([]);
   });
 
+  it("says which stage stopped a listener it could not reach", async () => {
+    const unresolved = testOnlyListenerTls.createListenerFetchOver(
+      { origin: ORIGIN, trust: pinned(SELF_MADE_PIN) },
+      {
+        resolve: async () => {
+          throw new Error("ENOTFOUND");
+        },
+        dial: dialLoopback.bind(undefined, 1),
+        handshakeTimeoutMs: 5_000,
+      },
+    );
+    const attempt = unresolved(`${ORIGIN}/api/remote/hello`);
+    await expect(attempt).rejects.toBeInstanceOf(ListenerUnreachable);
+    await expect(attempt).rejects.toMatchObject({ stage: "address" });
+
+    const listener = await startHttpsListener();
+    const refused = fetchFor(listener.port, pinned(PLATFORM_TRUSTED_PIN));
+    await expect(refused(`${ORIGIN}/api/remote/hello`)).rejects.toMatchObject({
+      stage: "certificate",
+      reason: "pin-mismatch",
+    });
+  });
+
   it("refuses a URL on any origin but its own without connecting", async () => {
     const dial = vi.fn(dialLoopback.bind(undefined, 1));
     const fetch = testOnlyListenerTls.createListenerFetchOver(
@@ -575,6 +653,102 @@ describe("a fetch held to a listener's trust", () => {
 
     await expect(fetch("https://100.101.102.104:8443/api/remote/hello")).rejects.toThrow(TypeError);
     expect(dial).not.toHaveBeenCalled();
+  });
+
+  it("reuses one verified TLS keep-alive connection when keepAlive is enabled", async () => {
+    const listener = await startHttpsListener();
+    const dial = vi.fn(async () => {
+      const socket = await dialLoopback(listener.port);
+      Object.defineProperty(socket, "remoteAddress", { value: "100.101.102.103" });
+      return socket;
+    });
+    const fetch = testOnlyListenerTls.createListenerFetchOver(
+      { origin: ORIGIN, trust: pinned(SELF_MADE_PIN), now: () => NOW, keepAlive: true },
+      {
+        resolve: async () => ["100.101.102.103"],
+        dial,
+        handshakeTimeoutMs: 5_000,
+      },
+    );
+
+    const first = await fetch(`${ORIGIN}/api/chat/threads`);
+    await expect(first.json()).resolves.toEqual({ answered: true });
+    const second = await fetch(`${ORIGIN}/api/code/threads`);
+    await expect(second.json()).resolves.toEqual({ answered: true });
+
+    expect(dial).toHaveBeenCalledTimes(1);
+    expect(listener.requests).toHaveLength(2);
+  });
+
+  it("uses one-shot connections by default so fresh transports do not leave idle sockets open", async () => {
+    const listener = await startHttpsListener();
+    const dial = vi.fn(async () => {
+      const socket = await dialLoopback(listener.port);
+      Object.defineProperty(socket, "remoteAddress", { value: "100.101.102.103" });
+      return socket;
+    });
+    const fetch = testOnlyListenerTls.createListenerFetchOver(
+      { origin: ORIGIN, trust: pinned(SELF_MADE_PIN), now: () => NOW },
+      {
+        resolve: async () => ["100.101.102.103"],
+        dial,
+        handshakeTimeoutMs: 5_000,
+      },
+    );
+
+    const first = await fetch(`${ORIGIN}/api/chat/threads`);
+    await expect(first.json()).resolves.toEqual({ answered: true });
+    const second = await fetch(`${ORIGIN}/api/code/threads`);
+    await expect(second.json()).resolves.toEqual({ answered: true });
+
+    expect(dial).toHaveBeenCalledTimes(2);
+    expect(listener.requests).toHaveLength(2);
+  });
+
+  it("does not let six open event streams starve an ordinary keep-alive command", async () => {
+    const openStreams: Array<() => void> = [];
+    const listener = await startHttpsListener(
+      () => ({}),
+      (request, response) => {
+        if (request.url?.endsWith("/stream")) {
+          response.writeHead(200, { "content-type": "text/event-stream" });
+          response.write("data: ready\n\n");
+          openStreams.push(() => response.end());
+          return true;
+        }
+        return false;
+      },
+    );
+    const dial = vi.fn(async () => {
+      const socket = await dialLoopback(listener.port);
+      Object.defineProperty(socket, "remoteAddress", { value: "100.101.102.103" });
+      return socket;
+    });
+    const fetch = testOnlyListenerTls.createListenerFetchOver(
+      { origin: ORIGIN, trust: pinned(SELF_MADE_PIN), now: () => NOW, keepAlive: true },
+      {
+        resolve: async () => ["100.101.102.103"],
+        dial,
+        handshakeTimeoutMs: 5_000,
+      },
+    );
+
+    const controllers = Array.from({ length: 6 }, () => new AbortController());
+    const streams = await Promise.all(
+      controllers.map((controller) =>
+        fetch(`${ORIGIN}/api/agent/events/stream`, {
+          headers: { accept: "text/event-stream" },
+          signal: controller.signal,
+        }),
+      ),
+    );
+    expect(streams.every((res) => res.status === 200)).toBe(true);
+
+    const command = await fetch(`${ORIGIN}/api/chat/threads`);
+    await expect(command.json()).resolves.toEqual({ answered: true });
+
+    for (const end of openStreams) end();
+    for (const controller of controllers) controller.abort();
   });
 });
 

@@ -24,6 +24,7 @@ import {
   readPrincipalRouteContext,
 } from "./principalRouteContext";
 import { hubActRefusal, type HubActScopePort } from "./hub/hubActScope";
+import { approvalAnswersRead, withoutApprovalAnswers } from "./approvalAnswersRead";
 import { WindowAuthorityError, type WindowAuthorityStore } from "./windowAuthorityStore";
 import type { WorkRequestApplicationService } from "./work/workRequestApplicationService";
 
@@ -122,16 +123,15 @@ export function createWorkRequestRouteHandler(dependencies: WorkRequestRouteDepe
         if (request.method !== "GET") {
           throw new WorkRequestRouteRejected("HTTP method is not supported for this route.", 400);
         }
-        const { projectId, threadId } = decodeListParams(url);
-        return jsonResponse(
-          decodeWorkRequestList(
-            await dependencies.service.list(authenticatedWindowId, projectId, threadId),
-          ),
-          200,
-          origin,
+        const answersRead = approvalAnswersRead(url, request);
+        const { projectId, threadId } = decodeListParams(answersRead.url);
+        const list = decodeWorkRequestList(
+          await dependencies.service.list(authenticatedWindowId, projectId, threadId),
         );
+        return jsonResponse(answersRead.reads ? list : withoutApprovalAnswers(list), 200, origin);
       }
-      if (request.method !== "POST" || url.search !== "") {
+      const answersRead = approvalAnswersRead(url, request);
+      if (request.method !== "POST" || answersRead.url.search !== "") {
         throw new WorkRequestRouteRejected("Work request command is invalid.", 400);
       }
       requireJsonContentType(request);
@@ -158,19 +158,16 @@ export function createWorkRequestRouteHandler(dependencies: WorkRequestRouteDepe
           return failureResponse({ code: "unauthorized", message: refusal }, 403, origin);
         }
       }
-      return jsonResponse(
-        decodeWorkRequestCommandResult(
-          await dependencies.service.execute(
-            authenticatedWindowId,
-            command,
-            eventActorForPrincipal(readPrincipalRouteContext(request)?.principal),
-            // The person: a window on this host or a device they paired.
-            boundPrincipalIsRestricted(request) ? "agent" : "user",
-          ),
+      const result = decodeWorkRequestCommandResult(
+        await dependencies.service.execute(
+          authenticatedWindowId,
+          command,
+          eventActorForPrincipal(readPrincipalRouteContext(request)?.principal),
+          // The person: a window on this host or a device they paired.
+          boundPrincipalIsRestricted(request) ? "agent" : "user",
         ),
-        200,
-        origin,
       );
+      return jsonResponse(answersRead.reads ? result : withoutApprovalAnswers(result), 200, origin);
     } catch (error) {
       if (error instanceof WorkRequestRouteRejected) {
         return failureResponse(

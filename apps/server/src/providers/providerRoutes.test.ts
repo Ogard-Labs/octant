@@ -1,5 +1,6 @@
 import { decodeProviderInstanceId, decodeWindowId } from "@octant/contracts";
 import { describe, expect, it, vi } from "vitest";
+import { createAuthenticatedProductDispatch } from "../authenticatedProductRoutes";
 import { bindPrincipalRouteContext } from "../principalRouteContext";
 import { WindowAuthorityStore } from "../windowAuthorityStore";
 import { ProviderServiceError } from "./providerService";
@@ -311,6 +312,82 @@ describe("ProviderRoutes", () => {
       expect(local?.status).toBe(200);
     }
     expect(execute).toHaveBeenCalledTimes(3);
+  });
+
+  const pairedDevice = (body: unknown, accessLevel: "full" | "approve-and-steer" | "read-only") => {
+    const request = new Request("http://127.0.0.1/api/providers/commands", {
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify(body),
+    });
+    bindPrincipalRouteContext(request, {
+      principal: {
+        kind: "remote-device",
+        hostId: "local",
+        deviceId: "80000000-0000-4000-8000-000000000048",
+        credentialGeneration: 1,
+        origin: "https://remote.example",
+        protocolVersion: 1,
+        capabilityDigest: "a".repeat(64),
+        sessionId: "80000000-0000-4000-8000-000000000049",
+        admittedBy: "host-person",
+        accessLevel,
+      } as never,
+      scopeId: "80000000-0000-4000-8000-000000000048" as never,
+    });
+    return request;
+  };
+  const installBodies = [
+    { kind: "install-provider-cli", driverKind: "codex" },
+    { kind: "stop-provider-cli-install", driverKind: "claude" },
+  ];
+
+  it("refuses an install from a device the person paired below Full", async () => {
+    const execute = vi.fn(() => ({
+      kind: "provider-cli-installed",
+      driverKind: "codex",
+      status: "installed",
+    }));
+    const route = routeFixture({ execute });
+    for (const body of installBodies)
+      for (const level of ["approve-and-steer", "read-only"] as const)
+        expect((await route(pairedDevice(body, level)))?.status).toBe(401);
+    expect(execute).not.toHaveBeenCalled();
+  });
+
+  it("accepts an install from a device the person paired at Full", async () => {
+    const execute = vi.fn(() => ({
+      kind: "provider-cli-installed",
+      driverKind: "codex",
+      status: "installed",
+      version: "0.90.0",
+    }));
+    const route = routeFixture({ execute });
+    expect((await route(pairedDevice(installBodies[0], "full")))?.status).toBe(200);
+    expect(execute).toHaveBeenCalledWith(
+      expect.anything(),
+      { kind: "install-provider-cli", driverKind: "codex" },
+      expect.objectContaining({ kind: "remote-device" }),
+    );
+    expect(
+      (await route(pairedDevice({ ...installBodies[0], waiting: true }, "full")))?.status,
+    ).toBe(200);
+    expect(execute).toHaveBeenLastCalledWith(
+      expect.anything(),
+      { kind: "install-provider-cli", driverKind: "codex", waiting: true },
+      expect.objectContaining({ kind: "remote-device" }),
+    );
+    // Nothing a client names reaches the install: no address, path or argument.
+    expect(
+      (
+        await route(
+          pairedDevice(
+            { ...installBodies[0], scriptUrl: "https://example.com/install.sh" },
+            "full",
+          ),
+        )
+      )?.status,
+    ).toBe(400);
   });
 
   it("refuses an ACP agent whose request carries a download address, checksum, package or environment", async () => {
@@ -627,6 +704,168 @@ describe("ProviderRoutes", () => {
     );
     expect(local?.status).toBe(200);
     expect(execute).toHaveBeenCalledTimes(1);
+  });
+
+  it("allows a Full person-paired device to toggle Claude artifacts under its device actor while refusing restricted, read-only, and hub-introduced sessions", async () => {
+    const execute = vi.fn(() => ({ kind: "provider-updated", instance: provider() }));
+    const route = routeFixture({ execute });
+    const dispatch = createAuthenticatedProductDispatch({
+      dispatch: (request) => route(request),
+    });
+    const body = JSON.stringify({
+      kind: "set-claude-artifact-delivery",
+      instanceId,
+      expectedVersion: 1,
+      enabled: true,
+    });
+    const pairedDeviceId = "80000000-0000-4000-8000-000000000042";
+    const basePrincipal = {
+      kind: "remote-device",
+      hostId: "local",
+      deviceId: pairedDeviceId,
+      credentialGeneration: 1,
+      origin: "https://remote.example",
+      protocolVersion: 1,
+      capabilityDigest: "a".repeat(64),
+      sessionId: "80000000-0000-4000-8000-000000000043",
+    } as const;
+    const remoteRequest = () =>
+      new Request("https://remote.example/api/providers/commands", {
+        method: "POST",
+        headers: { "content-type": "application/json" },
+        body,
+      });
+
+    for (const denied of [
+      basePrincipal,
+      { ...basePrincipal, admittedBy: "hub-roster" as const },
+      {
+        ...basePrincipal,
+        admittedBy: "host-person" as const,
+        accessLevel: "approve-and-steer" as const,
+      },
+      { ...basePrincipal, admittedBy: "host-person" as const, accessLevel: "read-only" as const },
+    ]) {
+      const dispatched = await dispatch({
+        request: remoteRequest(),
+        principal: denied as never,
+      });
+      expect(dispatched?.status).toBe(403);
+    }
+    expect(execute).not.toHaveBeenCalled();
+
+    const fullPerson = await dispatch({
+      request: remoteRequest(),
+      principal: { ...basePrincipal, admittedBy: "host-person" } as never,
+    });
+    expect(fullPerson?.status).toBe(200);
+    expect(execute).toHaveBeenCalledWith(
+      pairedDeviceId,
+      expect.objectContaining({ kind: "set-claude-artifact-delivery", enabled: true }),
+      expect.objectContaining({ kind: "remote-device", actorId: pairedDeviceId }),
+    );
+  });
+
+  it("allows only the host's own person (local window or Full-paired device) to toggle Claude Code Mode and refuses narrower or unproved remote sessions", async () => {
+    const execute = vi.fn(() => ({ kind: "provider-updated", instance: provider() }));
+    const route = routeFixture({ execute });
+    const dispatch = createAuthenticatedProductDispatch({
+      dispatch: (request) => route(request),
+    });
+    const body = JSON.stringify({
+      kind: "set-claude-code-mode",
+      instanceId,
+      expectedVersion: 1,
+      enabled: true,
+    });
+    const pairedDeviceId = "80000000-0000-4000-8000-000000000040";
+    const basePrincipal = {
+      kind: "remote-device",
+      hostId: "local",
+      deviceId: pairedDeviceId,
+      credentialGeneration: 1,
+      origin: "https://remote.example",
+      protocolVersion: 1,
+      capabilityDigest: "a".repeat(64),
+      sessionId: "80000000-0000-4000-8000-000000000041",
+    } as const;
+    const remoteRequest = () =>
+      new Request("https://remote.example/api/providers/commands", {
+        method: "POST",
+        headers: { "content-type": "application/json" },
+        body,
+      });
+    const directLoopbackRequest = () =>
+      new Request("http://127.0.0.1/api/providers/commands", {
+        method: "POST",
+        headers: { "content-type": "application/json" },
+        body,
+      });
+
+    // Unproved pairing is refused by product dispatch (403) and by the route directly (401).
+    const unproved = await dispatch({
+      request: remoteRequest(),
+      principal: basePrincipal as never,
+    });
+    expect(unproved?.status).toBe(403);
+    const directUnproved = directLoopbackRequest();
+    bindPrincipalRouteContext(directUnproved, {
+      principal: basePrincipal as never,
+      scopeId: pairedDeviceId as never,
+    });
+    expect((await route(directUnproved))?.status).toBe(401);
+
+    // A device paired below Full is refused by product dispatch (403) and by the route (401).
+    const narrowerPrincipal = {
+      ...basePrincipal,
+      admittedBy: "host-person",
+      accessLevel: "approve-and-steer",
+    } as const;
+    const narrower = await dispatch({
+      request: remoteRequest(),
+      principal: narrowerPrincipal as never,
+    });
+    expect(narrower?.status).toBe(403);
+    const directNarrower = directLoopbackRequest();
+    bindPrincipalRouteContext(directNarrower, {
+      principal: narrowerPrincipal as never,
+      scopeId: pairedDeviceId as never,
+    });
+    expect((await route(directNarrower))?.status).toBe(401);
+    expect(execute).not.toHaveBeenCalled();
+
+    // A device the host's own person paired at Full acts as that person and
+    // is journaled under its own device actor.
+    const fullPaired = await dispatch({
+      request: remoteRequest(),
+      principal: {
+        ...basePrincipal,
+        admittedBy: "host-person",
+      } as never,
+    });
+    expect(fullPaired?.status).toBe(200);
+    expect(execute).toHaveBeenCalledTimes(1);
+    expect(execute).toHaveBeenLastCalledWith(
+      expect.anything(),
+      expect.objectContaining({ kind: "set-claude-code-mode", enabled: true }),
+      { kind: "remote-device", actorId: pairedDeviceId, deviceId: pairedDeviceId },
+    );
+
+    // A local window is admitted and journaled as local-user.
+    const local = await route(
+      new Request("http://127.0.0.1/api/providers/commands", {
+        method: "POST",
+        headers: { "content-type": "application/json", "x-octant-window-capability": capability },
+        body,
+      }),
+    );
+    expect(local?.status).toBe(200);
+    expect(execute).toHaveBeenCalledTimes(2);
+    expect(execute).toHaveBeenLastCalledWith(
+      windowId,
+      expect.objectContaining({ kind: "set-claude-code-mode", enabled: true }),
+      { kind: "local-user", actorId: "00000000-0000-4000-8000-000000000002" },
+    );
   });
 
   it("enforces loopback, origin, capability, query, and method policy", async () => {

@@ -7,12 +7,13 @@ import { cn } from "./utils";
  * drawn at 10px, a size the type hierarchy does not have, and read as a second
  * kind of border next to the hairlines that already separate rows.
  *
- * `success` and `warning` are Octant statuses the style has no equivalent for.
- * They follow the same tonal shape as `destructive` so the four statuses read
- * as one set rather than two.
+ * `success` is an Octant status the style has no equivalent for. It follows
+ * the same tonal shape as `destructive` so the statuses read as one set.
+ * There is no amber variant: a state is the shared status chip
+ * (OctantStatusChip), and a chip never carries amber.
  */
 const badgeVariants = cva(
-  "inline-flex h-[round(1.143rem,2px)] w-fit shrink-0 items-center justify-center gap-1 overflow-hidden rounded-4xl border border-transparent px-2 py-0 text-xs font-medium whitespace-nowrap has-data-[icon=inline-end]:pr-1 has-data-[icon=inline-start]:pl-1 aria-invalid:border-destructive aria-invalid:ring-destructive/20 [&>svg]:pointer-events-none [&>svg]:size-(--oct-icon-xs)",
+  "inline-flex h-[round(1.143rem,2px)] w-fit shrink-0 items-center justify-center gap-1 overflow-hidden rounded-4xl border border-transparent px-2 py-0 text-xs font-medium whitespace-nowrap has-data-[icon=inline-end]:pr-1 has-data-[icon=inline-start]:pl-1 aria-invalid:border-destructive aria-invalid:ring-destructive/20 [&>svg]:pointer-events-none [&>svg:not([width])]:size-(--oct-icon-xs)",
   {
     variants: {
       variant: {
@@ -24,7 +25,6 @@ const badgeVariants = cva(
         // one-time schedule beside the recurring ones.
         dashed: "border-dashed border-border text-foreground",
         success: "bg-[var(--octant-success-surface)] text-[var(--octant-success-text)]",
-        warning: "bg-[var(--octant-warning-surface)] text-[var(--octant-warning-text)]",
       },
     },
     defaultVariants: { variant: "secondary" },

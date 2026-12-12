@@ -10,9 +10,10 @@ import { Effect, Schema, SchemaGetter } from "effect";
 import { AgentProfileId } from "./agentProfile";
 import { AggregateVersion, GlobalSequence, UtcTimestamp } from "./events";
 import { FinishedReceiptId } from "./finishedReceipt";
-import { ThreadRestFields, ThreadLimitedFields } from "./threadRest";
+import { ThreadRestFields, ThreadLimitedFields, ThreadTurnFailedFields } from "./threadRest";
 import { ThreadLiveTurnFields } from "./threadLiveTurn";
 import { GithubRepositoryName, GithubRepositoryOwner } from "./githubCatalogue";
+import { GithubRepositoryHost } from "./githubOnboarding";
 import { GithubIssueContextRequest } from "./githubIssueContext";
 import { TerminalSessionImportRequest } from "./terminalSessions";
 import { LinearIssueContextRequest } from "./linearIssueContext";
@@ -832,6 +833,18 @@ const CodeWorktreePolicyFields = {
   location: Schema.optional(CodeWorktreeLocation),
   /** Whether new managed worktrees default to fetching and starting from remote. Absent is on. */
   startFromOrigin: Schema.optional(Schema.Boolean),
+  /**
+   * Seconds between background fetches of each active Code checkout's
+   * delivery remote. Absent is 30; `0` turns background fetch off.
+   */
+  backgroundFetchSeconds: Schema.optional(
+    Schema.Int.check(Schema.isBetween({ minimum: 0, maximum: 86_400 })),
+  ),
+  /**
+   * After a background fetch, fast-forward a Project's own folder when it is
+   * on the default branch, clean, with nothing to push, and behind. Absent is off.
+   */
+  autoPullDefaultBranch: Schema.optional(Schema.Boolean),
   /** Absent is `octant/`. */
   branchPrefix: Schema.optional(CodeBranchPrefix),
   /** Absent is `short-id`: the prefix and a short id, with no words from the prompt. */
@@ -847,6 +860,7 @@ const CodeWorktreePolicyFields = {
 export const CodeWorktreeProjectOverride = Schema.Struct({
   location: Schema.optional(Schema.NullOr(CodeWorktreeLocation)),
   startFromOrigin: Schema.optional(Schema.Boolean),
+  autoPullDefaultBranch: Schema.optional(Schema.Boolean),
   branchPrefix: Schema.optional(CodeBranchPrefix),
   branchNaming: Schema.optional(CodeWorktreeNaming),
   cleanup: Schema.optional(CodeWorktreeProjectCleanupOverride),
@@ -881,15 +895,13 @@ export const CodeSettings = Schema.Struct({
   externalEditor: Schema.optional(CodeExternalEditor),
   /**
    * Whether a Code thread may only start in a folder that is a Git repository.
+   * Off by default so Code can start in a plain folder or without a chosen
+   * Project (using the default Project under `<default folder>/Code`), with
+   * Git-backed features reporting unavailable when no repository is present.
    * On, a non-repository folder refuses thread start with the `git init`
-   * advice; off, the thread starts on a plain-folder checkout and every
-   * Git-backed feature reports itself unavailable. Off also lets a Code thread
-   * start without a chosen Project, in the default Project the host provisions
-   * under `<default folder>/Code`, which is a plain folder too. A store
-   * persisted before the switch existed decodes to on, which is what it always
-   * did.
+   * advice.
    */
-  requireGitRepository: Schema.Boolean.pipe(Schema.withDecodingDefaultType(Effect.succeed(true))),
+  requireGitRepository: Schema.Boolean.pipe(Schema.withDecodingDefaultType(Effect.succeed(false))),
   allowDefaultFolderThreads: RetiredDefaultFolderThreadsSwitch,
   /**
    * The Review layout a Code thread uses until this window stores one for it.
@@ -2085,6 +2097,9 @@ export const CodeThreadIssueLinkRefusal = Schema.Literals([
   "too-many",
   "not-linked",
   "linear-unavailable",
+  // The GitHub host the issue lives on has no gh sign-in: nothing is linked,
+  // least of all a same-named github.com issue.
+  "github-signed-out",
 ]);
 export type CodeThreadIssueLinkRefusal = typeof CodeThreadIssueLinkRefusal.Type;
 
@@ -2099,6 +2114,8 @@ export const CodeThreadIssueLinksResult = Schema.Struct({
     Schema.Struct({
       status: Schema.Literal("refused"),
       reason: CodeThreadIssueLinkRefusal,
+      /** The signed-out GitHub host, for the sign-in line. */
+      host: Schema.optional(GithubRepositoryHost),
     }),
   ]),
 });
@@ -2309,6 +2326,14 @@ export const CodeNavigationRuntime = Schema.Struct({
   ...ThreadLiveTurnFields,
   /** The latest turn's current usage-limit stop; absent otherwise. */
   ...ThreadLimitedFields,
+  /** The latest turn failed and nothing has replaced it; absent otherwise. */
+  ...ThreadTurnFailedFields,
+  /**
+   * The provider turn the row's failure or usage-limit stop belongs to, so a
+   * client tells a later turn that stopped again from the stop it already
+   * announced. Absent with neither.
+   */
+  stoppedTurnId: Schema.optional(CodeRuntimeWorkId),
   /** Running terminals owned by this thread; omitted when zero so idle rows carry nothing extra. */
   runningTerminalCount: Schema.optional(
     Schema.Int.check(Schema.isBetween({ minimum: 1, maximum: 1_000 })),
@@ -2563,6 +2588,37 @@ export const decodeCodeRuntimeWorkUpdated = Schema.decodeUnknownSync(
   CodeRuntimeWorkUpdated,
   STRICT_DECODE_OPTIONS,
 );
+export const MAX_CODE_OPERATION_EVIDENCE_BYTES = 64 * 1024 * 1024;
+
+export const CodeEvidenceReference = Schema.Struct({
+  contentId: CodeEvidenceContentId,
+  digest: CodeDigest,
+  byteLength: Schema.Int.check(
+    Schema.isBetween({ minimum: 0, maximum: MAX_CODE_OPERATION_EVIDENCE_BYTES }),
+  ),
+  truncated: Schema.optional(Schema.Boolean),
+});
+export type CodeEvidenceReference = typeof CodeEvidenceReference.Type;
+
+/**
+ * Safe image media types the Files viewer may render read-only in an `<img>`.
+ * The host decides this from magic bytes (never from a renderer-supplied type);
+ * unsupported binaries stay behind the read-only binary notice.
+ */
+export const PreviewableImageMediaType = Schema.Literals([
+  "image/png",
+  "image/jpeg",
+  "image/gif",
+  "image/webp",
+  "image/avif",
+  "image/x-icon",
+  "image/svg+xml",
+]);
+export type PreviewableImageMediaType = typeof PreviewableImageMediaType.Type;
+
+/** The longest path, in characters, a cited-file open carries as the reply wrote it. */
+export const MAX_CODE_CITED_FILE_PATH_LENGTH = 4_096;
+
 export const decodeCodeEventFrame = Schema.decodeUnknownSync(CodeEventFrame, STRICT_DECODE_OPTIONS);
 
 export function decodeCodePersistenceEventPayload(

@@ -13,12 +13,21 @@ import { decodeChatBootstrap, decodeChatThreadView } from "@octant/contracts/cha
 import { decodeCodeBoardView } from "@octant/contracts";
 import { act, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
+import { WindowNoticeStackContext } from "./windowNotice";
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { createNewTaskDrafts, NewTaskDraftsContext } from "../composer/useNewTaskPrompt";
+import {
+  createNewTaskDrafts,
+  NewTaskDraftsContext,
+  newThreadDraftScope,
+} from "../composer/useNewTaskPrompt";
 import { WorkspaceView, type WorkspaceViewProps } from "./WorkspaceView";
 import { stubSurfaceDragHandle } from "../App.test-fixtures";
 import { createChatReadCursorStore } from "../chat/useChatController";
 import { createCodeThreadControllers } from "../code/codeThreadControllers";
+import { runningProgramOf } from "../code/terminalRunningPrograms";
+import { publishRunningProgram } from "../code/terminalShellPrograms";
+import { writeTerminalSplits } from "../code/terminalSplits";
+import { busyTerminalPromptSnapshot } from "../code/busyTerminalPrompt";
 import {
   agentBrowserCardContext,
   resetBrowserCardActivityForTests,
@@ -96,7 +105,7 @@ describe("WorkspaceView welcome", () => {
       codeAccessPersistence: "current-session",
     }) as never;
 
-  it("opens a confirmed planner task before the ordinary navigation list has refreshed", async () => {
+  it("opens an approved coordinator proposal's thread before the ordinary navigation list has refreshed", async () => {
     const project = codeProject("active");
     const props = propsFor({
       id: decodeWorkspaceTabId(ids.tab),
@@ -158,8 +167,16 @@ describe("WorkspaceView welcome", () => {
       />,
     );
     await act(() => vi.dynamicImportSettled());
-    // The button appears only after the lazily loaded planner and its read
+    // The button appears only after the lazily loaded coordinator panel and its read
     // settle; under CI load that took longer than the default one second.
+    // No proposal waits, so the coordinator row is shut until it is pressed.
+    await userEvent.click(
+      await screen.findByRole(
+        "button",
+        { name: "Manage Coordinator and workers" },
+        { timeout: 10_000 },
+      ),
+    );
     await userEvent.click(
       await screen.findByRole("button", { name: "Open created thread" }, { timeout: 10_000 }),
     );
@@ -233,7 +250,7 @@ describe("WorkspaceView welcome", () => {
       <WorkspaceView
         {...makeProps(first, decodeWorkspaceTabId(ids.tab))}
         projects={projects}
-        draftResetRevisions={{ [ids.pane]: 1 }}
+        draftResetRevisions={{ [newThreadDraftScope("code")]: 1 }}
       />,
     );
     expect(screen.getByRole("textbox", { name: "First message" })).toHaveValue("");
@@ -279,7 +296,7 @@ describe("WorkspaceView welcome", () => {
     expect(await screen.findByRole("textbox", { name: "First message" })).toBeInTheDocument();
   });
 
-  it("clears only the draft pane whose reset revision moved", async () => {
+  it("starts every pane showing the mode's New thread draft over together", async () => {
     const otherPane = "10000000-0000-4000-8000-000000000033";
     const first = codeProject("active");
     const left = propsFor({
@@ -326,16 +343,18 @@ describe("WorkspaceView welcome", () => {
     await userEvent.type(composers[0]!, "Left draft");
     await userEvent.type(composers[1]!, "Right draft");
 
-    rerender(view({ [ids.pane]: 1 }));
+    // A window holds one New thread draft per mode, so a split shows that one
+    // draft twice and starting it over clears both.
+    rerender(view({ [newThreadDraftScope("code")]: 1 }));
     const after = screen.getAllByRole("textbox", { name: "First message" });
     expect(after[0]).toHaveValue("");
-    expect(after[1]).toHaveValue("Right draft");
+    expect(after[1]).toHaveValue("");
   });
 
-  it("discards a canceled draft pane's attachments so a later draft does not restore them", async () => {
+  it("keeps a canceled draft's attachments for the next New thread", async () => {
     const user = userEvent.setup();
     const drafts = createNewTaskDrafts();
-    drafts.writeImages(`code:${ids.pane}`, [
+    drafts.writeImages(newThreadDraftScope("code"), [
       new File([new Uint8Array([1])], "brief.png", { type: "image/png" }),
     ]);
     const tab = {
@@ -355,44 +374,15 @@ describe("WorkspaceView welcome", () => {
     await user.click(screen.getByRole("textbox", { name: "First message" }));
     await user.keyboard("{Escape}");
 
+    // A draft stays until it is sent or discarded, so closing its pane leaves
+    // it for New thread to return to.
     expect(view.onClosePane).toHaveBeenCalledWith(ids.pane);
-    await waitFor(() => expect(drafts.readImages(`code:${ids.pane}`)).toEqual([]));
+    expect(drafts.readImages(newThreadDraftScope("code"))).toHaveLength(1);
   });
 
-  it("keeps a canceled draft's attachments when closing the pane is refused", async () => {
-    const user = userEvent.setup();
+  it("keeps a Code draft's attachments when another surface replaces its start screen", async () => {
     const drafts = createNewTaskDrafts();
-    drafts.writeImages(`code:${ids.pane}`, [
-      new File([new Uint8Array([1])], "brief.png", { type: "image/png" }),
-    ]);
-    const tab = {
-      kind: "draft-thread",
-      id: decodeWorkspaceTabId(ids.tab),
-      mode: "code",
-      title: "New Code thread",
-    } as WorkspaceTab;
-    const view = {
-      ...propsFor(tab),
-      onClosePane: vi.fn(() => false),
-    };
-    render(
-      <NewTaskDraftsContext.Provider value={drafts}>
-        <WorkspaceView {...view} />
-      </NewTaskDraftsContext.Provider>,
-    );
-
-    expect(await screen.findByText("brief.png")).toBeVisible();
-    await user.click(screen.getByRole("textbox", { name: "First message" }));
-    await user.keyboard("{Escape}");
-
-    expect(view.onClosePane).toHaveBeenCalledWith(ids.pane);
-    expect(drafts.readImages(`code:${ids.pane}`)).toHaveLength(1);
-    expect(screen.getByText("brief.png")).toBeVisible();
-  });
-
-  it("discards a Code draft's attachments when that start surface is replaced", async () => {
-    const drafts = createNewTaskDrafts();
-    drafts.writeImages(`code:${ids.pane}`, [
+    drafts.writeImages(newThreadDraftScope("code"), [
       new File([new Uint8Array([1])], "brief.png", { type: "image/png" }),
     ]);
     const draft = {
@@ -435,59 +425,11 @@ describe("WorkspaceView welcome", () => {
     expect(await screen.findByText("brief.png")).toBeVisible();
 
     rendered.rerender(view(thread, 2));
-    expect(drafts.readImages(`code:${ids.pane}`)).toEqual([]);
-  });
+    expect(drafts.readImages(newThreadDraftScope("code"))).toHaveLength(1);
 
-  it("keeps a Code draft's attachments when a replace rolls back", async () => {
-    const drafts = createNewTaskDrafts();
-    drafts.writeImages(`code:${ids.pane}`, [
-      new File([new Uint8Array([1])], "brief.png", { type: "image/png" }),
-    ]);
-    const draft = {
-      kind: "draft-thread",
-      id: decodeWorkspaceTabId(ids.tab),
-      mode: "code",
-      title: "New Code thread",
-    } as WorkspaceTab;
-    const thread = {
-      id: decodeWorkspaceTabId(ids.tab),
-      kind: "code-overview",
-      mode: "code",
-      title: "Opened thread",
-      threadId: ids.thread,
-    } as WorkspaceTab;
-    const view = (surface: WorkspaceTab, workspaceVersion: number) => {
-      const layout = {
-        kind: "pane" as const,
-        nodeId: ids.node,
-        paneId: ids.pane,
-        surface,
-      };
-      const base = propsFor(surface);
-      return (
-        <NewTaskDraftsContext.Provider value={drafts}>
-          <WorkspaceView
-            {...base}
-            layout={layout as never}
-            workspace={{
-              ...base.workspace,
-              layouts: { chat: layout, work: layout, code: layout },
-            }}
-            workspaceVersion={workspaceVersion as never}
-          />
-        </NewTaskDraftsContext.Provider>
-      );
-    };
-
-    const rendered = render(view(draft, 1));
+    rendered.rerender(view(draft, 3));
+    expect(drafts.readImages(newThreadDraftScope("code"))).toHaveLength(1);
     expect(await screen.findByText("brief.png")).toBeVisible();
-
-    rendered.rerender(view(thread, 1));
-    expect(drafts.readImages(`code:${ids.pane}`)).toHaveLength(1);
-
-    rendered.rerender(view(draft, 1));
-    expect(drafts.readImages(`code:${ids.pane}`)).toHaveLength(1);
-    expect(screen.getByText("brief.png")).toBeVisible();
   });
 
   it("starts a Chat from the welcome pane that submitted, not the active pane", async () => {
@@ -521,7 +463,7 @@ describe("WorkspaceView welcome", () => {
     );
 
     expect(
-      await screen.findByRole("heading", { name: "What should we work on in Octant?" }),
+      await screen.findByRole("heading", { name: "What should we build in Octant?" }),
     ).toBeVisible();
     expect(screen.getAllByText("Octant").length).toBeGreaterThan(0);
     expect(screen.queryByRole("region", { name: "Code welcome" })).not.toBeInTheDocument();
@@ -1421,7 +1363,7 @@ describe("WorkspaceView pull request a thread worked on", () => {
     );
     const renderThreadPullRequest = vi.fn(
       (input: Parameters<NonNullable<WorkspaceViewProps["renderThreadPullRequest"]>>[0]) => (
-        <button onClick={() => void input.onUnlink()} type="button">
+        <button onClick={() => void input.onUnlink?.()} type="button">
           {`Unlink #${String(input.pullRequest.number)}`}
         </button>
       ),
@@ -1560,15 +1502,7 @@ describe("WorkspaceView subagent tray", () => {
     } as never;
   }
 
-  /** The tray belongs to the composer: inside its frame, never a thread header. */
-  function expectTrayInComposer(tray: HTMLElement) {
-    expect(tray).toBeVisible();
-    expect(tray.closest(".composer")).not.toBeNull();
-    expect(tray.closest("header")).toBeNull();
-  }
-
-  it("shows a Chat thread's working subagent in its composer and asks to open it", async () => {
-    const user = userEvent.setup();
+  it("keeps a Chat thread's composer free of a subagent tray", async () => {
     const now = "2026-07-28T16:00:00.000Z";
     const providerId = "20000000-0000-4000-8000-000000000001";
     const thread = {
@@ -1638,14 +1572,10 @@ describe("WorkspaceView subagent tray", () => {
       />,
     );
 
-    const tray = await screen.findByRole("group", { name: "Agents" });
-    expectTrayInComposer(tray);
-    const toggle = within(tray).getByRole("button", { name: /Agents,/ });
-    expect(toggle).toHaveAttribute("aria-expanded", "false");
-    await user.click(toggle);
-    await user.click(within(tray).getByRole("button", { name: /^collect evidence\. Working/ }));
-    expect(onOpenSubagent).toHaveBeenCalledWith("90000000-0000-4000-8000-000000000001");
-    // Chat keeps observability only; the tray never grows a way to start one.
+    await screen.findByRole("region", { name: "Workspace pane: Release plan" });
+    // Subagents live in Environment rather than a composer tray.
+    expect(screen.queryByRole("group", { name: "Agents" })).toBeNull();
+    expect(onOpenSubagent).not.toHaveBeenCalled();
     expect(screen.queryByRole("form", { name: "Create subagent" })).not.toBeInTheDocument();
   });
 
@@ -1760,7 +1690,7 @@ describe("WorkspaceView subagent tray", () => {
     await waitFor(() => expect(onChatTurnRevealed).toHaveBeenCalledOnce());
   });
 
-  it("shows a Work thread's working subagent in its composer", async () => {
+  it("keeps a Work thread's composer free of a subagent tray", async () => {
     const tab = {
       id: ids.tab,
       kind: "work-thread",
@@ -1791,20 +1721,20 @@ describe("WorkspaceView subagent tray", () => {
         mode="work"
       />,
     );
-    expectTrayInComposer(await screen.findByRole("group", { name: "Agents" }));
+    await screen.findByRole("region", { name: "Workspace pane: Draft brief" });
+    expect(screen.queryByRole("group", { name: "Agents" })).toBeNull();
   });
 
-  it("shows a Code thread's working subagent in its composer", async () => {
+  it("shows a Code thread's working subagent in Environment rather than in its composer", async () => {
     render(
       <WorkspaceView
         {...propsFor(codeTab("code-overview", "Overview"))}
         agentRunClient={agentRunClient()}
       />,
     );
-    const tray = await screen.findByRole("group", { name: "Agents" }, { timeout: 5_000 });
-    expectTrayInComposer(tray);
-    await userEvent.click(within(tray).getByRole("button", { name: /Agents,/ }));
-    expect(tray).toHaveTextContent("collect evidence");
+    const group = await screen.findByRole("group", { name: /Running/ }, { timeout: 5_000 });
+    expect(group.closest(".composer")).toBeNull();
+    expect(await within(group).findByText("collect evidence")).toBeVisible();
   });
 });
 
@@ -2120,6 +2050,77 @@ describe("WorkspaceView cross-context banner", () => {
   });
 });
 
+describe("WorkspaceView cross-Project notice without a composer", () => {
+  it("draws the notice in the window's notice stack, with Open in new window and Dismiss", () => {
+    const stack = document.createElement("div");
+    stack.className = "toast-stack";
+    document.body.append(stack);
+    try {
+      const base = propsFor(codeTab("code-overview", "Overview"));
+      const onDismiss = vi.fn();
+      const onOpen = vi.fn();
+      // No active pane means no composer to stand beside.
+      const noPane = "ffffffff-ffff-4fff-8fff-ffffffffffff" as never;
+      render(
+        <WindowNoticeStackContext value={stack}>
+          <WorkspaceView
+            {...base}
+            crossContextOffer={{
+              message: "That Project belongs to a different window.",
+              canOpenInNewWindow: true,
+            }}
+            workspace={{
+              ...base.workspace,
+              activePaneIds: { chat: noPane, work: noPane, code: noPane },
+            }}
+            onDismissCrossContextOffer={onDismiss}
+            onOpenCrossContextInNewWindow={onOpen}
+          />
+        </WindowNoticeStackContext>,
+      );
+      const notice = within(stack).getByText("That Project belongs to a different window.");
+      expect(notice.closest(".toast")).not.toBeNull();
+      fireEvent.click(within(stack).getByRole("button", { name: "Open in new window" }));
+      expect(onOpen).toHaveBeenCalledOnce();
+      fireEvent.click(within(stack).getByRole("button", { name: "Dismiss notification" }));
+      expect(onDismiss).toHaveBeenCalledOnce();
+    } finally {
+      stack.remove();
+    }
+  });
+});
+
+describe("WorkspaceView cross-Project notice beside a pane with no composer", () => {
+  it("draws the notice in the window's notice stack when the active pane is a Browser tab", () => {
+    const stack = document.createElement("div");
+    stack.className = "toast-stack";
+    document.body.append(stack);
+    try {
+      const base = propsFor(codeTab("browser", "Browser"));
+      render(
+        <WindowNoticeStackContext value={stack}>
+          <WorkspaceView
+            {...base}
+            crossContextOffer={{
+              message: "That Project belongs to a different window.",
+              canOpenInNewWindow: true,
+            }}
+            onOpenCrossContextInNewWindow={vi.fn()}
+          />
+        </WindowNoticeStackContext>,
+      );
+
+      expect(within(stack).getByText("That Project belongs to a different window.")).toBeVisible();
+      // It leaves this window, so it draws the leave-arrow.
+      expect(within(stack).getByRole("button", { name: "Open in new window" })).toHaveTextContent(
+        "↗",
+      );
+    } finally {
+      stack.remove();
+    }
+  });
+});
+
 describe("WorkspaceView Code draft integrations", () => {
   it("threads the GitHub onboarding clients into the Code draft composer", async () => {
     const tab = {
@@ -2361,6 +2362,99 @@ describe("WorkspaceView tab isolation", () => {
     expect(shared).not.toHaveBeenCalledWith(
       expect.objectContaining({ kind: "stop-terminal" as const }),
     );
+  });
+
+  it("asks before a busy terminal tab closed from a pane's row of tabs stops its shell", async () => {
+    const terminalId = "b0000000-0000-4000-8000-000000000009";
+    const busy = { ...codeTab("code-terminal", "Terminal 4"), terminalId } as WorkspaceTab;
+    const other = {
+      ...codeTab("code-git", "Git"),
+      id: "d0000000-0000-4000-8000-000000000009",
+    } as WorkspaceTab;
+    const base = propsFor(busy);
+    const executeOperation = base.codeController.client!.executeOperation as ReturnType<
+      typeof vi.fn
+    >;
+    const onCloseContentTab = vi.fn();
+    publishRunningProgram(String(busy.id), "vim", terminalId);
+    render(
+      <WorkspaceView
+        {...base}
+        contentTabs={new Map([[ids.pane, [busy, other]]])}
+        onCloseContentTab={onCloseContentTab}
+      />,
+    );
+
+    fireEvent.click(await screen.findByRole("button", { name: "Close vim" }));
+    await waitFor(() => expect(busyTerminalPromptSnapshot()?.program).toBe("vim"));
+    expect(executeOperation).not.toHaveBeenCalledWith(
+      expect.objectContaining({ kind: "stop-terminal" as const }),
+    );
+    busyTerminalPromptSnapshot()?.answer(true);
+
+    await waitFor(() => expect(onCloseContentTab).toHaveBeenCalledWith(ids.pane, busy.id));
+    expect(executeOperation).toHaveBeenCalledWith(
+      expect.objectContaining({ kind: "stop-terminal", terminalId }),
+    );
+    expect(runningProgramOf(String(busy.id))).toBeUndefined();
+  });
+
+  it("closes without asking when the host says a program the tab still names has ended", async () => {
+    const terminalId = "b0000000-0000-4000-8000-000000000010";
+    const quiet = { ...codeTab("code-terminal", "Terminal 5"), terminalId } as WorkspaceTab;
+    const other = {
+      ...codeTab("code-git", "Git"),
+      id: "d0000000-0000-4000-8000-000000000010",
+    } as WorkspaceTab;
+    const base = propsFor(quiet);
+    const client = base.codeController.client!;
+    const executeOperation = client.executeOperation as ReturnType<typeof vi.fn>;
+    // The tab heard "vim" before it went behind another; the shell is at its prompt now.
+    client.watchTerminal = async function* (_request, signal) {
+      yield { terminalId, text: "", replace: true, characters: 0, state: "running" } as never;
+      await new Promise<void>((resolve) => signal.addEventListener("abort", () => resolve()));
+    };
+    const onCloseContentTab = vi.fn();
+    publishRunningProgram(String(quiet.id), "vim");
+    render(
+      <WorkspaceView
+        {...base}
+        contentTabs={new Map([[ids.pane, [quiet, other]]])}
+        onCloseContentTab={onCloseContentTab}
+      />,
+    );
+
+    fireEvent.click(await screen.findByRole("button", { name: "Close vim" }));
+
+    await waitFor(() => expect(onCloseContentTab).toHaveBeenCalledWith(ids.pane, quiet.id));
+    expect(busyTerminalPromptSnapshot()).toBeUndefined();
+    expect(executeOperation).toHaveBeenCalledWith(
+      expect.objectContaining({ kind: "stop-terminal", terminalId }),
+    );
+  });
+
+  it("closes the thread's own terminal tab without asking about the thread's shell, which runs on", async () => {
+    const own = codeTab("code-terminal", "Terminal");
+    const props = propsFor(own);
+    // The thread's own shell runs a program and the tab's one split sits at
+    // its prompt: the close stops only the split, so it asks nothing.
+    const split = "b0000000-0000-4000-8000-0000000000aa";
+    writeTerminalSplits(String(own.id), String(codeIds.thread), {
+      kind: "split",
+      direction: "right",
+      first: { kind: "shell", terminalId: String(codeIds.thread) },
+      second: { kind: "shell", terminalId: split },
+    });
+    publishRunningProgram(String(own.id), "npm", String(codeIds.thread));
+    render(<WorkspaceView {...props} />);
+
+    // The pane names the program running in the thread's shell.
+    await closePaneShowing("npm");
+
+    await waitFor(() => expect(props.onClosePane).toHaveBeenCalled());
+    expect(busyTerminalPromptSnapshot()).toBeUndefined();
+    expect(runningProgramOf(String(own.id))).toBeUndefined();
+    sessionStorage.clear();
   });
 
   // The tab is the only thing carrying the identity, so if it goes while the

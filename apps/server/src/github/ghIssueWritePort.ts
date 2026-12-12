@@ -1,3 +1,5 @@
+import { GithubRepositoryHost } from "@octant/contracts";
+import { Schema } from "effect";
 import {
   sanitizeGhEnvironment,
   validRepository,
@@ -6,6 +8,8 @@ import {
 } from "../code/ghPullRequestPort";
 
 export interface GhIssueTarget {
+  /** The repository's host; absent means github.com. */
+  readonly host?: string | undefined;
   readonly owner: string;
   readonly repository: string;
   readonly number: number;
@@ -105,6 +109,8 @@ export class GhIssueWritePort {
 
   async create(
     target: {
+      /** The repository's host; absent means github.com. */
+      readonly host?: string | undefined;
       readonly owner: string;
       readonly repository: string;
       readonly title: string;
@@ -114,8 +120,12 @@ export class GhIssueWritePort {
     },
     signal?: AbortSignal,
   ): Promise<GhIssueCreateResult> {
-    const repository = `${target.owner}/${target.repository}`;
-    if (!validRepository(repository)) return { status: "refused", reason: "not-found" };
+    const named = `${target.owner}/${target.repository}`;
+    if (!validRepository(named) || !validHost(target.host)) {
+      return { status: "refused", reason: "not-found" };
+    }
+    const host = target.host ?? "github.com";
+    const repository = `${host}/${named}`;
     const title = target.title.trim();
     const body = target.body ?? "";
     if (
@@ -149,7 +159,11 @@ export class GhIssueWritePort {
     }
     const result = await this.#run(args, body, signal);
     if (result.exitCode !== 0) return failure(result);
-    const urlMatch = /https:\/\/github\.com\/[^\s]+\/issues\/(\d+)/i.exec(result.stdout.trim());
+    // The new issue's address is on the repository's own host.
+    const urlMatch = new RegExp(
+      String.raw`https://${host.replaceAll(".", "\\.")}/[^\s]+/issues/(\d+)`,
+      "i",
+    ).exec(result.stdout.trim());
     if (urlMatch?.[0] === undefined || urlMatch[1] === undefined) {
       return { status: "failed", reason: "unavailable" };
     }
@@ -165,8 +179,16 @@ export class GhIssueWritePort {
     repository: string,
     signal?: AbortSignal,
   ): Promise<Exclude<GhIssueWriteResult, { readonly status: "applied" }> | undefined> {
+    const [host, ...path] = repository.split("/");
     const result = await this.#run(
-      ["api", `repos/${repository}`, "--jq", ".permissions"],
+      [
+        "api",
+        `repos/${path.join("/")}`,
+        "--jq",
+        ".permissions",
+        "--hostname",
+        host ?? "github.com",
+      ],
       undefined,
       signal,
     );
@@ -194,11 +216,19 @@ export class GhIssueWritePort {
   }
 }
 
+/** `HOST/OWNER/NAME`: every call names the repository's host, never gh's default. */
 function repositoryOf(target: GhIssueTarget): string | undefined {
   const repository = `${target.owner}/${target.repository}`;
-  return validRepository(repository) && Number.isSafeInteger(target.number) && target.number > 0
-    ? repository
+  return validRepository(repository) &&
+    validHost(target.host) &&
+    Number.isSafeInteger(target.number) &&
+    target.number > 0
+    ? `${target.host ?? "github.com"}/${repository}`
     : undefined;
+}
+
+function validHost(host: string | undefined): boolean {
+  return host === undefined || Schema.is(GithubRepositoryHost)(host);
 }
 
 function failure(result: GhCommandResult): Exclude<GhIssueWriteResult, { status: "applied" }> {

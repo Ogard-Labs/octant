@@ -12,7 +12,7 @@ export interface OctantCollapsibleProps extends Omit<ComponentProps<"details">, 
    * label spans it, such as a section heading.
    */
   readonly chevron?: "start" | "end";
-  readonly chevronSize?: 12 | 14 | 16;
+  readonly chevronSize?: 12 | 16;
   readonly children?: ReactNode;
 }
 
@@ -29,7 +29,7 @@ export function OctantCollapsible({
   summaryClassName,
   summaryProps,
   chevron = "start",
-  chevronSize = 14,
+  chevronSize = 16,
   className,
   children,
   ...props

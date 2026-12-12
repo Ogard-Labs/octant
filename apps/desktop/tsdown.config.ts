@@ -75,6 +75,12 @@ export default defineConfig([
   {
     ...shared,
     clean: false,
+    entry: ["src/browserPasskeyBridgePreload.ts"],
+    format: [DESKTOP_PRELOAD_FORMAT],
+  },
+  {
+    ...shared,
+    clean: false,
     entry: ["src/extensionBridgePreload.ts"],
     format: [DESKTOP_PRELOAD_FORMAT],
   },

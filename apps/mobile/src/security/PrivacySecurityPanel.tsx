@@ -112,9 +112,12 @@ export function PrivacySecurityPanel(props: PrivacySecurityPanelProps) {
       >
         {integrityView !== undefined ? (
           <ListNote
+            // A caution that asks nothing: the warning glyph sets it apart, not amber.
+            {...(integrityView.severity === "soft-warn"
+              ? { icon: "warning-outline" as const }
+              : {})}
             testID="mobile-integrity-status"
             text={integrityView.message}
-            tone={integrityView.severity === "soft-warn" ? colors.warning : undefined}
           />
         ) : null}
         {keyStorage !== undefined ? (

@@ -19,8 +19,14 @@ import {
   ProviderModelId,
   type CodeThread,
   type MovedThreadReference,
+  type WorkAccess,
 } from "@octant/contracts";
-import { mayRemoveMovedWorktree, normalizeRepositoryRemote } from "@octant/domain";
+import {
+  mayRemoveMovedWorktree,
+  normalizeRepositoryRemote,
+  remoteWithoutCredentials,
+  workAccessOfPosture,
+} from "@octant/domain";
 import { Schema } from "effect";
 import {
   branchExists,
@@ -89,10 +95,12 @@ export interface CodeThreadMoveHostOptions {
   /** Whether a turn runs or the thread waits on the person. */
   readonly isBusy: (threadId: CodeThreadId) => boolean;
   /**
-   * Whether a peer delegated the thread to this host. A delegated thread stays
-   * where the delegating member's saved reference finds it.
+   * Whether the thread is limited to another member: started or delegated
+   * here by that member's agent below a Full access grant, or moved in from
+   * it without an owner's unlock and not adopted. It stays where its grant
+   * holds it.
    */
-  readonly isDelegated: (threadId: CodeThreadId) => boolean;
+  readonly isLimited: (threadId: CodeThreadId) => boolean;
   /** The folder the thread's checkout is, resolved under the host's own scope. */
   readonly checkoutRoot: (threadId: CodeThreadId) => Promise<string | undefined>;
   /** Whether the checkout is a managed worktree this host made for the thread. */
@@ -122,6 +130,12 @@ export interface CodeThreadMoveHostOptions {
     readonly head: string;
     readonly provider: { readonly providerInstanceId: string; readonly modelId: string };
     readonly files: { readonly worktree: string; readonly index: string };
+    /**
+     * The highest level the thread may open at: a limited arrival's grant
+     * level, lowered for an agent's move to the level it had on the source.
+     * The thread opens at Ask first, or at Plan when this is Plan.
+     */
+    readonly opensAt?: WorkAccess;
     /** Set when the source thread had read outside content; the new thread starts marked too. */
     readonly inheritedMark?: { readonly sourceLabel: string; readonly contentReference: string };
   }) => Promise<void>;
@@ -164,9 +178,17 @@ export function createCodeThreadMoveHost(options: CodeThreadMoveHostOptions): {
         status: "found",
         title: code.title,
         busy: options.isBusy(code.id),
-        delegated: options.isDelegated(code.id),
+        limited: options.isLimited(code.id),
+        level: workAccessOfPosture(code.executionPolicy),
         ...(isWorktreeSet(code) ? { worktreeSet: true } : {}),
-        repositoryRemotes: root === undefined ? [] : await repositoryRemotes(root),
+        // Sent to other computers to ask which Project takes the thread, so
+        // a token a clone's URL holds stays here.
+        repositoryRemotes:
+          root === undefined
+            ? []
+            : (await repositoryRemotes(root)).flatMap(
+                (remote) => remoteWithoutCredentials(remote) ?? [],
+              ),
       };
     },
     freeze: (thread) => options.holds.hold(thread),
@@ -303,7 +325,7 @@ export function createCodeThreadMoveHost(options: CodeThreadMoveHostOptions): {
         await repositoryRemotes(project.canonicalRoot),
       );
     },
-    arrive: async ({ thread: planned, offer, parts }) => {
+    arrive: async ({ thread: planned, offer, parts, opensAt, unlocked }) => {
       if (planned.mode !== "code" || offer.destinationProjectId === undefined) {
         return { status: "refused", reason: "transfer-failed" };
       }
@@ -377,7 +399,8 @@ export function createCodeThreadMoveHost(options: CodeThreadMoveHostOptions): {
           head: received.checkout.head,
           provider,
           files: { worktree: received.checkout.worktreeTree, index: received.checkout.indexTree },
-          ...(moved.externalContentIngested
+          ...(opensAt === undefined ? {} : { opensAt }),
+          ...(moved.externalContentIngested || !unlocked
             ? {
                 inheritedMark: {
                   sourceLabel: "moved-thread",
@@ -404,7 +427,11 @@ export function createCodeThreadMoveHost(options: CodeThreadMoveHostOptions): {
   return { source, destination };
 }
 
-function sharesRepository(left: ReadonlyArray<string>, right: ReadonlyArray<string>): boolean {
+/** Whether two checkouts name the same repository through any of their remotes. */
+export function sharesRepository(
+  left: ReadonlyArray<string>,
+  right: ReadonlyArray<string>,
+): boolean {
   const known = new Set(left.map(normalizeRepositoryRemote).filter((value) => value !== undefined));
   return right.some((remote) => {
     const normalized = normalizeRepositoryRemote(remote);

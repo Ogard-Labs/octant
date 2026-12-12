@@ -35,13 +35,38 @@ export interface ThreadWorkspaceStrategy {
   readonly worktreePath?: string;
 }
 
+/**
+ * The thread a call acts for when it is not one of the port's own mode: a
+ * thread of the other mode in another Project, or (with `fromComputer`) an
+ * agent's thread on another of the person's computers, whose messages say so.
+ */
+export interface OutsideCaller {
+  readonly threadId: string;
+  readonly projectId: string;
+  readonly fromComputer?: string;
+}
+
+/** The levels a launched Code thread may name. */
+export const CODE_LAUNCH_LEVELS = ["approval-gated", "auto-accept-edits", "full-access"] as const;
+/** The levels a launched Work thread may name. */
+export const WORK_LAUNCH_LEVELS = [
+  "ask-first",
+  "auto-accept-edits",
+  "auto",
+  "full-access",
+] as const;
+export type ThreadLaunchLevel =
+  | (typeof CODE_LAUNCH_LEVELS)[number]
+  | (typeof WORK_LAUNCH_LEVELS)[number];
+
 export interface ThreadLaunchSpec {
   readonly title: string;
   readonly message?: string;
   readonly workspaceStrategy?: ThreadWorkspaceStrategy;
   readonly providerInstanceId?: string;
   readonly modelId?: string;
-  readonly level?: "approval-gated" | "auto-accept-edits" | "full-access";
+  /** A Code level in a Code Project, a Work level in a Work Project; never Plan. */
+  readonly level?: ThreadLaunchLevel;
   readonly outputSchema?: Readonly<Record<string, unknown>>;
 }
 
@@ -51,12 +76,39 @@ export interface ThreadLifecycleToolOutcome {
 }
 
 /**
+ * Starts threads in another Work or Code Project of this host for an agent's
+ * `launch`, after the tool admitted that Project with
+ * `siblingThreadActionable`. The caller's level and its ask are bound where
+ * the turn is wired. A thread with no level named starts at the lower of the
+ * caller's level and New thread's there; one named above the caller's asks,
+ * and under Strict every launch asks. Each new thread is marked before its
+ * first message, which is framed as data.
+ */
+export type CrossProjectLaunch = (
+  input: {
+    readonly windowId: WindowId;
+    readonly callerThreadId: string;
+    readonly callerProjectId: string;
+    readonly projectId: string;
+    readonly mode: "work" | "code";
+    readonly strict: boolean;
+    readonly threads: ReadonlyArray<ThreadLaunchSpec>;
+    /** The other computer an agent's launch came from, named in each first message. */
+    readonly fromComputer?: string;
+  },
+  signal?: AbortSignal,
+) => Promise<ThreadLifecycleToolOutcome>;
+
+/**
  * Extended thread lifecycle, queue, pending-request, search, attachment, and
  * worktree control port for `octant_threads`.
  *
- * Every mutation re-checks thread identity, access level, and Plan mode on the
- * server; read operations stay Plan-safe and mark external content where they
- * expose text from other threads.
+ * Every mutation re-checks thread identity on the server; the tool refuses
+ * every mutation in Plan before calling. `strict` is whether Strict is on for
+ * the caller now: under Strict every action asks the person, and otherwise
+ * only a launch that names a level above the caller's asks. Read operations
+ * stay Plan-safe and mark external content where they expose text from other
+ * threads.
  */
 export interface ThreadLifecycleToolPort {
   readonly search: (
@@ -94,7 +146,9 @@ export interface ThreadLifecycleToolPort {
     input: {
       readonly windowId: WindowId;
       readonly callerThreadId: string;
+      /** The caller turn's level now; a launch naming a level above it asks. */
       readonly posture: ProviderExecutionPolicy;
+      readonly strict: boolean;
       readonly threads: ReadonlyArray<ThreadLaunchSpec>;
     },
     signal?: AbortSignal,
@@ -104,7 +158,7 @@ export interface ThreadLifecycleToolPort {
     input: {
       readonly windowId: WindowId;
       readonly callerThreadId: string;
-      readonly posture: ProviderExecutionPolicy;
+      readonly strict: boolean;
       readonly reference: string;
       readonly message: string;
       readonly mode: ThreadSendMode;
@@ -118,7 +172,7 @@ export interface ThreadLifecycleToolPort {
     input: {
       readonly windowId: WindowId;
       readonly callerThreadId: string;
-      readonly posture: ProviderExecutionPolicy;
+      readonly strict: boolean;
       readonly reference?: string;
       readonly reason?: string;
     },
@@ -129,7 +183,7 @@ export interface ThreadLifecycleToolPort {
     input: {
       readonly windowId: WindowId;
       readonly callerThreadId: string;
-      readonly posture: ProviderExecutionPolicy;
+      readonly strict: boolean;
       readonly reference?: string;
       readonly action: ThreadOrganizeAction;
       readonly snoozedUntil?: string;
@@ -141,7 +195,7 @@ export interface ThreadLifecycleToolPort {
     input: {
       readonly windowId: WindowId;
       readonly callerThreadId: string;
-      readonly posture: ProviderExecutionPolicy;
+      readonly strict: boolean;
       readonly reference?: string;
       readonly action: ThreadUpdateAction;
       readonly title?: string;
@@ -153,7 +207,7 @@ export interface ThreadLifecycleToolPort {
     input: {
       readonly windowId: WindowId;
       readonly callerThreadId: string;
-      readonly posture: ProviderExecutionPolicy;
+      readonly strict: boolean;
       readonly reference?: string;
       readonly modelSelection?: {
         readonly providerInstanceId?: string;
@@ -168,7 +222,7 @@ export interface ThreadLifecycleToolPort {
     input: {
       readonly windowId: WindowId;
       readonly callerThreadId: string;
-      readonly posture: ProviderExecutionPolicy;
+      readonly strict: boolean;
       readonly reference?: string;
       readonly action: ThreadTransferAction;
       readonly title?: string;
@@ -182,7 +236,7 @@ export interface ThreadLifecycleToolPort {
     input: {
       readonly windowId: WindowId;
       readonly callerThreadId: string;
-      readonly posture: ProviderExecutionPolicy;
+      readonly strict: boolean;
       readonly reference?: string;
       readonly action: ThreadQueueAction;
       readonly queuedId?: string;
@@ -198,7 +252,7 @@ export interface ThreadLifecycleToolPort {
     input: {
       readonly windowId: WindowId;
       readonly callerThreadId: string;
-      readonly posture: ProviderExecutionPolicy;
+      readonly strict: boolean;
       readonly reference?: string;
       readonly action: ThreadPendingRequestAction;
       readonly requestId?: string;
@@ -211,7 +265,7 @@ export interface ThreadLifecycleToolPort {
     input: {
       readonly windowId: WindowId;
       readonly callerThreadId: string;
-      readonly posture: ProviderExecutionPolicy;
+      readonly strict: boolean;
       readonly reference?: string;
       readonly paths: ReadonlyArray<string>;
       readonly message?: string;
@@ -248,3 +302,13 @@ export interface ThreadLifecycleToolPort {
     signal?: AbortSignal,
   ) => Promise<{ readonly submitted: boolean; readonly output?: unknown }>;
 }
+
+/**
+ * Search and paged reads alone, for a mode whose thread actions the tool does
+ * not carry: the same admission and marks as plain `read`, and nothing more.
+ */
+export type ThreadReadToolPort = Pick<ThreadLifecycleToolPort, "search"> &
+  Required<Pick<ThreadLifecycleToolPort, "readPaginated">>;
+
+/** Why an action Work has no command for refuses: a Work thread has no such state. */
+export const NOT_AVAILABLE_IN_WORK = "Not available in Work.";

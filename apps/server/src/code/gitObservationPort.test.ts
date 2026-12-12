@@ -86,6 +86,49 @@ describe("GitObservationPort", () => {
     expect(gitOutput(repository, "status", "--porcelain=v1")).toContain("tracked.txt");
   });
 
+  it("reports commits ahead of a tracked upstream locally and ignores up-to-date, untracked, and detached checkouts", async () => {
+    const root = temporaryDirectory();
+    const repository = join(root, "repository");
+    const remote = join(root, "remote.git");
+    mkdirSync(repository);
+    git(repository, "init", "--initial-branch=main");
+    git(repository, "config", "user.name", "Octant Test");
+    git(repository, "config", "user.email", "test@octant.local");
+    writeFileSync(join(repository, "tracked.txt"), "one\n");
+    git(repository, "add", "--", "tracked.txt");
+    git(repository, "commit", "-m", "initial");
+    execFileSync("git", ["init", "--bare", remote]);
+    git(repository, "remote", "add", "origin", remote);
+    git(repository, "push", "--set-upstream", "origin", "main");
+
+    const port = new GitObservationPort(confinedOptions());
+
+    // Up to date with upstream: nothing to push.
+    expect(await port.observeBranchAhead(repository)).toEqual({ status: "none" });
+
+    // Local commits ahead of tracked upstream.
+    writeFileSync(join(repository, "tracked.txt"), "two\n");
+    git(repository, "commit", "-am", "second");
+    writeFileSync(join(repository, "tracked.txt"), "three\n");
+    git(repository, "commit", "-am", "third");
+    expect(await port.observeBranchAhead(repository)).toEqual({
+      status: "ahead",
+      branch: "main",
+      upstream: "origin/main",
+      commitsAhead: 2,
+    });
+
+    // Named branch without any upstream tracking ref: excluded.
+    git(repository, "checkout", "-b", "local-only");
+    writeFileSync(join(repository, "tracked.txt"), "four\n");
+    git(repository, "commit", "-am", "fourth");
+    expect(await port.observeBranchAhead(repository)).toEqual({ status: "none" });
+
+    // Detached HEAD: excluded.
+    git(repository, "checkout", "--detach", "HEAD");
+    expect(await port.observeBranchAhead(repository)).toEqual({ status: "none" });
+  });
+
   it("leaves whitespace-only edits out of the diff when asked, without changing the state token", async () => {
     const repository = join(temporaryDirectory(), "repository");
     mkdirSync(repository);
@@ -170,6 +213,58 @@ describe("GitObservationPort", () => {
         pushUrl: "https://github.com/acme/example.git",
       },
     ]);
+  });
+
+  it("finds where a named branch is checked out, matching only that exact branch, and whether it is the default", async () => {
+    const repository = createRepository();
+    const linked = join(dirname(repository), "linked");
+    git(repository, "worktree", "add", "-b", "feature/linked", linked);
+    git(repository, "branch", "parked");
+    const port = new GitObservationPort(confinedOptions());
+
+    const held = {
+      status: "checked-out",
+      oid: gitOutput(repository, "rev-parse", "refs/heads/feature/linked").trim(),
+      worktreeRoot: realpathSync(linked),
+    };
+    // No remote has a HEAD, as after `git init` and `git remote add`: which
+    // branch is the default cannot be told here.
+    expect(await port.branchWorktree(repository, "feature/linked")).toEqual({
+      ...held,
+      defaultBranch: "unknown",
+    });
+    expect(await port.branchWorktree(repository, "parked")).toEqual({
+      status: "not-checked-out",
+    });
+    // Git lists `feature/linked` for the pattern `feature`; that is not a
+    // branch named `feature`.
+    expect(await port.branchWorktree(repository, "feature")).toEqual({ status: "absent" });
+    expect(await port.branchWorktree(repository, "--all")).toEqual({ status: "unavailable" });
+
+    // A remote whose HEAD names the branch makes it the repository's default,
+    // whatever base a thread started from.
+    git(repository, "update-ref", "refs/remotes/origin/feature/linked", "HEAD");
+    git(
+      repository,
+      "symbolic-ref",
+      "refs/remotes/origin/HEAD",
+      "refs/remotes/origin/feature/linked",
+    );
+    expect(await port.branchWorktree(repository, "feature/linked")).toEqual({
+      ...held,
+      defaultBranch: "yes",
+    });
+    // Only the push remote's HEAD counts when the caller names it.
+    expect(await port.branchWorktree(repository, "feature/linked", undefined, "upstream")).toEqual({
+      ...held,
+      defaultBranch: "unknown",
+    });
+    git(repository, "update-ref", "refs/remotes/origin/trunk", "HEAD");
+    git(repository, "symbolic-ref", "refs/remotes/origin/HEAD", "refs/remotes/origin/trunk");
+    expect(await port.branchWorktree(repository, "feature/linked")).toEqual({
+      ...held,
+      defaultBranch: "no",
+    });
   });
 
   it("observes a checkout whose branch has no commits yet", async () => {

@@ -1,8 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { decodeAuditActingPrincipal } from "./auditEvents";
 import {
-  decodeDelegationRequest,
-  decodeDelegationResult,
   decodeHubAndSpokesPrincipal,
   decodeHubGrant,
   decodeNewMemberConfirmation,
@@ -10,6 +8,7 @@ import {
   decodeSignedHubRoster,
   encodeSignedHubRoster,
 } from "./hubAndSpokes";
+import { decodeDelegationRequest, decodeDelegationResult } from "./hubDelegation";
 
 const ids = {
   hub: "11111111-1111-4111-8111-111111111111",

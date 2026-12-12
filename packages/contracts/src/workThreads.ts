@@ -1,7 +1,7 @@
 import { Effect, Schema } from "effect";
 import { NonEmptyTrimmedString, PositiveInt, STRICT_DECODE_OPTIONS } from "./schemaPrimitives";
 import { AggregateVersion, UtcTimestamp } from "./events";
-import { ThreadRestFields, ThreadLimitedFields } from "./threadRest";
+import { ThreadRestFields, ThreadLimitedFields, ThreadTurnFailedFields } from "./threadRest";
 import { ThreadLiveTurnFields } from "./threadLiveTurn";
 import { GithubIssueContextRequest } from "./githubIssueContext";
 import { TerminalSessionImportRequest } from "./terminalSessions";
@@ -26,6 +26,11 @@ import { BrowserProfileChoice } from "./projectBrowser";
 import { ThreadDocumentDelivery } from "./threadToolSteps";
 import { FinishedReceiptId } from "./finishedReceipt";
 import { AutoReviewer } from "./shield";
+import {
+  CoordinatorOpenWorkerLimit,
+  CoordinatorStartingByProject,
+  CoordinatorStartingChoice,
+} from "./coordinator";
 
 const brandedUuid = <B extends string>(brand: Parameters<typeof Schema.brand<B>>[0]) =>
   Schema.String.pipe(Schema.check(Schema.isGUID()), Schema.brand<B>(brand));
@@ -200,6 +205,16 @@ export const WorkThread = Schema.Struct({
    * is idle, under the wake bounds. Absent, the message waits for its next turn.
    */
   messageWake: Schema.optional(Schema.Literal(true)),
+  /**
+   * The Work coordinator thread that started this worker thread, recorded by
+   * the host at creation and never changed. No wire command can set it.
+   */
+  coordinatorThreadId: Schema.optional(WorkThreadId),
+  /**
+   * Set when a person turned off **Wake for coordinator** on a Work worker;
+   * absent, a worker wakes for its own coordinator's messages.
+   */
+  coordinatorWakeOff: Schema.optional(Schema.Literal(true)),
   /**
    * Set when the person started this thread from a provider session begun
    * outside Octant: its first turn resumes that session. Journaled only on a
@@ -502,6 +517,16 @@ export const WorkSettings = Schema.Struct({
    * store persisted before the switch existed reads as.
    */
   restartContinuation: Schema.optional(Schema.Boolean),
+  /**
+   * Whether a Work coordinator at Full access starts workers without asking or
+   * proposes them for approval. Absent defaults to starting without asking at
+   * Full access; coordinators below Full access always propose.
+   */
+  coordinatorStarting: Schema.optional(CoordinatorStartingChoice),
+  /** Per-Project overrides of {@link coordinatorStarting}, keyed by Project id. */
+  coordinatorStartingByProject: Schema.optional(CoordinatorStartingByProject),
+  /** Maximum open workers per Work coordinator. Absent uses the default (6). */
+  coordinatorOpenWorkerLimit: Schema.optional(CoordinatorOpenWorkerLimit),
   version: AggregateVersion,
   updatedAt: UtcTimestamp,
 }).check(
@@ -527,6 +552,12 @@ export const UpdateWorkSettingsCommand = Schema.Struct({
   autoReviewer: Schema.optional(AutoReviewer),
   /** Absent keeps the stored choice. */
   restartContinuation: Schema.optional(Schema.Boolean),
+  /** Absent keeps the stored choice. */
+  coordinatorStarting: Schema.optional(CoordinatorStartingChoice),
+  /** Absent keeps the stored choice. */
+  coordinatorStartingByProject: Schema.optional(CoordinatorStartingByProject),
+  /** Absent keeps the stored choice. */
+  coordinatorOpenWorkerLimit: Schema.optional(CoordinatorOpenWorkerLimit),
 }).check(
   Schema.makeFilter(
     (command) =>
@@ -552,6 +583,14 @@ export const SetWorkThreadMessageWakeCommand = Schema.Struct({
 });
 export type SetWorkThreadMessageWakeCommand = typeof SetWorkThreadMessageWakeCommand.Type;
 
+/** A worker thread's Wake for coordinator switch; only a person at a local window or paired device. */
+export const SetWorkThreadCoordinatorWakeCommand = Schema.Struct({
+  kind: Schema.Literal("set-work-thread-coordinator-wake"),
+  ...WorkThreadCommandFields,
+  wake: Schema.Boolean,
+});
+export type SetWorkThreadCoordinatorWakeCommand = typeof SetWorkThreadCoordinatorWakeCommand.Type;
+
 export const WorkThreadCommand = Schema.Union([
   CreateWorkThreadCommand,
   ForkWorkThreadCommand,
@@ -575,6 +614,7 @@ export const WorkThreadCommand = Schema.Union([
   CancelWorkUsageResumeCommand,
   SetWorkThreadRestartContinuationCommand,
   SetWorkThreadMessageWakeCommand,
+  SetWorkThreadCoordinatorWakeCommand,
   UpdateWorkSettingsCommand,
 ]);
 export type WorkThreadCommand = typeof WorkThreadCommand.Type;
@@ -660,6 +700,16 @@ export const WorkThreadNavigationRuntime = Schema.Struct({
   ...ThreadLiveTurnFields,
   /** The latest turn's current usage-limit stop; absent otherwise. */
   ...ThreadLimitedFields,
+  /** The latest turn failed and nothing has replaced it; absent otherwise. */
+  ...ThreadTurnFailedFields,
+  /**
+   * The turn the row's failure or usage-limit stop belongs to, so a client
+   * tells a later turn that stopped again from the stop it already announced,
+   * and announces each stop once rather than on every load. Absent with
+   * neither. Branded inline: importing WorkTurnId
+   * would cycle with workTurns.ts.
+   */
+  stoppedTurnId: Schema.optional(brandedUuid("WorkTurnId")),
   /**
    * Earliest time the thread began waiting between turns (a live task, a
    * wake-up, or a working child). Absent while a turn runs or waits on the
@@ -688,6 +738,11 @@ export const WorkThreadBootstrap = Schema.Struct({
   ),
   /** Optional so a remote client talking to an older host still bootstraps. */
   settings: Schema.optional(WorkSettings),
+  /**
+   * Active designated Work coordinator thread ids visible in this bootstrap.
+   * Optional so older hosts and clients decode unchanged.
+   */
+  coordinatorThreadIds: Schema.optional(Schema.Array(WorkThreadId)),
 });
 export type WorkThreadBootstrap = typeof WorkThreadBootstrap.Type;
 
@@ -698,6 +753,8 @@ export type WorkThreadBootstrap = typeof WorkThreadBootstrap.Type;
 export const WorkThreadNavigation = Schema.Struct({
   threads: Schema.Array(WorkThread),
   runtime: Schema.Array(WorkThreadNavigationRuntime),
+  /** Active designated Work coordinator thread ids visible in this navigation. */
+  coordinatorThreadIds: Schema.optional(Schema.Array(WorkThreadId)),
 });
 export type WorkThreadNavigation = typeof WorkThreadNavigation.Type;
 

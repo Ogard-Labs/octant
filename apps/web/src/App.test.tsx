@@ -29,6 +29,7 @@ import type { ShellClient } from "@octant/client-runtime/shell-client";
 import type { CodeClient } from "@octant/client-runtime/code-client";
 import type { AgentRunClient } from "@octant/client-runtime/agent-run-client";
 import { decodeAgentRunId, decodeAgentRunParentThreadId } from "@octant/contracts/agent-run";
+import { decodeProjectId } from "@octant/contracts/projects";
 import { resultPacketFixture } from "./agents/agentActivityFixtures";
 import type { ContextClient } from "@octant/client-runtime/context-client";
 import { applyWorkspaceOperation } from "@octant/domain/shell-policy";
@@ -55,6 +56,9 @@ import {
   registerFilesCloseEntry,
 } from "./code/filesCloseGuard";
 import { composerThreadDrafts } from "./composer/composerThreadDraftStore";
+import { newTaskTypedScope, newThreadDraftScope } from "./composer/useNewTaskPrompt";
+import { readLastModelChoice } from "./providers/modelChoiceMemory";
+import { composerTextWasTyped } from "@octant/client-runtime/typed-composer-text";
 import {
   threadUtilityDockKey,
   writeBottomPanelToolPresentation,
@@ -116,6 +120,24 @@ const paneBoundary = vi.hoisted(() => ({
   renders: 0,
   latest: undefined as import("./app/ThreadPaneContainer").ThreadPaneContainerProps | undefined,
 }));
+// A reply's code block colours its code through Monaco, whose theme service
+// reads matchMedia, which jsdom lacks. Monaco reported that from a timer of its
+// own, past the code block's catch: "mainWindow.matchMedia is not a function",
+// twice a run, failing the file although every test passed. The code stays
+// plain text here; colouring has its own tests.
+//
+// The stub stands in for the whole module. Spreading the real one in loaded
+// all of Monaco the first time a test asked for the runtime, about five
+// seconds here, and the next test to wait on `vi.dynamicImportSettled()` waited
+// for it: "opens nothing for a link to an archived Project" timed out in a full
+// local run of this file and passed alone. No test here draws an editor; a tab
+// that asks for one gets the adapters' own "engine is unavailable" notice.
+vi.mock("./code/monacoRuntime", () => {
+  const notLoaded = () => {
+    throw new Error("This file does not load the editor runtime.");
+  };
+  return { colorizeCode: async () => undefined, mount: notLoaded, mountDiff: notLoaded };
+});
 vi.mock("./app/ThreadPaneContainer", async (original) => {
   const actual = await original<typeof import("./app/ThreadPaneContainer")>();
   const { createElement } = await import("react");
@@ -169,6 +191,26 @@ vi.mock("./palette/useCommandSkills", async (original) => {
     ) => {
       if (options?.audience !== undefined) commandAudience.latest = options.audience;
       return actual.useCommandExtensions(client, options);
+    },
+  };
+});
+
+// Server Projects come from the host's catalog, which no test here serves; this
+// lets one test name them.
+const serverProjectsStub = vi.hoisted(() => ({
+  projects: [] as ReadonlyArray<import("./projects/serverProjectEntries").ServerCodeProject>,
+}));
+vi.mock("./projects/serverProjectEntries", async (original) => {
+  const actual = await original<typeof import("./projects/serverProjectEntries")>();
+  return {
+    ...actual,
+    useServerCodeProjectsSource: (
+      ...args: Parameters<typeof actual.useServerCodeProjectsSource>
+    ) => {
+      const real = actual.useServerCodeProjectsSource(...args);
+      return serverProjectsStub.projects.length === 0
+        ? real
+        : { ...real, catalog: "ready" as const, projects: serverProjectsStub.projects };
     },
   };
 });
@@ -248,6 +290,13 @@ function chooseProjectTree(modes: ReadonlyArray<string> = ["chat", "work", "code
 }
 
 /** Tests that need the side panel show it as a person does, from the thread's header. */
+/** The Board place, a row in the sidebar's list or a face on the rail beside it. */
+async function boardButton(): Promise<HTMLElement> {
+  const [board] = await screen.findAllByRole("button", { name: "Board" });
+  if (board === undefined) throw new Error("No Board place is offered.");
+  return board;
+}
+
 async function showRightUtilityDock(user: ReturnType<typeof userEvent.setup>): Promise<void> {
   const toggle = await waitFor(() => paneHeaderButton(/^(Show|Hide) side panel$/));
   if (toggle.getAttribute("aria-expanded") === "true") return;
@@ -289,11 +338,17 @@ async function findHeaderTools(): Promise<HTMLElement> {
 }
 
 /**
- * A button at the end of the focused thread's header: Environment and the
- * panels' toggles. Found under a narrow window's open sheet too, which hides
- * the rest of the window from assistive technology.
+ * A panel or Environment control for the focused thread: Environment stays at
+ * the end of the focused pane's header, while the bottom-panel and side-panel
+ * toggles sit at the header's end when the side panel is hidden and move to the
+ * expanded side panel bar's trailing edge while open.
  */
 function paneHeaderButton(name: string | RegExp): HTMLElement {
+  const sideBar = document.querySelector<HTMLElement>(".side-panel-bar__toggles");
+  if (sideBar !== null) {
+    const inSideBar = within(sideBar).queryByRole("button", { hidden: true, name });
+    if (inSideBar !== null) return inSideBar;
+  }
   const pane = document.querySelector<HTMLElement>('.workspace-pane[data-active="true"]');
   if (pane === null) throw new Error("No pane is focused");
   const header = pane.querySelector<HTMLElement>(".workspace-pane__header");
@@ -409,6 +464,20 @@ function composeButton(name: string): HTMLElement {
 
 async function findComposeButton(name: string): Promise<HTMLElement> {
   return waitFor(() => composeButton(name));
+}
+
+/**
+ * New thread opens the list of Projects in a mode that has any, and picking
+ * one opens its draft. `project` is undefined where the mode lists none and
+ * New thread opens the draft at once.
+ */
+async function pickNewThreadProject(
+  user: ReturnType<typeof userEvent.setup>,
+  project: RegExp | undefined,
+): Promise<void> {
+  if (project === undefined) return;
+  const list = await screen.findByRole("dialog", { name: "Start a thread in" });
+  await user.click(within(list).getByRole("option", { name: project }));
 }
 
 /**
@@ -966,7 +1035,7 @@ describe("App", () => {
           await screen.findByRole("button", { name: "Review and approve" }, { timeout: 8000 }),
         );
         const composer = within(
-          await screen.findByRole("dialog", { name: "Approve planner proposal" }),
+          await screen.findByRole("dialog", { name: "Approve coordinator proposal" }),
         );
         expect(
           composer.getByRole("button", { name: /^Where this thread works: New worktree/ }),
@@ -1600,7 +1669,9 @@ describe("App", () => {
       />,
     );
 
-    expect(await screen.findByRole("region", { name: "Code thread" })).toBeVisible();
+    expect(
+      await screen.findByRole("region", { name: "Code thread" }, { timeout: 5_000 }),
+    ).toBeVisible();
     const projectsDestination = screen.getByRole("button", { name: "Projects" });
     expect(projectsDestination).toBeVisible();
     await userEvent.click(projectsDestination);
@@ -1628,12 +1699,14 @@ describe("App", () => {
       />,
     );
 
-    expect(await screen.findByRole("region", { name: "Code thread" })).toBeVisible();
+    expect(
+      await screen.findByRole("region", { name: "Code thread" }, { timeout: 5_000 }),
+    ).toBeVisible();
     expect(screen.queryByRole("button", { name: "Show sidebar" })).not.toBeInTheDocument();
     await user.click(screen.getByRole("button", { name: "Hide sidebar" }));
     expect(screen.queryByRole("complementary", { name: "Octant sidebar" })).not.toBeInTheDocument();
     const rail = screen.getByRole("complementary", { name: "Octant sidebar, collapsed" });
-    expect(within(rail).getByRole("button", { name: /^Inbox, \d+$/ })).toBeVisible();
+    expect(within(rail).getByRole("button", { name: /^Inbox\b/ })).toBeVisible();
     // Show sidebar is one of the window's own controls, not the rail's, and only once.
     expect(within(rail).queryByRole("button", { name: "Show sidebar" })).toBeNull();
     expect(screen.getAllByRole("button", { name: "Show sidebar" })).toHaveLength(1);
@@ -1687,25 +1760,257 @@ describe("App", () => {
         />,
       );
 
-      expect(await screen.findByRole("region", { name: "Code thread" })).toBeVisible();
+      expect(
+        await screen.findByRole("region", { name: "Code thread" }, { timeout: 5000 }),
+      ).toBeVisible();
       const cluster = screen.getByRole("group", { name: "Window controls" });
       const names = () =>
         within(cluster)
           .getAllByRole("button")
           .map((button) => button.getAttribute("aria-label"));
+      const modeSwitch = () => screen.getByRole("group", { name: "Workspace mode" });
+      const modes = within(modeSwitch())
+        .getAllByRole("button")
+        .map((button) => button.getAttribute("aria-label"));
+      expect(modes.length).toBeGreaterThanOrEqual(2);
+      // Shown, the sidebar's head holds the mode switch under every Icon rail
+      // choice; the window's cluster and the rail hold none.
+      expect(screen.getByRole("complementary", { name: "Octant sidebar" })).toContainElement(
+        modeSwitch(),
+      );
+      expect(cluster).not.toContainElement(modeSwitch());
       expect(names()).toEqual(["Hide sidebar", "Back", "Forward"]);
 
       await user.click(within(cluster).getByRole("button", { name: "Hide sidebar" }));
       expect(document.querySelector(".sidebar-rail") !== null).toBe(rail);
       expect(screen.queryByRole("complementary", { name: "Octant sidebar" })).toBeNull();
-      expect(names()).toEqual(["Show sidebar", "Back", "Forward", "Search", "New thread"]);
-      for (const name of ["Show sidebar", "Back", "Forward", "Search", "New thread"]) {
+      // Hidden, the top bar drops the mode switch and keeps Search and New thread beside Forward.
+      expect(within(cluster).queryByRole("group", { name: "Workspace mode" })).toBeNull();
+      expect(
+        document.querySelector(".sidebar-rail")?.querySelector('[aria-label^="Workspace mode"]') ??
+          null,
+      ).toBeNull();
+      expect(names()).toEqual([
+        "Show sidebar",
+        "Back",
+        "Forward",
+        "Search",
+        "New thread",
+        "New thread options",
+      ]);
+      for (const name of [
+        "Show sidebar",
+        "Back",
+        "Forward",
+        "Search",
+        "New thread",
+        "New thread options",
+      ]) {
         expect(screen.getAllByRole("button", { name }), name).toHaveLength(1);
       }
       await user.click(within(cluster).getByRole("button", { name: "Search" }));
       expect(await screen.findByRole("dialog", { name: "Search threads" })).toBeVisible();
     },
   );
+
+  it("draws the dropdown mode switch in the sidebar's head and omits it while the sidebar is hidden", async () => {
+    const user = userEvent.setup();
+    const shell = codeShellBootstrap();
+    render(
+      <App
+        chatClient={chats()}
+        codeClient={codes()}
+        isNarrow={false}
+        launch={{ serverUrl: "http://127.0.0.1:13773", windowId }}
+        projectClient={projects()}
+        projectWindowCapability={projectWindowCapability}
+        providerClient={providers()}
+        shellClient={client({
+          ...shell,
+          settings: {
+            ...shell.settings,
+            modeSwitcherPresentation: "dropdown",
+            sidebarCollapsedPresentation: "always",
+          },
+        })}
+      />,
+    );
+
+    expect(
+      await screen.findByRole("region", { name: "Code thread" }, { timeout: 5000 }),
+    ).toBeVisible();
+    const cluster = screen.getByRole("group", { name: "Window controls" });
+    const sidebar = screen.getByRole("complementary", { name: "Octant sidebar" });
+    expect(within(sidebar).getByRole("button", { name: "Workspace mode, Code" })).toBeVisible();
+    expect(within(cluster).queryByRole("button", { name: "Workspace mode, Code" })).toBeNull();
+    const rail = document.querySelector<HTMLElement>(".sidebar-rail");
+    expect(rail).not.toBeNull();
+    expect(rail?.querySelector('[aria-label^="Workspace mode"]')).toBeNull();
+
+    await user.click(within(cluster).getByRole("button", { name: "Hide sidebar" }));
+    expect(within(cluster).queryByRole("button", { name: "Workspace mode, Code" })).toBeNull();
+    expect(screen.queryByRole("button", { name: "Workspace mode, Code" })).toBeNull();
+  });
+
+  async function toggleCoordinators(
+    user: ReturnType<typeof userEvent.setup>,
+    sidebar: HTMLElement,
+  ) {
+    await user.click(within(sidebar).getByRole("button", { name: /Project view filters/ }));
+    await user.click(await screen.findByRole("menuitemcheckbox", { name: "Coordinators" }));
+    await user.keyboard("{Escape}");
+  }
+
+  it("filters coordinators without changing the open thread or the New thread action", async () => {
+    const user = userEvent.setup();
+    const api = codes();
+    const base = await api.bootstrap();
+    const view = await api.thread(codeThreadId);
+    const coordinator = decodeCodeThread({
+      ...view.thread,
+      id: "00000000-0000-4000-8000-000000000893",
+      title: "Release train",
+      coordinator: true,
+    });
+    const threads = [...base.threads, coordinator];
+    render(
+      <App
+        chatClient={chats()}
+        codeClient={{
+          ...api,
+          bootstrap: async () => ({ ...base, threads }),
+          navigation: async () => ({ threads, activity: [] }) as never,
+        }}
+        isNarrow={false}
+        launch={{ serverUrl: "http://127.0.0.1:13773", windowId }}
+        projectClient={projects()}
+        projectWindowCapability={projectWindowCapability}
+        providerClient={providers()}
+        shellClient={client(codeShellBootstrap())}
+      />,
+    );
+
+    const page = await screen.findByRole("region", { name: "Code thread" }, { timeout: 5000 });
+    const sidebar = screen.getByRole("complementary", { name: "Octant sidebar" });
+    const modeSwitch = within(sidebar).getByRole("group", { name: "Workspace mode" });
+    const row = (title: string) =>
+      within(sidebar).queryByRole("button", { name: new RegExp(title) });
+    await waitFor(() => expect(row("Release train")).not.toBeNull());
+    expect(row("Controller foundation")).not.toBeNull();
+
+    expect(within(modeSwitch).queryByRole("button", { name: "Orchestrator" })).toBeNull();
+    await toggleCoordinators(user, sidebar);
+    expect(row("Release train")).not.toBeNull();
+    expect(row("Controller foundation")).toBeNull();
+    expect(page).toBeVisible();
+    expect(within(modeSwitch).getByRole("button", { name: "Code" })).toHaveAttribute(
+      "aria-current",
+      "page",
+    );
+    await toggleCoordinators(user, sidebar);
+    expect(row("Controller foundation")).not.toBeNull();
+    expect(page).toBeVisible();
+    await toggleCoordinators(user, sidebar);
+    await user.click(within(sidebar).getByRole("button", { name: "New thread" }));
+    await user.click(
+      within(await screen.findByRole("dialog", { name: "Start a thread in" })).getByText("Octant"),
+    );
+    await screen.findByRole("textbox", { name: "First message" });
+    expect(screen.queryByRole("heading", { name: "New coordinator" })).not.toBeInTheDocument();
+    await user.keyboard("{Control>}k{/Control}");
+    const search = await screen.findByRole("combobox", { name: "Search commands" });
+    await waitFor(() => expect(search).toHaveFocus());
+    await user.keyboard("New coordinator{Enter}");
+    const picker = await screen.findByRole("dialog", { name: "Start a coordinator in" });
+    expect(within(picker).queryByRole("option", { name: /No project/ })).toBeNull();
+    await user.click(within(picker).getByText("Octant"));
+    expect(await screen.findByRole("heading", { name: "New coordinator" })).toBeVisible();
+  });
+
+  it("applies the coordinator filter to server Projects as well", async () => {
+    const user = userEvent.setup();
+    const api = codes();
+    const base = await api.bootstrap();
+    const view = await api.thread(codeThreadId);
+    const serverProjectId = "00000000-0000-4000-8000-0000000008a1";
+    serverProjectsStub.projects = [
+      {
+        projectId: decodeProjectId(serverProjectId),
+        name: "Build box",
+        location: "devbox:/srv/app",
+      },
+    ];
+    try {
+      const onServer = (title: string, id: string, extra: object) =>
+        decodeCodeThread({
+          ...view.thread,
+          id,
+          title,
+          projectId: serverProjectId,
+          ...extra,
+        });
+      const threads = [
+        ...base.threads,
+        onServer("Remote coordinator", "00000000-0000-4000-8000-0000000008a2", {
+          coordinator: true,
+        }),
+        onServer("Remote ordinary", "00000000-0000-4000-8000-0000000008a3", {}),
+      ];
+      render(
+        <App
+          chatClient={chats()}
+          codeClient={{
+            ...api,
+            bootstrap: async () => ({ ...base, threads }),
+            navigation: async () => ({ threads, activity: [] }) as never,
+          }}
+          isNarrow={false}
+          launch={{ serverUrl: "http://127.0.0.1:13773", windowId }}
+          projectClient={projects()}
+          projectWindowCapability={projectWindowCapability}
+          providerClient={providers()}
+          shellClient={client(codeShellBootstrap())}
+        />,
+      );
+
+      const sidebar = await screen.findByRole("complementary", { name: "Octant sidebar" });
+      const servers = await within(sidebar).findByRole("region", { name: "On your servers" });
+      await waitFor(() => expect(within(servers).queryByText("Remote ordinary")).not.toBeNull());
+
+      await toggleCoordinators(user, sidebar);
+      expect(within(servers).queryByText("Remote coordinator")).not.toBeNull();
+      expect(within(servers).queryByText("Remote ordinary")).toBeNull();
+    } finally {
+      serverProjectsStub.projects = [];
+    }
+  });
+
+  it("can clear the coordinator filter even when no coordinators match", async () => {
+    const user = userEvent.setup();
+    render(
+      <App
+        chatClient={chats()}
+        codeClient={codes()}
+        isNarrow={false}
+        launch={{ serverUrl: "http://127.0.0.1:13773", windowId }}
+        projectClient={projects()}
+        projectWindowCapability={projectWindowCapability}
+        providerClient={providers()}
+        shellClient={client(codeShellBootstrap())}
+      />,
+    );
+    const sidebar = await screen.findByRole("complementary", { name: "Octant sidebar" });
+    const ordinary = () => within(sidebar).queryByRole("button", { name: /Controller foundation/ });
+    await waitFor(() => expect(ordinary()).not.toBeNull());
+    await toggleCoordinators(user, sidebar);
+    expect(ordinary()).toBeNull();
+    expect(within(sidebar).getByText(/No threads match/)).toBeVisible();
+    await user.click(
+      within(sidebar).getByRole("button", { name: /Project view filters, 1 active/ }),
+    );
+    await user.click(await screen.findByRole("menuitem", { name: "Reset filters" }));
+    await waitFor(() => expect(ordinary()).not.toBeNull());
+  });
 
   it("focuses the sidebar's thread search on Mod+Shift+K, and opens the full search while the sidebar is hidden", async () => {
     const user = userEvent.setup();
@@ -1724,15 +2029,14 @@ describe("App", () => {
     expect(
       await screen.findByRole("region", { name: "Code thread" }, { timeout: 5_000 }),
     ).toBeVisible();
-    const field = within(screen.getByRole("complementary", { name: "Octant sidebar" })).getByRole(
-      "combobox",
-      { name: "Search threads" },
-    );
+    const sidebar = screen.getByRole("complementary", { name: "Octant sidebar" });
+    expect(within(sidebar).queryByRole("combobox", { name: "Search threads" })).toBeNull();
     const searchKey = async () => {
       await user.keyboard("{Control>}{Shift>}K{/Shift}{/Control}");
     };
 
     await searchKey();
+    const field = within(sidebar).getByRole("combobox", { name: "Search threads" });
     expect(field).toHaveFocus();
     expect(screen.queryByRole("dialog", { name: "Search threads" })).toBeNull();
 
@@ -1782,9 +2086,9 @@ describe("App", () => {
     }
 
     // Hidden, the list itself leaves, and its head's search field with it.
-    within(screen.getByRole("complementary", { name: "Octant sidebar" }))
-      .getByRole("combobox", { name: "Search threads" })
-      .focus();
+    const sidebar = screen.getByRole("complementary", { name: "Octant sidebar" });
+    await user.click(within(sidebar).getByRole("button", { name: "Search threads" }));
+    within(sidebar).getByRole("combobox", { name: "Search threads" }).focus();
     await toggle();
     expect(within(cluster).getByRole("button", { name: "Show sidebar" })).toHaveFocus();
 
@@ -1885,7 +2189,9 @@ describe("App", () => {
       />,
     );
 
-    expect(await screen.findByRole("region", { name: "Code thread" })).toBeVisible();
+    expect(
+      await screen.findByRole("region", { name: "Code thread" }, { timeout: 5_000 }),
+    ).toBeVisible();
     await user.click(screen.getByRole("button", { name: "More destinations" }));
     await user.click(await screen.findByRole("menuitem", { name: "Plugins" }));
 
@@ -2499,9 +2805,8 @@ describe("App", () => {
     await user.keyboard("review finished");
     await user.keyboard("{Enter}");
 
-    // Nothing in this fixture is waiting, and the tile says the same.
+    // Nothing in this fixture is waiting, and the page says so.
     expect(await screen.findByRole("heading", { level: 1, name: "To review" })).toBeVisible();
-    expect(screen.getByRole("button", { name: "To review, 0" })).toBeVisible();
     expect(screen.getByText("Nothing waiting for review")).toBeVisible();
 
     await user.click(screen.getByRole("button", { name: "Back to workspace" }));
@@ -2776,8 +3081,8 @@ describe("App", () => {
       await act(() => vi.dynamicImportSettled());
       const quickStart = await screen.findByRole("region", { name: "Chat quick start" });
       await user.click(within(quickStart).getByRole("button", { name: "Provider and model" }));
-      const levels = screen.getByRole("group", { name: "Effort level" });
-      await user.click(within(levels).getByRole("button", { name: "High" }));
+      await user.click(screen.getByRole("button", { name: /^Effort: / }));
+      await user.click(await screen.findByRole("menuitemradio", { name: "High" }));
       await user.keyboard("{Escape}");
       await user.type(
         within(quickStart).getByRole("textbox", { name: "Start a new Chat thread" }),
@@ -3046,6 +3351,78 @@ describe("App", () => {
       expect.objectContaining({ kind: "send-chat-turn" }),
     );
     expect(composerThreadDrafts.read("chat", createdChatThreadId)?.text).toBe("Keep going");
+  });
+
+  it("starts a Chat thread with ⌘↩ without opening it, and reports a first-turn refusal to the stayed composer", async () => {
+    const user = userEvent.setup();
+    const chatApi = chats();
+    const execute = vi.mocked(chatApi.execute);
+    const baseExecute = execute.getMockImplementation();
+    if (baseExecute === undefined) throw new Error("Expected a chat fixture");
+    let sendCount = 0;
+    execute.mockImplementation(async (command) => {
+      if (command.kind === "send-chat-turn") {
+        sendCount += 1;
+        if (sendCount === 2) {
+          throw new Error("Chat model is temporarily unavailable.");
+        }
+      }
+      return await baseExecute(command);
+    });
+    const shellApi = client(chatShellBootstrap());
+    render(
+      <App
+        chatClient={chatApi}
+        launch={{ serverUrl: "http://127.0.0.1:13773", windowId }}
+        projectClient={projects()}
+        projectWindowCapability={projectWindowCapability}
+        providerClient={providers()}
+        shellClient={shellApi}
+      />,
+    );
+    await backFromLaunchHome(user);
+
+    const welcome = await screen.findByRole("region", { name: "Chat welcome" });
+    const prompt = within(welcome).getByRole("textbox", { name: "First message" });
+    await user.type(prompt, "Stay on chat");
+    await user.keyboard("{Meta>}{Enter}{/Meta}");
+
+    await waitFor(() =>
+      expect(chatApi.execute).toHaveBeenCalledWith(
+        expect.objectContaining({ kind: "create-chat-thread", title: "Stay on chat" }),
+      ),
+    );
+    await waitFor(() =>
+      expect(chatApi.execute).toHaveBeenCalledWith(
+        expect.objectContaining({ kind: "send-chat-turn", prompt: "Stay on chat" }),
+      ),
+    );
+    expect(await within(welcome).findByText(/: started\./)).toBeVisible();
+    expect(prompt).toHaveValue("");
+    expect(shellApi.execute).not.toHaveBeenCalledWith(
+      expect.objectContaining({
+        operation: expect.objectContaining({
+          kind: "open-surface",
+          surface: expect.objectContaining({ kind: "chat-thread" }),
+        }),
+      }),
+    );
+
+    await user.type(prompt, "Second chat fails");
+    await user.keyboard("{Meta>}{Enter}{/Meta}");
+    expect(
+      await within(welcome).findByText(/Chat model is temporarily unavailable\./),
+    ).toBeVisible();
+    expect(prompt).toHaveValue("");
+    expect(shellApi.execute).not.toHaveBeenCalledWith(
+      expect.objectContaining({
+        operation: expect.objectContaining({
+          kind: "open-surface",
+          surface: expect.objectContaining({ kind: "chat-thread" }),
+        }),
+      }),
+    );
+    expect(composerThreadDrafts.read("chat", createdChatThreadId)?.text).toBe("Second chat fails");
   });
 
   it("applies the selected Chat provider and model before starting the first turn", async () => {
@@ -3803,8 +4180,8 @@ describe("App", () => {
 
     const prompt = await screen.findByRole("textbox", { name: "Start a new thread" });
     await user.click(screen.getByRole("button", { name: "Provider and model" }));
-    const levels = screen.getByRole("group", { name: "Effort level" });
-    await user.click(within(levels).getByRole("button", { name: "High" }));
+    await user.click(screen.getByRole("button", { name: /^Effort: / }));
+    await user.click(await screen.findByRole("menuitemradio", { name: "High" }));
     await user.keyboard("{Escape}");
     await user.type(prompt, "Keep this overview draft");
     await user.click(screen.getByRole("button", { name: "Start thread" }));
@@ -3915,6 +4292,97 @@ describe("App", () => {
         }),
       }),
     );
+  });
+
+  it("starts a Work thread with ⌘↩ without opening it, and reports a first-turn refusal to the stayed composer", async () => {
+    const user = userEvent.setup();
+    const shellApi = client(workDraftShellBootstrap());
+    const secondWorkThreadId = "77777777-7777-4777-8777-777777777772";
+    let createCount = 0;
+    const workThreadClient = {
+      bootstrap: vi.fn(async () => ({ threads: [] })),
+      execute: vi.fn(async (command: { readonly title?: string }) => {
+        createCount += 1;
+        return {
+          kind: "thread-created" as const,
+          thread: decodeWorkThread({
+            id: createCount === 1 ? workThreadId : secondWorkThreadId,
+            projectId: workProjectId,
+            title: command.title ?? "Background work",
+            lifecycle: "active",
+            providerInstanceId: "90000000-0000-4000-8000-000000000001" as never,
+            modelId: "gpt-5" as never,
+            bindingRevisionId: "30000000-0000-4000-8000-000000000001" as never,
+            workingDirectory: "." as never,
+            version: 1,
+            createdAt: "2026-07-26T09:45:00.000Z" as never,
+            updatedAt: "2026-07-26T09:45:00.000Z" as never,
+          }),
+        };
+      }),
+    };
+    const workTurnClient = {
+      startFirstTurn: vi
+        .fn()
+        .mockResolvedValueOnce({ kind: "accepted", turn: { status: "accepted" } })
+        .mockResolvedValueOnce({
+          kind: "not-created",
+          requestId: "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaab",
+          message: "Provider quota reached.",
+        }),
+      lookupFirstTurn: vi.fn(),
+      cancelFirstTurn: vi.fn(),
+      transcript: vi.fn(async () => ({ threadId: workThreadId, turns: [] })),
+    };
+
+    render(
+      <App
+        contextClient={contextClient()}
+        workThreadClient={workThreadClient as never}
+        workTurnClient={workTurnClient as never}
+        hostClient={hostClient() as never}
+        isNarrow={false}
+        launch={{ serverUrl: "http://127.0.0.1:13773", windowId }}
+        projectClient={workProjects()}
+        projectWindowCapability={projectWindowCapability}
+        providerClient={providersWithToolModel()}
+        shellClient={shellApi}
+      />,
+    );
+
+    const prompt = await screen.findByRole("textbox", { name: "First message" });
+    await user.type(prompt, "Stay on work");
+    await user.keyboard("{Meta>}{Enter}{/Meta}");
+
+    await waitFor(() => expect(workThreadClient.execute).toHaveBeenCalledTimes(1));
+    await waitFor(() => expect(workTurnClient.startFirstTurn).toHaveBeenCalledTimes(1));
+    expect(await screen.findByText("GPT-5: started.")).toBeVisible();
+    expect(prompt).toHaveValue("");
+    expect(screen.queryByRole("region", { name: "Workspace pane: Stay on work" })).toBeNull();
+    expect(shellApi.execute).not.toHaveBeenCalledWith(
+      expect.objectContaining({
+        operation: expect.objectContaining({
+          kind: "open-surface",
+          mode: "work",
+          surface: expect.objectContaining({ kind: "work-thread" }),
+        }),
+      }),
+    );
+
+    await user.type(prompt, "Second work fails");
+    await user.keyboard("{Meta>}{Enter}{/Meta}");
+    expect(await screen.findByText("GPT-5: Provider quota reached.")).toBeVisible();
+    expect(prompt).toHaveValue("");
+    expect(shellApi.execute).not.toHaveBeenCalledWith(
+      expect.objectContaining({
+        operation: expect.objectContaining({
+          kind: "open-surface",
+          mode: "work",
+          surface: expect.objectContaining({ kind: "work-thread" }),
+        }),
+      }),
+    );
+    expect(composerThreadDrafts.read("work", secondWorkThreadId)?.text).toBe("Second work fails");
   });
 
   it("preserves the Work draft tab when create fails before a first turn", async () => {
@@ -4232,10 +4700,11 @@ describe("App", () => {
       expect.objectContaining({
         kind: "replace-settings",
         settings: expect.objectContaining({
-          sidebarRowProperties: {
-            ...defaults,
+          // The Activity row's mirrored properties follow its three-line
+          // layout, which carries the branch; only the Projects row changes.
+          sidebarRowProperties: expect.objectContaining({
             projects: { ...defaults.projects, branch: false },
-          },
+          }),
         }),
       }),
     );
@@ -4395,7 +4864,7 @@ describe("App", () => {
     expect(within(otherOverview).queryByText("Keep this Project's memory visible.")).toBeNull();
   });
 
-  it("opens Navigator from the profile control without changing the active Project or thread", async () => {
+  it("opens Navigator in the main workspace without changing the active Project or thread, and reuses it on reopen", async () => {
     const user = userEvent.setup();
     const opened = { count: 0 };
     render(
@@ -4406,96 +4875,73 @@ describe("App", () => {
         navigatorAssistantClient={navigatorAssistantClient(opened)}
         projectClient={projects()}
         projectWindowCapability={projectWindowCapability}
-        shellClient={client({
-          ...codeShellBootstrap(),
-          settings: { ...settingsPastFirstRun(), lastContextSurface: "navigator" },
-        })}
+        shellClient={client({ ...codeShellBootstrap(), settings: settingsPastFirstRun() })}
+      />,
+    );
+
+    const pane = await screen.findByRole("region", {
+      name: "Workspace pane: Controller foundation",
+    });
+    expect(pane).toBeVisible();
+    await user.click(await screen.findByRole("button", { name: "Account menu, Set your name" }));
+    await user.click(await screen.findByRole("menuitem", { name: "Navigator" }));
+
+    const navigator = await screen.findByRole("region", { name: "Navigator" });
+    expect(navigator).toBeVisible();
+    expect(navigator.closest(".navigator-workspace-layer")).not.toBeNull();
+    expect(screen.queryByRole("dialog", { name: "Navigator" })).toBeNull();
+    expect(screen.getByRole("complementary", { name: "Octant sidebar" })).toBeVisible();
+    // Opening Navigator in the main workspace asks the host for its conversation once.
+    await waitFor(() => expect(opened.count).toBe(1));
+
+    await user.click(within(navigator).getByRole("button", { name: "Close" }));
+    expect(screen.queryByRole("region", { name: "Navigator" })).toBeNull();
+    // Closing Navigator restores the exact active thread underneath.
+    expect(screen.getByRole("region", { name: "Workspace pane: Controller foundation" })).toBe(
+      pane,
+    );
+
+    await user.click(screen.getByRole("button", { name: "Account menu, Set your name" }));
+    await user.click(await screen.findByRole("menuitem", { name: "Navigator" }));
+    expect(await screen.findByRole("region", { name: "Navigator" })).toBe(navigator);
+    // It only hid, so its conversation was not opened a second time.
+    expect(opened.count).toBe(1);
+  });
+
+  it("lets Navigator be added as a thread dock tab bound to that thread's context", async () => {
+    const user = userEvent.setup();
+    const opened = { count: 0 };
+    render(
+      <App
+        codeClient={codes()}
+        isNarrow={false}
+        launch={{ serverUrl: "http://127.0.0.1:13773", windowId }}
+        navigatorAssistantClient={navigatorAssistantClient(opened)}
+        projectClient={projects()}
+        projectWindowCapability={projectWindowCapability}
+        shellClient={client({ ...codeShellBootstrap(), settings: settingsPastFirstRun() })}
       />,
     );
 
     expect(
       await screen.findByRole("region", { name: "Workspace pane: Controller foundation" }),
     ).toBeVisible();
-    expect(screen.queryByRole("dialog", { name: "Navigator" })).not.toBeInTheDocument();
-    await user.click(await screen.findByRole("button", { name: "Account menu, Set your name" }));
-    await user.click(await screen.findByRole("menuitem", { name: "Navigator" }));
+    await showRightUtilityDock(user);
+    const dock = await screen.findByRole("complementary", { name: "Side panel" });
+    const addTool = await openAddToolMenu(user, dock);
+    await user.click(within(addTool).getByRole("menuitem", { name: "Navigator" }));
 
-    const navigator = await screen.findByRole("dialog", { name: "Navigator" });
+    expect(await within(dock).findByRole("tab", { name: "Navigator" })).toHaveAttribute(
+      "aria-selected",
+      "true",
+    );
+    const navigator = await within(dock).findByRole("region", { name: "Navigator" });
     expect(navigator).toBeVisible();
-    // Opening the popover is what asks the host for its conversation.
+    // Wait for the lazy dock module to mount inside the tile, then confirm the
+    // dock tile remains the sole Navigator region landmark.
+    expect(await within(navigator).findByRole("heading", { name: "Navigator" })).toBeVisible();
+    expect(within(dock).getAllByRole("region", { name: "Navigator" })).toHaveLength(1);
     await waitFor(() => expect(opened.count).toBe(1));
-    // The dialog is modal, so the pane behind it leaves the accessibility
-    // tree while it is open; it is still the pane that was showing.
-    expect(screen.getByLabelText("Workspace pane: Controller foundation")).toBeVisible();
-    expect(screen.queryByRole("heading", { name: "Settings" })).not.toBeInTheDocument();
-    expect(screen.queryByRole("tab", { name: "Navigator" })).not.toBeInTheDocument();
-
-    await user.keyboard("{Escape}");
-    await waitFor(() => expect(screen.queryByRole("dialog", { name: "Navigator" })).toBeNull());
-
-    await user.click(screen.getByRole("button", { name: "Account menu, Set your name" }));
-    await user.click(await screen.findByRole("menuitem", { name: "Navigator" }));
-    expect(await screen.findByRole("dialog", { name: "Navigator" })).toBeVisible();
-    expect(screen.getByLabelText("Workspace pane: Controller foundation")).toBeVisible();
-  });
-
-  it("opens Navigator in its own panel beside the work in a wide window, and keeps its place when closed", async () => {
-    const user = userEvent.setup();
-    const opened = { count: 0 };
-    const originalMatchMedia = window.matchMedia;
-    window.matchMedia = vi.fn((query: string) => ({
-      matches: query === "(min-width: 1280px)",
-      media: query,
-      onchange: null,
-      addEventListener: vi.fn(),
-      removeEventListener: vi.fn(),
-      addListener: vi.fn(),
-      removeListener: vi.fn(),
-      dispatchEvent: vi.fn(),
-    }));
-    try {
-      render(
-        <App
-          codeClient={codes()}
-          isNarrow={false}
-          launch={{ serverUrl: "http://127.0.0.1:13773", windowId }}
-          navigatorAssistantClient={navigatorAssistantClient(opened)}
-          projectClient={projects()}
-          projectWindowCapability={projectWindowCapability}
-          shellClient={client({ ...codeShellBootstrap(), settings: settingsPastFirstRun() })}
-        />,
-      );
-
-      const pane = await screen.findByRole("region", {
-        name: "Workspace pane: Controller foundation",
-      });
-      await user.click(await screen.findByRole("button", { name: "Account menu, Set your name" }));
-      await user.click(await screen.findByRole("menuitem", { name: "Navigator" }));
-
-      const navigator = await screen.findByRole("region", { name: "Navigator" });
-      expect(navigator).toBeVisible();
-      expect(screen.queryByRole("dialog", { name: "Navigator" })).toBeNull();
-      // Beside the work, not over it: the pane stays reachable, and the
-      // sidebar keeps its place.
-      expect(screen.getByRole("region", { name: "Workspace pane: Controller foundation" })).toBe(
-        pane,
-      );
-      expect(screen.getByRole("complementary", { name: "Octant sidebar" })).toBeVisible();
-      expect(document.querySelector(".shell-frame")).toHaveClass("shell--navigator-open");
-      await waitFor(() => expect(opened.count).toBe(1));
-
-      await user.click(within(navigator).getByRole("button", { name: "Close" }));
-      expect(screen.queryByRole("region", { name: "Navigator" })).toBeNull();
-      expect(document.querySelector(".shell-frame")).not.toHaveClass("shell--navigator-open");
-
-      await user.click(screen.getByRole("button", { name: "Account menu, Set your name" }));
-      await user.click(await screen.findByRole("menuitem", { name: "Navigator" }));
-      expect(await screen.findByRole("region", { name: "Navigator" })).toBe(navigator);
-      // It only hid, so its conversation was not opened a second time.
-      expect(opened.count).toBe(1);
-    } finally {
-      window.matchMedia = originalMatchMedia;
-    }
   });
 
   it("opens memory for the invoking Chat Project instead of the globally active split", async () => {
@@ -4919,22 +5365,21 @@ describe("App", () => {
     expect(within(dock).queryByRole("tab", { name: "Navigator" })).not.toBeInTheDocument();
     expect(within(dock).queryByRole("tab", { name: "Thread tools" })).not.toBeInTheDocument();
     expect(within(dock).queryByRole("button", { name: "Project memory" })).not.toBeInTheDocument();
-    expect(within(dock).queryByRole("button", { name: "Navigator" })).not.toBeInTheDocument();
     expect(within(dock).queryByRole("button", { name: "Thread tools" })).not.toBeInTheDocument();
     const addTool = await openAddToolMenu(user, dock);
     expect(within(addTool).getByRole("menuitem", { name: /^Files/ })).toBeVisible();
+    expect(within(addTool).getByRole("menuitem", { name: "Navigator" })).toBeVisible();
     expect(within(addTool).queryByRole("menuitem", { name: /^Plan/ })).not.toBeInTheDocument();
     expect(within(addTool).queryByRole("menuitem", { name: /^Delivery/ })).not.toBeInTheDocument();
     expect(within(addTool).getByRole("menuitem", { name: /^Agents/ })).toBeVisible();
   });
 
   it.each([
-    ["chat", "composer tray"],
     ["chat", "Agents list"],
-    ["code", "composer tray"],
+    ["code", "Environment"],
     ["code", "Agents list"],
   ])(
-    "opens completed replies in %s and returns from the %s on every View all request",
+    "opens completed replies in %s and returns from %s on every Agents request",
     async (mode, openedFrom) => {
       const user = userEvent.setup();
       const runId = decodeAgentRunId("30000000-0000-4000-8000-000000000003");
@@ -5003,40 +5448,57 @@ describe("App", () => {
         if (olderChat === undefined) throw new Error("Expected Chat navigation");
         await user.click(olderChat);
       }
-      let tray = await screen.findByRole("group", { name: "Agents" });
-      if (openedFrom === "composer tray") {
-        await user.click(within(tray).getByRole("button", { name: /Agents,.*Show them/ }));
-        await user.click(within(tray).getByRole("button", { name: /Inspect parser.*Opens it/ }));
+      expect(screen.queryByRole("group", { name: "Agents" })).not.toBeInTheDocument();
+      const openEnvironmentCard = async () => {
+        const existing = screen.queryByRole("region", { name: "Environment" });
+        if (existing !== null) return existing;
+        const buttons = await screen.findAllByRole("button", { name: "Environment" });
+        const target = buttons[0];
+        if (target === undefined) throw new Error("Expected Environment button");
+        await user.click(target);
+        return await screen.findByRole("region", { name: "Environment" });
+      };
+      if (openedFrom === "Environment") {
+        const environment = await openEnvironmentCard();
+        await user.click(
+          await within(environment).findByRole("button", { name: /^Inspect parser/ }),
+        );
+        // A row in Environment's Running group opens the subagent as a thread of
+        // its own, beside its parent; clicking Agents opens the full Agents list.
+        expect(await screen.findByRole("region", { name: "Agent" })).toBeVisible();
       } else {
         await showRightUtilityDock(user);
         const dock = screen.getByRole("complementary", { name: "Side panel" });
         await openFromPanelAdd(user, "Agents");
-        await user.click(await within(dock).findByRole("button", { name: /Inspect parser/ }));
-      }
-
-      if (openedFrom === "composer tray") {
-        // A row in the composer's card opens the subagent as a thread of its
-        // own, beside its parent; View all still opens the Agents list.
-        expect(await screen.findByRole("region", { name: "Agent" })).toBeVisible();
-        // Opening beside the thread splits its pane, which draws the thread's
-        // composer again.
-        tray = await screen.findByRole("group", { name: "Agents" });
-      } else {
+        await user.click(await within(dock).findByRole("button", { name: /^Inspect parser/ }));
         const opened = screen.getByRole("complementary", { name: "Side panel" });
         expect(await within(opened).findByRole("region", { name: "Agent" })).toBeVisible();
       }
+      const returnToAgentsList = async () => {
+        if (mode === "code") {
+          const parentPane = screen.queryByRole("region", {
+            name: "Workspace pane: Controller foundation",
+          });
+          if (parentPane !== null) await user.click(parentPane);
+          const environment = await openEnvironmentCard();
+          await user.click(await within(environment).findByRole("button", { name: /^Agents/ }));
+        } else {
+          const dock = screen.getByRole("complementary", { name: "Side panel" });
+          await user.click(within(dock).getByRole("button", { name: /Back to agents/i }));
+        }
+      };
       for (let request = 0; request < 2; request += 1) {
-        await user.click(within(tray).getByRole("button", { name: "View all 2 agents in Agents" }));
+        await returnToAgentsList();
         const dock = await screen.findByRole("complementary", { name: "Side panel" });
-        expect(await within(dock).findByRole("button", { name: /Earlier review/ })).toBeVisible();
+        expect(await within(dock).findByRole("button", { name: /^Earlier review/ })).toBeVisible();
         expect(within(dock).getByRole("region", { name: "Agents" })).toBeVisible();
         expect(within(dock).queryByRole("region", { name: "Agent" })).not.toBeInTheDocument();
-        await user.click(within(dock).getByRole("button", { name: /Inspect parser/ }));
+        await user.click(within(dock).getByRole("button", { name: /^Inspect parser/ }));
         expect(await within(dock).findByRole("region", { name: "Agent" })).toBeVisible();
       }
-      await user.click(within(tray).getByRole("button", { name: "View all 2 agents in Agents" }));
+      await returnToAgentsList();
       const dock = screen.getByRole("complementary", { name: "Side panel" });
-      await user.click(await within(dock).findByRole("button", { name: /Earlier review/ }));
+      await user.click(await within(dock).findByRole("button", { name: /^Earlier review/ }));
       expect(await within(dock).findByText("Retained completed reply")).toBeVisible();
       expect(within(dock).queryByRole("button", { name: "Terminal" })).not.toBeInTheDocument();
       expect(agentRunClient.conversation).toHaveBeenCalledWith(runId);
@@ -5182,12 +5644,14 @@ describe("App", () => {
         name: "Workspace pane: Controller foundation",
       });
       await user.click(originalPane);
-      const tray = await within(originalPane).findByRole("group", { name: "Agents" });
+      await user.click(within(originalPane).getByRole("button", { name: "Environment" }));
+      const environment = await screen.findByRole("region", { name: "Environment" });
       if (returnThrough === "its subagent tab") {
         // Opened from the subagent's own tab, the saved review's Back leaves
         // that tab in view, and on a wide window the dock stays as it was.
-        await user.click(within(tray).getByRole("button", { name: /Agents,.*Show them/ }));
-        await user.click(within(tray).getByRole("button", { name: /Review parser.*Opens it/ }));
+        await user.click(
+          await within(environment).findByRole("button", { name: /^Review parser/ }),
+        );
         const subagent = await screen.findByRole("region", { name: "Agent" });
         const latestInTab = await within(subagent).findByRole("region", {
           name: "Generation 2 result",
@@ -5212,7 +5676,7 @@ describe("App", () => {
         ).not.toBeInTheDocument();
         return;
       }
-      await user.click(within(tray).getByRole("button", { name: /View all/ }));
+      await user.click(await within(environment).findByRole("button", { name: /^Agents/ }));
       const dock = screen.getByRole("complementary", { name: "Side panel" });
       await user.click(await within(dock).findByRole("button", { name: /Review parser/ }));
       await user.click(within(dock).getByRole("button", { name: /Generation 1/ }));
@@ -5736,27 +6200,48 @@ describe("App", () => {
     expect(within(lead).queryByText(/Allow read_file from/)).toBeNull();
   });
 
-  it("starts the global New thread action without carrying the previous Code Project", async () => {
+  it("opens a list of Projects and starts a draft in the one picked", async () => {
     const user = userEvent.setup();
-    const projectApi = projects({ ...projectBootstrap(), availability: [] });
     render(
       <App
+        chatClient={chats()}
+        codeClient={codes()}
         isNarrow={false}
         launch={{ serverUrl: "http://127.0.0.1:13773", windowId }}
-        projectClient={projectApi}
+        projectClient={projects({ ...projectBootstrap(), availability: [] })}
         projectWindowCapability={projectWindowCapability}
+        providerClient={providers()}
         shellClient={client(codeShellBootstrap())}
       />,
     );
+    expect(
+      await screen.findByRole("region", { name: "Code thread" }, { timeout: 5000 }),
+    ).toBeVisible();
 
     await user.click(await findComposeButton("New thread"));
-    await user.click(screen.getByRole("button", { name: "Project: Choose a Project" }));
-    await user.click(await screen.findByRole("option", { name: /Octant/ }));
-    expect(screen.getByRole("button", { name: "Project: Octant" })).toBeVisible();
-    await user.click(composeButton("New thread"));
+    const list = await screen.findByRole("dialog", { name: "Start a thread in" });
+    const rows = within(within(list).getByRole("listbox", { name: "Projects" })).getAllByRole(
+      "option",
+    );
+    expect(rows.map((row) => row.querySelector(".new-thread-projects__name")?.textContent)).toEqual(
+      ["Octant", "No project", "Add project…"],
+    );
+    expect(rows[0]).toHaveTextContent("Local · ~/Dev/Repos/octant");
 
-    expect(await screen.findByRole("button", { name: "Project: Choose a Project" })).toBeVisible();
+    // Escape closes the list and opens the ready New Thread draft screen directly.
+    await user.keyboard("{Escape}");
+    await waitFor(() =>
+      expect(screen.queryByRole("dialog", { name: "Start a thread in" })).toBeNull(),
+    );
+    expect(await screen.findByRole("textbox", { name: "First message" })).toBeVisible();
     expect(screen.getByRole("heading", { name: "What are we building today?" })).toBeVisible();
+
+    await user.click(composeButton("New thread"));
+    await pickNewThreadProject(user, /Octant/);
+
+    expect(await screen.findByRole("textbox", { name: "First message" })).toBeVisible();
+    expect(screen.getByRole("heading", { name: "What should we build in Octant?" })).toBeVisible();
+    expect(screen.getByRole("button", { name: "Project: Octant" })).toBeVisible();
   });
 
   it("opens on Home when the window puts back no thread and the host has threads", async () => {
@@ -5799,12 +6284,12 @@ describe("App", () => {
   });
 
   it.each([
-    ["Chat", chatShellBootstrap, "New chat"],
-    ["Work", workHomeShellBootstrap, "New thread"],
-    ["Code", codeHomeShellBootstrap, "New thread"],
+    ["Chat", chatShellBootstrap, "New chat", undefined],
+    ["Work", workHomeShellBootstrap, "New thread", undefined],
+    ["Code", codeHomeShellBootstrap, "New thread", /Octant/],
   ] as const)(
     "opens Home from the rail and New thread from the compose button as two different screens in %s",
-    async (_mode, bootstrapFor, compose) => {
+    async (_mode, bootstrapFor, compose, project) => {
       const user = userEvent.setup();
       render(
         <App
@@ -5826,6 +6311,7 @@ describe("App", () => {
       expect(screen.queryByRole("textbox", { name: "First message" })).toBeNull();
 
       await user.click(composeButton(compose));
+      await pickNewThreadProject(user, project);
       expect(await screen.findByRole("textbox", { name: "First message" })).toBeVisible();
       expect(screen.queryByRole("region", { name: "Home" })).toBeNull();
       expect(home()).not.toHaveAttribute("aria-current");
@@ -5898,6 +6384,11 @@ describe("App", () => {
     expect(screen.queryByRole("textbox", { name: "First message" })).toBeNull();
 
     fireEvent.keyDown(window, { key: "n", ctrlKey: true });
+    const list = await screen.findByRole("dialog", { name: "Start a thread in" });
+    fireEvent.keyDown(within(list).getByRole("combobox", { name: "Search Projects" }), {
+      key: "1",
+      ctrlKey: true,
+    });
     expect(await screen.findByRole("textbox", { name: "First message" })).toBeVisible();
     expect(screen.queryByRole("region", { name: "Home" })).toBeNull();
   });
@@ -5916,6 +6407,7 @@ describe("App", () => {
     const home = () => screen.getByRole("button", { name: "Home" });
 
     await user.click(await findComposeButton("New thread"));
+    await pickNewThreadProject(user, /Octant/);
     // New thread holds no list of Home's: what waits and what works is one line at its foot.
     expect(screen.queryByRole("region", { name: "Continue" })).toBeNull();
 
@@ -6308,12 +6800,12 @@ describe("App", () => {
   }, 15_000);
 
   it.each([
-    ["Chat", chatShellBootstrap, "New chat"],
-    ["Work", workHomeShellBootstrap, "New thread"],
-    ["Code", codeHomeShellBootstrap, "New thread"],
+    ["Chat", chatShellBootstrap, "New chat", undefined],
+    ["Work", workHomeShellBootstrap, "New thread", undefined],
+    ["Code", codeHomeShellBootstrap, "New thread", /Octant/],
   ] as const)(
     "keeps the %s question and composer in the same column when New thread opens over the mode's start",
-    async (_mode, bootstrapFor, compose) => {
+    async (_mode, bootstrapFor, compose, project) => {
       const user = userEvent.setup();
       render(
         <App
@@ -6327,7 +6819,9 @@ describe("App", () => {
       // The question and the composer are the column's first two children, so
       // the one stylesheet rule that places the column places both screens alike.
       const columnHead = () => {
-        const heading = screen.getByRole("heading", { name: "What are we building today?" });
+        const heading = screen.getByRole("heading", {
+          name: /^(What are we building today\?|What should we build in .+\?)$/,
+        });
         const column = heading.closest(".welcome");
         return Array.from(column?.children ?? [])
           .slice(0, 2)
@@ -6338,6 +6832,7 @@ describe("App", () => {
       expect(onStart).toEqual(["welcome__heading", "composer-stack"]);
 
       await user.click(await findComposeButton(compose));
+      await pickNewThreadProject(user, project);
       await waitFor(() =>
         expect(screen.getByRole("region", { name: /Workspace pane: New / })).toBeVisible(),
       );
@@ -6358,6 +6853,7 @@ describe("App", () => {
     );
 
     await user.click(await findComposeButton("New thread"));
+    await pickNewThreadProject(user, /Octant/);
     await user.type(
       await screen.findByRole("textbox", { name: "First message" }),
       "Half a thought",
@@ -6444,9 +6940,8 @@ describe("App", () => {
     );
 
     await user.click(await findComposeButton("New thread"));
-    await user.click(screen.getByRole("button", { name: "Project: Choose a Project" }));
-    await user.click(await screen.findByRole("option", { name: /Octant/ }));
-    expect(screen.getByRole("button", { name: "Project: Octant" })).toBeVisible();
+    await pickNewThreadProject(user, /Octant/);
+    expect(await screen.findByRole("button", { name: "Project: Octant" })).toBeVisible();
 
     await openSettingsFromSidebar(user);
     await screen.findByRole("heading", { level: 1, name: "General" });
@@ -6458,7 +6953,7 @@ describe("App", () => {
     ).not.toBeInTheDocument();
   });
 
-  it("keeps unsent Code text across navigation until New task explicitly clears it", async () => {
+  it("keeps unsent Code text across navigation, and New thread returns to it", async () => {
     const user = userEvent.setup();
     const projectApi = projects({ ...projectBootstrap(), availability: [] });
     render(
@@ -6472,9 +6967,8 @@ describe("App", () => {
     );
 
     await user.click(await findComposeButton("New thread"));
-    await user.click(screen.getByRole("button", { name: "Project: Choose a Project" }));
-    await user.click(await screen.findByRole("option", { name: /Octant/ }));
-    expect(screen.getByRole("button", { name: "Project: Octant" })).toBeVisible();
+    await pickNewThreadProject(user, /Octant/);
+    expect(await screen.findByRole("button", { name: "Project: Octant" })).toBeVisible();
 
     await user.type(screen.getByRole("textbox", { name: "First message" }), "Keep my unsent draft");
     await openSettingsFromSidebar(user);
@@ -6499,12 +6993,17 @@ describe("App", () => {
     expect(await screen.findByRole("textbox", { name: "First message" })).toHaveValue(
       "Keep my unsent draft",
     );
+    // A draft stays until it is sent or discarded, so New thread goes back to
+    // it rather than asking for a Project again.
     await user.click(composeButton("New thread"));
-    expect(await screen.findByRole("textbox", { name: "First message" })).toHaveValue("");
+    expect(await screen.findByRole("textbox", { name: "First message" })).toHaveValue(
+      "Keep my unsent draft",
+    );
+    expect(screen.queryByRole("dialog", { name: "Start a thread in" })).not.toBeInTheDocument();
   });
 
   it.each(["command palette", "thread search", "menu-bar Start new agent"] as const)(
-    "starts a clean Code draft from the %s, as the sidebar's New task does",
+    "returns to the unsent Code draft from the %s, as the sidebar's New thread does",
     async (entry) => {
       const user = userEvent.setup();
       let startNewAgent: (() => void) | undefined;
@@ -6540,6 +7039,8 @@ describe("App", () => {
         await screen.findByRole("textbox", { name: "First message" }),
         "Left over from an earlier task",
       );
+      await user.click(screen.getByRole("button", { name: "Home" }));
+      await screen.findByRole("region", { name: "Home" });
       if (entry === "command palette") {
         await user.keyboard("{Control>}k{/Control}");
         const search = await screen.findByRole("combobox", { name: "Search commands" });
@@ -6556,9 +7057,12 @@ describe("App", () => {
       }
 
       await waitFor(() =>
-        expect(screen.getByRole("textbox", { name: "First message" })).toHaveValue(""),
+        expect(screen.getByRole("textbox", { name: "First message" })).toHaveValue(
+          "Left over from an earlier task",
+        ),
       );
-      // A draft of its own, not the start's composer emptied in place, and not Home.
+      // The draft itself, without the list of Projects, and not Home.
+      expect(screen.queryByRole("dialog", { name: "Start a thread in" })).not.toBeInTheDocument();
       expect(screen.getByRole("button", { name: "Home" })).not.toHaveAttribute("aria-current");
     },
   );
@@ -6650,8 +7154,10 @@ describe("App", () => {
       // The initial Code thread composer loads on demand and takes focus on mount.
       // Let it settle before moving keyboard focus to the sidebar rail pin so it
       // cannot steal focus between `pin.focus()` and `Enter` under CI load.
+      // Run on its own, the composer's chunk is cold and took longer than the
+      // default second to load in two runs of four.
       await act(() => vi.dynamicImportSettled());
-      await screen.findByRole("textbox", { name: "Follow-up message" });
+      await screen.findByRole("textbox", { name: "Follow-up message" }, { timeout: 5_000 });
       pin.focus();
       await user.keyboard("{Enter}");
       await waitFor(() =>
@@ -6669,6 +7175,16 @@ describe("App", () => {
           "page",
         ),
       );
+      // The switch stands in the pane's header, where a thread's title is, so
+      // the row keeps one shape from a thread to its Project and back.
+      expect(views.closest(".workspace-pane__header")).not.toBeNull();
+      // The Project's name heads its conversation there.
+      expect(
+        within(views.closest<HTMLElement>(".workspace-pane__header") ?? document.body).getByRole(
+          "heading",
+          { level: 2, name: "Octant" },
+        ),
+      ).toBeVisible();
       expect(
         await screen.findByText("Retry coverage now includes interrupted downloads."),
       ).toBeVisible();
@@ -6676,6 +7192,11 @@ describe("App", () => {
       expect(screen.getByText(/Needs you \(1\)/)).toBeVisible();
       await user.click(within(views).getByRole("button", { name: "Overview" }));
       expect(await screen.findByDisplayValue("Octant")).toBeVisible();
+      expect(
+        screen
+          .getByRole("navigation", { name: "Project views" })
+          .closest(".workspace-pane__header"),
+      ).not.toBeNull();
       await user.click(pin);
       expect(
         await screen.findByText("Retry coverage now includes interrupted downloads."),
@@ -6686,6 +7207,31 @@ describe("App", () => {
     } finally {
       localStorage.removeItem(key);
     }
+  });
+
+  it("counts a Project's threads on the Projects page without its conversation", async () => {
+    render(
+      <App
+        chatClient={chats()}
+        codeClient={await projectConversationCodes()}
+        launch={{ serverUrl: "http://127.0.0.1:13773", windowId }}
+        projectClient={projects()}
+        projectWindowCapability={projectWindowCapability}
+        providerClient={providers()}
+        shellClient={client(codeShellBootstrap())}
+      />,
+    );
+
+    await userEvent.click(await screen.findByRole("button", { name: "Projects" }));
+    const directory = await waitFor(() => {
+      const element = document.querySelector<HTMLElement>(".projects-directory");
+      if (element === null) throw new Error("Expected the Projects directory.");
+      return element;
+    });
+    // The Project holds one worker thread and its conversation, which is not
+    // one of its threads: the Project's own page lists one.
+    const row = within(directory).getByRole("button", { name: /Octant, Code Project/ });
+    await waitFor(() => expect(row).toHaveAccessibleDescription(/\b1 thread\b/));
   });
 
   it("recovers from an unavailable default Project conversation only when explicitly retried", async () => {
@@ -6839,6 +7385,100 @@ describe("App", () => {
     expect(environmentButton()).toHaveAttribute("aria-pressed", "true");
   });
 
+  it("leaves a hidden side panel hidden when Environment opens, though the panel holds a tool", async () => {
+    window.localStorage.clear();
+    const user = userEvent.setup();
+    render(
+      <App
+        codeClient={codes()}
+        contextClient={contextClient()}
+        isNarrow={false}
+        launch={{ serverUrl: "http://127.0.0.1:13773", windowId }}
+        projectClient={projects()}
+        projectWindowCapability={projectWindowCapability}
+        providerClient={providersWithToolModel()}
+        shellClient={client(codeShellBootstrap())}
+      />,
+    );
+
+    await screen.findByRole("region", { name: "Workspace pane: Controller foundation" });
+    await openFromPanelAdd(user, "Files");
+    await screen.findByRole("region", { name: "Files" });
+    const shell = document.querySelector(".shell-frame");
+    expect(shell).toHaveClass("shell--wide-context-open");
+    await user.click(paneHeaderButton("Hide side panel"));
+    expect(shell).not.toHaveClass("shell--wide-context-open");
+
+    await user.click(environmentButton());
+    expect(await screen.findByRole("region", { name: "Environment" })).toBeVisible();
+    expect(shell).not.toHaveClass("shell--wide-context-open");
+    expect(screen.queryByRole("region", { name: "Files" })).toBeNull();
+
+    // Closing the card does not bring the panel back either.
+    await user.click(environmentButton());
+    expect(screen.queryByRole("region", { name: "Environment" })).toBeNull();
+    expect(shell).not.toHaveClass("shell--wide-context-open");
+    expect(screen.queryByRole("region", { name: "Files" })).toBeNull();
+
+    // The panel's own toggle does, with the tool it held.
+    await user.click(environmentButton());
+    await screen.findByRole("region", { name: "Environment" });
+    await user.click(paneHeaderButton("Show side panel"));
+    expect(await screen.findByRole("region", { name: "Files" })).toBeVisible();
+    expect(shell).toHaveClass("shell--wide-context-open");
+    expect(screen.getByRole("region", { name: "Environment" })).toBeVisible();
+
+    // Hidden with the card open, the card's button shows the card alone again.
+    await user.click(screen.getByRole("button", { name: "Hide side panel" }));
+    expect(screen.queryByRole("region", { name: "Environment" })).toBeNull();
+    await user.click(environmentButton());
+    expect(await screen.findByRole("region", { name: "Environment" })).toBeVisible();
+    expect(shell).not.toHaveClass("shell--wide-context-open");
+    expect(screen.queryByRole("region", { name: "Files" })).toBeNull();
+
+    // A tool opened another way asks for the panel, so the hold ends with it.
+    await user.keyboard("{Control>}k{/Control}");
+    const commands = await screen.findByRole("combobox", { name: "Search commands" });
+    await waitFor(() => expect(commands).toHaveFocus());
+    await user.keyboard("Open Files");
+    await user.keyboard("{Enter}");
+    expect(await screen.findByRole("region", { name: "Files" })).toBeVisible();
+    expect(shell).toHaveClass("shell--wide-context-open");
+  });
+
+  it.each([{ sidePanel: "shown" as const }, { sidePanel: "hidden" as const }])(
+    "leaves a hidden sidebar hidden when Environment opens and closes, with the side panel $sidePanel",
+    async ({ sidePanel }) => {
+      window.localStorage.clear();
+      const user = userEvent.setup();
+      render(
+        <App
+          codeClient={codes()}
+          contextClient={contextClient()}
+          isNarrow={false}
+          launch={{ serverUrl: "http://127.0.0.1:13773", windowId }}
+          projectClient={projects()}
+          projectWindowCapability={projectWindowCapability}
+          providerClient={providersWithToolModel()}
+          shellClient={client(codeShellBootstrap())}
+        />,
+      );
+
+      await screen.findByRole("region", { name: "Workspace pane: Controller foundation" });
+      if (sidePanel === "hidden") await user.click(paneHeaderButton("Hide side panel"));
+      await user.click(screen.getByRole("button", { name: "Hide sidebar" }));
+      expect(screen.queryByRole("complementary", { name: "Octant sidebar" })).toBeNull();
+
+      await user.click(environmentButton());
+      expect(await screen.findByRole("region", { name: "Environment" })).toBeVisible();
+      expect(screen.queryByRole("complementary", { name: "Octant sidebar" })).toBeNull();
+      expect(screen.getByRole("button", { name: "Show sidebar" })).toBeVisible();
+
+      await user.click(environmentButton());
+      expect(screen.queryByRole("complementary", { name: "Octant sidebar" })).toBeNull();
+    },
+  );
+
   it.each([
     { turn: "idle", awaitingInput: false },
     { turn: "waiting for input", awaitingInput: true },
@@ -6913,7 +7553,13 @@ describe("App", () => {
       );
 
       await openSidebarProject(user, "Octant");
-      const report = await screen.findByRole("region", { name: "Project report" });
+      // The report arrives after on-demand loads that took 2.9 to 4.2 seconds
+      // when no earlier test had opened a Project, past the default wait.
+      const report = await screen.findByRole(
+        "region",
+        { name: "Project report" },
+        { timeout: 10_000 },
+      );
       await user.click(
         within(report).getByRole("button", { name: "Open Fix updater retries beside the Project" }),
       );
@@ -7157,7 +7803,7 @@ describe("App", () => {
     );
     resolveMaterial?.("translucent");
     await waitFor(() =>
-      expect(document.querySelector(".shell")).toHaveClass("shell--material-translucent"),
+      expect(document.querySelector(".shell")).toHaveClass("shell--sidebar-translucent"),
     );
 
     // The near-opaque native wash relaxes only on the host's report that a
@@ -7180,12 +7826,22 @@ describe("App", () => {
     expect(screen.getByRole("dialog", { name: "Settings" })).toBeVisible();
     expect(document.querySelector(".shell")).toHaveClass(
       "shell-frame",
-      "shell--material-translucent",
+      "shell--sidebar-translucent",
     );
     expect(document.querySelector(".shell")).not.toHaveClass("shell-frame--standalone");
     fireEvent.click(await screen.findByRole("button", { name: "Appearance" }));
     await user.click(
-      within(screen.getByRole("group", { name: "Glass" })).getByRole("button", { name: "Off" }),
+      within(screen.getByRole("group", { name: "Transparency" })).getByRole("button", {
+        name: "Window",
+      }),
+    );
+    await waitFor(() =>
+      expect(document.querySelector(".shell")).toHaveClass("shell--material-translucent"),
+    );
+    await user.click(
+      within(screen.getByRole("group", { name: "Transparency" })).getByRole("button", {
+        name: "Off",
+      }),
     );
     await waitFor(() => expect(setSidebarMaterialPreference).toHaveBeenLastCalledWith("opaque"));
     await user.click(screen.getByRole("button", { name: "Close Settings" }));
@@ -7746,15 +8402,21 @@ describe("App", () => {
     expect(controls).toContainElement(screen.getByRole("button", { name: "Hide sidebar" }));
     expect(within(sidebar).queryByRole("button", { name: "Hide sidebar" })).toBeNull();
     expect(sidebar.querySelector(".sidebar__content")).not.toHaveClass("window-no-drag");
+    // The mode switch stands in the sidebar's head while the sidebar is
+    // shown, out of the drag, and the window's controls hold none.
+    expect(within(controls).queryByRole("group", { name: "Workspace mode" })).toBeNull();
     expect(within(sidebar).getByRole("group", { name: "Workspace mode" })).toHaveClass(
       "window-no-drag",
     );
-    // The head finds with a field, always shown, and starts with an icon button
-    // that opts out of the window's drag like every other control.
-    expect(within(sidebar).getByRole("combobox", { name: "Search threads" })).toBeVisible();
-    const newThread = sidebar.querySelector<HTMLElement>(".sidebar__new-thread");
-    expect(newThread).toHaveClass("window-no-drag");
-    expect(newThread).toHaveClass("shell-icon-button");
+    // The head tucks thread search behind its toggle icon at rest, and both
+    // head actions opt out of the window's drag like every other control.
+    const searchToggle = within(sidebar).getByRole("button", { name: "Search threads" });
+    expect(searchToggle).toBeVisible();
+    expect(searchToggle).toHaveClass("window-no-drag");
+    const start = within(sidebar).getByRole("group", { name: "Start a thread" });
+    expect(start).toHaveClass("octant-split-button");
+    expect(within(start).getByRole("button", { name: "New thread" })).toBeVisible();
+    expect(within(start).getByRole("button", { name: "New thread options" })).toBeVisible();
     expect(
       within(sidebar).getByRole("button", { name: "Account menu, Set your name" }),
     ).toHaveClass("window-no-drag");
@@ -7769,8 +8431,8 @@ describe("App", () => {
     expect(composeButton("New thread")).toBeVisible();
     await user.click(within(sidebar).getByRole("button", { name: "More destinations" }));
     expect(await screen.findByRole("menuitem", { name: "Plugins" })).toBeVisible();
-    // The Board's row became the Running tile; the tile goes to the same place.
-    expect(screen.getByRole("button", { name: /^Running, \d+$/ })).toBeVisible();
+    // The Board is a place of its own, a row in the list.
+    expect(within(sidebar).getByRole("button", { name: "Board" })).toBeVisible();
     expect(within(sidebar).getByRole("button", { name: "Pull requests" })).toBeVisible();
     await user.click(projectsDestination);
     // The directory loads on demand.
@@ -7791,7 +8453,7 @@ describe("App", () => {
         name: /Octant, Code Project, Relink required/,
       }),
     ).toBeVisible();
-    for (const destination of [/^Running, \d+$/, "Pull requests", /^Inbox, \d+$/]) {
+    for (const destination of ["Board", "Pull requests", /^Inbox\b/]) {
       await user.click(within(sidebar).getByRole("button", { name: destination }));
       expect(within(sidebar).queryByRole("region", { name: "Projects sidebar" })).toBeNull();
       expect(document.querySelector(".shell-frame")).not.toHaveClass(
@@ -7844,10 +8506,11 @@ describe("App", () => {
     });
     expect(document.body).not.toHaveTextContent("/private/unvalidated-selection");
 
-    // The head's search field is always shown; Enter on text that matches
+    // Opening the head's search field and pressing Enter on text that matches
     // nothing in the list hands it to the full search, which searches every mode.
+    await user.click(within(sidebar).getByRole("button", { name: "Search threads" }));
     await user.type(
-      within(screen.getByRole("complementary", { name: "Octant sidebar" })).getByRole("combobox", {
+      within(sidebar).getByRole("combobox", {
         name: "Search threads",
       }),
       "zqxv{Enter}",
@@ -8185,13 +8848,13 @@ describe("App", () => {
     await screen.findByRole("searchbox", { name: "Search settings" });
 
     // Search is navigation: typing "material" shows a result list, and
-    // selecting the Glass result deep-links to Appearance.
+    // selecting the Transparency result deep-links to Appearance.
     await user.type(screen.getByRole("searchbox", { name: "Search settings" }), "material");
     const listbox = await screen.findByRole("listbox", { name: "Settings search results" });
     listbox.focus();
     fireEvent.keyDown(listbox, { key: "ArrowDown" });
     fireEvent.keyDown(listbox, { key: "Enter" });
-    expect(screen.getByRole("group", { name: "Glass" })).toBeVisible();
+    expect(screen.getByRole("group", { name: "Transparency" })).toBeVisible();
     expect(screen.queryByRole("switch", { name: "Enable Chat" })).not.toBeInTheDocument();
     expect(
       screen.queryByRole("listbox", { name: "Settings search results" }),
@@ -8340,9 +9003,8 @@ describe("App", () => {
 
     await showRightUtilityDock(user);
     let dock = await screen.findByRole("complementary", { name: "Side panel" });
-    // A page that has loaded nothing is "New tab".
     await openQuickDockTool(user, dock, "Browser");
-    expect(toolTab("New tab")).toHaveAttribute("aria-selected", "true");
+    expect(toolTab("Browser")).toHaveAttribute("aria-selected", "true");
 
     expect(
       screen.getByRole("region", { name: "Workspace pane: Controller foundation" }),
@@ -8356,7 +9018,7 @@ describe("App", () => {
       screen.getByRole("region", { name: "Workspace pane: Controller foundation" }),
     ).not.toHaveAttribute("aria-current");
     // The second thread's side panel holds its own tabs, not the first's.
-    await waitFor(() => expect(screen.queryByRole("tab", { name: "New tab" })).toBeNull());
+    await waitFor(() => expect(screen.queryByRole("tab", { name: "Browser" })).toBeNull());
     await openQuickDockTool(user, dock, "Terminal");
     dock = await screen.findByRole("complementary", { name: "Side panel" });
     expect(toolTab("Terminal")).toHaveAttribute("aria-selected", "true");
@@ -8369,7 +9031,7 @@ describe("App", () => {
         screen.getByRole("region", { name: "Workspace pane: Controller foundation" }),
       ).toBeVisible(),
     );
-    await waitFor(() => expect(toolTab("New tab")).toHaveAttribute("aria-selected", "true"));
+    await waitFor(() => expect(toolTab("Browser")).toHaveAttribute("aria-selected", "true"));
     expect(screen.queryByRole("tab", { name: "Terminal" })).toBeNull();
     expect(
       screen.getByRole("region", { name: "Workspace pane: Controller foundation" }),
@@ -8607,9 +9269,9 @@ describe("App", () => {
         number: 12,
       }),
     );
-    // The row opens the existing Review tool in this dock, and the list keeps
-    // its tab so the reader can pick another request.
-    expect(toolTab("Review")).toHaveAttribute("aria-selected", "true");
+    // The row opens its own pull-request tab in this dock, and the list keeps
+    // its tab so the reader can pick another request without taking over Review.
+    expect(toolTab("#12")).toHaveAttribute("aria-selected", "true");
     const more = await openAddToolMenu(user, dock);
     expect(within(more).getByRole("menuitem", { name: /^Pull requests/ })).toHaveAttribute(
       "aria-description",
@@ -8670,7 +9332,7 @@ describe("App", () => {
     await user.click(await screen.findByRole("button", { name: "Pull request #12 · Open" }));
 
     await screen.findByRole("complementary", { name: "Side panel" });
-    expect(toolTab("Review")).toHaveAttribute("aria-selected", "true");
+    expect(toolTab("#12")).toHaveAttribute("aria-selected", "true");
     await waitFor(() =>
       expect(codeApi.refreshProjectPullRequestDetail).toHaveBeenCalledWith({
         projectId,
@@ -8679,6 +9341,87 @@ describe("App", () => {
         number: 12,
       }),
     );
+  });
+
+  it("opens a pull request in the side panel from Environment, from the header's chip and from the hover card", async () => {
+    const user = userEvent.setup();
+    const codeApi = codes();
+    const pr12 = decodeThreadBoardPullRequestSummary({
+      identity: {
+        projectId,
+        repositoryOwner: "octant",
+        repositoryName: "octant",
+        number: 12,
+      },
+      title: "Named on the pane tab",
+      state: "open",
+      checks: "passing",
+      review: "approved",
+      mergeability: "mergeable",
+      freshness: "fresh",
+      readyToMerge: true,
+    });
+    const pr13 = decodeThreadBoardPullRequestSummary({
+      identity: {
+        projectId,
+        repositoryOwner: "octant",
+        repositoryName: "octant",
+        number: 13,
+      },
+      title: "Second thread pull request",
+      state: "draft",
+      checks: "pending",
+      review: "none",
+      mergeability: "mergeable",
+      freshness: "fresh",
+      readyToMerge: false,
+    });
+    const runtime = {
+      threadId: codeThreadId,
+      executing: false,
+      pullRequestSummaries: {
+        items: [pr12, pr13],
+        hiddenCount: 0,
+      },
+    };
+    const bootstrap = await codeApi.bootstrap();
+    vi.mocked(codeApi.bootstrap).mockResolvedValue({ ...bootstrap, runtime: [runtime] });
+    const navigation = await codeApi.navigation();
+    vi.mocked(codeApi.navigation).mockResolvedValue({ ...navigation, runtime: [runtime] });
+    render(
+      <App
+        codeClient={codeApi}
+        contextClient={contextClient()}
+        isNarrow={false}
+        launch={{ serverUrl: "http://127.0.0.1:13773", windowId }}
+        projectClient={projects()}
+        projectWindowCapability={projectWindowCapability}
+        providerClient={providersWithToolModel()}
+        shellClient={client(codeShellBootstrap())}
+      />,
+    );
+    await screen.findByRole("region", { name: "Workspace pane: Controller foundation" });
+
+    // 1. From the thread header chip -> opens #12 as its own side-panel tab.
+    await user.click(await screen.findByRole("button", { name: "Pull request #12 · Open" }));
+    const dock = await screen.findByRole("complementary", { name: "Side panel" });
+    expect(toolTab("#12")).toHaveAttribute("aria-selected", "true");
+
+    // 2. From Environment -> opens #13 as a second side-panel tab beside #12.
+    await user.click(screen.getByRole("button", { name: "Environment" }));
+    const environment = await screen.findByRole("region", { name: "Environment" });
+    const envPr13 = await within(environment).findByRole("button", {
+      name: /Pull request 13, Second thread pull request/,
+    });
+    await user.click(envPr13);
+    await waitFor(() => expect(toolTab("#13")).toHaveAttribute("aria-selected", "true"));
+    expect(within(dock).getByRole("tab", { name: "#12" })).toBeVisible();
+
+    // 3. From the sidebar hover card -> focuses #12's existing side-panel tab.
+    await user.hover(screen.getByRole("button", { name: /Controller foundation/ }));
+    const card = await screen.findByRole("group", { name: "Thread details" });
+    await user.click(within(card).getByRole("button", { name: /Open pull request #12:/ }));
+    await waitFor(() => expect(toolTab("#12")).toHaveAttribute("aria-selected", "true"));
   });
 
   it("hands the pane to the Board and gives the dock back afterwards, toggle included", async () => {
@@ -8717,7 +9460,7 @@ describe("App", () => {
 
     // The Board is a page about many threads; while it is up the dock steps
     // aside and the page has the pane.
-    await user.click(screen.getByRole("button", { name: /^Running, \d+$/ }));
+    await user.click(await boardButton());
     await waitFor(() =>
       expect(screen.queryByRole("complementary", { name: "Side panel" })).not.toBeInTheDocument(),
     );
@@ -8766,7 +9509,7 @@ describe("App", () => {
     // The Board is a page about many threads and shows none of them, so the
     // panel steps aside the way the dock does instead of keeping a quarter of
     // the viewport for one thread's terminal.
-    await user.click(screen.getByRole("button", { name: /^Running, \d+$/ }));
+    await user.click(await boardButton());
     await waitFor(() =>
       expect(screen.queryByRole("region", { name: "Bottom panel" })).not.toBeInTheDocument(),
     );
@@ -9140,17 +9883,16 @@ describe("App", () => {
 
     await screen.findByRole("region", { name: "Workspace pane: Controller foundation" });
     await screen.findByRole("complementary", { name: "Side panel" });
-    // A page that has loaded nothing is "New tab".
     expect(
       within(panelTabs())
         .getAllByRole("tab")
         .map(
           (tab) => `${tab.textContent}${tab.getAttribute("aria-selected") === "true" ? "*" : ""}`,
         ),
-    ).toEqual(["Terminal", "New tab*"]);
+    ).toEqual(["Terminal", "Browser*"]);
   });
 
-  it("opens every Browser page as a tab of its own from the side panel's +", async () => {
+  it("opens a second Browser page from the + as a page of the one Browser tab", async () => {
     window.localStorage.clear();
     const user = userEvent.setup();
     render(
@@ -9172,11 +9914,15 @@ describe("App", () => {
     await openQuickDockTool(user, dock, "Browser");
     await openFromPanelAdd(user, "Browser");
 
-    // A page that has loaded nothing is "New tab"; the new one is in front.
-    const tabs = within(panelTabs()).getAllByRole("tab", { name: "New tab" });
-    expect(tabs).toHaveLength(2);
-    expect(tabs[0]).toBeVisible();
-    expect(tabs[1]).toHaveAttribute("aria-selected", "true");
+    // The bar keeps one Browser tab; its pages are the row under the address
+    // bar, a page that has loaded nothing is "New tab", and the new one is in front.
+    expect(within(panelTabs()).getAllByRole("tab", { name: "Browser" })).toHaveLength(1);
+    const pages = within(
+      await screen.findByRole("tablist", { name: "Browser pages" }),
+    ).getAllByRole("tab", { name: "New tab" });
+    expect(pages).toHaveLength(2);
+    expect(pages[0]).toHaveAttribute("aria-selected", "false");
+    expect(pages[1]).toHaveAttribute("aria-selected", "true");
   });
 
   it("hides the side panel from the thread's header and shows it on the next press", async () => {
@@ -9206,14 +9952,209 @@ describe("App", () => {
     await waitFor(() =>
       expect(screen.queryByRole("complementary", { name: "Side panel" })).toBeNull(),
     );
-    expect(toggle).toHaveAccessibleName("Show side panel");
-    expect(toggle).toHaveAttribute("aria-expanded", "false");
-    expect(toggle).toHaveFocus();
+    const reopenToggle = paneHeaderButton("Show side panel");
+    expect(reopenToggle).toHaveAccessibleName("Show side panel");
+    expect(reopenToggle).toHaveAttribute("aria-expanded", "false");
+    expect(reopenToggle).toHaveFocus();
 
-    await user.click(toggle);
+    await user.click(reopenToggle);
     expect(await screen.findByRole("complementary", { name: "Side panel" })).toBeVisible();
-    expect(toggle).toHaveAccessibleName("Hide side panel");
+    const expandedToggle = paneHeaderButton("Hide side panel");
+    expect(expandedToggle).toHaveAccessibleName("Hide side panel");
+    // The press unmounted the header's toggle; focus follows it to the bar.
+    await waitFor(() => expect(expandedToggle).toHaveFocus());
     expect(screen.getByRole("button", { name: "Open a tool" })).toBeVisible();
+  });
+
+  it("maximizes the side panel over the thread and restores it from the same button, from Hide side panel, and when the last tool closes", async () => {
+    window.localStorage.clear();
+    const user = userEvent.setup();
+    render(
+      <App
+        codeClient={codes()}
+        contextClient={contextClient()}
+        isNarrow={false}
+        launch={{ serverUrl: "http://127.0.0.1:13773", windowId }}
+        projectClient={projects()}
+        projectWindowCapability={projectWindowCapability}
+        providerClient={providersWithToolModel()}
+        shellClient={client(codeShellBootstrap())}
+      />,
+    );
+
+    await screen.findByRole("region", { name: "Workspace pane: Controller foundation" });
+    const layer = () => document.querySelector<HTMLElement>(".workspace-layer");
+    const thread = () => document.querySelector<HTMLElement>(".primary-workspace-layer");
+    // Nothing is open to maximize yet.
+    await screen.findByRole("complementary", { name: "Side panel" });
+    expect(screen.queryByRole("button", { name: "Maximize panel" })).toBeNull();
+
+    const dock = await screen.findByRole("complementary", { name: "Side panel" });
+    await openQuickDockTool(user, dock, "Browser");
+    await user.click(await screen.findByRole("button", { name: "Maximize panel" }));
+    expect(layer()).toHaveAttribute("data-side-panel-maximized", "true");
+    expect(thread()).toHaveAttribute("inert");
+    const restore = screen.getByRole("button", { name: "Restore panel" });
+    expect(restore).toHaveAttribute("aria-pressed", "true");
+
+    await user.click(restore);
+    expect(layer()).not.toHaveAttribute("data-side-panel-maximized");
+    expect(thread()).not.toHaveAttribute("inert");
+
+    // Hiding the panel ends it: shown again, the panel is beside the thread.
+    await user.click(screen.getByRole("button", { name: "Maximize panel" }));
+    await user.click(paneHeaderButton("Hide side panel"));
+    await waitFor(() =>
+      expect(screen.queryByRole("complementary", { name: "Side panel" })).toBeNull(),
+    );
+    expect(layer()).not.toHaveAttribute("data-side-panel-maximized");
+    await user.click(paneHeaderButton("Show side panel"));
+    expect(await screen.findByRole("button", { name: "Maximize panel" })).toBeVisible();
+    expect(thread()).not.toHaveAttribute("inert");
+
+    // Closing the last tool ends it too.
+    await user.click(screen.getByRole("button", { name: "Maximize panel" }));
+    await user.click(within(panelTabs()).getByRole("button", { name: "Close Browser" }));
+    await waitFor(() => expect(thread()).not.toHaveAttribute("inert"));
+    expect(screen.queryByRole("button", { name: "Restore panel" })).toBeNull();
+  });
+
+  it("restores the thread beside a maximized side panel when another thread is chosen", async () => {
+    const user = userEvent.setup();
+    const initial = codeShellBootstrap();
+    const firstPane = initial.workspace.layouts.code;
+    if (firstPane.kind !== "pane") throw new Error("Expected the Code thread pane.");
+    const secondPaneId = "00000000-0000-4000-8000-000000000912" as never;
+    const secondThreadId = "30000000-0000-4000-8000-000000000913" as never;
+    const split = applyWorkspaceOperation(initial.workspace, {
+      kind: "split-pane",
+      mode: "code",
+      targetPaneId: firstPane.paneId,
+      surface: {
+        kind: "code-overview",
+        id: "00000000-0000-4000-8000-000000000914" as never,
+        threadId: secondThreadId,
+        mode: "code",
+        title: "Second thread",
+      },
+      splitNodeId: "00000000-0000-4000-8000-000000000915" as never,
+      newPaneNodeId: "00000000-0000-4000-8000-000000000916" as never,
+      newPaneId: secondPaneId,
+      orientation: "horizontal",
+      placement: "after",
+      ratio: 0.5 as never,
+    });
+    const workspace = applyWorkspaceOperation(split, {
+      kind: "open-surface",
+      mode: "code",
+      paneId: firstPane.paneId,
+      surface: firstPane.surface,
+    });
+    const workspaceWithContext = {
+      ...workspace,
+      contextByMode: {
+        ...workspace.contextByMode,
+        code: {
+          ...workspace.contextByMode.code,
+          projectId,
+          boundRoot: "/Users/example/Dev/Repos/octant",
+        },
+      },
+    } as typeof workspace;
+    render(
+      <App
+        codeClient={codes()}
+        contextClient={contextClient()}
+        isNarrow={false}
+        launch={{ serverUrl: "http://127.0.0.1:13773", windowId }}
+        projectClient={projects()}
+        projectWindowCapability={projectWindowCapability}
+        providerClient={providersWithToolModel()}
+        shellClient={client({
+          ...initial,
+          workspace: workspaceWithContext,
+          workspaceVersion: workspaceWithContext.version,
+        })}
+      />,
+    );
+    await screen.findByRole("region", {
+      name: "Workspace pane: Controller foundation",
+    });
+    const second = screen.getByRole("region", { name: "Workspace pane: Second thread" });
+    await showRightUtilityDock(user);
+    const dock = await screen.findByRole("complementary", { name: "Side panel" });
+    await openQuickDockTool(user, dock, "Browser");
+    await user.click(await screen.findByRole("button", { name: "Maximize panel" }));
+    const thread = () => document.querySelector<HTMLElement>(".primary-workspace-layer");
+    expect(thread()).toHaveAttribute("inert");
+
+    fireEvent.pointerDown(second);
+    await waitFor(() => expect(thread()).not.toHaveAttribute("inert"));
+    expect(screen.queryByRole("button", { name: "Restore panel" })).toBeNull();
+  });
+
+  it("restores a maximized side panel when the bottom panel is asked for", async () => {
+    window.localStorage.clear();
+    seedBottomPanelTerminal();
+    const user = userEvent.setup();
+    render(
+      <App
+        codeClient={codes()}
+        contextClient={contextClient()}
+        isNarrow={false}
+        launch={{ serverUrl: "http://127.0.0.1:13773", windowId }}
+        projectClient={projects()}
+        projectWindowCapability={projectWindowCapability}
+        providerClient={providersWithToolModel()}
+        shellClient={client(codeShellBootstrap())}
+      />,
+    );
+
+    await screen.findByRole("region", { name: "Workspace pane: Controller foundation" });
+    await screen.findByRole("region", { name: "Bottom panel" });
+    const dock = await screen.findByRole("complementary", { name: "Side panel" });
+    await openQuickDockTool(user, dock, "Browser");
+    await user.click(await screen.findByRole("button", { name: "Maximize panel" }));
+    const thread = () => document.querySelector<HTMLElement>(".primary-workspace-layer");
+    expect(thread()).toHaveAttribute("inert");
+
+    // The bottom panel is covered, so its button offers to show it, and does.
+    await user.click(paneHeaderButton("Show bottom panel"));
+    await waitFor(() => expect(thread()).not.toHaveAttribute("inert"));
+    expect(screen.getByRole("region", { name: "Bottom panel" })).toBeVisible();
+    expect(paneHeaderButton("Hide bottom panel")).toBeVisible();
+  });
+
+  it("restores the side panel when a tool moves to the bottom panel", async () => {
+    window.localStorage.clear();
+    const user = userEvent.setup();
+    render(
+      <App
+        codeClient={codes()}
+        contextClient={contextClient()}
+        isNarrow={false}
+        launch={{ serverUrl: "http://127.0.0.1:13773", windowId }}
+        projectClient={projects()}
+        projectWindowCapability={projectWindowCapability}
+        providerClient={providersWithToolModel()}
+        shellClient={client(codeShellBootstrap())}
+      />,
+    );
+
+    await screen.findByRole("region", { name: "Workspace pane: Controller foundation" });
+    await openFromPanelAdd(user, "Files");
+    await openFromPanelAdd(user, "Review");
+    await user.click(await screen.findByRole("button", { name: "Maximize panel" }));
+    const thread = () => document.querySelector<HTMLElement>(".primary-workspace-layer");
+    expect(thread()).toHaveAttribute("inert");
+
+    await user.pointer({
+      target: within(panelTabs()).getByRole("tab", { name: "Files" }),
+      keys: "[MouseRight]",
+    });
+    await user.click(await screen.findByRole("menuitem", { name: "Move to bottom panel" }));
+    await waitFor(() => expect(thread()).not.toHaveAttribute("inert"));
+    expect(await screen.findByRole("region", { name: "Bottom panel" })).toBeVisible();
   });
 
   it("hides and shows the bottom panel from the thread's header, keeping focus on the toggle", async () => {
@@ -9313,7 +10254,7 @@ describe("App", () => {
         within(panelTabs())
           .getAllByRole("tab")
           .map((tab) => tab.textContent),
-      ).toEqual(["Files", "New tab", "Terminal", "Review"]),
+      ).toEqual(["Files", "Browser", "Terminal", "Review"]),
     );
     // The last one opened is in front, and it is the one shown.
     expect(within(panelTabs()).getByRole("tab", { name: "Review" })).toHaveAttribute(
@@ -9795,16 +10736,24 @@ describe("App", () => {
     );
 
     // A start screen has no tools of its own (maintainer request,
-    // 2026-11-18): no side panel, no toggle for it or Environment in the
-    // pane's header and no uncommitted-changes count, with a Project chosen
-    // as well.
+    // 2026-11-18): no side panel, no toggle for it in the pane's header and
+    // no uncommitted-changes count, with a Project chosen as well. A draft's
+    // header holds its Environment alone (maintainer decision, 2026-12-05).
     expect(screen.queryByRole("button", { name: /Right sidebar/ })).toBeNull();
     expect(screen.queryByRole("button", { name: /Uncommitted changes/ })).toBeNull();
     expect(screen.queryByRole("button", { name: "Project terminal" })).toBeNull();
     expect(screen.queryByRole("button", { name: "Project browser" })).toBeNull();
     const draftPane = screen.getByRole("region", { name: "Workspace pane: New Code thread" });
-    expect(draftPane.querySelector(".workspace-pane__header-tools")).toBeNull();
-    expect(within(draftPane).queryByRole("button", { name: /side panel/ })).toBeNull();
+    const draftTools = await waitFor(() => {
+      const found = draftPane.querySelector<HTMLElement>(".workspace-pane__header-tools");
+      if (found === null) throw new Error("The draft's header has no Environment");
+      within(found).getByRole("button", { name: "Environment" });
+      return found;
+    });
+    expect(within(draftTools).getAllByRole("button")).toEqual([
+      within(draftTools).getByRole("button", { name: "Environment" }),
+    ]);
+    expect(within(draftPane).queryByRole("button", { name: /(side|bottom) panel/ })).toBeNull();
     expect(screen.queryByRole("complementary", { name: "Side panel" })).toBeNull();
 
     await user.type(screen.getByRole("textbox", { name: "First message" }), "Start here");
@@ -10235,7 +11184,7 @@ describe("App", () => {
     ).toBeVisible();
   });
 
-  it("reports no open renderer overlay after launch until a toast appears and clears it on dismiss", async () => {
+  it("reports no open renderer overlay after launch until the quit hint appears and clears it when the hint leaves", async () => {
     const user = userEvent.setup();
     let triggerQuitHint: (() => void) | undefined;
     const setRendererOverlayOpen = vi.fn(async (_open: boolean) => undefined);
@@ -10277,17 +11226,23 @@ describe("App", () => {
       triggerQuitHint?.();
     });
 
-    expect(await screen.findByText("Quit Octant?")).toBeVisible();
+    const hint = await screen.findByText("Press ⌘Q again to quit Octant");
+    expect(hint).toHaveAttribute("role", "status");
+    // The hint stands at the window's centre, outside the notice stack, with no button.
+    expect(hint.closest(".quit-hint")).not.toBeNull();
+    expect(hint.closest(".toast-stack")).toBeNull();
+    expect(within(hint).queryByRole("button")).toBeNull();
     expect(document.querySelector(RENDERER_OVERLAY_SELECTOR)).not.toBeNull();
     await waitFor(() => expect(setRendererOverlayOpen).toHaveBeenLastCalledWith(true));
 
-    await user.click(screen.getByRole("button", { name: "Dismiss notification" }));
-    await waitFor(() => expect(screen.queryByText("Quit Octant?")).toBeNull());
+    await waitFor(() => expect(document.querySelector(".quit-hint")).toBeNull(), {
+      timeout: 4_000,
+    });
     expect(document.querySelector(RENDERER_OVERLAY_SELECTOR)).toBeNull();
     await waitFor(() => expect(setRendererOverlayOpen).toHaveBeenLastCalledWith(false));
   });
 
-  it("toggles Zen Navigator open and closed with Mod+Shift+A while Zen is active", async () => {
+  it("toggles Zen Navigator open and closed with Mod+Alt+A while Zen is active", async () => {
     const spaceId = "00000000-0000-4000-8000-000000000991" as never;
     const space = {
       spaceId,
@@ -10345,18 +11300,870 @@ describe("App", () => {
     );
 
     await screen.findByRole("region", { name: "Workspace pane: Welcome to Chat" });
-    // Enter Zen via the keyboard chord (Mod+Shift+E).
-    fireEvent.keyDown(window, { key: "E", ctrlKey: true, shiftKey: true });
+    // Enter Zen via the keyboard chord (Mod+Alt+E).
+    fireEvent.keyDown(window, { key: "e", ctrlKey: true, altKey: true });
     expect(await screen.findByRole("region", { name: "Zen workspace" })).toBeVisible();
 
-    // First Mod+Shift+A opens Zen Navigator.
-    fireEvent.keyDown(window, { key: "A", ctrlKey: true, shiftKey: true });
+    // First Mod+Alt+A opens Zen Navigator.
+    fireEvent.keyDown(window, { key: "a", ctrlKey: true, altKey: true });
     expect(await screen.findByRole("heading", { name: "Navigator" })).toBeVisible();
 
-    // Second Mod+Shift+A closes Zen Navigator instead of leaving it stuck open.
-    fireEvent.keyDown(window, { key: "A", ctrlKey: true, shiftKey: true });
+    // Second Mod+Alt+A closes Zen Navigator instead of leaving it stuck open.
+    fireEvent.keyDown(window, { key: "a", ctrlKey: true, altKey: true });
     await waitFor(() =>
       expect(screen.queryByRole("heading", { name: "Navigator" })).not.toBeInTheDocument(),
     );
+  });
+});
+
+describe("prompt links", () => {
+  type DeepLink = Parameters<
+    Parameters<NonNullable<OctantHostBridge["subscribeCodeDeepLinks"]>>[0]
+  >[0];
+
+  function linkBridge() {
+    let deliver: ((link: DeepLink) => void) | undefined;
+    const hostBridge: OctantHostBridge = {
+      ...credentialHostOperations(),
+      close: vi.fn(),
+      maximizeOrRestore: vi.fn(),
+      minimize: vi.fn(),
+      projectWindowCapability,
+      resetBounds: vi.fn(),
+      selectProjectRoot: vi.fn(),
+      setSidebarMaterialPreference: vi.fn(),
+      subscribeResolvedMaterial: vi.fn(() => () => undefined),
+      subscribeCodeDeepLinks: vi.fn((listener: (link: DeepLink) => void) => {
+        deliver = listener;
+        return () => undefined;
+      }),
+    };
+    const send = async (link: DeepLink) => {
+      await waitFor(() => expect(deliver).toBeDefined());
+      await act(async () => deliver?.(link));
+    };
+    return { hostBridge, send };
+  }
+
+  function renderCode(hostBridge: OctantHostBridge, codeApi = codesRecordingCreates()) {
+    render(
+      <App
+        chatClient={chats()}
+        codeClient={codeApi}
+        hostBridge={hostBridge}
+        isNarrow={false}
+        launch={{ serverUrl: "http://127.0.0.1:13773", windowId }}
+        projectClient={projectsWithArchivedCodeProject()}
+        projectWindowCapability={projectWindowCapability}
+        providerClient={providers()}
+        shellClient={client(codeShellBootstrap())}
+      />,
+    );
+    return codeApi;
+  }
+
+  const firstMessage = () => screen.findByRole("textbox", { name: "First message" });
+
+  it("opens a Code draft in the link's Project with the prompt in the composer and sends nothing", async () => {
+    const { hostBridge, send } = linkBridge();
+    const codeApi = renderCode(hostBridge);
+    await screen.findByRole("region", { name: "Code thread" }, { timeout: 5000 });
+
+    await send({
+      kind: "new-thread",
+      mode: "code",
+      projectId: String(projectId),
+      prompt: "Fix the flaky test",
+    });
+
+    await waitFor(async () => expect(await firstMessage()).toHaveValue("Fix the flaky test"));
+    expect(screen.getByRole("button", { name: "Project: Octant" })).toBeVisible();
+    expect(
+      codeApi.execute.mock.calls.some(([command]) => command.kind === "create-code-thread"),
+    ).toBe(false);
+  });
+
+  /** Octant and a second Code Project, both using one repository, both available. */
+  function repositoryProjects(options: { readonly second?: boolean } = {}) {
+    const base = projectBootstrap();
+    const octant = base.active[0];
+    if (octant === undefined) throw new Error("Missing Project fixture");
+    const repository = { host: "github.com" as const, owner: "Ogard-Labs", repository: "octant" };
+    const active = [
+      ...(options.second === true
+        ? [{ ...octant, id: otherProjectId, name: "Octant fork", connectedRepository: repository }]
+        : []),
+      { ...octant, connectedRepository: repository },
+    ];
+    return projects({
+      active: active as ProjectBootstrap["active"],
+      archived: [],
+      availability: active.map(
+        (project) =>
+          ({
+            projectId: project.id,
+            status: "available",
+            observedAt: "2026-07-14T09:00:00.000Z",
+          }) as unknown as ProjectBootstrap["availability"][number],
+      ),
+      memory: [],
+    });
+  }
+
+  function renderWith(
+    hostBridge: OctantHostBridge,
+    options: {
+      readonly projectClient?: ProjectClient;
+      readonly codeApi?: ReturnType<typeof codesRecordingCreates>;
+      readonly providerClient?: ReturnType<typeof providers>;
+    } = {},
+  ) {
+    const codeApi = options.codeApi ?? codesRecordingCreates();
+    render(
+      <App
+        chatClient={chats()}
+        codeClient={codeApi}
+        hostBridge={hostBridge}
+        isNarrow={false}
+        launch={{ serverUrl: "http://127.0.0.1:13773", windowId }}
+        projectClient={options.projectClient ?? projectsWithArchivedCodeProject()}
+        projectWindowCapability={projectWindowCapability}
+        providerClient={options.providerClient ?? providers()}
+        shellClient={client(codeShellBootstrap())}
+      />,
+    );
+    return codeApi;
+  }
+
+  const codeThreadReady = () =>
+    screen.findByRole("region", { name: "Code thread" }, { timeout: 5000 });
+
+  it("opens Work and Chat drafts from their links and sends nothing", async () => {
+    const { hostBridge, send } = linkBridge();
+    const codeApi = renderWith(hostBridge);
+    await codeThreadReady();
+
+    await send({ kind: "new-thread", mode: "chat", prompt: "Plan the offsite" });
+    await waitFor(async () => expect(await firstMessage()).toHaveValue("Plan the offsite"));
+
+    await send({ kind: "new-thread", mode: "work", prompt: "Draft the memo" });
+    await waitFor(async () => expect(await firstMessage()).toHaveValue("Draft the memo"));
+    expect(
+      codeApi.execute.mock.calls.some(([command]) => command.kind === "create-code-thread"),
+    ).toBe(false);
+  });
+
+  it("opens the draft in the Project whose repository the link names", async () => {
+    const { hostBridge, send } = linkBridge();
+    renderWith(hostBridge, { projectClient: repositoryProjects() });
+    await codeThreadReady();
+
+    await send({
+      kind: "new-thread",
+      mode: "code",
+      repo: { host: "github.com", owner: "ogard-labs", name: "OCTANT" },
+      prompt: "Fix it",
+    });
+
+    await waitFor(async () => expect(await firstMessage()).toHaveValue("Fix it"));
+    expect(screen.getByRole("button", { name: "Project: Octant" })).toBeVisible();
+  });
+
+  it("opens the draft in the most recently used of two Projects with the link's repository and lets the person switch", async () => {
+    const user = userEvent.setup();
+    const { hostBridge, send } = linkBridge();
+    const codeApi = codesRecordingCreates();
+    const codeBootstrap = await codeApi.bootstrap();
+    const activity = [{ threadId: codeThreadId, lastSequence: 40 }];
+    vi.mocked(codeApi.bootstrap).mockResolvedValue({ ...codeBootstrap, activity } as never);
+    const navigation = await codeApi.navigation();
+    vi.mocked(codeApi.navigation).mockResolvedValue({ ...navigation, activity } as never);
+    renderWith(hostBridge, { projectClient: repositoryProjects({ second: true }), codeApi });
+    await codeThreadReady();
+
+    await send({
+      kind: "new-thread",
+      mode: "code",
+      repo: { host: "github.com", owner: "Ogard-Labs", name: "octant" },
+      prompt: "Fix it",
+    });
+
+    await waitFor(async () => expect(await firstMessage()).toHaveValue("Fix it"));
+    // The thread in Octant is the latest activity, though Octant fork is listed first.
+    expect(screen.getByRole("button", { name: "Project: Octant" })).toBeVisible();
+    await user.click(await screen.findByRole("button", { name: /Switch Project/ }));
+    const list = await screen.findByRole("dialog", { name: "Start a thread in" });
+    expect(within(list).queryByRole("option", { name: /No project/ })).toBeNull();
+    await user.click(within(list).getByRole("option", { name: /Octant fork/ }));
+
+    await waitFor(() =>
+      expect(screen.getByRole("button", { name: "Project: Octant fork" })).toBeVisible(),
+    );
+    expect(await firstMessage()).toHaveValue("Fix it");
+  });
+
+  it("lets the person switch Project when a link without a prompt names a repository two Projects use", async () => {
+    const user = userEvent.setup();
+    const { hostBridge, send } = linkBridge();
+    renderWith(hostBridge, { projectClient: repositoryProjects({ second: true }) });
+    await codeThreadReady();
+
+    await send({
+      kind: "new-thread",
+      mode: "code",
+      repo: { host: "github.com", owner: "Ogard-Labs", name: "octant" },
+    });
+
+    expect(await screen.findByText("More than one Project uses this repository.")).toBeVisible();
+    await user.click(screen.getByRole("button", { name: /Switch Project/ }));
+    const list = await screen.findByRole("dialog", { name: "Start a thread in" });
+    const other = within(list)
+      .getAllByRole("option")
+      .find((option) => !option.textContent?.includes("Octant fork"));
+    if (other === undefined) throw new Error("Missing the other Project");
+    await user.click(other);
+
+    await waitFor(() =>
+      expect(screen.getByRole("button", { name: "Project: Octant" })).toBeVisible(),
+    );
+  });
+
+  it("offers Clone and Start without a Project when no Project uses the link's repository, and keeps the prompt for both", async () => {
+    const user = userEvent.setup();
+    const { hostBridge, send } = linkBridge();
+    renderWith(hostBridge);
+    await codeThreadReady();
+
+    await send({
+      kind: "new-thread",
+      mode: "code",
+      repo: { host: "github.com", owner: "someone", name: "elsewhere" },
+      prompt: "Read the README",
+    });
+
+    const notice = await screen.findByText(/No Project here uses someone\/elsewhere/);
+    const card = notice.closest(".toast");
+    if (!(card instanceof HTMLElement)) throw new Error("Missing notice");
+    expect(within(card).getByRole("button", { name: "Clone" })).toBeVisible();
+    expect(screen.queryByRole("textbox", { name: "First message" })).toBeNull();
+
+    await user.click(within(card).getByRole("button", { name: "Start without a Project" }));
+    await waitFor(async () => expect(await firstMessage()).toHaveValue("Read the README"));
+  });
+
+  it("tells the person to read a prompt that came from a link before sending", async () => {
+    const { hostBridge, send } = linkBridge();
+    renderWith(hostBridge);
+    await codeThreadReady();
+
+    await send({ kind: "new-thread", mode: "chat", prompt: "Summarise this" });
+
+    const notice = await screen.findByText("Read it before you send.");
+    expect(notice.closest(".toast")).toHaveTextContent("Prompt from a link");
+  });
+
+  it("warns how many hidden characters a linked prompt held", async () => {
+    const { hostBridge, send } = linkBridge();
+    renderWith(hostBridge);
+    await codeThreadReady();
+
+    await send({ kind: "new-thread", mode: "chat", prompt: "Fix\u200B it\u{E0041}\u202E" });
+
+    await waitFor(async () => expect(await firstMessage()).toHaveValue("Fix it"));
+    expect(
+      await screen.findByText(
+        "This prompt held 3 hidden characters. Octant removed them. Read the prompt before you send it.",
+      ),
+    ).toBeVisible();
+  });
+
+  it("opens nothing for a prompt made only of hidden characters", async () => {
+    const { hostBridge, send } = linkBridge();
+    renderWith(hostBridge);
+    await codeThreadReady();
+
+    await send({ kind: "new-thread", mode: "chat", prompt: "\u200B\u{E0041}" });
+
+    expect(
+      await screen.findByText(
+        "The link's prompt held only hidden characters, so Octant opened nothing.",
+      ),
+    ).toBeVisible();
+    expect(screen.queryByRole("textbox", { name: "First message" })).toBeNull();
+    expect(screen.getByRole("region", { name: "Code thread" })).toBeVisible();
+  });
+
+  it("opens nothing for a link to an archived Project", async () => {
+    const { hostBridge, send } = linkBridge();
+    renderWith(hostBridge);
+    await codeThreadReady();
+
+    await send({
+      kind: "new-thread",
+      mode: "code",
+      projectId: String(otherProjectId),
+      prompt: "Revive it",
+    });
+    await act(async () => vi.dynamicImportSettled());
+
+    expect(screen.queryByRole("textbox", { name: "First message" })).toBeNull();
+    expect(screen.queryByText("Prompt from a link")).toBeNull();
+  });
+
+  it("starts the draft as a new worktree from the link's branch", async () => {
+    const { hostBridge, send } = linkBridge();
+    renderWith(hostBridge);
+    await codeThreadReady();
+    paneBoundary.observing = true;
+    try {
+      await send({
+        kind: "new-thread",
+        mode: "code",
+        projectId: String(projectId),
+        prompt: "Fix it",
+        branch: "feature/links",
+      });
+      await waitFor(async () => expect(await firstMessage()).toHaveValue("Fix it"));
+      expect(paneBoundary.latest?.pendingDraftBranch).toBe("feature/links");
+    } finally {
+      paneBoundary.observing = false;
+    }
+  });
+
+  it("says so when the link's branch name can't be used", async () => {
+    const { hostBridge, send } = linkBridge();
+    renderWith(hostBridge);
+    await codeThreadReady();
+
+    await send({
+      kind: "new-thread",
+      mode: "code",
+      projectId: String(projectId),
+      prompt: "Fix it",
+      branch: "bad..name",
+    });
+
+    expect(
+      await screen.findByText(
+        "The link named a branch Octant can't use, so the draft starts from your usual branch.",
+      ),
+    ).toBeVisible();
+    expect(await firstMessage()).toHaveValue("Fix it");
+  });
+
+  it("does not count a link's prompt as typed by the person until they change it", async () => {
+    const user = userEvent.setup();
+    const { hostBridge, send } = linkBridge();
+    renderWith(hostBridge);
+    await codeThreadReady();
+    await send({ kind: "new-thread", mode: "chat", prompt: "Linked words" });
+    const composer = await firstMessage();
+    await waitFor(() => expect(composer).toHaveValue("Linked words"));
+    const scope = newTaskTypedScope(newThreadDraftScope("chat"));
+
+    expect(composerTextWasTyped(scope, "Linked words")).toBe(false);
+    await user.type(composer, "!");
+    expect(composerTextWasTyped(scope, "Linked words!")).toBe(true);
+  });
+
+  /** One OpenAI-compatible provider offering two Code models. */
+  function twoModelProvider() {
+    const instance = openAiProvider("90000000-0000-4000-8000-000000000001", "Gateway");
+    const model = (id: string) =>
+      providerModel({ id, displayName: id, toolCalling: "supported", evidence: "supported" });
+    return {
+      bootstrap: vi.fn(async () => ({
+        instances: [instance],
+        defaults: { permissionPersistence: "current-session" as const, version: 0 as never },
+        observedStates: [observedProvider(instance.id, [model("gpt-5"), model("gpt-mini")])],
+      })),
+      execute: vi.fn(),
+      probe: vi.fn(),
+    } as unknown as ReturnType<typeof providers>;
+  }
+
+  it("uses the link's provider and model for that draft only", async () => {
+    const user = userEvent.setup();
+    const { hostBridge, send } = linkBridge();
+    const codeApi = renderWith(hostBridge, { providerClient: twoModelProvider() });
+    await codeThreadReady();
+
+    await send({
+      kind: "new-thread",
+      mode: "code",
+      projectId: String(projectId),
+      prompt: "Use the small model",
+      provider: "openai-compatible",
+      model: "gpt-mini",
+    });
+    await waitFor(async () => expect(await firstMessage()).toHaveValue("Use the small model"));
+    await user.click(screen.getByRole("button", { name: "Create thread" }));
+
+    await waitFor(() =>
+      expect(codeApi.execute).toHaveBeenCalledWith(
+        expect.objectContaining({
+          kind: "create-code-thread",
+          thread: expect.objectContaining({ modelId: "gpt-mini" }),
+        }),
+      ),
+    );
+  });
+
+  it("applies the provider and model of a link that launched the app once providers load", async () => {
+    const user = userEvent.setup();
+    const { hostBridge, send } = linkBridge();
+    const providerClient = twoModelProvider();
+    const loaded = vi.mocked(providerClient.bootstrap);
+    const load = loaded.getMockImplementation();
+    let release: () => void = () => undefined;
+    const held = new Promise<void>((resolve) => {
+      release = resolve;
+    });
+    loaded.mockImplementation(async () => {
+      await held;
+      if (load === undefined) throw new Error("Missing provider fixture");
+      return load();
+    });
+    const codeApi = renderWith(hostBridge, { providerClient });
+
+    await send({
+      kind: "new-thread",
+      mode: "code",
+      projectId: String(projectId),
+      prompt: "Use the small model",
+      provider: "openai-compatible",
+      model: "gpt-mini",
+    });
+    await act(() => vi.dynamicImportSettled());
+    expect(screen.queryByRole("textbox", { name: "First message" })).toBeNull();
+    await act(async () => release());
+
+    await waitFor(async () => expect(await firstMessage()).toHaveValue("Use the small model"));
+    expect(screen.queryByText(/isn't set up here/)).toBeNull();
+    await user.click(screen.getByRole("button", { name: "Create thread" }));
+    await waitFor(() =>
+      expect(codeApi.execute).toHaveBeenCalledWith(
+        expect.objectContaining({
+          kind: "create-code-thread",
+          thread: expect.objectContaining({ modelId: "gpt-mini" }),
+        }),
+      ),
+    );
+  });
+
+  it("never says no Project uses a link's repository before Projects have loaded", async () => {
+    const { hostBridge, send } = linkBridge();
+    const projectClient = repositoryProjects();
+    const loaded = vi.mocked(projectClient.bootstrap);
+    const load = loaded.getMockImplementation();
+    let release: () => void = () => undefined;
+    const held = new Promise<void>((resolve) => {
+      release = resolve;
+    });
+    loaded.mockImplementation(async () => {
+      await held;
+      if (load === undefined) throw new Error("Missing Project fixture");
+      return load();
+    });
+    renderWith(hostBridge, { projectClient });
+
+    await send({
+      kind: "new-thread",
+      mode: "code",
+      repo: { host: "github.com", owner: "Ogard-Labs", name: "octant" },
+      prompt: "Fix it",
+    });
+    await act(() => vi.dynamicImportSettled());
+    expect(screen.queryByText(/No Project here uses/)).toBeNull();
+    await act(async () => release());
+
+    await waitFor(async () => expect(await firstMessage()).toHaveValue("Fix it"));
+    expect(screen.getByRole("button", { name: "Project: Octant" })).toBeVisible();
+    expect(screen.queryByText(/No Project here uses/)).toBeNull();
+  });
+
+  it("says so when the link's provider or model can't be used here, and keeps a usable model", async () => {
+    const { hostBridge, send } = linkBridge();
+    renderWith(hostBridge, { providerClient: twoModelProvider() });
+    await codeThreadReady();
+
+    await send({
+      kind: "new-thread",
+      mode: "chat",
+      prompt: "Try it",
+      provider: "not-here",
+      model: "gpt-mini",
+    });
+    expect(
+      await screen.findByText(
+        "The link asked for a provider that isn't set up here, so the draft uses your usual model.",
+      ),
+    ).toBeVisible();
+
+    await send({
+      kind: "new-thread",
+      mode: "code",
+      projectId: String(projectId),
+      prompt: "Try it",
+      provider: "openai-compatible",
+      model: "retired",
+    });
+    expect(
+      await screen.findByText(
+        "The link asked for a model this provider doesn't offer here, so the draft uses its first model.",
+      ),
+    ).toBeVisible();
+  });
+
+  it("does not save a link's provider or model as the last model choice or as Code's default model", async () => {
+    const { hostBridge, send } = linkBridge();
+    const codeApi = renderWith(hostBridge, { providerClient: twoModelProvider() });
+    await codeThreadReady();
+    const savedBefore = readLastModelChoice();
+
+    await send({
+      kind: "new-thread",
+      mode: "chat",
+      prompt: "Hello",
+      provider: "openai-compatible",
+      model: "gpt-mini",
+    });
+    await waitFor(async () => expect(await firstMessage()).toHaveValue("Hello"));
+    await send({
+      kind: "new-thread",
+      mode: "code",
+      projectId: String(projectId),
+      prompt: "Hello",
+      provider: "openai-compatible",
+      model: "gpt-mini",
+    });
+    await waitFor(async () => expect(await firstMessage()).toHaveValue("Hello"));
+
+    expect(readLastModelChoice()).toEqual(savedBefore);
+    expect(JSON.stringify(codeApi.execute.mock.calls)).not.toContain("defaultModel");
+  });
+
+  it("offers both Copy prompt link actions in a New thread draft and in a thread's composer, and disables them while the composer is empty, and says why words of only hidden characters make no link", async () => {
+    const user = userEvent.setup();
+    const { hostBridge, send } = linkBridge();
+    renderWith(hostBridge);
+    await codeThreadReady();
+    await act(async () => vi.dynamicImportSettled());
+    const openMenu = async () => {
+      await user.click(
+        await screen.findByRole("button", {
+          name: /^(Add attachment or thread action|Draft actions)$/,
+        }),
+      );
+      return [
+        await screen.findByRole("menuitem", { name: "Copy prompt link" }),
+        screen.getByRole("menuitem", { name: "Copy prompt link with Project and model" }),
+      ] as const;
+    };
+
+    // The Code thread's composer, empty.
+    const [alone, withProject] = await openMenu();
+    expect(alone).toHaveAttribute("aria-disabled", "true");
+    expect(withProject).toHaveAttribute("aria-disabled", "true");
+    await user.keyboard("{Escape}");
+
+    await send({ kind: "new-thread", mode: "chat", prompt: "Share me" });
+    await waitFor(async () => expect(await firstMessage()).toHaveValue("Share me"));
+    const writeText = vi.fn(async () => undefined);
+    Object.defineProperty(navigator, "clipboard", { configurable: true, value: { writeText } });
+    const [aloneNow] = await openMenu();
+    expect(aloneNow).not.toHaveAttribute("aria-disabled", "true");
+    await user.click(aloneNow);
+    await waitFor(() =>
+      expect(writeText).toHaveBeenCalledWith("octant://chat/new?prompt=Share%20me"),
+    );
+
+    // Words of only hidden characters make no link, and Copy says why.
+    writeText.mockClear();
+    const composer = await firstMessage();
+    await user.clear(composer);
+    await user.type(composer, "\u200B");
+    const [aloneHidden] = await openMenu();
+    await user.click(aloneHidden);
+    expect(await screen.findByText("This prompt has only hidden characters.")).toBeInTheDocument();
+    expect(writeText).not.toHaveBeenCalled();
+  });
+
+  it("says the prompt is too long when only the link with Project and model would be too long", async () => {
+    const user = userEvent.setup();
+    const { hostBridge, send } = linkBridge();
+    renderWith(hostBridge, { providerClient: twoModelProvider() });
+    await codeThreadReady();
+    await act(async () => vi.dynamicImportSettled());
+    // "octant://chat/new?prompt=" and these words make exactly the longest link.
+    const words = "a".repeat(16_384 - "octant://chat/new?prompt=".length);
+    await send({
+      kind: "new-thread",
+      mode: "chat",
+      prompt: words,
+      provider: "openai-compatible",
+      model: "gpt-mini",
+    });
+    await waitFor(async () => expect(await firstMessage()).toHaveValue(words));
+    const writeText = vi.fn(async () => undefined);
+    Object.defineProperty(navigator, "clipboard", { configurable: true, value: { writeText } });
+
+    await user.click(await screen.findByRole("button", { name: "Draft actions" }));
+    await user.click(
+      await screen.findByRole("menuitem", { name: "Copy prompt link with Project and model" }),
+    );
+
+    expect(await screen.findByText("This prompt is too long for a link.")).toBeInTheDocument();
+    expect(writeText).not.toHaveBeenCalled();
+  });
+
+  it("puts a linked prompt into a Code, Work or Chat thread's composer, asks before replacing its words, and sends nothing", async () => {
+    const user = userEvent.setup();
+    const { hostBridge, send } = linkBridge();
+    const codeApi = renderWith(hostBridge);
+    await codeThreadReady();
+    composerThreadDrafts.write("code", String(codeThreadId), {
+      text: "My own words",
+      caretIndex: 12,
+      stagedDropped: false,
+    });
+
+    await send({
+      kind: "thread",
+      mode: "code",
+      threadId: String(codeThreadId),
+      prompt: "Linked follow-up",
+    });
+
+    const question = await screen.findByText(
+      "This thread's composer already holds words. Replace them with the linked prompt?",
+    );
+    expect(composerThreadDrafts.read("code", String(codeThreadId))?.text).toBe("My own words");
+    const card = question.closest(".toast");
+    if (!(card instanceof HTMLElement)) throw new Error("Missing question");
+    await user.click(within(card).getByRole("button", { name: "Replace" }));
+    expect(composerThreadDrafts.read("code", String(codeThreadId))?.text).toBe("Linked follow-up");
+
+    await send({
+      kind: "thread",
+      mode: "chat",
+      threadId: String(oldChatThreadId),
+      prompt: "Chat follow-up",
+    });
+    await waitFor(() =>
+      expect(composerThreadDrafts.read("chat", String(oldChatThreadId))?.text).toBe(
+        "Chat follow-up",
+      ),
+    );
+    expect(codeApi.execute.mock.calls.some(([command]) => command.kind.startsWith("send"))).toBe(
+      false,
+    );
+  });
+
+  it("keeps a thread composer's staged review findings when a link replaces its words", async () => {
+    const user = userEvent.setup();
+    const { hostBridge, send } = linkBridge();
+    renderWith(hostBridge);
+    await codeThreadReady();
+    // A staged review finding always arrives with its words, so the stored
+    // draft is never findings alone.
+    const references = [
+      {
+        threadId: String(codeThreadId),
+        checkoutId: "00000000-0000-4000-8000-000000000998",
+        findingId: "00000000-0000-4000-8000-000000000999",
+        version: 1,
+        anchorDigest: "a".repeat(64),
+      },
+    ] as unknown as NonNullable<
+      Parameters<typeof composerThreadDrafts.write>[2]["reviewFindingReferences"]
+    >;
+    composerThreadDrafts.write("code", String(codeThreadId), {
+      text: "Selected review finding",
+      caretIndex: 0,
+      stagedDropped: false,
+      reviewFindingReferences: references,
+    });
+
+    await send({
+      kind: "thread",
+      mode: "code",
+      threadId: String(codeThreadId),
+      prompt: "Fix these",
+    });
+    const question = await screen.findByText(
+      "This thread's composer already holds words. Replace them with the linked prompt?",
+    );
+    const card = question.closest(".toast");
+    if (!(card instanceof HTMLElement)) throw new Error("Missing question");
+    await user.click(within(card).getByRole("button", { name: "Replace" }));
+
+    expect(composerThreadDrafts.read("code", String(codeThreadId))).toMatchObject({
+      text: "Fix these",
+      reviewFindingReferences: references,
+    });
+  });
+
+  it("puts a linked prompt into a Work thread's composer and sends nothing", async () => {
+    const { hostBridge, send } = linkBridge();
+    const workThread = decodeWorkThread({
+      id: workThreadId,
+      projectId: workProjectId,
+      title: "Draft brief",
+      lifecycle: "active",
+      providerInstanceId: "90000000-0000-4000-8000-000000000001" as never,
+      modelId: "gpt-5" as never,
+      bindingRevisionId: "30000000-0000-4000-8000-000000000001" as never,
+      workingDirectory: "." as never,
+      version: 1,
+      createdAt: "2026-07-26T09:30:00.000Z" as never,
+      updatedAt: "2026-07-26T09:30:00.000Z" as never,
+    });
+    const workThreadClient = {
+      bootstrap: vi.fn(async () => ({ threads: [workThread] })),
+      execute: vi.fn(),
+    };
+    const workTurnClient = {
+      startFirstTurn: vi.fn(),
+      lookupFirstTurn: vi.fn(),
+      cancelFirstTurn: vi.fn(),
+      transcript: vi.fn(async () => ({ threadId: workThreadId, turns: [] })),
+    };
+    render(
+      <App
+        contextClient={contextClient()}
+        workThreadClient={workThreadClient as never}
+        workTurnClient={workTurnClient as never}
+        hostBridge={hostBridge}
+        hostClient={hostClient() as never}
+        isNarrow={false}
+        launch={{ serverUrl: "http://127.0.0.1:13773", windowId }}
+        projectClient={workProjects()}
+        projectWindowCapability={projectWindowCapability}
+        providerClient={providersWithToolModel()}
+        shellClient={client(workShellBootstrap())}
+      />,
+    );
+    await waitFor(() => expect(workThreadClient.bootstrap).toHaveBeenCalled());
+
+    await send({
+      kind: "thread",
+      mode: "work",
+      threadId: String(workThreadId),
+      prompt: "Work follow-up",
+    });
+
+    await waitFor(() =>
+      expect(composerThreadDrafts.read("work", String(workThreadId))?.text).toBe("Work follow-up"),
+    );
+    expect(await screen.findByText("Read it before you send.")).toBeInTheDocument();
+    expect(workThreadClient.execute).not.toHaveBeenCalled();
+    expect(workTurnClient.startFirstTurn).not.toHaveBeenCalled();
+  });
+
+  it("opens the thread that links a pull request with the linked prompt in its composer", async () => {
+    const { hostBridge, send } = linkBridge();
+    const codeApi = codesRecordingCreates();
+    const codeBootstrap = await codeApi.bootstrap();
+    const runtime = [
+      {
+        threadId: codeThreadId,
+        executing: false,
+        pullRequestSummaries: {
+          items: [
+            decodeThreadBoardPullRequestSummary({
+              identity: {
+                projectId,
+                repositoryOwner: "Ogard-Labs",
+                repositoryName: "octant",
+                number: 12,
+              },
+              title: "Links into threads",
+              state: "open",
+              checks: "failing",
+              review: "pending",
+              mergeability: "mergeable",
+              freshness: "fresh",
+              readyToMerge: false,
+            }),
+          ],
+          hiddenCount: 0,
+        },
+      },
+    ];
+    vi.mocked(codeApi.bootstrap).mockResolvedValue({ ...codeBootstrap, runtime } as never);
+    const navigation = await codeApi.navigation();
+    vi.mocked(codeApi.navigation).mockResolvedValue({ ...navigation, runtime } as never);
+    renderWith(hostBridge, { codeApi });
+    await codeThreadReady();
+
+    await send({
+      kind: "pull-request",
+      repo: { host: "github.com", owner: "Ogard-Labs", name: "octant" },
+      number: 12,
+      prompt: "Address the review",
+    });
+
+    await waitFor(() =>
+      expect(composerThreadDrafts.read("code", String(codeThreadId))?.text).toBe(
+        "Address the review",
+      ),
+    );
+  });
+
+  it("opens a Code draft holding the prompt and the pull request's URL when no thread links it", async () => {
+    const { hostBridge, send } = linkBridge();
+    renderWith(hostBridge, { projectClient: repositoryProjects() });
+    await codeThreadReady();
+
+    await send({
+      kind: "pull-request",
+      repo: { host: "github.com", owner: "Ogard-Labs", name: "octant" },
+      number: 77,
+      prompt: "Review this",
+    });
+
+    await waitFor(async () =>
+      expect(await firstMessage()).toHaveValue(
+        "Review this\n\nhttps://github.com/Ogard-Labs/octant/pull/77",
+      ),
+    );
+  });
+
+  it("starts a draft holding the pull request's address when no Project uses its repository and the link has no prompt", async () => {
+    const user = userEvent.setup();
+    const { hostBridge, send } = linkBridge();
+    renderWith(hostBridge);
+    await codeThreadReady();
+
+    await send({
+      kind: "pull-request",
+      repo: { host: "github.com", owner: "someone", name: "elsewhere" },
+      number: 12,
+    });
+    const notice = await screen.findByText(/No Project here uses someone\/elsewhere/);
+    const card = notice.closest(".toast");
+    if (!(card instanceof HTMLElement)) throw new Error("Missing notice");
+    await user.click(within(card).getByRole("button", { name: "Start without a Project" }));
+
+    await waitFor(async () =>
+      expect(await firstMessage()).toHaveValue("https://github.com/someone/elsewhere/pull/12"),
+    );
+  });
+
+  it("opens a linked pull request without a prompt in the side panel beside the open thread", async () => {
+    const { hostBridge, send } = linkBridge();
+    renderWith(hostBridge, { projectClient: repositoryProjects() });
+    await codeThreadReady();
+
+    await send({
+      kind: "pull-request",
+      repo: { host: "github.com", owner: "Ogard-Labs", name: "octant" },
+      number: 77,
+    });
+
+    const panel = await screen.findByRole("complementary", { name: "Side panel" });
+    await waitFor(() => expect(panel).toHaveTextContent(/#77/));
+    expect(screen.queryByRole("textbox", { name: "First message" })).toBeNull();
   });
 });

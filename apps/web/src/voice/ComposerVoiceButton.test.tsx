@@ -139,7 +139,7 @@ describe("ComposerVoiceButton", () => {
 });
 
 describe("the Dictate shortcut", () => {
-  const dictateChord = { key: "M", metaKey: true, shiftKey: true };
+  const dictateChord = { key: "D", metaKey: true, shiftKey: true };
 
   function renderComposer(options: { readonly configured?: boolean } = {}) {
     const { client, transcribe } = fakeSpeechClient({ transcript: "from the keyboard" });

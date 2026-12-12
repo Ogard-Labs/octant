@@ -1,9 +1,10 @@
 // @vitest-environment jsdom
 import { act, createElement } from "react";
 import { createRoot, type Root } from "react-dom/client";
-import type { MobileRemoteTransport } from "@octant/client-runtime";
+import type { MobileRemoteTransport, WaitingApprovalsDeclined } from "@octant/client-runtime";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { UnansweredMessage } from "../threadDrafts";
+import { declineThreadApprovalsForMessage } from "../../approvals/declineForMessage";
 import { createSelectedThreadGuard } from "./selectedThreadGuard";
 import { useTurnControl, type TurnControl } from "./useTurnControl";
 
@@ -21,6 +22,10 @@ let errors: Array<string | undefined>;
 let keeps: boolean;
 let noted: UnansweredMessage | undefined;
 let unanswered: Array<{ readonly id: string; readonly text: string }>;
+let live: boolean;
+let declineApprovals:
+  | ((reason: string | undefined) => Promise<WaitingApprovalsDeclined>)
+  | undefined;
 
 function Harness(props: { readonly transport: MobileRemoteTransport }) {
   control = useTurnControl({
@@ -32,7 +37,8 @@ function Harness(props: { readonly transport: MobileRemoteTransport }) {
     gate: { allowProductMutations: true, message: "" },
     prompt: "And the docs",
     setPrompt: (next) => prompts.push(next),
-    live: true,
+    live,
+    ...(declineApprovals === undefined ? {} : { declineApprovals }),
     stopTurn: undefined,
     attachmentIds: [],
     onQueued: () => {},
@@ -65,6 +71,8 @@ beforeEach(() => {
   unanswered = [];
   keeps = true;
   noted = undefined;
+  live = true;
+  declineApprovals = undefined;
   root = createRoot(document.createElement("div"));
 });
 afterEach(() => {
@@ -174,5 +182,163 @@ describe("queueing behind a running turn", () => {
     await act(async () => control.queueMessage(false));
     expect(prompts).toEqual([]);
     expect(errors.at(-1)).toBe("The queue is full.");
+  });
+});
+
+describe("a message sent now while approvals wait", () => {
+  const checkoutId = "60000000-0000-4000-8000-000000000002";
+  const approval = (approvalId: string, requestedAt: string, reason: boolean) => ({
+    mode: "code",
+    kind: "approval",
+    projectId: "60000000-0000-4000-8000-000000000003",
+    threadId,
+    threadTitle: "Fix parser",
+    requestedAt,
+    text: "Run `bun test`?",
+    approves: "tool-call",
+    ...(reason ? { answers: { reason: true } } : {}),
+    answer: { threadId, checkoutId, approvalId },
+  });
+  const plain = approval("60000000-0000-4000-8000-000000000011", "2026-12-07T10:00:00.000Z", false);
+  const withReason = approval(
+    "60000000-0000-4000-8000-000000000012",
+    "2026-12-07T10:01:00.000Z",
+    true,
+  );
+
+  /** A computer with these approvals waiting, recording every answer and queued message. */
+  function computer(options: {
+    readonly waiting: () => ReadonlyArray<unknown>;
+    readonly answer?: (command: Record<string, unknown>) => Record<string, unknown>;
+    readonly paused?: boolean;
+  }) {
+    const answers: Array<Record<string, unknown>> = [];
+    const queued: Array<Record<string, unknown>> = [];
+    const transport: MobileRemoteTransport = {
+      hostId: "host",
+      authenticatedFetch: async ({ method, path, body }) => {
+        if (method === "GET" && path.startsWith("/api/pending-requests"))
+          return Response.json({ requests: options.waiting(), truncated: false });
+        if (path === "/api/code/commands") {
+          const command = JSON.parse(String(body)) as Record<string, unknown>;
+          answers.push(command);
+          return Response.json(
+            options.answer?.(command) ?? {
+              kind: "provider-turn-state",
+              operationId: command.operationId,
+              state: "running",
+            },
+          );
+        }
+        if (path === "/api/thread-message-queue/commands") {
+          const command = JSON.parse(String(body)) as Record<string, unknown>;
+          queued.push(command);
+          return Response.json({
+            status: "applied",
+            requestId: command.requestId,
+            snapshot: { ...snapshot, version: 2 },
+          });
+        }
+        return Response.json({
+          status: "ready",
+          snapshot: { ...snapshot, paused: options.paused ?? false },
+        });
+      },
+    };
+    declineApprovals = (reason) =>
+      declineThreadApprovalsForMessage({ transport, mode: "code", threadId, reason });
+    return { transport, answers, queued };
+  }
+  const delivered = (command: Record<string, unknown>) => ({
+    kind: "provider-turn-state",
+    operationId: command.operationId,
+    state: "running",
+    ...(command.reason === undefined ? {} : { declineReason: "delivered" }),
+  });
+
+  it("declines every waiting approval when a message is sent now, with the message as the first one's reason", async () => {
+    const host = computer({ waiting: () => [withReason, plain], answer: delivered });
+    await render(host.transport);
+    await act(async () => control.queueMessage(true));
+    // Oldest first, each through its own Deny; the first that takes a reason gets the words.
+    expect(host.answers).toEqual([
+      expect.objectContaining({ approvalId: plain.answer.approvalId, decision: "denied" }),
+      expect.objectContaining({
+        approvalId: withReason.answer.approvalId,
+        decision: "denied",
+        reason: "And the docs",
+      }),
+    ]);
+    expect(host.answers[0]).not.toHaveProperty("reason");
+    expect(host.queued).toEqual([]);
+    expect(prompts).toEqual([""]);
+  });
+
+  it("sends the message after the declines when its reason was not delivered, and not again when it was", async () => {
+    for (const taken of [false, true]) {
+      prompts = [];
+      const host = computer({
+        waiting: () => [withReason],
+        ...(taken ? { answer: delivered } : {}),
+      });
+      await render(host.transport);
+      await act(async () => control.queueMessage(true));
+      expect(host.answers).toHaveLength(1);
+      expect(host.queued).toHaveLength(taken ? 0 : 1);
+      expect(prompts).toEqual([""]);
+    }
+  });
+
+  it("declines nothing for a message kept for the next turn", async () => {
+    // With no turn running the message waits for the next one, and no
+    // approval waits on a turn.
+    live = false;
+    const host = computer({ waiting: () => [withReason] });
+    await render(host.transport);
+    await act(async () => control.queueMessage(true));
+    expect(host.answers).toEqual([]);
+  });
+
+  it("declines nothing for a message that goes into a paused queue", async () => {
+    // The paused queue keeps the message, so it is not sent now.
+    const host = computer({ waiting: () => [withReason], paused: true });
+    await render(host.transport);
+    await act(async () => control.queueMessage(true));
+    expect(host.answers).toEqual([]);
+    expect(host.queued).toHaveLength(1);
+  });
+
+  it("keeps the message in the composer when a decline fails or a new approval arrives", async () => {
+    const refused = computer({
+      waiting: () => [plain],
+      answer: () => ({
+        kind: "operation-failed",
+        failure: { category: "stale", message: "The approval changed." },
+      }),
+    });
+    await render(refused.transport);
+    await act(async () => control.queueMessage(true));
+    expect(refused.queued).toEqual([]);
+    expect(prompts).toEqual([]);
+    expect(errors.at(-1)).toMatch(/could not be declined/);
+
+    const arrived = approval(
+      "60000000-0000-4000-8000-000000000013",
+      "2026-12-07T10:02:00.000Z",
+      false,
+    );
+    let waiting: ReadonlyArray<unknown> = [plain];
+    const changed = computer({
+      waiting: () => waiting,
+      answer: (command) => {
+        waiting = [arrived];
+        return { kind: "provider-turn-state", operationId: command.operationId, state: "running" };
+      },
+    });
+    await render(changed.transport);
+    await act(async () => control.queueMessage(true));
+    expect(changed.answers).toHaveLength(1);
+    expect(changed.queued).toEqual([]);
+    expect(prompts).toEqual([]);
   });
 });

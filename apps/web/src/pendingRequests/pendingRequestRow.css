@@ -24,7 +24,7 @@
   color: var(--oct-fg-2);
 }
 
-/* The worker mark is 14px inside the row's 16px mark slot. */
+/* The worker mark fills the row's 16px mark slot. */
 .pending-request__mark--worker {
   display: inline-flex;
   align-items: center;
@@ -35,12 +35,16 @@
 
 /* Block, not the button recipe's inline-flex: a flex container wraps its text
    in an anonymous item that text-overflow never reaches, so a long thread
-   title was cut off mid-letter with no ellipsis. */
+   title was cut off mid-letter with no ellipsis. Zero padding keeps the title
+   flush with the subtitle below it rather than indented 8px by the bare button
+   recipe. */
 .pending-request__title.pending-request__title {
   display: block;
   min-width: 0;
   flex: 1 1 10rem;
   justify-content: flex-start;
+  height: auto;
+  padding: 0;
   overflow: hidden;
   text-align: start;
   text-overflow: ellipsis;
@@ -133,7 +137,7 @@
    Paired with .oct-meta, which loads later and would otherwise paint it grey. */
 .pending-request__urgent.oct-meta {
   flex: 0 0 auto;
-  color: var(--oct-warn-fg);
+  color: var(--octant-warning-text);
 }
 
 .pending-request__actions {
@@ -256,5 +260,5 @@
    Paired with .oct-meta, which loads later and would otherwise paint it grey. */
 .pending-request__differs.oct-meta {
   flex: 0 0 auto;
-  color: var(--oct-warn-fg);
+  color: var(--octant-warning-text);
 }

@@ -1,4 +1,5 @@
 import { createHash } from "node:crypto";
+import type { ConnectorAppCapture } from "../persistence/threadConnectorAppStore";
 import type {
   ChatThread,
   ProviderContextBlock,
@@ -87,6 +88,8 @@ export interface ExtensionToolExecutionPort {
     readonly isError?: boolean;
     /** What Octant Shield's Watcher found in the result; the tool row carries the mark. */
     readonly outsideContent?: { readonly labels: ReadonlyArray<ShieldWatcherLabel> };
+    /** The app the call's tool named, read and marked; the turn keeps it with its step. */
+    readonly connectorApp?: ConnectorAppCapture;
   }>;
 }
 

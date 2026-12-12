@@ -135,7 +135,7 @@ describe("KeepAwakeController", () => {
     vi.useRealTimers();
   });
 
-  it("takes a prevent-app-suspension assertion on first running work and releases it 10 s after the last work ends without dropping early when new work arrives", async () => {
+  it("takes a prevent-app-suspension assertion on first running work and releases it a minute after the last work ends without dropping early when new work arrives", async () => {
     const power = createFakePower();
     let currentWork: DesktopAgentWorkSnapshot = makeSnapshot();
     const statuses: KeepAwakeStatus[] = [];
@@ -162,13 +162,13 @@ describe("KeepAwakeController", () => {
       summary: "Kept awake: 2 turns running",
     });
 
-    // Work ends: assertion stays held for 10 s.
+    // Work ends: assertion stays held for a minute.
     currentWork = makeSnapshot();
     await vi.advanceTimersByTimeAsync(KEEP_AWAKE_POLL_INTERVAL_MS);
     expect(power.activeIds.size).toBe(1);
     expect(power.stoppedIds).toEqual([]);
 
-    // New work arrives within 10 s (at +5 s): assertion is never dropped or re-taken.
+    // New work arrives within the minute (at +5 s): assertion is never dropped or re-taken.
     currentWork = makeSnapshot({ work: 1, childRuns: 1 });
     await vi.advanceTimersByTimeAsync(KEEP_AWAKE_POLL_INTERVAL_MS);
     expect(power.startedTypes).toHaveLength(1);
@@ -178,7 +178,7 @@ describe("KeepAwakeController", () => {
       summary: "Kept awake: 1 turn, 1 child run",
     });
 
-    // Work ends again and stays idle for 10 s: assertion releases after 10 s.
+    // Work ends again and stays idle: assertion releases after a minute.
     currentWork = makeSnapshot();
     await vi.advanceTimersByTimeAsync(KEEP_AWAKE_POLL_INTERVAL_MS);
     expect(power.activeIds.size).toBe(1);
@@ -350,38 +350,56 @@ describe("KeepAwakeController", () => {
     controller.dispose();
   });
 
-  it("reports unavailable when the platform refuses the assertion and does not retry until work next starts", async () => {
-    const power = createFakePower({ refuseStart: true });
-    let currentWork: DesktopAgentWorkSnapshot = makeSnapshot({ code: 1 });
-
+  it("backs off polling when policy is never or on battery under on-power", async () => {
+    const power = createFakePower({ onBattery: true });
+    const readWork = vi.fn(async () => makeSnapshot({ keepAwake: "on-power", chat: 1 }));
     const controller = new KeepAwakeController({
       powerSaveBlocker: power.powerSaveBlocker,
       powerMonitor: power.powerMonitor,
-      readWork: async () => currentWork,
+      readWork,
+    });
+
+    controller.start();
+    await vi.advanceTimersByTimeAsync(0);
+    expect(readWork).toHaveBeenCalledTimes(1);
+
+    // At +5 s and +20 s, inactive policy does not poll at the 5 s cadence.
+    await vi.advanceTimersByTimeAsync(20_000);
+    expect(readWork).toHaveBeenCalledTimes(1);
+
+    // At +30 s, the inactive poll runs.
+    await vi.advanceTimersByTimeAsync(10_000);
+    expect(readWork).toHaveBeenCalledTimes(2);
+
+    controller.dispose();
+  });
+
+  it("tries a failed assertion again while work continues", async () => {
+    const power = createFakePower({ refuseStart: true });
+    const controller = new KeepAwakeController({
+      powerSaveBlocker: power.powerSaveBlocker,
+      powerMonitor: power.powerMonitor,
+      readWork: async () => makeSnapshot({ code: 1 }),
     });
 
     controller.start();
     await Promise.resolve();
     expect(power.startedTypes).toHaveLength(1);
-    expect(power.activeIds.size).toBe(0);
     expect(controller.status()).toEqual({ state: "unavailable" });
 
-    // Subsequent polls while the same work continues must not retry start().
-    await vi.advanceTimersByTimeAsync(KEEP_AWAKE_POLL_INTERVAL_MS * 3);
-    expect(power.startedTypes).toHaveLength(1);
-    expect(controller.status()).toEqual({ state: "unavailable" });
-
-    // Work ends -> idle, still no retry.
-    currentWork = makeSnapshot();
-    await controller.pollNow();
-    expect(power.startedTypes).toHaveLength(1);
-    expect(controller.status()).toEqual({ state: "idle", reason: "no-work" });
-
-    // When new work next starts, desktop retries and succeeds once platform permits it.
-    power.setRefuseStart(false);
-    currentWork = makeSnapshot({ work: 1 });
-    await controller.pollNow();
+    // First retry 5 s later, then 10 s after that: the wait doubles.
+    await vi.advanceTimersByTimeAsync(5_000);
     expect(power.startedTypes).toHaveLength(2);
+    await vi.advanceTimersByTimeAsync(5_000);
+    expect(power.startedTypes).toHaveLength(2);
+    await vi.advanceTimersByTimeAsync(5_000);
+    expect(power.startedTypes).toHaveLength(3);
+    expect(controller.status()).toEqual({ state: "unavailable" });
+
+    // The platform permits it again: the next try holds without new work starting.
+    power.setRefuseStart(false);
+    await vi.advanceTimersByTimeAsync(20_000);
+    expect(power.startedTypes).toHaveLength(4);
     expect(power.activeIds.size).toBe(1);
     expect(controller.status()).toEqual({
       state: "active",
@@ -421,12 +439,7 @@ describe("KeepAwakeController", () => {
     expect(power.activeIds.size).toBe(0);
     expect(controller.status()).toEqual({ state: "unavailable" });
 
-    // Does not retry while the same work continues.
-    await vi.advanceTimersByTimeAsync(KEEP_AWAKE_POLL_INTERVAL_MS * 2);
-    expect(power.startedTypes).toHaveLength(1);
-    expect(controller.status()).toEqual({ state: "unavailable" });
-
-    // Retries once work stops and next starts.
+    // Retries at once when work stops and next starts.
     currentWork = makeSnapshot();
     await controller.pollNow();
     power.setThrowOnIsStarted(false);
@@ -442,7 +455,7 @@ describe("KeepAwakeController", () => {
     controller.dispose();
   });
 
-  it("releases the assertion immediately when the host stops without waiting for the 10 s grace window", async () => {
+  it("releases the assertion immediately when the host stops without waiting for the one-minute grace window", async () => {
     const power = createFakePower();
     const controller = new KeepAwakeController({
       powerSaveBlocker: power.powerSaveBlocker,

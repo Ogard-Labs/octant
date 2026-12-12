@@ -8,22 +8,42 @@ import { RefreshCw } from "../ui/icons";
 import type { CodeOverviewProps } from "./CodeOverview";
 import type { PlannerProposalReview } from "./plannerProposalCreation";
 import { readPlannerAttempt } from "./plannerProposalAttempt";
-import { PlannerProposalReviewDialog, usePlannerState } from "./plannerProposalReview";
+import {
+  PlannerProposalReviewDialog,
+  usePlannerState,
+  type PlannerState,
+} from "./plannerProposalReview";
 
-const PLANNER_RULE =
-  "One Code thread may survey this Project and propose threads. Each proposal waits for your decision; designation grants no right to start work.";
+const BOARD_SURVEY_RULE =
+  "Designate one Code thread to survey this Project's board. Its workers need your approval even when you choose Start without asking.";
 
-const NO_PROPOSALS_HINT = "Open the designated planner to ask it to survey this Project.";
+type PlannerProps = Extract<CodeOverviewProps, { readonly projectId: ProjectId }>;
 
-/** The person reviews one Project's planner; every write retains its server version. */
-export function CodeProjectPlanner(
-  props: Extract<CodeOverviewProps, { readonly projectId: ProjectId }>,
-) {
-  const { client } = props.controller;
-  const plannerState = usePlannerState({
+/** The person reviews one Project's designation and proposals. Every write retains its server version. */
+export function CodeProjectPlanner(props: PlannerProps) {
+  const planner = usePlannerState({
     controller: props.controller,
     projectId: props.projectId,
   });
+  return <CodeProjectPlannerSection {...props} planner={planner} />;
+}
+
+/**
+ * The Coordinator and workers row reads the same state so it can count pending
+ * proposals while this section is closed.
+ */
+export function CodeProjectPlannerSection({
+  planner: plannerState,
+  headingLevel,
+  ...props
+}: PlannerProps & {
+  readonly planner: PlannerState;
+  readonly headingLevel?: 4;
+}) {
+  const { client } = props.controller;
+  const Heading = headingLevel === 4 ? "h4" : "h2";
+  // Keep a proposal's title one level below the Proposals heading in either view.
+  const ProposalHeading = headingLevel === 4 ? "h5" : "h3";
   const { ready, view, current, busy, notice, refresh, mutate } = plannerState;
   const failure = plannerState.failure;
   const [chosen, choose] = useState<string>();
@@ -31,6 +51,7 @@ export function CodeProjectPlanner(
   const threads = (props.controller.bootstrap?.threads ?? []).filter(
     (thread) =>
       !props.controller.bootstrap?.projectConversationIds?.includes(thread.id) &&
+      thread.coordinatorThreadId === undefined &&
       String(thread.projectId) === String(props.projectId) &&
       thread.lifecycle !== "archived",
   );
@@ -40,7 +61,7 @@ export function CodeProjectPlanner(
       if (client.executePlanner === undefined)
         return {
           status: "refused",
-          message: "Planner designation is unavailable on this computer.",
+          message: "This computer cannot change the board survey designation.",
         };
       return client.executePlanner(command);
     });
@@ -57,31 +78,29 @@ export function CodeProjectPlanner(
     )
     .slice(0, 50);
   return (
-    <section aria-label="Project planner" className="code-project-planner">
+    <section aria-label="Board survey and proposals" className="code-project-planner">
       <header className="code-project-overview__section-header">
-        <h2>Planner</h2>
+        <Heading>Board survey</Heading>
         <OctantButton
-          aria-label="Refresh planner"
+          aria-label="Refresh board survey and proposals"
           onClick={refresh}
           size="icon-sm"
-          title="Refresh planner"
+          title="Refresh board survey and proposals"
           type="button"
           variant="ghost"
         >
-          <RefreshCw aria-hidden="true" size={14} />
+          <RefreshCw aria-hidden="true" size={16} />
         </OctantButton>
       </header>
       {/* The one-line help sits in the card; the full rule is its tooltip and
           its accessible description. */}
-      <p className="oct-row-detail code-project-planner__help" title={PLANNER_RULE}>
-        One thread proposes threads; you decide each.
-        <span className="sr-only"> {PLANNER_RULE}</span>
+      <p className="oct-row-detail code-project-planner__help" title={BOARD_SURVEY_RULE}>
+        The designated coordinator can survey the board and always proposes workers for approval.
+        <span className="sr-only"> {BOARD_SURVEY_RULE}</span>
       </p>
       {!ready || failure !== undefined ? (
         <OctantAlert tone="warning">
-          {!ready
-            ? "Planner decisions need a connection to this computer. Reconnect and refresh before continuing."
-            : failure}
+          {!ready ? "Reconnect to this computer and refresh before making a decision." : failure}
         </OctantAlert>
       ) : null}
       {notice === undefined ? null : (
@@ -90,14 +109,14 @@ export function CodeProjectPlanner(
         </p>
       )}
       {view === undefined ? (
-        <p role="status">Loading planner state…</p>
+        <p role="status">Loading board survey and proposals…</p>
       ) : activePlanner === undefined ? (
         <div className="code-project-planner__controls">
           <OctantSelectField
-            aria-label="Planner thread"
+            aria-label="Code thread for board survey"
             value={selected === undefined ? "" : String(selected.id)}
             options={threads.map((thread) => ({ id: String(thread.id), label: thread.title }))}
-            placeholder={threads.length === 0 ? "No Code threads yet" : "Choose a thread"}
+            placeholder={threads.length === 0 ? "No eligible Code threads" : "Choose a thread"}
             onValueChange={choose}
             disabled={disabled}
           />
@@ -115,7 +134,7 @@ export function CodeProjectPlanner(
                 });
             }}
           >
-            Designate planner
+            Designate coordinator
           </OctantButton>
           {threads.length === 0 ? (
             <p className="oct-meta">Create a Code thread in this Project first.</p>
@@ -123,13 +142,13 @@ export function CodeProjectPlanner(
         </div>
       ) : (
         <div className="code-project-planner__controls">
-          <span>{planner?.title ?? "Designated planner thread"}</span>
+          <span>{planner?.title ?? "Designated coordinator"}</span>
           <OctantButton
             type="button"
             variant="ghost"
             onClick={() => props.onOpenThread(activePlanner)}
           >
-            Open planner
+            Open coordinator
           </OctantButton>
           <OctantButton
             type="button"
@@ -147,12 +166,17 @@ export function CodeProjectPlanner(
           </OctantButton>
         </div>
       )}
+      {proposals.length > 0 ? (
+        <header className="code-project-overview__section-header">
+          <Heading>Proposals</Heading>
+        </header>
+      ) : null}
       <ul className="code-project-planner__proposals">
         {proposals.map((entry) => {
           const attempt = readPlannerAttempt(entry);
           return (
             <li key={String(entry.proposal.id)}>
-              <h3>{entry.proposal.title}</h3>
+              <ProposalHeading>{entry.proposal.title}</ProposalHeading>
               <p className="oct-meta">
                 {entry.proposal.status === "confirmed"
                   ? "Approved"
@@ -248,9 +272,9 @@ export function CodeProjectPlanner(
         })}
       </ul>
       {view !== undefined && proposals.length === 0 ? (
-        <p className="oct-row-detail" title={NO_PROPOSALS_HINT}>
+        <p className="oct-row-detail">
           No proposals yet.
-          <span className="sr-only"> {NO_PROPOSALS_HINT}</span>
+          {activePlanner === undefined ? null : " Ask the coordinator to survey the board."}
         </p>
       ) : null}
       {(view?.proposals.length ?? 0) > 50 ? (
@@ -260,7 +284,7 @@ export function CodeProjectPlanner(
         {review === undefined ? null : (
           <PlannerProposalReviewDialog
             {...props}
-            heading="Review the planner's proposal"
+            heading="Review the coordinator's proposal"
             onClose={() => setReview(undefined)}
             planner={plannerState}
             review={review}

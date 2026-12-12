@@ -6,19 +6,21 @@ import {
   useComposerAtMenu,
 } from "../composer/useComposerAtMenu";
 import { ComposerAttachButton } from "../composer/ComposerAttachButton";
-import { ComposerAttachmentIcon } from "../composer/ComposerAttachmentIcon";
+import { AttachmentStrip } from "../composer/AttachmentStrip";
+import { useStagedFileAttachments } from "../composer/useStagedFileAttachments";
 import type { ComposerStashBinding } from "../composer/useComposerStash";
 import {
   useId,
   useCallback,
   useLayoutEffect,
+  useMemo,
   useRef,
   useState,
   type ClipboardEvent,
   type KeyboardEvent,
   type ReactNode,
 } from "react";
-import { Globe2, Slash, SlidersHorizontal, X } from "../ui/icons";
+import { Globe, Slash, SlidersHorizontal, X } from "../ui/icons";
 import type { ChatAttachmentId } from "@octant/contracts/chat";
 import type { ProjectId } from "@octant/contracts";
 import { clipboardHasImage, collectPastedImages } from "./composerImagePaste";
@@ -49,7 +51,7 @@ import { OctantButton } from "../ui/base/OctantButton";
 import { OctantListbox, OctantListboxOption, useOctantListbox } from "../ui/base/OctantListbox";
 import { OctantPopover } from "../ui/base/OctantPopover";
 import { OctantSelectField } from "../ui/base/OctantSelect";
-import { ThreadComposer } from "../composer/ThreadComposer";
+import { ThreadComposer, type ComposerPendingHandoff } from "../composer/ThreadComposer";
 import { ComposerVoiceButton } from "../voice/ComposerVoiceButton";
 import type { ComposerNoticeItem, ComposerProgress } from "../composer/ComposerNotice";
 import { appendTranscript } from "../voice/appendTranscript";
@@ -68,6 +70,7 @@ import {
   type SlashCommandToken,
 } from "../palette/commandModel";
 import { ComposerInput, type ComposerInputElement } from "../composer/ComposerInput";
+import { useComposerSendKeys } from "../composer/composerSendKey";
 
 export type ChatComposerResearchRouting = "automatic" | "searxng" | "provider-native";
 
@@ -160,6 +163,8 @@ export interface ChatComposerProps {
    * manage that message.
    */
   readonly queue?: ReactNode;
+  /** The boundary the next message will cross, drawn at the head of the frame. */
+  readonly pendingHandoff?: ComposerPendingHandoff;
   /** The thread's info panel and its button, in the strip above the box. */
   readonly info?: ReactNode;
   readonly queueing?: boolean;
@@ -190,6 +195,8 @@ export interface ChatComposerProps {
   readonly pendingAttachments?: ReadonlyArray<{
     readonly id: ChatAttachmentId;
     readonly displayName: string;
+    /** The file as the person attached it, which its chip opens. */
+    readonly file?: File;
   }>;
   readonly attachmentRemovalDisabled?: boolean;
   readonly onRemoveAttachment?: (attachmentId: ChatAttachmentId) => void;
@@ -316,6 +323,7 @@ export function ChatComposer(props: ChatComposerProps) {
   const commandOpen = offeredCommands.length > 0 && commandToken !== undefined;
   const activeCommand = commandOpen ? commandMatches[activeCommandIndex] : undefined;
   const trimmedDraft = props.draft.trim();
+  const sendKeys = useComposerSendKeys();
   const baseSendDisabledReason =
     props.sendDisabledReason ??
     (trimmedDraft.length === 0 ? "Enter a message before sending." : undefined);
@@ -516,11 +524,12 @@ export function ChatComposer(props: ChatComposerProps) {
     if (atMenu.handleKeyDown(event)) return;
     if (commandListbox.handleKeyDown(event)) return;
     if (mention.handleKeyDown(event)) return;
+    const intent = sendKeys.intentOf(event, props.draft);
     if (extensionResolving) {
-      if (event.key === "Enter" && !event.shiftKey) event.preventDefault();
+      if (intent !== undefined) event.preventDefault();
       return;
     }
-    if (event.key !== "Enter" || event.shiftKey || event.nativeEvent.isComposing) return;
+    if (intent === undefined) return;
     event.preventDefault();
     if (await resolveExtensionReference(props.draft)) return;
     send();
@@ -577,31 +586,11 @@ export function ChatComposer(props: ChatComposerProps) {
           </li>
         </ul>
       )}
-      {(props.pendingAttachments ?? []).length > 0 ? (
-        <ul aria-label="Attached files" className="composer-chips chat-composer__selections">
-          {(props.pendingAttachments ?? []).map((attachmentSelection) => (
-            <li
-              key={String(attachmentSelection.id)}
-              className="chip chat-composer__selection min-w-0"
-            >
-              <ComposerAttachmentIcon name={attachmentSelection.displayName} />
-              <span className="truncate">{attachmentSelection.displayName}</span>
-              {props.onRemoveAttachment === undefined ? null : (
-                <OctantButton
-                  aria-label={`Remove ${attachmentSelection.displayName} attachment`}
-                  disabled={props.attachmentRemovalDisabled}
-                  className="chip-x shrink-0 window-no-drag"
-                  onClick={() => props.onRemoveAttachment?.(attachmentSelection.id)}
-                  type="button"
-                  variant="bare"
-                >
-                  <X aria-hidden="true" size={12} />
-                </OctantButton>
-              )}
-            </li>
-          ))}
-        </ul>
-      ) : null}
+      <ChatPendingAttachments
+        attachments={props.pendingAttachments ?? []}
+        removeDisabled={props.attachmentRemovalDisabled}
+        {...(props.onRemoveAttachment === undefined ? {} : { onRemove: props.onRemoveAttachment })}
+      />
       {(props.pendingPreviewSelections ?? []).length > 0 ? (
         <ul
           aria-label="Attached preview selections"
@@ -775,7 +764,7 @@ export function ChatComposer(props: ChatComposerProps) {
                     size="sm"
                     variant={index === activeCommandIndex ? "secondary" : "ghost"}
                   >
-                    <Slash aria-hidden="true" size={12} />
+                    <Slash aria-hidden="true" size={16} />
                     <span>{command.title}</span>
                     <span className="chat-composer__command-meta">
                       {command.detail === undefined
@@ -842,7 +831,7 @@ export function ChatComposer(props: ChatComposerProps) {
           type="button"
           variant={props.research.enabled ? "secondary" : "ghost"}
         >
-          <Globe2 aria-hidden="true" size={16} />
+          <Globe aria-hidden="true" size={16} />
         </OctantButton>
         {props.research.enabled ? (
           <label htmlFor={researchRoutingId}>
@@ -993,6 +982,7 @@ export function ChatComposer(props: ChatComposerProps) {
       readOnly={props.readOnly === true}
       stash={props.readOnly === true ? undefined : props.stash}
       queue={props.queue}
+      {...(props.pendingHandoff === undefined ? {} : { pendingHandoff: props.pendingHandoff })}
       {...(props.threadBusy === undefined ? {} : { threadBusy: props.threadBusy })}
       presentation="follow-up"
       {...(props.info === undefined ? {} : { info: props.info })}
@@ -1038,6 +1028,41 @@ export function ChatComposer(props: ChatComposerProps) {
         },
       }}
       typeahead={atMenu.open ? <ComposerAtTypeahead controller={atMenu} /> : typeahead}
+    />
+  );
+}
+
+/** The files a Chat composer holds, each a chip that opens what it names. */
+function ChatPendingAttachments(props: {
+  readonly attachments: NonNullable<ChatComposerProps["pendingAttachments"]>;
+  readonly removeDisabled: boolean | undefined;
+  readonly onRemove?: (attachmentId: ChatAttachmentId) => void;
+}) {
+  const { attachments, onRemove } = props;
+  const staged = useMemo(
+    () =>
+      attachments.map((attachment) => ({
+        id: String(attachment.id),
+        name: attachment.displayName,
+        ...(attachment.file === undefined ? {} : { file: attachment.file }),
+      })),
+    [attachments],
+  );
+  const entries = useStagedFileAttachments(staged);
+  return (
+    <AttachmentStrip
+      attachments={entries}
+      label="Attached files"
+      {...(onRemove === undefined
+        ? {}
+        : {
+            onRemove: (id: string) => {
+              const removed = attachments.find((attachment) => String(attachment.id) === id);
+              if (removed !== undefined) onRemove(removed.id);
+            },
+          })}
+      placement="composer"
+      {...(props.removeDisabled === undefined ? {} : { removeDisabled: props.removeDisabled })}
     />
   );
 }

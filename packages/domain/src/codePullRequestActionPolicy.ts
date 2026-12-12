@@ -13,8 +13,11 @@ export type PushBranchDecision =
   | { readonly decision: "refuse"; readonly reason: PushBranchRefusal };
 
 /**
- * A push names one remote branch. A thread pushes only its own delivery
- * branch. A plain force-push is the person's call, made for this one act: a
+ * A push names one remote branch. A thread pushes its own delivery branch,
+ * and only a `create` from a named head pushes another (`verifiedNamedHead`).
+ * Any other branch is refused: the host has no rule that tells another
+ * thread's branch, or a shared one, from a branch the agent may update. A
+ * plain force-push is the person's call, made for this one act: a
  * standing Full access grant does not stand in for it, so
  * `approvedForThisAct` is the only thing that opens it. The default (base)
  * branch is the same call unless the Project's stored choice
@@ -31,12 +34,26 @@ export function decidePushBranch(input: {
   readonly force?: { readonly mode: ForcePushMode; readonly expectedRemoteOid?: string };
   readonly approvedForThisAct: boolean;
   readonly defaultBranchAllowedByProject?: boolean;
+  /**
+   * A local branch the host verified for a `create` from a named head: it
+   * exists, is checked out in a worktree of the same repository, and is not
+   * the base. It is pushed as the thread's own branch is, and never forced;
+   * when it is the repository's default branch (`isDefaultBranch`, true too
+   * when the host could not tell), its push follows the default-branch rule.
+   */
+  readonly verifiedNamedHead?: { readonly branch: string; readonly isDefaultBranch: boolean };
 }): PushBranchDecision {
-  const toBase = input.remoteBranch === input.baseBranch;
-  const toOwn = input.remoteBranch === input.ownBranch;
+  const toNamedHead =
+    input.remoteBranch !== input.baseBranch &&
+    input.verifiedNamedHead !== undefined &&
+    input.remoteBranch === input.verifiedNamedHead.branch;
+  if (toNamedHead && input.force !== undefined)
+    return { decision: "refuse", reason: "not-own-branch" };
+  const toBase =
+    input.remoteBranch === input.baseBranch ||
+    (toNamedHead && input.verifiedNamedHead?.isDefaultBranch === true);
+  const toOwn = input.remoteBranch === input.ownBranch || toNamedHead;
   if (!toBase && !toOwn) {
-    // Another thread's branch, a shared or protected branch: no approval
-    // reaches them, because the host cannot tell which they are.
     return { decision: "refuse", reason: "not-own-branch" };
   }
   if (input.force?.mode === "with-lease" && input.force.expectedRemoteOid === undefined) {
@@ -127,12 +144,79 @@ export function decideStackMerge(
   return { decision: "allow" };
 }
 
+export type StackRebaseDecision =
+  | { readonly decision: "allow" }
+  | {
+      readonly decision: "refuse";
+      readonly reason: "empty" | "duplicate" | "not-a-chain" | "base-changed" | "head-not-pushable";
+    };
+
+/**
+ * Whether a stack may be rebased in one action: the same chain rule as a
+ * stack merge, with no cap on its layers (a rebase lands nothing, and its
+ * Git commands are bounded one by one), the bottom on the branch the person
+ * confirmed, and every head in a repository the person can push to.
+ *
+ * What a stack is: each layer's base is the branch the layer below pushes,
+ * in the base repository. A pull request's base always lives in the base
+ * repository, so only the top layer's head may live in a fork; a fork head
+ * lower down only shares a name with the branch the next layer builds on.
+ * The repository's default branch is the stack's trunk, never one of its
+ * layers. Neither is a refusal of something a stack could be: a chain that
+ * breaks either rule is not a stack (`not-a-chain`). `duplicate`, `stale`,
+ * `base-changed` and `not-a-chain` keep the push matching what the person
+ * confirmed.
+ */
+export function decideStackRebase(input: {
+  readonly baseBranch: string;
+  /** The repository's default branch, as its remote or the forge names it. */
+  readonly defaultBranch: string;
+  readonly items: ReadonlyArray<{
+    readonly number: number;
+    readonly headBranch: string;
+    readonly baseBranch: string;
+    readonly crossRepository: boolean;
+    readonly pushable: boolean;
+  }>;
+}): StackRebaseDecision {
+  const { items } = input;
+  if (items.length === 0) return { decision: "refuse", reason: "empty" };
+  if (new Set(items.map((item) => item.number)).size !== items.length) {
+    return { decision: "refuse", reason: "duplicate" };
+  }
+  for (let index = 1; index < items.length; index += 1) {
+    if (items[index]?.baseBranch !== items[index - 1]?.headBranch) {
+      return { decision: "refuse", reason: "not-a-chain" };
+    }
+  }
+  if (
+    items.some(
+      (item, index) =>
+        (item.crossRepository && index < items.length - 1) ||
+        (!item.crossRepository && item.headBranch === input.defaultBranch),
+    )
+  ) {
+    return { decision: "refuse", reason: "not-a-chain" };
+  }
+  if (items[0]?.baseBranch !== input.baseBranch) {
+    return { decision: "refuse", reason: "base-changed" };
+  }
+  if (items.some((item) => !item.pushable)) {
+    return { decision: "refuse", reason: "head-not-pushable" };
+  }
+  return { decision: "allow" };
+}
+
 /**
  * Pull-request changes that need the person's approval for this one act at
- * every guardrail level, Full access included: only merging, which cannot be
- * taken back. A comment follows {@link decidePullRequestComment}. A watch
- * changes nothing on the forge and is bounded by its own wake and lifetime
- * limits, so it never asks; neither does ending one.
+ * every guardrail level, Full access included, when no stored choice allows
+ * them: merging, which cannot be taken back. The Project's Agents may merge
+ * switch, on by default, is such a choice, so the ask shows only where the
+ * person turned it off and no routine's merge choice applies. A review shows
+ * no card outside Strict (maintainer decision, 2026-12-07). A comment follows
+ * {@link decidePullRequestComment}. A watch changes nothing on the forge and
+ * is bounded by its own wake and lifetime limits, so it never asks; neither
+ * does ending one.
  */
 export function pullRequestChangeNeedsPerActApproval(
   kind: "merge" | "comment" | "close" | "reopen" | "labels" | "watch" | "unwatch",

@@ -21,9 +21,11 @@ import { OctantConfirmDialog } from "../ui/base/OctantConfirmDialog";
 import { OctantDialogPresence } from "../ui/base/OctantDialogPresence";
 import { OctantField, OctantFieldLabel } from "../ui/base/OctantField";
 import { OctantInput } from "../ui/base/OctantInput";
+import { OctantSelectField } from "../ui/base/OctantSelect";
 import { OctantSwitch } from "../ui/base/OctantSwitch";
 import { OctantTextarea } from "../ui/base/OctantTextarea";
 import {
+  NewMemberAlertsList,
   NewMemberChecks,
   OwnerDevices,
   PairedMergeUnlockSwitch,
@@ -279,9 +281,38 @@ interface Grant {
   readonly actProjects: ReadonlyArray<string>;
 }
 
+/** Every Project here, including ones added later, or the ones named. */
+type ProjectScope = "all" | ReadonlyArray<string>;
+
 interface ReadThreadsScope {
-  readonly projects: ReadonlyArray<string>;
+  readonly projects: ProjectScope;
   readonly depth: "status" | "status-and-text";
+}
+
+/** The level a member's agents act at here; Full access holds for the Projects it names. */
+type PeerLevel = "plan" | "approval-gated" | "auto-accept-edits" | "auto" | "full-access";
+
+interface ThreadActionsScope {
+  readonly projects: ProjectScope;
+  readonly level: PeerLevel;
+  /** The Projects Full access covers, while the level is Full access. */
+  readonly fullAccess: ProjectScope;
+}
+
+interface PeerThreadActionsEntry extends ThreadActionsScope {
+  readonly memberId: string;
+}
+
+const PEER_LEVEL_OPTIONS: ReadonlyArray<{ readonly id: PeerLevel; readonly label: string }> = [
+  { id: "plan", label: "Plan" },
+  { id: "approval-gated", label: "Ask first" },
+  { id: "auto-accept-edits", label: "Accept edits" },
+  { id: "auto", label: "Auto" },
+  { id: "full-access", label: "Full access" },
+];
+
+function scopeIsEmpty(scope: ProjectScope): boolean {
+  return scope !== "all" && scope.length === 0;
 }
 
 interface PeerReadThreadsEntry extends ReadThreadsScope {
@@ -294,6 +325,8 @@ interface HubStatus {
   readonly pairedMergeUnlock: boolean;
   readonly ownerApprovalAnswerUnlock: boolean;
   readonly members: ReadonlyArray<Member>;
+  /** Unsettled alerts for spokes or standbys added to this hub. */
+  readonly alerts: ReadonlyArray<NewMemberAlertRow>;
   /** The hub's own owner list, and the roster members that list an unlock key but are not on it. */
   readonly owners: ReadonlyArray<OwnerRow>;
   readonly ownerCandidates: ReadonlyArray<OwnerCandidateRow>;
@@ -301,6 +334,8 @@ interface HubStatus {
   readonly standbyOrder: ReadonlyArray<string>;
   /** Whether this hub takes threads its members move to it. */
   readonly acceptMovedThreads: boolean;
+  /** Whether agents on this hub's members may start and steer threads here. */
+  readonly acceptThreadActions: boolean;
   /** The hub's own Act list: the Projects here a member's window may work in. */
   readonly actProjects: ReadonlyArray<string>;
   /** The hub's own thread-read list: Projects here that full members may read. */
@@ -317,6 +352,7 @@ interface HubStatus {
     readonly hubName: string;
     readonly grant: Grant;
     readonly peerReadThreads: ReadonlyArray<PeerReadThreadsEntry>;
+    readonly peerThreadActions: ReadonlyArray<PeerThreadActionsEntry>;
     /** This computer is a named standby: its own window may make it the hub for good. */
     readonly namedStandby: boolean;
     /** The roster this computer holds was signed by a standby because the hub is unreachable. */
@@ -518,6 +554,10 @@ export function HubSettingsSection({
   const [peerReadDrafts, setPeerReadDrafts] = useState<Readonly<Record<string, ReadThreadsScope>>>(
     {},
   );
+  /** Per-member Start and steer threads drafts on a spoke. */
+  const [peerActionDrafts, setPeerActionDrafts] = useState<
+    Readonly<Record<string, ThreadActionsScope>>
+  >({});
   const ownerId = useId();
   const codeId = useId();
   const removeOpener = useRef<HTMLButtonElement>(null);
@@ -783,7 +823,7 @@ export function HubSettingsSection({
     if (reply !== undefined) {
       setHubReadDraft(undefined);
       setMessage(
-        scope.projects.length === 0
+        scopeIsEmpty(scope.projects)
           ? "Other computers can no longer read threads on this hub."
           : "Saved. Full members may read only the Projects you ticked.",
       );
@@ -805,9 +845,69 @@ export function HubSettingsSection({
         return next;
       });
       setMessage(
-        scope.projects.length === 0
+        scopeIsEmpty(scope.projects)
           ? `${name} can no longer read threads on this computer.`
           : `Saved thread-read sharing for ${name}.`,
+      );
+    }
+    await refresh();
+  };
+
+  const savePeerThreadActions = async (
+    memberId: string,
+    name: string,
+    saved: ThreadActionsScope | undefined,
+    scope: ThreadActionsScope,
+  ) => {
+    const failed = `Octant could not save what ${name}'s agents may do here.`;
+    const projectsChanged =
+      saved === undefined || JSON.stringify(saved.projects) !== JSON.stringify(scope.projects);
+    const levelChanged =
+      saved === undefined ||
+      saved.level !== scope.level ||
+      (scope.level === "full-access" &&
+        JSON.stringify(saved.fullAccess) !== JSON.stringify(scope.fullAccess));
+    const projectsSaved = projectsChanged
+      ? await act("peer-thread-actions", { memberId, projects: scope.projects }, "changed", failed)
+      : true;
+    const levelSaved =
+      projectsSaved !== undefined && levelChanged
+        ? await act(
+            "peer-grant-level",
+            scope.level === "full-access"
+              ? { memberId, level: "full-access", projects: scope.fullAccess }
+              : { memberId, level: scope.level },
+            "changed",
+            failed,
+          )
+        : projectsSaved;
+    if (levelSaved !== undefined) {
+      setPeerActionDrafts((current) => {
+        const next = { ...current };
+        delete next[memberId];
+        return next;
+      });
+      setMessage(
+        scopeIsEmpty(scope.projects)
+          ? `${name}'s agents can no longer start or steer threads here.`
+          : `Saved what ${name}'s agents may do here.`,
+      );
+    }
+    await refresh();
+  };
+
+  const setAcceptThreadActions = async (on: boolean) => {
+    const reply = await act(
+      "accept-thread-actions",
+      { enabled: on },
+      "changed",
+      "Octant could not change whether agents on your other computers act here.",
+    );
+    if (reply !== undefined) {
+      setMessage(
+        on
+          ? "Agents on your other computers may start and steer threads here, at Ask first."
+          : "Agents on your other computers can no longer start or steer threads here.",
       );
     }
     await refresh();
@@ -1154,7 +1254,9 @@ export function HubSettingsSection({
       setMessage(
         how === "dismiss"
           ? `Dismissed the alert about ${alert.name}.`
-          : `Removed ${alert.name} from this computer. Check the hub too.`,
+          : hubOn
+            ? `Removed ${alert.name} from this hub.`
+            : `Removed ${alert.name} from this computer. Check the hub too.`,
       );
     }
     await refresh();
@@ -1314,6 +1416,24 @@ export function HubSettingsSection({
       </fieldset>
     );
   };
+
+  const scopeEditor = (
+    scope: ProjectScope,
+    legend: string,
+    change: (next: ProjectScope) => void,
+  ) => (
+    <>
+      <label className="check">
+        <OctantCheckbox
+          checked={scope === "all"}
+          disabled={busy}
+          onChange={(event) => change(event.target.checked ? "all" : [])}
+        />
+        <span>All Projects, including ones added later</span>
+      </label>
+      {scope === "all" ? null : actProjectsEditor(scope, legend, change)}
+    </>
+  );
 
   const grantEditor = (current: Grant, actionLabel: string) => (
     <fieldset className="settings-panel__stack">
@@ -1486,6 +1606,18 @@ export function HubSettingsSection({
               </ul>
             )}
           </div>
+        </SettingsSection>
+      )}
+
+      {!hubOn || status === undefined || status.alerts.length === 0 ? null : (
+        <SettingsSection title="New members">
+          <NewMemberAlertsList
+            alerts={status.alerts}
+            busy={busy}
+            onDismiss={(alert) => void settleAlert(alert, "dismiss")}
+            onRemove={(alert) => void settleAlert(alert, "remove")}
+            scope="hub"
+          />
         </SettingsSection>
       )}
 
@@ -1674,6 +1806,20 @@ export function HubSettingsSection({
                 onCheckedChange={(on) => void setAcceptMovedThreads(on)}
               />
             </SettingRow>
+            <SettingRow
+              description="Agents on your other computers may start and steer threads here."
+              more="They act at Ask first, at most, and only on threads they started here. On by default."
+              label="Agents from other computers"
+              scope="host"
+              settingId="hub-accept-thread-actions"
+            >
+              <OctantSwitch
+                checked={status.acceptThreadActions}
+                disabled={busy}
+                label="Agents from other computers"
+                onCheckedChange={(on) => void setAcceptThreadActions(on)}
+              />
+            </SettingRow>
           </div>
         </SettingsSection>
       )}
@@ -1729,7 +1875,7 @@ export function HubSettingsSection({
                   />
                   <span>Include recent transcript text (leave unticked for status only)</span>
                 </label>
-                {actProjectsEditor(
+                {scopeEditor(
                   current.projects,
                   "Projects other hub computers may read",
                   (projects) => setHubReadDraft({ projects, depth: current.depth }),
@@ -2050,7 +2196,7 @@ export function HubSettingsSection({
                           status only)
                         </span>
                       </label>
-                      {actProjectsEditor(
+                      {scopeEditor(
                         current.projects,
                         `Projects ${member.name} may read`,
                         (projects) =>
@@ -2064,6 +2210,87 @@ export function HubSettingsSection({
                           disabled={busy || draftEntry === undefined}
                           onClick={() =>
                             void savePeerReadThreads(member.memberId, member.name, current)
+                          }
+                          size="sm"
+                          type="button"
+                          variant="default"
+                        >
+                          Save for {member.name}
+                        </OctantButton>
+                      </div>
+                    </div>
+                  );
+                })}
+            </SettingsSection>
+          )}
+          {linked.membership !== "member" ? null : (
+            <SettingsSection title="Agents from other computers">
+              {/* A row of its own, so Settings search and deep links reach the per-member editors below. */}
+              <SettingRow
+                description="Choose, per hub member, the Projects here its agents may start and steer threads in, and the level they act at."
+                label="Agents from other computers"
+                labelledBySection
+                more="Below Full access they reach only threads they started here. Projects with a provider access rule never take them."
+                scope="host"
+                settingId="hub-peer-thread-actions"
+              >
+                {null}
+              </SettingRow>
+              {linked.roster
+                .filter(
+                  (member) =>
+                    member.role !== "guest" &&
+                    (member.accepted ||
+                      member.role === "hub" ||
+                      (linked.hubMemberId !== undefined && member.memberId === linked.hubMemberId)),
+                )
+                .map((member) => {
+                  const saved = linked.peerThreadActions.find(
+                    (entry) => entry.memberId === member.memberId,
+                  );
+                  const draftEntry = peerActionDrafts[member.memberId];
+                  const current: ThreadActionsScope = draftEntry ??
+                    saved ?? { projects: [], level: "approval-gated", fullAccess: [] };
+                  const change = (next: Partial<ThreadActionsScope>) =>
+                    setPeerActionDrafts((prev) => ({
+                      ...prev,
+                      [member.memberId]: { ...current, ...next },
+                    }));
+                  return (
+                    <div className="settings-panel__stack" key={member.memberId}>
+                      <strong>{member.name}</strong>
+                      {scopeEditor(
+                        current.projects,
+                        `Projects ${member.name}'s agents may start and steer threads in`,
+                        (projects) => change({ projects }),
+                      )}
+                      <OctantSelectField
+                        aria-label={`Level for ${member.name}'s agents`}
+                        disabled={busy}
+                        onValueChange={(level) => {
+                          const found = PEER_LEVEL_OPTIONS.find((option) => option.id === level);
+                          if (found !== undefined) change({ level: found.id });
+                        }}
+                        options={PEER_LEVEL_OPTIONS}
+                        value={current.level}
+                      />
+                      {current.level !== "full-access"
+                        ? null
+                        : scopeEditor(
+                            current.fullAccess,
+                            `Projects where ${member.name}'s agents act at Full access`,
+                            (fullAccess) => change({ fullAccess }),
+                          )}
+                      <div className="host-settings__controls">
+                        <OctantButton
+                          aria-label={`Save what ${member.name}'s agents may do`}
+                          disabled={
+                            busy ||
+                            draftEntry === undefined ||
+                            (current.level === "full-access" && scopeIsEmpty(current.fullAccess))
+                          }
+                          onClick={() =>
+                            void savePeerThreadActions(member.memberId, member.name, saved, current)
                           }
                           size="sm"
                           type="button"
@@ -2525,10 +2752,12 @@ function readStatus(body: unknown): HubStatus | undefined {
       pairedMergeUnlock,
       ownerApprovalAnswerUnlock,
       members,
+      alerts: readAlerts(field(hub, "alerts")),
       owners: readOwners(field(hub, "owners")),
       ownerCandidates: readOwnerCandidates(field(hub, "ownerCandidates")),
       standbyOrder,
       acceptMovedThreads: field(hub, "acceptMovedThreads") !== false,
+      acceptThreadActions: field(hub, "acceptThreadActions") !== false,
       actProjects: readProjectIds(field(hub, "actProjects")),
       ...(hubReadThreads === undefined ? {} : { readThreads: hubReadThreads }),
       ...(wake === undefined ? {} : { wake }),
@@ -2542,6 +2771,7 @@ function readStatus(body: unknown): HubStatus | undefined {
         hubName,
         grant,
         peerReadThreads: readPeerReadThreads(field(spoke, "peerReadThreads")),
+        peerThreadActions: readPeerThreadActions(field(spoke, "peerThreadActions")),
         namedStandby: field(spoke, "namedStandby") === true,
         followsStandby: field(spoke, "rosterSignedBy") === "standby",
         ...(typeof startedAt === "number" &&
@@ -2565,10 +2795,12 @@ function readStatus(body: unknown): HubStatus | undefined {
     pairedMergeUnlock,
     ownerApprovalAnswerUnlock,
     members,
+    alerts: readAlerts(field(hub, "alerts")),
     owners: readOwners(field(hub, "owners")),
     ownerCandidates: readOwnerCandidates(field(hub, "ownerCandidates")),
     standbyOrder,
     acceptMovedThreads: field(hub, "acceptMovedThreads") !== false,
+    acceptThreadActions: field(hub, "acceptThreadActions") !== false,
     actProjects: readProjectIds(field(hub, "actProjects")),
     ...(hubReadThreads === undefined ? {} : { readThreads: hubReadThreads }),
     ...(wake === undefined ? {} : { wake }),
@@ -2578,10 +2810,32 @@ function readStatus(body: unknown): HubStatus | undefined {
   };
 }
 
+function readProjectScope(value: unknown): ProjectScope {
+  return value === "all" ? "all" : readProjectIds(value);
+}
+
 function readThreadsScope(value: unknown): ReadThreadsScope | undefined {
   const depth = field(value, "depth");
   if (depth !== "status" && depth !== "status-and-text") return undefined;
-  return { projects: readProjectIds(field(value, "projects")), depth };
+  return { projects: readProjectScope(field(value, "projects")), depth };
+}
+
+function readPeerThreadActions(value: unknown): ReadonlyArray<PeerThreadActionsEntry> {
+  if (!Array.isArray(value)) return [];
+  return value.flatMap((item: unknown) => {
+    const memberId = field(item, "memberId");
+    const posture = PEER_LEVEL_OPTIONS.find((option) => option.id === field(item, "level"));
+    if (typeof memberId !== "string" || posture === undefined) return [];
+    const fullAccess = field(item, "fullAccess");
+    return [
+      {
+        memberId,
+        projects: readProjectScope(field(item, "projects")),
+        level: fullAccess === undefined ? posture.id : "full-access",
+        fullAccess: fullAccess === undefined ? [] : readProjectScope(fullAccess),
+      },
+    ];
+  });
 }
 
 function readPeerReadThreads(value: unknown): ReadonlyArray<PeerReadThreadsEntry> {

@@ -53,7 +53,7 @@
 }
 
 .finished-receipt__badge[data-tone="stale"] {
-  color: var(--oct-warn-fg);
+  color: var(--oct-meta);
 }
 
 .finished-receipt__badge[data-tone="failed"] {
@@ -79,7 +79,7 @@
 
 .finished-receipt__stale {
   margin: 0;
-  color: var(--oct-warn-fg);
+  color: var(--oct-meta);
   font-size: var(--oct-text-xs);
 }
 

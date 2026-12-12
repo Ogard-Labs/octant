@@ -18,7 +18,10 @@
 }
 
 .thread-environment-dock {
-  --environment-row-h: 28px;
+  /* A row is the menu row's 28px, so the list reads at the pitch of the menus
+     it opens and a 28px row action fills its row (maintainer decision,
+     2026-12-10; the rows were 32px with 2px to spare round each action). */
+  --environment-row-h: var(--oct-menu-row-h);
   --environment-row-inset: var(--oct-space-3);
   --environment-icon-size: 16px;
   --environment-tile-size: var(--environment-icon-size);
@@ -88,7 +91,7 @@
   margin: 0;
   padding: 0 var(--environment-row-inset);
   color: var(--oct-muted);
-  font-size: var(--oct-text-xs);
+  font-size: var(--oct-type-meta);
   line-height: var(--oct-leading-snug);
 }
 
@@ -127,23 +130,47 @@
 .thread-environment-dock__body > * + * {
   margin-top: var(--oct-space-2);
   padding-top: var(--oct-space-2);
-  border-top: 1px solid var(--octant-pane-line, var(--oct-hairline));
+  border-top: 1px solid var(--oct-border-faint);
 }
 
 /* A section whose rows all declined to render (no Project, no client) is gone,
-   label and all, rather than an empty heading. */
-.environment-card:has(> .environment-card__rows:empty) {
+   label and all, rather than an empty heading — unless its header carries a
+   reading of its own (such as Context tokens with no reported maximum). */
+.environment-card:not([data-has-header-meta="true"]):has(> .environment-card__rows:empty) {
   display: none;
 }
 
 .environment-card__caption {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--oct-space-2);
   margin: 0;
   padding: var(--oct-space-1) var(--environment-row-inset);
   color: var(--oct-meta);
-  font-size: var(--oct-text-xs);
-  font-weight: var(--oct-weight-regular);
+  font-size: var(--oct-type-section-head);
+  font-weight: var(--oct-weight-medium);
   /* A whole-pixel line: the inherited 1.5 gave 19.5px and a 27.5px caption. */
   line-height: var(--oct-line-meta);
+}
+
+.environment-card__count {
+  color: var(--oct-meta);
+  font-variant-numeric: tabular-nums;
+}
+
+.environment-card__header-meta {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--oct-space-2);
+  margin-inline-start: auto;
+  padding-inline-end: var(--environment-row-inset);
+  color: var(--oct-meta);
+  font-size: var(--oct-type-meta);
+  font-variant-numeric: tabular-nums;
+}
+
+.environment-card__head:has(.environment-card__title-action) .environment-card__header-meta {
+  padding-inline-end: var(--oct-space-1);
 }
 
 .environment-card__rows {
@@ -151,74 +178,80 @@
   min-width: 0;
 }
 
-/* A folded section keeps its rows mounted, so what they report goes on; the
-   attribute is what takes them out of the tab order, and the author display
-   rule above must not undo it. */
-.environment-card__rows[hidden] {
-  display: none;
-}
-
-/* The caption of a section that folds: the same text on the same line as a
-   caption that does not, with its chevron straight after it and, folded, its
-   summary on the row's right edge. The row has one height open or folded. */
-.environment-card__toggle {
-  display: flex;
-  width: 100%;
-  min-width: 0;
-  height: auto;
-  /* The button recipe's 1px border made the title row 2px taller than the
-     caption it replaced and set the title 1px right of the rows under it. */
-  border: 0;
-  align-items: center;
-  justify-content: flex-start;
-  gap: var(--oct-space-1);
-  border-radius: 0;
-  letter-spacing: normal;
-  /* The caption's own whole-pixel line, whether it folds or not. */
-  line-height: var(--oct-line-meta);
-  text-align: left;
-  text-transform: none;
-}
-
-/* Meta on the lit row steps up to the secondary ink (see `.oct-menu-option`). */
-button.environment-card__toggle:hover {
-  --octant-text-muted: var(--octant-text-primary);
-  --oct-meta: var(--octant-text-primary);
-  --muted-foreground: var(--octant-text-primary);
-  background: var(--octant-control-hover);
-}
-
-button.environment-card__toggle:active {
-  background: var(--octant-control-pressed);
-}
-
-/* The title row is the fold button and, when the section has one, a "…" menu
-   beside it. The button takes the room, so the menu holds the row's right
-   edge on the column the rows' chevrons use. */
 .environment-card__head {
   display: flex;
   min-width: 0;
   align-items: center;
 }
 
-.environment-card__head > .environment-card__toggle {
-  flex: 1 1 auto;
-  width: auto;
+.environment-card__head > .environment-card__caption {
+  flex: 0 1 auto;
+  min-width: 0;
 }
 
 .environment-card__title-action {
   display: inline-flex;
   flex: none;
   align-items: center;
-  padding-inline-end: var(--oct-space-1);
+  gap: 2px;
+  margin-inline-start: auto;
+  /* Its last control's 16px glyph ends on the content edge, the row inset
+     from the card's edge, where every row action's glyph ends. */
+  padding-inline-end: calc(
+    var(--environment-row-inset) - (var(--oct-rail-button-h) - var(--oct-icon-md)) / 2
+  );
 }
 
-/* A small icon menu at the end of a row or a title row. It is visible at rest
-   so touch and keyboard reach it; its fills follow the rows' own. */
+.environment-card__header-meta + .environment-card__title-action {
+  margin-inline-start: 0;
+}
+
+/* The card's Pin and Close end the first section's caption row, on the edge
+   the caption row's own actions end on (FloatingEnvironment). */
+.environment-card__controls {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  gap: 2px;
+  margin-inline-start: auto;
+  padding-inline-end: calc(
+    var(--environment-row-inset) - (var(--oct-rail-button-h) - var(--oct-icon-md)) / 2
+  );
+}
+
+.environment-card__controls:empty {
+  display: none;
+}
+
+.environment-card__title-action + .environment-card__controls {
+  margin-inline-start: 0;
+}
+
+/* Beside the card's controls a caption row's own action gives the trailing
+   inset to them, keeping the 2px step between neighbours. */
+.environment-card__title-action:has(+ .environment-card__controls:not(:empty)) {
+  padding-inline-end: 2px;
+}
+
+/* A refused pull or a paused background fetch says why in the same muted
+   line as an empty pull-request list. */
+.environment-pull-requests__empty,
+.environment-row__note {
+  margin: 0;
+  padding: var(--oct-space-1) var(--environment-row-inset);
+  color: var(--oct-meta);
+  font-size: var(--oct-type-meta);
+  line-height: var(--oct-leading-snug);
+}
+
+/* The one row action: a ghost icon control at the end of a row or a caption
+   row, the 28px face with the 16px drawing every header control has. It is
+   visible at rest so touch and keyboard reach it; its fills follow the rows'
+   own. */
 .environment-menu-trigger {
   display: inline-flex;
-  width: var(--oct-space-6);
-  height: var(--oct-space-6);
+  width: var(--oct-rail-button-h);
+  height: var(--oct-rail-button-h);
   flex: none;
   align-items: center;
   justify-content: center;
@@ -244,43 +277,6 @@ button.environment-card__toggle:active {
   white-space: nowrap;
 }
 
-/* Folded, the chevron points right and stays; open, it points down and only
-   shows while the title row is pointed at or holds the keyboard, and always on
-   a touch screen, where nothing hovers. It keeps its space either way. */
-.environment-card__chevron {
-  flex: none;
-  opacity: 0;
-}
-
-.environment-card[data-folded="true"] .environment-card__chevron,
-.environment-card__toggle:focus-visible .environment-card__chevron,
-button.environment-card__toggle:hover .environment-card__chevron {
-  opacity: 1;
-}
-
-.environment-card:not([data-folded="true"]) .environment-card__chevron {
-  transform: rotate(90deg);
-}
-
-@media (hover: none) {
-  .environment-card__chevron {
-    opacity: 1;
-  }
-}
-
-/* The summary ends where the rows' own values end: past the 14px slot their
-   trailing chevron takes and the gap before it. */
-.environment-card__summary {
-  display: inline-flex;
-  min-width: 0;
-  align-items: center;
-  gap: var(--oct-space-2);
-  margin-inline-start: auto;
-  padding-inline-end: calc(var(--oct-icon-sm) + var(--oct-space-2));
-  color: var(--oct-meta);
-  font-variant-numeric: tabular-nums;
-  white-space: nowrap;
-}
 /* One row grammar for a group's toggle, a row that opens another tool, an
    action, and a row with nothing to open. */
 .environment-group__header,
@@ -300,7 +296,7 @@ button.environment-card__toggle:hover .environment-card__chevron {
   border-radius: 0;
   box-shadow: none;
   font-family: var(--oct-font-display);
-  font-size: var(--oct-text-detail);
+  font-size: var(--oct-type-row-label);
   font-weight: var(--oct-weight-regular);
   letter-spacing: normal;
   text-align: left;
@@ -310,7 +306,7 @@ button.environment-card__toggle:hover .environment-card__chevron {
 
 /* The only fill a row has is the pointer's, across its full width. Nothing
    moves on hover and a click leaves no ring. Meta on the lit row steps up to
-   the secondary ink (see `.oct-menu-option`). */
+   the primary ink (see `.oct-menu-option`). */
 button.environment-group__header:hover,
 button.environment-link:hover {
   --octant-text-muted: var(--octant-text-primary);
@@ -331,7 +327,7 @@ button.environment-link:active {
   margin: 0;
   overflow: hidden;
   color: var(--oct-fg);
-  font-size: var(--oct-text-detail);
+  font-size: var(--oct-type-row-label);
   font-weight: var(--oct-weight-regular);
   text-overflow: ellipsis;
   white-space: nowrap;
@@ -345,7 +341,7 @@ button.environment-link:active {
   min-width: 0;
   margin-inline-start: auto;
   color: var(--oct-meta);
-  font-size: var(--oct-text-xs);
+  font-size: var(--oct-type-meta);
   font-variant-numeric: tabular-nums;
   text-align: right;
   white-space: nowrap;
@@ -382,44 +378,30 @@ button.environment-link:active {
 .thread-environment-dock__header > .environment-card ~ .environment-card {
   margin-top: var(--oct-space-2);
   padding-top: var(--oct-space-2);
-  border-top: 1px solid var(--octant-pane-line, var(--oct-hairline));
+  border-top: 1px solid var(--oct-border-faint);
 }
 
-/* A chevron appears only while the pointer is on a row that opens something,
-   in the space the row already reserves, so nothing shifts. */
-.environment-group__chevron,
-.environment-row__trailing {
-  flex: none;
-  width: var(--oct-icon-sm);
-  height: var(--oct-icon-sm);
-  color: var(--oct-muted);
-  opacity: 0;
-  transition: transform var(--oct-motion-fast) ease;
-}
-
-button.environment-group__header:hover .environment-group__chevron,
-button.environment-link:hover .environment-row__trailing {
-  opacity: 1;
-}
-
-.environment-group--open > .environment-group__head .environment-group__chevron {
-  transform: rotate(90deg);
-}
-
+/* A row that opens a tool draws no chevron and keeps no room for one: the
+   hover fill and the pointer say it opens. A row that opens a menu ends in a
+   12px chevron, drawn at all times, never only under the pointer: that kept a
+   16px slot and a gap on every row, so in a 1280 window "Repository root",
+   "Opened PR" and the token count ended at x 1230 while the rows with nothing
+   to open ended at 1254. The chevron ends on the content edge, as a row's
+   action does. */
 .environment-row__action {
   margin-inline-start: auto;
 }
 
-/* A group with nothing to open is a row of the list, not a button: the same
-   trailing slot a chevron takes keeps its value on the rows' right edge. */
-.environment-group__header--static {
-  margin: 0;
+.environment-row__menu-mark {
+  flex: none;
+  color: var(--oct-meta);
 }
 
-.environment-group__header--static::after {
-  width: var(--oct-icon-sm);
-  flex: none;
-  content: "";
+/* A group with nothing to open is a row of the list, not a button. It has no
+   action, so its value runs to the content edge, the row inset from the
+   card's edge, as the leading glyphs stand the row inset from the other. */
+.environment-group__header--static {
+  margin: 0;
 }
 
 .environment-group {
@@ -443,8 +425,8 @@ button.environment-link:hover .environment-row__trailing {
 }
 
 /* Dropped under its head, the action is a row of the list: the row's height,
-   and its last glyph on the column the rows' chevrons take, so its words end
-   where every value ends. At 24px with an 8px end inset it stood 4px off both
+   and its last glyph on the content edge, so its words end where every value
+   ends. At 24px with an 8px end inset it stood 4px off both
    edges ("All pull requests" beside "Not on GitHub"). */
 .environment-group__head-action {
   display: inline-flex;
@@ -455,40 +437,26 @@ button.environment-link:hover .environment-row__trailing {
   padding-inline-end: var(--oct-space-1);
 }
 
-/* An icon action (Automations' "+") stands in the rows' chevron column, and
-   the summary beside it ends on the value edge every row ends on. Beside the
-   chevron's own slot it stood 3px right of that column and pushed
-   "1 automation" 32px left of the values above and below (seen 2026-11-29).
-   The 24px trigger is centred on the 14px column, so its end inset and the
-   header's are each the row inset or gap less half the difference. The hover
-   chevron gives way to the action; the hover fill still says the row opens. */
+/* An icon action (Automations' "+") ends its glyph on the content edge and the
+   summary stands the row's gap before that glyph. Beside a chevron's slot it
+   pushed "1 automation" 32px left of the values above and below (seen
+   2026-11-29). The 28px trigger centres its 16px glyph, so its end inset and
+   the header's are each the row inset or gap less half the difference. */
 .environment-group__head:has(> .environment-group__head-action .environment-menu-trigger) {
   column-gap: 0;
 }
 
 .environment-group__head:has(> .environment-group__head-action .environment-menu-trigger)
   > .environment-group__header {
-  padding-inline-end: calc(var(--oct-space-2) - (var(--oct-space-6) - var(--oct-icon-sm)) / 2);
-}
-
-.environment-group__head:has(> .environment-group__head-action .environment-menu-trigger)
-  .environment-group__chevron {
-  display: none;
+  padding-inline-end: calc(
+    var(--oct-space-2) - (var(--oct-rail-button-h) - var(--oct-icon-md)) / 2
+  );
 }
 
 .environment-group__head-action:has(.environment-menu-trigger) {
   padding-inline-end: calc(
-    var(--environment-row-inset) - (var(--oct-space-6) - var(--oct-icon-sm)) / 2
+    var(--environment-row-inset) - (var(--oct-rail-button-h) - var(--oct-icon-md)) / 2
   );
-}
-
-/* Every row keeps the trailing slot a chevron takes, whether or not it opens
-   anything, so every value ends on one edge. Without it a row with nothing to
-   open ("Main folder", Computer use's "None") ended 22px past the others. */
-.environment-row:not(:has(> .environment-row__trailing, > .environment-row__action))::after {
-  width: var(--oct-icon-sm);
-  flex: none;
-  content: "";
 }
 
 /* The outside-content line is a row of the list too: the row's height, the
@@ -513,33 +481,33 @@ button.environment-link:hover .environment-row__trailing {
     calc(var(--environment-row-inset) + var(--environment-icon-size) + var(--oct-space-2));
 }
 
-/* A thread's Sources under their row: one picture and its name to a line.
-   The composer's gutter and top pad applied here too, so the first picture
-   stood 12px below its row and a step right of the names above it. */
-.environment-group__body > .code-thread-workspace__attachments {
-  display: grid;
-  gap: var(--oct-space-1);
-  padding: 0;
+/* A thread's Sources under their row: one file and its name to a line, the
+   attachment strip without its chips' frames. The composer's gutter and top
+   pad applied here once, so the first picture stood 12px below its row and a
+   step right of the names above it. */
+.environment-group__body > .attachment-strip[data-placement] {
+  margin: 0;
 }
 
-.environment-group__body .code-thread-workspace__attachment {
+.environment-group__body > .attachment-strip[data-placement] .attachment-strip__list {
+  display: grid;
+  gap: var(--oct-space-1);
+}
+
+.environment-group__body > .attachment-strip[data-placement] .attachment-chip {
   display: flex;
   max-width: 100%;
-  min-width: 0;
   min-height: var(--oct-space-6);
-  align-items: center;
-  gap: var(--oct-space-2);
+  padding: 0;
+  border: 0;
+  background: none;
   color: var(--octant-text-secondary);
 }
 
-.environment-group__body .code-thread-workspace__attachment > .image-preview-trigger {
-  gap: var(--oct-space-2);
-}
-
-.environment-group__body .code-thread-workspace__attachment-thumb {
-  width: var(--oct-icon-lg);
-  height: var(--oct-icon-lg);
-  flex: none;
+.environment-group__body > .attachment-strip[data-placement] .attachment-chip__thumb,
+.environment-group__body > .attachment-strip[data-placement] .attachment-chip__glyph {
+  width: 20px;
+  height: 20px;
 }
 
 /* A group inside an open row (Other servers) is a plain disclosure there. */
@@ -571,7 +539,7 @@ button.environment-link:hover .environment-row__trailing {
   overflow: hidden;
   color: var(--oct-fg-2);
   font-family: var(--oct-font-mono);
-  font-size: var(--oct-text-xs);
+  font-size: var(--oct-type-meta);
   text-overflow: ellipsis;
   white-space: nowrap;
 }
@@ -580,13 +548,8 @@ button.environment-link:hover .environment-row__trailing {
 .environment-subagents__empty {
   margin: 0;
   color: var(--oct-meta);
-  font-size: var(--oct-text-xs);
+  font-size: var(--oct-type-meta);
   line-height: var(--oct-leading-body);
-}
-@media (prefers-reduced-motion: reduce) {
-  .environment-group__chevron {
-    transition: none;
-  }
 }
 
 /* Increased contrast strengthens the card outlines. It lives here, after the
@@ -620,6 +583,25 @@ html[data-octant-increased-contrast="true"]
   display: none;
 }
 
+/* Open in: a row of the list whose chevron, the one control that opens a
+   menu, ends on the content edge as a row's own chevron does. */
+.environment-open-in {
+  display: flex;
+  min-width: 0;
+  align-items: center;
+}
+
+.environment-open-in > .environment-row {
+  width: auto;
+  flex: 1 1 auto;
+  padding-inline-end: 0;
+}
+
+.environment-open-in__menu {
+  margin-inline-end: calc(var(--environment-row-inset) - (var(--oct-rail-button-h) - 12px) / 2);
+  color: var(--oct-meta);
+}
+
 .environment-move__bar {
   height: 4px;
   overflow: hidden;
@@ -629,10 +611,12 @@ html[data-octant-increased-contrast="true"]
 
 .environment-move__bar > span {
   display: block;
+  width: 100%;
   height: 100%;
   background: var(--oct-fg);
   border-radius: inherit;
-  transition: width var(--oct-motion-base) var(--oct-ease-standard);
+  transform-origin: left center;
+  transition: transform var(--oct-motion-base) var(--oct-ease-standard);
 }
 
 html[data-octant-reduced-motion="true"] .environment-move__bar > span {
@@ -653,15 +637,11 @@ html[data-octant-reduced-motion="true"] .environment-move__bar > span {
   margin: var(--oct-space-6) auto var(--oct-space-3);
 }
 
+/* The in-page card (`.octant-card`); this lays it out. */
 .thread-move-frozen__surface {
   display: grid;
   gap: var(--oct-space-3);
   padding: var(--oct-space-4);
-  background: var(--octant-card);
-  border-radius: var(--oct-radius-lg);
-  box-shadow: none;
-  outline: 1px solid var(--oct-border);
-  outline-offset: -1px;
 }
 
 .thread-move-frozen__progress {
@@ -673,10 +653,12 @@ html[data-octant-reduced-motion="true"] .environment-move__bar > span {
 
 .thread-move-frozen__progress > span {
   display: block;
+  width: 100%;
   height: 100%;
   background: var(--oct-fg);
   border-radius: inherit;
-  transition: width var(--oct-motion-base) var(--oct-ease-standard);
+  transform-origin: left center;
+  transition: transform var(--oct-motion-base) var(--oct-ease-standard);
 }
 
 html[data-octant-reduced-motion="true"] .thread-move-frozen__progress > span {

@@ -142,6 +142,11 @@ export function createPairedThreadSecretRoutes(
   service: ThreadSecretService,
   deps: {
     readonly sessionCurrent: (principal: RemotePrincipal, sessionNow?: () => number) => boolean;
+    /**
+     * Marks the thread's running turn as answered from outside a local
+     * window, so the turn's finish-wait keeps its card.
+     */
+    readonly answeredElsewhere?: (threadId: string) => void;
   },
 ) {
   return async (request: Request): Promise<Response | undefined> => {
@@ -183,6 +188,7 @@ export function createPairedThreadSecretRoutes(
     const { success } = command;
     const scopeId = String(context.scopeId);
     const reader = { paired: true, actor: eventActorForPrincipal(principal), current };
+    if (success.kind !== "list") deps.answeredElsewhere?.(String(success.threadId));
     return reply(
       success.kind === "list"
         ? { requests: service.view(scopeId, success.threadId, reader).requests, active: [] }

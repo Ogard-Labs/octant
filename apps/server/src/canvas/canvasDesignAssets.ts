@@ -44,7 +44,14 @@ export type CanvasDesignAssetRead =
       readonly bytes: Uint8Array;
       readonly changedAt?: bigint;
     }
-  | { readonly status: "unavailable"; readonly reason: "missing" | "refused" | "too-large" };
+  | {
+      readonly status: "unavailable";
+      /**
+       * `not-an-image` is a capture the port knows is a video without reading
+       * its bytes: a recording is drawn as a placeholder that says so.
+       */
+      readonly reason: "missing" | "refused" | "too-large" | "not-an-image";
+    };
 
 /**
  * The host reads a design's assets through. Each port re-derives authority

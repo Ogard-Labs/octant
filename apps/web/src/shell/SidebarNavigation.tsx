@@ -1,17 +1,17 @@
 import {
-  Blocks,
   Bot,
   CalendarClock,
-  SquareCheck,
-  CircleDot,
   Folders,
-  GitPullRequestArrow,
+  GitPullRequest,
   Images,
   Inbox,
   Layers,
-  ListTodo,
+  Puzzle,
+  SquareCheck,
   SquareKanban,
   SquarePen,
+  Ticket,
+  type IconComponent,
 } from "../ui/icons";
 import type { ReactNode } from "react";
 import {
@@ -137,7 +137,13 @@ export function SidebarNavigation(props: SidebarNavigationProps) {
   );
 }
 
-export function navigationIcon(id: SidebarNavigationDescriptorId) {
+/**
+ * A destination's glyph. The rail draws it at 24 (Filled when selected) and a
+ * sidebar row at 16, so every destination is registered at both.
+ */
+export function navigationIcon(
+  id: SidebarNavigationDescriptorId,
+): IconComponent<16 | 20 | 24> | undefined {
   switch (id) {
     case "new-chat":
     case "new-code-thread":
@@ -148,11 +154,11 @@ export function navigationIcon(id: SidebarNavigationDescriptorId) {
     case "agents":
       return Bot;
     case "plugins":
-      return Blocks;
+      return Puzzle;
     case "inbox":
       return Inbox;
     case "todos":
-      // The tick leaves the circle, so it does not read as Done today's mark.
+      // A checked box, so it does not read as the ticked circle of a finished state.
       return SquareCheck;
     case "artifact-library":
       return Layers;
@@ -161,12 +167,12 @@ export function navigationIcon(id: SidebarNavigationDescriptorId) {
     case "thread-board":
       return SquareKanban;
     case "pull-requests":
-      return GitPullRequestArrow;
+      return GitPullRequest;
     case "github-issues":
-      return CircleDot;
     case "linear-issues":
-      // Not the tick-list that means "plan" in a thread.
-      return ListTodo;
+      // An issue is a ticket wherever it is tracked; the issue's state glyph
+      // is a separate mark.
+      return Ticket;
     case "projects":
       return Folders;
     default:

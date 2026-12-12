@@ -22,11 +22,11 @@ import type {
   CodeProjectPullRequestActionAuthority,
   CodeProjectPullRequestCaller,
 } from "./codeProjectPullRequestActionService";
-import type {
-  GhPullRequestIdentityRequest,
-  GhPullRequestSummaryResult,
-} from "./ghPullRequestActionPort";
 import type { PullRequestLinkRecorder } from "./pullRequestLinkService";
+import type {
+  ForgePullRequestIdentityRequest,
+  ForgePullRequestSummaryResult,
+} from "./forgePullRequestPorts";
 
 const GIT_ENV = {
   ...childProcessEnvironment(process.env),
@@ -72,9 +72,9 @@ export interface PullRequestWorkThreadDefaults {
 export interface PullRequestWorkThreadServiceDeps {
   readonly authority: CodeProjectPullRequestActionAuthority;
   readonly summary: (
-    request: GhPullRequestIdentityRequest,
+    request: ForgePullRequestIdentityRequest,
     signal: AbortSignal,
-  ) => Promise<GhPullRequestSummaryResult>;
+  ) => Promise<ForgePullRequestSummaryResult>;
   readonly readProject: (projectId: ProjectId) => Project | undefined;
   readonly remotes: PullRequestWorkThreadRemoteReader;
   readonly git: PullRequestWorkThreadGitPort;
@@ -284,6 +284,7 @@ export class CodeProjectPullRequestWorkThreadService {
     const target = authorized.canonicalTarget ?? query;
     const summary = await this.#deps.summary(
       {
+        host: authorized.host,
         owner: target.repositoryOwner,
         name: target.repositoryName,
         number: command.number,
@@ -320,6 +321,7 @@ export class CodeProjectPullRequestWorkThreadService {
     const remoteList = await this.#deps.remotes.remotes(repositoryRoot);
     const remoteName = resolveMatchingRemoteName(
       remoteList,
+      authorized.host,
       target.repositoryOwner,
       target.repositoryName,
     );
@@ -415,11 +417,12 @@ export class CodeProjectPullRequestWorkThreadService {
 
     const prUrl =
       summary.url ??
-      `https://github.com/${target.repositoryOwner}/${target.repositoryName}/pull/${command.number}`;
+      `https://${authorized.host}/${target.repositoryOwner}/${target.repositoryName}/pull/${command.number}`;
     await this.#deps.pullRequestLinks
       .recordObservation(
         {
           projectId: command.projectId,
+          host: authorized.host,
           repositoryOwner: target.repositoryOwner,
           repositoryName: target.repositoryName,
           number: command.number,
@@ -457,6 +460,7 @@ function resolveMatchingRemoteName(
         readonly credentialed?: boolean;
       }>
     | undefined,
+  host: string,
   owner: string,
   name: string,
 ): string | undefined {
@@ -465,9 +469,13 @@ function resolveMatchingRemoteName(
   const nameLower = name.toLowerCase();
   for (const remote of remotes) {
     if (remote.credentialed === true) continue;
-    const fetch = parseGithubRemote(remote.fetchUrl);
-    const push = parseGithubRemote(remote.pushUrl);
+    // The authority already resolved the Project's repository on this host,
+    // so the host is admitted here; a remote on any other host never matches.
+    const admitted = new Set([host]);
+    const fetch = parseGithubRemote(remote.fetchUrl, admitted);
+    const push = parseGithubRemote(remote.pushUrl, admitted);
     if (fetch.status !== "resolved" || push.status !== "resolved") continue;
+    if (fetch.identity.host !== host || push.identity.host !== host) continue;
     if (
       fetch.identity.owner.toLowerCase() !== push.identity.owner.toLowerCase() ||
       fetch.identity.name.toLowerCase() !== push.identity.name.toLowerCase()

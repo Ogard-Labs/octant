@@ -3,13 +3,25 @@ import { describe, expect, it } from "vitest";
 import {
   CANVAS_DESIGN_EXPORT_RUNNING_POLICY,
   CANVAS_DESIGN_PAGE_POLICY,
+  CONNECTOR_APP_DATA_ISLAND_ID,
   CanvasDesignRunTickets,
   canvasDesignPageHeaders,
   canvasDesignPageNetworkBase,
+  connectorAppPagePolicy,
+  isConnectorAppRunGrant,
   issueSharedDesignRun,
   renderCanvasDesignExportFrames,
   renderCanvasDesignPage,
+  renderConnectorAppPage,
+  type CanvasConnectorAppRunGrant,
+  type CanvasDesignRunGrant,
+  type CanvasRunGrant,
 } from "./canvasDesignPage";
+
+/** A design's grant, or `undefined` for none or a connector app's. */
+function designGrant(grant: CanvasRunGrant | undefined): CanvasDesignRunGrant | undefined {
+  return grant === undefined || isConnectorAppRunGrant(grant) ? undefined : grant;
+}
 
 function checkout(html: string): CanvasDesignBlock {
   return {
@@ -280,7 +292,7 @@ describe("a shared prototype's page", () => {
       frameId: "paid" as never,
     });
     expect(page).toMatch(/^\/api\/canvas\/design-page\?ticket=[A-Za-z0-9_-]{43}$/);
-    const grant = tickets.redeem(page?.split("ticket=")[1] ?? "");
+    const grant = designGrant(tickets.redeem(page?.split("ticket=")[1] ?? ""));
     expect(grant).toMatchObject({ canvasId, versionId, blockId: "cart", startFrameId: "paid" });
     // A shared design never carries the authority to resolve a live image.
     expect(grant?.provenance).toBeUndefined();
@@ -317,7 +329,7 @@ describe("a shared prototype's page", () => {
       } as never,
       { blockId: "cart" as never },
     );
-    const grant = tickets.redeem(page?.split("ticket=")[1] ?? "");
+    const grant = designGrant(tickets.redeem(page?.split("ticket=")[1] ?? ""));
     expect(grant?.provenance).toBeUndefined();
     expect(grant?.sharedAssets).toEqual([
       { assetId: "hero", status: "resolved", mediaType: "image/png", data: "iVBORw0KGgo=" },
@@ -517,5 +529,254 @@ describe("a brand design's export", () => {
     expect(Buffer.byteLength(page, "utf8")).toBeLessThan(8 * 1024 * 1024);
     expect(page).toContain('font-family:"Small Face"');
     expect(page).not.toContain('font-family:"Heavy C"');
+  });
+
+  it("renders workspace theme tokens, semantic aliases, 8px gutter, device-width viewport, and live theme bridge on inline visual running documents", () => {
+    const inlineVisual = {
+      blockId: "inline-visual",
+      kind: "design",
+      title: "Interface Audit",
+      size: "document",
+      theme: "workspace",
+      runsScript: true,
+      styles: ".panel { background: var(--card); color: var(--foreground); }",
+      frames: [
+        {
+          frameId: "page",
+          title: "Interface Audit",
+          customSize: { width: 728, height: 640 },
+          html: '<div class="panel"><button onclick="toggle()">Compare</button></div><script>function toggle(){}</script>',
+        },
+      ],
+    } as unknown as CanvasDesignBlock;
+    const page = renderCanvasDesignPage(inlineVisual, "page", [], undefined, [], {
+      scheme: "dark",
+      tokens: [
+        ["--oct-bg", "#141416"],
+        ["--oct-fg", "#f2f2f5"],
+        ["--oct-surface", "#1c1c20"],
+      ],
+    });
+    expect(page).toContain('content="width=device-width"');
+    expect(page).toContain("color-scheme: dark;");
+    expect(page).toContain("--oct-bg: #141416;");
+    expect(page).toContain("--background: var(--oct-bg);");
+    expect(page).toContain("--card: var(--oct-surface);");
+    expect(page).toContain("background: transparent;");
+    expect(page).toContain("padding: 8px;");
+    expect(page).toContain('event.data.type !== "theme"');
+    expect(page).toContain("paddingTop");
+    expect(page).toContain("MutationObserver");
+    // The emitted bridge script must parse as valid JavaScript and emit
+    // heartbeats, root-padded size measurements, and live theme updates.
+    const openTag = "<script>";
+    const closeTag = "</script>";
+    const scriptStart = page.indexOf(openTag);
+    const scriptEnd =
+      scriptStart === -1 ? -1 : page.indexOf(closeTag, scriptStart + openTag.length);
+    const bridgeScript =
+      scriptStart !== -1 && scriptEnd !== -1
+        ? page.slice(scriptStart + openTag.length, scriptEnd)
+        : undefined;
+    expect(bridgeScript).toBeDefined();
+    const posted: Array<unknown> = [];
+    const listeners = new Map<string, Array<(event: unknown) => void>>();
+    const docListeners = new Map<string, Array<() => void>>();
+    const styleProps = new Map<string, string>();
+    const rootStyle = {
+      colorScheme: "",
+      setProperty: (name: string, value: string) => styleProps.set(name, value),
+    };
+    const fakeHost = {
+      postMessage: (msg: unknown) => posted.push(msg),
+    };
+    const fakeWindow = {
+      parent: fakeHost,
+      setInterval: () => 1,
+      addEventListener: (type: string, fn: (event: unknown) => void) => {
+        const list = listeners.get(type) ?? [];
+        list.push(fn);
+        listeners.set(type, list);
+      },
+      getComputedStyle: () => ({ paddingTop: "8px", paddingBottom: "8px" }),
+    };
+    const fakeDocument = {
+      documentElement: { style: rootStyle },
+      body: { getBoundingClientRect: () => ({ height: 320 }) },
+      addEventListener: (type: string, fn: () => void) => {
+        const list = docListeners.get(type) ?? [];
+        list.push(fn);
+        docListeners.set(type, list);
+      },
+    };
+    const runBridge = new Function(
+      "window",
+      "document",
+      "ResizeObserver",
+      "MutationObserver",
+      bridgeScript ?? "",
+    );
+    runBridge(fakeWindow, fakeDocument, undefined, undefined);
+    expect(posted).toContainEqual({ channel: "octant-design-frame@1", type: "heartbeat" });
+    for (const fn of docListeners.get("DOMContentLoaded") ?? []) fn();
+    expect(posted).toContainEqual({ channel: "octant-design-frame@1", type: "size", height: 336 });
+    for (const fn of listeners.get("message") ?? []) {
+      fn({
+        source: fakeHost,
+        data: {
+          channel: "octant-design-frame@1",
+          type: "theme",
+          scheme: "light",
+          tokens: [
+            ["--oct-bg", "#ffffff"],
+            ["--oct-fg", "bad; }"],
+            ["--other", "#000000"],
+          ],
+        },
+      });
+    }
+    expect(rootStyle.colorScheme).toBe("light");
+    expect(styleProps.get("--oct-bg")).toBe("#ffffff");
+    expect(styleProps.has("--oct-fg")).toBe(false);
+    expect(styleProps.has("--other")).toBe(false);
+  });
+});
+
+describe("connector app page", () => {
+  const app = (
+    overrides: Partial<CanvasConnectorAppRunGrant> = {},
+  ): CanvasConnectorAppRunGrant => ({
+    kind: "connector-app",
+    html: '<!doctype html><html><head><title>Forecast</title></head><body><div data-octant-block="x">Sunny</div></body></html>',
+    inputJson: '{"city":"Oslo"}',
+    resultJson: '{"content":[{"type":"text","text":"Sunny"}]}',
+    domains: {
+      connect: ["https://api.weather.test"],
+      resource: ["https://cdn.weather.test"],
+      frame: [],
+    },
+    permissions: [],
+    strict: false,
+    platform: "web",
+    ...overrides,
+  });
+  const island = (html: string): unknown => {
+    const match = new RegExp(
+      `<script type="application/json" id="${CONNECTOR_APP_DATA_ISLAND_ID}">([\\s\\S]*?)</script>`,
+    ).exec(html);
+    return match === null ? undefined : JSON.parse(match[1] ?? "");
+  };
+
+  it("an app's page is served with its input and result, and is not passed through the importer", () => {
+    const { html, leftOut } = renderConnectorAppPage(app());
+    // The page is served as stored: markup the design importer would rewrite
+    // or refuse stays exactly as the app wrote it.
+    expect(html).toContain('<div data-octant-block="x">Sunny</div>');
+    expect(html.indexOf("<head>")).toBeLessThan(html.indexOf(CONNECTOR_APP_DATA_ISLAND_ID));
+    expect(html.indexOf(CONNECTOR_APP_DATA_ISLAND_ID)).toBeLessThan(html.indexOf("<title>"));
+    expect(island(html)).toMatchObject({
+      inputJson: '{"city":"Oslo"}',
+      resultJson: '{"content":[{"type":"text","text":"Sunny"}]}',
+      platform: "web",
+    });
+    expect(leftOut).toEqual([]);
+    // A part over its bound was left out when kept; the page says so.
+    const without = renderConnectorAppPage(app({ resultJson: undefined }));
+    expect(without.leftOut).toEqual(["result"]);
+    expect(island(without.html)).not.toHaveProperty("resultJson");
+  });
+
+  it("the bridge goes into the real head, not a head named inside a comment or script", () => {
+    const bridgeAt = (html: string) => html.indexOf("<script>");
+    const commented = renderConnectorAppPage(
+      app({
+        html: '<!DOCTYPE html><!-- <head> --><html lang="en"><HEAD data-x="a>b"><script>start()</script></HEAD><body>Sunny</body></html>',
+      }),
+    ).html;
+    // Inside the real head, ahead of the page's own script.
+    const realHead = commented.indexOf('<HEAD data-x="a>b">') + '<HEAD data-x="a>b">'.length;
+    expect(bridgeAt(commented)).toBe(realHead);
+    expect(commented.indexOf(CONNECTOR_APP_DATA_ISLAND_ID)).toBeLessThan(
+      commented.indexOf("start()"),
+    );
+    expect(commented.startsWith("<!DOCTYPE html><!-- <head> -->")).toBe(true);
+
+    // A script before any head opens the head itself, so the bridge gets a
+    // head of its own ahead of it rather than one named inside the script.
+    const scripted = renderConnectorAppPage(
+      app({ html: '<html><script>document.write("<head>")</script><body>Sunny</body></html>' }),
+    ).html;
+    expect(scripted.startsWith("<html><head><script>")).toBe(true);
+    expect(scripted.indexOf(CONNECTOR_APP_DATA_ISLAND_ID)).toBeLessThan(
+      scripted.indexOf("document.write"),
+    );
+
+    // Body content before any head: the page has none, so one is put first.
+    const bodyFirst = renderConnectorAppPage(
+      app({ html: "<p>Sunny</p><textarea><head></textarea>" }),
+    ).html;
+    expect(bodyFirst.startsWith("<head><script>")).toBe(true);
+    expect(bodyFirst.endsWith("</head><p>Sunny</p><textarea><head></textarea>")).toBe(true);
+  });
+
+  it("a page with only a doctype keeps its doctype first and gets the bridge right after it", () => {
+    // A head put before the doctype would drop the page into quirks mode.
+    const html = renderConnectorAppPage(
+      app({ html: "<!doctype html>\n<!-- app -->\n<div>Sunny</div>" }),
+    ).html;
+    expect(html.startsWith("<!doctype html>\n<!-- app --><head><script>")).toBe(true);
+    expect(html.endsWith("</head>\n<div>Sunny</div>")).toBe(true);
+  });
+
+  it("an app's page may reach only the domains it declares, and none in Strict", () => {
+    const open = connectorAppPagePolicy(app().domains);
+    expect(open).toContain("sandbox allow-scripts allow-forms;");
+    expect(open).toContain("connect-src https://api.weather.test");
+    expect(open).toMatch(/script-src 'unsafe-inline'[^;]* https:\/\/cdn\.weather\.test/);
+    // A connect domain is reachable by fetch only, never a script source.
+    expect(/script-src [^;]*/.exec(open)?.[0]).not.toContain("api.weather.test");
+    expect(open).toContain("form-action 'none'");
+    expect(open).toContain("base-uri 'none'");
+    // Anything but an https or wss origin is never a source.
+    const odd = connectorAppPagePolicy({
+      connect: [
+        "http://plain.test",
+        "https://a.test; script-src *",
+        "*",
+        "https://*.wild.test",
+        "wss://live.test",
+      ],
+      resource: [],
+      frame: [],
+    });
+    expect(odd).not.toContain("plain.test");
+    expect(odd).not.toContain("script-src *");
+    // The desktop routes exact names only, so no platform's policy names a wildcard.
+    expect(odd).not.toContain("wild.test");
+    expect(odd).toContain("connect-src wss://live.test");
+    // Strict: the same page, forms only, and no network at all.
+    const strict = connectorAppPagePolicy(undefined);
+    expect(strict).toBe(
+      CANVAS_DESIGN_PAGE_POLICY.replace(
+        "sandbox allow-scripts;",
+        "sandbox allow-scripts allow-forms;",
+      ),
+    );
+    expect(strict).not.toContain("weather.test");
+    expect(canvasDesignPageHeaders("text/html", undefined, strict)["content-security-policy"]).toBe(
+      strict,
+    );
+  });
+
+  it("a result holding </script> cannot end the data island", () => {
+    const hostile =
+      '{"content":[{"type":"text","text":"</script><script>alert(1)</script>\u2028<!--"}]}';
+    const { html } = renderConnectorAppPage(app({ resultJson: hostile }));
+    const start = html.indexOf(`id="${CONNECTOR_APP_DATA_ISLAND_ID}">`);
+    const end = html.indexOf("</script>", start);
+    const body = html.slice(start, end);
+    expect(body).not.toContain("<");
+    expect(body).not.toContain("\u2028");
+    expect(island(html)).toMatchObject({ resultJson: hostile });
   });
 });

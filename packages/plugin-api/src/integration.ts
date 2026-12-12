@@ -3,6 +3,7 @@ import type {
   IntegrationCommand,
   IntegrationCredentialRequestResult,
   IntegrationObservation,
+  IntegrationPullRequestMergeFact,
 } from "@octant/contracts/integration";
 import type { ActivityKind, ActivityRecord } from "@octant/contracts/code-home-activity";
 
@@ -37,13 +38,39 @@ export interface IntegrationEventSource {
    * to skip or squash: every event is still there to read.
    */
   readonly heldWhileAway?: boolean;
+  /**
+   * True for a source whose rules a person can edit without a re-arm (its
+   * identity does not cover them), so a waiting event its window still covers
+   * but it no longer offers was left out under the edited rules and starts no
+   * run. Without it, every waiting event stays until it runs or leaves.
+   */
+  readonly judgesWaitingAgain?: boolean;
+  /**
+   * True for an append source that reads back, page by page, until it reaches
+   * `previousWindow`, so a burst between two looks leaves no gap. Its events
+   * may wait with no cap unless the routine sets `pendingLimit`, and its seen
+   * ids are only those still in its window or waiting, so it must never offer
+   * a row older than the previous window again. It reports `atLimit`
+   * only when it stopped before reaching the previous window.
+   */
+  readonly readsBack?: boolean;
   readonly current: () => boolean;
-  readonly read: (signal: AbortSignal) => Promise<
+  readonly read: (
+    signal: AbortSignal,
+    /** The ids of the previous complete look's window, when there was one. */
+    context?: { readonly previousWindow?: ReadonlyArray<string> },
+  ) => Promise<
     | {
         readonly kind: "complete";
         readonly events: ReadonlyArray<import("@octant/contracts").AutomationIntegrationEvent>;
         /** The complete bounded observation before event filters are applied. */
         readonly window?: import("@octant/contracts").AutomationEventSourceWindow;
+        /**
+         * Ids the source holds back for now and offers later (a burst it folds
+         * into its latest event), in neither `events` nor `window`. A routine's
+         * first look counts them as already there, so they never start its run.
+         */
+        readonly held?: ReadonlyArray<string>;
       }
     | {
         readonly kind: "unavailable";
@@ -150,7 +177,24 @@ export interface IntegrationActivitySource {
     card: IntegrationActivityCard,
     signal: AbortSignal,
   ) => Promise<IntegrationActivityAccount>;
+  /**
+   * The normalized login the source is signed in as on a forge host other
+   * than github.com, or undefined when it has no sign-in there. A host that
+   * reads other hosts reports each one, so a sign-in change on any of them
+   * ends the rows read under the previous one. A source without it reads
+   * github.com alone.
+   */
+  readonly hostAccount?: (host: string, signal: AbortSignal) => Promise<string | undefined>;
   readonly readRepository: (input: {
+    /**
+     * The forge host the repository lives on, such as an Enterprise host.
+     * Absent for a repository on github.com, so a source written before hosts
+     * were passed keeps reading the same repositories. On another host
+     * `account` is the login `hostAccount` reported for that host; the source
+     * reads, and counts the deliveries of, the account it is signed in as
+     * there.
+     */
+    readonly host?: string;
     readonly owner: string;
     readonly name: string;
     readonly card: IntegrationActivityCard;
@@ -160,6 +204,26 @@ export interface IntegrationActivitySource {
     readonly signal: AbortSignal;
   }) => Promise<IntegrationActivityObservation>;
 }
+
+/** Reads merge facts for the single repository and pull request admitted by the host. */
+export interface IntegrationPullRequestMergeSource {
+  readonly read: (input: {
+    /**
+     * The forge host the repository lives on, such as an Enterprise host.
+     * Absent for a repository on github.com, so a source written before hosts
+     * were passed keeps reading the same repositories.
+     */
+    readonly host?: string;
+    readonly owner: string;
+    readonly name: string;
+    readonly number: number;
+    readonly signal: AbortSignal;
+  }) => Promise<IntegrationPullRequestMergeFact>;
+}
+
+export type IntegrationSourceRegistration =
+  | { readonly kind: "registered"; readonly release: () => void }
+  | { readonly kind: "refused" };
 
 /**
  * The host port passed to an Integration plugin. It exposes only the narrow
@@ -176,7 +240,11 @@ export interface IntegrationHostPort {
   /** Register the integration's one read-only repository activity source. */
   readonly registerActivitySource?: (
     source: IntegrationActivitySource,
-  ) => { readonly kind: "registered"; readonly release: () => void } | { readonly kind: "refused" };
+  ) => IntegrationSourceRegistration;
+  /** Register a read-only pull request observation, without thread, credential or command authority. */
+  readonly registerPullRequestMergeSource?: (
+    source: IntegrationPullRequestMergeSource,
+  ) => IntegrationSourceRegistration;
   readonly fetch: (input: Request) => Promise<Response>;
   readonly requestCredential: (scope: string) => Promise<IntegrationCredentialRequestResult>;
   readonly beginPkceAuthorization: (

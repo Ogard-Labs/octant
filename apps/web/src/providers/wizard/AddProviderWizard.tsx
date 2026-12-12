@@ -555,7 +555,7 @@ export function AddProviderWizard(props: AddProviderWizardProps) {
       </div>
       <footer className="add-provider-wizard__foot">
         {step === "done" ? null : (
-          <OctantButton onClick={props.onClose} type="button" variant="ghost">
+          <OctantButton onClick={props.onClose} type="button" variant="outline">
             {afterCreate ? "Close" : "Cancel"}
           </OctantButton>
         )}

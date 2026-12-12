@@ -40,6 +40,29 @@ export interface OctantTooltipProps {
  * focus back to its trigger. Only the key that moves focus earns a tooltip.
  */
 let lastInput: "pointer" | "navigation" | "action" = "action";
+
+/**
+ * Marks a tooltip whose words wrap to more than one line, so it is drawn as a
+ * tooltip card with the large corner; a one-line label keeps the small one.
+ * A paragraph in the one-line chip's 8px corner read as a squared-off box.
+ */
+function markWrapped(popup: HTMLElement | null): (() => void) | undefined {
+  if (popup === null) return undefined;
+  const measure = () => {
+    const style = getComputedStyle(popup);
+    const line = Number.parseFloat(style.lineHeight) || Number.parseFloat(style.fontSize) * 1.25;
+    const inner =
+      popup.clientHeight -
+      Number.parseFloat(style.paddingTop || "0") -
+      Number.parseFloat(style.paddingBottom || "0");
+    popup.dataset.wrapped = line > 0 && inner > line * 1.5 ? "true" : "false";
+  };
+  measure();
+  if (typeof ResizeObserver === "undefined") return undefined;
+  const observer = new ResizeObserver(measure);
+  observer.observe(popup);
+  return () => observer.disconnect();
+}
 const NAVIGATION_KEYS = new Set([
   "Tab",
   "ArrowUp",
@@ -130,6 +153,7 @@ export function OctantTooltip(props: OctantTooltipProps) {
             ]
               .filter((name) => name !== "")
               .join(" ")}
+            ref={markWrapped}
             role="tooltip"
           >
             {props.label}

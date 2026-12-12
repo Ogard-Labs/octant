@@ -284,7 +284,10 @@ export function ImageGenerationSheet(props: ImageGenerationSheetProps) {
           )}
         </>
       )}
-      <div className="row">
+      <div className="octant-dialog__actions">
+        <OctantButton onClick={props.onClose} type="button" variant="outline">
+          Close
+        </OctantButton>
         {inFlight && props.onCancelJob !== undefined ? (
           <OctantButton onClick={props.onCancelJob} type="button" variant="secondary">
             Cancel
@@ -299,9 +302,6 @@ export function ImageGenerationSheet(props: ImageGenerationSheetProps) {
             Generate
           </OctantButton>
         )}
-        <OctantButton onClick={props.onClose} type="button" variant="ghost">
-          Close
-        </OctantButton>
       </div>
     </form>
   );

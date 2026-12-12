@@ -141,6 +141,16 @@
   --surface-table-columns: minmax(0, 1fr) 7.5rem 7.5rem 2.75rem 2rem;
 }
 
+.automation-center__group-heading {
+  padding: var(--oct-space-2) var(--oct-space-3);
+  border-bottom: 1px solid var(--oct-border-faint);
+  background: color-mix(in oklab, var(--octant-text-strong) 1.5%, transparent);
+}
+
+.automation-center__group:last-child .surface-table__row:last-child {
+  border-bottom: 0;
+}
+
 .automation-center__totals {
   flex: none;
   white-space: nowrap;
@@ -388,7 +398,7 @@
   padding: 0.4rem 0.6rem;
   border: 1px solid var(--oct-border);
   border-radius: var(--oct-radius-sm);
-  color: var(--oct-warn-fg);
+  color: var(--octant-warning-text);
   font-size: var(--oct-text-base);
 }
 
@@ -449,7 +459,7 @@
 }
 
 .automation-history__status[data-run-lifecycle="failed"] {
-  color: var(--oct-warn-fg);
+  color: var(--oct-danger-fg);
 }
 
 .automation-history__failure {
@@ -463,9 +473,12 @@
   overflow-wrap: anywhere;
 }
 
-.automation-history__result[data-run-result="needs-attention"],
+.automation-history__result[data-run-result="needs-attention"] {
+  color: var(--octant-warning-text);
+}
+
 .automation-history__result[data-run-result="failed"] {
-  color: var(--oct-warn-fg);
+  color: var(--oct-danger-fg);
 }
 
 .automation-editor {
@@ -489,9 +502,9 @@
 
 .automation-editor__problems {
   padding: 0.45rem 0.6rem;
-  border: 1px solid var(--oct-warn-fg);
+  border: 1px solid var(--oct-hairline);
   border-radius: var(--oct-radius-sm);
-  color: var(--oct-warn-fg);
+  color: var(--oct-fg);
 }
 
 .automation-editor__problems ul {
@@ -704,7 +717,27 @@
   border-bottom: 1px solid var(--oct-hairline);
 }
 
+.automation-file-source {
+  --octant-dialog-width: 560px;
+  display: flex;
+  flex-direction: column;
+  gap: var(--oct-space-3);
+}
+
 .automation-file-source code {
   overflow-wrap: anywhere;
   white-space: normal;
+}
+
+/* A delivery's headers, body and prompt can hold lines far wider than the
+   dialog; wrapped, every line can be read, and a long block scrolls. */
+.automation-webhook-delivery pre {
+  max-height: 16rem;
+  overflow: auto;
+  margin: 0;
+  font-family: var(--oct-font-mono);
+  font-size: var(--oct-text-xs);
+  line-height: var(--oct-leading-code);
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
 }

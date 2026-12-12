@@ -11,6 +11,7 @@ import {
   type ThreadSecretLifetime,
 } from "@octant/contracts/thread-secrets";
 import { Schema } from "effect";
+import { WEBHOOK_SECRET_CONSUMER } from "../automation/routineProposalTools";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { applyMigrations, MIGRATIONS } from "../persistence/migrations";
 import { Journal } from "../persistence/journal";
@@ -70,6 +71,10 @@ function host(
     readonly hold?: (value: string) => () => void;
     readonly uuid?: () => string;
     readonly remembered?: RememberedThreadSecrets;
+    readonly readThreadTaint?: (threadId: string) => {
+      readonly externalContentIngested: boolean;
+      readonly version: number;
+    };
   } = {},
 ) {
   const state = {
@@ -102,6 +107,7 @@ function host(
     hold: options.hold ?? holdSecretValue,
     ...(read === undefined ? {} : { readReference: (reference) => read(reference.reference) }),
     ...(options.remembered === undefined ? {} : { remembered: options.remembered }),
+    ...(options.readThreadTaint === undefined ? {} : { readThreadTaint: options.readThreadTaint }),
     onAsked: (ask) => state.asked.push(ask),
   });
   services.push(service);
@@ -171,8 +177,9 @@ const grant = async (
   context: ReturnType<typeof host>,
   input = request(),
   over: Parameters<typeof save>[1] = {},
+  caller = context.caller,
 ) => {
-  const asked = context.service.request(context.caller, input);
+  const asked = context.service.request(caller, input);
   expect(await save(context.service, over)).toEqual({ status: "accepted" });
   return decodeResult(await asked);
 };
@@ -453,6 +460,63 @@ describe("the card", () => {
     expect(records()).toEqual([]);
   });
 
+  it("closes a waiting card when a message is sent now, and tells the agent one is coming", async () => {
+    const context = host();
+    const asked = context.service.request(context.caller, request());
+    const { id } = card(context.service);
+    context.service.closedByMessage(THREAD);
+    expect(await asked).toMatchObject({
+      status: "cancelled",
+      note: expect.stringMatching(/message was sent in this thread/i),
+    });
+    expect(
+      await context.service.answer(WINDOW, THREAD, { id, action: "decline" }, { paired: false }),
+    ).toEqual({ status: "gone" });
+  });
+
+  it("leaves a card that is saving its answer, and another thread's card", async () => {
+    let finish: (value: CredentialRequestResolution) => void = () => undefined;
+    const context = host({ read: () => new Promise((resolve) => (finish = resolve)) });
+    const asked = context.service.request(context.caller, request());
+    const answered = save(context.service, {
+      fields: [
+        {
+          name: "DEPLOY_TOKEN",
+          source: "onepassword",
+          store: "onepassword",
+          reference: "op://Private/Deploy/credential",
+          freshEachUse: false,
+        },
+      ],
+    });
+    const other = context.service.request(
+      { ...context.caller, threadId: OTHER_THREAD },
+      request({ name: "OTHER" }),
+    );
+    expect(card(context.service).state).toBe("saving");
+    context.service.closedByMessage(THREAD);
+    expect(card(context.service, OTHER_THREAD).state).toBe("pending");
+    finish({ status: "read", value: VALUE });
+    expect(await answered).toEqual({ status: "accepted" });
+    expect(await asked).toMatchObject({ status: "saved" });
+    context.service.closedByMessage(OTHER_THREAD);
+    expect(await other).toMatchObject({ status: "cancelled" });
+  });
+
+  it("keeps a closed card as a Closed line until its turn ends", async () => {
+    const context = host();
+    const asked = context.service.request(context.caller, request());
+    context.service.closedByMessage(THREAD);
+    await asked;
+    const view = decodeThreadSecretsView(context.service.view(WINDOW, THREAD));
+    expect(view.requests.map(({ name, state }) => [name, state])).toEqual([
+      ["DEPLOY_TOKEN", "cancelled"],
+    ]);
+    expect(records()).toEqual([]);
+    context.service.turnEnded(THREAD, "turn");
+    expect(context.service.view(WINDOW, THREAD).requests).toEqual([]);
+  });
+
   it("tells the agent not to ask again after a decline", async () => {
     const context = host();
     const asked = context.service.request(context.caller, request());
@@ -551,6 +615,109 @@ describe("a 1Password answer", () => {
     context.service.close();
     expect(redactHostSecrets("rotated-Value-9")).toBe("rotated-Value-9");
   });
+
+  it("forces fresh-each-use and writes no file for a 1Password OTP reference, including when remembered", async () => {
+    const codes = ["111222", "333444", "555666", "777888", "999000"];
+    let reads = 0;
+    const stored = new Map<string, string>();
+    const rememberedStore = new RememberedThreadSecrets({
+      journal: threadSecretMemoryJournal({
+        journal,
+        connection,
+        uuid: () => crypto.randomUUID(),
+        now: () => NOW,
+      }),
+      store: {
+        set: async (id, value) => void stored.set(id, value),
+        resolve: async (id) => {
+          const value = stored.get(id);
+          if (value === undefined) throw new Error("Missing.");
+          return value;
+        },
+        delete: async (id) => void stored.delete(id),
+      },
+      uuid: () => crypto.randomUUID(),
+    });
+    const context = host({
+      remembered: rememberedStore,
+      read: async () => ({ status: "read", value: codes[reads++] ?? "000000" }),
+    });
+    const otpField = {
+      name: "TOTP_CODE",
+      source: "onepassword",
+      store: "onepassword",
+      reference: "op://Private/Staging/one-time password?attribute=otp",
+      freshEachUse: false,
+    } as const;
+    const otpRequest = request({ name: "TOTP_CODE", kind: "token", delivery: "file" });
+    const firstGrant = await grant(context, otpRequest, {
+      lifetime: "remember",
+      fields: [otpField],
+    });
+    expect(firstGrant).toMatchObject({ status: "saved", delivery: "each-use" });
+    expect(existsSync(join(root, THREAD, "TOTP_CODE"))).toBe(false);
+
+    const firstLoan = await context.service.lend({
+      caller: context.caller,
+      names: ["TOTP_CODE"],
+      signal: new AbortController().signal,
+    });
+    if (firstLoan.status !== "lent") throw new Error("Expected lent OTP.");
+    expect(firstLoan.start()).toBe(true);
+    expect(firstLoan.environment).toEqual({ OCTANT_SECRET_TOTP_CODE: "333444" });
+    firstLoan.done();
+
+    const secondLoan = await context.service.lend({
+      caller: context.caller,
+      names: ["TOTP_CODE"],
+      signal: new AbortController().signal,
+    });
+    if (secondLoan.status !== "lent") throw new Error("Expected second lent OTP.");
+    expect(secondLoan.start()).toBe(true);
+    expect(secondLoan.environment).toEqual({ OCTANT_SECRET_TOTP_CODE: "555666" });
+    secondLoan.done();
+
+    // Reuse the remembered OTP reference in a fresh thread: it must still read fresh per use.
+    context.service.withdrawThread(THREAD);
+    const reasked = context.service.request(context.caller, otpRequest);
+    const { id, remembered } = card(context.service);
+    expect(remembered).toHaveLength(1);
+    expect(
+      await context.service.answer(
+        WINDOW,
+        THREAD,
+        {
+          id,
+          action: "save",
+          lifetime: "1-hour",
+          fields: [
+            {
+              name: "TOTP_CODE",
+              source: "remembered",
+              rememberedId: remembered[0]?.id ?? "",
+            },
+          ],
+        },
+        { paired: false },
+      ),
+    ).toEqual({ status: "accepted" });
+    expect(decodeResult(await reasked)).toMatchObject({
+      status: "saved",
+      delivery: "each-use",
+    });
+    expect(existsSync(join(root, THREAD, "TOTP_CODE"))).toBe(false);
+
+    const thirdLoan = await context.service.lend({
+      caller: context.caller,
+      names: ["TOTP_CODE"],
+      signal: new AbortController().signal,
+    });
+    if (thirdLoan.status !== "lent") throw new Error("Expected remembered lent OTP.");
+    expect(thirdLoan.start()).toBe(true);
+    expect(thirdLoan.environment).toEqual({ OCTANT_SECRET_TOTP_CODE: "999000" });
+    thirdLoan.done();
+    expect(reads).toBe(5);
+  });
 });
 
 describe("a one-use handle", () => {
@@ -595,6 +762,52 @@ describe("a one-use handle", () => {
       "thread-secret.granted",
       "thread-secret.used",
     ]);
+  });
+
+  it("goes only to a consumer whose purpose it was requested for, which the card names", async () => {
+    const context = host();
+    // The consumer a webhook endpoint's secret is redeemed through.
+    const signing = WEBHOOK_SECRET_CONSUMER;
+    context.service.registerConsumer(signing);
+    const spend = (handle: string) =>
+      context.service.redeem({
+        consumerId: signing.id,
+        caller: context.caller,
+        handle,
+        signal: new AbortController().signal,
+      });
+    // A handle asked for something else is refused, and is not spent.
+    const other = handleOf(await grant(context, request({ delivery: "handle" })));
+    expect(
+      context.service.inspectHandle({
+        consumerId: signing.id,
+        caller: context.caller,
+        handle: other,
+        signal: new AbortController().signal,
+      }),
+    ).toEqual({ status: "refused", failure: "other-purpose" });
+    expect(await spend(other)).toEqual({ status: "refused", failure: "other-purpose" });
+    // Asking again with the purpose opens a card, rather than reissuing the
+    // secret that was given for something else.
+    const asked = context.service.request(
+      context.caller,
+      request({ delivery: "handle", purpose: "webhook-signing-secret" }),
+    );
+    expect(card(context.service).purpose).toBe("webhook-signing-secret");
+    expect(await save(context.service)).toEqual({ status: "accepted" });
+    const signingHandle = handleOf(decodeResult(await asked));
+    // A consumer with no purpose cannot spend it either: the person gave it as
+    // a signing secret, not for typing into a page.
+    context.service.registerConsumer(CONSUMER);
+    expect(
+      context.service.inspectHandle({
+        consumerId: CONSUMER.id,
+        caller: context.caller,
+        handle: signingHandle,
+        signal: new AbortController().signal,
+      }),
+    ).toEqual({ status: "refused", failure: "other-purpose" });
+    expect(await spend(signingHandle)).toMatchObject({ status: "redeemed", value: VALUE });
   });
 
   it("is handed to one of two redeemers that race", async () => {
@@ -862,6 +1075,45 @@ describe("a secret lent to one command", () => {
     reference: "op://Private/Deploy/credential",
     freshEachUse: true,
   } as const;
+
+  it("never lends a secret asked for a purpose, even when the request named no delivery", async () => {
+    const context = host();
+    const asked = context.service.request(
+      context.caller,
+      decodeInput({
+        operation: "request-secret",
+        name: "WH",
+        label: "Signing secret",
+        kind: "token",
+        reason: "Sign the endpoint's deliveries.",
+        purpose: "webhook-signing-secret",
+      }),
+    );
+    // The card says it is a handle, which is true: no file and no variable.
+    expect(card(context.service)).toMatchObject({
+      delivery: "handle",
+      purpose: "webhook-signing-secret",
+    });
+    expect(await save(context.service)).toEqual({ status: "accepted" });
+    expect(decodeResult(await asked)).toMatchObject({ status: "saved", delivery: "handle" });
+    expect(existsSync(join(root, THREAD))).toBe(false);
+    expect(await lend(context, ["WH"])).toEqual({ status: "refused", failure: "unavailable" });
+    // A purpose with any other stated delivery is refused before a card opens.
+    expect(
+      await context.service.request(context.caller, {
+        ...decodeInput({
+          operation: "request-secret",
+          name: "WH2",
+          label: "Signing secret",
+          kind: "token",
+          reason: "Sign the endpoint's deliveries.",
+          delivery: "handle",
+          purpose: "webhook-signing-secret",
+        }),
+        delivery: "file",
+      }),
+    ).toMatchObject({ status: "refused" });
+  });
 
   it.each([
     ["Strict", { mode: "code", strict: true, commandsConfined: true }, "this-turn"],
@@ -1499,7 +1751,7 @@ describe("what an agent cannot arrange", () => {
       context.caller,
       request({ kind: "account-password", delivery: "handle" }),
     );
-    expect(card(context.service).defaultLifetime).toBe("24-hours");
+    expect(card(context.service).defaultLifetime).toBe("this-turn");
   });
 });
 
@@ -1605,10 +1857,10 @@ describe("a host with trouble", () => {
         },
       },
     });
-    await grant(context);
+    await grant(context, request(), { lifetime: "this-turn" });
     const [before] = context.service.active();
     full = true;
-    void context.service.request(context.caller, request({ kind: "account-password" }));
+    void context.service.request({ ...context.caller, turnId: "turn-2" }, request());
     expect(await save(context.service, { value: "second-Value-1" })).toMatchObject({
       status: "refused",
     });
@@ -1850,5 +2102,714 @@ describe("a grant that cannot be completed", () => {
       { name: "thread-secret.granted" },
       { name: "thread-secret.revoked", cause: "delivery-failed" },
     ]);
+  });
+});
+
+describe("browser and computer handle binding", () => {
+  const browserConsumer = {
+    id: "browser",
+    label: "Browser",
+    purpose: "browser-type-secret",
+  } as const;
+  const computerConsumer = {
+    id: "octant.computer-use",
+    label: "Computer use",
+    purpose: "computer-type-secret",
+  } as const;
+
+  it("binds a browser-type-secret handle to its site origin, refuses wrong origins and other consumers, and does not reuse across sites", async () => {
+    let openOrigin: string | undefined = "https://staging.example.com";
+    const context = host();
+    const caller = { ...context.caller, browserOrigin: () => openOrigin };
+    context.service.registerConsumer(browserConsumer);
+    context.service.registerConsumer(computerConsumer);
+
+    // Refuses a url whose origin disagrees with the currently open Browser page.
+    expect(
+      await context.service.request(
+        caller,
+        request({
+          delivery: "handle",
+          purpose: "browser-type-secret",
+          url: "https://other.example.com/login",
+        }),
+      ),
+    ).toMatchObject({ status: "refused", failure: "origin-mismatch" });
+
+    // Refuses when neither an open Browser page nor a url names a site.
+    openOrigin = undefined;
+    expect(
+      await context.service.request(
+        caller,
+        request({ delivery: "handle", purpose: "browser-type-secret" }),
+      ),
+    ).toMatchObject({ status: "refused", failure: "unavailable" });
+
+    // Binds to the open Browser page's exact origin, defaults to this-turn, and shows targetOrigin on the card.
+    openOrigin = "https://staging.example.com";
+    const asked = context.service.request(
+      caller,
+      request({
+        delivery: "handle",
+        purpose: "browser-type-secret",
+        fields: [
+          { name: "EMAIL", label: "Email", secret: false },
+          { name: "PASSWORD", label: "Password", secret: true },
+        ],
+      }),
+    );
+    const pendingCard = card(context.service);
+    expect(pendingCard.targetOrigin).toBe("https://staging.example.com");
+    expect(pendingCard.defaultLifetime).toBe("this-turn");
+    expect(
+      await save(context.service, {
+        fields: [
+          { name: "EMAIL", source: "pasted", value: "person@example.com" },
+          { name: "PASSWORD", source: "pasted", value: VALUE },
+        ],
+      }),
+    ).toEqual({ status: "accepted" });
+    const saved = decodeResult(await asked);
+    if (saved.status !== "saved" || !("handles" in saved)) throw new Error("No handles.");
+    const emailHandle = saved.handles["EMAIL"] ?? "";
+    const passwordHandle = saved.handles["PASSWORD"] ?? "";
+
+    // Computer use cannot redeem a browser-type-secret handle.
+    expect(
+      context.service.inspectHandle({
+        consumerId: computerConsumer.id,
+        caller,
+        handle: passwordHandle,
+        signal: new AbortController().signal,
+      }),
+    ).toEqual({ status: "refused", failure: "other-purpose" });
+
+    // Wrong origin is refused without spending the handle.
+    expect(
+      await context.service.redeem({
+        consumerId: browserConsumer.id,
+        caller,
+        handle: passwordHandle,
+        origin: "https://evil.example.com",
+        signal: new AbortController().signal,
+      }),
+    ).toEqual({ status: "refused", failure: "origin-mismatch" });
+
+    // Matching origin exposes field secrecy and redeems cleanly.
+    expect(
+      context.service.inspectHandle({
+        consumerId: browserConsumer.id,
+        caller,
+        handle: emailHandle,
+        origin: "https://staging.example.com",
+        signal: new AbortController().signal,
+      }),
+    ).toEqual({ status: "available", label: "Email", secret: false });
+    expect(
+      await context.service.redeem({
+        consumerId: browserConsumer.id,
+        caller,
+        handle: passwordHandle,
+        origin: "https://staging.example.com",
+        signal: new AbortController().signal,
+      }),
+    ).toMatchObject({ status: "redeemed", value: VALUE, secret: true });
+
+    // Moving to another origin opens a new card instead of reusing via #stillGranted.
+    openOrigin = "https://prod.example.com";
+    const second = context.service.request(
+      caller,
+      request({
+        delivery: "handle",
+        purpose: "browser-type-secret",
+        fields: [
+          { name: "EMAIL", label: "Email", secret: false },
+          { name: "PASSWORD", label: "Password", secret: true },
+        ],
+      }),
+    );
+    expect(card(context.service).targetOrigin).toBe("https://prod.example.com");
+    context.stop.abort();
+    expect(await second).toMatchObject({ status: "cancelled" });
+  });
+
+  it("defaults omitted delivery to environment with no file on disk and opens a card before widening to a file", async () => {
+    const context = host();
+    const asked = context.service.request(
+      context.caller,
+      decodeInput({
+        operation: "request-secret",
+        name: "DEPLOY_TOKEN",
+        label: "Deploy token",
+        kind: "token",
+        reason: "Run the deploy script.",
+      }),
+    );
+    expect(card(context.service).delivery).toBe("environment");
+    expect(await save(context.service, { lifetime: "1-hour" })).toEqual({ status: "accepted" });
+    expect(decodeResult(await asked)).toEqual({
+      status: "saved",
+      name: "DEPLOY_TOKEN",
+      delivery: "environment",
+      env: "OCTANT_SECRET_DEPLOY_TOKEN",
+    });
+    expect(existsSync(join(root, THREAD, "DEPLOY_TOKEN"))).toBe(false);
+
+    // Asking again for environment reuses silently without a second card.
+    expect(
+      decodeResult(
+        await context.service.request(
+          context.caller,
+          decodeInput({
+            operation: "request-secret",
+            name: "DEPLOY_TOKEN",
+            label: "Deploy token",
+            kind: "token",
+            reason: "Run another deploy command.",
+          }),
+        ),
+      ),
+    ).toEqual({
+      status: "saved",
+      name: "DEPLOY_TOKEN",
+      delivery: "environment",
+      env: "OCTANT_SECRET_DEPLOY_TOKEN",
+    });
+
+    // Upgrading an environment-only grant to delivery file opens a new card instead of widening silently.
+    const widened = context.service.request(context.caller, request({ delivery: "file" }));
+    expect(card(context.service).delivery).toBe("file");
+    context.stop.abort();
+    expect(await widened).toMatchObject({ status: "cancelled" });
+  });
+
+  it("keeps account passwords off disk, caps them at 1 hour, and defaults them to this turn", async () => {
+    const context = host();
+    const asked = context.service.request(
+      context.caller,
+      request({ kind: "account-password", delivery: "file" }),
+    );
+    expect(card(context.service)).toMatchObject({
+      delivery: "environment",
+      lifetimes: ["this-command", "this-turn", "1-hour"],
+      defaultLifetime: "this-turn",
+    });
+    expect(await save(context.service, { lifetime: "24-hours" })).toEqual({
+      status: "refused",
+      failure: "lifetime-not-offered",
+    });
+    expect(await save(context.service, { lifetime: "1-hour" })).toEqual({ status: "accepted" });
+    expect(decodeResult(await asked)).toEqual({
+      status: "saved",
+      name: "DEPLOY_TOKEN",
+      delivery: "environment",
+      env: "OCTANT_SECRET_DEPLOY_TOKEN",
+    });
+    expect(existsSync(join(root, THREAD, "DEPLOY_TOKEN"))).toBe(false);
+  });
+
+  it("blocks silent reuse after new outside content arrives below Full access or under Strict, while keeping Full access reuse outside Strict", async () => {
+    const context = host();
+    context.state.authority = {
+      mode: "code",
+      strict: false,
+      commandsConfined: false,
+      fullAccess: false,
+      externalContentIngested: false,
+      externalContentVersion: 0,
+    };
+    const envRequest = request({ delivery: "environment" });
+    await grant(context, envRequest, { lifetime: "1-hour" });
+
+    // No new outside content -> silent reuse.
+    expect(await context.service.request(context.caller, envRequest)).toMatchObject({
+      status: "saved",
+      delivery: "environment",
+    });
+
+    // Outside content arrives after grant -> below Full access opens a fresh card.
+    context.state.authority = {
+      ...context.state.authority,
+      externalContentIngested: true,
+      externalContentVersion: 1,
+    };
+    const afterTaint = context.service.request(context.caller, envRequest);
+    expect(waiting(context.service)).toHaveLength(1);
+    expect(await save(context.service, { lifetime: "1-hour" })).toEqual({ status: "accepted" });
+    expect(await afterTaint).toMatchObject({ status: "saved", delivery: "environment" });
+
+    // Granted while already at version 1 -> no new outside content since grant -> silent reuse.
+    expect(await context.service.request(context.caller, envRequest)).toMatchObject({
+      status: "saved",
+      delivery: "environment",
+    });
+
+    // More outside content arrives (version 2): Full access outside Strict still reuses silently.
+    context.state.authority = {
+      ...context.state.authority,
+      fullAccess: true,
+      strict: false,
+      externalContentIngested: true,
+      externalContentVersion: 2,
+    };
+    expect(await context.service.request(context.caller, envRequest)).toMatchObject({
+      status: "saved",
+      delivery: "environment",
+    });
+
+    // Under Strict, even Full access opens a fresh card on new outside content.
+    context.state.authority = {
+      ...context.state.authority,
+      fullAccess: true,
+      strict: true,
+      externalContentIngested: true,
+      externalContentVersion: 2,
+    };
+    const underStrict = context.service.request(context.caller, envRequest);
+    expect(waiting(context.service)).toHaveLength(1);
+    context.stop.abort();
+    expect(await underStrict).toMatchObject({ status: "cancelled" });
+  });
+
+  it("refuses run-with-secret loans and non-origin-bound handle consumers after new outside content via host readThreadTaint while preserving multi-field Browser handle redemption", async () => {
+    let taint = { externalContentIngested: false, version: 0 };
+    const context = host({ readThreadTaint: () => taint });
+    context.service.registerConsumer({
+      id: "computer",
+      label: "Computer use",
+      purpose: "computer-type-secret",
+    });
+    context.service.registerConsumer({
+      id: "webhook",
+      label: "Webhook endpoint",
+      purpose: "webhook-signing-secret",
+    });
+    context.service.registerConsumer({
+      id: "browser",
+      label: "Browser",
+      purpose: "browser-type-secret",
+    });
+    // Production consumer callers supply mode/strict/fullAccess without duplicating taint fields.
+    const consumerState = { strict: false, fullAccess: false };
+    const consumerCaller: ThreadSecretCaller = {
+      windowId: WINDOW,
+      threadId: THREAD,
+      turnId: "turn",
+      authority: () => ({
+        mode: "code",
+        strict: consumerState.strict,
+        commandsConfined: false,
+        fullAccess: consumerState.fullAccess,
+      }),
+      signal: context.stop.signal,
+    };
+    context.state.authority = {
+      mode: "code",
+      strict: false,
+      commandsConfined: false,
+      fullAccess: false,
+    };
+
+    const envRequest = request({ delivery: "environment" });
+    await grant(context, envRequest, { lifetime: "1-hour" });
+
+    const grantHandle = async (
+      name: string,
+      purpose: "computer-type-secret" | "webhook-signing-secret" | "browser-type-secret",
+    ) => {
+      const caller =
+        purpose === "browser-type-secret"
+          ? { ...context.caller, browserOrigin: () => "https://staging.example.com" }
+          : context.caller;
+      const asked = context.service.request(caller, request({ name, delivery: "handle", purpose }));
+      expect(await save(context.service, { lifetime: "this-turn" })).toEqual({
+        status: "accepted",
+      });
+      const savedHandle = decodeResult(await asked);
+      expect(savedHandle.status).toBe("saved");
+      return savedHandle.status === "saved" && "handle" in savedHandle ? savedHandle.handle : "";
+    };
+
+    const computerHandle = await grantHandle("MAC_PASSWORD", "computer-type-secret");
+    const webhookHandle = await grantHandle("HOOK_SECRET", "webhook-signing-secret");
+    const browserHandle = await grantHandle("LOGIN_PASSWORD", "browser-type-secret");
+
+    // Before new outside content, loans and consumer handles are available.
+    expect(
+      context.service.refusesLoan(context.caller, ["DEPLOY_TOKEN"], context.stop.signal),
+    ).toBeUndefined();
+    expect(
+      context.service.inspectHandle({
+        consumerId: "computer",
+        caller: consumerCaller,
+        handle: computerHandle,
+        signal: context.stop.signal,
+      }),
+    ).toMatchObject({ status: "available" });
+    expect(
+      context.service.inspectHandle({
+        consumerId: "webhook",
+        caller: consumerCaller,
+        handle: webhookHandle,
+        signal: context.stop.signal,
+      }),
+    ).toMatchObject({ status: "available" });
+
+    // Outside content arrives after grant -> below Full access refuses loans and
+    // non-origin-bound consumers (Computer use, webhook) even when their callers omit taint fields.
+    taint = { externalContentIngested: true, version: 1 };
+    expect(context.service.refusesLoan(context.caller, ["DEPLOY_TOKEN"], context.stop.signal)).toBe(
+      "expired",
+    );
+    expect(
+      await context.service.lend({
+        caller: context.caller,
+        names: ["DEPLOY_TOKEN"],
+        signal: context.stop.signal,
+      }),
+    ).toEqual({ status: "refused", failure: "expired" });
+    expect(
+      context.service.inspectHandle({
+        consumerId: "computer",
+        caller: consumerCaller,
+        handle: computerHandle,
+        signal: context.stop.signal,
+      }),
+    ).toEqual({ status: "refused", failure: "expired" });
+    expect(
+      await context.service.redeem({
+        consumerId: "computer",
+        caller: consumerCaller,
+        handle: computerHandle,
+        signal: context.stop.signal,
+      }),
+    ).toEqual({ status: "refused", failure: "expired" });
+    expect(
+      context.service.inspectHandle({
+        consumerId: "webhook",
+        caller: consumerCaller,
+        handle: webhookHandle,
+        signal: context.stop.signal,
+      }),
+    ).toEqual({ status: "refused", failure: "expired" });
+
+    // An already-issued one-use Browser handle stays redeemable on its exact bound
+    // origin (so multi-field and 2-step logins survive their own page observation),
+    // while re-requesting via #stillGranted still opens a fresh card.
+    expect(
+      context.service.inspectHandle({
+        consumerId: "browser",
+        caller: consumerCaller,
+        handle: browserHandle,
+        origin: "https://staging.example.com",
+        signal: context.stop.signal,
+      }),
+    ).toMatchObject({ status: "available" });
+    const reaskedBrowser = context.service.request(
+      { ...context.caller, browserOrigin: () => "https://staging.example.com" },
+      request({
+        name: "LOGIN_PASSWORD",
+        delivery: "handle",
+        purpose: "browser-type-secret",
+      }),
+    );
+    expect(waiting(context.service)).toHaveLength(1);
+    expect(
+      await context.service.answer(
+        WINDOW,
+        THREAD,
+        { id: card(context.service).id, action: "decline" },
+        { paired: false },
+      ),
+    ).toEqual({ status: "accepted" });
+    expect(await reaskedBrowser).toMatchObject({ status: "declined" });
+
+    // Full access outside Strict still permits loans and consumer handles after outside content.
+    context.state.authority = { ...context.state.authority, fullAccess: true, strict: false };
+    consumerState.fullAccess = true;
+    consumerState.strict = false;
+    const fullLoan = await context.service.lend({
+      caller: context.caller,
+      names: ["DEPLOY_TOKEN"],
+      signal: context.stop.signal,
+    });
+    expect(fullLoan.status).toBe("lent");
+    if (fullLoan.status === "lent") fullLoan.done();
+    const fullComputer = await context.service.redeem({
+      consumerId: "computer",
+      caller: consumerCaller,
+      handle: computerHandle,
+      signal: context.stop.signal,
+    });
+    expect(fullComputer).toMatchObject({ status: "redeemed" });
+    if (fullComputer.status === "redeemed") fullComputer.done();
+
+    // Under Strict, even Full access refuses pre-taint loans and consumer handles.
+    context.state.authority = { ...context.state.authority, fullAccess: true, strict: true };
+    consumerState.fullAccess = true;
+    consumerState.strict = true;
+    expect(
+      await context.service.lend({
+        caller: context.caller,
+        names: ["DEPLOY_TOKEN"],
+        signal: context.stop.signal,
+      }),
+    ).toEqual({ status: "refused", failure: "expired" });
+    expect(
+      context.service.inspectHandle({
+        consumerId: "webhook",
+        caller: consumerCaller,
+        handle: webhookHandle,
+        signal: context.stop.signal,
+      }),
+    ).toEqual({ status: "refused", failure: "expired" });
+
+    // Confirming on a fresh card advances grantedTaintVersion and permits lending again.
+    const refreshed = context.service.request(context.caller, envRequest);
+    expect(await save(context.service, { lifetime: "this-turn" })).toEqual({ status: "accepted" });
+    expect(await refreshed).toMatchObject({ status: "saved" });
+    const afterRefresh = await context.service.lend({
+      caller: context.caller,
+      names: ["DEPLOY_TOKEN"],
+      signal: context.stop.signal,
+    });
+    expect(afterRefresh.status).toBe("lent");
+    if (afterRefresh.status === "lent") afterRefresh.done();
+  });
+
+  it("treats a stored or remembered value in a non-secret handle field as secret when inspecting and redeeming", async () => {
+    const context = host({
+      read: async () => ({ status: "read", value: "stored-secret-value" }),
+    });
+    context.service.registerConsumer({
+      id: "browser",
+      label: "Browser",
+      purpose: "browser-type-secret",
+    });
+    const browserCaller = {
+      ...context.caller,
+      browserOrigin: () => "https://staging.example.com",
+    };
+    const asked = context.service.request(
+      browserCaller,
+      request({
+        name: "LOGIN_FIELDS",
+        delivery: "handle",
+        purpose: "browser-type-secret",
+        fields: [
+          { name: "EMAIL", label: "Email", secret: false },
+          { name: "CODE", label: "Code", secret: false },
+        ],
+      }),
+    );
+    const id = card(context.service).id;
+    expect(
+      await context.service.answer(
+        "window",
+        THREAD,
+        {
+          id,
+          action: "save",
+          lifetime: "this-turn",
+          fields: [
+            { name: "EMAIL", source: "pasted", value: "person@example.com" },
+            {
+              name: "CODE",
+              source: "onepassword",
+              store: "onepassword",
+              reference: "op://Private/Login/code",
+              freshEachUse: false,
+            },
+          ],
+        },
+        { paired: false },
+      ),
+    ).toEqual({ status: "accepted" });
+    const saved = decodeResult(await asked);
+    expect(saved.status).toBe("saved");
+    const handles = saved.status === "saved" && "handles" in saved ? saved.handles : {};
+    expect(
+      context.service.inspectHandle({
+        consumerId: "browser",
+        caller: browserCaller,
+        handle: handles["EMAIL"] ?? "",
+        origin: "https://staging.example.com",
+        signal: context.stop.signal,
+      }),
+    ).toMatchObject({ status: "available", secret: false });
+    expect(
+      context.service.inspectHandle({
+        consumerId: "browser",
+        caller: browserCaller,
+        handle: handles["CODE"] ?? "",
+        origin: "https://staging.example.com",
+        signal: context.stop.signal,
+      }),
+    ).toMatchObject({ status: "available", secret: true });
+    const redeemedCode = await context.service.redeem({
+      consumerId: "browser",
+      caller: browserCaller,
+      handle: handles["CODE"] ?? "",
+      origin: "https://staging.example.com",
+      signal: context.stop.signal,
+    });
+    expect(redeemedCode).toMatchObject({ status: "redeemed", secret: true });
+    if (redeemedCode.status === "redeemed") redeemedCode.done();
+  });
+
+  it("shows a child's card on its parent thread while keeping granted secrets isolated to the child run", async () => {
+    const context = host();
+    const childRunId = "child-run-1";
+    const childCaller: ThreadSecretCaller = {
+      ...context.caller,
+      threadId: childRunId,
+      cardThreadId: THREAD,
+      cardReasonPrefix: "Subagent (implementer)",
+      turnId: childRunId,
+    };
+    const asked = context.service.request(childCaller, request({ delivery: "environment" }));
+
+    // Card appears on the parent thread's view and Needs you list under the parent thread id.
+    const parentView = decodeThreadSecretsView(context.service.view(WINDOW, THREAD));
+    expect(parentView.requests).toHaveLength(1);
+    expect(parentView.requests[0]).toMatchObject({
+      threadId: THREAD,
+      reason: "Subagent (implementer): Publish the preview build.",
+    });
+    expect(waiting(context.service)).toMatchObject([{ threadId: THREAD }]);
+
+    // Talking to the parent thread does not cancel a running child's waiting card.
+    context.service.closedByMessage(THREAD);
+    expect(waiting(context.service)).toHaveLength(1);
+
+    // Answering the card on the parent thread grants the secret only to the child run.
+    expect(await save(context.service)).toEqual({ status: "accepted" });
+    expect(decodeResult(await asked)).toMatchObject({ status: "saved", delivery: "environment" });
+
+    // The child can lend its secret; the parent thread cannot.
+    const parentLoan = await context.service.lend({
+      caller: context.caller,
+      names: ["DEPLOY_TOKEN"],
+      signal: context.stop.signal,
+    });
+    expect(parentLoan).toEqual({ status: "refused", failure: "expired" });
+
+    // The parent thread's active-secrets panel shows the child's grant and can revoke it.
+    const parentActive = decodeThreadSecretsView(context.service.view(WINDOW, THREAD)).active;
+    expect(parentActive).toHaveLength(1);
+    expect(parentActive[0]).toMatchObject({ threadId: childRunId, name: "DEPLOY_TOKEN" });
+
+    const childLoan = await context.service.lend({
+      caller: childCaller,
+      names: ["DEPLOY_TOKEN"],
+      signal: context.stop.signal,
+    });
+    if (childLoan.status !== "lent") throw new Error("Expected child secret loan.");
+    expect(childLoan.start()).toBe(true);
+    expect(childLoan.environment).toEqual({ OCTANT_SECRET_DEPLOY_TOKEN: VALUE });
+    childLoan.done();
+
+    // Revoking via the parent thread ends the child's secret while keeping another thread refused.
+    const secretId = parentActive[0]?.id ?? "";
+    expect(context.service.revoke(OTHER_THREAD, secretId)).toEqual({ status: "gone" });
+    expect(context.service.revoke(THREAD, secretId)).toEqual({ status: "accepted" });
+    expect(context.service.active(childRunId)).toEqual([]);
+    expect(context.service.view(WINDOW, THREAD).active).toEqual([]);
+
+    // Ending the child run drops its answered cards.
+    context.service.withdrawThread(childRunId);
+    expect(context.service.view(WINDOW, THREAD).requests).toEqual([]);
+  });
+
+  it("checks child and parent taint baselines independently and journals child handle uses on the parent aggregate", async () => {
+    const childRunId = "child-run-taint";
+    const taints = new Map<string, { externalContentIngested: boolean; version: number }>([
+      [THREAD, { externalContentIngested: true, version: 5 }],
+      [childRunId, { externalContentIngested: false, version: 0 }],
+    ]);
+    const context = host({
+      readThreadTaint: (threadId) =>
+        taints.get(threadId) ?? { externalContentIngested: false, version: 0 },
+    });
+    context.service.registerConsumer({
+      id: "computer",
+      label: "Computer",
+      purpose: "computer-type-secret",
+    });
+    const childCaller: ThreadSecretCaller = {
+      ...context.caller,
+      threadId: childRunId,
+      cardThreadId: THREAD,
+      turnId: childRunId,
+      authority: () => ({
+        mode: "code",
+        strict: false,
+        commandsConfined: false,
+        fullAccess: false,
+      }),
+    };
+    // Handle consumer (like Computer use) only carries child runId and no cardThreadId or taint version.
+    const consumerCaller: ThreadSecretCaller = {
+      windowId: WINDOW,
+      threadId: childRunId,
+      turnId: childRunId,
+      authority: () => ({
+        mode: "code",
+        strict: false,
+        commandsConfined: false,
+        fullAccess: false,
+      }),
+      signal: context.stop.signal,
+    };
+    const handleReq = request({
+      name: "APP_PW",
+      delivery: "handle",
+      purpose: "computer-type-secret",
+    });
+    const first = await grant(context, handleReq, { lifetime: "this-turn" }, childCaller);
+    const firstHandle = first.status === "saved" && "handle" in first ? first.handle : "";
+
+    // Before new outside content arrives, the handle redeems cleanly and journals under parent THREAD.
+    const redeemed = await context.service.redeem({
+      consumerId: "computer",
+      caller: consumerCaller,
+      handle: firstHandle,
+      signal: context.stop.signal,
+    });
+    expect(redeemed).toMatchObject({ status: "redeemed", value: VALUE });
+    if (redeemed.status === "redeemed") redeemed.done();
+    const usedRow = connection
+      .prepare(
+        "SELECT aggregate_id, payload_json FROM event_journal WHERE event_name = 'thread-secret.recorded@1' AND payload_json LIKE '%thread-secret.used%'",
+      )
+      .all() as Array<{ aggregate_id: string; payload_json: string }>;
+    expect(usedRow).toHaveLength(1);
+    expect(usedRow[0]?.aggregate_id).toBe(THREAD);
+
+    // Issue a second handle while still clean, then let the child read 1 outside page (version 1 < parent's 5).
+    const second = decodeResult(await context.service.request(childCaller, handleReq));
+    const secondHandle = second.status === "saved" && "handle" in second ? second.handle : "";
+    taints.set(childRunId, { externalContentIngested: true, version: 1 });
+    expect(
+      await context.service.redeem({
+        consumerId: "computer",
+        caller: consumerCaller,
+        handle: secondHandle,
+        signal: context.stop.signal,
+      }),
+    ).toEqual({ status: "refused", failure: "expired" });
+
+    // Re-grant after child taint=1, then let the parent read 1 new outside page (version 5 -> 6).
+    const third = await grant(context, handleReq, { lifetime: "this-turn" }, childCaller);
+    const thirdHandle = third.status === "saved" && "handle" in third ? third.handle : "";
+    taints.set(THREAD, { externalContentIngested: true, version: 6 });
+    expect(
+      await context.service.redeem({
+        consumerId: "computer",
+        caller: consumerCaller,
+        handle: thirdHandle,
+        signal: context.stop.signal,
+      }),
+    ).toEqual({ status: "refused", failure: "expired" });
   });
 });

@@ -64,6 +64,28 @@ describe("chat client", () => {
     );
   });
 
+  it("reads a sent attachment and its small picture from the thread named in the header", async () => {
+    const attachmentId = "00000000-0000-4000-8000-000000000803";
+    const fetch = vi.fn(async () => new Response(new Uint8Array([1, 2, 3])));
+    const client = createChatClient({ baseUrl, fetch, windowCapability: capability });
+    const input = { threadId: threadId as never, attachmentId: attachmentId as never };
+    const read = expect.objectContaining({
+      method: "GET",
+      headers: expect.objectContaining({
+        "x-octant-window-capability": capability,
+        "x-octant-chat-thread-id": threadId,
+      }),
+    });
+
+    await expect(client.attachment(input)).resolves.toHaveProperty("size", 3);
+    expect(fetch).toHaveBeenLastCalledWith(`${baseUrl}/api/chat/attachments/${attachmentId}`, read);
+    await expect(client.attachmentThumbnail(input)).resolves.toHaveProperty("size", 3);
+    expect(fetch).toHaveBeenLastCalledWith(
+      `${baseUrl}/api/chat/attachments/${attachmentId}/picture?size=small`,
+      read,
+    );
+  });
+
   it("preserves structured extension selections as typed command data", async () => {
     const extensionSelection = {
       kind: "plugin" as const,

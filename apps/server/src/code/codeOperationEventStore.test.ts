@@ -4,11 +4,9 @@ import { join } from "node:path";
 import {
   ActorId,
   CodeCheckpoint,
-  CodeOperationEventFrame,
   MAX_CODE_CONVERSATION_TURN_STEPS,
   ReplayCursor,
   decodeCodeEvidenceReference,
-  decodeCodeOperationEvent,
   decodeProviderSessionId,
   decodeProviderRuntimeEvent,
   decodeCodeOperationId,
@@ -21,6 +19,10 @@ import {
   type CodeOperationEvent,
   type CodeOperationId,
 } from "@octant/contracts";
+import {
+  CodeOperationEventFrame,
+  decodeCodeOperationEvent,
+} from "@octant/contracts/code-operation-events";
 import { foldCodeTurnUsage } from "@octant/domain";
 import { Schema } from "effect";
 import { afterEach, describe, expect, it, vi } from "vitest";
@@ -808,6 +810,71 @@ describe("CodeOperationEventStore", () => {
       },
     });
     expect(newest()).toEqual([]);
+  });
+
+  it("says on the newest read that the conversation was rewound after its latest session, until a later turn starts one", () => {
+    const fixture = openJournal();
+    const store = createStore(fixture.journal);
+    const provider = "89000000-0000-4000-8000-000000000042";
+    const sessionReady = (session: string): CodeOperationEvent => ({
+      kind: "provider-session-ready",
+      sessionId: decodeProviderSessionId(session),
+      providerInstanceId: decodeProviderInstanceId(provider),
+      modelId: decodeProviderModelId("sonnet"),
+      checkoutId: decodeCodeCheckoutId("90000000-0000-4000-8000-000000000043"),
+      resumeCursor: { driverKind: "claude", value: session },
+    });
+    const rewound = () => {
+      const window = store.conversationWindow({ threadId, limit: 2 });
+      if (window.status !== "ok") throw new Error("window refused");
+      return {
+        window: window.window.rewoundAfterSession,
+        page: store.conversation({ threadId, afterCursor: 0, limit: 10 }).rewoundAfterSession,
+      };
+    };
+    store.append({ threadId, operationId, expectedCursor: 0, event: turnStarted(provider) });
+    store.append({
+      threadId,
+      operationId,
+      expectedCursor: 1,
+      event: sessionReady("90000000-0000-4000-8000-000000000051"),
+    });
+    expect(rewound()).toEqual({ window: undefined, page: undefined });
+
+    const rewindId = decodeCodeOperationId("89000000-0000-4000-8000-000000000012");
+    store.append({
+      threadId,
+      operationId: rewindId,
+      expectedCursor: 0,
+      event: {
+        kind: "operation-result",
+        result: {
+          kind: "thread-rewound",
+          operationId: rewindId,
+          fromOperationId: operationId,
+          scope: "conversation",
+          removedTurns: 1,
+          files: "not-requested",
+        },
+      },
+    });
+    // That session still holds the removed turn: the next turn neither
+    // resumes it nor copies it to another account, and a window says so.
+    expect(rewound()).toEqual({ window: true, page: true });
+
+    store.append({
+      threadId,
+      operationId: otherOperationId,
+      expectedCursor: 0,
+      event: turnStarted(provider),
+    });
+    store.append({
+      threadId,
+      operationId: otherOperationId,
+      expectedCursor: 1,
+      event: sessionReady("90000000-0000-4000-8000-000000000052"),
+    });
+    expect(rewound()).toEqual({ window: undefined, page: undefined });
   });
 
   it("replays a turn's tool calls and reasoning in order, folded and bounded", () => {

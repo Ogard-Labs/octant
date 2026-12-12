@@ -1,5 +1,6 @@
 import {
   AutomationListResponse,
+  automationIsFollowUp,
   decodeHostAnswer,
   type AutomationScheduledTrigger,
   type AutomationSummary,
@@ -96,8 +97,9 @@ export async function loadMobileThreadRoutines(
         continue;
       }
       if (item.lifecycle !== "enabled" && item.lifecycle !== "paused") continue;
-      // A follow-up whose one run has started is no longer still to come.
-      if (item.targetPolicy === "same-thread" && item.latestRunLifecycle !== undefined) continue;
+      // A follow-up whose one run has started is no longer still to come; a
+      // routine that runs each time in this thread stays listed.
+      if (automationIsFollowUp(item) && item.latestRunLifecycle !== undefined) continue;
       kept.push(item);
     }
     if (listed.nextCursor === undefined) break;
@@ -115,7 +117,7 @@ export async function loadMobileThreadRoutines(
       trigger: item.trigger,
       paused: item.lifecycle === "paused",
       nextDueAt: item.nextDueAt,
-      followUp: item.targetPolicy === "same-thread",
+      followUp: automationIsFollowUp(item),
     }));
   return truncated ? { status: "truncated", routines } : { status: "loaded", routines };
 }

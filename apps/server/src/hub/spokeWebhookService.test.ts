@@ -1,16 +1,31 @@
-import { createHmac, generateKeyPairSync, sign } from "node:crypto";
+import { createHash, createHmac, generateKeyPairSync, sign } from "node:crypto";
+import { Schema } from "effect";
 import {
+  AutomationEventSourceChoices,
   decodeHubWebhookEndpointsUpdate,
   HUB_WEBHOOK_MAX_ENDPOINTS_PER_SPOKE,
   type HubMemberId,
+  type HubMembershipChangedPayload,
   type HubSealingKey,
   type HubWebhookEndpointsUpdate,
   type WebhookDeliveryEnvelope,
   type WebhookEndpointId,
   WEBHOOK_HOLD_MS,
 } from "@octant/contracts";
-import { hubSealingKeyPayload } from "@octant/domain";
-import { describe, expect, it } from "vitest";
+import { hubSealingKeyPayload, readWebhookRoutineRules, type WebhookRequest } from "@octant/domain";
+import {
+  existsSync,
+  mkdirSync,
+  mkdtempSync,
+  readFileSync,
+  readdirSync,
+  rmSync,
+  statSync,
+  writeFileSync,
+} from "node:fs";
+import { tmpdir } from "node:os";
+import { basename, join } from "node:path";
+import { afterEach, describe, expect, it } from "vitest";
 import { createRemoteRoutePolicy } from "../remoteRoutePolicy";
 import { HUB_LINK_ROUTES } from "./hubLinkRoutes";
 import { SPOKE_REPLACED_SECRETS_MAX, type HubState, type HubStatePort } from "./hubStateStore";
@@ -23,6 +38,7 @@ import {
   STRIPE_SECRET_BODY_MAX,
   type SpokeWebhookHubPort,
 } from "./spokeWebhookService";
+import { webhookBodyFiles, type WebhookBodyFiles } from "./webhookBodyFiles";
 
 const NOW = 1_800_000_000_000;
 const SPOKE = "11111111-1111-4111-8111-111111111111";
@@ -46,21 +62,61 @@ const SIGNER = (() => {
   };
 })();
 
+const directories: string[] = [];
+afterEach(() => {
+  for (const directory of directories.splice(0))
+    rmSync(directory, { recursive: true, force: true });
+});
+
+function bodyDirectory(): string {
+  const directory = mkdtempSync(join(tmpdir(), "octant-webhook-bodies-"));
+  directories.push(directory);
+  return directory;
+}
+
+function bodyFiles() {
+  return webhookBodyFiles(bodyDirectory());
+}
+
 function memoryState(): HubStatePort {
   let state: HubState = {};
   return { load: () => state, save: (next) => void (state = next) };
 }
 
+/** Body files kept in memory, for a test that sends thousands of deliveries. */
+function memoryBodies(): WebhookBodyFiles {
+  const files = new Map<string, WebhookRequest>();
+  return {
+    write: (endpointId, deliveryId, request) =>
+      void files.set(`${endpointId}|${deliveryId}`, request),
+    read: (endpointId, deliveryId) => files.get(`${endpointId}|${deliveryId}`),
+    remove: (endpointId, deliveryIds) => {
+      for (const deliveryId of deliveryIds) files.delete(`${endpointId}|${deliveryId}`);
+    },
+    writeLog: () => undefined,
+    readLog: () => undefined,
+    removeLog: () => undefined,
+    removeEndpoint: () => undefined,
+    sweep: () => undefined,
+  };
+}
+
 function setup(
   granted = true,
-  options: { readonly paused?: () => boolean; readonly hub?: SpokeWebhookHubPort } = {},
+  options: {
+    readonly paused?: () => boolean;
+    readonly hub?: SpokeWebhookHubPort;
+    readonly bodies?: WebhookBodyFiles;
+  } = {},
 ) {
   const clock = { now: NOW };
   const state = memoryState();
+  const directory = bodyDirectory();
   if (options.hub !== undefined) {
     state.save({ link: { selfMemberId: SPOKE } as unknown as HubState["link"] });
   }
   let saves = 0;
+  const records: HubMembershipChangedPayload[] = [];
   const counted: HubStatePort = {
     load: state.load,
     save: (next) => {
@@ -72,11 +128,12 @@ function setup(
     state: counted,
     publicGranted: () => granted,
     remoteAccessPaused: options.paused ?? (() => false),
+    bodies: options.bodies ?? webhookBodyFiles(directory),
     hub: options.hub,
-    record: () => undefined,
+    record: (change) => void records.push(change),
     now: () => clock.now,
   });
-  return { service, clock, saves: () => saves };
+  return { service, clock, saves: () => saves, state: counted, directory, records };
 }
 
 function githubEnvelope(input: {
@@ -99,13 +156,17 @@ function githubEnvelope(input: {
   };
 }
 
-async function readEvents(service: SpokeWebhookService, endpointId: string) {
+async function readEvents(
+  service: SpokeWebhookService,
+  endpointId: string,
+  keys: Readonly<Record<string, string>> = {},
+) {
   const source = await service.eventSources().bind(
     {
       kind: "integration-event",
       integrationId: "octant.webhooks",
       sourceId: "endpoint",
-      filters: { endpoint: endpointId },
+      filters: { endpoint: endpointId, ...keys },
       pollMinutes: 1,
       automaticStartLimit: 8,
     },
@@ -114,8 +175,659 @@ async function readEvents(service: SpokeWebhookService, endpointId: string) {
   if (source === undefined) throw new Error("The webhook source did not bind.");
   const read = await source.read(new AbortController().signal);
   if (read.kind !== "complete") throw new Error(read.kind);
-  return { source, events: read.events };
+  return { source, events: read.events, window: read.window?.ids ?? [] };
 }
+
+/** The sender's body an event's data carries. */
+function bodyOf(event: { readonly data: string } | undefined): unknown {
+  return (JSON.parse(event?.data ?? "{}") as { readonly body?: unknown }).body;
+}
+
+function bodyFolder(directory: string, endpointId: string): string {
+  return join(directory, "hub", "webhook-bodies", endpointId);
+}
+
+function bodyPath(directory: string, endpointId: string, deliveryId: string): string {
+  return join(
+    bodyFolder(directory, endpointId),
+    `${createHash("sha256").update(deliveryId).digest("hex")}.json`,
+  );
+}
+
+describe("a webhook routine's conditions and the bodies it reads", () => {
+  async function pullRequests() {
+    const spoke = setup();
+    const created = await spoke.service.create({ scheme: "github", label: "Pull requests" });
+    if (created.status !== "created") throw new Error(created.status);
+    const send = (guid: string, body: object) =>
+      spoke.service.receive(
+        githubEnvelope({
+          endpointId: created.endpointId,
+          secret: created.secret,
+          guid,
+          body: JSON.stringify(body),
+          receivedAt: spoke.clock.now,
+        }),
+      );
+    return { ...spoke, created, send };
+  }
+
+  it("shows only matching deliveries as events and lists the rest in the window", async () => {
+    const { service, created, send } = await pullRequests();
+    expect(send("opened-1", { action: "opened" })).toEqual({ status: "accepted" });
+    expect(send("closed-1", { action: "closed" })).toEqual({ status: "accepted" });
+    expect(send("opened-2", { action: "opened", number: 2 })).toEqual({ status: "accepted" });
+    const read = await readEvents(service, created.endpointId, {
+      "when-1": "body.action is opened",
+      "when-2": "headers.x-github-event is push",
+    });
+    expect(read.events.map((event) => event.id)).toEqual([
+      `${created.endpointId}:opened-1`,
+      `${created.endpointId}:opened-2`,
+    ]);
+    expect(read.window).toEqual([
+      `${created.endpointId}:opened-1`,
+      `${created.endpointId}:closed-1`,
+      `${created.endpointId}:opened-2`,
+    ]);
+  });
+
+  it("a routine that names only an endpoint still reads every delivery", async () => {
+    const { service, created, send } = await pullRequests();
+    send("opened-1", { action: "opened" });
+    send("closed-1", { action: "closed" });
+    const plain = await readEvents(service, created.endpointId);
+    expect(plain.events).toHaveLength(2);
+    expect(bodyOf(plain.events[0])).toBe('{"action":"opened"}');
+    const conditioned = await readEvents(service, created.endpointId, {
+      "when-1": "body.action is opened",
+    });
+    // Conditions do not change which endpoint the routine reads.
+    expect(conditioned.source.identity).toBe(plain.source.identity);
+    await plain.source.acknowledge?.([`${created.endpointId}:opened-1`]);
+    expect((await readEvents(service, created.endpointId)).events.map((event) => event.id)).toEqual(
+      [`${created.endpointId}:closed-1`],
+    );
+    // An unknown key or an unreadable condition binds nothing.
+    await expect(
+      readEvents(service, created.endpointId, { "pass-1": "body.action" }),
+    ).rejects.toThrow("did not bind");
+    await expect(
+      readEvents(service, created.endpointId, { "when-1": "body.action equals opened" }),
+    ).rejects.toThrow("did not bind");
+  });
+
+  it("keeps a delivery's body in an owner-only file until it is read, and never a signature header", async () => {
+    const { service, created, send, directory } = await pullRequests();
+    expect(send("opened-1", { action: "opened" })).toEqual({ status: "accepted" });
+    const path = bodyPath(directory, created.endpointId, "opened-1");
+    expect(statSync(path).mode & 0o777).toBe(0o600);
+    expect(statSync(bodyFolder(directory, created.endpointId)).mode & 0o777).toBe(0o700);
+    const stored = readFileSync(path, "utf8");
+    expect(JSON.parse(stored)).toEqual({
+      method: "POST",
+      headers: { "x-github-event": "push" },
+      query: {},
+      body: '{"action":"opened"}',
+    });
+    expect(stored).not.toContain("sha256=");
+    expect(stored).not.toContain("x-hub-signature-256");
+    expect(stored).not.toContain("x-github-delivery");
+    const { source, events } = await readEvents(service, created.endpointId);
+    await source.acknowledge?.(events.map((event) => event.id));
+    expect(existsSync(path)).toBe(false);
+  });
+
+  it("never keeps a credential-named header or query value in the body file", async () => {
+    const { service, created, directory, clock } = await pullRequests();
+    const envelope = githubEnvelope({
+      endpointId: created.endpointId,
+      secret: created.secret,
+      guid: "with-extras",
+      body: '{"action":"opened"}',
+      receivedAt: clock.now,
+    });
+    expect(
+      service.receive({
+        ...envelope,
+        headers: {
+          ...envelope.headers,
+          "user-agent": "Sender/1",
+          "x-api-key": "never-kept",
+          "x-session-token": "never-kept",
+        },
+        query: "source=ci&access_token=never-kept&source=second&client_secret=never-kept",
+      }),
+    ).toEqual({ status: "accepted" });
+    const stored = readFileSync(bodyPath(directory, created.endpointId, "with-extras"), "utf8");
+    expect(JSON.parse(stored)).toMatchObject({
+      headers: { "x-github-event": "push", "user-agent": "Sender/1" },
+      query: { source: "ci" },
+    });
+    expect(stored).not.toContain("never-kept");
+    const copy = service.deliveryDetail(created.endpointId, "with-extras");
+    expect(copy?.request.query).toEqual({ source: "ci" });
+    expect(JSON.stringify(copy)).not.toContain("never-kept");
+    // A condition reads the kept query.
+    const read = await readEvents(service, created.endpointId, { "when-1": "query.source is ci" });
+    expect(read.events.map((event) => event.id)).toEqual([`${created.endpointId}:with-extras`]);
+  });
+
+  it("keeps a header named __proto__, and a condition on it holds", async () => {
+    const { service, created, directory, clock } = await pullRequests();
+    const envelope = githubEnvelope({
+      endpointId: created.endpointId,
+      secret: created.secret,
+      guid: "proto",
+      body: '{"action":"opened"}',
+      receivedAt: clock.now,
+    });
+    // Parsed, as the link route decodes an envelope, so `__proto__` is an own key.
+    const headers = { ...envelope.headers, ...JSON.parse('{"__proto__":"sent-as-a-header"}') };
+    expect(service.receive({ ...envelope, headers })).toEqual({ status: "accepted" });
+    const stored = readFileSync(bodyPath(directory, created.endpointId, "proto"), "utf8");
+    expect(stored).toContain('"__proto__":"sent-as-a-header"');
+    const read = await readEvents(service, created.endpointId, {
+      "when-1": "headers.__proto__ is sent-as-a-header",
+    });
+    expect(read.events.map((event) => event.id)).toEqual([`${created.endpointId}:proto`]);
+    expect(read.events[0]?.data).toContain('"__proto__":"sent-as-a-header"');
+  });
+
+  it("tells the run the hub left out the query or headers past their bound", async () => {
+    const { service, created, clock } = await pullRequests();
+    const envelope = githubEnvelope({
+      endpointId: created.endpointId,
+      secret: created.secret,
+      guid: "left-out",
+      body: '{"action":"opened"}',
+      receivedAt: clock.now,
+    });
+    expect(service.receive({ ...envelope, cut: ["headers", "query"] })).toEqual({
+      status: "accepted",
+    });
+    const copy = service.deliveryDetail(created.endpointId, "left-out");
+    expect(copy?.request.cut).toEqual(["headers", "query"]);
+    const { events } = await readEvents(service, created.endpointId);
+    expect(JSON.parse(events[0]?.data ?? "").cut).toEqual(["headers", "query"]);
+  });
+
+  it("a 100,000-character payload reaches the event whole", async () => {
+    const { service, created, send } = await pullRequests();
+    const text = "x".repeat(100_000);
+    expect(send("large", { action: "opened", text })).toEqual({ status: "accepted" });
+    const { events } = await readEvents(service, created.endpointId);
+    expect(events).toHaveLength(1);
+    const data = JSON.parse(events[0]?.data ?? "") as Record<string, unknown>;
+    expect(data).toEqual({
+      method: "POST",
+      path: `/hooks/${created.endpointId}`,
+      event: "push",
+      headers: { "x-github-event": "push" },
+      query: {},
+      body: JSON.stringify({ action: "opened", text }),
+    });
+  });
+
+  it("holds only the latest delivery while the window is open and frees the earlier ones", async () => {
+    const { service, created, send, clock } = await pullRequests();
+    const fold = { "fold-seconds": "60", "fold-by": "body.number" };
+    send("first", { number: 7, step: 1 });
+    clock.now += 10_000;
+    send("other-pull-request", { number: 8, step: 1 });
+    clock.now += 10_000;
+    send("second", { number: 7, step: 2 });
+    clock.now += 10_000;
+    send("third", { number: 7, step: 3 });
+    const open = await readEvents(service, created.endpointId, fold);
+    expect(open.events).toEqual([]);
+    expect(open.window).toEqual([`${created.endpointId}:first`, `${created.endpointId}:second`]);
+    await open.source.acknowledge?.(open.window);
+    clock.now += 60_000;
+    const closed = await readEvents(service, created.endpointId, fold);
+    expect(closed.events.map((event) => [event.id, event.label])).toEqual([
+      [`${created.endpointId}:other-pull-request`, "GitHub push delivery"],
+      [`${created.endpointId}:third`, "GitHub push delivery (latest of 3)"],
+    ]);
+    expect(bodyOf(closed.events[1])).toBe('{"number":7,"step":3}');
+  });
+
+  it("starts new groups when the routine's maximum age or replay key changes", async () => {
+    const { service, created, send, clock } = await pullRequests();
+    const fold = { "fold-seconds": "60", "fold-by": "body.number" };
+    send("first", { number: 7, step: 1 });
+    clock.now += 10_000;
+    send("second", { number: 7, step: 2 });
+    const open = await readEvents(service, created.endpointId, fold);
+    await open.source.acknowledge?.(open.window);
+    clock.now += 60_000;
+    const edited = { ...fold, "max-age-minutes": "60", "replay-key": "{{body.step}}" };
+    const closed = await readEvents(service, created.endpointId, edited);
+    // The edited rules hold only the delivery still waiting, in a group of its own.
+    expect(closed.events.map((event) => event.label)).toEqual(["GitHub push delivery"]);
+  });
+
+  it("a routine with a replay key still runs when another routine folds the same deliveries without one", async () => {
+    const { service, created, send, clock } = await pullRequests();
+    const shared = { "when-1": "body.action is opened", "fold-seconds": "60" };
+    const keyed = { ...shared, "replay-key": "{{body.id}}" };
+    send("a", { action: "opened", id: 1 });
+    clock.now += 10_000;
+    send("b", { action: "opened", id: 1, step: 2 });
+    await readEvents(service, created.endpointId, shared);
+    await readEvents(service, created.endpointId, keyed);
+    clock.now += 60_000;
+    const plain = await readEvents(service, created.endpointId, shared);
+    expect(plain.events.map((event) => [event.id, event.label])).toEqual([
+      [`${created.endpointId}:b`, "GitHub push delivery (latest of 2)"],
+    ]);
+    // B repeats A's replay key, so this routine's group is A alone.
+    const replayed = await readEvents(service, created.endpointId, keyed);
+    expect(replayed.events.map((event) => [event.id, event.label])).toEqual([
+      [`${created.endpointId}:a`, "GitHub push delivery"],
+    ]);
+  });
+
+  it("a routine with a maximum age counts only its own group when another routine folds the same deliveries without one", async () => {
+    const { service, created, send, clock } = await pullRequests();
+    const shared = { "when-1": "body.action is opened", "fold-seconds": "60" };
+    const aged = { ...shared, "max-age-minutes": "2" };
+    send("a", { action: "opened", id: 1 });
+    clock.now += 30_000;
+    send("b", { action: "opened", id: 1, step: 2 });
+    await readEvents(service, created.endpointId, shared);
+    clock.now += 95_000;
+    // A is past two minutes, so this routine's group is B alone.
+    const recent = await readEvents(service, created.endpointId, aged);
+    expect(recent.events.map((event) => [event.id, event.label])).toEqual([
+      [`${created.endpointId}:b`, "GitHub push delivery"],
+    ]);
+  });
+
+  it("a burst of fifty deliveries in one group holds one unread place and starts one run", async () => {
+    const { service, created, send, clock, state } = await pullRequests();
+    const unread = () =>
+      state.load().webhooks?.deliveries.filter((delivery) => delivery.readAt === undefined).length;
+    const fold = { "fold-seconds": "3600" };
+    for (let index = 0; index < 50; index += 1) {
+      expect(send(`burst-${index}`, { index })).toEqual({ status: "accepted" });
+      const look = await readEvents(service, created.endpointId, fold);
+      expect(look.events).toEqual([]);
+      await look.source.acknowledge?.(look.window);
+      expect(unread()).toBe(1);
+      clock.now += 30_000;
+    }
+    clock.now += 3_600_000;
+    const closed = await readEvents(service, created.endpointId, fold);
+    expect(closed.events.map((event) => event.label)).toEqual([
+      "GitHub push delivery (latest of 50)",
+    ]);
+    expect(closed.window).toEqual([`${created.endpointId}:burst-49`]);
+  });
+
+  it("deletes the body of a delivery left unread past seven days with its row", async () => {
+    const { created, send, clock, directory } = await pullRequests();
+    send("stale", { action: "opened" });
+    expect(existsSync(bodyPath(directory, created.endpointId, "stale"))).toBe(true);
+    clock.now += 7 * 24 * 60 * 60_000 + 1;
+    expect(send("next", { action: "opened" })).toEqual({ status: "accepted" });
+    expect(existsSync(bodyPath(directory, created.endpointId, "stale"))).toBe(false);
+    expect(existsSync(bodyPath(directory, created.endpointId, "next"))).toBe(true);
+  });
+
+  it("keeps a delivery's method when its body file is gone, and marks its headers, query and body as lost", async () => {
+    const { service, created, directory, clock } = await pullRequests();
+    service.receive({
+      ...githubEnvelope({
+        endpointId: created.endpointId,
+        secret: created.secret,
+        guid: "put-1",
+        body: JSON.stringify({ action: "opened" }),
+        receivedAt: clock.now,
+      }),
+      method: "PUT",
+      query: "ref=main",
+    });
+    rmSync(bodyPath(directory, created.endpointId, "put-1"));
+    const read = await readEvents(service, created.endpointId);
+    const data = JSON.parse(read.events[0]?.data ?? "{}");
+    expect(data.method).toBe("PUT");
+    expect(data.cut).toEqual(["headers", "query", "body"]);
+  });
+
+  it("leaves a delivery older than the routine's maximum age out of its events", async () => {
+    const { service, created, send, clock } = await pullRequests();
+    send("old", { action: "opened", n: 1 });
+    clock.now += 31 * 60_000;
+    send("fresh", { action: "opened", n: 2 });
+    const read = await readEvents(service, created.endpointId, { "max-age-minutes": "30" });
+    expect(read.events.map((event) => event.id)).toEqual([`${created.endpointId}:fresh`]);
+    expect(read.window).toEqual([`${created.endpointId}:old`, `${created.endpointId}:fresh`]);
+    await expect(
+      readEvents(service, created.endpointId, { "max-age-minutes": "10081" }),
+    ).rejects.toThrow("did not bind");
+  });
+
+  it("leaves a delivery whose replay key was seen in the last seven days out of the events, and runs it after", async () => {
+    const { service, created, send, clock, state } = await pullRequests();
+    const replay = { "replay-key": "pr-{{body.number}}" };
+    send("first", { action: "opened", number: 7 });
+    const first = await readEvents(service, created.endpointId, replay);
+    expect(first.events.map((event) => event.id)).toEqual([`${created.endpointId}:first`]);
+    // A second routine with the same key reads the same record and gives the same answer.
+    const again = await readEvents(service, created.endpointId, replay);
+    expect(again.events.map((event) => event.id)).toEqual([`${created.endpointId}:first`]);
+    await first.source.acknowledge?.([`${created.endpointId}:first`]);
+    clock.now += 60 * 60_000;
+    send("resent", { action: "opened", number: 7, resent: true });
+    send("other", { action: "opened", number: 8 });
+    // A delivery with no value for the key is never a replay.
+    send("no-number", { action: "opened" });
+    const later = await readEvents(service, created.endpointId, replay);
+    expect(later.events.map((event) => event.id)).toEqual([
+      `${created.endpointId}:other`,
+      `${created.endpointId}:no-number`,
+    ]);
+    expect(later.window).toContain(`${created.endpointId}:resent`);
+    // The record names the key's digest, never the key itself.
+    const records = (state.load().webhooks?.claimed ?? []).filter((entry) =>
+      entry.key.includes("|replay|"),
+    );
+    expect(records.map((entry) => entry.deliveryId).sort()).toEqual(["first", "other"]);
+    expect(JSON.stringify(records)).not.toContain("pr-7");
+    await later.source.acknowledge?.(later.window);
+    // Seven days on, the record is gone and the same key starts a run again.
+    clock.now += 7 * 24 * 60 * 60_000;
+    send("week-later", { action: "opened", number: 7, week: true });
+    const after = await readEvents(service, created.endpointId, replay);
+    expect(after.events.map((event) => event.id)).toEqual([`${created.endpointId}:week-later`]);
+    await expect(
+      readEvents(service, created.endpointId, { "replay-key": "no placeholder" }),
+    ).rejects.toThrow("did not bind");
+    // Every key the source offers fits the bound on a choice's fields.
+    const choices = Schema.decodeUnknownSync(AutomationEventSourceChoices)(
+      await service.eventSources().choices(),
+    );
+    expect(choices[0]?.fields).toHaveLength(37);
+    // Every condition's example saves as typed and is one condition.
+    for (const field of choices[0]?.fields ?? []) {
+      if (!field.id.startsWith("when-") || field.placeholder === undefined) continue;
+      expect(readWebhookRoutineRules({ [field.id]: field.placeholder })).toMatchObject({
+        status: "read",
+        rules: { conditions: [expect.anything()] },
+      });
+      expect(field.placeholder).not.toContain("·");
+    }
+  });
+
+  it("still catches a replay after the endpoint is rotated", async () => {
+    const { service, created, send } = await pullRequests();
+    const replay = { "replay-key": "pr-{{body.number}}" };
+    send("first", { action: "opened", number: 7 });
+    const first = await readEvents(service, created.endpointId, replay);
+    expect(first.events.map((event) => event.id)).toEqual([`${created.endpointId}:first`]);
+    await first.source.acknowledge?.(first.window);
+    const rotated = await service.rotate(created.endpointId);
+    if (rotated.status !== "created") throw new Error(rotated.status);
+    service.receive(
+      githubEnvelope({
+        endpointId: rotated.endpointId,
+        secret: rotated.secret,
+        guid: "resent",
+        body: JSON.stringify({ action: "opened", number: 7, resent: true }),
+        receivedAt: NOW,
+      }),
+    );
+    // The routine still names the old id; it reads the endpoint that replaced it.
+    const after = await readEvents(service, created.endpointId, replay);
+    expect(after.window).toEqual([`${rotated.endpointId}:resent`]);
+    expect(after.events).toEqual([]);
+  });
+
+  it("drops the oldest replay records when the claims are full, so a recent replay is still caught", async () => {
+    const { service, created, send, clock, state } = await pullRequests();
+    const replay = { "replay-key": "pr-{{body.number}}" };
+    send("first", { action: "opened", number: 1 });
+    const first = await readEvents(service, created.endpointId, replay);
+    await first.source.acknowledge?.(first.window);
+    const held = state.load().webhooks;
+    const record = held?.claimed.find((entry) => entry.deliveryId === "first");
+    if (held === undefined || record === undefined) throw new Error("no replay record");
+    const prefix = record.key.slice(0, record.key.lastIndexOf("|") + 1);
+    // A day's old replay records, and dedupe keys up to one short of the bound.
+    const old = Array.from({ length: 100 }, (_, index) => ({
+      key: `${prefix}old-${index}`,
+      at: NOW - 24 * 60 * 60_000,
+      deliveryId: `old-${index}`,
+    }));
+    const dedupe = Array.from(
+      { length: 50_000 - 1 - held.claimed.length - old.length },
+      (_, i) => ({
+        key: `${created.endpointId}|github:filler-${i}`,
+        at: NOW,
+      }),
+    );
+    state.save({
+      ...state.load(),
+      webhooks: { ...held, claimed: [...old, ...held.claimed, ...dedupe] },
+    });
+    clock.now += 60_000;
+    expect(send("second", { action: "opened", number: 2 })).toEqual({ status: "accepted" });
+    const second = await readEvents(service, created.endpointId, replay);
+    expect(second.events.map((event) => event.id)).toEqual([`${created.endpointId}:second`]);
+    await second.source.acknowledge?.(second.window);
+    clock.now += 60_000;
+    expect(send("resent", { action: "opened", number: 2, resent: true })).toEqual({
+      status: "accepted",
+    });
+    const later = await readEvents(service, created.endpointId, replay);
+    expect(later.window).toEqual([`${created.endpointId}:resent`]);
+    expect(later.events).toEqual([]);
+    const claimed = state.load().webhooks?.claimed ?? [];
+    expect(claimed).toHaveLength(50_000);
+    // Only the oldest replay records made room; every dedupe key is kept.
+    expect(claimed.filter((entry) => entry.key.includes("filler"))).toHaveLength(dedupe.length);
+    expect(claimed.some((entry) => entry.deliveryId === "first")).toBe(true);
+  });
+
+  it("a replay key never answers for a different key that fills to the same text", async () => {
+    const { service, created, send } = await pullRequests();
+    send("numbered", { action: "opened", number: 7 });
+    const numbered = await readEvents(service, created.endpointId, {
+      "replay-key": "pr-{{body.number}}",
+    });
+    expect(numbered.events.map((event) => event.id)).toEqual([`${created.endpointId}:numbered`]);
+    send("named", { action: "opened", ref: "pr-7" });
+    const named = await readEvents(service, created.endpointId, { "replay-key": "{{body.ref}}" });
+    expect(named.events.map((event) => event.id)).toEqual([
+      `${created.endpointId}:numbered`,
+      `${created.endpointId}:named`,
+    ]);
+  });
+
+  it("removes leftover body files at start and when the endpoint is removed", async () => {
+    const { service, created, send, directory, state, clock } = await pullRequests();
+    send("kept", { action: "opened" });
+    const folder = bodyFolder(directory, created.endpointId);
+    const orphan = bodyPath(directory, created.endpointId, "never-saved");
+    writeFileSync(orphan, "{}");
+    writeFileSync(join(folder, `${createHash("sha256").update("x").digest("hex")}.json.9.tmp`), "");
+    mkdirSync(join(directory, "hub", "webhook-bodies", "removed-endpoint-id-000"));
+    const strayCopy = join(
+      folder,
+      "log",
+      `${createHash("sha256").update("unlogged").digest("hex")}.json`,
+    );
+    writeFileSync(strayCopy, "{}");
+    const restarted = new SpokeWebhookService({
+      state,
+      publicGranted: () => true,
+      remoteAccessPaused: () => false,
+      bodies: webhookBodyFiles(directory),
+      hub: undefined,
+      record: () => undefined,
+      now: () => clock.now,
+    });
+    expect(readdirSync(folder).sort()).toEqual(
+      [basename(bodyPath(directory, created.endpointId, "kept")), "log"].sort(),
+    );
+    expect(existsSync(join(directory, "hub", "webhook-bodies", "removed-endpoint-id-000"))).toBe(
+      false,
+    );
+    // A log copy no log entry names goes; the logged one stays.
+    expect(readdirSync(join(folder, "log"))).toEqual([
+      basename(bodyPath(directory, created.endpointId, "kept")),
+    ]);
+    expect(await restarted.remove(created.endpointId)).toEqual({ status: "removed" });
+    expect(existsSync(folder)).toBe(false);
+    expect(service.view().endpoints).toEqual([]);
+  });
+});
+
+describe("a signed-body webhook endpoint", () => {
+  it("accepts a pasted secret for the signed-body scheme and never stores its signature header", async () => {
+    const spoke = setup();
+    const format = { header: "x-hook-digest", encoding: "hex", prefix: "sha256=" } as const;
+    expect(await spoke.service.create({ scheme: "hmac-sha256", label: "Billing" })).toEqual({
+      status: "refused",
+      kind: "missing-signature-format",
+    });
+    // The public entrance never passes these on, so every delivery would fail its check.
+    for (const header of ["authorization", "cookie", "x-forwarded-signature"]) {
+      expect(
+        await spoke.service.create({
+          scheme: "hmac-sha256",
+          label: "Billing",
+          signature: { ...format, header },
+        }),
+        header,
+      ).toEqual({ status: "refused", kind: "signature-header-dropped" });
+    }
+    expect(spoke.service.view().endpoints).toEqual([]);
+    const created = await spoke.service.create({
+      scheme: "hmac-sha256",
+      label: "Billing",
+      signature: format,
+    });
+    if (created.status !== "created") throw new Error(created.status);
+    // The routine editor warns, until a replay key is set, that only the body is signed.
+    const [choice] = await spoke.service.eventSources().choices();
+    expect(choice?.fields[0]?.options).toEqual([
+      {
+        value: created.endpointId,
+        label: "Billing",
+        note: {
+          text: expect.stringMatching(/query and headers are not signed.*replay key/),
+          untilFilled: "replay-key",
+        },
+      },
+    ]);
+    const pasted = "the-senders-own-secret-0123";
+    expect(await spoke.service.setSecret(created.endpointId, "short")).toEqual({
+      status: "refused",
+      kind: "invalid-secret",
+    });
+    expect(
+      await spoke.service.setSecret(created.endpointId, pasted, {
+        threadId: "thread-1",
+        confirmedOnCard: true,
+      }),
+    ).toMatchObject({ status: "set" });
+    // Who asked for the new secret is journaled, never the secret.
+    expect(spoke.records.at(-1)).toMatchObject({
+      change: "webhook-endpoint-secret-set",
+      webhookSecretAskedIn: { threadId: "thread-1", confirmedOnCard: true },
+    });
+    expect(JSON.stringify(spoke.records)).not.toContain(pasted);
+    const body = '{"invoice":"in_1","status":"paid"}';
+    const digest = createHmac("sha256", pasted).update(body).digest("hex");
+    const envelope = (deliveryId: string, signature: string) => ({
+      endpointId: created.endpointId as WebhookEndpointId,
+      deliveryId,
+      receivedAt: spoke.clock.now,
+      method: "PUT" as const,
+      headers: { "content-type": "application/json", "user-agent": "Billing/2" },
+      signature,
+      body: Buffer.from(body).toString("base64"),
+    });
+    expect(spoke.service.receive(envelope("minted-1", `sha256=${digest}`))).toEqual({
+      status: "accepted",
+    });
+    // A body signed with any other secret is refused.
+    const forged = createHmac("sha256", "someone-elses-secret-0123").update(body).digest("hex");
+    expect(spoke.service.receive(envelope("minted-2", `sha256=${forged}`))).toEqual({
+      status: "refused",
+      kind: "bad-signature",
+    });
+    const stored = readFileSync(bodyPath(spoke.directory, created.endpointId, "minted-1"), "utf8");
+    expect(JSON.parse(stored)).toMatchObject({
+      method: "PUT",
+      headers: { "content-type": "application/json", "user-agent": "Billing/2" },
+      body,
+    });
+    expect(stored).not.toContain(digest);
+    expect(stored).not.toContain("x-hook-digest");
+    const copy = spoke.service.deliveryDetail(created.endpointId, "minted-1");
+    expect(copy?.request.method).toBe("PUT");
+    expect(JSON.stringify(copy)).not.toContain(digest);
+  });
+});
+
+describe("opening a webhook delivery", () => {
+  it("keeps the latest fifty deliveries' requests, cut at 64 KiB, after they are read, and drops them with the endpoint", async () => {
+    const spoke = setup();
+    const created = await spoke.service.create({ scheme: "github", label: "Pull requests" });
+    if (created.status !== "created") throw new Error(created.status);
+    const send = (guid: string, body: string) =>
+      spoke.service.receive(
+        githubEnvelope({
+          endpointId: created.endpointId,
+          secret: created.secret,
+          guid,
+          body,
+          receivedAt: spoke.clock.now,
+        }),
+      );
+    const big = JSON.stringify({ action: "opened", text: "é".repeat(40_000) });
+    expect(send("big", big)).toEqual({ status: "accepted" });
+    const first = await readEvents(spoke.service, created.endpointId);
+    await first.source.acknowledge?.(first.window);
+    // Read and its body file gone, the delivery can still be opened.
+    expect(existsSync(bodyPath(spoke.directory, created.endpointId, "big"))).toBe(false);
+    const opened = spoke.service.deliveryDetail(created.endpointId, "big");
+    expect(opened).toMatchObject({
+      request: { bodyCut: true, headers: { "x-github-event": "push" } },
+    });
+    expect(Buffer.byteLength(opened?.request.body ?? "")).toBeLessThanOrEqual(64 * 1024);
+    expect(opened?.request.body?.startsWith('{"action":"opened"')).toBe(true);
+    // The signature proves the delivery and is never kept.
+    expect(JSON.stringify(opened)).not.toContain("x-hub-signature-256");
+    expect(spoke.service.deliveryLog(created.endpointId)[0]).toMatchObject({
+      deliveryId: "big",
+      outcome: "accepted",
+    });
+    // Fifty later deliveries push it out of the log, and its copy goes with it.
+    for (let batch = 0; batch < 5; batch += 1) {
+      for (let index = 0; index < 10; index += 1) {
+        expect(send(`later-${batch}-${index}`, JSON.stringify({ batch, index }))).toEqual({
+          status: "accepted",
+        });
+      }
+      const read = await readEvents(spoke.service, created.endpointId);
+      await read.source.acknowledge?.(read.window);
+    }
+    expect(spoke.service.deliveryLog(created.endpointId)).toHaveLength(50);
+    expect(spoke.service.deliveryDetail(created.endpointId, "big")).toBeUndefined();
+    const logFolder = join(bodyFolder(spoke.directory, created.endpointId), "log");
+    expect(readdirSync(logFolder)).toHaveLength(50);
+    expect(spoke.service.deliveryDetail(created.endpointId, "later-4-9")?.request.body).toBe(
+      '{"batch":4,"index":9}',
+    );
+    expect(await spoke.service.remove(created.endpointId)).toEqual({ status: "removed" });
+    expect(existsSync(logFolder)).toBe(false);
+    expect(spoke.service.deliveryDetail(created.endpointId, "later-4-9")).toBeUndefined();
+  });
+});
 
 describe("webhook deliveries on the spoke", () => {
   it("a GitHub delivery replayed under a new delivery id starts nothing", async () => {
@@ -145,7 +857,7 @@ describe("webhook deliveries on the spoke", () => {
     expect((await readEvents(service, created.endpointId)).events).toHaveLength(1);
   });
 
-  it("answers busy past sixteen unread deliveries, and takes more only once acknowledged", async () => {
+  it("answers busy past twenty unread deliveries, and takes more only once acknowledged", async () => {
     const { service } = setup();
     const created = await service.create({ scheme: "github", label: "Repository pushes" });
     if (created.status !== "created") throw new Error(created.status);
@@ -159,18 +871,48 @@ describe("webhook deliveries on the spoke", () => {
           receivedAt: NOW,
         }),
       );
-    for (let index = 0; index < 16; index += 1) expect(send(index)).toEqual({ status: "accepted" });
-    expect(send(16)).toEqual({ status: "refused", kind: "busy" });
+    for (let index = 0; index < 20; index += 1) expect(send(index)).toEqual({ status: "accepted" });
+    expect(send(20)).toEqual({ status: "refused", kind: "busy" });
     const firstRead = await readEvents(service, created.endpointId);
-    expect(firstRead.events).toHaveLength(16);
+    expect(firstRead.events).toHaveLength(20);
     // Reading alone never frees slots while a routine has not taken an event.
-    expect(send(16)).toEqual({ status: "refused", kind: "busy" });
+    expect(send(20)).toEqual({ status: "refused", kind: "busy" });
     await firstRead.source.acknowledge?.([firstRead.events[0]!.id]);
-    expect(send(16)).toEqual({ status: "accepted" });
+    expect(send(20)).toEqual({ status: "accepted" });
+  });
+
+  it("marks a delivery read and frees its place even when its body file cannot be removed", async () => {
+    const bodies = memoryBodies();
+    const { service } = setup(true, {
+      bodies: {
+        ...bodies,
+        remove: () => {
+          throw new Error("the disk refused");
+        },
+      },
+    });
+    const created = await service.create({ scheme: "github", label: "Repository pushes" });
+    if (created.status !== "created") throw new Error(created.status);
+    const send = (index: number) =>
+      service.receive(
+        githubEnvelope({
+          endpointId: created.endpointId,
+          secret: created.secret,
+          guid: `guid-${index}`,
+          body: `{"n":${index}}`,
+          receivedAt: NOW,
+        }),
+      );
+    for (let index = 0; index < 20; index += 1) expect(send(index)).toEqual({ status: "accepted" });
+    const read = await readEvents(service, created.endpointId);
+    const first = read.events[0];
+    if (first === undefined) throw new Error("Expected a delivery");
+    expect(() => read.source.acknowledge?.([first.id])).not.toThrow();
+    expect(send(20)).toEqual({ status: "accepted" });
   });
 
   it("a GitHub delivery replayed after thousands of other claims still starts nothing", async () => {
-    const { service } = setup();
+    const { service } = setup(true, { bodies: memoryBodies() });
     const created = await service.create({ scheme: "github", label: "Repository pushes" });
     if (created.status !== "created") throw new Error(created.status);
     const envelope = (guid: string, body: string) =>
@@ -237,9 +979,11 @@ describe("webhook deliveries on the spoke", () => {
     );
     const { source, events } = await readEvents(service, created.endpointId);
     expect(source.heldWhileAway).toBe(true);
+    expect(source.judgesWaitingAgain).toBe(true);
     expect(events).toEqual([
-      expect.objectContaining({ label: "GitHub push delivery", data: body, routineOutput: false }),
+      expect.objectContaining({ label: "GitHub push delivery", routineOutput: false }),
     ]);
+    expect(bodyOf(events[0])).toBe(body);
   });
 
   it("rotating an endpoint ends the old one", async () => {
@@ -324,6 +1068,17 @@ describe("webhook deliveries on the spoke", () => {
     const created = await service.create({ scheme: "github", label: "Pushes" });
     if (created.status !== "created") throw new Error(created.status);
     const before = await readEvents(service, created.endpointId);
+    expect(
+      service.receive(
+        githubEnvelope({
+          endpointId: created.endpointId,
+          secret: created.secret,
+          guid: "before-rotation",
+          body: "{}",
+          receivedAt: NOW,
+        }),
+      ),
+    ).toEqual({ status: "accepted" });
     const rotated = await service.rotate(created.endpointId);
     if (rotated.status !== "created") throw new Error(rotated.status);
     expect(
@@ -341,6 +1096,17 @@ describe("webhook deliveries on the spoke", () => {
     expect(after.source.identity).toBe(before.source.identity);
     expect(after.source.current()).toBe(true);
     expect(after.events.map((event) => event.id)).toEqual([`${rotated.endpointId}:after-rotation`]);
+    // Its detail lists and opens the deliveries the new endpoint took. The
+    // rotate deleted the old endpoint's kept copies, so its entry stays listed
+    // without a delivery a person could try to open.
+    const log = service.deliveryLog(created.endpointId);
+    expect(log[0]).toMatchObject({ endpointId: rotated.endpointId, deliveryId: "after-rotation" });
+    expect(log[1]).toEqual({ at: NOW, endpointId: created.endpointId, outcome: "accepted" });
+    expect(service.deliveryDetail(created.endpointId, "before-rotation")).toBeUndefined();
+    expect(service.deliveryDetail(created.endpointId, "after-rotation")).toMatchObject({
+      eventId: `${rotated.endpointId}:after-rotation`,
+      request: { body: "{}" },
+    });
   });
 
   it("frees only acknowledged slots so a long busy routine never overflows its 32-event waiting list and baselined bursts clear at once", async () => {
@@ -357,27 +1123,27 @@ describe("webhook deliveries on the spoke", () => {
           receivedAt: NOW + index * 1_000,
         }),
       );
-    // 16 deliveries arrive before arming and are baselined together on the first look:
-    // acknowledging all 16 frees every slot immediately instead of one per hourly poll.
-    for (let index = 0; index < 16; index += 1) expect(send(index)).toEqual({ status: "accepted" });
-    expect(send(16)).toEqual({ status: "refused", kind: "busy" });
+    // 20 deliveries arrive before arming and are baselined together on the first look:
+    // acknowledging all 20 frees every slot immediately instead of one per hourly poll.
+    for (let index = 0; index < 20; index += 1) expect(send(index)).toEqual({ status: "accepted" });
+    expect(send(20)).toEqual({ status: "refused", kind: "busy" });
     const initial = await readEvents(service, created.endpointId);
     await initial.source.acknowledge?.(initial.events.map((event) => event.id));
-    for (let index = 16; index < 32; index += 1)
+    for (let index = 20; index < 40; index += 1)
       expect(send(index)).toEqual({ status: "accepted" });
-    expect(send(32)).toEqual({ status: "refused", kind: "busy" });
+    expect(send(40)).toEqual({ status: "refused", kind: "busy" });
 
     // Acknowledging one claimed event frees exactly one slot; subsequent reads while
     // busy acknowledge nothing and leave every extra delivery refused as busy.
     const next = await readEvents(service, created.endpointId);
-    const claimed = next.events.find((event) => event.id.endsWith(":guid-16"));
+    const claimed = next.events.find((event) => event.id.endsWith(":guid-20"));
     expect(claimed).toBeDefined();
     await next.source.acknowledge?.([claimed!.id]);
-    expect(send(32)).toEqual({ status: "accepted" });
-    expect(send(33)).toEqual({ status: "refused", kind: "busy" });
+    expect(send(40)).toEqual({ status: "accepted" });
+    expect(send(41)).toEqual({ status: "refused", kind: "busy" });
     for (let look = 0; look < 25; look += 1) {
       await next.source.read(new AbortController().signal);
-      expect(send(33 + look)).toEqual({ status: "refused", kind: "busy" });
+      expect(send(41 + look)).toEqual({ status: "refused", kind: "busy" });
     }
   });
 
@@ -451,6 +1217,7 @@ describe("the spoke's endpoint list on the private link", () => {
       state,
       publicGranted: () => true,
       remoteAccessPaused: () => false,
+      bodies: bodyFiles(),
       hub: {
         targets: () => [{ memberId: HUB_ID, fingerprint: publicKeyFingerprint(SIGNER.publicKey) }],
         sealingKey: async () => SIGNER.sealingKey(key.publicKey),
@@ -622,6 +1389,7 @@ describe("copies on a standby", () => {
       state,
       publicGranted: () => true,
       remoteAccessPaused: () => false,
+      bodies: bodyFiles(),
       hub: {
         targets: () =>
           (standbyTicked ? [hub, standby] : [hub]).map(({ memberId, fingerprint }) => ({
@@ -711,6 +1479,7 @@ describe("copies on a standby", () => {
         params: { id: endpointId },
         method: "POST",
         path: `/hooks/${endpointId}`,
+        query: "",
         headers: new Map([["stripe-signature", header]]),
         principal: { kind: "webhook", endpointId },
         readBody: async () => ({ status: "read", bytes: Buffer.from(body) }),
@@ -749,6 +1518,7 @@ describe("copies on a standby", () => {
         state,
         publicGranted: () => true,
         remoteAccessPaused: () => false,
+        bodies: bodyFiles(),
         hub: {
           targets: () =>
             [hub, standby].map(({ memberId, fingerprint }) => ({ memberId, fingerprint })),

@@ -297,7 +297,7 @@ export function PullRequestsScreen(props: {
     const items: Array<{
       readonly key: string;
       readonly text: string;
-      readonly tone: "muted" | "warn";
+      readonly tone: "muted" | "caution" | "failed";
     }> = [];
     const unreached: Array<{ readonly key: string; readonly text: string }> = [];
     if (refreshing && snapshots.size > 0) {
@@ -313,12 +313,13 @@ export function PullRequestsScreen(props: {
           key: `${snapshot.hostId}:${snapshot.state}`,
           text: `${prefix}${snapshot.notice}`,
           tone:
-            snapshot.state === "rate-limited" ||
-            snapshot.state === "stale" ||
-            snapshot.state === "error" ||
-            snapshot.state === "unavailable"
-              ? "warn"
-              : "muted",
+            // Unavailable is a read that failed, as an error is; a rate limit
+            // and a stale read clear by themselves and ask nothing.
+            snapshot.state === "error" || snapshot.state === "unavailable"
+              ? "failed"
+              : snapshot.state === "rate-limited" || snapshot.state === "stale"
+                ? "caution"
+                : "muted",
         });
       }
       if (snapshot.truncated) {
@@ -422,9 +423,11 @@ export function PullRequestsScreen(props: {
           borderBottomColor: colors.hairline,
         },
         disclosurePressed: { opacity: 0.6 },
+        // A computer out of reach is a failure, not a wait on the person: its
+        // glyph takes the negative ink, as its row does on Home, never amber.
         disclosureLabel: {
           flex: 1,
-          color: colors.warning,
+          color: colors.textPrimary,
           fontSize: typography.detail.fontSize,
           lineHeight: 20,
         },
@@ -465,7 +468,7 @@ export function PullRequestsScreen(props: {
           paddingHorizontal: space.md,
           paddingVertical: 9,
           borderRadius: radii.sm,
-          backgroundColor: colors.accent,
+          backgroundColor: colors.send,
         },
         saveActionDisabled: { opacity: 0.45 },
         saveActionText: {
@@ -638,7 +641,7 @@ export function PullRequestsScreen(props: {
                 ]}
                 testID="mobile-pr-out-of-reach"
               >
-                <Icon color={colors.warning} name="warning-outline" size={17} />
+                <Icon color={colors.danger} name="warning-outline" size={17} />
                 <Text style={styles.disclosureLabel}>
                   {MOBILE_COPY.pullRequestsOutOfReach(outOfReach.length)}
                 </Text>
@@ -655,7 +658,7 @@ export function PullRequestsScreen(props: {
                     key={notice.key}
                     last={notices.length === 0 && index === outOfReach.length - 1}
                     text={notice.text}
-                    tone={colors.warning}
+                    tone={colors.textSecondary}
                   />
                 ))
               : null}
@@ -664,7 +667,14 @@ export function PullRequestsScreen(props: {
                 key={notice.key}
                 last={index === notices.length - 1}
                 text={notice.text}
-                tone={notice.tone === "warn" ? colors.warning : colors.textSecondary}
+                {...(notice.tone === "caution" ? { icon: "warning-outline" as const } : {})}
+                tone={
+                  notice.tone === "failed"
+                    ? colors.danger
+                    : notice.tone === "caution"
+                      ? colors.textPrimary
+                      : colors.textSecondary
+                }
               />
             ))}
           </ListSection>

@@ -4,14 +4,18 @@ import {
 } from "@octant/contracts/person-memory";
 import { AGENT_PROOF_HEADER } from "@octant/contracts/agent-access";
 import { CANVAS_DESIGN_PAGE_PATH } from "@octant/contracts/canvas";
+import { CONNECTOR_APP_CALL_PAYLOAD_MAX_BYTES } from "@octant/contracts/connector-apps";
 import {
   CODE_OWNER_UNLOCKED_MERGE_PATHS,
   ATTACHMENT_MEDIA_TYPE_PATTERN,
   CHAT_ATTACHMENT_MEDIA_TYPES,
   CODE_ATTACHMENT_MEDIA_TYPES,
   HUB_WAKE_MAX_SPOKES,
+  MAX_DELEGATION_ANSWER_BODY_BYTES,
+  MAX_DELEGATION_FOLLOW_UP_BODY_BYTES,
   HUB_WAKE_MAX_TIMES_PER_SPOKE,
   HUB_WINDOW_NOTE_HEADER,
+  MAX_BROWSER_RECORDING_BYTES,
   MAX_CODE_ATTACHMENT_BYTES,
   THREAD_IMAGE_CHUNK_BYTES,
   MAX_WORK_ATTACHMENT_BYTES,
@@ -19,6 +23,7 @@ import {
   OWNER_SESSION_HEADER,
   OWNER_UNLOCK_HEADER,
   PUBLIC_FORWARD_MAX_WIRE_BYTES,
+  WEBHOOK_DELIVERY_MAX_WIRE_BYTES,
   PROJECT_HOOK_RESULTS_PATH,
   REMOTE_SERVER_PROXY_RELAYED,
   REMOTE_SERVER_PROXY_RELAYED_HEADER,
@@ -30,14 +35,17 @@ import {
   SERVICE_OFFER_DECISION_MAX_BYTES,
   WORK_ATTACHMENT_MEDIA_TYPES,
   RELAYED_ADMIN_REFUSED,
+  MAX_PEER_THREAD_ACT_BODY_BYTES,
 } from "@octant/contracts";
 import { REPOSITORY_BOOTSTRAP_LAND_FILES_MAX_BODY_BYTES } from "@octant/contracts/repository-bootstrap";
-import { CANVAS_DESIGN_PAGE_POLICY } from "./canvas/canvasDesignPage";
+import { CANVAS_DESIGN_PAGE_POLICY, isConnectorAppPagePolicy } from "./canvas/canvasDesignPage";
 import { HUB_LINK_HEADER, HUB_PEER_KEY_HEADER } from "./hub/hubLink";
 import { ACTIVE_WORK_PATH } from "./activeWork/activeWorkRoutes";
 import { PENDING_REQUESTS_PATH } from "./pendingRequestRoutes";
+import { THREAD_MOVE_REQUEST_ROUTES } from "./hub/threadMoveRequestRoutes";
 import { NEW_DEVICE_ALERTS_PATH } from "./hub/newDeviceAlertRoutes";
 import { PAIRED_DEVICE_PROVIDER_CREDENTIAL_PATHS } from "./providers/providerCredentialRoutes";
+import { PAIRED_DEVICE_PROVIDER_SIGN_IN_PATHS } from "./providers/oauth/providerDeviceSignInRoutes";
 import { PAIRED_DEVICE_ADMINISTRATION_ROUTES } from "./remote/localDeviceAdministrationRoutes";
 import { PAIRED_DEVICE_ACCESS_ACTIVITY_ROUTES } from "./remote/accessActivityRoutes";
 import { PAIRED_THREAD_SECRETS_PATH } from "./threadSecrets/threadSecretRoutes";
@@ -46,7 +54,9 @@ import { withAdmissionRelease } from "./remote/remoteAdmissionPolicy";
 import { carriesWebSocketUpgrade } from "./webSocketRelay";
 
 const DEFAULT_BODY_BYTES = 1_048_576;
-const DEFAULT_RESPONSE_BYTES = 8 * 1_024 * 1_024;
+/** The largest answer the gateway passes to a paired device unless a route sets less. */
+export const REMOTE_DEFAULT_RESPONSE_MAX_BYTES = 8 * 1_024 * 1_024;
+const DEFAULT_RESPONSE_BYTES = REMOTE_DEFAULT_RESPONSE_MAX_BYTES;
 /** Media types a product route streams: framed frames, NDJSON events, server-sent events. */
 const STREAMED_MEDIA_TYPES: ReadonlySet<string> = new Set([
   "application/x-ndjson",
@@ -118,7 +128,10 @@ const LOCAL_ONLY_PREFIXES = [
   // caller. Every other host-control route is forwarded below.
   "/api/host-control/export",
   // Linking a store and pointing a key at it are acts at this machine.
-  "/api/secret-stores",
+  // Running a saved command binding is forwarded separately below for a
+  // person-paired Full device; saving or removing bindings stays local-only.
+  "/api/secret-stores/settings",
+  "/api/secret-stores/commands",
   // Source-side repository inspection and ignored-file reads stay local to the
   // machine that owns the source Code Project.
   "/api/projects/repository-bootstrap/inspect",
@@ -163,6 +176,7 @@ const PERSON_PAIRED_DEVICE_ROUTES = [
   "/api/providers/commands",
   "/api/providers/thread-native-setup",
   "/api/providers/oauth",
+  ...PAIRED_DEVICE_PROVIDER_SIGN_IN_PATHS,
   ...PAIRED_DEVICE_PROVIDER_CREDENTIAL_PATHS,
   // Reviewing what a thread read and clearing its outside-content mark.
   "/api/thread-external-content",
@@ -249,6 +263,7 @@ export const REMOTE_HUB_LINK_ROUTE_IDS = {
   signInRequest: "hub-link-sign-in-request",
   signInOutcome: "hub-link-sign-in-outcome",
   publicForward: "hub-link-public-forward",
+  publicForwardRelay: "hub-link-public-forward-relay",
   publicSealingKey: "hub-link-public-sealing-key",
   publicWebhookEndpoints: "hub-link-public-webhook-endpoints",
   publicWebhookDelivery: "hub-link-public-webhook-delivery",
@@ -261,6 +276,9 @@ export const REMOTE_HUB_LINK_ROUTE_IDS = {
   delegate: "hub-link-delegate",
   delegationStatus: "hub-link-delegation-status",
   delegationCancel: "hub-link-delegation-cancel",
+  delegationRead: "hub-link-delegation-read",
+  delegationFollowUp: "hub-link-delegation-follow-up",
+  delegationAnswer: "hub-link-delegation-answer",
   delegationProjects: "hub-link-delegation-projects",
   credentialTransfer: "hub-link-credential-transfer",
   threadMoveOffer: "hub-link-thread-move-offer",
@@ -275,12 +293,16 @@ export const REMOTE_HUB_LINK_ROUTE_IDS = {
   peerThreadsList: "hub-link-peer-threads-list",
   peerThreadsRead: "hub-link-peer-threads-read",
   peerThreadsState: "hub-link-peer-threads-state",
+  peerThreadsAct: "hub-link-peer-threads-act",
+  peerThreadsGrant: "hub-link-peer-threads-grant",
   personMemory: "hub-link-peer-person-memory",
 } as const;
 
 /**
  * A thread move's member routes and the body each may carry. Only a chunk
- * carries part bytes (512 KiB base64 in JSON); the offer carries the manifest.
+ * carries part bytes (512 KiB base64 in JSON); the offer carries the manifest
+ * and an agent's continuation of up to 120,000 characters, each of which JSON
+ * may write as a six-byte escape.
  */
 const THREAD_MOVE_PEER_ROUTES: ReadonlyArray<{
   readonly id: (typeof REMOTE_HUB_LINK_ROUTE_IDS)[keyof typeof REMOTE_HUB_LINK_ROUTE_IDS];
@@ -290,7 +312,7 @@ const THREAD_MOVE_PEER_ROUTES: ReadonlyArray<{
   {
     id: REMOTE_HUB_LINK_ROUTE_IDS.threadMoveOffer,
     path: "/api/hub/peer/thread-moves",
-    maxBodyBytes: 262_144,
+    maxBodyBytes: 1_048_576,
   },
   {
     id: REMOTE_HUB_LINK_ROUTE_IDS.threadMoveChunk,
@@ -372,6 +394,10 @@ const DEFAULT_PRE_AUTH_ROUTES: readonly RemoteRouteDefinition[] = [
     allowQuery: true,
     allowedRequestHeaders: [],
     responsePolicy: CANVAS_DESIGN_PAGE_POLICY,
+    // A connector app's page runs under the policy checked for that app (its
+    // declared sources and `allow-forms`); overwriting it left a phone or a
+    // browser frame with no network and no forms the app declared.
+    keepsResponsePolicy: isConnectorAppPagePolicy,
   },
   {
     id: "health",
@@ -597,6 +623,17 @@ const DEFAULT_PRE_AUTH_ROUTES: readonly RemoteRouteDefinition[] = [
     maxBodyBytes: PUBLIC_FORWARD_MAX_WIRE_BYTES,
     maxResponseBytes: PUBLIC_FORWARD_MAX_WIRE_BYTES,
   },
+  {
+    id: REMOTE_HUB_LINK_ROUTE_IDS.publicForwardRelay,
+    match: { kind: "exact", path: "/api/hub/public/forward-relay" },
+    surface: "pre-auth",
+    methods: ["GET"],
+    allowQuery: false,
+    allowedRequestHeaders: [HUB_LINK_HEADER, HUB_PEER_KEY_HEADER],
+    maxBodyBytes: 1_024,
+    maxResponseBytes: 4_096,
+    opensDeviceRelay: true,
+  },
   // Webhook receipt (decision H33): a spoke fetches the hub's sealing key and
   // hands it its endpoints, and the acting hub hands a spoke one queued delivery.
   {
@@ -629,7 +666,7 @@ const DEFAULT_PRE_AUTH_ROUTES: readonly RemoteRouteDefinition[] = [
     allowQuery: false,
     allowedRequestHeaders: ["content-type", HUB_LINK_HEADER, HUB_PEER_KEY_HEADER],
     allowedContentTypes: ["application/json"],
-    maxBodyBytes: 786_432,
+    maxBodyBytes: WEBHOOK_DELIVERY_MAX_WIRE_BYTES,
     maxResponseBytes: 4_096,
   },
   // A standby that stood in hands the hub back one webhook delivery it still queues.
@@ -641,7 +678,7 @@ const DEFAULT_PRE_AUTH_ROUTES: readonly RemoteRouteDefinition[] = [
     allowQuery: false,
     allowedRequestHeaders: ["content-type", HUB_LINK_HEADER, HUB_PEER_KEY_HEADER],
     allowedContentTypes: ["application/json"],
-    maxBodyBytes: 786_432,
+    maxBodyBytes: WEBHOOK_DELIVERY_MAX_WIRE_BYTES,
     maxResponseBytes: 4_096,
   },
   {
@@ -851,6 +888,44 @@ const DEFAULT_PRE_AUTH_ROUTES: readonly RemoteRouteDefinition[] = [
     maxBodyBytes: 4_096,
     maxResponseBytes: 4_096,
   },
+  // The status above plus the request the thread waits on, for a sender that reads it.
+  {
+    id: REMOTE_HUB_LINK_ROUTE_IDS.delegationRead,
+    match: { kind: "exact", path: "/api/hub/peer/delegations/read" },
+    surface: "pre-auth",
+    methods: ["POST"],
+    allowQuery: false,
+    allowedRequestHeaders: ["content-type", HUB_LINK_HEADER, HUB_PEER_KEY_HEADER],
+    allowedContentTypes: ["application/json"],
+    maxBodyBytes: 4_096,
+    maxResponseBytes: 131_072,
+  },
+  // The sender's follow-up to a thread it started here: a message of at most
+  // 4,096 characters, which JSON can escape to 24 KiB, plus the ids.
+  {
+    id: REMOTE_HUB_LINK_ROUTE_IDS.delegationFollowUp,
+    match: { kind: "exact", path: "/api/hub/peer/delegations/follow-up" },
+    surface: "pre-auth",
+    methods: ["POST"],
+    allowQuery: false,
+    allowedRequestHeaders: ["content-type", HUB_LINK_HEADER, HUB_PEER_KEY_HEADER],
+    allowedContentTypes: ["application/json"],
+    maxBodyBytes: MAX_DELEGATION_FOLLOW_UP_BODY_BYTES,
+    maxResponseBytes: 4_096,
+  },
+  // Its answer to that thread's question: at most 16,384 characters, held to
+  // the bound a sender checks, so no answer it takes meets a 413 here.
+  {
+    id: REMOTE_HUB_LINK_ROUTE_IDS.delegationAnswer,
+    match: { kind: "exact", path: "/api/hub/peer/delegations/answer" },
+    surface: "pre-auth",
+    methods: ["POST"],
+    allowQuery: false,
+    allowedRequestHeaders: ["content-type", HUB_LINK_HEADER, HUB_PEER_KEY_HEADER],
+    allowedContentTypes: ["application/json"],
+    maxBodyBytes: MAX_DELEGATION_ANSWER_BODY_BYTES,
+    maxResponseBytes: 4_096,
+  },
   // The Projects a member may delegate to here, by name: read-only, signed by
   // the sender, and filtered by the grant this host gave it.
   {
@@ -930,6 +1005,30 @@ const DEFAULT_PRE_AUTH_ROUTES: readonly RemoteRouteDefinition[] = [
     maxResponseBytes: 4_096,
   },
   {
+    id: REMOTE_HUB_LINK_ROUTE_IDS.peerThreadsAct,
+    match: { kind: "exact", path: "/api/hub/peer/threads/act" },
+    surface: "pre-auth",
+    methods: ["POST"],
+    allowQuery: false,
+    allowedRequestHeaders: ["content-type", HUB_LINK_HEADER, HUB_PEER_KEY_HEADER],
+    allowedContentTypes: ["application/json"],
+    maxBodyBytes: MAX_PEER_THREAD_ACT_BODY_BYTES,
+    // A queue read answers up to 16,000 characters, which JSON escaping can
+    // grow sixfold; a cut answer would read as unavailable.
+    maxResponseBytes: MAX_PEER_THREAD_ACT_BODY_BYTES,
+  },
+  {
+    id: REMOTE_HUB_LINK_ROUTE_IDS.peerThreadsGrant,
+    match: { kind: "exact", path: "/api/hub/peer/threads/grant" },
+    surface: "pre-auth",
+    methods: ["POST"],
+    allowQuery: false,
+    allowedRequestHeaders: ["content-type", HUB_LINK_HEADER, HUB_PEER_KEY_HEADER],
+    allowedContentTypes: ["application/json"],
+    maxBodyBytes: 4_096,
+    maxResponseBytes: 131_072,
+  },
+  {
     id: REMOTE_HUB_LINK_ROUTE_IDS.personMemory,
     match: { kind: "exact", path: PERSON_MEMORY_SYNC_PATH },
     surface: "pre-auth",
@@ -980,10 +1079,22 @@ const DEFAULT_SERVER_PROXY_ROUTES: readonly RemoteRouteDefinition[] = [
     maxResponseBytes: 4_096,
   },
   {
-    // A port forward opens here; its connections then travel on
-    // `/api/server-proxy/<forward id>` under the relay prefix below.
+    // A port forward opens or lists active forwards here; its connections then
+    // travel on `/api/server-proxy/<forward id>` under the relay prefix below.
     id: "server-proxy-forwards",
     match: { kind: "exact", path: "/api/server-proxy/forwards" },
+    surface: "server-proxy",
+    methods: ["GET", "POST"],
+    allowQuery: false,
+    allowedRequestHeaders: REMOTE_REQUEST_HEADERS,
+    allowedContentTypes: ["application/json"],
+    maxBodyBytes: 4_096,
+    maxResponseBytes: 8_192,
+  },
+  {
+    // Stops one active port forward belonging to the asking device's proxy session.
+    id: "server-proxy-forwards-close",
+    match: { kind: "exact", path: "/api/server-proxy/forwards/close" },
     surface: "server-proxy",
     methods: ["POST"],
     allowQuery: false,
@@ -1059,6 +1170,18 @@ const DEFAULT_AUTHENTICATED_SERVICE_ROUTES: readonly RemoteRouteDefinition[] = [
     allowQuery: false,
     allowedRequestHeaders: REMOTE_REQUEST_HEADERS,
     maxResponseBytes: 4_096,
+  },
+  // The origins this host serves, primary first, so a paired device keeps
+  // every route to it. Answered through the relay too: the relay carries only
+  // ciphertext, and the device judges every address before it uses one.
+  {
+    id: "remote-routes",
+    match: { kind: "exact", path: "/api/remote/routes" },
+    surface: "authenticated-product",
+    methods: ["GET"],
+    allowQuery: false,
+    allowedRequestHeaders: REMOTE_REQUEST_HEADERS,
+    maxResponseBytes: 16_384,
   },
   {
     id: "remote-auth-push-token",
@@ -1330,6 +1453,31 @@ const DEFAULT_AUTHENTICATED_ROUTE_MATCHES = [
     allowedContentTypes: ["application/json"] as const,
     maxBodyBytes: 4_096,
   },
+  {
+    // A connector app's tool call from a paired device's page. The route
+    // admits only the host's own person and asks the same approval a
+    // model's call does; the answer stays open while that approval waits.
+    kind: "exact" as const,
+    path: "/api/extensions/app-tool-calls",
+    methods: ["POST"] as const,
+    allowedRequestHeaders: REMOTE_REQUEST_HEADERS,
+    allowedContentTypes: ["application/json"] as const,
+    // The call's JSON text is itself escaped inside the body, which can
+    // triple it; the route reads the same bound, so a call a local window
+    // may make is never cut off on a paired device.
+    maxBodyBytes: 3 * CONNECTOR_APP_CALL_PAYLOAD_MAX_BYTES,
+  },
+  {
+    // A connector app's other requests: a read of its own server, a note,
+    // and a message or a save the person is asked about first. A saved
+    // file comes back within the gateway's answer bound.
+    kind: "exact" as const,
+    path: "/api/extensions/app-requests",
+    methods: ["POST"] as const,
+    allowedRequestHeaders: REMOTE_REQUEST_HEADERS,
+    allowedContentTypes: ["application/json"] as const,
+    maxBodyBytes: 3 * CONNECTOR_APP_CALL_PAYLOAD_MAX_BYTES,
+  },
   // Each mode's own attachment route, under that thread's authority, for the
   // media types that mode takes. Matched before the mode's prefix, which keeps
   // JSON bodies within the listener's default budget.
@@ -1450,6 +1598,32 @@ const DEFAULT_AUTHENTICATED_ROUTE_MATCHES = [
     allowedContentTypes: ["application/json"] as const,
     maxBodyBytes: 262_144,
   },
+  // One-use credential cards on a device that acts as the host's person: GET
+  // reads pending cards for one thread (`?threadId=`), POST submits a one-use
+  // answer or decline. Uncatalogued, so restricted and hub-introduced devices
+  // never reach it; the route itself refuses any non-person or agent session.
+  {
+    kind: "exact" as const,
+    path: "/api/credential-requests",
+    methods: ["GET", "POST"] as const,
+    allowedContentTypes: ["application/json"] as const,
+    allowQuery: true as const,
+    maxBodyBytes: 8_192,
+    maxResponseBytes: 32 * 1_024,
+  },
+  // Saved-command credential runs on a device that acts as the host's person:
+  // GET reads saved bindings and pending runs for one Code Project or thread,
+  // POST reviews, approves, denies, or cancels a run (saving or removing
+  // bindings stays local-window only). Uncatalogued for restricted devices.
+  {
+    kind: "exact" as const,
+    path: "/api/secret-stores/command-bindings",
+    methods: ["GET", "POST"] as const,
+    allowedContentTypes: ["application/json"] as const,
+    allowQuery: true as const,
+    maxBodyBytes: 16_384,
+    maxResponseBytes: 512 * 1_024,
+  },
   // One-time connector OAuth callback relay for a person-paired device:
   // JSON-only, tightly bounded, never in the restricted device catalogue.
   {
@@ -1471,8 +1645,9 @@ const DEFAULT_AUTHENTICATED_ROUTE_MATCHES = [
       allowedRequestHeaders: REMOTE_REQUEST_HEADERS,
     }),
   ),
-  // The route reads and bounds its own query: `?threadId=` alone narrows the
-  // list to one thread, and any other query is refused there.
+  // The route reads and bounds its own query: `?threadId=` narrows the list
+  // to one thread, `reads=approval-answers` asks for what each approval can be
+  // answered with, and any other query is refused there.
   {
     kind: "exact" as const,
     path: PENDING_REQUESTS_PATH,
@@ -1511,6 +1686,26 @@ const DEFAULT_AUTHENTICATED_ROUTE_MATCHES = [
     methods: ["POST"] as const,
     allowedContentTypes: ["application/json"] as const,
     maxBodyBytes: 1_024,
+  },
+  // A thread's move cards: an agent's waiting move request and a limited
+  // arrival, read by `?mode=&threadId=` and answered on the commands route.
+  // Catalogued as reading the overview and answering a request once, so a
+  // device paired at Approve and steer answers the card of a thread its
+  // window shows; the route refuses an agent's grant and holds adoption to a
+  // person here.
+  {
+    kind: "exact" as const,
+    path: THREAD_MOVE_REQUEST_ROUTES.read,
+    methods: ["GET"] as const,
+    allowedRequestHeaders: REMOTE_REQUEST_HEADERS,
+    allowQuery: true,
+  },
+  {
+    kind: "exact" as const,
+    path: THREAD_MOVE_REQUEST_ROUTES.commands,
+    methods: ["POST"] as const,
+    allowedContentTypes: ["application/json"] as const,
+    maxBodyBytes: 4_096,
   },
   {
     kind: "exact" as const,
@@ -1757,6 +1952,30 @@ const DEFAULT_AUTHENTICATED_ROUTE_MATCHES = [
     path: "/api/agent-run-settings/resources",
     methods: ["GET"] as const,
   },
+  // A coordinator's playbook runs and its Project's playbooks, and the
+  // playbook limits, read and changed by a device the host's own person
+  // paired as a local window does; the route refuses every other device
+  // session and journals the device as the actor.
+  {
+    kind: "exact" as const,
+    path: "/api/playbooks",
+    methods: ["GET"] as const,
+    // `?threadId=`; the route reads only that key.
+    allowQuery: true,
+  },
+  {
+    kind: "exact" as const,
+    path: "/api/playbooks/limits",
+    methods: ["GET"] as const,
+  },
+  {
+    kind: "exact" as const,
+    path: "/api/playbooks/commands",
+    methods: ["POST"] as const,
+    allowedRequestHeaders: REMOTE_REQUEST_HEADERS,
+    allowedContentTypes: ["application/json"] as const,
+    maxBodyBytes: 64 * 1_024,
+  },
   // Safe networks and the Network limits switch, read and changed by a device
   // the host's own person paired; the route refuses a change from every other
   // device session and journals the device as the actor.
@@ -1990,6 +2209,7 @@ const DEFAULT_AUTHENTICATED_ROUTE_MATCHES = [
     "/api/code-thread-waits/stop",
     "/api/thread-waits/commands",
     "/api/code-native-sessions/adopt",
+    "/api/code-native-sessions/import",
     "/api/work-live-tasks/stop",
     "/api/work-native-sessions/adopt",
   ].map((path) => ({
@@ -2052,6 +2272,19 @@ const DEFAULT_AUTHENTICATED_ROUTE_MATCHES = [
     allowedRequestHeaders: REMOTE_REQUEST_HEADERS,
     allowedContentTypes: ["application/json"] as const,
     maxBodyBytes: 4_096,
+  },
+  // A capture is read back as a base64 data URL in JSON, and a recording's
+  // video may be as large as the size limit allows, 200 MiB: about 267 MiB on
+  // the wire, past the default budget
+  // that cut a paired device's read of any recording over about 6 MiB.
+  {
+    kind: "exact" as const,
+    path: "/api/browser/captures/image",
+    methods: ["POST"] as const,
+    allowedRequestHeaders: REMOTE_REQUEST_HEADERS,
+    allowedContentTypes: ["application/json"] as const,
+    maxBodyBytes: 4_096,
+    maxResponseBytes: Math.ceil(MAX_BROWSER_RECORDING_BYTES / 3) * 4 + 4_096,
   },
   {
     kind: "exact" as const,
@@ -2154,6 +2387,12 @@ export interface RemoteRouteDefinition {
   readonly maxResponseBytes?: number;
   /** The Content-Security-Policy this route's responses carry instead of the default. */
   readonly responsePolicy?: string;
+  /**
+   * A served Content-Security-Policy the gateway keeps in place of
+   * `responsePolicy`. It must recognise only policies the host itself writes,
+   * so an answer can never widen its own policy.
+   */
+  readonly keepsResponsePolicy?: (policy: string) => boolean;
   /**
    * Set only on the proxy route that relays a paired device's request to its
    * dev server. The route's body budget is its own, above the listener's
@@ -2555,8 +2794,11 @@ export function createRemoteRouteHandler(
         response.headers.get("content-type")?.split(";", 1)[0]?.trim().toLowerCase() ?? "",
       )
     ) {
-      const headers = new Headers(response.headers);
-      for (const [name, value] of decision.headers) headers.set(name, value);
+      const headers = withSecurityHeaders(
+        response.headers,
+        decision.headers,
+        decision.route?.responsePolicy !== undefined,
+      );
       headers.delete("content-length");
       return withAdmissionRelease(
         new Response(response.body, {
@@ -2567,8 +2809,26 @@ export function createRemoteRouteHandler(
         release,
       );
     }
-    return limitResponse(response, decision.headers, decision.maxResponseBytes, release);
+    return limitResponse(
+      response,
+      securityHeadersFor(decision.route, decision.headers, response),
+      decision.maxResponseBytes,
+      release,
+      decision.route?.responsePolicy !== undefined,
+    );
   }
+}
+
+function securityHeadersFor(
+  route: RemoteRouteDefinition | undefined,
+  headers: Headers,
+  response: Response,
+): Headers {
+  const served = response.headers.get("content-security-policy");
+  if (served === null || route?.keepsResponsePolicy?.(served) !== true) return headers;
+  const kept = new Headers(headers);
+  kept.set("content-security-policy", served);
+  return kept;
 }
 
 function inspectRequest(
@@ -2998,14 +3258,44 @@ function remoteHeaders(
   return headers;
 }
 
+/**
+ * The listener's security headers over a product answer's own. A policy the
+ * answer already carries is kept beside the listener's, and a browser enforces
+ * both, so it can only narrow what the page may do. Replacing it dropped the
+ * `default-src 'none'; sandbox` on the Chat and Work attachment file reads, so
+ * a file opened from a paired device ran under the app's own policy.
+ *
+ * A route that declares its own response policy has already chosen between
+ * that policy and the one the answer carries, so its choice stands alone: a
+ * running design's page answers with a policy naming this computer's address,
+ * and that must not reach a paired device beside the route's.
+ */
+function withSecurityHeaders(
+  own: Headers,
+  securityHeaders: Headers,
+  routeChoosesPolicy: boolean,
+): Headers {
+  const headers = new Headers(own);
+  const ownPolicy = own.get("content-security-policy");
+  for (const [name, value] of securityHeaders) headers.set(name, value);
+  if (
+    !routeChoosesPolicy &&
+    ownPolicy !== null &&
+    ownPolicy !== headers.get("content-security-policy")
+  ) {
+    headers.append("content-security-policy", ownPolicy);
+  }
+  return headers;
+}
+
 function limitResponse(
   response: Response,
   securityHeaders: Headers,
   maxBytes: number,
   release: () => void,
+  routeChoosesPolicy: boolean,
 ): Response {
-  const headers = new Headers(response.headers);
-  for (const [name, value] of securityHeaders) headers.set(name, value);
+  const headers = withSecurityHeaders(response.headers, securityHeaders, routeChoosesPolicy);
   if (response.body === null) {
     release();
     return new Response(null, {

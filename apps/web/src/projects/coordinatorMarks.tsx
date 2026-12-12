@@ -7,13 +7,13 @@ import { Network } from "../ui/icons";
  * a child of it. Both stand in place of the thread's provider mark wherever
  * the role matters, and both carry an accessible name.
  */
-export function CoordinatorMark(props: { readonly size?: 14 | 16 }) {
+export function CoordinatorMark(props: { readonly size?: 16 }) {
   return (
     <Network
       aria-label="Coordinator"
       className="coordinator-mark"
       role="img"
-      size={props.size ?? 14}
+      size={props.size ?? 16}
     />
   );
 }
@@ -21,7 +21,7 @@ export function CoordinatorMark(props: { readonly size?: 14 | 16 }) {
 /** A worker's mark. `coordinatorName` names whose worker it is when the list knows. */
 export function WorkerMark(props: {
   readonly coordinatorName?: string | undefined;
-  readonly size?: 12 | 14;
+  readonly size?: 12 | 16;
 }) {
   return (
     <Network

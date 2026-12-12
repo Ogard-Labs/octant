@@ -428,7 +428,7 @@ describe("answering a Needs-you row from the sidebar", () => {
         source={shown}
       />,
     );
-    await waitFor(() => expect(screen.getByTitle("Permission")).toBeInTheDocument());
+    await waitFor(() => expect(screen.getByTitle(/^Permission/)).toBeInTheDocument());
     await openCard();
     expect(answers()).toBeNull();
     rerender(<Sidebar openThreadIds={["thread-waiting"]} source={shown} />);

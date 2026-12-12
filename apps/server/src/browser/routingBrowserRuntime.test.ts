@@ -1,5 +1,8 @@
 import { decodeBrowserPageScriptNativeCommand } from "@octant/contracts/browser-page-script";
-import { decodePairedBrowserNativeCommand } from "@octant/contracts/paired-browser-control";
+import {
+  decodePairedBrowserNativeCommand,
+  type PairedBrowserNativeResult,
+} from "@octant/contracts/paired-browser-control";
 import { decodeHumanBrowserRequest } from "@octant/contracts/browser-presentation";
 import { describe, expect, it, vi } from "vitest";
 import { DesktopBrowserOwnerUnavailable } from "./desktopBrowserRuntime";
@@ -26,7 +29,9 @@ function runtime(presentation: "native-live" | "headless" = "native-live") {
   let exit: (() => void) | undefined;
   return {
     available: vi.fn(async () => true),
-    pairedControl: vi.fn(async () => ({ status: "refused" as const })),
+    pairedControl: vi.fn(
+      async (): Promise<PairedBrowserNativeResult> => ({ status: "refused" as const }),
+    ),
     runPageScript: vi.fn(async () => ({
       status: "completed" as const,
       effect: "possible" as const,
@@ -98,7 +103,7 @@ describe("RoutingBrowserRuntime", () => {
     ).toThrow("stale or unknown");
     expect(headless.createContext).not.toHaveBeenCalled();
   });
-  it("routes page scripts to the owning headless backend while refusing native-only paired control", async () => {
+  it("routes page scripts to the owning headless backend", async () => {
     const native = runtime();
     native.available.mockResolvedValue(false);
     const headless = runtime("headless");
@@ -117,14 +122,24 @@ describe("RoutingBrowserRuntime", () => {
     });
     expect(native.runPageScript).not.toHaveBeenCalled();
     expect(headless.runPageScript).toHaveBeenCalledOnce();
+    await router.closeAll();
+  });
+
+  it("sends a headless page's device commands to the headless Browser", async () => {
+    const native = runtime();
+    native.available.mockResolvedValue(false);
+    const headless = runtime("headless");
+    headless.pairedControl.mockResolvedValue({ status: "claimed" });
+    const router = new RoutingBrowserRuntime({ native, headless });
+    await router.createContext(contextId, policy, new AbortController().signal, owner);
     expect(
       await router.pairedControl(
         decodePairedBrowserNativeCommand({ operation: "inspect", contextId, owner }),
         new AbortController().signal,
       ),
-    ).toEqual({ status: "refused" });
+    ).toEqual({ status: "claimed" });
     expect(native.pairedControl).not.toHaveBeenCalled();
-    expect(headless.pairedControl).not.toHaveBeenCalled();
+    expect(headless.pairedControl).toHaveBeenCalledOnce();
     await router.closeAll();
   });
 

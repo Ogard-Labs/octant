@@ -8,6 +8,7 @@ import {
   BROWSER_TOOL_NAME,
   rememberModelBinding,
 } from "../browser/browserAppManagedTools";
+import { listBrowserDownloads } from "../browser/browserDownloadJournal";
 import { BrowserFlowRuns } from "../browser/browserFlowRuns";
 import type { BrowserFlowCustody } from "../browser/browserAutomationService";
 import type { BrowserFlowTask } from "@octant/contracts/browser-flows";
@@ -32,7 +33,7 @@ import {
   type ProviderInstance,
   type WindowId,
 } from "@octant/contracts";
-import { resolveThreadWorkingDirectory } from "../threadWorkingDirectoryAuthority";
+import { resolveBoundThreadWorkingDirectory } from "../threadWorkingDirectoryAuthority";
 import { chatImageScopeAllowedForWindow } from "../image/imageScopeAuthority";
 import { principalIsDirectlyPaired, type ClientPrincipal } from "../clientPrincipal";
 import { assertReadableChatThread } from "../chat/chatService";
@@ -76,7 +77,10 @@ export type ContextDependencies = Pick<ServerStart, "persistence"> &
     | "onWindowRevoked"
   > &
   Pick<AgentRunsWiring, "capacityScheduler"> &
-  Pick<HarnessWiring, "nativeHarnessHooks" | "hostShield" | "observeTurnEnded"> &
+  Pick<
+    HarnessWiring,
+    "nativeHarnessHooks" | "hostShield" | "observeTurnEnded" | "observeEveryTurnEnd"
+  > &
   Pick<HarnessStateWiring, "serverProjectStore"> &
   Pick<IntegrationsWiring, "agentMessageProjection"> &
   Pick<WorkspaceWiring, "contextHarness" | "projectService" | "spendCeilingService"> &
@@ -111,10 +115,13 @@ export type ContextDependencies = Pick<ServerStart, "persistence"> &
   Pick<FoundationsWiring, "browserAuthority" | "resolveThreadStrict"> & {
     /** The member's Act item for its hub, bound by the hub side after this is built. */
     readonly hubActScopeSlot: HubActScopeSlot;
+    /** Marks a thread's running turn as answered from outside a local window. */
+    readonly answeredElsewhere: (threadId: string) => void;
   };
 
 export function wireContext(deps: ContextDependencies) {
   const {
+    answeredElsewhere,
     hubActScopeSlot,
     agentMessageProjection,
     onWindowRevoked,
@@ -146,6 +153,7 @@ export function wireContext(deps: ContextDependencies) {
     nativeHarnessHooks,
     hostShield,
     observeTurnEnded,
+    observeEveryTurnEnd,
     persistence,
     projectService,
     providerRuntimeRegistry,
@@ -438,7 +446,7 @@ export function wireContext(deps: ContextDependencies) {
               acquire: {
                 instanceId: thread.providerInstanceId,
                 // The folder the session's turns ran in, inside the bound root.
-                projectRoot: await resolveThreadWorkingDirectory(
+                projectRoot: await resolveBoundThreadWorkingDirectory(
                   approvedWorkingFolderRoot(project, thread.workingFolderId) ?? "",
                   session.workingDirectory,
                 ),
@@ -621,6 +629,14 @@ export function wireContext(deps: ContextDependencies) {
     });
     idleCompactions.turnEnded({ subject, endedAt: turn.endedAt, windowId: scope.windowId });
     turnEndCompactions.turnEnded({ subject, turnKey: turn.endedAt, windowId: scope.windowId });
+  });
+  // A recording the agent started and did not stop ends with its turn, also
+  // one that ended with no summary (its runtime threw or the provider died).
+  observeEveryTurnEnd((scope) => {
+    browserAutomationService.endAgentRecordings(
+      scope.windowId,
+      decodeBrowserThreadId(String(scope.threadId)),
+    );
   });
   const readBrowserAvailability = (windowId: WindowId, threadId: string) => {
     const code = persistence.readCodeThread(decodeCodeThreadId(threadId));
@@ -1038,6 +1054,11 @@ export function wireContext(deps: ContextDependencies) {
     uploadPermissions: browserUploadPermissions,
     downloadPermissions: browserDownloadPermissions,
     captures: browserCaptures,
+    listDownloads: (threadId) =>
+      listBrowserDownloads(
+        { journal: persistence.journal, connection: persistence.connection },
+        threadId,
+      ),
     windowCanOpenThread: windowCanOpenThreadById,
     projectBrowsers: liveProjectBrowsers,
     projectAgentPages: {
@@ -1068,6 +1089,7 @@ export function wireContext(deps: ContextDependencies) {
       readCodeThread: (threadId) => persistence.readCodeThread(threadId),
       readWorkThread: (threadId) => workThreadProjection.read(threadId),
     }),
+    answeredElsewhere,
   });
   const agentMessageRoutes = createAgentMessageRouteHandler({
     windowAuthorityStore,

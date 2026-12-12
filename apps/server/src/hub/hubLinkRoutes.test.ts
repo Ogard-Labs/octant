@@ -9,6 +9,7 @@ import {
   HUB_WAKE_MAX_SPOKES,
   HUB_WAKE_MAX_TIMES_PER_SPOKE,
   HubMemberId,
+  MAX_QUESTIONNAIRE_ANSWER_LENGTH,
   PairedDeviceAlert,
   decodeHubStandInHandback,
   decodeHubWakeCopy,
@@ -448,6 +449,35 @@ describe("the largest wake copy and hand-back the schemas allow", () => {
   }, 60_000);
 });
 
+describe("the answer a member takes for a delegated helper's question", () => {
+  it("fits the longest answer a sender takes, however its characters encode, under the route's limit", () => {
+    const policy = createRemoteRoutePolicy({ origin: "https://100.101.102.103:8443" });
+    const decision = policy.inspect(
+      new Request(`https://100.101.102.103:8443${PEER_DELEGATION_ROUTES.answer}`, {
+        method: "POST",
+        headers: {
+          host: LISTENER_HOST,
+          [HUB_LINK_HEADER]: "v1.x",
+          "content-type": "application/json",
+        },
+        body: "{}",
+      }),
+    );
+    if (decision.kind !== "allow") throw new Error(JSON.stringify(decision));
+    const limit = decision.route?.maxBodyBytes ?? 0;
+    // A control character is six bytes once escaped, the most any one
+    // character takes; a quote or backslash two, a CJK character three.
+    for (const character of ["\u0001", '"', "調"]) {
+      const body = JSON.stringify({
+        requestId: randomUUID(),
+        questionId: randomUUID(),
+        answer: character.repeat(MAX_QUESTIONNAIRE_ANSWER_LENGTH),
+      });
+      expect(Buffer.byteLength(body)).toBeLessThanOrEqual(limit);
+    }
+  });
+});
+
 describe("the hub-link routes the private listener serves", () => {
   it("registers every route on the pre-auth surface with its own method and no query", () => {
     const policy = createRemoteRoutePolicy({ origin: "https://100.101.102.103:8443" });
@@ -470,6 +500,7 @@ describe("the hub-link routes the private listener serves", () => {
       [REMOTE_HUB_LINK_ROUTE_IDS.pushGrant, "POST", HUB_LINK_ROUTES.pushGrant],
       [REMOTE_HUB_LINK_ROUTE_IDS.pushCopy, "PUT", HUB_LINK_ROUTES.pushCopy],
       [REMOTE_HUB_LINK_ROUTE_IDS.publicForward, "POST", HUB_LINK_ROUTES.publicForward],
+      [REMOTE_HUB_LINK_ROUTE_IDS.publicForwardRelay, "GET", HUB_LINK_ROUTES.publicForwardRelay],
       [REMOTE_HUB_LINK_ROUTE_IDS.publicSealingKey, "POST", HUB_LINK_ROUTES.publicSealingKey],
       [
         REMOTE_HUB_LINK_ROUTE_IDS.publicWebhookEndpoints,
@@ -495,6 +526,9 @@ describe("the hub-link routes the private listener serves", () => {
       [REMOTE_HUB_LINK_ROUTE_IDS.delegate, "POST", PEER_DELEGATION_ROUTES.create],
       [REMOTE_HUB_LINK_ROUTE_IDS.delegationStatus, "POST", PEER_DELEGATION_ROUTES.status],
       [REMOTE_HUB_LINK_ROUTE_IDS.delegationCancel, "POST", PEER_DELEGATION_ROUTES.cancel],
+      [REMOTE_HUB_LINK_ROUTE_IDS.delegationRead, "POST", PEER_DELEGATION_ROUTES.read],
+      [REMOTE_HUB_LINK_ROUTE_IDS.delegationFollowUp, "POST", PEER_DELEGATION_ROUTES.followUp],
+      [REMOTE_HUB_LINK_ROUTE_IDS.delegationAnswer, "POST", PEER_DELEGATION_ROUTES.answer],
       [REMOTE_HUB_LINK_ROUTE_IDS.credentialTransfer, "POST", PEER_CREDENTIAL_ROUTE],
       [REMOTE_HUB_LINK_ROUTE_IDS.threadMoveOffer, "POST", THREAD_MOVE_ROUTES.offer],
       [REMOTE_HUB_LINK_ROUTE_IDS.threadMoveChunk, "POST", THREAD_MOVE_ROUTES.chunk],
@@ -625,6 +659,31 @@ describe("a public request forwarded to the acting hub", () => {
     );
     expect(response?.status).toBe(403);
     expect(await response?.json()).toEqual({ status: "refused", kind: "hub-role-off" });
+  });
+
+  it("reads a forwarded request with the largest body, headers and query its entrance takes", async () => {
+    const { a, b } = await joinedPair();
+    // Quotes in header values double when the envelope is JSON, so this is the
+    // longest the entrance's 16 KiB of headers becomes on the link.
+    const quoted = '"'.repeat(4_000);
+    const largest = JSON.stringify({
+      method: "POST",
+      path: `/webhooks/${"a".repeat(22)}`,
+      query: "q".repeat(4_096),
+      headers: { "x-a": quoted, "x-b": quoted, "x-c": quoted, "x-d": quoted },
+      body: Buffer.alloc(1024 * 1024).toString("base64"),
+    });
+    const response = await b.hubLink(
+      signedRequest({
+        signer: a,
+        recipient: b,
+        method: "POST",
+        path: HUB_LINK_ROUTES.publicForward,
+        body: largest,
+      }),
+    );
+    // Read in full, it reaches the hub-role check rather than the size bound.
+    expect(response?.status).toBe(403);
   });
 });
 

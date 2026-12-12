@@ -318,6 +318,72 @@ describe("TranscriptHandoffDivider on the phone", () => {
     expect(entry?.disclosure).toContain("copied into this account and continued");
   });
 
+  it("names both accounts of one provider even when they run different models", () => {
+    const entry = resolveMobileTranscriptHandoff({
+      previous: { providerInstanceId: claudeId, modelId: "claude-opus-4" },
+      current: { providerInstanceId: claudeWorkId, modelId: "claude-sonnet-4" },
+      handoff: {
+        reason: "account-move",
+        previousProviderInstanceId: claudeId as never,
+        previousModelId: "claude-opus-4" as never,
+        nativeSessionTransferred: true,
+      },
+      modelOptions,
+    });
+
+    // Both ends wear the same mark, so the models alone would not say the
+    // account changed.
+    expect(entry?.route?.from.label).toBe("Claude Personal · Opus 4");
+    expect(entry?.route?.to.label).toBe("Claude Work · Sonnet 4");
+  });
+
+  it("draws an account-named end's account and model as two names, and only the account gives way", () => {
+    const entry = resolveMobileTranscriptHandoff({
+      previous: { providerInstanceId: claudeId, modelId: "claude-opus-4" },
+      current: { providerInstanceId: claudeWorkId, modelId: "claude-sonnet-4" },
+      handoff: {
+        reason: "account-move",
+        previousProviderInstanceId: claudeId as never,
+        previousModelId: "claude-opus-4" as never,
+        nativeSessionTransferred: true,
+      },
+      modelOptions,
+    });
+
+    expect(entry?.route?.from.named).toEqual({ account: "Claude Personal", model: "Opus 4" });
+    expect(entry?.route?.to.named).toEqual({ account: "Claude Work", model: "Sonnet 4" });
+
+    // Each end was one line cut at a fixed width, so both read
+    // "Claude Personal · Cl…" and the model change could not be seen.
+    const host = renderDivider(entry!);
+    const leaf = (text: string) =>
+      Array.from(host.querySelectorAll<HTMLElement>("*")).find(
+        (element) => element.children.length === 0 && element.textContent === text,
+      );
+    for (const [account, model] of [
+      ["Claude Personal", "· Opus 4"],
+      ["Claude Work", "· Sonnet 4"],
+    ] as const) {
+      const accountLine = leaf(account);
+      const modelLine = leaf(model);
+      expect(accountLine).toBeDefined();
+      expect(modelLine).toBeDefined();
+      expect(getComputedStyle(accountLine!).flexShrink).toBe("1");
+      expect(getComputedStyle(modelLine!).flexShrink).toBe("0");
+    }
+  });
+
+  it("keeps one line for an end that names only its model", () => {
+    const entry = resolveMobileTranscriptHandoff({
+      previous: { providerInstanceId: codexId, modelId: "gpt-5.3" },
+      current: { providerInstanceId: claudeId, modelId: "claude-sonnet-4" },
+      modelOptions,
+    });
+
+    expect(entry?.route?.from.named).toBeUndefined();
+    expect(entry?.route?.to.named).toBeUndefined();
+  });
+
   it("distinguishes an in-session model switch from a context handoff and draws one provider mark", () => {
     const entry = resolveMobileTranscriptHandoff({
       previous: { providerInstanceId: claudeId, modelId: "claude-sonnet-4" },

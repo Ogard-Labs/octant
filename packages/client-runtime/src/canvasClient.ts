@@ -7,6 +7,7 @@ import {
   CanvasDesignFontCatalogOutcome,
   CanvasDesignFontDownloadOutcome,
   type CanvasDesignFontDownloadRequest,
+  type CanvasFrameTheme,
   CanvasGetOutcome,
   CanvasHistoryOutcome,
   type CanvasId,
@@ -59,6 +60,14 @@ import {
   type PublishedSnapshotRunRequest,
 } from "@octant/contracts";
 import { DesignSystemList } from "@octant/contracts/design-systems";
+import type {
+  ConnectorAppRunOutcome,
+  ConnectorAppRunRequest,
+  ConnectorAppHostOutcome,
+  ConnectorAppHostRequest,
+  ConnectorAppToolCallOutcome,
+  ConnectorAppToolCallRequest,
+} from "@octant/contracts/connector-apps";
 import {
   type CanvasExportFolderCommand,
   CanvasExportFolderResult,
@@ -140,6 +149,7 @@ export interface CanvasClient {
     readonly versionId: string;
     readonly blockId: string;
     readonly frameId?: string;
+    readonly frameTheme?: CanvasFrameTheme;
   }): Promise<CanvasDesignRunStart>;
   /**
    * Mints a short-lived ranged clip ticket for a generated video block on this
@@ -156,6 +166,28 @@ export interface CanvasClient {
    * without the route omits it and such a page says it cannot run here.
    */
   runPublishedSnapshot?(input: PublishedSnapshotRunRequest): Promise<CanvasDesignRunStart>;
+  /**
+   * Reads a connector call's kept app and, with `run`, a ticketed address for
+   * its page. A host without the route omits it and no app is drawn.
+   */
+  runConnectorApp?(input: ConnectorAppRunRequest): Promise<ConnectorAppRunOutcome>;
+  /**
+   * Asks the host for a tool call a connector app's page made. The answer
+   * waits while the host asks a person; aborting withdraws the ask.
+   */
+  callConnectorAppTool?(
+    input: ConnectorAppToolCallRequest,
+    signal: AbortSignal,
+  ): Promise<ConnectorAppToolCallOutcome>;
+  /**
+   * Asks the host for a connector app page's other request: a read of its
+   * server, a note, a message or a save. A message or a save waits while the
+   * host asks a person; aborting withdraws the ask.
+   */
+  askConnectorApp?(
+    input: ConnectorAppHostRequest,
+    signal: AbortSignal,
+  ): Promise<ConnectorAppHostOutcome>;
   /** Lists bundled offline fonts and curated/cached Google Fonts on the host. */
   listDesignFonts?(): Promise<CanvasDesignFontCatalogOutcome>;
   /** Downloads (or returns cached) WOFF2 faces for a Google Font on the host. */
@@ -371,22 +403,40 @@ export function createCanvasClient(
       }
     },
     async runDesign(input) {
-      const outcome = await request(
-        options.fetch,
-        new URL("/api/canvas/design-run", options.baseUrl).toString(),
-        {
-          method: "POST",
-          headers: { ...headers, "content-type": "application/json" },
-          cache: "no-store",
-          body: JSON.stringify({
-            canvasId: String(input.canvasId),
-            versionId: input.versionId,
-            blockId: input.blockId,
-            ...(input.frameId === undefined ? {} : { frameId: input.frameId }),
-          }),
-        },
-        decodeHostAnswer(CanvasDesignRunOutcome),
-      );
+      const post = (withTheme: boolean) =>
+        request(
+          options.fetch,
+          new URL("/api/canvas/design-run", options.baseUrl).toString(),
+          {
+            method: "POST",
+            headers: { ...headers, "content-type": "application/json" },
+            cache: "no-store",
+            body: JSON.stringify({
+              canvasId: String(input.canvasId),
+              versionId: input.versionId,
+              blockId: input.blockId,
+              ...(input.frameId === undefined ? {} : { frameId: input.frameId }),
+              ...(withTheme && input.frameTheme !== undefined
+                ? { frameTheme: input.frameTheme }
+                : {}),
+            }),
+          },
+          decodeHostAnswer(CanvasDesignRunOutcome),
+        );
+      let outcome: typeof CanvasDesignRunOutcome.Type;
+      try {
+        outcome = await post(true);
+      } catch (error) {
+        if (
+          input.frameTheme !== undefined &&
+          error instanceof CanvasClientFailure &&
+          error.status === 400
+        ) {
+          outcome = await post(false);
+        } else {
+          throw error;
+        }
+      }
       return outcome.kind === "ready"
         ? { kind: "ready", url: new URL(outcome.page, options.baseUrl).toString() }
         : {
@@ -426,6 +476,55 @@ export function createCanvasClient(
                 ? outcome.reason
                 : "This video is unavailable in this workspace.",
           };
+    },
+    async runConnectorApp(input) {
+      // The schema loads with the first app asked for, so a window that never
+      // draws one does not carry it in its first load.
+      const { ConnectorAppRunOutcome } = await import("@octant/contracts/connector-apps");
+      const outcome = await request(
+        options.fetch,
+        new URL("/api/canvas/connector-app-run", options.baseUrl).toString(),
+        {
+          method: "POST",
+          headers: { ...headers, "content-type": "application/json" },
+          cache: "no-store",
+          body: JSON.stringify(input),
+        },
+        decodeHostAnswer(ConnectorAppRunOutcome),
+      );
+      return outcome.kind === "ready" && outcome.page !== undefined
+        ? { ...outcome, page: new URL(outcome.page, options.baseUrl).toString() }
+        : outcome;
+    },
+    async callConnectorAppTool(input, signal) {
+      const { ConnectorAppToolCallOutcome } = await import("@octant/contracts/connector-apps");
+      return await request(
+        options.fetch,
+        new URL("/api/extensions/app-tool-calls", options.baseUrl).toString(),
+        {
+          method: "POST",
+          headers: { ...headers, "content-type": "application/json" },
+          cache: "no-store",
+          body: JSON.stringify(input),
+          signal,
+        },
+        decodeHostAnswer(ConnectorAppToolCallOutcome),
+      );
+    },
+    async askConnectorApp(input, signal) {
+      const { ConnectorAppHostOutcome } = await import("@octant/contracts/connector-apps");
+      return await request(
+        options.fetch,
+        new URL("/api/extensions/app-requests", options.baseUrl).toString(),
+        {
+          method: "POST",
+          headers: { ...headers, "content-type": "application/json" },
+          cache: "no-store",
+          body: JSON.stringify(input),
+          signal,
+        },
+        decodeHostAnswer(ConnectorAppHostOutcome),
+      );
     },
     async runPublishedSnapshot(input) {
       const outcome = await request(

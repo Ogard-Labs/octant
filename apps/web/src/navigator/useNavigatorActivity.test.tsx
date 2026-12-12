@@ -37,4 +37,18 @@ describe("Navigator's activity on its face", () => {
     expect(result.current.unread).toBe(false);
     expect(result.current.replying).toBe(false);
   });
+
+  it("does not call a reply new when it ended on screen in the side panel's tab, and keeps replying when that tab closes mid-reply", () => {
+    const { result } = renderHook(() => useNavigatorActivity(false));
+    act(() => result.current.note({ replying: true, failed: false }));
+    // The tab opens on the same conversation, then closes while it replies.
+    act(() => result.current.noteSecondView({ replying: true, failed: false }));
+    act(() => result.current.noteSecondView(undefined));
+    expect(result.current.replying).toBe(true);
+
+    // Reopened, it shows the reply ending.
+    act(() => result.current.noteSecondView({ replying: true, failed: false }));
+    act(() => result.current.note({ replying: false, failed: false }));
+    expect(result.current.unread).toBe(false);
+  });
 });

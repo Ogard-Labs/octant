@@ -371,6 +371,88 @@ describe("HubWebhooksSection", () => {
     expect(field).toHaveValue("");
   });
 
+  it("makes a signed-body endpoint with the sender's header, encoding and prefix, and takes the sender's secret pasted later", async () => {
+    const user = userEvent.setup();
+    const { calls } = renderSection({
+      view: body({
+        endpoints: [{ ...deploys, scheme: "hmac-sha256", label: "Builds", awaitingSecret: false }],
+      }),
+      answers: {
+        "webhook-create": {
+          status: 200,
+          body: {
+            status: "created",
+            endpointId: ENDPOINT_ID,
+            secret: "minted-shown-once",
+            path: `/hooks/${ENDPOINT_ID}`,
+            published: true,
+          },
+        },
+        "webhook-secret": { status: 200, body: { status: "set", published: true } },
+      },
+    });
+    await user.type(screen.getByLabelText("Name"), "Builds");
+    await user.click(screen.getByRole("combobox", { name: "Signing" }));
+    await user.click(await screen.findByRole("option", { name: "Signed body (HMAC-SHA256)" }));
+    const make = screen.getByRole("button", { name: "Make endpoint" });
+    expect(make).toBeDisabled();
+    await user.type(screen.getByLabelText("Signature header"), "X-Hub-Signature");
+    await user.click(screen.getByRole("combobox", { name: "Encoding" }));
+    await user.click(await screen.findByRole("option", { name: "Base64" }));
+    await user.type(screen.getByLabelText("Prefix"), "sha256=");
+    await user.click(make);
+    expect(calls).toContainEqual({
+      operation: "webhook-create",
+      body: {
+        scheme: "hmac-sha256",
+        label: "Builds",
+        signature: { header: "x-hub-signature", encoding: "base64", prefix: "sha256=" },
+      },
+    });
+    const shown = await screen.findByRole("group", { name: "New endpoint secret" });
+    await user.click(within(shown).getByRole("button", { name: "Done" }));
+
+    await user.click(screen.getByRole("button", { name: "Paste new secret for Builds" }));
+    const paste = screen.getByRole("group", { name: "Sender's signing secret" });
+    const field = within(paste).getByLabelText("Signing secret from the sender");
+    await user.type(field, "sender-secret-0123456789");
+    await user.click(within(paste).getByRole("button", { name: "Save secret" }));
+    expect(calls).toContainEqual({
+      operation: "webhook-secret",
+      body: { endpointId: ENDPOINT_ID, secret: "sender-secret-0123456789" },
+    });
+    expect(
+      await screen.findByText(
+        "Saved the secret for Builds. The sender's deliveries are checked with it now.",
+      ),
+    ).toBeInTheDocument();
+    expect(screen.queryByDisplayValue("sender-secret-0123456789")).not.toBeInTheDocument();
+  });
+
+  it("says a signed-body endpoint signs only the body, and names a header the entrance drops when the host refuses it", async () => {
+    const user = userEvent.setup();
+    renderSection({
+      view: body({ endpoints: [] }),
+      answers: {
+        "webhook-create": {
+          status: 200,
+          body: { status: "refused", kind: "signature-header-dropped" },
+        },
+      },
+    });
+    await user.type(screen.getByLabelText("Name"), "Builds");
+    await user.click(screen.getByRole("combobox", { name: "Signing" }));
+    await user.click(await screen.findByRole("option", { name: "Signed body (HMAC-SHA256)" }));
+    expect(
+      screen.getByText(/its query and headers are not signed.*replay key/),
+    ).toBeInTheDocument();
+    await user.type(screen.getByLabelText("Signature header"), "Authorization");
+    await user.click(screen.getByRole("button", { name: "Make endpoint" }));
+    expect(
+      await screen.findByText(/drops the authorization header before any endpoint reads it/),
+    ).toBeInTheDocument();
+  });
+
   it("lists recent deliveries newest first, with what became of each", () => {
     renderSection({
       view: body({

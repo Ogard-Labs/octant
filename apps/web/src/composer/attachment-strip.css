@@ -1,0 +1,91 @@
+/* The one attachment strip, in every composer and on every sent message. The
+   chip's frame is the system's `.chip`; this sheet adds the button that opens
+   the file (its thumbnail or glyph and its name) and the two placements. In a
+   composer the strip is a frameless row of the box with the gutter
+   `.composer-chips` takes; on a message it sits under the words, its chips a
+   step taller so a picture reads. */
+.attachment-strip {
+  display: grid;
+  gap: var(--oct-space-2);
+  min-width: 0;
+}
+
+.attachment-strip[data-placement="composer"] {
+  padding: var(--oct-space-3) var(--oct-composer-gutter) 0;
+}
+
+.attachment-strip[data-placement="message"] {
+  margin-top: var(--oct-space-2);
+}
+
+.attachment-strip__list {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--oct-space-2);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.attachment-chip {
+  max-width: 240px;
+  min-width: 0;
+}
+
+.attachment-strip[data-placement="message"] .attachment-chip {
+  min-height: 32px;
+  padding-inline: var(--oct-space-1) var(--oct-space-2);
+}
+
+/* The button's own size recipe gave it 28px, which made a composer chip 30px
+   beside the 24px chips it shares the strip with. */
+.attachment-chip__open {
+  display: inline-flex;
+  height: auto;
+  min-width: 0;
+  min-height: 0;
+  align-items: center;
+  gap: var(--oct-space-2);
+  padding: 0;
+  border: 0;
+  background: none;
+  color: inherit;
+  font: inherit;
+  cursor: default;
+}
+
+.attachment-chip__open:hover .attachment-chip__name {
+  color: var(--oct-fg);
+}
+
+.attachment-chip__glyph {
+  display: inline-grid;
+  flex: none;
+  place-items: center;
+  width: 16px;
+  height: 16px;
+}
+
+.attachment-chip__thumb {
+  display: block;
+  flex: none;
+  width: 16px;
+  height: 16px;
+  border-radius: 4px;
+  object-fit: cover;
+  background: var(--oct-fg-soft);
+}
+
+.attachment-strip[data-placement="message"] .attachment-chip__glyph,
+.attachment-strip[data-placement="message"] .attachment-chip__thumb {
+  width: 24px;
+  height: 24px;
+}
+
+.attachment-chip__name {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}

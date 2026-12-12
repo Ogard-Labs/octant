@@ -36,7 +36,13 @@ decision, 2026-11-29)—need their own confirmed grant, get an ownership receipt
 before use, and are never silently reset or reused. When starting from remote,
 the host fetches and resolves the base branch's tracked upstream branch even
 when its remote branch name differs from local, falling back to
-`<remote>/<branch>`. Operations use checkout-relative targets, symlink and
+`<remote>/<branch>`. A new worktree launched from a detached checkout, with no
+base branch named, starts from the commit that checkout stands at when the
+launch runs, never from a remote. The base is then a commit id, not a branch:
+`origin/<commit>` cannot be fetched and no local branch carries that name, so
+the Project's start-from-origin setting does not apply to it. The same holds
+for an agent's launch in its own Project and in another (maintainer ruling,
+2026-12-08). Operations use checkout-relative targets, symlink and
 identity checks, atomic writes, bounded output, and structured verdicts.
 
 ## Turn changes and checkout records
@@ -75,12 +81,37 @@ own tree rather than the Project's.
 with its Project can move onto a managed worktree of its own
 (`move-code-thread-to-worktree`; maintainer decision, 2026-11-26). The person
 starts it from the Branch row's "Move to a new worktree…", from a window or a
-device the host's own person paired; an agent asks through `octant_threads`'
-`move-to-worktree`, which asks the person at every level, Full access
-included, is refused in Plan, and is offered only to a turn a local window
-or a device the host's own person paired started (never one the host started
-on its own or a device the hub introduced, which could otherwise allow its
-own ask); only such a window may allow the ask. The move runs only after the
+device the host's own person paired; an agent schedules it through
+`octant_threads`' `move-to-worktree`. Octant's own tools ask only under
+Strict ([Approvals](approvals.md#guardrail-levels-and-strict)), so outside
+Strict, and at Full access, the agent's call schedules the move with no card
+(maintainer decision, 2026-12-07, applied to this tool on 2026-12-09; before, it asked at every level by a decision of 2026-11-26);
+under Strict below Full access it asks the person, and only a local window or
+a device the host's own person paired at Full may allow that ask. Plan refuses
+it. An optional continuation prompt must fit whole on that card where one
+shows, and otherwise only within the bound any prompt that starts a Code turn
+meets (64 KiB). Its follow-up turn runs at no higher level than the turn that
+scheduled the move (the host clamps that level to the thread's grant, as for
+any turn), with the thread's Auto as it stands then, which every turn but an automation's follows: outside Strict
+nobody reads those instructions, and a turn can run below its thread (an
+automation given a lower level, a level narrowed for one message), so the
+thread's own level is not the turn's to pass on. An automation's run ends
+with its turn and cannot continue as that run, so its move happens without
+the follow-up, and the thread's note says the follow-up was not started and
+why; a follow-up whose turn's level is not known, or that the host refuses to start, is not started either, and the note says so. Strict is read on the host when the agent calls: a move scheduled with no
+card still runs if Strict turns on before the turn ends, and a card still
+waits for its answer if Strict turns off meanwhile. It is offered to a turn a
+local window, a device the host's own person paired at Full, or the host
+itself (an automation, a usage-limit resume, a helper's result) started,
+never to one a device held below the person's grant started (one the hub
+introduced, or one paired below Full), which takes no thread action at all;
+a turn the host started has nobody to ask, so under Strict below Full access
+it is refused instead. Rationale: the earlier rule asked at every level
+because the move ends the session and changes the checkout; it protects no
+hard line, since a thread at Full access can make a worktree from its own
+shell, and the maintainer's standing direction is that Octant is no stricter
+and adds no more friction than the agent workspace it is measured against,
+whose equivalent tool moves the thread with no card. The move runs only after the
 agent's turn completed (a stopped, interrupted or failed turn moves nothing),
 and the thread is then marked for the person's follow-up with what happened:
 "Moved to worktree <branch>", or the refusal and its reason. The host captures the source
@@ -187,7 +218,10 @@ cut short, and then only while a cleanup it began is unsettled. The person's
 choices are read for each worktree, not once for the pass, and again right
 before a removal starts, together with the idle check: one turned off during a
 pass stops the folders not yet begun, while a removal Git already started is
-settled as below. The service removes a folder only when
+settled as below. The inactivity and settled choices also remove
+[scratch folders](workspace.md#scratch-folders) nobody uses, by their own
+rules there; that removal is permanent, since a scratch folder has no branch
+to restore from. The service removes a folder only when
 all of these hold, each read fresh from the server: the receipt is Octant's own
 and `ready` (or an interrupted restorable cleanup of the same record); the thread
 and checkout it names are the host's and the folder is the one derived for that
@@ -511,6 +545,103 @@ decision, 2026-11-12; a browser the host's own person paired does both as a
 window does, and a hub-introduced or restricted device is refused); nothing is journaled, because none of
 these folders is Octant's.
 
+## Background fetch and pull
+
+The host keeps each active local Code Project's remote-tracking branches
+current, so Environment can say how far a thread's branch is behind without a
+network read of its own (maintainer decision, 2026-12-07).
+
+- **Background fetch.** For each remote the Project's threads deliver to
+  (`origin` when none names one), the host runs
+  `git fetch --quiet --no-tags --no-recurse-submodules --no-write-fetch-head -- <remote>`
+  in the Project's own folder. It writes remote-tracking refs and objects only:
+  no branch, index, file, tag, submodule or `FETCH_HEAD` changes, and nothing
+  is pruned. Settings › Worktrees › **Fetch in the background** sets the
+  interval in seconds for every Project (0 to 86,400; absent is 30; 0 turns
+  it off). The host checks every five seconds, so a shorter interval acts as
+  five; while both fetch slots are busy, or fetch is off, the check reads no
+  Project at all. The most overdue repository is fetched first, so slow
+  repositories that hold both slots cannot keep the others from ever being
+  fetched. Fetch keeps running while no window or client is connected:
+  routines and pull request watches read the same refs. A server Project's
+  folder is not fetched.
+- **Which Git.** Outside Strict the fetch runs on the host's own Git with the
+  person's configuration, including the system configuration that holds the
+  macOS keychain helper Apple's Git ships with, credential helpers and SSH
+  agent, with every prompt off (`GIT_TERMINAL_PROMPT=0`,
+  `GCM_INTERACTIVE=Never`). When the Project or any
+  of its threads is under Strict, it runs on the confined Git every other
+  mutation uses. Octant supplies no credential of its own either way. Host
+  Git runs in a session of its own, with `SSH_ASKPASS_REQUIRE=never` and no
+  inherited `GIT_ASKPASS` or `SSH_ASKPASS`, so nothing can prompt, and its
+  whole process group stops at the time limit.
+- **What the background fetch runs.** Nobody asked for the background fetch,
+  so it runs no code the repository names beyond what reaching the remote
+  needs: `-c core.hooksPath=/dev/null -c core.fsmonitor=false` and
+  `--no-auto-maintenance` keep hooks (`reference-transaction` among them), the
+  file monitor and automatic `gc` or maintenance from running, and
+  `-c core.askPass=` keeps an askpass program the person's configuration names
+  from opening a prompt. The automatic pull's fast-forward runs with the same
+  `-c` settings, so no `post-merge` hook runs with nobody watching. Credential
+  helpers, `core.sshCommand` and URL rewrites stay, because the fetch cannot
+  reach the remote without them; a provider outside Strict that can write
+  `.git/config` can therefore name a command the fetch runs, as it can for the
+  person's own `git pull`. The person's own Pull runs Git as their own
+  `git pull` would.
+- **Bounds.** At most two fetches run at once across the host, and each stops
+  after five minutes. A failed fetch backs off on the shared cache backoff
+  (30 seconds, doubling to 15 minutes) instead of retrying hot. These, and the
+  five-second check, are resource bounds on a background job the host starts
+  by itself: they limit no action of the person, whose own Pull is not paced
+  by them. Environment names
+  why a repository's fetch is paused: `off`, `no-remote-branch`,
+  `auth-failed`, `timeout` or `backoff`. Nothing about a background fetch is
+  journaled.
+- **Commits behind.** Environment counts
+  `git rev-list --count HEAD..refs/remotes/<delivery remote>/<branch>` for the
+  branch the checkout holds, against the ref the last fetch wrote. It is
+  absent when that ref does not exist or a detached HEAD holds no branch,
+  never invented as zero.
+- **Pull.** `pull-git` (the operation scope, `gitOperationId`,
+  `expectedStateToken`, `expectedHeadOid`) fetches the delivery remote's
+  branch of the checkout's own name, then runs `git merge --ff-only`. It never
+  merges or rebases: a branch that has diverged is refused as
+  `not-fast-forward` and left as it was, and a branch the remote lacks as
+  `no-remote-branch`. Pull fast-forwards to what the remote holds when it
+  runs, not to the count Environment showed. The token and head bind it to
+  the checkout as it was read when the person clicked: they are checked
+  before the fetch and again after it, together with the branch, so a switch,
+  a commit or a staged file that lands while the fetch is on the network
+  stops the pull as `stale-state` and no other branch is fast-forwarded.
+  Only the person, or a device paired as the person, sends it; an agent's
+  route never carries it, which holds nothing back because the agent's own
+  shell can still run `git pull` (hard line: authority is checked on the host
+  before any side effect). Plan refuses it (hard line: Plan is read-only). It
+  shows no card outside Strict; under Strict below Full access it needs the
+  approval bound to it. It runs while a turn runs, as the person's own
+  `git pull` would, and is refused only while another overwrite of the folder
+  (a switch, a restore, an automatic pull) is in flight, because two writers
+  of one folder's branch and files would leave it half of each (this protects
+  the folder's data). Git gets five minutes for it: a Git process that never
+  ends would hold the folder's overwrite slot forever, so the pull stops
+  there, says Git did not finish in five minutes, and can be run again. Its
+  result is `git-mutation-state` with mutation `pull`; its runtime work is
+  kind `git` and reaches the network.
+- **Auto-pull.** Settings › Worktrees › **Pull the default branch** (every
+  Project, or per Project; absent is off) fast-forwards a Project's own folder
+  after a background fetch when the folder is on the remote's default branch
+  (`refs/remotes/<remote>/HEAD`), clean, with nothing to push and something
+  to take, and only after a fetch of the remote that branch tracks. Worktrees
+  and other branches are never pulled. It uses the branch the background
+  fetch just wrote, takes the same per-checkout Git queue as the person's
+  Pull and registers as an overwrite of the folder, so a switch, restore or
+  Pull is refused while it runs and it never starts during one. It waits
+  (`turn-running`) while any thread in that folder, Plan included, has a
+  running turn, because a turn that read a file before the pull would write
+  its stale copy back; the next fetch tries again. The person's own Pull does
+  not wait for turns. A refused or failed auto-pull leaves the folder as it
+  was and is logged on the host only.
+
 ## Forking a checkout
 
 A Code fork (`fork-code-thread`) is a managed-worktree creation the host
@@ -757,8 +888,10 @@ rather than being presented as proof that nothing changed.
 - **Project actions.** A Work or Code Project keeps up to twelve named
   actions on its record: a unique name, a one-line command and a relative
   directory. The person saves the list from the Project overview through the
-  existing versioned Project events; a paired device saves and launches them too
-  (maintainer decision, 2026-11-12; not built yet: today paired devices cannot).
+  existing versioned Project events; a Full host-person paired browser or mobile
+  companion launches saved actions through the same host-resolved preview and
+  `/api/code/project-terminals` commands (maintainer decisions, 2026-11-12 and
+  2026-12-11; restricted, read-only, and hub-introduced sessions are refused).
   Suggestions from package scripts and Makefile targets remain read-only until
   confirmed. Running first previews the host-resolved folder and branch.
   A task with a recorded working-folder choice defaults to that approved folder
@@ -824,7 +957,8 @@ rather than being presented as proof that nothing changed.
   Provider-native hooks remain subject to the runtime's own settings.
 
 - **Worktree setup.** A Code Project may designate one saved action as its
-  optional worktree preparation recipe. The person reviews the command and
+  optional worktree preparation recipe (intentionally local-host only;
+  maintainer decision, 2026-12-11). The person reviews the command and
   relative folder before enabling automatic use. Each new managed worktree
   records the reviewed recipe separately from its Git readiness. The first
   agent task waits for preparation; child runs use their admitted task access.

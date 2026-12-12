@@ -182,7 +182,7 @@ describe("browserProofPullRequestSection", () => {
     });
     const section = browserProofPullRequestSection([step(1)], [recording]);
     expect(section).toContain("   - Recording: browser-check-01.png");
-    expect(section).toContain("a recording plays there as an animation.");
+    expect(section).toContain("a recording plays there as a video.");
   });
 
   it("adds nothing when the thread has no steps", () => {
@@ -216,5 +216,9 @@ describe("browserProofPullRequestSection", () => {
 describe("browserProofScreenshotFileName", () => {
   it("numbers the file from its position and takes the extension from the media type", () => {
     expect(browserProofScreenshotFileName(3, "image/jpeg")).toBe("browser-check-03.jpg");
+  });
+
+  it("names and saves a video recording as .webm", () => {
+    expect(browserProofScreenshotFileName(4, "video/webm")).toBe("browser-check-04.webm");
   });
 });

@@ -117,6 +117,11 @@ export interface NativeHarnessSessionRouteDependencies {
   readonly hubActScope?: () => HubActScopePort | undefined;
   /** The Project a Code or Work thread belongs to; undefined for a thread this host does not hold. */
   readonly threadProjectId?: (threadId: string) => string | undefined;
+  /**
+   * Marks the thread's running turn as answered from outside its window, when
+   * a paired device answers, decides or steers it, before the turn takes it.
+   */
+  readonly answeredElsewhere?: (threadId: string) => void;
 }
 
 function corsHeaders(origin: string | null): Record<string, string> {
@@ -365,6 +370,7 @@ export function createNativeHarnessSessionRouteHandler(
         );
       const approvalActRefusal = hubActAnswerRefusal();
       if (approvalActRefusal !== undefined) return failure(approvalActRefusal, 403, origin);
+      if (person.kind !== "local-window") dependencies.answeredElsewhere?.(threadId);
       const outcome = dependencies.decideApproval?.({
         threadId,
         approvalId: String(decision.approvalId),
@@ -416,6 +422,7 @@ export function createNativeHarnessSessionRouteHandler(
       } catch {
         return failure("Native harness steering note is invalid.", 400, origin);
       }
+      if (person.kind !== "local-window") dependencies.answeredElsewhere?.(threadId);
       const outcome = dependencies.steer?.({ threadId, command, actor }) ?? "no-session";
       if (typeof outcome === "object") {
         return json(
@@ -479,6 +486,7 @@ export function createNativeHarnessSessionRouteHandler(
         );
       const questionActRefusal = hubActAnswerRefusal();
       if (questionActRefusal !== undefined) return failure(questionActRefusal, 403, origin);
+      if (person.kind !== "local-window") dependencies.answeredElsewhere?.(threadId);
       const outcome = dependencies.answerQuestion?.({
         threadId,
         questionId: String(answer.questionId),

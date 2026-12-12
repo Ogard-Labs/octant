@@ -18,7 +18,6 @@ import {
   decodeCodeReviewFindingUpdated,
   decodeCodeThreadFollowUp,
   decodePersistedCodeThreadFollowUpUpdated,
-  decodeCodeOperationEventFrame,
   decodeCodePlannerDesignation,
   decodeCodePlannerDesignationUpdated,
   decodeCodePlannerProposalUpdated,
@@ -44,6 +43,7 @@ import {
   type EventEnvelope,
   type ProjectId,
 } from "@octant/contracts";
+import { decodeCodeOperationEventFrame } from "@octant/contracts/code-operation-events";
 import { Schema } from "effect";
 import type { Projection } from "./projection";
 import type { Journal } from "./journal";
@@ -61,7 +61,7 @@ import {
   type ProjectedCodeSettings,
 } from "./codePersistenceSchema";
 import type { SqliteConnection } from "./sqlitePort";
-import { readUsageResumeState } from "./usageResumeProjection";
+import { decodeUsageResumeRow, readUsageResumeState } from "./usageResumeProjection";
 
 const decodeAggregateId = Schema.decodeUnknownSync(AggregateIdSchema);
 export const CODE_SETTINGS_AGGREGATE_ID = decodeAggregateId("00000000-0000-4000-8000-000000000020");
@@ -716,11 +716,31 @@ export function readCodeThread(
 }
 
 export function readCodeThreads(connection: SqliteConnection): ReadonlyArray<CodeThread> {
-  return (
-    connection
-      .prepare("SELECT * FROM code_thread_projection ORDER BY updated_at DESC, thread_id ASC")
-      .all() as ReadonlyArray<CodeThreadProjectionRow>
-  ).map((row) => hydrateThreadUsageResume(connection, decodeThreadRow(row)));
+  const rows = connection
+    .prepare(`
+      SELECT t.*, r.resume_json AS ur_resume_json, r.status AS ur_status, r.detail AS ur_detail
+      FROM code_thread_projection AS t
+      LEFT JOIN usage_resume_projection AS r
+        ON r.aggregate_type = 'code-thread' AND r.aggregate_id = t.thread_id
+      ORDER BY t.updated_at DESC, t.thread_id ASC
+    `)
+    .all() as ReadonlyArray<
+    CodeThreadProjectionRow & {
+      readonly ur_resume_json: string | null;
+      readonly ur_status: string | null;
+      readonly ur_detail: string | null;
+    }
+  >;
+  return rows.map((row) => {
+    const thread = decodeThreadRow(row);
+    const usageResume = decodeUsageResumeRow({
+      resume_json: row.ur_resume_json,
+      status: row.ur_status,
+      detail: row.ur_detail,
+    });
+    const { usageResume: _embedded, ...rest } = thread;
+    return usageResume === undefined ? rest : { ...rest, usageResume };
+  });
 }
 
 /**

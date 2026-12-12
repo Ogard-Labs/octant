@@ -48,6 +48,26 @@ export const CodeEnvironmentReady = Schema.Struct({
    */
   insertions: Schema.optional(NonNegativeInt),
   deletions: Schema.optional(NonNegativeInt),
+  /** Uncommitted paths in the working tree; absent when status could not be parsed. */
+  changedFileCount: Schema.optional(NonNegativeInt),
+  /**
+   * Commits on HEAD not yet on its configured upstream branch. Absent when the
+   * branch has no upstream or could not be counted, never invented as zero.
+   */
+  commitsAhead: Schema.optional(NonNegativeInt),
+  /**
+   * Commits on the delivery remote's branch of the same name that HEAD does
+   * not have, counted against the remote-tracking ref the last fetch wrote.
+   * Absent when that ref does not exist or could not be counted.
+   */
+  commitsBehind: Schema.optional(NonNegativeInt),
+  /**
+   * Why background fetch is not keeping that count current for this
+   * checkout's repository. Absent while it runs as set.
+   */
+  backgroundFetchStopped: Schema.optional(
+    Schema.Literals(["off", "no-remote-branch", "auth-failed", "timeout", "backoff"]),
+  ),
 });
 export type CodeEnvironmentReady = typeof CodeEnvironmentReady.Type;
 

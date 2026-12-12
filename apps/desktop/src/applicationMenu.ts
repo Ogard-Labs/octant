@@ -23,22 +23,21 @@ export const VIEW_MENU_COMMANDS = [
 ] as const;
 export type ViewMenuCommand = (typeof VIEW_MENU_COMMANDS)[number];
 
-export function isViewMenuCommand(value: unknown): value is ViewMenuCommand {
-  return VIEW_MENU_COMMANDS.some((command) => command === value);
-}
-
 /**
- * The chords the View menu shows. Only the sidebar has one (Settings ›
- * Keybindings); the terminal and Environment have none, so the menu names
- * none rather than inventing one. The window reports the person's chord, so a
- * rebound sidebar shows its own.
+ * The chords the View menu shows: the sidebar's and the terminal's (Settings ›
+ * Keybindings). Environment has none, so the menu names none rather than
+ * inventing one. The window reports the person's chords, so a rebound one
+ * shows its own.
  */
 export interface ViewMenuShortcuts {
   readonly "toggle-sidebar"?: string | undefined;
+  readonly "toggle-terminal"?: string | undefined;
 }
 
 export const DEFAULT_VIEW_MENU_SHORTCUTS: ViewMenuShortcuts = {
   "toggle-sidebar": OCTANT_KEYBINDING_ACTIONS.find((action) => action.id === "toggle-sidebar")
+    ?.defaultChord,
+  "toggle-terminal": OCTANT_KEYBINDING_ACTIONS.find((action) => action.id === "terminal-toggle")
     ?.defaultChord,
 };
 
@@ -86,9 +85,9 @@ export function chordAccelerator(chord: string | undefined): string | undefined 
 }
 
 function viewMenu(options: ApplicationMenuOptions): MenuItemConstructorOptions {
-  const sidebarAccelerator = chordAccelerator(
-    (options.viewShortcuts ?? DEFAULT_VIEW_MENU_SHORTCUTS)["toggle-sidebar"],
-  );
+  const shortcuts = options.viewShortcuts ?? DEFAULT_VIEW_MENU_SHORTCUTS;
+  const sidebarAccelerator = chordAccelerator(shortcuts["toggle-sidebar"]);
+  const terminalAccelerator = chordAccelerator(shortcuts["toggle-terminal"]);
   const command = (id: ViewMenuCommand, label: string, accelerator?: string) => ({
     label,
     click: () => options.onViewCommand(id),
@@ -98,7 +97,7 @@ function viewMenu(options: ApplicationMenuOptions): MenuItemConstructorOptions {
     label: "View",
     submenu: [
       command("toggle-sidebar", "Show or hide the sidebar", sidebarAccelerator),
-      command("toggle-terminal", "Show or hide the terminal"),
+      command("toggle-terminal", "Show or hide the terminal", terminalAccelerator),
       command("toggle-environment", "Show or hide Environment"),
       { type: "separator" },
       ...(options.developerTools
@@ -135,12 +134,34 @@ export interface ApplicationMenuOptions {
   readonly onViewCommand: (command: ViewMenuCommand) => void;
   /** The chords the focused window reports; the defaults until it has. */
   readonly viewShortcuts?: ViewMenuShortcuts;
+  /**
+   * Whether a question stands open in a window and the page under it is
+   * inert. While it does, the items that act on the page (Settings, View's
+   * commands) and the ⌘Q accelerator do nothing: a menu accelerator fires
+   * before the page sees the key, so the page's own shortcut guard cannot stop
+   * them.
+   */
+  readonly pageIsInert?: () => boolean;
 }
 
 /** Standard macOS application menu plus Octant's shared Settings surface. */
 export function buildApplicationMenuTemplate(
-  options: ApplicationMenuOptions,
+  menuOptions: ApplicationMenuOptions,
 ): MenuItemConstructorOptions[] {
+  const inert = menuOptions.pageIsInert ?? (() => false);
+  const options: ApplicationMenuOptions = {
+    ...menuOptions,
+    onOpenSettings: () => {
+      if (!inert()) menuOptions.onOpenSettings();
+    },
+    onViewCommand: (command) => {
+      if (!inert()) menuOptions.onViewCommand(command);
+    },
+    onQuit: (request) => {
+      // The quit question is already open: a second press has nothing to add.
+      if (!(inert() && request.viaShortcut)) menuOptions.onQuit(request);
+    },
+  };
   return [
     {
       label: options.appName,
@@ -194,7 +215,9 @@ export function buildWindowsLinuxMenuTemplate(
   const appItems = Array.isArray(appMenu?.submenu) ? appMenu.submenu : [];
   const carried = (label: string) => appItems.filter((item) => item.label === label);
   // Drop CmdOrCtrl+Q on Windows and Linux so Ctrl+Q does not hijack terminal or
-  // editor flow; File -> Quit and Alt+F4 remain available.
+  // editor flow; File -> Quit and Alt+F4 remain available. File -> Close is an
+  // item of its own rather than the `close` role for the same reason: the role
+  // registers Ctrl+W, which deletes a word in a shell.
   const quitItems = carried(`Quit ${options.appName}`).map(
     ({ accelerator: _dropped, ...item }) => item,
   );
@@ -205,7 +228,7 @@ export function buildWindowsLinuxMenuTemplate(
         ...carried("Settings…"),
         { type: "separator" },
         ...carried("Prepare to shut down…"),
-        { role: "close" },
+        { label: "Close", click: (_item, window) => window?.close() },
         ...quitItems,
       ],
     },

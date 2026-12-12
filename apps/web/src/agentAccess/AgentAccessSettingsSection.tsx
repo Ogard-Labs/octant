@@ -667,7 +667,7 @@ function GrantForm(props: {
         <OctantButton disabled={props.busy || !valid} size="sm" type="submit" variant="secondary">
           {props.initial === undefined ? "Make grant" : "Save"}
         </OctantButton>
-        <OctantButton onClick={props.onCancel} size="sm" type="button" variant="ghost">
+        <OctantButton onClick={props.onCancel} size="sm" type="button" variant="outline">
           Cancel
         </OctantButton>
       </div>

@@ -11,6 +11,8 @@ import {
   decodeCodeThreadId,
   decodeProviderSessionId,
   personalSignInRefusals,
+  type DelegationModelChoice,
+  type EventActor,
   type Project,
   type ProjectId,
   type ProviderCatalogSnapshot,
@@ -27,6 +29,61 @@ import {
 import type { CodeRouteService } from "../codeRoutes";
 import type { ChildReading } from "./peerDelegationService";
 import type { CodeDelegationServices } from "./codeDelegationHost";
+import type { ChosenProvider } from "./workDelegationHost";
+
+/** The option ids a model names its reasoning level under, as a thread's picker reads them. */
+const REASONING_OPTION_IDS: ReadonlySet<string> = new Set([
+  "reasoning",
+  "effort",
+  "reasoning_effort",
+  "reasoning-effort",
+  "thought_level",
+]);
+
+/**
+ * This host's provider for a model another member's agent named: the first
+ * enabled provider of that kind in the person's order whose catalog holds the
+ * model (or, with none named, any model) the Project's whole provider policy
+ * allows, with the reasoning level as a model option when one was named.
+ * Undefined when none here may run it; nothing outside the policy is chosen.
+ */
+export function providerForDelegatedModel(input: {
+  readonly project: Project;
+  readonly instances: ReadonlyArray<ProviderInstance>;
+  readonly providerOrder: ProviderDefaults["providerOrder"];
+  readonly catalogs: ReadonlyArray<ProviderCatalogSnapshot>;
+  readonly choice: DelegationModelChoice;
+  /** Only this provider instance; absent, the first of the kind in the person's order. */
+  readonly instanceId?: string;
+}): ChosenProvider | undefined {
+  const { project, choice } = input;
+  if (project.type === "chat") return undefined;
+  for (const instance of orderProviderInstances(input.instances, input.providerOrder ?? [])) {
+    if (!instance.enabled || instance.driverKind !== choice.providerKind) continue;
+    if (input.instanceId !== undefined && String(instance.id) !== input.instanceId) continue;
+    const catalog = input.catalogs.find((each) => String(each.instanceId) === String(instance.id));
+    if (catalog === undefined) continue;
+    const allowed = orderProviderModels(catalog.models, catalog.manualModelOrder).filter(
+      (candidate) => isProviderAllowedByProjectPolicy(project, instance, candidate),
+    );
+    const model =
+      choice.modelId === undefined
+        ? allowed[0]
+        : allowed.find((candidate) => String(candidate.id) === choice.modelId);
+    if (model === undefined) continue;
+    const base = { providerInstanceId: String(instance.id), modelId: String(model.id) };
+    const reasoning = choice.reasoning;
+    if (reasoning === undefined) return base;
+    const option = model.options.find(
+      (each) =>
+        each.kind === "selection" &&
+        REASONING_OPTION_IDS.has(each.id) &&
+        each.values.includes(reasoning),
+    );
+    if (option !== undefined) return { ...base, modelOptionValues: { [option.id]: reasoning } };
+  }
+  return undefined;
+}
 
 export function createCodeDelegationServices(input: {
   readonly scope: WindowId;
@@ -36,10 +93,26 @@ export function createCodeDelegationServices(input: {
   readonly readProviderCatalogs: () => ReadonlyArray<ProviderCatalogSnapshot>;
   /** The fetch URL of a remote in a checkout, or undefined when it has none. */
   readonly remoteUrl: (canonicalRoot: string, remoteName: string) => Promise<string | undefined>;
+  /** Enterprise hosts the person's `gh` is signed in to. */
+  readonly admittedGithubHosts?: () => ReadonlySet<string>;
+  /** The remote and its default branch a checkout's new branches start from, if it names them. */
+  readonly defaultRemoteBranch?: (
+    canonicalRoot: string,
+  ) => Promise<{ readonly remoteName: string; readonly baseBranch: string } | undefined>;
+  /** Whether Strict is on for the Project. */
+  readonly strict?: (projectId: ProjectId) => boolean;
   readonly code: Pick<
     CodeRouteService,
     "execute" | "read" | "stageEvidence" | "executeOperation" | "conversationWindow"
   >;
+  /** Steers the sender's follow-up into the delegated thread's running turn. */
+  readonly steer?: (
+    threadId: string,
+    /** The delegated turn; a turn a person started since takes nothing. */
+    turnId: string,
+    message: string,
+    sender: EventActor,
+  ) => Promise<"steered" | "not-steered">;
 }): CodeDelegationServices {
   const { scope, code } = input;
   return {
@@ -76,12 +149,31 @@ export function createCodeDelegationServices(input: {
       }
       return undefined;
     },
+    chooseProvider: (projectId, choice, instanceId) => {
+      const project = input.readProject(projectId);
+      return project === undefined
+        ? undefined
+        : providerForDelegatedModel({
+            project,
+            instances: input.readProviderInstances(),
+            providerOrder: input.readProviderDefaults().providerOrder ?? [],
+            catalogs: input.readProviderCatalogs(),
+            choice,
+            ...(instanceId === undefined ? {} : { instanceId }),
+          });
+    },
+    ...(input.strict === undefined ? {} : { strict: input.strict }),
+    defaultDelivery: async (projectId) => {
+      const project = input.readProject(projectId);
+      if (project?.type !== "code" || input.defaultRemoteBranch === undefined) return undefined;
+      return input.defaultRemoteBranch(project.binding.canonicalRoot);
+    },
     deliveryRepository: async (projectId, remoteName) => {
       const project = input.readProject(projectId);
       if (project?.type !== "code") return undefined;
       const url = await input.remoteUrl(project.binding.canonicalRoot, remoteName);
       if (url === undefined) return undefined;
-      const parsed = parseGithubRemote(url);
+      const parsed = parseGithubRemote(url, input.admittedGithubHosts?.());
       return parsed.status === "resolved"
         ? `${parsed.identity.owner}/${parsed.identity.name}`
         : undefined;
@@ -151,6 +243,40 @@ export function createCodeDelegationServices(input: {
         return undefined;
       }
     },
+    readThread: async (threadId) => {
+      try {
+        const id = decodeCodeThreadId(threadId);
+        const view = await code.read(scope, id);
+        const window =
+          code.conversationWindow === undefined
+            ? undefined
+            : await code.conversationWindow(
+                scope,
+                id,
+                decodeCodeConversationWindowRequest({ limit: 1 }),
+              );
+        // A conversation that cannot be read could hide a running turn.
+        if (window?.status !== "ok") return undefined;
+        const latest = window.window.turns.at(-1);
+        return {
+          checkoutId: String(view.thread.checkoutId),
+          level:
+            view.thread.executionPolicy === "approval-gated" && view.thread.autoApprove === true
+              ? "auto"
+              : view.thread.executionPolicy,
+          latestOperationId: latest === undefined ? undefined : String(latest.operationId),
+          latestActive: latest?.status === "incomplete" || latest?.status === "waiting",
+          providerInstanceId: latest === undefined ? undefined : String(latest.providerInstanceId),
+          closed:
+            view.thread.lifecycle !== "active" ||
+            view.thread.markedDoneAt !== undefined ||
+            view.thread.completedAt !== undefined,
+        };
+      } catch {
+        return undefined;
+      }
+    },
+    ...(input.steer === undefined ? {} : { steer: input.steer }),
     cancelTurn: async (threadId, operationId) => {
       if (code.executeOperation === undefined) return "unavailable";
       try {

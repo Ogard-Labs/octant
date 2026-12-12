@@ -16,7 +16,6 @@ const codeStylesheet = readFileSync(
   "utf8",
 );
 const dockStylesheet = readFileSync(resolve(import.meta.dirname, "../styles/dock.css"), "utf8");
-const systemStylesheet = readFileSync(resolve(import.meta.dirname, "../styles/octant.css"), "utf8");
 
 describe("CodeFileExplorer", () => {
   it("hands Refresh up to its tile's bar and keeps only the filter in its own row", async () => {
@@ -173,6 +172,78 @@ describe("CodeFileExplorer", () => {
     expect(folder.querySelector("svg")).toHaveAttribute("width", "12");
     const row = screen.getByRole("treeitem", { name: /app\.ts/ });
     expect(row.querySelector("svg[data-file-kind]")).toHaveAttribute("width", "16");
+  });
+
+  it("draws each file kind with its own glyph, named by file or extension", () => {
+    const names: ReadonlyArray<readonly [string, string]> = [
+      ["app.ts", "typescript"],
+      ["View.tsx", "typescript"],
+      ["main.js", "javascript"],
+      ["build.mjs", "javascript"],
+      ["config.json", "data"],
+      ["ci.yml", "data"],
+      ["theme.scss", "style"],
+      ["README.md", "document"],
+      ["logo.png", "image"],
+      ["install.sh", "shell"],
+      ["package.json", "package"],
+      ["bun.lock", "package"],
+      ["Cargo.toml", "package"],
+      [".gitignore", "git"],
+      ["tool.py", "code"],
+      ["Makefile", "file"],
+    ];
+    render(
+      <CodeFileExplorer
+        entries={names.map(([name]) => file(name))}
+        onOpenFile={vi.fn()}
+        selectedPath={"app.ts" as never}
+      />,
+    );
+    const drawings = new Map<string, string>();
+    for (const [name, kind] of names) {
+      const svg = screen
+        .getByRole("treeitem", { name: new RegExp(`${name.replace(".", "\\.")}$`) })
+        .querySelector("svg[data-file-kind]");
+      expect(svg, name).toHaveAttribute("data-file-kind", kind);
+      drawings.set(kind, svg?.innerHTML ?? "");
+    }
+    // One drawing per kind: no two kinds share a glyph.
+    expect(new Set(drawings.values()).size).toBe(drawings.size);
+  });
+
+  it("colours file glyphs by kind under the Colour style alone", () => {
+    const colourRules = [
+      ...codeStylesheet.matchAll(/([^{}/]*svg\[data-file-kind[^{}]*)\{[^}]*\}/g),
+    ];
+    expect(colourRules.length).toBeGreaterThan(0);
+    for (const [, selector] of colourRules) {
+      for (const part of (selector ?? "").split(",")) {
+        expect(part.trim(), part).toMatch(
+          /^:root\[data-octant-style="colour"\] \.code-file-explorer svg\[data-file-kind="[a-z]+"\]$/,
+        );
+      }
+    }
+    // Each kind that takes a hue takes one of the palette's roles.
+    const hued = colourRules.flatMap(([rule, selector]) => {
+      const role = /color:\s*var\(--octant-palette-([a-z]+),/.exec(rule)?.[1];
+      return (selector ?? "")
+        .split(",")
+        .map((part) => `${/data-file-kind="([a-z]+)"/.exec(part)?.[1] ?? "?"}:${role ?? "?"}`);
+    });
+    expect(hued.sort()).toEqual(
+      [
+        "typescript:blue",
+        "document:blue",
+        "javascript:yellow",
+        "data:orange",
+        "git:orange",
+        "style:purple",
+        "image:pink",
+        "shell:green",
+        "package:red",
+      ].sort(),
+    );
   });
 
   it("draws dotfolders and ignored folders in the quiet ink", () => {
@@ -411,13 +482,26 @@ describe("CodeFileExplorer", () => {
     expect(head).toMatch(/border-bottom:\s*1px solid var\(--oct-border\)/);
   });
 
-  it("keeps the docked head at the rail height: 4px, the 28px field, then 3px and the hairline, centred", () => {
-    // The head's minimum height is the rail's; the 28px field is centred in it,
-    // and the 3px below plus the hairline keep a plain 4px from overflowing it.
-    expect(systemStylesheet).toMatch(/--oct-rail-pad-end:\s*calc\(var\(--oct-space-1\) - 1px\)/);
-    expect(dockStylesheet).toMatch(
-      /padding:\s*4px var\(--oct-space-3\) var\(--oct-rail-pad-end\);/,
-    );
+  it("keeps the docked head at the sheet's header height, the 28px field centred and the hairline drawn inside it", () => {
+    // Padded over a border, the head was 36px and its rule stood 4px under
+    // its neighbours'; inside the 32px header the rules meet at one y.
+    const hosted =
+      /\.right-utility-dock__tool \[data-bar-hosted="true"\] > \.code-file-explorer__head \{([^}]*)\}/.exec(
+        dockStylesheet,
+      )?.[1];
+    expect(hosted).toMatch(/height:\s*var\(--oct-pane-header-h\)/);
+    expect(hosted).toMatch(/border-bottom:\s*0/);
+    expect(hosted).toMatch(/box-shadow:\s*inset 0 -1px 0 /);
+    // Every tool's own head in the side panel shares the rule: the header
+    // token, no padding above or below, and the hairline inside its last row.
+    const shared =
+      /\.right-utility-dock__tool\s*:is\(\s*\.code-file-explorer__head,[^)]*\)\s*\{([^}]*)\}/.exec(
+        dockStylesheet,
+      )?.[1];
+    expect(shared).toMatch(/min-height:\s*var\(--oct-pane-header-h\)/);
+    expect(shared).toMatch(/padding:\s*0 var\(--oct-space-3\);/);
+    expect(shared).toMatch(/border-bottom:\s*0/);
+    expect(shared).toMatch(/box-shadow:\s*inset 0 -1px 0 /);
     expect(codeStylesheet).toMatch(/\.code-file-explorer__search input \{[^}]*height:\s*28px/);
   });
 

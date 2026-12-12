@@ -1092,6 +1092,7 @@ describe("ProjectSidebarSection activity view", () => {
     drag: SidebarThreadDragTargets,
     threads: ReadonlyArray<ChatThreadNavigationItem>,
     onSelectThread = vi.fn(),
+    statusHeadings = false,
   ) {
     return render(
       <SidebarThreadDragContext.Provider value={drag}>
@@ -1107,6 +1108,7 @@ describe("ProjectSidebarSection activity view", () => {
           onRestore={vi.fn()}
           onSelectThread={onSelectThread}
           projects={[chatProjectA]}
+          statusHeadings={statusHeadings}
           threadActions={{ onPinThread: vi.fn(), onCompleteThread: vi.fn() }}
           threads={threads}
         />
@@ -1114,26 +1116,28 @@ describe("ProjectSidebarSection activity view", () => {
     );
   }
 
-  it("starts a drag from the Pinned group as leaving Pinned, and offers a Pinned slot when nothing is pinned", () => {
+  it("starts a pinned row's drag as leaving Pinned only under the Pinned heading, and offers a Pinned slot when nothing is pinned", () => {
     window.localStorage.clear();
     const drag = sidebarDrag();
+    const pinnedAndLoose: ReadonlyArray<ChatThreadNavigationItem> = [
+      {
+        projectId: String(chatProjectA.id),
+        threadId: "thread-pinned",
+        title: "Pinned plan",
+        pinned: true,
+        updatedAt: "2026-08-14T14:00:00.000Z",
+      },
+      {
+        projectId: String(chatProjectA.id),
+        threadId: "thread-loose",
+        title: "Loose ends",
+        updatedAt: "2026-08-14T13:00:00.000Z",
+      },
+    ];
     try {
-      const { container, rerender } = renderCodeStatus(drag, [
-        {
-          projectId: String(chatProjectA.id),
-          threadId: "thread-pinned",
-          title: "Pinned plan",
-          pinned: true,
-          updatedAt: "2026-08-14T14:00:00.000Z",
-        },
-        {
-          projectId: String(chatProjectA.id),
-          threadId: "thread-loose",
-          title: "Loose ends",
-          updatedAt: "2026-08-14T13:00:00.000Z",
-        },
-      ]);
-      // A row in the Pinned group starts its drag as one that leaves Pinned.
+      // With headings on, the Pinned group is a drop region of its own, and a
+      // row in it starts its drag as one that leaves Pinned.
+      const headed = renderCodeStatus(drag, pinnedAndLoose, vi.fn(), true);
       fireEvent.pointerDown(screen.getByRole("button", { name: /Pinned plan/ }), {
         button: 0,
         pointerId: 1,
@@ -1142,9 +1146,28 @@ describe("ProjectSidebarSection activity view", () => {
         expect.anything(),
         expect.objectContaining({ pinned: true, fromPinned: true }),
       );
-      expect(container.querySelector('[data-sidebar-row-drop="pinned"]')).toHaveAccessibleName(
-        "Pinned",
+      expect(
+        headed.container.querySelector('[data-sidebar-row-drop="pinned"]'),
+      ).toHaveAccessibleName("Pinned");
+      headed.unmount();
+
+      // In the flat list the pinned row has no group to leave: its drag is
+      // any row's, so dropping it back on the list, or ending a drag aimed at
+      // a pane over the list, does not unpin it.
+      const { container, rerender } = renderCodeStatus(drag, pinnedAndLoose);
+      fireEvent.pointerDown(screen.getByRole("button", { name: /Pinned plan/ }), {
+        button: 0,
+        pointerId: 1,
+      });
+      expect(drag.beginThreadDrag).toHaveBeenLastCalledWith(
+        expect.anything(),
+        expect.objectContaining({ pinned: true }),
       );
+      expect(drag.beginThreadDrag).toHaveBeenLastCalledWith(
+        expect.anything(),
+        expect.not.objectContaining({ fromPinned: true }),
+      );
+      expect(container.querySelector('section[data-sidebar-row-drop="pinned"]')).toBeNull();
       expect(container.querySelector('nav[data-sidebar-row-drop="list"]')).not.toBeNull();
 
       // With no pinned thread, dragging a row offers a Pinned slot to drop on.
@@ -1242,6 +1265,7 @@ describe("ProjectSidebarSection activity view", () => {
     >;
     readonly onSelectThread?: (threadId: string) => void;
     readonly threads: ReadonlyArray<ChatThreadNavigationItem>;
+    readonly statusHeadings?: boolean;
   }) {
     const rows = useRef(new Map<string, SidebarThreadDragRow>());
     const drag = useWorkspaceSurfaceDrag({
@@ -1287,6 +1311,7 @@ describe("ProjectSidebarSection activity view", () => {
           onRestore={vi.fn()}
           onSelectThread={props.onSelectThread ?? vi.fn()}
           projects={[chatProjectA]}
+          statusHeadings={props.statusHeadings === true}
           threadActions={{ ...props.handlers }}
           threads={props.threads}
         />
@@ -1315,7 +1340,7 @@ describe("ProjectSidebarSection activity view", () => {
     fireEvent.pointerUp(row, { pointerId: 1, clientX: 20, clientY: y });
   }
 
-  it("pins a Code thread dropped on Pinned and unpins one dragged out", () => {
+  it("pins a Code thread dropped on Pinned and unpins one dragged out of the Pinned heading, but never one dropped on the flat list", () => {
     window.localStorage.clear();
     const layout = layOutDropZones();
     const handlers = {
@@ -1325,9 +1350,10 @@ describe("ProjectSidebarSection activity view", () => {
       onWakeThread: vi.fn(),
     };
     try {
-      render(
+      const { rerender } = render(
         <DropHarness
           handlers={handlers}
+          statusHeadings
           threads={[
             {
               projectId: String(chatProjectA.id),
@@ -1349,6 +1375,26 @@ describe("ProjectSidebarSection activity view", () => {
       expect(handlers.onPinThread).toHaveBeenLastCalledWith("thread-loose", true);
       dragRowTo(screen.getByRole("button", { name: /Pinned plan/ }), 400);
       expect(handlers.onPinThread).toHaveBeenLastCalledWith("thread-pinned", false);
+
+      // With no headings a pinned row has no group to leave: dropped on the
+      // list, as a drag aimed at a pane can end, it stays pinned.
+      handlers.onPinThread.mockClear();
+      rerender(
+        <DropHarness
+          handlers={handlers}
+          threads={[
+            {
+              projectId: String(chatProjectA.id),
+              threadId: "thread-pinned",
+              title: "Pinned plan",
+              pinned: true,
+              updatedAt: "2026-08-14T14:00:00.000Z",
+            },
+          ]}
+        />,
+      );
+      dragRowTo(screen.getByRole("button", { name: /Pinned plan/ }), 400);
+      expect(handlers.onPinThread).not.toHaveBeenCalled();
     } finally {
       layout.mockRestore();
       window.localStorage.clear();
@@ -1506,13 +1552,14 @@ describe("ProjectSidebarSection activity view", () => {
     }
   });
 
-  it("opens on Status with threads grouped under counted headings when no arrangement is stored", async () => {
+  it("opens on Status with threads grouped under counted headings when no arrangement is stored and headings are on", async () => {
     window.localStorage.clear();
 
     try {
       render(
         <ProjectSidebarSection
           archivedProjects={[]}
+          statusHeadings
           availabilityByProject={new Map()}
           now={new Date("2026-08-14T15:00:00.000Z")}
           onArchive={vi.fn()}
@@ -1566,12 +1613,83 @@ describe("ProjectSidebarSection activity view", () => {
     }
   });
 
+  it("lists Status as one run of rows with no headings unless they are turned on: waiting rows first, working rows at the foot", () => {
+    window.localStorage.clear();
+    const threads = [
+      {
+        projectId: String(chatProjectA.id),
+        threadId: "thread-working",
+        title: "Update AuroraDocs logos",
+        activity: "working" as const,
+        updatedAt: "2026-08-14T14:00:00.000Z",
+      },
+      {
+        threadId: "thread-idle-new",
+        title: "Draft release notes",
+        updatedAt: "2026-08-14T13:00:00.000Z",
+      },
+      {
+        projectId: String(chatProjectA.id),
+        threadId: "thread-waits",
+        title: "Approve the migration",
+        activity: "attention" as const,
+        awaitingKind: "approval" as const,
+        updatedAt: "2026-08-12T10:00:00.000Z",
+      },
+      {
+        threadId: "thread-idle-old",
+        title: "Estimate app rebrand effort",
+        updatedAt: "2026-08-11T18:00:00.000Z",
+      },
+    ];
+    const section = (statusHeadings?: boolean) => (
+      <ProjectSidebarSection
+        archivedProjects={[]}
+        availabilityByProject={new Map()}
+        now={new Date("2026-08-14T15:00:00.000Z")}
+        onArchive={vi.fn()}
+        onMove={vi.fn()}
+        onProjectOpen={vi.fn()}
+        onReorder={vi.fn()}
+        onRestore={vi.fn()}
+        onSelectThread={vi.fn()}
+        projects={[chatProjectA]}
+        {...(statusHeadings === undefined ? {} : { statusHeadings })}
+        threads={threads}
+      />
+    );
+
+    try {
+      const { container, rerender } = render(section());
+      for (const heading of ["Needs you", "Idle", "Working"]) {
+        expect(screen.queryByRole("heading", { name: new RegExp(`^${heading}`) })).toBeNull();
+      }
+      const order = [...container.querySelectorAll("[data-thread-id]")].map((row) =>
+        row.getAttribute("data-thread-id"),
+      );
+      expect(order).toEqual([
+        "thread-waits",
+        "thread-idle-new",
+        "thread-idle-old",
+        "thread-working",
+      ]);
+
+      rerender(section(true));
+      expect(screen.getByRole("heading", { name: /^Needs you/ })).toBeVisible();
+      expect(screen.getByRole("heading", { name: /^Idle/ })).toBeVisible();
+      expect(screen.getByRole("heading", { name: /^Working/ })).toBeVisible();
+    } finally {
+      window.localStorage.clear();
+    }
+  });
+
   it("folds a Status group from its heading and keeps it folded when the list mounts again", async () => {
     const user = userEvent.setup();
     window.localStorage.clear();
     window.sessionStorage.clear();
     const statusSidebar = () => (
       <ProjectSidebarSection
+        statusHeadings
         activeThreadId="thread-idle-open"
         archivedProjects={[]}
         availabilityByProject={new Map()}
@@ -1727,7 +1845,7 @@ describe("ProjectSidebarSection activity view", () => {
           name: /^Update AuroraDocs logos, Test, Needs attention, Permission, \d+ \w+, Snooze ended, Ready for review, Follow-up$/,
         }),
       ).toBeVisible();
-      expect(within(priority).getAllByTitle("Permission")).toHaveLength(2);
+      expect(within(priority).getAllByTitle(/^Permission/)).toHaveLength(2);
       // A running thread is listed once, under Working at the foot of the feed.
       const foot = screen.getByRole("group", { name: "Working and settled" });
       expect(
@@ -3410,7 +3528,7 @@ describe("ProjectSidebarSection row property visibility", () => {
     expect(onArchiveThread).toHaveBeenCalledWith(codeThread.threadId);
   });
 
-  it("starts the Activity feed with the Project name and a short age but no branch or pull request", async () => {
+  it("starts the Activity feed on the three-line row: the Project and the age, the title, then the pull request and the branch", async () => {
     const user = userEvent.setup();
     renderSidebar();
 
@@ -3422,8 +3540,8 @@ describe("ProjectSidebarSection row property visibility", () => {
     await chooseArrangement(user, "Activity feed");
     const feedRow = screen.getByRole("button", { name: /Planning/ });
     expect(within(feedRow).getByText("octant")).toBeVisible();
-    expect(within(feedRow).queryByText("#12")).toBeNull();
-    expect(within(feedRow).queryByText("feature/sidebar")).toBeNull();
+    expect(within(feedRow).getByText("#12")).toBeVisible();
+    expect(within(feedRow).getByText("feature/sidebar")).toBeVisible();
     expect(within(feedRow).getByText("2h")).toBeVisible();
   });
 
@@ -3449,17 +3567,18 @@ describe("ProjectSidebarSection row property visibility", () => {
     expect(
       within(screen.getByRole("button", { name: /Planning/ })).getByText("octant"),
     ).toBeVisible();
-    expect(within(screen.getByRole("button", { name: /Planning/ })).queryByText("#12")).toBeNull();
+    expect(within(screen.getByRole("button", { name: /Planning/ })).getByText("#12")).toBeVisible();
 
     await openRowCustomizer(user);
     await user.click(screen.getByRole("button", { name: "Hide Project name" }));
-    await user.click(screen.getByRole("button", { name: "Show Pull request" }));
+    await user.click(screen.getByRole("button", { name: "Hide Branch" }));
     await user.click(screen.getByRole("button", { name: "Done" }));
 
     await waitFor(() => {
       const feedRow = screen.getByRole("button", { name: /Planning/ });
       expect(within(feedRow).getByText("#12")).toBeVisible();
       expect(within(feedRow).queryByText("octant")).toBeNull();
+      expect(within(feedRow).queryByText("feature/sidebar")).toBeNull();
     });
 
     // Back in the tree the pull request is still hidden: one view's choice
@@ -3678,5 +3797,160 @@ describe("ProjectSidebarSection colour", () => {
     await user.keyboard("{ArrowDown}");
     expect(await screen.findByRole("menuitem", { name: "Restore Project" })).toBeVisible();
     expect(screen.queryByRole("menuitem", { name: "Colour" })).not.toBeInTheDocument();
+  });
+});
+
+describe("ProjectSidebarSection scratch Projects", () => {
+  const defaultWorkProject = {
+    id: "33333333-3333-4333-8333-333333333331" as ProjectId,
+    name: "Work",
+    type: "work",
+    origin: "default-folder",
+    lifecycle: "active",
+    pinned: false,
+    rank: "0/1",
+    version: 1,
+    createdAt: "2026-08-01T00:00:00.000Z",
+    updatedAt: "2026-08-01T00:00:00.000Z",
+    binding: { canonicalRoot: "/Users/ada/Octant/Work" },
+    bindingRevisionId: "33333333-3333-4333-8333-333333333391",
+  } as ProjectSummary;
+
+  const scratchProjectA = {
+    id: "33333333-3333-4333-8333-333333333332" as ProjectId,
+    name: "Draft Q4 budget",
+    type: "work",
+    origin: "scratch",
+    lifecycle: "active",
+    pinned: false,
+    rank: "0/2",
+    version: 1,
+    createdAt: "2026-08-02T00:00:00.000Z",
+    updatedAt: "2026-08-02T00:00:00.000Z",
+    binding: { canonicalRoot: "/Users/ada/Octant/Work/2026-08-02-draft-q4-budget" },
+    bindingRevisionId: "33333333-3333-4333-8333-333333333392",
+  } as ProjectSummary;
+
+  const scratchProjectB = {
+    id: "33333333-3333-4333-8333-333333333333" as ProjectId,
+    name: "Review vendor quotes",
+    type: "work",
+    origin: "scratch",
+    lifecycle: "active",
+    pinned: false,
+    rank: "0/3",
+    version: 1,
+    createdAt: "2026-08-03T00:00:00.000Z",
+    updatedAt: "2026-08-03T00:00:00.000Z",
+    binding: { canonicalRoot: "/Users/ada/Octant/Work/2026-08-03-review-vendor-quotes" },
+    bindingRevisionId: "33333333-3333-4333-8333-333333333393",
+  } as ProjectSummary;
+
+  it("groups scratch-Project threads under the single No Project row while keeping default-folder Projects intact", () => {
+    chooseProjectTree();
+    render(
+      <ProjectSidebarSection
+        archivedProjects={[]}
+        availabilityByProject={new Map()}
+        onArchive={vi.fn()}
+        onMove={vi.fn()}
+        onProjectOpen={vi.fn()}
+        onReorder={vi.fn()}
+        onRestore={vi.fn()}
+        onSelectThread={vi.fn()}
+        projectViewsEnabled
+        projects={[defaultWorkProject, scratchProjectA, scratchProjectB]}
+        threads={[
+          {
+            threadId: "thread-default",
+            title: "Existing default-folder thread",
+            projectId: String(defaultWorkProject.id),
+            updatedAt: "2026-08-14T10:00:00.000Z",
+          },
+          {
+            threadId: "thread-scratch-a",
+            title: "Draft Q4 budget",
+            projectId: String(scratchProjectA.id),
+            updatedAt: "2026-08-14T11:00:00.000Z",
+          },
+          {
+            threadId: "thread-scratch-b",
+            title: "Review vendor quotes",
+            projectId: String(scratchProjectB.id),
+            updatedAt: "2026-08-14T12:00:00.000Z",
+          },
+        ]}
+      />,
+    );
+
+    // Existing default-folder Work Project stays visible as its own row.
+    expect(screen.getByRole("button", { name: /Collapse Work/ })).toBeVisible();
+    expect(screen.getByRole("button", { name: /Existing default-folder thread/ })).toBeVisible();
+    // Scratch Projects never appear as Project rows; their threads join the one No Project group.
+    expect(screen.queryByRole("button", { name: /Collapse Draft Q4 budget/ })).toBeNull();
+    expect(screen.queryByRole("button", { name: /Collapse Review vendor quotes/ })).toBeNull();
+    expect(screen.getByRole("button", { name: /Collapse No Project/ })).toBeVisible();
+    expect(screen.getByRole("button", { name: /Draft Q4 budget/ })).toBeVisible();
+    expect(screen.getByRole("button", { name: /Review vendor quotes/ })).toBeVisible();
+  });
+
+  it("offers Turn into project in the row menu only for scratch-Project threads", async () => {
+    const user = userEvent.setup();
+    const onTurnIntoProject = vi.fn();
+    chooseProjectTree();
+    render(
+      <ProjectSidebarSection
+        archivedProjects={[]}
+        availabilityByProject={new Map()}
+        onArchive={vi.fn()}
+        onMove={vi.fn()}
+        onProjectOpen={vi.fn()}
+        onReorder={vi.fn()}
+        onRestore={vi.fn()}
+        onSelectThread={vi.fn()}
+        projects={[defaultWorkProject, scratchProjectA]}
+        threadActions={{
+          onArchiveThread: vi.fn(),
+          canTurnIntoProject: (_threadId, projectId) => projectId === String(scratchProjectA.id),
+          onTurnIntoProject,
+        }}
+        threads={[
+          {
+            threadId: "thread-default",
+            title: "Existing default-folder thread",
+            projectId: String(defaultWorkProject.id),
+            updatedAt: "2026-08-14T10:00:00.000Z",
+          },
+          {
+            threadId: "thread-scratch-a",
+            title: "Draft Q4 budget",
+            projectId: String(scratchProjectA.id),
+            updatedAt: "2026-08-14T11:00:00.000Z",
+          },
+        ]}
+      />,
+    );
+
+    const defaultRow = screen
+      .getByRole("button", { name: /^Existing default-folder thread/ })
+      .closest(".sidebar-navigation__thread-row");
+    if (!(defaultRow instanceof HTMLElement)) throw new Error("Expected default thread list item");
+    await user.click(within(defaultRow).getByRole("button", { name: "Thread actions" }));
+    expect(screen.queryByRole("menuitem", { name: "Turn into project…" })).toBeNull();
+    await user.keyboard("{Escape}");
+
+    const scratchRow = screen
+      .getByRole("button", { name: /^Draft Q4 budget/ })
+      .closest(".sidebar-navigation__thread-row");
+    if (!(scratchRow instanceof HTMLElement)) throw new Error("Expected scratch thread list item");
+    await user.click(within(scratchRow).getByRole("button", { name: "Thread actions" }));
+    const promoteItem = await screen.findByRole("menuitem", { name: "Turn into project…" });
+    expect(promoteItem).toBeVisible();
+    await user.click(promoteItem);
+    expect(onTurnIntoProject).toHaveBeenCalledWith(
+      "thread-scratch-a",
+      "Draft Q4 budget",
+      String(scratchProjectA.id),
+    );
   });
 });

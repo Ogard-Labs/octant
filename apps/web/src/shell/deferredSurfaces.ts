@@ -60,6 +60,14 @@ const ProjectCreateDialog = lazy(() =>
   })),
 );
 
+// A release's announcement and notes open once after an update, or when the
+// person asks for the notes, so they load only then.
+const WhatsNewAfterUpdate = lazy(() =>
+  import("../settings/WhatsNewAfterUpdate").then((module) => ({
+    default: module.WhatsNewAfterUpdate,
+  })),
+);
+
 export {
   CoordinatorBoundsDialog,
   ProjectCreateDialog,
@@ -68,6 +76,7 @@ export {
   RemotePairingView,
   RemoteTodoDraft,
   UsageWorkspace,
+  WhatsNewAfterUpdate,
   ZenCanvasCard,
   ZenProjectResearchDock,
   ZenProjectTerminalCard,

@@ -81,4 +81,28 @@ describe("useThreadUtilityPresentation", () => {
 
     expect(storedOpen(localStorage)).toBeUndefined();
   });
+
+  // Environment's button over a hidden side panel shows the card alone while the
+  // dock's one open flag turns true. That flag outlives the window, so the
+  // panel the person hid came back beside the card after a reload.
+  it("does not record the side panel as open while it is held back", () => {
+    const localStorage = memoryStorage();
+    const { result, rerender } = renderHook(
+      ({ held }) => useThreadUtilityPresentation(windowId, { localStorage }, true, held),
+      { initialProps: { held: false } },
+    );
+    act(() => {
+      result.current.setDockVisible(false);
+    });
+    rerender({ held: true });
+    act(() => {
+      result.current.setDockVisible(true);
+    });
+
+    expect(storedOpen(localStorage)).toBe(false);
+
+    rerender({ held: false });
+
+    expect(storedOpen(localStorage)).toBe(true);
+  });
 });

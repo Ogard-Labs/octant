@@ -339,7 +339,7 @@ export function BenchmarksWorkspace(props: BenchmarksWorkspaceProps) {
                     type="button"
                     variant="ghost"
                   >
-                    <Download aria-hidden="true" size={14} />
+                    <Download aria-hidden="true" size={16} />
                   </OctantButton>
                 </OctantTooltip>
                 <OctantTooltip label="Export as CSV">
@@ -350,7 +350,7 @@ export function BenchmarksWorkspace(props: BenchmarksWorkspaceProps) {
                     type="button"
                     variant="ghost"
                   >
-                    <FileSpreadsheet aria-hidden="true" size={14} />
+                    <FileSpreadsheet aria-hidden="true" size={16} />
                   </OctantButton>
                 </OctantTooltip>
                 <OctantTooltip label="Purge run">
@@ -362,7 +362,7 @@ export function BenchmarksWorkspace(props: BenchmarksWorkspaceProps) {
                     type="button"
                     variant="ghost"
                   >
-                    <Trash2 aria-hidden="true" size={14} />
+                    <Trash2 aria-hidden="true" size={16} />
                   </OctantButton>
                 </OctantTooltip>
               </td>
@@ -517,7 +517,7 @@ export function BenchmarksWorkspace(props: BenchmarksWorkspaceProps) {
         type="button"
         variant="ghost"
       >
-        <RefreshCw aria-hidden="true" size={14} />
+        <RefreshCw aria-hidden="true" size={16} />
       </OctantButton>
     </>
   );
@@ -583,7 +583,7 @@ export function BenchmarksWorkspace(props: BenchmarksWorkspaceProps) {
                 type="button"
                 variant="ghost"
               >
-                <Plus aria-hidden="true" size={14} />
+                <Plus aria-hidden="true" size={16} />
                 New suite
               </OctantButton>
               <OctantButton
@@ -593,7 +593,7 @@ export function BenchmarksWorkspace(props: BenchmarksWorkspaceProps) {
                 type="button"
                 variant="ghost"
               >
-                <Upload aria-hidden="true" size={14} />
+                <Upload aria-hidden="true" size={16} />
                 Import suite
               </OctantButton>
             </>
@@ -699,7 +699,7 @@ export function BenchmarksWorkspace(props: BenchmarksWorkspaceProps) {
                             type="button"
                             variant="ghost"
                           >
-                            <Pencil aria-hidden="true" size={14} />
+                            <Pencil aria-hidden="true" size={16} />
                           </OctantButton>
                           <OctantButton
                             aria-label={`Export ${suite.name} as JSON`}
@@ -708,7 +708,7 @@ export function BenchmarksWorkspace(props: BenchmarksWorkspaceProps) {
                             type="button"
                             variant="ghost"
                           >
-                            <Download aria-hidden="true" size={14} />
+                            <Download aria-hidden="true" size={16} />
                           </OctantButton>
                           <OctantButton
                             aria-label={`Delete ${suite.name}`}
@@ -717,7 +717,7 @@ export function BenchmarksWorkspace(props: BenchmarksWorkspaceProps) {
                             type="button"
                             variant="ghost"
                           >
-                            <Trash2 aria-hidden="true" size={14} />
+                            <Trash2 aria-hidden="true" size={16} />
                           </OctantButton>
                         </td>
                       </tr>

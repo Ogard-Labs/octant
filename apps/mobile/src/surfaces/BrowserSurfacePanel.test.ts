@@ -63,11 +63,21 @@ afterEach(() => {
   document.body.replaceChildren();
 });
 
-function createTransport(options?: { readonly waitingForPerson?: "sign-in" | "take-over" }) {
+function createTransport(options?: {
+  readonly waitingForPerson?: "sign-in" | "take-over";
+  readonly presentation?: "native-live" | "headless";
+  /** Holds the take-over answer until this settles, as the agent's running step does. */
+  readonly takeOverAfter?: Promise<void>;
+  /** Serves a live watch of the headless page. */
+  readonly watch?: boolean;
+}) {
   const sentInputs: Array<unknown> = [];
   const credentialCommands: Array<unknown> = [];
   let handedBack = false;
   let streamController: ReadableStreamDefaultController<Uint8Array> | undefined;
+  let watchController: ReadableStreamDefaultController<Uint8Array> | undefined;
+  const watchRequests: Array<unknown> = [];
+  let tookOver = false;
 
   const authority = {
     hostId: "30000000-0000-4000-8000-000000000001",
@@ -87,7 +97,7 @@ function createTransport(options?: { readonly waitingForPerson?: "sign-in" | "ta
       correlationId,
       authority,
       state: "active",
-      presentation: "native-live",
+      presentation: options?.presentation ?? "native-live",
       policy: {
         profileMode: "isolated",
         allowedOrigins: ["https://example.com"],
@@ -125,6 +135,8 @@ function createTransport(options?: { readonly waitingForPerson?: "sign-in" | "ta
         return Response.json(baseSnapshot);
       }
       if (path === "/api/browser/contexts/take-over") {
+        tookOver = true;
+        await options?.takeOverAfter;
         return Response.json({
           ...baseSnapshot,
           waitingForPerson: options?.waitingForPerson ?? "take-over",
@@ -174,6 +186,18 @@ function createTransport(options?: { readonly waitingForPerson?: "sign-in" | "ta
           headers: { "content-type": "application/x-ndjson" },
         });
       }
+      if (path === "/api/browser/remote-control/watch" && options?.watch === true) {
+        watchRequests.push(JSON.parse(String(body)));
+        const stream = new ReadableStream<Uint8Array>({
+          start(controller) {
+            watchController = controller;
+          },
+        });
+        return new Response(stream, {
+          status: 200,
+          headers: { "content-type": "application/x-ndjson" },
+        });
+      }
       if (path === "/api/browser/remote-control/input") {
         sentInputs.push(JSON.parse(String(body)));
         return Response.json({
@@ -190,11 +214,20 @@ function createTransport(options?: { readonly waitingForPerson?: "sign-in" | "ta
     streamController?.enqueue(new TextEncoder().encode(`${JSON.stringify(event)}\n`));
   };
 
+  const emitWatch = (event: unknown) => {
+    watchController?.enqueue(new TextEncoder().encode(`${JSON.stringify(event)}\n`));
+  };
+  const dropWatch = () => watchController?.close();
+
   return {
     transport,
     sentInputs,
     credentialCommands,
     emitStream,
+    emitWatch,
+    dropWatch,
+    watchRequests,
+    tookOver: () => tookOver,
     wasHandedBack: () => handedBack,
   };
 }
@@ -325,5 +358,86 @@ describe("BrowserSurfacePanel paired hold", () => {
         mode: "code",
       }),
     );
+  });
+
+  it("holds a headless page from the phone without offering a saved login", async () => {
+    const { transport, emitStream } = createTransport({ presentation: "headless" });
+    const container = await mountPanel({ transport, actsAsHostPerson: true });
+    await act(async () => {
+      container
+        .querySelector('[data-testid="mobile-browser-surface-take-over"]')
+        ?.dispatchEvent(new MouseEvent("click", { bubbles: true }));
+    });
+    await act(async () => {
+      emitStream({
+        kind: "frame",
+        frameId: 1,
+        documentVersion: "a".repeat(64),
+        viewport: { width: 1280, height: 720 },
+        devicePixelRatio: 1,
+        jpegBase64: "QkJC",
+      });
+      await Promise.resolve();
+    });
+    expect(
+      container.querySelector('[data-testid="mobile-browser-surface-hand-back"]'),
+    ).not.toBeNull();
+    expect(
+      container.querySelector('[data-testid="mobile-browser-surface-saved-login"]'),
+    ).toBeNull();
+  });
+
+  it("shows a headless page live on the phone without taking it over", async () => {
+    const { transport, emitWatch, dropWatch, watchRequests, tookOver } = createTransport({
+      presentation: "headless",
+      watch: true,
+    });
+    const container = await mountPanel({ transport, actsAsHostPerson: true });
+    expect(watchRequests).toEqual([{ threadId }]);
+    await act(async () => {
+      emitWatch({
+        kind: "frame",
+        frameId: 1,
+        documentVersion: "a".repeat(64),
+        viewport: { width: 1280, height: 720 },
+        devicePixelRatio: 1,
+        jpegBase64: "Q0ND",
+      });
+      await new Promise((resolve) => setTimeout(resolve, 0));
+    });
+    expect(container.innerHTML).toContain("data:image/jpeg;base64,Q0ND");
+    expect(tookOver()).toBe(false);
+    expect(
+      container.querySelector('[data-testid="mobile-browser-surface-take-over"]'),
+    ).not.toBeNull();
+
+    await act(async () => {
+      dropWatch();
+      await new Promise((resolve) => setTimeout(resolve, 0));
+    });
+    expect(container.innerHTML).not.toContain("data:image/jpeg;base64,Q0ND");
+    expect(container.innerHTML).toContain("data:image/png;base64,");
+  });
+
+  it("says a take-over waits for the agent's current step", async () => {
+    const step = Promise.withResolvers<void>();
+    const { transport } = createTransport({ takeOverAfter: step.promise });
+    const container = await mountPanel({ transport, actsAsHostPerson: true });
+    const note = () =>
+      container.querySelector('[data-testid="mobile-browser-surface-taking-over"]');
+    await act(async () => {
+      container
+        .querySelector('[data-testid="mobile-browser-surface-take-over"]')
+        ?.dispatchEvent(new MouseEvent("click", { bubbles: true }));
+    });
+    expect(note()?.textContent).toBe("Taking over after the agent's current step");
+    await act(async () => {
+      step.resolve();
+      await new Promise((resolve) => setTimeout(resolve, 0));
+    });
+    expect(note()).toBeNull();
+    expect(
+      container.querySelector('[data-testid="mobile-browser-surface-hand-back"]'),
+    ).not.toBeNull();
   });
 });

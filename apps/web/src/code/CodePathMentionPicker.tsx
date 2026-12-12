@@ -271,9 +271,9 @@ export function PathMentionTypeahead(props: {
                 variant={index === props.activeIndex ? "secondary" : "ghost"}
               >
                 {candidate.kind === "directory" ? (
-                  <Folder aria-hidden="true" size={12} />
+                  <Folder aria-hidden="true" size={16} />
                 ) : (
-                  <File aria-hidden="true" size={12} />
+                  <File aria-hidden="true" size={16} />
                 )}
                 <span>{candidate.path}</span>
                 <span className="thread-mention__meta">

@@ -93,6 +93,8 @@ export function childHost(
     readonly attended?: boolean;
     readonly current?: () => boolean;
     readonly ask?: AgentRunChildToolHost["ask"];
+    /** Whether the parent turn also reads hub members on other computers. */
+    readonly parentReadsHub?: boolean;
   } = {},
 ): AgentRunChildToolHost {
   const run = childRun(overrides);
@@ -113,5 +115,6 @@ export function childHost(
     current: overrides.current ?? (() => true),
     attended: () => (overrides.attended ?? true) && run.authority.executionPolicy !== "plan",
     ask: overrides.ask ?? vi.fn(async () => "approved" as const),
+    parentReadsHub: () => overrides.parentReadsHub ?? false,
   };
 }

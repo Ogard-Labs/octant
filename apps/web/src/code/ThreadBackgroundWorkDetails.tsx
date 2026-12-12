@@ -6,7 +6,7 @@ import { OctantButton } from "../ui/base/OctantButton";
 import { OctantDialog } from "../ui/base/OctantDialog";
 import { X } from "../ui/icons";
 import { observedChildSelectionId } from "../agents/ObservedChildActivity";
-import { firstLineText, waitDetail, waitKey, waitLabel, wakeupFireTime } from "./threadWaitCopy";
+import { firstLineText, waitDetail, waitKey, waitLabel, wakeupLabel } from "./threadWaitCopy";
 import "./thread-background-work.css";
 
 /** Everything an idle thread still has going, each with its state and controls. */
@@ -154,20 +154,20 @@ export function ThreadBackgroundWorkDetails(props: {
           ))}
           {wakeups.map((wakeup) => {
             const missed = wakeup.status === "missed";
+            const watching = wakeup.schedule.kind === "pull-request-merged";
             return (
               <li key={`wakeup:${String(wakeup.id)}`} className="thread-background-work__entry">
                 <div className="thread-background-work__entry-text">
                   <span>
-                    {missed
-                      ? `Missed ${wakeupFireTime(wakeup.nextFireAt)} · Octant was not running`
-                      : `Wakes ${wakeupFireTime(wakeup.nextFireAt)}`}
+                    {wakeupLabel(wakeup)}
+                    {missed && " · Octant was not running"}
                   </span>
                   <span className="thread-background-work__entry-detail" title={wakeup.prompt}>
                     {wakeup.prompt}
                   </span>
                 </div>
                 <span className="thread-background-work__state">
-                  {missed ? "Missed" : "Scheduled"}
+                  {watching ? "Watching" : missed ? "Missed" : "Scheduled"}
                 </span>
                 <div className="thread-background-work__entry-actions">
                   {missed ? (
@@ -189,10 +189,14 @@ export function ThreadBackgroundWorkDetails(props: {
                     variant="bare"
                     className="thread-background-work__action"
                     disabled={busy}
-                    aria-label={`Cancel the wake-up: ${wakeup.prompt}`}
+                    aria-label={
+                      watching
+                        ? `Stop merge watch: ${wakeup.humanSchedule}`
+                        : `Cancel the wake-up: ${wakeup.prompt}`
+                    }
                     onClick={() => props.onCancelWakeup(wakeup)}
                   >
-                    Cancel
+                    {watching ? "Stop" : "Cancel"}
                   </OctantButton>
                 </div>
               </li>

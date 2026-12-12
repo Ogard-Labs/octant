@@ -6,6 +6,7 @@ import type {
 import { LOCAL_HOST_ID } from "@octant/contracts/host";
 import { OctantButton } from "../ui/base/OctantButton";
 import { SettingsSection } from "../settings/primitives";
+import { ConnectionDiagnosisNote } from "./ConnectionDiagnosisNote";
 
 /**
  * Post-preview B6: Settings surface for per-host compatibility / auth /
@@ -83,7 +84,7 @@ export function FederatedHostsLifecyclePanel(props: FederatedHostsLifecyclePanel
   }, [props.lifecycle]);
 
   const runAction = useCallback(
-    async (hostId: string, action: "reconnect" | "revoke" | "remove") => {
+    async (hostId: string, action: "reconnect" | "rotate" | "revoke" | "remove") => {
       setBusyHostId(hostId);
       setMessage(undefined);
       try {
@@ -95,6 +96,17 @@ export function FederatedHostsLifecyclePanel(props: FederatedHostsLifecyclePanel
                 ? `Reconnected ${hostId}; resuming from ${result.replayCursor}.`
                 : `Reconnected ${hostId}.`
               : (result.reason ?? `Could not reconnect ${hostId}.`),
+          );
+          return;
+        }
+        if (action === "rotate") {
+          const result = await props.lifecycle.rotateKey?.(hostId);
+          setMessage(
+            result === undefined
+              ? `Could not rotate the device key for ${hostId}.`
+              : !result.ok
+                ? (result.reason ?? `Could not rotate the device key for ${hostId}.`)
+                : (result.warning ?? `Rotated the device key for ${hostId} and reconnected.`),
           );
           return;
         }
@@ -159,6 +171,14 @@ export function FederatedHostsLifecyclePanel(props: FederatedHostsLifecyclePanel
                   <span className="federated-hosts-lifecycle__guidance">{snapshot.reason}</span>
                 ) : null}
               </p>
+              {snapshot.failedConnection !== undefined &&
+              (snapshot.state === "incompatible" ||
+                snapshot.state === "unauthorized" ||
+                snapshot.state === "unavailable") ? (
+                <div className="setrow-hint federated-hosts-lifecycle__diagnosis">
+                  <ConnectionDiagnosisNote failedConnection={snapshot.failedConnection} />
+                </div>
+              ) : null}
               <div className="setrow-control federated-hosts-lifecycle__actions">
                 {snapshot.actions.canReconnect ? (
                   <OctantButton
@@ -169,6 +189,18 @@ export function FederatedHostsLifecyclePanel(props: FederatedHostsLifecyclePanel
                     variant="secondary"
                   >
                     Reconnect
+                  </OctantButton>
+                ) : null}
+                {snapshot.actions.canRotateKey === true &&
+                props.lifecycle.rotateKey !== undefined ? (
+                  <OctantButton
+                    disabled={busy}
+                    onClick={() => void runAction(snapshot.hostId, "rotate")}
+                    size="sm"
+                    type="button"
+                    variant="secondary"
+                  >
+                    Rotate key
                   </OctantButton>
                 ) : null}
                 {snapshot.actions.canRevoke ? (

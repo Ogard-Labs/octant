@@ -4,6 +4,7 @@ import type { OctantMode } from "@octant/contracts/modes";
 import { skillReachesAudience } from "@octant/plugin-host/skills";
 import { useEffect, useMemo, useState } from "react";
 import { documentIsVisible, scheduleVisibleInterval } from "../polling/documentVisibility";
+import { readSharedExtensionSnapshot } from "../shell/firstPartyPluginsEffective";
 import type { CommandPluginServer, CommandSkill } from "./buildOctantCommands";
 
 /** A skill as offered, with the scope that decides which composer may see it. */
@@ -86,7 +87,7 @@ export function useCommandExtensions(
       if (!documentIsVisible() || inFlight) return;
       inFlight = true;
       try {
-        const snapshot = await client.snapshot();
+        const snapshot = await readSharedExtensionSnapshot(client);
         if (!active) return;
         setOffered((current) =>
           sameSkills(

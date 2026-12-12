@@ -2,7 +2,7 @@ import { principalActsAsHostPerson, type ClientPrincipal } from "./clientPrincip
 import { eventActorForPrincipal } from "./principalEventActor";
 import { Schema } from "effect";
 import type { PrincipalKind } from "@octant/domain/remote-access-policy";
-import type { EventActor } from "@octant/contracts";
+import { APPROVAL_ANSWERS_READ, type EventActor } from "@octant/contracts";
 import {
   PENDING_REQUEST_APPROVAL_SUBJECTS_MEDIA_TYPE,
   PENDING_REQUEST_SERVICE_OFFERS_MEDIA_TYPE,
@@ -19,6 +19,7 @@ import {
 } from "@octant/contracts";
 import { createLocalWindowReadRoute } from "./localWindowReadRoute";
 import type { WindowAuthorityStore } from "./windowAuthorityStore";
+import { approvalAnswersRead, withoutApprovalAnswers } from "./approvalAnswersRead";
 
 export const PENDING_REQUESTS_PATH = "/api/pending-requests";
 
@@ -83,8 +84,15 @@ export function createPendingRequestRouteHandler(dependencies: PendingRequestRou
     path: PENDING_REQUESTS_PATH,
     noun: "Pending request",
     plural: "Pending requests",
-    acceptsQuery: (query) => threadFilterOf(query) !== undefined,
+    acceptsQuery: (query) => {
+      const rest = new URLSearchParams(query);
+      if (rest.getAll("reads").join() === APPROVAL_ANSWERS_READ) rest.delete("reads");
+      return rest.size === 0 || threadFilterOf(rest) !== undefined;
+    },
     read: async (windowId, reader, request, principal) => {
+      // What an approval can be answered with goes only to a reader that asks
+      // for it and is not an agent's grant (Host protocol).
+      const answersRead = approvalAnswersRead(new URL(request.url), request);
       const accept = request.headers.get("accept");
       const subjects = accept === PENDING_REQUEST_APPROVAL_SUBJECTS_MEDIA_TYPE;
       const shared = subjects || accept === PENDING_REQUEST_SERVICE_OFFERS_MEDIA_TYPE;
@@ -93,13 +101,14 @@ export function createPendingRequestRouteHandler(dependencies: PendingRequestRou
         reader,
         principal,
         !shared,
-        threadFilterOf(new URL(request.url).searchParams),
+        threadFilterOf(answersRead.url.searchParams),
       );
       // A client that did not ask for `approves` would refuse the whole list
       // over it, so it reads each approval as it did before the field.
-      const list = subjects
+      const withSubjects = subjects
         ? listed
         : { ...listed, requests: listed.requests.map(withoutApprovalSubject) };
+      const list = answersRead.reads ? withSubjects : withoutApprovalAnswers(withSubjects);
       if (shared) {
         return decodePendingRequestList(list);
       }

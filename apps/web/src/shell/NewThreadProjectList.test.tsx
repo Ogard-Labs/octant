@@ -1,0 +1,111 @@
+import { afterEach, describe, expect, it, vi } from "vitest";
+import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
+import userEvent from "@testing-library/user-event";
+import { decodeProjectId } from "@octant/contracts/projects";
+import { NewThreadProjectList, type NewThreadProjectChoice } from "./NewThreadProjectList";
+
+afterEach(cleanup);
+
+const project = (id: string, name: string, folder: string): NewThreadProjectChoice => ({
+  id: decodeProjectId(id),
+  name,
+  location: "Local",
+  folder,
+});
+
+const PROJECTS = [
+  project("00000000-0000-4000-8000-000000000001", "site", "/Users/ada/Code/site"),
+  project("00000000-0000-4000-8000-000000000002", "octant", "/Users/ada/Code/octant"),
+  project("00000000-0000-4000-8000-000000000003", "notes", "/Users/ada/Documents/notes"),
+];
+
+function renderList(overrides: Partial<Parameters<typeof NewThreadProjectList>[0]> = {}) {
+  const onPick = vi.fn();
+  const onClose = vi.fn();
+  render(
+    <NewThreadProjectList
+      currentProjectId={decodeProjectId("00000000-0000-4000-8000-000000000002")}
+      offersNoProject
+      onClose={onClose}
+      onPick={onPick}
+      projects={PROJECTS}
+      {...overrides}
+    />,
+  );
+  return { onPick, onClose };
+}
+
+function optionNames(): ReadonlyArray<string> {
+  return within(screen.getByRole("listbox", { name: "Projects" }))
+    .getAllByRole("option")
+    .map((option) => option.querySelector(".new-thread-projects__name")?.textContent ?? "");
+}
+
+describe("NewThreadProjectList", () => {
+  it("lists the current Project first, then No project, then the rest, each with its computer and folder", async () => {
+    renderList();
+    expect(optionNames()).toEqual(["octant", "No project", "site", "notes"]);
+    const current = screen.getByRole("option", { name: /octant/ });
+    expect(current).toHaveTextContent("Current");
+    expect(current).toHaveTextContent("Local · ~/Code/octant");
+    await waitFor(() =>
+      expect(screen.getByRole("combobox", { name: "Search Projects" })).toHaveFocus(),
+    );
+  });
+
+  it("picks the active Project with Enter and narrows the list as the person types", async () => {
+    const user = userEvent.setup();
+    const { onPick } = renderList();
+    await user.type(screen.getByRole("combobox", { name: "Search Projects" }), "note");
+    expect(optionNames()).toEqual(["notes"]);
+    await user.keyboard("{Enter}");
+    expect(onPick).toHaveBeenCalledWith(decodeProjectId("00000000-0000-4000-8000-000000000003"));
+  });
+
+  it("picks one of the first nine Projects with its number", () => {
+    const { onPick } = renderList();
+    fireEvent.keyDown(screen.getByRole("combobox", { name: "Search Projects" }), {
+      key: "3",
+      metaKey: true,
+      ctrlKey: true,
+    });
+    expect(onPick).toHaveBeenCalledWith(decodeProjectId("00000000-0000-4000-8000-000000000003"));
+  });
+
+  it("starts a thread with no folder from No project or Alt+Mod+N", async () => {
+    const user = userEvent.setup();
+    const { onPick } = renderList();
+    await user.click(screen.getByRole("option", { name: /No project/ }));
+    expect(onPick).toHaveBeenCalledWith(undefined);
+    fireEvent.keyDown(screen.getByRole("combobox", { name: "Search Projects" }), {
+      key: "n",
+      altKey: true,
+      metaKey: true,
+      ctrlKey: true,
+    });
+    expect(onPick).toHaveBeenCalledTimes(2);
+    expect(onPick).toHaveBeenLastCalledWith(undefined);
+  });
+
+  it("offers Add project at the bottom when a handler is supplied", async () => {
+    const user = userEvent.setup();
+    const onAddProject = vi.fn();
+    renderList({ onAddProject });
+    expect(optionNames()).toEqual(["octant", "No project", "site", "notes", "Add project…"]);
+    await user.click(screen.getByRole("option", { name: /Add project/ }));
+    expect(onAddProject).toHaveBeenCalledTimes(1);
+  });
+
+  it("offers no No project row where the mode needs a Project", () => {
+    renderList({ offersNoProject: false });
+    expect(optionNames()).toEqual(["octant", "site", "notes"]);
+  });
+
+  it("closes on Escape and picks nothing", async () => {
+    const user = userEvent.setup();
+    const { onPick, onClose } = renderList();
+    await user.keyboard("{Escape}");
+    expect(onClose).toHaveBeenCalled();
+    expect(onPick).not.toHaveBeenCalled();
+  });
+});

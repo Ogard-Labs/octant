@@ -57,6 +57,23 @@ body,
   padding: 44px 12px 12px;
 }
 
+/* A draft filling the window, with Environment's place at the stage's top
+   right under the window's row, as the shell gives it. */
+.visual-check__draft {
+  position: relative;
+}
+
+.visual-check__draft > .visual-check__environment {
+  position: absolute;
+  z-index: var(--oct-z-sticky);
+  top: 44px;
+  right: 10px;
+  display: flex;
+  max-height: calc(100% - 56px);
+  flex-direction: column;
+  pointer-events: none;
+}
+
 /* The dock's two widths: flexible (480px at least) and tiled (one column). */
 .visual-check__dock {
   height: 100%;
@@ -83,6 +100,13 @@ body,
   display: flex;
   width: 100%;
   flex-direction: column;
+}
+
+/* Three rails side by side, one for each way plan usage can show. */
+.visual-check__rail-feet {
+  display: flex;
+  height: 100%;
+  gap: var(--oct-space-6);
 }
 
 /* The desktop behind a Glass window. The native material would show the

@@ -5,7 +5,7 @@ import type {
   CanvasNumberFormat,
 } from "@octant/contracts/canvas";
 import { canvasMetricTargetStanding } from "@octant/domain/canvas-chart-readings";
-import { ArrowDownRight, ArrowUpRight, Minus } from "../../ui/icons";
+import { ArrowDown, ArrowUp, Minus } from "../../ui/icons";
 import { Fragment, useId } from "react";
 import { formatCanvasValue, formatScalar } from "../canvasRuntime";
 
@@ -154,7 +154,7 @@ function MetricDelta({
   readonly direction: CanvasMetricDirection | undefined;
   readonly format: CanvasNumberFormat | undefined;
 }) {
-  const Icon = delta > 0 ? ArrowUpRight : delta < 0 ? ArrowDownRight : Minus;
+  const Icon = delta > 0 ? ArrowUp : delta < 0 ? ArrowDown : Minus;
   return (
     <span className={`cmetric-delta ${deltaTone(delta, direction)}`}>
       <Icon aria-hidden="true" size={12} />

@@ -1,7 +1,7 @@
 import { noteTypedComposerText, typedClaimFor } from "@octant/client-runtime/typed-composer-text";
 import { ArrowUp, ChevronDown, ChevronUp, Pencil, X } from "../ui/icons";
 import type { ThreadMessageQueueHoldReason } from "@octant/contracts";
-import { useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { OctantButton } from "../ui/base/OctantButton";
 import { OctantTextarea } from "../ui/base/OctantTextarea";
 import type { ThreadMessageQueue as QueueState } from "./useThreadMessageQueue";
@@ -23,12 +23,51 @@ const holdMessage: Readonly<Record<ThreadMessageQueueHoldReason, string>> = {
 
 const QUEUE_UNAVAILABLE = "The message queue is unavailable. Your draft stays here.";
 
+type QueueItem = NonNullable<QueueState["snapshot"]>["items"][number];
+
+/** Whether a queue's controls answer now; the same test its buttons use. */
+function queueControlsDisabled(queue: QueueState, connectionLost: boolean): boolean {
+  const quiet = connectionLost && !queue.uncertain;
+  return quiet || !queue.available || queue.busy || queue.uncertain;
+}
+
+function isEditable(item: QueueItem): boolean {
+  return item.status === "queued" && item.steering !== true && item.payload !== undefined;
+}
+
+/**
+ * The first queued message its Send now button could send, for the chord that
+ * sends it from the composer. Chat never sends a queued message early.
+ */
+export function queuedMessageToSendNow(
+  queue: QueueState,
+  connectionLost = false,
+): string | undefined {
+  const snapshot = queue.snapshot;
+  if (snapshot === undefined || snapshot.scope.mode === "chat") return undefined;
+  if (snapshot.paused || snapshot.holdReason !== undefined) return undefined;
+  if (queueControlsDisabled(queue, connectionLost)) return undefined;
+  return snapshot.items.find(isEditable)?.messageId;
+}
+
 export function ThreadMessageQueue({
   queue,
   showUnavailable = false,
   connectionLost = false,
+  sendNow,
+  onRegisterEditLast,
 }: {
   readonly queue: QueueState;
+  /**
+   * Hands the host a way to open Edit on the last editable queued message, for
+   * the composer's chord; it answers whether one opened.
+   */
+  readonly onRegisterEditLast?: ((editLast: (() => boolean) | undefined) => void) | undefined;
+  /**
+   * Send now for a queued message, where the thread declines its waiting
+   * approvals first; the queue's own send-now when absent.
+   */
+  readonly sendNow?: ((messageId: string) => Promise<unknown>) | undefined;
   readonly showUnavailable?: boolean;
   /**
    * The thread already says its host connection is lost. The queue then only
@@ -43,6 +82,25 @@ export function ThreadMessageQueue({
     readonly prompt: string;
     readonly itemRevision: number;
   }>();
+  const focusEdit = useRef(false);
+  const editLast = useRef<() => boolean>(() => false);
+  editLast.current = () => {
+    if (queueControlsDisabled(queue, connectionLost)) return false;
+    const item = queue.snapshot?.items.findLast(isEditable);
+    if (item === undefined) return false;
+    focusEdit.current = true;
+    setEditing({
+      id: item.messageId,
+      prompt: item.payload?.prompt ?? "",
+      itemRevision: item.revision,
+    });
+    return true;
+  };
+  useEffect(() => {
+    if (onRegisterEditLast === undefined) return;
+    onRegisterEditLast(() => editLast.current());
+    return () => onRegisterEditLast(undefined);
+  }, [onRegisterEditLast]);
   const snapshot = queue.snapshot;
   if (
     queue.available &&
@@ -64,7 +122,7 @@ export function ThreadMessageQueue({
   )
     return null;
   const message = queue.message ?? (queue.available || quiet ? undefined : QUEUE_UNAVAILABLE);
-  const disabled = quiet || !queue.available || queue.busy || queue.uncertain;
+  const disabled = queueControlsDisabled(queue, connectionLost);
   const queued = snapshot?.items.filter((item) => item.status === "queued") ?? [];
   // A message the running turn's runtime is still considering keeps its place.
   const movable = queued.filter((item) => item.steering !== true);
@@ -82,8 +140,7 @@ export function ThreadMessageQueue({
       <ol>
         {snapshot?.items.map((item, index) => {
           const position = movable.findIndex((candidate) => candidate.messageId === item.messageId);
-          const editable =
-            item.status === "queued" && item.steering !== true && item.payload !== undefined;
+          const editable = isEditable(item);
           const edit = editing?.id === item.messageId ? editing : undefined;
           // Only mark this edit stale when the edited item itself changed or
           // became non-editable (steering/dispatched). Unrelated queue changes
@@ -119,6 +176,12 @@ export function ThreadMessageQueue({
                   )}
                   <OctantTextarea
                     aria-label={`Edit queued message ${index + 1}`}
+                    ref={(element) => {
+                      // Opened from the composer's chord: the keyboard follows.
+                      if (element === null || !focusEdit.current) return;
+                      focusEdit.current = false;
+                      element.focus();
+                    }}
                     value={edit.prompt}
                     maxLength={200000}
                     onKeyDown={(event) => {
@@ -219,7 +282,9 @@ export function ThreadMessageQueue({
                         aria-label={`Send queued message ${index + 1} now`}
                         disabled={disabled || !editable || held}
                         onClick={() =>
-                          void queue.change({ kind: "send-now", messageId: item.messageId })
+                          void (sendNow === undefined
+                            ? queue.change({ kind: "send-now", messageId: item.messageId })
+                            : sendNow(item.messageId))
                         }
                       >
                         <ArrowUp aria-hidden="true" />

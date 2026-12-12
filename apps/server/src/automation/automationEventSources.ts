@@ -1,5 +1,6 @@
 import { Schema } from "effect";
 import {
+  AUTOMATION_WEBHOOK_INTEGRATION_ID,
   AutomationIntegrationEvent,
   AutomationEventSourceWindow,
   type AutomationDefinition,
@@ -39,12 +40,18 @@ export async function prepareAutomationEventDefinition(input: {
   const source = await input.sources.bind(trigger, input.signal);
   if (source === undefined || !source.current() || !input.current()) return undefined;
   const previous = input.previous?.trigger;
+  // A changed filter needs a re-arm, except a webhook routine's: its source's
+  // identity is the endpoint, and its other keys (conditions, folding, age and
+  // replay key) only change which of the same deliveries run, so the
+  // checkpoint stays. A plugin source's identity need not cover its filters,
+  // so for those every filter still counts.
   if (
     previous !== undefined &&
     !input.rearm &&
     (previous.kind !== "integration-event" ||
       previous.sourceIdentity !== source.identity ||
-      JSON.stringify(previous.filters) !== JSON.stringify(trigger.filters))
+      (trigger.integrationId !== AUTOMATION_WEBHOOK_INTEGRATION_ID &&
+        JSON.stringify(previous.filters) !== JSON.stringify(trigger.filters)))
   )
     return undefined;
   const checkpoint =
@@ -190,7 +197,14 @@ export class AutomationEventSources {
     if (!current()) return;
     const complete =
       source !== undefined && source.identity === trigger.sourceIdentity && source.current();
-    const result = complete ? await source.read(signal) : undefined;
+    const result = complete
+      ? await source.read(
+          signal,
+          previous.baselineReady && previous.observedWindow !== undefined
+            ? { previousWindow: previous.observedWindow }
+            : {},
+        )
+      : undefined;
     if (!current()) return;
     const unavailable = (reason: "source-unavailable" | "source-limit" | "source-changed") => {
       this.#options.scheduler.commitEventObservation({
@@ -230,10 +244,16 @@ export class AutomationEventSources {
             Schema.check(Schema.isMaxLength(256)),
           ),
           window: Schema.optional(AutomationEventSourceWindow),
+          held: Schema.optional(
+            Schema.Array(Schema.String.pipe(Schema.check(Schema.isMaxLength(256)))).pipe(
+              Schema.check(Schema.isMaxLength(256)),
+            ),
+          ),
         }),
       )({
         events: result.events,
         ...(result.window === undefined ? {} : { window: result.window }),
+        ...(result.held === undefined ? {} : { held: result.held }),
       });
     } catch {
       unavailable("source-limit");
@@ -264,7 +284,10 @@ export class AutomationEventSources {
             trigger,
             events: observed.events,
             ...(observed.window === undefined ? {} : { window: observed.window }),
+            ...(observed.held === undefined ? {} : { held: observed.held }),
             semantics: source.semantics,
+            ...(source.judgesWaitingAgain === true ? { judgesWaitingAgain: true } : {}),
+            ...(source.readsBack === true ? { readsBack: true } : {}),
             observedAt: this.#options.now(),
             coverageGap: gap,
             missedRunPolicy: definition.missedRunPolicy,
@@ -287,6 +310,7 @@ export class AutomationEventSources {
           trigger,
           source,
           observedEvents: observed.events,
+          observedWindow: observed.window?.ids ?? [],
           directAcknowledged: decision.acknowledgedEventIds ?? [],
           signal,
         });
@@ -309,17 +333,15 @@ export class AutomationEventSources {
     >;
     readonly source: IntegrationEventSource;
     readonly observedEvents: ReadonlyArray<AutomationIntegrationEvent>;
+    readonly observedWindow: ReadonlyArray<string>;
     readonly directAcknowledged: ReadonlyArray<string>;
     readonly signal: AbortSignal;
   }): Promise<ReadonlyArray<string>> {
     const candidates = new Set(input.directAcknowledged);
     const checkpoint = this.#options.projection.getEventSource(input.definition.id);
-    if (checkpoint?.baselineReady === true) {
-      const seen = new Set(checkpoint.seen);
-      const pending = new Set(checkpoint.pending.map((event) => event.id));
-      for (const event of input.observedEvents) {
-        if (seen.has(event.id) && !pending.has(event.id)) candidates.add(event.id);
-      }
+    if (checkpoint !== undefined) {
+      for (const id of [...input.observedEvents.map((event) => event.id), ...input.observedWindow])
+        if (finishedWith(checkpoint, id)) candidates.add(id);
     }
     if (candidates.size === 0) return [];
 
@@ -354,14 +376,26 @@ export class AutomationEventSources {
 
       const otherCheckpoint = this.#options.projection.getEventSource(other.id);
       if (otherCheckpoint === undefined || !otherCheckpoint.baselineReady) return [];
-      const otherSeen = new Set(otherCheckpoint.seen);
-      const otherPending = new Set(otherCheckpoint.pending.map((event) => event.id));
       for (const id of [...candidates]) {
-        if (!otherSeen.has(id) || otherPending.has(id)) candidates.delete(id);
+        if (!finishedWith(otherCheckpoint, id)) candidates.delete(id);
       }
       if (candidates.size === 0) return [];
     }
 
     return [...candidates];
   }
+}
+
+/**
+ * Whether a routine's committed checkpoint is done with one delivery: it saw
+ * the delivery and no longer waits to run it, or, while watching, the source
+ * covered it in its window and left it out of the events (it did not match,
+ * was too old, a replay, or folded into a later one). A routine that is held
+ * keeps every left-out delivery, so a re-arm can still read it.
+ */
+function finishedWith(checkpoint: AutomationEventSourceCheckpoint, id: string): boolean {
+  if (!checkpoint.baselineReady || checkpoint.pending.some((event) => event.id === id))
+    return false;
+  if (checkpoint.seen.includes(id)) return true;
+  return checkpoint.phase === "watching" && (checkpoint.observedWindow ?? []).includes(id);
 }

@@ -46,6 +46,11 @@ export interface AgentRunChildToolHost {
    * another host-started turn, and not in Plan, which asks for nothing.
    */
   readonly attended: () => boolean;
+  /**
+   * Whether the parent's turn reads hub members on other computers, as the
+   * turn itself decides it: a helper reads no wider than its parent turn.
+   */
+  readonly parentReadsHub: () => boolean;
   /** Asks on the parent thread for this one act; a person's silence waits, and nothing is remembered. */
   readonly ask: (input: {
     readonly summary: string;
@@ -79,6 +84,8 @@ export interface AgentRunChildToolDependencies {
       }
     | undefined;
   readonly window: (run: AgentRun) => WindowId | undefined;
+  /** Whether the parent's turn on this window reads hub members on other computers. */
+  readonly parentReadsHub: (run: AgentRun, windowId: WindowId) => boolean;
   /** A live window, or a device the host's own person paired. */
   readonly windowCanAnswer: (windowId: WindowId) => boolean;
   readonly approvals: (
@@ -132,6 +139,10 @@ export function createAgentRunChildToolHosts(
       window,
       current: () => deps.isCurrent(run) && parentOffers(),
       attended,
+      parentReadsHub: () => {
+        const owner = window();
+        return owner !== undefined && deps.parentReadsHub(run, owner);
+      },
       ask: async ({ summary, approvalClass, signal }) => {
         if (!attended()) return "denied";
         const ask = deps.approvals(run)?.askTool;

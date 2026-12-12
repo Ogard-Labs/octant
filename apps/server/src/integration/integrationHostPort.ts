@@ -1,5 +1,6 @@
 import type {
   IntegrationActivitySource,
+  IntegrationSourceRegistration,
   IntegrationCredentialRequestResult,
   IntegrationHostPort,
   IntegrationPkceBeginResult,
@@ -10,6 +11,7 @@ import type {
 export interface IntegrationHostPortDependencies {
   readonly registerCredentialOperation?: IntegrationHostPort["registerCredentialOperation"];
   readonly registerActivitySource?: IntegrationHostPort["registerActivitySource"];
+  readonly registerPullRequestMergeSource?: IntegrationHostPort["registerPullRequestMergeSource"];
   readonly fetch?: (input: Request) => Promise<Response>;
   readonly requestCredential?: (scope: string) => Promise<IntegrationCredentialRequestResult>;
   readonly beginPkceAuthorization?: IntegrationHostPort["beginPkceAuthorization"];
@@ -49,6 +51,9 @@ export function createIntegrationHostPort(
     ...(dependencies.registerActivitySource === undefined
       ? {}
       : { registerActivitySource: dependencies.registerActivitySource }),
+    ...(dependencies.registerPullRequestMergeSource === undefined
+      ? {}
+      : { registerPullRequestMergeSource: dependencies.registerPullRequestMergeSource }),
     fetch: dependencies.fetch ?? globalThis.fetch.bind(globalThis),
     requestCredential: dependencies.requestCredential ?? (async () => unavailableCredential),
     beginPkceAuthorization: dependencies.beginPkceAuthorization ?? (async () => refusedPkce),
@@ -58,7 +63,7 @@ export function createIntegrationHostPort(
 }
 
 /**
- * The host side of one integration's activity-source registration: a single
+ * The host side of one integration's source registration: a single
  * binding slot scoped to that integration. While a binding is active a second
  * registration is refused; `release` drops only the binding it was issued
  * for, so an older release cannot evict a newer registration of the same
@@ -66,15 +71,13 @@ export function createIntegrationHostPort(
  * only while the integration is effective, so disabling removes it before any
  * credential or network observation.
  */
-export function integrationActivitySourceSlot(effective: () => boolean): {
-  readonly registerActivitySource: NonNullable<IntegrationHostPort["registerActivitySource"]>;
-  readonly current: () => IntegrationActivitySource | undefined;
+export function integrationSourceSlot<Source>(effective: () => boolean): {
+  readonly register: (source: Source) => IntegrationSourceRegistration;
+  readonly current: () => Source | undefined;
 } {
-  let binding:
-    | { readonly identity: object; readonly source: IntegrationActivitySource }
-    | undefined;
+  let binding: { readonly identity: object; readonly source: Source } | undefined;
   return {
-    registerActivitySource: (source) => {
+    register: (source) => {
       if (binding !== undefined) return { kind: "refused" };
       const identity = {};
       binding = { identity, source };
@@ -87,4 +90,9 @@ export function integrationActivitySourceSlot(effective: () => boolean): {
     },
     current: () => (effective() ? binding?.source : undefined),
   };
+}
+
+export function integrationActivitySourceSlot(effective: () => boolean) {
+  const slot = integrationSourceSlot<IntegrationActivitySource>(effective);
+  return { registerActivitySource: slot.register, current: slot.current };
 }

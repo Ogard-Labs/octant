@@ -18,6 +18,7 @@ import {
   ProjectActionRunDialog,
   type ProjectActionTarget,
 } from "../projects/ProjectActionRunDialog";
+import { useServerCodeProjects } from "../projects/serverProjectEntries";
 import type { ShieldServersClient } from "@octant/client-runtime/shield-servers-client";
 import type {
   ServerProject,
@@ -58,6 +59,12 @@ export interface ServerProjectsSettingsProps {
   readonly actionStoragePrefix?: string;
   readonly codeProjectId?: ProjectId | undefined;
   readonly workProjectId?: ProjectId | undefined;
+  /**
+   * Work's Strict default, which a server Work Project follows. Under Strict
+   * its shell waits for Developer tools; outside it the shell is offered
+   * whatever the switch says, as the host decides.
+   */
+  readonly workStrict?: boolean;
   readonly onOpenServerProject?: (project: ServerProject) => void;
   /** Opens a host-relayed server Project preview through the desktop forwarder. */
   readonly onOpenRelayedPreview?: ServerProjectRelayedPreviewOpener;
@@ -73,6 +80,7 @@ export const SERVER_PROJECTS_INTRO =
  */
 export function ServerProjectsSettings(props: ServerProjectsSettingsProps) {
   const { client, servers: serversClient } = props;
+  const { refresh: refreshServerProjectsContext } = useServerCodeProjects();
   const fieldId = useId();
   const root = useRef<HTMLDivElement>(null);
   const [view, setView] = useState<ServerProjectsView | undefined>(undefined);
@@ -163,6 +171,7 @@ export function ServerProjectsSettings(props: ServerProjectsSettingsProps) {
             ? current
             : undefined,
         );
+        refreshServerProjectsContext();
         return true;
       }
       reportProblem(result.message);
@@ -197,6 +206,7 @@ export function ServerProjectsSettings(props: ServerProjectsSettingsProps) {
       setBusy(false);
       setCloudRevision((revision) => revision + 1);
       void load();
+      refreshServerProjectsContext();
     }
   }
 
@@ -319,8 +329,8 @@ export function ServerProjectsSettings(props: ServerProjectsSettingsProps) {
                       <div>
                         <h3>Developer tools</h3>
                         <p id={`${fieldId}-${project.id}-actions`}>
-                          Show saved actions and your Project terminal. Threads keep their existing
-                          access.
+                          Show saved actions, and under Strict your Project terminal. Threads keep
+                          their existing access.
                         </p>
                       </div>
                       <OctantSwitch
@@ -340,7 +350,7 @@ export function ServerProjectsSettings(props: ServerProjectsSettingsProps) {
                   </div>
                 ) : null}
                 {project.mode === "work" &&
-                project.developerTools?.enabled === true &&
+                (project.developerTools?.enabled === true || props.workStrict !== true) &&
                 String(props.workProjectId) === String(project.id) &&
                 props.terminalClient !== undefined ? (
                   <ServerWorkProjectTerminal
@@ -458,7 +468,10 @@ export function ServerProjectsSettings(props: ServerProjectsSettingsProps) {
       {cloudClient === undefined ? null : (
         <CloudMachinesSettings
           client={cloudClient}
-          onChanged={() => void load()}
+          onChanged={() => {
+            void load();
+            refreshServerProjectsContext();
+          }}
           revision={cloudRevision}
         />
       )}
@@ -559,6 +572,7 @@ export function ServerAccessSettings(props: {
   readonly actionStoragePrefix?: string;
   readonly codeProjectId?: ProjectId | undefined;
   readonly workProjectId?: ProjectId | undefined;
+  readonly workStrict?: boolean;
   readonly onOpenServerProject?: (project: ServerProject) => void;
   readonly onOpenRelayedPreview?: ServerProjectRelayedPreviewOpener;
   readonly servers: ShieldServersClient | undefined;
@@ -597,6 +611,7 @@ export function ServerAccessSettings(props: {
       <ServerProjectsSettings
         codeProjectId={props.codeProjectId}
         workProjectId={props.workProjectId}
+        {...(props.workStrict === undefined ? {} : { workStrict: props.workStrict })}
         {...(props.onOpenServerProject === undefined
           ? {}
           : { onOpenServerProject: props.onOpenServerProject })}

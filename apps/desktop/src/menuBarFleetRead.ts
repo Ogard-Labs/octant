@@ -5,6 +5,7 @@ import {
 } from "@octant/contracts/fleet-activity";
 
 export const FLEET_ACTIVITY_PATH = "/api/fleet-activity";
+const DEFAULT_FLEET_READ_TIMEOUT_MS = 5_000;
 
 export interface MenuBarFleetHost {
   readonly url: string;
@@ -23,6 +24,7 @@ export interface MenuBarFleetReaderOptions {
    */
   readonly register: (host: MenuBarFleetHost) => Promise<MenuBarFleetAuthority>;
   readonly fetch: (input: string, init: RequestInit) => Promise<Response>;
+  readonly timeoutMs?: number;
 }
 
 /**
@@ -36,9 +38,14 @@ export interface MenuBarFleetReaderOptions {
  * would read as every running thread having finished.
  */
 export function createMenuBarFleetReader(options: MenuBarFleetReaderOptions) {
+  const timeoutMs = options.timeoutMs ?? DEFAULT_FLEET_READ_TIMEOUT_MS;
   let authority: (MenuBarFleetAuthority & { readonly instanceId: string }) | undefined;
   let inFlight:
-    | { readonly instanceId: string; readonly read: Promise<FleetActivity | undefined> }
+    | {
+        readonly instanceId: string;
+        readonly controller: AbortController;
+        readonly read: Promise<FleetActivity | undefined>;
+      }
     | undefined;
 
   const drop = async (): Promise<void> => {
@@ -47,8 +54,13 @@ export function createMenuBarFleetReader(options: MenuBarFleetReaderOptions) {
     await current?.revoke().catch(() => undefined);
   };
 
-  const readOnce = async (host: MenuBarFleetHost): Promise<FleetActivity | undefined> => {
+  const readOnce = async (
+    host: MenuBarFleetHost,
+    controller: AbortController,
+  ): Promise<FleetActivity | undefined> => {
+    if (controller.signal.aborted) return undefined;
     if (authority !== undefined && authority.instanceId !== host.instanceId) await drop();
+    if (controller.signal.aborted) return undefined;
     if (authority === undefined) {
       try {
         authority = { ...(await options.register(host)), instanceId: host.instanceId };
@@ -56,7 +68,10 @@ export function createMenuBarFleetReader(options: MenuBarFleetReaderOptions) {
         return undefined;
       }
     }
+    if (controller.signal.aborted) return undefined;
     let response: Response;
+    const timer = setTimeout(() => controller.abort(), timeoutMs);
+    timer.unref?.();
     try {
       response = await options.fetch(new URL(FLEET_ACTIVITY_PATH, host.url).toString(), {
         method: "GET",
@@ -64,9 +79,12 @@ export function createMenuBarFleetReader(options: MenuBarFleetReaderOptions) {
           accept: FLEET_OFFER_WINDOWS_MEDIA_TYPE,
           "x-octant-window-capability": authority.capability,
         },
+        signal: controller.signal,
       });
     } catch {
       return undefined;
+    } finally {
+      clearTimeout(timer);
     }
     if (response.status === 401) {
       // The host forgot this authority (it restarted under the same instance or
@@ -85,17 +103,23 @@ export function createMenuBarFleetReader(options: MenuBarFleetReaderOptions) {
   return {
     read(host: MenuBarFleetHost): Promise<FleetActivity | undefined> {
       // Only a read for the same host instance is shared. A read for a
-      // replaced instance finishes first, so the two never share an authority.
+      // replaced instance aborts the stale read and finishes cleanup first, so
+      // a hung socket on a dead host can never permanently wedge fleet reads.
       if (inFlight?.instanceId === host.instanceId) return inFlight.read;
+      inFlight?.controller.abort();
       const previous = inFlight?.read.catch(() => undefined) ?? Promise.resolve(undefined);
+      const controller = new AbortController();
       const read: Promise<FleetActivity | undefined> = previous
-        .then(() => readOnce(host))
+        .then(() => readOnce(host, controller))
         .finally(() => {
           if (inFlight?.read === read) inFlight = undefined;
         });
-      inFlight = { instanceId: host.instanceId, read };
+      inFlight = { instanceId: host.instanceId, controller, read };
       return read;
     },
-    revoke: drop,
+    revoke: async () => {
+      inFlight?.controller.abort();
+      await drop();
+    },
   };
 }

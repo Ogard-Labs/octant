@@ -1,8 +1,8 @@
 import { createHash } from "node:crypto";
 import { constants, lstatSync, mkdirSync, realpathSync, type Stats } from "node:fs";
-import { lstat, mkdir, open } from "node:fs/promises";
+import { lstat, mkdir, open, realpath } from "node:fs/promises";
 import { homedir } from "node:os";
-import { isAbsolute, join, parse, resolve, sep } from "node:path";
+import { isAbsolute, join, parse, relative, resolve, sep } from "node:path";
 
 const MAX_SOCKET_PATH_BYTES = 103;
 
@@ -92,14 +92,7 @@ export function resolveHostRuntimePaths(
     input.platform,
   );
   const requestedDataDirectory =
-    explicitData ??
-    (input.platform === "darwin"
-      ? join(home, "Library", "Application Support", "Octant")
-      : join(
-          optionalAbsolutePath("XDG_DATA_HOME", input.env.XDG_DATA_HOME, input.platform) ??
-            join(home, ".local", "share"),
-          "octant",
-        ));
+    explicitData ?? platformDataDirectory(home, input.platform, input.env);
   const createCanonicalDataDirectory =
     options.createDataDirectory !== false && (explicitData !== undefined || isCurrentMacHome(home));
   const dataDirectory = canonicalDataDirectory(
@@ -185,6 +178,245 @@ export function resolveHostRuntimePaths(
     hostUpdateResultPath: join(stateDirectory, "host-update-result.json"),
     hostUpdatePendingPath: join(stateDirectory, "host-update-pending.json"),
   });
+}
+
+/** The data directory a host uses when nobody named another one. */
+function platformDataDirectory(
+  home: string,
+  platform: "darwin" | "linux",
+  env: Readonly<Record<string, string | undefined>>,
+): string {
+  return platform === "darwin"
+    ? join(home, "Library", "Application Support", "Octant")
+    : join(
+        optionalAbsolutePath("XDG_DATA_HOME", env.XDG_DATA_HOME, platform) ??
+          join(home, ".local", "share"),
+        "octant",
+      );
+}
+
+/**
+ * The folder under the data directory that holds scratch folders when the
+ * data directory is not the usual one. Never `scratch`: Chat keeps its
+ * per-thread working folders there and empties them.
+ */
+export const SCRATCH_FOLDERS_DIRECTORY_NAME = "scratch-folders";
+
+export type ScratchRootResolution =
+  | { readonly status: "available"; readonly root: string }
+  | { readonly status: "unsupported-platform" };
+
+/**
+ * Where the host makes a scratch folder for each thread started with No
+ * project: `~/.octant/scratch` on macOS and Linux (one path on both, as the
+ * maintainer chose it), or `<data directory>/scratch-folders` when the data
+ * directory is not the platform's usual one. The desktop always passes
+ * `OCTANT_DATA_DIR` to its host, so the test is the directory itself, not the
+ * variable: a test or Nightly host with its own data folder then never writes
+ * into the person's home. Windows is designed, not built.
+ */
+export function resolveScratchRoot(input: {
+  readonly platform: NodeJS.Platform;
+  readonly home: string;
+  readonly env: Readonly<Record<string, string | undefined>>;
+  readonly dataDirectory: string;
+}): ScratchRootResolution {
+  if (input.platform !== "darwin" && input.platform !== "linux") {
+    return { status: "unsupported-platform" };
+  }
+  let usual: string | undefined;
+  try {
+    usual = platformDataDirectory(input.home, input.platform, input.env);
+  } catch {
+    usual = undefined;
+  }
+  return {
+    status: "available",
+    root:
+      usual !== undefined && samePath(usual, input.dataDirectory)
+        ? join(input.home, ".octant", "scratch")
+        : join(input.dataDirectory, SCRATCH_FOLDERS_DIRECTORY_NAME),
+  };
+}
+
+function samePath(left: string, right: string): boolean {
+  if (resolve(left) === resolve(right)) return true;
+  try {
+    return realpathSync.native(left) === realpathSync.native(right);
+  } catch {
+    return false;
+  }
+}
+
+export type ScratchRootPreparation =
+  | { readonly status: "ready"; readonly root: string }
+  | {
+      readonly status: "refused";
+      readonly reason: "unsafe-symlink" | "unsafe-owner" | "unsafe-mode" | "invalid-path";
+      readonly path: string;
+    };
+
+/**
+ * Makes the scratch root if it is missing and checks it before any folder is
+ * made in it: no symbolic link on the path below the person's home folder,
+ * and the root and its parent are real directories the person owns that
+ * nobody else can write to. A linked or shared root would bind a folder nobody
+ * chose, which the host refuses before any side effect. The home folder is
+ * resolved first, as the Project service resolves it, because on some Linux
+ * systems it is itself reached through a link (`/home` to `/var/home`); the
+ * ready root is named by that real path. A root outside the home folder is
+ * checked along its whole path. Folders it makes are private (0700).
+ */
+export async function prepareScratchRoot(
+  requestedRoot: string,
+  uid: number,
+  home: string,
+): Promise<ScratchRootPreparation> {
+  let root = resolve(requestedRoot);
+  try {
+    const below = relative(resolve(home), root);
+    const underHome =
+      below !== "" && below !== ".." && !below.startsWith(`..${sep}`) && !isAbsolute(below);
+    let checkedFrom: string | undefined;
+    if (underHome) {
+      checkedFrom = await realpath(home).catch((error: unknown) => {
+        throw new HostRuntimePathError("invalid-path", safeError(error), home);
+      });
+      root = join(checkedFrom, below);
+    }
+    await assertNoSymlinkComponents(root, checkedFrom);
+    try {
+      await mkdir(root, { recursive: true, mode: 0o700 });
+    } catch (error) {
+      throw new HostRuntimePathError(
+        "invalid-path",
+        `Octant could not create the scratch folder root: ${safeError(error)}`,
+        root,
+      );
+    }
+    await assertNoSymlinkComponents(root, checkedFrom);
+    for (const path of [resolve(root, ".."), root]) {
+      await assertOwnedNotShared(path, uid);
+    }
+    return { status: "ready", root };
+  } catch (error) {
+    if (error instanceof HostRuntimePathError) {
+      return {
+        status: "refused",
+        reason:
+          error.code === "unsafe-symlink" ||
+          error.code === "unsafe-owner" ||
+          error.code === "unsafe-mode"
+            ? error.code
+            : "invalid-path",
+        path: error.path ?? root,
+      };
+    }
+    return { status: "refused", reason: "invalid-path", path: root };
+  }
+}
+
+async function assertOwnedNotShared(path: string, uid: number): Promise<void> {
+  let metadata;
+  try {
+    metadata = await lstat(path);
+  } catch (error) {
+    throw new HostRuntimePathError("invalid-path", safeError(error), path);
+  }
+  if (metadata.isSymbolicLink()) {
+    throw new HostRuntimePathError("unsafe-symlink", "Octant refuses symlinked paths.", path);
+  }
+  if (!metadata.isDirectory()) {
+    throw new HostRuntimePathError("invalid-path", "Octant expected a directory.", path);
+  }
+  if (metadata.uid !== uid) {
+    throw new HostRuntimePathError("unsafe-owner", "The folder belongs to another user.", path);
+  }
+  if ((metadata.mode & 0o022) !== 0) {
+    throw new HostRuntimePathError("unsafe-mode", "Other users can write to the folder.", path);
+  }
+}
+
+const SCRATCH_SLUG_MAX_LENGTH = 32;
+const SCRATCH_FOLDER_NAME = /^\d{4}-\d{2}-\d{2}-[a-z0-9]+(?:-[a-z0-9]+)*$/;
+
+/**
+ * A scratch folder's name: `<date>-<slug>-<id>`. The slug keeps only ASCII
+ * letters and digits from the title (accents folded), joined by single
+ * hyphens and cut to 32 characters; a title with none reads `thread`. The id
+ * is the start of the Project's id. Only `[a-z0-9-]` remain, so no title can
+ * name a separator, `..`, or another folder.
+ */
+export function scratchFolderName(input: {
+  readonly date: string;
+  readonly title: string;
+  readonly projectId: string;
+  readonly idLength?: 8 | 12;
+}): string {
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(input.date)) {
+    throw new HostRuntimePathError("invalid-path", "A scratch folder needs a calendar date.");
+  }
+  const slug =
+    input.title
+      .normalize("NFKD")
+      .replace(/\p{M}+/gu, "")
+      .toLowerCase()
+      .replace(/[^a-z0-9]+/g, "-")
+      .replace(/^-+|-+$/g, "")
+      .slice(0, SCRATCH_SLUG_MAX_LENGTH)
+      .replace(/-+$/g, "") || "thread";
+  const id = input.projectId
+    .toLowerCase()
+    .replace(/[^0-9a-f]/g, "")
+    .slice(0, input.idLength ?? 8);
+  return `${input.date}-${slug}-${id}`;
+}
+
+export type ScratchFolderCreation =
+  | { readonly status: "created"; readonly path: string }
+  | { readonly status: "exists" }
+  | {
+      readonly status: "refused";
+      readonly reason:
+        | "invalid-name"
+        | "unsafe-symlink"
+        | "unsafe-owner"
+        | "outside-root"
+        | "unavailable";
+    };
+
+/**
+ * Makes one new scratch folder in a prepared root. The make is not recursive,
+ * so a name that already exists (a folder, a file, or a link) is reported as
+ * `exists` and never reused or followed. The made folder is checked again: a
+ * real directory the person owns whose real path is directly inside the root.
+ */
+export async function createScratchFolder(
+  root: string,
+  name: string,
+  uid: number,
+): Promise<ScratchFolderCreation> {
+  if (!SCRATCH_FOLDER_NAME.test(name)) return { status: "refused", reason: "invalid-name" };
+  const path = join(root, name);
+  try {
+    await mkdir(path, { mode: 0o700 });
+  } catch (error) {
+    if ((error as { readonly code?: unknown }).code === "EEXIST") return { status: "exists" };
+    return { status: "refused", reason: "unavailable" };
+  }
+  try {
+    const metadata = await lstat(path);
+    if (metadata.isSymbolicLink() || !metadata.isDirectory()) {
+      return { status: "refused", reason: "unsafe-symlink" };
+    }
+    if (metadata.uid !== uid) return { status: "refused", reason: "unsafe-owner" };
+    if (realpathSync.native(path) !== join(realpathSync.native(root), name)) {
+      return { status: "refused", reason: "outside-root" };
+    }
+  } catch {
+    return { status: "refused", reason: "unavailable" };
+  }
+  return { status: "created", path };
 }
 
 function canonicalDataDirectory(
@@ -275,9 +507,9 @@ export async function prepareHostRuntimePaths(paths: HostRuntimePaths): Promise<
     paths.runtimeDirectory,
     resolve(paths.ownerReceiptPath, ".."),
   ]);
-  for (const directory of directories) {
-    await ensurePrivateDirectory(directory, paths.uid);
-  }
+  await Promise.all(
+    [...directories].map((directory) => ensurePrivateDirectory(directory, paths.uid)),
+  );
 }
 
 export function deriveHostRuntimeHostId(dataDirectory: string): string {
@@ -420,9 +652,13 @@ async function assertPrivateDirectory(
   }
 }
 
-async function assertNoSymlinkComponents(path: string): Promise<void> {
+/**
+ * Refuses a symbolic link on the path. With `trustedBase` (a real path the
+ * path lies below) only the components below it are checked.
+ */
+async function assertNoSymlinkComponents(path: string, trustedBase?: string): Promise<void> {
   const absolute = resolve(path);
-  const root = parse(absolute).root;
+  const root = trustedBase ?? parse(absolute).root;
   const segments = absolute.slice(root.length).split(sep).filter(Boolean);
   let current = root;
   for (const segment of segments) {

@@ -268,6 +268,28 @@ describe("linked secret stores", { timeout: 30_000 }, () => {
     expect(op.calls().at(-1)).toBe(`read --no-newline ${REFERENCE}|octant=0`);
   });
 
+  it("admits a 1Password one-time code reference (?attribute=otp) and refuses other query parameters", async () => {
+    const { op, stores } = fixture();
+    const otpReference = "op://Private/Staging QA/totp?attribute=otp";
+    op.addItem(otpReference, "482913");
+    await stores.link("onepassword");
+    expect(await stores.read("onepassword", otpReference)).toEqual({
+      status: "read",
+      value: "482913",
+    });
+    expect(op.calls().at(-1)).toBe(`read --no-newline ${otpReference}|octant=0`);
+    for (const rejected of [
+      "op://Private/Staging QA/totp?attribute=other",
+      "op://Private/Staging QA/key?ssh-format=openssh",
+      "op://Private/Staging QA/totp?attribute=otp&extra=1",
+      "op://Private/Staging QA/field?foo=bar/sub",
+      "op://v?ssh-format=openssh/i/f",
+      "op://v/i?x=1/s/f?attribute=otp",
+    ]) {
+      expect(await stores.read("onepassword", rejected)).toEqual({ status: "invalid-reference" });
+    }
+  });
+
   it("keeps only the store name and link time on disk, never an item or its value", async () => {
     const { stores, statePath } = fixture();
     await stores.link("onepassword");

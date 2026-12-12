@@ -60,6 +60,7 @@ import {
   changeWorkProjectAutoReviewer,
   changeCodeProjectAutoReviewer,
   changeCodeProjectDesktopRecipe,
+  changeWorkProjectDesktopRecipe,
   changeCodeProjectNewThreadWorkspace,
   changeCodeProjectAgentDefaultBranchPush,
   changeCodeProjectIssueUpdates,
@@ -83,6 +84,7 @@ import {
   defaultShellSettings,
   enabledModes,
   moveProject,
+  promoteScratchProject,
   rankBetween,
   retractMemoryEntry,
   relinkProject,
@@ -119,6 +121,7 @@ import {
   initializeGitRepository,
   type InitializeGitRepositoryResult,
 } from "./code/initializeGitRepository";
+import type { ScratchFolderPort } from "./scratchFolders";
 
 const decodeActorId = Schema.decodeUnknownSync(ActorId);
 const decodeAggregateVersion = Schema.decodeUnknownSync(AggregateVersion);
@@ -140,6 +143,7 @@ export interface ProjectServiceApi {
     authenticatedWindowId: WindowId,
     command: unknown,
     actor?: EventActor,
+    options?: { readonly actsAsHostPerson?: boolean },
   ) => Promise<ProjectCommandResult>;
   readonly memory: (projectId: unknown) => Promise<ProjectMemoryView>;
   readonly executeMemory: (command: unknown, actor?: EventActor) => Promise<MemoryCommandResult>;
@@ -147,6 +151,16 @@ export interface ProjectServiceApi {
 
 /** The memory commands an agent may propose; transfer between Projects stays the person's. */
 export type AgentMemoryCommand = Exclude<MemoryCommand, { readonly kind: "transfer-memory-entry" }>;
+
+/**
+ * What a Code Project's remotes say about its GitHub repository: the one
+ * repository they name, or, when they name several on one host (a fork's
+ * `origin` and `upstream`), only that host.
+ */
+export interface CodeProjectRepositoryObservation {
+  readonly connectedRepository?: ConnectedGitHubRepository;
+  readonly repositoryHost?: string;
+}
 
 export interface ProjectServiceOptions {
   readonly persistence: PersistenceService;
@@ -158,7 +172,7 @@ export interface ProjectServiceOptions {
   /** Server-owned, credential-free GitHub identity observation for Code Projects. */
   readonly observeCodeProjectRepository?: (
     canonicalRoot: string,
-  ) => Promise<ConnectedGitHubRepository | undefined>;
+  ) => Promise<CodeProjectRepositoryObservation | undefined>;
   /**
    * Optional Git initializer used when create-code-project sets initializeGit.
    * Tests inject a fake; production uses initializeGitRepository.
@@ -200,6 +214,13 @@ export interface ProjectServiceOptions {
   readonly homeDirectory?: () => string;
   /** The Project's Strict, read as a folder is added; absent reads Strict. */
   readonly resolveProjectStrict?: (projectId: string) => boolean;
+  /**
+   * Where this host makes scratch folders, and making one. Absent on a host
+   * without them, where No project is refused.
+   */
+  readonly scratchFolders?: ScratchFolderPort;
+  /** Work's Strict default in Settings, read as a scratch Project is made; absent reads Strict. */
+  readonly resolveWorkStrictDefault?: () => boolean;
 }
 
 /** What the host names the Project it provisions under the default folder. */
@@ -242,7 +263,7 @@ export class ProjectService implements ProjectServiceApi {
   readonly #clock: () => string;
   readonly #now: () => number;
   readonly #observeCodeProjectRepository:
-    | ((canonicalRoot: string) => Promise<ConnectedGitHubRepository | undefined>)
+    | ((canonicalRoot: string) => Promise<CodeProjectRepositoryObservation | undefined>)
     | undefined;
   readonly #initializeGitRepository: NonNullable<ProjectServiceOptions["initializeGitRepository"]>;
   readonly #defaultFolder: () => string;
@@ -252,6 +273,8 @@ export class ProjectService implements ProjectServiceApi {
   readonly #desktopRecipeKeys: ProjectServiceOptions["desktopRecipeKeys"];
   readonly #homeDirectory: () => string;
   readonly #resolveProjectStrict: (projectId: string) => boolean;
+  readonly #scratchFolders: ScratchFolderPort | undefined;
+  readonly #resolveWorkStrictDefault: () => boolean;
   readonly #archiveListeners = new Set<
     (project: Extract<Project, { readonly type: "work" }>) => void
   >();
@@ -284,6 +307,8 @@ export class ProjectService implements ProjectServiceApi {
     this.#desktopRecipeKeys = options.desktopRecipeKeys;
     this.#homeDirectory = options.homeDirectory ?? (() => realpathSync(homedir()));
     this.#resolveProjectStrict = options.resolveProjectStrict ?? (() => true);
+    this.#scratchFolders = options.scratchFolders;
+    this.#resolveWorkStrictDefault = options.resolveWorkStrictDefault ?? (() => true);
   }
 
   hasActiveProject(projectId: ProjectId, requiredType: ProjectType): boolean {
@@ -360,12 +385,15 @@ export class ProjectService implements ProjectServiceApi {
             return summary;
           }
           try {
-            const connectedRepository = await this.#observeCodeProjectRepository(
+            const observed = await this.#observeCodeProjectRepository(
               project.binding.canonicalRoot,
             );
-            return connectedRepository === undefined
+            if (observed?.connectedRepository !== undefined) {
+              return { ...summary, connectedRepository: observed.connectedRepository };
+            }
+            return observed?.repositoryHost === undefined
               ? summary
-              : { ...summary, connectedRepository };
+              : { ...summary, repositoryHost: observed.repositoryHost };
           } catch {
             // Repository observation is optional and read-only. A failed or
             // ambiguous remote must not make an otherwise usable Project fail.
@@ -661,9 +689,10 @@ export class ProjectService implements ProjectServiceApi {
     authenticatedWindowId: WindowId,
     input: unknown,
     actor?: EventActor,
+    options?: { readonly actsAsHostPerson?: boolean },
   ): Promise<ProjectCommandResult> {
     try {
-      return await this.#executeProject(authenticatedWindowId, input, actor);
+      return await this.#executeProject(authenticatedWindowId, input, actor, options);
     } finally {
       this.#bootstrapMemo = undefined;
     }
@@ -673,6 +702,7 @@ export class ProjectService implements ProjectServiceApi {
     authenticatedWindowId: WindowId,
     input: unknown,
     eventActor?: EventActor,
+    options?: { readonly actsAsHostPerson?: boolean },
   ): Promise<ProjectCommandResult> {
     let command: ReturnType<typeof decodeProjectCommand>;
     try {
@@ -708,6 +738,27 @@ export class ProjectService implements ProjectServiceApi {
       let retiredKey: DesktopCredentialRef | undefined;
       // Events whose payload says more than the Project after the change.
       let eventFacts: Readonly<Record<string, unknown>> = {};
+      // What the result says beside the Project.
+      let resultFacts: Readonly<Record<string, unknown>> = {};
+
+      const scratchActorPermitted =
+        eventActor?.kind === "local-user" ||
+        (eventActor?.kind === "remote-device" && options?.actsAsHostPerson === true);
+      if (
+        (command.kind === "create-scratch-project" || command.kind === "promote-scratch-project") &&
+        (isRoutineHostScope(authenticatedWindowId) || !scratchActorPermitted)
+      ) {
+        // A scratch folder is a new place on this computer that a thread gets
+        // file and shell tools in, so only the host's own person (a local
+        // window, or a device they paired at Full whose route confirmed
+        // actsAsHostPerson) may make or promote one. Routines, agent tools
+        // (no actor), and restricted or hub-introduced devices are refused.
+        throw new ProjectServiceError({
+          category: "unauthorized",
+          message:
+            "Only you can create or promote a thread's own folder, from a window on this computer or a device you paired.",
+        });
+      }
 
       if (command.kind === "ensure-default-project") {
         const type = command.projectType;
@@ -716,7 +767,7 @@ export class ProjectService implements ProjectServiceApi {
         // because the default folder is a plain folder.
         if (
           type === "code" &&
-          this.#persistence.readCodeSettings?.()?.settings.requireGitRepository !== false
+          this.#persistence.readCodeSettings?.()?.settings.requireGitRepository === true
         ) {
           throw new ProjectServiceError({
             category: "unsupported",
@@ -768,6 +819,77 @@ export class ProjectService implements ProjectServiceApi {
         project =
           type === "work" ? createProject({ ...common, type }) : createProject({ ...common, type });
         kind = "default-project-ensured";
+        eventName = "project.created@1";
+      } else if (command.kind === "create-scratch-project") {
+        this.#assertModeEnabled("work");
+        if (this.#scratchFolders === undefined) {
+          throw new ProjectServiceError({
+            category: "unsupported",
+            message: "This computer cannot make a folder for a thread yet.",
+          });
+        }
+        const prepared = await this.#scratchFolders.prepare();
+        if (prepared.status === "unsupported-platform") {
+          throw new ProjectServiceError({
+            category: "unsupported",
+            message: "This computer cannot make a folder for a thread yet.",
+          });
+        }
+        if (prepared.status === "refused") {
+          throw new ProjectServiceError({ category: "unavailable", message: prepared.message });
+        }
+        // A home folder kept in Git puts every scratch folder inside that
+        // repository. That protects no hard line, so only Strict refuses it;
+        // otherwise the thread starts and the person is told.
+        if (prepared.insideGitRepository && this.#resolveWorkStrictDefault()) {
+          throw new ProjectServiceError({
+            category: "unsupported",
+            message:
+              "Scratch folders would sit inside a Git repository, which Strict does not allow.",
+          });
+        }
+        const made = await this.#scratchFolders.make(prepared.root, {
+          projectId: String(command.projectId),
+          title: command.title,
+        });
+        if (made.status === "refused") {
+          throw new ProjectServiceError({ category: "unavailable", message: made.message });
+        }
+        let binding;
+        try {
+          binding = await this.#roots.validate("work", made.path);
+        } catch {
+          throw new ProjectServiceError({
+            category: "unavailable",
+            message: "The thread's folder is not available.",
+          });
+        }
+        if (binding.canonicalRoot !== made.path) {
+          throw new ProjectServiceError({
+            category: "unavailable",
+            message: "The thread's folder is not available.",
+          });
+        }
+        const sameLane = this.#persistence
+          .readProjects({ type: "work", lifecycle: "active" })
+          .filter((candidate) => !candidate.pinned);
+        project = createProject({
+          type: "work",
+          id: command.projectId,
+          name: command.title,
+          rank: rankBetween(sameLane.at(-1)?.rank, undefined),
+          createdAt: timestamp,
+          binding,
+          revisionId: decodeBindingRevisionId(this.#uuid()),
+          actor,
+          origin: "scratch",
+        });
+        if (prepared.insideGitRepository) {
+          resultFacts = {
+            warning: "This thread's folder is inside a Git repository on this computer.",
+          };
+        }
+        kind = "scratch-project-created";
         eventName = "project.created@1";
       } else if (
         command.kind === "create-chat-project" ||
@@ -847,7 +969,33 @@ export class ProjectService implements ProjectServiceApi {
             message: "Archived Projects are read-only.",
           });
         }
-        if (command.kind === "rename-project") {
+        if (command.kind === "promote-scratch-project") {
+          project = promoteScratchProject(current, command.name, timestamp);
+          if (command.initializeGit === true && project.type === "work") {
+            // Git runs only in the folder the Project is bound to: a root
+            // since replaced by a link resolves elsewhere and is refused.
+            const root = project.binding.canonicalRoot;
+            const still = await this.#roots.validate("work", root).then(
+              (binding) => binding.canonicalRoot === root,
+              () => false,
+            );
+            if (!still) {
+              throw new ProjectServiceError({
+                category: "unavailable",
+                message: "The Project's folder is not available.",
+              });
+            }
+            const initialized = await this.#initializeGitRepository(root);
+            if (initialized.status === "failed") {
+              throw new ProjectServiceError({
+                category: "unavailable",
+                message: initialized.message,
+              });
+            }
+          }
+          kind = "scratch-project-promoted";
+          eventName = "project.scratch-promoted@1";
+        } else if (command.kind === "rename-project") {
           project = renameProject(current, command.name, timestamp);
           kind = "project-renamed";
           eventName = "project.renamed@1";
@@ -1162,15 +1310,22 @@ export class ProjectService implements ProjectServiceApi {
           project = changeProjectLinearTarget(current, command.linearTarget, timestamp);
           kind = "project-linear-target-changed";
           eventName = "project.linear-target-changed@1";
-        } else if (command.kind === "change-code-project-desktop-recipe") {
+        } else if (
+          command.kind === "change-code-project-desktop-recipe" ||
+          command.kind === "change-work-project-desktop-recipe"
+        ) {
           const offered = this.#offeredDesktopProviders();
-          const saved = current.type === "code" ? current.desktopRecipe : undefined;
+          const saved =
+            current.type === "code" || current.type === "work" ? current.desktopRecipe : undefined;
           const recipe = desktopRecipeWithKey(command, saved, offered, () =>
             decodeDesktopCredentialRef(this.#uuid().toLowerCase()),
           );
           // The policy judges the recipe before any key is stored, so a
           // refused recipe leaves nothing in the credential store.
-          project = changeCodeProjectDesktopRecipe(current, recipe, offered, timestamp);
+          project =
+            command.kind === "change-work-project-desktop-recipe"
+              ? changeWorkProjectDesktopRecipe(current, recipe, offered, timestamp)
+              : changeCodeProjectDesktopRecipe(current, recipe, offered, timestamp);
           if (command.key?.action === "enter" && recipe?.credentialRef !== undefined) {
             const stored = await this.#desktopRecipeKeys?.save(
               recipe.credentialRef,
@@ -1190,8 +1345,14 @@ export class ProjectService implements ProjectServiceApi {
           ) {
             retiredKey = saved.credentialRef;
           }
-          kind = "code-project-desktop-recipe-changed";
-          eventName = "project.code-desktop-recipe-changed@1";
+          kind =
+            command.kind === "change-work-project-desktop-recipe"
+              ? "work-project-desktop-recipe-changed"
+              : "code-project-desktop-recipe-changed";
+          eventName =
+            command.kind === "change-work-project-desktop-recipe"
+              ? "project.work-desktop-recipe-changed@1"
+              : "project.code-desktop-recipe-changed@1";
         } else {
           if (current.type === "chat")
             throw new ProjectServiceError({
@@ -1291,7 +1452,7 @@ export class ProjectService implements ProjectServiceApi {
       return decodeProjectCommandResult(
         kind === "default-project-ensured"
           ? { kind, project: authoritative, created: true }
-          : { kind, project: authoritative },
+          : { kind, project: authoritative, ...resultFacts },
       );
     } catch (error) {
       throw this.#mapFailure(error);
@@ -1463,7 +1624,9 @@ export class ProjectService implements ProjectServiceApi {
 function desktopRecipeWithKey(
   command: Extract<
     ReturnType<typeof decodeProjectCommand>,
-    { readonly kind: "change-code-project-desktop-recipe" }
+    {
+      readonly kind: "change-code-project-desktop-recipe" | "change-work-project-desktop-recipe";
+    }
   >,
   saved: DesktopRecipe | undefined,
   offered: ReadonlyArray<LeasableDesktopProvider>,

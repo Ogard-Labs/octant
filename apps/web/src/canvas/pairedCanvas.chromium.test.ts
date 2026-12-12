@@ -43,7 +43,10 @@ it.runIf(process.env.OCTANT_PAIRED_CANVAS_RENDERED === "1")(
     };
     process.once("SIGTERM", stop);
     process.once("SIGINT", stop);
-    const lifetime = setTimeout(stop, 60_000);
+    // Cold Vite dependency optimization on CI plus three renders crossed 60 s and
+    // triggered this guard mid-navigation as a closed browser; stay well ahead of
+    // a normal CI run while still bounding a hung browser ahead of the test timeout.
+    const lifetime = setTimeout(stop, 150_000);
     try {
       await server.listen();
       const address = server.httpServer?.address();
@@ -64,7 +67,9 @@ it.runIf(process.env.OCTANT_PAIRED_CANVAS_RENDERED === "1")(
       );
       for (const width of [1280, 390]) {
         await page.setViewportSize({ width, height: 844 });
-        await page.goto(`${origin}/canvas-inventory-browser-evidence.html?public-links=ready`);
+        await page.goto(`${origin}/canvas-inventory-browser-evidence.html?public-links=ready`, {
+          timeout: 60_000,
+        });
         await page.getByRole("heading", { name: "Signed Q3 report" }).waitFor();
         await page.getByRole("button", { name: "More Canvas actions" }).click();
         expect(await page.getByRole("menuitem", { name: "Refine…" }).count()).toBe(0);
@@ -102,7 +107,9 @@ it.runIf(process.env.OCTANT_PAIRED_CANVAS_RENDERED === "1")(
           { timeout: 3000 },
         );
       }
-      await page.goto(`${origin}/canvas-inventory-browser-evidence.html?public-links=error`);
+      await page.goto(`${origin}/canvas-inventory-browser-evidence.html?public-links=error`, {
+        timeout: 60_000,
+      });
       await page.getByRole("button", { name: "More Canvas actions" }).click();
       await page.getByRole("menuitem", { name: "Share…" }).click();
       await page.getByText("Public links could not be read from this computer.").waitFor();
@@ -122,5 +129,5 @@ it.runIf(process.env.OCTANT_PAIRED_CANVAS_RENDERED === "1")(
       );
     }
   },
-  75_000,
+  165_000,
 );

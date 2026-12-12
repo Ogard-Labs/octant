@@ -431,11 +431,32 @@ line cut at 2,048 characters. With crashes asked for, the app's log keeps 250
 lines or 16 KiB, and the Android crash buffer 200 lines or 16 KiB; any cut marks
 the result `truncated`.
 
-**iOS describe UI and tap by element** are not built. Finding an element on a
-Simulator needs the native device helper to read the accessibility tree, which
-can only be built and verified on a Mac, so the helper still refuses a tap by
-`target` ("cannot find an element by name yet") and `octant_apple` offers no
-`describe-ui`; its help says both are Android-only for now.
+**Describe UI (iOS Simulator).** `octant_apple` `describe-ui` asks the desktop's
+native device helper for the booted Simulator's live accessibility tree through
+macOS's `AccessibilityPlatformTranslation` framework (`AXPTranslator`) and
+CoreSimulator's `SimDevice.sendAccessibilityRequestAsync` channel. Both private
+frameworks are loaded dynamically with `dlopen` so a Mac without them fails
+closed with `accessibility-unavailable` rather than failing to start; requests
+travel over CoreSimulator's per-device channel without Simulator.app open or
+macOS Accessibility permission. Frames are converted from iOS points into live
+Simulator screen pixels using the device's backing scale, clipped to the screen,
+and filtered to on-screen elements that carry an accessibility identifier,
+label, title, value, or interactive role (excluding the root `AXApplication`
+container and omitting secure text-field values). Each element is formatted on
+one line with its role, `id`, `label`, `title`, `value`, `center`, `frame`, and
+`disabled` when disabled; the listing stops at 300 elements or 32 KiB with each
+field cut at 256 characters, and any cut marks the result `truncated`. Without
+the desktop's native device helper, `describe-ui` fails closed as `unavailable`.
+
+**Tap by element (iOS Simulator).** `octant_apple` `tap` takes either a point
+`(x, y)` or a `target`, never both. A target is matched exactly against a fresh
+`describe-ui` read in priority order: `identifier`, then `label`, then `title`,
+then `value`, and the first tier any element matches decides. One match taps
+that element's pixel centre through the existing Simulator tap path, under the
+same approval and Allow input grant as any tap. No match is refused `target-not-found`, several `target-ambiguous` (each naming
+the match count), and a truncated accessibility hierarchy `target-truncated`,
+and nothing is tapped. The evidence note names the target and the point it
+landed on.
 
 ## Managed device tools
 
@@ -713,8 +734,10 @@ still open (see Verification). The same holds for screen and log inspection:
 - Desktop: `apps/desktop/src/simulatorDeviceHelper.test.ts`,
   `apps/desktop/src/serveAvdBroker.test.ts`, `managedToolRelease.test.ts`, and
   `managedToolService.test.ts`.
-- Inspection: `describe-ui`, tap by element, and both `logs` reads are covered
-  by those two service suites with fake command results, the bounds by
+- Inspection: `describe-ui`, tap by element, and `logs` reads for both iOS
+  Simulator and Android emulator are covered by those two service suites,
+  `apps/desktop/src/simulatorDeviceHelper.test.ts`, and
+  `apps/desktop/src/simulatorDeviceBroker.test.ts`, the bounds and policy by
   `packages/domain/src/appleToolchainPolicy.test.ts`, and posture and parsing by
   `apps/server/src/code/codeAppManagedTools.test.ts`.
 - Rendered input on a real Simulator or emulator remains a manual device check,
@@ -743,19 +766,27 @@ address (Allow input never covers it), and evidence keeps only the origin. **Rot
 and landscape for a person who asked; it is an effect confirmed on its own
 (Allow input never covers it). An agent may request these device effects too
 (a recording, a URL, a rotation, and the rest): unasked at Full access and
-approval-gated below it, through `octant_apple` and `octant_android`; the
+approval-gated below it, through `octant_apple` and `octant_android`, except
+that outside Strict booting, shutting down, recording and rotating a device
+show no card at any level but Plan, as a provider's own device tool boots one
+with no card, while building, installing, running and input follow the level
+as a provider's shell does (Octant's own tools show no card outside Strict;
+maintainer decisions, 2026-12-07 and 2026-12-08); the
 host asking on its own is refused (maintainer request, 2026-11-12). An agent can also read a device without a
-picture: `octant_android` `describe-ui` lists the labelled elements on screen
-with centres in tap pixels, and its `tap` takes an element `target` matched
-exactly by resource-id, then content-desc, then text, refusing none or several
-matches; both tools' `logs` return a bounded tail of an app's own log, with
-the crash buffer or the app's newest crash reports when asked. The text comes
-back in the tool result and is kept as a log artifact under the screenshot
-rules; durable evidence records only a one-line note. Describing the UI and
-tapping an element by name are Android-only: the iOS Simulator's element
-lookup needs the native device helper, so a Simulator tap by `target` is
-refused. Pane states, discovery, capture, input delivery, keyboard layouts,
-inspection, and the managed streaming tools are specified in
+picture: `octant_apple` and `octant_android` `describe-ui` list the labelled
+elements on screen with centres in tap pixels (bounded to 300 elements or
+32 KiB, with `truncated` when cut), and `tap` takes either a point or an
+element `target` matched exactly in deterministic priority order (`identifier`,
+then `label`, then `title`, then `value` on iOS Simulator; `resource-id`, then
+`content-desc`, then `text` on Android), refusing none (`target-not-found`) or
+several (`target-ambiguous`) matches with the count; both tools' `logs` return
+a bounded tail of an app's own log, with the crash buffer or the app's newest
+crash reports when asked. The text comes back in the tool result and is kept as
+a log artifact under the screenshot rules; durable evidence records only a
+one-line note. On iOS Simulator, `describe-ui` rides the desktop's native
+device helper over CoreSimulator's accessibility channel and fails closed as
+`unavailable` without it. Pane states, discovery, capture, input delivery,
+keyboard layouts, inspection, and the managed streaming tools are specified in
 [Device workbench](). Octant drives the iOS
 Simulator only. Physical iPhones and iPads, and App Store Connect upload,
 submission, and release, are out of scope (maintainer decision, 2026-10-29):
@@ -811,7 +842,7 @@ ends with a shutdown or the destination no longer booted, and never
 covers boot, shutdown, Open URL, or Rotate.
 The agent's `octant_apple` and `octant_android` tools follow the thread's
 turn posture per operation, not a Full-access gate on the whole tool:
-`discover`, `status`, `screenshot`, `logs`, and Android's `describe-ui` are
+`discover`, `status`, `screenshot`, `describe-ui`, and `logs` are
 reads and run under every posture, Plan included, as is `open` of a destination
 already booted or booting: it only
 shows the pane, changes nothing on the device, and has no host action an
@@ -826,7 +857,8 @@ yields, validated by the same Apple or Android policy. A denial, expiry, or
 thread that went stale or into Plan while waiting refuses the call. Input to a
 destination the turn's window, or its person, already holds open under Allow input rides that
 grant without asking; an approved agent input opens or renews it as a pane
-input does. `octant_terminal` follows the thread's level: Plan refuses it,
+input does. `octant_terminal` follows the thread's level, outside Strict too,
+as a provider's own shell does (maintainer decision, 2026-12-08): Plan refuses it,
 Full access runs it, and below Full access each command the agent types into
 it (`run` or `write`) asks the person in the thread with the command shown
 first; an approval for a command that starts the terminal also mints the
@@ -871,7 +903,8 @@ upstream streaming tools (`serve-sim`, `serve-avd`) that Octant vendors as
 pinned, integrity-verified npm releases. Electron main runs them under the
 desktop runtime, never a system Node, and each launch receives only an
 allowlisted environment, never provider keys, tokens, broker credentials, or
-other `OCTANT_*` values. They run unconfined under Octant's signed identity.
+other `OCTANT_*` values. The desktop applies the device-scoped sandbox described
+[above](#managed-device-tools) before launching either streaming tool.
 Automatic updates check the npm registry only when the person turns them on in
 Settings › Computer use › Device tool updates (off by default), and never run an upstream installer
 or lifecycle script. OpenCode's managed copy rides the same channel. Packaging,

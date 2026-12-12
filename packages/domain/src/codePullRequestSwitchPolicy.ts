@@ -433,6 +433,14 @@ export interface PullRequestWatchObservation {
   readonly conflicting: boolean;
   readonly reviews: ReadonlyArray<{ readonly id: string; readonly at: string }>;
   readonly comments: ReadonlyArray<{ readonly id: string; readonly at: string }>;
+  /** The base requires an up-to-date branch and the head lacks its commits; absent when unknown. */
+  readonly behind?: boolean;
+  /** A workflow run on the head waits for a person's approval on the forge. */
+  readonly workflowApproval?: boolean;
+  /** Times the merge queue removed the pull request, other than the host's own removals or a merge. */
+  readonly queueRemovals?: ReadonlyArray<{ readonly id: string; readonly at: string }>;
+  /** A merged pull request's merge commit, when the forge names one. */
+  readonly mergeCommit?: string;
 }
 
 export type PullRequestWatchDecision =
@@ -446,7 +454,8 @@ export type PullRequestWatchDecision =
     };
 
 /**
- * What is already settled, decided, or conflicting when a watch begins. It is
+ * What is already settled, decided, conflicting, behind, or awaiting approval
+ * when a watch begins. It is
  * journaled with the watch so neither the first pass nor a replay after a
  * restart wakes the thread for it. Reviews and comments need no baseline:
  * only those posted after the watch began wake it.
@@ -462,6 +471,12 @@ export function pullRequestWatchBaseline(
     baseline.push({ kind: "review-decision", key: observation.reviewDecision });
   }
   if (observation.conflicting) baseline.push({ kind: "conflict", key: observation.headSha });
+  else if (observation.behind === true) {
+    baseline.push({ kind: "behind", key: observation.headSha });
+  }
+  if (observation.workflowApproval === true) {
+    baseline.push({ kind: "workflow-approval", key: observation.headSha });
+  }
   return baseline;
 }
 
@@ -480,12 +495,16 @@ export function pullRequestWatchExpired(
 /**
  * What a thread's watch on its pull request does with one observation.
  *
- * - A merged or closed pull request ends it, and so does its lifetime or its
- *   wake budget running out.
- * - Settled checks wake once per head and outcome, a conflict once per head,
- *   a review or comment once per id (and only if posted after the watch
- *   began), and the review decision whenever it differs from the one the
- *   thread last heard. Everything new on one pass goes into one wake.
+ * - A merged or closed pull request wakes it one last time with only that
+ *   news, then ends it. With no wake left, past its lifetime, or once that
+ *   final wake has started a turn, it ends with no wake. Its lifetime or its
+ *   wake budget running out also ends it.
+ * - Settled checks wake once per head and outcome; a conflict, a branch
+ *   behind its base (never while it conflicts) and a workflow run awaiting
+ *   approval once per head; a review, comment or merge queue removal once
+ *   per id (and only if it happened after the watch began); and the review
+ *   decision whenever it differs from the one the thread last heard.
+ *   Everything new on one pass goes into one wake.
  * - A wake that never started a turn is tried again and spends nothing.
  * - Otherwise it wakes, unless a turn runs in the thread or the person is
  *   typing there; then it holds the wake for a later pass.
@@ -503,14 +522,27 @@ export function decidePullRequestWatch(input: {
 }): PullRequestWatchDecision {
   const { fold, observation } = input;
   if (fold.status !== "on") return { kind: "idle" };
-  if (observation.state === "merged") return { kind: "stop", reason: "merged" };
-  if (observation.state === "closed") return { kind: "stop", reason: "closed" };
+  const noWakeLeft = fold.wakes >= (input.maxWakes ?? CODE_PROJECT_PULL_REQUEST_WATCH_MAX_WAKES);
+  if (observation.state === "merged" || observation.state === "closed") {
+    const final: CodeProjectPullRequestWatchSignal =
+      observation.state === "merged"
+        ? { kind: "merged", key: (observation.mergeCommit ?? observation.headSha).slice(0, 512) }
+        : { kind: "closed", key: observation.headSha.slice(0, 512) };
+    if (
+      fold.seen.has(watchSignalIdentity(final)) ||
+      noWakeLeft ||
+      pullRequestWatchExpired(fold, input.now, input.lifetimeMs)
+    ) {
+      return { kind: "stop", reason: observation.state };
+    }
+    if (input.turnActive) return { kind: "paused", reason: "turn-active" };
+    if (input.personTyping) return { kind: "paused", reason: "person-typing" };
+    return { kind: "wake", wake: fold.wakes + 1, signals: [final] };
+  }
   if (pullRequestWatchExpired(fold, input.now, input.lifetimeMs)) {
     return { kind: "stop", reason: "expired" };
   }
-  if (fold.wakes >= (input.maxWakes ?? CODE_PROJECT_PULL_REQUEST_WATCH_MAX_WAKES)) {
-    return { kind: "stop", reason: "wake-limit" };
-  }
+  if (noWakeLeft) return { kind: "stop", reason: "wake-limit" };
   const since = Date.parse(fold.enabledAt);
   const current: CodeProjectPullRequestWatchSignal[] = [];
   if (observation.checks === "passed" || observation.checks === "failed") {
@@ -523,6 +555,17 @@ export function decidePullRequestWatch(input: {
     current.push({ kind: "review-decision", key: observation.reviewDecision });
   }
   if (observation.conflicting) current.push({ kind: "conflict", key: observation.headSha });
+  else if (observation.behind === true) {
+    current.push({ kind: "behind", key: observation.headSha });
+  }
+  if (observation.workflowApproval === true) {
+    current.push({ kind: "workflow-approval", key: observation.headSha });
+  }
+  for (const removal of observation.queueRemovals ?? []) {
+    if (Date.parse(removal.at) > since) {
+      current.push({ kind: "merge-queue-removed", key: removal.id.slice(0, 512) });
+    }
+  }
   for (const review of observation.reviews) {
     if (Date.parse(review.at) > since) current.push({ kind: "review", key: review.id });
   }

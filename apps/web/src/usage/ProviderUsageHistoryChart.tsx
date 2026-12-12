@@ -219,6 +219,11 @@ export function ProviderUsageHistoryChart(props: {
                 {formatDay(days[0] ?? "")}
               </text>
             )}
+            {days.length < 5 ? null : (
+              <text x={(PLOT_START + plotEnd) / 2} y={232} textAnchor="middle">
+                {formatDay(days[Math.floor((days.length - 1) / 2)] ?? "")}
+              </text>
+            )}
             {days.length < 2 ? null : (
               <text x={plotEnd} y={232} textAnchor="end">
                 {formatDay(days[days.length - 1] ?? "")}

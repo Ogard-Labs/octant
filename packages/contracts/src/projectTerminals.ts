@@ -3,7 +3,12 @@ import { NonNegativeInt, STRICT_DECODE_OPTIONS } from "./schemaPrimitives";
 import { Schema } from "effect";
 import { WorkThreadId } from "./workThreads";
 import { CodeTerminalId, CodeThreadId, CodeCheckoutId, WorktreeReceiptId } from "./code";
-import { CodeOperationId, MAX_CODE_OPERATION_TERMINAL_INPUT_BYTES } from "./codeOperations";
+import {
+  CodeOperationId,
+  MAX_CODE_OPERATION_TERMINAL_INPUT_BYTES,
+  TerminalReplayLines,
+  TerminalRunningProgram,
+} from "./codeOperations";
 import { UtcTimestamp, AggregateVersion, AggregateId } from "./events";
 import { ShieldServerAlias, ShieldServerUser, ShieldServerProfile } from "./shieldServers";
 import { ProviderExecutionPolicy } from "./providers";
@@ -26,6 +31,13 @@ const encoder = new TextEncoder();
  * transcript the host keeps.
  */
 export const MAX_PROJECT_TERMINAL_OUTPUT_CHARACTERS = 64 * 1024;
+
+/**
+ * How much one read may hand back to a reader that named the lines it keeps.
+ * The host's transcript holds at most 8 MiB of UTF-8, and a character never
+ * takes less than one byte, so the largest scrollback replay fits.
+ */
+export const MAX_PROJECT_TERMINAL_REPLAY_CHARACTERS = 8 * 1024 * 1024;
 
 export const PROJECT_TERMINAL_EVENT_NAMES = {
   started: "code.project-terminal-started@1",
@@ -184,7 +196,12 @@ export const ProjectTerminalCommand = Schema.Union([
      */
     program: Schema.optional(Schema.Literal("provider")),
   }),
-  Schema.Struct({ kind: Schema.Literal("attach"), ...Target }),
+  Schema.Struct({
+    kind: Schema.Literal("attach"),
+    ...Target,
+    /** The lines of output the window keeps, replayed on attach; absent, the 64 KiB tail. */
+    replayLines: Schema.optional(TerminalReplayLines),
+  }),
   Schema.Struct({
     kind: Schema.Literal("write"),
     ...Target,
@@ -216,6 +233,11 @@ export const ProjectTerminalCommand = Schema.Union([
     kind: Schema.Literal("read-output"),
     ...Target,
     afterCharacters: NonNegativeInt,
+    /**
+     * The lines of output the reader keeps. A reader the host cannot continue
+     * is replayed this many of the last lines rather than a 64 KiB tail.
+     */
+    replayLines: Schema.optional(TerminalReplayLines),
   }),
   /**
    * Asks which of the Project's shells are running, so a window or device of
@@ -237,6 +259,8 @@ export const ProjectTerminalView = Schema.Struct({
   uncertainty: Schema.optional(
     Schema.Literals(["server-transport-lost", "server-stop-unconfirmed"]),
   ),
+  /** The program running in place of the shell; absent at its prompt or where the host cannot say. */
+  runningProgram: Schema.optional(TerminalRunningProgram),
 });
 export type ProjectTerminalView = typeof ProjectTerminalView.Type;
 
@@ -265,11 +289,12 @@ export type RunningProjectShell = typeof RunningProjectShell.Type;
 
 /**
  * Output since the reader's offset. `replace` means the offset is no longer in
- * what the host keeps, so `text` is the bounded tail and replaces what the
- * reader shows; `characters` is where the next read starts.
+ * what the host keeps, so `text` is the bounded tail (or the lines the reader
+ * asked to be replayed) and replaces what the reader shows; `characters` is
+ * where the next read starts.
  */
 export const ProjectTerminalOutput = Schema.Struct({
-  text: Schema.String.check(Schema.isMaxLength(MAX_PROJECT_TERMINAL_OUTPUT_CHARACTERS)),
+  text: Schema.String.check(Schema.isMaxLength(MAX_PROJECT_TERMINAL_REPLAY_CHARACTERS)),
   replace: Schema.Boolean,
   characters: NonNegativeInt,
 });

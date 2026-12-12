@@ -1,9 +1,10 @@
 import "../styles/code-thread.css";
 import type { CodeCheckoutId } from "@octant/contracts/code";
 import type { CodeTurnChangedFile, CodeTurnChangedFiles } from "@octant/contracts/code-operations";
-import { ChevronDown, FileText } from "../ui/icons";
+import { ChevronDown } from "../ui/icons";
 import { useId, useState } from "react";
 import { OctantButton } from "../ui/base/OctantButton";
+import { fileTreeKindOf } from "./fileTreeKinds";
 
 /** Rows shown before the rest fold behind one line; a long list must not bury the reply. */
 const VISIBLE_AT_REST = 5;
@@ -63,6 +64,9 @@ function LineCounts(props: { readonly insertions: number; readonly deletions: nu
 export function CodeTurnChangedFilesCard(props: {
   readonly changedFiles: CodeTurnChangedFiles;
   readonly onReviewFile?: (path: string, checkoutId?: CodeCheckoutId) => void;
+  readonly onReviewAll?: () => void;
+  readonly onUndo?: () => void;
+  readonly undoDisabled?: boolean;
   readonly reviewUnavailable?: string;
   readonly comparison?: "current-checkout" | "captured-turn";
 }) {
@@ -77,17 +81,27 @@ export function CodeTurnChangedFilesCard(props: {
   const grouped = files.some((file) => file.repository !== undefined);
   const renderRow = (file: CodeTurnChangedFile) => {
     const slash = file.path.lastIndexOf("/");
+    const basename = slash === -1 ? file.path : file.path.slice(slash + 1);
+    const { kind, glyph: KindIcon } = fileTreeKindOf(basename);
     const rowKey = file.repository === undefined ? file.path : `${file.repository}:${file.path}`;
+    const pathText = (
+      <>
+        {slash === -1 ? null : (
+          <span className="code-turn-files__directory">{file.path.slice(0, slash + 1)}</span>
+        )}
+        <span className="code-turn-files__name">{basename}</span>
+      </>
+    );
     return (
       <li className="code-turn-files__row" key={rowKey} title={file.path}>
-        <FileText aria-hidden="true" size={14} />
+        <KindIcon
+          aria-hidden="true"
+          className="code-turn-files__icon"
+          data-file-kind={kind}
+          size={16}
+        />
         {props.onReviewFile === undefined ? (
-          <span className="code-turn-files__path">
-            {slash === -1 ? null : (
-              <span className="code-turn-files__directory">{file.path.slice(0, slash + 1)}</span>
-            )}
-            <span className="code-turn-files__name">{file.path.slice(slash + 1)}</span>
-          </span>
+          <span className="code-turn-files__path">{pathText}</span>
         ) : (
           <OctantButton
             type="button"
@@ -100,7 +114,7 @@ export function CodeTurnChangedFilesCard(props: {
             }
             onClick={() => props.onReviewFile?.(file.path, file.checkoutId)}
           >
-            {file.path}
+            {pathText}
           </OctantButton>
         )}
         {file.binary === true ? (
@@ -111,15 +125,37 @@ export function CodeTurnChangedFilesCard(props: {
       </li>
     );
   };
+  const showHeaderActions =
+    !truncated || props.onUndo !== undefined || props.onReviewAll !== undefined;
   return (
     <section aria-label="Files changed while this ran" className="code-turn-files">
       <header className="code-turn-files__head">
         <h3 className="code-turn-files__title">
           {total === 1 ? "1 file changed while this ran" : `${total} files changed while this ran`}
         </h3>
-        {/* Totals cover the rows listed, so a truncated record does not claim
-            a sum it never saw. */}
-        {truncated ? null : <LineCounts deletions={deletions} insertions={insertions} />}
+        {showHeaderActions ? (
+          <div className="code-turn-files__head-actions">
+            {/* Totals cover the rows listed, so a truncated record does not claim
+                a sum it never saw. */}
+            {truncated ? null : <LineCounts deletions={deletions} insertions={insertions} />}
+            {props.onUndo === undefined ? null : (
+              <OctantButton
+                disabled={props.undoDisabled}
+                onClick={props.onUndo}
+                size="sm"
+                type="button"
+                variant="ghost"
+              >
+                Undo
+              </OctantButton>
+            )}
+            {props.onReviewAll === undefined ? null : (
+              <OctantButton onClick={props.onReviewAll} size="sm" type="button" variant="outline">
+                Review
+              </OctantButton>
+            )}
+          </div>
+        ) : null}
       </header>
       {shown.length === 0 ? null : grouped ? (
         <div className="code-turn-files__groups" id={listId}>
@@ -153,11 +189,6 @@ export function CodeTurnChangedFilesCard(props: {
           <ChevronDown aria-hidden="true" data-open={open} size={12} />
         </OctantButton>
       )}
-      <p className="code-turn-files__note">
-        {grouped
-          ? "Observed across this thread's repositories."
-          : "Checkout-only observation; extra Project folders are not included."}
-      </p>
       {props.reviewUnavailable === undefined ? null : (
         <p className="code-turn-files__note" role="status">
           {props.reviewUnavailable}

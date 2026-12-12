@@ -7,6 +7,8 @@ import {
   type CodeProjectPullRequestDetailQuery,
   type CodeProjectPullRequestLinkedThread,
   type CodeProjectPullRequestStackMergeCommand,
+  type CodeProjectPullRequestStackRebaseCommand,
+  type CodeProjectPullRequestStackRebaseOutcome,
   type CodeProjectPullRequestStackMergeOutcome,
   type CodePullRequestLineNotesSource,
   type CodeThreadId,
@@ -15,6 +17,9 @@ import { decodeProjectId } from "@octant/contracts/projects";
 import { act, render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { describe, expect, it, vi } from "vitest";
+import { ProjectPullRequestReviewPane } from "./ProjectPullRequestReviewPane";
+import { checksSummary } from "./ProjectPullRequestSupport";
+import { MarkdownLinkActionsContext } from "../markdown/markdownLinkActions";
 import { DockProjectPullRequestReviewTool } from "../shell/DockProjectPullRequestReviewTool";
 
 const query: CodeProjectPullRequestDetailQuery = {
@@ -112,6 +117,73 @@ const actionContext = async () =>
     reviewThreads: [],
   }) as const;
 
+describe("the checks summary", () => {
+  const of = (
+    ...states: ReadonlyArray<"success" | "failure" | "pending" | "neutral" | "unknown">
+  ) => checksSummary(states.map((state) => ({ state })));
+
+  it("says no checks when none were observed", () => {
+    expect(of().text).toBe("No checks");
+  });
+
+  it("says all checks passed when every check succeeded or was neutral, as GitHub's rollup does", () => {
+    expect(of("success", "success").text).toBe("All checks passed");
+    expect(of("success", "neutral").text).toBe("All checks passed");
+    expect(of("success", "unknown").text).toBe("2 checks");
+  });
+
+  it("counts failures first, even while other checks still run", () => {
+    expect(of("failure", "pending", "failure", "success").text).toBe("2 failing");
+  });
+
+  it("counts the running checks out of all of them", () => {
+    expect(of("success", "pending", "pending").text).toBe("2 of 3 running");
+  });
+});
+
+describe("the checks summary in the tab bar", () => {
+  function pane(
+    extra: Partial<Parameters<typeof ProjectPullRequestReviewPane>[0]>,
+    overrides: {
+      readonly staleSections?: ReadonlyArray<"checks">;
+      readonly noChecks?: boolean;
+    } = {},
+  ) {
+    const { detail } = detailView();
+    if (detail.state !== "observed") throw new Error("The sample detail is observed.");
+    return render(
+      <ProjectPullRequestReviewPane
+        detail={{
+          ...detail,
+          staleSections: overrides.staleSections ?? [],
+          checks: overrides.noChecks === true ? [] : detail.checks,
+        }}
+        freshness={{
+          status: "fresh",
+          lastSuccessfulRefreshAt: decodeUtcTimestamp("2026-08-22T08:00:00.000Z"),
+        }}
+        layout="page"
+        linkedThreads={[]}
+        {...extra}
+      />,
+    );
+  }
+
+  it("says nothing about checks while the detail is still loading and none are known", () => {
+    pane({ loadingDetails: true }, { noChecks: true });
+    expect(screen.queryByText("No checks")).toBeNull();
+  });
+
+  it("says the checks could not be refreshed beside the summary when they are stale", () => {
+    pane({}, { staleSections: ["checks"] });
+    const tabs = screen.getByRole("tablist", { name: "Pull request views" });
+    expect(tabs.parentElement).toHaveTextContent("1 failing");
+    expect(within(tabs.parentElement as HTMLElement).getByRole("note")).toHaveTextContent(
+      "checks could not be refreshed",
+    );
+  });
+});
+
 describe("the pull-request reading pane", () => {
   it("opens on the summary with the title, the description and the status column, and no forms", async () => {
     renderPage({ act: async () => ({ status: "done" }), loadActionContext: actionContext });
@@ -166,15 +238,135 @@ describe("the pull-request reading pane", () => {
     expect(names[1]).toContain("lint");
   });
 
-  it("shows added and removed lines on the Changes tab and switches to it", async () => {
+  it("shows added and removed lines in the header and opens the Changes tab", async () => {
     const user = userEvent.setup();
     renderPage();
-    const tab = await screen.findByRole("tab", { name: /Changes/ });
-    expect(tab).toHaveTextContent("+12");
-    expect(tab).toHaveTextContent("−3");
+    const branchLine = (await screen.findByText("1 file")).parentElement;
+    expect(branchLine).toHaveTextContent("+12");
+    expect(branchLine).toHaveTextContent("−3");
+    const tab = screen.getByRole("tab", { name: "Changes" });
     await user.click(tab);
     expect(screen.getByText("src/refresh.ts")).toBeVisible();
     expect(screen.queryByText("Adds manual refresh.")).toBeNull();
+  });
+
+  it("names the repository and number in the header as a link to the pull request on GitHub", async () => {
+    renderPage();
+    const link = await screen.findByRole("link", { name: /octant\/octant #12/ });
+    expect(link).toHaveAttribute("href", "https://github.com/octant/octant/pull/12");
+    expect(link.closest("header")).toContainElement(
+      screen.getByRole("heading", { level: 1, name: "List active pull requests" }),
+    );
+  });
+
+  it("says in the header which branch merges into which, and who wrote it", async () => {
+    renderPage();
+    expect(await screen.findByText("feature/manual-refresh into development")).toBeInTheDocument();
+    expect(screen.getByText("octocat", { selector: ".pr-detail__author" })).toBeVisible();
+    const status = screen.getByRole("complementary", { name: "Pull request status" });
+    expect(within(status).queryByRole("region", { name: "Author" })).toBeNull();
+    expect(within(status).queryByRole("region", { name: "Branch" })).toBeNull();
+  });
+
+  it("puts the checks in words at the tab bar's trailing edge", async () => {
+    renderPage();
+    const tabs = await screen.findByRole("tablist", { name: "Pull request views" });
+    expect(tabs.parentElement).toHaveTextContent("1 failing");
+  });
+
+  it("opens the checks popover from the tab bar and opens check Details externally", async () => {
+    const user = userEvent.setup();
+    const openExternal = vi.fn();
+    const baseView = detailView();
+    if (baseView.detail.state !== "observed") throw new Error("expected observed detail");
+    const withUrls = {
+      ...baseView,
+      detail: {
+        ...baseView.detail,
+        checks: [
+          {
+            name: "unit tests",
+            state: "failure" as const,
+            detailsUrl: "https://github.com/octant/octant/actions/runs/12/job/1",
+          },
+          {
+            name: "lint",
+            state: "success" as const,
+            detailsUrl: "https://github.com/octant/octant/actions/runs/12/job/2",
+          },
+        ],
+      },
+    };
+    render(
+      <MarkdownLinkActionsContext.Provider value={{ openExternal }}>
+        <DockProjectPullRequestReviewTool
+          layout="page"
+          load={async () => withUrls}
+          query={query}
+          refresh={async () => withUrls}
+        />
+      </MarkdownLinkActionsContext.Provider>,
+    );
+
+    await user.click(await screen.findByRole("button", { name: "Checks: 1 failing" }));
+    const dialog = await screen.findByRole("dialog", {
+      name: "Some checks were not successful",
+    });
+    expect(within(dialog).getByText("1 of 2 failing")).toBeVisible();
+    await user.click(within(dialog).getByRole("button", { name: "Details for unit tests" }));
+    expect(openExternal).toHaveBeenCalledWith(
+      "https://github.com/octant/octant/actions/runs/12/job/1",
+    );
+  });
+
+  it("reports truncated detail checks counts and offers View all on GitHub", async () => {
+    const user = userEvent.setup();
+    const openExternal = vi.fn();
+    const baseView = detailView();
+    if (baseView.detail.state !== "observed") throw new Error("expected observed detail");
+    const truncatedView = {
+      ...baseView,
+      detail: {
+        ...baseView.detail,
+        checks: Array.from({ length: 500 }, (_, index) => ({
+          name: `job-${String(index)}`,
+          state: "pending" as const,
+        })),
+        checkCounts: { passed: 0, total: 600 },
+        checksTruncated: true,
+      },
+    };
+    render(
+      <MarkdownLinkActionsContext.Provider value={{ openExternal }}>
+        <DockProjectPullRequestReviewTool
+          layout="page"
+          load={async () => truncatedView}
+          query={query}
+          refresh={async () => truncatedView}
+        />
+      </MarkdownLinkActionsContext.Provider>,
+    );
+
+    await user.click(await screen.findByRole("button", { name: "Checks: 500+ of 600 running" }));
+    const dialog = await screen.findByRole("dialog", {
+      name: "Some checks haven't completed yet",
+    });
+    expect(within(dialog).getByText("500+ of 600 running")).toBeVisible();
+    await user.click(within(dialog).getByRole("button", { name: "View all on GitHub" }));
+    expect(openExternal).toHaveBeenCalledWith(`${baseView.detail.url}/checks`);
+  });
+
+  it("hides the description when the Description disclosure is closed", async () => {
+    const user = userEvent.setup();
+    renderPage();
+    const toggle = await screen.findByRole("button", { name: "Description" });
+    expect(toggle).toHaveAttribute("aria-expanded", "true");
+    expect(screen.getByText("Adds manual refresh.")).toBeVisible();
+    await user.click(toggle);
+    expect(toggle).toHaveAttribute("aria-expanded", "false");
+    expect(screen.queryByText("Adds manual refresh.")).toBeNull();
+    await user.click(toggle);
+    expect(screen.getByText("Adds manual refresh.")).toBeVisible();
   });
 
   it("keeps the comment and review forms in the Timeline tab, after the conversation", async () => {
@@ -610,12 +802,12 @@ describe("a pull request that is a layer of a stack", () => {
     review: "approved",
     linkedThreads: [],
   });
-  const snapshot = () =>
+  const snapshot = (extraRows: ReadonlyArray<Readonly<Record<string, unknown>>> = []) =>
     decodeCodeProjectPullRequestView({
       version: 1,
       query: { version: 1 },
       projects: [],
-      rows: [layer(13, "c", "b"), layer(12, "b", "a"), layer(11, "a", "main")],
+      rows: [layer(13, "c", "b"), layer(12, "b", "a"), layer(11, "a", "main"), ...extraRows],
       repositoriesTruncated: false,
       pullRequestsTruncated: false,
       freshness: { status: "fresh", lastSuccessfulRefreshAt: "2026-08-22T08:00:00.000Z" },
@@ -652,6 +844,8 @@ describe("a pull request that is a layer of a stack", () => {
       readonly details?: Readonly<Record<number, Readonly<Record<string, unknown>>>>;
       readonly layout?: "dock" | "page";
       readonly truncated?: boolean;
+      readonly rebaseOutcome?: CodeProjectPullRequestStackRebaseOutcome;
+      readonly extraRows?: ReadonlyArray<Readonly<Record<string, unknown>>>;
     } = {},
   ) {
     const details = options.details ?? {};
@@ -662,9 +856,13 @@ describe("a pull request that is a layer of a stack", () => {
       return options.outcome ?? { status: "merged" as const, merged: [11, 12, 13] };
     });
     const loadPullRequests = vi.fn(async () => ({
-      ...snapshot(),
+      ...snapshot(options.extraRows),
       pullRequestsTruncated: options.truncated === true,
     }));
+    const rebaseStack = vi.fn(
+      async (_command: CodeProjectPullRequestStackRebaseCommand) =>
+        options.rebaseOutcome ?? { status: "up-to-date" as const },
+    );
     render(
       <DockProjectPullRequestReviewTool
         layout={options.layout ?? "page"}
@@ -673,10 +871,11 @@ describe("a pull request that is a layer of a stack", () => {
         mergeStack={mergeStack}
         onMerge={async () => ({ status: "unavailable", reason: "unavailable" })}
         query={{ ...query, number }}
+        rebaseStack={rebaseStack}
         refresh={refresh}
       />,
     );
-    return { loadPullRequests, mergeStack };
+    return { loadPullRequests, mergeStack, rebaseStack };
   }
 
   it("lists the layers bottom first, marks this one, and points to the bottom to merge them", async () => {
@@ -719,6 +918,68 @@ describe("a pull request that is a layer of a stack", () => {
       expect(await screen.findByText(/^Merged #11, #12 and #13\./)).toHaveFocus();
     },
   );
+
+  it("rebases the whole stack from any layer, conflicts included, only after its heads are confirmed", async () => {
+    const user = userEvent.setup();
+    const { rebaseStack, mergeStack } = renderLayer(12, {
+      details: { 13: { mergeability: "conflicting" } },
+      rebaseOutcome: {
+        status: "rebased",
+        layers: [11, 12, 13].map((number) => ({
+          number,
+          oldHead: String(number).repeat(20),
+          newHead: String(number + 1).repeat(20),
+        })),
+        divergedBranches: ["b"],
+      },
+    });
+    await user.click(await screen.findByRole("button", { name: "Rebase stack" }));
+
+    const confirmation = await screen.findByRole("region", { name: "Confirm stack rebase" });
+    expect(confirmation).toHaveTextContent("Rebase 3 pull requests onto main?");
+    expect(confirmation).toHaveTextContent("#13 1313131");
+    expect(rebaseStack).not.toHaveBeenCalled();
+
+    await user.click(screen.getByRole("button", { name: "Confirm stack rebase" }));
+    expect(rebaseStack).toHaveBeenCalledWith({
+      projectId: query.projectId,
+      repositoryOwner: "octant",
+      repositoryName: "octant",
+      confirmed: true,
+      baseBranch: "main",
+      items: [11, 12, 13].map((number) => ({ number, headSha: String(number).repeat(20) })),
+    });
+    expect(mergeStack).not.toHaveBeenCalled();
+    expect(
+      await screen.findByText(
+        "Rebased and pushed #11, #12 and #13. A thread checkout on b still has the old commits; reset it to the pushed head or rebase it onto that head.",
+      ),
+    ).toHaveFocus();
+  });
+
+  it("names a pull request from a fork based on a layer, which the rebase moves under it", async () => {
+    const user = userEvent.setup();
+    renderLayer(12, {
+      extraRows: [{ ...layer(14, "fix", "a"), crossRepository: true }],
+      rebaseOutcome: {
+        status: "push-refused",
+        moved: [11],
+        unconfirmed: [12],
+      },
+    });
+    await user.click(await screen.findByRole("button", { name: "Rebase stack" }));
+    const confirmation = await screen.findByRole("region", { name: "Confirm stack rebase" });
+    expect(confirmation).toHaveTextContent(
+      "Also based on a layer, and not rebased: #14 on a. Their base branch moves under them.",
+    );
+
+    await user.click(screen.getByRole("button", { name: "Confirm stack rebase" }));
+    expect(
+      await screen.findByText(
+        "Pushed #11, then the push stopped: the remote refused the rest, or a branch moved meanwhile. Check each layer before rebasing again. Whether #12 moved could not be read; check it on GitHub before rebasing again.",
+      ),
+    ).toHaveFocus();
+  });
 
   it("merges nothing when the person cancels", async () => {
     const user = userEvent.setup();
@@ -827,5 +1088,29 @@ describe("a pull request that is a layer of a stack", () => {
     await act(async () => void (await loadPullRequests.mock.results[0]?.value));
     expect(loadPullRequests).toHaveBeenCalled();
     expect(screen.queryByRole("region", { name: "Stack" })).toBeNull();
+  });
+
+  it("submits a question from the floating ask bar through onOpenChat", async () => {
+    const user = userEvent.setup();
+    const onOpenChat = vi.fn();
+    const { detail } = detailView();
+    if (detail.state !== "observed") throw new Error("The sample detail is observed.");
+    render(
+      <ProjectPullRequestReviewPane
+        detail={detail}
+        freshness={{
+          status: "fresh",
+          lastSuccessfulRefreshAt: decodeUtcTimestamp("2026-08-22T08:00:00.000Z"),
+        }}
+        layout="page"
+        linkedThreads={[]}
+        onOpenChat={onOpenChat}
+      />,
+    );
+
+    const input = screen.getByRole("textbox", { name: "Ask about this pull request" });
+    await user.type(input, "Does this touch auth middleware?{Enter}");
+    expect(onOpenChat).toHaveBeenCalledWith(detail, "Does this touch auth middleware?");
+    expect(input).toHaveValue("");
   });
 });

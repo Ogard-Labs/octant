@@ -23,7 +23,7 @@ export function ThreadBoardStatusMark(props: {
       data-status={props.status}
     >
       {turning ? (
-        <OctantSpinner size={12} />
+        <OctantSpinner size={16} />
       ) : props.status === "done" ? (
         <Check size={12} />
       ) : (
@@ -72,7 +72,7 @@ export function ThreadBoardCardMeta(props: ThreadBoardCardMetaProps) {
       )}
       {props.branch === undefined ? null : (
         <span className="board-card-meta__branch" title={props.branch}>
-          <GitBranch aria-hidden="true" className="icon" size={12} />
+          <GitBranch aria-hidden="true" className="icon" size={16} />
           <span className="board-card-meta__branch-name">{props.branch}</span>
         </span>
       )}
@@ -104,7 +104,7 @@ export function ThreadBoardCardMeta(props: ThreadBoardCardMetaProps) {
 export function ThreadBoardCardLive(props: { readonly summary: string | undefined }) {
   return (
     <span className="board-card-live">
-      <OctantSpinner size={12} />
+      <OctantSpinner size={16} />
       <span className="board-card-live__text" title={props.summary}>
         {props.summary ?? "Working…"}
       </span>

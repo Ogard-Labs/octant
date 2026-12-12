@@ -199,6 +199,13 @@ export const octantSettingsRegistry: SettingsRegistry = createSettingsRegistry({
             "orchestration coordinator planner workers instructions delegate providers models",
         },
         {
+          id: settingId("desktop-notifications"),
+          label: "Desktop notifications",
+          scope: "app",
+          keywords:
+            "desktop notifications banner sound alert off browser tab count failed turn usage limit approval question follow-up finished in-app notice toast open thread",
+        },
+        {
           id: settingId("host-phone-notifications"),
           label: "Phone notifications",
           scope: "host",
@@ -217,20 +224,20 @@ export const octantSettingsRegistry: SettingsRegistry = createSettingsRegistry({
     {
       ...octantSettingsNavigation.appearance,
       keywords:
-        "appearance theme colour color scheme preset accent density style glass translucency material tint accessibility contrast motion transparency",
+        "appearance theme colour color scheme preset accent density style glass translucency material tint accessibility contrast motion transparency fonts ui font code font",
       settings: [
         {
           id: settingId("sidebar-material"),
-          label: "Glass",
+          label: "Transparency",
           scope: "app",
           keywords:
-            "glass translucent translucency window sidebar material vibrancy subtle strong frosted system opaque",
+            "transparency opacity glass translucent translucency window sidebar material vibrancy frosted system solid opaque",
         },
         {
           id: settingId("glass-tint"),
-          label: "Glass tint",
+          label: "Opacity",
           scope: "app",
-          keywords: "glass tint opacity transparency see-through darkness window vibrancy",
+          keywords: "opacity transparency glass tint see-through darkness window sidebar vibrancy",
         },
         {
           id: settingId("appearance.scheme.light-preset"),
@@ -243,6 +250,12 @@ export const octantSettingsRegistry: SettingsRegistry = createSettingsRegistry({
           label: "Dark preset",
           scope: "app",
           keywords: "color colour scheme system light dark theme mode preset octant palette",
+        },
+        {
+          id: settingId("appearance.scheme.contrast"),
+          label: "Contrast",
+          scope: "app",
+          keywords: "preset contrast slider borders controls muted text soft sharp",
         },
         {
           id: settingId("appearance.custom"),
@@ -286,6 +299,12 @@ export const octantSettingsRegistry: SettingsRegistry = createSettingsRegistry({
           label: "Accent colour",
           scope: "app",
           keywords: "accent colour color highlight theme",
+        },
+        {
+          id: settingId("appearance.scheme.backdrop"),
+          label: "Start-screen backdrop",
+          scope: "app",
+          keywords: "start screen backdrop background plain welcome atmospheric",
         },
         {
           id: settingId("appearance.accessibility.reduced-motion"),
@@ -394,7 +413,7 @@ export const octantSettingsRegistry: SettingsRegistry = createSettingsRegistry({
     {
       ...octantSettingsNavigation.text,
       keywords:
-        "text typography font fonts size reading transcript width reply detail ligatures line height interface code terminal smoothing",
+        "text typography font fonts size reading transcript width reply detail ligatures line height interface code terminal smoothing scrollback",
       settings: [
         {
           id: settingId("appearance.typography.smoothing"),
@@ -481,6 +500,18 @@ export const octantSettingsRegistry: SettingsRegistry = createSettingsRegistry({
           keywords:
             "reply detail transcript thinking reasoning tool calls expand collapse fold open verbose quiet low medium high",
         },
+        {
+          id: settingId("terminal-scrollback"),
+          label: "Terminal scrollback",
+          scope: "app",
+          keywords: "terminal scrollback history lines buffer memory output scroll back",
+        },
+        {
+          id: settingId("terminal-confirm-stop"),
+          label: "Ask before stopping a busy terminal",
+          scope: "app",
+          keywords: "terminal stop close restart confirm ask question busy running program kill",
+        },
       ],
     },
     {
@@ -507,16 +538,23 @@ export const octantSettingsRegistry: SettingsRegistry = createSettingsRegistry({
           keywords: "sidebar more row hidden menu destinations account customize reveal expand",
         },
         {
-          id: settingId("sidebar-count-tiles"),
-          label: "Count tiles",
+          id: settingId("sidebar-list-headings"),
+          label: "Headings in the thread list",
           scope: "app",
-          keywords: "sidebar count tiles inbox running review done today cards counts",
+          keywords:
+            "sidebar headings groups grouped sections needs you idle ready for review waiting flat list status",
         },
         {
           id: settingId("sidebar-collapsed"),
           label: "When collapsed",
           scope: "app",
           keywords: "sidebar collapse collapsed hide rail icons narrow hidden",
+        },
+        {
+          id: settingId("sidebar-usage"),
+          label: "Plan usage",
+          scope: "app",
+          keywords: "plan usage limits ring button rail account face quota remaining hidden",
         },
         {
           id: settingId("mode-switcher"),
@@ -554,13 +592,28 @@ export const octantSettingsRegistry: SettingsRegistry = createSettingsRegistry({
     },
     {
       ...octantSettingsNavigation.keybindings,
-      keywords: "keybindings keyboard shortcuts chord palette zen search rebind json",
+      keywords:
+        "keybindings keyboard shortcuts chord palette zen search rebind json composer send enter",
       settings: [
         {
           id: settingId("keybindings"),
           label: "Keyboard shortcuts",
           scope: "app",
           keywords: "keybindings keyboard shortcut chord palette zen search rebind json",
+        },
+        // A key choice, on the page of keys: General is at the thirty-setting cap.
+        {
+          id: settingId("send-key"),
+          label: "Send with",
+          scope: "app",
+          keywords: "composer send key enter cmd ctrl return multi-line new line submit",
+        },
+        {
+          id: settingId("markdown-as-you-type"),
+          label: "Markdown as you type",
+          scope: "app",
+          keywords:
+            "composer markdown formatting bold italic strike code list continue heading quote fence highlight",
         },
       ],
     },
@@ -793,6 +846,18 @@ export const octantSettingsRegistry: SettingsRegistry = createSettingsRegistry({
           scope: "app",
           keywords:
             "worktree start from origin remote upstream base branch fetch latest commit local",
+        },
+        {
+          id: settingId("code-background-fetch"),
+          label: "Fetch in the background",
+          scope: "app",
+          keywords: "background fetch remote interval seconds behind commits git off",
+        },
+        {
+          id: settingId("code-auto-pull-default-branch"),
+          label: "Pull the default branch",
+          scope: "app",
+          keywords: "auto pull fast-forward default branch main project folder background fetch",
         },
         {
           id: settingId("code-worktree-branch-prefix"),
@@ -1054,6 +1119,13 @@ export const octantSettingsRegistry: SettingsRegistry = createSettingsRegistry({
             "claude artifacts artifact tool publish published page claude.ai link documents reports pages canvas delivery upload leaves this computer telemetry usage anthropic privacy",
         },
         {
+          id: settingId("provider-claude-code-mode"),
+          label: "Enable Claude Code Mode",
+          scope: "host",
+          keywords:
+            "claude code mode experimental repl javascript tool calls parallelize sandbox resume account opt in",
+        },
+        {
           id: settingId("provider-web-tools"),
           label: "A runtime's own web search and fetch",
           scope: "host",
@@ -1140,6 +1212,24 @@ export const octantSettingsRegistry: SettingsRegistry = createSettingsRegistry({
             "helper agents subagents provider full capacity wait minutes request slot limit",
         },
         {
+          id: settingId("playbook-steps"),
+          label: "Steps per playbook",
+          scope: "app",
+          keywords: "coordinator playbooks playbook steps limit maximum saved",
+        },
+        {
+          id: settingId("playbook-count"),
+          label: "Playbooks per Project",
+          scope: "app",
+          keywords: "coordinator playbooks playbook count limit maximum saved project",
+        },
+        {
+          id: settingId("playbook-result-bytes"),
+          label: "Bytes per step result",
+          scope: "app",
+          keywords: "coordinator playbooks playbook step result size bytes limit maximum",
+        },
+        {
           id: settingId("default-model"),
           label: "Default model",
           scope: "app",
@@ -1198,13 +1288,13 @@ export const octantSettingsRegistry: SettingsRegistry = createSettingsRegistry({
         },
         {
           id: settingId("image-profile-full-access"),
-          label: "Image profile at Full access",
+          label: "Image profile used without asking",
           scope: "host",
           keywords: "image generation profile default full access ask card without asking",
         },
         {
           id: settingId("video-profile-full-access"),
-          label: "Video profile at Full access",
+          label: "Video profile used without asking",
           scope: "host",
           keywords: "video clip generation profile default full access ask card without asking",
         },
@@ -1739,6 +1829,30 @@ export const octantSettingsRegistry: SettingsRegistry = createSettingsRegistry({
           keywords: "browser wait minutes limit timeout page agent strict",
         },
         {
+          id: settingId("browser-recording-frame-rate"),
+          label: "Browser recording, frames a second",
+          scope: "host",
+          keywords: "browser recording video frames fps 30 60",
+        },
+        {
+          id: settingId("browser-recording-size-limit"),
+          label: "Browser recording, size limit",
+          scope: "host",
+          keywords: "browser recording video size limit megabytes mib 50 100 200",
+        },
+        {
+          id: settingId("pick-component-property-reads"),
+          label: "Property reads per picked element",
+          scope: "host",
+          keywords: "pick element browser component source react vue svelte property reads limit",
+        },
+        {
+          id: settingId("pick-component-depth"),
+          label: "Objects deep per picked element",
+          scope: "host",
+          keywords: "pick element browser component source react vue svelte depth objects limit",
+        },
+        {
           id: settingId("child-run-wait-limit"),
           label: "Longest wait for an agent",
           scope: "host",
@@ -1773,6 +1887,12 @@ export const octantSettingsRegistry: SettingsRegistry = createSettingsRegistry({
           label: "Start agent-created automations active at Full access",
           scope: "host",
           keywords: "routines automation agent created paused enabled active full access",
+        },
+        {
+          id: settingId("agent-in-thread-routines-card"),
+          label: "Confirm automations an agent repeats in its own thread",
+          scope: "host",
+          keywords: "routines automation agent repeat same thread card confirm ask",
         },
       ],
     },
@@ -2160,6 +2280,18 @@ export const octantSettingsRegistry: SettingsRegistry = createSettingsRegistry({
           scope: "host",
           keywords:
             "hub move thread moved threads shut down restart another computer touch id owner accept",
+        },
+        {
+          id: settingId("hub-accept-thread-actions"),
+          label: "Agents from other computers",
+          scope: "host",
+          keywords: "hub start steer threads act ask first members on by default",
+        },
+        {
+          id: settingId("hub-peer-thread-actions"),
+          label: "Agents from other computers, per member",
+          scope: "host",
+          keywords: "hub members start steer threads projects level full access grant",
         },
         {
           id: settingId("hub-wake-service"),

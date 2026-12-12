@@ -60,6 +60,8 @@ export const ExtensionImportBrowserId = Schema.Literals([
   "edge",
   "vivaldi",
   "arc",
+  "opera",
+  "dia",
 ]);
 export type ExtensionImportBrowserId = typeof ExtensionImportBrowserId.Type;
 

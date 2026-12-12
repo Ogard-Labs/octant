@@ -104,6 +104,24 @@ export interface BrowserAppManagedToolsOptions {
    * composed `executionPolicy` does not carry; absent, that policy decides.
    */
   readonly fullAccess?: () => boolean;
+  /**
+   * Whether the turn runs in Plan now, read at each call. A Work turn can
+   * enter Plan in place after its tools were built, and `executionPolicy`
+   * keeps the level it started at; absent, that policy decides.
+   */
+  readonly inPlan?: () => boolean;
+  /**
+   * Whether the thread runs under Strict, read at the call. Outside Strict an
+   * upload, a saved download, a page tool, a page script and a typed secret
+   * ask nothing below Full access either, as at Full access: Octant's own
+   * tools show no card outside Strict (maintainer decision, 2026-12-07).
+   * A helper's or an automation's page, and a terminal grant's signed-in
+   * page, read the owning thread's Strict. A terminal grant's Private page
+   * passes none: its calls are not the agent's own capture, so the Browser
+   * service refuses page tools there at every level, and it gets no uploads,
+   * downloads or secrets. Absent reads as Strict, so the call keeps asking.
+   */
+  readonly strict?: () => boolean;
   readonly toolConstraints?: ReadonlyArray<string>;
   readonly browser: {
     readonly inspectThread: (
@@ -123,8 +141,6 @@ export interface BrowserAppManagedToolsOptions {
       readonly request: BrowserActionRequest;
       readonly capturedBy?: "agent";
       readonly activityBy?: "agent";
-      /** On a `record-stop`: end the recording and keep nothing; see the service. */
-      readonly discardRecording?: true;
       readonly uploadFiles?: ReadonlyArray<string>;
       readonly uploadSignal?: AbortSignal;
       readonly uploadIsCurrent?: () => boolean;
@@ -304,6 +320,25 @@ export function createBrowserAppManagedTools(
   options: BrowserAppManagedToolsOptions,
 ): AppManagedToolSet {
   const initialAuthority = options.resolveAuthority(options.threadId, options.mode);
+  // Strict that cannot be read counts as Strict, so the call asks.
+  const outsideStrict = (): boolean => {
+    try {
+      return options.strict?.() === false;
+    } catch {
+      return false;
+    }
+  };
+  // Plan is read at each call: a Work turn can enter Plan in place after its
+  // tools were built, while `executionPolicy` keeps the level it started at.
+  // A Plan reader that throws counts as Plan, so the write is refused.
+  const planNow = (): boolean => {
+    if (options.executionPolicy === "plan") return true;
+    try {
+      return options.inPlan?.() === true;
+    } catch {
+      return true;
+    }
+  };
   const definitions =
     browserAgentAvailability({
       toolTransport: true,
@@ -325,9 +360,14 @@ export function createBrowserAppManagedTools(
     replaying = false,
   ): Promise<BrowserToolAnswer> => {
     beginBrowserOperation();
-    const reclaims = replaying ? {} : options.browser;
+    // A recording's stop neither takes the page back nor is held: a hand-off
+    // to the person already ended that recording, and the service answers its
+    // stop without the page (see the captures spec). Any other stop while the
+    // page is the person's is refused there, as before.
+    const stopsRecording = input.operation === "record-stop";
+    const reclaims = replaying || stopsRecording ? {} : options.browser;
     // Only a port that may take the page back asks the service to.
-    const takesBack = !replaying && options.browser.takeBack !== undefined;
+    const takesBack = !replaying && !stopsRecording && options.browser.takeBack !== undefined;
     const authority = options.resolveAuthority(options.threadId, options.mode);
     if (authority === undefined) return failure("browser-authority-unavailable");
     // Every question about the open page is withdrawn when that page ends.
@@ -336,16 +376,19 @@ export function createBrowserAppManagedTools(
       return failure("browser-authority-stale");
     }
     if (input.operation === "run-script") {
-      if (options.executionPolicy === "plan") return failure("plan-mode-read-only");
+      if (planNow()) return failure("plan-mode-read-only");
       const script = options.pageScript;
       if (script === undefined || options.mode !== "work") return failure("script-unavailable");
       if (signInRefusal(options) !== undefined) return failure("script-needs-a-local-person");
       const level = script.level();
       if (level === undefined) return failure("browser-authority-stale");
       if (level === "plan") return failure("plan-mode-read-only");
-      // Below Full access Work asks Code's one-use permission for this exact
-      // source; Strict keeps Work refused there, as before the lift.
+      // Below Full access outside Strict the script runs with no card, the
+      // level standing in for the one-use permission; with no Strict reader
+      // Work asks that permission, as Code does under Strict. Strict keeps
+      // Work refused there, as before the lift.
       const scoped = level !== "full-access";
+      const asksForScript = scoped && !outsideStrict();
       if (scoped && script.strict()) return failure("script-needs-full-access");
       if (!modelIsCurrent(options)) return failure("browser-model-stale");
       const opened = takenBack(
@@ -377,14 +420,14 @@ export function createBrowserAppManagedTools(
           sameToolActionAuthority(authority, held) &&
           modelIsCurrent(options) &&
           script.level() === level &&
-          (!scoped || bindingIsCurrent()) &&
+          (!asksForScript || bindingIsCurrent()) &&
           signInRefusal(options) === undefined &&
           String(latest.context?.contextId) === String(context.contextId) &&
           JSON.stringify(latest.context?.policy.profile ?? null) === profileKey &&
           latest.waitingForPerson === undefined
         );
       };
-      if (scoped) {
+      if (asksForScript) {
         const permission = await askOneUsePageScriptPermission({
           approvals: options.approvals,
           windowId: options.windowId,
@@ -409,7 +452,10 @@ export function createBrowserAppManagedTools(
         // checks above compare, so it is read again before anything runs.
         if (script.strict()) return failure("script-needs-full-access");
       }
-      const scriptPermissionIsCurrent = () => callerIsCurrent() && !script.strict();
+      // Outside Strict the level itself stands in for the one-use answer, and
+      // it lapses the moment Strict turns on.
+      const scriptPermissionIsCurrent = () =>
+        callerIsCurrent() && !script.strict() && (asksForScript || outsideStrict());
       const receipt = await script.run({
         windowId: options.windowId,
         threadId: options.threadId,
@@ -451,7 +497,7 @@ export function createBrowserAppManagedTools(
     if (!modelIsCurrent(options)) return failure("browser-model-stale");
     // Plan admits the reads of the page already open; every other gate below
     // still applies to them.
-    if (options.executionPolicy === "plan" && browserOperationRefusedInPlan(input.operation)) {
+    if (planNow() && browserOperationRefusedInPlan(input.operation)) {
       return failure("plan-mode-read-only");
     }
     // The agent takes back a page the person took over. While the person
@@ -466,7 +512,11 @@ export function createBrowserAppManagedTools(
             options.threadId,
             options.browser.inspectThread(options.windowId, options.threadId),
           );
-    if (snapshot.waitingForPerson !== undefined && input.operation !== "status") {
+    if (
+      snapshot.waitingForPerson !== undefined &&
+      input.operation !== "status" &&
+      !stopsRecording
+    ) {
       return heldForPersonAnswer(snapshot.waitingForPerson);
     }
     if (
@@ -511,6 +561,11 @@ export function createBrowserAppManagedTools(
       if (refusal !== undefined) return failure(refusal);
     }
     const fullAccess = options.fullAccess?.() ?? options.executionPolicy === "full-access";
+    // What asks nothing: Full access, or any level but Plan outside Strict.
+    // `fullAccess` alone still decides what only Full access may do.
+    const unasked = () =>
+      (options.fullAccess?.() ?? options.executionPolicy === "full-access") ||
+      (!planNow() && outsideStrict());
     const defaultChoice = options.resolveTaskProfile?.();
     let existing = snapshot.context?.state === "active" ? snapshot.context : undefined;
     if (existing === undefined && snapshot.context !== undefined) {
@@ -794,13 +849,11 @@ export function createBrowserAppManagedTools(
         caller: browserSecret.caller,
         handle: input.handle,
         origin: secretOrigin,
-        requiresApproval: () =>
-          !(options.fullAccess?.() ?? options.executionPolicy === "full-access") ||
-          browserSecret.strict(),
+        requiresApproval: () => !unasked() || browserSecret.strict(),
         ...(inspectSecretTarget === undefined
           ? {}
           : {
-              preflight: (secretSignal: AbortSignal) =>
+              preflight: (secretSignal: AbortSignal, requireCredentialField: boolean) =>
                 inspectSecretTarget({
                   windowId: options.windowId,
                   threadId: options.threadId,
@@ -808,6 +861,7 @@ export function createBrowserAppManagedTools(
                   ...(input.ref === undefined ? {} : { ref: input.ref }),
                   ...(input.selector === undefined ? {} : { selector: input.selector }),
                   expectedOrigin: secretOrigin,
+                  requireCredentialField,
                   ...(input.expectedObservationRevision === undefined
                     ? {}
                     : { expectedObservationRevision: input.expectedObservationRevision }),
@@ -828,7 +882,7 @@ export function createBrowserAppManagedTools(
             }),
           );
         },
-        type: (value, secretSignal, admit) =>
+        type: (value, secretSignal, admit, requireCredentialField) =>
           typeSecret({
             windowId: options.windowId,
             threadId: options.threadId,
@@ -838,6 +892,7 @@ export function createBrowserAppManagedTools(
             value,
             ...(input.clear === undefined ? {} : { clear: input.clear }),
             expectedOrigin: secretOrigin,
+            requireCredentialField,
             ...(input.expectedObservationRevision === undefined
               ? {}
               : { expectedObservationRevision: input.expectedObservationRevision }),
@@ -849,10 +904,10 @@ export function createBrowserAppManagedTools(
       });
     }
     if (input.operation === "download-save") {
-      // A CLI in a terminal is not the person who would be asked, and a paired
-      // device is not at the computer the file would land on.
+      // A CLI in a terminal is not the person who would be asked, and a
+      // restricted or hub-introduced device cannot save downloads here.
       if (options.profileCaller === "terminal-grant") return failure("download-needs-a-person");
-      if (options.approvals?.isPairedDevice?.(options.windowId) === true) {
+      if (isRestrictedPairedDevice(options)) {
         return failure("download-needs-this-computer");
       }
       const approvals = options.approvals;
@@ -865,9 +920,9 @@ export function createBrowserAppManagedTools(
             });
       if (input.downloadPermissionId !== undefined && permission === undefined)
         return failure("download-permission-unavailable");
-      // At Full access an ordinary save is not asked; a routine's manifest
-      // keeps its own review at every level.
-      const savesUnasked = fullAccess && permission === undefined;
+      // At Full access, and outside Strict, an ordinary save is not asked; a
+      // routine's manifest keeps its own review at every level.
+      const savesUnasked = unasked() && permission === undefined;
       if (permission === undefined && approvals === undefined && !savesUnasked)
         return failure("browser-approval-required");
       if (options.browser.saveDownload === undefined) return failure("download-unavailable");
@@ -877,7 +932,7 @@ export function createBrowserAppManagedTools(
         threadId: options.threadId,
         downloadId: input.downloadId,
         workspaceRoot: permission === undefined ? options.uploadRoot?.() : undefined,
-        ...(savesUnasked ? { fullAccess: true as const } : {}),
+        ...(fullAccess && savesUnasked ? { fullAccess: true as const } : {}),
         ...(permission === undefined
           ? signal === undefined
             ? {}
@@ -917,7 +972,8 @@ export function createBrowserAppManagedTools(
       const approvals = options.approvals;
       const admitted = await admitBrowserPageToolCall({
         call: input.call,
-        fullAccess,
+        // Paying, buying or sending as the person still asks at every level.
+        fullAccess: unasked(),
         readDeclared: () =>
           options.browser.act({
             windowId: options.windowId,
@@ -978,10 +1034,10 @@ export function createBrowserAppManagedTools(
             });
       if (input.uploadPermissionId !== undefined && permission === undefined)
         return failure("upload-permission-required");
-      // At Full access an ordinary upload is not asked; the path checks in
-      // the admission below hold at every level, and a routine's manifest
-      // keeps its own review.
-      const uploadsUnasked = fullAccess && permission === undefined;
+      // At Full access, and outside Strict, an ordinary upload is not asked;
+      // the path checks in the admission below hold at every level, and a
+      // routine's manifest keeps its own review.
+      const uploadsUnasked = unasked() && permission === undefined;
       if (approvals === undefined && !uploadsUnasked) return failure("browser-approval-required");
       uploadSignal = permission?.signal;
       uploadIsCurrent = permission?.isCurrent;
@@ -1039,7 +1095,7 @@ export function createBrowserAppManagedTools(
       options.windowId,
       options.threadId,
     ).waitingForPerson;
-    if (heldNow !== undefined) {
+    if (heldNow !== undefined && !stopsRecording) {
       await releaseUpload?.();
       return heldForPersonAnswer(heldNow);
     }
@@ -1053,14 +1109,12 @@ export function createBrowserAppManagedTools(
       threadId: options.threadId,
       request,
       capturedBy: "agent",
-      ...(input.operation === "record-stop" && input.discard === true
-        ? { discardRecording: true }
-        : {}),
       refuseStaleRevision: true,
-      // Downloads are held only for a turn at this computer with a workspace to
-      // save into, where the question about saving one can be answered.
+      // Downloads are held only for a turn the host's person drives (a local
+      // window or Full person-paired device) with a workspace to save into,
+      // where the question about saving one can be answered.
       ...(options.profileCaller === "terminal-grant" ||
-      options.approvals?.isPairedDevice?.(options.windowId) === true ||
+      isRestrictedPairedDevice(options) ||
       (options.uploadRoot?.() === undefined && options.downloadPermission === undefined)
         ? {}
         : { holdDownloads: true, ...(fullAccess ? { fullAccess: true as const } : {}) }),
@@ -1089,7 +1143,7 @@ export function createBrowserAppManagedTools(
       saveDownload !== undefined &&
       landsIn !== undefined &&
       options.downloadPermission === undefined &&
-      options.approvals?.isPairedDevice?.(options.windowId) !== true
+      !isRestrictedPairedDevice(options)
         ? await landHeldDownloads(acted, (downloadId) =>
             saveDownload({
               windowId: options.windowId,
@@ -1149,7 +1203,7 @@ export function createBrowserAppManagedTools(
       return failure("browser-authority-stale");
     }
     if (!modelIsCurrent(options)) return failure("browser-model-stale");
-    if (options.executionPolicy === "plan" && browserOperationRefusedInPlan(input.operation)) {
+    if (planNow() && browserOperationRefusedInPlan(input.operation)) {
       return failure("plan-mode-read-only");
     }
     return runBrowserFlowOperation(input, {
@@ -1177,15 +1231,9 @@ export function createBrowserAppManagedTools(
       if (!parsed.ok) return failure("invalid-browser-input", parsed.message);
       const input = parsed.input;
       // The stop runs without the turn's signal, so a turn that ends mid-call
-      // still ends its recording and keeps what was recorded. It runs in Plan
-      // too, keeping nothing, so a recording started before Plan never runs
-      // on to its own bound.
-      const record = async (operation: BrowserToolRecordingOperation) => {
-        if (operation === "record-start") return runOne({ operation }, signal);
-        if (options.executionPolicy !== "plan") return runOne({ operation }, undefined);
-        const stopped = await runOne({ operation, discard: true }, undefined);
-        return stopped.isError ? stopped : failure("plan-mode-read-only");
-      };
+      // still ends its recording and keeps what was recorded, in Plan too.
+      const record = (operation: BrowserToolRecordingOperation) =>
+        runOne({ operation }, operation === "record-start" ? signal : undefined);
       if (isBrowserToolRecordingInput(input)) {
         return record(input.operation);
       }
@@ -1193,6 +1241,11 @@ export function createBrowserAppManagedTools(
         // A flow's steps are one sequence, recording starts and stops
         // included, so an approval after an earlier step ran is not marked
         // replay-safe for the whole call.
+        // A recorded replay is refused in Plan before its recording starts:
+        // the replay acts, so nothing would be kept but a page left as it was.
+        if (input.operation === "flow-run" && input.record === true && planNow()) {
+          return failure("plan-mode-read-only");
+        }
         return input.operation === "flow-run"
           ? input.record === true
             ? inBrowserOperationSequence(() =>
@@ -1218,16 +1271,18 @@ export function createBrowserAppManagedTools(
  * routine, a subagent, a terminal CLI, and a paired device have no one there,
  * or no one who can see the page.
  */
+function isRestrictedPairedDevice(options: BrowserAppManagedToolsOptions): boolean {
+  return options.approvals?.isRestrictedDevice !== undefined
+    ? options.approvals.isRestrictedDevice(options.windowId)
+    : options.approvals?.isPairedDevice?.(options.windowId) === true;
+}
+
 function signInRefusal(options: BrowserAppManagedToolsOptions): string | undefined {
   if (options.profileCaller === "terminal-grant") return "sign-in-needs-a-person";
   if (options.approvals?.isUnattendedScope?.(options.windowId) === true) {
     return "sign-in-needs-a-person";
   }
-  const isRestricted =
-    options.approvals?.isRestrictedDevice !== undefined
-      ? options.approvals.isRestrictedDevice(options.windowId)
-      : options.approvals?.isPairedDevice?.(options.windowId) === true;
-  if (isRestricted) {
+  if (isRestrictedPairedDevice(options)) {
     return "sign-in-needs-this-computer";
   }
   return undefined;

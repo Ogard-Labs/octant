@@ -2,6 +2,7 @@ import { describe, expect, it, vi } from "vitest";
 import {
   createCodeCheckoutOpenRouteHandler,
   createCodeExternalEditorRouteHandler,
+  createTerminalPathTargetRouteHandler,
   isCodeCheckoutOpenTargetCurrent,
   isCodeExternalEditorTargetCurrent,
 } from "./codeExternalEditorRoutes";
@@ -144,6 +145,81 @@ describe("Code checkout Open in desktop route", () => {
     ).toBe(expected);
   });
 });
+
+describe("Terminal path desktop route", () => {
+  const projectId = "50000000-0000-4000-8000-000000000001";
+  const terminalId = "60000000-0000-4000-8000-000000000001";
+
+  it("answers the host's own resolution of a printed path to the authenticated desktop alone", async () => {
+    const resolve = vi.fn(async () => ({
+      status: "resolved" as const,
+      path: "/Users/me/lib/trace.js",
+      kind: "file" as const,
+    }));
+    const handle = createTerminalPathTargetRouteHandler({ desktopBridgeSecret: secret, resolve });
+
+    const fromThread = await handle(
+      pathRequest({ windowId: ids.windowId, threadId: ids.threadId, path: "../lib/trace.js" }),
+    );
+    expect(fromThread?.status).toBe(200);
+    await expect(fromThread?.json()).resolves.toEqual({
+      status: "resolved",
+      path: "/Users/me/lib/trace.js",
+      kind: "file",
+    });
+    expect(resolve).toHaveBeenLastCalledWith({
+      windowId: ids.windowId,
+      threadId: ids.threadId,
+      path: "../lib/trace.js",
+    });
+    await handle(pathRequest({ windowId: ids.windowId, projectId, terminalId, path: "a.ts" }));
+    expect(resolve).toHaveBeenLastCalledWith({
+      windowId: ids.windowId,
+      projectId,
+      terminalId,
+      path: "a.ts",
+    });
+
+    resolve.mockResolvedValueOnce(undefined as never);
+    expect(
+      (await handle(pathRequest({ windowId: ids.windowId, projectId, path: "a.ts" })))?.status,
+    ).toBe(404);
+    expect(resolve).toHaveBeenCalledTimes(3);
+  });
+
+  it("refuses a renderer, a wrong secret, a caller-named folder and a malformed path before resolving", async () => {
+    const resolve = vi.fn();
+    const handle = createTerminalPathTargetRouteHandler({ desktopBridgeSecret: secret, resolve });
+    const base = { windowId: ids.windowId, projectId, path: "a.ts" };
+
+    expect((await handle(pathRequest(base, "wrong")))?.status).toBe(401);
+    expect((await handle(pathRequest(base, secret, "file://")))?.status).toBe(401);
+    for (const body of [
+      { ...base, folder: "/" },
+      { ...base, threadId: ids.threadId },
+      { ...base, terminalId: "../x" },
+      { ...base, path: "" },
+      { ...base, path: "a\0b" },
+      { ...base, path: "x".repeat(4_097) },
+      { windowId: ids.windowId, projectId },
+    ]) {
+      expect((await handle(pathRequest(body)))?.status).toBe(400);
+    }
+    expect(resolve).not.toHaveBeenCalled();
+  });
+});
+
+function pathRequest(body: unknown, token = secret, origin?: string): Request {
+  return new Request("http://127.0.0.1:13773/api/desktop/terminal-path-target", {
+    method: "POST",
+    headers: {
+      "content-type": "application/json",
+      "x-octant-desktop-secret": token,
+      ...(origin === undefined ? {} : { origin }),
+    },
+    body: JSON.stringify(body),
+  });
+}
 
 function request(body: unknown, token = secret, origin?: string): Request {
   return new Request("http://127.0.0.1:13773/api/desktop/code-external-editor-target", {

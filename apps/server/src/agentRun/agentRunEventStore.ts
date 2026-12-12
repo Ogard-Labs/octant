@@ -7,7 +7,6 @@ import {
   CorrelationId,
   EventActor,
   EventId,
-  ReplayCursor,
   USAGE_RESUME_CANCELLED,
   USAGE_RESUME_SCHEDULED,
   decodeAgentRun,
@@ -51,9 +50,8 @@ const decodeAggregateId = Schema.decodeUnknownSync(AggregateId);
 const decodeAggregateVersion = Schema.decodeUnknownSync(AggregateVersion);
 const decodeCorrelationId = Schema.decodeUnknownSync(CorrelationId);
 const decodeEventId = Schema.decodeUnknownSync(EventId);
-const decodeReplayCursor = Schema.decodeUnknownSync(ReplayCursor);
 
-type JournalPort = Pick<Journal, "append" | "replay" | "replayAggregateType">;
+type JournalPort = Pick<Journal, "append" | "replayAggregate" | "replayAggregateType">;
 
 export class AgentRunEventStoreError extends Error {
   override readonly name = "AgentRunEventStoreError";
@@ -558,39 +556,33 @@ export class AgentRunEventStore {
     }
 
     const events: EventEnvelope[] = [];
-    let expectedVersion = 1;
-    let afterSequence = 0;
+    let expectedVersion = input.afterVersion + 1;
+    let afterVersion = input.afterVersion;
     let scannedEvents = 0;
 
     while (events.length < input.limit) {
-      const batch = this.#journal.replay(
-        decodeReplayCursor({ afterSequence, limit: JOURNAL_REPLAY_BATCH_SIZE }),
-      );
+      const batchSize = Math.min(JOURNAL_REPLAY_BATCH_SIZE, input.limit - events.length);
+      const batch = this.#journal.replayAggregate({
+        aggregateType: AGENT_RUN_AGGREGATE_TYPE,
+        aggregateId: String(runId),
+        afterVersion,
+        limit: batchSize,
+      });
       if (batch.length === 0) break;
       for (const envelope of batch) {
         scannedEvents += 1;
         if (scannedEvents > MAX_JOURNAL_SCAN_EVENTS) {
           return { status: "snapshot-required", reason: "scan-limit" };
         }
-        afterSequence = envelope.globalSequence;
-        if (!isRequestedAggregate(envelope, runId)) continue;
-        if (envelope.aggregateVersion <= input.afterVersion) continue;
-        if (envelope.aggregateVersion < expectedVersion) {
+        afterVersion = envelope.aggregateVersion;
+        if (envelope.aggregateVersion !== expectedVersion) {
           return { status: "snapshot-required", reason: "gap" };
-        }
-        if (envelope.aggregateVersion > expectedVersion) {
-          // allow starting mid-stream only when afterVersion advanced expectedVersion
-          if (expectedVersion === 1 && input.afterVersion + 1 === envelope.aggregateVersion) {
-            expectedVersion = envelope.aggregateVersion;
-          } else if (envelope.aggregateVersion !== expectedVersion) {
-            return { status: "snapshot-required", reason: "gap" };
-          }
         }
         events.push(envelope);
         expectedVersion = envelope.aggregateVersion + 1;
         if (events.length >= input.limit) break;
       }
-      if (batch.length < JOURNAL_REPLAY_BATCH_SIZE) break;
+      if (batch.length < batchSize) break;
     }
 
     const lastEvent = events.at(-1);
@@ -640,11 +632,4 @@ export class AgentRunEventStore {
     }
     return envelope;
   }
-}
-
-function isRequestedAggregate(envelope: EventEnvelope, runId: AgentRunId): boolean {
-  return (
-    envelope.aggregateType === AGENT_RUN_AGGREGATE_TYPE &&
-    String(envelope.aggregateId) === String(runId)
-  );
 }

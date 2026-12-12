@@ -1,5 +1,5 @@
 /** A trailing icon of the Browser toolbar, in the order it is drawn. */
-export type BrowserToolbarTrailing = "status" | "hold" | "extensions" | "profile";
+export type BrowserToolbarTrailing = "recording" | "status" | "hold" | "extensions" | "profile";
 
 /** A trailing control and the width it takes in the row. */
 export interface BrowserToolbarTrailingItem {

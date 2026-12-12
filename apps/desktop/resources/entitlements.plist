@@ -14,6 +14,12 @@
   and `com.apple.security.cs.allow-dyld-environment-variables` (nothing here
   needs the loader reconfigured from the environment, and it is a standard way
   to get foreign code into a signed process).
+
+  Passkey keys are not here. When the maintainer supplies a provisioning
+  profile, `scripts/sign-desktop.ts` (`createPasskeyEntitlements`) adds the
+  application and team identifiers and Octant's passkey Keychain group to a
+  copy used for the app bundle's own signature alone; every nested payload
+  keeps this file.
 -->
 <plist version="1.0">
   <dict>

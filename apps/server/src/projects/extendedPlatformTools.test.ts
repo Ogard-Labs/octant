@@ -4,31 +4,51 @@ import path from "node:path";
 import { describe, expect, it, vi } from "vitest";
 import {
   DEFAULT_THEME_SETTINGS,
+  decodeAggregateVersion,
   decodeHostId,
   decodeProjectId,
   decodeWindowId,
   ROUTINE_PROPOSAL_TOOL_NAME,
   ROUTINES_TOOL_NAME,
+  type AutomationCommand,
   type AutomationDefinition,
   type Project,
+  type UtcTimestamp,
 } from "@octant/contracts";
 import { defaultShellSettings } from "@octant/domain";
 import { platformToolResultTaintsThread } from "@octant/plugin-host/platform-tools";
 import { taintAppManagedToolResults } from "../providers/appManagedToolTaint";
-import { RoutineProposalService } from "../automation/routineProposalService";
+import {
+  RoutineProposalService,
+  type EventRoutineCreateInput,
+  type EventRoutineCreateOutcome,
+} from "../automation/routineProposalService";
+import { resolveAgentEventTrigger } from "../automation/agentEventTriggers";
 import { createRoutineProposalTools } from "../automation/routineProposalTools";
-import { createRoutineTools } from "../automation/routineTools";
+import { createRoutineManagementOperations, createRoutineTools } from "../automation/routineTools";
+import { prepareAutomationEventDefinition } from "../automation/automationEventSources";
+import { reconcileAutomationEventObservation } from "../automation/automationEventSourceState";
+import { automationDefinitionFixture } from "../automation/automationTestFixtures";
+import { githubRoutineEventSources } from "../extensions/githubRoutineEventSources";
+import type { GithubOpenedItem } from "@octant/host-runtime";
+import type { GithubActionsSource } from "../extensions/mcpServerSignIn";
 import { createProjectAgentTools, PROJECTS_TOOL_NAME } from "./projectAgentTools";
 import {
   createEnvironmentAgentTools,
   ENVIRONMENT_TOOL_NAME,
 } from "../environment/environmentAgentTools";
+import {
+  ACTING_FOR_ANOTHER_COMPUTER,
+  ComputerLinkRequests,
+  NO_SUCH_COMPUTER,
+} from "../environment/computerLinkRequests";
 import { createThemeAgentTools, THEME_TOOL_NAME } from "../theme/themeAgentTools";
 import {
   createHtmlVisualTools,
   detectHtmlInlineLayoutIssues,
   HTML_VISUAL_TOOL_NAME,
 } from "../canvas/htmlVisualTools";
+import { liveWorkFilesystem, type WorkFilesystemPort } from "../work/workFilesystemPort";
 
 const windowId = decodeWindowId("10000000-0000-4000-8000-000000000001");
 const projectId = decodeProjectId("20000000-0000-4000-8000-000000000001");
@@ -130,6 +150,7 @@ describe("extended routine proposals and management", () => {
         name: "Deploy webhook",
         prompt: "Inspect incoming deploy event",
         scheme: "github",
+        runLevel: "full-access",
         active: true,
       }),
     );
@@ -151,10 +172,12 @@ describe("extended routine proposals and management", () => {
         freshSession: true,
       },
       {
+        // A new thread per run already starts fresh.
         name: "Bad interval",
         prompt: "Check build",
         trigger: "interval",
         everyMinutes: 15,
+        inThread: false,
         freshSession: true,
       },
       {
@@ -185,7 +208,7 @@ describe("extended routine proposals and management", () => {
     }
   });
 
-  it("requires confirmation with full prompt for webhook routines below Full access and refuses oversized prompts", async () => {
+  it("requires confirmation with full prompt for webhook routines under Strict below Full access, refuses oversized prompts, and creates one paused with no card when Strict is off", async () => {
     const proposals = new RoutineProposalService({
       uuid: () => "60000000-0000-4000-8000-000000000002",
       now: () => Date.parse("2026-11-01T10:00:00.000Z"),
@@ -203,6 +226,7 @@ describe("extended routine proposals and management", () => {
     }));
     proposals.bindWebhookCreator(createWebhook);
     const askWebhookConfirm = vi.fn(async (_summary: string) => "denied" as const);
+    let strict = true;
     const tools = createRoutineProposalTools({
       windowId,
       thread: {
@@ -214,7 +238,7 @@ describe("extended routine proposals and management", () => {
       proposals,
       askWebhookConfirm,
       readPosture: () => "approval-gated",
-      readStrict: () => false,
+      readStrict: () => strict,
       readOutsideContent: () => false,
       now: () => Date.parse("2026-11-01T10:00:00.000Z"),
     });
@@ -251,9 +275,80 @@ describe("extended routine proposals and management", () => {
     });
     expect(askWebhookConfirm).toHaveBeenCalledTimes(1);
     expect(createWebhook).not.toHaveBeenCalled();
+
+    strict = false;
+    expect(
+      await tools.execute({
+        name: ROUTINE_PROPOSAL_TOOL_NAME,
+        inputJson: JSON.stringify({
+          name: "Release hook",
+          prompt: "Summarize the release payload",
+          trigger: "webhook",
+          webhookEndpointId: "BBBBBBBBBBBBBBBBBBBBBB",
+        }),
+      }),
+    ).toMatchObject({ result: { status: "created" } });
+    expect(askWebhookConfirm).toHaveBeenCalledTimes(1);
+    expect(createWebhook).toHaveBeenCalledWith(expect.objectContaining({ active: false }));
   });
 
-  it("supports resume, update, delete, and run-now on octant_routines while enforcing Plan refusal", async () => {
+  it("stores the creating turn's level on an agent's webhook routine in its own thread and names it on the card", async () => {
+    const proposals = new RoutineProposalService({
+      uuid: () => "60000000-0000-4000-8000-000000000003",
+      now: () => Date.parse("2026-11-01T10:00:00.000Z"),
+    });
+    const createWebhook = vi.fn(async () => ({
+      status: "created" as const,
+      routineId,
+      endpointId: "CCCCCCCCCCCCCCCCCCCCCC",
+      scheme: "standard-webhooks" as const,
+      webhookPath: "/hooks/CCCCCCCCCCCCCCCCCCCCCC",
+      webhookUrl: "/hooks/CCCCCCCCCCCCCCCCCCCCCC",
+      published: true,
+      endpointCreated: false,
+      paused: false,
+    }));
+    proposals.bindWebhookCreator(createWebhook);
+    const askWebhookConfirm = vi.fn(async (_summary: string) => "denied" as const);
+    const toolsAt = (strict: boolean) =>
+      createRoutineProposalTools({
+        windowId,
+        thread: {
+          id: "50000000-0000-4000-8000-000000000001",
+          mode: "work",
+          projectId: String(projectId),
+        },
+        isAutomationOrigin: false,
+        proposals,
+        askWebhookConfirm,
+        readPosture: () => "approval-gated",
+        readStrict: () => strict,
+        readOutsideContent: () => false,
+        now: () => Date.parse("2026-11-01T10:00:00.000Z"),
+      });
+    const inputJson = JSON.stringify({
+      name: "Release hook",
+      prompt: "Summarize the release payload",
+      trigger: "webhook",
+      webhookEndpointId: "CCCCCCCCCCCCCCCCCCCCCC",
+      inThread: true,
+    });
+
+    await expect(
+      toolsAt(false).execute({ name: ROUTINE_PROPOSAL_TOOL_NAME, inputJson }),
+    ).resolves.toMatchObject({ result: { status: "created" } });
+    expect(askWebhookConfirm).not.toHaveBeenCalled();
+    expect(createWebhook).toHaveBeenCalledWith(
+      expect.objectContaining({ inThread: true, runLevel: "ask-first", active: true }),
+    );
+
+    await toolsAt(true).execute({ name: ROUTINE_PROPOSAL_TOOL_NAME, inputJson });
+    expect(askWebhookConfirm.mock.calls[0]?.[0]).toContain(
+      "Each incoming delivery is a new turn in this thread, asking first,",
+    );
+  });
+
+  it("supports resume, update, delete, and run-now on octant_routines under Strict while enforcing Plan refusal", async () => {
     const routine = {
       id: routineId,
       hostId,
@@ -284,6 +379,7 @@ describe("extended routine proposals and management", () => {
         projectId: String(projectId),
       },
       readPosture: () => posture,
+      readStrict: () => true,
       isAutomationOrigin: false,
       routines: {
         hostId,
@@ -393,6 +489,415 @@ describe("extended routine proposals and management", () => {
     ).toMatchObject({ isError: true, result: { reason: "plan-mode-read-only" } });
   });
 
+  it("resumes, updates, deletes and runs a routine now with no card at Ask first outside Strict, still refuses them in Plan, and asks where the level cannot be read", async () => {
+    const routine = {
+      id: routineId,
+      hostId,
+      mode: "code",
+      projectId,
+      displayName: "Nightly check",
+      taskPrompt: "Run tests",
+      lifecycle: "paused",
+      version: 1,
+      trigger: { kind: "interval", anchorAt: "2026-11-01T10:00:00.000Z", intervalMinutes: 60 },
+      missedRunPolicy: "skip",
+    } as unknown as AutomationDefinition;
+
+    let posture: "approval-gated" | "plan" | undefined = "approval-gated";
+    const askConfirm = vi.fn(async (_summary: string) => "denied" as const);
+    const management = {
+      update: vi.fn(async () => ({ status: "updated" as const })),
+      resume: vi.fn(async () => ({ status: "resumed" as const })),
+      deleteRoutine: vi.fn(async () => ({ status: "deleted" as const })),
+      runNow: vi.fn(async () => ({ status: "started" as const, runId: "run-9", threadId: "t-9" })),
+      askConfirm,
+    };
+    const tools = createRoutineTools({
+      windowId,
+      thread: {
+        id: "50000000-0000-4000-8000-000000000001",
+        mode: "code",
+        projectId: String(projectId),
+      },
+      readPosture: () => posture,
+      readStrict: () => false,
+      isAutomationOrigin: false,
+      routines: {
+        hostId,
+        projection: {
+          listSummaries: () => ({ items: [] }),
+          getDefinition: () => routine,
+          listRuns: () => ({ runs: [] }),
+          getRun: () => undefined,
+          latestRun: () => undefined,
+          runForThread: () => undefined,
+        },
+        store: { appendRunResultReported: vi.fn() },
+        changes: { requestChange: vi.fn() },
+        management,
+      },
+      recordExternalContentIngestion: () => ({
+        kind: "recorded",
+        taint: { externalContentIngested: true, ingestedSources: [] },
+      }),
+      uuid: () => "60000000-0000-4000-8000-000000000001",
+      now: () => Date.parse("2026-11-01T10:00:00.000Z"),
+    });
+    const call = (input: Record<string, unknown>) =>
+      tools.execute({
+        name: ROUTINES_TOOL_NAME,
+        inputJson: JSON.stringify({ ...input, routineId }),
+      });
+
+    expect(await call({ operation: "resume" })).toMatchObject({ result: { status: "resumed" } });
+    expect(await call({ operation: "update", enabled: false })).toMatchObject({
+      result: { status: "updated" },
+    });
+    expect(await call({ operation: "run-now" })).toMatchObject({
+      result: { status: "started", runId: "run-9" },
+    });
+    expect(await call({ operation: "delete" })).toMatchObject({ result: { status: "deleted" } });
+    expect(askConfirm).not.toHaveBeenCalled();
+    expect(management.update).toHaveBeenCalledWith(expect.objectContaining({ enabled: false }));
+
+    posture = "plan";
+    for (const operation of ["resume", "update", "run-now", "delete"]) {
+      expect(await call({ operation, enabled: true })).toMatchObject({
+        isError: true,
+        result: { reason: "plan-mode-read-only" },
+      });
+    }
+    expect(management.resume).toHaveBeenCalledTimes(1);
+    expect(management.deleteRoutine).toHaveBeenCalledTimes(1);
+
+    // With no level to read, Plan cannot be ruled out, so the person is asked.
+    posture = undefined;
+    expect(await call({ operation: "resume" })).toMatchObject({ isError: true });
+    expect(askConfirm).toHaveBeenCalledTimes(1);
+    expect(management.resume).toHaveBeenCalledTimes(1);
+  });
+
+  it("asks before an agent changes what a routine above its own level runs or where, and changes one within its level with no card", async () => {
+    const routineAt = (fields: Record<string, unknown>) =>
+      ({
+        id: routineId,
+        hostId,
+        mode: "code",
+        projectId,
+        displayName: "Nightly check",
+        taskPrompt: "Run tests",
+        lifecycle: "active",
+        version: 1,
+        trigger: { kind: "interval", anchorAt: "2026-11-01T10:00:00.000Z", intervalMinutes: 60 },
+        missedRunPolicy: "skip",
+        targetPolicy: "new-thread",
+        authorityProfile: { effective: { executionPolicy: "approval-gated" } },
+        ...fields,
+      }) as unknown as AutomationDefinition;
+    let routine = routineAt({ runLevel: "full-access" });
+    const askConfirm = vi.fn(
+      async (_summary: string, _signal?: AbortSignal, _options?: { readonly personOnly?: true }) =>
+        "denied" as const,
+    );
+    let attended = true;
+    const management = {
+      update: vi.fn(async () => ({ status: "updated" as const })),
+      resume: vi.fn(async () => ({ status: "resumed" as const })),
+      deleteRoutine: vi.fn(async () => ({ status: "deleted" as const })),
+      runNow: vi.fn(async () => ({ status: "started" as const, runId: "run-9", threadId: "t-9" })),
+    };
+    const toolsFor = () =>
+      createRoutineTools({
+        windowId,
+        thread: {
+          id: "50000000-0000-4000-8000-000000000001",
+          mode: "code",
+          projectId: String(projectId),
+        },
+        readPosture: () => "approval-gated",
+        readStrict: () => false,
+        isAutomationOrigin: false,
+        routines: {
+          hostId,
+          projection: {
+            listSummaries: () => ({ items: [] }),
+            getDefinition: () => routine,
+            listRuns: () => ({ runs: [] }),
+            getRun: () => undefined,
+            latestRun: () => undefined,
+            runForThread: () => undefined,
+          },
+          store: { appendRunResultReported: vi.fn() },
+          changes: { requestChange: vi.fn() },
+          management: attended ? { ...management, askConfirm } : management,
+          readThreadLevel: ({ threadId }) =>
+            threadId === "50000000-0000-4000-8000-000000000001" ? "full-access" : "ask-first",
+          readProjectLevel: () => "ask-first",
+        },
+        recordExternalContentIngestion: () => ({
+          kind: "recorded",
+          taint: { externalContentIngested: true, ingestedSources: [] },
+        }),
+        uuid: () => "60000000-0000-4000-8000-000000000001",
+        now: () => Date.parse("2026-11-01T10:00:00.000Z"),
+      });
+    const call = (input: Record<string, unknown>) =>
+      toolsFor().execute({
+        name: ROUTINES_TOOL_NAME,
+        inputJson: JSON.stringify({ ...input, routineId }),
+      });
+
+    // A Full access routine, from an agent at Ask first: what or where it runs asks.
+    for (const change of [
+      { operation: "update", prompt: "Delete the build cache." },
+      { operation: "update", everyMinutes: 5 },
+      { operation: "update", inThread: true },
+      { operation: "update", enabled: true },
+      { operation: "resume" },
+      { operation: "run-now" },
+    ]) {
+      expect(await call(change)).toMatchObject({ isError: true, result: { status: "refused" } });
+    }
+    expect(askConfirm).toHaveBeenCalledTimes(6);
+    expect(String(askConfirm.mock.calls[0]?.[0])).toContain(
+      "Its runs take Full access; this turn runs at Ask first.",
+    );
+    // Its runs take Full access, so only the person may allow it: a device
+    // paired below Full is held to its grant here too.
+    for (const [, , options] of askConfirm.mock.calls)
+      expect(options).toEqual({ personOnly: true });
+    expect(management.update).not.toHaveBeenCalled();
+    expect(management.resume).not.toHaveBeenCalled();
+    expect(management.runNow).not.toHaveBeenCalled();
+    // Renaming, pausing and archiving it stay free.
+    expect(await call({ operation: "update", name: "Renamed" })).toMatchObject({
+      result: { status: "updated" },
+    });
+    expect(await call({ operation: "update", enabled: false })).toMatchObject({
+      result: { status: "updated" },
+    });
+    expect(await call({ operation: "delete" })).toMatchObject({ result: { status: "deleted" } });
+    expect(askConfirm).toHaveBeenCalledTimes(6);
+
+    // Moving an Ask-first routine into this Full access thread would run it above too.
+    routine = routineAt({});
+    expect(await call({ operation: "update", prompt: "Run lint too." })).toMatchObject({
+      result: { status: "updated" },
+    });
+    expect(await call({ operation: "update", inThread: true })).toMatchObject({ isError: true });
+    expect(askConfirm).toHaveBeenCalledTimes(7);
+    expect(askConfirm.mock.calls[6]?.[2]).toEqual({ personOnly: true });
+    // One that runs at Auto asks too, and any device that may approve here answers.
+    routine = routineAt({ runLevel: "auto" });
+    expect(await call({ operation: "run-now" })).toMatchObject({ isError: true });
+    expect(askConfirm).toHaveBeenCalledTimes(8);
+    expect(askConfirm.mock.calls[7]?.[2]).toBeUndefined();
+
+    // One opted into its Project's level runs at what that Project's new
+    // threads start at, here the agent's own.
+    routine = routineAt({ projectLevel: "opted-in" });
+    expect(await call({ operation: "run-now" })).toMatchObject({
+      result: { status: "started" },
+    });
+    expect(askConfirm).toHaveBeenCalledTimes(8);
+
+    // Where nobody can answer, it is refused with a plain reason.
+    routine = routineAt({ runLevel: "full-access" });
+    attended = false;
+    expect(await call({ operation: "run-now" })).toMatchObject({
+      isError: true,
+      result: { reason: "approval-unavailable" },
+    });
+    // Only the opted-in run above started.
+    expect(management.runNow).toHaveBeenCalledTimes(1);
+  });
+
+  it("withholds a webhook routine's endpoint from an agent below the level its runs take", async () => {
+    const webhook = {
+      id: routineId,
+      hostId,
+      mode: "code",
+      projectId,
+      displayName: "Deploy hook",
+      taskPrompt: "Deploy what the hook names",
+      lifecycle: "active",
+      version: 1,
+      trigger: {
+        kind: "integration-event",
+        integrationId: "octant.webhooks",
+        sourceId: "delivery",
+        filters: { endpoint: "70000000-0000-4000-8000-000000000001" },
+        pollMinutes: 1,
+        automaticStartLimit: 8,
+      },
+      missedRunPolicy: "skip",
+      targetPolicy: "new-thread",
+      runLevel: "full-access",
+      authorityProfile: { effective: { executionPolicy: "approval-gated" } },
+    } as unknown as AutomationDefinition;
+    const toolsAt = (posture: "approval-gated" | "full-access") =>
+      createRoutineTools({
+        windowId,
+        thread: {
+          id: "50000000-0000-4000-8000-000000000001",
+          mode: "code",
+          projectId: String(projectId),
+        },
+        readPosture: () => posture,
+        readStrict: () => false,
+        isAutomationOrigin: false,
+        routines: {
+          hostId,
+          projection: {
+            listSummaries: () => ({ items: [webhook] as never }),
+            getDefinition: () => webhook,
+            listRuns: () => ({ runs: [] }),
+            getRun: () => undefined,
+            latestRun: () => undefined,
+            runForThread: () => undefined,
+          },
+          store: { appendRunResultReported: vi.fn() },
+          changes: { requestChange: vi.fn() },
+        },
+        recordExternalContentIngestion: () => ({
+          kind: "recorded",
+          taint: { externalContentIngested: true, ingestedSources: [] },
+        }),
+        uuid: () => "60000000-0000-4000-8000-000000000001",
+        now: () => Date.parse("2026-11-01T10:00:00.000Z"),
+      });
+    const read = async (posture: "approval-gated" | "full-access", operation: string) =>
+      JSON.stringify(
+        (
+          await toolsAt(posture).execute({
+            name: ROUTINES_TOOL_NAME,
+            inputJson: JSON.stringify({ operation, routineId }),
+          })
+        ).result,
+      );
+    for (const operation of ["list", "get"]) {
+      expect(await read("approval-gated", operation)).not.toContain(
+        "70000000-0000-4000-8000-000000000001",
+      );
+      expect(await read("full-access", operation)).toContain(
+        "70000000-0000-4000-8000-000000000001",
+      );
+    }
+  });
+
+  it("an agent changes a webhook routine's conditions without a re-arm", async () => {
+    const webhookRoutine = automationDefinitionFixture({
+      trigger: {
+        kind: "integration-event",
+        integrationId: "octant.webhooks",
+        sourceId: "endpoint",
+        filters: { endpoint: "AAAAAAAAAAAAAAAAAAAAAA", "when-1": "body.action is opened" },
+        pollMinutes: 1,
+        automaticStartLimit: 8,
+        sourceIdentity: "a".repeat(64),
+        sourceLabel: "Deploy hooks",
+      },
+    } as never);
+    let stored = webhookRoutine;
+    const execute = vi.fn((_command: unknown) => ({
+      kind: "automation-updated" as const,
+      automation: stored,
+    }));
+    const operations = createRoutineManagementOperations({
+      historyAvailable: () => true,
+      getDefinition: () => stored,
+      execute: execute as never,
+      prepareEventSource: async ({ command }) => ({
+        definition: command.definition,
+        current: () => true,
+      }),
+      offerRun: () => undefined,
+      pokeScheduler: () => undefined,
+      uuid: () => "60000000-0000-4000-8000-000000000001",
+    });
+    const tools = createRoutineTools({
+      windowId,
+      thread: {
+        id: "50000000-0000-4000-8000-000000000001",
+        mode: "work",
+        projectId: String(webhookRoutine.projectId),
+      },
+      readPosture: () => "approval-gated",
+      readStrict: () => false,
+      isAutomationOrigin: false,
+      routines: {
+        hostId,
+        projection: {
+          listSummaries: () => ({ items: [] }),
+          getDefinition: () => stored,
+          listRuns: () => ({ runs: [] }),
+          getRun: () => undefined,
+          latestRun: () => undefined,
+          runForThread: () => undefined,
+        },
+        store: { appendRunResultReported: vi.fn() },
+        changes: { requestChange: vi.fn() },
+        management: operations,
+      },
+      recordExternalContentIngestion: () => ({
+        kind: "recorded",
+        taint: { externalContentIngested: true, ingestedSources: [] },
+      }),
+      uuid: () => "60000000-0000-4000-8000-000000000001",
+      now: () => Date.parse("2026-11-01T10:00:00.000Z"),
+    });
+    const call = (input: Record<string, unknown>) =>
+      tools.execute({
+        name: ROUTINES_TOOL_NAME,
+        inputJson: JSON.stringify({
+          operation: "update",
+          routineId: String(webhookRoutine.id),
+          ...input,
+        }),
+      });
+    expect(
+      await call({
+        webhookConditions: ["body.action is closed", "body.pull_request.merged is true"],
+        webhookMaxAgeMinutes: 60,
+        webhookReplayKey: "{{body.pull_request.number}}",
+      }),
+    ).toMatchObject({ result: { status: "updated" } });
+    const [command] = execute.mock.calls[0] ?? [];
+    expect(command).toMatchObject({
+      kind: "update-automation",
+      definition: {
+        trigger: {
+          filters: {
+            endpoint: "AAAAAAAAAAAAAAAAAAAAAA",
+            "when-1": "body.action is closed",
+            "when-2": "body.pull_request.merged is true",
+            "max-age-minutes": "60",
+            "replay-key": "{{body.pull_request.number}}",
+          },
+        },
+      },
+    });
+    expect(command).not.toHaveProperty("rearmEvents");
+    // Null clears a key; an unreadable one changes nothing.
+    stored = {
+      ...webhookRoutine,
+      trigger: (command as { readonly definition: AutomationDefinition }).definition.trigger,
+    };
+    expect(await call({ webhookReplayKey: null })).toMatchObject({ result: { status: "updated" } });
+    expect(execute.mock.calls[1]?.[0]).not.toHaveProperty("definition.trigger.filters.replay-key");
+    expect(await call({ webhookReplayKey: "no placeholder" })).toMatchObject({
+      isError: true,
+      result: { reason: "unreadable-value" },
+    });
+    expect(execute).toHaveBeenCalledTimes(2);
+    // A routine on another trigger takes none of these keys.
+    stored = automationDefinitionFixture();
+    expect(await call({ webhookMaxAgeMinutes: 60 })).toMatchObject({
+      isError: true,
+      result: { reason: "invalid-input" },
+    });
+  });
+
   it("wires bound routine management into Work turns through RoutineProposalService", async () => {
     const workRoutine = {
       id: routineId,
@@ -405,6 +910,8 @@ describe("extended routine proposals and management", () => {
       version: 1,
       trigger: { kind: "interval", anchorAt: "2026-11-01T10:00:00.000Z", intervalMinutes: 60 },
       missedRunPolicy: "skip",
+      targetPolicy: "new-thread",
+      authorityProfile: { effective: { executionPolicy: "approval-gated" } },
     } as unknown as AutomationDefinition;
 
     const proposals = new RoutineProposalService({
@@ -484,6 +991,523 @@ describe("extended routine proposals and management", () => {
       }),
     ).toMatchObject({ result: { status: "deleted", routineId } });
     expect(askConfirm).toHaveBeenCalledTimes(1);
+  });
+});
+
+/** One connected GitHub account whose broker lists `items` for the bound repository. */
+function githubHost(items: () => ReadonlyArray<GithubOpenedItem>) {
+  const repository = { id: 123, nodeId: "R_123", owner: "example", name: "project" };
+  const signIns = {
+    githubActionsConnections: async () => [
+      { extensionId: "repo-connector", componentId: "repository", label: "CI", account: "42" },
+    ],
+    bindGithubActionsSource: async (
+      _extension: string,
+      _component: string,
+      selected: { readonly owner: string; readonly name: string },
+    ): Promise<GithubActionsSource | undefined> =>
+      selected.owner === "example" && selected.name === "project"
+        ? {
+            current: () => true,
+            accountId: "42",
+            repository,
+            runs: vi.fn<GithubActionsSource["runs"]>(),
+            openedItems: async () => ({
+              kind: "opened-items",
+              accountId: "42",
+              repository,
+              items: items(),
+              atLimit: false,
+            }),
+          }
+        : undefined,
+  };
+  return { sources: githubRoutineEventSources(() => signIns) };
+}
+/** The host's seam: resolve against every agent-settable choice, then create. */
+function bindEvents(
+  proposals: RoutineProposalService,
+  sources: ReturnType<typeof githubRoutineEventSources>,
+  create: (input: EventRoutineCreateInput) => Promise<EventRoutineCreateOutcome>,
+) {
+  proposals.bindEventRoutineCreator({
+    resolve: async (request) => resolveAgentEventTrigger(await sources.choices(), request),
+    create,
+  });
+}
+const OPENED_SOURCE = "repo-connector/repository.opened";
+const openedIssue = (number: number): GithubOpenedItem => ({
+  number,
+  pullRequest: false,
+  open: true,
+  title: `Issue ${number}`,
+  author: "stranger",
+  labels: ["bug"],
+  createdAt: "2026-12-07T16:00:09Z",
+  url: `https://github.com/example/project/issues/${number}`,
+  body: "",
+  bodyTruncated: false,
+});
+const openedInput = {
+  name: "Triage new issues",
+  prompt: "Label and summarise the new issue.",
+  trigger: "integration-event",
+  source: OPENED_SOURCE,
+  filters: { owner: "example", repository: "project", kind: "issues", labels: "bug" },
+};
+const proposalToolsAt = (
+  proposals: RoutineProposalService,
+  options: {
+    readonly posture: () => "full-access" | "auto-accept-edits" | "approval-gated" | "plan";
+    readonly strict?: () => boolean;
+    readonly mode?: "work" | "code" | "chat";
+    readonly hostStarted?: boolean;
+    readonly level?: () => "auto" | undefined;
+    readonly ask?: (summary: string) => Promise<"approved" | "denied">;
+  },
+) =>
+  createRoutineProposalTools({
+    windowId,
+    thread: {
+      id: "50000000-0000-4000-8000-000000000001",
+      mode: options.mode ?? "work",
+      projectId: String(projectId),
+    },
+    isAutomationOrigin: options.hostStarted === true,
+    proposals,
+    ...(options.ask === undefined ? {} : { askWebhookConfirm: options.ask }),
+    readPosture: options.posture,
+    ...(options.level === undefined ? {} : { readLevel: options.level }),
+    readStrict: options.strict ?? (() => false),
+    readOutsideContent: () => true,
+    startsActiveAtFullAccess: () => true,
+    now: () => Date.parse("2026-12-07T16:00:00.000Z"),
+  });
+
+describe("an agent's routine on an agent-settable event source", () => {
+  it("creates an opened-issues routine from an agent's call with no card, and its first check starts nothing", async () => {
+    const proposals = new RoutineProposalService({
+      uuid: () => "60000000-0000-4000-8000-000000000011",
+      now: () => Date.parse("2026-12-07T16:00:00.000Z"),
+    });
+    const github = githubHost(() => [openedIssue(2), openedIssue(1)]);
+    const created: EventRoutineCreateInput[] = [];
+    let firstCheck: unknown;
+    // The host's own path, short of the journal: resolve the trigger, bind it
+    // through the provider, then observe the source once as the scheduler would.
+    bindEvents(proposals, github.sources, async (input) => {
+      created.push(input);
+      const trigger = input.trigger;
+      const selection = {
+        kind: "integration-event" as const,
+        integrationId: trigger.integrationId,
+        sourceId: trigger.sourceId,
+        filters: trigger.filters,
+        pollMinutes: input.pollMinutes,
+        automaticStartLimit: input.automaticStartLimit,
+      };
+      const prepared = await prepareAutomationEventDefinition({
+        definition: { trigger: selection } as never,
+        sources: github.sources,
+        rearm: false,
+        current: () => true,
+        signal: new AbortController().signal,
+        now: () => "2026-12-07T16:00:00.000Z" as UtcTimestamp,
+      });
+      const source = await github.sources.bind(
+        {
+          ...selection,
+          sourceIdentity: (prepared?.definition.trigger as { sourceIdentity: string } | undefined)
+            ?.sourceIdentity,
+        },
+        new AbortController().signal,
+      );
+      const read = await source?.read(new AbortController().signal);
+      if (prepared?.checkpoint === undefined || read?.kind !== "complete")
+        throw new Error("Expected a bound source");
+      firstCheck = reconcileAutomationEventObservation({
+        previous: prepared.checkpoint,
+        trigger: selection,
+        events: read.events,
+        ...(read.window === undefined ? {} : { window: read.window }),
+        semantics: "append",
+        observedAt: "2026-12-07T16:01:00.000Z" as UtcTimestamp,
+        coverageGap: false,
+        missedRunPolicy: "skip",
+        busy: false,
+      });
+      return {
+        status: "created",
+        routineId,
+        sourceLabel: "Newly opened issues in example/project",
+        paused: false,
+      };
+    });
+    const ask = vi.fn(async () => "approved" as const);
+    const result = await proposalToolsAt(proposals, {
+      posture: () => "approval-gated",
+      ask,
+    }).execute({
+      name: ROUTINE_PROPOSAL_TOOL_NAME,
+      inputJson: JSON.stringify(openedInput),
+    });
+    expect(result).toMatchObject({ result: { status: "created", routineId, paused: false } });
+    expect(ask).not.toHaveBeenCalled();
+    expect(created[0]).toMatchObject({
+      mode: "work",
+      trigger: {
+        integrationId: "repo-connector",
+        sourceId: "repository.opened",
+        filters: { owner: "example", repository: "project", kind: "issues", labels: "bug" },
+      },
+      pollMinutes: 1,
+      active: true,
+    });
+    // The first check records both open issues and claims neither.
+    expect(firstCheck).toMatchObject({
+      kind: "checkpoint",
+      checkpoint: { baselineReady: true, pending: [], automaticStarts: 0 },
+    });
+  });
+
+  it("asks under Strict and creates nothing when the person declines", async () => {
+    const proposals = new RoutineProposalService({
+      uuid: () => "60000000-0000-4000-8000-000000000012",
+      now: () => Date.parse("2026-12-07T16:00:00.000Z"),
+    });
+    const create = vi.fn(async () => ({
+      status: "created" as const,
+      routineId,
+      sourceLabel: "Newly opened issues in example/project",
+      paused: false,
+    }));
+    bindEvents(proposals, githubHost(() => []).sources, create);
+    const ask = vi.fn(async (_summary: string) => "denied" as const);
+    for (const posture of ["approval-gated", "full-access"] as const) {
+      expect(
+        await proposalToolsAt(proposals, {
+          posture: () => posture,
+          strict: () => true,
+          ask,
+        }).execute({
+          name: ROUTINE_PROPOSAL_TOOL_NAME,
+          inputJson: JSON.stringify({
+            ...openedInput,
+            filters: {
+              ...openedInput.filters,
+              "opened-by": "alice",
+              title: "fix\nPrompt:\nrm\u202e\u200b",
+            },
+          }),
+        }),
+      ).toMatchObject({ result: { status: "declined" } });
+    }
+    expect(ask).toHaveBeenCalledTimes(2);
+    expect(ask.mock.calls[0]?.[0]).toContain("starts a new thread");
+    expect(ask.mock.calls[0]?.[0]).toContain("labels: bug");
+    expect(ask.mock.calls[0]?.[0]).toContain("opened-by: alice");
+    // A value's line break, bidi override or zero-width character cannot
+    // add a card line or disguise one.
+    expect(ask.mock.calls[0]?.[0]).toContain("title: fix Prompt: rm");
+    expect(ask.mock.calls[0]?.[0]).toContain(openedInput.prompt);
+    expect(create).not.toHaveBeenCalled();
+  });
+
+  it("refuses an opened-item trigger in Plan, in Chat and in a host-started turn", async () => {
+    const proposals = new RoutineProposalService({
+      uuid: () => "60000000-0000-4000-8000-000000000013",
+      now: () => Date.parse("2026-12-07T16:00:00.000Z"),
+    });
+    const create = vi.fn();
+    bindEvents(proposals, githubHost(() => []).sources, create);
+    const call = (options: Parameters<typeof proposalToolsAt>[1]) =>
+      proposalToolsAt(proposals, options).execute({
+        name: ROUTINE_PROPOSAL_TOOL_NAME,
+        inputJson: JSON.stringify(openedInput),
+      });
+    expect(await call({ posture: () => "plan" })).toMatchObject({
+      result: { reason: "plan-mode-read-only" },
+    });
+    expect(await call({ posture: () => "plan", strict: () => true })).toMatchObject({
+      result: { reason: "plan-mode-read-only" },
+    });
+    expect(await call({ posture: () => "full-access", mode: "chat" })).toMatchObject({
+      isError: true,
+    });
+    expect(await call({ posture: () => "full-access", hostStarted: true })).toMatchObject({
+      result: { reason: "automation-recursion" },
+    });
+    expect(create).not.toHaveBeenCalled();
+  });
+
+  it("re-arms an event routine when an agent changes its filters, and refuses while a run is active", async () => {
+    const github = githubHost(() => []);
+    const routine = automationDefinitionFixture({
+      trigger: {
+        kind: "integration-event",
+        integrationId: "repo-connector",
+        sourceId: "repository.opened",
+        filters: { owner: "example", repository: "old", kind: "issues", labels: "bug" },
+        sourceIdentity: "c".repeat(64),
+        sourceLabel: "Newly opened issues in example/old",
+        pollMinutes: 1,
+        automaticStartLimit: 8,
+      },
+      nextDueAt: null,
+    });
+    let activeRun = false;
+    const commands: AutomationCommand[] = [];
+    const management = createRoutineManagementOperations({
+      historyAvailable: () => true,
+      getDefinition: () => routine,
+      execute: (command, prepared) => {
+        commands.push(command);
+        if (command.kind === "update-automation" && command.rearmEvents === true && activeRun)
+          return {
+            kind: "automation-command-failed",
+            code: "active-occurrence",
+            message:
+              "Finish or cancel the current run before reviewing and re-arming its event source.",
+          } as never;
+        expect(prepared?.eventSource).toBeDefined();
+        return { kind: "automation-updated", automation: routine } as never;
+      },
+      prepareEventSource: async ({ command, current, signal }) =>
+        prepareAutomationEventDefinition({
+          definition: command.definition,
+          sources: github.sources,
+          previous: routine,
+          rearm: command.rearmEvents === true,
+          current,
+          signal,
+          now: () => "2026-12-07T16:00:00.000Z" as UtcTimestamp,
+        }),
+      eventSourceChoices: github.sources.choices,
+      offerRun: vi.fn(),
+      pokeScheduler: vi.fn(),
+      uuid: () => "60000000-0000-4000-8000-000000000014",
+    });
+    const toolsWith = (
+      strict: boolean,
+      askConfirm?: (summary: string) => Promise<"approved" | "denied">,
+    ) =>
+      createRoutineTools({
+        windowId,
+        thread: {
+          id: "50000000-0000-4000-8000-000000000001",
+          mode: "work",
+          projectId: String(routine.projectId),
+        },
+        readPosture: () => "approval-gated",
+        readStrict: () => strict,
+        isAutomationOrigin: false,
+        routines: {
+          hostId: routine.hostId,
+          projection: {
+            listSummaries: () => ({ items: [] }),
+            getDefinition: () => routine,
+            listRuns: () => ({ runs: [] }),
+            getRun: () => undefined,
+            latestRun: () => undefined,
+            runForThread: () => undefined,
+          },
+          store: { appendRunResultReported: vi.fn() },
+          changes: { requestChange: vi.fn() },
+          management: askConfirm === undefined ? management : { ...management, askConfirm },
+        },
+        recordExternalContentIngestion: () => ({
+          kind: "recorded",
+          taint: { externalContentIngested: true, ingestedSources: [] },
+        }),
+        uuid: () => "60000000-0000-4000-8000-000000000015",
+        now: () => Date.parse("2026-12-07T16:00:00.000Z"),
+      });
+    const tools = toolsWith(false);
+    const edit = {
+      operation: "update",
+      routineId: String(routine.id),
+      filters: {
+        owner: "example",
+        repository: "project",
+        kind: "issues",
+        labels: "bug, ui",
+        "opened-by": "Alice",
+      },
+    };
+    expect(
+      await tools.execute({ name: ROUTINES_TOOL_NAME, inputJson: JSON.stringify(edit) }),
+    ).toMatchObject({ result: { status: "updated" } });
+    const update = commands[0];
+    if (update?.kind !== "update-automation") throw new Error("Expected an update");
+    expect(update.rearmEvents).toBe(true);
+    expect(update.definition.trigger).toMatchObject({
+      integrationId: "repo-connector",
+      sourceId: "repository.opened",
+      filters: {
+        owner: "example",
+        repository: "project",
+        kind: "issues",
+        labels: "bug, ui",
+        "opened-by": "Alice",
+      },
+    });
+    activeRun = true;
+    expect(
+      await tools.execute({ name: ROUTINES_TOOL_NAME, inputJson: JSON.stringify(edit) }),
+    ).toMatchObject({
+      isError: true,
+      result: { message: expect.stringContaining("Finish or cancel the current run") },
+    });
+    // A routine on another trigger takes none of these fields.
+    const interval = automationDefinitionFixture();
+    expect(
+      await createRoutineManagementOperations({
+        historyAvailable: () => true,
+        getDefinition: () => interval,
+        execute: vi.fn(),
+        eventSourceChoices: github.sources.choices,
+        offerRun: vi.fn(),
+        pokeScheduler: vi.fn(),
+        uuid: () => "60000000-0000-4000-8000-000000000016",
+      }).update({ windowId, routine: interval, eventTrigger: { filters: { labels: "bug" } } }),
+    ).toMatchObject({ status: "refused" });
+    // A schedule and filters in one edit would save one and show both.
+    activeRun = false;
+    commands.length = 0;
+    expect(
+      await management.update({
+        windowId,
+        routine,
+        everyMinutes: 5,
+        eventTrigger: { filters: { labels: "bug" } },
+      }),
+    ).toMatchObject({ status: "refused" });
+    // A save made while the edit was prepared is not overwritten.
+    let saves = 0;
+    const moving = createRoutineManagementOperations({
+      historyAvailable: () => true,
+      getDefinition: () => ({
+        ...routine,
+        version: decodeAggregateVersion(routine.version + saves++),
+      }),
+      execute: (command) => {
+        commands.push(command);
+        return { kind: "automation-updated", automation: routine } as never;
+      },
+      eventSourceChoices: github.sources.choices,
+      offerRun: vi.fn(),
+      pokeScheduler: vi.fn(),
+      uuid: () => "60000000-0000-4000-8000-000000000018",
+    });
+    expect(
+      await moving.update({ windowId, routine, eventTrigger: { filters: edit.filters } }),
+    ).toMatchObject({ status: "refused", message: expect.stringContaining("changed") });
+    expect(commands).toEqual([]);
+    // Under Strict the card shows the whole trigger the save would make,
+    // filters carried over from the routine included, and an edit the
+    // source refuses is refused before anything is asked.
+    const ask = vi.fn(async (_summary: string) => "denied" as const);
+    const strictTools = toolsWith(true, ask);
+    activeRun = false;
+    expect(
+      await strictTools.execute({
+        name: ROUTINES_TOOL_NAME,
+        inputJson: JSON.stringify({
+          operation: "update",
+          routineId: String(routine.id),
+          filters: { workflow: "7" },
+        }),
+      }),
+    ).toMatchObject({ isError: true, result: { message: expect.stringContaining("no field") } });
+    expect(ask).not.toHaveBeenCalled();
+    await strictTools.execute({
+      name: ROUTINES_TOOL_NAME,
+      inputJson: JSON.stringify({
+        operation: "update",
+        routineId: String(routine.id),
+        source: OPENED_SOURCE,
+      }),
+    });
+    expect(ask).toHaveBeenCalledOnce();
+    const card = ask.mock.calls[0]?.[0] ?? "";
+    expect(card).toContain("Source: GitHub newly opened issues and pull requests (account 42)");
+    expect(card).toContain("repository: old");
+    expect(card).toContain("labels: bug");
+    expect(commands).toEqual([]);
+  });
+
+  it("stores the creating turn's level on an agent-created event routine and never a higher one", async () => {
+    const proposals = new RoutineProposalService({
+      uuid: () => "60000000-0000-4000-8000-000000000017",
+      now: () => Date.parse("2026-12-07T16:00:00.000Z"),
+    });
+    const create = vi.fn(async (_input: EventRoutineCreateInput) => ({
+      status: "created" as const,
+      routineId,
+      sourceLabel: "Newly opened issues in example/project",
+      paused: false,
+    }));
+    bindEvents(proposals, githubHost(() => []).sources, create);
+    const levels = [
+      ["approval-gated", undefined, "ask-first"],
+      ["approval-gated", "auto", "auto"],
+      ["auto-accept-edits", undefined, "auto-accept-edits"],
+      ["full-access", undefined, "full-access"],
+    ] as const;
+    for (const [posture, level, stored] of levels) {
+      create.mockClear();
+      await proposalToolsAt(proposals, {
+        posture: () => posture,
+        ...(level === undefined ? {} : { level: () => level }),
+      }).execute({
+        name: ROUTINE_PROPOSAL_TOOL_NAME,
+        // A level in the agent's input is not read.
+        inputJson: JSON.stringify({
+          ...openedInput,
+          runLevel: "full-access",
+          projectLevel: "opted-in",
+        }),
+      });
+      expect(create.mock.calls[0]?.[0].runLevel).toBe(stored);
+      expect(create.mock.calls[0]?.[0]).not.toHaveProperty("projectLevel");
+    }
+  });
+  it("lists and accepts only the sources a provider marks agent-settable, by their own field ids", async () => {
+    const github = githubHost(() => []);
+    const management = createRoutineManagementOperations({
+      historyAvailable: () => true,
+      getDefinition: () => undefined,
+      execute: vi.fn(),
+      eventSourceChoices: github.sources.choices,
+      offerRun: vi.fn(),
+      pokeScheduler: vi.fn(),
+      uuid: () => "60000000-0000-4000-8000-000000000019",
+    });
+    const listed = (await management.eventSources?.()) ?? [];
+    expect(listed.map((entry) => entry.source)).toEqual([OPENED_SOURCE]);
+    expect(listed[0]?.fields.find((field) => field.id === "kind")?.values).toEqual([
+      "issues",
+      "pull-requests",
+    ]);
+    const choices = await github.sources.choices();
+    const resolve = (source: string, filters: Record<string, string>) =>
+      resolveAgentEventTrigger(choices, { source, filters });
+    // The workflow-runs source on the same account is the person's to set.
+    expect(resolve("repo-connector/repository", openedInput.filters)).toMatchObject({
+      status: "refused",
+    });
+    expect(resolve(OPENED_SOURCE, { ...openedInput.filters, workflow: "7" })).toMatchObject({
+      status: "refused",
+      message: expect.stringContaining("no field workflow"),
+    });
+    expect(resolve(OPENED_SOURCE, { owner: "example", kind: "issues" })).toMatchObject({
+      status: "refused",
+      message: expect.stringContaining("needs repository"),
+    });
+    expect(resolve(OPENED_SOURCE, { ...openedInput.filters, title: "  " })).toMatchObject({
+      status: "ok",
+      filters: openedInput.filters,
+    });
   });
 });
 
@@ -813,6 +1837,201 @@ describe("octant_projects, octant_environment, octant_theme, and octant_html", (
     ).toMatchObject({ isError: true, result: { error: "update-refused" } });
   });
 
+  describe("linking and forgetting computers", () => {
+    const thread = { mode: "code", threadId: "50000000-0000-4000-8000-000000000001" } as const;
+    const LINKED = "60000000-0000-4000-8000-000000000001";
+    const world = (
+      options: {
+        readonly posture?: "plan" | "full-access" | "approval-gated";
+        readonly strict?: boolean;
+        readonly actsForAnotherComputer?: boolean;
+      } = {},
+    ) => {
+      const computers: Array<{ memberId: string; name: string }> = [];
+      const recorded: Array<{ readonly outcome: string; readonly memberId?: unknown }> = [];
+      const delivered: string[] = [];
+      const forgotten: string[] = [];
+      const asked: string[] = [];
+      const links = new ComputerLinkRequests({
+        record: {
+          linkRequested: () => undefined,
+          linkAnswered: (input) => recorded.push(input),
+        },
+        computers: () => computers,
+        levelOf: (memberId) => (memberId === LINKED ? "auto" : undefined),
+        threadOpen: () => true,
+        deliver: async ({ prompt }) => {
+          delivered.push(prompt);
+          return { status: "started" };
+        },
+        now: () => Date.parse("2026-12-09T10:00:00.000Z"),
+      });
+      const acting = options.actsForAnotherComputer === true;
+      const tools = createEnvironmentAgentTools({
+        windowId,
+        readPosture: () => options.posture ?? "full-access",
+        readStrict: () => options.strict ?? false,
+        readIdentity: () => ({ hostId: String(hostId), platform: "darwin" }),
+        readSettings: () => defaultShellSettings(),
+        updatePreferences: async (patch) => ({
+          status: "updated",
+          preferences: patch as Record<string, unknown>,
+        }),
+        askConfirm: async (summary) => {
+          asked.push(summary);
+          return "approved";
+        },
+        computers: {
+          link: async (request) => {
+            if (acting) return ACTING_FOR_ANOTHER_COMPUTER;
+            const outcome = links.request({ thread, ...request });
+            return outcome.status === "pending"
+              ? { status: "pending", requestId: String(outcome.requestId) }
+              : NO_SUCH_COMPUTER;
+          },
+          forget: async ({ memberId }) => {
+            if (acting) return ACTING_FOR_ANOTHER_COMPUTER;
+            forgotten.push(memberId);
+            return { status: "forgotten", memberId };
+          },
+        },
+      });
+      const call = (input: Record<string, unknown>) =>
+        tools.execute({ name: ENVIRONMENT_TOOL_NAME, inputJson: JSON.stringify(input) });
+      return { computers, links, recorded, delivered, forgotten, asked, call };
+    };
+    const linkInput = {
+      operation: "link",
+      name: "the studio Mac",
+      reason: "The render needs its GPU.",
+      address: "100.64.0.9",
+      level: "auto",
+    };
+
+    it("an agent's request to link a computer links nothing until the person accepts the card", async () => {
+      const { computers, links, delivered, call } = world();
+      const answered = await call(linkInput);
+      expect(answered).toMatchObject({ isError: false, result: { status: "pending" } });
+      // The card waits with the agent's words; nothing is linked or told yet.
+      expect(links.shown(thread)).toMatchObject({
+        name: "the studio Mac",
+        reason: "The render needs its GPU.",
+        address: "100.64.0.9",
+        level: "auto",
+        joined: [],
+      });
+      expect(delivered).toEqual([]);
+      // A computer that was listed before the agent asked is no answer to it.
+      const requestId = String((answered.result as { requestId: string }).requestId);
+      computers.push({ memberId: LINKED, name: "Studio" });
+      expect(links.shown(thread)?.joined).toEqual([{ memberId: LINKED, name: "Studio" }]);
+      expect(delivered).toEqual([]);
+      expect(links.answer({ thread, requestId, answer: "linked", memberId: "nobody" })).toBe(
+        "not-joined",
+      );
+    });
+
+    it("the agent is told the computer and level the person chose, or that the person declined", async () => {
+      const first = world();
+      const asked = await first.call(linkInput);
+      first.computers.push({ memberId: LINKED, name: "Studio" });
+      expect(
+        first.links.answer({
+          thread,
+          requestId: String((asked.result as { requestId: string }).requestId),
+          answer: "linked",
+          memberId: LINKED,
+        }),
+      ).toBe("answered");
+      await vi.waitFor(() => expect(first.delivered).toHaveLength(1));
+      expect(first.delivered[0]).toContain(`listed as member ${LINKED}`);
+      expect(first.delivered[0]).toContain("at Auto");
+      // The other computer's own name reaches the agent framed as data.
+      expect(first.delivered[0]).toContain("Studio");
+      expect(first.delivered[0]).not.toMatch(/^Studio/);
+      expect(first.recorded).toEqual([
+        expect.objectContaining({ outcome: "linked", memberId: LINKED, level: "auto" }),
+      ]);
+      expect(first.links.shown(thread)).toBeUndefined();
+
+      const second = world();
+      const again = await second.call(linkInput);
+      expect(
+        second.links.answer({
+          thread,
+          requestId: String((again.result as { requestId: string }).requestId),
+          answer: "declined",
+        }),
+      ).toBe("answered");
+      await vi.waitFor(() =>
+        expect(second.delivered).toEqual([
+          "The person declined your request to link a computer. Nothing was linked.",
+        ]),
+      );
+    });
+
+    it("an agent forgets a computer with no card", async () => {
+      const { forgotten, asked, call } = world({ posture: "approval-gated", strict: false });
+      expect(await call({ operation: "forget", memberId: LINKED })).toMatchObject({
+        isError: false,
+        result: { status: "forgotten", memberId: LINKED },
+      });
+      expect(forgotten).toEqual([LINKED]);
+      expect(asked).toEqual([]);
+    });
+
+    it("forget is refused in Plan and to a caller acting for another computer, and asks under Strict", async () => {
+      const plan = world({ posture: "plan" });
+      expect(await plan.call({ operation: "forget", memberId: LINKED })).toMatchObject({
+        isError: true,
+        result: { error: "plan-mode-read-only" },
+      });
+      expect(await plan.call(linkInput)).toMatchObject({
+        isError: true,
+        result: { error: "plan-mode-read-only" },
+      });
+      expect(plan.forgotten).toEqual([]);
+
+      const acting = world({ actsForAnotherComputer: true });
+      for (const input of [{ operation: "forget", memberId: LINKED }, linkInput]) {
+        expect(await acting.call(input)).toMatchObject({
+          isError: true,
+          result: { error: "acting-for-another-computer" },
+        });
+      }
+
+      const strict = world({ posture: "approval-gated", strict: true });
+      await strict.call({ operation: "forget", memberId: LINKED });
+      expect(strict.asked).toEqual([`Forget the computer ${LINKED}?`]);
+      expect(strict.forgotten).toEqual([LINKED]);
+    });
+
+    it("offers link and forget only where update-preferences is offered", async () => {
+      const readOnly = createEnvironmentAgentTools({
+        windowId,
+        readPosture: () => "approval-gated",
+        readIdentity: () => ({ hostId: String(hostId), platform: "darwin" }),
+        readSettings: () => defaultShellSettings(),
+        computers: {
+          link: async () => NO_SUCH_COMPUTER,
+          forget: async () => NO_SUCH_COMPUTER,
+        },
+      });
+      const operations = (
+        readOnly.definitions[0]?.inputSchema as {
+          properties: { operation: { enum: ReadonlyArray<string> } };
+        }
+      ).properties.operation.enum;
+      expect(operations).toEqual(["help", "read"]);
+      expect(
+        platformToolResultTaintsThread({
+          name: ENVIRONMENT_TOOL_NAME,
+          inputJson: JSON.stringify({ operation: "forget", memberId: LINKED }),
+        }),
+      ).toBe(false);
+    });
+  });
+
   it("reads themes/color roles and applies validated theme updates via octant_theme", async () => {
     const execute = vi.fn((cmd: unknown) => ({
       kind: "theme-settings-replaced" as const,
@@ -963,6 +2182,125 @@ describe("octant_projects, octant_environment, octant_theme, and octant_html", (
           inputJson: JSON.stringify({ operation: "preview", path: "leak.html" }),
         }),
       ).toMatchObject({ isError: true, result: { error: "invalid-input" } });
+
+      // Local workspace raster images inline as data URIs for preview and declare
+      // project-file CanvasDesignAssets for render, while secret/outside paths are skipped.
+      const tinyPng = Buffer.from(
+        "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==",
+        "base64",
+      );
+      writeFileSync(path.join(wsDir, "before.png"), tinyPng);
+      writeFileSync(path.join(outsideDir, "outside.png"), tinyPng);
+      writeFileSync(path.join(wsDir, ".env"), "SECRET=1\n", "utf8");
+      const previewSeenHtml: string[] = [];
+      const renderCalls: Array<{
+        readonly html: string;
+        readonly assets?: ReadonlyArray<unknown>;
+      }> = [];
+      const visualTools = createHtmlVisualTools({
+        workspaceRoot: wsDir,
+        previewHtml: async ({ html, width, appearance }) => {
+          previewSeenHtml.push(html);
+          return { status: "previewed", width, appearance, contentHeight: 420 };
+        },
+        renderInlineHtml: async ({ html, assets }) => {
+          renderCalls.push({ html, ...(assets === undefined ? {} : { assets }) });
+          return { status: "rendered", canvasId: "canvas-visual-1" };
+        },
+      });
+      const richHtml = [
+        '<div class="audit">',
+        '<img src="before.png" alt="Before">',
+        "<div style=\"background-image: url('before.png')\">Single-quoted CSS URL</div>",
+        "<div style='background-image: url(\"before.png\")'>Double-quoted CSS URL</div>",
+        '<div style="background-image: url(before.png)">Bare CSS URL</div>',
+        '<img src="../outside.png" alt="Outside">',
+        '<img src=".env" alt="Secret">',
+        `<!-- ${"a".repeat(140_000)} -->`,
+        "</div>",
+      ].join("");
+      const previewed = await visualTools.execute({
+        name: HTML_VISUAL_TOOL_NAME,
+        inputJson: JSON.stringify({ operation: "preview", html: richHtml, appearance: "dark" }),
+      });
+      expect(previewed.isError).toBe(false);
+      expect(previewSeenHtml[0]).toContain("data:image/png;base64,");
+      expect(previewSeenHtml[0]).toContain(`style="background-image: url('data:image/png;base64,`);
+      expect(previewSeenHtml[0]).toContain(`style='background-image: url("data:image/png;base64,`);
+      expect(previewSeenHtml[0]).toContain(`style="background-image: url(data:image/png;base64,`);
+      expect(previewSeenHtml[0]).not.toContain("SECRET=1");
+
+      const rendered = await visualTools.execute({
+        name: HTML_VISUAL_TOOL_NAME,
+        inputJson: JSON.stringify({
+          operation: "render",
+          title: "Interface Audit",
+          height: 420,
+          html: richHtml,
+        }),
+      });
+      expect(rendered).toMatchObject({
+        isError: false,
+        result: { status: "rendered", canvasId: "canvas-visual-1" },
+      });
+      expect(renderCalls[0]?.html).toContain('src="octant-asset:img-1"');
+      expect(renderCalls[0]?.html).toContain(
+        `<div style="background-image: url('octant-asset:img-1')">Single-quoted CSS URL</div>`,
+      );
+      expect(renderCalls[0]?.html).toContain(
+        `<div style='background-image: url("octant-asset:img-1")'>Double-quoted CSS URL</div>`,
+      );
+      expect(renderCalls[0]?.html).toContain(
+        `<div style="background-image: url(octant-asset:img-1)">Bare CSS URL</div>`,
+      );
+      expect(renderCalls[0]?.assets).toEqual([
+        { assetId: "img-1", source: { kind: "project-file", path: "before.png" } },
+      ]);
+
+      // A concurrent inode swap between confinement check and openFile is refused
+      // by readConfinedWorkFile for both workspace images and .html file reads.
+      const racedFilesystem: WorkFilesystemPort = {
+        ...liveWorkFilesystem,
+        openFile: async (canonicalPath) => {
+          const opened = await liveWorkFilesystem.openFile(canonicalPath);
+          return {
+            stat: async () => {
+              const info = await opened.stat();
+              return { ...info, inode: info.inode + 1n };
+            },
+            read: (max) => opened.read(max),
+            close: () => opened.close(),
+          };
+        },
+      };
+      const racedPreviewHtml: string[] = [];
+      const racedTools = createHtmlVisualTools({
+        workspaceRoot: wsDir,
+        filesystem: racedFilesystem,
+        previewHtml: async ({ html, width, appearance }) => {
+          racedPreviewHtml.push(html);
+          return { status: "previewed", width, appearance, contentHeight: 120 };
+        },
+        renderInlineHtml,
+      });
+      expect(
+        await racedTools.execute({
+          name: HTML_VISUAL_TOOL_NAME,
+          inputJson: JSON.stringify({ operation: "preview", path: "chart.html" }),
+        }),
+      ).toMatchObject({ isError: true, result: { error: "invalid-input" } });
+      const racedImagePreview = await racedTools.execute({
+        name: HTML_VISUAL_TOOL_NAME,
+        inputJson: JSON.stringify({
+          operation: "preview",
+          html: '<img src="before.png" alt="Swapped">',
+        }),
+      });
+      expect(racedImagePreview.isError).toBe(false);
+      expect(racedPreviewHtml[0]).not.toContain("data:image/png;base64,");
+      expect(racedImagePreview.result).toMatchObject({
+        warnings: [expect.stringContaining('Local image "before.png" could not be resolved')],
+      });
     } finally {
       rmSync(wsDir, { recursive: true, force: true });
       rmSync(outsideDir, { recursive: true, force: true });

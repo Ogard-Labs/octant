@@ -634,7 +634,7 @@ export function GitHubRepositoryPicker(props: GitHubRepositoryPickerProps) {
       >
         <div className="github-picker__toolbar">
           <label className="octant-popover-search github-picker__search">
-            <Search aria-hidden="true" size={14} />
+            <Search aria-hidden="true" size={16} />
             <OctantInput
               aria-label="Search GitHub repositories"
               onChange={(event) => {
@@ -659,7 +659,7 @@ export function GitHubRepositoryPicker(props: GitHubRepositoryPickerProps) {
               type="button"
               variant="ghost"
             >
-              <RefreshCw aria-hidden="true" size={14} />
+              <RefreshCw aria-hidden="true" size={16} />
             </OctantButton>
           </OctantTooltip>
         </div>
@@ -670,7 +670,7 @@ export function GitHubRepositoryPicker(props: GitHubRepositoryPickerProps) {
             type="submit"
             variant="bare"
           >
-            <Link aria-hidden="true" size={14} />
+            <Link aria-hidden="true" size={16} />
             {linkBusy
               ? "Resolving…"
               : multiSelect
@@ -944,7 +944,7 @@ function RepositoryOption(props: {
           </span>
         ) : null}
         {props.onToggle === undefined && props.selected ? (
-          <Check aria-hidden="true" className="octant-popover-option__check" size={14} />
+          <Check aria-hidden="true" className="octant-popover-option__check" size={16} />
         ) : null}
       </OctantListboxOption>
     </>

@@ -322,6 +322,11 @@ export function useChatController(options: ChatControllerOptions) {
   const [limitedByThread, setLimitedByThread] = useState<ReadonlyMap<string, ThreadUsageLimited>>(
     () => new Map(),
   );
+  // Threads whose latest turn failed, as the host reports it.
+  const [failedThreads, setFailedThreads] = useState<ReadonlySet<string>>(() => new Set());
+  const [stopIdByThread, setStopIdByThread] = useState<ReadonlyMap<string, string>>(
+    () => new Map(),
+  );
   const [liveTurnByThread, setLiveTurnByThread] = useState<ReadonlyMap<string, LiveTurnFacts>>(
     new Map(),
   );
@@ -473,6 +478,33 @@ export function useChatController(options: ChatControllerOptions) {
           continue;
         if (limited === undefined) next.delete(key);
         else next.set(key, limited);
+        changed = true;
+      }
+      return changed ? next : current;
+    });
+    setFailedThreads((current) => {
+      let changed = false;
+      const next = new Set(current);
+      for (const thread of threads) {
+        const key = String(thread.id);
+        const failed = thread.latestTurnFailed === true;
+        if (current.has(key) === failed) continue;
+        if (failed) next.add(key);
+        else next.delete(key);
+        changed = true;
+      }
+      return changed ? next : current;
+    });
+    setStopIdByThread((current) => {
+      let changed = false;
+      const next = new Map(current);
+      for (const thread of threads) {
+        const key = String(thread.id);
+        const stopId =
+          thread.stoppedAttemptId === undefined ? undefined : String(thread.stoppedAttemptId);
+        if (current.get(key) === stopId) continue;
+        if (stopId === undefined) next.delete(key);
+        else next.set(key, stopId);
         changed = true;
       }
       return changed ? next : current;
@@ -1035,6 +1067,10 @@ export function useChatController(options: ChatControllerOptions) {
           ...(limitedByThread.has(String(thread.id))
             ? { limited: limitedByThread.get(String(thread.id)) }
             : {}),
+          ...(failedThreads.has(String(thread.id)) ? { latestTurnFailed: true as const } : {}),
+          ...(stopIdByThread.get(String(thread.id)) === undefined
+            ? {}
+            : { stopId: stopIdByThread.get(String(thread.id)) }),
           ...(followUpByThread.get(String(thread.id)) === undefined
             ? {}
             : { followUpOpen: followUpByThread.get(String(thread.id))! }),
@@ -1070,6 +1106,8 @@ export function useChatController(options: ChatControllerOptions) {
     awaitingKindByThread,
     bootstrap,
     executingByThread,
+    failedThreads,
+    stopIdByThread,
     followUpByThread,
     limitedByThread,
     liveTurnByThread,
@@ -1081,10 +1119,16 @@ export function useChatController(options: ChatControllerOptions) {
   ]);
 
   const execute = useCallback(
-    async (command: ChatCommand): Promise<ChatCommandResult | undefined> => {
+    async (
+      command: ChatCommand,
+      options?: { readonly silent?: boolean },
+    ): Promise<ChatCommandResult | undefined> => {
+      const silent = options?.silent === true;
       const commandThreadId = "threadId" in command ? String(command.threadId) : undefined;
-      setErrorMessage(undefined);
-      setToolCatalogHandoffRequired(false);
+      if (!silent) {
+        setErrorMessage(undefined);
+        setToolCatalogHandoffRequired(false);
+      }
       lastExecuteError.current = undefined;
       if (command.kind === "update-chat-settings") setSettingsMessage(undefined);
       try {
@@ -1178,6 +1222,7 @@ export function useChatController(options: ChatControllerOptions) {
       } catch (error) {
         if (!mounted.current) return undefined;
         lastExecuteError.current = failureMessage(error, CHAT_UNAVAILABLE);
+        if (silent) return undefined;
         if (
           commandThreadId !== undefined &&
           String(activeThreadIdRef.current ?? "") !== commandThreadId
@@ -1262,6 +1307,24 @@ export function useChatController(options: ChatControllerOptions) {
       }
     },
     [client, refreshTail],
+  );
+
+  // A sent attachment's bytes, for its chip to open. A failure belongs to the
+  // chip that asked, not to the thread's error line.
+  const readAttachment = useCallback(
+    (attachment: {
+      readonly id: ChatAttachmentDiscard["attachmentId"];
+      readonly threadId: ChatAttachmentDiscard["threadId"];
+    }) => client.attachment({ threadId: attachment.threadId, attachmentId: attachment.id }),
+    [client],
+  );
+  const readAttachmentThumbnail = useCallback(
+    (attachment: {
+      readonly id: ChatAttachmentDiscard["attachmentId"];
+      readonly threadId: ChatAttachmentDiscard["threadId"];
+    }) =>
+      client.attachmentThumbnail({ threadId: attachment.threadId, attachmentId: attachment.id }),
+    [client],
   );
 
   const discard = useCallback(
@@ -1806,6 +1869,8 @@ export function useChatController(options: ChatControllerOptions) {
     // caller acting on a thread it just created reads the reason here.
     lastExecuteError,
     discard,
+    readAttachment,
+    readAttachmentThumbnail,
     execute,
     markThreadRead,
     navigation,

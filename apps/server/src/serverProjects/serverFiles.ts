@@ -552,7 +552,7 @@ function refusedWith(reason: NativeHarnessFileRefused["reason"]): NativeHarnessF
   return { kind: "refused", reason };
 }
 
-/** Nothing reached the files; the call says why, and nothing ran on this host instead. */
+/** The call failed. Nothing ran on this host instead; only a call that never started left the files there alone. */
 function unreachable(
   call: Exclude<ServerCall, { readonly status: "ran" }>,
 ): NativeHarnessFileRefused {
@@ -560,8 +560,10 @@ function unreachable(
     kind: "refused",
     reason: "target-unavailable",
     message:
-      call.status === "unreachable"
+      call.status === "unreachable" && call.notStarted === true
         ? `The server could not be reached (${call.message}). Nothing was read or changed.`
-        : "The call to the server did not finish. Nothing was read or changed.",
+        : call.status === "unreachable"
+          ? `The connection to the server failed (${call.message}). The call may have reached the files there.`
+          : "The call to the server did not finish. It may have reached the files there.",
   };
 }

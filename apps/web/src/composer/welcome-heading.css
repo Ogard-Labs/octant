@@ -1,16 +1,29 @@
-/* The start screen's question: one sentence in the primary ink at regular
-   weight. It is a prompt to answer, not a headline, so it wears neither the
-   page title's weight nor any accent in any style, and it is set at a window
-   title's size (20px on a 26px line) at every width. At 26px under a logo it
-   read as a web page's hero; before that the approved size was 24px, which
-   the type scale has no step for. The selector is longer than the hero role's
-   own so it wins whichever stylesheet loads last. */
+.welcome__hero {
+  display: grid;
+  justify-items: center;
+  gap: var(--oct-space-3);
+  max-width: 100%;
+  min-width: 0;
+}
+
+.welcome__emblem {
+  display: block;
+  width: 36px;
+  height: 36px;
+  color: var(--oct-fg-strong);
+  opacity: 0.92;
+}
+
+/* The start screen's question: a crisp editorial 28px semibold headline in
+   the strong ink with tight display tracking, anchored beneath the 36px
+   Octant emblem (maintainer redesign, 2026-12-11). The selector is longer than
+   the hero role's own so it wins whichever stylesheet loads last. */
 .oct-title.oct-title--hero.welcome__question {
-  color: var(--oct-fg);
-  font-size: var(--oct-text-xl);
-  font-weight: var(--oct-weight-regular);
-  letter-spacing: -0.012em;
-  line-height: calc(26 * var(--oct-text-step));
+  color: var(--oct-fg-strong);
+  font-size: var(--oct-text-title);
+  font-weight: var(--oct-weight-strong);
+  letter-spacing: var(--oct-tracking-tight);
+  line-height: 1.2;
 }
 
 /* With a Project named the question stays on one line: the words before and
@@ -20,7 +33,7 @@
   display: flex;
   align-items: baseline;
   justify-content: center;
-  max-width: min(100%, 52ch);
+  max-width: min(100%, 44ch);
   white-space: pre;
 }
 
@@ -40,6 +53,46 @@
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
+}
+
+/* In a draft the name is its own inline Project picker: underlined with a
+   quiet dotted rule that sharpens on hover and carries a chevron, so it reads
+   as part of the headline and unmistakably as an interactive switcher. */
+.welcome__project-picker {
+  display: inline-flex;
+  min-width: 0;
+  height: auto;
+  align-items: center;
+  gap: 2px;
+  border: 0;
+  margin: 0 0 0 -4px;
+  padding: 0 4px;
+  border-radius: var(--oct-radius-sm);
+  color: inherit;
+  font: inherit;
+  letter-spacing: inherit;
+}
+
+.welcome__project-picker .welcome__project {
+  text-decoration: underline;
+  text-decoration-style: dotted;
+  text-decoration-color: var(--octant-border-strong);
+  text-decoration-thickness: 1px;
+  text-underline-offset: 6px;
+}
+
+.welcome__project-picker:hover {
+  background: var(--octant-control-hover);
+}
+
+.welcome__project-picker:hover .welcome__project {
+  text-decoration-color: var(--oct-fg-strong);
+}
+
+.welcome__project-chevron {
+  flex: none;
+  margin: 0 -4px 0 -2px;
+  color: var(--oct-meta);
 }
 
 /* A caller's own mark (a coordinator's) sits two pixels nearer its heading

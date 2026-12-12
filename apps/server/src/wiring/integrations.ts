@@ -17,6 +17,7 @@ import { GhAuthenticationPort } from "../github/ghAuthenticationPort";
 import { GhHomeActivityPort } from "../github/ghHomeActivityPort";
 import { GhRepositoryCataloguePort } from "../github/ghRepositoryCataloguePort";
 import { GithubCapabilityService } from "../github/githubCapabilityService";
+import { GithubAdmittedHosts } from "../github/githubAdmittedHosts";
 import { GithubCatalogueService } from "../github/githubCatalogueService";
 import { GithubIssueContextService } from "../github/githubIssueContextService";
 import { LinearIssueContextService } from "../plugins/linear/linearIssueContextService";
@@ -48,11 +49,16 @@ import {
 import { createFileConnectionStore } from "../integration/integrationConnectionStore";
 import { createFileLinearAccountIndexStore } from "../integration/linearAccountIndexStore";
 import { createAzureIntegration } from "../plugins/azure/azureIntegration";
+import type { IntegrationPullRequestMergeSource } from "@octant/plugin-api/integration";
+import { contributeGithubPullRequestMerges } from "../plugins/github/githubPullRequestMergeIntegration";
+import { GhPullRequestSwitchPort } from "../code/ghPullRequestSwitchPort";
+import type { ForgePullRequestSwitchPort } from "../code/forgePullRequestPorts";
 import { contributeGithubActivity } from "../plugins/github/githubActivityIntegration";
 import { IntegrationCredentialOperations } from "../integration/integrationCredentialOperations";
 import {
   createIntegrationHostPort,
   integrationActivitySourceSlot,
+  integrationSourceSlot,
 } from "../integration/integrationHostPort";
 import { createGhCommandPort } from "../code/ghPullRequestPort";
 import { createLinearIntegrationService } from "../integration/integrationService";
@@ -140,6 +146,11 @@ export function wireIntegrations(deps: IntegrationsDependencies) {
         if (!readable) for (const listener of pullRequestsUnreadableListeners) listener();
       },
     });
+    // The Enterprise hosts a Project's remote may connect on, read from the
+    // person's `gh` profiles; recognised GitHub hosts connect without it.
+    const githubAdmittedHosts = new GithubAdmittedHosts({
+      profiles: (signal) => githubCapabilityService.profiles(signal),
+    });
     // One reading for every cache this host keeps, so the usage dashboard can
     // report them together and a failing external cache paces itself.
     const cacheStats = new CacheStatsProjection();
@@ -147,6 +158,7 @@ export function wireIntegrations(deps: IntegrationsDependencies) {
       port: githubCataloguePort,
       snapshot: (signal) => githubCapabilityService.snapshot(signal),
       resolveProfile: (ref, signal) => githubCapabilityService.resolveReadyProfile(ref, signal),
+      hostProfile: (host, signal) => githubCapabilityService.activeProfileOn(host, signal),
       cacheStats,
     });
     // Harness tool egress rules, proposals, and launch records. Recovery runs
@@ -410,25 +422,50 @@ export function wireIntegrations(deps: IntegrationsDependencies) {
     // integration removes it from lookup before any observation. The adapter
     // is created once; its registration is released with the server.
     const githubActivitySlot = integrationActivitySourceSlot(githubIntegrationIsEffective);
-    const githubActivityPort =
+    const mergeSource = integrationSourceSlot<IntegrationPullRequestMergeSource>(
+      githubIntegrationIsEffective,
+    );
+    const githubCommand =
       options.ghExecutable === undefined
         ? undefined
+        : createGhCommandPort({ ghPath: options.ghExecutable });
+    const githubActivityPort =
+      githubCommand === undefined
+        ? undefined
         : new GhHomeActivityPort({
-            command: createGhCommandPort({ ghPath: options.ghExecutable }),
+            command: githubCommand,
             isEffective: githubIntegrationIsEffective,
           });
-    const githubActivityRegistration = contributeGithubActivity(
-      createIntegrationHostPort({
-        registerActivitySource: githubActivitySlot.registerActivitySource,
-      }),
-      {
-        capabilitySnapshot: (signal) => githubCapabilityService.snapshot(signal),
-        effective: githubIntegrationIsEffective,
-        observe: githubActivityPort?.observe.bind(githubActivityPort),
-      },
-    );
+    const mergePort: ForgePullRequestSwitchPort | undefined =
+      githubCommand === undefined
+        ? undefined
+        : new GhPullRequestSwitchPort({ command: githubCommand });
+    const githubHost = createIntegrationHostPort({
+      registerActivitySource: githubActivitySlot.registerActivitySource,
+      registerPullRequestMergeSource: mergeSource.register,
+    });
+    const githubMergeRegistration = contributeGithubPullRequestMerges(githubHost, {
+      effective: githubIntegrationIsEffective,
+      observe:
+        mergePort === undefined
+          ? undefined
+          : ({ host, owner, name, number, signal }) =>
+              mergePort.readPullRequestMerge(
+                { host: host ?? "github.com", owner, name, number },
+                signal,
+              ),
+    });
+    const githubActivityRegistration = contributeGithubActivity(githubHost, {
+      capabilitySnapshot: (signal) => githubCapabilityService.snapshot(signal),
+      effective: githubIntegrationIsEffective,
+      observe: githubActivityPort?.observe.bind(githubActivityPort),
+      hostProfile: (host, signal) => githubCapabilityService.activeProfileOn(host, signal),
+      readyProfile: (host, signal) =>
+        githubCapabilityService.activeProfileOn(host, signal, { readyOnly: true }),
+    });
     yield* Effect.addFinalizer(() =>
       Effect.sync(() => {
+        if (githubMergeRegistration?.kind === "registered") githubMergeRegistration.release();
         if (githubActivityRegistration?.kind === "registered") {
           githubActivityRegistration.release();
         }
@@ -635,6 +672,7 @@ export function wireIntegrations(deps: IntegrationsDependencies) {
       cacheStats,
       consumeCreateFromIssueFramed,
       gistConnection,
+      githubAdmittedHosts,
       githubAuthenticationPort,
       githubCapabilityService,
       githubCataloguePort,
@@ -665,6 +703,7 @@ export function wireIntegrations(deps: IntegrationsDependencies) {
       onGithubPullRequestsUnreadable,
       peekCreateFromIssueFramed,
       repositoryActivitySource: githubActivitySlot.current,
+      pullRequestMergeSource: mergeSource.current,
       siblingThreadsService,
       terminalSessionImports,
       movedThreadHistory,

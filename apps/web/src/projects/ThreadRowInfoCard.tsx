@@ -1,6 +1,16 @@
 import "../styles/thread-row-info-card.css";
-import type { ThreadBoardPullRequestSummaries } from "@octant/contracts";
+import {
+  decodeCodeThreadId,
+  type CodeThreadId,
+  type ThreadBoardPullRequestSummaries,
+} from "@octant/contracts";
+import {
+  PullRequestContextMenu,
+  PullRequestMoreMenu,
+  usePullRequestActions,
+} from "../code/PullRequestActionsMenu";
 import { pullRequestStateMark } from "../code/pullRequestState";
+import { StatusGlyph } from "../ui/StatusGlyph";
 import { stackJoin, stackPlaceWords } from "../code/stackPlace";
 import {
   touchedIssueIsFinished,
@@ -12,9 +22,10 @@ import { liveStepLine } from "../home/liveStepLine";
 import { ProviderGlyph } from "../providers/ProviderGlyph";
 import { threadRowActivity, type ChatThreadNavigationItem } from "../shell/navigationModel";
 import { describePullRequestSummary } from "../threadBoard/ThreadBoardPullRequestSummaries";
-import { githubPullRequestUrl } from "../threadBoard/githubPullRequestUrl";
+import { pullRequestIdentityIsAddressable } from "../threadBoard/githubPullRequestUrl";
 import { OctantButton, OctantIconButton } from "../ui/base/OctantButton";
-import { CircleCheck, CircleDot, Cpu, ExternalLink, GitBranch, GitFork } from "../ui/icons";
+import { CircleCheck, CircleDot, Cpu, ExternalLink, GitFork } from "../ui/icons";
+import { CheckoutGlyph } from "./CheckoutGlyph";
 import { useContext, type ReactNode } from "react";
 import { ProjectMark } from "./ProjectMark";
 import { SidebarRequestActions } from "./SidebarRequestActions";
@@ -95,9 +106,8 @@ function threadLiveFact(thread: ChatThreadNavigationItem):
       : thread.awaitingKind !== undefined
         ? liveStepLine({ kind: "waiting", reason: thread.awaitingKind }).text
         : undefined;
-  const Icon = state.icon;
   return {
-    mark: Icon === undefined ? null : <Icon aria-hidden="true" size={14} />,
+    mark: <StatusGlyph glyph={state.glyph} size={16} />,
     status: state.status,
     label: state.text,
     ...(step === undefined ? {} : { step }),
@@ -129,7 +139,7 @@ function threadRowFacts(props: {
   }
   if (props.thread.checkoutChip !== undefined) {
     facts.push({
-      mark: <GitBranch aria-hidden="true" size={14} />,
+      mark: <CheckoutGlyph checkout={props.thread.checkoutChip} />,
       key: "checkout",
       label: props.thread.checkoutChip.label,
     });
@@ -139,12 +149,12 @@ function threadRowFacts(props: {
     facts.push({
       mark:
         props.thread.provider === undefined ? (
-          <Cpu aria-hidden="true" size={14} />
+          <Cpu aria-hidden="true" size={16} />
         ) : (
           <ProviderGlyph
             displayName={props.thread.provider.displayName}
             driverKind={props.thread.provider.driverKind}
-            size={14}
+            size={16}
           />
         ),
       key: "provider",
@@ -153,13 +163,13 @@ function threadRowFacts(props: {
   }
   if (props.lineageParentTitle !== undefined) {
     facts.push({
-      mark: <GitFork aria-hidden="true" size={14} />,
+      mark: <GitFork aria-hidden="true" size={16} />,
       key: "lineage",
       label: `Forked from ${props.lineageParentTitle}`,
     });
   } else if (props.thread.lineageParentThreadId !== undefined) {
     facts.push({
-      mark: <GitFork aria-hidden="true" size={14} />,
+      mark: <GitFork aria-hidden="true" size={16} />,
       key: "lineage",
       label: "Forked from a thread no longer available",
     });
@@ -195,9 +205,19 @@ function checksMark(summary: ThreadRowPullRequestSummary): string | undefined {
 function ThreadRowPullRequests(props: {
   readonly actions: ThreadRowActions;
   readonly summaries: ThreadBoardPullRequestSummaries;
+  readonly thread: ChatThreadNavigationItem;
+  readonly threadInView?: boolean;
 }) {
+  const pullRequestActions = usePullRequestActions();
   const openInReview = props.actions.onOpenPullRequest;
   const openOnGithub = props.actions.onOpenPullRequestOnGithub;
+  let codeThreadId: CodeThreadId | undefined;
+  try {
+    codeThreadId = decodeCodeThreadId(props.thread.threadId);
+  } catch {
+    codeThreadId = undefined;
+  }
+  const threadInView = props.threadInView === true && codeThreadId !== undefined;
   const repositories = new Set(
     props.summaries.items.map(
       (summary) => `${summary.identity.repositoryOwner}/${summary.identity.repositoryName}`,
@@ -211,14 +231,21 @@ function ThreadRowPullRequests(props: {
           const number = String(summary.identity.number);
           const repo = `${summary.identity.repositoryOwner}/${summary.identity.repositoryName}`;
           const meta = [repo, ...describePullRequestSummary(summary)].join(" · ");
-          const externalUrl =
-            openOnGithub === undefined ? undefined : githubPullRequestUrl(summary.identity);
+          // Open on GitHub is offered only where the action would open
+          // something: on the Project's host, never a guessed github.com.
+          const offersGithub =
+            openOnGithub === undefined ||
+            (pullRequestActions === undefined
+              ? !pullRequestIdentityIsAddressable(summary.identity)
+              : pullRequestActions.addressOf(summary.identity) === undefined)
+              ? undefined
+              : true;
           const mark = pullRequestStateMark(summary.state);
           const checks = checksMark(summary);
           const reference = (
             <>
               <span className="thread-row-info-card__pr-state" data-pr-state={mark.tone}>
-                <mark.Icon aria-hidden="true" size={14} />
+                <mark.Icon aria-hidden="true" size={16} />
               </span>
               {/* The dot's slot is kept on every line so numbers align down
                   the list whether or not a pull request still has checks. */}
@@ -244,21 +271,18 @@ function ThreadRowPullRequests(props: {
           const tooltip = [
             `#${number} ${summary.title}`,
             meta,
-            ...(openInReview === undefined
-              ? []
-              : [
-                  externalUrl === undefined
-                    ? "Opens in Review."
-                    : "Opens in Review. Cmd-click opens on GitHub.",
-                ]),
+            ...(pullRequestActions !== undefined || openInReview !== undefined
+              ? [
+                  pullRequestActions !== undefined || offersGithub !== undefined
+                    ? "Opens in side panel. Cmd-click opens in system browser."
+                    : "Opens in side panel.",
+                ]
+              : []),
           ].join("\n");
-          return (
-            <span
-              className="thread-row-info-card__pr"
-              data-stack-join={stackJoin(props.summaries.items, index)}
-              key={pullRequestKey(summary.identity)}
-            >
-              {openInReview === undefined ? (
+          const canOpen = pullRequestActions !== undefined || openInReview !== undefined;
+          const rowInner = (
+            <>
+              {!canOpen ? (
                 <span
                   aria-label={`Pull request #${number}: ${summary.title} · ${meta}`}
                   className="thread-row-info-card__pr-reference"
@@ -273,10 +297,18 @@ function ThreadRowPullRequests(props: {
                   className="thread-row-info-card__pr-reference thread-row-info-card__pr-open"
                   onClick={(event) => {
                     if (event.metaKey || event.ctrlKey) {
-                      if (externalUrl !== undefined) openOnGithub?.(summary.identity);
+                      if (pullRequestActions !== undefined) {
+                        pullRequestActions.openInSystemBrowser(summary.identity);
+                      } else if (offersGithub !== undefined) {
+                        openOnGithub?.(summary.identity);
+                      }
                       return;
                     }
-                    openInReview(summary.identity);
+                    if (pullRequestActions !== undefined) {
+                      pullRequestActions.openInSidePanel(summary.identity, summary.title);
+                    } else {
+                      openInReview?.(summary.identity);
+                    }
                   }}
                   title={tooltip}
                   type="button"
@@ -285,7 +317,16 @@ function ThreadRowPullRequests(props: {
                   {reference}
                 </OctantButton>
               )}
-              {externalUrl === undefined ? null : (
+              {pullRequestActions !== undefined ? (
+                <PullRequestMoreMenu
+                  linkedToThread={threadInView}
+                  pullRequest={summary.identity}
+                  {...(codeThreadId === undefined ? {} : { threadId: codeThreadId })}
+                  title={summary.title}
+                  triggerClassName="thread-row-info-card__pr-github"
+                  triggerLabel={`More for pull request #${number}`}
+                />
+              ) : offersGithub === undefined ? null : (
                 <OctantIconButton
                   className="thread-row-info-card__pr-github"
                   label={`Open #${number} on GitHub`}
@@ -294,10 +335,34 @@ function ThreadRowPullRequests(props: {
                   type="button"
                   variant="bare"
                 >
-                  <ExternalLink aria-hidden="true" size={14} />
+                  <ExternalLink aria-hidden="true" size={16} />
                 </OctantIconButton>
               )}
-            </span>
+            </>
+          );
+          const spanProps = {
+            className: "thread-row-info-card__pr",
+            "data-stack-join": stackJoin(props.summaries.items, index),
+          };
+          if (pullRequestActions === undefined) {
+            return (
+              <span {...spanProps} key={pullRequestKey(summary.identity)}>
+                {rowInner}
+              </span>
+            );
+          }
+          return (
+            <PullRequestContextMenu
+              key={pullRequestKey(summary.identity)}
+              linkedToThread={threadInView}
+              pullRequest={summary.identity}
+              render={<span {...spanProps} />}
+              stopPropagation
+              {...(codeThreadId === undefined ? {} : { threadId: codeThreadId })}
+              title={summary.title}
+            >
+              {rowInner}
+            </PullRequestContextMenu>
           );
         })}
       </span>
@@ -355,7 +420,7 @@ function ThreadRowIssueList(props: {
                 title={line.name}
               >
                 <span className="thread-row-info-card__pr-state" data-pr-state={state}>
-                  <Icon aria-hidden="true" size={14} />
+                  <Icon aria-hidden="true" size={16} />
                 </span>
                 <span className="thread-row-info-card__pr-number">{reference}</span>
                 {line.kind === "linked" ? null : (
@@ -394,6 +459,7 @@ export function ThreadRowInfoCard(props: {
   readonly lineageParentTitle?: string;
   readonly projectName: string | undefined;
   readonly thread: ChatThreadNavigationItem;
+  readonly threadInView?: boolean;
 }) {
   const states = threadRowStates(props.thread);
   const issues = threadCardIssues(props.thread);
@@ -446,7 +512,12 @@ export function ThreadRowInfoCard(props: {
       {props.thread.pullRequests === undefined ||
       (props.thread.pullRequests.items.length === 0 &&
         props.thread.pullRequests.hiddenCount === 0) ? null : (
-        <ThreadRowPullRequests actions={props.actions} summaries={props.thread.pullRequests} />
+        <ThreadRowPullRequests
+          actions={props.actions}
+          summaries={props.thread.pullRequests}
+          thread={props.thread}
+          {...(props.threadInView === true ? { threadInView: true } : {})}
+        />
       )}
       {issues.length === 0 ? null : (
         <ThreadRowIssueList

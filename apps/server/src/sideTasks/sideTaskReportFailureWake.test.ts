@@ -9,6 +9,14 @@ const report = {
   kind: "side-task-report",
   reportIds: ["00000000-0000-4000-8000-0000000000cc"],
 } as unknown as ThreadDeliveryMark;
+const remoteResult = {
+  kind: "delegation-result",
+  requestIds: ["00000000-0000-4000-8000-0000000000ff"],
+} as unknown as ThreadDeliveryMark;
+const helperQuestion = {
+  kind: "helper-question",
+  requests: [{ runId: "00000000-0000-4000-8000-0000000000d1", requestId: "q-1" }],
+} as unknown as ThreadDeliveryMark;
 const managed = {
   kind: "agent-result",
   runId: "00000000-0000-4000-8000-0000000000dd",
@@ -115,6 +123,59 @@ describe("a report's turn that fails", () => {
   ])("ends the %s parent's snooze", async (mode, event) => {
     await expect(woken(event, report)).resolves.toEqual([mode]);
   });
+
+  it.each([
+    ["work", work("failed")],
+    ["code", code(failedResult)],
+  ])(
+    "ends the %s parent's snooze when a remote helper's result turn fails",
+    async (mode, event) => {
+      await expect(woken(event, remoteResult)).resolves.toEqual([mode]);
+    },
+  );
+
+  it.each([
+    ["chat", chat("failed")],
+    ["work", work("failed")],
+    ["code", code(failedResult)],
+  ])("ends the %s parent's snooze when a helper-question turn fails", async (mode, event) => {
+    await expect(woken(event, helperQuestion)).resolves.toEqual([mode]);
+  });
+
+  it.each([
+    [
+      "chat",
+      {
+        ...chatReportCreated,
+        payload: {
+          ...chatReportCreated.payload,
+          turn: { ...chatReportCreated.payload.turn, delivery: { kind: "helper-question" } },
+        },
+      },
+      chat("interrupted"),
+    ],
+    [
+      "code",
+      code({ kind: "conversation-turn-started", delivery: { kind: "helper-question" } }),
+      code({ kind: "operation-state", state: "interrupted" }),
+    ],
+  ])(
+    "ends the %s parent's snooze when a helper-question turn this host started is interrupted",
+    async (mode, start, end) => {
+      const wakes: string[] = [];
+      const service = new SideTaskReportFailureWake({
+        chatTurnMark: () => helperQuestion,
+        workTurnMark: () => helperQuestion,
+        codeTurnMark: () => helperQuestion,
+        wakeChat: () => wakes.push("chat"),
+        wakeWork: () => wakes.push("work"),
+        wakeCode: () => wakes.push("code"),
+      });
+      service.onCommittedEvents([start as EventEnvelope, end as EventEnvelope]);
+      await Promise.resolve();
+      expect(wakes).toEqual([mode]);
+    },
+  );
 
   it.each([
     ["a completed Chat turn", chat("completed")],

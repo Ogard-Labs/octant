@@ -22,6 +22,9 @@ import { formatScreenshotSafeLabel } from "../security/screenshotSafeLabel";
 import { mobileSpacing, mobileTypography } from "../theme/tokens";
 import { useTheme } from "../../design-system/theme";
 import { fonts } from "../../design-system/tokens";
+import { ASK_PRESENTATION } from "@octant/theme/status-presentation";
+import { Icon } from "../ui/Icon";
+import { STATUS_GLYPH_ICONS, statusInk } from "../ui/statusPresentation";
 
 const RUNNING_GUIDE_REFRESH_MS = 3_000;
 
@@ -259,9 +262,14 @@ export function PullRequestReviewPanel(props: PullRequestReviewPanelProps) {
           ...mobileTypography.body,
           color: colors.textSecondary,
         },
-        warning: {
+        // A caution that asks nothing of the person: the reading ink, set apart
+        // by the warning glyph in the strong ink rather than by amber.
+        caution: { flexDirection: "row", alignItems: "flex-start", gap: mobileSpacing.sm },
+        cautionMark: { marginTop: 3 },
+        cautionText: {
           ...mobileTypography.body,
-          color: colors.warning,
+          flex: 1,
+          color: colors.textPrimary,
         },
         error: {
           ...mobileTypography.body,
@@ -307,9 +315,11 @@ export function PullRequestReviewPanel(props: PullRequestReviewPanelProps) {
           color: colors.textPrimary,
           fontWeight: "500",
         },
+        // A decision waits on the person: its glyph is amber, its word is not.
+        decision: { flexDirection: "row", alignItems: "center", gap: 4 },
         decisionBadge: {
           ...mobileTypography.caption,
-          color: colors.warning,
+          color: colors.textSecondary,
           fontWeight: "600",
         },
         anchors: {
@@ -345,6 +355,9 @@ export function PullRequestReviewPanel(props: PullRequestReviewPanelProps) {
         },
       }),
     [colors],
+  );
+  const cautionMark = (
+    <Icon color={colors.textStrong} name="warning-outline" size={16} style={styles.cautionMark} />
   );
 
   if (busy && review === undefined) {
@@ -408,17 +421,23 @@ export function PullRequestReviewPanel(props: PullRequestReviewPanelProps) {
           {anchor === undefined ? "" : ` · ${anchorRangeLabel(anchor)}`}
         </Text>
         {anchor !== undefined && !anchorVerified ? (
-          <Text style={styles.warning} testID="mobile-pr-file-anchor-stale">
-            {guideView?.stale === true
-              ? `Written for an older push (${anchorRangeLabel(anchor)} may have moved), so no lines are highlighted here.`
-              : `Guide freshness is unknown (${anchorRangeLabel(anchor)} may have moved), so no lines are highlighted here.`}
-          </Text>
+          <View style={styles.caution}>
+            {cautionMark}
+            <Text style={styles.cautionText} testID="mobile-pr-file-anchor-stale">
+              {guideView?.stale === true
+                ? `Written for an older push (${anchorRangeLabel(anchor)} may have moved), so no lines are highlighted here.`
+                : `Guide freshness is unknown (${anchorRangeLabel(anchor)} may have moved), so no lines are highlighted here.`}
+            </Text>
+          </View>
         ) : null}
         {diffState.status === "ready" && diffState.truncated ? (
-          <Text style={styles.warning} testID="mobile-pr-file-truncated">
-            The pull request diff hit the phone&apos;s diff limit; later changes or anchor lines may
-            be missing. Open the desktop host for the full patch.
-          </Text>
+          <View style={styles.caution}>
+            {cautionMark}
+            <Text style={styles.cautionText} testID="mobile-pr-file-truncated">
+              The pull request diff hit the phone&apos;s diff limit; later changes or anchor lines
+              may be missing. Open the desktop host for the full patch.
+            </Text>
+          </View>
         ) : null}
         {diffState.status === "loading" ? (
           <ActivityIndicator color={colors.accent} />
@@ -500,9 +519,12 @@ export function PullRequestReviewPanel(props: PullRequestReviewPanelProps) {
         ) : guideView === undefined ? null : (
           <>
             {guideView.stale ? (
-              <Text style={styles.warning} testID="mobile-pr-guide-stale">
-                Written for an older push.
-              </Text>
+              <View style={styles.caution}>
+                {cautionMark}
+                <Text style={styles.cautionText} testID="mobile-pr-guide-stale">
+                  Written for an older push.
+                </Text>
+              </View>
             ) : guide !== undefined && review.headSha === undefined ? (
               <Text style={styles.help} testID="mobile-pr-guide-freshness-unknown">
                 Guide freshness could not be checked against the latest push.
@@ -532,12 +554,19 @@ export function PullRequestReviewPanel(props: PullRequestReviewPanelProps) {
                         {stopIndex + 1}. {stop.title}
                       </Text>
                       {stop.needsDecision ? (
-                        <Text
-                          style={styles.decisionBadge}
-                          testID={`mobile-pr-guide-decision-${stop.id}`}
-                        >
-                          Needs your decision
-                        </Text>
+                        <View style={styles.decision}>
+                          <Icon
+                            color={statusInk(ASK_PRESENTATION["user-input"].tone, colors)}
+                            name={STATUS_GLYPH_ICONS[ASK_PRESENTATION["user-input"].glyph]}
+                            size={14}
+                          />
+                          <Text
+                            style={styles.decisionBadge}
+                            testID={`mobile-pr-guide-decision-${stop.id}`}
+                          >
+                            Needs your decision
+                          </Text>
+                        </View>
                       ) : null}
                     </View>
                     {stop.why.length === 0 ? null : <Text style={styles.help}>{stop.why}</Text>}

@@ -33,9 +33,65 @@ describe("Octant's own limits in Settings", () => {
     expect(screen.getByText(/A recurring wake-up may fire as often as every minute/)).toBeTruthy();
     expect(
       screen.getByText(
-        /An automation you asked for starts enabled at every level, and below Full access a suggested one waits for you to confirm its card\./,
+        /An automation you asked for starts enabled; under Strict or once its thread has read outside content, it starts paused unless its thread runs at Full access with this switch on\. Outside Strict, one asked for in a Chat that has read outside content waits for your card\. Below Full access a suggested one starts paused, or waits for your card under Strict\./,
       ),
     ).toBeInTheDocument();
+  });
+
+  it("shows the switch that makes an agent's in-thread routine wait for a card", async () => {
+    const onSettingsChange = vi.fn();
+    render(
+      <OctantLimitsSettings
+        focusedSetting={undefined}
+        onSettingsChange={onSettingsChange}
+        settings={defaultShellSettings()}
+      />,
+    );
+    const toggle = screen.getByRole("switch", {
+      name: "Confirm automations an agent repeats in its own thread",
+    });
+    expect(toggle).not.toBeChecked();
+    expect(
+      screen.getByText(
+        "An agent that sets up a repeating automation in its own thread waits for you to confirm its card.",
+      ),
+    ).toBeInTheDocument();
+    await userEvent.setup().click(toggle);
+    expect(onSettingsChange).toHaveBeenLastCalledWith({ agentInThreadRoutinesWaitForCard: true });
+  });
+
+  it("sets the Browser recording frame rate to 60", async () => {
+    const user = userEvent.setup();
+    const onSettingsChange = vi.fn();
+    render(
+      <OctantLimitsSettings
+        focusedSetting={undefined}
+        onSettingsChange={onSettingsChange}
+        settings={defaultShellSettings()}
+      />,
+    );
+    const rate = screen.getByRole("combobox", { name: "Browser recording, frames a second" });
+    expect(rate).toHaveTextContent("30");
+    await user.click(rate);
+    await user.click(await screen.findByRole("option", { name: "60" }));
+    expect(onSettingsChange).toHaveBeenLastCalledWith({ browserRecordingFrameRate: 60 });
+  });
+
+  it("lifts the Browser recording size limit to 200 MiB", async () => {
+    const user = userEvent.setup();
+    const onSettingsChange = vi.fn();
+    render(
+      <OctantLimitsSettings
+        focusedSetting={undefined}
+        onSettingsChange={onSettingsChange}
+        settings={defaultShellSettings()}
+      />,
+    );
+    const limit = screen.getByRole("combobox", { name: "Browser recording, size limit" });
+    expect(limit).toHaveTextContent("50 MiB");
+    await user.click(limit);
+    await user.click(await screen.findByRole("option", { name: "200 MiB" }));
+    expect(onSettingsChange).toHaveBeenLastCalledWith({ browserRecordingSizeLimitMegabytes: 200 });
   });
 
   it("names the default beside a limit once it has been changed from it", () => {
@@ -130,5 +186,37 @@ describe("Octant's own limits in Settings", () => {
     await user.clear(waitInput);
     await user.type(waitInput, "11");
     expect(onSettingsChange).toHaveBeenLastCalledWith({ browserWaitLimitMinutes: 11 });
+  });
+
+  it("changes the picker's property reads and depth on Settings › Limits", async () => {
+    const onSettingsChange = vi.fn();
+    render(
+      <OctantLimitsSettings
+        focusedSetting={undefined}
+        onSettingsChange={onSettingsChange}
+        settings={defaultShellSettings()}
+      />,
+    );
+    expect(
+      screen
+        .getByRole("group", { name: "Property reads per picked element setting" })
+        .querySelector(".setrow-default"),
+    ).toHaveTextContent("Default 32");
+    expect(
+      screen
+        .getByRole("group", { name: "Objects deep per picked element setting" })
+        .querySelector(".setrow-default"),
+    ).toHaveTextContent("Default 8");
+
+    const user = userEvent.setup();
+    for (const [label, nextValue, patch] of [
+      ["Property reads per picked element", "64", { pickComponentPropertyReads: 64 }],
+      ["Objects deep per picked element", "12", { pickComponentDepth: 12 }],
+    ] as const) {
+      const input = screen.getByRole("spinbutton", { name: label });
+      await user.clear(input);
+      await user.type(input, nextValue);
+      expect(onSettingsChange).toHaveBeenLastCalledWith(patch);
+    }
   });
 });

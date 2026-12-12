@@ -3,6 +3,7 @@ import type {
   AutomationDefinitionDraft,
   AutomationMissedRunPolicy,
   AutomationMode,
+  AutomationTargetPolicy,
 } from "@octant/contracts";
 import { environmentLabel } from "@octant/client-runtime/environment-selection";
 import { useEffect, useId, useMemo, useRef, useState } from "react";
@@ -13,7 +14,8 @@ import { OctantSelectField } from "../ui/base/OctantSelect";
 import { OctantTextarea } from "../ui/base/OctantTextarea";
 import { OctantToggleGroup, OctantToggleGroupItem } from "../ui/base/OctantToggleGroup";
 import {
-  automationRunLevelOptionsFor,
+  AUTOMATION_FOLLOW_THREAD_OPTION,
+  AUTOMATION_RUN_LEVEL_OPTIONS,
   automationAuthoritySummary,
   automationModeLabel,
   buildAutomationDraft,
@@ -46,15 +48,21 @@ export interface AutomationDefinitionEditorProps {
   /** Parsed values carried forward from the routine composer. */
   readonly initialRequestDraft?: RoutineRequestDraft;
   readonly onCancel: () => void;
-  /** Returns a bounded failure message to display, or undefined on success. */
-  readonly onSubmit: (draft: AutomationDefinitionDraft) => Promise<string | undefined>;
+  /**
+   * Returns a bounded failure message to display, or undefined on success.
+   * `placement` names the thread a routine is moved into, which the host
+   * checks before it runs there; absent, a routine keeps the thread it has.
+   */
+  readonly onSubmit: (
+    draft: AutomationDefinitionDraft,
+    placement?: { readonly targetThreadId: string },
+  ) => Promise<string | undefined>;
   /** Injectable strict-UTC clock for deterministic confirmation instants. */
   readonly now?: () => string;
   /** Injectable UUID source for delivery-target revision identifiers. */
   readonly generateId?: () => string;
 }
 
-const FULL_ACCESS_NOTE = "Automations cannot use Full access. Pick a profile that asks first.";
 const SERVER_FILE_TRIGGER_NOTE =
   "A file automation watches a folder on this computer, so a Project on a server offers no file trigger.";
 
@@ -67,7 +75,6 @@ function executionProfileEligible(
   projectId: string,
 ): boolean {
   return (
-    option.receipt.executionPolicy !== "full-access" &&
     String(option.receipt.hostId) === hostId &&
     option.receipt.mode === mode &&
     (projectId === "" || String(option.receipt.projectId) === projectId)
@@ -78,10 +85,7 @@ function authorityProfileEligible(
   option: AutomationAuthorityProfileOption,
   mode: AutomationMode,
 ): boolean {
-  const { requested, effective } = option.receipt;
-  if (requested.executionPolicy === "full-access" || effective.executionPolicy === "full-access") {
-    return false;
-  }
+  const { effective } = option.receipt;
   // Every Work turn holds the shell and Git, so a Work routine runs only under
   // a profile that grants them; one without them would never run. A Chat
   // routine keeps Chat's authority, so a profile that grants a folder, a
@@ -105,6 +109,9 @@ export function AutomationDefinitionEditor(props: AutomationDefinitionEditorProp
     confirm: useId(),
     runLevel: useId(),
     runLevelNote: useId(),
+    eachRun: useId(),
+    thread: useId(),
+    fresh: useId(),
     merge: useId(),
     mergeNote: useId(),
   };
@@ -145,8 +152,27 @@ export function AutomationDefinitionEditor(props: AutomationDefinitionEditorProp
   const [mergesItsPullRequests, setMergesItsPullRequests] = useState(
     initial?.agentMerge === "allowed",
   );
-  const [runLevel, setRunLevel] = useState<AutomationRunLevelChoice>(
-    initial?.projectLevel === "opted-in" ? "project" : (initial?.runLevel ?? "ask-first"),
+  const [targetPolicy, setTargetPolicy] = useState<AutomationTargetPolicy>(
+    initial?.targetPolicy ?? "new-thread",
+  );
+  const initialThreadId =
+    initial?.targetPolicy === "same-thread" && initial.originThreadId !== undefined
+      ? String(initial.originThreadId)
+      : "";
+  const [targetThreadId, setTargetThreadId] = useState(initialThreadId);
+  // The routine's own thread belongs to its first mode and Project; picked
+  // elsewhere it would hold a thread outside its Project.
+  const currentThreadId =
+    initial !== undefined && mode === initial.mode && projectId === String(initial.projectId)
+      ? initialThreadId
+      : "";
+  const [freshSessionEachRun, setFreshSessionEachRun] = useState(
+    initial?.sessionPolicy === "fresh-each-run",
+  );
+  // Absent until the person picks one, so a routine moved into a thread
+  // follows that thread's level and one moved out asks first.
+  const [runLevel, setRunLevel] = useState<AutomationRunLevelChoice | undefined>(
+    initial?.projectLevel === "opted-in" ? "project" : initial?.runLevel,
   );
   const [issues, setIssues] = useState<readonly string[]>([]);
   const [serverMessage, setServerMessage] = useState<string | undefined>(undefined);
@@ -219,19 +245,6 @@ export function AutomationDefinitionEditor(props: AutomationDefinitionEditorProp
     return eligible;
   }, [catalog.authorityProfiles, initial, mode]);
 
-  const anyFullAccessExcluded = useMemo(
-    () =>
-      catalog.executionProfiles.some(
-        (option) => option.receipt.executionPolicy === "full-access",
-      ) ||
-      catalog.authorityProfiles.some(
-        (option) =>
-          option.receipt.requested.executionPolicy === "full-access" ||
-          option.receipt.effective.executionPolicy === "full-access",
-      ),
-    [catalog.authorityProfiles, catalog.executionProfiles],
-  );
-
   const selectedProject = projectOptions.find((project) => String(project.projectId) === projectId);
   const onServer = selectedProject?.serverLocation !== undefined;
   const selectedExecution = executionOptions.find(
@@ -252,15 +265,35 @@ export function AutomationDefinitionEditor(props: AutomationDefinitionEditorProp
     setProjectId("");
     setExecutionProfileId("");
     setAuthorityProfileId("");
+    setTargetThreadId("");
+    if (nextMode === "chat")
+      setTargetPolicy(initial?.mode === "chat" ? initial.targetPolicy : "new-thread");
   }
 
-  const runLevelOptions = automationRunLevelOptionsFor(trigger);
-  const runLevelShown = runLevelOptions.some((option) => option.id === runLevel)
-    ? runLevel
-    : "ask-first";
+  const inThread = targetPolicy === "same-thread";
+  const threadOptions = (catalog.threads ?? []).filter(
+    (thread) => thread.mode === mode && thread.projectId === projectId,
+  );
+  // A run in a thread takes either a mode of its own or its thread's; its
+  // Project's mode never reaches it, so a stored one reads as the thread's.
+  const runLevelOptions = inThread
+    ? [
+        AUTOMATION_FOLLOW_THREAD_OPTION,
+        ...AUTOMATION_RUN_LEVEL_OPTIONS.filter((option) => option.id !== "project"),
+      ]
+    : AUTOMATION_RUN_LEVEL_OPTIONS;
+  const runLevelDefault: AutomationRunLevelChoice = inThread ? "thread" : "ask-first";
+  const runLevelShown =
+    runLevel !== undefined && runLevelOptions.some((option) => option.id === runLevel)
+      ? runLevel
+      : runLevelDefault;
 
   async function submit() {
     setServerMessage(undefined);
+    if (inThread && targetThreadId === "") {
+      setIssues(["Pick the thread each run continues in."]);
+      return;
+    }
     const result = buildAutomationDraft({
       displayName,
       taskPrompt,
@@ -274,7 +307,10 @@ export function AutomationDefinitionEditor(props: AutomationDefinitionEditorProp
       deliveryTargetSummary: targetSummary,
       deliveryTargetConfirmed: targetConfirmed,
       runLevel: runLevelShown,
+      targetPolicy,
+      freshSessionEachRun,
       mergesItsPullRequests,
+      ...(initial?.playbookName === undefined ? {} : { playbookName: initial.playbookName }),
       ...(initial === undefined
         ? {}
         : { previousDeliveryTargetRevision: initial.deliveryTarget.revision }),
@@ -289,7 +325,11 @@ export function AutomationDefinitionEditor(props: AutomationDefinitionEditorProp
     setIssues([]);
     setSubmitting(true);
     try {
-      const failure = await props.onSubmit(result.draft);
+      // Only a move names a thread: the host checks it then, and an edit that
+      // keeps the routine's thread leaves that check where it was.
+      const moved =
+        inThread && (initial?.targetPolicy !== "same-thread" || targetThreadId !== currentThreadId);
+      const failure = await props.onSubmit(result.draft, moved ? { targetThreadId } : undefined);
       if (failure !== undefined) setServerMessage(failure);
     } finally {
       setSubmitting(false);
@@ -407,6 +447,7 @@ export function AutomationDefinitionEditor(props: AutomationDefinitionEditorProp
           onValueChange={(value) => {
             setProjectId(value);
             setExecutionProfileId("");
+            setTargetThreadId("");
             const next = projectOptions.find((project) => String(project.projectId) === value);
             if (next?.serverLocation !== undefined && trigger.kind === "file-arrival")
               setTrigger((previous) => ({ ...previous, kind: "once" }));
@@ -477,9 +518,6 @@ export function AutomationDefinitionEditor(props: AutomationDefinitionEditorProp
             No access profiles fit this choice.
           </p>
         ) : null}
-        {anyFullAccessExcluded ? (
-          <p className="automation-editor__note">{FULL_ACCESS_NOTE}</p>
-        ) : null}
       </div>
 
       <RoutineScheduleFields
@@ -504,13 +542,70 @@ export function AutomationDefinitionEditor(props: AutomationDefinitionEditorProp
           value={targetSummary}
         />
         <p className="automation-editor__note">
-          {mode === "chat"
-            ? "Each run starts a new Chat thread to deliver this."
-            : mode === "work"
-              ? "Each run starts a new thread to deliver this. It is Done when you mark it Done."
-              : "Each run starts a new thread to deliver this. It is Done when this is delivered."}
+          {inThread
+            ? "Each run is a new turn in its thread to deliver this."
+            : mode === "chat"
+              ? "Each run starts a new Chat thread to deliver this."
+              : mode === "work"
+                ? "Each run starts a new thread to deliver this. It is Done when you mark it Done."
+                : "Each run starts a new thread to deliver this. It is Done when this is delivered."}
         </p>
       </div>
+
+      <div className="automation-editor__field">
+        <label htmlFor={ids.eachRun}>Each run</label>
+        <OctantSelectField
+          className="select"
+          id={ids.eachRun}
+          onValueChange={(value) => setTargetPolicy(value as AutomationTargetPolicy)}
+          options={[
+            { id: "new-thread", label: "Starts a new thread" },
+            { id: "same-thread", label: "Continues in a thread" },
+          ]}
+          value={targetPolicy}
+        />
+      </div>
+      {inThread ? (
+        <div className="automation-editor__field">
+          <label htmlFor={ids.thread}>Thread</label>
+          <OctantSelectField
+            className="select"
+            id={ids.thread}
+            onValueChange={setTargetThreadId}
+            options={[
+              { id: "", label: "Choose a thread" },
+              ...(currentThreadId !== "" &&
+              !threadOptions.some((thread) => thread.threadId === currentThreadId)
+                ? [{ id: currentThreadId, label: "Current thread" }]
+                : []),
+              ...threadOptions.map((thread) => ({ id: thread.threadId, label: thread.title })),
+            ]}
+            value={targetThreadId}
+          />
+          {threadOptions.length === 0 && currentThreadId === "" ? (
+            <p className="automation-editor__note" role="status">
+              This Project has no open {automationModeLabel(mode)} threads.
+            </p>
+          ) : null}
+        </div>
+      ) : null}
+
+      {inThread && trigger.kind !== "once" ? (
+        <>
+          <div className="automation-editor__field automation-editor__confirmation">
+            <OctantCheckbox
+              checked={freshSessionEachRun}
+              id={ids.fresh}
+              onChange={(event) => setFreshSessionEachRun(event.target.checked)}
+            />
+            <label htmlFor={ids.fresh}>Start a fresh session each run</label>
+          </div>
+          <p className="automation-editor__note">
+            Each run starts on a clean session in its thread; the next message there continues from
+            the latest run.
+          </p>
+        </>
+      ) : null}
 
       {mode === "chat" ? (
         <p className="automation-editor__note">
@@ -528,9 +623,11 @@ export function AutomationDefinitionEditor(props: AutomationDefinitionEditorProp
             value={runLevelShown}
           />
           <p className="automation-editor__note" id={ids.runLevelNote}>
-            A run never uses a higher mode than the Project&apos;s new threads start in. Full access
-            means no sandbox and no prompts, so a run may change files and run commands with nobody
-            asked. Ask first, every run asks.
+            {inThread
+              ? "Follow the thread runs each turn at its thread's mode when it runs, Full access included if the thread is raised to it. Any other mode picked here is the one each run uses, above or below its thread's. "
+              : "A run uses the mode picked here, even above the Project's. "}
+            Full access means no sandbox and no prompts, so a run may change files and run commands
+            with nobody asked. Ask first, every run asks.
           </p>
         </div>
       )}

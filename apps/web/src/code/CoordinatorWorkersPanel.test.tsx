@@ -1,16 +1,24 @@
-import { render, screen, within } from "@testing-library/react";
+import { render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { describe, expect, it, vi } from "vitest";
 import {
+  CoordinatorMenu,
   CoordinatorWorkerCards,
-  CoordinatorWorkersPanel,
   CoordinatorWorkersPanelSlot,
   CoordinatorWorkersToggle,
   WorkerOfStrip,
 } from "./CoordinatorWorkersPanel";
+import CoordinatorWorkersPanel from "./CoordinatorWorkersSidePanel";
 import type { CoordinatorWorkerRow } from "./coordinatorWorkerPanel";
 
 const NOW = Date.parse("2026-11-15T12:00:00.000Z");
+const menuProps = {
+  thread: { threadId: "c", title: "Backlog", coordinator: true, messageWake: true },
+  actions: {},
+  serverUrl: "http://127.0.0.1:1",
+  windowCapability: "cap",
+  onOpenModelRouting: vi.fn(),
+};
 
 function row(id: string, state: CoordinatorWorkerRow["state"], extra = {}): CoordinatorWorkerRow {
   return {
@@ -67,6 +75,79 @@ describe("the coordinator's Workers panel", () => {
     expect(onOpenWorker).toHaveBeenCalledWith("d1");
   });
 
+  it("keeps Workers visible and offers conditions, limits, wake and model routing in the Coordinator menu", async () => {
+    const user = userEvent.setup();
+    const onEditCoordinatorBounds = vi.fn();
+    const onSetMessageWake = vi.fn();
+    const onOpenModelRouting = vi.fn();
+    render(
+      <>
+        <CoordinatorWorkersToggle coordinatorThreadId="c" needsYouCount={1} workerCount={3} />
+        <CoordinatorMenu
+          {...menuProps}
+          actions={{ onEditCoordinatorBounds, onSetMessageWake }}
+          doneWhenCount={2}
+          onOpenModelRouting={onOpenModelRouting}
+        />
+      </>,
+    );
+    expect(screen.getByRole("button", { name: /Workers.*1 need you/ })).toBeVisible();
+    expect(screen.queryByText(/Done when|Playbooks/)).toBeNull();
+    const trigger = screen.getByRole("button", { name: "Coordinator" });
+    trigger.focus();
+    await user.keyboard("{ArrowDown}");
+    const menu = await screen.findByRole("menu", { name: "Coordinator" });
+    const doneWhen = within(menu).getByRole("menuitem", { name: /Limits and Done when.*2/ });
+    await waitFor(() => expect(doneWhen).toHaveFocus());
+    await user.keyboard("{Enter}");
+    expect(onEditCoordinatorBounds).toHaveBeenCalledWith("c");
+    await waitFor(() => expect(trigger).toHaveFocus());
+    await user.click(trigger);
+    const wake = await screen.findByRole("menuitemcheckbox", {
+      name: "Wake when a message arrives",
+    });
+    expect(wake).toBeChecked();
+    await user.click(wake);
+    expect(onSetMessageWake).toHaveBeenCalledWith("c", false);
+    await user.click(await screen.findByRole("menuitem", { name: /Model routing/ }));
+    expect(onOpenModelRouting).toHaveBeenCalledOnce();
+  });
+
+  it("keeps the board designation's Playbooks and wake switch without offering personal limits or conditions", async () => {
+    const user = userEvent.setup();
+    render(
+      <CoordinatorMenu
+        {...menuProps}
+        thread={{ ...menuProps.thread, planner: true }}
+        actions={{ onEditCoordinatorBounds: vi.fn(), onSetMessageWake: vi.fn() }}
+        doneWhenCount={2}
+      />,
+    );
+    await user.click(screen.getByRole("button", { name: "Coordinator" }));
+    const menu = await screen.findByRole("menu", { name: "Coordinator" });
+    expect(within(menu).getByRole("menuitem", { name: "Playbooks" })).toBeVisible();
+    expect(within(menu).getByRole("menuitemcheckbox")).toBeChecked();
+    expect(within(menu).queryByText(/Done when|Coordinator limits|Stop coordinating/)).toBeNull();
+  });
+
+  it("opens Playbooks from the menu and gives focus back to Coordinator when the dialog closes", async () => {
+    const user = userEvent.setup();
+    // The dialog's read fails here; the dialog still opens and closes.
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async () => new Response("{}", { status: 500 })),
+    );
+    render(<CoordinatorMenu {...menuProps} />);
+    const trigger = screen.getByRole("button", { name: "Coordinator" });
+    await user.click(trigger);
+    await user.click(await screen.findByRole("menuitem", { name: "Playbooks" }));
+    const dialog = await screen.findByRole("dialog", { name: "Playbooks" });
+    await user.click(within(dialog).getByRole("button", { name: "Close playbooks" }));
+    expect(screen.queryByRole("dialog", { name: "Playbooks" })).toBeNull();
+    await waitFor(() => expect(trigger).toHaveFocus());
+    vi.unstubAllGlobals();
+  });
+
   it("opens from the pane header's Workers button, says who needs you, and closes", async () => {
     render(
       <>
@@ -83,7 +164,7 @@ describe("the coordinator's Workers panel", () => {
     expect(button).toHaveAccessibleName(/2 need you/);
     expect(screen.queryByRole("complementary")).toBeNull();
     await userEvent.click(button);
-    expect(screen.getByRole("complementary", { name: "Workers of Backlog" })).toBeVisible();
+    expect(await screen.findByRole("complementary", { name: "Workers of Backlog" })).toBeVisible();
     await userEvent.click(screen.getByRole("button", { name: "Close Workers" }));
     expect(screen.queryByRole("complementary")).toBeNull();
   });

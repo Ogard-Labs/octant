@@ -1,4 +1,4 @@
-import { mkdirSync, mkdtempSync, realpathSync, rmSync } from "node:fs";
+import { mkdirSync, mkdtempSync, realpathSync, rmSync, symlinkSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { Effect } from "effect";
@@ -190,6 +190,21 @@ describe("reading a thread's provider mentions for the composer @ menu", () => {
       projectRoot: join(f.root, "packages/app"),
       nativeSetup: expect.objectContaining({ skills: true }),
     });
+  });
+
+  it("never reads Project skills through a Work root an agent replaced with a link", async () => {
+    const elsewhere = makeFolder("packages/app");
+    const parent = makeFolder();
+    const root = join(parent, "plan");
+    symlinkSync(elsewhere, root);
+    const f = fixture({ projectType: "work", root });
+    const result = await readThreadProviderMentions(f.sources, windowId, {
+      kind: "mentions",
+      mode: "work",
+      threadId: String(workThreadId),
+    });
+    expect(result).toEqual({ status: "ok", mentions: accountMentions });
+    expect(f.listMentions).not.toHaveBeenCalled();
   });
 
   it("never lists local Project skills for a server Project or remote checkout", async () => {

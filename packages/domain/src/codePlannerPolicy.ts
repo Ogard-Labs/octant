@@ -62,10 +62,16 @@ function requireActiveCodeProject(
     return refusal("project-unavailable", "The Project was not found.");
   }
   if (project.type !== "code") {
-    return refusal("project-unavailable", "Only a Code Project can designate a planner thread.");
+    return refusal(
+      "project-unavailable",
+      "Only a Code Project can designate a coordinator for board surveys.",
+    );
   }
   if (project.lifecycle !== "active") {
-    return refusal("project-unavailable", "An archived Project cannot change its planner.");
+    return refusal(
+      "project-unavailable",
+      "An archived Project cannot change its board survey designation.",
+    );
   }
   return { status: "ok", project };
 }
@@ -98,25 +104,25 @@ export function decideCodePlannerDesignation(input: {
   if (String(input.thread.projectId) !== String(project.project.id)) {
     return refusal(
       "thread-in-another-project",
-      "A planner thread must belong to the Project it plans.",
+      "The designated coordinator must belong to this Project.",
     );
   }
   if (input.thread.lifecycle === "archived") {
-    return refusal("thread-archived", "An archived thread cannot be the planner.");
+    return refusal("thread-archived", "An archived thread cannot survey the board.");
   }
   if (input.currentDesignation?.kind === "designated") {
     // One planner per Project, full stop: re-designating even the same thread
     // refuses so a stale window learns the designation it holds is current.
     return refusal(
       "planner-already-designated",
-      "This Project already has a planner thread. Undesignate it first.",
+      "This Project already has a coordinator for board surveys. Remove that designation first.",
     );
   }
   const coordinatorFacts = input.coordinatorFacts;
   if (coordinatorFacts?.startedByCoordinator === true) {
     return refusal(
       "thread-is-worker",
-      "A worker thread cannot be the planner; its coordinator directs it.",
+      "A worker cannot be designated for board surveys. Its coordinator directs it.",
     );
   }
   const coordinatorLimit = coordinatorFacts?.coordinatorLimit ?? MAX_COORDINATORS_PER_PROJECT;
@@ -127,7 +133,7 @@ export function decideCodePlannerDesignation(input: {
   ) {
     return refusal(
       "coordinator-limit-reached",
-      `The planner counts as a coordinator, and a Code Project may have at most ${String(coordinatorLimit)}, the number set in Settings.`,
+      `This designation counts toward the limit of ${String(coordinatorLimit)} coordinators per Code Project in Settings.`,
     );
   }
   return { status: "designate" };
@@ -144,7 +150,10 @@ export function decideCodePlannerUndesignation(input: {
   const project = requireActiveCodeProject(input.project);
   if (project.status === "refused") return project;
   if (input.currentDesignation?.kind !== "designated") {
-    return refusal("no-planner-designated", "This Project has no planner thread to remove.");
+    return refusal(
+      "no-planner-designated",
+      "This Project has no board survey designation to remove.",
+    );
   }
   return { status: "undesignate" };
 }
@@ -171,12 +180,15 @@ export function decideCodePlannerBoardAccess(input: {
     return refusal("planner-thread-unavailable", "The calling thread is not available.");
   }
   if (input.designation === undefined || input.designation.kind !== "designated") {
-    return refusal("no-planner-designated", "This Project has no designated planner thread.");
+    return refusal(
+      "no-planner-designated",
+      "This Project has no coordinator designated for board surveys.",
+    );
   }
   if (String(input.designation.plannerThreadId) !== String(input.thread.id)) {
     return refusal(
       "not-the-planner-thread",
-      "Only the Project's designated planner thread may read the board.",
+      "Only the coordinator designated for this Project’s board survey may read the board.",
     );
   }
   return { status: "allowed", projectId: input.thread.projectId };

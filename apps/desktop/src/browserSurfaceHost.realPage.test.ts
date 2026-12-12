@@ -9,6 +9,8 @@ import {
   type HumanBrowserResult,
 } from "@octant/contracts/browser-presentation";
 import { readBrowserEditableTarget } from "./browserEditableTarget";
+import { spawn } from "node:child_process";
+import { createHash } from "node:crypto";
 import { EventEmitter } from "node:events";
 import { existsSync, readFileSync } from "node:fs";
 import { mkdtemp, rm, writeFile } from "node:fs/promises";
@@ -16,7 +18,13 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { createServer, type Server } from "node:http";
 import type { AddressInfo } from "node:net";
-import { inflateSync } from "node:zlib";
+import {
+  BROWSER_RECORDING_ENCODER_PAGE,
+  BROWSER_RECORDING_ENCODER_URL,
+  captureBrowserFeedbackPoint,
+  pickReadsAddress,
+  type BrowserFeedbackCapturePort,
+} from "@octant/host-runtime";
 import { chromium, type Browser, type CDPSession, type Page } from "playwright-core";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import {
@@ -24,6 +32,7 @@ import {
   createBrowserSurfaceHost,
   type BrowserSurfaceViewPort,
 } from "./browserSurfaceHost";
+import type { SurfaceProtocolListener } from "./browserSurfaceFrames";
 
 /**
  * The desktop Browser's agent actions against a real Chromium page. Electron
@@ -41,7 +50,37 @@ const chrome = [
   "/usr/bin/chromium-browser",
 ].find((candidate) => candidate !== undefined && existsSync(candidate));
 
+/** Scripts the React fixture loads from two addresses, as a dev server serves them. */
+const scripts: Record<string, string> = {
+  "/react-runtime.js": [
+    "window.stackHookCalls = 0;",
+    // Formats as V8 does by default, and counts each call.
+    'Error.prepareStackTrace = (error, frames) => { window.stackHookCalls += 1; return [String(error), ...frames.map((frame) => "    at " + frame.toString())].join("\\n"); };',
+    'window.jsxDEV = function jsxDEV() { return new Error("react-stack"); };',
+  ].join("\n"),
+  "/src/Checkout.js": [
+    "function CheckoutButton() {}",
+    "const owner = { tag: 0, type: CheckoutButton };",
+    "const stack = window.jsxDEV();",
+    'document.getElementById("react-buy").__reactFiber$k3x9 = { tag: 5, _debugOwner: owner, _debugStack: stack };',
+  ].join("\n"),
+};
+
 const pages: Record<string, string> = {
+  "/pick-frame-same": `<!doctype html><title>Same-site frame</title><iframe title="Shop" src="/pick-frame-child" style="position:absolute;left:50px;top:50px;width:300px;height:200px;border:0"></iframe>`,
+  "/pick-frame-other": `<!doctype html><title>Other-site frame</title><iframe title="Shop" src="{{other}}/pick-frame-child?token=fixture-private-token" style="position:absolute;left:50px;top:50px;width:300px;height:200px;border:0"></iframe>`,
+  "/pick-frame-child": `<!doctype html><title>Shop</title><button id="frame-buy" style="position:absolute;left:20px;top:20px;width:100px;height:40px">Buy</button>`,
+  "/pick-frame-signin": `<!doctype html><title>Sign-in frame</title><button id="top-help" style="position:absolute;left:20px;top:20px;width:100px;height:40px">Help</button><iframe title="Sign in" src="{{other}}/pick-frame-login" style="position:absolute;left:200px;top:20px;width:300px;height:200px;border:0"></iframe>`,
+  "/pick-frame-login": `<!doctype html><title>Sign in</title><form><input name="user" value="fixture-private-user"><input type="password" name="password" value="fixture-private-password"><button>Sign in</button></form>`,
+  // Development fields set by hand, as Vue 3, Svelte 5 and Svelte 4 leave them
+  // on a node: Svelte 5 defines a non-enumerable field with a 1-based line,
+  // Svelte 4 assigns one with a 0-based line and a `char` offset. A getter
+  // counts any call: the picker lists properties and calls none.
+  "/feedback-component": `<!doctype html><title>Component page</title><button id="vue-save" style="position:absolute;left:100px;top:100px;width:120px;height:50px">Save</button><span id="svelte-label" style="position:absolute;left:300px;top:100px;width:120px;height:50px;display:block">Label</span><span id="svelte4-label" style="position:absolute;left:500px;top:100px;width:120px;height:50px;display:block">Old label</span><script>window.getterCalls = 0;const type = { __name: "SaveButton", __file: "http://127.0.0.1:5173/src/components/SaveButton.vue?t=1" };Object.defineProperty(type, "name", { get() { window.getterCalls += 1; return "Trap"; } });Object.defineProperty(document.getElementById("vue-save"), "__vueParentComponent", { value: { uid: 1, type } });Object.defineProperty(document.getElementById("svelte-label"), "__svelte_meta", { value: { parent: null, loc: { file: "src/routes/+page.svelte", line: 14, column: 2 }, component: null }, enumerable: false, writable: true, configurable: true });document.getElementById("svelte4-label").__svelte_meta = { loc: { file: "src/Btn.svelte", line: 2, column: 2, char: 31 } };</script>`,
+  // React 19 leaves a fiber whose creation stack is an Error; its first frame
+  // lies in React's own script and the next in the component's file. The page
+  // counts each time its stack hook formats a stack.
+  "/feedback-react": `<!doctype html><title>React page</title><button id="react-buy" style="position:absolute;left:100px;top:100px;width:120px;height:50px">Buy</button><script src="/react-runtime.js"></script><script src="/src/Checkout.js?t=17"></script>`,
   "/feedback-rich": `<!doctype html><title>Feedback editable overflow</title><button id="feedback-save" style="position:absolute;left:100px;top:100px;width:120px;height:50px;margin:8px">Save changes</button><div contenteditable="true" style="position:absolute;left:500px;top:0;width:0;height:0"><span style="position:fixed;left:210px;top:130px">fixture-private-text</span></div>`,
   "/feedback-open": `<!doctype html><title>Feedback open overflow</title><button id="feedback-save" style="position:absolute;left:100px;top:100px;width:120px;height:50px;margin:8px">Save changes</button><div id="shadow-host" style="position:absolute;left:500px;top:0;width:0;height:0"></div><script>document.getElementById('shadow-host').attachShadow({mode:'open'}).innerHTML='<input type="text" value="fixture-private-token" style="position:fixed;left:210px;top:130px;width:30px;height:10px">';</script>`,
   "/feedback-closed": `<!doctype html><title>Feedback closed root</title><div id="feedback-container" style="position:absolute;left:100px;top:100px;width:120px;height:50px"></div><script>document.getElementById('feedback-container').attachShadow({mode:'closed'}).innerHTML='<input type="text" value="fixture-private-token">';</script>`,
@@ -225,10 +264,14 @@ const pages: Record<string, string> = {
     <h1 style="font-size:64px">Fast enough</h1>
     <img src="/pixel.svg?token=s3cret" width="300" height="200" alt="Pixel">
     <script>
-      addEventListener("load", () => setTimeout(() => {
+      // A layout shift is only recorded for content moving from where a painted
+      // frame showed it. On a loaded runner the first frame was not yet painted
+      // 100ms after load, so the move recorded no shift; wait for the paint entry.
+      addEventListener("load", () => new PerformanceObserver((_, observer) => {
+        observer.disconnect();
         document.getElementById("above").style.height = "120px";
         const start = performance.now(); while (performance.now() - start < 150) {}
-      }, 100));
+      }).observe({ type: "paint", buffered: true }));
     </script></html>`,
   "/red": `<!doctype html><title>Red</title><style>html, body { margin: 0; height: 100%; background: rgb(220, 30, 30); }</style><p>Approved</p>`,
   "/blue": `<!doctype html><title>Blue</title><style>html, body { margin: 0; height: 100%; background: rgb(30, 30, 220); }</style><p>Elsewhere</p>`,
@@ -265,6 +308,12 @@ beforeAll(async () => {
       response.end(attachment.body);
       return;
     }
+    const script = scripts[path];
+    if (script !== undefined) {
+      response.writeHead(200, { "content-type": "text/javascript" });
+      response.end(script);
+      return;
+    }
     if (path === "/pixel.svg") {
       response.writeHead(200, { "content-type": "image/svg+xml" });
       response.end(
@@ -290,10 +339,18 @@ beforeAll(async () => {
   }
 }, 45_000);
 
+// Closing Chromium on a loaded hosted macOS runner took past the 10 s default
+// (a merge-queue run timed this hook out on a tree that had just passed), as
+// launching it does, so the teardown has the launch's limit. Connections the
+// closed browser left open would hold `server.close` until their keep-alive
+// ran out, so they are closed with it.
 afterAll(async () => {
   await browser?.close();
-  await new Promise((resolve) => server.close(resolve));
-});
+  await new Promise((resolve) => {
+    server.close(resolve);
+    server.closeAllConnections();
+  });
+}, 45_000);
 
 /** A WebContentsView port backed by one real page. */
 /** The protocol events the host listens for, from the page and from each frame target. */
@@ -325,6 +382,8 @@ async function pageView(options: { readonly bridge?: boolean } = {}): Promise<{
   /** Plays the person's key into the page, as Electron's input event does. */
   personKey: () => void;
   personPoint: (x: number, y: number) => void;
+  /** Emits an event of the view's own (Electron's `did-navigate`, say) to the host. */
+  contentsEvent: (event: string, ...args: ReadonlyArray<unknown>) => void;
 }> {
   if (browser === undefined) throw new Error("No Chromium.");
   // An Electron view has no color scheme of its own: it follows the machine.
@@ -333,6 +392,8 @@ async function pageView(options: { readonly bridge?: boolean } = {}): Promise<{
   let session: CDPSession | undefined;
   let attached = false;
   const inputListeners = new Set<(event: unknown, input: unknown) => void>();
+  // The view emits none of its own events here; a test that needs one says so.
+  const contentsListeners = new Map<string, Array<(...args: ReadonlyArray<unknown>) => void>>();
   const mouseListeners = new Set<(event: unknown, input: unknown) => void>();
   const messageListeners = new Set<
     (event: unknown, method: string, params: unknown, sessionId?: string) => void
@@ -531,6 +592,9 @@ async function pageView(options: { readonly bridge?: boolean } = {}): Promise<{
       on: (event: string, listener: (event: unknown, input: unknown) => void) => {
         if (event === "before-input-event") inputListeners.add(listener);
         if (event === "before-mouse-event") mouseListeners.add(listener);
+        const listeners = contentsListeners.get(event) ?? [];
+        listeners.push(listener as (...args: ReadonlyArray<unknown>) => void);
+        contentsListeners.set(event, listeners);
       },
       reload: () => undefined,
       session: {
@@ -559,6 +623,9 @@ async function pageView(options: { readonly bridge?: boolean } = {}): Promise<{
         listener({ preventDefault: () => undefined }, { type: "keyDown", key: "a" });
       }
     },
+    contentsEvent: (event, ...args) => {
+      for (const listener of contentsListeners.get(event) ?? []) listener(...args);
+    },
   };
 }
 
@@ -573,8 +640,10 @@ async function surface(
   const view = pool[0]?.view;
   if (page === undefined || view === undefined) throw new Error("No page.");
   let next = 0;
+  const encoded: string[] = [];
   const host = createBrowserSurfaceHost({
     ...(downloadRoot === undefined ? {} : { downloadRoot }),
+    openRecordingEncoder: () => recordingEncoder(encoded),
     createView: () => {
       const created = pool[next]?.view;
       next += 1;
@@ -608,7 +677,114 @@ async function surface(
     view,
     personKey: pool[0]?.personKey ?? (() => undefined),
     personPoint: pool[0]?.personPoint ?? (() => undefined),
+    contentsEvent: pool[0]?.contentsEvent ?? (() => undefined),
     owner,
+    encoded,
+  };
+}
+
+/**
+ * The recording encoder's blank page, opened as the desktop opens it: a page
+ * of its own with no network but its one address. Each frame handed to the
+ * encoder is added to `encoded`, so a test can look at what the video holds.
+ */
+async function recordingEncoder(encoded: string[]) {
+  if (browser === undefined) return undefined;
+  const context = await browser.newContext({ offline: true });
+  await context.route("**/*", (route) =>
+    route.request().url() === BROWSER_RECORDING_ENCODER_URL
+      ? route.fulfill({
+          status: 200,
+          contentType: "text/html",
+          body: BROWSER_RECORDING_ENCODER_PAGE,
+        })
+      : route.abort(),
+  );
+  const page = await context.newPage();
+  await page.goto(BROWSER_RECORDING_ENCODER_URL);
+  const session = await context.newCDPSession(page);
+  return {
+    protocol: {
+      send: async (method: string, parameters?: Record<string, unknown>) => {
+        const call = parameters as
+          | {
+              readonly functionDeclaration?: unknown;
+              readonly arguments?: ReadonlyArray<{ readonly value?: unknown }>;
+            }
+          | undefined;
+        const image = call?.arguments?.[0]?.value;
+        if (
+          String(call?.functionDeclaration).includes("this.encode(") &&
+          typeof image === "string"
+        ) {
+          encoded.push(image);
+        }
+        return session.send(method as "Runtime.evaluate", parameters as never);
+      },
+    },
+    close: () => void context.close().catch(() => undefined),
+  };
+}
+
+/**
+ * Pass the page's first screencast frame to the host and withhold every later
+ * one, so the test, not the page's painting, decides which frames the host
+ * sees. `looked` counts the frames the host has finished with (acknowledged).
+ * `holdFirstFrame` keeps the first frame back until `release`, then hands it
+ * to the listeners still registered, as a page slow to paint would.
+ */
+function onlyTheFirstFrame(
+  view: BrowserSurfaceViewPort,
+  options: { readonly holdFirstFrame?: boolean } = {},
+): {
+  readonly looked: () => number;
+  readonly screencastStarted: () => boolean;
+  readonly release: () => void;
+} {
+  const port = view.webContents.debugger;
+  const { on, removeListener, sendCommand } = port;
+  const gated = new Map<SurfaceProtocolListener, SurfaceProtocolListener>();
+  // Every listener hears each message, so the gate holds back later frames,
+  // not later calls: an action's dialog guard hears the first frame too.
+  let first: unknown;
+  let looked = 0;
+  let started = false;
+  let held = options.holdFirstFrame === true;
+  const waiting: Array<() => void> = [];
+  port.on = (event, listener) => {
+    const gate: SurfaceProtocolListener = (sent, method, params, sessionId) => {
+      if (method === "Page.screencastFrame") {
+        first ??= params;
+        if (params !== first) return;
+        if (held) {
+          waiting.push(() => {
+            if (gated.get(listener) === gate) listener(sent, method, params, sessionId);
+          });
+          return;
+        }
+      }
+      listener(sent, method, params, sessionId);
+    };
+    gated.set(listener, gate);
+    on?.(event, gate);
+  };
+  port.removeListener = (event, listener) => {
+    removeListener?.(event, gated.get(listener) ?? listener);
+    gated.delete(listener);
+  };
+  port.sendCommand = async (method, parameters, sessionId) => {
+    const answer = await sendCommand(method, parameters, sessionId);
+    if (method === "Page.screencastFrameAck") looked += 1;
+    if (method === "Page.startScreencast") started = true;
+    return answer;
+  };
+  return {
+    looked: () => looked,
+    screencastStarted: () => started,
+    release: () => {
+      held = false;
+      for (const deliver of waiting.splice(0)) deliver();
+    },
   };
 }
 
@@ -652,28 +828,29 @@ async function twoThreads(firstPath: string, secondPath: string) {
   return { host, first, second, firstOwner, secondOwner, firstPage, close };
 }
 
-/**
- * The colour of each animation frame's top-left pixel. Whatever filter a row
- * uses, the first pixel of the first row is stored as it is, so inflating a
- * frame's data is enough to read it.
- */
-function apngCorners(dataUrl: string): ReadonlyArray<readonly [number, number, number]> {
-  const bytes = Buffer.from(dataUrl.slice(dataUrl.indexOf(",") + 1), "base64");
-  const frames: Buffer[][] = [];
-  let offset = 8;
-  while (offset < bytes.length) {
-    const length = bytes.readUInt32BE(offset);
-    const type = bytes.toString("ascii", offset + 4, offset + 8);
-    const data = bytes.subarray(offset + 8, offset + 8 + length);
-    if (type === "fcTL") frames.push([]);
-    if (type === "IDAT") frames.at(-1)?.push(data);
-    if (type === "fdAT") frames.at(-1)?.push(data.subarray(4));
-    offset += 12 + length;
+/** The colour of each encoded frame's top-left pixel, decoded by the Browser. */
+async function frameCorners(
+  images: ReadonlyArray<string>,
+): Promise<ReadonlyArray<readonly [number, number, number]>> {
+  if (browser === undefined) throw new Error("No Browser.");
+  const page = await browser.newPage();
+  try {
+    return await page.evaluate(async (frames) => {
+      const corners: Array<readonly [number, number, number]> = [];
+      for (const frame of frames) {
+        const bytes = Uint8Array.from(atob(frame), (character) => character.charCodeAt(0));
+        const bitmap = await createImageBitmap(new Blob([bytes], { type: "image/jpeg" }));
+        const canvas = new OffscreenCanvas(1, 1);
+        const context = canvas.getContext("2d");
+        context?.drawImage(bitmap, 0, 0);
+        const [red = 0, green = 0, blue = 0] = context?.getImageData(0, 0, 1, 1).data ?? [];
+        corners.push([red, green, blue]);
+      }
+      return corners;
+    }, images);
+  } finally {
+    await page.close();
   }
-  return frames.map((parts) => {
-    const pixels = inflateSync(Buffer.concat(parts));
-    return [pixels[1] ?? 0, pixels[2] ?? 0, pixels[3] ?? 0] as const;
-  });
 }
 
 function entry(
@@ -1268,8 +1445,12 @@ describe.skipIf(chrome === undefined)(
 
         await page.locator("#count").focus();
         const count = await editor();
+        if (count.status !== "editor") throw new Error("No number editor.");
         expect(count).toMatchObject({ status: "editor", editor: { caret: { width: 0 } } });
-        expect(JSON.stringify(count)).not.toContain("4242");
+        // The editor's id is random hex and spelled the field's digits once
+        // ("21154242-86ed-…"), failing this check with no value shown. The
+        // value must be absent from everything but the id.
+        expect(JSON.stringify({ ...count.editor, id: "" })).not.toContain("4242");
 
         await page.locator("#secret").focus();
         const secret = await editor();
@@ -1732,7 +1913,7 @@ describe.skipIf(chrome === undefined)(
       await page.close();
     });
 
-    it("records the agent's actions as an animated PNG and lets the debugger go when the recording ends", async () => {
+    it("records the agent's actions as a WebM video and lets the debugger go when the recording ends", async () => {
       const { host, contextId, page, view } = await surface("/controls");
       await host.act(contextId, { kind: "record-start" });
       // The recording holds the attachment between actions, as an emulation does.
@@ -1744,11 +1925,12 @@ describe.skipIf(chrome === undefined)(
       const recording = stopped.recording;
       if (recording?.status !== "recorded") throw new Error(`not recorded: ${recording?.status}`);
       expect(recording.frames).toBeGreaterThanOrEqual(1);
+      expect(recording.dataUrl.startsWith("data:video/webm;base64,")).toBe(true);
       const bytes = Buffer.from(recording.dataUrl.split(",")[1] ?? "", "base64");
-      const actl = bytes.indexOf("acTL");
-      expect(actl).toBeGreaterThan(0);
-      expect(bytes.readUInt32BE(actl + 4)).toBe(recording.frames);
-      expect(Math.max(bytes.readUInt32BE(16), bytes.readUInt32BE(20))).toBeLessThanOrEqual(1_280);
+      expect([...bytes.subarray(0, 4)]).toEqual([0x1a, 0x45, 0xdf, 0xa3]);
+      expect(bytes.includes(Buffer.from("V_VP9")) || bytes.includes(Buffer.from("V_VP8"))).toBe(
+        true,
+      );
       // A stop with nothing running is empty, not an error.
       expect((await host.act(contextId, { kind: "record-stop" })).recording).toEqual({
         status: "empty",
@@ -1757,7 +1939,7 @@ describe.skipIf(chrome === undefined)(
     });
 
     it("keeps no frame of a page the person took to a site the thread did not approve", async () => {
-      const { host, contextId, page } = await surface("/red");
+      const { host, contextId, page, encoded } = await surface("/red");
       const other = `http://localhost:${String((server.address() as AddressInfo).port)}`;
       await host.act(contextId, { kind: "record-start" });
       await page.waitForTimeout(600);
@@ -1769,15 +1951,37 @@ describe.skipIf(chrome === undefined)(
       const stopped = await host.act(contextId, { kind: "record-stop" });
       const recording = stopped.recording;
       if (recording?.status !== "recorded") throw new Error(`not recorded: ${recording?.status}`);
-      const corners = apngCorners(recording.dataUrl);
+      const corners = await frameCorners(encoded);
       expect(corners.length).toBe(recording.frames);
       expect(corners.some(([red, , blue]) => red > 180 && blue < 80)).toBe(true);
       expect(corners.filter(([red, , blue]) => blue > 180 && red < 80)).toEqual([]);
       await page.close();
     });
 
+    it("outside Strict keeps every frame of the recorded tab, another site's too", async () => {
+      const { host, contextId, page, encoded } = await surface("/red");
+      const other = `http://localhost:${String((server.address() as AddressInfo).port)}`;
+      await host.act(contextId, {
+        kind: "record-start",
+        recording: { frameRate: 30, checksFrames: false },
+      });
+      await page.waitForTimeout(600);
+      // The person takes the agent's own view to another site and back.
+      await page.goto(`${other}/blue`);
+      await page.waitForTimeout(900);
+      await page.goto(`${origin}/red`);
+      await page.waitForTimeout(600);
+      const stopped = await host.act(contextId, { kind: "record-stop" });
+      const recording = stopped.recording;
+      if (recording?.status !== "recorded") throw new Error(`not recorded: ${recording?.status}`);
+      const corners = await frameCorners(encoded);
+      expect(corners.some(([red, , blue]) => red > 180 && blue < 80)).toBe(true);
+      expect(corners.some(([red, , blue]) => blue > 180 && red < 80)).toBe(true);
+      await page.close();
+    });
+
     it("ends a recording when another tab comes to the front, under the recorded tab's address", async () => {
-      const { host, contextId, page, view } = await surface("/red", 2);
+      const { host, contextId, page, view, encoded } = await surface("/red", 2);
       await host.act(contextId, { kind: "record-start" });
       await page.waitForTimeout(600);
       await host.act(contextId, { kind: "tab-open", target: `${origin}/blue` });
@@ -1792,29 +1996,125 @@ describe.skipIf(chrome === undefined)(
         url: `${origin}/red`,
         title: "Red",
       });
-      const corners = apngCorners(recording.dataUrl);
+      const corners = await frameCorners(encoded);
       expect(corners.filter(([red, , blue]) => blue > 180 && red < 80)).toEqual([]);
       expect(view.webContents.debugger.isAttached()).toBe(false);
       await page.close();
     });
 
     it("keeps a recording a resize cut short under the page it showed, not the one the tab moved to", async () => {
+      const { host, contextId, page, view } = await surface("/red");
+      try {
+        // The host sees the page's first frame and no other, so no frame of
+        // the new size can tell it about the resize: the resize itself must.
+        const frames = onlyTheFirstFrame(view);
+        await host.act(contextId, { kind: "record-start" });
+        await expect.poll(frames.looked, { timeout: 10_000 }).toBe(1);
+        await host.act(contextId, { kind: "resize", viewport: { width: 390, height: 844 } });
+        await host.act(contextId, { kind: "navigate", target: `${origin}/blue` });
+        const stopped = await host.act(contextId, { kind: "record-stop" });
+        expect(stopped.url).toBe(`${origin}/blue`);
+        expect(stopped.recording).toMatchObject({
+          status: "recorded",
+          frames: 1,
+          truncated: "viewport-changed",
+          url: `${origin}/red`,
+          title: "Red",
+        });
+      } finally {
+        await page.close();
+      }
+    });
+
+    it("keeps the page's first frame of a recording that a resize ends right after it starts", async () => {
+      const { host, contextId, page, view } = await surface("/red");
+      try {
+        // The page's first frame is held until the screencast has started;
+        // the call's first step is a resize.
+        const frames = onlyTheFirstFrame(view, { holdFirstFrame: true });
+        const starting = host.act(contextId, { kind: "record-start" });
+        await expect.poll(frames.screencastStarted, { timeout: 10_000 }).toBe(true);
+        frames.release();
+        await starting;
+        await host.act(contextId, { kind: "resize", viewport: { width: 390, height: 844 } });
+        const stopped = await host.act(contextId, { kind: "record-stop" });
+        expect(stopped.recording).toMatchObject({
+          status: "recorded",
+          frames: 1,
+          truncated: "viewport-changed",
+          url: `${origin}/red`,
+          title: "Red",
+        });
+      } finally {
+        await page.close();
+      }
+    });
+
+    it("keeps recording across a resize that changes no size", async () => {
       const { host, contextId, page } = await surface("/red");
-      await host.act(contextId, { kind: "record-start" });
-      await page.waitForTimeout(600);
-      await host.act(contextId, { kind: "resize", viewport: { width: 390, height: 844 } });
-      await page.waitForTimeout(600);
-      await host.act(contextId, { kind: "navigate", target: `${origin}/blue` });
-      await page.waitForTimeout(300);
-      const stopped = await host.act(contextId, { kind: "record-stop" });
-      expect(stopped.url).toBe(`${origin}/blue`);
-      expect(stopped.recording).toMatchObject({
-        status: "recorded",
-        truncated: "viewport-changed",
-        url: `${origin}/red`,
-        title: "Red",
-      });
-      await page.close();
+      try {
+        // A bare resize on a page with nothing emulated.
+        await host.act(contextId, { kind: "record-start" });
+        await host.act(contextId, { kind: "resize" });
+        const unemulated = await host.act(contextId, { kind: "record-stop" });
+        expect(unemulated.recording).toMatchObject({ status: "recorded" });
+        expect(unemulated.recording).not.toHaveProperty("truncated");
+        // The size the page was already given.
+        await host.act(contextId, { kind: "resize", viewport: { width: 390, height: 844 } });
+        await host.act(contextId, { kind: "record-start" });
+        await host.act(contextId, { kind: "resize", viewport: { width: 390, height: 844 } });
+        const same = await host.act(contextId, { kind: "record-stop" });
+        expect(same.recording).toMatchObject({ status: "recorded" });
+        expect(same.recording).not.toHaveProperty("truncated");
+      } finally {
+        await page.close();
+      }
+    });
+
+    it("ends a recording at a resize to the size the page had before it navigated", async () => {
+      const { host, contextId, page, view, contentsEvent } = await surface("/red");
+      try {
+        await host.act(contextId, { kind: "resize", viewport: { width: 390, height: 844 } });
+        await host.act(contextId, { kind: "navigate", target: `${origin}/blue` });
+        // A new document may be in a new renderer that holds no emulation.
+        contentsEvent("did-navigate", {}, `${origin}/blue`);
+        // Only the first frame reaches the host, so only the resize can cut.
+        const frames = onlyTheFirstFrame(view);
+        await host.act(contextId, { kind: "record-start" });
+        await expect.poll(frames.looked, { timeout: 10_000 }).toBe(1);
+        await host.act(contextId, { kind: "resize", viewport: { width: 390, height: 844 } });
+        const stopped = await host.act(contextId, { kind: "record-stop" });
+        expect(stopped.recording).toMatchObject({
+          status: "recorded",
+          truncated: "viewport-changed",
+          url: `${origin}/blue`,
+          title: "Blue",
+        });
+      } finally {
+        await page.close();
+      }
+    });
+
+    it("stops waiting for the page's first frame when the start is cancelled", async () => {
+      const { host, contextId, page, view } = await surface("/red");
+      try {
+        const frames = onlyTheFirstFrame(view, { holdFirstFrame: true });
+        const cancel = new AbortController();
+        let settled = false;
+        const starting = host
+          .act(contextId, { kind: "record-start" }, cancel.signal)
+          .catch(() => undefined)
+          .finally(() => (settled = true));
+        await expect.poll(frames.screencastStarted, { timeout: 10_000 }).toBe(true);
+        cancel.abort();
+        // Well inside the two seconds a start waits for a first frame.
+        await expect.poll(() => settled, { timeout: 1_000 }).toBe(true);
+        await starting;
+        frames.release();
+        await host.act(contextId, { kind: "record-stop" });
+      } finally {
+        await page.close();
+      }
     });
 
     it("withholds a recording of a page that holds a credential field", async () => {
@@ -2403,6 +2703,342 @@ describe.skipIf(chrome === undefined)(
         await rm(root, { recursive: true, force: true });
       });
     });
+
+    describe("picking inside frames", () => {
+      const pickAt = async (path: string, x: number, y: number, readsSignInPages = false) => {
+        const f = await surface(path);
+        f.host.attach(
+          f.contextId,
+          f.owner,
+          {
+            contentView: { addChildView: () => undefined, removeChildView: () => undefined },
+            isDestroyed: () => false,
+            webContents: { send: () => undefined },
+          },
+          { x: 0, y: 0, ...(f.page.viewportSize() ?? { width: 1280, height: 720 }) },
+        );
+        try {
+          f.host.setPointSelection(f.contextId, f.owner, true, crypto.randomUUID(), true);
+          f.personPoint(x, y);
+          const selected = f.host.state(f.contextId).pointSelection;
+          if (selected?.status !== "selected") throw Error("Host point receipt missing");
+          return await f.host.describePoint(
+            f.contextId,
+            selected.point,
+            new AbortController().signal,
+            selected.selectionId,
+            true,
+            readsSignInPages ? { readsSignInPages: true } : undefined,
+          );
+        } finally {
+          await f.host.closeAll();
+          await f.page.close();
+        }
+      };
+
+      it("picks a button inside a same-site frame", async () => {
+        const result = await pickAt("/pick-frame-same", 120, 90);
+        expect(result).toMatchObject({
+          status: "described",
+          element: { selector: "#frame-buy" },
+          markup: { html: '<button id="frame-buy">Buy</button>' },
+          frameUrl: `${origin}/pick-frame-child`,
+        });
+      });
+
+      it("picks a button inside a frame on another site", async () => {
+        const result = await pickAt("/pick-frame-other", 120, 90);
+        expect(result).toMatchObject({
+          status: "described",
+          element: { selector: "#frame-buy" },
+          frameUrl: expect.stringMatching(
+            /^http:\/\/localhost:\d+\/pick-frame-child\?token=redacted$/,
+          ),
+        });
+      });
+
+      it("picks a button on a page whose frame holds a sign-in field and adds no field value", async () => {
+        // Under Strict (no skip asked for), the sign-in field still refuses the read.
+        expect(await pickAt("/pick-frame-signin", 70, 40)).toEqual({
+          status: "unavailable",
+          reason: "observation-paused",
+        });
+        const top = await pickAt("/pick-frame-signin", 70, 40, true);
+        expect(top).toMatchObject({ status: "described", element: { selector: "#top-help" } });
+        const inFrame = await pickAt("/pick-frame-signin", 260, 60, true);
+        expect(inFrame).toMatchObject({ status: "described" });
+        for (const result of [top, inFrame])
+          expect(JSON.stringify(result)).not.toMatch(/fixture-private-(?:user|password)/);
+      });
+    });
+
+    it("names the component and source of a picked element and never calls a page getter", async () => {
+      const f = await surface("/feedback-component");
+      try {
+        f.host.attach(
+          f.contextId,
+          f.owner,
+          {
+            contentView: { addChildView: () => undefined, removeChildView: () => undefined },
+            isDestroyed: () => false,
+            webContents: { send: () => undefined },
+          },
+          { x: 0, y: 0, ...(f.page.viewportSize() ?? { width: 1280, height: 720 }) },
+        );
+        const pick = async (x: number, y: number) => {
+          f.host.setPointSelection(f.contextId, f.owner, true, crypto.randomUUID());
+          f.personPoint(x, y);
+          const selected = f.host.state(f.contextId).pointSelection;
+          if (selected?.status !== "selected") throw Error("Host point receipt missing");
+          return f.host.describePoint(
+            f.contextId,
+            selected.point,
+            new AbortController().signal,
+            selected.selectionId,
+            true,
+            { componentRead: { propertyReads: 32, depth: 8 } },
+          );
+        };
+        expect(await pick(160, 125)).toMatchObject({
+          status: "described",
+          component: {
+            framework: "vue",
+            name: "SaveButton",
+            source: { file: "/src/components/SaveButton.vue" },
+          },
+        });
+        expect(await pick(360, 125)).toMatchObject({
+          status: "described",
+          component: {
+            framework: "svelte",
+            name: "+page",
+            source: { file: "src/routes/+page.svelte", line: 14, column: 3 },
+          },
+        });
+        expect(await pick(560, 125)).toMatchObject({
+          status: "described",
+          component: {
+            framework: "svelte",
+            name: "Btn",
+            source: { file: "src/Btn.svelte", line: 3, column: 3 },
+          },
+        });
+        expect(await f.page.evaluate(() => Reflect.get(window, "getterCalls"))).toBe(0);
+      } finally {
+        await f.host.closeAll();
+        await f.page.close();
+      }
+    });
+
+    /** Pick the fixture's React button twice, as one person might. */
+    const pickReactTwice = async (f: Awaited<ReturnType<typeof surface>>) => {
+      f.host.attach(
+        f.contextId,
+        f.owner,
+        {
+          contentView: { addChildView: () => undefined, removeChildView: () => undefined },
+          isDestroyed: () => false,
+          webContents: { send: () => undefined },
+        },
+        { x: 0, y: 0, ...(f.page.viewportSize() ?? { width: 1280, height: 720 }) },
+      );
+      const pick = async () => {
+        f.host.setPointSelection(f.contextId, f.owner, true, crypto.randomUUID());
+        f.personPoint(160, 125);
+        const selected = f.host.state(f.contextId).pointSelection;
+        if (selected?.status !== "selected") throw Error("Host point receipt missing");
+        return f.host.describePoint(
+          f.contextId,
+          selected.point,
+          new AbortController().signal,
+          selected.selectionId,
+          true,
+          { componentRead: { propertyReads: 32, depth: 8 } },
+        );
+      };
+      return [await pick(), await pick()] as const;
+    };
+
+    it("names a React component and runs the page's stack hook at most once per fiber", async () => {
+      const f = await surface("/feedback-react");
+      try {
+        const expected = {
+          status: "described",
+          component: {
+            framework: "react",
+            name: "CheckoutButton",
+            source: { file: "/src/Checkout.js", line: 3, column: 22 },
+          },
+        };
+        for (const picked of await pickReactTwice(f)) expect(picked).toMatchObject(expected);
+        expect(
+          await f.page.evaluate(() => Reflect.get(window, "stackHookCalls")),
+        ).toBeLessThanOrEqual(1);
+      } finally {
+        await f.host.closeAll();
+        await f.page.close();
+      }
+    });
+
+    it("reads a React component's file and line from its stack text when no frames were recorded", async () => {
+      // The desktop attaches its debugger only for a read, so the page made its
+      // error with no debugger recording stacks. Playwright records from a
+      // page's first script, so this Chrome loads the page on its own and the
+      // shared capture sequence attaches over the raw protocol afterwards.
+      // Every wait shares one deadline well inside the test's own, so the
+      // cleanup below always runs.
+      const deadline = AbortSignal.timeout(20_000);
+      const bounded = <T>(work: Promise<T>) =>
+        new Promise<T>((resolve, reject) => {
+          const expire = () => reject(new Error("The unrecorded-stack Chrome did not answer."));
+          if (deadline.aborted) expire();
+          deadline.addEventListener("abort", expire, { once: true });
+          work.then(resolve, reject).finally(() => deadline.removeEventListener("abort", expire));
+        });
+      const pause = () => bounded(new Promise((resolve) => setTimeout(resolve, 50)));
+      const profile = await mkdtemp(join(tmpdir(), "octant-unrecorded-stack-"));
+      const started = spawn(
+        chrome ?? "",
+        [
+          "--headless=new",
+          // As Playwright starts the harness's Chrome.
+          "--no-sandbox",
+          "--remote-debugging-port=0",
+          `--user-data-dir=${profile}`,
+          "--no-first-run",
+          "--no-default-browser-check",
+          "--window-size=1280,720",
+          `${origin}/feedback-react`,
+        ],
+        { stdio: ["ignore", "ignore", "pipe"] },
+      );
+      // A spawn that fails emits `error` and never `exit`.
+      const ended = new Promise<void>((resolve) => {
+        started.once("exit", () => resolve());
+        started.once("error", () => resolve());
+      });
+      let socket: WebSocket | undefined;
+      try {
+        const address = await bounded(
+          new Promise<string>((resolve, reject) => {
+            let output = "";
+            started.stderr.on("data", (chunk: Buffer) => {
+              output += chunk.toString();
+              // Only Chrome's own whole line: a chunk can end partway through it.
+              const found = /DevTools listening on (ws:\/\/\S+)\r?\n/.exec(output);
+              if (found?.[1] !== undefined) resolve(found[1]);
+            });
+            void ended.then(() => reject(new Error("Chrome exited before listening.")));
+          }),
+        );
+        const opened = new WebSocket(address);
+        socket = opened;
+        await bounded(
+          new Promise((resolve, reject) => {
+            opened.addEventListener("open", resolve, { once: true });
+            opened.addEventListener("error", reject, { once: true });
+          }),
+        );
+        let id = 0;
+        const replies = new Map<number, (reply: Record<string, unknown>) => void>();
+        opened.addEventListener("message", (event) => {
+          const reply = JSON.parse(String(event.data)) as Record<string, unknown>;
+          const settle = typeof reply.id === "number" ? replies.get(reply.id) : undefined;
+          if (typeof settle === "function") settle(reply);
+        });
+        const raw = (method: string, params: object = {}, sessionId?: string) =>
+          bounded(
+            new Promise<Record<string, unknown>>((resolve, reject) => {
+              id += 1;
+              replies.set(id, (reply) =>
+                reply.error === undefined
+                  ? resolve((reply.result ?? {}) as Record<string, unknown>)
+                  : reject(new Error(JSON.stringify(reply.error))),
+              );
+              opened.send(
+                JSON.stringify({
+                  id,
+                  method,
+                  params,
+                  ...(sessionId === undefined ? {} : { sessionId }),
+                }),
+              );
+            }),
+          );
+        let target: string | undefined;
+        while (target === undefined) {
+          const { targetInfos } = (await raw("Target.getTargets")) as {
+            targetInfos: ReadonlyArray<{ type: string; url: string; targetId: string }>;
+          };
+          target = targetInfos.find(
+            (info) => info.type === "page" && info.url.endsWith("/feedback-react"),
+          )?.targetId;
+          if (target === undefined) await pause();
+        }
+        const { sessionId } = (await raw("Target.attachToTarget", {
+          targetId: target,
+          flatten: true,
+        })) as { sessionId: string };
+        const page = async (expression: string) =>
+          (
+            (await raw("Runtime.evaluate", { expression, returnByValue: true }, sessionId))
+              .result as { value?: unknown }
+          ).value;
+        // The target names the address it is loading before that document
+        // commits, and the blank document before it is already "complete".
+        // Wait for the fixture's own document to finish loading; a call the
+        // commit cuts off answers an error, and is asked again.
+        const ready = () =>
+          page(
+            'location.pathname === "/feedback-react" && document.readyState === "complete"',
+          ).catch((error: unknown) => {
+            if (deadline.aborted) throw error;
+            return false;
+          });
+        while ((await ready()) !== true) await pause();
+        const viewport = (await page("[innerWidth, innerHeight]")) as [number, number];
+        const port: BrowserFeedbackCapturePort = {
+          send: (method, parameters, session) =>
+            raw(method, parameters ?? {}, session ?? sessionId),
+          sensitive: async () => false,
+          current: () => true,
+          admits: pickReadsAddress,
+          digest: (value) => createHash("sha256").update(value).digest("hex"),
+        };
+        const point = { x: 160 / viewport[0], y: 125 / viewport[1] };
+        for (let pick = 0; pick < 2; pick += 1) {
+          const picked = await captureBrowserFeedbackPoint(port, point, deadline, true, {
+            propertyReads: 32,
+            depth: 8,
+          });
+          expect(picked).toMatchObject({
+            status: "described",
+            component: {
+              framework: "react",
+              name: "CheckoutButton",
+              source: { file: "/src/Checkout.js", line: 3 },
+            },
+          });
+          // Only the file and line come from the text.
+          expect(picked.status === "described" && picked.component?.source?.column).toBeUndefined();
+        }
+        expect(await page("window.stackHookCalls")).toBeLessThanOrEqual(1);
+      } finally {
+        socket?.close();
+        // Ask Chrome to quit, then force it after five seconds.
+        const settled = (ms: number) =>
+          Promise.race([
+            ended.then(() => true),
+            new Promise<boolean>((resolve) => setTimeout(() => resolve(false), ms)),
+          ]);
+        started.kill("SIGTERM");
+        if (!(await settled(5_000))) {
+          started.kill("SIGKILL");
+          await settled(5_000);
+        }
+        await rm(profile, { recursive: true, force: true, maxRetries: 5, retryDelay: 100 });
+      }
+    }, 60_000);
 
     it.each([
       "/feedback",

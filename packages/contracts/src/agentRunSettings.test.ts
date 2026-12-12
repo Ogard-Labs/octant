@@ -164,8 +164,8 @@ describe("UpdateAgentRunPolicySettings", () => {
     ).toThrow();
   });
 
-  it("defaults keep-awake to on-power and accepts on-power, always, or never", () => {
-    expect(DEFAULT_KEEP_AWAKE_POLICY).toBe("on-power");
+  it("defaults keep-awake to always and accepts on-power, always, or never", () => {
+    expect(DEFAULT_KEEP_AWAKE_POLICY).toBe("always");
     for (const keepAwake of ["on-power", "always", "never"] as const) {
       const decoded = decodeUpdateAgentRunPolicySettings({
         creationPosture: "automatic",

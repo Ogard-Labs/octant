@@ -596,4 +596,36 @@ describe("importing one site's cookies", () => {
     expect(normalizeImportSite("not a host")).toBeUndefined();
     expect(normalizeImportSite("file:///etc/passwd")).toBeUndefined();
   });
+
+  it("discovers Opera (including root-level cookie stores), Dia, Zen, and LibreWolf", () => {
+    const root = home();
+    const operaRoot = join(root, "Library", "Application Support", "com.operasoftware.Opera");
+    mkdirSync(join(operaRoot, "Network"), { recursive: true });
+    writeFileSync(join(operaRoot, "Network", "Cookies"), "");
+
+    const diaBase = join(root, "Library", "Application Support", "Dia", "User Data");
+    mkdirSync(join(diaBase, "Default", "Network"), { recursive: true });
+    writeFileSync(join(diaBase, "Default", "Network", "Cookies"), "");
+
+    for (const folder of ["zen", "LibreWolf"]) {
+      const base = join(root, "Library", "Application Support", folder);
+      mkdirSync(join(base, "Profiles", "main.default"), { recursive: true });
+      writeFileSync(
+        join(base, "profiles.ini"),
+        "[Profile0]\nName=Main\nIsRelative=1\nPath=Profiles/main.default\n",
+      );
+      writeFileSync(join(base, "Profiles", "main.default", "cookies.sqlite"), "");
+    }
+
+    const sources = listInstalledCookieSources(root);
+    expect(sources.map((source) => source.browser.id)).toEqual([
+      "opera",
+      "dia",
+      "zen",
+      "librewolf",
+    ]);
+    expect(sources[0]?.profiles).toEqual([
+      { id: "Default", label: "Default", cookiePath: join(operaRoot, "Network", "Cookies") },
+    ]);
+  });
 });

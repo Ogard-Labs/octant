@@ -4,30 +4,32 @@ import {
   Bug,
   Bot,
   CircleDashed,
+  Compass,
   FileText,
   Files,
   FlaskConical,
-  GitCompareArrows,
+  ReviewDiff,
   GitPullRequest,
-  Globe2,
+  Globe,
   ListChecks,
   ListTodo,
   MessageCircle,
   Monitor,
   Smartphone,
   Tablet,
-  HostTower,
-  SquareTerminal,
+  EnvironmentCard,
+  Terminal,
   Truck,
   type IconComponent,
 } from "../ui/icons";
 import type { RightUtilityDockSurfaceId } from "./rightUtilityDockModel";
 
 const ICONS: Readonly<Record<RightUtilityDockSurfaceId, IconComponent>> = {
-  environment: HostTower,
-  browser: Globe2,
-  review: GitCompareArrows,
+  environment: EnvironmentCard,
+  browser: Globe,
+  review: ReviewDiff,
   "pull-requests": GitPullRequest,
+  "pull-request": GitPullRequest,
   delivery: Truck,
   agents: Bot,
   files: Files,
@@ -38,7 +40,8 @@ const ICONS: Readonly<Record<RightUtilityDockSurfaceId, IconComponent>> = {
   debug: Bug,
   plan: ListChecks,
   "side-chat": MessageCircle,
-  terminal: SquareTerminal,
+  navigator: Compass,
+  terminal: Terminal,
   tests: FlaskConical,
   vitals: Activity,
   artifacts: Layers,
@@ -51,5 +54,5 @@ export function dockToolIcon(surface: RightUtilityDockSurfaceId): IconComponent 
 
 export function DockToolIcon(props: { readonly surface: RightUtilityDockSurfaceId }) {
   const Icon = dockToolIcon(props.surface);
-  return <Icon aria-hidden="true" size={14} />;
+  return <Icon aria-hidden="true" size={16} />;
 }

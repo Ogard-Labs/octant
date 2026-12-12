@@ -3,7 +3,7 @@ import { decodeWindowId } from "@octant/contracts";
 import type { DeviceAccessLevel } from "@octant/contracts/remote-access";
 import { ThreadSecretRequestInput } from "@octant/contracts/thread-secrets";
 import { Schema } from "effect";
-import { afterEach, describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import { classifyProductAction } from "../authenticatedProductRoutes";
 import { AGENT_ACCESS_ORIGIN, createRemoteDevicePrincipal } from "../clientPrincipal";
 import { bindPrincipalRouteContext } from "../principalRouteContext";
@@ -113,8 +113,10 @@ function setup(
       ...over,
     },
   });
+  const answeredElsewhere = vi.fn((_threadId: string) => undefined);
   const pairedRoute = createPairedThreadSecretRoutes(service, {
     sessionCurrent: over.sessionCurrent ?? (() => true),
+    answeredElsewhere,
   });
   const fromDevice = (
     body: unknown,
@@ -144,7 +146,17 @@ function setup(
     });
     return pairedRoute(request);
   };
-  return { asked, route, call, answer, windowId, service, pairedRoute, fromDevice };
+  return {
+    asked,
+    route,
+    call,
+    answer,
+    windowId,
+    service,
+    pairedRoute,
+    fromDevice,
+    answeredElsewhere,
+  };
 }
 
 describe("thread secret routes", () => {
@@ -292,8 +304,12 @@ describe("a thread secret's card on a phone", () => {
       requests: [{ name: "TOKEN", sources: ["pasted"], remembered: [] }],
     });
     expect(listed?.headers.get("cache-control")).toBe("no-store");
+    // Seeing the card marks nothing; the device's answer marks the turn it
+    // feeds, so that turn's finish-wait keeps its card.
+    expect(h.answeredElsewhere).not.toHaveBeenCalled();
     const answered = await h.fromDevice(h.answer());
     expect(await answered?.text()).toBe('{"status":"accepted"}');
+    expect(h.answeredElsewhere).toHaveBeenCalledWith(THREAD);
     expect(await h.asked).toMatchObject({ status: "saved" });
     expect(records).toContainEqual(
       expect.objectContaining({

@@ -68,9 +68,29 @@ describe("native titlebar hit-test boundary", () => {
         /([^{}]+)\{[^{}]*--octant-native-traffic-light-leading-width[^{}]*\}/gs,
       ),
     ].map((match) => match[1]?.trim().replace(/\s+/g, " "));
+    // The collapsed frame shares one native inset across both rail layouts.
     expect(readers).toEqual([
       'html[data-octant-native-host="true"] .shell-frame > .window-controls',
+      'html[data-octant-native-host="true"] .shell-frame.shell--sidebar-collapsed',
     ]);
+  });
+
+  it("keeps the first pane clear of both New thread faces with or without the rail", () => {
+    const styles = shellStyles.replace(/\s+/g, " ");
+    expect(cssRule(styles, ".shell-frame.shell--sidebar-collapsed")).toContain(
+      "--window-actions: calc(4 * var(--oct-rail-button-h));",
+    );
+    // The chevron adds one button width less the shared seam.
+    expect(cssRule(styles, ".shell-frame:has(> .window-controls .octant-split-button)")).toContain(
+      "--window-actions: calc(5 * var(--oct-rail-button-h) - 1px);",
+    );
+    const header = cssRule(
+      styles,
+      '.shell-frame.shell--sidebar-collapsed .primary-workspace-layer .workspace-pane[data-top-left-pane="true"] > .workspace-pane__header:not([data-header-kind="tools"])',
+    );
+    expect(header).toContain(
+      "var(--window-leading) + var(--window-actions) - var(--octant-sidebar-target-width)",
+    );
   });
 
   it("drags the window by one layer over the whole window row, which ends where the pane bodies start", () => {
@@ -95,6 +115,7 @@ describe("native titlebar hit-test boundary", () => {
     "src/shell/SidebarRail.tsx",
     "src/shell/WindowChrome.tsx",
     "src/shell/WindowControls.tsx",
+    "src/shell/NewThreadButton.tsx",
     "src/shell/SplitWorkspace.tsx",
     "src/shell/PaneDockTools.tsx",
     "src/shell/DockToolButtons.tsx",
@@ -107,7 +128,6 @@ describe("native titlebar hit-test boundary", () => {
     "src/shell/DockUtilityLauncher.tsx",
     "src/shell/PanelTabs.tsx",
     "src/shell/StartQuickTools.tsx",
-    "src/environment/OpenInMenu.tsx",
     "src/projects/ProjectActionButtons.tsx",
     "src/code/CoordinatorWorkersPanel.tsx",
     "src/navigator/NavigatorPanel.tsx",

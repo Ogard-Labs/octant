@@ -265,7 +265,9 @@ function describe(trigger: AutomationScheduledTrigger): string {
     case "once":
       return `Once, at ${trigger.scheduledAt}`;
     case "interval":
-      return `Every ${String(trigger.intervalMinutes)} minutes from ${trigger.anchorAt}`;
+      return trigger.intervalMinutes === 1
+        ? `Every minute from ${trigger.anchorAt}`
+        : `Every ${String(trigger.intervalMinutes)} minutes from ${trigger.anchorAt}`;
     case "weekly-local":
       return `Weekly on ${trigger.weekdays.join(", ")} at ${trigger.localTime}`;
   }

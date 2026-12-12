@@ -55,6 +55,15 @@ describe("a value a person gave a thread", () => {
     expect(redactHostSecrets('{"p":"a b/c\\"d\\\\e"}')).toBe('{"p":"[redacted secret]"}');
   });
 
+  it("is removed from lowercase and uppercase hex encodings", () => {
+    const value = "s3cret-Value";
+    hold(value);
+    const hexLower = Buffer.from(value, "utf8").toString("hex");
+    const hexUpper = hexLower.toUpperCase();
+    expect(redactHostSecrets(`lower=${hexLower}`)).toBe("lower=[redacted secret]");
+    expect(redactHostSecrets(`upper=${hexUpper}`)).toBe("upper=[redacted secret]");
+  });
+
   it("is removed when a command prints it without its outer spaces or one line at a time", () => {
     hold("  spaced pass  ");
     hold("line-one-of-a-long-key\nline-two-of-a-long-key");

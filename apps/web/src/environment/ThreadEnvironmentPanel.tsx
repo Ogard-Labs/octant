@@ -1,7 +1,6 @@
 import { Folder, GitBranch } from "../ui/icons";
 import { EnvironmentCard, EnvironmentRow } from "./EnvironmentGroup";
 import { EnvironmentContextSection } from "./EnvironmentContextSection";
-import { EnvironmentFoldScope } from "./environmentSections";
 import { DockModuleBoundary } from "../shell/DockModuleBoundary";
 import { OutsideContentRow } from "../composer/OutsideContentNotice";
 import { EnvironmentSuggestedTasks } from "../followUps/FollowUpSuggestionChips";
@@ -16,7 +15,7 @@ export interface ThreadEnvironmentSummaryFacts {
   readonly branch?: string;
   /** The checkout's folder on disk, shown under the name. */
   readonly path?: string;
-  /** What kind of checkout the branch is on: a worktree, the main folder or a shared one. */
+  /** What kind of checkout the branch is on: a worktree, the main checkout or a shared folder. */
   readonly checkout?: string;
   readonly changes?: "clean" | "dirty";
   readonly workingLocation?: string;
@@ -26,41 +25,48 @@ export interface ThreadEnvironmentSummaryFacts {
 
 export interface ThreadEnvironmentPanelProps {
   readonly summary: ThreadEnvironmentSummaryFacts;
-  /** The mode the thread is in; a person's folded sections are remembered per mode. */
   readonly mode?: "chat" | "work" | "code";
   readonly open: boolean;
   readonly active?: boolean;
   /**
-   * What the header card's facts lead to: the checkout's changes and the two
-   * actions on them. They sit inside the card so the name, the place and the
-   * state of the work read as one object.
-   */
-  readonly headerContent?: ReactNode;
-  /**
    * The computer row: where the thread runs, and the one place it moves to
-   * another of the person's computers. It is the first row of the first
-   * section, because where a thread runs is what a move changes.
+   * another of the person's computers. First row of the opening group.
    */
   readonly computer?: ReactNode;
+  /**
+   * Open in: the checkout in an application on this computer, under the
+   * computer it runs on. Absent outside the desktop app or with none detected.
+   */
+  readonly openIn?: ReactNode;
   /**
    * The Project row's own action — the move dialog, when another Project
    * could take this thread. Absent, the row states the Project as a fact.
    */
   readonly projectAction?: (() => void) | undefined;
+  /** Working folder and extra folders, directly under the Project folder row. */
+  readonly whereExtras?: ReactNode;
   /**
    * What the branch row becomes when it has actions of its own (the branch
    * menu's trigger row). Absent, the branch is drawn as a fact row.
    */
   readonly branchRow?: ReactNode;
+  /** Group 2 (Code): Changes. */
+  readonly changes?: ReactNode;
+  /** Group 3 (Code): Pull requests. */
+  readonly pullRequests?: ReactNode;
+  /** Group 4: Running (agents, routines, local servers, activity); suggested tasks follow. */
+  readonly running?: ReactNode;
+  /** Group 5: Context rows placed after the context meter (Sources, Chat facts, Usage). */
+  readonly context?: ReactNode;
+  /** Extra body content (kept for direct tests). */
   readonly children?: ReactNode;
 }
 
 /**
- * Routes the active pane's authoritative Environment into the Environment
- * card. The dock tab is the only way in; the window's chrome used to carry a
- * second Environment button, which duplicated the tab once Environment moved
- * into the dock. Without a dock host the content renders in place, which is
- * how component tests and non-shell hosts see it.
+ * Routes the active pane's authoritative Environment into the floating
+ * Environment card, laid out in work order: where it runs, changes, pull
+ * requests, running, and context. Without a dock host the content renders in
+ * place, which is how component tests and non-shell hosts see it.
  */
 export function ThreadEnvironmentPanel(props: ThreadEnvironmentPanelProps) {
   const [dockHost, setDockHost] = useState<Element | null>(null);
@@ -72,13 +78,8 @@ export function ThreadEnvironmentPanel(props: ThreadEnvironmentPanelProps) {
 
   // The dock host can mount after the panel opens, and the dock replaces it
   // whenever it re-keys the tool body — the tool tab and the pane's
-  // Environment arrive on different renders. A single lookup left the panel
-  // inline above the transcript, or portalled into a detached element and so
-  // invisible. Follow whatever host the document currently holds.
-  // The host last handed to React. The observer below fires for every change
-  // anywhere in the page, a streamed reply included, and telling React "the
-  // same host" each time still cost a render of this panel now and then: a
-  // slowed run measured one extra commit in eight streamed events.
+  // Environment arrive on different renders. Follow whatever host the document
+  // currently holds without re-rendering when the same element stays mounted.
   const knownHost = useRef<Element | null>(null);
   useEffect(() => {
     if (!shown) {
@@ -93,7 +94,19 @@ export function ThreadEnvironmentPanel(props: ThreadEnvironmentPanelProps) {
       setDockHost(next);
     };
     sync();
-    const observer = new MutationObserver(sync);
+    // Skip pure transcript mutations when the dock host is already connected so
+    // streamed markdown nodes do not scan document.body on every token.
+    const observer = new MutationObserver((records) => {
+      if (knownHost.current?.isConnected === true) {
+        const outsideTranscript = records.some(
+          (record) =>
+            !(record.target instanceof Element) ||
+            record.target.closest("[data-transcript-window]") === null,
+        );
+        if (!outsideTranscript) return;
+      }
+      sync();
+    });
     observer.observe(document.body, { childList: true, subtree: true });
     return () => observer.disconnect();
   }, [shown]);
@@ -105,20 +118,15 @@ export function ThreadEnvironmentPanel(props: ThreadEnvironmentPanelProps) {
       className="thread-environment-dock"
       data-environment-status={props.summary.identity.status}
     >
-      {/* The card holding this is named Environment; its first section names
-          where the thread runs and what it works in (the computer, the folder
-          with its path, then the branch) and what that checkout has changed,
-          as rows. */}
-      <header className="thread-environment-dock__header">
-        {/* The whole summary stays one sentence for assistive technology;
-            the visible parts are its layout. */}
-        <span className="visually-hidden">{sentence}</span>
-        <EnvironmentCard>
-          {/* The computer is the section's first row, not a section of its own:
-              a label over one row, then a hairline, spent 68px on one fact. */}
+      {/* The whole summary stays one sentence for assistive technology; the
+          five plain groups below read in work order. */}
+      <span className="visually-hidden">{sentence}</span>
+      <div className="environment-list">
+        <EnvironmentCard caption="Where" controls groupId="where">
           {props.computer === undefined ? null : (
             <div className="thread-environment-dock__computer">{props.computer}</div>
           )}
+          {props.openIn}
           <EnvironmentRow
             icon={Folder}
             label={props.summary.identity.label}
@@ -126,6 +134,7 @@ export function ThreadEnvironmentPanel(props: ThreadEnvironmentPanelProps) {
             path={headline.place}
             title={sentence}
           />
+          {props.whereExtras}
           {headline.branch === undefined
             ? null
             : (props.branchRow ?? (
@@ -137,23 +146,21 @@ export function ThreadEnvironmentPanel(props: ThreadEnvironmentPanelProps) {
                 />
               ))}
         </EnvironmentCard>
-        <EnvironmentContextSection />
-        {props.headerContent}
-      </header>
-      <div className="thread-environment-dock__body">
-        <EnvironmentSuggestedTasks />
-        <OutsideContentRow />
+        {props.changes}
+        {props.pullRequests}
+        <EnvironmentCard caption="Running" groupId="running">
+          {props.running}
+          <EnvironmentSuggestedTasks />
+        </EnvironmentCard>
         {props.children}
+        <EnvironmentContextSection>
+          {props.context}
+          <OutsideContentRow />
+        </EnvironmentContextSection>
       </div>
     </section>
   );
-  const isolated = (
-    <DockModuleBoundary>
-      <EnvironmentFoldScope {...(props.mode === undefined ? {} : { mode: props.mode })}>
-        {content}
-      </EnvironmentFoldScope>
-    </DockModuleBoundary>
-  );
+  const isolated = <DockModuleBoundary>{content}</DockModuleBoundary>;
   return dockHost === null ? isolated : createPortal(isolated, dockHost);
 }
 

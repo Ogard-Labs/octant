@@ -30,6 +30,7 @@
 
 .canvas-block {
   margin: 0 0 var(--oct-space-4);
+  contain: style;
 }
 
 .canvas-block__heading {
@@ -64,7 +65,7 @@
 }
 
 .canvas-block__callout--warning {
-  border-left-color: var(--oct-warn-fg);
+  border-left-color: var(--octant-warning-text);
 }
 
 .canvas-block__callout--danger {
@@ -108,9 +109,9 @@
   margin-top: var(--oct-space-1);
 }
 
-/* Consecutive metrics sit side by side as tiles: the face of the sidebar's
-   count tiles (a faint fill inside a faint ring), so a number in a Canvas
-   reads like a number anywhere else in the app. The track is at least a
+/* Consecutive metrics sit side by side as tiles: a faint fill inside a faint
+   ring, the face of Home's tiles, so a number in a Canvas reads like a number
+   anywhere else in the app. The track is at least a
    quarter of the row, so a wide Canvas lays out at most four tiles, and at
    least 9rem, so a narrow one keeps two. */
 
@@ -298,7 +299,7 @@
   width: 100%;
   max-width: 160px;
   height: 24px;
-  color: var(--oct-accent);
+  color: var(--oct-accent-fg);
 }
 
 .canvas-block__metric .cmetric-sparkline-line {
@@ -612,7 +613,7 @@
 
 .canvas-chart__reference[data-tone="warning"],
 .canvas-chart__flag-swatch[data-tone="warning"] {
-  --canvas-chart-tone: var(--oct-warn);
+  --canvas-chart-tone: var(--octant-warning-text);
 }
 
 .canvas-chart__reference[data-tone="danger"],
@@ -653,7 +654,7 @@
 }
 
 .canvas-chart__bar[data-tone="warning"] {
-  fill: var(--oct-warn);
+  fill: var(--octant-warning-text);
 }
 
 .canvas-chart__bar[data-tone="danger"] {
@@ -1854,7 +1855,7 @@
 }
 
 .canvas-block__table-pin[aria-pressed="true"] {
-  color: var(--oct-accent);
+  color: var(--oct-accent-fg);
 }
 
 .canvas-block__table-pin:hover,
@@ -2028,7 +2029,7 @@
   display: inline-flex;
   align-items: center;
   gap: 2px;
-  color: var(--oct-accent);
+  color: var(--oct-accent-fg);
 }
 
 @media (prefers-reduced-motion: reduce) {
@@ -2086,7 +2087,7 @@
 }
 
 .canvas-block__row-comment-marker[data-has-comments="true"] {
-  color: var(--oct-accent);
+  color: var(--oct-accent-fg);
 }
 
 .canvas-block__row-comment-marker:hover,
@@ -2837,7 +2838,7 @@
 }
 
 .canvas-block__diagram-edge[data-tone="warning"] {
-  stroke: var(--oct-warn);
+  stroke: var(--octant-warning-text);
 }
 
 .canvas-block__diagram-edge[data-tone="danger"] {
@@ -2853,7 +2854,7 @@
 }
 
 .canvas-block__diagram-arrowhead[data-tone="warning"] path {
-  fill: var(--oct-warn);
+  fill: var(--octant-warning-text);
 }
 
 .canvas-block__diagram-arrowhead[data-tone="danger"] path {
@@ -2955,7 +2956,7 @@
 }
 
 .canvas-block__diagram-group[data-tone="warning"] {
-  --canvas-diagram-tone: var(--oct-warn);
+  --canvas-diagram-tone: var(--octant-warning-text);
 }
 
 .canvas-block__diagram-group[data-tone="danger"] {
@@ -3331,7 +3332,7 @@
 }
 
 .canvas-block__summary-item--warning .canvas-block__summary-dot {
-  background: var(--oct-warn);
+  background: var(--octant-warning-text);
 }
 
 .canvas-block__summary-item--danger .canvas-block__summary-dot {
@@ -3798,7 +3799,7 @@
 }
 
 .canvas-block__comment-marker[data-has-comments="true"] {
-  color: var(--oct-accent);
+  color: var(--oct-accent-fg);
 }
 
 /* Focus takes the hover fill: a marker that already shows its count has no
@@ -3813,6 +3814,27 @@
 
 @media (hover: none) {
   .canvas-block__comment-marker {
+    opacity: 1;
+  }
+}
+
+.canvas-block__pin-home {
+  position: absolute;
+  top: var(--oct-space-1);
+  right: var(--oct-space-1);
+  z-index: 2;
+  opacity: 0;
+}
+
+.canvas-block:hover > .canvas-block__pin-home,
+.canvas-block:focus-within > .canvas-block__pin-home,
+.canvas-block__pin-home:focus-visible,
+.canvas-block__pin-home[data-pinned="true"] {
+  opacity: 1;
+}
+
+@media (hover: none) {
+  .canvas-block__pin-home {
     opacity: 1;
   }
 }
@@ -4951,8 +4973,8 @@
 
 .canvas-mockup--styled .canvas-mockup__node[data-tone="warning"] .canvas-mockup__button {
   border-width: 1px;
-  border-color: var(--oct-warn);
-  color: var(--oct-warn-fg);
+  border-color: var(--octant-warning-text);
+  color: var(--octant-warning-text);
 }
 
 .canvas-mockup--styled .canvas-mockup__node[data-tone="success"] .canvas-mockup__button {
@@ -4979,8 +5001,8 @@
   .canvas-mockup__node[data-tone="warning"]
   :is(.canvas-mockup__badge, .canvas-mockup__toast) {
   border-color: transparent;
-  background: var(--oct-warn-soft);
-  color: var(--oct-warn-fg);
+  background: var(--octant-warning-surface);
+  color: var(--octant-warning-text);
 }
 
 .canvas-mockup--styled
@@ -5389,6 +5411,12 @@ html[data-octant-reduced-motion="true"] .canvas-workspace-tab__agent-dot {
   animation: none;
 }
 
+@media (prefers-reduced-motion: reduce) {
+  .canvas-workspace-tab__agent-dot {
+    animation: none;
+  }
+}
+
 @keyframes octant-agent-editing-pulse {
   0%,
   100% {
@@ -5547,7 +5575,7 @@ html[data-octant-reduced-motion="true"] .canvas-workspace-tab__agent-dot {
 }
 
 .canvas-map__route--warning {
-  stroke: var(--oct-warn);
+  stroke: var(--octant-warning-text);
 }
 
 .canvas-map__route--danger {
@@ -5598,7 +5626,7 @@ html[data-octant-reduced-motion="true"] .canvas-workspace-tab__agent-dot {
 }
 
 .canvas-map__pin-badge--warning {
-  background: var(--oct-warn);
+  background: var(--octant-warning-text);
   color: var(--oct-bg);
 }
 
@@ -5745,7 +5773,7 @@ html[data-octant-reduced-motion="true"] .canvas-workspace-tab__agent-dot {
 }
 
 .canvas-map__route-chip--warning .canvas-map__route-chip-dot {
-  background: var(--oct-warn);
+  background: var(--octant-warning-text);
 }
 
 .canvas-map__route-chip--danger .canvas-map__route-chip-dot {
@@ -5816,7 +5844,7 @@ html[data-octant-reduced-motion="true"] .canvas-workspace-tab__agent-dot {
 }
 
 .canvas-map__stop-index--warning {
-  background: var(--oct-warn);
+  background: var(--octant-warning-text);
   color: var(--oct-bg);
 }
 
@@ -5984,6 +6012,7 @@ html[data-octant-reduced-motion="true"] .canvas-workspace-tab__agent-dot {
   body:has(.canvas-workspace-tab):not(:has(.design-studio-dialog)) .canvas-design__header-actions,
   body:has(.canvas-workspace-tab):not(:has(.design-studio-dialog)) .canvas-design__open,
   body:has(.canvas-workspace-tab):not(:has(.design-studio-dialog)) .canvas-block__comment-marker,
+  body:has(.canvas-workspace-tab):not(:has(.design-studio-dialog)) .canvas-block__pin-home,
   body:has(.canvas-workspace-tab):not(:has(.design-studio-dialog)) .canvas-print-frame {
     display: none;
   }

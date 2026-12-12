@@ -8,7 +8,11 @@ import type {
 import type { CodeCheckoutId, CodeThreadId, ProviderExecutionPolicy } from "@octant/contracts";
 import { sameToolActionAuthority } from "@octant/contracts";
 import { decidesCodeEffectsByApproval } from "./codePolicy";
-import { APPLE_INPUT_GRANT_MS, isPersonOrAgent } from "./appleToolchainPolicy";
+import {
+  APPLE_INPUT_GRANT_MS,
+  isDeviceLifecycleKind,
+  isPersonOrAgent,
+} from "./appleToolchainPolicy";
 
 export type AndroidToolchainPolicyDecision =
   | { readonly kind: "allowed" }
@@ -21,6 +25,8 @@ export interface AndroidExecutionScope {
   readonly executionPolicy: ProviderExecutionPolicy;
   readonly approvalValid: boolean;
   readonly inputGranted?: boolean;
+  /** The thread runs outside Strict; see `isDeviceLifecycleKind`. */
+  readonly outsideStrict?: boolean;
 }
 
 const INPUT_KINDS = new Set(["tap", "swipe", "type-text", "key-press"]);
@@ -68,7 +74,9 @@ export function evaluateAndroidEmulatorRequest(
     request.kind === "describe-ui" ||
     request.kind === "logs";
   const sideEffect = !readOnly;
-  const coveredByGrant = isAndroidEmulatorInputKind(request.kind) && scope.inputGranted === true;
+  const coveredByGrant =
+    (isAndroidEmulatorInputKind(request.kind) && scope.inputGranted === true) ||
+    (isDeviceLifecycleKind(request.kind) && scope.outsideStrict === true);
   if (request.authority.extension.kind !== "core") {
     return { kind: "denied", reason: "core-capability-required" };
   }

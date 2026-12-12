@@ -134,6 +134,11 @@ function nonNegativeInteger(value: unknown): number | undefined {
   return decoded !== undefined && Number.isInteger(decoded) ? decoded : undefined;
 }
 
+function positiveInteger(value: unknown): number | undefined {
+  const decoded = nonNegativeInteger(value);
+  return decoded !== undefined && decoded >= 1 ? decoded : undefined;
+}
+
 function optionalString(value: unknown): string | undefined {
   if (value === undefined) return undefined;
   if (typeof value !== "string") throw protocol("Claude returned an unsupported runtime message.");
@@ -1024,6 +1029,65 @@ function decodeSessionState(message: Record<string, unknown>): ClaudeDecodedMess
   return { kind: "session-state", sessionId: message.session_id, state: message.state };
 }
 
+const CODE_MODE_NOTIFICATION_MAX_CHARACTERS = 512;
+
+/**
+ * Decodes Claude Code's `code-mode-opt-in` system notification (emitted before
+ * `system/init` when Code Mode was requested in `--settings` but could not
+ * start, e.g. on an unsupported model, gateway, or opt-out). Other
+ * notifications stay ignored.
+ */
+function decodeCodeModeNotification(message: Record<string, unknown>): ClaudeDecodedMessage {
+  if (
+    message.key !== "code-mode-opt-in" ||
+    typeof message.session_id !== "string" ||
+    message.session_id.length === 0 ||
+    typeof message.text !== "string"
+  ) {
+    return { kind: "ignored" };
+  }
+  const text = message.text.trim().slice(0, CODE_MODE_NOTIFICATION_MAX_CHARACTERS);
+  return text.length === 0
+    ? { kind: "ignored" }
+    : {
+        kind: "notification",
+        sessionId: message.session_id,
+        key: "code-mode-opt-in",
+        text,
+        // Claude Code names why a start runs without Code Mode as a closed
+        // `code_mode_refusal` value (2.1.341 answers `provider` behind a
+        // gateway); an activation notice carries none.
+        ...(typeof message.code_mode_refusal === "string" ? { refused: true as const } : {}),
+      };
+}
+
+const CODE_MODE_REFUSAL_VALUE = /^[a-z0-9_-]{1,64}$/;
+
+/**
+ * Claude Code's zeroed result for a resume it refused because the session ran
+ * in Code Mode and this launch has Code Mode off. It names why as a closed
+ * `code_mode_refusal` value; another value or shape is read as `unknown`.
+ */
+function decodeCodeModeResumeRefusal(
+  message: Record<string, unknown>,
+): ClaudeDecodedMessage | undefined {
+  if (
+    message.type !== "result" ||
+    typeof message.code_mode_refusal !== "string" ||
+    typeof message.session_id !== "string" ||
+    message.session_id.length === 0
+  ) {
+    return undefined;
+  }
+  return {
+    kind: "code-mode-resume-refused",
+    sessionId: message.session_id,
+    reason: CODE_MODE_REFUSAL_VALUE.test(message.code_mode_refusal)
+      ? message.code_mode_refusal
+      : "unknown",
+  };
+}
+
 export type ClaudeDecodePhase =
   | {
       readonly kind: "initializing";
@@ -1126,7 +1190,11 @@ function decodeRecognizedMessage(
     if (message.type === "system" && message.subtype === "session_state_changed") {
       return decodeSessionState(message);
     }
-    return { kind: "ignored" };
+    if (message.type === "system" && message.subtype === "notification") {
+      return decodeCodeModeNotification(message);
+    }
+    // A refused resume never initializes, so its result is read here too.
+    return decodeCodeModeResumeRefusal(message) ?? { kind: "ignored" };
   }
   // A frame for another session is dropped, never applied to this one.
   if (message.session_id !== phase.sessionId) return { kind: "ignored" };
@@ -1198,7 +1266,8 @@ function decodeRecognizedMessage(
     };
   }
   if (message.type === "user") return decodeToolResults(message);
-  if (message.type === "result") return decodeResult(message);
+  if (message.type === "result")
+    return decodeCodeModeResumeRefusal(message) ?? decodeResult(message);
   if (message.type === "tool_progress") {
     const elapsedSeconds = nonNegativeNumber(message.elapsed_time_seconds);
     // App-owned MCP calls report parent-correlated heartbeats while awaiting
@@ -1296,6 +1365,35 @@ function decodeRecognizedMessage(
   }
   if (message.type === "system" && message.subtype === "session_state_changed") {
     return decodeSessionState(message);
+  }
+  if (message.type === "system" && message.subtype === "notification") {
+    return decodeCodeModeNotification(message);
+  }
+  // The runtime says it is retrying a model request before it waits (SDK
+  // 0.3.211 `api_retry`). The three counters, the HTTP status and the closed
+  // error code are read, and no message text; `error_status` may be null when
+  // no response arrived.
+  if (message.type === "system" && message.subtype === "api_retry") {
+    const retryNumber = positiveInteger(message.attempt);
+    const maxRetries = positiveInteger(message.max_retries);
+    if (
+      typeof message.session_id !== "string" ||
+      retryNumber === undefined ||
+      maxRetries === undefined ||
+      typeof message.retry_delay_ms !== "number" ||
+      !Number.isFinite(message.retry_delay_ms) ||
+      message.retry_delay_ms < 0
+    ) {
+      throw protocol("Claude returned an unsupported runtime message.");
+    }
+    return {
+      kind: "retry",
+      sessionId: message.session_id,
+      retryNumber,
+      maxRetries,
+      delayMs: message.retry_delay_ms,
+      rateLimited: message.error_status === 429 || message.error === "rate_limit",
+    };
   }
   if (
     message.type === "system" &&
@@ -1468,8 +1566,8 @@ function decodeRecognizedMessage(
       commands: advertisedSlashCommands(message.commands),
     };
   }
-  // Everything else is the runtime's own bookkeeping (keep-alives, retry and
-  // thinking notes, goals, prompt suggestions) or a message type or system
+  // Everything else is the runtime's own bookkeeping (keep-alives, thinking
+  // notes, goals, prompt suggestions) or a message type or system
   // subtype a newer runtime added. None of it is read, so none of it can
   // change what the session may do.
   return { kind: "ignored" };

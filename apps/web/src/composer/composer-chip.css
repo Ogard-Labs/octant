@@ -58,7 +58,7 @@
   overflow-wrap: anywhere;
 }
 .composer-quote-card__label {
-  font-weight: 600;
+  font-weight: var(--oct-weight-regular);
 }
 .composer-quote-card__actions {
   display: flex;

@@ -35,7 +35,7 @@ export function ThreadMentionOption(props: { readonly candidate: ThreadMentionCa
     <>
       {reference?.projectName === undefined || thread?.projectId === undefined ? (
         <span className="thread-mention__mark">
-          <Hash aria-hidden="true" size={12} />
+          <Hash aria-hidden="true" size={16} />
         </span>
       ) : (
         <ProjectMark name={reference.projectName} projectId={thread.projectId} />

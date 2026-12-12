@@ -257,3 +257,109 @@ describe("Working now on Home", () => {
     expect(reader.center).toHaveBeenCalledTimes(2);
   });
 });
+
+describe("Pinned threads on Home", () => {
+  it("lists pinned active Code threads in Chat, Work, and Code modes without reading mode-filtered working threads", async () => {
+    const user = userEvent.setup();
+    const onOpenThread = vi.fn();
+    const onOpenList = vi.fn();
+    const sources = boardSources({
+      mode: "chat",
+      workingNow: { ...boardSources().workingNow, modes: ["chat", "work"], threads: [] },
+      pinnedThreads: {
+        threads: [
+          {
+            threadId: "code-1",
+            title: "Ship Home widgets",
+            projectId: "proj-1",
+            pinned: true,
+            lifecycle: "active",
+            executing: true,
+            branch: "feature/home-widgets",
+            updatedAt: new Date(NOW - 5 * 60_000).toISOString(),
+          },
+          {
+            threadId: "code-2",
+            title: "Review release checklist",
+            projectId: "proj-2",
+            pinned: true,
+            lifecycle: "active",
+            awaitingInput: true,
+            awaitingKind: "approval",
+            branch: "release/1.2",
+            updatedAt: new Date(NOW - 2 * 60_000).toISOString(),
+          },
+          {
+            threadId: "code-3",
+            title: "Unpinned thread",
+            projectId: "proj-1",
+            pinned: false,
+            lifecycle: "active",
+            updatedAt: new Date(NOW - 60_000).toISOString(),
+          },
+          {
+            threadId: "code-4",
+            title: "Archived pinned thread",
+            projectId: "proj-1",
+            pinned: true,
+            lifecycle: "archived",
+            updatedAt: new Date(NOW - 60_000).toISOString(),
+          },
+          {
+            threadId: "code-5",
+            title: "Project conversation",
+            projectId: "proj-1",
+            pinned: true,
+            lifecycle: "active",
+            projectConversation: true,
+            updatedAt: new Date(NOW - 60_000).toISOString(),
+          },
+        ],
+        projectNames: new Map([
+          ["proj-1", "Octant"],
+          ["proj-2", "Docs"],
+        ]),
+        onOpenThread,
+        onOpenList,
+      },
+    });
+
+    renderWidget("pinned-threads", "wide", sources);
+    const tile = await findWidget("Pinned threads");
+
+    const titles = [...tile.querySelectorAll(".home-tile__row-title")].map(
+      (element) => element.textContent,
+    );
+    expect(titles).toEqual(["Review release checklist", "Ship Home widgets"]);
+    expect(within(tile).getByText("Docs · release/1.2 · 2m")).toBeVisible();
+    expect(within(tile).getByText("Octant · feature/home-widgets · 5m")).toBeVisible();
+    // The same glyph and tone the sidebar row gives the state, under a name
+    // said in full, since the row shows no word of its own.
+    const asks = within(tile).getByRole("img", { name: "Waiting for approval" });
+    expect(asks).toBeVisible();
+    expect(asks).toHaveAttribute("data-tone", "held");
+    expect(asks).toHaveAttribute("data-glyph", "shield");
+    const working = within(tile).getByRole("img", { name: "Working" });
+    expect(working).toBeVisible();
+    expect(working).toHaveAttribute("data-tone", "progress");
+    expect(working).toHaveAttribute("data-glyph", "spinner");
+    expect(within(tile).queryByText("Unpinned thread")).toBeNull();
+    expect(within(tile).queryByText("Archived pinned thread")).toBeNull();
+    expect(within(tile).queryByText("Project conversation")).toBeNull();
+
+    await user.click(within(tile).getByRole("button", { name: /Ship Home widgets/ }));
+    expect(onOpenThread).toHaveBeenCalledExactlyOnceWith("code-1");
+
+    await user.click(within(tile).getByRole("button", { name: "See all of Pinned threads" }));
+    expect(onOpenList).toHaveBeenCalledTimes(1);
+  });
+
+  it("keeps its fixed box and says so when no Code threads are pinned", async () => {
+    renderWidget("pinned-threads", "small", boardSources());
+    const tile = await findWidget("Pinned threads");
+
+    expect(within(tile).getByText("No pinned threads.")).toBeVisible();
+    expect(tile.dataset.state).toBe("empty");
+    expect(tile.querySelectorAll(".home-tile__slot")).toHaveLength(3);
+  });
+});

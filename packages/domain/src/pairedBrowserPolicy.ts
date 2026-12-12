@@ -1,8 +1,4 @@
 import {
-  MAX_PAIRED_BROWSER_EVENTS_PER_REQUEST,
-  MAX_PAIRED_BROWSER_EVENTS_PER_SECOND,
-  MAX_PAIRED_BROWSER_LEASES_PER_HOST,
-  MAX_PAIRED_BROWSER_TEXT_CHARS_PER_MINUTE,
   type PairedBrowserInput,
   type PairedBrowserKeyModifiers,
   type PairedBrowserRefusalReason,
@@ -25,7 +21,6 @@ export interface PairedBrowserAdmissionInput {
   readonly authorityCurrent: boolean;
   readonly pageHeldByAnother: boolean;
   readonly deviceHoldsAnotherPage: boolean;
-  readonly activeHostLeaseCount: number;
 }
 
 /**
@@ -53,9 +48,6 @@ export function decidePairedBrowserTakeOver(
   if (!input.authorityCurrent) return { status: "refused", reason: "authority-ended" };
   if (input.pageHeldByAnother || input.deviceHoldsAnotherPage) {
     return { status: "refused", reason: "browser-page-held-elsewhere" };
-  }
-  if (input.activeHostLeaseCount >= MAX_PAIRED_BROWSER_LEASES_PER_HOST) {
-    return { status: "refused", reason: "rate-limited", retryAfterSeconds: 5 };
   }
   return { status: "allowed" };
 }
@@ -97,48 +89,6 @@ export function isForbiddenPairedBrowserKey(input: {
   if (primary && shift && !alt && (key === "j" || key === "i")) return true;
   if (meta && alt && !control && (key === "i" || key === "j")) return true;
   return false;
-}
-
-export function countPairedBrowserTypedChars(events: ReadonlyArray<PairedBrowserInput>): number {
-  let count = 0;
-  for (const event of events) {
-    if (event.kind === "text") {
-      count += event.text.length;
-    } else if (
-      event.kind === "composition" &&
-      (event.phase === "update" || event.phase === "commit") &&
-      event.text !== undefined
-    ) {
-      count += event.text.length;
-    }
-  }
-  return count;
-}
-
-export interface PairedBrowserRateWindow {
-  readonly eventsInLastSecond: number;
-  readonly charsInLastMinute: number;
-}
-
-export function evaluatePairedBrowserInputRate(input: {
-  readonly events: ReadonlyArray<PairedBrowserInput>;
-  readonly window: PairedBrowserRateWindow;
-}): PairedBrowserPolicyDecision {
-  if (
-    input.events.length === 0 ||
-    input.events.length > MAX_PAIRED_BROWSER_EVENTS_PER_REQUEST ||
-    input.window.eventsInLastSecond + input.events.length > MAX_PAIRED_BROWSER_EVENTS_PER_SECOND
-  ) {
-    return { status: "refused", reason: "rate-limited", retryAfterSeconds: 1 };
-  }
-  const typedChars = countPairedBrowserTypedChars(input.events);
-  if (
-    typedChars > 0 &&
-    input.window.charsInLastMinute + typedChars > MAX_PAIRED_BROWSER_TEXT_CHARS_PER_MINUTE
-  ) {
-    return { status: "refused", reason: "rate-limited", retryAfterSeconds: 5 };
-  }
-  return { status: "allowed" };
 }
 
 export function evaluatePairedBrowserSequence(input: {

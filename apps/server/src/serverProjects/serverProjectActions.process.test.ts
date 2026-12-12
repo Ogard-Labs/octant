@@ -217,7 +217,9 @@ describe.skipIf(!canRunThrowawaySshd)("saved actions on a throwaway server", () 
               mode: current.mode ?? "code",
               ...(current.mode === "work"
                 ? {
-                    interactiveAllowed: current.developerTools?.enabled === true,
+                    developerTools: current.developerTools?.enabled === true,
+                    // Strict left unsaid counts as on, where the person's
+                    // shell needs Developer tools, as these tests expect.
                     current: () => store.workProject(String(id))?.folder === current.folder,
                   }
                 : {}),

@@ -8,10 +8,20 @@ import { ShellDialogHost, type ShellDialogHostProps } from "./ShellDialogHost";
 // The wizard is fetched on demand, and importing its module is the launch cost
 // this host exists to avoid once first run has been answered. Counting the
 // import is the only way to observe that from here.
-const { importedOnboarding, mountedOnboarding } = vi.hoisted(() => ({
+const { importedOnboarding, mountedOnboarding, importedWhatsNew } = vi.hoisted(() => ({
   importedOnboarding: vi.fn(),
   mountedOnboarding: vi.fn(),
+  importedWhatsNew: vi.fn(),
 }));
+// The release dialogs load only once notes are due or asked for; like the
+// wizard, counting the import is how this host's launch cost is observed.
+vi.mock("../settings/WhatsNewAfterUpdate", async () => {
+  importedWhatsNew();
+  return {
+    WhatsNewAfterUpdate: (props: { readonly controller: { readonly notesOpen: boolean } }) =>
+      props.controller.notesOpen ? <div role="dialog" aria-label="What's new" /> : null,
+  };
+});
 vi.mock("../onboarding/FirstRunOnboarding", async () => {
   importedOnboarding();
   const { useEffect } = await import("react");
@@ -60,6 +70,23 @@ describe("ShellDialogHost", () => {
     await vi.dynamicImportSettled();
     expect(screen.queryByTestId("first-run")).not.toBeInTheDocument();
     expect(importedOnboarding).not.toHaveBeenCalled();
+  });
+
+  it("fetches no release dialog on a launch with no notes due, and opens the notes once they are asked for", async () => {
+    const host = (notesOpen: boolean) => {
+      const props = hostProps();
+      return (
+        <OctantCommandProvider commands={[]}>
+          <ShellDialogHost {...props} whatsNew={{ ...props.whatsNew, notesOpen }} />
+        </OctantCommandProvider>
+      );
+    };
+    const { rerender } = render(host(false));
+    await vi.dynamicImportSettled();
+    expect(importedWhatsNew).not.toHaveBeenCalled();
+
+    rerender(host(true));
+    expect(await screen.findByRole("dialog", { name: "What's new" })).toBeInTheDocument();
   });
 
   it("keeps the first-run draft while Project create covers it, so it returns to the step it left", async () => {

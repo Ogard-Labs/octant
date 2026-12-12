@@ -24,6 +24,23 @@ usage files under the adapter's documented roots, keeping accounting facts
 only; malformed input makes coverage partial, never a false zero. The
 accounting checkpoint is a versioned, bounded, rebuildable cache apart from
 the journal and ledger, and opaque identities prevent double counting. History
+readers exist for Claude Code, Codex, Pi and OpenCode. Pi's reader reads the
+person's own Pi sessions and every Octant Pi home together, and OpenCode's
+opens OpenCode's databases (`opencode.db` and each channel's
+`opencode-<channel>.db` in its data folder) in SQLite's read-only mode with a
+short busy wait, reading only the message tables (and the older per-message
+files), so a running OpenCode is never blocked and nothing in them is changed.
+Read-only mode still lets SQLite open a database's `-wal` and `-shm` files
+when OpenCode left it in WAL mode. The database is read in chunks of 1,000
+rows that yield to other work between them, up to the 100,000-entry limit,
+and a message file is read only as a plain file inside the data folder,
+never through a link, and only up to 1 MiB; a larger one makes coverage
+partial. Both take the cost the runtime itself recorded and
+change no pricing table. Adopting a session, a fork and a rewind copy entries
+into a new session, so a Pi or OpenCode entry's identity is its own id or
+creation time, model and counts, never a file or session, and a copied entry
+counts once. A response that ended before any tokens is skipped; usage the
+reader cannot parse makes coverage partial. History
 reaches Usage only through a local authenticated endpoint returning bounded
 aggregates, never model tools or remote clients. A quota reset is never
 assumed to refill. An earlier stored reading answers only when asked, saying
@@ -178,6 +195,64 @@ every turn that ended without usage leaked it: two failed turns, or two replies
 from an endpoint that reports no usage, refused every later turn on that
 provider until the host restarted.
 
+The scheduler keeps its records in memory only, so a restart starts it empty.
+A record is forgotten, when the next request arrives, once nothing counts it:
+its work no longer waits in the queue or holds a slot, and the scheduler no
+longer counts it toward the provider's allowance. A withdrawn request and work
+returned before it started are counted by nothing once they end, so asking
+again while waiting leaves nothing behind. Ended work that reached the provider
+stays counted, one record per request that ran, while a bucket the provider
+reports still counts it: until that bucket's window resets, or, with no reset
+time, until the next scheduled reading was due after the scheduler received its
+facts or newer provider facts stop counting it. Work counted only in
+buckets the provider does not report changes no admission and is forgotten
+like the rest. After
+a record is forgotten, a repeated end signal for its id is refused as unknown. Nothing removed
+them before, and a routine run that withdrew and asked again on every pass
+left thousands a day. Every caller names each request with a fresh id; an id
+the scheduler has forgotten would be treated as a new request.
+
+Facts are evidence about the window they were read in. A bucket whose reset
+time has passed holds nothing until newer facts arrive, and work launched after
+the reset is not added up against it. A fact with no reset time is evidence
+only until the next scheduled reading would have arrived: one five-minute
+reading interval plus the read's 15-second timeout after the scheduler received
+it, whatever source brought it. Those are the two numbers the host already
+reads on, and their sum is the moment by which the next scheduled reading would
+have arrived had it succeeded, so while readings succeed the hold runs without
+a gap, and after a failed or missing reading it ends there: a reading that
+failed or was never taken says nothing about the window, so it cannot keep a
+hold alive. It counts from receipt, not from the reading's own time, because a
+reading served from the account-usage cache is already about an interval old
+when it is handed on. An exhausted quota refuses only while one of its
+exhausted windows still holds, each by its own rule: until its reset time, or
+with none, until the next reading was due. If the provider then refuses a
+request, that refusal is its own answer.
+
+A Chat turn reads the provider before it starts, and the usage reading the host
+already takes every five minutes hands each provider's own scheduled reading to
+the scheduler as well, for providers whose reading answers on that schedule, so
+a routine run, managed child or compaction is held at most until that reading,
+never until a person sends a Chat turn. A reading a person asked for is not
+handed on by the pass that took it, since it can come from a costlier source a
+Chat turn never reads. For a provider read through its account-usage endpoint,
+that reading fills the shared cache, and the next scheduled pass hands it on
+like any other. A reading no newer than the facts held is ignored rather than
+refused, so a Chat turn that read the provider just before the scheduled
+reading still starts, and keeps its two requests at once; a newer reading the
+scheduler cannot take is refused with its own cause. A newer reading that lifts
+a hold starts queued work and tells those waiting at once. Only a Chat turn
+refreshed facts before, so on a host that ran only routines an exhausted window
+held every run past its reset, with no retry time, until the person sent a Chat
+turn on that provider.
+
+Holding work while the provider reports its quota exhausted is an existing
+rule, which names no hard line; the scheduled reading changes only when the
+scheduler learns of it, so it can hold work before any Chat turn would have,
+work the provider would refuse anyway. That hold ends with its window, or, with
+no reset time, once the next reading was due after the scheduler received it, or
+with the next reading that no longer reports it exhausted.
+
 Only a capacity answer backs a provider off. When a Chat turn fails on a rate
 limit, or on an overloaded endpoint that named a `Retry-After`, the scheduler
 refuses all work on that provider for the wait the provider named, at most 60
@@ -244,10 +319,46 @@ starts it again once a slot frees. A longer wait would mean a person's
 unanswered question is holding the slot, and the helper should say so rather
 than look busy. A restart interrupts a waiting helper like any other
 unfinished child (`restart-without-resumable-execution`), because the lead's
-turn did not survive it either. A spent quota never frees by waiting, and
+turn did not survive it either. A spent quota does not free while the helper
+waits: it frees only once its window resets, the next reading was due after a
+reading with no reset time was received, or a newer reading says so, and
 the other typed start refusals (spend ceiling, workspace, provider, context)
 are not capacity: those end the child Interrupted at once under their own
 reason, and a process death is recorded only for a failure nothing typed.
+
+A Work or Code routine run that has its thread but finds its provider full when
+it is about to start its first turn does not queue inside the scheduler either.
+It withdraws the request, holds no slot while it waits, and stays
+`dispatching`. The routine scheduler offers it again on every pass, at most a
+minute apart, and after a restart; each try is a reservation of its own. When
+a slot frees on a provider a run waits for, the host asks for a pass at once
+instead of waiting for the next one. A waiting run keeps no place in the queue:
+it starts on a pass that finds a free slot with nothing queued ahead of it, so
+turns a person sent go first. One reservation id reused for every try left the
+first try queued, so every later try was refused as a duplicate and the run
+waited until the host restarted, while the abandoned request took the next free
+slot and held it.
+
+A run holds at most one admission at a time and returns it when its launch
+ends. A launch that sent nothing returns it unstarted, so it spends none of
+the provider's request allowance: no launch claim was taken, the run was
+cancelled first, the launch threw while preparing, the turn path refused it
+before sending (a missing binding or checkout, retained input that no longer
+matches, file input it could not record), or the turn path answered that the
+provider is full. Any other end is counted like a finished turn. When the Work turn path answers that the
+provider is full after the admission, the run's launch claim stays live, and
+the run is offered again when that claim's five-minute lease ends, not on the
+next pass. An admission held longer than that lease belongs to a launch that
+never settled: the next admission any routine run asks for gives it up, which
+frees its slot while its usage stays counted at the estimate as for work whose
+end nobody saw, and the run itself takes a new one when it is offered again. A
+dispatch that throws before its launch returned, the launch itself included,
+leaves the run to be offered again, since a failed journal write or read may
+clear on the next pass; only when the same run throws on three offers in a row
+does it fail as `dispatch-failed` with the cause, so it never retries for ever
+without saying why it does not start. A throw after its launch returned never
+fails the run, since that launch may have reached the provider; lease recovery
+picks it up.
 
 Only a Chat lead holds a slot while it works, so a Chat helper counts against
 the two-request limit together with its lead and any other Chat turn, such as
@@ -287,7 +398,7 @@ Octant sent inside the prompt is counted. Per runtime:
   an independent context reading and per-turn token deltas, as specified in
   [Provider runtimes](provider-runtimes.md#mistral-vibe-surface). Every
   other ACP agent reports ACP's standard usage: the prompt reply's tokens and
-  a `usage_update`'s context ([Provider runtimes](provider-runtimes.md#usage-an-acp-agent-reports)).
+  a `usage_update`'s context ([Provider runtimes](runtime-acp.md#usage-an-acp-agent-reports)).
   A runtime that reports no usage through the driver (Vibe on another
   release) has a context meter that says the runtime reports no usage (from
   integration `context.usage`) rather than that none has arrived yet. That holds in every mode: a Work or Chat thread is planned by
@@ -593,7 +704,7 @@ none, as for the other dimensions. Spend is the sum of the window's
 reconciled request records its cost from the provider runtime's own figure
 (`costUsd` on the normalized `usage` event) as `provider-recorded`: Claude Code
 (the measured turn increment in `total_cost_usd`, as specified in
-[Provider runtimes](provider-runtimes.md#claude-code)), OpenCode, Pi, and an OpenAI-compatible endpoint that reports
+[Provider runtimes](runtime-claude.md)), OpenCode, Pi, and an OpenAI-compatible endpoint that reports
 `usage.cost` (OpenRouter; a BYOK `cost` is only OpenRouter's fee and is not
 used). Without a provider figure, a model in the checked-in standard-rate price
 table (`packages/domain/src/localUsagePricing.ts`, the same table and rule the
@@ -757,3 +868,17 @@ provider did not return billed images — provider failure, safety refusal,
 cancellation before provider completion, journal write failure, and restart
 interruption — abandons the reservation so capacity never leaks. The existing
 in-thread cost confirmation card remains independent.
+
+**Combined plan limits across paired computers and hub members.** When a host
+is paired with other computers or belongs to a hub (as hub or spoke), the
+Usage limits view and Home plan-usage widget aggregate readings across this
+computer, directly paired computers, and connected hub members. On the hub,
+loopback `GET /api/desktop/hub/usage` reads `GET /api/hub/usage` from each
+spoke that ticked `Usage` (never running on a standing-in standby, caching
+the last verified reading per member identity key for honest `stale` display
+while offline, and clearing cached entries immediately on refusal or removal).
+On any member window, directly paired computers and authorized hub members are
+read via `GET /api/provider-usage-limits` and `GET /api/providers/bootstrap`,
+deduplicating computers present in both sources by host identifier while
+keeping per-member filtering and honest stale, offline, or usage-sharing-off
+indicators without ever inventing zero for unread members.

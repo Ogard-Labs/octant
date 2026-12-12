@@ -11,6 +11,7 @@ import {
   canvasPreviewDesignPageIndex,
   canvasPreviewPageWithInput,
   createPlaywrightCanvasPreviewRenderer,
+  standaloneHtmlPreviewDocument,
 } from "./canvasPreviewRenderer";
 
 const root = "/srv/octant/web/dist/canvas-preview";
@@ -250,5 +251,24 @@ describe("picture export of a design", () => {
     expect(page).toContain("img-src data:");
     expect(page).not.toContain("frame-src");
     expect(canvasExportSheetsPage(frames)).toContain("<iframe");
+  });
+
+  it("injects workspace theme tokens, semantic aliases, and the 8px html gutter ahead of author styles for standalone HTML previews", () => {
+    const dark = standaloneHtmlPreviewDocument(
+      "<!doctype html><html><head><style>body { color: var(--foreground); }</style></head><body><div class='card'>Audit</div></body></html>",
+      "dark",
+    );
+    expect(dark).toContain("color-scheme: dark;");
+    expect(dark).toContain("--background: var(--oct-bg);");
+    expect(dark).toContain("--card: var(--oct-surface);");
+    expect(dark).toContain("padding: 8px;");
+    expect(dark.indexOf("--background: var(--oct-bg);")).toBeLessThan(
+      dark.indexOf("body { color: var(--foreground); }"),
+    );
+
+    const light = standaloneHtmlPreviewDocument("<div>Compact</div>", "light");
+    expect(light).toContain("color-scheme: light;");
+    expect(light).toContain("--foreground: var(--oct-fg);");
+    expect(light).toContain("<div>Compact</div>");
   });
 });

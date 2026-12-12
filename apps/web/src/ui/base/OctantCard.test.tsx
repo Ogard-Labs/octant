@@ -5,11 +5,11 @@ import { describe, expect, it } from "vitest";
 import { OctantCard } from "./OctantCard";
 
 describe("a card's material", () => {
-  it("keeps the page card opaque and ringed by default", () => {
+  it("draws the page card as the one in-page card recipe by default", () => {
     render(<OctantCard aria-label="Plain" />);
     const card = screen.getByLabelText("Plain");
     expect(card).toHaveAttribute("data-variant", "default");
-    expect(card.className).toContain("bg-card");
+    expect(card).toHaveClass("octant-card");
   });
 
   it("hands a glass card over unpainted, for the static system to dress", () => {
@@ -18,7 +18,7 @@ describe("a card's material", () => {
     expect(card).toHaveAttribute("data-variant", "glass");
     // The ladder has one definition (octant.css). A second copy in
     // utilities here is what this asserts against.
-    expect(card.className).not.toContain("bg-card");
+    expect(card.className).not.toContain("octant-card");
     expect(card.className).not.toContain("ring-");
   });
 

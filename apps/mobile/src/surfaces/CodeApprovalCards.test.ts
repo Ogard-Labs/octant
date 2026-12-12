@@ -43,6 +43,7 @@ function pendingApproval(
     readonly canRememberForProject?: true;
     readonly approves?: "tool-call" | "level-change";
     readonly browserOrigin?: string;
+    readonly session?: "offered" | "only";
   } = {},
 ) {
   return {
@@ -56,6 +57,9 @@ function pendingApproval(
     approves: overrides.approves ?? "tool-call",
     ...(overrides.canRememberForProject === true ? { canRememberForProject: true } : {}),
     ...(overrides.browserOrigin === undefined ? {} : { browserOrigin: overrides.browserOrigin }),
+    ...(overrides.session === undefined
+      ? {}
+      : { answers: { reason: true, session: overrides.session } }),
     answer: {
       threadId,
       checkoutId,
@@ -73,11 +77,13 @@ function makeHost(
   }),
 ) {
   const sent: Array<Record<string, unknown>> = [];
+  const reads: string[] = [];
   let settled = false;
   const transport: MobileRemoteTransport = {
     hostId: "00000000-0000-4000-8000-0000000000aa",
     authenticatedFetch: async ({ method, path, body }) => {
       if (method === "GET" && path.startsWith("/api/pending-requests")) {
+        reads.push(path);
         return Response.json({
           requests: settled ? [] : pending,
           truncated: false,
@@ -98,7 +104,7 @@ function makeHost(
       );
     },
   };
-  return { transport, sent };
+  return { transport, sent, reads };
 }
 
 function makeAuthenticator(result: "confirmed" | "denied" = "confirmed"): BiometricAuthenticator {
@@ -181,6 +187,55 @@ describe("CodeApprovalCards", () => {
       }),
     ]);
     expect(container.querySelector('[data-testid="mobile-code-approval-card"]')).toBeNull();
+  });
+
+  it("offers Allow for this session on the phone where the ask says so, and keeps the answer", async () => {
+    const auth = makeAuthenticator("confirmed");
+    const host = makeHost([pendingApproval({ session: "offered" })]);
+    // A device paired below Full may keep an answer for the session too.
+    const container = await mount({
+      transport: host.transport,
+      actsAsHostPerson: false,
+      authenticator: auth,
+    });
+
+    expect(host.reads[0]).toContain("reads=approval-answers");
+    expect(buttonLabels(container)).toEqual(["Allow once", "Deny", "Allow for this session"]);
+    await press(container, "Allow for this session");
+    expect(auth.authenticate).toHaveBeenCalledTimes(1);
+    expect(host.sent).toEqual([
+      expect.objectContaining({
+        kind: "answer-provider-approval",
+        approvalId,
+        decision: "approved",
+        keepForSession: true,
+      }),
+    ]);
+  });
+
+  it("shows no Allow on the phone where the agent offers only a session answer", async () => {
+    const host = makeHost([pendingApproval({ session: "only" })]);
+    const container = await mount({
+      transport: host.transport,
+      actsAsHostPerson: false,
+      authenticator: makeAuthenticator("confirmed"),
+    });
+
+    expect(buttonLabels(container)).toEqual(["Allow for this session", "Deny"]);
+    await press(container, "Allow for this session");
+    expect(host.sent).toEqual([expect.objectContaining({ keepForSession: true })]);
+  });
+
+  it("holds a phone's allow to one call where the ask offers no session answer", async () => {
+    const host = makeHost([pendingApproval()]);
+    const container = await mount({
+      transport: host.transport,
+      actsAsHostPerson: false,
+      authenticator: makeAuthenticator("confirmed"),
+    });
+
+    await press(container, "Allow once");
+    expect(host.sent[0]).not.toHaveProperty("keepForSession");
   });
 
   it("offers only Allow once and Deny (never Always allow) for below-Full, hub-introduced, or agent-grant devices", async () => {

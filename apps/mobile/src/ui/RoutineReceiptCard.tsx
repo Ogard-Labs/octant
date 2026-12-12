@@ -54,6 +54,7 @@ export function RoutineReceiptCard(props: {
         </Text>
         <Text numberOfLines={1} style={styles.detail}>
           {routineScheduleLabel(routine.trigger)}
+          {routine.inThread === true ? ` · ${MOBILE_COPY.routineReceiptInThread}` : ""}
           {routine.paused ? ` · ${MOBILE_COPY.routineReceiptPaused}` : ""}
         </Text>
       </View>

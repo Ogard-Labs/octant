@@ -18,7 +18,8 @@ export interface PullRequestLinkRecord {
   readonly projectId: ProjectId;
   readonly status: "active" | "merged-into";
   readonly mergedIntoLinkId?: PullRequestLinkId;
-  readonly host: "github.com";
+  /** github.com or the GitHub Enterprise host the link was made on, with its port. */
+  readonly host: string;
   readonly repositoryOwner: string;
   readonly repositoryName: string;
   readonly number: number;
@@ -281,6 +282,20 @@ function forgeIdCompatible(
   return true;
 }
 
+/** The host every active link of a Project shares, or undefined when they share none. */
+export function projectLinkHost(
+  state: PullRequestLinkRegistryState,
+  projectKey: string,
+): string | undefined {
+  let host: string | undefined;
+  for (const link of state.byId.values()) {
+    if (link.status !== "active" || String(link.projectId) !== projectKey) continue;
+    if (host !== undefined && host !== link.host) return undefined;
+    host = link.host;
+  }
+  return host;
+}
+
 /**
  * Resolves a pull request to its single active canonical link in `projectId`:
  * forge node ID first, then active display coordinates, then historical display
@@ -297,14 +312,22 @@ export function resolvePullRequestLink(
     readonly number?: number;
     readonly pullRequestNodeId?: string;
     readonly baseRepositoryNodeId?: string;
+    /**
+     * The Project's host. A link on another host never matches. Absent, it is
+     * the host the Project's links share (one Project has one repository
+     * host), or github.com when they share none.
+     */
+    readonly host?: string;
   },
 ): PullRequestLinkRecord | undefined {
   const projectKey = String(query.projectId);
+  const host = query.host ?? projectLinkHost(state, projectKey) ?? "github.com";
   if (query.pullRequestNodeId !== undefined) {
     for (const link of state.byId.values()) {
       if (
         link.status === "active" &&
         String(link.projectId) === projectKey &&
+        link.host === host &&
         link.pullRequestNodeId === query.pullRequestNodeId &&
         forgeIdCompatible(link, query.pullRequestNodeId, query.baseRepositoryNodeId)
       ) {
@@ -328,6 +351,7 @@ export function resolvePullRequestLink(
   for (const link of state.byId.values()) {
     if (
       link.status === "active" &&
+      link.host === host &&
       pullRequestDisplayLookupKey(
         link.projectId,
         link.repositoryOwner,
@@ -346,6 +370,7 @@ export function resolvePullRequestLink(
     if (
       canonical !== undefined &&
       canonical.status === "active" &&
+      canonical.host === host &&
       String(canonical.projectId) === projectKey &&
       forgeIdCompatible(canonical, query.pullRequestNodeId, query.baseRepositoryNodeId)
     ) {

@@ -95,7 +95,7 @@ describe.each(HOSTS)("Computer use Settings on a $hostPlatform host", (host) => 
 
     expect(
       screen.getByText(
-        `While on, agents on a supported provider can use apps on ${host.computer}. Below Full access, each app asks you first.`,
+        `While on, agents on a supported provider can use apps on ${host.computer}. Under Strict, each app asks you first.`,
       ),
     ).toBeVisible();
     expect(

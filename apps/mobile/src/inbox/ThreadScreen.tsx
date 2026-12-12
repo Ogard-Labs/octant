@@ -56,10 +56,12 @@ import { BrowserApprovalCard } from "../surfaces/BrowserApprovalCard";
 import { CodeApprovalCards } from "../surfaces/CodeApprovalCards";
 import { ExtensionToolApprovalCard } from "../surfaces/ExtensionToolApprovalCard";
 import { ThreadSecretCards } from "../surfaces/ThreadSecretCard";
+import { CommandCredentialCards, CredentialRequestCards } from "../surfaces/CredentialRequestCards";
 import { ServiceOfferCard } from "../surfaces/ServiceOfferCard";
 import { ThreadImageArtifacts } from "../surfaces/ThreadImageArtifacts";
 import { ThreadVideoClips } from "../surfaces/ThreadVideoClips";
 import { PendingQuestionCards } from "../surfaces/PendingQuestionCards";
+import { ThreadMoveRequestCards } from "../surfaces/ThreadMoveRequestCards";
 import { WorkRequestCards } from "../surfaces/WorkRequestCards";
 import {
   conversationComposerAccess,
@@ -87,8 +89,11 @@ import { useThreadSubagents } from "../agents/useThreadSubagents";
 import type { MobileThreadPaneId } from "../panes/threadPanesPresentation";
 import { ThreadPanesContent, ThreadPanesSheet, type ThreadTool } from "../panes/ThreadPanesSheet";
 import { listMobileThreadTools } from "../panes/threadPanesPresentation";
+import { CanvasLibrarySheet } from "../canvas/CanvasLibrarySheet";
 import { CanvasHtmlImportSheet } from "../surfaces/CanvasHtmlImportSheet";
+import { ProjectActionsSheet } from "../surfaces/ProjectActionsSheet";
 import { ProjectPageSheet, ProjectTerminalSheet } from "../surfaces/ProjectToolSheets";
+import { PromoteScratchProjectSheet } from "./PromoteScratchProjectSheet";
 import { ModelPickerSheet } from "../ui/ModelPickerSheet";
 import { RewindSheet } from "../ui/RewindSheet";
 import { modelOptionForThread } from "./thread/pendingAttachments";
@@ -115,6 +120,7 @@ import { threadQueueActions } from "./thread/queuedMessageRows";
 import { threadPullRequestStatus } from "./threadRowState";
 import { isLiveWorkTurn, turnSubagents } from "./thread/turnActivity";
 import { useTurnControl } from "./thread/useTurnControl";
+import { declineThreadApprovalsForMessage } from "../approvals/declineForMessage";
 import { useChatThread } from "./thread/useChatThread";
 import { useCodeThread } from "./thread/useCodeThread";
 import { useThreadTurnActions } from "./thread/useThreadTurnActions";
@@ -186,7 +192,15 @@ export function ThreadScreen(props: ThreadScreenProps) {
   // The page already ends above the bar, which the keyboard covers, so the
   // composer rises and the transcript makes room by the rest of it.
   const insets = useSafeAreaInsets();
-  const { drafts, lastStanding: standingKept, noteStanding, projectName } = useMobileThreads();
+  const {
+    drafts,
+    isScratchProject,
+    lastStanding: standingKept,
+    noteStanding,
+    projectFor,
+    projectName,
+    refresh: refreshThreads,
+  } = useMobileThreads();
   const draftKey =
     // With the computer's own key: another under its id starts from nothing.
     selected === undefined
@@ -384,14 +398,23 @@ export function ThreadScreen(props: ThreadScreenProps) {
   );
 
   const [openTool, setOpenTool] = useState<ThreadTool>();
+  const [canvasesOpen, setCanvasesOpen] = useState(false);
+  const [promoteOpen, setPromoteOpen] = useState(false);
+  const threadProject =
+    selected === undefined || routinesProjectId === undefined || typeof projectFor !== "function"
+      ? undefined
+      : projectFor(selected.hostId, routinesProjectId);
+  const threadIsScratch =
+    selected !== undefined && typeof isScratchProject === "function" && isScratchProject(selected);
   const threadTools = useMemo(
     () =>
       listMobileThreadTools({
         mode: mode ?? "chat",
         actsAsHostPerson: standing.actsAsHostPerson,
         projectId: routinesProjectId,
+        hasSavedActions: (threadProject?.actions?.length ?? 0) > 0,
       }),
-    [mode, standing.actsAsHostPerson, routinesProjectId],
+    [mode, standing.actsAsHostPerson, routinesProjectId, threadProject?.actions?.length],
   );
 
   useEffect(() => {
@@ -399,6 +422,8 @@ export function ThreadScreen(props: ThreadScreenProps) {
     setBusy(false);
     setPanesOpen(false);
     setOpenTool(undefined);
+    setCanvasesOpen(false);
+    setPromoteOpen(false);
   }, [identity]);
 
   useEffect(() => {
@@ -718,6 +743,25 @@ export function ThreadScreen(props: ThreadScreenProps) {
     attachmentIds: pendingAttachments.map((attachment) => attachment.id),
     onQueued: () => threadAttachments.attachmentsSent(),
     onStopped: () => void refresh({ quiet: true }),
+    ...(!mayAct || transport === undefined || threadId === undefined
+      ? {}
+      : mode === "code"
+        ? {
+            declineApprovals: (reason: string | undefined) =>
+              declineThreadApprovalsForMessage({ transport, mode: "code", threadId, reason }),
+          }
+        : mode === "work" && work.thread !== undefined
+          ? {
+              declineApprovals: (reason: string | undefined) =>
+                declineThreadApprovalsForMessage({
+                  transport,
+                  mode: "work",
+                  threadId,
+                  projectId: String(work.thread?.projectId),
+                  reason,
+                }),
+            }
+          : {}),
     unanswered: drafts.unanswered(draftKey),
     // The words too: without the queue, or with the files a reopened screen no
     // longer has, they would otherwise go another way as a new message.
@@ -894,6 +938,14 @@ export function ThreadScreen(props: ThreadScreenProps) {
     ...(transport === undefined || mode === undefined || threadId === undefined
       ? {}
       : { attachments: { transport, mode, threadId } }),
+    // A connector app's page loads from the computer's own address, so the
+    // offline demo, which has none, draws no app.
+    ...(offlineDemo ||
+    transport === undefined ||
+    selectedOrigin === undefined ||
+    threadId === undefined
+      ? {}
+      : { connectorApps: { transport, origin: selectedOrigin, threadId } }),
     allowProductMutations: staleGate.allowProductMutations,
     chat,
     codeConversation: code.conversation,
@@ -1236,6 +1288,7 @@ export function ThreadScreen(props: ThreadScreenProps) {
           codeThread={selected.mode === "code" ? code.thread : undefined}
           initialPane={initialPane}
           mode={selected.mode}
+          onOpenCanvases={() => setCanvasesOpen(true)}
           onOpenPullRequest={
             props.onOpenPullRequest === undefined
               ? undefined
@@ -1607,14 +1660,42 @@ export function ThreadScreen(props: ThreadScreenProps) {
                         transport={transport}
                       />
                     )}
-                    {offlineDemo || transport === undefined ? null : (
+                    {offlineDemo ||
+                    transport === undefined ||
+                    !standing.actsAsHostPerson ||
+                    selected.mode !== "code" ? null : (
                       <>
-                        <MemoryProposalCard
-                          key={`memory:${selected.hostId}:${selected.threadId}`}
-                          actsAsHostPerson={standing.actsAsHostPerson}
+                        <CredentialRequestCards
+                          key={`credentials:${selected.hostId}:${selected.threadId}`}
                           threadId={selected.threadId}
                           transport={transport}
                         />
+                        {(code.thread !== undefined
+                          ? String(code.thread.projectId)
+                          : selected.projectId) === undefined ? null : (
+                          <CommandCredentialCards
+                            key={`command-credentials:${selected.hostId}:${selected.threadId}`}
+                            projectId={
+                              code.thread !== undefined
+                                ? String(code.thread.projectId)
+                                : String(selected.projectId)
+                            }
+                            threadId={selected.threadId}
+                            transport={transport}
+                          />
+                        )}
+                      </>
+                    )}
+                    {offlineDemo || transport === undefined ? null : (
+                      <>
+                        {!standing.actsAsHostPerson ? null : (
+                          <MemoryProposalCard
+                            key={`memory:${selected.hostId}:${selected.threadId}`}
+                            actsAsHostPerson={standing.actsAsHostPerson}
+                            threadId={selected.threadId}
+                            transport={transport}
+                          />
+                        )}
                         <RoutineProposalCard
                           key={`routine:${selected.hostId}:${selected.threadId}`}
                           actsAsHostPerson={standing.actsAsHostPerson}
@@ -1656,6 +1737,16 @@ export function ThreadScreen(props: ThreadScreenProps) {
                         actsAsHostPerson={standing.actsAsHostPerson}
                         key={`approvals:${selected.hostId}:${selected.threadId}`}
                         threadId={selected.threadId}
+                        transport={transport}
+                        watchingOnly={watchingOnly}
+                      />
+                    )}
+                    {offlineDemo ||
+                    transport === undefined ||
+                    (selected.mode !== "work" && selected.mode !== "code") ? null : (
+                      <ThreadMoveRequestCards
+                        key={`moves:${selected.hostId}:${selected.mode}:${selected.threadId}`}
+                        thread={{ mode: selected.mode, threadId: selected.threadId }}
                         transport={transport}
                         watchingOnly={watchingOnly}
                       />
@@ -2022,13 +2113,50 @@ export function ThreadScreen(props: ThreadScreenProps) {
                   accessory="chevron"
                   icon="grid-outline"
                   label={MOBILE_COPY.threadViewsAndPanes}
-                  last
                   onPress={() => {
                     setDetailsOpen(false);
                     openPanes(undefined);
                   }}
                   testID="mobile-thread-panes-open"
                 />
+                <ListRow
+                  accessory="chevron"
+                  icon="layers-outline"
+                  label={MOBILE_COPY.canvasesTitle}
+                  last={
+                    !(
+                      selected.mode === "work" &&
+                      routinesProjectId !== undefined &&
+                      threadIsScratch &&
+                      standing.actsAsHostPerson &&
+                      !watchingOnly &&
+                      staleGate.allowProductMutations
+                    )
+                  }
+                  onPress={() => {
+                    setDetailsOpen(false);
+                    setCanvasesOpen(true);
+                  }}
+                  testID="mobile-thread-details-canvases"
+                />
+                {selected.mode === "work" &&
+                routinesProjectId !== undefined &&
+                threadIsScratch &&
+                standing.actsAsHostPerson &&
+                !watchingOnly &&
+                staleGate.allowProductMutations ? (
+                  <ListRow
+                    accessory="chevron"
+                    icon="folder-outline"
+                    label={MOBILE_COPY.promoteScratchAction}
+                    last
+                    onPress={() => {
+                      setDetailsOpen(false);
+                      setPromoteOpen(true);
+                    }}
+                    testID="mobile-thread-details-promote-scratch"
+                  />
+                ) : null}
               </ListSection>
             )}
             {threadHint === undefined ? null : (
@@ -2095,6 +2223,10 @@ export function ThreadScreen(props: ThreadScreenProps) {
             initialPane={initialPane}
             mode={selected.mode}
             onClose={() => setPanesOpen(false)}
+            onOpenCanvases={() => {
+              setPanesOpen(false);
+              setCanvasesOpen(true);
+            }}
             onOpenView={(view) => {
               openSurface(view);
               setPanesOpen(false);
@@ -2120,6 +2252,26 @@ export function ThreadScreen(props: ThreadScreenProps) {
             workProjectId={routinesProjectId}
           />
         )}
+        {offlineDemo || transport === undefined ? null : (
+          <CanvasLibrarySheet
+            actsAsHostPerson={standing.actsAsHostPerson}
+            onClose={() => setCanvasesOpen(false)}
+            stale={!staleGate.allowProductMutations}
+            threadScope={{
+              mode: selected.mode,
+              threadId: selected.threadId,
+              projectId:
+                selected.mode === "chat"
+                  ? chat.view?.thread.projectId === undefined
+                    ? null
+                    : String(chat.view.thread.projectId)
+                  : (routinesProjectId ?? null),
+            }}
+            transport={transport}
+            visible={canvasesOpen}
+            watchingOnly={watchingOnly}
+          />
+        )}
         {offlineDemo || transport === undefined ? null : selected.mode === "chat" ? (
           <CanvasHtmlImportSheet
             onClose={() => setOpenTool(undefined)}
@@ -2134,6 +2286,26 @@ export function ThreadScreen(props: ThreadScreenProps) {
           />
         ) : routinesProjectId === undefined ? null : (
           <>
+            <ProjectActionsSheet
+              actsAsHostPerson={standing.actsAsHostPerson}
+              codeThread={
+                selected.mode === "code" && code.thread !== undefined
+                  ? {
+                      threadId: selected.threadId,
+                      checkoutId: String(code.thread.checkoutId),
+                    }
+                  : undefined
+              }
+              initialActions={threadProject?.actions}
+              onClose={() => setOpenTool(undefined)}
+              projectId={routinesProjectId}
+              projectName={threadProject?.name}
+              stale={!staleGate.allowProductMutations}
+              transport={transport}
+              visible={openTool === "actions"}
+              watchingOnly={watchingOnly}
+              workThreadId={selected.mode === "work" ? selected.threadId : undefined}
+            />
             <ProjectTerminalSheet
               onClose={() => setOpenTool(undefined)}
               projectId={routinesProjectId}
@@ -2146,6 +2318,20 @@ export function ThreadScreen(props: ThreadScreenProps) {
               transport={transport}
               visible={openTool === "page"}
             />
+            {selected.mode === "work" && threadIsScratch ? (
+              <PromoteScratchProjectSheet
+                expectedVersion={threadProject?.version}
+                initialName={selected.title}
+                onClose={() => setPromoteOpen(false)}
+                onPromoted={() => {
+                  void refreshThreads();
+                  void work.refresh({ quiet: true });
+                }}
+                projectId={routinesProjectId}
+                transport={transport}
+                visible={promoteOpen}
+              />
+            ) : null}
           </>
         )}
         <RewindSheet {...turnActions.sheet} />

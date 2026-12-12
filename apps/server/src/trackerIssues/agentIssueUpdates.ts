@@ -5,7 +5,9 @@ import {
   type CodeThread,
   type LinkedIssueRef,
 } from "@octant/contracts";
+import { type ProjectForgeHost, signedOutRemediation } from "../github/projectForgeHost";
 import { clampTurnAccessPosture } from "@octant/domain";
+import { decidePullRequestComment } from "@octant/domain/code-pull-request-action-policy";
 import { redactSecretsAndPrivateKeys } from "@octant/domain/secret-shaped-text-policy";
 import {
   decideAgentIssueUpdate,
@@ -33,10 +35,22 @@ export interface AgentIssueLinkPort {
  */
 export interface AgentIssueUpdates {
   readonly linked: () => ReadonlyArray<LinkedIssueRef>;
+  /**
+   * The GitHub host of the thread's Project. A GitHub issue the agent names
+   * is on it, whatever the tool's arguments say; a signed-out host refuses
+   * every GitHub issue write. Absent means github.com.
+   */
+  readonly repositoryHost?: () => Promise<ProjectForgeHost>;
   /** The Project's "Agents may update linked issues"; read again at every write. */
   readonly projectAllowsUpdates: () => boolean;
   /** Whether the thread has read outside content under Strict; absent reads as marked. */
   readonly readOutsideContent: () => boolean;
+  /**
+   * Whether the thread runs under Strict, read at each write. Under Strict an
+   * unlinked or new issue asks below Full access whatever the Project's switch
+   * says. Absent reads as Strict.
+   */
+  readonly readStrict?: () => boolean;
   /** Asks the person in the thread, showing the whole summary. */
   readonly ask: (
     summary: string,
@@ -55,6 +69,8 @@ export type AgentIssueAction =
 export type AgentIssueCreateInput =
   | {
       readonly forge: "github";
+      /** Set by the server from the Project's repository, never by the agent. */
+      readonly host?: string;
       readonly owner: string;
       readonly repository: string;
       readonly title: string;
@@ -107,20 +123,46 @@ export interface LinkedIssueUpdatePort {
 
 export function linkedIssueUpdatePort(updates: AgentIssueUpdates): LinkedIssueUpdatePort {
   const links = updates.links;
+  // The server places a GitHub issue on the Project's host; a tool argument
+  // never names one. A signed-out host refuses, never falling to github.com.
+  const projectHost = async (): Promise<ProjectForgeHost> =>
+    (await updates.repositoryHost?.()) ?? { status: "host", host: "github.com" };
+  const placed = async <T extends LinkedIssueRef | AgentIssueCreateInput>(
+    issue: T,
+    place: (issue: T, host: string) => T,
+    run: (issue: T) => Promise<ToolResult>,
+  ): Promise<ToolResult> => {
+    if (issue.forge !== "github") return run(issue);
+    const host = await projectHost();
+    if (host.status === "signed-out") {
+      return failure("unauthorized", signedOutRemediation(host.host));
+    }
+    return run(place(issue, host.host));
+  };
   return {
     linked: updates.linked,
-    update: (input) => runAgentIssueUpdate({ ...input, updates }),
+    update: async (input) =>
+      placed(input.issue, onHost, (issue) => runAgentIssueUpdate({ ...input, issue, updates })),
     ...(updates.writes.agentCreateGithub !== undefined ||
     updates.writes.agentCreateLinear !== undefined
       ? {
-          create: (input) => runAgentIssueCreate({ ...input, updates }),
+          create: async (input) =>
+            placed(input.issue, createOnHost, (issue) =>
+              runAgentIssueCreate({ ...input, issue, updates }),
+            ),
         }
       : {}),
     ...(links === undefined
       ? {}
       : {
-          link: (input) => runAgentIssueLink({ ...input, links, updates }),
-          unlink: (input) => runAgentIssueUnlink({ ...input, links, updates }),
+          link: async (input) =>
+            placed(input.issue, onHost, (issue) =>
+              runAgentIssueLink({ ...input, issue, links, updates }),
+            ),
+          unlink: async (input) =>
+            placed(input.issue, onHost, (issue) =>
+              runAgentIssueUnlink({ ...input, issue, links, updates }),
+            ),
         }),
   };
 }
@@ -144,6 +186,7 @@ async function runAgentIssueLink(input: {
     projectAllowsUpdates: input.updates.projectAllowsUpdates(),
     readOutsideContent: input.updates.readOutsideContent(),
     allowUnlinked: true,
+    strict: input.updates.readStrict?.() !== false,
   });
   if (decision.decision === "refuse") {
     return failure("plan-mode-read-only", "Plan does not change linked issues.");
@@ -193,6 +236,7 @@ async function runAgentIssueUnlink(input: {
     projectAllowsUpdates: input.updates.projectAllowsUpdates(),
     readOutsideContent: input.updates.readOutsideContent(),
     allowUnlinked: true,
+    strict: input.updates.readStrict?.() !== false,
   });
   if (decision.decision === "refuse") {
     return failure("plan-mode-read-only", "Plan does not change linked issues.");
@@ -252,7 +296,18 @@ async function runAgentIssueCreate(input: {
   if (body !== undefined && Buffer.byteLength(body) > 16 * 1024) {
     return failure("invalid-issue", "An issue description must be at most 16 KB.");
   }
-  if (posture !== "full-access") {
+  // Full access creates. Outside Strict it is gated as a write to an issue
+  // is: the Project's "Agents may update linked issues" stands in for the ask.
+  // Under Strict a new issue asks below Full access, as it always has.
+  const asks =
+    posture !== "full-access" &&
+    (input.updates.readStrict?.() !== false ||
+      decidePullRequestComment({
+        fullAccess: false,
+        projectAllowsComments: input.updates.projectAllowsUpdates(),
+        readOutsideContent: input.updates.readOutsideContent(),
+      }) === "ask");
+  if (asks) {
     const scope =
       input.issue.forge === "github"
         ? `${input.issue.owner}/${input.issue.repository}`
@@ -293,6 +348,7 @@ async function runAgentIssueCreate(input: {
     input.issue.forge === "github"
       ? await input.updates.writes.agentCreateGithub?.(
           {
+            ...(input.issue.host === undefined ? {} : { host: input.issue.host }),
             owner: input.issue.owner,
             repository: input.issue.repository,
             title,
@@ -363,6 +419,7 @@ export async function runAgentIssueUpdate(input: {
     linked: input.updates.linked(),
     projectAllowsUpdates: input.updates.projectAllowsUpdates(),
     readOutsideContent: input.updates.readOutsideContent(),
+    strict: input.updates.readStrict?.() !== false,
     ...(input.updates.allowUnlinked === undefined
       ? {}
       : { allowUnlinked: input.updates.allowUnlinked }),
@@ -439,6 +496,19 @@ export async function runAgentIssueUpdate(input: {
     result.reason,
     result.reason === "missing-scope" ? LINEAR_MISSING_WRITE_SCOPE : noticeFor(input.issue, result),
   );
+}
+
+/** A GitHub issue reference on `host`, whatever host it named before. */
+function onHost(issue: LinkedIssueRef, host: string): LinkedIssueRef {
+  if (issue.forge !== "github") return issue;
+  const { host: _named, ...rest } = issue;
+  return host === "github.com" ? rest : { ...rest, host };
+}
+
+function createOnHost(issue: AgentIssueCreateInput, host: string): AgentIssueCreateInput {
+  if (issue.forge !== "github") return issue;
+  const { host: _named, ...rest } = issue;
+  return host === "github.com" ? rest : { ...rest, host };
 }
 
 function failure(error: string, message: string): ToolResult {

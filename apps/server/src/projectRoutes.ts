@@ -4,7 +4,7 @@ import {
   boundPrincipalIsHubIntroduced,
 } from "./principalRouteContext";
 import { hubActRefusal, type HubActScopePort } from "./hub/hubActScope";
-import { principalActsAsHostPerson } from "./clientPrincipal";
+import { isAgentGrantSession, principalActsAsHostPerson } from "./clientPrincipal";
 import {
   decodeImportProviderFoldersRequest,
   decodeMemoryCommand,
@@ -23,7 +23,7 @@ import type { CodeEnvironmentServiceApi } from "./codeEnvironmentService";
 import { authenticateProjectRequest } from "./projectBindingRoutes";
 import { readPrincipalRouteContext } from "./principalRouteContext";
 import type { ProjectIconReader } from "./projectIcon";
-import { MAX_PROJECT_ICON_BYTES } from "./projectIcon";
+import { MAX_PROJECT_ICON_BYTES, projectIconTypesAccepted } from "./projectIcon";
 import type { ProjectCustomIconStore } from "./projectIconStore";
 import { eventActorForPrincipal } from "./principalEventActor";
 import type { ProviderFolderScanApi } from "./providerFolderScanService";
@@ -240,16 +240,25 @@ export function createProjectRouteHandler(dependencies: ProjectRouteDependencies
         } catch {
           return response({ category: "invalid", message: "Project ID is invalid." }, 400, origin);
         }
-        const icon = (await dependencies.icons?.read(windowId, projectId)) ?? { status: "none" };
+        const icon = (await dependencies.icons?.read(
+          windowId,
+          projectId,
+          projectIconTypesAccepted(request.headers.get("accept")),
+        )) ?? { status: "none" };
         // No icon is the ordinary case, so it is a plain refusal, not a failure.
         if (icon.status === "none") {
-          return response(
+          const none = response(
             { category: "not-found", message: "This Project has no icon." },
             404,
             origin,
           );
+          // An asker of other types may have an icon here.
+          none.headers.append("vary", "accept");
+          return none;
         }
         const headers = corsHeaders(origin);
+        // Which file answers depends on the types the asker says it draws.
+        headers.append("vary", "accept");
         headers.set("etag", icon.etag);
         // Which icon this is, so the page can offer to go back to the folder's own.
         headers.set("x-octant-project-icon-source", icon.source ?? "found");
@@ -352,6 +361,23 @@ export function createProjectRouteHandler(dependencies: ProjectRouteDependencies
           return response({ category: "invalid", message: "Project ID is invalid." }, 400, origin);
         }
         return response(await dependencies.service.memory(projectId), 200, origin);
+      }
+      if (isMemoryProposals || isMemoryProposalDecision) {
+        const principal = readPrincipalRouteContext(request)?.principal;
+        if (
+          boundPrincipalIsAgent(request) ||
+          (principal !== undefined && !principalActsAsHostPerson(principal))
+        ) {
+          return response(
+            {
+              category: "unauthorized",
+              message:
+                "Project memory confirmation cards are available only from a window on this computer or a device its person paired at Full.",
+            },
+            403,
+            origin,
+          );
+        }
       }
       if (isMemoryProposals) {
         return response(
@@ -561,7 +587,8 @@ export function createProjectRouteHandler(dependencies: ProjectRouteDependencies
       // the host's own person (a local window or a device they paired at Full)
       // sets or removes it; hub-introduced and restricted devices are refused.
       if (
-        command.kind === "change-code-project-desktop-recipe" &&
+        (command.kind === "change-code-project-desktop-recipe" ||
+          command.kind === "change-work-project-desktop-recipe") &&
         boundPrincipalIsRestricted(request)
       ) {
         return response(
@@ -601,6 +628,25 @@ export function createProjectRouteHandler(dependencies: ProjectRouteDependencies
           {
             category: "unauthorized",
             message: "Project hooks can only be changed in a local Project window.",
+          },
+          403,
+          origin,
+        );
+      }
+      // A scratch folder is a new place on this computer where a thread gets
+      // file and shell tools, so only the host's own person (at a local window
+      // or a non-read-only device they paired, never a restricted,
+      // hub-introduced, or agent-grant session) may make or promote one.
+      if (
+        (command.kind === "create-scratch-project" || command.kind === "promote-scratch-project") &&
+        principal !== undefined &&
+        (!principalActsAsHostPerson(principal) || isAgentGrantSession(principal))
+      ) {
+        return response(
+          {
+            category: "unauthorized",
+            message:
+              "Only you can create or promote a thread's own folder, from a window on this computer or a device you paired.",
           },
           403,
           origin,
@@ -707,12 +753,25 @@ export function createProjectRouteHandler(dependencies: ProjectRouteDependencies
           origin,
         );
       }
+      const personPairedScratch =
+        (command.kind === "create-scratch-project" || command.kind === "promote-scratch-project") &&
+        principal !== undefined &&
+        principal.kind === "remote-device" &&
+        principalActsAsHostPerson(principal) &&
+        !isAgentGrantSession(principal);
       return response(
-        await dependencies.service.executeProject(
-          windowId,
-          command,
-          eventActorForPrincipal(readPrincipalRouteContext(request)?.principal),
-        ),
+        personPairedScratch
+          ? await dependencies.service.executeProject(
+              windowId,
+              command,
+              eventActorForPrincipal(principal),
+              { actsAsHostPerson: true },
+            )
+          : await dependencies.service.executeProject(
+              windowId,
+              command,
+              eventActorForPrincipal(principal),
+            ),
         200,
         origin,
       );

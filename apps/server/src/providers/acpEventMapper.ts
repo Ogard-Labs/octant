@@ -756,6 +756,11 @@ export function mapAcpPermissionRequest(
       // The row's own normalized id, not the agent's provider id — the wait is
       // billed to that call alone; an unattributed ask gets none.
       ...(tool === undefined ? {} : { toolCallId: tool.toolCallId }),
+      // A kept answer is the agent's own `allow_always`; offered only, it is
+      // the one allow there is.
+      ...(allowAlways === undefined
+        ? {}
+        : { sessionAnswer: allow === undefined ? ("only" as const) : ("offered" as const) }),
     }),
     ...withCall(
       providerApprovalCall({

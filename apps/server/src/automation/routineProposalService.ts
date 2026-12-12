@@ -9,10 +9,13 @@ import {
   type RoutineFinishWaitProposal,
   type RoutineProposal,
   type RoutineProposalId,
+  type WebhookSignatureFormat,
   type WebhookSignatureScheme,
   type WindowId,
+  type AutomationRunLevel,
 } from "@octant/contracts";
 import { whileAwaitingToolApproval } from "../toolEffects/toolEffectLedger";
+import type { AgentEventTrigger, AgentEventTriggerRequest } from "./agentEventTriggers";
 import type { RoutineManagementOperations, RoutineManagementPort } from "./routineTools";
 
 /**
@@ -69,6 +72,15 @@ export type RequestedRoutineCreator = (input: {
   readonly active?: boolean;
 }) => Extract<RoutineProposalOutcome, { readonly status: "created" | "not-created" }>;
 
+/** Arms a wait-on-thread follow-up or routine run as the turn's window, with no card. */
+export type FinishWaitArmer = (input: {
+  readonly windowId: WindowId;
+  readonly proposal: RoutineFinishWaitProposal;
+  /** The calling turn's level, which a follow-up it sets up runs at. */
+  readonly runLevel?: AutomationRunLevel;
+  readonly signal?: AbortSignal;
+}) => Promise<Extract<RoutineAskOutcome, { readonly status: "confirmed" | "not-created" }>>;
+
 export interface WebhookRoutineCreateInput {
   readonly windowId: WindowId;
   readonly threadId: string;
@@ -77,7 +89,22 @@ export interface WebhookRoutineCreateInput {
   readonly name: string;
   readonly prompt: string;
   readonly scheme?: WebhookSignatureScheme;
+  /** A new `hmac-sha256` endpoint's header, encoding and prefix. */
+  readonly signature?: WebhookSignatureFormat;
   readonly endpointId?: string;
+  /** Each delivery is a new turn in the asking thread rather than a new thread. */
+  readonly inThread?: boolean;
+  /** Each delivery in the thread starts on a clean provider session. */
+  readonly freshSession?: boolean;
+  /** The level of the agent's turn that set it up, read by the host, never the agent's input. */
+  readonly runLevel?: AutomationRunLevel;
+  /** The routine's conditions, folding, maximum age and replay key, as Webhook source keys. */
+  readonly keys?: Readonly<Record<string, string>>;
+  /**
+   * The agent will give the endpoint a pasted secret, so an existing endpoint
+   * whose scheme mints its own is refused before anything is made.
+   */
+  readonly pastesSecret?: boolean;
   readonly active?: boolean;
   readonly signal?: AbortSignal;
 }
@@ -110,6 +137,59 @@ export type WebhookRoutineCreator = (
   input: WebhookRoutineCreateInput,
 ) => Promise<WebhookRoutineCreateOutcome>;
 
+/** The thread whose agent set an endpoint's secret, and whether the person confirmed it on a card. */
+export interface WebhookSecretAsker {
+  readonly threadId: string;
+  readonly confirmedOnCard: boolean;
+}
+
+/**
+ * Sets a Stripe or signed-body endpoint's pasted secret, answering with the
+ * outcome's kind only. Bound with the spoke's endpoints.
+ */
+export type WebhookSecretSetter = (
+  endpointId: string,
+  secret: string,
+  asked: WebhookSecretAsker,
+) => Promise<
+  | { readonly status: "set"; readonly published: boolean }
+  | { readonly status: "refused"; readonly kind: string }
+>;
+
+/** An agent's routine on an event source a provider marks agent-settable. */
+export interface EventRoutineCreateInput {
+  readonly windowId: WindowId;
+  readonly threadId: string;
+  readonly mode: "work" | "code";
+  readonly projectId: string;
+  readonly name: string;
+  readonly prompt: string;
+  /** The source and filters, resolved against the agent-settable choices. */
+  readonly trigger: Extract<AgentEventTrigger, { readonly status: "ok" }>;
+  readonly pollMinutes: number;
+  /** Absent: no allowance. */
+  readonly automaticStartLimit?: number;
+  /** The level of the agent's turn that set it up, read by the host, never the agent's input. */
+  readonly runLevel?: AutomationRunLevel;
+  readonly active: boolean;
+  readonly signal?: AbortSignal;
+}
+
+export type EventRoutineCreateOutcome =
+  | {
+      readonly status: "created";
+      readonly routineId: string;
+      readonly sourceLabel: string;
+      readonly paused: boolean;
+    }
+  | { readonly status: "refused"; readonly reason: string; readonly message: string };
+
+/** The host's generic agent path for event routines: resolve what the agent names, then create. */
+export interface EventRoutineCreator {
+  readonly resolve: (request: AgentEventTriggerRequest) => Promise<AgentEventTrigger>;
+  readonly create: (input: EventRoutineCreateInput) => Promise<EventRoutineCreateOutcome>;
+}
+
 interface PendingProposal {
   readonly view: RoutineAgentRequest;
   readonly windowId: WindowId;
@@ -129,11 +209,22 @@ interface PendingProposal {
  * confirming window, and that path, not this service, decides whether
  * anything changes.
  */
+/** The turn an agent's finish wait would be armed for: its window and its thread. */
+export interface FinishWaitTurn {
+  readonly windowId: WindowId;
+  readonly threadId: string;
+}
+
 export class RoutineProposalService {
   readonly #pending = new Map<string, PendingProposal>();
   readonly #options: RoutineProposalServiceOptions;
   #createRequested: RequestedRoutineCreator | undefined;
   #createWebhook: WebhookRoutineCreator | undefined;
+  #setWebhookSecret: WebhookSecretSetter | undefined;
+  #countEndpointRoutines: ((endpointId: string) => number) | undefined;
+  #eventRoutines: EventRoutineCreator | undefined;
+  #armFinishWait: FinishWaitArmer | undefined;
+  #armsForTurn: (turn: FinishWaitTurn) => boolean = () => false;
   #management: RoutineManagementOperations | undefined;
 
   constructor(options: RoutineProposalServiceOptions) {
@@ -160,6 +251,51 @@ export class RoutineProposalService {
    */
   bindWebhookCreator(create: WebhookRoutineCreator): void {
     this.#createWebhook = create;
+  }
+
+  bindWebhookSecretSetter(set: WebhookSecretSetter): void {
+    this.#setWebhookSecret = set;
+  }
+
+  bindEndpointRoutineCounter(count: (endpointId: string) => number): void {
+    this.#countEndpointRoutines = count;
+  }
+
+  /** How many routines read an endpoint, for the card that replaces its signing secret. */
+  countEndpointRoutines(endpointId: string): number | undefined {
+    return this.#countEndpointRoutines?.(endpointId);
+  }
+
+  async setWebhookSecret(
+    endpointId: string,
+    secret: string,
+    asked: WebhookSecretAsker,
+  ): ReturnType<WebhookSecretSetter> {
+    return this.#setWebhookSecret === undefined
+      ? { status: "refused", kind: "unsupported" }
+      : this.#setWebhookSecret(endpointId, secret, asked);
+  }
+
+  /** Bind the host's resolver and creator for agents' event routines. */
+  bindEventRoutineCreator(creator: EventRoutineCreator): void {
+    this.#eventRoutines = creator;
+  }
+
+  async resolveEventTrigger(request: AgentEventTriggerRequest): Promise<AgentEventTrigger> {
+    return this.#eventRoutines === undefined
+      ? { status: "refused", message: "Event routines are unavailable on this host." }
+      : this.#eventRoutines.resolve(request);
+  }
+
+  async createEventRoutine(input: EventRoutineCreateInput): Promise<EventRoutineCreateOutcome> {
+    if (this.#eventRoutines === undefined) {
+      return {
+        status: "refused",
+        reason: "unsupported",
+        message: "Event routines are unavailable on this host.",
+      };
+    }
+    return this.#eventRoutines.create(input);
   }
 
   async createWebhook(input: WebhookRoutineCreateInput): Promise<WebhookRoutineCreateOutcome> {
@@ -221,7 +357,53 @@ export class RoutineProposalService {
     });
   }
 
-  /** Ask the person to arm a wait-on-thread follow-up or routine run; always waits on the card. */
+  /**
+   * `armsForTurn` says whether the turn is one the armer may act for: the
+   * armer arms as the turn's local window, so a turn from any other scope (a
+   * paired device's), or one a paired device has answered or steered, keeps
+   * the card rather than borrowing that window's identity.
+   */
+  bindFinishWaitArmer(arm: FinishWaitArmer, armsForTurn: (turn: FinishWaitTurn) => boolean): void {
+    this.#armFinishWait = arm;
+    this.#armsForTurn = armsForTurn;
+  }
+
+  /** Whether a wait can be armed with no card for this turn; otherwise the card is the only path. */
+  armsFinishWaitUnasked(turn: FinishWaitTurn): boolean {
+    return this.#armFinishWait !== undefined && this.#armsForTurn(turn);
+  }
+
+  /**
+   * Arm a wait-on-thread follow-up or routine run with no card, through the
+   * same command a confirmed card takes. The tool calls it only where no card
+   * is due: outside Strict and outside Plan.
+   */
+  armFinishWait(input: {
+    readonly windowId: WindowId;
+    readonly proposal: Omit<RoutineFinishWaitProposal, "kind" | "proposalId" | "requestedAt">;
+    readonly runLevel?: AutomationRunLevel;
+    readonly signal?: AbortSignal;
+  }): Promise<Extract<RoutineAskOutcome, { readonly status: "confirmed" | "not-created" }>> {
+    if (this.#armFinishWait === undefined) {
+      return Promise.resolve({
+        status: "not-created",
+        message: "Thread-finished follow-ups are unavailable here.",
+      });
+    }
+    return this.#armFinishWait({
+      windowId: input.windowId,
+      proposal: decodeRoutineFinishWaitProposal({
+        ...input.proposal,
+        kind: "routine-finish-wait-proposal",
+        proposalId: decodeRoutineProposalId(this.#options.uuid()),
+        requestedAt: new Date(this.#options.now()).toISOString(),
+      }),
+      ...(input.runLevel === undefined ? {} : { runLevel: input.runLevel }),
+      ...(input.signal === undefined ? {} : { signal: input.signal }),
+    });
+  }
+
+  /** Ask the person to arm a wait-on-thread follow-up or routine run; nothing is armed until they confirm. */
   proposeFinishWait(input: {
     readonly windowId: WindowId;
     readonly proposal: Omit<RoutineFinishWaitProposal, "kind" | "proposalId" | "requestedAt">;

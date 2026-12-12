@@ -2,7 +2,7 @@ import "../styles/files-viewer.css";
 import { OctantEmpty } from "../ui/base/OctantEmpty";
 import type { CodeFileId, CodeFileMetadata, CodeRelativePath } from "@octant/contracts/code";
 import { defaultRangeExtractor, useVirtualizer } from "@tanstack/react-virtual";
-import { ChevronRight, Code, File, FileText, Image, RefreshCw, Search, X } from "../ui/icons";
+import { ChevronRight, RefreshCw, Search, X } from "../ui/icons";
 import {
   useEffect,
   useLayoutEffect,
@@ -16,7 +16,7 @@ import { useDockBarControls, useDockBarPlacement } from "../shell/dockBarControl
 import { OctantButton, OctantIconButton } from "../ui/base/OctantButton";
 import { OctantInput } from "../ui/base/OctantInput";
 import { FileName, pathBasename, pathParent } from "../lib/fileName";
-import { fileKindForExtension } from "../lib/fileKindForExtension";
+import { fileTreeKindOf } from "./fileTreeKinds";
 
 export const MAX_CODE_FILE_EXPLORER_ENTRIES = 1_000;
 const EXPLORER_VIRTUALIZATION_THRESHOLD = 40;
@@ -51,18 +51,8 @@ export type CodeFileExplorerEntry =
 /** How a file differs from the checkout's last commit, for the mark at its row's end. */
 export type CodeFileChange = "modified" | "added";
 
-/** The glyph kind a file name earns: code, document, image, or a plain file. */
-export function fileKindOf(name: string): "code" | "document" | "image" | "file" {
-  const dot = name.lastIndexOf(".");
-  if (dot <= 0) return "file";
-  const extension = name.slice(dot + 1).toLowerCase();
-  return fileKindForExtension(extension);
-}
-
 function FileGlyph(props: { readonly name: string }) {
-  const kind = fileKindOf(props.name);
-  const Glyph =
-    kind === "code" ? Code : kind === "document" ? FileText : kind === "image" ? Image : File;
+  const { kind, glyph: Glyph } = fileTreeKindOf(props.name);
   return <Glyph aria-hidden="true" data-file-kind={kind} size={16} />;
 }
 
@@ -435,7 +425,7 @@ export function CodeFileExplorer(props: CodeFileExplorerProps) {
       <div className="code-file-explorer__head">
         <label className="code-file-explorer__search">
           <span className="sr-only">Filter files</span>
-          <Search aria-hidden="true" size={14} />
+          <Search aria-hidden="true" size={16} />
           <OctantInput
             aria-label="Filter files"
             onChange={(event) => setQuery(event.currentTarget.value)}
@@ -456,7 +446,7 @@ export function CodeFileExplorer(props: CodeFileExplorerProps) {
               type="button"
               variant="ghost"
             >
-              <X aria-hidden="true" size={14} />
+              <X aria-hidden="true" size={16} />
             </OctantButton>
           )}
         </label>
@@ -468,7 +458,7 @@ export function CodeFileExplorer(props: CodeFileExplorerProps) {
             onClick={props.onRefresh}
             type="button"
           >
-            <RefreshCw aria-hidden="true" size={14} />
+            <RefreshCw aria-hidden="true" size={16} />
           </OctantIconButton>
         )}
       </div>

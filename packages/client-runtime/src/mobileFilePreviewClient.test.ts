@@ -233,4 +233,47 @@ describe("opening a file a Code reply cites", () => {
       }),
     ).toMatchObject({ status: "unavailable", message: expect.stringContaining("computer") });
   });
+
+  it("downloads verified image bytes for image and host-image preview results", async () => {
+    const pngBytes = new Uint8Array([
+      0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, 0x00, 0x00, 0x00, 0x0d,
+    ]);
+    const digest = Array.from(
+      new Uint8Array(await crypto.subtle.digest("SHA-256", pngBytes)),
+      (byte) => byte.toString(16).padStart(2, "0"),
+    ).join("");
+    const authenticatedFetch = vi.fn<MobileRemoteTransport["authenticatedFetch"]>(async (req) => {
+      if (req.path === "/api/code/files/cited") {
+        return cited({
+          status: "host-image",
+          path: "/private/tmp/diagram.png",
+          mediaType: "image/png",
+          content: { contentId: CONTENT_ID, byteLength: pngBytes.byteLength, digest },
+        });
+      }
+      if (req.path === `/api/code/content/${CONTENT_ID}`) {
+        return new Response(pngBytes, {
+          headers: {
+            "content-type": "application/octet-stream",
+            "x-octant-content-length": String(pngBytes.byteLength),
+            "x-octant-content-digest": digest,
+          },
+        });
+      }
+      return new Response("not found", { status: 404 });
+    });
+
+    const result = await loadMobileCitedFilePreview({
+      transport: { hostId: "h1", authenticatedFetch },
+      threadId: CODE_THREAD_ID,
+      checkoutId: CHECKOUT_ID,
+      path: "/private/tmp/diagram.png",
+    });
+
+    expect(result).toMatchObject({
+      status: "ready-bytes",
+      fileName: "diagram.png",
+      mediaType: "image/png",
+    });
+  });
 });

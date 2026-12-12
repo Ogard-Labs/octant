@@ -1017,11 +1017,15 @@ export function CloneRepositoriesScreen(props: CloneRepositoriesScreenProps) {
           padding: space.md,
           borderRadius: radii.md,
           borderWidth: StyleSheet.hairlineWidth,
-          borderColor: colors.warning,
+          // No amber border: the warning glyph in the strong ink marks it.
+          borderColor: colors.hairline,
           backgroundColor: colors.surfaceElevatedSolid,
           gap: space.xs,
         },
+        noticeLine: { flexDirection: "row", alignItems: "flex-start", gap: space.sm },
+        noticeMark: { marginTop: 1 },
         noticeText: {
+          flex: 1,
           color: colors.textPrimary,
           fontSize: typography.detail.fontSize,
           lineHeight: 18,
@@ -1060,8 +1064,8 @@ export function CloneRepositoriesScreen(props: CloneRepositoriesScreenProps) {
           backgroundColor: colors.surfaceElevatedSolid,
         },
         chipActive: {
-          backgroundColor: colors.accent,
-          borderColor: colors.accent,
+          backgroundColor: colors.send,
+          borderColor: colors.send,
         },
         chipLabel: {
           color: colors.textPrimary,
@@ -1079,7 +1083,8 @@ export function CloneRepositoriesScreen(props: CloneRepositoriesScreenProps) {
           borderColor: colors.hairline,
           gap: space.sm,
         },
-        inlineCardError: { borderColor: colors.warning },
+        // A name or folder the person must change: invalid, as a field is.
+        inlineCardError: { borderColor: colors.danger },
         cardHead: {
           flexDirection: "row",
           alignItems: "center",
@@ -1143,7 +1148,7 @@ export function CloneRepositoriesScreen(props: CloneRepositoriesScreenProps) {
         primaryButton: {
           minHeight: 48,
           borderRadius: radii.md,
-          backgroundColor: colors.accent,
+          backgroundColor: colors.send,
           alignItems: "center",
           justifyContent: "center",
           paddingHorizontal: space.md,
@@ -1171,6 +1176,20 @@ export function CloneRepositoriesScreen(props: CloneRepositoriesScreenProps) {
         centerState: { alignItems: "center", padding: space.lg, gap: space.sm },
       }),
     [colors],
+  );
+  // A notice asks nothing of the person, so it carries no amber: the warning
+  // glyph in the strong ink sets it apart. A read that failed is a failure,
+  // in the negative ink as on the pull-request page.
+  const noticeLine = (text: string, failed = false) => (
+    <View style={styles.noticeLine}>
+      <Icon
+        color={failed ? colors.danger : colors.textStrong}
+        name={failed ? "close-circle-outline" : "warning-outline"}
+        size={16}
+        style={styles.noticeMark}
+      />
+      <Text style={[styles.noticeText, failed ? { color: colors.danger } : null]}>{text}</Text>
+    </View>
   );
 
   if (environment.kind === "mock" || hosts.length === 0) {
@@ -1230,7 +1249,7 @@ export function CloneRepositoriesScreen(props: CloneRepositoriesScreenProps) {
       <ScrollView contentContainerStyle={styles.scrollContent} keyboardShouldPersistTaps="handled">
         {notice === undefined ? null : (
           <View style={styles.noticeBox} testID="mobile-clone-notice">
-            <Text style={styles.noticeText}>{notice}</Text>
+            {noticeLine(notice)}
           </View>
         )}
 
@@ -1262,9 +1281,7 @@ export function CloneRepositoriesScreen(props: CloneRepositoriesScreenProps) {
                 <Text style={styles.cardDetail}>Reading connected Git profiles…</Text>
               </View>
             ) : profilesError !== undefined ? (
-              <View style={styles.noticeBox}>
-                <Text style={styles.noticeText}>{profilesError}</Text>
-              </View>
+              <View style={styles.noticeBox}>{noticeLine(profilesError, true)}</View>
             ) : (
               <>
                 {readyProfiles.length > 1 || blockedProfiles.length > 0 ? (
@@ -1319,15 +1336,14 @@ export function CloneRepositoriesScreen(props: CloneRepositoriesScreenProps) {
 
                 {blockedProfiles.length > 0 ? (
                   <View style={styles.noticeBox}>
-                    <Text style={styles.noticeText}>
-                      Unavailable profiles:{" "}
-                      {blockedProfiles
+                    {noticeLine(
+                      `Unavailable profiles: ${blockedProfiles
                         .map(
                           (profile) =>
                             `${mobileProfileLabel(profile)} (${profile.remediation ?? profile.state})`,
                         )
-                        .join("; ")}
-                    </Text>
+                        .join("; ")}`,
+                    )}
                   </View>
                 ) : null}
 
@@ -1376,9 +1392,7 @@ export function CloneRepositoriesScreen(props: CloneRepositoriesScreenProps) {
                 ) : null}
 
                 {linkError !== undefined ? (
-                  <View style={styles.noticeBox}>
-                    <Text style={styles.noticeText}>{linkError}</Text>
-                  </View>
+                  <View style={styles.noticeBox}>{noticeLine(linkError, true)}</View>
                 ) : null}
 
                 {distinctOwners.length > 0 ? (
@@ -1425,9 +1439,7 @@ export function CloneRepositoriesScreen(props: CloneRepositoriesScreenProps) {
                     <Text style={styles.cardDetail}>Loading repositories…</Text>
                   </View>
                 ) : reposError !== undefined ? (
-                  <View style={styles.noticeBox}>
-                    <Text style={styles.noticeText}>{reposError}</Text>
-                  </View>
+                  <View style={styles.noticeBox}>{noticeLine(reposError, true)}</View>
                 ) : visibleRepos.length === 0 ? (
                   <View style={styles.centerState}>
                     <Text style={styles.cardDetail}>No repositories match.</Text>
@@ -1543,9 +1555,9 @@ export function CloneRepositoriesScreen(props: CloneRepositoriesScreenProps) {
 
             {collisions.size > 0 ? (
               <View style={styles.noticeBox}>
-                <Text style={styles.noticeText}>
-                  Two or more repositories use the same subfolder name in the same target folder.
-                </Text>
+                {noticeLine(
+                  "Two or more repositories use the same subfolder name in the same target folder.",
+                )}
                 <Pressable
                   accessibilityRole="button"
                   onPress={() =>
@@ -2156,7 +2168,7 @@ function HostFolderBrowserSheet(props: {
                       paddingHorizontal: space.sm,
                       paddingVertical: 6,
                       borderRadius: radii.sm,
-                      backgroundColor: colors.accent,
+                      backgroundColor: colors.send,
                     }}
                   >
                     <Text

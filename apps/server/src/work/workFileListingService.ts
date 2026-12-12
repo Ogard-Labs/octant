@@ -6,10 +6,12 @@ import {
   type WorkFileListingArtifact,
   type WorkFileListingEntry,
   type WorkFileListingResult,
+  type WorkFilePrintedPathResult,
   type WorkThreadId,
 } from "@octant/contracts";
 import type { PreviewHostId } from "@octant/contracts/previews";
 import type { ProjectId } from "@octant/contracts/projects";
+import { isAbsolute, relative, resolve, sep } from "node:path";
 import { canonicalizeWorkRelativePath, WorkConfinementRejected } from "@octant/domain";
 import type { WorkArtifactEntry } from "./workArtifactProjection";
 import type { WorkFilesystemPort } from "./workFilesystemPort";
@@ -125,6 +127,49 @@ export class WorkFileListingService {
     this.#clock = options.clock ?? (() => new Date().toISOString());
     this.#maxEntries = options.maxEntries ?? MAX_WORK_FILE_LISTING_ENTRIES;
     this.#maxDepth = options.maxDepth ?? MAX_WORK_FILE_LISTING_DEPTH;
+  }
+
+  /**
+   * The preview a click on a path a Project terminal printed opens: a path
+   * relative to the bound folder, absolute, or under `~/`, resolved through
+   * the same confinement a listing walks, so a path that leaves the folder or
+   * a link out of it is refused rather than opened. The answer carries the
+   * same path-free token a listing would have minted for the file.
+   */
+  async resolvePrinted(request: {
+    readonly projectId: ProjectId;
+    /** Canonical host path of the folder the Project is bound to. */
+    readonly rootPath: string;
+    /**
+     * The folder the terminal that printed the path started in, which a
+     * relative path is read from. The Project's folder when absent.
+     */
+    readonly startedIn?: string;
+    readonly homeDirectory: string;
+    readonly path: string;
+  }): Promise<WorkFilePrintedPathResult> {
+    if (this.#previewRefs === undefined) return { status: "refused", reason: "no-preview" };
+    const printed = request.path;
+    if (printed.includes("\u0000")) return { status: "refused", reason: "missing" };
+    const absolute = printed.startsWith("~/")
+      ? resolve(request.homeDirectory, printed.slice(2))
+      : resolve(request.startedIn ?? request.rootPath, printed);
+    const inside = relative(request.rootPath, absolute);
+    if (inside === "" || inside === ".." || inside.startsWith(`..${sep}`) || isAbsolute(inside)) {
+      return { status: "refused", reason: "outside-folder" };
+    }
+    const contained = await resolveContainedWorkPath(this.#filesystem, request.rootPath, absolute);
+    if (contained === undefined || !contained.stat.isFile) {
+      return { status: "refused", reason: "missing" };
+    }
+    const path = relative(request.rootPath, contained.canonical).split(sep).join("/");
+    const preview = this.#previewRefs.mint(request.projectId, path);
+    return {
+      status: "resolved",
+      path,
+      preview: { targetId: preview.targetId, opaqueRef: preview.opaqueRef },
+      previewHostId: this.#previewRefs.hostId,
+    };
   }
 
   async list(request: WorkFileListingRequest): Promise<WorkFileListingResult> {

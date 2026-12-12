@@ -4,6 +4,7 @@ import { join } from "node:path";
 import { Schema } from "effect";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import {
+  AutomationDefinition as AutomationDefinitionSchema,
   AutomationSummary,
   decodeAutomationRun,
   deriveAutomationOccurrenceKey,
@@ -36,6 +37,7 @@ import {
 } from "./automationEventStore";
 import { AutomationCommandService } from "./automationCommandService";
 import { AutomationProjection } from "./automationProjection";
+import { journaledEventCheckpoint } from "./automationEventSourceState";
 import {
   automationSourceSnapshotDigest,
   initialAutomationFileCheckpoint,
@@ -690,6 +692,268 @@ describe("automation projection", () => {
     expect(rebuilt.listSummaries({ hostId: definition.hostId, mode: "all", limit: 10 })).toEqual(
       projection.listSummaries({ hostId: definition.hostId, mode: "all", limit: 10 }),
     );
+  });
+});
+
+describe("a routine's latest event run in its summary", () => {
+  it("keeps a small event's data, which Home reads for its branch, and leaves out a webhook delivery's", () => {
+    const { store, projection } = createHarness();
+    const summaryFor = (suffix: string, integrationId: string, data: string) => {
+      const base = automationDefinitionFixture({ id: automationId(suffix) });
+      const definition = Schema.decodeUnknownSync(AutomationDefinitionSchema)({
+        ...base,
+        nextDueAt: null,
+        trigger: {
+          kind: "integration-event",
+          integrationId,
+          sourceId: "endpoint",
+          filters: { endpoint: "AAAAAAAAAAAAAAAAAAAAAA" },
+          sourceIdentity: "d".repeat(64),
+          sourceLabel: "Events",
+          pollMinutes: 1,
+          automaticStartLimit: 8,
+        },
+      });
+      const checkpoint = {
+        sourceIdentity: "d".repeat(64),
+        observationRevision: 0,
+        automaticStarts: 0,
+        baselineReady: false,
+        seen: [],
+        pending: [],
+        observedAt: now,
+        phase: "arming" as const,
+        coverageGap: false,
+      };
+      store.appendDefinitionCreated({ automation: definition, eventSource: checkpoint });
+      const event = { id: "e-1", label: "Event", occurredAt: now, data, routineOutput: false };
+      const occurrence: AutomationOccurrence = {
+        kind: "integration-event",
+        automationId: definition.id,
+        definitionRevision: definition.definitionRevision,
+        source: {
+          event,
+          checkpoint: {
+            ...checkpoint,
+            observationRevision: 1,
+            automaticStarts: 1,
+            baselineReady: true,
+            phase: "watching",
+            seen: ["e-1"],
+          },
+        },
+      };
+      const built = buildAutomationRunForOccurrence({ definition, occurrence, now });
+      store.appendRunCreated({ run: built });
+      return decodeSummary(
+        projection
+          .listSummaries({ hostId: definition.hostId, mode: "all", limit: 10 })
+          .items.find((item) => String(item.id) === String(definition.id)),
+      );
+    };
+    const ci = JSON.stringify({ repository: "octant/octant", branch: "feature/list" });
+    expect(summaryFor("1401", "octant.github", ci).latestEventRun?.event.data).toBe(ci);
+    const delivery = JSON.stringify({ body: "x".repeat(50_000) });
+    expect(summaryFor("1402", "octant.webhooks", delivery).latestEventRun?.event.data).toBe("");
+  });
+});
+
+describe("a webhook routine's deliveries that did not start a run", () => {
+  it("counts deliveries that did not start a run, and rebuilds the same count from the journal", () => {
+    const { store, projection } = createHarness();
+    const identity = "b".repeat(64);
+    const base = automationDefinitionFixture({ id: automationId("1201") });
+    const definition = Schema.decodeUnknownSync(AutomationDefinitionSchema)({
+      ...base,
+      nextDueAt: null,
+      trigger: {
+        kind: "integration-event",
+        integrationId: "fixture",
+        sourceId: "deliveries",
+        filters: {},
+        sourceIdentity: identity,
+        sourceLabel: "Fixture deliveries",
+        pollMinutes: 1,
+        automaticStartLimit: 8,
+      },
+    });
+    const checkpoint = (
+      revision: number,
+      baselineReady: boolean,
+      seen: ReadonlyArray<string>,
+      observedWindow: ReadonlyArray<string>,
+      pending: ReadonlyArray<string> = [],
+      held = false,
+    ) => ({
+      sourceIdentity: identity,
+      observationRevision: revision,
+      automaticStarts: 0,
+      baselineReady,
+      seen,
+      pending: pending.map((id) => ({
+        id,
+        label: id,
+        occurredAt: now,
+        data: "{}",
+        routineOutput: false,
+      })),
+      observedAt: now,
+      observedWindow,
+      ...(held
+        ? { phase: "held" as const, reason: "busy-input" as const }
+        : { phase: baselineReady ? ("watching" as const) : ("arming" as const) }),
+      coverageGap: false,
+    });
+    store.appendDefinitionCreated({
+      automation: definition,
+      eventSource: checkpoint(0, false, [], []),
+    });
+    let version = 1;
+    const look = (
+      revision: number,
+      seen: ReadonlyArray<string>,
+      window: ReadonlyArray<string>,
+      pending: ReadonlyArray<string> = [],
+      held = false,
+    ) => {
+      store.appendOccurrenceLedger({
+        automationId: definition.id,
+        expectedVersion: version,
+        events: [
+          {
+            kind: "event-source-observed",
+            definitionRevision: definition.definitionRevision,
+            checkpoint: checkpoint(revision, true, seen, window, pending, held),
+            at: later,
+          },
+        ],
+      });
+      version += 1;
+    };
+    // The baseline look counts nothing it left out.
+    look(1, ["a"], ["a", "b"]);
+    expect(projection.getEventSourceNotRun(definition.id)).toBe(0);
+    look(2, ["a", "d"], ["a", "b", "c", "d"]);
+    expect(projection.getEventSourceNotRun(definition.id)).toBe(1);
+    // A delivery still in the window is counted once.
+    look(3, [], ["c", "e"]);
+    expect(projection.getEventSourceNotRun(definition.id)).toBe(2);
+    // A waiting delivery its routine's edited conditions now leave out is counted.
+    look(4, ["e", "p"], ["c", "e", "p"], ["p"]);
+    expect(projection.getEventSourceNotRun(definition.id)).toBe(2);
+    look(5, ["e"], ["c", "e", "p"]);
+    expect(projection.getEventSourceNotRun(definition.id)).toBe(3);
+    // So is one dropped on a look that holds the routine for a new arrival.
+    look(6, ["e", "q"], ["c", "e", "q"], ["q"]);
+    expect(projection.getEventSourceNotRun(definition.id)).toBe(3);
+    look(7, ["e", "r"], ["c", "e", "q", "r"], ["r"], true);
+    expect(projection.getEventSourceNotRun(definition.id)).toBe(4);
+    // A new event waiting its turn, kept out of seen as a source that reads
+    // back keeps it, is not one left out.
+    look(8, ["c", "e"], ["c", "e", "s"], ["s"]);
+    expect(projection.getEventSourceNotRun(definition.id)).toBe(4);
+
+    const replay = store.replayAll();
+    if (replay.status !== "ok") throw new Error(replay.status);
+    const rebuilt = new AutomationProjection();
+    for (const envelope of replay.events) rebuilt.apply(undefined as never, envelope);
+    expect(rebuilt.getEventSourceNotRun(definition.id)).toBe(4);
+  });
+});
+
+describe("a pending delivery's data in the journal", () => {
+  it("journals a pending delivery's data once and rebuilds it from the first look", () => {
+    const { store, projection } = createHarness();
+    const identity = "c".repeat(64);
+    const base = automationDefinitionFixture({ id: automationId("1301") });
+    const definition = Schema.decodeUnknownSync(AutomationDefinitionSchema)({
+      ...base,
+      nextDueAt: null,
+      trigger: {
+        kind: "integration-event",
+        integrationId: "fixture",
+        sourceId: "deliveries",
+        filters: {},
+        sourceIdentity: identity,
+        sourceLabel: "Fixture deliveries",
+        pollMinutes: 1,
+        automaticStartLimit: 8,
+      },
+    });
+    const data = JSON.stringify({
+      method: "POST",
+      headers: {},
+      query: {},
+      body: "x".repeat(100_000),
+    });
+    const delivery = {
+      id: "AAAAAAAAAAAAAAAAAAAAAA:one",
+      label: "Webhook delivery",
+      occurredAt: now,
+      data,
+      routineOutput: false,
+    };
+    const checkpoint = (revision: number, pending: ReadonlyArray<typeof delivery>) => ({
+      sourceIdentity: identity,
+      observationRevision: revision,
+      automaticStarts: 0,
+      baselineReady: true,
+      seen: [],
+      pending,
+      observedAt: now,
+      phase: "watching" as const,
+      coverageGap: false,
+    });
+    store.appendDefinitionCreated({
+      automation: definition,
+      eventSource: { ...checkpoint(0, []), baselineReady: false, phase: "arming" as const },
+    });
+    let version = 1;
+    const look = (journaled: ReturnType<typeof checkpoint>) => {
+      store.appendOccurrenceLedger({
+        automationId: definition.id,
+        expectedVersion: version,
+        events: [
+          {
+            kind: "event-source-observed",
+            definitionRevision: definition.definitionRevision,
+            checkpoint: journaled,
+            at: later,
+          },
+        ],
+      });
+      version += 1;
+    };
+    // The first look journals the data; the next two journal only its digest.
+    for (const revision of [1, 2, 3])
+      look(
+        journaledEventCheckpoint(
+          checkpoint(revision, [delivery]),
+          projection.getEventSource(definition.id),
+        ) as ReturnType<typeof checkpoint>,
+      );
+    expect(projection.getEventSource(definition.id)?.pending).toEqual([delivery]);
+    const replay = store.replayAll();
+    if (replay.status !== "ok") throw new Error(replay.status);
+    const journaled = JSON.stringify(replay.events);
+    expect(journaled.split("x".repeat(100_000)).length - 1).toBe(1);
+    const rebuilt = new AutomationProjection();
+    for (const envelope of replay.events) rebuilt.apply(undefined as never, envelope);
+    expect(rebuilt.getEventSource(definition.id)?.pending).toEqual([delivery]);
+
+    // A digest that no earlier look's data matches is a lost window, for Review.
+    // Re-arm's baseline skips what the source still holds, so the reason says
+    // the event is gone rather than that the source changed.
+    look({
+      ...checkpoint(4, [{ ...delivery, data: "" }]),
+      pending: [{ ...delivery, data: "", dataDigest: "0".repeat(64) }],
+    } as never);
+    expect(projection.getEventSource(definition.id)).toMatchObject({
+      pending: [],
+      phase: "needs-rearm",
+      reason: "events-lost",
+      coverageGap: true,
+    });
   });
 });
 

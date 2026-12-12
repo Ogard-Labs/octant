@@ -24,22 +24,47 @@
   backdrop-filter: blur(var(--octant-glass-blur)) saturate(var(--octant-glass-saturate));
 }
 
-/* Floating glass is reserved for the thread activity picture-in-picture. */
+/* Floating glass adds the pop shadow under the highlight. */
 .octant-glass--overlay {
   box-shadow: var(--octant-glass-highlight), var(--octant-shadow-pop);
 }
 
-/* Raised opaque card for in-flow containers. */
+/* The one in-page card: a card that sits in the page, not a float, wears
+   the composer's own surface, edge and corner (Home's tiles, a notice, the
+   merge confirmation, OctantCard, a frozen thread's move card). No shadow, no
+   coloured rail, no tinted ring and no filled badge: those made each card a
+   different object from the next one (a 2% wash on Home, a 12px corner on a
+   pull request, a tinted icon dot on a notice). A feature sheet lays a card
+   out but never repaints it. The Environment card, which stands over the
+   thread, wears this look too (dock.css), with no float shadow or frost.
+   Floats (menus, popovers, dialogs, tooltips) keep the float recipe below. A card in the page
+   is never frosted: Home's tiles lie flat on the sheet (maintainer decision,
+   2026-12-03), so the card draws no blur of its own. The cards that ask above
+   the composer have this look by their own locked rule, not this one. */
 .octant-card {
-  background: var(--octant-card);
+  background: var(--octant-float-glass);
   border: 0;
-  border-radius: var(--oct-radius-md);
+  border-radius: var(--oct-radius-lg);
+  box-shadow: none;
   outline: 1px solid var(--oct-hairline);
   outline-offset: -1px;
 }
 
-.octant-card--flat {
-  box-shadow: none;
+html[data-octant-increased-contrast="true"] .octant-card {
+  outline-color: var(--octant-border-strong);
+}
+
+/* Reduced transparency and increased contrast take the dense float fill, as
+   the floats below do. */
+html:is([data-octant-reduced-transparency="true"], [data-octant-increased-contrast="true"])
+  .octant-card {
+  background: var(--octant-float);
+}
+
+@media (prefers-reduced-transparency: reduce) {
+  .octant-card {
+    background: var(--octant-float);
+  }
 }
 
 /* Compact chip. */
@@ -71,6 +96,41 @@
   color: var(--oct-fg);
   background: var(--oct-selection);
   box-shadow: var(--octant-shadow-hairline);
+}
+
+/* The one status chip (OctantStatusChip): 20px tall, the small corner, a
+   quiet fill and no edge, the word at the meta size. Only a positive or a
+   negative state colours its ink; held, in progress and neutral are the
+   neutral ink, so a chip that says Running or Waiting never reads as an
+   alarm. Amber belongs to the mark of a wait on the person, never to a chip.
+   The round badge is for a count or a tag; it is not drawn here. */
+.octant-status-chip {
+  display: inline-flex;
+  flex: 0 0 auto;
+  height: 20px;
+  align-items: center;
+  gap: var(--oct-space-1);
+  padding: 0 var(--oct-space-2);
+  border: 0;
+  border-radius: var(--oct-radius-sm);
+  background: var(--oct-fg-soft);
+  color: var(--oct-fg-2);
+  font-size: var(--oct-text-xs);
+  font-weight: var(--oct-weight-medium);
+  line-height: 1;
+  white-space: nowrap;
+}
+
+.octant-status-chip[data-tone="positive"] {
+  color: var(--oct-success-fg);
+}
+
+.octant-status-chip[data-tone="negative"] {
+  color: var(--oct-danger-fg);
+}
+
+.octant-status-chip > svg {
+  flex: 0 0 auto;
 }
 
 /* ── Floating surfaces ─────────────────────────────────────────────── */
@@ -115,18 +175,20 @@
   --border: var(--octant-float-line);
   --oct-border: var(--octant-float-line);
   /* A dark float is a step lighter than the sheet, and the quiet meta ink
-     reads 3.6:1 on it, so what a float holds takes the reading ink for meta. */
+     reads 3.6:1 on it, so what a float holds takes the secondary ink for meta,
+     one step under its rows. */
   --octant-text-muted: var(--octant-float-meta);
   --oct-meta: var(--octant-float-meta);
   --muted-foreground: var(--octant-float-meta);
 }
 
 /* Level 4, floating: frosted over the page content behind it (a blur and a
-   saturation lift), the brightest rim, a short shadow that seats it and a long
-   one that lifts it. The rim and both shadows are one token, so a surface that
-   also set a border or a ring drew two lines on one edge: the border is gone.
-   The frost is for content behind the window's own page; it is not asked to
-   blur the desktop. */
+   saturation lift), the in-page card's one hairline outline (drawn inside the
+   edge, so it follows the corner and no border or shadow ring doubles it), and
+   one drop that stands it off the page. A white ring and a lit top line made a
+   menu read as a different material from the cards (2026-12-09). The frost is
+   for content behind the window's own page; it is not asked to blur the
+   desktop. */
 .octant-dialog__popup,
 .octant-sheet__popup,
 .workspace-disclosure,
@@ -140,7 +202,6 @@
 .octant-preview-card,
 .guided-tour__card,
 .thread-info__panel,
-.floating-environment,
 .home-gallery,
 .chat-composer__command-typeahead,
 .thread-mention__typeahead,
@@ -152,6 +213,8 @@
      the row's 8px corner is concentric); a dialog and a sheet take one more. */
   border-radius: var(--oct-radius-lg);
   box-shadow: var(--octant-shadow-pop);
+  outline: 1px solid var(--oct-hairline);
+  outline-offset: -1px;
   backdrop-filter: var(--octant-float-blur);
   -webkit-backdrop-filter: var(--octant-float-blur);
 }
@@ -162,6 +225,14 @@
 .project-dialog,
 .folder-picker {
   border-radius: var(--oct-radius-xl);
+}
+
+/* Modal dialogs stand cleanly off the dimmed window with a crisp hairline
+   edge and deeper grounding drop shadow. */
+.octant-dialog__popup {
+  box-shadow: var(--octant-shadow-dialog);
+  outline: 1px solid var(--oct-hairline-strong);
+  outline-offset: -1px;
 }
 
 html[data-octant-reduced-transparency="true"]
@@ -264,24 +335,37 @@ html[data-octant-increased-contrast="true"]
   outline-offset: -1px;
 }
 
-/* Level 4 again, the cards that ask (an approval, a question, a sign-in, a
-   proposal): each is a floating panel over the stack above the composer, in the
-   Environment card's material: the float fill and its frost, the 12px corner,
-   and the pop shadow, whose 1px ring is the card's only edge. The composer under
-   it stays flat, so the card and not the composer reads as the thing that
-   floats (maintainer decision, 2026-12-04: "ALL CARDS that ask ... should look
-   like distinguishable cards, more like to the floating environment dock").
-   A Canvas form is a page, not a float, and keeps the card above. It enters as
-   a notice does: a fade and a 4px rise, none under reduced motion. */
+/* The cards that ask (an approval, a question, a sign-in, a proposal), in the
+   stack above the composer: each is the composer's own card, with the same
+   fill and frost, the same large corner, the same crisp hairline and quiet
+   grounding shadow, and no rail, tint, status colour or banded footer. Where
+   the composer turns see-through (window glass, an application ground) the
+   card keeps this dense fill, so nothing runs through its reason and meta
+   lines. LOCKED (maintainer decisions, 2026-12-08 and 2026-12-11): it changes
+   only when the maintainer asks for that change, and
+   visualLanguageContract.test.ts holds it. A Canvas form is a page and keeps
+   the card above. It enters as a notice does: a fade and a 4px rise, none
+   under reduced motion. */
 .ask-card:not(.canvas-choice *) {
+  /* Locked with the rest: its meta stays on the reading ink in dark, as it was
+     before the other floats stepped down to the secondary ink. */
+  --octant-float-meta: var(--octant-ask-meta);
   max-width: none;
   border: 0;
-  border-radius: var(--oct-radius-md);
+  border-radius: var(--oct-radius-lg);
   background: var(--octant-float-glass);
   backdrop-filter: var(--octant-float-blur);
   -webkit-backdrop-filter: var(--octant-float-blur);
-  box-shadow: var(--octant-shadow-pop);
+  box-shadow: var(--octant-shadow-card-float);
+  outline: 1px solid var(--oct-hairline-strong);
+  outline-offset: -1px;
   animation: composer-notice-in var(--oct-motion-base) var(--oct-ease-standard) both;
+}
+/* Under increased contrast the card takes a real border below, and the
+   hairline is painted on top of it, so it takes that border's colour. Forced
+   colours repaints the outline itself. */
+html[data-octant-increased-contrast="true"] .ask-card:not(.canvas-choice *) {
+  outline-color: var(--octant-border-strong);
 }
 
 /* On a dark page the faint outline all but vanishes, so the family keeps the
@@ -376,6 +460,56 @@ html[data-octant-theme-mode="light"] .turn-user .bubble {
   background: var(--octant-control-pressed);
 }
 
+/* Shared recessed native field paint (`ui/shadcn/field-paint.ts`): quiet ink
+   wash and faint hairline at rest, crisp step on hover, strong input edge on
+   keyboard focus. */
+.oct-field {
+  border-color: var(--oct-hairline);
+  background: var(--oct-fill-4);
+}
+.oct-field:hover {
+  border-color: var(--oct-hairline-strong);
+  background: var(--oct-fill-3);
+}
+.oct-field:focus-visible {
+  border-color: var(--input);
+  background: var(--accent);
+}
+
+/* Input and secret ask cards use deeper recessed fields with crisp accent
+   focus borders so multi-field prompts feel calm, tactile, and unmistakable. */
+.ask-card .oct-field {
+  min-height: 36px;
+  border-color: var(--oct-hairline-strong);
+  background: var(--octant-well);
+}
+.ask-card .oct-field:hover {
+  border-color: var(--octant-border-strong);
+  background: var(--octant-well);
+}
+.ask-card .oct-field:focus,
+.ask-card .oct-field:focus-visible {
+  border-color: var(--octant-accent);
+  box-shadow: 0 0 0 2px color-mix(in oklab, var(--octant-accent) 22%, transparent);
+}
+:root[data-octant-style="mono"] .ask-card .oct-field:focus,
+:root[data-octant-style="mono"] .ask-card .oct-field:focus-visible {
+  border-color: var(--oct-fg-strong);
+  box-shadow: 0 0 0 2px color-mix(in oklab, var(--oct-fg-strong) 18%, transparent);
+}
+/* A refused value keeps its danger edge in every state. The rules above sit
+   outside a cascade layer, so they outrank the utilities a field carries
+   (`aria-invalid:border-destructive`, `focus-visible:bg-accent`): a bad email
+   in the profile editor kept the resting hairline. The edge is restated here,
+   after every state it has to outrank. */
+.oct-field[aria-invalid="true"],
+.oct-field[aria-invalid="true"]:is(:hover, :focus, :focus-visible),
+:root[data-octant-style="mono"]
+  .ask-card
+  .oct-field[aria-invalid="true"]:is(:focus, :focus-visible) {
+  border-color: var(--destructive);
+}
+
 /* Edges that do not depend on a shadow. The rim is a shadow, and forced colours
    drops every shadow, so a popup, a card and a chip would have no edge at all;
    increased contrast keeps the flat fill and takes the strong border main drew.
@@ -463,9 +597,8 @@ html[data-octant-increased-contrast="true"]
 /* The composer's notices are opaque floats under reduced transparency too, so
    they keep the strong edge there: without the frost or the see-through fill,
    the faint outline alone no longer parts them from the page. A card that asks
-   is drawn as the floats above are: the strong border under increased
-   contrast, and under reduced transparency the pop shadow's ring alone, on
-   the opaque float fill. */
+   takes the strong border under increased contrast, and under reduced
+   transparency keeps its own hairline, on the opaque float fill. */
 html:is([data-octant-reduced-transparency="true"], [data-octant-increased-contrast="true"])
   :is(.callout.composer-notice, .thread-column > .callout) {
   outline-color: var(--octant-border-strong);
@@ -591,8 +724,8 @@ html:is([data-octant-reduced-transparency="true"], [data-octant-increased-contra
    panel itself took the outline away beside the stage's. Left out of the rule,
    its conversation stood sharp behind the modal (2026-12-03). */
 html:not([data-octant-reduced-transparency="true"], [data-octant-increased-contrast="true"]):is(
-    :has(.octant-sheet__popup[data-open]),
-    [data-octant-native-host="true"]:has(.octant-dialog__popup[data-open])
+    [data-octant-sheet-open="true"],
+    [data-octant-native-host="true"][data-octant-dialog-open="true"]
   )
   .shell-frame
   :is(
@@ -612,8 +745,8 @@ html:not([data-octant-reduced-transparency="true"], [data-octant-increased-contr
    window was still blurred behind a dialog. */
 @media (prefers-reduced-transparency: reduce) {
   html:not([data-octant-reduced-transparency="true"], [data-octant-increased-contrast="true"]):is(
-      :has(.octant-sheet__popup[data-open]),
-      [data-octant-native-host="true"]:has(.octant-dialog__popup[data-open])
+      [data-octant-sheet-open="true"],
+      [data-octant-native-host="true"][data-octant-dialog-open="true"]
     )
     .shell-frame
     :is(
@@ -630,15 +763,15 @@ html:not([data-octant-reduced-transparency="true"], [data-octant-increased-contr
 }
 
 /* Outside the Mac window the layers have no transition of their own (rule
-   below), so the blur behind Settings would snap in while its scrim fades.
-   The sheet's presence carries one for as long as it is mounted, which
-   covers its way in and its way out. */
+   below), so the dimming behind Settings would snap in while its scrim fades.
+   Only opacity transitions so Chromium does not animate six offscreen Gaussian
+   blur render targets per frame on Retina displays. */
 @media (prefers-reduced-motion: no-preference) {
   html:not(
       [data-octant-reduced-transparency="true"],
       [data-octant-increased-contrast="true"],
       [data-octant-reduced-motion="true"]
-    ):is([data-octant-native-host="true"], :has(.octant-sheet__popup))
+    ):is([data-octant-native-host="true"], [data-octant-sheet-mounted="true"])
     .shell-frame
     :is(
       .window-controls,
@@ -648,9 +781,7 @@ html:not([data-octant-reduced-transparency="true"], [data-octant-increased-contr
       .workspace-layer,
       .navigator-panel
     ) {
-    transition:
-      opacity var(--oct-motion-fast) var(--oct-ease-motion),
-      filter var(--oct-motion-fast) var(--oct-ease-motion);
+    transition: opacity var(--oct-motion-fast) var(--oct-ease-motion);
   }
 }
 
@@ -674,10 +805,10 @@ html[data-octant-native-host="true"][data-octant-theme-mode="light"]:not(
    modal surface keeps it out of its text: at 66% the pixel ground's ridges ran
    across Settings' rows and swatches. The glass coat alone, with no ground
    drawn, stays at the normal alpha above. */
-html[data-octant-native-host="true"]:not(
+html[data-octant-native-host="true"][data-octant-app-backdrop="true"]:not(
     [data-octant-reduced-transparency="true"],
     [data-octant-increased-contrast="true"]
-  ):has(.shell-frame > .app-backdrop)
+  )
   :is(.octant-sheet__popup, .octant-dialog__popup) {
   background: color-mix(in srgb, var(--octant-float) 96%, transparent);
 }
@@ -686,22 +817,38 @@ html[data-octant-native-host="true"]:not(
    the apps behind it through, and no blur in the page can reach them: at 80%
    over a 28px backdrop blur, and again at 96%, another app's text stayed
    readable through Settings' rows. The doubled class wins over the modal rules
-   above whatever their order, and the second form repeats the ground rule's
-   own `:has()`: that rule carries two classes more than the plain one, so
-   with a ground drawn it won and the sheet was 96% again. Seen in the desktop
-   app over the pixel ground: the thread's text read faintly through every
-   Settings row. The window is as transparent in macOS full screen, so the
-   rule follows the desktop window's mark, not the titlebar inset's. */
+   above whatever their order, and the second form repeats the backdrop mark so
+   it wins over the backdrop-modal rule too. The window is as transparent in
+   macOS full screen, so the rule follows the desktop window's mark, not the
+   titlebar inset's. */
 html[data-octant-desktop-window="true"]:not(
     [data-octant-reduced-transparency="true"],
     [data-octant-increased-contrast="true"]
   )
   .octant-sheet__popup.octant-sheet__popup,
+html[data-octant-desktop-window="true"][data-octant-app-backdrop="true"]:not(
+    [data-octant-reduced-transparency="true"],
+    [data-octant-increased-contrast="true"]
+  )
+  .octant-sheet__popup.octant-sheet__popup {
+  background: var(--octant-float);
+  backdrop-filter: none;
+  -webkit-backdrop-filter: none;
+}
+
+/* Modal dialogs stay solid elevated floats in desktop windows as well so
+   background headings, sidebar rows, or backdrops never bleed through modal
+   text. */
 html[data-octant-desktop-window="true"]:not(
     [data-octant-reduced-transparency="true"],
     [data-octant-increased-contrast="true"]
-  ):has(.shell-frame > .app-backdrop)
-  .octant-sheet__popup.octant-sheet__popup {
+  )
+  .octant-dialog__popup.octant-dialog__popup,
+html[data-octant-desktop-window="true"][data-octant-app-backdrop="true"]:not(
+    [data-octant-reduced-transparency="true"],
+    [data-octant-increased-contrast="true"]
+  )
+  .octant-dialog__popup.octant-dialog__popup {
   background: var(--octant-float);
   backdrop-filter: none;
   -webkit-backdrop-filter: none;
@@ -712,11 +859,25 @@ html[data-octant-desktop-window="true"]:not(
    fill; the sheet is not one of those layers, so its rows and headings stood
    sharp behind the dialog and read through every line of it (seen in the
    desktop app, 2026-11-30: the thread rows editor over Settings › Sidebar). */
-html[data-octant-native-host="true"]:not(
+html[data-octant-native-host="true"][data-octant-sheet-open="true"]:not(
     [data-octant-reduced-transparency="true"],
     [data-octant-increased-contrast="true"]
-  ):has(.octant-sheet__popup[data-open])
+  )
   .octant-dialog__popup.octant-dialog__popup {
+  background: var(--octant-float);
+  backdrop-filter: none;
+  -webkit-backdrop-filter: none;
+}
+
+/* Outside the desktop window (paired browser / local CLI browser), dialogs do
+   not blur the shell behind them, and a 66% translucent sheet or modal lets
+   sharp workspace headings bleed directly through Settings, Welcome, and
+   Command Palette. Paint browser sheets and dialogs as solid floats. */
+html:not([data-octant-desktop-window="true"]):not(
+    [data-octant-reduced-transparency="true"],
+    [data-octant-increased-contrast="true"]
+  )
+  :is(.octant-sheet__popup, .octant-dialog__popup) {
   background: var(--octant-float);
   backdrop-filter: none;
   -webkit-backdrop-filter: none;
@@ -851,7 +1012,7 @@ html[data-octant-reduced-motion="true"]
    typing goes. The whole field brightens instead of the input drawing the
    global keyboard edge, which on open read as a ring around a field nobody
    had chosen. */
-/* Meta in the lit field steps up to the secondary ink (see `.oct-menu-option`). */
+/* Meta in the lit field steps up to the primary ink (see `.oct-menu-option`). */
 .octant-popover-search:focus-within {
   --octant-text-muted: var(--octant-text-primary);
   --oct-meta: var(--octant-text-primary);
@@ -914,7 +1075,7 @@ html[data-octant-reduced-motion="true"]
   color: var(--oct-muted);
 }
 
-/* Meta on the lit row steps up to the secondary ink (see `.oct-menu-option`). */
+/* Meta on the lit row steps up to the primary ink (see `.oct-menu-option`). */
 .octant-popover-option:hover {
   --octant-text-muted: var(--octant-text-primary);
   --oct-meta: var(--octant-text-primary);
@@ -976,48 +1137,56 @@ html[data-octant-reduced-motion="true"]
 }
 
 /* The native activity overlay may keep translucency because it floats above
-   the workspace instead of behaving like an application menu or form. */
+   the workspace instead of behaving like an application menu or form. Its
+   edge is a float's: the card's one hairline outline inside the edge (it is
+   painted over the picture, so it follows the corner there too) and the drop.
+   A lit top line and a white border made it read as the glass the floats had
+   dropped (2026-12-09). */
 .thread-activity-pip__card,
 .thread-activity-pip__collapsed-controls {
   background: var(--octant-glass-bg);
-  border: 1px solid var(--octant-glass-border);
-  box-shadow: var(--octant-glass-highlight), var(--octant-shadow-pop);
-  backdrop-filter: blur(var(--octant-glass-blur)) saturate(var(--octant-glass-saturate));
-}
-
-/* Under window Glass the floating shadow already lights the top edge, so the
-   overlay drops its own highlight rather than paint the same line twice. */
-html[data-octant-host-vibrancy="active"]:not(
-    [data-octant-reduced-transparency="true"],
-    [data-octant-increased-contrast="true"]
-  )
-  :is(
-    .octant-glass--overlay,
-    .thread-activity-pip__card,
-    .thread-activity-pip__collapsed-controls
-  ) {
+  border: 0;
   box-shadow: var(--octant-shadow-pop);
+  outline: 1px solid var(--oct-hairline);
+  outline-offset: -1px;
+  backdrop-filter: blur(var(--octant-glass-blur)) saturate(var(--octant-glass-saturate));
 }
 
 /* ── Accessibility and capability fallbacks ────────────────────────── */
 
 /* Reduced transparency (app setting or OS): opaque floating surface. */
-html[data-octant-reduced-transparency="true"] .octant-glass,
-html[data-octant-reduced-transparency="true"] .thread-activity-pip__card,
-html[data-octant-reduced-transparency="true"] .thread-activity-pip__collapsed-controls {
+html[data-octant-reduced-transparency="true"] .octant-glass {
   background: var(--octant-floating);
   border-color: var(--octant-border-strong);
   box-shadow: var(--octant-shadow-overlay);
   backdrop-filter: none;
 }
 
+html[data-octant-reduced-transparency="true"]
+  :is(.thread-activity-pip__card, .thread-activity-pip__collapsed-controls) {
+  background: var(--octant-floating);
+  backdrop-filter: none;
+}
+
+/* The activity overlay's one outline takes the strong line where its fill is
+   opaque or the person asks for more contrast, as a composer notice's does. */
+html:is([data-octant-reduced-transparency="true"], [data-octant-increased-contrast="true"])
+  :is(.thread-activity-pip__card, .thread-activity-pip__collapsed-controls) {
+  outline-color: var(--octant-border-strong);
+}
+
 @media (prefers-reduced-transparency: reduce) {
-  .octant-glass,
-  .thread-activity-pip__card,
-  .thread-activity-pip__collapsed-controls {
+  .octant-glass {
     background: var(--octant-floating);
     border-color: var(--octant-border-strong);
     box-shadow: var(--octant-shadow-overlay);
+    backdrop-filter: none;
+  }
+
+  .thread-activity-pip__card,
+  .thread-activity-pip__collapsed-controls {
+    background: var(--octant-floating);
+    outline-color: var(--octant-border-strong);
     backdrop-filter: none;
   }
 }
@@ -1035,8 +1204,6 @@ html[data-octant-increased-contrast="true"] .octant-glass,
 html[data-octant-increased-contrast="true"] .octant-chip,
 html[data-octant-increased-contrast="true"] .octant-dialog__popup,
 html[data-octant-increased-contrast="true"] .composer-folder-selector__menu,
-html[data-octant-increased-contrast="true"] .thread-activity-pip,
-html[data-octant-increased-contrast="true"] .thread-activity-pip__collapsed-controls,
 html[data-octant-increased-contrast="true"] .project-dialog,
 html[data-octant-increased-contrast="true"] .folder-picker {
   border-color: var(--octant-border-strong);
@@ -1213,7 +1380,7 @@ html[data-octant-increased-contrast="true"] .turn-action-menu__more .shell-icon-
   cursor: default;
   color: var(--oct-meta);
   font-family: var(--oct-font-display);
-  font-size: var(--oct-text-xs);
+  font-size: var(--oct-type-meta);
   list-style: none;
   border-radius: var(--oct-radius-sm);
 }
@@ -1246,7 +1413,7 @@ html[data-octant-increased-contrast="true"] .turn-action-menu__more .shell-icon-
   min-width: 0;
   overflow: hidden;
   color: var(--oct-meta);
-  font-size: var(--oct-text-xs);
+  font-size: var(--oct-type-meta);
   white-space: nowrap;
   text-overflow: ellipsis;
 }
@@ -1258,12 +1425,14 @@ html[data-octant-increased-contrast="true"] .turn-action-menu__more .shell-icon-
 }
 
 /* The settled fold ("2 tool calls · 1 file edited") is a disclosure line like
-   any other, in the name's own muted ink; the rows it opens onto indent by
-   one chevron. */
+   any other, in the name's own muted ink; the rows it opens onto indent along
+   a quiet hairline guide instead of stacking boxed frames inside the thread. */
 .turn-activity__toolchain {
   display: flex;
   flex-direction: column;
-  padding-left: 20px;
+  margin-left: 8px;
+  padding-left: 12px;
+  border-left: 1px solid var(--oct-hairline);
 }
 
 .turn-activity__disclosure--thinking > summary .turn-activity__name {
@@ -1281,7 +1450,7 @@ html[data-octant-increased-contrast="true"] .turn-action-menu__more .shell-icon-
   padding: 0 var(--oct-space-1) 0 var(--oct-space-5);
   color: var(--oct-meta);
   font-family: var(--oct-font-display);
-  font-size: var(--oct-text-xs);
+  font-size: var(--oct-type-meta);
 }
 
 .turn-activity__thinking-timing .turn-activity__name {
@@ -1372,7 +1541,7 @@ html[data-octant-increased-contrast="true"] .turn-action-menu__more .shell-icon-
 }
 
 .turn-activity__outside[data-found="true"][data-quiet="false"] {
-  color: var(--oct-warn-fg);
+  color: var(--oct-fg-strong);
 }
 
 .turn-activity__outside > svg {
@@ -1412,10 +1581,9 @@ html[data-octant-increased-contrast="true"] .turn-action-menu__more .shell-icon-
   display: flex;
   flex-direction: column;
   gap: 8px;
-  margin: 0 0 8px 20px;
-  padding: 8px var(--oct-space-3);
-  border-radius: var(--oct-radius-sm);
-  background: var(--oct-fill-4);
+  margin: 2px 0 var(--oct-space-2) 20px;
+  padding: 4px 0 4px var(--oct-space-3);
+  border-left: 1px solid var(--oct-hairline);
 }
 
 .turn-activity__pre {
@@ -1642,7 +1810,8 @@ html[data-octant-increased-contrast="true"] .turn-action-menu__more .shell-icon-
   margin: var(--oct-space-2) 0 0;
 }
 
-.claude-artifacts-setting {
+.claude-artifacts-setting,
+.claude-code-mode-setting {
   display: flex;
   flex-direction: column;
   gap: var(--oct-space-2);
@@ -1765,6 +1934,7 @@ html[data-octant-increased-contrast="true"] .turn-action-menu__more .shell-icon-
   gap: var(--oct-space-2);
   opacity: 0;
   pointer-events: none;
+  transition: opacity var(--oct-motion-fast) var(--oct-ease-standard);
 }
 
 /* An outside agent sent this prompt. Unlike the time it is always shown, so the
@@ -1813,16 +1983,17 @@ html[data-octant-increased-contrast="true"] .turn-message-meta {
 
 /* The action row that ends a finished agent reply. It always holds its 28px so
    showing it moves nothing: the thread's last reply keeps it visible, older
-   replies show it on hover or focus, and touch and increased contrast always
-   show it. */
+   replies fade up gently on hover or focus, and touch and increased contrast
+   always show it. */
 .turn-actions {
   display: flex;
   min-height: 28px;
   align-items: center;
-  gap: var(--oct-space-2);
+  gap: var(--oct-space-1);
   color: var(--oct-meta);
   opacity: 0;
   pointer-events: none;
+  transition: opacity var(--oct-motion-fast) var(--oct-ease-standard);
 }
 
 .turn-actions[data-latest="true"],
@@ -1831,6 +2002,17 @@ html[data-octant-increased-contrast="true"] .turn-message-meta {
 .turn-actions:focus-within {
   opacity: 1;
   pointer-events: auto;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .turn-message-meta,
+  .turn-actions {
+    transition: none;
+  }
+}
+
+html[data-octant-reduced-motion="true"] :is(.turn-message-meta, .turn-actions) {
+  transition: none;
 }
 
 @media (hover: none) {
@@ -1857,12 +2039,16 @@ html[data-octant-increased-contrast="true"] .turn-actions {
   grid-template-columns: 30px minmax(0, 1fr) auto 30px;
   align-items: center;
   overflow: hidden;
-  background: var(--background);
-  border: 1px solid var(--input);
+  background: var(--oct-fill-4);
+  border: 1px solid var(--oct-hairline);
   border-radius: var(--radius-md);
 }
 
-/* Meta in the lit field steps up to the secondary ink (see `.oct-menu-option`). */
+.octant-number-stepper:hover {
+  border-color: var(--oct-hairline-strong);
+}
+
+/* Meta in the lit field steps up to the primary ink (see `.oct-menu-option`). */
 .octant-number-stepper:focus-within {
   --octant-text-muted: var(--octant-text-primary);
   --oct-meta: var(--octant-text-primary);

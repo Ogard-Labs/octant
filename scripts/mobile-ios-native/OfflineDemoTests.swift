@@ -24,6 +24,44 @@ final class OfflineDemoTests: XCTestCase {
         control.tap()
     }
 
+    /// One bounded line of what is on screen, so a gesture that had no effect
+    /// says whether it opened something else, lost focus, or met an alert.
+    @MainActor
+    private func screenFacts() -> String {
+        let places = ["mobile-entry", "mobile-threads", "mobile-inbox", "mobile-settings", "mobile-thread-screen"]
+            .filter { element($0).exists }
+        let focused = app.descendants(matching: .any)
+            .matching(NSPredicate(format: "hasKeyboardFocus == true")).firstMatch
+        let focus = focused.exists ? (focused.identifier.isEmpty ? focused.label : focused.identifier) : "none"
+        let buttons = app.buttons.allElementsBoundByIndex.prefix(12).map(\.label).filter { !$0.isEmpty }
+        let facts = "places=\(places) keyboard=\(app.keyboards.firstMatch.exists) focus=\(focus) " +
+            "alerts=\(app.alerts.count) buttons=\(buttons)"
+        return String(facts.prefix(400))
+    }
+
+    /// Repeats a gesture once when its effect does not appear, and records the
+    /// repeat in the log with a picture: on a hosted Simulator a tap on the
+    /// thread's composer once reached a hittable, enabled field and left it
+    /// unfocused. A product change that needs two taps shows as a recorded
+    /// repeat on every run rather than as a pass.
+    @MainActor
+    private func gesture(_ name: String, until effect: XCUIElement, _ perform: @MainActor () -> Void) {
+        perform()
+        if effect.waitForExistence(timeout: 5) { return }
+        let before = screenFacts()
+        let evidence = XCTAttachment(screenshot: app.screenshot())
+        evidence.name = "Gesture \(name) had no effect"
+        evidence.lifetime = .keepAlways
+        add(evidence)
+        XCTContext.runActivity(named: "OCTANT_GESTURE_REPEATED \(name) attempt 2; \(before)") { _ in }
+        print("OCTANT_GESTURE_REPEATED \(name) attempt 2; \(before)")
+        perform()
+        XCTAssertTrue(
+            effect.waitForExistence(timeout: 15),
+            "OCTANT_GESTURE \(name): no effect after 2 attempts; \(screenFacts())"
+        )
+    }
+
     /// At large text sizes a single swipe back can leave the bar collapsed,
     /// hiding both the other places and the New thread action.
     @MainActor
@@ -107,7 +145,9 @@ final class OfflineDemoTests: XCTestCase {
         menu.name = "Row menu"
         menu.lifetime = .keepAlways
         add(menu)
-        XCTAssertTrue(offered)
+        // No repeat here: the press once opened the menu and then the thread
+        // under it, which the row now refuses; a miss is the app's to answer.
+        XCTAssertTrue(offered, "OCTANT_GESTURE row-long-press: no menu after 1 attempt; \(screenFacts())")
         // Outside the menu, the lifted row, and the Dynamic Island, which closes it and changes nothing.
         app.windows.firstMatch.coordinate(withNormalizedOffset: CGVector(dx: 0.90, dy: 0.12)).tap()
         XCTAssertTrue(settle.waitForNonExistence(timeout: 15))
@@ -207,8 +247,7 @@ final class OfflineDemoTests: XCTestCase {
         add(replied)
         // Answering stays in view too: the thread's composer rides on the keyboard.
         let followUp = element("mobile-composer-input")
-        tap(followUp)
-        XCTAssertTrue(keyboard.waitForExistence(timeout: 15))
+        gesture("thread-composer-tap", until: keyboard) { tap(followUp) }
         XCTAssertTrue(followUp.isHittable)
         XCTAssertLessThanOrEqual(followUp.frame.maxY, keyboard.frame.minY)
         let answering = XCTAttachment(screenshot: app.screenshot())

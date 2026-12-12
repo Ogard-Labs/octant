@@ -3,11 +3,13 @@ import {
   CANVAS_DESIGN_BRIDGE_CHANNEL,
   CANVAS_DESIGN_BRIDGE_MAX_ERROR_LENGTH,
   CANVAS_DESIGN_HEARTBEAT_INTERVAL_MS,
+  type CanvasFrameTheme,
   type CanvasId,
 } from "@octant/contracts/canvas";
 import {
   getInjectedHostBridge,
   type CanvasPrototypeSurfacePreparation,
+  type CanvasPrototypeSurfaceRequest,
 } from "../../shell/hostBridge";
 
 /**
@@ -63,7 +65,11 @@ export const RUNNING_DESIGN_MAX_MESSAGES_PER_SECOND = 250;
  * thread waits for Run.
  */
 export interface DesignRunRuntime {
-  readonly start: (blockId: string, frameId?: string) => Promise<CanvasDesignRunStart>;
+  readonly start: (
+    blockId: string,
+    frameId?: string,
+    frameTheme?: CanvasFrameTheme,
+  ) => Promise<CanvasDesignRunStart>;
   readonly contained: boolean;
   readonly drawnIn: DesignDrawnIn;
   readonly runsOnOpen: boolean;
@@ -113,12 +119,13 @@ export function designRunRuntimeFor(
   if (client?.runDesign === undefined) return undefined;
   const drawnIn = designDrawnInHere();
   return {
-    start: async (blockId, frameId) => {
+    start: async (blockId, frameId, frameTheme) => {
       const started = await client.runDesign?.({
         canvasId: input.canvasId,
         versionId: input.versionId,
         blockId,
         ...(frameId === undefined ? {} : { frameId }),
+        ...(frameTheme === undefined ? {} : { frameTheme }),
       });
       return started ?? { kind: "refused", reason: "This computer does not run prototypes." };
     },
@@ -176,7 +183,9 @@ export function publishedSnapshotRunRuntimeFor(
  * Asks the desktop to close the network of the surface a prototype is drawn
  * on. Any failure is a refusal with its reason; nothing falls back to a frame.
  */
-export async function prepareDesktopSurface(): Promise<CanvasPrototypeSurfacePreparation> {
+export async function prepareDesktopSurface(
+  request?: CanvasPrototypeSurfaceRequest,
+): Promise<CanvasPrototypeSurfacePreparation> {
   const unavailable = (reason: string): CanvasPrototypeSurfacePreparation => ({
     status: "unavailable",
     reason,
@@ -186,7 +195,7 @@ export async function prepareDesktopSurface(): Promise<CanvasPrototypeSurfacePre
     if (prepare === undefined) {
       return unavailable("This version of Octant cannot contain a prototype, so it does not run.");
     }
-    return await prepare();
+    return await (request === undefined ? prepare() : prepare(request));
   } catch {
     return unavailable("Octant could not start the prototype surface, so it does not run.");
   }

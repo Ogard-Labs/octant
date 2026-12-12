@@ -60,7 +60,7 @@ function host(input: {
   readonly laptop: string;
   readonly desktop: string;
   readonly marked?: boolean;
-  readonly delegated?: boolean;
+  readonly limited?: boolean;
 }) {
   const created: Array<Parameters<CodeThreadMoveHostOptions["createThread"]>[0]> = [];
   const histories: Array<Parameters<CodeThreadMoveHostOptions["journalHistory"]>[0]> = [];
@@ -76,7 +76,7 @@ function host(input: {
   const moveHost = createCodeThreadMoveHost({
     readThread: (id) => (String(id) === THREAD && !purged.includes(THREAD) ? thread : undefined),
     isBusy: () => false,
-    isDelegated: () => input.delegated === true,
+    isLimited: () => input.limited === true,
     checkoutRoot: async () => input.laptop,
     ownsManagedWorktree: () => false,
     providerDriverKind: () => "claude",
@@ -133,11 +133,11 @@ describe("moving a Code thread", () => {
     const source: MovedThreadReference = { mode: "code", threadId: THREAD };
 
     expect(
-      await host({ laptop, desktop, delegated: true }).moveHost.source.read(source),
-    ).toMatchObject({ status: "found", delegated: true });
+      await host({ laptop, desktop, limited: true }).moveHost.source.read(source),
+    ).toMatchObject({ status: "found", limited: true });
     expect(await host({ laptop, desktop }).moveHost.source.read(source)).toMatchObject({
       status: "found",
-      delegated: false,
+      limited: false,
     });
   });
 
@@ -181,7 +181,7 @@ describe("moving a Code thread", () => {
       offer,
       parts: new Map(packed.parts.map((part) => [part.partId, part.path])),
       origin: { memberId: "x" as never, thread: source },
-      ownerMemberId: "y" as never,
+      unlocked: true,
     });
 
     expect(arrival).toEqual({ status: "arrived", thread: planned });
@@ -212,13 +212,62 @@ describe("moving a Code thread", () => {
       offer,
       parts: new Map(packed.parts.map((part) => [part.partId, part.path])),
       origin: { memberId: "x" as never, thread: source },
-      ownerMemberId: "y" as never,
+      unlocked: true,
     });
 
     expect(created[0]?.inheritedMark).toEqual({
       sourceLabel: "moved-thread",
       contentReference: `moved-thread-${MOVE}`,
     });
+  });
+
+  it("starts a thread that arrived without an owner's unlock marked, though its source had read nothing from outside", async () => {
+    const { laptop, desktop, parts } = world();
+    writeFileSync(join(laptop, "app.ts"), "export const version = 2;\n");
+    const { moveHost, created } = host({ laptop, desktop });
+    const source: MovedThreadReference = { mode: "code", threadId: THREAD };
+    const packed = await moveHost.source.pack(source, parts, MOVE);
+    if (packed.status !== "packed") throw new Error("Nothing was packed.");
+    const offer = offerFor(packed.parts, [git(laptop, "remote", "get-url", "origin")]);
+
+    await moveHost.destination.arrive({
+      thread: { mode: "code", threadId: ARRIVING },
+      offer,
+      parts: new Map(packed.parts.map((part) => [part.partId, part.path])),
+      origin: { memberId: "x" as never, thread: source },
+      unlocked: false,
+    });
+
+    expect(created[0]?.inheritedMark).toEqual({
+      sourceLabel: "moved-thread",
+      contentReference: `moved-thread-${MOVE}`,
+    });
+  });
+
+  it("names the clone's remotes to other computers without the token a URL holds, and still matches them there", async () => {
+    const { laptop, desktop, parts } = world();
+    git(
+      laptop,
+      "remote",
+      "add",
+      "upstream",
+      "https://x-access-token:s3cr3t@github.com/Owner/Repo.git?ref=1#top",
+    );
+    git(desktop, "remote", "add", "upstream", "git@github.com:owner/repo.git");
+    const { moveHost } = host({ laptop, desktop });
+    const read = await moveHost.source.read({ mode: "code", threadId: THREAD });
+    if (read.status !== "found") throw new Error("The thread was not found.");
+    expect(read.repositoryRemotes).toContain("https://github.com/Owner/Repo.git");
+    expect(JSON.stringify(read.repositoryRemotes)).not.toMatch(/s3cr3t|x-access-token|ref=1|#top/);
+    const packed = await moveHost.source.pack({ mode: "code", threadId: THREAD }, parts, MOVE);
+    if (packed.status !== "packed") throw new Error("Nothing was packed.");
+    const upstreamOnly = read.repositoryRemotes.filter(
+      (remote) => URL.parse(remote)?.hostname === "github.com",
+    );
+    expect(upstreamOnly).toEqual(["https://github.com/Owner/Repo.git"]);
+    expect(
+      await moveHost.destination.acceptsProject(placementOf(offerFor(packed.parts, upstreamOnly))),
+    ).toBe(true);
   });
 
   it("refuses a destination Project bound to another repository", async () => {
@@ -268,7 +317,7 @@ describe("moving a Code thread", () => {
     const moveHost = createCodeThreadMoveHost({
       readThread: (id) => (String(id) === THREAD ? setThread : undefined),
       isBusy: () => false,
-      isDelegated: () => false,
+      isLimited: () => false,
       checkoutRoot: async () => laptop,
       ownsManagedWorktree: () => true,
       providerDriverKind: () => "claude",

@@ -1,8 +1,28 @@
 import { createHmac, randomUUID } from "node:crypto";
-import { EventEnvelope } from "@octant/contracts";
+import { mkdtempSync, rmSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import {
+  EventActor,
+  EventEnvelope,
+  decodeChatAttempt,
+  decodeNativeHarnessApproval,
+  decodeNativeHarnessQuestion,
+  decodeNativeHarnessSlotCandidate,
+  type ChatAttempt,
+} from "@octant/contracts";
+import { answerChatTurnQuestion, transitionChatAttempt } from "@octant/domain/chat-policy";
 import { Schema } from "effect";
 import { describe, expect, it } from "vitest";
+import { registerNativeHarnessEvents } from "../harness/nativeHarnessEvents";
+import { NativeHarnessSessionStore } from "../harness/nativeHarnessSessionStore";
 import { nodeServe } from "../nodeServe";
+import { AggregateHeadsProjection } from "../persistence/aggregateHeadsProjection";
+import { EventRegistry } from "../persistence/eventRegistry";
+import { Journal } from "../persistence/journal";
+import { applyMigrations, MIGRATIONS } from "../persistence/migrations";
+import { ProjectionRegistry } from "../persistence/projection";
+import { openSqlite } from "../persistence/sqlitePort";
 import { AgentEventRoutes, type AgentEventAccess } from "./agentEventRoutes";
 import { AgentEventWebhooks, webhookOrigins } from "./agentEventWebhooks";
 import { AGENT_EVENTS_VERSION, AgentMilestoneEvents } from "./agentMilestoneEvents";
@@ -17,6 +37,25 @@ const callback = "https://receiver.example/updates";
 const key = Buffer.alloc(32, 3);
 const secret = "whsec_" + key.toString("base64");
 const decode = Schema.decodeUnknownSync(EventEnvelope);
+
+/** A Chat attempt as the turn runner starts one, on the test's thread. */
+function chatAttempt(): ChatAttempt {
+  const at = new Date(time).toISOString();
+  return decodeChatAttempt({
+    id: randomUUID(),
+    turnId: randomUUID(),
+    threadId,
+    providerInstanceId: randomUUID(),
+    providerSessionId: randomUUID(),
+    modelId: "model",
+    contextManifestId: randomUUID(),
+    outcome: "streaming",
+    responseRefs: [],
+    citationIds: [],
+    createdAt: at,
+    updatedAt: at,
+  });
+}
 
 function setup(
   options: { readonly legacy?: boolean; readonly webhook?: boolean; readonly echo?: boolean } = {},
@@ -37,6 +76,20 @@ function setup(
       readonly afterSequence: number;
       readonly limit: number;
     }) => rows.slice(afterSequence, afterSequence + limit),
+    replayAggregate: (cursor: {
+      readonly aggregateType: string;
+      readonly aggregateId: string;
+      readonly afterVersion: number;
+      readonly limit: number;
+    }) =>
+      rows
+        .filter(
+          (row) =>
+            row.aggregateType === cursor.aggregateType &&
+            row.aggregateId === cursor.aggregateId &&
+            row.aggregateVersion > cursor.afterVersion,
+        )
+        .slice(0, cursor.limit),
     subscribeCommitted: (wake: () => void) => {
       listeners.add(wake);
       return () => {
@@ -61,11 +114,14 @@ function setup(
     () => time,
   );
   const routes = new AgentEventRoutes(events, webhooks, options.legacy ?? false);
+  const readable = new Set([threadId]);
+  const grantReads = { now: true };
   const access: AgentEventAccess = {
     grantId,
     grantSignal: grant.signal,
     allowed: true,
-    canRead: (id) => id === threadId,
+    canRead: (id) => readable.has(id),
+    readsThreads: () => grantReads.now,
   };
   const append = (
     thread: string,
@@ -81,7 +137,9 @@ function setup(
         globalSequence: sequence,
         aggregateType,
         aggregateId: thread,
-        aggregateVersion: sequence,
+        aggregateVersion:
+          rows.filter((row) => row.aggregateType === aggregateType && row.aggregateId === thread)
+            .length + 1,
         eventName,
         eventVersion: 1,
         hostId: "local",
@@ -154,7 +212,20 @@ function setup(
       compatibility: routes.compatibility(chosenAccess),
     });
   };
-  return { call, record, recordChat, grant, posts, access, listeners, journal, routes };
+  return {
+    call,
+    append,
+    record,
+    recordChat,
+    grant,
+    grantReads,
+    readable,
+    posts,
+    access,
+    listeners,
+    journal,
+    routes,
+  };
 }
 
 async function frame(reader: ReadableStreamDefaultReader<Uint8Array>) {
@@ -196,7 +267,8 @@ describe("Octant MCP Events", () => {
       () => key,
       () => time,
     );
-    expect(restored.position({ grantId, name, threadId }, next.result.cursor)).toEqual({
+    const oneThread = { grantId, name, threadIds: [threadId], readable: () => true } as const;
+    expect(restored.position(oneThread, next.result.cursor)).toEqual({
       sequence: 4,
       truncated: false,
     });
@@ -264,10 +336,11 @@ describe("Octant MCP Events", () => {
       expect((await response.json()).error.code).toBe(-32020);
     }
     const catalog = await (await host.call("events/list")).json();
-    expect(catalog.result.events.map((event: { delivery: string[] }) => event.delivery)).toEqual([
-      ["poll", "push"],
-      ["poll", "push"],
-    ]);
+    expect(
+      catalog.result.events.every(
+        (event: { delivery: string[] }) => event.delivery.join() === "poll,push",
+      ),
+    ).toBe(true);
   });
 
   it("streams committed milestones and closes a revoked grant's stream", async () => {
@@ -435,5 +508,440 @@ describe("Octant MCP Events", () => {
     ).json();
     expect(invalid.error).toMatchObject({ code: -32027, data: { reason: "challenge_failed" } });
     expect(host.listeners.size).toBe(0);
+  });
+});
+
+describe("Octant MCP Events: stopped turns, settled asks and pull request wakes", () => {
+  const several = "thread.milestones";
+  const pollAll = async (
+    host: ReturnType<typeof setup>,
+    params: Record<string, unknown>,
+    record: () => void,
+  ) => {
+    const first = await (await host.call("events/poll", params)).json();
+    expect(first.result).toBeDefined();
+    record();
+    const next = await (
+      await host.call("events/poll", { ...params, cursor: first.result.cursor, maxEvents: 64 })
+    ).json();
+    return next.result.events as ReadonlyArray<{
+      readonly eventId: string;
+      readonly name: string;
+      readonly data: Record<string, unknown>;
+    }>;
+  };
+  const workTurn = (host: ReturnType<typeof setup>, status: string, carried?: true) =>
+    host.append(
+      threadId,
+      "work.turn-updated@1",
+      { threadId, turnId: "work-turn-" + status, status, ...(carried ? { carried } : {}) },
+      time,
+      "work-thread",
+    );
+  const operation = (host: ReturnType<typeof setup>, thread: string, event: unknown) =>
+    host.append(thread, "code.operation-event-recorded@1", { threadId: thread, event });
+  const watchWoke = (
+    host: ReturnType<typeof setup>,
+    thread: string,
+    result: "started" | "refused" | "unmarked" = "started",
+  ) =>
+    host.append(
+      thread,
+      "code.project-pull-request-watch-recorded@1",
+      {
+        target: {
+          projectId: "20000000-0000-4000-8000-000000000001",
+          repositoryOwner: "owner",
+          repositoryName: "name",
+          number: 12,
+        },
+        threadId: thread,
+        change: {
+          kind: "woke",
+          headSha: "abc123",
+          wake: 1,
+          signals: [
+            { kind: "checks-failed", key: "abc123" },
+            { kind: "behind", key: "abc123" },
+            { kind: "checks-failed", key: "abc124" },
+          ],
+          result,
+        },
+      },
+      time,
+      "code-project-pull-request-switches",
+    );
+
+  it("lists five event types and one that follows several, each with an optional list of threads", async () => {
+    const host = setup();
+    const catalog = await (await host.call("events/list")).json();
+    const events = catalog.result.events as ReadonlyArray<{
+      readonly name: string;
+      readonly inputSchema: {
+        readonly properties: Record<string, unknown>;
+        readonly required?: unknown;
+      };
+    }>;
+    expect(events.map((event) => event.name)).toEqual([
+      "thread.turn_settled",
+      "thread.input_required",
+      "thread.turn_stopped",
+      "thread.input_resolved",
+      "thread.pull_request_wake",
+      several,
+    ]);
+    for (const event of events) {
+      expect(event.inputSchema.properties).toHaveProperty("threadIds");
+      expect(event.inputSchema.required).toBeUndefined();
+    }
+    expect(events[5]?.inputSchema.properties).toHaveProperty("types");
+  });
+
+  it("publishes a stopped turn for an interrupted Chat attempt, a cancelled Work turn and an interrupted Code turn", async () => {
+    const host = setup();
+    const chatTurn = randomUUID();
+    const events = await pollAll(host, { name: "thread.turn_stopped" }, () => {
+      host.recordChat({ id: randomUUID(), turnId: chatTurn, outcome: "interrupted" });
+      // A retry runs the same turn again, and it can stop again.
+      host.recordChat({ id: randomUUID(), turnId: chatTurn, outcome: "interrupted" });
+      workTurn(host, "cancelled");
+      workTurn(host, "cancelled", true);
+      workTurn(host, "completed");
+      host.record(threadId, "interrupted");
+      host.record(threadId, "ambiguous");
+    });
+    expect(events.map((event) => event.data)).toEqual([
+      { threadId, turnId: chatTurn, reason: "interrupted" },
+      { threadId, turnId: chatTurn, reason: "interrupted" },
+      { threadId, turnId: "work-turn-cancelled", reason: "cancelled" },
+      { threadId, turnId: "turn-6", reason: "interrupted" },
+    ]);
+    expect(new Set(events.map((event) => event.eventId)).size).toBe(4);
+  });
+
+  it("publishes resolved input for a Code approval its turn left open, as it does for its request", async () => {
+    const host = setup();
+    const events = await pollAll(host, { name: "thread.input_resolved" }, () => {
+      operation(host, threadId, {
+        kind: "input-settled",
+        ask: "approval",
+        requestId: "left-approval",
+        resolution: "unanswered",
+      });
+    });
+    expect(events.map((event) => event.data)).toEqual([
+      { threadId, requestId: "left-approval", kind: "approval" },
+    ]);
+  });
+
+  it("publishes an answered Work request, a settled Code approval and a settled harness ask as resolved input", async () => {
+    const host = setup();
+    const events = await pollAll(host, { name: "thread.input_resolved" }, () => {
+      const request = { requestId: "work-request", threadId, detail: { kind: "approval" } };
+      host.append(threadId, "work.request-recorded@1", { kind: "requested", request });
+      host.append(threadId, "work.request-recorded@1", { kind: "resolved", request });
+      operation(host, threadId, {
+        kind: "approval-answered",
+        approvalId: "code-approval",
+        decision: "approved",
+      });
+    });
+    expect(events.map((event) => event.data)).toEqual([
+      { threadId, requestId: "work-request", kind: "approval" },
+      { threadId, requestId: "code-approval", kind: "approval" },
+    ]);
+  });
+
+  it("publishes resolved input for a harness approval and question the session store settles, each once", () => {
+    const directory = mkdtempSync(join(tmpdir(), "octant-agent-events-"));
+    try {
+      const at = new Date(time).toISOString();
+      const connection = openSqlite(join(directory, "events.sqlite3"));
+      applyMigrations(connection, MIGRATIONS, () => at);
+      const journal = new Journal({
+        connection,
+        registry: registerNativeHarnessEvents(new EventRegistry()),
+        projections: new ProjectionRegistry().register(new AggregateHeadsProjection()),
+        clock: () => at,
+      });
+      const sessions = new NativeHarnessSessionStore({
+        journal,
+        uuid: randomUUID,
+        actor: Schema.decodeUnknownSync(EventActor)({ kind: "local-user", actorId: randomUUID() }),
+        clock: () => at,
+      });
+      sessions.ensure({
+        threadId,
+        mode: "code",
+        leadSlotId: "default" as never,
+        lead: decodeNativeHarnessSlotCandidate({
+          hostId: randomUUID(),
+          providerInstanceId: randomUUID(),
+          modelId: "frontier-large",
+        }),
+      });
+      const approvalId = randomUUID();
+      const questionId = randomUUID();
+      sessions.askApproval(
+        threadId,
+        decodeNativeHarnessApproval({
+          id: approvalId,
+          toolName: "write",
+          summary: "write: summary.md",
+          approvalClass: "file-writes",
+          status: "pending",
+          askedAt: at,
+        }),
+      );
+      sessions.askQuestion(
+        threadId,
+        decodeNativeHarnessQuestion({
+          id: questionId,
+          prompt: "Which branch?",
+          options: [],
+          status: "pending",
+          askedAt: at,
+        }),
+      );
+      sessions.settleApproval(threadId, approvalId as never, { status: "denied" });
+      sessions.settleQuestion(threadId, questionId as never, { status: "cancelled" });
+
+      const feed = new AgentMilestoneEvents(journal, () => key);
+      const { entries } = feed.batch(
+        { grantId, name: "thread.input_resolved", readable: () => true },
+        0,
+        100,
+      );
+      expect(entries.map((entry) => entry.event.data)).toEqual([
+        { threadId, requestId: approvalId, kind: "approval" },
+        { threadId, requestId: questionId, kind: "question" },
+      ]);
+      connection.close();
+    } finally {
+      rmSync(directory, { recursive: true, force: true });
+    }
+  });
+
+  it("publishes resolved input for an answered Chat question, a Chat question its attempt left unanswered and a settled Code provider question, once each", async () => {
+    const host = setup();
+    const response = await host.call("events/stream", { name: "thread.input_resolved" });
+    const reader = response.body?.getReader();
+    if (reader === undefined) throw new Error("Expected an event stream");
+    expect(await frame(reader)).toMatchObject({ method: "notifications/events/active" });
+    // The rows a Chat turn really writes: it parks on a question, the person
+    // answers, it parks on a second one, and it is cancelled while it waits.
+    const updatedAt = new Date(time).toISOString() as ChatAttempt["updatedAt"];
+    const park = (attempt: ChatAttempt, requestId: string): ChatAttempt =>
+      decodeChatAttempt({
+        ...transitionChatAttempt(attempt, { outcome: "waiting", updatedAt }),
+        pendingQuestion: { requestId, prompt: "Which?", options: [] },
+      });
+    const asked = park(chatAttempt(), "answered-question");
+    const answered = answerChatTurnQuestion(asked, {
+      turnId: asked.turnId,
+      attemptId: asked.id,
+      requestId: "answered-question",
+      answer: "A",
+      answeredAt: updatedAt,
+    });
+    const waiting = park(answered, "left-question");
+    const cancelled = transitionChatAttempt(waiting, { outcome: "cancelled", updatedAt });
+    expect(cancelled.pendingQuestion).toBeUndefined();
+    for (const attempt of [asked, answered, waiting, cancelled]) host.recordChat(attempt);
+    operation(host, threadId, {
+      kind: "input-settled",
+      ask: "question",
+      requestId: "code-question",
+      resolution: "answered",
+    });
+    const received: Array<unknown> = [];
+    for (let index = 0; index < 3; index += 1) received.push((await frame(reader)).params.data);
+    expect(received).toEqual([
+      { threadId, requestId: "answered-question", kind: "question" },
+      { threadId, requestId: "left-question", kind: "question" },
+      { threadId, requestId: "code-question", kind: "question" },
+    ]);
+    await reader.cancel();
+  });
+
+  it("publishes one resolved input for a question an ended attempt lists as answered after its answered row was never written", async () => {
+    const host = setup();
+    const updatedAt = new Date(time).toISOString() as ChatAttempt["updatedAt"];
+    const asked = decodeChatAttempt({
+      ...transitionChatAttempt(chatAttempt(), { outcome: "waiting", updatedAt }),
+      pendingQuestion: { requestId: "lost-answer", prompt: "Which?", options: [] },
+    });
+    const answered = answerChatTurnQuestion(asked, {
+      turnId: asked.turnId,
+      attemptId: asked.id,
+      requestId: "lost-answer",
+      answer: "A",
+      answeredAt: updatedAt,
+    });
+    const events = await pollAll(host, { name: "thread.input_resolved" }, () => {
+      host.recordChat(asked);
+      // The answered row failed to write; the turn still ends from memory.
+      host.recordChat(transitionChatAttempt(answered, { outcome: "completed", updatedAt }));
+    });
+    expect(events.map((event) => event.data)).toEqual([
+      { threadId, requestId: "lost-answer", kind: "question" },
+    ]);
+  });
+
+  it("publishes a pull request watch wake that started the thread and a merge wake-up as a pull request wake, and no wake that started nothing", async () => {
+    const host = setup();
+    const events = await pollAll(host, { name: "thread.pull_request_wake" }, () => {
+      watchWoke(host, threadId, "refused");
+      watchWoke(host, threadId, "unmarked");
+      watchWoke(host, threadId);
+      host.append(
+        threadId,
+        "thread-wakeup.changed@1",
+        {
+          change: "fired",
+          wakeup: {
+            id: "30000000-0000-4000-8000-000000000001",
+            threadId,
+            schedule: { kind: "pull-request-merged", repository: "owner/name", number: 7 },
+          },
+        },
+        time,
+        "thread-wakeup",
+      );
+      host.append(
+        threadId,
+        "thread-wakeup.changed@1",
+        {
+          change: "fired",
+          wakeup: {
+            id: "30000000-0000-4000-8000-000000000002",
+            threadId,
+            schedule: { kind: "delay" },
+          },
+        },
+        time,
+        "thread-wakeup",
+      );
+    });
+    expect(events.map((event) => event.data)).toMatchObject([
+      { threadId, repository: "owner/name", number: 12, signals: ["checks-failed", "behind"] },
+      { threadId, repository: "owner/name", number: 7, signals: ["merged"] },
+    ]);
+  });
+
+  it("carries a summary written from the pull request and its signal kinds on a pull request wake", async () => {
+    const host = setup();
+    const events = await pollAll(host, { name: "thread.pull_request_wake" }, () =>
+      watchWoke(host, threadId),
+    );
+    expect(events[0]?.data["summary"]).toBe(
+      "owner/name#12: checks failed and the branch is behind its base.",
+    );
+  });
+
+  it("still publishes only completed and failed turns as settled", async () => {
+    const host = setup();
+    const events = await pollAll(host, {}, () => {
+      host.record(threadId, "completed");
+      host.record(threadId, "interrupted");
+      host.record(threadId, "failed");
+      workTurn(host, "cancelled");
+    });
+    expect(events.map((event) => event.data["status"])).toEqual(["completed", "failed"]);
+  });
+
+  it("keeps a cursor from a one-thread subscription working", async () => {
+    const host = setup();
+    const first = await (await host.call("events/poll")).json();
+    host.record(threadId);
+    const asList = await (
+      await host.call("events/poll", {
+        arguments: { threadIds: [threadId] },
+        cursor: first.result.cursor,
+      })
+    ).json();
+    expect(asList.result).toMatchObject({ truncated: false, events: [{ data: { threadId } }] });
+    const otherFilter = await (
+      await host.call("events/poll", { arguments: {}, cursor: first.result.cursor })
+    ).json();
+    expect(otherFilter.result.truncated).toBe(true);
+  });
+
+  it("refuses a subscription that names a thread the grant cannot read", async () => {
+    const host = setup();
+    for (const args of [{ threadId: otherThread }, { threadIds: [threadId, otherThread] }]) {
+      const refused = await (await host.call("events/poll", { arguments: args })).json();
+      expect(refused.error.code).toBe(-32024);
+    }
+  });
+
+  it("delivers several event types across several threads on one subscription", async () => {
+    const host = setup();
+    host.readable.add(otherThread);
+    const params = {
+      name: several,
+      arguments: {
+        threadIds: [otherThread, threadId],
+        types: ["thread.turn_stopped", "thread.pull_request_wake", "thread.turn_stopped"],
+      },
+    };
+    const events = await pollAll(host, params, () => {
+      host.record(threadId, "interrupted");
+      watchWoke(host, otherThread);
+      host.record(otherThread, "completed");
+    });
+    expect(events.map((event) => [event.name, event.data["type"], event.data["threadId"]])).toEqual(
+      [
+        [several, "thread.turn_stopped", threadId],
+        [several, "thread.pull_request_wake", otherThread],
+      ],
+    );
+    // Delivered through the several-type entry, an event keeps its own type's id.
+    const start = async (event: string) =>
+      (await (await host.call("events/poll", { name: event })).json()).result.cursor as string;
+    const cursors = [await start("thread.turn_stopped"), await start(several)] as const;
+    host.record(threadId, "interrupted");
+    const [single, through] = await Promise.all(
+      [
+        ["thread.turn_stopped", cursors[0]],
+        [several, cursors[1]],
+      ].map(
+        async ([event, cursor]) =>
+          (await (await host.call("events/poll", { name: event, cursor })).json()).result.events,
+      ),
+    );
+    expect(through[0].eventId).toBe(single[0].eventId);
+  });
+
+  it("delivers events from every thread the grant may read when no thread is named", async () => {
+    const host = setup();
+    const thirdThread = "10000000-0000-4000-8000-000000000003";
+    host.readable.add(thirdThread);
+    const events = await pollAll(host, { name: "thread.turn_stopped", arguments: {} }, () => {
+      host.record(threadId, "interrupted");
+      host.record(otherThread, "interrupted");
+      host.record(thirdThread, "interrupted");
+    });
+    expect(events.map((event) => event.data["threadId"])).toEqual([threadId, thirdThread]);
+  });
+
+  it("skips events from a thread the grant can no longer read without closing the subscription", async () => {
+    const host = setup();
+    host.readable.add(otherThread);
+    const response = await host.call("events/stream", { name: name, arguments: {} });
+    const reader = response.body?.getReader();
+    if (reader === undefined) throw new Error("Expected an event stream");
+    expect(await frame(reader)).toMatchObject({ method: "notifications/events/active" });
+    host.readable.delete(otherThread);
+    host.record(otherThread);
+    host.record(threadId);
+    expect(await frame(reader)).toMatchObject({
+      method: "notifications/events/event",
+      params: { data: { threadId } },
+    });
+    host.grantReads.now = false;
+    host.record(threadId);
+    expect(await frame(reader)).toMatchObject({ method: "notifications/events/terminated" });
+    await reader.cancel();
   });
 });

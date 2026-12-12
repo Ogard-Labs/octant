@@ -1,4 +1,5 @@
 import { projectConversationId } from "./projectConversationBinding";
+import type { ProjectForgeHost } from "../github/projectForgeHost";
 import { type CleanedUpWorktreeStanding } from "@octant/domain/code-worktree-cleanup-policy";
 import {
   decodeThreadWorkingDirectory,
@@ -146,7 +147,6 @@ import {
   type CoordinatorWorkerChoice,
   type CodeThreadView,
   type CodeOperationEventFrame,
-  decodeCodeOperationEventFrame,
   type Project,
   type EventEnvelope,
   type EventActor,
@@ -167,7 +167,9 @@ import {
   USAGE_RESUME_SCHEDULED,
   type UsageResumeRecord,
   type WindowsTerminalShell,
+  type CodeRuntimeWorkId,
 } from "@octant/contracts";
+import { decodeCodeOperationEventFrame } from "@octant/contracts/code-operation-events";
 import type {
   AgentProfile,
   AgentProfileId,
@@ -264,7 +266,7 @@ import type {
 } from "@octant/contracts/code-operations";
 import type { AttributionCapture, LineAttribution } from "./lineAttribution";
 import { MAX_EDITABLE_CODE_FILE_BYTES } from "./codeFileService";
-import { locateCitedFile, readCitedHostFile } from "./citedFile";
+import { insideAnyFolder, locateCitedFile, readCitedHostFile } from "./citedFile";
 import { secretGuardRefusal } from "../process/secretGuard";
 import type { CodeFileWatchService } from "./codeFileWatchService";
 import type { CodeSearchService } from "./codeSearchService";
@@ -326,7 +328,7 @@ const MANAGED_CREATION_REFUSAL_MESSAGES: Record<string, string> = {
   "invalid-intent": "Managed Code worktree creation is invalid.",
   "invalid-grant": "Managed Code worktree creation is invalid.",
   "server-unreachable":
-    "The server could not be reached, so no worktree was made there. Nothing ran on this computer.",
+    "The connection to the server failed, so whether a worktree was made there is unknown. Nothing ran on this computer.",
   "server-not-registered":
     "This Project's server is no longer registered in Settings › Permissions › Servers, so nothing can run there.",
   "not-repository-top":
@@ -403,6 +405,14 @@ function publicOpenResult(fileId: CodeFileId, opened: CodeFileOpenResult) {
   switch (opened.status) {
     case "editable":
       return { status: "editable", fileId, metadata: opened.metadata, content: opened.content };
+    case "image":
+      return {
+        status: "image",
+        fileId,
+        metadata: opened.metadata,
+        mediaType: opened.mediaType,
+        content: opened.content,
+      };
     case "read-only":
       return {
         status: "read-only",
@@ -981,6 +991,11 @@ export interface CodeServiceOptions {
   readonly access: CodeWindowAccessPort;
   readonly checkouts: CodeCheckoutObservationPort;
   readonly roots: CodeFileRootAuthorityPort;
+  /**
+   * Whether Strict holds for a thread now. Absent, the thread's own choice,
+   * its Project's default and Code Settings are read directly.
+   */
+  readonly threadStrict?: (threadId: CodeThreadId) => boolean;
   /** Per-thread extra bound roots; falls back to the Project's extra folders when absent. */
   readonly resolveThreadExtraFolders?: (
     thread: CodeThread,
@@ -1071,6 +1086,15 @@ export interface CodeServiceOptions {
    * conversation cannot be read is refused before anything is created.
    */
   readonly forkConversation?: CodeForkConversationReader;
+  /**
+   * Copies the connector apps of the calls a fork carries (the source's turns
+   * through the fork point) onto the fork, with the pages they use.
+   */
+  readonly forkConnectorApps?: (input: {
+    readonly sourceThreadId: CodeThreadId;
+    readonly forkThreadId: CodeThreadId;
+    readonly throughOperationId: string;
+  }) => void;
   /**
    * Journals the outside-content mark a thread made from a marked thread
    * starts with. Without it such a thread is refused; an unmarked source
@@ -1171,6 +1195,14 @@ export interface CodeLinkedIssuesPort {
     actor?: EventActor,
   ): LinkIssueOutcome;
   unlink(threadId: string, issue: LinkedIssueRef, actor?: EventActor): UnlinkIssueOutcome;
+  /**
+   * The GitHub host a person's reference links on. A short reference names
+   * none and is the thread's Project's host, resolved even before any window
+   * has read the Project; a pasted link names its own, used while it is
+   * connected. Signed out refuses the link. Absent: the named host, else
+   * github.com.
+   */
+  githubHost?(threadId: string, named: string | undefined): Promise<ProjectForgeHost>;
   /** A Linear identifier's node id, read through the Linear plugin. */
   resolveLinear(
     identifier: string,
@@ -1183,8 +1215,13 @@ export interface CodeLinkedIssuesPort {
 }
 
 export interface CodeNavigationTouchedIssueSource {
-  issuesFor(threadId: CodeThreadId): ReadonlyArray<ThreadTouchedIssue>;
+  issuesFor(threadId: CodeThreadId, thread?: CodeThread): ReadonlyArray<ThreadTouchedIssue>;
   linearConnected(): boolean;
+  /**
+   * The host the Project's remotes last resolved, or undefined before they
+   * have: an issue is then left out rather than linked on github.com.
+   */
+  repositoryHost?(projectId: CodeThread["projectId"]): string | undefined;
 }
 
 export interface CodeNavigationPullRequestSource {
@@ -1485,6 +1522,7 @@ export class CodeService {
   readonly #forkPoints: CodeForkPointPort | undefined;
   readonly #forkMergeBack: CodeServiceOptions["forkMergeBack"];
   readonly #forkConversation: CodeForkConversationReader | undefined;
+  readonly #forkConnectorApps: CodeServiceOptions["forkConnectorApps"];
   readonly #recordExternalContentIngestion: CodeServiceOptions["recordExternalContentIngestion"];
   readonly #probeProvider: CodeServiceOptions["probeProvider"];
   readonly #isProviderModelAllowed: CodeServiceOptions["isProviderModelAllowed"];
@@ -1517,6 +1555,7 @@ export class CodeService {
   readonly #terminalSessions: TerminalSessionImportPort | undefined;
   readonly #linearIssueContext?: LinearIssueContextPort;
   readonly #resolveThreadExtraFolders: CodeServiceOptions["resolveThreadExtraFolders"];
+  readonly #threadStrict: CodeServiceOptions["threadStrict"];
   /**
    * Content staged by `openFile` for the editor, keyed by the staged content
    * id in least-recently-opened order. The reference, not the file, is the
@@ -1549,6 +1588,7 @@ export class CodeService {
     this.#checkouts = options.checkouts;
     this.#roots = options.roots;
     this.#resolveThreadExtraFolders = options.resolveThreadExtraFolders;
+    this.#threadStrict = options.threadStrict;
     this.#gitHistory = options.gitHistory;
     this.#lineAttribution = options.lineAttribution;
     this.#serverGitHistory = options.serverGitHistory;
@@ -1577,6 +1617,7 @@ export class CodeService {
     this.#forkPoints = options.forkPoints;
     this.#forkMergeBack = options.forkMergeBack;
     this.#forkConversation = options.forkConversation;
+    this.#forkConnectorApps = options.forkConnectorApps;
     this.#recordExternalContentIngestion = options.recordExternalContentIngestion;
     this.#probeProvider = options.probeProvider;
     this.#isProviderModelAllowed = options.isProviderModelAllowed;
@@ -1627,6 +1668,41 @@ export class CodeService {
   }
 
   /**
+   * Running Code threads for lightweight fleet/status polling without fetching
+   * PR snapshots, linked/touched issues, checkouts, planners, or conversations.
+   */
+  async runningThreads(authenticatedWindowId: WindowId): Promise<
+    ReadonlyArray<{
+      readonly threadId: string;
+      readonly title: string;
+      readonly projectId: ProjectId;
+      readonly turnStartedAt?: string;
+    }>
+  > {
+    const threads = await this.#visibleThreads(authenticatedWindowId);
+    const running: Array<{
+      readonly threadId: string;
+      readonly title: string;
+      readonly projectId: ProjectId;
+      readonly turnStartedAt?: string;
+    }> = [];
+    for (const thread of threads) {
+      if (thread.lifecycle === "archived") continue;
+      const { executing, awaitingKind } = this.#turnActivity(thread.id);
+      if (!executing) continue;
+      const live =
+        awaitingKind !== undefined ? undefined : this.#liveTurns?.read(String(thread.id));
+      running.push({
+        threadId: String(thread.id),
+        title: thread.title,
+        projectId: thread.projectId,
+        ...(live?.turnStartedAt === undefined ? {} : { turnStartedAt: live.turnStartedAt }),
+      });
+    }
+    return running;
+  }
+
+  /**
    * Message search over the prompt and reply of each provider turn. It lists
    * exactly the threads bootstrap lists, by the same browse rule, and the
    * projection leaves out turns a rewind removed.
@@ -1674,6 +1750,53 @@ export class CodeService {
     return (
       last === undefined || Date.parse(this.#clock()) - last >= UNAVAILABLE_CHECKOUT_RECHECK_MS
     );
+  }
+
+  /**
+   * Observes the thread's Project folder, undefined when it cannot be read. A
+   * folder read again as the thread's own checkout is recorded available; the
+   * thread never moves here.
+   */
+  async #observeOwnCheckout(
+    scopeId: WindowId,
+    thread: CodeThread,
+  ): Promise<Awaited<ReturnType<CodeCheckoutObservationPort["observe"]>> | undefined> {
+    let prepared;
+    try {
+      prepared = await this.#checkouts.observe(scopeId, thread.projectId);
+    } catch {
+      return undefined;
+    }
+    if (prepared.checkout.availability !== "available") return undefined;
+    const bound = this.#persistence.readCodeCheckout(thread.checkoutId);
+    if (
+      String(prepared.checkout.id) === String(thread.checkoutId) &&
+      bound !== undefined &&
+      bound.availability !== "available"
+    )
+      this.#append(
+        "code-checkout",
+        prepared.checkout.id,
+        this.#persistence.readCodeCheckoutAggregateVersion(prepared.checkout.id),
+        "code.checkout-observed@1",
+        { kind: "checkout-observed", checkout: prepared.checkout },
+      );
+    return prepared;
+  }
+
+  /**
+   * Looks now at one thread's unreachable folder, before a routine is paused
+   * or refused for it: bootstrap looks again only when a window loads the
+   * Project's threads, at most once per bound. Restore and relinking stay the
+   * person's.
+   */
+  async recheckUnavailableCheckout(scopeId: WindowId, threadId: CodeThreadId): Promise<void> {
+    const thread = this.#persistence.readCodeThread(threadId);
+    if (thread === undefined) return;
+    const persisted = this.#persistence.readCodeCheckout(thread.checkoutId);
+    if (persisted?.kind !== "existing-worktree" || persisted.availability !== "unavailable") return;
+    if (!(await this.#access.canAccessProject(scopeId, thread.projectId))) return;
+    await this.#observeOwnCheckout(scopeId, thread);
   }
 
   async bootstrap(authenticatedWindowId: WindowId): Promise<CodeBootstrap> {
@@ -1966,9 +2089,17 @@ export class CodeService {
   } {
     const read = this.#persistence.readCodePlannerThreadId;
     if (read === undefined) return {};
+    const plannerByProject = new Map<string, CodeThreadId | undefined>();
     const plannerThreadIds = threads
       .filter((thread) => {
-        const planner = read(thread.projectId);
+        const key = String(thread.projectId);
+        let planner: CodeThreadId | undefined;
+        if (plannerByProject.has(key)) {
+          planner = plannerByProject.get(key);
+        } else {
+          planner = read(thread.projectId);
+          plannerByProject.set(key, planner);
+        }
         return planner !== undefined && String(planner) === String(thread.id);
       })
       .map((thread) => thread.id);
@@ -1985,12 +2116,20 @@ export class CodeService {
   }
 
   #visibleConversations(threads: ReadonlyArray<CodeThread>) {
+    const conversationByProject = new Map<string, CodeThreadId | undefined>();
     const ids = threads
-      .filter(
-        (thread) =>
-          thread.coordinator === true &&
-          projectConversationId(this.#persistence.journal, thread.projectId) === thread.id,
-      )
+      .filter((thread) => {
+        if (thread.coordinator !== true) return false;
+        const key = String(thread.projectId);
+        let conversationId: CodeThreadId | undefined;
+        if (conversationByProject.has(key)) {
+          conversationId = conversationByProject.get(key);
+        } else {
+          conversationId = projectConversationId(this.#persistence.journal, thread.projectId);
+          conversationByProject.set(key, conversationId);
+        }
+        return conversationId === thread.id;
+      })
       .map((thread) => thread.id);
     return ids.length === 0 ? {} : { projectConversationIds: ids };
   }
@@ -2037,6 +2176,7 @@ export class CodeService {
     const waits = this.#threadsWaitingSince?.(threads.map((thread) => String(thread.id)));
     const runningSubagents = this.#runningSubagentCounts?.();
     const liveTerminals = this.#runningTerminalCounts?.();
+    const touchedIssueContext = this.#prepareTouchedIssueContext(pullRequests);
     return threads.map((thread) => {
       // Read once per row: each read decodes the thread's whole work list.
       const works = this.#persistence.readCodeRuntimeWorks(thread.id);
@@ -2084,9 +2224,10 @@ export class CodeService {
         ...(parked ? { awaitingInput: true as const, awaitingKind } : {}),
         ...(checkoutChip === undefined ? {} : { checkoutChip }),
         ...(hasPullRequests ? { pullRequestSummaries, threadPullRequests } : {}),
-        ...this.#touchedIssuesFor(thread, pullRequests),
+        ...this.#touchedIssuesFor(thread, touchedIssueContext),
         ...this.#linkedIssuesFor(thread),
         ...this.#limitedFact(thread, works),
+        ...latestTurnFailedFact(works),
         // Rides on the row the caller was already allowed to see: `threads`
         // is the authority-filtered list, so a window never learns what a
         // thread it cannot browse is running.
@@ -2107,7 +2248,7 @@ export class CodeService {
   #limitedFact(
     thread: CodeThread,
     works: ReadonlyArray<ProjectedCodeRuntimeWork>,
-  ): { readonly limited?: ThreadUsageLimited } {
+  ): { readonly limited?: ThreadUsageLimited; readonly stoppedTurnId?: CodeRuntimeWorkId } {
     const latest = works.filter(({ work }) => work.kind === "provider-turn").at(-1)?.work;
     if (latest === undefined || latest.state !== "waiting") {
       this.#limitStops.delete(String(thread.id));
@@ -2125,7 +2266,9 @@ export class CodeService {
       limit: read.limit,
       turnId: String(latest.id),
     });
-    return stop === undefined ? {} : { limited: limitedThreadFact(stop.limit) };
+    return stop === undefined
+      ? {}
+      : { limited: limitedThreadFact(stop.limit), stoppedTurnId: latest.id };
   }
 
   #linkedIssuesFor(thread: CodeThread): {
@@ -2153,10 +2296,13 @@ export class CodeService {
     actor: EventActor | undefined,
   ): Promise<CodeThreadIssueLinksResult> {
     const links = this.#linkedIssues;
-    const refused = (reason: CodeThreadIssueLinkRefusal): CodeThreadIssueLinksResult => ({
+    const refused = (
+      reason: CodeThreadIssueLinkRefusal,
+      host?: string,
+    ): CodeThreadIssueLinksResult => ({
       kind: "thread-issue-links",
       threadId: current.id,
-      outcome: { status: "refused", reason },
+      outcome: { status: "refused", reason, ...(host === undefined ? {} : { host }) },
     });
     if (links === undefined)
       throw this.#failure("unavailable", "Issue links are unavailable here.");
@@ -2189,7 +2335,13 @@ export class CodeService {
       }
       issue = { forge: "linear", identifier: parsed.identifier, issueId: resolved.issueId };
     } else {
-      issue = parsed;
+      const placed = (await links.githubHost?.(threadId, parsed.host)) ?? {
+        status: "host",
+        host: parsed.host ?? "github.com",
+      };
+      if (placed.status === "signed-out") return refused("github-signed-out", placed.host);
+      const { host: _named, ...reference } = parsed;
+      issue = placed.host === "github.com" ? reference : { ...reference, host: placed.host };
     }
     const outcome = links.link(threadId, issue, "person", actor);
     return outcome.status === "refused"
@@ -2207,29 +2359,78 @@ export class CodeService {
    * pull-request snapshot already reads, and Linear issues while Linear is
    * connected. A failing source leaves the row without them.
    */
-  #touchedIssuesFor(
-    thread: CodeThread,
-    pullRequests: ThreadBoardPullRequestSnapshot | undefined,
-  ): { readonly touchedIssues?: ThreadTouchedIssues } {
+  #prepareTouchedIssueContext(pullRequests: ThreadBoardPullRequestSnapshot | undefined):
+    | {
+        readonly source: CodeNavigationTouchedIssueSource;
+        readonly hostOf: (projectId: CodeThread["projectId"]) => string | undefined;
+        readonly pullRequestRepositories: ReadonlyArray<{
+          readonly host: string;
+          readonly owner: string;
+          readonly name: string;
+        }>;
+        readonly githubRevoked: boolean;
+        readonly linearConnected: boolean;
+      }
+    | undefined {
     const source = this.#touchedIssues;
-    if (source === undefined) return {};
+    if (source === undefined) return undefined;
     try {
-      const own = thread.deliveryTarget.proposedBaseRepository.split("/");
-      const ownRepository =
-        own.length === 2 && own[0] !== undefined && own[1] !== undefined
-          ? [{ owner: own[0], name: own[1] }]
-          : [];
-      const touchedIssues = composeThreadTouchedIssues({
-        issues: source.issuesFor(thread.id),
-        readableRepositories: [
-          ...ownRepository,
-          ...(pullRequests?.rows ?? []).map((row) => ({
-            owner: row.repositoryOwner,
-            name: row.repositoryName,
-          })),
-        ],
+      const hostByProject = new Map<string, string | undefined>();
+      const hostOf = (projectId: CodeThread["projectId"]): string | undefined => {
+        if (source.repositoryHost === undefined) return "github.com";
+        const key = String(projectId);
+        if (hostByProject.has(key)) return hostByProject.get(key);
+        const host = source.repositoryHost(projectId);
+        hostByProject.set(key, host);
+        return host;
+      };
+      const pullRequestRepositories = (pullRequests?.rows ?? []).flatMap((row) => {
+        const rowHost = hostOf(row.projectId);
+        return rowHost === undefined
+          ? []
+          : [{ host: rowHost, owner: row.repositoryOwner, name: row.repositoryName }];
+      });
+      return {
+        source,
+        hostOf,
+        pullRequestRepositories,
         githubRevoked: pullRequests?.githubRevoked ?? false,
         linearConnected: source.linearConnected(),
+      };
+    } catch {
+      return undefined;
+    }
+  }
+
+  #touchedIssuesFor(
+    thread: CodeThread,
+    context:
+      | {
+          readonly source: CodeNavigationTouchedIssueSource;
+          readonly hostOf: (projectId: CodeThread["projectId"]) => string | undefined;
+          readonly pullRequestRepositories: ReadonlyArray<{
+            readonly host: string;
+            readonly owner: string;
+            readonly name: string;
+          }>;
+          readonly githubRevoked: boolean;
+          readonly linearConnected: boolean;
+        }
+      | undefined,
+  ): { readonly touchedIssues?: ThreadTouchedIssues } {
+    if (context === undefined) return {};
+    try {
+      const host = context.hostOf(thread.projectId);
+      const own = thread.deliveryTarget.proposedBaseRepository.split("/");
+      const ownRepository =
+        host !== undefined && own.length === 2 && own[0] !== undefined && own[1] !== undefined
+          ? [{ host, owner: own[0], name: own[1] }]
+          : [];
+      const touchedIssues = composeThreadTouchedIssues({
+        issues: context.source.issuesFor(thread.id, thread),
+        readableRepositories: [...ownRepository, ...context.pullRequestRepositories],
+        githubRevoked: context.githubRevoked,
+        linearConnected: context.linearConnected,
       });
       return touchedIssues === undefined ? {} : { touchedIssues };
     } catch {
@@ -2421,6 +2622,7 @@ export class CodeService {
       readonly title: string;
       readonly model: NonNullable<CodeSettings["defaultModel"]>;
       readonly settings: CodeSettings;
+      readonly permissionMode?: PermissionMode;
     },
   ): Promise<{ readonly kind: "create-code-thread"; readonly thread: CodeThread }> {
     const { project, settings } = input;
@@ -2433,7 +2635,9 @@ export class CodeService {
     const head = prepared.checkout.head;
     const base = head.kind === "branch" ? head.name : head.kind === "detached" ? head.oid : "HEAD";
     const timestamp = this.#clock();
-    const posture = threadAccessOf(defaultPermissionModeFor({ project, settings }));
+    const posture = threadAccessOf(
+      input.permissionMode ?? defaultPermissionModeFor({ project, settings }),
+    );
     return {
       kind: "create-code-thread",
       thread: decodeCodeThread({
@@ -2466,15 +2670,46 @@ export class CodeService {
   /**
    * Starts a thread in a Code Project for a caller that names only the
    * Project and a title: it gets the default Code model and the level a new
-   * thread there gets, on the Project's current checkout. Refused for a window
-   * that cannot open the Project and when no default Code model is set.
+   * thread there gets, on the Project's current checkout or a new worktree of
+   * it. Refused for a window that cannot open the Project and when no default
+   * Code model is set. A routine's window starts no thread here unless the
+   * host decided the launch.
    */
   async startProjectThread(
     authenticatedWindowId: WindowId,
-    input: { readonly projectId: ProjectId; readonly title: string },
+    input: {
+      readonly projectId: ProjectId;
+      readonly title: string;
+      /**
+       * The level the host decided for an agent's launch from another Project:
+       * never above that agent's own without the person's approval, and with
+       * none named the lower of the agent's and New thread's.
+       */
+      readonly permissionMode?: PermissionMode;
+      /** A model the agent named; absent gives the default Code model. */
+      readonly model?: NonNullable<CodeSettings["defaultModel"]>;
+      /**
+       * A new worktree for the thread, as Code's own launch makes one: on
+       * `branch` (or a derived delivery branch) from `baseRef` (or the
+       * checkout's branch). Absent starts it on the current checkout.
+       */
+      readonly worktree?: {
+        readonly branch?: string;
+        readonly baseRef?: string;
+        readonly startFromOrigin?: boolean;
+      };
+      /**
+       * Set only by the host's launch from another Project, which already
+       * checked that Project's switch and decided the level, asking where it
+       * had to. A routine's run launching there is let through on it; Code's
+       * rule that a routine's window starts no thread holds for every other
+       * caller under that scope.
+       */
+      readonly launchDecidedByHost?: true;
+    },
   ): Promise<CodeThread> {
     if (
-      isRoutineHostScope(authenticatedWindowId) ||
+      (isRoutineHostScope(authenticatedWindowId) && input.launchDecidedByHost !== true) ||
       !(await this.#access.canAccessProject(authenticatedWindowId, input.projectId))
     ) {
       throw this.#failure("unauthorized", "This window cannot start a thread in that Project.");
@@ -2484,22 +2719,76 @@ export class CodeService {
       throw this.#failure("unavailable", "The Code Project is unavailable.");
     }
     const settings = this.#persistence.readCodeSettings()?.settings ?? this.#defaultSettings();
-    if (settings.defaultModel === undefined) {
+    const model = input.model ?? settings.defaultModel;
+    if (model === undefined) {
       throw this.#failure("unavailable", "Choose a default Code model in Settings first.");
     }
+    const rootCommand = await this.#projectThreadCommand(authenticatedWindowId, {
+      project,
+      title: input.title,
+      model,
+      settings,
+      ...(input.permissionMode === undefined ? {} : { permissionMode: input.permissionMode }),
+    });
     const created = await this.execute(
       authenticatedWindowId,
-      await this.#projectThreadCommand(authenticatedWindowId, {
-        project,
-        title: input.title,
-        model: settings.defaultModel,
-        settings,
-      }),
+      input.worktree === undefined
+        ? rootCommand
+        : this.#managedProjectThreadCommand(rootCommand.thread, input.worktree, settings),
     );
-    if (created.kind !== "thread-created") {
+    if (created.kind !== "thread-created" && created.kind !== "managed-thread-created") {
       throw this.#failure("unavailable", "The thread could not be started.");
     }
     return created.thread;
+  }
+
+  /**
+   * The same thread on a new worktree of its Project, named and based as
+   * Code's own launch names and bases one. `execute` decodes it as it decodes
+   * every command.
+   */
+  #managedProjectThreadCommand(
+    thread: CodeThread,
+    worktree: {
+      readonly branch?: string;
+      readonly baseRef?: string;
+      readonly startFromOrigin?: boolean;
+    },
+    settings: CodeSettings,
+  ) {
+    const baseBranch = worktree.baseRef ?? thread.deliveryTarget.proposedBaseBranch;
+    const projectWorktrees = resolveWorktreeSettingsForProject(
+      settings.worktrees,
+      thread.projectId,
+    );
+    const named = worktree.branch?.trim();
+    const branch =
+      named !== undefined && named.length > 0
+        ? named
+        : deriveDeliveryBranch({
+            baseBranch,
+            shortId: String(thread.id).replace(/-/g, "").slice(0, 12),
+            prefix: projectWorktrees.branchPrefix,
+            existingBranches: this.#persistence
+              .readCodeThreads()
+              .filter((candidate) => String(candidate.projectId) === String(thread.projectId))
+              .map((candidate) => candidate.deliveryTarget.branchIntent),
+          });
+    return {
+      kind: "create-managed-code-thread",
+      threadId: thread.id,
+      projectId: thread.projectId,
+      bindingRevisionId: thread.bindingRevisionId,
+      title: thread.title,
+      providerInstanceId: thread.providerInstanceId,
+      modelId: thread.modelId,
+      executionPolicy: thread.executionPolicy,
+      permissionPersistence: thread.permissionPersistence,
+      ...(thread.autoApprove === true ? { autoApprove: true } : {}),
+      deliveryTarget: { ...thread.deliveryTarget, branchIntent: branch },
+      sourceBranch: baseBranch,
+      startFromOrigin: worktree.startFromOrigin ?? projectWorktrees.startFromOrigin ?? true,
+    } as const;
   }
 
   async execute(
@@ -2655,7 +2944,10 @@ export class CodeService {
             command.modelOptionValues,
           );
         }
-        const preparedIssueContexts = await this.#requireCreateIssueContexts(command);
+        const preparedIssueContexts = await this.#requireCreateIssueContexts(
+          command,
+          command.projectId,
+        );
         const terminalSession = await this.#requireTerminalSession(
           command.terminalSession,
           command.projectId,
@@ -2683,6 +2975,13 @@ export class CodeService {
             "This provider or model is not allowed by this Code Project's provider policy.",
           );
         }
+        // A detached checkout has no branch, so a launch from it carries the
+        // checkout's commit as its base. `refs/heads/<commit>` does not exist and
+        // `origin/<commit>` cannot be fetched, so such a base is the revision to
+        // start from, which never goes to the remote.
+        const baseIsCommit =
+          command.sourceRevision === undefined &&
+          /^[a-f0-9]{40}(?:[a-f0-9]{24})?$/.test(command.sourceBranch);
         const creationInput = {
           authenticatedWindowId,
           projectId: command.projectId,
@@ -2690,12 +2989,14 @@ export class CodeService {
           threadId: command.threadId,
           branchIntent: command.deliveryTarget.branchIntent,
           sourceBranch: command.sourceBranch,
-          startFromOrigin: command.startFromOrigin,
+          startFromOrigin: baseIsCommit ? false : command.startFromOrigin,
           ...(command.remoteName === undefined ? {} : { remoteName: command.remoteName }),
           ...(command.repositories === undefined ? {} : { repositories: command.repositories }),
-          ...(command.sourceRevision === undefined
-            ? {}
-            : { sourceRevision: command.sourceRevision }),
+          ...(baseIsCommit
+            ? { sourceRevision: command.sourceBranch }
+            : command.sourceRevision === undefined
+              ? {}
+              : { sourceRevision: command.sourceRevision }),
           ...(sourceFiles === undefined ? {} : { sourceFiles }),
           executionPolicy: managedAuthority.executionPolicy,
         };
@@ -2883,19 +3184,24 @@ export class CodeService {
               "The selected working folder changed while the task was being created.",
             );
 
-          this.#journalNewThread(thread.id, inheritedMark ?? terminalSession?.mark, () => {
-            this.#append(
-              "code-thread",
-              thread.id,
-              0,
-              "code.thread-created@1",
-              { kind: "thread-created", thread },
-              isRoutineHostScope(authenticatedWindowId) ? "system" : actor,
-            );
-            if (terminalSession !== undefined) {
-              this.#terminalSessions?.journalImported(String(thread.id), terminalSession, actor);
-            }
-          });
+          this.#journalNewThread(
+            thread.id,
+            inheritedMark ?? terminalSession?.mark,
+            () => {
+              this.#append(
+                "code-thread",
+                thread.id,
+                0,
+                "code.thread-created@1",
+                { kind: "thread-created", thread },
+                isRoutineHostScope(authenticatedWindowId) ? "system" : actor,
+              );
+              if (terminalSession !== undefined) {
+                this.#terminalSessions?.journalImported(String(thread.id), terminalSession, actor);
+              }
+            },
+            thread.forkedFrom,
+          );
         } catch (bindingError) {
           for (const orphan of journaledCheckouts) {
             // Compensate the orphan checkout so replay/projections stay clean.
@@ -3334,7 +3640,10 @@ export class CodeService {
             command.thread.modelOptionValues,
           );
         }
-        const preparedIssueContexts = await this.#requireCreateIssueContexts(command);
+        const preparedIssueContexts = await this.#requireCreateIssueContexts(
+          command,
+          command.thread.projectId,
+        );
         const terminalSession = await this.#requireTerminalSession(
           command.terminalSession,
           command.thread.projectId,
@@ -3500,22 +3809,29 @@ export class CodeService {
             thread: this.#sessionAuthority.effectiveThread(authenticatedWindowId, conversation),
           };
         }
-        this.#journalNewThread(thread.id, inheritedMark ?? terminalSession?.mark, () => {
-          this.#append(
-            "code-thread",
-            thread.id,
-            0,
-            "code.thread-created@1",
-            {
-              kind: "thread-created",
-              thread,
-            },
-            actor,
-          );
-          if (terminalSession !== undefined) {
-            this.#terminalSessions?.journalImported(String(thread.id), terminalSession, actor);
-          }
-        });
+        this.#journalNewThread(
+          thread.id,
+          inheritedMark ?? terminalSession?.mark,
+          () => {
+            // A routine's run is never the person, on the checkout as on a
+            // worktree: its thread is journaled as the host's.
+            this.#append(
+              "code-thread",
+              thread.id,
+              0,
+              "code.thread-created@1",
+              {
+                kind: "thread-created",
+                thread,
+              },
+              isRoutineHostScope(authenticatedWindowId) ? "system" : actor,
+            );
+            if (terminalSession !== undefined) {
+              this.#terminalSessions?.journalImported(String(thread.id), terminalSession, actor);
+            }
+          },
+          thread.forkedFrom,
+        );
         this.#bindCreateIssueContexts(String(thread.id), preparedIssueContexts, command);
         return { kind: "thread-created", thread };
       }
@@ -3845,29 +4161,14 @@ export class CodeService {
         if (bound?.kind === "managed-worktree") {
           return this.#rebindRefused(current.id, "managed-worktree");
         }
-        let prepared;
-        try {
-          prepared = await this.#checkouts.observe(authenticatedWindowId, current.projectId);
-        } catch {
-          return this.#rebindRefused(current.id, "checkout-unavailable");
-        }
-        if (prepared.checkout.availability !== "available") {
+        const prepared = await this.#observeOwnCheckout(authenticatedWindowId, current);
+        if (prepared === undefined) {
           return this.#rebindRefused(current.id, "checkout-unavailable");
         }
         if (String(prepared.checkout.id) === String(current.checkoutId)) {
           if (bound === undefined || bound.availability === "available") {
             return this.#rebindRefused(current.id, "already-bound");
           }
-          // The Project's checkout is the thread's own and observes cleanly
-          // now, but the journal still says it could not be read. Record the
-          // fresh answer; the thread itself does not move.
-          this.#append(
-            "code-checkout",
-            prepared.checkout.id,
-            this.#persistence.readCodeCheckoutAggregateVersion(prepared.checkout.id),
-            "code.checkout-observed@1",
-            { kind: "checkout-observed", checkout: prepared.checkout },
-          );
           return {
             kind: "thread-checkout-rebind",
             threadId: current.id,
@@ -5030,6 +5331,16 @@ export class CodeService {
     });
   }
 
+  #isThreadStrict(thread: CodeThread): boolean {
+    if (this.#threadStrict !== undefined) return this.#threadStrict(thread.id);
+    const project = this.#persistence.readProject?.(thread.projectId);
+    return resolveStrict({
+      thread,
+      project: project?.type === "code" ? project : undefined,
+      settings: this.#persistence.readCodeSettings()?.settings,
+    });
+  }
+
   /** The thread's extra folders, for a read that spans them. */
   async #extraFolderRequest(thread: CodeThread): Promise<{
     readonly extraFolders?: ReadonlyArray<string>;
@@ -5390,7 +5701,7 @@ export class CodeService {
         ...(input.signal === undefined ? {} : { signal: input.signal }),
       });
     }
-    if (opened.status === "editable") {
+    if (opened.status === "editable" || opened.status === "image") {
       // An open never invalidates an earlier open's reference, not even for the
       // same file: the editor that opened first may not have fetched its bytes
       // yet, and releasing them under it would report an existing file as
@@ -5403,7 +5714,7 @@ export class CodeService {
     }
     if (
       authorized.checkout.kind !== "remote-root" &&
-      (opened.status === "editable" || opened.status === "read-only")
+      (opened.status === "editable" || opened.status === "image" || opened.status === "read-only")
     ) {
       this.#rememberBrowsedFile(
         authorized.thread.id,
@@ -5425,7 +5736,12 @@ export class CodeService {
    * this host is the person's own to read, as a terminal they open is
    * (maintainer request, 2026-11-30): a local window and a device the host's
    * person paired at Full get it read-only, any other caller is refused, and
-   * the person's protected-files list refuses it for everyone.
+   * the person's protected-files list refuses it for everyone. Under Strict
+   * the file must sit inside the thread's checkout or one of its extra
+   * folders, links followed: the Files tab is also where a path a terminal
+   * printed opens, and Strict keeps that inside the folders the thread is
+   * bound to. A caller cannot say where a path came from in a way the host
+   * could check, so the rule holds for a reply's citation too.
    */
   async openCitedFile(
     authenticatedWindowId: WindowId,
@@ -5485,6 +5801,19 @@ export class CodeService {
         message: "Only this computer's own person can open a file outside the thread's folder.",
       });
     }
+    if (
+      this.#isThreadStrict(authorized.thread) &&
+      !(await insideAnyFolder(
+        located.path,
+        (await this.#extraFolderRequest(authorized.thread)).extraFolders ?? [],
+      ))
+    ) {
+      return answer({
+        status: "refused",
+        reason: "strict",
+        message: "Strict is on, and this file is outside the thread's folders.",
+      });
+    }
     const read = await readCitedHostFile(located.path, {
       maximumBytes: MAX_EDITABLE_CODE_FILE_BYTES,
       protectedRefusal: (path) => secretGuardRefusal(path),
@@ -5508,6 +5837,21 @@ export class CodeService {
         }
         this.#stageOpenedFile(authorized.thread.id, content);
         return answer({ status: "host-file", path: located.path, content });
+      }
+      case "image": {
+        let content: CodeContentReference;
+        try {
+          content = this.#content.put(read.bytes);
+        } catch {
+          throw this.#failure("unavailable", "Code content is unavailable.");
+        }
+        this.#stageOpenedFile(authorized.thread.id, content);
+        return answer({
+          status: "host-image",
+          path: located.path,
+          mediaType: read.mediaType,
+          content,
+        });
       }
     }
   }
@@ -5912,7 +6256,7 @@ export class CodeService {
     return {
       defaultExecutionPolicy: "approval-gated",
       defaultPermissionPersistence: "current-session",
-      requireGitRepository: true,
+      requireGitRepository: false,
       defaultDiffLayout: "unified",
       version: 0 as AggregateVersion,
       updatedAt: decodeTimestamp(this.#clock()),
@@ -7262,11 +7606,14 @@ export class CodeService {
     });
   }
 
-  async #requireCreateIssueContexts(command: {
-    readonly issueContext?: GithubIssueContextRequest | undefined;
-    readonly linearIssueContext?: LinearIssueContextRequest | undefined;
-    readonly terminalSession?: TerminalSessionImportRequest | undefined;
-  }): Promise<{
+  async #requireCreateIssueContexts(
+    command: {
+      readonly issueContext?: GithubIssueContextRequest | undefined;
+      readonly linearIssueContext?: LinearIssueContextRequest | undefined;
+      readonly terminalSession?: TerminalSessionImportRequest | undefined;
+    },
+    projectId: ProjectId,
+  ): Promise<{
     readonly github: GithubIssueContextResult | { readonly status: "absent" };
     readonly linear: LinearIssueContextResult | { readonly status: "absent" };
   }> {
@@ -7288,6 +7635,7 @@ export class CodeService {
       this.#issueContext,
       command.issueContext,
       new AbortController().signal,
+      String(projectId),
     );
     if (github.status === "refused") {
       throw this.#failure(issueContextFailureCategory(github.reason), github.message);
@@ -7378,6 +7726,7 @@ export class CodeService {
             owner: command.issueContext.owner,
             repository: command.issueContext.name,
             number: command.issueContext.number,
+            ...(prepared.github.host === "github.com" ? {} : { host: prepared.github.host }),
           },
           "created-from",
         );
@@ -7544,6 +7893,7 @@ export class CodeService {
     threadId: CodeThreadId,
     inheritedMark: InheritedExternalContentMark | undefined,
     journalThread: () => void,
+    forkedFrom?: CodeThreadForkOrigin,
   ): void {
     const journaled = journalWithInheritedMark({
       journal: this.#persistence.journal,
@@ -7555,6 +7905,20 @@ export class CodeService {
     });
     if (journaled.status === "refused") {
       throw this.#failure("unavailable", INHERITED_MARK_REFUSAL);
+    }
+    // The apps the carried calls drew follow the fork. They are evidence of
+    // what the source showed, not the fork's own record, so a copy that
+    // fails leaves the fork as it is.
+    if (forkedFrom !== undefined) {
+      try {
+        this.#forkConnectorApps?.({
+          sourceThreadId: forkedFrom.threadId,
+          forkThreadId: threadId,
+          throughOperationId: String(forkedFrom.throughOperationId),
+        });
+      } catch {
+        // The fork stands without the source's apps.
+      }
     }
   }
 
@@ -7665,4 +8029,18 @@ async function* multiplexFileChanges(
     stop();
     await Promise.allSettled(readers);
   }
+}
+
+/**
+ * The thread's latest provider turn failed. A retry or the next message starts
+ * a newer provider turn, which replaces it. A turn a restart cut off is
+ * `interrupted`, and a fork copies the conversation, not its works, so neither
+ * reads as failed.
+ */
+function latestTurnFailedFact(works: ReadonlyArray<ProjectedCodeRuntimeWork>): {
+  readonly latestTurnFailed?: true;
+  readonly stoppedTurnId?: CodeRuntimeWorkId;
+} {
+  const latest = works.filter(({ work }) => work.kind === "provider-turn").at(-1)?.work;
+  return latest?.state === "failed" ? { latestTurnFailed: true, stoppedTurnId: latest.id } : {};
 }

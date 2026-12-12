@@ -13,10 +13,19 @@ import type {
 } from "electron";
 import { CANVAS_PROTOTYPE_NETWORK_RELAY_PREFIX } from "@octant/contracts/canvas-network";
 import {
+  CONNECTOR_APP_RESULT_PAYLOAD_MAX_BYTES,
+  type ConnectorAppPermission,
+} from "@octant/contracts/connector-apps";
+import {
   CANVAS_NETWORK_MAX_REQUEST_BODY_BYTES,
   type CanvasNetworkResource,
 } from "@octant/domain/canvas-network-policy";
+import { parseNetworkAddress } from "@octant/domain/safe-network-policy";
 import { canvasPrototypeRelayRequest } from "./canvasPrototypeNetwork";
+import {
+  canvasPrototypeRoutesFromArguments,
+  type CanvasPrototypeRoute,
+} from "./canvasPrototypeProtocol";
 import { CANVAS_PROTOTYPE_PRELOAD_FILENAME } from "./runtimePaths";
 export { CANVAS_PROTOTYPE_HOST_SWITCH } from "./canvasPrototypeProtocol";
 
@@ -43,6 +52,15 @@ export { CANVAS_PROTOTYPE_HOST_SWITCH } from "./canvasPrototypeProtocol";
  * ask one address of that private scheme for a fetch, and this process hands
  * the question to the app, which asks the host's proxy. Nothing here connects
  * anywhere, with the switch on or off (see `canvasPrototypeNetwork.ts`).
+ *
+ * A connector app's page that declared hosts, outside Strict, is the one page
+ * given a route, and never in this process as other pages know it: the app
+ * judges where those hosts lead and starts a second host for it, with the
+ * routes argument naming each host and the one public address it was pinned
+ * to. That process's resolver answers those names with their pinned
+ * addresses alone and every other name with not-found, and its proxy is
+ * direct for those hosts alone and the dead proxy for everything else,
+ * loopback included.
  */
 
 /**
@@ -66,6 +84,46 @@ const NO_ROUTE_PROXY = "socks5://127.0.0.1:1";
 const NO_ROUTE_BYPASS = "<-loopback>";
 
 /**
+ * The switches a prototype host starts with. With no routes, exactly the
+ * no-route switches above. For a connector app's pinned routes, the same
+ * four with two changed: the resolver rule maps each declared host to the
+ * address the app judged and every other name to not-found (Chromium applies
+ * the first `MAP` that matches, so the pins come first), and the proxy
+ * bypass, which still keeps loopback behind the dead proxy, names those hosts
+ * and no pattern, so only they go direct. A subdomain of a declared host is
+ * not declared. The name is never handed to the system resolver here, so a
+ * DNS answer that changes after the app judged it cannot move the route.
+ */
+export function canvasPrototypeHostChromiumSwitches(
+  routes: ReadonlyArray<CanvasPrototypeRoute>,
+): ReadonlyArray<readonly [name: string, value: string]> {
+  if (routes.length === 0) return CANVAS_PROTOTYPE_HOST_CHROMIUM_SWITCHES;
+  const pinned = (address: string) => (address.includes(":") ? `[${address}]` : address);
+  return [
+    ["proxy-server", NO_ROUTE_PROXY],
+    ["proxy-bypass-list", [NO_ROUTE_BYPASS, ...routes.map((route) => route.host)].join(";")],
+    [
+      "host-resolver-rules",
+      [
+        ...routes.map((route) => `MAP ${route.host} ${pinned(route.address)}`),
+        "MAP * ~NOTFOUND",
+      ].join(", "),
+    ],
+    ["webrtc-ip-handling-policy", "disable_non_proxied_udp"],
+  ];
+}
+
+/**
+ * The address a host with routes reads back as still going to the dead
+ * proxy. `.invalid` is never a declared host (`admittedConnectorAppHosts`),
+ * so a host that declared `example.com` still proves its other names have no
+ * route.
+ */
+const UNDECLARED_PROBE = "https://octant-no-route.invalid/";
+const DEAD_ROUTE = /^SOCKS5 127\.0\.0\.1:1$/;
+const DIRECT_ROUTE = /^DIRECT$/;
+
+/**
  * How long the host keeps reading a route back after `setProxy` before it
  * calls the network open. Chromium applies a new proxy configuration
  * asynchronously, and a read straight after the change once came back as
@@ -77,16 +135,52 @@ const NO_ROUTE_BYPASS = "<-loopback>";
 const ROUTE_READ_ATTEMPTS = 10;
 const ROUTE_READ_INTERVAL_MS = 25;
 
-async function readsDeadRoute(
+async function readsRoute(
   session: Pick<CanvasPrototypeHostSessionPort, "resolveProxy">,
   probe: string,
+  expected: RegExp,
 ): Promise<boolean> {
   for (let attempt = 0; attempt < ROUTE_READ_ATTEMPTS; attempt += 1) {
     if (attempt > 0) await new Promise((resolve) => setTimeout(resolve, ROUTE_READ_INTERVAL_MS));
     const route = await session.resolveProxy(probe);
-    if (/^SOCKS5 127\.0\.0\.1:1$/.test(route.trim())) return true;
+    if (expected.test(route.trim())) return true;
   }
   return false;
+}
+
+/**
+ * Whether a declared host resolves, in this process, to its pinned address
+ * and to nothing else: the resolver rule took, and the name's own DNS is not
+ * asked.
+ */
+async function resolvesOnlyTo(
+  session: Pick<CanvasPrototypeHostSessionPort, "resolveHost">,
+  route: CanvasPrototypeRoute,
+): Promise<boolean> {
+  const pinned = parseNetworkAddress(route.address);
+  let answer: unknown;
+  try {
+    answer = await session.resolveHost(route.host);
+  } catch {
+    return false;
+  }
+  const endpoints =
+    typeof answer === "object" && answer !== null && "endpoints" in answer
+      ? answer.endpoints
+      : undefined;
+  if (pinned === undefined || !Array.isArray(endpoints) || endpoints.length === 0) return false;
+  return endpoints.every((endpoint: unknown) => {
+    const address =
+      typeof endpoint === "object" && endpoint !== null && "address" in endpoint
+        ? endpoint.address
+        : undefined;
+    const parsed = typeof address === "string" ? parseNetworkAddress(address) : undefined;
+    return (
+      parsed !== undefined &&
+      parsed.family === pinned.family &&
+      parsed.bytes.every((byte, index) => byte === pinned.bytes[index])
+    );
+  });
 }
 
 /** The scheme the page is served under, to this process's one session. */
@@ -98,6 +192,11 @@ const CANVAS_PROTOTYPE_PARTITION = "octant-canvas-prototype";
  * in `canvasPrototypePreload.ts`, which a test holds equal.
  */
 export const CANVAS_PROTOTYPE_PAGE_BRIDGE_CHANNEL = "octant-canvas-prototype-bridge";
+/**
+ * What the host sends a connector app page's preload the answer to one of its
+ * tool calls on. It repeats the string in `canvasPrototypePreload.ts`.
+ */
+export const CANVAS_PROTOTYPE_APP_RESULT_CHANNEL = "octant-canvas-prototype-app-result";
 
 const SURFACE_ID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
 /** A prototype paints at most this often; each paint crosses two processes. */
@@ -188,6 +287,20 @@ export type CanvasPrototypeHostCommand =
        * are handed to it. The token itself never comes here.
        */
       readonly network?: true;
+      /**
+       * A connector app's page: the permissions it declared, which the host
+       * grants that page and no other. Absent for every other page.
+       */
+      readonly permissions?: ReadonlyArray<ConnectorAppPermission>;
+      /** A page run from a connector-app ticket, whose tool calls are passed on. */
+      readonly connectorApp?: true;
+    }
+  | {
+      /** The host's answer to one of a connector app page's tool calls. */
+      readonly kind: "app-result";
+      readonly surfaceId: string;
+      readonly id: number;
+      readonly payload: string;
     }
   | {
       readonly kind: "relayed";
@@ -268,16 +381,30 @@ export interface CanvasPrototypeHostSessionPort {
   readonly resolveProxy: (url: string) => Promise<string>;
   /** Resolves a name the way a page's request would; rejects when it does not resolve. */
   readonly resolveHost: (name: string) => Promise<unknown>;
-  /** Refuses every permission, device, screen-capture, and download request. */
-  readonly refuseEverythingAsked: () => void;
+  /**
+   * Refuses every device, screen-capture, and download request, and answers
+   * each permission a page asks or checks with `permitted`, given the page's
+   * contents id, the permission's name, and the media it wants.
+   */
+  readonly answerAsked: (
+    permitted: (
+      contentsId: number,
+      permission: string,
+      mediaTypes: ReadonlyArray<string>,
+    ) => boolean,
+  ) => void;
   readonly serve: (handler: (request: Request) => Promise<Response>) => void;
 }
 
 /** One page drawn offscreen. */
 export interface CanvasPrototypeHostPagePort {
+  /** The id a permission request names the page by. */
+  readonly contentsId: number;
   readonly onPaint: (listener: (paint: CanvasPrototypePaint) => void) => void;
   readonly onCursor: (listener: (cursor: string) => void) => void;
   readonly onBridge: (listener: (payload: unknown) => void) => void;
+  /** Hands the page's preload the answer to one of the page's tool calls. */
+  readonly answerAppCall: (answer: { readonly id: number; readonly payload: string }) => void;
   readonly onGone: (listener: () => void) => void;
   readonly onNavigation: (listener: (event: CanvasPrototypeCancellable) => void) => void;
   readonly refuseNewWindows: () => void;
@@ -292,6 +419,11 @@ export interface CanvasPrototypeHostPagePort {
 
 export interface CanvasPrototypeHostOptions {
   readonly session: CanvasPrototypeHostSessionPort;
+  /**
+   * The hosts this process was started to route, for a connector app's page,
+   * each with the address it is pinned to; none by default.
+   */
+  readonly routes?: ReadonlyArray<CanvasPrototypeRoute>;
   readonly createPage: (input: {
     readonly width: number;
     readonly height: number;
@@ -402,6 +534,12 @@ function paceFrames(
       if (timer !== undefined) clearTimeout(timer);
     },
   };
+}
+
+function isAppCall(payload: unknown): boolean {
+  return typeof payload === "object" && payload !== null && "type" in payload
+    ? payload.type === "app-call"
+    : false;
 }
 
 /** Passes on at most so many of a page's bridge messages in each second. */
@@ -520,8 +658,43 @@ function relayedResponse(answer: CanvasPrototypeRelayAnswer): Response {
   });
 }
 
+/**
+ * Whether a page that declared these permissions is given the one it asks
+ * for. Only a connector app's page declares any, so every other page, and
+ * every other permission, is refused: a camera for `camera`, a microphone
+ * for `microphone` (a request for both needs both), a location for
+ * `geolocation`, and writing the clipboard for `clipboardWrite`. Reading the
+ * clipboard, notifications, devices, and the rest are never given.
+ */
+export function connectorAppPermits(
+  declared: ReadonlyArray<ConnectorAppPermission>,
+  permission: string,
+  mediaTypes: ReadonlyArray<string>,
+): boolean {
+  switch (permission) {
+    case "media":
+      return (
+        mediaTypes.length > 0 &&
+        mediaTypes.every(
+          (type) =>
+            (type === "video" && declared.includes("camera")) ||
+            (type === "audio" && declared.includes("microphone")),
+        )
+      );
+    case "geolocation":
+      return declared.includes("geolocation");
+    case "clipboard-sanitized-write":
+      return declared.includes("clipboardWrite");
+    default:
+      return false;
+  }
+}
+
 export function createCanvasPrototypeHost(options: CanvasPrototypeHostOptions) {
+  const routes = options.routes ?? [];
   const pages = new Map<string, CanvasPrototypeHostPagePort>();
+  // What each open page declared, by the contents id a permission request names.
+  const permits = new Map<number, ReadonlyArray<ConnectorAppPermission>>();
   const pacers = new Map<string, ReturnType<typeof paceFrames>>();
   // A page is served once, to the load this process starts for it.
   const unserved = new Map<string, CanvasPrototypeHostPage>();
@@ -538,6 +711,8 @@ export function createCanvasPrototypeHost(options: CanvasPrototypeHostOptions) {
 
   // The surfaces the app said have a network, and what their pages wait on.
   const networked = new Set<string>();
+  // Pages run from a connector-app ticket: only theirs pass on a tool call.
+  const apps = new Set<string>();
   const relays = new Map<
     number,
     { readonly surfaceId: string; readonly settle: (response: Response) => void }
@@ -610,6 +785,7 @@ export function createCanvasPrototypeHost(options: CanvasPrototypeHostOptions) {
 
   const close = (surfaceId: string) => {
     networked.delete(surfaceId);
+    apps.delete(surfaceId);
     for (const [requestId, relay] of relays) {
       if (relay.surfaceId !== surfaceId) continue;
       relays.delete(requestId);
@@ -618,7 +794,9 @@ export function createCanvasPrototypeHost(options: CanvasPrototypeHostOptions) {
     unserved.delete(surfaceId);
     pacers.get(surfaceId)?.stop();
     pacers.delete(surfaceId);
-    pages.get(surfaceId)?.close();
+    const page = pages.get(surfaceId);
+    if (page !== undefined) permits.delete(page.contentsId);
+    page?.close();
     pages.delete(surfaceId);
   };
 
@@ -642,7 +820,11 @@ export function createCanvasPrototypeHost(options: CanvasPrototypeHostOptions) {
     page.onPaint(pacer.painted);
     page.onCursor((cursor) => options.send({ kind: "cursor", surfaceId, cursor }));
     page.onBridge(
-      capBridgeMessages((payload) => options.send({ kind: "bridge", surfaceId, payload })),
+      capBridgeMessages((payload) => {
+        // Another page's call is dropped here, before it crosses a process.
+        if (isAppCall(payload) && !apps.has(surfaceId)) return;
+        options.send({ kind: "bridge", surfaceId, payload });
+      }),
     );
     page.onGone(() => {
       close(surfaceId);
@@ -650,6 +832,10 @@ export function createCanvasPrototypeHost(options: CanvasPrototypeHostOptions) {
     });
     unserved.set(surfaceId, command.page);
     if (command.network === true) networked.add(surfaceId);
+    if (command.connectorApp === true) apps.add(surfaceId);
+    if (command.permissions !== undefined && command.permissions.length > 0) {
+      permits.set(page.contentsId, command.permissions);
+    }
     page.load(pageAddress(surfaceId));
   };
 
@@ -657,21 +843,35 @@ export function createCanvasPrototypeHost(options: CanvasPrototypeHostOptions) {
     /**
      * Closes the session's network and reads back that it is closed: a public
      * and a loopback address go to the dead proxy, and `localhost` does not
-     * resolve, which it does under any resolver but the not-found rule. Only
-     * then does it serve pages and say it is ready.
+     * resolve, which it does under any resolver but the not-found rule. A
+     * host started with routes also reads back that each declared host, and
+     * nothing else, goes direct, and that each resolves to its pinned address
+     * and no other. Only then does it serve pages and say it is ready.
      */
     start: async (): Promise<void> => {
       const unavailable = (reason: string) => options.send({ kind: "unavailable", reason });
+      const closed = "Octant could not close the prototype surface's network, so it does not run.";
       try {
         await options.session.setProxy({
           proxyRules: NO_ROUTE_PROXY,
-          proxyBypassRules: NO_ROUTE_BYPASS,
+          proxyBypassRules: [NO_ROUTE_BYPASS, ...routes.map((route) => route.host)].join(","),
         });
-        for (const probe of ["https://example.com/", "http://127.0.0.1:9/"]) {
-          if (!(await readsDeadRoute(options.session, probe))) {
-            unavailable(
-              "Octant could not close the prototype surface's network, so it does not run.",
-            );
+        const deadProbes =
+          routes.length === 0
+            ? ["https://example.com/", "http://127.0.0.1:9/"]
+            : [UNDECLARED_PROBE, "http://127.0.0.1:9/"];
+        for (const probe of deadProbes) {
+          if (!(await readsRoute(options.session, probe, DEAD_ROUTE))) {
+            unavailable(closed);
+            return;
+          }
+        }
+        for (const route of routes) {
+          if (
+            !(await readsRoute(options.session, `https://${route.host}/`, DIRECT_ROUTE)) ||
+            !(await resolvesOnlyTo(options.session, route))
+          ) {
+            unavailable("Octant could not open the app's declared hosts, so it does not run.");
             return;
           }
         }
@@ -685,7 +885,9 @@ export function createCanvasPrototypeHost(options: CanvasPrototypeHostOptions) {
           );
           return;
         }
-        options.session.refuseEverythingAsked();
+        options.session.answerAsked((contentsId, permission, mediaTypes) =>
+          connectorAppPermits(permits.get(contentsId) ?? [], permission, mediaTypes),
+        );
         options.session.serve(answer);
         options.send({ kind: "ready" });
       } catch {
@@ -717,6 +919,19 @@ export function createCanvasPrototypeHost(options: CanvasPrototypeHostOptions) {
           relay.settle(relayedResponse(command.answer));
           return;
         }
+        case "app-result":
+          if (
+            apps.has(command.surfaceId) &&
+            Number.isSafeInteger(command.id) &&
+            command.id >= 0 &&
+            typeof command.payload === "string" &&
+            Buffer.byteLength(command.payload, "utf8") <= CONNECTOR_APP_RESULT_PAYLOAD_MAX_BYTES
+          ) {
+            pages
+              .get(command.surfaceId)
+              ?.answerAppCall({ id: command.id, payload: command.payload });
+          }
+          return;
         case "close":
           close(command.surfaceId);
           return;
@@ -725,14 +940,25 @@ export function createCanvasPrototypeHost(options: CanvasPrototypeHostOptions) {
   });
 }
 
-/** BGRA, as Chromium paints, to the RGBA a canvas takes. */
+/** BGRA (premultiplied, as Chromium paints offscreen) to straight RGBA for a canvas. */
 function rgbaFrom(bitmap: Buffer): Uint8Array {
   const pixels = new Uint8Array(bitmap.length);
   for (let index = 0; index + 3 < bitmap.length; index += 4) {
-    pixels[index] = bitmap[index + 2] ?? 0;
-    pixels[index + 1] = bitmap[index + 1] ?? 0;
-    pixels[index + 2] = bitmap[index] ?? 0;
-    pixels[index + 3] = bitmap[index + 3] ?? 0;
+    const a = bitmap[index + 3] ?? 0;
+    const b = bitmap[index] ?? 0;
+    const g = bitmap[index + 1] ?? 0;
+    const r = bitmap[index + 2] ?? 0;
+    if (a === 255 || a === 0) {
+      pixels[index] = r;
+      pixels[index + 1] = g;
+      pixels[index + 2] = b;
+      pixels[index + 3] = a;
+    } else {
+      pixels[index] = Math.min(255, Math.round((r * 255) / a));
+      pixels[index + 1] = Math.min(255, Math.round((g * 255) / a));
+      pixels[index + 2] = Math.min(255, Math.round((b * 255) / a));
+      pixels[index + 3] = a;
+    }
   }
   return pixels;
 }
@@ -813,9 +1039,25 @@ function sessionPort(session: Session): CanvasPrototypeHostSessionPort {
     setProxy: (config) => session.setProxy(config),
     resolveProxy: (url) => session.resolveProxy(url),
     resolveHost: (name) => session.resolveHost(name),
-    refuseEverythingAsked: () => {
-      session.setPermissionCheckHandler(() => false);
-      session.setPermissionRequestHandler((_contents, _permission, callback) => callback(false));
+    answerAsked: (permitted) => {
+      session.setPermissionCheckHandler((contents, permission, _origin, details) =>
+        contents === null
+          ? false
+          : permitted(
+              contents.id,
+              permission,
+              details.mediaType === undefined ? [] : [details.mediaType],
+            ),
+      );
+      session.setPermissionRequestHandler((contents, permission, callback, details) =>
+        callback(
+          permitted(
+            contents.id,
+            permission,
+            "mediaTypes" in details ? (details.mediaTypes ?? []) : [],
+          ),
+        ),
+      );
       session.setDevicePermissionHandler(() => false);
       session.setDisplayMediaRequestHandler((_request, callback) => callback({}));
       session.on("will-download", (event) => event.preventDefault());
@@ -832,7 +1074,20 @@ function sessionPort(session: Session): CanvasPrototypeHostSessionPort {
  */
 export async function runCanvasPrototypeHost(): Promise<void> {
   const { app, BrowserWindow, ipcMain, protocol, session } = await import("electron");
-  for (const [name, value] of CANVAS_PROTOTYPE_HOST_CHROMIUM_SWITCHES) {
+  // The app names the hosts it started this process to route; a list it
+  // could not have written leaves this process with nothing to run.
+  const routes = canvasPrototypeRoutesFromArguments(process.argv);
+  if (routes === undefined) {
+    if (process.connected) {
+      process.send?.({
+        kind: "unavailable",
+        reason: "Octant could not check the app's declared hosts, so it does not run.",
+      });
+    }
+    app.exit(1);
+    return;
+  }
+  for (const [name, value] of canvasPrototypeHostChromiumSwitches(routes)) {
     app.commandLine.appendSwitch(name, value);
   }
   // No Dock icon, menu, or focus of its own: this process only paints.
@@ -886,10 +1141,13 @@ export async function runCanvasPrototypeHost(): Promise<void> {
 
       const host = createCanvasPrototypeHost({
         session: sessionPort(pageSession),
+        routes,
         send,
         createPage: ({ width, height, scaleFactor }) => {
           const window = new BrowserWindow({
             show: false,
+            transparent: true,
+            backgroundColor: "#00000000",
             width,
             height,
             useContentSize: true,
@@ -910,11 +1168,16 @@ export async function runCanvasPrototypeHost(): Promise<void> {
           const id = contents.id;
           contents.setFrameRate(FRAME_RATE);
           return {
+            contentsId: id,
             onPaint: (listener) =>
               contents.on("paint", (_event, dirty, image) => listener(paintOf(dirty, image))),
             onCursor: (listener) => contents.on("cursor-changed", (_event, type) => listener(type)),
             onBridge: (listener) => {
               bridges.set(id, listener);
+            },
+            answerAppCall: (answer) => {
+              if (!contents.isDestroyed())
+                contents.send(CANVAS_PROTOTYPE_APP_RESULT_CHANNEL, answer);
             },
             onGone: (listener) => {
               contents.on("render-process-gone", () => listener());

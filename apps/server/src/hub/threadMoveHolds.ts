@@ -13,6 +13,12 @@ export interface ThreadMoveHolds {
   readonly hold: (thread: MovedThreadReference) => void;
   readonly release: (thread: MovedThreadReference) => void;
   readonly isHeld: (thread: MovedThreadReference) => boolean;
+  /**
+   * A person sent a message into the thread. A move an agent asked for that
+   * still waits for the running turn to end is cancelled by it.
+   */
+  readonly personWrote: (thread: MovedThreadReference) => void;
+  readonly onPersonWrote: (listener: (thread: MovedThreadReference) => void) => void;
 }
 
 export function createThreadMoveHolds(
@@ -20,6 +26,7 @@ export function createThreadMoveHolds(
 ): ThreadMoveHolds {
   const key = (thread: MovedThreadReference) => `${thread.mode}:${thread.threadId}`;
   const held = new Set(initial.map(key));
+  const listeners: Array<(thread: MovedThreadReference) => void> = [];
   return {
     hold: (thread) => {
       held.add(key(thread));
@@ -28,5 +35,11 @@ export function createThreadMoveHolds(
       held.delete(key(thread));
     },
     isHeld: (thread) => held.has(key(thread)),
+    personWrote: (thread) => {
+      for (const listener of listeners) listener(thread);
+    },
+    onPersonWrote: (listener) => {
+      listeners.push(listener);
+    },
   };
 }

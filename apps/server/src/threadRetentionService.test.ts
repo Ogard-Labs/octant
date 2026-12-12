@@ -46,6 +46,9 @@ function openHarness(
       readonly projectId: string;
       readonly updatedAt: string;
     }>;
+    readonly purgeThreadArtifacts?: ConstructorParameters<
+      typeof ThreadRetentionService
+    >[0]["purgeThreadArtifacts"];
   } = {},
 ) {
   const directory = mkdtempSync(join(tmpdir(), "octant-thread-retention-"));
@@ -94,6 +97,9 @@ function openHarness(
     forgetProjectData: (projectId) => {
       forgottenProjects.push(projectId);
     },
+    ...(options.purgeThreadArtifacts === undefined
+      ? {}
+      : { purgeThreadArtifacts: options.purgeThreadArtifacts }),
   });
   return {
     connection,
@@ -565,6 +571,33 @@ describe("a purged thread's presentation choices", () => {
       .run(ids.thread, projectId, now);
     await purge(service, "code");
     expect(forgottenPresentation).toEqual([`code:${ids.thread}`]);
+  });
+
+  it("leave with the threads a host purge erased before a step stopped it", async () => {
+    const projectId = "c1000000-0000-4000-8000-0000000000c3";
+    const earlier = "2026-01-01T00:00:00.000Z";
+    const stopped = "Octant cannot read its delegation state at /tmp/delegations.json.";
+    const reached: Array<string> = [];
+    const { service, forgottenPresentation } = openHarness({
+      workThreads: [
+        { id: ids.thread, projectId, updatedAt: earlier },
+        { id: ids.other, projectId, updatedAt: earlier },
+      ],
+      purgeThreadArtifacts: async ({ threadId }) => {
+        reached.push(String(threadId));
+        if (reached.length === 2) throw new Error(stopped);
+      },
+    });
+    service.setWindow(
+      { scope: { kind: "host" }, window: { kind: "duration-days", days: 30 } },
+      "local-window",
+    );
+
+    await expect(
+      service.purge({ scope: { kind: "host" }, confirm: true }, "local-window"),
+    ).rejects.toThrow(stopped);
+    expect(reached).toHaveLength(2);
+    expect(forgottenPresentation).toEqual([`work:${reached[0]}`]);
   });
 
   it("are not touched when a purge erases no thread", async () => {

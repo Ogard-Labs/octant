@@ -12,7 +12,6 @@
  */
 import {
   CONTEXT_COMPACTION_EVENT_NAMES,
-  decodeCodeOperationEventFrame,
   decodeContextCompactionCompleted,
   decodeContextCompactionFailed,
   decodeSideTaskReportOwed,
@@ -25,6 +24,7 @@ import {
   type EventEnvelope,
   type SideTaskReportOwed,
 } from "@octant/contracts";
+import { decodeCodeOperationEventFrame } from "@octant/contracts/code-operation-events";
 import type { Journal } from "../persistence/journal";
 import type { SideTaskReportStore } from "./sideTaskReportStore";
 import type { SideTaskReportDeliveryModePort } from "./sideTaskReportDeliveryPorts";
@@ -178,61 +178,7 @@ export class SideTaskReportDeliveryService {
    * parent, so what it streams on the way is passed by.
    */
   #watchParent(event: EventEnvelope): void {
-    const candidates: ReadonlyArray<string> = (() => {
-      if (
-        event.aggregateType === "code-operation" &&
-        event.eventName === "code.operation-event-recorded@1"
-      ) {
-        try {
-          return [String(decodeCodeOperationEventFrame(event.payload).threadId)];
-        } catch (error) {
-          this.#options.onError?.(
-            "Side-task report delivery could not decode a code frame.",
-            error,
-          );
-          return [];
-        }
-      }
-      if (event.aggregateType === "work-turn" && event.eventName === "work.turn-updated@1") {
-        try {
-          const turn = decodeWorkTurnUpdated(event.payload);
-          return turn.status === "running" ? [] : [String(turn.threadId)];
-        } catch (error) {
-          this.#options.onError?.("Side-task report delivery could not decode a Work turn.", error);
-          return [];
-        }
-      }
-      if (
-        event.aggregateType === "context-ledger" &&
-        (event.eventName === CONTEXT_COMPACTION_EVENT_NAMES.completed ||
-          event.eventName === CONTEXT_COMPACTION_EVENT_NAMES.failed)
-      ) {
-        try {
-          const subject =
-            event.eventName === CONTEXT_COMPACTION_EVENT_NAMES.completed
-              ? decodeContextCompactionCompleted(event.payload).receipt.subject
-              : decodeContextCompactionFailed(event.payload).subject;
-          const kind = String(subject.aggregateType);
-          return kind === "chat-thread" || kind === "work-thread" || kind === "code-thread"
-            ? [String(subject.aggregateId)]
-            : [];
-        } catch (error) {
-          this.#options.onError?.(
-            "Side-task report delivery could not decode a compaction.",
-            error,
-          );
-          return [];
-        }
-      }
-      if (
-        event.aggregateType === "chat-thread" ||
-        event.aggregateType === "work-thread" ||
-        event.aggregateType === "code-thread"
-      ) {
-        return [event.aggregateId];
-      }
-      return [];
-    })();
+    const candidates = parentThreadsACommitMayFree(event, this.#options.onError);
     for (const parentThreadId of candidates) {
       const pending = this.#pending.get(parentThreadId);
       if (pending === undefined || pending.evaluating) continue;
@@ -406,4 +352,67 @@ export class SideTaskReportDeliveryService {
       }
     }
   }
+}
+
+/**
+ * The parent threads a committed event may have freed to take a delivery turn.
+ * A deferred delivery re-fires when its parent thread's aggregate commits —
+ * the active turn settling is exactly such a commit. Code turns journal on
+ * their own `code-operation` aggregates, so their frames name the thread
+ * for the same wake, and a compaction that held the parent's turns ends on
+ * the thread's context ledger, which names it as the subject. A Work turn
+ * journals on its own `work-turn` aggregate; only its end can free the
+ * parent, so what it streams on the way is passed by.
+ */
+export function parentThreadsACommitMayFree(
+  event: EventEnvelope,
+  onError?: (message: string, error: unknown) => void,
+): ReadonlyArray<string> {
+  if (
+    event.aggregateType === "code-operation" &&
+    event.eventName === "code.operation-event-recorded@1"
+  ) {
+    try {
+      return [String(decodeCodeOperationEventFrame(event.payload).threadId)];
+    } catch (error) {
+      onError?.("Delivery could not decode a code frame.", error);
+      return [];
+    }
+  }
+  if (event.aggregateType === "work-turn" && event.eventName === "work.turn-updated@1") {
+    try {
+      const turn = decodeWorkTurnUpdated(event.payload);
+      return turn.status === "running" ? [] : [String(turn.threadId)];
+    } catch (error) {
+      onError?.("Delivery could not decode a Work turn.", error);
+      return [];
+    }
+  }
+  if (
+    event.aggregateType === "context-ledger" &&
+    (event.eventName === CONTEXT_COMPACTION_EVENT_NAMES.completed ||
+      event.eventName === CONTEXT_COMPACTION_EVENT_NAMES.failed)
+  ) {
+    try {
+      const subject =
+        event.eventName === CONTEXT_COMPACTION_EVENT_NAMES.completed
+          ? decodeContextCompactionCompleted(event.payload).receipt.subject
+          : decodeContextCompactionFailed(event.payload).subject;
+      const kind = String(subject.aggregateType);
+      return kind === "chat-thread" || kind === "work-thread" || kind === "code-thread"
+        ? [String(subject.aggregateId)]
+        : [];
+    } catch (error) {
+      onError?.("Delivery could not decode a compaction.", error);
+      return [];
+    }
+  }
+  if (
+    event.aggregateType === "chat-thread" ||
+    event.aggregateType === "work-thread" ||
+    event.aggregateType === "code-thread"
+  ) {
+    return [event.aggregateId];
+  }
+  return [];
 }

@@ -22,16 +22,25 @@ describe("ProviderGlyph", () => {
   it("gives a provider's logo its own colour, and leaves a black-or-white mark in the text ink", () => {
     const { container } = render(
       <>
+        <ProviderGlyph displayName="Claude Code" driverKind="claude" />
         <ProviderGlyph displayName="Codex" driverKind="codex" />
         <ProviderGlyph displayName="Ollama" driverKind="ollama" />
       </>,
     );
-    const [codex, ollama] = [...container.querySelectorAll("svg")];
-    expect(codex?.style.getPropertyValue("--provider-glyph-color")).toContain("#10a37f");
-    // No colour of its own: the fallback is the text ink, not a hue.
+    const [claude, codex, ollama] = [...container.querySelectorAll("svg")];
+    expect(claude?.style.getPropertyValue("--provider-glyph-color")).toContain("#d9885a");
+    // No colour of its own: the fallback is the text ink, not a hue. OpenAI's
+    // mark is black or white, and it drew green.
+    expect(codex?.style.getPropertyValue("--provider-glyph-color")).toBe(
+      "var(--octant-glyph-codex, var(--octant-text-secondary))",
+    );
     expect(ollama?.style.getPropertyValue("--provider-glyph-color")).toBe(
       "var(--octant-glyph-ollama, var(--octant-text-secondary))",
     );
+    // Only the marks with no colour of their own say so.
+    expect(claude).not.toHaveAttribute("data-ink-mark");
+    expect(codex).toHaveAttribute("data-ink-mark");
+    expect(ollama).toHaveAttribute("data-ink-mark");
   });
 
   it("draws every provider logo as an ink mark under the Mono style", () => {

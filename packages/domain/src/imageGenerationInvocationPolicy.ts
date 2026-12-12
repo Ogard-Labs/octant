@@ -211,10 +211,17 @@ export function listEligibleImageProfiles(
  * Project keeps generates at every level. A kept choice the host can no
  * longer run is reported so the caller drops it, and the call asks rather
  * than swapping in another model, at Full access too: the person named that
- * model, not whichever is left. With nothing kept, Full access generates on
- * the profile Settings names, else the first ready one, on that profile's
- * default model: the agent's own model suggestion is not a person's choice.
- * Plan is refused before this is reached.
+ * model, not whichever is left. With nothing kept, Full access, and every
+ * level outside Strict (Octant's own tools show no card outside Strict;
+ * maintainer decision, 2026-12-07), generates with no card, in one order:
+ * the profile Settings names, then, outside Strict, a ready profile the
+ * agent names (its model when that profile allows it, else the profile's
+ * default), then the first ready one on its default model. The person's
+ * choice always comes before the agent's; the agent's name only replaces an
+ * arbitrary first pick (maintainer decision, 2026-12-08). Plan is refused
+ * before this is reached, and the spend ceiling still bounds what runs. A
+ * call that shares reference images passes neither Full access nor outside
+ * Strict, so it keeps the card at every level.
  */
 export function imageGenerationWithoutAsking(input: {
   /** Video profiles pass the same three facts, so both media skip the card by one rule. */
@@ -225,8 +232,15 @@ export function imageGenerationWithoutAsking(input: {
   readonly fullAccess: boolean;
   /** The person chose Ask again, so the card comes back at Full access too. */
   readonly askAgain?: boolean | undefined;
-  /** The image profile Settings names for Full access; absent means the first ready one. */
+  /** The image profile Settings names for agents; absent means none. */
   readonly defaultProfileInstanceId?: string | undefined;
+  /** The thread runs outside Strict; absent reads as Strict. */
+  readonly outsideStrict?: boolean;
+  /** The profile and model the agent named, weighed only outside Strict. */
+  readonly requested?: {
+    readonly profileInstanceId?: string | undefined;
+    readonly modelId?: string | undefined;
+  };
 }):
   | { readonly kind: "generate"; readonly choice: ProjectImageGenerationChoice }
   | { readonly kind: "ask"; readonly keptUnavailable: boolean } {
@@ -239,26 +253,37 @@ export function imageGenerationWithoutAsking(input: {
     );
     return runnable ? { kind: "generate", choice: kept } : { kind: "ask", keptUnavailable: true };
   }
-  // At Full access the card is skipped: the profile the person named in
-  // Settings when it is ready, else the first ready one, on its default model
-  // (maintainer decision, 2026-11-16). Strict plugs in here: under Strict,
-  // several ready profiles keep today's card.
-  if (input.fullAccess && input.askAgain !== true) {
-    const named =
-      input.defaultProfileInstanceId === undefined
-        ? undefined
-        : profiles.find(
-            (profile) => String(profile.instanceId) === String(input.defaultProfileInstanceId),
-          );
-    const chosen = named ?? profiles[0];
-    if (chosen !== undefined) {
-      return {
-        kind: "generate",
-        choice: { profileInstanceId: chosen.instanceId, modelId: chosen.defaultModel },
-      };
-    }
+  const outsideStrict = input.outsideStrict === true;
+  if (input.askAgain === true || !(input.fullAccess || outsideStrict)) {
+    return { kind: "ask", keptUnavailable: false };
   }
-  return { kind: "ask", keptUnavailable: false };
+  const profileNamed = (id: string | undefined) =>
+    id === undefined ? undefined : profiles.find((profile) => String(profile.instanceId) === id);
+  const named = profileNamed(input.defaultProfileInstanceId);
+  if (named !== undefined) {
+    return {
+      kind: "generate",
+      choice: { profileInstanceId: named.instanceId, modelId: named.defaultModel },
+    };
+  }
+  const requested = outsideStrict ? profileNamed(input.requested?.profileInstanceId) : undefined;
+  if (requested !== undefined) {
+    const modelId = requested.modelAllowlist.find((id) => String(id) === input.requested?.modelId);
+    return {
+      kind: "generate",
+      choice: {
+        profileInstanceId: requested.instanceId,
+        modelId: modelId ?? requested.defaultModel,
+      },
+    };
+  }
+  const first = profiles[0];
+  return first === undefined
+    ? { kind: "ask", keptUnavailable: false }
+    : {
+        kind: "generate",
+        choice: { profileInstanceId: first.instanceId, modelId: first.defaultModel },
+      };
 }
 
 /**

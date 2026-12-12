@@ -1,6 +1,7 @@
 import { describe, expect, it, vi } from "vitest";
 import { decodeStableHostId } from "@octant/contracts/remote-access";
 import { createInMemoryDeviceKeyStore } from "./remotePairingClient";
+import { diagnoseFailedConnection, markCarriedByRelay } from "./hostConnectionDiagnosis";
 import { createRemoteSessionBridge } from "./remoteSessionBridge";
 import { localHostDisplayName } from "./localHostDisplayName";
 import {
@@ -203,6 +204,34 @@ describe("RemoteSessionBridge", () => {
     await waitUntil(() => bridge.getState().kind === "ready");
   });
 
+  it("fails closed with lost-key on reconnect when the persisted device key is deleted", async () => {
+    const server = createFakeRemoteServer({});
+    const pairingStore = createInMemoryDeviceKeyStore();
+    const { deviceKeyId, deviceId } = await registerWebCryptoDevice(server, pairingStore);
+    const bridge = createRemoteSessionBridge({
+      fetch: server.fetch,
+      deviceKeyStore: pairingStore,
+    });
+
+    bridge.connect({
+      ticketId: TICKET_ID,
+      hostId,
+      deviceId,
+      credentialGeneration: 1,
+      deviceKeyId,
+      origin: ORIGIN,
+      hostKeyFingerprint: HOST_KEY_FINGERPRINT,
+      listenerTrust: PLATFORM_LISTENER_TRUST,
+    });
+    await waitUntil(() => bridge.getState().kind === "ready");
+
+    await pairingStore.remove(deviceKeyId);
+
+    bridge.reconnect();
+    await waitUntil(() => bridge.getState().kind !== "reconnecting", 2000);
+    expect(bridge.getState()).toMatchObject({ kind: "unauthorized", reasonCode: "lost-key" });
+  });
+
   it("rehydrates a known device on a fresh bridge without pairing", async () => {
     const server = createFakeRemoteServer({});
     const pairingStore = createInMemoryDeviceKeyStore();
@@ -290,6 +319,18 @@ describe("RemoteSessionBridge", () => {
       kind: "unavailable",
       reason: "This host could not prove its identity, so Octant did not connect.",
     });
+    // The state keeps the failure and the origin dialled; the view that shows
+    // it reads the stage that stopped the attempt from them.
+    const state = bridge.getState();
+    const failedConnection = "failedConnection" in state ? state.failedConnection : undefined;
+    expect(failedConnection?.origin).toBe(ORIGIN);
+    expect(
+      failedConnection === undefined
+        ? undefined
+        : diagnoseFailedConnection(failedConnection).stages.find(
+            (stage) => stage.outcome === "failed",
+          ),
+    ).toMatchObject({ stage: "identity" });
     expect(server.fetch).not.toHaveBeenCalledWith(
       "https://mac.example.test/api/remote/auth/challenge",
       expect.anything(),
@@ -317,6 +358,38 @@ describe("RemoteSessionBridge", () => {
     await waitUntil(() => bridge.getState().kind === "unavailable");
     expect(bridge.getState()).toMatchObject({ kind: "unavailable", retryAfterMs: 42_000 });
     await expect(pairingStore.get(deviceKeyId)).resolves.toBeDefined();
+  });
+
+  it("a hello the hub's relay carried and the host then refused names the relay route", async () => {
+    const server = createFakeRemoteServer({});
+    const pairingStore = createInMemoryDeviceKeyStore();
+    const { deviceKeyId, deviceId } = await registerWebCryptoDevice(server, pairingStore);
+    await pairingStore.updateMetadata(deviceKeyId, {
+      deviceId,
+      credentialGeneration: 1,
+      hostKeyFingerprint: HOST_KEY_FINGERPRINT,
+      listenerTrust: PLATFORM_LISTENER_TRUST,
+    });
+    // The window's paired-computer fetch marks an answer the relay carried.
+    const bridge = createRemoteSessionBridge({
+      fetch: async () => markCarriedByRelay(new Response(null, { status: 503 })),
+      deviceKeyStore: pairingStore,
+    });
+
+    bridge.resume(ORIGIN);
+
+    await waitUntil(() => bridge.getState().kind === "unavailable");
+    const state = bridge.getState();
+    const failedConnection = "failedConnection" in state ? state.failedConnection : undefined;
+    const diagnosis =
+      failedConnection === undefined ? undefined : diagnoseFailedConnection(failedConnection);
+    expect(diagnosis?.route).toBe("relay");
+    expect(diagnosis?.stages).toEqual([
+      { stage: "relay", outcome: "passed" },
+      { stage: "certificate", outcome: "passed" },
+      { stage: "identity", outcome: "failed", reason: "unavailable" },
+      { stage: "session", outcome: "not-reached" },
+    ]);
   });
 
   it.each([

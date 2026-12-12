@@ -1,4 +1,6 @@
 import {
+  decodeNativeHarnessProjectRoutingOverride,
+  decodeNativeHarnessRoutingSettings,
   decodeProjectWorkingFolderId,
   decodeProviderInstance,
   decodeProviderInstanceId,
@@ -7,10 +9,13 @@ import {
 import { render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { describe, expect, it, vi } from "vitest";
+import type { DraftStartStay } from "../composer/draftStartStay";
 import {
   createNewTaskDrafts,
+  discardNewThreadDraft,
   NewTaskDraftsContext,
   NewTaskDraftScopeContext,
+  newThreadDraftScope,
 } from "../composer/useNewTaskPrompt";
 import { DraftThreadWorkspace } from "./DraftThreadWorkspace";
 import { NewThreadLoading } from "./NewThreadLoading";
@@ -192,6 +197,120 @@ describe("DraftThreadWorkspace", () => {
       bounds: { rounds: 9 },
     });
   });
+  describe("a new coordinator's worker models", () => {
+    const slot = (id: string, ...models: string[]) => ({
+      id,
+      candidates: models.map((modelId) => ({
+        hostId: LOCAL_HOST_ID,
+        providerInstanceId: "00000000-0000-4000-8000-000000000222",
+        modelId,
+      })),
+    });
+    const settings = (...slots: ReadonlyArray<ReturnType<typeof slot>>) =>
+      decodeNativeHarnessRoutingSettings({
+        configuration: { slots, jobSlots: [] },
+        updatedAt: "2026-11-15T12:00:00.000Z",
+        version: 1,
+      });
+
+    function draft(
+      host: ReturnType<typeof settings>,
+      project: ReturnType<typeof settings> | null = null,
+    ) {
+      const modelRouting = {
+        settingsOpen: false,
+        client: {
+          routing: vi.fn(async () => host),
+          projectRoutingState: vi.fn(async () => ({
+            override:
+              project === null
+                ? null
+                : decodeNativeHarnessProjectRoutingOverride({
+                    ...project,
+                    projectId: codeProjectId,
+                  }),
+            version: project?.version ?? 0,
+          })),
+        },
+        onOpenSettings: vi.fn(),
+        onOpenProject: vi.fn(),
+      };
+      const coordinator = {
+        projectId: codeProjectId,
+        onCancel: vi.fn(),
+        onChoicesChange: vi.fn(),
+        modelRouting,
+      };
+      const props = { ...baseProps, mode: "code" as const, projects, projectId: codeProjectId };
+      return { modelRouting, props, coordinator };
+    }
+
+    it("defaults to the coordinator's model without Builder even when another role has a model", async () => {
+      const { modelRouting, props, coordinator } = draft(settings(slot("slow", "review")));
+      const { rerender } = render(<DraftThreadWorkspace {...props} coordinator={coordinator} />);
+      const group = screen.getByRole("group", { name: "Coordinator settings" });
+      expect(await within(group).findByText(/coordinator’s model by default/)).toBeVisible();
+      expect(modelRouting.client.projectRoutingState).toHaveBeenCalledWith(
+        codeProjectId,
+        expect.anything(),
+      );
+      await userEvent.click(within(group).getByRole("button", { name: "Edit model routing" }));
+      expect(modelRouting.onOpenSettings).toHaveBeenCalledOnce();
+      rerender(<DraftThreadWorkspace {...props} />);
+      expect(screen.queryByText(/coordinator’s model by default/)).toBeNull();
+      expect(screen.queryByRole("button", { name: "Edit model routing" })).toBeNull();
+    });
+
+    it("names the Builder preference from Settings when the Project only overrides a non-worker role", async () => {
+      const { props, coordinator } = draft(
+        settings(slot("default", "standard"), slot("task", "scout")),
+        settings(slot("task", "scout")),
+      );
+      render(<DraftThreadWorkspace {...props} coordinator={coordinator} />);
+      expect(
+        await screen.findByText(/Worker models vary by role.*Builder prefers standard.*Settings/),
+      ).toBeVisible();
+      expect(screen.queryByText(/Project overrides/)).toBeNull();
+    });
+
+    it("refreshes the draft's model roles after editing them in the Settings sheet", async () => {
+      const { props, coordinator, modelRouting } = draft(settings());
+      const { rerender } = render(<DraftThreadWorkspace {...props} coordinator={coordinator} />);
+      expect(await screen.findByText(/coordinator’s model by default/)).toBeVisible();
+      rerender(
+        <DraftThreadWorkspace
+          {...props}
+          coordinator={{ ...coordinator, modelRouting: { ...modelRouting, settingsOpen: true } }}
+        />,
+      );
+      modelRouting.client.routing.mockResolvedValue(settings(slot("default", "updated")));
+      rerender(<DraftThreadWorkspace {...props} coordinator={coordinator} />);
+      expect(await screen.findByText(/Builder prefers updated/)).toBeVisible();
+    });
+
+    it("shows the Project's preferred Builder and points to Models for its overrides", async () => {
+      const { props, coordinator, modelRouting } = draft(
+        settings(slot("default", "standard", "local"), slot("slow", "review")),
+        settings(slot("default", "local"), slot("slow", "review")),
+      );
+      render(<DraftThreadWorkspace {...props} coordinator={coordinator} />);
+      expect(
+        await screen.findByText(
+          /Builder prefers local.*Project overrides Settings for Builder, Reviewer/,
+        ),
+      ).toBeVisible();
+      await userEvent.click(screen.getByRole("button", { name: /Project overview.*Models/ }));
+      expect(modelRouting.onOpenProject).toHaveBeenCalledOnce();
+    });
+
+    it("does not promise the coordinator's model when a routing read fails", async () => {
+      const { props, coordinator, modelRouting } = draft(settings());
+      modelRouting.client.projectRoutingState.mockRejectedValueOnce(new Error("Offline"));
+      render(<DraftThreadWorkspace {...props} coordinator={coordinator} />);
+      expect(await screen.findByText("Worker model routing is unavailable.")).toBeVisible();
+      expect(screen.queryByText(/coordinator’s model by default/)).toBeNull();
+    });
+  });
   it("keeps a new coordinator's settings above the start screen's suggested prompts", () => {
     render(
       <DraftThreadWorkspace
@@ -208,21 +327,23 @@ describe("DraftThreadWorkspace", () => {
         .compareDocumentPosition(screen.getByRole("group", { name: "Suggested prompts" })),
     ).toBe(Node.DOCUMENT_POSITION_FOLLOWING);
   });
-  it("puts the context chips and the model in one row under the composer card", () => {
+  it("puts the context chips in the integrated top strip and the model in the bottom row inside the composer card", () => {
     const { container } = render(<DraftThreadWorkspace {...baseProps} />);
-    const composer = container.querySelector(".composer");
+    const surface = container.querySelector(".thread-composer__surface");
+    const topContext = surface?.querySelector(".composer-top-context") ?? null;
+    const row = surface?.querySelector(".composer-row") ?? null;
     const contextBar = container.querySelector(".composer-tray");
     expect(
       screen.getByRole("button", { name: "Provider and model" }).closest(".composer-row"),
-    ).not.toBeNull();
+    ).toBe(row);
     expect(contextBar).not.toBeNull();
-    // The chips lead the row under the card the person types in; the model
-    // ends the same row.
-    expect(composer?.querySelector(".composer-under")).toContainElement(contextBar as HTMLElement);
-    expect(container.querySelector(".thread-composer__surface")?.contains(contextBar)).toBe(false);
+    // Destination context sits in the hairline-divided top strip above the
+    // prompt, and the model sits in the bottom control bar inside the card.
+    expect(surface).toContainElement(contextBar as HTMLElement);
+    expect(topContext).toContainElement(contextBar as HTMLElement);
     expect(
       contextBar?.compareDocumentPosition(screen.getByRole("textbox", { name: "First message" })),
-    ).toBe(Node.DOCUMENT_POSITION_PRECEDING);
+    ).toBe(Node.DOCUMENT_POSITION_FOLLOWING);
     expect(
       contextBar?.compareDocumentPosition(
         screen.getByRole("button", { name: "Provider and model" }),
@@ -374,9 +495,7 @@ describe("DraftThreadWorkspace", () => {
           projects={projects}
         />,
       );
-      expect(
-        screen.getByRole("heading", { name: /^What should we work on in .+\?$/ }),
-      ).toBeVisible();
+      expect(screen.getByRole("heading", { name: /^What should we build in .+\?$/ })).toBeVisible();
       expect(screen.getByRole("textbox", { name: /message|prompt|describe/i })).toBeVisible();
       expect(screen.queryByRole("group", { name: "Quick actions" })).not.toBeInTheDocument();
       expect(screen.queryByRole("button", { name: /Add a folder|Open terminal/ })).toBeNull();
@@ -400,10 +519,11 @@ describe("DraftThreadWorkspace", () => {
       "welcome__heading",
       "composer-stack",
       "start-suggestions",
+      "composer-start",
       "new-thread-foot",
     ]);
     // The heading is the question alone: no quiet line under it.
-    expect(column[0]).toHaveTextContent(/^What should we work on in Octant\?$/);
+    expect(column[0]).toHaveTextContent(/^What should we build in Octant\?$/);
     expect(column[1]).toContainElement(screen.getByRole("textbox", { name: "First message" }));
     expect(column[1]).toContainElement(
       screen.getByRole("group", { name: "Where the thread runs" }),
@@ -428,9 +548,21 @@ describe("DraftThreadWorkspace", () => {
 
   it("puts the question and the composer first in one column, with nothing of Home under them, in every mode", () => {
     const columns = {
-      chat: ["welcome__heading", "composer-stack", "start-suggestions", "new-thread-foot"],
+      chat: [
+        "welcome__heading",
+        "composer-stack",
+        "start-suggestions",
+        "composer-start",
+        "new-thread-foot",
+      ],
       work: ["welcome__heading", "composer-stack", "new-thread-foot"],
-      code: ["welcome__heading", "composer-stack", "start-suggestions", "new-thread-foot"],
+      code: [
+        "welcome__heading",
+        "composer-stack",
+        "start-suggestions",
+        "composer-start",
+        "new-thread-foot",
+      ],
     } as const;
     for (const mode of ["chat", "work", "code"] as const) {
       const { container, unmount } = render(
@@ -454,7 +586,7 @@ describe("DraftThreadWorkspace", () => {
       Array.from(root.querySelector(".welcome")?.children ?? []).map((child) => child.classList[0]);
     // The scope row's parts, which a narrow composer wraps onto two lines.
     const scopeRow = (root: HTMLElement) =>
-      Array.from(root.querySelector('.composer-under[data-start="true"]')?.children ?? []).map(
+      Array.from(root.querySelector('.composer-row[data-start="true"]')?.children ?? []).map(
         (child) => child.classList[0],
       );
     for (const mode of ["chat", "work", "code"] as const) {
@@ -567,6 +699,86 @@ describe("DraftThreadWorkspace", () => {
     expect(onCancel).toHaveBeenCalledOnce();
   });
 
+  it("asks in its Project, takes another from the question in place, and offers Environment alone", async () => {
+    const user = userEvent.setup();
+    const site = {
+      ...projects[0],
+      id: "00000000-0000-4000-8000-000000000114" as ProjectId,
+      name: "Site",
+      binding: { canonicalRoot: "/Users/example/Dev/Repos/site" },
+    } as ProjectSummary;
+    render(
+      <DraftThreadWorkspace
+        {...baseProps}
+        branchName="feature/test"
+        mode="code"
+        projectId={codeProjectId}
+        projectName="Octant"
+        projects={[...projects, site]}
+      />,
+    );
+    expect(screen.getByRole("heading", { name: "What should we build in Octant?" })).toBeVisible();
+    const composer = screen.getByRole("textbox", { name: "First message" });
+    await user.type(composer, "Half a thought");
+
+    // Environment is the draft's one tool, and says where the thread will start.
+    expect(
+      Array.from(document.querySelectorAll("[data-dock-tool]"), (tool) =>
+        tool.getAttribute("data-dock-tool"),
+      ),
+    ).toEqual(["environment"]);
+    await user.click(screen.getByRole("button", { name: "Environment" }));
+    const card = screen.getByRole("region", { name: "Environment details" });
+    expect(within(card).getByText("This computer")).toBeVisible();
+    expect(within(card).getByText("Octant")).toBeVisible();
+    expect(within(card).getByText("~/Dev/Repos/octant")).toBeVisible();
+    expect(within(card).getByText("feature/test")).toBeVisible();
+    expect(within(card).getByText("New worktree")).toBeVisible();
+
+    await user.click(screen.getByRole("button", { name: "Start in another Project, now Octant" }));
+    const list = await screen.findByRole("dialog", { name: "Start a thread in" });
+    await user.click(within(list).getByRole("option", { name: /Site/ }));
+    expect(
+      await screen.findByRole("heading", { name: "What should we build in Site?" }),
+    ).toBeVisible();
+    // The composer stayed: the same box, holding the same words.
+    expect(screen.getByRole("textbox", { name: "First message" })).toBe(composer);
+    expect(composer).toHaveValue("Half a thought");
+    expect(within(card).getByText("~/Dev/Repos/site")).toBeVisible();
+  });
+
+  it("keeps Environment open when the window's draft mounts again in another Project, until the draft goes", async () => {
+    const user = userEvent.setup();
+    const drafts = createNewTaskDrafts();
+    const draft = (projectId: ProjectId, projectName: string) => (
+      <NewTaskDraftsContext.Provider value={drafts}>
+        <NewTaskDraftScopeContext.Provider value={newThreadDraftScope("code")}>
+          <DraftThreadWorkspace
+            {...baseProps}
+            mode="code"
+            projectId={projectId}
+            projectName={projectName}
+          />
+        </NewTaskDraftScopeContext.Provider>
+      </NewTaskDraftsContext.Provider>
+    );
+    const first = render(draft(codeProjectId, "Octant"));
+    await user.click(screen.getByRole("button", { name: "Environment" }));
+    expect(screen.getByRole("region", { name: "Environment details" })).toBeVisible();
+    first.unmount();
+
+    // A Project chosen from the question moves the window, and every pane in
+    // it mounts again.
+    const second = render(draft("00000000-0000-4000-8000-000000000114" as ProjectId, "Site"));
+    expect(screen.getByRole("region", { name: "Environment details" })).toBeVisible();
+    second.unmount();
+
+    // Kept, discarded or sent, the draft goes, and the next one starts closed.
+    discardNewThreadDraft(drafts, "code");
+    render(draft(codeProjectId, "Octant"));
+    expect(screen.queryByRole("region", { name: "Environment details" })).toBeNull();
+  });
+
   it("shows project context in the context strip", async () => {
     const user = userEvent.setup();
     render(
@@ -580,9 +792,7 @@ describe("DraftThreadWorkspace", () => {
       />,
     );
     expect(screen.getAllByText("my-repo").length).toBeGreaterThan(0);
-    expect(
-      screen.getByRole("heading", { name: "What should we work on in my-repo?" }),
-    ).toBeVisible();
+    expect(screen.getByRole("heading", { name: "What should we build in my-repo?" })).toBeVisible();
     // A draft opened for a branch starts a worktree from it, and the Where chip says so.
     await user.click(screen.getByRole("button", { name: /^Where this thread works/ }));
     expect(screen.getByRole("button", { name: /^Start from/ })).toHaveTextContent("feature/test");
@@ -1005,6 +1215,55 @@ describe("DraftThreadWorkspace", () => {
     const row = screen.getByRole("option", { name: /^No Project/ });
     expect(row).toHaveTextContent("~/Octant/Work");
     expect(row.textContent ?? "").not.toContain("//Work");
+  });
+
+  it("hides scratch Projects from the Work Project selector and submits No Project without calling ensure-default-project", async () => {
+    const user = userEvent.setup();
+    const onCreateThread = vi.fn();
+    const onEnsureDefaultProject = vi.fn();
+    const scratchProjectId = "00000000-0000-4000-8000-000000000199" as ProjectId;
+    const baseWorkProject = projects.find((candidate) => candidate.type === "work");
+    if (baseWorkProject === undefined) throw new Error("Expected a Work project fixture.");
+    const scratchProject: ProjectSummary = {
+      ...baseWorkProject,
+      id: scratchProjectId,
+      name: "Hidden Scratch Thread",
+      origin: "scratch",
+      binding: { canonicalRoot: "/Users/example/Octant/Work/2026-12-11-hidden-scratch-thread" },
+    };
+    render(
+      <DraftThreadWorkspace
+        {...baseProps}
+        defaultFolder="/Users/example/Octant"
+        mode="work"
+        onCreateThread={onCreateThread}
+        onEnsureDefaultProject={onEnsureDefaultProject}
+        projects={[...projects, scratchProject]}
+        workScratchFolders
+      />,
+    );
+
+    const selector = screen.getByRole("button", { name: "Project: No Project" });
+    await user.click(selector);
+    expect(screen.getByRole("option", { name: /Knowledge/ })).toBeVisible();
+    expect(screen.queryByRole("option", { name: /Hidden Scratch Thread/ })).toBeNull();
+    const noProjectOption = screen.getByRole("option", { name: /No Project/ });
+    expect(noProjectOption).toHaveTextContent("Start in a new folder for this thread");
+    await user.click(noProjectOption);
+    expect(onEnsureDefaultProject).not.toHaveBeenCalled();
+
+    await user.type(
+      screen.getByRole("textbox", { name: "First message" }),
+      "Prepare notes for Monday",
+    );
+    await user.click(screen.getByRole("button", { name: "Create thread" }));
+    expect(onCreateThread).toHaveBeenCalledWith(
+      "Prepare notes for Monday",
+      undefined,
+      undefined,
+      [],
+      [],
+    );
   });
 
   /**
@@ -1839,12 +2098,9 @@ describe("Chat draft reasoning", () => {
       />,
     );
     await user.click(screen.getByRole("button", { name: "Provider and model" }));
-    const effort = screen.getByRole("group", { name: "Effort level" });
-    await user.click(within(effort).getByRole("button", { name: "High" }));
-    expect(within(effort).getByRole("button", { name: "High" })).toHaveAttribute(
-      "aria-pressed",
-      "true",
-    );
+    await user.click(screen.getByRole("button", { name: /^Effort: / }));
+    await user.click(await screen.findByRole("menuitemradio", { name: "High" }));
+    expect(screen.getByRole("button", { name: "Effort: High" })).toBeVisible();
     await user.keyboard("{Escape}");
     await user.type(screen.getByRole("textbox", { name: "First message" }), "Hello");
     await user.click(screen.getByRole("button", { name: "Create thread" }));
@@ -1872,5 +2128,96 @@ describe("Chat draft reasoning", () => {
     );
     await user.click(screen.getByRole("button", { name: "Create thread" }));
     expect(onCreateThread).toHaveBeenCalledExactlyOnceWith("Hello");
+  });
+
+  it("⌘↩ on a Chat draft starts the thread with its Project and leaves a fresh draft in that Project", async () => {
+    const user = userEvent.setup();
+    const onCreateThread = vi.fn((...args: ReadonlyArray<unknown>) => {
+      const stay = args[14] as DraftStartStay | undefined;
+      stay?.report({
+        status: "started",
+        threadId: `chat-${String(onCreateThread.mock.calls.length)}`,
+      });
+      return true;
+    });
+    render(
+      <DraftThreadWorkspace
+        {...baseProps}
+        mode="chat"
+        onCreateThread={onCreateThread}
+        projectId={chatProjectId}
+        projectName="Audit Chat"
+        projects={projects}
+        startsInBackground
+      />,
+    );
+
+    const prompt = screen.getByRole("textbox", { name: "First message" });
+    await user.type(prompt, "First chat question");
+    await user.keyboard("{Meta>}{Enter}{/Meta}");
+
+    await waitFor(() => expect(onCreateThread).toHaveBeenCalledTimes(1));
+    expect(onCreateThread.mock.calls[0]?.[0]).toBe("First chat question");
+    expect(onCreateThread.mock.calls[0]?.[1]).toBe(chatProjectId);
+    expect(onCreateThread.mock.calls[0]?.[14]).toMatchObject({ report: expect.any(Function) });
+    expect(prompt).toHaveValue("");
+    expect(
+      screen.getByRole("heading", { name: "What should we build in Audit Chat?" }),
+    ).toBeVisible();
+    expect(await screen.findByText(/started\./)).toBeInTheDocument();
+
+    // Normal Send still omits the stay callback so the window navigates to the thread.
+    await user.type(prompt, "Open this chat");
+    await user.click(screen.getByRole("button", { name: "Create thread" }));
+    expect(onCreateThread).toHaveBeenCalledTimes(2);
+    expect(onCreateThread).toHaveBeenLastCalledWith("Open this chat");
+  });
+
+  it("forwards startsInBackground on Work drafts and passes stay with the Create from source once", async () => {
+    const user = userEvent.setup();
+    const onCreateThread = vi.fn((...args: ReadonlyArray<unknown>) => {
+      const stay = args[14] as DraftStartStay | undefined;
+      stay?.report({
+        status: "started",
+        threadId: `work-${String(onCreateThread.mock.calls.length)}`,
+      });
+      return true;
+    });
+    render(
+      <DraftThreadWorkspace
+        {...baseProps}
+        codeHome={{
+          pendingCreateFrom: {
+            kind: "linear",
+            request: { id: "lin-1" },
+            label: "ENG-42",
+          },
+          onPendingCreateFromConsumed: vi.fn(),
+        }}
+        mode="work"
+        onCreateThread={onCreateThread}
+        projectId={workProjectId}
+        projectName="Knowledge"
+        projects={projects}
+        startsInBackground
+      />,
+    );
+
+    const prompt = screen.getByRole("textbox", { name: "First message" });
+    await user.type(prompt, "Work on ENG-42");
+    await user.keyboard("{Meta>}{Enter}{/Meta}");
+
+    await waitFor(() => expect(onCreateThread).toHaveBeenCalledTimes(1));
+    expect(onCreateThread.mock.calls[0]?.[0]).toBe("Work on ENG-42");
+    expect(onCreateThread.mock.calls[0]?.[1]).toBe(workProjectId);
+    expect(onCreateThread.mock.calls[0]?.[6]).toEqual({ id: "lin-1" });
+    expect(onCreateThread.mock.calls[0]?.[14]).toMatchObject({ report: expect.any(Function) });
+    expect(prompt).toHaveValue("");
+
+    await user.type(prompt, "Unrelated work task");
+    await user.keyboard("{Meta>}{Enter}{/Meta}");
+    await waitFor(() => expect(onCreateThread).toHaveBeenCalledTimes(2));
+    expect(onCreateThread.mock.calls[1]?.[6]).toBeUndefined();
+    expect(onCreateThread.mock.calls[1]?.[14]).toMatchObject({ report: expect.any(Function) });
   });
 });

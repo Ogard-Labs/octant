@@ -497,10 +497,10 @@ describe("BrowserSurfaceHost", () => {
     }
   });
 
-  it("maps normalized paired taps against the actual 2400x1600 native viewport while capping transmitted frames to 1920x1200", async () => {
+  it("maps normalized paired taps against the actual 9600x6400 native viewport while capping transmitted frames to 7680x4320", async () => {
     const created = view();
     const resize = vi.fn(({ width }: { readonly width: number }) => {
-      const height = Math.round((width * 1600) / 2400);
+      const height = Math.round((width * 6400) / 9600);
       return {
         isEmpty: () => false,
         getSize: () => ({ width, height }),
@@ -509,7 +509,7 @@ describe("BrowserSurfaceHost", () => {
     });
     vi.mocked(created.webContents.capturePage).mockResolvedValue({
       isEmpty: () => false,
-      getSize: () => ({ width: 2400, height: 1600 }),
+      getSize: () => ({ width: 9600, height: 6400 }),
       resize,
       toJPEG: () => Uint8Array.from([1, 2, 3]),
     });
@@ -542,7 +542,7 @@ describe("BrowserSurfaceHost", () => {
           isVisible: () => true,
           webContents: { send: vi.fn() },
         },
-        { x: 0, y: 0, width: 2400, height: 1600 },
+        { x: 0, y: 0, width: 9600, height: 6400 },
       );
       const inspect = await run({ operation: "inspect" });
       if (inspect.status !== "target") throw new Error("Expected native target");
@@ -551,9 +551,9 @@ describe("BrowserSurfaceHost", () => {
       });
       const frame = await run({ operation: "frame", leaseId });
       if (frame.status !== "frame") throw new Error("Expected frame");
-      expect(frame.frame.viewport.width).toBeLessThanOrEqual(1920);
-      expect(frame.frame.viewport.height).toBeLessThanOrEqual(1200);
-      expect(resize).toHaveBeenCalledWith({ width: 1800 });
+      expect(frame.frame.viewport.width).toBeLessThanOrEqual(7680);
+      expect(frame.frame.viewport.height).toBeLessThanOrEqual(4320);
+      expect(resize).toHaveBeenCalledWith({ width: 6480 });
 
       expect(
         await run({
@@ -572,7 +572,7 @@ describe("BrowserSurfaceHost", () => {
         );
       expect(touchStart?.[1]).toMatchObject({
         type: "touchStart",
-        touchPoints: [{ x: 1800, y: 1200 }],
+        touchPoints: [{ x: 7200, y: 4800 }],
       });
     } finally {
       await host.closeAll();
@@ -2516,6 +2516,252 @@ describe("BrowserSurfaceHost", () => {
     ).rejects.toThrow("ERR_TIMED_OUT");
   });
 
+  it("opens a new address while the previous page is still loading, and still reports the new page's own failure", async () => {
+    const created = view();
+    const host = createBrowserSurfaceHost({ createView: () => created });
+    await host.createContext({
+      contextId,
+      owner: { windowId: "window-a", threadId },
+      policy: {
+        profileMode: "isolated",
+        allowedOrigins: ["https://example.com"],
+        credentialFieldProtection: true,
+        maxConcurrentTabs: 1,
+        sessionTimeoutMs: 300_000,
+      },
+    });
+    // Electron's loadURL rejects with any main-frame did-fail-load that
+    // arrives while it waits, whichever page it names. Stopping a committed
+    // page that is still loading reports that page's ERR_ABORTED (with an
+    // empty description) and then did-stop-loading, both a moment later.
+    let loading = true;
+    let mainFrameFailure: ((code: number, url: string) => void) | undefined;
+    const hostListeners = (name: string) =>
+      vi
+        .mocked(created.webContents.on)
+        .mock.calls.filter(([event]) => event === name)
+        .map(([, listener]) => listener);
+    vi.mocked(created.webContents.isLoading).mockImplementation(() => loading);
+    vi.mocked(created.webContents.stop).mockImplementation(() => {
+      if (!loading) return;
+      setTimeout(() => {
+        mainFrameFailure?.(-3, "https://example.com/still-loading");
+        loading = false;
+        for (const listener of hostListeners("did-stop-loading")) listener({});
+      }, 0);
+    });
+    const electronLoad = (url: string, own?: { code: number; description: string }) =>
+      new Promise<void>((resolve, reject) => {
+        mainFrameFailure = (code, failed) => {
+          mainFrameFailure = undefined;
+          reject(new Error(` (${String(code)}) loading '${failed}'`));
+        };
+        setTimeout(() => {
+          if (own !== undefined) {
+            mainFrameFailure?.(own.code, url);
+            return;
+          }
+          mainFrameFailure = undefined;
+          resolve();
+        }, 5);
+      });
+    vi.mocked(created.webContents.loadURL).mockImplementationOnce((url) => electronLoad(url));
+
+    await host.act(contextId, { kind: "navigate", target: "https://example.com/next" });
+    expect(created.webContents.stop).toHaveBeenCalled();
+    expect(created.webContents.loadURL).toHaveBeenLastCalledWith("https://example.com/next");
+
+    loading = true;
+    vi.mocked(created.webContents.loadURL).mockImplementationOnce((url) =>
+      electronLoad(url, { code: -105, description: "ERR_NAME_NOT_RESOLVED" }),
+    );
+    await expect(
+      host.act(contextId, { kind: "navigate", target: "https://example.com/gone" }),
+    ).rejects.toThrow("(-105) loading 'https://example.com/gone'");
+  });
+
+  describe("a navigate waiting for the previous page to stop", () => {
+    /** A page still loading whose stop is reported only when the test says so. */
+    function loadingPage() {
+      const created = view();
+      let loading = false;
+      vi.mocked(created.webContents.isLoading).mockImplementation(() => loading);
+      const listeners = (name: string) =>
+        vi
+          .mocked(created.webContents.on)
+          .mock.calls.filter(([event]) => event === name)
+          .map(([, listener]) => listener);
+      return {
+        created,
+        listeners,
+        startLoading: () => {
+          loading = true;
+        },
+        reportStopped: () => {
+          loading = false;
+          for (const listener of listeners("did-stop-loading")) listener({});
+        },
+      };
+    }
+    async function opened(
+      allowedOrigins: ReadonlyArray<string>,
+      pages: ReadonlyArray<ReturnType<typeof loadingPage>>,
+    ) {
+      let next = 0;
+      const host = createBrowserSurfaceHost({
+        createView: () => {
+          const page = pages[next];
+          next += 1;
+          if (page === undefined) throw new Error("No page left for another tab.");
+          return page.created;
+        },
+      });
+      await host.createContext({
+        contextId,
+        owner: { windowId: "window-a", threadId },
+        policy: {
+          profileMode: "isolated",
+          allowedOrigins: [...allowedOrigins],
+          credentialFieldProtection: true,
+          maxConcurrentTabs: pages.length,
+          sessionTimeoutMs: 300_000,
+        },
+      });
+      return host;
+    }
+    /** Whether the page's own top-level move to `url` was refused. */
+    const pageMoveRefused = (page: ReturnType<typeof loadingPage>, url: string) => {
+      const preventDefault = vi.fn();
+      page.listeners("will-navigate")[0]?.({ preventDefault }, { url });
+      return preventDefault.mock.calls.length > 0;
+    };
+
+    it("refuses a move the old page starts while a person's navigate waits, and grants it no site", async () => {
+      const page = loadingPage();
+      const host = await opened(["https://example.com"], [page]);
+      page.startLoading();
+      const navigating = host.act(contextId, {
+        kind: "navigate",
+        target: "https://example.com/typed",
+        startedBy: "person",
+      });
+      await vi.waitFor(() => expect(page.created.webContents.stop).toHaveBeenCalled());
+
+      expect(pageMoveRefused(page, "https://other.example/")).toBe(true);
+      const preventRedirect = vi.fn();
+      page.listeners("will-redirect")[0]?.({
+        preventDefault: preventRedirect,
+        isMainFrame: true,
+        url: "https://other.example/hop",
+      });
+      expect(preventRedirect).toHaveBeenCalled();
+      page.reportStopped();
+      await navigating;
+      expect(page.created.webContents.loadURL).toHaveBeenLastCalledWith(
+        "https://example.com/typed",
+      );
+      // Had the move been the person's, its site would now be theirs.
+      expect(pageMoveRefused(page, "https://other.example/again")).toBe(true);
+    });
+
+    it("refuses a move the old page starts while an agent's navigate waits", async () => {
+      const page = loadingPage();
+      const host = await opened(["*"], [page]);
+      page.startLoading();
+      const navigating = host.act(contextId, {
+        kind: "navigate",
+        target: "https://example.com/next",
+      });
+      await vi.waitFor(() => expect(page.created.webContents.stop).toHaveBeenCalled());
+
+      expect(pageMoveRefused(page, "https://other.example/")).toBe(true);
+      page.reportStopped();
+      await navigating;
+      expect(page.created.webContents.loadURL).toHaveBeenLastCalledWith("https://example.com/next");
+      // Once the navigate has its page, the page's own moves are judged as before.
+      expect(pageMoveRefused(page, "https://other.example/")).toBe(false);
+    });
+
+    it("refuses the navigate at once when its tab closes during the wait", async () => {
+      const page = loadingPage();
+      const host = await opened(["https://example.com"], [page]);
+      page.startLoading();
+      const started = Date.now();
+      const navigating = host.act(contextId, {
+        kind: "navigate",
+        target: "https://example.com/next",
+      });
+      await vi.waitFor(() => expect(page.created.webContents.stop).toHaveBeenCalled());
+      vi.mocked(page.created.webContents.isDestroyed).mockReturnValue(true);
+      for (const listener of page.listeners("destroyed")) listener({});
+
+      await expect(navigating).rejects.toThrow("tab closed before its page could open");
+      expect(Date.now() - started).toBeLessThan(1_000);
+      expect(page.created.webContents.loadURL).not.toHaveBeenCalledWith("https://example.com/next");
+    });
+
+    it("loads on the tab it was started for when another tab comes to the front during the wait", async () => {
+      // The person's own tab commands queue behind the navigate; what can move
+      // the front tab meanwhile is the old page opening a popup tab.
+      const first = loadingPage();
+      const popup = loadingPage();
+      const host = await opened(["https://example.com"], [first, popup]);
+      const startedOn = host.state(contextId).activeTabId;
+      first.startLoading();
+      const navigating = host.act(contextId, {
+        kind: "navigate",
+        target: "https://example.com/next",
+      });
+      await vi.waitFor(() => expect(first.created.webContents.stop).toHaveBeenCalled());
+      vi.mocked(first.created.webContents.setWindowOpenHandler).mock.calls[0]?.[0]({
+        url: "https://example.com/popup",
+      });
+      expect(host.state(contextId).activeTabId).not.toBe(startedOn);
+
+      first.reportStopped();
+      await navigating;
+      expect(first.created.webContents.loadURL).toHaveBeenLastCalledWith(
+        "https://example.com/next",
+      );
+      expect(popup.created.webContents.loadURL).not.toHaveBeenCalledWith(
+        "https://example.com/next",
+      );
+    });
+
+    it("starts its own load after two seconds when the old page never reports stopping", async () => {
+      const page = loadingPage();
+      const host = await opened(["https://example.com"], [page]);
+      page.startLoading();
+      vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
+      try {
+        const navigating = host.act(contextId, {
+          kind: "navigate",
+          target: "https://example.com/next",
+        });
+        // The wait's clock starts at the stop; fake time must not run before it.
+        for (let turn = 0; turn < 1_000; turn += 1) {
+          if (vi.mocked(page.created.webContents.stop).mock.calls.length > 0) break;
+          await new Promise((resolve) => setImmediate(resolve));
+        }
+        expect(page.created.webContents.stop).toHaveBeenCalled();
+        await vi.advanceTimersByTimeAsync(1_999);
+        expect(page.created.webContents.loadURL).not.toHaveBeenCalledWith(
+          "https://example.com/next",
+        );
+        await vi.advanceTimersByTimeAsync(1);
+        expect(page.created.webContents.loadURL).toHaveBeenLastCalledWith(
+          "https://example.com/next",
+        );
+        // The act reads the page once it has loaded.
+        page.reportStopped();
+        await vi.advanceTimersByTimeAsync(5_000);
+        await navigating;
+      } finally {
+        vi.useRealTimers();
+      }
+    });
+  });
+
   describe("a navigation the person started from the address bar", () => {
     const policy = {
       profileMode: "isolated" as const,
@@ -3309,6 +3555,13 @@ describe("BrowserSurfaceHost", () => {
       "octant:browser-surface:state",
       expect.objectContaining({ control: "user" }),
     );
+    // Repeated pointer movement while the person already holds the surface must
+    // not emit redundant state IPC snapshots on every mouseMove frame.
+    const sendsAfterUserControl = vi.mocked(window.webContents.send).mock.calls.length;
+    for (let i = 0; i < 20; i += 1) {
+      mouseGate?.({ preventDefault: preventMouseRace }, { type: "mouseMove", x: i, y: i });
+    }
+    expect(vi.mocked(window.webContents.send).mock.calls.length).toBe(sendsAfterUserControl);
   });
 
   it("delivers the person's embedded keys and releases while an agent action is in flight", async () => {
@@ -3544,6 +3797,473 @@ describe("BrowserSurfaceHost", () => {
     await expect(host.peek(contextId)).resolves.toEqual({});
     expect(created.webContents.executeJavaScriptInIsolatedWorld).not.toHaveBeenCalled();
     expect(created.webContents.capturePage).not.toHaveBeenCalled();
+  });
+
+  describe("find and zoom on a window's own page", () => {
+    const owner = { windowId: "window-a", threadId };
+    const policy = {
+      profileMode: "isolated",
+      allowedOrigins: ["https://example.com"],
+      credentialFieldProtection: true,
+      maxConcurrentTabs: 2,
+      sessionTimeoutMs: 300_000,
+    } as const;
+
+    function findable(): BrowserSurfaceViewPort {
+      const native = view();
+      let requestId = 0;
+      let factor = 1;
+      Object.assign(native.webContents, {
+        findInPage: vi.fn(() => (requestId += 1)),
+        stopFindInPage: vi.fn(),
+        setZoomMode: vi.fn(),
+        setZoomFactor: vi.fn((next: number) => {
+          factor = next;
+        }),
+        getZoomFactor: vi.fn(() => factor),
+      });
+      return native;
+    }
+
+    /** A key pressed inside the page, with the platform's command modifier. */
+    function press(created: BrowserSurfaceViewPort, key: string, shift = false) {
+      const preventDefault = vi.fn();
+      const mac = process.platform === "darwin";
+      for (const [name, listener] of vi.mocked(created.webContents.on).mock.calls)
+        if (name === "before-input-event")
+          listener(
+            { preventDefault },
+            { type: "keyDown", key, meta: mac, control: !mac, shift, alt: false },
+          );
+      return preventDefault;
+    }
+
+    function fire(created: BrowserSurfaceViewPort, event: string, ...args: unknown[]): void {
+      for (const [name, listener] of vi.mocked(created.webContents.on).mock.calls)
+        if (name === event) listener({}, ...args);
+    }
+
+    async function attachedPage() {
+      const created: BrowserSurfaceViewPort[] = [];
+      const host = createBrowserSurfaceHost({
+        createView: () => {
+          const native = findable();
+          created.push(native);
+          return native;
+        },
+      });
+      await host.createContext({ contextId, owner, policy });
+      const send = vi.fn();
+      const focus = vi.fn();
+      host.attach(
+        contextId,
+        owner,
+        {
+          contentView: { addChildView: vi.fn(), removeChildView: vi.fn() },
+          isDestroyed: () => false,
+          isVisible: () => true,
+          webContents: { send, focus },
+        },
+        { x: 0, y: 0, width: 800, height: 600 },
+      );
+      const findEvents = () =>
+        send.mock.calls
+          .filter(([channel]) => channel === "octant:browser-surface:find-event")
+          .map(([, payload]) => payload);
+      const sentOn = (channel: string) =>
+        send.mock.calls.filter(([name]) => name === channel).map(([, payload]) => payload);
+      return { created, host, findEvents, sentOn, focus };
+    }
+
+    const search = (text: string, next = false, forward = true) =>
+      ({ kind: "search", text, forward, next }) as const;
+
+    it("reports how many matches a search found to the window that owns the page", async () => {
+      const { created, host, findEvents } = await attachedPage();
+      const page = created[0]!;
+      try {
+        await host.find(contextId, owner, search("octant"));
+        expect(page.webContents.findInPage).toHaveBeenLastCalledWith("octant", {
+          forward: true,
+          findNext: true,
+        });
+        // An interim count is not the answer, and neither is an older search's.
+        fire(page, "found-in-page", {
+          requestId: 1,
+          activeMatchOrdinal: 1,
+          matches: 2,
+          finalUpdate: false,
+        });
+        await host.find(contextId, owner, search("octant", true, false));
+        expect(page.webContents.findInPage).toHaveBeenLastCalledWith("octant", {
+          forward: false,
+          findNext: false,
+        });
+        fire(page, "found-in-page", {
+          requestId: 1,
+          activeMatchOrdinal: 1,
+          matches: 5,
+          finalUpdate: true,
+        });
+        fire(page, "found-in-page", {
+          requestId: 2,
+          activeMatchOrdinal: 5,
+          matches: 5,
+          finalUpdate: true,
+        });
+        expect(findEvents()).toEqual([{ contextId, kind: "matches", active: 5, total: 5 }]);
+        await host.find(contextId, owner, { kind: "stop" });
+        expect(page.webContents.stopFindInPage).toHaveBeenCalledWith("clearSelection");
+      } finally {
+        await host.closeAll();
+      }
+    });
+
+    it("refuses a search from a window or thread that does not own the page, and from an agent's context", async () => {
+      const { created, host } = await attachedPage();
+      const page = created[0]!;
+      try {
+        await expect(
+          host.find(contextId, { windowId: "window-b", threadId }, search("a")),
+        ).rejects.toThrow("does not own");
+        await expect(
+          host.find(contextId, { windowId: "window-a", threadId: "other-thread" }, search("a")),
+        ).rejects.toThrow("does not own");
+        expect(page.webContents.findInPage).not.toHaveBeenCalled();
+      } finally {
+        await host.closeAll();
+      }
+
+      const views: BrowserSurfaceViewPort[] = [];
+      const agentHost = createBrowserSurfaceHost({
+        createView: () => {
+          const native = findable();
+          views.push(native);
+          return native;
+        },
+      });
+      const decoded = decodeBrowserContextPolicy({ ...policy, profile: { kind: "personal" } });
+      const ready = await agentHost.persistentOwner.configure(true);
+      if (ready.status !== "ready") throw new Error("owner missing");
+      const executionId = decodeBrowserContextId("60000000-0000-4000-8000-000000000004");
+      const binding = decodePersistentBrowserLeaseBinding({
+        ownerId: ready.ownerId,
+        grantId: contextId,
+        executionId,
+        threadId,
+        mode: "work",
+        projectId: contextId,
+        providerId: "provider",
+        modelId: "model",
+        authorityRevision: "revision",
+        profile: { kind: "personal" },
+        origins: decoded.allowedOrigins,
+        expiresAt: new Date(Date.now() + 60_000).toISOString(),
+      });
+      const created2 = await agentHost.persistentOwner.createContext(
+        executionId,
+        decoded,
+        new AbortController().signal,
+        binding,
+      );
+      if (created2.status !== "created") throw new Error("context not created");
+      try {
+        await expect(
+          agentHost.find(
+            executionId,
+            {
+              kind: "execution",
+              leaseId: created2.leaseId,
+              ownerId: created2.ownerId,
+              threadId,
+            },
+            search("a"),
+          ),
+        ).rejects.toThrow("does not own");
+        await expect(agentHost.find(executionId, owner, search("a"))).rejects.toThrow(
+          "does not own",
+        );
+        for (const native of views) expect(native.webContents.findInPage).not.toHaveBeenCalled();
+      } finally {
+        await agentHost.closeAll();
+      }
+    });
+
+    it("ends the search when the tab changes or the page navigates", async () => {
+      const { created, host, findEvents } = await attachedPage();
+      const first = created[0]!;
+      try {
+        await host.find(contextId, owner, search("octant"));
+        fire(first, "did-navigate", "https://example.com/next");
+        expect(first.webContents.stopFindInPage).toHaveBeenCalledWith("clearSelection");
+        // The navigated page's late answer belongs to a search that ended.
+        fire(first, "found-in-page", {
+          requestId: 1,
+          activeMatchOrdinal: 1,
+          matches: 3,
+          finalUpdate: true,
+        });
+
+        await host.find(contextId, owner, search("octant"));
+        vi.mocked(first.webContents.stopFindInPage!).mockClear();
+        await host.tabCommand(contextId, owner, { kind: "open" });
+        expect(first.webContents.stopFindInPage).toHaveBeenCalledWith("clearSelection");
+        fire(first, "found-in-page", {
+          requestId: 2,
+          activeMatchOrdinal: 1,
+          matches: 3,
+          finalUpdate: true,
+        });
+        // The window hears that each search ended, and no late count.
+        expect(findEvents()).toEqual([
+          { contextId, kind: "ended" },
+          { contextId, kind: "ended" },
+        ]);
+      } finally {
+        await host.closeAll();
+      }
+    });
+
+    it("clears the count and starts the search again on the next step after the page reloads at the same address", async () => {
+      const { created, host, findEvents } = await attachedPage();
+      const page = created[0]!;
+      try {
+        await host.find(contextId, owner, search("octant"));
+        fire(page, "did-navigate", "https://example.com/");
+        expect(findEvents()).toEqual([{ contextId, kind: "ended" }]);
+        // A step sent before the window heard still finds a fresh session.
+        await host.find(contextId, owner, search("octant", true));
+        expect(page.webContents.findInPage).toHaveBeenLastCalledWith("octant", {
+          forward: true,
+          findNext: true,
+        });
+        // An address change within the page keeps the search.
+        fire(page, "did-navigate-in-page", "https://example.com/#part");
+        await host.find(contextId, owner, search("octant", true));
+        expect(page.webContents.findInPage).toHaveBeenLastCalledWith("octant", {
+          forward: true,
+          findNext: false,
+        });
+        expect(findEvents()).toHaveLength(1);
+      } finally {
+        await host.closeAll();
+      }
+    });
+
+    it("outlines the element under the pointer on a zoomed page, the same one a click there picks", async () => {
+      const { created, host } = await attachedPage();
+      const page = created[0]!;
+      try {
+        for (let step = 0; step < 3; step += 1) await host.zoom(contextId, owner, "in");
+        expect(host.state(contextId).zoomFactor).toBe(1.5);
+        host.setPointSelection(contextId, owner, true, "61000000-0000-4000-8000-000000000151");
+        const send = vi.mocked(page.webContents.debugger.sendCommand);
+        send.mockImplementation(async (method) =>
+          method === "DOM.getNodeForLocation" ? { backendNodeId: 9 } : undefined,
+        );
+        fire(page, "before-mouse-event", { type: "mouseMove", x: 300, y: 151 });
+        await vi.waitFor(() =>
+          expect(send).toHaveBeenCalledWith("Overlay.highlightNode", expect.anything()),
+        );
+        // View points over the zoom are the page's CSS pixels.
+        expect(send).toHaveBeenCalledWith("DOM.getNodeForLocation", {
+          x: 200,
+          y: 100,
+          includeUserAgentShadowDOM: false,
+          ignorePointerEventsNone: false,
+        });
+      } finally {
+        await host.closeAll();
+      }
+    });
+
+    it("hands Find to the window when it is pressed inside the page", async () => {
+      const { created, host, findEvents, sentOn, focus } = await attachedPage();
+      try {
+        const prevented = press(created[0]!, "f");
+        expect(prevented).toHaveBeenCalled();
+        expect(focus).toHaveBeenCalled();
+        expect(findEvents()).toEqual([{ contextId, kind: "open" }]);
+        // Not replayed as a key in the window, where thread Find would take it.
+        expect(sentOn("octant:browser-surface:app-shortcut")).toEqual([]);
+        // The page keeps its other chords with F.
+        expect(press(created[0]!, "F", true)).not.toHaveBeenCalled();
+        expect(findEvents()).toHaveLength(1);
+      } finally {
+        await host.closeAll();
+      }
+    });
+
+    it("zooms the page for the window that owns it and reports the level", async () => {
+      const { created, host, sentOn } = await attachedPage();
+      const page = created[0]!;
+      try {
+        // Each tab keeps its own zoom; nothing is shared with the site's other pages.
+        expect(page.webContents.setZoomMode).toHaveBeenCalledWith("isolated");
+        expect(host.state(contextId).zoomFactor).toBe(1);
+        await host.zoom(contextId, owner, "in");
+        expect(page.webContents.setZoomFactor).toHaveBeenLastCalledWith(1.1);
+        expect(host.state(contextId).zoomFactor).toBe(1.1);
+        const published = sentOn("octant:browser-surface:state") as ReadonlyArray<{
+          zoomFactor?: number;
+        }>;
+        expect(published.at(-1)?.zoomFactor).toBe(1.1);
+        await host.zoom(contextId, owner, "out");
+        await host.zoom(contextId, owner, "out");
+        expect(host.state(contextId).zoomFactor).toBe(0.9);
+        await host.zoom(contextId, owner, "reset");
+        expect(host.state(contextId).zoomFactor).toBe(1);
+        // Zooming is no input to the page.
+        expect(host.state(contextId).control).toBe("idle");
+      } finally {
+        await host.closeAll();
+      }
+    });
+
+    it("refuses zoom to a window or thread that does not own the page, and to an agent's context", async () => {
+      const { created, host } = await attachedPage();
+      try {
+        await expect(
+          host.zoom(contextId, { windowId: "window-b", threadId }, "in"),
+        ).rejects.toThrow("does not own");
+        await expect(
+          host.zoom(contextId, { windowId: "window-a", threadId: "other-thread" }, "in"),
+        ).rejects.toThrow("does not own");
+        expect(created[0]!.webContents.setZoomFactor).not.toHaveBeenCalled();
+      } finally {
+        await host.closeAll();
+      }
+      const agentHost = createBrowserSurfaceHost({ createView: () => findable() });
+      const decoded = decodeBrowserContextPolicy({ ...policy, profile: { kind: "personal" } });
+      const ready = await agentHost.persistentOwner.configure(true);
+      if (ready.status !== "ready") throw new Error("owner missing");
+      const executionId = decodeBrowserContextId("60000000-0000-4000-8000-000000000005");
+      const made = await agentHost.persistentOwner.createContext(
+        executionId,
+        decoded,
+        new AbortController().signal,
+        decodePersistentBrowserLeaseBinding({
+          ownerId: ready.ownerId,
+          grantId: contextId,
+          executionId,
+          threadId,
+          mode: "work",
+          projectId: contextId,
+          providerId: "provider",
+          modelId: "model",
+          authorityRevision: "revision",
+          profile: { kind: "personal" },
+          origins: decoded.allowedOrigins,
+          expiresAt: new Date(Date.now() + 60_000).toISOString(),
+        }),
+      );
+      if (made.status !== "created") throw new Error("context not created");
+      try {
+        await expect(
+          agentHost.zoom(
+            executionId,
+            { kind: "execution", leaseId: made.leaseId, ownerId: made.ownerId, threadId },
+            "in",
+          ),
+        ).rejects.toThrow("does not own");
+        await expect(agentHost.zoom(executionId, owner, "in")).rejects.toThrow("does not own");
+      } finally {
+        await agentHost.closeAll();
+      }
+    });
+
+    it("zooms the page when the chord is pressed inside it", async () => {
+      const { created, host } = await attachedPage();
+      const page = created[0]!;
+      const settled = () => new Promise((resolve) => setTimeout(resolve, 0));
+      try {
+        expect(press(page, "=")).toHaveBeenCalled();
+        await settled();
+        expect(host.state(contextId).zoomFactor).toBe(1.1);
+        expect(press(page, "+", true)).toHaveBeenCalled();
+        await settled();
+        expect(host.state(contextId).zoomFactor).toBe(1.25);
+        expect(press(page, "-")).toHaveBeenCalled();
+        await settled();
+        expect(host.state(contextId).zoomFactor).toBe(1.1);
+        expect(press(page, "0")).toHaveBeenCalled();
+        await settled();
+        expect(host.state(contextId).zoomFactor).toBe(1);
+      } finally {
+        await host.closeAll();
+      }
+    });
+
+    it("keeps a tab's zoom when its page navigates", async () => {
+      const { created, host } = await attachedPage();
+      const page = created[0]!;
+      try {
+        await host.zoom(contextId, owner, "in");
+        // The engine may start a new document at its default level.
+        vi.mocked(page.webContents.getZoomFactor!).mockReturnValue(1);
+        vi.mocked(page.webContents.setZoomFactor!).mockClear();
+        fire(page, "did-navigate", "https://example.com/next");
+        expect(page.webContents.setZoomFactor).toHaveBeenLastCalledWith(1.1);
+      } finally {
+        await host.closeAll();
+      }
+    });
+
+    it("zooms the page out and back to 100% when the layout needs Shift to type the minus or zero", async () => {
+      const { created, host } = await attachedPage();
+      const page = created[0]!;
+      const settled = () => new Promise((resolve) => setTimeout(resolve, 0));
+      try {
+        expect(press(page, "-", true)).toHaveBeenCalled();
+        await settled();
+        expect(host.state(contextId).zoomFactor).toBe(0.9);
+        expect(press(page, "0", true)).toHaveBeenCalled();
+        await settled();
+        expect(host.state(contextId).zoomFactor).toBe(1);
+      } finally {
+        await host.closeAll();
+      }
+    });
+
+    it("waits for an agent action in flight before zooming", async () => {
+      const { created, host } = await attachedPage();
+      const page = created[0]!;
+      let finish: () => void = () => {};
+      vi.mocked(page.webContents.loadURL).mockImplementationOnce(
+        () =>
+          new Promise((resolve) => {
+            finish = () => resolve(undefined);
+          }),
+      );
+      try {
+        const action = host.act(contextId, {
+          kind: "navigate",
+          target: "https://example.com/next",
+        });
+        await new Promise((resolve) => setTimeout(resolve, 0));
+        const zoomed = host.zoom(contextId, owner, "in");
+        await new Promise((resolve) => setTimeout(resolve, 0));
+        expect(page.webContents.setZoomFactor).not.toHaveBeenCalled();
+        finish();
+        await action.catch(() => undefined);
+        await zoomed;
+        expect(page.webContents.setZoomFactor).toHaveBeenCalledWith(1.1);
+      } finally {
+        await host.closeAll();
+      }
+    });
+
+    it("leaves the page's control untouched by a search", async () => {
+      const { host } = await attachedPage();
+      try {
+        const before = host.state(contextId).control;
+        await host.find(contextId, owner, search("octant"));
+        await host.find(contextId, owner, { kind: "stop" });
+        expect(host.state(contextId).control).toBe(before);
+      } finally {
+        await host.closeAll();
+      }
+    });
   });
 
   describe("the minimised Browser card's picture", () => {
@@ -4519,6 +5239,52 @@ describe("BrowserSurfaceHost", () => {
     }
   });
 
+  it("arms a pick on a page whose site is not approved, and still refuses a note's pointing there", async () => {
+    // The page shows https://example.com/, which this context has not approved.
+    const unapproved = { allowedOrigins: ["https://approved.example.org"], forPick: true };
+    const f = await selectedSurface(false, unapproved);
+    try {
+      expect(() =>
+        f.host.setPointSelection(
+          contextId,
+          { windowId: "window-a", threadId },
+          true,
+          "61000000-0000-4000-8000-000000000999",
+        ),
+      ).toThrow("Octant Browser selection is unavailable on this page.");
+    } finally {
+      await f.host.closeAll();
+    }
+    const picking = await selectedSurface(false, unapproved);
+    try {
+      // The renderer's flag alone reads nothing: a read without the server's markup request is refused.
+      expect(
+        await picking.host.describePoint(
+          contextId,
+          picking.selected.point,
+          new AbortController().signal,
+          picking.selected.selectionId,
+        ),
+      ).toEqual({ status: "unavailable", reason: "page-changed" });
+    } finally {
+      await picking.host.closeAll();
+    }
+    const picked = await selectedSurface(false, unapproved);
+    try {
+      expect(
+        await picked.host.describePoint(
+          contextId,
+          picked.selected.point,
+          new AbortController().signal,
+          picked.selected.selectionId,
+          true,
+        ),
+      ).toMatchObject({ status: "described", element: { selector: "#save" } });
+    } finally {
+      await picked.host.closeAll();
+    }
+  });
+
   it("refuses a changed caller point before native DOM or screenshot reads", async () => {
     const f = await selectedSurface();
     try {
@@ -4775,6 +5541,58 @@ describe("BrowserSurfaceHost stored profiles", () => {
       .mocked(sharedSession.on)
       .mock.calls.filter(([event]) => event === "will-download");
     expect(downloads).toHaveLength(1);
+  });
+
+  it("puts the passkey account choice on each Browser session once, and on none when the host is given no guard", async () => {
+    const shared = view();
+    const sharedSession = shared.webContents.session;
+    const second = view();
+    Object.assign(second.webContents, { session: sharedSession, id: 12 });
+    Object.assign(shared.webContents, { id: 11 });
+    const privatePage = view();
+    Object.assign(privatePage.webContents, { id: 13 });
+    const views = [shared, second, privatePage];
+    const guardPasskeySession = vi.fn();
+    const host = createBrowserSurfaceHost({
+      createView: () => views.shift() ?? view(),
+      guardPasskeySession,
+      isEmbeddedOwner: (windowId) => windowId === "nightly-window",
+    });
+    for (const id of [contextId, "60000000-0000-4000-8000-000000000002"])
+      await host.createContext({
+        contextId: id,
+        owner: { windowId: "window-a", threadId },
+        policy: policyIn({ kind: "personal" }),
+      });
+    await host.createContext({
+      contextId: "60000000-0000-4000-8000-000000000003",
+      owner: { windowId: "nightly-window", threadId },
+      policy: policyIn(),
+    });
+
+    // The two personal pages share one session; the Private page has its own.
+    const partitions = guardPasskeySession.mock.calls.map(([partition]) => partition);
+    expect(partitions).toHaveLength(2);
+    expect(new Set(partitions).size).toBe(2);
+    expect(host.passkeyPageOf(11)).toEqual({
+      owner: "window",
+      embedded: false,
+      windowId: "window-a",
+    });
+    expect(host.passkeyPageOf(13)).toEqual({ owner: "window", embedded: true });
+    expect(host.passkeyPageOf(99)).toBe(undefined);
+
+    // Without a guard the host itself puts nothing for passkeys on a session.
+    const unguarded = view();
+    const plain = createBrowserSurfaceHost({ createView: () => unguarded });
+    await plain.createContext({
+      contextId,
+      owner: { windowId: "window-a", threadId },
+      policy: policyIn({ kind: "personal" }),
+    });
+    expect(vi.mocked(unguarded.webContents.session.on).mock.calls.map(([event]) => event)).toEqual([
+      "will-download",
+    ]);
   });
 
   it("keeps the Private partition for a policy with no profile", async () => {
@@ -5305,7 +6123,10 @@ describe("native page script ownership", () => {
   });
 });
 
-async function selectedSurface(extraTab = false) {
+async function selectedSurface(
+  extraTab = false,
+  options: { readonly allowedOrigins?: ReadonlyArray<string>; readonly forPick?: boolean } = {},
+) {
   const created = view();
   vi.mocked(created.webContents.executeJavaScriptInIsolatedWorld).mockResolvedValue(false);
   let screenshot: (() => Promise<unknown>) | undefined;
@@ -5378,7 +6199,7 @@ async function selectedSurface(extraTab = false) {
     owner,
     policy: {
       profileMode: "isolated",
-      allowedOrigins: ["https://example.com"],
+      allowedOrigins: [...(options.allowedOrigins ?? ["https://example.com"])],
       credentialFieldProtection: true,
       maxConcurrentTabs: extraTab ? 2 : 1,
       sessionTimeoutMs: 300_000,
@@ -5394,7 +6215,7 @@ async function selectedSurface(extraTab = false) {
     },
     { x: 10, y: 20, width: 640, height: 480 },
   );
-  host.setPointSelection(contextId, owner, true, requestId);
+  host.setPointSelection(contextId, owner, true, requestId, options.forPick === true);
   const mouse = vi
     .mocked(created.webContents.on)
     .mock.calls.find(([event]) => event === "before-mouse-event")?.[1];
@@ -6091,6 +6912,69 @@ describe("the native execution owner boundary", () => {
       });
       expect(ready).toEqual({ status: "ready" });
       expect(surfaceView.webContents.debugger.sendCommand).not.toHaveBeenCalled();
+
+      // typeSecret re-verifies the credential field before typing and refuses non-credential targets.
+      vi.mocked(surfaceView.webContents.executeJavaScriptInIsolatedWorld).mockResolvedValueOnce(
+        "not-editable",
+      );
+      const nonCredential = await host.typeSecret(contextId, {
+        target: "#comment",
+        value: "top-secret",
+        expectedOrigin: "https://approved.example",
+        requireCredentialField: true,
+      });
+      expect(nonCredential).toMatchObject({ status: "refused", reason: "not-editable" });
+      expect(nonCredential.status === "refused" && nonCredential.message).toContain(
+        "secret: false",
+      );
+      expect(surfaceView.webContents.debugger.sendCommand).not.toHaveBeenCalled();
+
+      // Target document whose window.location.origin differs (for example, an opaque or cross-origin frame) is refused.
+      vi.mocked(surfaceView.webContents.executeJavaScriptInIsolatedWorld).mockResolvedValueOnce(
+        "wrong-origin",
+      );
+      const wrongFrameOrigin = await host.inspectSecretTarget(contextId, {
+        target: "#password",
+        expectedOrigin: "https://approved.example",
+      });
+      expect(wrongFrameOrigin).toMatchObject({ status: "refused", reason: "unapproved-page" });
+
+      // Cross-origin frame hop via CDP is refused on a Private surface even when allowedOrigins is "*".
+      vi.mocked(surfaceView.webContents.debugger.sendCommand).mockImplementation(
+        async (method: string) => {
+          if (method === "Page.getFrameTree") {
+            return {
+              frameTree: {
+                frame: { id: "top", url: "https://approved.example/login" },
+                childFrames: [{ frame: { id: "child-evil", url: "https://evil.example/phish" } }],
+              },
+            };
+          }
+          if (method === "Page.createIsolatedWorld") return { executionContextId: 1 };
+          if (method === "Runtime.evaluate") {
+            return {
+              result: {
+                value: {
+                  frameId: "child-evil",
+                  x: 0,
+                  y: 0,
+                  scaleX: 1,
+                  scaleY: 1,
+                },
+              },
+            };
+          }
+          if (method === "DOM.describeNode") {
+            return { node: { frameId: "child-evil" } };
+          }
+          return {};
+        },
+      );
+      const crossOriginFrame = await host.inspectSecretTarget(contextId, {
+        target: "#embed >>frame>> #password",
+        expectedOrigin: "https://approved.example",
+      });
+      expect(crossOriginFrame).toMatchObject({ status: "refused", reason: "unapproved-page" });
     } finally {
       await host.closeAll();
     }
@@ -6117,5 +7001,19 @@ describe("app shortcuts from a focused page", () => {
     expect(appShortcutOf(key("Z", { meta: true, shift: true }), "darwin")).toBeUndefined();
     expect(appShortcutOf(key("k", { control: true }), "darwin")).toBeUndefined();
     expect(appShortcutOf({ ...key("k", { meta: true }), type: "keyUp" }, "darwin")).toBeUndefined();
+  });
+
+  it("a Browser page hands Mod+J to the window", async () => {
+    const { appShortcutOf } = await import("./browserSurfaceHost");
+    const key = (key: string, modifiers: Record<string, boolean> = {}) => ({
+      type: "keyDown",
+      key,
+      ...modifiers,
+    });
+    expect(appShortcutOf(key("j", { meta: true }), "darwin")?.key).toBe("j");
+    expect(appShortcutOf(key("j", { control: true }), "win32")?.key).toBe("j");
+    expect(appShortcutOf(key("j", { control: true }), "linux")?.key).toBe("j");
+    // Control+J on macOS stays with the page, as Control+K does.
+    expect(appShortcutOf(key("j", { control: true }), "darwin")).toBeUndefined();
   });
 });

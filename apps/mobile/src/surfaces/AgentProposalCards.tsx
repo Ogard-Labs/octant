@@ -11,7 +11,7 @@ import {
   type MobileRemoteTransport,
 } from "@octant/client-runtime";
 import type { ProjectMemoryProposal } from "@octant/contracts";
-import type { RoutineAgentRequest } from "@octant/contracts/automation";
+import type { AutomationRunLevel, RoutineAgentRequest } from "@octant/contracts/automation";
 import { routineScheduleLabel } from "@octant/domain";
 import { radii, useTheme } from "../../design-system";
 import { ApprovalDecisionButtons } from "../approvals/ApprovalDecisionButtons";
@@ -329,10 +329,12 @@ function routineWords(request: RoutineAgentRequest): {
       const conditionText = request.condition === "done" ? "is marked done" : "finishes its turn";
       const effectText =
         request.action === "same-thread"
-          ? "It sends this prompt as a new turn in this thread, asking before it changes anything."
+          ? request.mode === "chat"
+            ? "It sends this prompt as a new turn in this thread."
+            : "It sends this prompt as a new turn in this thread, at this thread's level when it runs."
           : request.action === "run-routine"
-            ? "It runs that routine once more, asking before it changes anything."
-            : "It starts a new thread in this Project with this prompt, asking before it changes anything.";
+            ? "It runs that automation once more, at the level it already has."
+            : "It starts a new thread in this Project with this prompt, asking first.";
       return {
         summary: `Wait for ${targetRef}? The agent asks.`,
         body: request.taskPrompt,
@@ -344,10 +346,10 @@ function routineWords(request: RoutineAgentRequest): {
     const followUp = request.targetPolicy === "same-thread";
     const allowLabel =
       request.change === "pause"
-        ? "Pause routine"
+        ? "Pause automation"
         : followUp
           ? "Cancel follow-up"
-          : "Archive routine";
+          : "Archive automation";
     return {
       summary: `${allowLabel}? The agent asks.`,
       body: request.reason,
@@ -361,7 +363,8 @@ function routineWords(request: RoutineAgentRequest): {
       denyLabel: "Keep it",
     };
   }
-  const followUp = request.targetPolicy === "same-thread";
+  const inThisThread = request.targetPolicy === "same-thread";
+  const followUp = inThisThread && request.trigger.kind === "once";
   const firstRunAt = new Date(request.firstRunAt);
   const firstRun = firstRunAt.toLocaleString();
   // A weekly routine repeats in its trigger's zone, which can be a country
@@ -376,15 +379,41 @@ function routineWords(request: RoutineAgentRequest): {
     resolvedTimeZone(request.trigger.timeZone) !== resolvedTimeZone(undefined)
       ? ` ${shortZoneName(undefined, firstRunAt)}`
       : "";
+  // The proposing turn's level, stored on the proposal; a Chat thread has none.
+  // Without one, a run in this thread takes the thread's level and a new thread asks first.
+  const levelClause =
+    request.mode === "chat"
+      ? ""
+      : request.runLevel !== undefined
+        ? `, ${runLevelPhrase(request.runLevel)}`
+        : inThisThread
+          ? ", at this thread's level when it runs"
+          : ", asking first";
   return {
-    summary: followUp ? "Schedule a follow-up here?" : "Create this routine?",
+    summary: followUp ? "Schedule a follow-up here?" : "Create this automation?",
     body: request.taskPrompt,
     detail: followUp
-      ? `Once, ${firstRun}. It sends this prompt as a new turn in this thread.`
-      : `${routineScheduleLabel(request.trigger)}${scheduleZone} · First run ${firstRun}${firstRunZone}. Each run starts a new thread in this Project with this prompt, and asks before it changes anything.`,
-    allowLabel: followUp ? "Schedule follow-up" : "Create routine",
+      ? `Once, ${firstRun}. It sends this prompt as a new turn in this thread${levelClause}.`
+      : inThisThread
+        ? `${routineScheduleLabel(request.trigger)}${scheduleZone} · First run ${firstRun}${firstRunZone}. Each run is a new turn in this thread${request.sessionPolicy === "fresh-each-run" ? " on a fresh session" : ""} with this prompt${levelClause}.`
+        : `${routineScheduleLabel(request.trigger)}${scheduleZone} · First run ${firstRun}${firstRunZone}. Each run starts a new thread in this Project with this prompt${levelClause}.`,
+    allowLabel: followUp ? "Schedule follow-up" : "Create automation",
     denyLabel: "Decline",
   };
+}
+
+/** How a card names the level each run of an automation takes. */
+function runLevelPhrase(level: AutomationRunLevel): string {
+  switch (level) {
+    case "ask-first":
+      return "asking first";
+    case "auto-accept-edits":
+      return "accepting edits";
+    case "auto":
+      return "at Auto";
+    case "full-access":
+      return "at Full access";
+  }
 }
 
 /** The zone a clock time is read in, as people see it ("CET", "GMT+1"). */

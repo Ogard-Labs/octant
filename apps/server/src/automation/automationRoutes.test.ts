@@ -19,17 +19,22 @@ import { applyMigrations, MIGRATIONS } from "../persistence/migrations";
 import { ProjectionRegistry } from "../persistence/projection";
 import { openSqlite, type SqliteConnection } from "../persistence/sqlitePort";
 import { bindPrincipalRouteContext } from "../principalRouteContext";
+import type { SpokeWebhookLogEntry } from "../hub/hubStateStore";
 import { WindowAuthorityStore } from "../windowAuthorityStore";
 import { AutomationCommandService } from "./automationCommandService";
 import { AutomationEventStore, registerAutomationEvents } from "./automationEventStore";
+import { prepareAutomationEventDefinition } from "./automationEventSources";
 import { AutomationProjection } from "./automationProjection";
 import { createAutomationRouteHandler, type AutomationRouteDependencies } from "./automationRoutes";
 import { prepareAutomationFileDefinition } from "./automationFileSourceAuthority";
+import { buildAutomationRunForOccurrence } from "./automationRunIdentity";
 import { liveWorkFilesystem } from "../work/workFilesystemPort";
 import {
   AUTOMATION_TEST_IDS,
   AUTOMATION_TEST_NOW,
   automationDefinitionDraftFixture,
+  automationDefinitionFixture,
+  automationRunForDefinition,
 } from "./automationTestFixtures";
 
 const directories: Array<string> = [];
@@ -360,6 +365,204 @@ describe("automation routes", () => {
     return request;
   }
 
+  it("sends a run's event without its data in a routine's detail and history", async () => {
+    const definition = automationDefinitionFixture({
+      trigger: {
+        kind: "integration-event",
+        integrationId: "fixture",
+        sourceId: "deliveries",
+        filters: {},
+        pollMinutes: 1,
+        automaticStartLimit: 8,
+        sourceIdentity: "a".repeat(64),
+        sourceLabel: "Deliveries",
+      },
+    } as never);
+    const large = `{"body":"${"x".repeat(100_000)}"}`;
+    const delivery = (id: string) => ({
+      id,
+      label: `Delivery ${id}`,
+      occurredAt: now,
+      data: large,
+      routineOutput: false,
+    });
+    const run = buildAutomationRunForOccurrence({
+      definition,
+      occurrence: {
+        kind: "integration-event",
+        automationId: definition.id,
+        definitionRevision: definition.definitionRevision,
+        source: {
+          checkpoint: {
+            sourceIdentity: "a".repeat(64),
+            observationRevision: 2,
+            automaticStarts: 1,
+            baselineReady: true,
+            seen: ["one"],
+            pending: [delivery("two")],
+            observedAt: now,
+            phase: "watching",
+            coverageGap: false,
+          },
+          event: delivery("one"),
+        },
+      },
+      now,
+    } as never);
+    const authority = new WindowAuthorityStore();
+    authority.register({ windowId, capability: windowCapability, now: 0 });
+    const handler = createAutomationRouteHandler({
+      projection: {
+        getDefinition: (id: AutomationId) =>
+          String(id) === String(definition.id) ? definition : undefined,
+        listRuns: () => ({ runs: [run] }),
+        getFileSourceSummary: () => undefined,
+        getEventSource: () => undefined,
+        getEventSourceNotRun: () => undefined,
+        getFinishWait: () => undefined,
+      } as never,
+      commands: { execute: () => undefined } as never,
+      windowAuthorityStore: authority,
+      projects: {
+        bootstrap: async () => ({
+          active: [activeProject(AUTOMATION_TEST_IDS.project, "Automation Project")],
+          archived: [],
+          availability: [],
+          memory: [],
+        }),
+      },
+      hostId: "local",
+      personPairedDeviceCurrent: () => true,
+      now: () => 1,
+    });
+    for (const path of ["get", "history"]) {
+      const response = await handler(
+        getRequest(`/api/automations/${path}?automationId=${String(definition.id)}`),
+      );
+      expect(response?.status).toBe(200);
+      const text = (await response?.text()) ?? "";
+      expect(text).toContain("Delivery one");
+      expect(text).not.toContain("x".repeat(100));
+    }
+  });
+
+  it("shows a delivery's stored request and the prompt its run received to the host's person and refuses a restricted device", async () => {
+    const endpointId = "AAAAAAAAAAAAAAAAAAAAAA";
+    const definition = automationDefinitionFixture({
+      taskPrompt: "Review the pull request.",
+      trigger: {
+        kind: "integration-event",
+        integrationId: "octant.webhooks",
+        sourceId: "endpoint",
+        filters: { endpoint: endpointId },
+        pollMinutes: 1,
+        automaticStartLimit: 8,
+        sourceIdentity: "a".repeat(64),
+        sourceLabel: "Pull requests",
+      },
+    } as never);
+    const run = {
+      ...automationRunForDefinition(definition),
+      occurrence: {
+        kind: "integration-event",
+        automationId: definition.id,
+        definitionRevision: definition.definitionRevision,
+        source: {
+          checkpoint: { observedAt: now },
+          event: {
+            id: `${endpointId}:delivery-1`,
+            label: "GitHub pull_request delivery",
+            occurredAt: now,
+            data: '{"action":"opened"}',
+            routineOutput: false,
+          },
+        },
+      },
+    };
+    const storedLog: ReadonlyArray<SpokeWebhookLogEntry> = [
+      { at: 2, endpointId, outcome: "accepted", deliveryId: "delivery-2" },
+      { at: 1, endpointId, outcome: "accepted", deliveryId: "delivery-1" },
+      { at: 0, endpointId, outcome: "bad-signature" },
+    ];
+    const authority = new WindowAuthorityStore();
+    authority.register({ windowId, capability: windowCapability, now: 0 });
+    const handler = createAutomationRouteHandler({
+      projection: {
+        getDefinition: (id: AutomationId) =>
+          String(id) === String(definition.id) ? definition : undefined,
+        listRuns: () => ({ runs: [run] }),
+      } as never,
+      commands: { execute: () => undefined } as never,
+      windowAuthorityStore: authority,
+      projects: {
+        bootstrap: async () => ({
+          active: [activeProject(AUTOMATION_TEST_IDS.project, "Automation Project")],
+          archived: [],
+          availability: [],
+          memory: [],
+        }),
+      },
+      hostId: "local",
+      personPairedDeviceCurrent: () => true,
+      webhookDeliveries: {
+        // Rows of the shape the spoke stores, so the answer must name only the contract's fields.
+        log: () => storedLog,
+        detail: (endpoint, deliveryId) =>
+          endpoint === endpointId && deliveryId.startsWith("delivery-")
+            ? {
+                eventId: `${endpointId}:${deliveryId}`,
+                request: {
+                  contentType: "application/json",
+                  headers: { "x-github-event": "pull_request" },
+                  query: {},
+                  body: '{"action":"opened"}',
+                  bodyCut: false,
+                },
+              }
+            : undefined,
+      },
+      now: () => 1,
+    });
+    const path = (query: string) =>
+      `/api/automations/webhook-deliveries?automationId=${String(definition.id)}${query}`;
+    const listed = await handler(getRequest(path("")));
+    expect(listed?.status).toBe(200);
+    expect(await json(listed)).toEqual({
+      kind: "automation-webhook-deliveries",
+      automationId: String(definition.id),
+      deliveries: [
+        { at: 2, outcome: "accepted", deliveryId: "delivery-2" },
+        { at: 1, outcome: "accepted", deliveryId: "delivery-1" },
+        { at: 0, outcome: "bad-signature" },
+      ],
+    });
+    const opened = (await json(await handler(getRequest(path("&deliveryId=delivery-1"))))) as {
+      readonly prompt?: string;
+    };
+    expect(opened).toMatchObject({
+      kind: "automation-webhook-delivery",
+      deliveryId: "delivery-1",
+      request: { body: '{"action":"opened"}', bodyCut: false },
+      promptCut: false,
+    });
+    expect(opened.prompt).toContain("Review the pull request.");
+    expect(opened.prompt).toContain("GitHub pull_request delivery");
+    // A delivery that started no run of this routine shows no prompt.
+    expect(
+      await json(await handler(getRequest(path("&deliveryId=delivery-2")))),
+    ).not.toHaveProperty("prompt");
+    expect((await handler(getRequest(path("&deliveryId=gone"))))?.status).toBe(404);
+    const fromHostPerson = await handler(
+      fromDevice(new Request(`http://127.0.0.1${path("&deliveryId=delivery-1")}`), "host-person"),
+    );
+    expect(fromHostPerson?.status).toBe(200);
+    const restricted = await handler(
+      fromDevice(new Request(`http://127.0.0.1${path("&deliveryId=delivery-1")}`), "hub-roster"),
+    );
+    expect(restricted?.status).toBe(403);
+    expect(await restricted?.text()).not.toContain("opened");
+  });
+
   it("saves a file routine for a device the host's own person paired, while its pairing stands, and refuses a restricted device", async () => {
     const root = realpathSync(mkdtempSync(join(tmpdir(), "octant-file-save-device-")));
     directories.push(root);
@@ -540,7 +743,7 @@ describe("automation routes", () => {
       kind: "automation-command-failed",
       reason: "blocked",
       message:
-        "A file routine watches a folder on this computer, so it cannot run in a Project on a server.",
+        "A file automation watches a folder on this computer, so it cannot run in a Project on a server.",
     });
     expect(prepared).toBe(0);
     expect(projection.getDefinition(automationId("6204"))).toBeUndefined();
@@ -871,6 +1074,76 @@ describe("automation routes", () => {
     expect(run.kind).toBe("automation-run-accepted");
   });
 
+  it("refuses to save a webhook condition on a value no delivery carries, and names it", async () => {
+    const harness = createHarness();
+    const result = decodeAutomationCommandResult(
+      await json(
+        await harness.handler(
+          postCommand({
+            kind: "create-automation",
+            automationId: automationId("af03"),
+            expectedVersion: 0,
+            definition: {
+              ...automationDefinitionDraftFixture(),
+              trigger: {
+                kind: "integration-event",
+                integrationId: "octant.webhooks",
+                sourceId: "endpoint",
+                filters: {
+                  endpoint: "AAAAAAAAAAAAAAAAAAAAAA",
+                  "when-1": "headers.webhook-signature exists",
+                },
+                pollMinutes: 1,
+                automaticStartLimit: 8,
+              },
+            },
+          }),
+        ),
+      ),
+    );
+    expect(result).toMatchObject({
+      kind: "automation-command-failed",
+      message: expect.stringMatching(
+        /"headers\.webhook-signature exists" can never hold: the webhook-signature header/,
+      ),
+    });
+  });
+
+  it("refuses to save a webhook condition no delivery can satisfy, and says why", async () => {
+    const harness = createHarness();
+    const result = decodeAutomationCommandResult(
+      await json(
+        await harness.handler(
+          postCommand({
+            kind: "create-automation",
+            automationId: automationId("af03"),
+            expectedVersion: 0,
+            definition: {
+              ...automationDefinitionDraftFixture(),
+              trigger: {
+                kind: "integration-event",
+                integrationId: "octant.webhooks",
+                sourceId: "endpoint",
+                filters: {
+                  endpoint: "AAAAAAAAAAAAAAAAAAAAAA",
+                  "when-1": "headers.authorization exists",
+                },
+                pollMinutes: 1,
+                automaticStartLimit: 8,
+              },
+            },
+          }),
+        ),
+      ),
+    );
+    expect(result).toMatchObject({
+      kind: "automation-command-failed",
+      message: expect.stringMatching(
+        /"headers\.authorization exists" can never hold: the public entrance drops the authorization header/,
+      ),
+    });
+  });
+
   it("rejects command bodies that smuggle principal or origin", async () => {
     const harness = createHarness();
     const withPrincipal = await harness.handler(
@@ -1090,6 +1363,105 @@ describe("automation routes", () => {
     });
     const deniedRead = await harness.handler(foreignRead);
     expect(deniedRead?.status).toBe(401);
+  });
+
+  it("withholds a Full access webhook routine's endpoint from a device below Full and shows it to the person", async () => {
+    const harness = createHarness();
+    const endpoint = "70000000-0000-4000-8000-000000000001";
+    // A webhook routine is saved only with its event source prepared on the host.
+    const preparation = await prepareAutomationEventDefinition({
+      definition: automationDefinitionDraftFixture({
+        trigger: {
+          kind: "integration-event",
+          integrationId: "octant.webhooks",
+          sourceId: "delivery",
+          filters: { endpoint },
+          pollMinutes: 1,
+          automaticStartLimit: 8,
+        } as never,
+        runLevel: "full-access",
+      }),
+      sources: {
+        choices: async () => [],
+        bind: async () => ({
+          identity: "a".repeat(64),
+          label: "Webhook deliveries",
+          semantics: "append",
+          current: () => true,
+          read: async () => ({ kind: "complete", events: [] }),
+        }),
+      },
+      rearm: false,
+      current: () => true,
+      signal: new AbortController().signal,
+      now: () => Schema.decodeUnknownSync(UtcTimestamp)(now),
+    });
+    if (preparation === undefined) throw new Error("Expected source preparation");
+    const seeded = harness.service.execute(
+      {
+        kind: "create-automation",
+        automationId: automationId("b301"),
+        expectedVersion: 0,
+        principal: localPrincipal,
+        origin: { kind: "interactive" },
+        definition: preparation.definition,
+      } as unknown as AutomationCommand,
+      undefined,
+      undefined,
+      preparation,
+    );
+    expect(seeded.kind).toBe("automation-created");
+    const read = async (path: string, device: boolean) => {
+      const request = getRequest(path);
+      if (device)
+        bindPrincipalRouteContext(request, {
+          principal: {
+            kind: "remote-device",
+            hostId: "local" as never,
+            deviceId: remoteDeviceId as never,
+            credentialGeneration: 1,
+            origin: "https://remote.example",
+            protocolVersion: 1,
+            capabilityDigest: "d".repeat(64),
+            sessionId: "00000000-0000-4000-8000-000000000403" as never,
+            admittedBy: "host-person",
+            accessLevel: "approve-and-steer",
+          },
+          scopeId: decodeWindowId(remoteDeviceId),
+        });
+      return JSON.stringify(await json(await harness.handler(request)));
+    };
+    for (const path of [
+      "/api/automations/list?mode=all",
+      `/api/automations/get?automationId=${automationId("b301")}`,
+    ]) {
+      expect(await read(path, false)).toContain(endpoint);
+      expect(await read(path, true)).not.toContain(endpoint);
+    }
+    // Nor does a command it may send hand the routine back with it.
+    const pause = postCommand({
+      kind: "pause-automation",
+      automationId: automationId("b301"),
+      expectedVersion: 1,
+    });
+    bindPrincipalRouteContext(pause, {
+      principal: {
+        kind: "remote-device",
+        hostId: "local" as never,
+        deviceId: remoteDeviceId as never,
+        credentialGeneration: 1,
+        origin: "https://remote.example",
+        protocolVersion: 1,
+        capabilityDigest: "d".repeat(64),
+        sessionId: "00000000-0000-4000-8000-000000000403" as never,
+        admittedBy: "host-person",
+        accessLevel: "approve-and-steer",
+      },
+      scopeId: decodeWindowId(remoteDeviceId),
+    });
+    const paused = JSON.stringify(await json(await harness.handler(pause)));
+    expect(paused).toContain("automation-paused");
+    expect(paused).not.toContain(endpoint);
   });
 
   it("rejects malformed query parameters and oversized command bodies", async () => {

@@ -2,7 +2,6 @@ import {
   CUSTOM_THEME_PRESET_ID,
   GLASS_TINT_DEFAULTS,
   GLASS_TINT_FLOOR,
-  GLASS_TINT_SECONDARY_FLOOR,
   type ThemeSettings,
 } from "@octant/contracts/theme";
 import { enforceSidebarBackgroundAccessibility } from "@octant/domain/theme-policy";
@@ -73,19 +72,6 @@ function glassCoat(
   if (tint === undefined) return GLASS_TINT_DEFAULTS[mode];
   const clamped = Math.max(tint, GLASS_TINT_FLOOR[mode]);
   return { subtle: clamped, strong: clamped };
-}
-
-/**
- * The glass levels whose coat is under the secondary-ink floor, as a
- * space-separated list the stylesheet matches with ~=. Empty when none is.
- */
-function thinGlassLevels(mode: "light" | "dark", tint: number | undefined): string {
-  const coat = glassCoat(mode, tint);
-  const floor = GLASS_TINT_SECONDARY_FLOOR[mode];
-  const thin: string[] = [];
-  if (coat.subtle < floor) thin.push("subtle");
-  if (coat.strong < floor) thin.push("strong");
-  return thin.join(" ");
 }
 
 /**
@@ -281,9 +267,6 @@ export function ThemeSettingsProvider(props: {
         }
       }
       root.dataset.octantThemeMode = resolved.mode;
-      const thin = thinGlassLevels(resolved.mode, accessible.glassTint);
-      if (thin === "") delete root.dataset.octantGlassThin;
-      else root.dataset.octantGlassThin = thin;
       // Density, smoothing, and timestamp clock format are plain attributes the
       // stylesheets and shared time formatter read; the contrast step scales
       // the derived washes only for a Custom preset.
@@ -345,7 +328,6 @@ export function ThemeSettingsProvider(props: {
       root.style.removeProperty("--octant-workspace-sheet-veil-subtle");
       root.style.removeProperty("--octant-workspace-sheet-veil-strong");
       delete root.dataset.octantThemeMode;
-      delete root.dataset.octantGlassThin;
       delete root.dataset.octantDensity;
       delete root.dataset.octantFontSmoothing;
       delete root.dataset.octantTimestampFormat;

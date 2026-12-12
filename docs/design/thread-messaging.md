@@ -59,7 +59,7 @@ Project skills are off), labelled as the provider's, plus the thread's files in 
 and Code. Choosing an Octant row makes a structured selection chip that the
 host re-resolves at send; choosing a provider's row writes the runtime's own
 reference (`$name`, `@name`), which its driver resolves against its own listing
-at send ([Provider runtimes: Codex](provider-runtimes.md#codex)). Neither
+at send ([Provider runtimes: Codex](runtime-codex.md)). Neither
 installs, trusts, enables, or elevates anything. `/` lists Octant's
 commands and, beside them, the thread's provider's own slash commands,
 labelled as the provider's (maintainer principle, 2026-11-14: a workflow
@@ -85,7 +85,7 @@ then do, so a command in Plan still cannot write and one in Chat still has no
 folder or shell. Kimi Code runs, in every mode, only a command its session
 listed, or its readiness check listed until the session lists any
 (`listedCommandsOnly`); no reviewed command inventory refuses a release. Codex lists only `/review`, which starts Codex's own review
-run ([Provider runtimes: Codex](provider-runtimes.md#codex)): its
+run ([Provider runtimes: Codex](runtime-codex.md)): its
 app-server (rust-v0.162.1) lists skills, which are invoked by `$name`, and no
 prompts, and its other slash commands are its terminal client's own. Side Chat is a Chat-mode sidecar about
 exactly one source thread: ordinary Chat with no inherited Work or Code
@@ -161,14 +161,14 @@ approved by the maintainer on 2026-10-12. This section is the effective rule.
   messages per sender that no turn has carried yet; a waiting message whose
   recipient closed or left the Project is refused at the sender's next send,
   so it stops holding a slot.
-- **Across a person's computers.** A tagged Code thread may also message a
-  tagged Code thread on another member of its hub, under that member's peer
-  grant. Each host applies the rules above to its own end, and the receiver
-  keeps the final say; the extra rules (the Reachable tag, the Message item,
-  remote references, waiting on the sender while the receiver is unreachable,
-  a bounded wake turn for an idle recipient, receipts back) are in
+- **Across a person's computers.** An agent's thread reads, starts,
+  messages, steers and stops Work and Code threads on another member of its
+  hub with the same `octant_threads` actions, under the grant that member
+  gave this computer: its Projects, its level (nothing runs above the lower
+  of the caller's level and the grant) and, below Full access, a fence to
+  threads this computer's agents started there. A member that does not
+  answer returns `unreachable` at once and nothing waits. The rules are in
   [Hub and spokes: messaging between members](hub-and-spokes.md#messaging-between-members).
-  Designed, not built.
 - **Delivery.** Admission is not delivery. When the recipient's next Code turn
   assembles its context, the host rechecks that the sender is still active,
   that both threads still share a Project, and that the recipient is active,
@@ -239,8 +239,9 @@ approved by the maintainer on 2026-10-12. This section is the effective rule.
   recipient's agent may do. It is off by default on one host because a thread's
   siblings were never asked whether they may start its turns; the hop count and
   hourly bound keep two agents from turning one message into unbounded turns.
-  Waking across a person's computers adds the rules in
-  [Hub and spokes: waking an idle thread](hub-and-spokes.md#waking-an-idle-thread).
+  A message from another of the person's computers starts the recipient's
+  turn the way `send` does on one host, under that member's grant
+  ([Hub and spokes: messaging between members](hub-and-spokes.md#messaging-between-members)).
 
 - **Bodies.** A body lives only while its message waits: delivery and refusal
   delete it, purging either thread deletes it with the message, and at start
@@ -295,13 +296,146 @@ Seeing sibling threads is the read-only companion to messaging, approved by
 the maintainer on 2026-10-13 and extended to Work on 2026-11-05, when the
 maintainer folded messaging and the planner's board into the same tool. The
 `octant_threads` tool lets a Work or Code turn see the other threads of its
-own Project, message one, or wait for one to finish. Its
-operations are `help`, `list`, `read`, `wait`, `send`, `acknowledge`,
-`receipts`, and in Code the planner's `board`. No operation creates,
-steers, completes, archives, or stops a thread. The coordinator operation
-`start`, offered only to a coordinator thread, is the one exception:
-it creates a worker thread, under the rules in
+own Project, search and page through them, message one, or wait for one to
+finish. Its read operations are `help`, `list`, `read`, `wait`, and `search`;
+its messaging operations are `send`, `acknowledge`, and `receipts`; in Code
+the planner has `board`, and a coordinator thread has `start`, which creates a
+worker thread under the rules in
 [Coordinator threads](coordinator-threads.md#starting-workers).
+
+- **Search and paged reads.** `search` finds open threads by title (in Code
+  also branch and repository) or by message text (in Code, the text of the
+  newest 12 turns, which a `#thread` mention quotes), in the caller's own
+  Project or in a Project it names, at most 50 a call. A `read` that names `view`, a
+  position, `limit`, `itemId`, or `textOffset` returns one page of the
+  thread's transcript: the newest 20 items by default (`limit` 1 to 100),
+  `beforePosition` back toward the first item, `afterPosition` forward from
+  one, and `itemId` with `textOffset` for an item cut short, each page within
+  the 64 KiB tool-result bound. `view: "messages"` is the person's text and
+  the text of completed answers; `view: "activity"` is every item the turns
+  carry. Pages of a Work or Code thread reach its first turn (maintainer
+  decision, 2026-12-07), and the activity view adds an unfinished turn's
+  partial answer, each tool call with what the host kept of it (in Work the
+  call's input and output; in Code its argument and its latest progress or
+  result message), and a turn's failure. Private reasoning is never shown.
+  The connector-sharing check at admission sees the providers of the
+  completed answers a `#thread` mention quotes: every turn of a Work thread,
+  the newest 12 of a Code thread. When those answers all came from one
+  provider, what a turn on another provider wrote (its answer, tool calls and
+  failure) is left out, and the page says so. A Code thread too long to walk
+  is refused `thread-unreadable` rather than paged as empty. Search and
+  paged reads admit exactly what plain `read` admits for the turn, through the
+  same rule, mark the caller before they return, and frame the text as data,
+  so neither admits a thread `read` refuses. Every turn that has the thread
+  actions below gets them, and a Work turn pages a Code thread it may read
+  whole the same way. Search lists the newest matches first.
+- **Thread actions (maintainer decisions, 2026-12-07; approved 2026-12-08).**
+  Every running Work or Code turn outside Plan whose profile names the tool
+  gets the thread actions: a person's turn, a routine run, a message wake and
+  a launched thread's turn alike. A turn running for a paired device held
+  below the person's own grant (one below Full access, or whose approval is
+  unproved) gets none, and no search or paged read either: that device's
+  grant is the ceiling for its turns
+  ([Remote client authority](remote-client-authority.md)), and Work's and
+  Code's commands check the window's Project, not the device's grant. This
+  protects the hard line that a phone or web client never exceeds what the
+  person allowed on the host ([principles](../architecture.md#hard-lines)).
+  A helper (a child run of a Work or Code turn) outside Plan gets the actions
+  at its own level and reads with its parent turn's scope, acting as its parent
+  thread: Strict is the parent's and asks on its card, hub members on other
+  computers are read only when the parent turn reads them, reads mark the
+  parent thread, and a helper nobody attends is refused where a card would be
+  needed. What is its own is its level, which a launch is judged against
+  (an approval-gated helper of an Auto parent launches as Ask first), and its
+  model: a Project's provider rule and connector history are checked against
+  the helper's provider and model, which receive what it reads, not its
+  parent's. Acting as its parent thread, it may stop the parent's running
+  turn and answer a question the parent left pending, as the parent's own
+  turn may (maintainer decision, 2026-12-08): approvals and secret questions
+  are never answered this way, a sibling thread's agent can already answer
+  the same question, and Strict asks. It has no `board`, `start` or
+  `move-to-worktree`.
+  They act on its own Project's threads and,
+  where that Project's switch is on, on Work and Code threads in another
+  Project on this host and as a `launch` there (`projectId`); an action on a
+  thread of the other mode runs through that mode's own commands. One pure
+  rule, `siblingThreadActionable`, decides before any ask: the turn reads
+  there (it has the wider view), its window reaches the Project, its provider
+  rule admits the caller's model, and its switch is on. Every refusal is one
+  sentence, so none confirms a thread exists. A launch there is checked whole
+  before any card: the window may start a thread in that Project by the
+  target mode's own check, a model is named only where the Project has no
+  provider rule, and an existing worktree is only the Project's checkout; an
+  entry that fails refuses the call and nothing starts. A thread launched in
+  another Project with no level named starts at the lower of the caller's
+  level and New thread's there. A Code thread
+  launched there may start on a new worktree of that Project and be asked
+  for a structured result, as in the caller's own Project (maintainer
+  decision, 2026-12-08); a Work thread takes neither. A routine's run
+  launches into another Code Project as any turn does: Code's rule that a
+  routine's window starts no thread yields to a launch the host decided,
+  and every other check holds (maintainer decision, 2026-12-08). Text sent
+  there names the sending thread and Project in its frame.
+  Agent messages (`send` with `recipients`) keep their per-Project mailbox. Code has `launch` (1 to 20 threads, each with an optional first
+  message, workspace strategy, model, level, and output schema), a direct
+  `send` that starts, queues, steers, or restarts a turn there, `interrupt`,
+  `organize` (`pin`, `unpin`, `snooze`, `unsnooze`, `settle`, `unsettle`,
+  `archive`, `unarchive`, `mark-unread`), `update` (`rename`,
+  `regenerate-title`), `configure`, `transfer` (`fork`, `merge-back`,
+  `status`), `queue`, `pending-requests` (questions only, never an approval),
+  `attach`, `worktree-status`, and `worktree-list`. Work has each action it
+  has a command for, run through Work's own commands as the turn's window:
+  `launch` (title, first message, model, level), `send`, `interrupt`,
+  `organize` (`snooze`, `unsnooze`, `settle`, `unsettle`, `archive`,
+  `unarchive`), `update` (`rename`, `regenerate-title`), `configure` (model),
+  `transfer` (`fork`, `status`), `queue`, `pending-requests` (questions only,
+  never a secret one), and `attach` (files from the caller's folder, up to
+  10 MiB each, sent with one turn as Work attachments). `pin`, `unpin`,
+  `mark-unread`, `merge-back` and the worktree reads refuse in Work with
+  "Not available in Work.": a Work thread has no pinned or unread state and
+  no worktree.
+  - **Asks.** Plan refuses every action and keeps the reads. Under Strict
+    every action asks the person, and a decline changes nothing. Otherwise no
+    action asks, `settle` and `archive` included, except a `launch` that names
+    a level above the caller's: that call asks once, and nothing starts on a
+    decline. It protects the hard line "the journal records every lowered
+    guardrail, with who allowed it". A launch that names no level starts at
+    the caller's level. A turn nobody attends is refused where a card would be
+    needed.
+  - **Model.** A `launch` entry that names only one of `providerInstanceId`
+    and `modelId` starts on a pair that provider offers, in the caller's
+    Project and in another alike, so no thread is created whose first turn
+    cannot run. A provider with no model takes the launch's own model (the
+    caller's in its Project, Settings' default in another) when that model
+    is the provider's, and otherwise the first model the provider lists: an
+    agent provider records no default model of its own. A model with no
+    provider takes the one ready provider that lists it, even where an unready
+    one lists it too; only when no ready provider lists it does it take the one
+    unready provider that does, so the person hears that provider's own reason
+    at start instead of a refusal that hides it (maintainer decision,
+    2026-12-08). Readiness belongs to a provider, not to its models, so a
+    named provider's models are not ranked by it. A provider that lists no
+    model, and a model that none or several providers list, refuse with words
+    that name the choice, before any card, and nothing starts. A pair named
+    whole is refused the same way where the host knows it cannot run: no
+    provider of that id is set up on this host, or the provider's listed
+    models leave the model out. A provider that is only not ready keeps its
+    pair and fails at start with its own message, and so does one set up but
+    not probed yet, which lists no models: an outside endpoint is probed only
+    on a check or a turn (maintainer decision, 2026-12-08). An
+    `outputSchema` needs a first `message`, which is what asks the thread for
+    its result; without one the launch is refused.
+  - **Bound.** One `launch` takes 1 to 20 threads. The bound keeps one call's
+    reply and card readable; it does not limit how many threads an agent may
+    start. A chain of launches is bounded by spend ceilings and usage limits,
+    and each started turn passes ordinary admission. A regenerated title is
+    one automatic-model call on the thread's first message, billed as its
+    first title is.
+  - **Marks.** Text an action sends marks the target thread first and is
+    framed as data. An agent's `settle` runs the same command as a person's
+    Settle, under the same refusals
+    ([Thread visibility and completion](workspace.md#thread-visibility-and-completion)),
+    and no action marks a thread Done or answers an approval.
 
 - **Rationale for Work.** Work and Code share one authority model, so the
   read-only operations, which change nothing outside the caller's own record,
@@ -329,18 +463,22 @@ it creates a worker thread, under the rules in
   message between a Work and a Code thread as unreachable at admission and
   again at delivery, whatever Project their records name.
 
-- **Who may see whom (amended 2026-11-29).** The caller is a Work or Code
-  thread's turn. On turns started by a person (local window or person-paired
-  Full device) and on a coordinator's own turns, `list` and `wait` see every
-  open Work and Code thread the turn's window can reach on this host whose
-  target Project's provider rule admits the reading thread's model; `read`
-  reaches same-Project threads as before and reaches another Project on this
-  host only when the person enabled that Project's per-Project switch
-  **"Agents in other Projects may read threads here"** (off by default, Work
-  and Code only, journaled as `project.cross-project-thread-reads-changed@1`,
-  person-only) and the target Project's provider rule admits the reading
-  thread's model. Routines, message wakes, delegated work, and outside agents
-  keep the same-Project, same-mode set. The caller itself, child runs (they
+- **Who may see whom (amended 2026-11-29 and 2026-12-08).** The caller is a
+  Work or Code thread's turn. Every running turn on this host, routine runs,
+  message wakes and launched threads included, reads (`list`, `wait`, `read`
+  and `search`) its own Project's threads as before and the open Work and
+  Code threads of another Project on this host where the turn's window
+  reaches that Project, its provider rule admits the reading thread's model,
+  and its per-Project switch **"Agents in other Projects may read and work
+  with threads here"** is on (maintainer decisions, 2026-12-07; approved
+  2026-12-08). The switch covers reads and every thread action. Never set, it
+  reads as on, in old journals too, except on a Project that carries a
+  provider rule: that Project stays withheld until its person turns the
+  switch on, because of the hard line that nothing leaves unless the person
+  sent it or chose where it goes. An explicit off stays off. Only the host's
+  own person sets it, for Work and Code Projects, journaled as
+  `project.cross-project-thread-reads-changed@1`. Outside agents keep the
+  same-Project, same-mode set. The caller itself, child runs (they
   have the managed `status` and `wait`), completed, archived, or deleted
   threads, and every Chat thread are never listed or readable. Across
   connected hub members, person-started and coordinator turns may also call
@@ -469,11 +607,15 @@ it creates a worker thread, under the rules in
   omitted when no operation is left. In Work they reach every turn whose
   provider carries app-managed tools, as Work's other tools do, and
   Navigator's conversation gets them the same way Chat's contributed tools
-  arrive. A turn may make 8 `read` and 4 `wait`
-  calls by default, counts the person can change (maintainer request,
-  2026-11-12; not built yet: today they are constants); the next refuses `rate-limited`. Every `read` and `wait` whose input
+  arrive. Under Strict a turn may make 8 `read` and 4 `wait` calls by
+  default, counts the person changes in Settings (maintainer request,
+  2026-11-12); the next refuses `rate-limited`. Outside Strict neither is
+  capped (maintainer decision, 2026-11-19). Every `read` and `wait` whose input
   decodes counts, refused or not, so probing references spends the same
-  budget as reading them. `list` is not counted. Each answered `read` and
+  budget as reading them. A paged `read` of the caller's own thread is not
+  counted, and a paged `read` of a thread whose mode this turn cannot page
+  gives its count back, since it is refused before anything is read. `list` is not counted, and neither is `search`: its excerpts, at
+  most 240 characters of each match, are not counted against the cap. Each answered `read` and
   `wait` is journaled as `thread.sibling-observed@1` on the reader's own
   `sibling-thread-observation` stream with reader, target, action, time, and
   the bytes returned, never the text; purging the reader purges it. A call

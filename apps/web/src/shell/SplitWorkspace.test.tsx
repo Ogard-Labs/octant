@@ -11,11 +11,11 @@ import userEvent from "@testing-library/user-event";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { splitCallbacks, splitLayout } from "../App.test-fixtures";
 import { ThreadCoordinatorMenuItems } from "../projects/ThreadRowMenu";
-import { SplitWorkspace } from "./SplitWorkspace";
+import { SplitWorkspace, type SplitWorkspaceProps } from "./SplitWorkspace";
 import { controlsTheWindowTakes, runsTheWindowMisses } from "./topRowDrag.test-support";
 import { PaneDockToolsContext, type PaneDockTools } from "./PaneDockTools";
-import { OpenInMenu } from "../environment/OpenInMenu";
 import { ProjectActionButtons } from "../projects/ProjectActionButtons";
+import { ProjectViewsSwitch } from "../projects/ProjectViewsSwitch";
 import { useWorkspaceSurfaceDrag, type WorkspaceSurfaceDragHandle } from "./useWorkspaceTabDrag";
 import type {
   WorkspaceSurfaceDragSource,
@@ -37,7 +37,9 @@ function chatTab(index: number) {
 }
 
 /** The focused thread's controls: a Code thread's, with Environment, unless `environment` is false. */
-function paneTools(options: { readonly environment?: boolean } = {}) {
+function paneTools(
+  options: { readonly environment?: boolean; readonly sidePanelShown?: boolean } = {},
+) {
   const tool = (
     id: "environment" | "files" | "terminal" | "vitals",
     label: string,
@@ -59,7 +61,7 @@ function paneTools(options: { readonly environment?: boolean } = {}) {
         ? {}
         : { environment: tool("environment", "Environment", false) }),
     },
-    sidePanelShown: true,
+    sidePanelShown: options.sidePanelShown ?? true,
     bottomPanelShown: false,
     onMenuAction: vi.fn<PaneDockTools["onMenuAction"]>(),
     onPress: vi.fn<PaneDockTools["onPress"]>(),
@@ -692,6 +694,72 @@ describe("SplitWorkspace", () => {
     expect(onSelectPullRequest).toHaveBeenCalledWith(summary.identity);
   });
 
+  it("opens an inline checks popover from the pane header without opening the pull request", async () => {
+    const user = userEvent.setup();
+    const onSelectPullRequest = vi.fn();
+    const threadId = "00000000-0000-4000-8000-000000000614";
+    const summary = decodeThreadBoardPullRequestSummary({
+      identity: {
+        projectId: "10000000-0000-4000-8000-000000000001",
+        repositoryOwner: "octant",
+        repositoryName: "octant",
+        number: 917,
+      },
+      title: "Faster issue validation",
+      state: "open",
+      checks: "pending",
+      checkCounts: { passed: 3, total: 5 },
+      checkRuns: [
+        {
+          name: "web tests",
+          state: "pending",
+          detailsUrl: "https://github.com/octant/octant/actions/runs/917/job/1",
+        },
+        {
+          name: "server tests",
+          state: "pending",
+          detailsUrl: "https://github.com/octant/octant/actions/runs/917/job/2",
+        },
+        { name: "lint", state: "success" },
+      ],
+      review: "approved",
+      mergeability: "mergeable",
+      freshness: "fresh",
+      readyToMerge: false,
+    });
+    const layout = decodeWorkspaceLayoutNode({
+      kind: "pane",
+      nodeId: "00000000-0000-4000-8000-000000000611",
+      paneId: String(firstPaneId),
+      surface: {
+        kind: "code-overview",
+        id: "00000000-0000-4000-8000-000000000613",
+        mode: "code",
+        threadId,
+        title: "Faster issue validation",
+      },
+    });
+    render(
+      <SplitWorkspace
+        {...splitCallbacks()}
+        layout={layout}
+        onSelectPullRequest={onSelectPullRequest}
+        paneFactsByThreadId={new Map([[threadId, { pullRequest: summary }]])}
+        renderSurface={(surface) => surface.title}
+      />,
+    );
+
+    await user.click(
+      screen.getByRole("button", { name: "Checks for pull request #917: 2 of 5 running" }),
+    );
+    expect(onSelectPullRequest).not.toHaveBeenCalled();
+    const dialog = await screen.findByRole("dialog", {
+      name: "Some checks haven't completed yet",
+    });
+    expect(within(dialog).getByText("2 of 5 running")).toBeVisible();
+    expect(within(dialog).getByText("web tests")).toBeVisible();
+  });
+
   it("does not offer Terminal or Browser as Code pane add-tab surfaces", () => {
     const layout = decodeWorkspaceLayoutNode({
       kind: "pane",
@@ -833,7 +901,7 @@ describe("SplitWorkspace", () => {
 
   it("ends a thread pane's header with its own controls, after its title", async () => {
     const user = userEvent.setup();
-    const tools = paneTools();
+    const tools = paneTools({ sidePanelShown: false });
     render(
       <PaneDockToolsContext.Provider value={tools}>
         <SplitWorkspace
@@ -856,19 +924,19 @@ describe("SplitWorkspace", () => {
     const lead = header.querySelector(":scope > .workspace-pane__lead");
     const controls = header.querySelector(".workspace-pane__header-tools");
     expect(lead?.lastElementChild).toBe(controls);
-    expect(headerControls(pane)).toEqual(["Environment", "Hide side panel", "Show bottom panel"]);
+    expect(headerControls(pane)).toEqual(["Environment", "Show bottom panel", "Show side panel"]);
     // The tools open from the side panel's +, so the header names none of them.
     expect(within(header).queryByRole("button", { name: "Files" })).toBeNull();
     expect(within(header).queryByRole("toolbar")).toBeNull();
 
-    const side = within(header).getByRole("button", { name: "Hide side panel" });
+    const side = within(header).getByRole("button", { name: "Show side panel" });
     await user.click(side);
     expect(tools.onTogglePanel).toHaveBeenCalledWith(firstPaneId, "side", side, false);
   });
 
   it("gives a resting thread of a split its own controls, which show its panels and never hide them", async () => {
     const user = userEvent.setup();
-    const tools = paneTools({ environment: false });
+    const tools = paneTools({ environment: false, sidePanelShown: false });
     render(
       <PaneDockToolsContext.Provider value={tools}>
         <SplitWorkspace
@@ -880,14 +948,14 @@ describe("SplitWorkspace", () => {
         />
       </PaneDockToolsContext.Provider>,
     );
-    // The focused Chat thread has no Environment and no bottom panel; the
-    // resting Code thread has both, from its own mode.
+    // The focused Chat thread has no Environment; the resting Code thread has
+    // Environment, bottom panel (left) and side panel (right) from its mode.
     expect(headerControls(screen.getByRole("region", { name: "Workspace pane: Chat 0" }))).toEqual([
-      "Hide side panel",
       "Show bottom panel",
+      "Show side panel",
     ]);
     const rest = screen.getByRole("region", { name: "Workspace pane: Code task" });
-    expect(headerControls(rest)).toEqual(["Environment", "Show side panel", "Show bottom panel"]);
+    expect(headerControls(rest)).toEqual(["Environment", "Show bottom panel", "Show side panel"]);
     const environment = within(rest).getByRole("button", { name: "Environment" });
     expect(environment).toHaveAttribute("aria-pressed", "false");
     await user.click(environment);
@@ -917,12 +985,38 @@ describe("SplitWorkspace", () => {
   });
 
   it("draws controls in the focused pane only when the other pane shows no thread", () => {
+    // Settings in both panes: neither a thread nor a start screen, whose
+    // header ends with the draft's Environment alone.
+    const settingsPane = (paneId: string, nodeId: string, id: string, title: string) => ({
+      kind: "pane",
+      nodeId,
+      paneId,
+      surface: { kind: "settings", id, title },
+    });
+    const layout = decodeWorkspaceLayoutNode({
+      kind: "split",
+      nodeId: splitNodeId,
+      orientation: "horizontal",
+      ratio: 0.5,
+      first: settingsPane(
+        String(firstPaneId),
+        "00000000-0000-4000-8000-000000000611",
+        "00000000-0000-4000-8000-000000000974",
+        "First",
+      ),
+      second: settingsPane(
+        String(secondPaneId),
+        "00000000-0000-4000-8000-000000000621",
+        "00000000-0000-4000-8000-000000000975",
+        "Second",
+      ),
+    });
     render(
       <PaneDockToolsContext.Provider value={paneTools()}>
         <SplitWorkspace
           {...splitCallbacks()}
           activePaneId={firstPaneId}
-          layout={splitLayout()}
+          layout={layout}
           renderSurface={(surface) => surface.title}
         />
       </PaneDockToolsContext.Provider>,
@@ -1281,6 +1375,57 @@ describe("SplitWorkspace", () => {
     });
   });
 
+  it("chooses a Project view from the header without picking the pane up", () => {
+    const onDrop = vi.fn();
+    const onSelect = vi.fn();
+    const split = splitLayout();
+    if (split.kind !== "split" || split.first.kind !== "pane") throw new Error("Expected a split");
+    const layout = decodeWorkspaceLayoutNode({
+      kind: "split",
+      nodeId: split.nodeId,
+      orientation: split.orientation,
+      ratio: split.ratio,
+      first: {
+        kind: "pane",
+        nodeId: split.first.nodeId,
+        paneId: split.first.paneId,
+        surface: {
+          kind: "project",
+          id: "00000000-0000-4000-8000-000000000971",
+          projectId: "00000000-0000-4000-8000-000000000972",
+          mode: "code",
+          title: "Octant",
+        },
+      },
+      second: split.second,
+    });
+    const { container } = render(
+      <DragWorkspace
+        layout={layout}
+        onDrop={onDrop}
+        projectViews={(surface) =>
+          surface.kind === "project" ? (
+            <ProjectViewsSwitch current="overview" onSelect={onSelect} />
+          ) : null
+        }
+      />,
+    );
+    prepareDragGeometry(container);
+    const conversation = screen.getByRole("button", { name: "Conversation" });
+
+    // The switch stands in the pane's drag handle, and names no drag itself.
+    expect(conversation.closest(".workspace-pane__grip")).not.toBeNull();
+    expect(screen.getByRole("navigation", { name: "Project views" })).toHaveAttribute("title", "");
+    fireEvent.pointerDown(conversation, { button: 0, clientX: 80, clientY: 16, pointerId: 11 });
+    fireEvent.pointerMove(conversation, { clientX: 600, clientY: 300, pointerId: 11 });
+    expect(screen.queryByRole("status")).not.toBeInTheDocument();
+    fireEvent.pointerUp(conversation, { clientX: 600, clientY: 300, pointerId: 11 });
+    fireEvent.click(conversation);
+
+    expect(onDrop).not.toHaveBeenCalled();
+    expect(onSelect).toHaveBeenCalledWith("conversation");
+  });
+
   it("cancels an active grip drag on Escape without committing", () => {
     const onDrop = vi.fn();
     const { container } = render(<DragWorkspace layout={splitLayout()} onDrop={onDrop} />);
@@ -1296,10 +1441,6 @@ describe("SplitWorkspace", () => {
   });
 
   describe("the active thread's actions", () => {
-    const openInBridge = {
-      listOpenInApplications: async () => [{ id: "finder", label: "Finder", available: true }],
-      openCodeCheckoutInApplication: async () => undefined,
-    } as never;
     const dev = decodeProjectAction({
       id: crypto.randomUUID(),
       name: "Dev",
@@ -1321,33 +1462,17 @@ describe("SplitWorkspace", () => {
         </>,
       );
     }
-    const openIn = (
-      <OpenInMenu
-        applications={["finder"]}
-        hostBridge={openInBridge}
-        threadId="20000000-0000-4000-8000-000000000001"
-      />
-    );
     const projectActions = <ProjectActionButtons actions={[dev]} onRun={vi.fn()} />;
 
-    it("puts Open in and the Project actions in the active thread's header, and in no other pane's", async () => {
-      renderSplit(
-        <>
-          {openIn}
-          {projectActions}
-        </>,
-      );
+    it("puts the Project actions in the active thread's header, and in no other pane's", () => {
+      renderSplit(projectActions);
       const active = screen.getByRole("region", { name: "Workspace pane: Code task" });
       const resting = screen.getByRole("region", { name: "Workspace pane: Chat 0" });
       const header = active.querySelector(".workspace-pane__header")!;
 
-      const trigger = await screen.findByRole("button", {
-        name: "Open checkout in an application. Default Finder",
-      });
       const group = screen.getByRole("group", { name: "Project actions" });
       const actions = header.querySelector(".workspace-pane__actions");
       expect(actions).not.toBeNull();
-      expect(actions).toContainElement(trigger);
       expect(actions).toContainElement(group);
       // After the title and the thread's own controls, before the drag space.
       const title = within(header as HTMLElement).getByText("Code task");
@@ -1361,7 +1486,7 @@ describe("SplitWorkspace", () => {
       expect(resting.querySelector(".workspace-pane__actions")).toBeNull();
     });
 
-    it("draws Open in and the Project actions in the active thread's header and on the Project's own page, and in no other pane's header", () => {
+    it("draws the Project actions in the active thread's header and on the Project's own page, and in no other pane's header", () => {
       const surfaces = [
         {
           kind: "project" as const,
@@ -1394,30 +1519,6 @@ describe("SplitWorkspace", () => {
         expect(screen.queryByRole("group", { name: "Project actions" })).toBeNull();
         unmount();
       }
-    });
-
-    it("keeps Open in before the Project actions whichever mounts first", async () => {
-      const { rerender } = renderSplit(projectActions);
-      rerender(
-        <>
-          <SplitWorkspace
-            {...splitCallbacks()}
-            activePaneId={secondPaneId}
-            layout={restingSplit(codeThreadTab())}
-            mode="code"
-            renderSurface={(surface) => surface.title}
-          />
-          {projectActions}
-          {openIn}
-        </>,
-      );
-      const trigger = await screen.findByRole("button", {
-        name: "Open checkout in an application. Default Finder",
-      });
-      const group = screen.getByRole("group", { name: "Project actions" });
-      expect(
-        trigger.compareDocumentPosition(group) & Node.DOCUMENT_POSITION_FOLLOWING,
-      ).toBeTruthy();
     });
 
     it("hands the places to the pane that becomes active, and takes them from the one that rests", () => {
@@ -1600,6 +1701,47 @@ describe("a thread header that runs out of room", () => {
     resize();
     expect(header.dataset["nameFolded"]).toBe("true");
   });
+
+  it("counts the hidden breadcrumb slash and its gap before unfolding the Project's name", () => {
+    vi.spyOn(HTMLElement.prototype, "getBoundingClientRect").mockImplementation(
+      function (this: HTMLElement) {
+        const width = this.matches(".workspace-pane__context-name")
+          ? 40
+          : this.matches(".workspace-pane__crumb")
+            ? 6
+            : 0;
+        return { width, height: 28, left: 0, right: width, top: 0, bottom: 28 } as DOMRect;
+      },
+    );
+    render(
+      <SplitWorkspace
+        {...splitCallbacks()}
+        activePaneId={secondPaneId}
+        contextLabel="Octant"
+        layout={restingSplit(codeThreadTab())}
+        mode="code"
+        renderSurface={(surface) => surface.title}
+      />,
+    );
+    const header = document.querySelector<HTMLElement>(
+      '[data-workspace-pane-id="' + String(secondPaneId) + '"] .workspace-pane__header',
+    )!;
+    truncated = true;
+    resize();
+    expect(header.dataset["nameFolded"]).toBe("true");
+
+    // Spare room covers name (40) + mark gap (8) + return margin (8) = 56,
+    // plus part of the slash, but not the full slash (6) + grip gap (8) = 70.
+    // Staying folded prevents oscillating between folded and squeezed frames.
+    truncated = false;
+    free = 62;
+    resize();
+    expect(header.dataset["nameFolded"]).toBe("true");
+
+    free = 70;
+    resize();
+    expect(header.dataset["nameFolded"]).toBeUndefined();
+  });
 });
 
 function DragWorkspace(props: {
@@ -1608,6 +1750,7 @@ function DragWorkspace(props: {
     source: WorkspaceSurfaceDragSource,
     destination: WorkspaceSurfaceDropDestination,
   ) => void;
+  readonly projectViews?: SplitWorkspaceProps["projectViews"];
 }) {
   const drag: WorkspaceSurfaceDragHandle = useWorkspaceSurfaceDrag({ onDrop: props.onDrop });
   const { drag: _stub, ...handlers } = splitCallbacks();
@@ -1616,6 +1759,7 @@ function DragWorkspace(props: {
       {...handlers}
       drag={drag}
       layout={props.layout}
+      {...(props.projectViews === undefined ? {} : { projectViews: props.projectViews })}
       renderSurface={(surface) => surface.title}
     />
   );
@@ -1690,6 +1834,46 @@ describe("SplitWorkspace in a window showing several Projects", () => {
     },
   });
 
+  it("names a Project's page by its Project alone, with its views where a thread's title stands", () => {
+    const projectId = "00000000-0000-4000-8000-000000000972";
+    const page = decodeWorkspaceLayoutNode({
+      kind: "pane",
+      nodeId: "00000000-0000-4000-8000-000000000611",
+      paneId: String(firstPaneId),
+      surface: {
+        kind: "project",
+        id: "00000000-0000-4000-8000-000000000971",
+        projectId,
+        mode: "code",
+        title: "Octant",
+      },
+    });
+    render(
+      <SplitWorkspace
+        {...splitCallbacks()}
+        layout={page}
+        mode="code"
+        projectNamesById={new Map([[projectId, "Octant"]])}
+        projectViews={(surface) =>
+          surface.kind === "project" ? <nav aria-label="Project views" /> : null
+        }
+        renderSurface={() => "The page"}
+      />,
+    );
+
+    // The Project's name stands once, where a thread's header names its
+    // Project, so the row does not shift between a thread and its Project. No
+    // title repeats it and no separator follows it; the views take that place.
+    const grip = document.querySelector<HTMLElement>(".workspace-pane__grip");
+    expect(grip).not.toBeNull();
+    if (grip === null) return;
+    expect(within(grip).getAllByText("Octant")).toHaveLength(1);
+    expect(within(grip).getByText("Octant")).toHaveClass("workspace-pane__context-name");
+    expect(grip.querySelector(".workspace-pane__title")).toBeNull();
+    expect(grip.querySelector(".workspace-pane__crumb")).toBeNull();
+    expect(within(grip).getByRole("navigation", { name: "Project views" })).toBeInTheDocument();
+  });
+
   it("names each pane's own Project, never the lead's for the other pane", () => {
     render(
       <SplitWorkspace
@@ -1709,5 +1893,53 @@ describe("SplitWorkspace in a window showing several Projects", () => {
     expect(within(other).getByText("Other notes")).toBeInTheDocument();
     expect(within(other).queryByText("Lead notes")).toBeNull();
     expect(document.querySelectorAll('[data-mixed-projects="true"]')).toHaveLength(2);
+  });
+
+  it("marks only the true top-left pane across nested splits", () => {
+    const thirdPaneId = decodePaneId("00000000-0000-4000-8000-000000000632");
+    const nestedLayout = decodeWorkspaceLayoutNode({
+      kind: "split",
+      nodeId: "00000000-0000-4000-8000-000000000630",
+      orientation: "horizontal",
+      ratio: 0.6,
+      first: {
+        kind: "split",
+        nodeId: splitNodeId,
+        orientation: "horizontal",
+        ratio: 0.5,
+        first: {
+          kind: "pane",
+          nodeId: "00000000-0000-4000-8000-000000000611",
+          paneId: String(firstPaneId),
+          surface: chatTab(0),
+        },
+        second: {
+          kind: "pane",
+          nodeId: "00000000-0000-4000-8000-000000000621",
+          paneId: String(secondPaneId),
+          surface: chatTab(1),
+        },
+      },
+      second: {
+        kind: "pane",
+        nodeId: "00000000-0000-4000-8000-000000000631",
+        paneId: String(thirdPaneId),
+        surface: chatTab(2),
+      },
+    });
+    render(
+      <SplitWorkspace
+        {...splitCallbacks()}
+        layout={nestedLayout}
+        mode="chat"
+        renderSurface={(surface) => surface.title}
+      />,
+    );
+    const markedPanes = document.querySelectorAll('.workspace-pane[data-top-left-pane="true"]');
+    expect(markedPanes).toHaveLength(1);
+    expect(markedPanes[0]).toHaveAttribute("data-workspace-pane-id", String(firstPaneId));
+    expect(
+      document.querySelector(`[data-workspace-pane-id="${String(thirdPaneId)}"]`),
+    ).not.toHaveAttribute("data-top-left-pane");
   });
 });

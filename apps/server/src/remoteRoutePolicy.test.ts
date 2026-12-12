@@ -1,3 +1,4 @@
+import { CONNECTOR_APP_CALL_PAYLOAD_MAX_BYTES } from "@octant/contracts/connector-apps";
 import { describe, expect, it, vi } from "vitest";
 import { REMOTE_SERVER_PROXY_RELAYED, REMOTE_SERVER_PROXY_RELAYED_HEADER } from "@octant/contracts";
 import { REPOSITORY_BOOTSTRAP_LAND_FILES_MAX_BODY_BYTES } from "@octant/contracts/repository-bootstrap";
@@ -67,6 +68,7 @@ describe("remote route policy", () => {
       "/api/chat/attachments/00000000-0000-4000-8000-000000000001/picture?size=small",
       "/api/work/attachments/picture?thread=t&attachment=a&size=small",
       "/api/code/attachments/picture?thread=t&attachment=a&size=large",
+      "/api/work/attachments/file?thread=t&attachment=a&byteLength=1&digest=d",
     ]) {
       expect(remote.inspect(request(path))).toMatchObject({
         kind: "allow",
@@ -349,6 +351,7 @@ describe("remote route policy", () => {
       { path: "/api/thread-waits?mode=work&threadId=t1", method: "GET" },
       { path: "/api/thread-waits/commands", method: "POST" },
       { path: "/api/work-live-tasks?threadId=t1", method: "GET" },
+      { path: "/api/code-native-sessions/import", method: "POST" },
       { path: "/api/agent-runs/parent-summary?parentThreadId=t1", method: "GET" },
       { path: "/api/agent-runs/cancel", method: "POST" },
       { path: "/api/agent-runs/observed/stop", method: "POST" },
@@ -483,6 +486,27 @@ describe("remote route policy", () => {
     expect(fixture.authenticatedProduct).toHaveBeenCalledTimes(2);
     expect(
       classifyProductAction(new Request(`${origin}/api/access/safe-networks`, { method: "POST" })),
+    ).toBeUndefined();
+  });
+
+  it("forwards playbook reads and commands for a device the host's person paired, and names no catalogued action for any other device", async () => {
+    const fixture = handler();
+    const read = await fixture.route(request("/api/playbooks?threadId=t"));
+    await read.arrayBuffer();
+    const limits = await fixture.route(request("/api/playbooks/limits"));
+    await limits.arrayBuffer();
+    const post = await fixture.route(
+      request("/api/playbooks/commands", {
+        method: "POST",
+        headers: { origin, "sec-fetch-site": "same-origin", "content-type": "application/json" },
+        body: "{}",
+      }),
+    );
+    await post.arrayBuffer();
+    expect([read.status, limits.status, post.status]).toEqual([200, 200, 200]);
+    expect(fixture.authenticatedProduct).toHaveBeenCalledTimes(3);
+    expect(
+      classifyProductAction(new Request(`${origin}/api/playbooks/commands`, { method: "POST" })),
     ).toBeUndefined();
   });
 
@@ -925,6 +949,50 @@ describe("remote route policy", () => {
     expect(response.headers.get("content-security-policy")).toContain("frame-ancestors 'none'");
   });
 
+  it("delivers an attachment file read's sandbox policy to a paired device beside the app's own", async () => {
+    const sandbox = "default-src 'none'; sandbox";
+    const authenticatedProduct = vi.fn(
+      async () =>
+        new Response("%PDF-1.7", {
+          headers: {
+            "content-type": "application/octet-stream",
+            "content-security-policy": sandbox,
+            "x-content-type-options": "nosniff",
+          },
+        }),
+    );
+    const { route } = handler({ authenticatedProduct });
+
+    for (const path of [
+      "/api/chat/attachments/att_1",
+      "/api/work/attachments/file?threadId=thread-1&attachmentId=att_1",
+    ]) {
+      const response = await route(
+        request(path, { headers: { origin, "sec-fetch-site": "same-origin" } }),
+      );
+      expect(response.status).toBe(200);
+      const policies = response.headers.get("content-security-policy") ?? "";
+      expect(policies).toContain(sandbox);
+      expect(policies).toContain("frame-ancestors 'none'");
+      expect(await response.text()).toBe("%PDF-1.7");
+    }
+    expect(authenticatedProduct).toHaveBeenCalledTimes(2);
+  });
+
+  it("gives an ordinary paired-device answer the app's policy alone", async () => {
+    const { route } = handler();
+    const response = await route(
+      request("/api/chat/attachments/att_1", {
+        headers: { origin, "sec-fetch-site": "same-origin" },
+      }),
+    );
+    expect(response.status).toBe(200);
+    expect(response.headers.get("content-security-policy")).toBe(
+      "default-src 'self'; img-src 'self' data: blob:; base-uri 'none'; object-src 'none'; frame-ancestors 'none'; form-action 'self'; media-src 'self' blob:",
+    );
+    await response.arrayBuffer();
+  });
+
   it("releases the concurrency slot after request-body overflow", async () => {
     const fixture = handler({
       policy: policy({ maxConcurrentRequests: 1 }),
@@ -1033,13 +1101,42 @@ describe("remote route policy", () => {
         authenticatedRoutes: [
           {
             id: "secret-store-link",
-            match: { kind: "exact", path: "/api/secret-stores" },
+            match: { kind: "exact", path: "/api/secret-stores/commands" },
             surface: "authenticated-product",
             methods: ["GET", "POST"],
           },
         ],
       }),
     ).toThrow("local-only");
+    expect(() =>
+      createRemoteRoutePolicy({
+        origin,
+        authenticatedRoutes: [
+          {
+            id: "secret-store-settings",
+            match: { kind: "exact", path: "/api/secret-stores/settings" },
+            surface: "authenticated-product",
+            methods: ["GET"],
+          },
+        ],
+      }),
+    ).toThrow("local-only");
+    for (const path of ["/api/credential-requests", "/api/secret-stores/command-bindings"]) {
+      expect(inspect(path, "GET")).toMatchObject({
+        kind: "allow",
+        surface: "authenticated-product",
+      });
+      expect(inspect(path, "POST")).toMatchObject({
+        kind: "allow",
+        surface: "authenticated-product",
+      });
+      expect(classifyProductAction(new Request(`${origin}${path}`, { method: "GET" }))).toBe(
+        undefined,
+      );
+      expect(classifyProductAction(new Request(`${origin}${path}`, { method: "POST" }))).toBe(
+        undefined,
+      );
+    }
   });
 
   it("forwards folder browse and choice for the product dispatch, which admits only the host's own person", () => {
@@ -1551,6 +1648,9 @@ describe("remote route policy", () => {
       ["/api/integrations/linear/accounts", "GET", 16 * 1_024],
       ["/api/integrations/linear/authentication/commands", "POST", 4_096],
       ["/api/integrations/linear/operations", "POST", 512 * 1_024],
+      // A 200 MiB recording, the largest the size limit allows, as base64
+      // inside its JSON answer.
+      ["/api/browser/captures/image", "POST", Math.ceil((200 * 1_024 * 1_024) / 3) * 4 + 4_096],
     ] as const) {
       expect(
         routePolicy.inspect(
@@ -1985,6 +2085,27 @@ describe("remote route policy", () => {
     expect(product).toHaveBeenCalledTimes(2);
   });
 
+  it("carries a connector app's largest call from a paired device as far as the route reads it", () => {
+    const policy = createRemoteRoutePolicy({ origin });
+    for (const path of ["/api/extensions/app-tool-calls", "/api/extensions/app-requests"]) {
+      const appCall = policy.inspect(
+        request(path, {
+          method: "POST",
+          headers: {
+            origin,
+            "sec-fetch-site": "same-origin",
+            "content-type": "application/json",
+            "content-length": String(1_500_000),
+          },
+        }),
+      );
+      expect(appCall).toMatchObject({
+        kind: "allow",
+        maxBodyBytes: 3 * CONNECTOR_APP_CALL_PAYLOAD_MAX_BYTES,
+      });
+    }
+  });
+
   it("preserves explicit high body and response budgets and allows queries on sandbox-restrictions and todos/changes", () => {
     const defaultPolicy = createRemoteRoutePolicy({ origin });
     const sameOriginJson = {
@@ -2049,5 +2170,80 @@ describe("remote route policy", () => {
         }),
       ),
     ).toMatchObject({ kind: "allow" });
+  });
+
+  it("forwards terminal-session handoff and server-project vitals routes for authenticated product dispatch and rejects invalid methods or queries", () => {
+    const routePolicy = createRemoteRoutePolicy({ origin });
+    const inspect = (path: string, method: "GET" | "POST") =>
+      routePolicy.inspect(
+        request(path, {
+          method,
+          headers: {
+            origin,
+            "sec-fetch-site": "same-origin",
+            ...(method === "POST" ? { "content-type": "application/json" } : {}),
+          },
+          ...(method === "POST" ? { body: "{}" } : {}),
+        }),
+      );
+
+    for (const path of ["/api/terminal-sessions/list", "/api/terminal-sessions/history"]) {
+      expect(inspect(path, "POST")).toMatchObject({
+        kind: "allow",
+        surface: "authenticated-product",
+      });
+      expect(inspect(path, "GET")).toMatchObject({ kind: "reject" });
+      expect(inspect(`${path}?projectId=p1`, "POST")).toMatchObject({ kind: "reject" });
+      expect(classifyProductAction(new Request(`${origin}${path}`, { method: "POST" }))).toBe(
+        undefined,
+      );
+    }
+
+    const resources =
+      "/api/server-projects/resources?projectId=00000000-0000-4000-8000-000000000001";
+    expect(inspect(resources, "GET")).toMatchObject({
+      kind: "allow",
+      surface: "authenticated-product",
+    });
+    expect(inspect("/api/server-projects/resources", "POST")).toMatchObject({ kind: "reject" });
+    expect(classifyProductAction(new Request(`${origin}${resources}`, { method: "GET" }))).toBe(
+      undefined,
+    );
+  });
+
+  it("admits paired organization device-code sign-in POST routes while keeping desktop sign-in routes host-local", () => {
+    const defaultPolicy = createRemoteRoutePolicy({ origin });
+    const sameOriginJson = {
+      origin,
+      "sec-fetch-site": "same-origin",
+      "content-type": "application/json",
+    };
+
+    for (const path of [
+      "/api/providers/device-sign-in/begin",
+      "/api/providers/device-sign-in/poll",
+    ]) {
+      expect(
+        defaultPolicy.inspect(request(path, { method: "POST", headers: sameOriginJson })),
+      ).toMatchObject({ kind: "allow", surface: "authenticated-product" });
+      expect(
+        defaultPolicy.inspect(
+          request(path, {
+            method: "GET",
+            headers: { origin, "sec-fetch-site": "same-origin" },
+          }),
+        ),
+      ).toMatchObject({ kind: "reject" });
+      expect(classifyProductAction(request(path, { method: "POST" }))).toBeUndefined();
+    }
+
+    expect(
+      defaultPolicy.inspect(
+        request("/api/desktop/provider-sign-in/begin", {
+          method: "POST",
+          headers: sameOriginJson,
+        }),
+      ),
+    ).toMatchObject({ kind: "reject" });
   });
 });

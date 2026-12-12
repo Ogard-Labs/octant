@@ -245,8 +245,14 @@ way for every provider.
 
 ### The card
 
-A generation asks on a card in the thread, exactly as an image generation does
-under [Image generation and voice](decisions.md#image-generation-and-voice).
+Under Strict a generation asks on a card in the thread, exactly as an image
+generation does under
+[Provider registry: Driver policy, catalog, and accounts](provider-registry.md#driver-policy-catalog-and-accounts). Outside
+Strict no card shows at any level but Plan (maintainer decision, 2026-12-07):
+the host uses the Project's kept choice, else the Settings default, else a
+ready profile the agent names, else the first ready one, with no refusal for
+several ready (maintainer decision, 2026-12-08); the spend ceiling holds. A
+clip made from images keeps the card at every level.
 The card shows:
 
 - the prompt;
@@ -279,8 +285,8 @@ As for images:
   is never swapped for another model.
 
 A routine or goal loop may generate video where its Project keeps a choice,
-since nobody is there to answer a card. Reference images always need the card,
-as for images. Plan refuses, because Plan changes nothing outside the host. A
+since nobody is there to answer a card. Reference images always need the card
+under Strict, as for images. Plan refuses, because Plan changes nothing outside the host. A
 Side Chat never gets the tool.
 
 ### Limits
@@ -381,8 +387,9 @@ which the person sets, like any turn.
   older `.octant-thread.json` format stays readable and remains the response
   for threads without clips and older hosts.
 - Saving a clip as a file uses the same confined, create-only write as an
-  image save, at the turn's level. Plan refuses; Ask first and Auto show a card
-  naming the path; Accept edits and Full access write at once.
+  image save. Plan refuses; under Strict Ask first and Auto show a card naming
+  the path; Accept edits, Full access, and every level outside Strict write at
+  once (maintainer decision, 2026-12-07).
 - The host keeps no copy at the provider where the driver can remove one. As
   soon as the clip is stored, or the job fails or is cancelled, the host calls
   the driver's `forget`, and again during restart recovery. A model that

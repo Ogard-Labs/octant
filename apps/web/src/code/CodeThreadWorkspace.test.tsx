@@ -1,4 +1,5 @@
 import { cleanedUpWorktreeSentence } from "@octant/domain";
+import { WindowConnectionContext } from "../transcript/ThreadConnectionNotice";
 import { writeTurnSendPreference } from "../messageQueue/turnSendPreference";
 import { decodeThreadMessageQueueSnapshot } from "@octant/contracts";
 import { threadImageOfferKey, threadImageOffers } from "../composer/threadImageOffers";
@@ -19,7 +20,8 @@ import userEvent from "@testing-library/user-event";
 import { readFileSync } from "node:fs";
 import { resolve } from "node:path";
 import { StrictMode, useState, type ReactElement } from "react";
-import { describe, expect, it, vi } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
+import { writeComposerSendKey } from "../composer/composerSendKey";
 import { AgentProfileNamesProvider } from "../agentProfile/AgentProfileNames";
 import { ThreadPlanProvider } from "../plan/ThreadPlanContext";
 import { CompactingThread } from "../context/compactionTestSupport";
@@ -43,6 +45,8 @@ async function chooseFromAddMenu(user: ReturnType<typeof userEvent.setup>, name:
   await user.click(await screen.findByRole("button", { name: /^Add attachment/ }));
   await user.click(await screen.findByRole("menuitem", { name }));
 }
+
+afterEach(() => writeComposerSendKey("enter"));
 
 describe("Babysitting a pull request", () => {
   it("requires an explicit PR when one thread is linked to two, and reads the selected target", async () => {
@@ -301,15 +305,21 @@ describe("Code plan proposals", () => {
 });
 
 describe("updated native session tools", () => {
-  it("offers an explicit fresh-session send while retaining the refused Code draft", async () => {
+  it("offers an explicit fresh-session send as a card above the composer while retaining the refused Code draft", async () => {
     const code = controller({
       turnStatus: "waiting",
       turnErrorCategory: "tools-changed",
       turnError: "The saved session has different tools.",
       pendingDraft: "Use updated tools",
     });
-    render(<CodeThreadWorkspace controller={code} threadId={threadId} />);
+    const { container } = render(<CodeThreadWorkspace controller={code} threadId={threadId} />);
     const action = await screen.findByRole("button", { name: "Continue with updated tools" });
+    const card = action.closest(".callout.composer-notice");
+    expect(card).not.toBeNull();
+    expect(card?.closest(".composer-notices")).not.toBeNull();
+    expect(card?.closest(".thread-composer__surface")).toBeNull();
+    expect(action.closest(".callout__actions")).not.toBeNull();
+    expect(container.querySelector(".code-thread-workspace__waiting")).toBeNull();
     expect(screen.getByLabelText("Follow-up message")).toHaveValue("Use updated tools");
     expect(code.sendFollowUp).not.toHaveBeenCalled();
     fireEvent.drop(screen.getByLabelText("Follow-up message"), {
@@ -502,6 +512,68 @@ describe("Code host queue", () => {
     } finally {
       writeTurnSendPreference("steer");
     }
+  });
+
+  it("with ⌘↩ always, ⌘⇧↩ sends the opposite way to While a turn runs", async () => {
+    writeComposerSendKey("mod-enter");
+    writeTurnSendPreference("queue");
+    try {
+      const host = queueTestHost();
+      const user = userEvent.setup();
+      render(
+        <CodeThreadWorkspace
+          messageQueueClient={host}
+          controller={controller({ turnStatus: "running" })}
+          threadId={threadId}
+        />,
+      );
+      const composer = screen.getByLabelText("Follow-up message");
+      await user.type(composer, "Wait for the next turn");
+      // Enter breaks the line and sends nothing.
+      await user.keyboard("{Enter}");
+      expect(host.execute).not.toHaveBeenCalled();
+      await user.keyboard("{Meta>}{Enter}{/Meta}");
+      await waitFor(() => expect(host.execute).toHaveBeenCalledTimes(1));
+      await waitFor(() => expect(composer).toHaveValue(""));
+      await user.type(composer, "Steer this one");
+      await user.keyboard("{Meta>}{Shift>}{Enter}{/Shift}{/Meta}");
+      await waitFor(() => expect(host.execute).toHaveBeenCalledTimes(2));
+      expect(host.execute.mock.calls[0]?.[0]).toMatchObject({ timing: "next-turn" });
+      expect(host.execute.mock.calls[1]?.[0]).not.toHaveProperty("timing");
+    } finally {
+      writeTurnSendPreference("steer");
+    }
+  });
+
+  it("⌘⇧↩ sends the first queued message now, and with none queued sends the other way", async () => {
+    writeComposerSendKey("mod-enter");
+    const host = queueTestHost();
+    const user = userEvent.setup();
+    render(
+      <CodeThreadWorkspace
+        messageQueueClient={host}
+        controller={controller({ turnStatus: "running" })}
+        threadId={threadId}
+      />,
+    );
+    const composer = screen.getByLabelText("Follow-up message");
+    // Nothing is queued: ⌘⇧↩ is the other send, which queues for the next turn.
+    await user.type(composer, "Later");
+    await user.keyboard("{Meta>}{Shift>}{Enter}{/Shift}{/Meta}");
+    await waitFor(() => expect(host.execute).toHaveBeenCalledTimes(1));
+    expect(host.execute.mock.calls[0]?.[0]).toMatchObject({
+      kind: "enqueue",
+      timing: "next-turn",
+    });
+    const queued = host.snapshot({ mode: "code", threadId }).items[0]?.messageId;
+    await screen.findByRole("button", { name: "Send queued message 1 now" });
+
+    // With a message waiting, the same chord sends it now and keeps the draft.
+    await user.type(composer, "More");
+    await user.keyboard("{Meta>}{Shift>}{Enter}{/Shift}{/Meta}");
+    await waitFor(() => expect(host.execute).toHaveBeenCalledTimes(2));
+    expect(host.execute.mock.calls[1]?.[0]).toMatchObject({ kind: "send-now", messageId: queued });
+    expect(composer).toHaveValue("More");
   });
 
   it("queues a message on an idle thread with a paused queue without the running-turn choice", async () => {
@@ -3041,6 +3113,11 @@ describe("CodeThreadWorkspace", () => {
 
     expect(await screen.findByAltText("pasted.png")).toBeInTheDocument();
     expect(putAttachment).toHaveBeenCalledOnce();
+    // The staged picture is a button with a name, and it opens the viewer.
+    await user.click(screen.getByRole("button", { name: "Open pasted.png" }));
+    expect(await screen.findByRole("dialog", { name: "Preview pasted.png" })).toBeVisible();
+    await user.keyboard("{Escape}");
+    await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
 
     await user.click(screen.getByRole("button", { name: "Send follow-up" }));
     // The turn names what the host answered with, never bytes the composer held.
@@ -3270,8 +3347,8 @@ describe("CodeThreadWorkspace", () => {
       />,
     );
     await user.click(screen.getByRole("button", { name: "Provider and model" }));
-    const levels = screen.getByRole("group", { name: "Effort level" });
-    await user.click(within(levels).getByRole("button", { name: "High" }));
+    await user.click(screen.getByRole("button", { name: /^Effort: / }));
+    await user.click(await screen.findByRole("menuitemradio", { name: "High" }));
     expect(execute).toHaveBeenCalledWith({
       kind: "change-code-thread-provider",
       threadId,
@@ -3295,7 +3372,9 @@ describe("CodeThreadWorkspace", () => {
         threadId={threadId}
       />,
     );
-    await user.click(within(levels).getByRole("button", { name: "High" }));
+    // Default asks for no level, so the saved value is cleared.
+    await user.click(screen.getByRole("button", { name: "Effort: High" }));
+    await user.click(await screen.findByRole("menuitemradio", { name: "Default" }));
     await waitFor(() =>
       expect(execute).toHaveBeenLastCalledWith(expect.objectContaining({ modelOptionValues: {} })),
     );
@@ -3387,7 +3466,7 @@ describe("CodeThreadWorkspace", () => {
     expect(mode).toHaveAccessibleName("Mode: Ask first");
     await user.click(mode);
     expect(await screen.findAllByRole("menuitemradio")).toHaveLength(5);
-    await user.click(await screen.findByRole("menuitemradio", { name: "Auto · Recommended" }));
+    await user.click(await screen.findByRole("menuitemradio", { name: "Auto Recommended" }));
     expect(execute).toHaveBeenLastCalledWith({
       kind: "change-code-thread-access",
       threadId,
@@ -3544,6 +3623,280 @@ describe("CodeThreadWorkspace", () => {
       kind: "input",
       requestId: "req-1",
       response: "pnpm",
+    });
+  });
+
+  it("sends an undelivered reason as the next message", async () => {
+    const user = userEvent.setup();
+    const host = queueTestHost();
+    const declineProviderApproval = vi.fn(async () => "not-delivered" as const);
+    const approvalId = "30000000-0000-4000-8000-000000000004" as never;
+    render(
+      <CodeThreadWorkspace
+        controller={controller({
+          turnStatus: "running",
+          declineProviderApproval,
+          providerRequests: [
+            {
+              kind: "approval",
+              approvalId,
+              summary: "terminal: run bun test",
+              answers: { reason: true },
+            },
+          ],
+        })}
+        messageQueueClient={host}
+        threadId={threadId}
+      />,
+    );
+    await user.click(screen.getByRole("button", { name: "Decline with a reason" }));
+    await user.type(
+      screen.getByLabelText("Why you decline, for the agent"),
+      "Run only the web tests.",
+    );
+    await user.click(screen.getByRole("button", { name: "Deny" }));
+    expect(declineProviderApproval).toHaveBeenCalledExactlyOnceWith(
+      approvalId,
+      "Run only the web tests.",
+    );
+    await waitFor(() => expect(host.execute).toHaveBeenCalledOnce());
+    // The person's message, sent as one, but not a typed draft's claim.
+    expect(host.execute.mock.calls[0]?.[0]).toMatchObject({
+      kind: "enqueue",
+      payload: { mode: "code", prompt: "Run only the web tests." },
+    });
+    expect(host.execute.mock.calls[0]?.[0]).not.toHaveProperty("timing");
+    expect(host.execute.mock.calls[0]?.[0]).not.toHaveProperty("payload.typedByPerson");
+  });
+
+  it("sends nothing more when the agent took the reason with the denial", async () => {
+    const user = userEvent.setup();
+    const host = queueTestHost();
+    const declineProviderApproval = vi.fn(async () => "delivered" as const);
+    render(
+      <CodeThreadWorkspace
+        controller={controller({
+          turnStatus: "running",
+          declineProviderApproval,
+          providerRequests: [
+            {
+              kind: "approval",
+              approvalId: "30000000-0000-4000-8000-000000000005" as never,
+              summary: "terminal: run bun test",
+              answers: { reason: true },
+            },
+          ],
+        })}
+        messageQueueClient={host}
+        threadId={threadId}
+      />,
+    );
+    await user.click(screen.getByRole("button", { name: "Decline with a reason" }));
+    await user.type(screen.getByLabelText("Why you decline, for the agent"), "Not this one.");
+    await user.click(screen.getByRole("button", { name: "Deny" }));
+    await waitFor(() => expect(declineProviderApproval).toHaveBeenCalledOnce());
+    expect(host.execute).not.toHaveBeenCalledWith(expect.objectContaining({ kind: "enqueue" }));
+  });
+
+  describe("a message sent now while approvals wait", () => {
+    const withReason = {
+      kind: "approval" as const,
+      approvalId: "30000000-0000-4000-8000-000000000011" as never,
+      summary: "terminal: run bun test",
+      answers: { reason: true as const },
+    };
+    const plain = {
+      kind: "approval" as const,
+      approvalId: "30000000-0000-4000-8000-000000000012" as never,
+      summary: "Use the browser",
+    };
+    const enqueued = (host: ReturnType<typeof queueTestHost>) =>
+      host.execute.mock.calls.filter(([command]) => command.kind === "enqueue");
+
+    it("declines every waiting approval when a message is sent now, with the message as the first one's reason", async () => {
+      const user = userEvent.setup();
+      const host = queueTestHost();
+      const declineProviderApproval = vi.fn(async () => "delivered" as const);
+      const answerProviderRequest = vi.fn(
+        async () => true,
+      ) as CodeController["answerProviderRequest"];
+      render(
+        <CodeThreadWorkspace
+          controller={controller({
+            turnStatus: "running",
+            declineProviderApproval,
+            answerProviderRequest,
+            providerRequests: [plain, withReason],
+          })}
+          messageQueueClient={host}
+          threadId={threadId}
+        />,
+      );
+      const composer = screen.getByLabelText("Follow-up message");
+      await user.type(composer, "Run only the web tests.");
+      await user.click(screen.getByRole("button", { name: "Send into the running turn" }));
+      await waitFor(() => expect(composer).toHaveValue(""));
+      // Each through its own Deny; the first that takes a reason gets the text.
+      expect(answerProviderRequest).toHaveBeenCalledExactlyOnceWith({
+        kind: "approval",
+        approvalId: plain.approvalId,
+        decision: "denied",
+      });
+      expect(declineProviderApproval).toHaveBeenCalledExactlyOnceWith(
+        withReason.approvalId,
+        "Run only the web tests.",
+      );
+      expect(enqueued(host)).toHaveLength(0);
+    });
+
+    it("sends the message after the declines when its reason was not delivered, and not again when it was", async () => {
+      const user = userEvent.setup();
+      for (const outcome of ["not-delivered", "delivered"] as const) {
+        const host = queueTestHost();
+        const declineProviderApproval = vi.fn(async () => outcome);
+        const { unmount } = render(
+          <CodeThreadWorkspace
+            controller={controller({
+              turnStatus: "running",
+              declineProviderApproval,
+              providerRequests: [withReason],
+            })}
+            messageQueueClient={host}
+            threadId={threadId}
+          />,
+        );
+        const composer = screen.getByLabelText("Follow-up message");
+        await user.type(composer, "Not this one.");
+        await user.click(screen.getByRole("button", { name: "Send into the running turn" }));
+        await waitFor(() => expect(composer).toHaveValue(""));
+        expect(declineProviderApproval).toHaveBeenCalledOnce();
+        if (outcome === "delivered") {
+          expect(enqueued(host)).toHaveLength(0);
+        } else {
+          expect(enqueued(host)).toHaveLength(1);
+          expect(enqueued(host)[0]?.[0]).toMatchObject({
+            payload: { mode: "code", prompt: "Not this one." },
+          });
+        }
+        unmount();
+      }
+    });
+
+    it("declines nothing for a message kept for the next turn", async () => {
+      writeTurnSendPreference("queue");
+      try {
+        const user = userEvent.setup();
+        const host = queueTestHost();
+        const declineProviderApproval = vi.fn(async () => "delivered" as const);
+        const answerProviderRequest = vi.fn(
+          async () => true,
+        ) as CodeController["answerProviderRequest"];
+        render(
+          <CodeThreadWorkspace
+            controller={controller({
+              turnStatus: "running",
+              declineProviderApproval,
+              answerProviderRequest,
+              providerRequests: [withReason, plain],
+            })}
+            messageQueueClient={host}
+            threadId={threadId}
+          />,
+        );
+        await user.type(screen.getByLabelText("Follow-up message"), "Later.");
+        await user.click(screen.getByRole("button", { name: "Queue for the next turn" }));
+        await waitFor(() => expect(enqueued(host)).toHaveLength(1));
+        expect(enqueued(host)[0]?.[0]).toMatchObject({ timing: "next-turn" });
+        expect(declineProviderApproval).not.toHaveBeenCalled();
+        expect(answerProviderRequest).not.toHaveBeenCalled();
+      } finally {
+        writeTurnSendPreference("steer");
+      }
+    });
+
+    it("declines nothing for a message that goes into a paused queue", async () => {
+      // The paused queue keeps the message, so it is not sent now.
+      const user = userEvent.setup();
+      const host = queueTestHost();
+      host.publish(
+        decodeThreadMessageQueueSnapshot({
+          scope: { mode: "code", threadId },
+          version: 1,
+          paused: true,
+          items: [],
+        }),
+      );
+      const declineProviderApproval = vi.fn(async () => "delivered" as const);
+      render(
+        <CodeThreadWorkspace
+          controller={controller({
+            turnStatus: "running",
+            declineProviderApproval,
+            providerRequests: [withReason],
+          })}
+          messageQueueClient={host}
+          threadId={threadId}
+        />,
+      );
+      await user.type(screen.getByLabelText("Follow-up message"), "After Resume.");
+      await user.keyboard("{Enter}");
+      await waitFor(() => expect(enqueued(host)).toHaveLength(1));
+      expect(declineProviderApproval).not.toHaveBeenCalled();
+    });
+
+    it("keeps the message in the composer when a decline fails or a new approval arrives", async () => {
+      const user = userEvent.setup();
+      // A denial the host refuses.
+      const refusedHost = queueTestHost();
+      const refused = render(
+        <CodeThreadWorkspace
+          controller={controller({
+            turnStatus: "running",
+            answerProviderRequest: vi.fn(
+              async () => false,
+            ) as CodeController["answerProviderRequest"],
+            providerRequests: [plain],
+          })}
+          messageQueueClient={refusedHost}
+          threadId={threadId}
+        />,
+      );
+      await user.type(screen.getByLabelText("Follow-up message"), "Stop that.");
+      await user.click(screen.getByRole("button", { name: "Send into the running turn" }));
+      expect(await screen.findByText(/could not be declined/)).toBeInTheDocument();
+      expect(screen.getByLabelText("Follow-up message")).toHaveValue("Stop that.");
+      expect(enqueued(refusedHost)).toHaveLength(0);
+      refused.unmount();
+
+      // Another approval arrives while the message declines the first.
+      const host = queueTestHost();
+      const arrived = {
+        kind: "approval" as const,
+        approvalId: "30000000-0000-4000-8000-000000000013" as never,
+        summary: "terminal: rm -rf build",
+      };
+      let rerender: (ui: ReactElement) => void = () => undefined;
+      const declineProviderApproval = vi.fn(async () => {
+        rerender(workspace([withReason, arrived]));
+        return "not-delivered" as const;
+      });
+      const workspace = (providerRequests: CodeController["providerRequests"]) => (
+        <CodeThreadWorkspace
+          controller={controller({
+            turnStatus: "running",
+            declineProviderApproval,
+            providerRequests,
+          })}
+          messageQueueClient={host}
+          threadId={threadId}
+        />
+      );
+      ({ rerender } = render(workspace([withReason])));
+      await user.type(screen.getByLabelText("Follow-up message"), "Stop that.");
+      await user.click(screen.getByRole("button", { name: "Send into the running turn" }));
+      expect(await screen.findByText(/could not be declined/)).toBeInTheDocument();
+      expect(screen.getByLabelText("Follow-up message")).toHaveValue("Stop that.");
+      expect(enqueued(host)).toHaveLength(0);
     });
   });
 
@@ -3732,9 +4085,22 @@ describe("CodeThreadWorkspace", () => {
   });
 
   it("marks a provider handoff between replayed assistant turns", () => {
+    const base = controller();
+    const view = base.activeView!;
     render(
       <CodeThreadWorkspace
-        controller={controller({
+        controller={{
+          ...base,
+          // The thread stays on the provider of its last reply, so the only
+          // boundary is the recorded one in the transcript.
+          activeView: {
+            ...view,
+            thread: {
+              ...view.thread,
+              providerInstanceId: alternateProviderId,
+              modelId: alternateModelId,
+            },
+          },
           conversation: [
             {
               id: "turn:assistant-one",
@@ -3753,7 +4119,7 @@ describe("CodeThreadWorkspace", () => {
               status: "completed",
             },
           ],
-        })}
+        }}
         providerGroups={[providerGroup(), alternateProviderGroup()]}
         threadId={threadId}
       />,
@@ -4115,12 +4481,219 @@ describe("CodeThreadWorkspace", () => {
       />,
     );
 
-    const disclosure = screen.getByText(/Your next message starts a new session on/);
-    expect(disclosure).toHaveTextContent("hidden reasoning and the");
-    // It stays until the next message, so it is a card that wraps, not the
-    // one-line passing message.
-    expect(disclosure.closest(".composer-notice")).not.toBeNull();
-    expect(disclosure.closest(".composer-progress")).toBeNull();
+    const note = within(document.querySelector(".composer-handoff") as HTMLElement).getByText(
+      /Your next message starts a new session/,
+    );
+    expect(note).toHaveTextContent("hidden reasoning and the previous session do not carry over");
+    // It is the transcript's own boundary above the box, not a notice card and
+    // not the one-line passing message, which cut it in a narrow pane.
+    const boundary = note.closest(".transcript-handoff");
+    expect(boundary).toHaveAttribute("data-handoff-pending", "true");
+    expect(boundary?.closest(".composer-handoff")).not.toBeNull();
+    expect(note.closest(".composer-notice")).toBeNull();
+    expect(note.closest(".composer-progress")).toBeNull();
+    expect(
+      within(boundary as HTMLElement).getByRole("separator", {
+        hidden: true,
+        name: /^Context handoff from /,
+      }),
+    ).toBeInTheDocument();
+    // Said once, by the status region that describes the prompt.
+    expect(document.querySelector(".composer-input")).toHaveAccessibleDescription(
+      /Context handoff from .*\. Your next message starts a new session\./,
+    );
+  });
+
+  it("does not draw the boundary under a message that is already crossing it", () => {
+    // The switching turn is running and its handoff is not journaled yet, so
+    // the last finished reply still names the old provider. The message above
+    // is the one crossing the boundary, not the next one.
+    const base = controller({ turnStatus: "running" });
+    const view = base.activeView!;
+    render(
+      <CodeThreadWorkspace
+        controller={{
+          ...base,
+          activeView: {
+            ...view,
+            thread: {
+              ...view.thread,
+              providerInstanceId: alternateProviderId,
+              modelId: alternateModelId,
+            },
+          },
+          conversation: [
+            {
+              id: "turn:assistant-one",
+              role: "assistant",
+              text: "The first pass is complete.",
+              providerInstanceId: providerId,
+              modelId,
+              status: "completed",
+            },
+            { id: "turn:user-two", role: "user", text: "Take over on provider two." },
+          ],
+        }}
+        providerGroups={[providerGroup(), alternateProviderGroup()]}
+        threadId={threadId}
+      />,
+    );
+
+    expect(document.querySelector(".composer-handoff")).toBeNull();
+    expect(screen.queryByText(/Your next message starts a new session/)).not.toBeInTheDocument();
+  });
+
+  it("says before sending that a thread moved to another account of its provider may keep its session", () => {
+    const base = controller();
+    const view = base.activeView!;
+    const account = (group: PickerGroup, displayName: string): PickerGroup =>
+      ({ ...group, instance: { ...group.instance, driverKind: "claude", displayName } }) as never;
+    render(
+      <CodeThreadWorkspace
+        controller={{
+          ...base,
+          activeView: {
+            ...view,
+            thread: {
+              ...view.thread,
+              providerInstanceId: alternateProviderId,
+              modelId: alternateModelId,
+            },
+          },
+          conversation: [
+            {
+              id: "turn:assistant-one",
+              role: "assistant",
+              text: "The first pass is complete.",
+              providerInstanceId: providerId,
+              modelId,
+              status: "completed",
+            },
+          ],
+        }}
+        providerGroups={[
+          account(providerGroup(), "Claude Personal"),
+          account(alternateProviderGroup(), "Claude Work"),
+        ]}
+        threadId={threadId}
+      />,
+    );
+
+    const boundary = document.querySelector<HTMLElement>(".composer-handoff");
+    expect(boundary).not.toBeNull();
+    const note = within(boundary as HTMLElement).getByText(
+      /Your next message continues on the new account/,
+    );
+    expect(note).toHaveTextContent("The provider's own session is copied there when it can be");
+    const separator = within(boundary as HTMLElement).getByRole("separator", {
+      hidden: true,
+      name: "Context handoff from Claude Personal — Model One to Claude Work — Model Two",
+    });
+    expect(separator).toHaveTextContent("Claude Personal · Model One");
+    expect(separator).toHaveTextContent("Claude Work · Model Two");
+    expect(screen.queryByText(/starts a new session/)).not.toBeInTheDocument();
+  });
+
+  it("promises a copied session on another account only to a thread that holds one here: not to a fork that has run no turn of its own, one rewound since its last session, or one moved into its own worktree", async () => {
+    const user = userEvent.setup();
+    const base = controller();
+    const view = base.activeView!;
+    // Both accounts list both models, as two accounts of one provider do.
+    const models = [providerGroup(), alternateProviderGroup()].flatMap(
+      (group) => group.sections[0]?.models ?? [],
+    );
+    const account = (group: PickerGroup, displayName: string): PickerGroup =>
+      ({
+        ...group,
+        instance: { ...group.instance, driverKind: "claude", displayName, enabled: true },
+        sections: [{ ...group.sections[0], models }],
+      }) as never;
+    const workspace = (
+      reply: Partial<CodeController["conversation"][number]>,
+      state: Partial<CodeController>,
+    ) => (
+      <CodeThreadWorkspace
+        controller={{
+          ...base,
+          ...state,
+          activeView: {
+            ...view,
+            thread: {
+              ...view.thread,
+              providerInstanceId: alternateProviderId,
+              modelId: alternateModelId,
+            },
+          },
+          conversation: [
+            {
+              id: "turn:assistant-one",
+              role: "assistant",
+              text: "The first pass is complete.",
+              providerInstanceId: providerId,
+              modelId,
+              status: "completed",
+              ...reply,
+            },
+          ],
+        }}
+        providerGroups={[
+          account(providerGroup(), "Claude Personal"),
+          account(alternateProviderGroup(), "Claude Work"),
+        ]}
+        threadId={threadId}
+      />
+    );
+    const dialogSentence = async () => {
+      await chooseFromAddMenu(user, "Thread info");
+      await user.click(await screen.findByRole("button", { name: "This thread's account" }));
+      await user.click(await screen.findByRole("menuitem", { name: "Move to account…" }));
+      return screen.findByText(/handed over as text/);
+    };
+
+    // The reply shown is the source's: its session stays with the source, and
+    // the host starts the fork's first session from text, as Forked context.
+    const fork = render(workspace({ sourceThreadId: "source-thread" as never }, {}));
+    const forked = document.querySelector<HTMLElement>(".composer-handoff");
+    expect(
+      within(forked as HTMLElement).getByRole("separator", {
+        hidden: true,
+        name: "Forked context from Claude Personal — Model One to Claude Work — Model Two",
+      }),
+    ).toBeInTheDocument();
+    expect(forked).toHaveTextContent("The forked conversation goes as text");
+    expect(forked).not.toHaveTextContent("copied");
+    expect(await dialogSentence()).not.toHaveTextContent("copied");
+    fork.unmount();
+
+    // The thread's own reply, on the checkout it is still on, left a session
+    // the host can copy.
+    const own = render(workspace({ checkoutId: view.thread.checkoutId }, {}));
+    expect(document.querySelector(".composer-handoff")).toHaveTextContent(
+      "The provider's own session is copied there when it can be",
+    );
+    own.unmount();
+
+    // A rewound thread's session still holds the removed turns, so the host
+    // neither resumes nor copies it.
+    const rewind = render(workspace({}, { rewoundAfterSession: true }));
+    const rewound = document.querySelector<HTMLElement>(".composer-handoff");
+    expect(rewound).toHaveTextContent("Your next message starts a new session");
+    expect(rewound).not.toHaveTextContent("copied");
+    expect(await dialogSentence()).not.toHaveTextContent("copied");
+    rewind.unmount();
+
+    // Moved into its own worktree, the thread left its session with the
+    // folder it ran in: the host starts a new one from text on any account,
+    // also on the one that reply ran on.
+    render(workspace({ checkoutId: "another-checkout" as never }, {}));
+    const moved = document.querySelector<HTMLElement>(".composer-handoff");
+    expect(moved).toHaveTextContent("Your next message starts a new session");
+    expect(moved).not.toHaveTextContent("copied");
+    const text = await dialogSentence();
+    expect(text).toHaveTextContent(
+      "Your next message starts a new session on the account you pick",
+    );
+    expect(text).not.toHaveTextContent("copied");
   });
 
   it("warns before sending that a thread switched to a model its provider cannot carry the session onto starts a new session", () => {
@@ -4153,7 +4726,9 @@ describe("CodeThreadWorkspace", () => {
       />,
     );
 
-    expect(screen.getByText(/Your next message starts a new session on/)).toBeInTheDocument();
+    expect(document.querySelector(".composer-handoff")).toHaveTextContent(
+      /Your next message starts a new session/,
+    );
   });
 
   it("does not warn of a new session when the provider can carry its session on to the new model", () => {
@@ -4189,7 +4764,7 @@ describe("CodeThreadWorkspace", () => {
       />,
     );
 
-    expect(screen.queryByText(/Your next message starts a new session on/)).not.toBeInTheDocument();
+    expect(screen.queryByText(/Your next message starts a new session/)).not.toBeInTheDocument();
   });
 
   it("does not promise another new session after a switching turn opened one and then stopped", () => {
@@ -4249,13 +4824,19 @@ describe("CodeThreadWorkspace", () => {
       />,
     );
 
-    expect(screen.queryByText(/Your next message starts a new session on/)).not.toBeInTheDocument();
+    expect(screen.queryByText(/Your next message starts a new session/)).not.toBeInTheDocument();
   });
 
   it("labels a model-only switch as a model switch rather than a provider handoff", () => {
+    const base = controller();
+    const view = base.activeView!;
     render(
       <CodeThreadWorkspace
-        controller={controller({
+        controller={{
+          ...base,
+          // The thread stays on the model of its last reply, so nothing is
+          // pending above the composer.
+          activeView: { ...view, thread: { ...view.thread, modelId: alternateModelId } },
           conversation: [
             {
               id: "turn:assistant-one",
@@ -4274,7 +4855,7 @@ describe("CodeThreadWorkspace", () => {
               status: "completed",
             },
           ],
-        })}
+        }}
         providerGroups={[providerGroup()]}
         threadId={threadId}
       />,
@@ -4650,6 +5231,27 @@ describe("CodeThreadWorkspace", () => {
       />,
     );
     expect(screen.getByRole("heading", { name: "Code is disconnected" })).toBeVisible();
+  });
+
+  it("leaves a paired computer's lost connection to the thread's own notice, not the window's", () => {
+    const report = vi.fn(() => () => undefined);
+    render(
+      <WindowConnectionContext value={{ report, recovered: vi.fn() }}>
+        <CodeThreadWorkspace
+          controller={{ ...controller(), status: "disconnected", retry: vi.fn() }}
+          pairedDevice
+          threadId={threadId}
+        />
+      </WindowConnectionContext>,
+    );
+
+    expect(report).not.toHaveBeenCalled();
+    expect(screen.getByTestId("thread-connection-notice")).toHaveTextContent(
+      "Can't reach this computer",
+    );
+    expect(screen.getByRole("region", { name: "Code thread" })).not.toHaveAttribute(
+      "data-connection-lost",
+    );
   });
 
   it("shows the historical provider binding and terminal state for replayed turns", () => {
@@ -5377,4 +5979,85 @@ it("refuses a native folder as an attachment when the desktop extraction bridge 
   const input = screen.getByRole("textbox", { name: "Follow-up message" });
   fireEvent.drop(input, { dataTransfer: nativeFolderTransfer() });
   expect(await screen.findByText(/Folder drops need the desktop app/)).toBeVisible();
+});
+
+it("sends the selected disposable desktop lease as computerUseDestination from the Code composer", async () => {
+  const user = userEvent.setup();
+  const leaseA = "90000000-0000-4000-8000-0000000000a1";
+  const leaseB = "90000000-0000-4000-8000-0000000000b2";
+  const sendFollowUp = vi.fn<(...args: ReadonlyArray<unknown>) => Promise<boolean>>(
+    async () => true,
+  );
+  const desktopPaneClient = {
+    request: vi.fn(async () => ({
+      status: "overview" as const,
+      hostScreen: true as const,
+      leases: [
+        {
+          leaseId: leaseA as never,
+          owner: { mode: "code" as const, threadId: String(threadId) },
+          providerId: "e2b" as never,
+          locality: "cloud" as const,
+          billed: true,
+          state: "ready" as const,
+          requestedAt: "2026-12-11T14:00:00.000Z" as never,
+          updatedAt: "2026-12-11T14:00:00.000Z" as never,
+          expiresAt: "2026-12-11T15:00:00.000Z" as never,
+          maximumExpiresAt: "2026-12-11T18:00:00.000Z" as never,
+          idleMinutes: 15,
+        },
+        {
+          leaseId: leaseB as never,
+          owner: { mode: "code" as const, threadId: String(threadId) },
+          providerId: "host-local" as never,
+          locality: "host-local" as const,
+          billed: false,
+          state: "ready" as const,
+          requestedAt: "2026-12-11T14:05:00.000Z" as never,
+          updatedAt: "2026-12-11T14:05:00.000Z" as never,
+          expiresAt: "2026-12-11T15:05:00.000Z" as never,
+          maximumExpiresAt: "2026-12-11T18:05:00.000Z" as never,
+          idleMinutes: 15,
+        },
+      ],
+      providers: [
+        {
+          providerId: "e2b" as never,
+          displayName: "E2B",
+          locality: "cloud" as const,
+          billed: true,
+        },
+        {
+          providerId: "host-local" as never,
+          displayName: "This host",
+          locality: "host-local" as const,
+          billed: false,
+        },
+      ],
+      start: { status: "refused" as const, reason: "lease-limit" as const },
+    })),
+  };
+
+  render(
+    <CodeThreadWorkspace
+      controller={controller({ sendFollowUp })}
+      desktopPaneClient={desktopPaneClient}
+      threadId={threadId}
+    />,
+  );
+
+  const picker = await screen.findByRole("combobox", { name: "Computer destination" });
+  expect(picker).toHaveTextContent("This Mac");
+  await user.click(picker);
+  await user.click(await screen.findByRole("option", { name: "Desktop 2 · This host" }));
+
+  const composer = screen.getByLabelText("Follow-up message");
+  await user.type(composer, "click the second desktop");
+  await user.click(screen.getByRole("button", { name: "Send follow-up" }));
+
+  expect(sendFollowUp).toHaveBeenCalledTimes(1);
+  expect(sendFollowUp.mock.calls[0]?.[15]).toEqual({
+    kind: "desktop-lease",
+    leaseId: leaseB,
+  });
 });

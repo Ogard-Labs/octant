@@ -1,5 +1,5 @@
-import { readFileSync } from "node:fs";
-import { join } from "node:path";
+import { readdirSync, readFileSync } from "node:fs";
+import { join, relative } from "node:path";
 import {
   contrastRatio,
   DEFAULT_DARK_TOKENS,
@@ -324,15 +324,16 @@ describe.each(["dark", "light"] as const)("text on a desktop float in %s", (sche
     }
   });
 
-  it("draws the chosen reasoning segment in an ink that reads on its wash", () => {
+  it("keeps a model setting's value readable on its row at rest and lit", () => {
     const menu = float(scheme);
-    const tray = menu.child(declarations(octant, ".segmented"));
-    const chosen = tray.child(
-      declarations(octant, ".segment"),
-      declarations(octant, '.segment[aria-pressed="true"]'),
-      declarations(styles, '.composer-model-picker__segments > .segment[aria-pressed="true"]'),
-    );
-    expect(score(chosen, [chosen, tray, menu], page())).toBeGreaterThanOrEqual(TEXT);
+    const footer = menu.child(declarations(styles, ".composer-model-picker__settings"));
+    const rest = footer.child(declarations(styles, ".composer-model-picker__setting-row"));
+    const value = metaRun(styles, ".composer-model-picker__setting-value");
+    expect(score(rest.child(value), [footer, menu], page())).toBeGreaterThanOrEqual(TEXT);
+    for (const state of [":hover:not(:disabled)", '[aria-expanded="true"]']) {
+      const lit = rest.child(declarations(styles, `.composer-model-picker__setting-row${state}`));
+      expect(score(lit.child(value), [lit, footer, menu], page())).toBeGreaterThanOrEqual(TEXT);
+    }
   });
 
   it("keeps a highlighted menu row's shortcut readable and its check mark visible", () => {
@@ -487,12 +488,6 @@ describe.each(["dark", "light"] as const)("meta on a lit row on the page in %s",
       ],
       [environment, "button.environment-link:hover", environment, ".environment-row__detail"],
       [
-        environment,
-        "button.environment-card__toggle:hover",
-        environment,
-        ".environment-card__summary",
-      ],
-      [
         bootstrap,
         ".repo-bootstrap-dialog__file-row:hover",
         bootstrap,
@@ -537,16 +532,20 @@ describe.each(["dark", "light"] as const)("meta on a lit row on the page in %s",
  */
 describe.each(["dark", "light"] as const)("text on a card that asks in %s", (scheme) => {
   function card(): Box {
-    // The floats' roles and the card's own material, in the order they are written.
-    return root(scheme).child(declarations(components, ".ask-card:not(.canvas-choice *)"));
+    // The card's semantic tokens, the floats' roles, and the card's own material.
+    return root(scheme).child(
+      declarations(askCards, ".ask-card"),
+      declarations(components, ".ask-card:not(.canvas-choice *)"),
+    );
   }
 
   it("keeps the kind, the question, the reason, the place, where and the call readable", () => {
     const panel = card();
     const page = parseColor(root(scheme).get("--octant-workspace"));
     const head = panel.child(declarations(askCards, ".ask-card__head"));
+    const badge = head.child(declarations(askCards, ".ask-card__badge"));
     const scores = {
-      kind: score(head, [panel], page),
+      kind: score(badge, [badge, panel], page),
       place: score(head.child(declarations(askCards, ".ask-card__place")), [panel], page),
       question: score(panel.child(declarations(askCards, ".ask-card__title")), [panel], page),
       reason: score(panel.child(declarations(askCards, ".ask-card__reason")), [panel], page),
@@ -564,16 +563,16 @@ describe.each(["dark", "light"] as const)("text on a card that asks in %s", (sch
   it("keeps a question's option descriptions, its Other… row, headers and limits readable, lit or not", () => {
     const panel = card();
     const page = parseColor(root(scheme).get("--octant-workspace"));
-    const option = declarations(octant, ".questionnaire__option");
-    const description = declarations(octant, ".questionnaire__option-description");
-    const other = declarations(octant, ".questionnaire__opener .questionnaire__option-text");
+    const option = declarations(askCards, ".questionnaire__option");
+    const description = declarations(askCards, ".questionnaire__option-description");
+    const other = declarations(askCards, ".questionnaire__opener .questionnaire__option-text");
     const resting = panel.child(option);
     // A row under the pointer or chosen is a wash or a step of ink, and the
     // quiet words on it take the row's own ink: in the secondary ink they read
     // 4.4:1 and 3.9:1 on the dark float.
     const lit = (state: string, text: ReadonlyMap<string, string>, quiet: string) => {
-      const row = panel.child(option, declarations(octant, `.questionnaire__option${state}`));
-      return score(row.child(text, declarations(octant, quiet)), [row, panel], page);
+      const row = panel.child(option, declarations(askCards, `.questionnaire__option${state}`));
+      return score(row.child(text, declarations(askCards, quiet)), [row, panel], page);
     };
     const pointed = ":not(.questionnaire__field):hover";
     const scores = {
@@ -600,7 +599,7 @@ describe.each(["dark", "light"] as const)("text on a card that asks in %s", (sch
       limit: score(
         panel.child(
           metaRun(octant, ".provider-question-card__progress"),
-          declarations(octant, ".questionnaire__hint"),
+          declarations(askCards, ".questionnaire__hint"),
         ),
         [panel],
         page,
@@ -608,6 +607,53 @@ describe.each(["dark", "light"] as const)("text on a card that asks in %s", (sch
     };
     for (const [part, ratio] of Object.entries(scores)) {
       expect(ratio, part).toBeGreaterThanOrEqual(TEXT);
+    }
+  });
+});
+
+function collectStylesheets(dir: string): ReadonlyArray<string> {
+  const files: string[] = [];
+  for (const entry of readdirSync(dir, { withFileTypes: true })) {
+    const full = join(dir, entry.name);
+    if (entry.isDirectory()) {
+      files.push(...collectStylesheets(full));
+    } else if (entry.isFile() && entry.name.endsWith(".css")) {
+      files.push(full);
+    }
+  }
+  return files;
+}
+
+describe("web accent text contrast", () => {
+  it("routes all CSS color declarations through the readable accent-fg role instead of the fill token", () => {
+    const offenders: string[] = [];
+    for (const file of collectStylesheets(src)) {
+      const css = readFileSync(file, "utf8").replace(/\/\*[\s\S]*?\*\//g, "");
+      if (/(?:^|[;{\s])color:\s*[^;]*var\(--oct(?:ant)?-accent(?:\)|,)/m.test(css)) {
+        offenders.push(relative(src, file));
+      }
+    }
+    expect(offenders).toEqual([]);
+
+    for (const [scheme, tokens] of [
+      ["dark", DEFAULT_DARK_TOKENS],
+      ["light", DEFAULT_LIGHT_TOKENS],
+    ] as const) {
+      const accentText = tokens["accent-text"];
+      const workspace = tokens.workspace;
+      const floating = tokens.floating;
+      expect(accentText, `${scheme} accent-text`).toBeDefined();
+      expect(workspace, `${scheme} workspace`).toBeDefined();
+      expect(floating, `${scheme} floating`).toBeDefined();
+      if (accentText === undefined || workspace === undefined || floating === undefined) continue;
+      expect(
+        contrastRatio(accentText, workspace),
+        `${scheme} accent-text on workspace`,
+      ).toBeGreaterThanOrEqual(TEXT);
+      expect(
+        contrastRatio(accentText, floating),
+        `${scheme} accent-text on floating`,
+      ).toBeGreaterThanOrEqual(TEXT);
     }
   });
 });

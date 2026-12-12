@@ -23,7 +23,16 @@ import {
   decodeAgentResultSteered,
   decodeThreadMessageSteered,
 } from "@octant/contracts";
-import type { AgentResultSteered, ThreadMessageSteered } from "@octant/contracts";
+import type {
+  AgentResultSteered,
+  HelperQuestionSteered,
+  ThreadMessageSteered,
+} from "@octant/contracts";
+import {
+  HELPER_QUESTION_STEERING_AGGREGATE_TYPE,
+  helperQuestionSteeredFrom,
+  withHelperQuestionSteered,
+} from "../agentRun/helperQuestionSteeredRecord";
 import {
   AGENT_RESULT_STEERED,
   AGENT_RESULT_STEERING_AGGREGATE_TYPE,
@@ -179,6 +188,7 @@ export class WorkTurnProjection {
         ...(accepted.toolCatalogHandoff === undefined
           ? {}
           : { toolCatalogHandoff: accepted.toolCatalogHandoff }),
+        ...(accepted.freshContext === true ? { freshContext: true } : {}),
         requestId: accepted.requestId,
         threadId: accepted.threadId,
         turnId: accepted.turnId,
@@ -290,6 +300,18 @@ export class WorkTurnProjection {
     const steeredResults = withAgentResultSteered(current.steeredResults, record);
     if (steeredResults === current.steeredResults) return;
     this.#byRequest.set(current.requestId, decodeWorkTurnState({ ...current, steeredResults }));
+  }
+
+  /** A helper's question steered into one of this thread's turns; see `applySteered`. */
+  applySteeredQuestion(record: HelperQuestionSteered): void {
+    const requestId = this.#byThread
+      .get(String(record.threadId))
+      ?.find((candidate) => String(candidate) === record.turnKey);
+    const current = requestId === undefined ? undefined : this.#byRequest.get(requestId);
+    if (current === undefined) return;
+    const steeredQuestions = withHelperQuestionSteered(current.steeredQuestions, record);
+    if (steeredQuestions === current.steeredQuestions) return;
+    this.#byRequest.set(current.requestId, decodeWorkTurnState({ ...current, steeredQuestions }));
   }
 
   /**
@@ -600,6 +622,24 @@ export function hydrateWorkTurnProjectionFromJournal(input: {
     if (steeredResults !== "ok") {
       input.projection.clear();
       return steeredResults;
+    }
+    const steeredQuestions = hydrateJournalProjection({
+      replay: input.replay,
+      aggregateType: HELPER_QUESTION_STEERING_AGGREGATE_TYPE,
+      ...(input.maxScan === undefined ? {} : { maxScan: input.maxScan }),
+      apply: (event) => {
+        if (
+          event.aggregateType !== undefined &&
+          event.aggregateType !== HELPER_QUESTION_STEERING_AGGREGATE_TYPE
+        )
+          return;
+        const record = helperQuestionSteeredFrom(event);
+        if (record !== undefined) input.projection.applySteeredQuestion(record);
+      },
+    });
+    if (steeredQuestions !== "ok") {
+      input.projection.clear();
+      return steeredQuestions;
     }
     return "ok";
   } catch (error) {

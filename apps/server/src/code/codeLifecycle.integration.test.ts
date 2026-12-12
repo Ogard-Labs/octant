@@ -14,7 +14,6 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import {
   ActorId,
-  CodeOperationEventFrame,
   CodeRuntimeWorkUpdated,
   decodeCodeCheckoutId,
   decodeCodeCheckoutIdentity,
@@ -24,6 +23,7 @@ import {
   decodeCodeThreadId,
   type WindowId,
 } from "@octant/contracts";
+import { CodeOperationEventFrame } from "@octant/contracts/code-operation-events";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { AggregateHeadsProjection } from "../persistence/aggregateHeadsProjection";
 import { EventRegistry } from "../persistence/eventRegistry";

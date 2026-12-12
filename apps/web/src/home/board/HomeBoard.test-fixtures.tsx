@@ -148,6 +148,26 @@ export function boardSources(overrides: Partial<HomeBoardSources> = {}): HomeBoa
       now: NOW,
       onStartFix: vi.fn(),
     },
+    repositories: {
+      availability: { status: "unavailable", sentence: "GitHub is off." },
+      client: undefined,
+      localRepositoryKeys: new Set(),
+      onClone: vi.fn(),
+    },
+    branchesToPush: {
+      availability: {
+        status: "unavailable",
+        sentence: "Branches with work to push are only checked on this computer.",
+      },
+      read: undefined,
+      onPush: vi.fn(),
+    },
+    pinnedThreads: {
+      threads: [],
+      projectNames: new Map(),
+      onOpenThread: vi.fn(),
+      onOpenList: vi.fn(),
+    },
     turns: undefined,
     activity: undefined,
     onOpenUsage: vi.fn(),

@@ -1,4 +1,7 @@
 import {
+  automationIsFollowUp,
+  automationRunsInThread,
+  AUTOMATION_WEBHOOK_INTEGRATION_ID,
   decodeAutomationCommand,
   decodeAutomationId,
   decodeAutomationRunReportedResult,
@@ -8,25 +11,37 @@ import {
   MAX_AUTOMATION_RUN_RESULT_SUMMARY_BYTES,
   MAX_AUTOMATION_TASK_PROMPT_LENGTH,
   MAX_CODE_OPERATION_SUMMARY_BYTES,
+  MAX_THREAD_WAKEUP_PROMPT_CHARACTERS,
   ROUTINES_TOOL_NAME,
   type AutomationCommand,
   type AutomationCommandResult,
   type AutomationDefinition,
   type AutomationId,
+  type AutomationEventSourceChoice,
+  type AutomationIntegrationEventTrigger,
   type AutomationRun,
   type AutomationRunReference,
   type AutomationRunReportedResult,
+  type AutomationThreadId,
   type HostId,
   type OctantMode,
   type ProviderExecutionPolicy,
   type ProviderToolDefinition,
   type WindowId,
+  type WorkAccess,
 } from "@octant/contracts";
 import {
+  decideEventTriggerFromAgent,
   decideRoutineChangeRequest,
   decideRoutineRunResultReport,
   isRoutineVisibleToTurn,
+  routineRunLevels,
+  routineRunLevelName,
+  routineRunsAboveCaller,
+  triggerWithoutWebhookEndpoint,
+  workAccessOfPosture,
   type RoutineAgentTurn,
+  type RoutineRunLevel,
 } from "@octant/domain";
 import type {
   ExternalContentIngestionResult,
@@ -38,7 +53,23 @@ import type { AutomationEventSourcePreparation } from "./automationEventSources"
 import { AutomationEventStoreError, type AutomationEventStore } from "./automationEventStore";
 import type { AutomationFileSourcePreparation } from "./automationFileSourceAuthority";
 import type { AutomationProjection } from "./automationProjection";
+import type { SchedulePullRequestMerge } from "../wakeups/pullRequestMergeTool";
+import {
+  agentEventSourceListing,
+  cardLine,
+  readAgentEventFilters,
+  resolveAgentEventTrigger,
+  type AgentEventSourceListing,
+  type AgentEventTrigger,
+  type AgentEventTriggerRequest,
+} from "./agentEventTriggers";
 import type { RoutineProposalService } from "./routineProposalService";
+import {
+  readWebhookRoutineInputs,
+  webhookRoutineInputProperties,
+  webhookRoutineKeysRefusal,
+  webhookRoutineKeysSummary,
+} from "./webhookRoutineInputs";
 
 const LIST_LIMIT = 50;
 const RECENT_RUNS = 10;
@@ -46,53 +77,74 @@ const MAX_REASON_LENGTH = 500;
 /** A run's version moves while it runs; a report retries a racing append this many times. */
 const REPORT_ATTEMPTS = 3;
 
-export const routinesDefinition: ProviderToolDefinition = {
-  name: ROUTINES_TOOL_NAME,
-  description: [
-    "See this Project's routines and runs, pause, resume, update, delete/archive, or run one now, or report how a routine's run went.",
-    'operation "help" explains each operation and its limits. Creating a new routine is octant_propose_routine.',
-  ].join(" "),
-  inputSchema: {
-    type: "object",
-    properties: {
-      operation: {
-        type: "string",
-        enum: [
-          "help",
-          "list",
-          "get",
-          "pause",
-          "resume",
-          "update",
-          "archive",
-          "delete",
-          "run-now",
-          "report-result",
-        ],
+function routineToolDefinition(work: boolean): ProviderToolDefinition {
+  return {
+    name: ROUTINES_TOOL_NAME,
+    description: [
+      "Inspect and manage Project routines and runs, or report a result.",
+      ...(work ? ["watch-merge resumes this thread once after a PR merges."] : []),
+      "Use help for operations or octant_propose_routine for creation.",
+    ].join(" "),
+    inputSchema: {
+      type: "object",
+      properties: {
+        operation: {
+          type: "string",
+          enum: [
+            "help",
+            "list",
+            "get",
+            "sources",
+            "pause",
+            "resume",
+            "update",
+            "archive",
+            "delete",
+            "run-now",
+            "report-result",
+            ...(work ? ["watch-merge"] : []),
+          ],
+        },
+        ...(work
+          ? {
+              repository: { type: "string", description: "owner/name, for watch-merge." },
+              number: { type: "integer", minimum: 1 },
+              base: { type: "string", description: "Required merge branch." },
+            }
+          : {}),
+        source: { type: "string" },
+        filters: { type: "object", additionalProperties: { type: "string" } },
+        routineId: { type: "string" },
+        name: { type: "string" },
+        prompt: { type: "string" },
+        enabled: { type: "boolean" },
+        everyMinutes: { type: "integer", minimum: 1, maximum: 43_200 },
+        inThread: { type: "boolean" },
+        ...webhookRoutineInputProperties(true),
+        reason: { type: "string", maxLength: MAX_REASON_LENGTH },
+        outcome: {
+          type: "string",
+          enum: ["succeeded", "nothing-to-do", "needs-attention", "failed"],
+        },
+        summary: { type: "string", maxLength: MAX_AUTOMATION_RUN_RESULT_SUMMARY_BYTES },
       },
-      routineId: { type: "string" },
-      name: { type: "string" },
-      prompt: { type: "string" },
-      enabled: { type: "boolean" },
-      everyMinutes: { type: "integer", minimum: 1, maximum: 43_200 },
-      reason: { type: "string", maxLength: MAX_REASON_LENGTH },
-      outcome: {
-        type: "string",
-        enum: ["succeeded", "nothing-to-do", "needs-attention", "failed"],
-      },
-      summary: { type: "string", maxLength: MAX_AUTOMATION_RUN_RESULT_SUMMARY_BYTES },
+      required: ["operation"],
+      additionalProperties: false,
     },
-    required: ["operation"],
-    additionalProperties: false,
-  },
-};
+  };
+}
+export const routinesDefinition = routineToolDefinition(false);
+export const workRoutinesDefinition = routineToolDefinition(true);
 
 const HELP = [
   "list: this Project's routines of this thread's kind, each with its schedule, state, latest run, and whether it is this thread's own (proposedHere, startedThisThread, runningThisTurn).",
   "get { routineId }: one routine's prompt, schedule, and its most recent runs, with any result a run reported.",
-  "pause / resume / archive / delete { routineId, reason? }: pause, resume, or archive/delete a routine. Refused in Plan and in host-started routine runs; asks the person below Full access.",
-  "update { routineId, name?, prompt?, enabled?, everyMinutes? }: update only the given fields of a routine. Refused in Plan and host-started runs; asks below Full access.",
-  "run-now { routineId }: trigger a routine to run immediately, returning its started run/thread info. Refused in Plan and host-started runs; asks below Full access.",
+  "pause / archive { routineId, reason? }: pause or archive this thread's own routine (one proposed here or whose run started this thread). Refused in Plan and in host-started routine runs; no card outside Strict; under Strict it waits for the person's card at every level.",
+  "resume / delete { routineId, reason? }: resume or archive any routine of this Project and thread kind. Refused in Plan and in host-started routine runs; no card outside Strict; under Strict asks below Full access.",
+  "update { routineId, name?, prompt?, enabled?, everyMinutes?, inThread?, webhookConditions?, webhookFoldSeconds?, webhookFoldBy?, webhookMaxAgeMinutes?, webhookReplayKey? }: update only the given fields of a routine. inThread true makes each run a turn in this thread (a one-time routine becomes a follow-up here); false gives it a new thread per run. The webhook fields apply to a webhook routine: webhookConditions replaces every condition ([] clears them), null clears another, and the change needs no re-arm. Refused in Plan and host-started runs; no card outside Strict; under Strict asks below Full access.",
+  "sources: the event sources an agent may set, each with its id and the fields its filters take.",
+  "update { routineId, source?, filters? }: change an event routine's trigger (filters replace the whole set; values checked by the source); it re-arms (refused while a run is active): held events are skipped, its allowance restored, and the next check is a quiet baseline. No card outside Plan and Strict; Strict asks at every level.",
+  "run-now { routineId }: trigger a routine to run immediately, returning its started run/thread info. Refused in Plan and host-started runs; no card outside Strict; under Strict asks below Full access.",
   `report-result { outcome, summary }: only in a turn a routine's run started. Records how the run went (succeeded, nothing-to-do, needs-attention, failed) with a summary of at most ${MAX_AUTOMATION_RUN_RESULT_SUMMARY_BYTES} bytes.`,
 ].join("\n");
 
@@ -107,6 +159,8 @@ export interface RoutineManagementServiceDeps {
       readonly fileSource?: AutomationFileSourcePreparation;
       readonly eventSource?: AutomationEventSourcePreparation;
     },
+    /** The thread a routine moves into: always the calling thread, which the host knows. */
+    threadTarget?: { readonly threadId: AutomationThreadId },
   ) => AutomationCommandResult;
   readonly prepareEventSource?: (input: {
     readonly command: Extract<AutomationCommand, { readonly kind: "update-automation" }>;
@@ -118,6 +172,8 @@ export interface RoutineManagementServiceDeps {
     readonly current: () => boolean;
     readonly signal: AbortSignal;
   }) => Promise<AutomationFileSourcePreparation>;
+  /** Every enabled provider's event source choices; absent, agent event triggers are refused. */
+  readonly eventSourceChoices?: () => Promise<ReadonlyArray<AutomationEventSourceChoice>>;
   readonly offerRun: (input: {
     readonly definition: AutomationDefinition;
     readonly run: AutomationRun;
@@ -147,14 +203,107 @@ export function createRoutineManagementOperations(
   });
 
   return {
-    update: async ({ windowId, routine, name, prompt, enabled, everyMinutes }) => {
+    ...(deps.eventSourceChoices === undefined
+      ? {}
+      : {
+          eventSources: async () =>
+            agentEventSourceListing(await (deps.eventSourceChoices?.() ?? Promise.resolve([]))),
+        }),
+    resolveEventTrigger: async (routine, request) =>
+      routine.trigger.kind !== "integration-event" || deps.eventSourceChoices === undefined
+        ? {
+            status: "refused",
+            message: "Only a routine on an event source an agent may set takes source and filters.",
+          }
+        : resolveAgentEventTrigger(await deps.eventSourceChoices(), request, routine.trigger),
+    update: async ({
+      windowId,
+      threadId,
+      routine,
+      name,
+      prompt,
+      enabled,
+      everyMinutes,
+      inThread,
+      filters,
+      eventTrigger,
+    }) => {
       if (!deps.historyAvailable()) return unavailable;
       const principal = principalOf(windowId);
       let current = deps.getDefinition(routine.id) ?? routine;
+      // An edited trigger saves as the person's Review and Re-arm does: a
+      // fresh quiet baseline, held items skipped, the allowance restored.
+      let editedTrigger: AutomationIntegrationEventTrigger | undefined;
+      if (eventTrigger !== undefined) {
+        // An interval would replace the trigger these fields edit, and the
+        // person's card would show both.
+        if (everyMinutes !== undefined)
+          return {
+            status: "refused",
+            message: "Change the schedule or the event trigger, not both in one edit.",
+          };
+        if (current.trigger.kind !== "integration-event" || deps.eventSourceChoices === undefined)
+          return {
+            status: "refused",
+            message: "Only a routine on an event source an agent may set takes source and filters.",
+          };
+        const built = resolveAgentEventTrigger(
+          await deps.eventSourceChoices(),
+          eventTrigger,
+          current.trigger,
+        );
+        if (built.status === "refused") return built;
+        // The stored identity and label belong to the old selection; binding
+        // the edited one sets both again.
+        editedTrigger = {
+          kind: "integration-event",
+          integrationId: built.integrationId,
+          sourceId: built.sourceId,
+          filters: built.filters,
+          pollMinutes: current.trigger.pollMinutes,
+          ...(current.trigger.automaticStartLimit === undefined
+            ? {}
+            : { automaticStartLimit: current.trigger.automaticStartLimit }),
+          ...(current.trigger.pendingLimit === undefined
+            ? {}
+            : { pendingLimit: current.trigger.pendingLimit }),
+        };
+        // The trigger was resolved against the routine as read above; a save
+        // made while the choices were read would be overwritten.
+        const latest = deps.getDefinition(routine.id);
+        if (latest !== undefined && latest.version !== current.version)
+          return {
+            status: "refused",
+            message: "The routine changed while this edit was prepared. Read it again and retry.",
+          };
+      }
       const hasDefinitionChange =
-        name !== undefined || prompt !== undefined || everyMinutes !== undefined;
+        name !== undefined ||
+        prompt !== undefined ||
+        everyMinutes !== undefined ||
+        inThread !== undefined ||
+        filters !== undefined ||
+        editedTrigger !== undefined;
+      // Only a move into the calling thread names a thread, and only that one:
+      // the agent never picks another thread for a routine (maintainer
+      // decision, 2026-12-07).
+      if (inThread === true && threadId === undefined)
+        return {
+          status: "refused",
+          message: "Only a thread's own turn can move a routine into it.",
+        };
+      const threadTarget =
+        inThread === true &&
+        threadId !== undefined &&
+        (current.targetPolicy !== "same-thread" ||
+          String(current.originThreadId) !== String(threadId))
+          ? { threadId }
+          : undefined;
       let updateCommand: AutomationCommand | undefined;
       if (hasDefinitionChange) {
+        if (filters !== undefined && current.trigger.kind !== "integration-event") {
+          return { status: "refused", message: "This routine has no event source keys to change." };
+        }
         const nextTrigger =
           everyMinutes !== undefined
             ? {
@@ -162,7 +311,10 @@ export function createRoutineManagementOperations(
                 anchorAt: new Date(now() + everyMinutes * 60_000).toISOString(),
                 intervalMinutes: everyMinutes,
               }
-            : current.trigger;
+            : (editedTrigger ??
+              (filters !== undefined && current.trigger.kind === "integration-event"
+                ? { ...current.trigger, filters }
+                : current.trigger));
         try {
           updateCommand = decodeAutomationCommand({
             kind: "update-automation",
@@ -182,12 +334,30 @@ export function createRoutineManagementOperations(
               authorityProfile: current.authorityProfile,
               deliveryTarget: current.deliveryTarget,
               trigger: nextTrigger,
+              // A one-time routine moved in may still say "skip" here. A
+              // command's draft is not held to the follow-up rule; the command
+              // service saves the move as a follow-up that runs once.
               missedRunPolicy: current.missedRunPolicy,
-              targetPolicy: current.targetPolicy,
+              targetPolicy:
+                inThread === undefined
+                  ? current.targetPolicy
+                  : inThread
+                    ? "same-thread"
+                    : "new-thread",
               ...(current.projectLevel === undefined ? {} : { projectLevel: current.projectLevel }),
               ...(current.runLevel === undefined ? {} : { runLevel: current.runLevel }),
               ...(current.agentMerge === undefined ? {} : { agentMerge: current.agentMerge }),
+              // A fresh session per run belongs to a routine in its thread.
+              ...(current.sessionPolicy === undefined || inThread === false
+                ? {}
+                : { sessionPolicy: current.sessionPolicy }),
+              // So does a playbook, which runs in its coordinator thread.
+              ...(current.playbookName === undefined || inThread === false
+                ? {}
+                : { playbookName: current.playbookName }),
             },
+            ...(threadTarget === undefined ? {} : { targetThreadId: threadTarget.threadId }),
+            ...(editedTrigger === undefined ? {} : { rearmEvents: true }),
           });
         } catch (error) {
           return {
@@ -267,6 +437,7 @@ export function createRoutineManagementOperations(
                 ...(fileSource === undefined ? {} : { fileSource }),
                 ...(eventSource === undefined ? {} : { eventSource }),
               },
+          threadTarget,
         );
         if (updateRes.kind === "automation-command-failed") {
           return { status: "refused", message: updateRes.message };
@@ -375,11 +546,18 @@ export function createRoutineManagementOperations(
 export interface RoutineManagementPort {
   readonly update: (input: {
     readonly windowId: WindowId;
+    /** The calling thread, where `inThread: true` binds the routine. */
+    readonly threadId?: AutomationThreadId;
     readonly routine: AutomationDefinition;
     readonly name?: string;
     readonly prompt?: string;
     readonly enabled?: boolean;
     readonly everyMinutes?: number;
+    readonly inThread?: boolean;
+    /** An integration-event routine's whole set of trigger keys; saved with no re-arm. */
+    readonly filters?: Readonly<Record<string, string>>;
+    /** An agent-settable event trigger's source or filters; saved with a re-arm. */
+    readonly eventTrigger?: AgentEventTriggerRequest;
     readonly signal?: AbortSignal;
   }) => Promise<
     { readonly status: "updated" } | { readonly status: "refused"; readonly message: string }
@@ -406,9 +584,21 @@ export interface RoutineManagementPort {
     | { readonly status: "started"; readonly runId: string; readonly threadId?: string }
     | { readonly status: "refused"; readonly message: string }
   >;
+  /** The event sources an agent may set; absent where no provider offers any. */
+  readonly eventSources?: () => Promise<ReadonlyArray<AgentEventSourceListing>>;
+  /** An edit of a routine's event trigger, resolved as `update` would save it. */
+  readonly resolveEventTrigger?: (
+    routine: AutomationDefinition,
+    request: AgentEventTriggerRequest,
+  ) => Promise<AgentEventTrigger>;
+  /**
+   * Asks the person in the thread. `personOnly` holds the allow to a local
+   * window or a device the person paired at Full, as their own commands are.
+   */
   readonly askConfirm?: (
     summary: string,
     signal?: AbortSignal,
+    options?: { readonly personOnly?: true },
   ) => Promise<"approved" | "denied" | "cancelled" | "expired" | "unavailable">;
 }
 
@@ -422,9 +612,57 @@ export interface RoutineToolPorts {
   readonly store: Pick<AutomationEventStore, "appendRunResultReported">;
   readonly changes: Pick<RoutineProposalService, "requestChange">;
   readonly management?: RoutineManagementPort;
+  /** The level a thread runs at now, in the routine's mode; absent where it cannot be read. */
+  readonly readThreadLevel?: (input: {
+    readonly mode: OctantMode;
+    readonly threadId: string;
+  }) => WorkAccess | undefined;
+  /** The level a Project's new threads start at now; absent where it cannot be read. */
+  readonly readProjectLevel?: (input: {
+    readonly mode: OctantMode;
+    readonly projectId: string;
+  }) => WorkAccess | undefined;
 }
 
 type ToolOutcome = Awaited<ReturnType<AppManagedToolSet["execute"]>>;
+
+/**
+ * Every level a routine's runs take now, or would take placed in or out of
+ * the given thread. Both the routine tools and the wait-on-thread proposal
+ * read it, so arming a routine with no card meets the same above-the-caller
+ * check as running or resuming it.
+ */
+export function readRoutineRunLevels(
+  routine: AutomationDefinition,
+  ports: Pick<RoutineToolPorts, "readThreadLevel" | "readProjectLevel">,
+  placement?: { readonly inThread: boolean; readonly threadId: string },
+): ReadonlyArray<RoutineRunLevel> {
+  const inThread =
+    placement === undefined ? routine.targetPolicy === "same-thread" : placement.inThread;
+  const threadId =
+    placement?.inThread === true ? placement.threadId : routine.originThreadId?.toString();
+  return routineRunLevels({
+    routine: {
+      mode: routine.mode,
+      targetPolicy: inThread ? "same-thread" : "new-thread",
+      ...(routine.runLevel === undefined ? {} : { runLevel: routine.runLevel }),
+      ...(routine.projectLevel === undefined ? {} : { projectLevel: routine.projectLevel }),
+      // Read only where it counts: a Work routine in new threads with no level.
+      capturedExecutionPolicy:
+        routine.mode === "work" && routine.runLevel === undefined
+          ? routine.authorityProfile.effective.executionPolicy
+          : "approval-gated",
+    },
+    threadLevel:
+      inThread && threadId !== undefined
+        ? ports.readThreadLevel?.({ mode: routine.mode, threadId })
+        : undefined,
+    projectLevel: ports.readProjectLevel?.({
+      mode: routine.mode,
+      projectId: String(routine.projectId),
+    }),
+  });
+}
 
 function refused(reason: string, message: string): ToolOutcome {
   return { result: { status: "refused", reason, message }, isError: true };
@@ -433,9 +671,13 @@ function refused(reason: string, message: string): ToolOutcome {
 /**
  * The routine tools for one Work or Code thread's turn. Reads show the
  * routines a thread like this one could have made, in its own Project and
- * mode. A pause or archive is only asked: it waits for the person in the
+ * mode. Octant's own tools show no card outside Strict (maintainer decision,
+ * 2026-12-07), so there a pause or archive of this thread's own routine, and a
+ * resume, update, delete or run now, runs at once for the turn's window. Under
+ * Strict a pause or archive is only asked: it waits for the person in the
  * thread, and their confirmation is their own pause or archive through the
- * ordinary Automation command path, never this tool's. A result is reported
+ * ordinary Automation command path, never this tool's; the others ask below
+ * Full access. A result is reported
  * only by the turn the dispatcher started for that run, which the host names
  * explicitly, so no other turn can write one. Chat is never offered the tool.
  */
@@ -449,6 +691,17 @@ export function createRoutineTools(input: {
   /** Work and Code: the turn's posture when a call runs. Plan asks for nothing. */
   readonly readPosture?: () => ProviderExecutionPolicy | undefined;
   /**
+   * The turn's level in full, Auto included, when a call runs. Absent, the
+   * posture stands for it, Ask first for an approval-gated one.
+   */
+  readonly readCallerLevel?: () => WorkAccess | undefined;
+  /**
+   * Whether this thread runs under Strict, read when a call runs. The tool
+   * shows a card only there. Absent reads as Strict, so a host that cannot
+   * tell asks.
+   */
+  readonly readStrict?: () => boolean;
+  /**
    * Whether this turn runs as the host rather than for a person: a routine's
    * run, a usage-limit resume, a child's result. Nobody is there to confirm.
    */
@@ -456,6 +709,7 @@ export function createRoutineTools(input: {
   /** The run the dispatcher started this turn for; absent for every other turn. */
   readonly routineRun?: AutomationRunReference;
   readonly routines: RoutineToolPorts;
+  readonly scheduleMerge?: SchedulePullRequestMerge;
   /** Marks the thread before a read's routines and runs reach the model. */
   readonly recordExternalContentIngestion: (
     input: RecordExternalContentIngestionInput,
@@ -479,6 +733,14 @@ export function createRoutineTools(input: {
     hostStarted: input.isAutomationOrigin,
     plan: input.readPosture?.() === "plan",
   });
+  const strict = () => input.readStrict?.() !== false;
+  /**
+   * A change waits for the person under Strict, and also where the turn's
+   * level cannot be read: Plan cannot then be ruled out, and Plan changes no
+   * routine. A Work thread with no running turn reads no level.
+   */
+  const waitsForThePerson = (posture: ProviderExecutionPolicy | undefined) =>
+    strict() || posture === undefined;
   const { projection } = input.routines;
   /** The routine whose run started this thread, from the run journal. */
   const startedThisThreadBy = () => projection.runForThread(input.thread.id)?.automationId;
@@ -496,14 +758,124 @@ export function createRoutineTools(input: {
     return routine !== undefined && isRoutineVisibleToTurn(routine, turn()) ? routine : undefined;
   };
 
+  /**
+   * Every level the routine's runs take now, or would take placed in or out
+   * of this thread.
+   */
+  const runLevels = (
+    routine: AutomationDefinition,
+    placement?: { readonly inThread: boolean },
+  ): ReadonlyArray<RoutineRunLevel> =>
+    readRoutineRunLevels(
+      routine,
+      input.routines,
+      placement === undefined ? undefined : { ...placement, threadId: input.thread.id },
+    );
+  const callerLevel = (): WorkAccess | undefined => {
+    const level = input.readCallerLevel?.();
+    if (level !== undefined) return level;
+    const posture = input.readPosture?.();
+    return posture === undefined ? undefined : workAccessOfPosture(posture);
+  };
+  /**
+   * A routine's trigger as this turn may see it: a webhook routine's endpoint,
+   * which names its public URL, only to a turn at or above every level its
+   * runs take.
+   */
+  const shownTrigger = (routine: AutomationDefinition) => {
+    const withheld = triggerWithoutWebhookEndpoint(routine.trigger);
+    if (withheld === routine.trigger) return routine.trigger;
+    const caller = callerLevel();
+    return caller !== undefined && !routineRunsAboveCaller({ levels: runLevels(routine), caller })
+      ? routine.trigger
+      : withheld;
+  };
+
+  const shownSummaryTrigger = (summary: {
+    readonly id: AutomationId;
+    readonly trigger: AutomationDefinition["trigger"];
+  }) => {
+    if (triggerWithoutWebhookEndpoint(summary.trigger) === summary.trigger) return summary.trigger;
+    const routine = projection.getDefinition(summary.id);
+    return routine === undefined
+      ? triggerWithoutWebhookEndpoint(summary.trigger)
+      : shownTrigger(routine);
+  };
+
   const set: AppManagedToolSet = {
-    definitions: [routinesDefinition],
+    definitions: [mode === "work" ? workRoutinesDefinition : routinesDefinition],
     execute: async ({ inputJson, signal }) => {
       if (signal?.aborted) return refused("tool-interrupted", "The turn was cancelled.");
       const fields = parseFields(inputJson);
       if (fields === undefined)
         return refused("invalid-input", "The tool input must be a JSON object.");
       switch (fields.get("operation")) {
+        case "watch-merge": {
+          if (mode !== "work" || input.scheduleMerge === undefined) {
+            return refused("unsupported", "This Work thread cannot watch a pull request.");
+          }
+          if (input.isAutomationOrigin)
+            return refused(
+              "automation-recursion",
+              "A host-started turn cannot start another watch.",
+            );
+          const posture = input.readPosture?.();
+          if (posture === "plan" || posture === undefined)
+            return refused("thread-unavailable", "This thread cannot schedule a follow-up now.");
+          const repository = text(fields, "repository");
+          const number = fields.get("number");
+          const prompt = text(fields, "prompt");
+          const baseBranch = text(fields, "base");
+          if (
+            !repository ||
+            typeof number !== "number" ||
+            !Number.isSafeInteger(number) ||
+            number <= 0 ||
+            !prompt ||
+            prompt.length > MAX_THREAD_WAKEUP_PROMPT_CHARACTERS ||
+            (fields.has("base") && !baseBranch)
+          ) {
+            return refused(
+              "invalid-input",
+              "watch-merge needs repository (owner/name), a positive PR number, the prompt to resume, and an optional base branch.",
+            );
+          }
+          if (strict() && posture !== "full-access") {
+            const summary = `Resume this thread when ${repository}#${number} merges${baseBranch ? ` into ${baseBranch}` : ""}?\n${prompt}`;
+            if (new TextEncoder().encode(summary).byteLength > MAX_CODE_OPERATION_SUMMARY_BYTES) {
+              return refused(
+                "approval-too-large",
+                "Shorten the follow-up so it fits in the confirmation.",
+              );
+            }
+            const answer = await input.routines.management?.askConfirm?.(summary, signal);
+            if (answer !== "approved")
+              return refused("watch-not-approved", "This follow-up needs the person's approval.");
+            const current = input.readPosture?.();
+            if (signal?.aborted || current === undefined || current === "plan") {
+              return refused("tool-interrupted", "The turn can no longer schedule a follow-up.");
+            }
+          }
+          const outcome = await input.scheduleMerge({
+            mode,
+            threadId: input.thread.id,
+            current: () => input.readPosture?.() === posture,
+            repository,
+            number,
+            prompt,
+            ...(baseBranch ? { baseBranch } : {}),
+            ...(signal === undefined ? {} : { signal }),
+          });
+          return outcome.status === "scheduled"
+            ? { result: { status: "watching", repository, number, wakeupId: outcome.wakeup.id } }
+            : refused("pull-request-merge-follow-up-refused", outcome.reason);
+        }
+        case "sources": {
+          const eventSources = input.routines.management?.eventSources;
+          if (eventSources === undefined)
+            return refused("unsupported", "No event source an agent may set is offered here.");
+          return { result: { sources: await eventSources() } };
+        }
         case "list": {
           const page = projection.listSummaries({
             hostId: input.routines.hostId,
@@ -520,9 +892,10 @@ export function createRoutineTools(input: {
                   routineId: String(summary.id),
                   name: summary.displayName,
                   lifecycle: summary.lifecycle,
-                  schedule: summary.trigger,
+                  schedule: shownSummaryTrigger(summary),
                   nextDueAt: summary.nextDueAt,
-                  followUp: summary.targetPolicy === "same-thread",
+                  followUp: automationIsFollowUp(summary),
+                  ...(automationRunsInThread(summary) ? { inThread: true } : {}),
                   ...flags(summary, startedBy),
                   ...(latest === undefined ? {} : { latestRun: runView(latest, input.routineRun) }),
                 };
@@ -542,10 +915,11 @@ export function createRoutineTools(input: {
               name: routine.displayName,
               prompt: routine.taskPrompt,
               lifecycle: routine.lifecycle,
-              schedule: routine.trigger,
+              schedule: shownTrigger(routine),
               nextDueAt: routine.nextDueAt,
               missedRuns: routine.missedRunPolicy,
-              followUp: routine.targetPolicy === "same-thread",
+              followUp: automationIsFollowUp(routine),
+              ...(automationRunsInThread(routine) ? { inThread: true } : {}),
               ...flags(routine, startedThisThreadBy()),
               recentRuns: projection
                 .listRuns({ automationId: routine.id, limit: RECENT_RUNS })
@@ -573,6 +947,27 @@ export function createRoutineTools(input: {
           if (routine === undefined) {
             return refused("routine-unavailable", "No routine with that id is in this Project.");
           }
+          if (!waitsForThePerson(input.readPosture?.())) {
+            const management = input.routines.management;
+            if (management === undefined) {
+              return refused("unsupported", `Routine ${change} is unavailable on this host.`);
+            }
+            const target = {
+              windowId: input.windowId,
+              routine,
+              ...(signal === undefined ? {} : { signal }),
+            };
+            if (change === "pause") {
+              const paused = await management.update({ ...target, enabled: false });
+              return paused.status === "updated"
+                ? { result: { status: "paused", routineId: String(routine.id) } }
+                : refused("not-changed", paused.message);
+            }
+            const archived = await management.deleteRoutine(target);
+            return archived.status === "deleted"
+              ? { result: { status: "archived", routineId: String(routine.id) } }
+              : refused("not-changed", archived.message);
+          }
           const outcome = await input.routines.changes.requestChange({
             windowId: input.windowId,
             request: {
@@ -582,7 +977,7 @@ export function createRoutineTools(input: {
               automationId: routine.id,
               change,
               displayName: routine.displayName,
-              ...(routine.targetPolicy === undefined ? {} : { targetPolicy: routine.targetPolicy }),
+              ...(automationIsFollowUp(routine) ? { targetPolicy: "same-thread" as const } : {}),
               expectedVersion: routine.version,
               ...(reason === "" ? {} : { reason }),
             },
@@ -646,6 +1041,9 @@ export function createRoutineTools(input: {
                 readonly prompt?: string;
                 readonly enabled?: boolean;
                 readonly everyMinutes?: number;
+                readonly inThread?: boolean;
+                readonly filters?: Readonly<Record<string, string>>;
+                readonly eventTrigger?: AgentEventTriggerRequest;
               }
             | undefined;
           if (op === "update") {
@@ -653,6 +1051,17 @@ export function createRoutineTools(input: {
             const rawPrompt = fields.get("prompt");
             const rawEnabled = fields.get("enabled");
             const rawEvery = fields.get("everyMinutes");
+            const rawInThread = fields.get("inThread");
+            if (rawInThread !== undefined && typeof rawInThread !== "boolean") {
+              return refused("invalid-input", "inThread is true or false.");
+            }
+            // Moving a routine that waits on a thread is the person's alone.
+            if (rawInThread !== undefined && routine.trigger.kind === "thread-finished") {
+              return refused(
+                "invalid-input",
+                "Only the person can move a routine that waits on another thread.",
+              );
+            }
             if (
               (rawName !== undefined &&
                 (typeof rawName !== "string" ||
@@ -671,15 +1080,58 @@ export function createRoutineTools(input: {
             ) {
               return refused("invalid-input", "Invalid update fields for routine.");
             }
+            const webhookInputs = readWebhookRoutineInputs(fields);
+            if (webhookInputs.status === "invalid") {
+              return refused("invalid-input", webhookInputs.message);
+            }
+            let filters: Readonly<Record<string, string>> | undefined;
+            if (webhookInputs.status === "read") {
+              const trigger = routine.trigger;
+              if (
+                trigger.kind !== "integration-event" ||
+                trigger.integrationId !== AUTOMATION_WEBHOOK_INTEGRATION_ID
+              ) {
+                return refused(
+                  "invalid-input",
+                  "The webhook fields apply only to a routine whose trigger is a webhook.",
+                );
+              }
+              filters = webhookInputs.apply(trigger.filters);
+              const keysRefusal = webhookRoutineKeysRefusal(filters);
+              if (keysRefusal !== undefined) {
+                return refused(keysRefusal.reason, keysRefusal.message);
+              }
+            }
+            const rawSource = fields.get("source");
+            const eventFilters = readAgentEventFilters(fields.get("filters"));
+            if (
+              eventFilters === null ||
+              (rawSource !== undefined &&
+                (typeof rawSource !== "string" || rawSource.trim() === ""))
+            )
+              return refused(
+                "invalid-input",
+                "source is an id octant_routines sources lists, and filters maps field ids to text.",
+              );
+            const eventTrigger: AgentEventTriggerRequest | undefined =
+              rawSource === undefined && eventFilters === undefined
+                ? undefined
+                : {
+                    ...(typeof rawSource === "string" ? { source: rawSource.trim() } : {}),
+                    ...(eventFilters === undefined ? {} : { filters: eventFilters }),
+                  };
             if (
               rawName === undefined &&
               rawPrompt === undefined &&
               rawEnabled === undefined &&
-              rawEvery === undefined
+              rawEvery === undefined &&
+              rawInThread === undefined &&
+              filters === undefined &&
+              eventTrigger === undefined
             ) {
               return refused(
                 "invalid-input",
-                "update requires at least one of name, prompt, enabled, or everyMinutes.",
+                "update requires at least one of name, prompt, enabled, everyMinutes, inThread, a webhook field, source, or filters.",
               );
             }
             updateFields = {
@@ -687,10 +1139,71 @@ export function createRoutineTools(input: {
               ...(typeof rawPrompt === "string" ? { prompt: rawPrompt.trim() } : {}),
               ...(typeof rawEnabled === "boolean" ? { enabled: rawEnabled } : {}),
               ...(typeof rawEvery === "number" ? { everyMinutes: rawEvery } : {}),
+              ...(typeof rawInThread === "boolean" ? { inThread: rawInThread } : {}),
+              ...(filters === undefined ? {} : { filters }),
+              ...(eventTrigger === undefined ? {} : { eventTrigger }),
             };
           }
+          // The edited trigger is resolved as the save will resolve it, so an
+          // edit the source refuses asks nothing, and the card shows the
+          // whole resulting trigger, filters carried over from the routine
+          // included. The save resolves it again against the routine as it
+          // then stands.
+          let resolvedTrigger: Extract<AgentEventTrigger, { status: "ok" }> | undefined;
+          if (updateFields?.eventTrigger !== undefined) {
+            if (management.resolveEventTrigger === undefined)
+              return refused("unsupported", "Event triggers cannot be changed on this host.");
+            const resolved = await management.resolveEventTrigger(
+              routine,
+              updateFields.eventTrigger,
+            );
+            if (resolved.status === "refused") return refused("invalid-input", resolved.message);
+            resolvedTrigger = resolved;
+          }
+          // A change to what a run does, when or where it runs, sets work
+          // going at the routine's levels: above the agent's own that is a
+          // lowered guardrail, which the person allows and the journal
+          // records with who allowed it, so it asks at every level outside
+          // Strict too. Renaming, pausing and deleting stay as they were.
+          const changesTheRun =
+            op === "resume" ||
+            op === "run-now" ||
+            (updateFields !== undefined &&
+              (updateFields.prompt !== undefined ||
+                updateFields.everyMinutes !== undefined ||
+                updateFields.inThread !== undefined ||
+                updateFields.filters !== undefined ||
+                updateFields.eventTrigger !== undefined ||
+                updateFields.enabled === true));
+          const caller = callerLevel();
+          const levelsNow = runLevels(routine);
+          const levelsAfter =
+            updateFields?.inThread === undefined
+              ? levelsNow
+              : runLevels(routine, { inThread: updateFields.inThread });
+          const aboveCaller =
+            changesTheRun &&
+            (caller === undefined ||
+              routineRunsAboveCaller({ levels: levelsNow, caller }) ||
+              routineRunsAboveCaller({ levels: levelsAfter, caller }));
+          // A device paired below Full may not change, resume or run a routine
+          // whose runs take Full access, so it may not allow an agent to either.
+          const personOnly =
+            changesTheRun &&
+            [...levelsNow, ...levelsAfter].some(
+              (level) => level === "full-access" || level === "unknown",
+            );
           const posture = input.readPosture?.();
-          if (posture !== "full-access") {
+          // An event trigger is set with no card outside Strict at every
+          // level, and asks under Strict at every level, Full access included.
+          const triggerAsks =
+            updateFields?.eventTrigger !== undefined &&
+            decideEventTriggerFromAgent({ posture, strict: strict() }) === "ask-on-card";
+          if (
+            (waitsForThePerson(posture) && posture !== "full-access") ||
+            aboveCaller ||
+            triggerAsks
+          ) {
             if (management.askConfirm === undefined) {
               return refused(
                 "approval-unavailable",
@@ -699,7 +1212,7 @@ export function createRoutineTools(input: {
             }
             let summary: string;
             if (op === "update" && updateFields !== undefined) {
-              const lines: string[] = [`Update routine "${routine.displayName}"?`];
+              const lines: string[] = [`Update automation "${routine.displayName}"?`];
               if (updateFields.name !== undefined) lines.push(`Name: ${updateFields.name}`);
               if (updateFields.enabled !== undefined) {
                 lines.push(`Enabled: ${updateFields.enabled ? "yes" : "no"}`);
@@ -707,12 +1220,40 @@ export function createRoutineTools(input: {
               if (updateFields.everyMinutes !== undefined) {
                 lines.push(`Interval: every ${updateFields.everyMinutes} minute(s)`);
               }
+              if (updateFields.inThread !== undefined) {
+                lines.push(
+                  updateFields.inThread
+                    ? "Each run: a new turn in this thread"
+                    : "Each run: a new thread",
+                );
+              }
+              if (resolvedTrigger !== undefined) {
+                lines.push("Trigger changes, and the routine re-arms with a quiet first check:");
+                lines.push(`Source: ${cardLine(resolvedTrigger.label)}`);
+                const entries = Object.entries(resolvedTrigger.filters);
+                if (entries.length === 0) lines.push("Filters: (none)");
+                for (const [key, value] of entries)
+                  lines.push(`${cardLine(key)}: ${cardLine(value)}`);
+              }
               if (updateFields.prompt !== undefined) {
                 lines.push("Prompt:", updateFields.prompt);
               }
               summary = lines.join("\n");
             } else {
-              summary = `Run "${op}" on routine "${routine.displayName}"?`;
+              summary = `Run "${op}" on automation "${routine.displayName}"?`;
+            }
+            if (aboveCaller) {
+              const named = [...new Set([...levelsNow, ...levelsAfter])]
+                .filter(
+                  (level) =>
+                    caller === undefined || routineRunsAboveCaller({ levels: [level], caller }),
+                )
+                .map(routineRunLevelName)
+                .join(" or ");
+              summary +=
+                caller === undefined
+                  ? `\nIts runs take ${named}; this turn's level cannot be read now.`
+                  : `\nIts runs take ${named}; this turn runs at ${routineRunLevelName(caller)}.`;
             }
             if (
               new TextEncoder().encode(summary.trim()).byteLength > MAX_CODE_OPERATION_SUMMARY_BYTES
@@ -722,7 +1263,11 @@ export function createRoutineTools(input: {
                 "The routine update is too long to show whole in the approval. Shorten the prompt (about 1.5 KB together) and ask again.",
               );
             }
-            const answer = await management.askConfirm(summary, signal);
+            const answer = await management.askConfirm(
+              summary,
+              signal,
+              personOnly ? { personOnly: true } : undefined,
+            );
             if (answer !== "approved") {
               return refused(
                 `routine-${op}-${answer}`,
@@ -775,6 +1320,7 @@ export function createRoutineTools(input: {
           }
           const updated = await management.update({
             windowId: input.windowId,
+            threadId: decodeAutomationThreadId(input.thread.id),
             routine,
             ...updateFields,
             ...(signal === undefined ? {} : { signal }),
@@ -788,7 +1334,7 @@ export function createRoutineTools(input: {
         default:
           return refused(
             "invalid-input",
-            'operation is "help", "list", "get", "pause", "resume", "update", "archive", "delete", "run-now", or "report-result".',
+            'operation is "help", "list", "get", "sources", "pause", "resume", "update", "archive", "delete", "run-now", or "report-result".',
           );
       }
     },
@@ -806,10 +1352,18 @@ export function createRoutineTools(input: {
     uuid: input.uuid,
     resultTaintsThread: (call) => {
       const operation = parseFields(call.inputJson)?.get("operation");
-      return operation === "list" || operation === "get";
+      // A source's labels are a plugin's words, and may name what a person
+      // or another account chose, so they are read as untrusted too.
+      return operation === "list" || operation === "get" || operation === "sources";
     },
   });
-  return withToolFamilyHelp(marked, { [ROUTINES_TOOL_NAME]: HELP });
+  return withToolFamilyHelp(marked, {
+    [ROUTINES_TOOL_NAME]:
+      mode === "work"
+        ? HELP +
+          "\nwatch-merge {repository, number, prompt, base?}: wait for the named Project PR to merge, then resume this thread once with the given prompt. Watchers can be stopped from this thread’s waiting details."
+        : HELP,
+  });
 }
 
 function reportResult(

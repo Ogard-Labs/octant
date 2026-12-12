@@ -128,7 +128,7 @@ describe("findDecisionViolations", () => {
       {
         path: "docs/decisions/0165-a-new-rule.md",
         reason:
-          "the decision archive moved to docs/legacy/decisions and is closed; put the rule and its rationale in the owning specification and the decisions overview",
+          "the decision archive moved to docs/legacy/decisions and is closed; put the rule and its rationale in the owning specification",
       },
     ]);
   });
@@ -186,7 +186,6 @@ describe("current documents citing the archive", () => {
         index(row("0001", "plugin-architecture", "Plugin architecture")),
         { path: "docs/design/README.md", content: "History: [legacy](../legacy/README.md).\n" },
         { path: "AGENTS.md", content: "The archive in `docs/legacy/decisions/` is closed.\n" },
-        { path: "docs/design/decisions.md", content: "[Decisions](decisions.md#modes)\n" },
       ]),
     ).toEqual([]);
   });
@@ -209,42 +208,20 @@ describe("current documents citing the archive", () => {
   });
 });
 
-describe("decision bullet length", () => {
-  const path = "docs/design/decisions.md";
-  const register = (body: string): ReadonlyArray<ScannedFile> => [
-    index(),
-    { path, content: `## Workspace\n\n### Thread view\n\n${body}` },
-  ];
-  const overlong = `- ${"a".repeat(999)}`;
-
-  it("allows 1,000 Unicode characters and skips status lines and fenced examples", () => {
+describe("retired decisions register", () => {
+  it("refuses recreating docs/design/decisions.md", () => {
     expect(
-      findDecisionViolations(
-        register(
-          `- ${"🧭".repeat(998)}\n\nStatus: Built. ${overlong}\n\n\`\`\`md\n${overlong}\n\`\`\``,
-        ),
-      ),
-    ).toEqual([]);
-  });
-
-  it("counts a whole Markdown item across wrapped lines and checks nested bullets separately", () => {
-    const body = `- ${"a".repeat(600)}\n  ${"b".repeat(399)}\n  - ${"c".repeat(998)}`;
-    expect(findDecisionViolations(register(body))).toEqual([
-      { path, reason: expect.stringContaining("1,002 characters") },
-    ]);
-  });
-
-  it("allows only the recorded overages and requires the baseline to shrink with the text", () => {
-    const baseline = { "Workspace / Thread view": [1001] };
-    expect(findDecisionViolations(register(overlong), baseline)).toEqual([]);
-    expect(findDecisionViolations(register(`${overlong}a`), baseline)).toEqual([
-      { path, reason: expect.stringContaining("1,002 characters") },
-    ]);
-    expect(findDecisionViolations(register(`${overlong}\n${overlong}`), baseline)).toEqual([
-      { path, reason: expect.stringContaining("1,001 characters") },
-    ]);
-    expect(findDecisionViolations(register("- Shortened."), baseline)).toEqual([
-      { path, reason: expect.stringContaining("lower the baseline") },
+      findDecisionViolations([
+        record("0001", "plugin-architecture", wellFormed("0001", "Plugin architecture")),
+        index(row("0001", "plugin-architecture", "Plugin architecture")),
+        { path: "docs/design/decisions.md", content: "# Decisions and requirements\n" },
+      ]),
+    ).toEqual([
+      {
+        path: "docs/design/decisions.md",
+        reason:
+          "Current product and architecture decisions live in `docs/architecture.md` and the owning topic specifications under `docs/design/`; planned work lives in Linear.",
+      },
     ]);
   });
 });

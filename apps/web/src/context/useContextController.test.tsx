@@ -331,6 +331,42 @@ describe("useContextController", () => {
     await Promise.resolve();
     expect(inspect).toHaveBeenCalledTimes(1);
   });
+
+  it("refreshes on a bounded cadence instead of starving during continuous 200ms revision ticks", async () => {
+    vi.useFakeTimers();
+    try {
+      let sequence = 1;
+      const inspect = vi.fn<ContextClient["inspect"]>(async () =>
+        contextFixture({ sequence: sequence++ }),
+      );
+      const client = fakeClient({ inspect });
+      const { rerender, result } = renderHook(
+        ({ revision }) => useContextController({ client, revision, subject }),
+        { initialProps: { revision: 1 } },
+      );
+      await act(async () => {
+        await Promise.resolve();
+      });
+      expect(result.current.status).toBe("ready");
+      expect(inspect).toHaveBeenCalledTimes(1);
+
+      // Simulate continuous 200ms host-wide streaming revision ticks for 1 second.
+      for (let rev = 2; rev <= 6; rev += 1) {
+        await act(async () => {
+          rerender({ revision: rev });
+          await Promise.resolve();
+          await vi.advanceTimersByTimeAsync(200);
+        });
+      }
+
+      // Bounded throttle refreshes repeatedly instead of starving until ticks stop,
+      // while coalescing below one inspect per 200ms tick.
+      expect(inspect.mock.calls.length).toBeGreaterThanOrEqual(3);
+      expect(inspect.mock.calls.length).toBeLessThan(6);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
 });
 
 function fakeClient(overrides: Partial<ContextClient> = {}): ContextClient {

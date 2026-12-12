@@ -379,7 +379,8 @@ export function compactTokenCount(value: number): string {
 function compact(value: number): string {
   if (value < 1_000) return String(value);
   if (value < 1_000_000) return `${Number((value / 1_000).toFixed(value >= 100_000 ? 0 : 1))}K`;
-  return `${Number((value / 1_000_000).toFixed(1))}M`;
+  if (value < 1_000_000_000) return `${Number((value / 1_000_000).toFixed(1))}M`;
+  return `${Number((value / 1_000_000_000).toFixed(value >= 100_000_000_000 ? 0 : 1))}B`;
 }
 
 function percentOf(value: number, total: number): number {

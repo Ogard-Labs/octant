@@ -1,4 +1,3 @@
-import { PersonSentTurns } from "./usage/usageLimitDefaults";
 import { createConversationInputRoutes } from "./attachments/conversationInputRoutes";
 import type { ConversationInputOwner } from "./attachments/conversationInputTransfer";
 import type {
@@ -11,6 +10,7 @@ import {
   importCanvasHtmlPage,
   isToolAllowedByAllowlist,
 } from "@octant/domain";
+import { resolveWorktreeSettingsForProject } from "@octant/domain/code-worktree-cleanup-policy";
 import type { PlatformToolHostPort } from "@octant/plugin-api/platform-tools";
 import {
   composeBuiltinPlatformToolSet,
@@ -33,6 +33,7 @@ import {
 } from "./secretStores/secretStoresJournal";
 import { makeSecretStoreBrokerClient } from "./secretStores/secretStoreBrokerClient";
 import {
+  decodeBrowserThreadId,
   decodeProjectId,
   decodeImageGenerationScopeId,
   decodeWindowId,
@@ -84,10 +85,16 @@ import { isRoutineHostScope } from "./routineHostScope";
 import { createThreadWaitsRouteHandler } from "./threadWaits/threadWaitsRoutes";
 import { safeParentThreadId, ThreadWaitsService } from "./threadWaits/threadWaitsService";
 import { makePublishedSnapshotSource } from "./publishedSnapshotSource";
+import { makeConnectorAppSource } from "./connectorAppSource";
+import type { ConnectorAppReadsSlot } from "./extensions/connectorAppToolCalls";
+import { readThreadConnectorApp } from "./persistence/threadConnectorAppStore";
+import { readChatAttempt } from "./persistence/chatProjection";
 import { makeClaudeLibraryPublishes } from "./claudeLibraryPublishes";
 import { assertReadableChatThread } from "./chat/chatService";
 import { createThreadReadAuthority } from "./threadReadAuthority";
 import {
+  CANVAS_DESIGN_FRAME_MAX_HEIGHT,
+  CANVAS_DESIGN_FRAME_MIN_HEIGHT,
   CANVAS_SCHEMA_VERSION,
   LOCAL_HOST_ID,
   decodeCanvasActor,
@@ -101,6 +108,7 @@ import {
   type ThreadMessageQueueScope,
   type WindowId,
 } from "@octant/contracts";
+import type { ConnectorAppRunRequest } from "@octant/contracts/connector-apps";
 import { createStructuredOutputHostPort } from "./structuredOutput/structuredOutputService";
 import {
   createMidTurnMessageHostPort,
@@ -109,14 +117,35 @@ import {
 import { createProjectsHostPort } from "./projects/projectAgentTools";
 import { createEnvironmentHostPort } from "./environment/environmentAgentTools";
 import { createThemeHostPort } from "./theme/themeAgentTools";
-import { createHtmlVisualHostPort } from "./canvas/htmlVisualTools";
+import {
+  createHtmlVisualHostPort,
+  createHtmlVisualTools,
+  type HtmlVisualToolDeps,
+} from "./canvas/htmlVisualTools";
 import { MAX_CHAT_ATTACHMENT_BYTES } from "./chat/chatAttachmentStore";
 import { MAX_CODE_FILE_BODY_SIZE } from "./codeRoutes";
 import { existsSync, statSync } from "node:fs";
+import { homedir, hostname } from "node:os";
+import { resolveScratchRoot } from "@octant/host-runtime/paths";
+import {
+  agentShellCommandRunning,
+  routineTargetsScratchProject,
+  ScratchFolderCleanup,
+  scratchFolderCleanupLog,
+  scratchThreadFacts,
+  scratchThreadHasWork,
+  type ScratchThreadWorkPorts,
+} from "./scratchFolders";
+import { OCTANT_LOCAL_ACTOR_ID } from "./shellService";
 import { join } from "node:path";
 import { CANVAS_PREVIEW_ASSET_FOLDER, CANVAS_PREVIEW_PAGE } from "./canvas/canvasPreviewRenderer";
 import { healthResponse, hostActivity } from "./health";
-import { createDesktopAgentWorkRouteHandler } from "./desktopAgentWorkRoutes";
+import {
+  buildDesktopAgentWorkSnapshot,
+  createDesktopAgentWorkRouteHandler,
+  type DesktopAgentWorkRouteOptions,
+} from "./desktopAgentWorkRoutes";
+import { createHostKeepAwake, serverHoldsKeepAwake } from "./hostKeepAwake";
 import {
   Persistence,
   type PersistenceService,
@@ -156,11 +185,16 @@ import { wireCode } from "./wiring/code";
 import { threadHasWork } from "./code/threadCleanupWork";
 import { wireBrowser } from "./wiring/browser";
 import { BROWSER_SECRET_CONSUMER } from "./browser/browserToolDefinition";
+import { browserSecretOrigin } from "./browser/browserToolOperations";
+import { readThreadExternalContentTaintVersion } from "./context/externalContentTaintProjection";
+import { WEBHOOK_SECRET_CONSUMER } from "./automation/routineProposalTools";
 import { wireCodeRuntime } from "./wiring/codeRuntime";
+import { wireShip } from "./wiring/ship";
 import { wireDevices } from "./wiring/devices";
 import { wireCodeTooling } from "./wiring/codeTooling";
 import {
   codeThreadSecrets,
+  codeThreadUsesHandle,
   wireThreadSecrets,
   type ThreadSecretTurnFacts,
 } from "./wiring/threadSecrets";
@@ -187,9 +221,12 @@ import { createPairedDeviceRouteSlot } from "./remote/pairedDeviceRouteSlot";
 import { createThreadMoveHolds } from "./hub/threadMoveHolds";
 import { createHubActScopeSlot } from "./hub/hubActScope";
 import { createHostSiblingThreadsSlot } from "./siblingThreads/hostSiblingThreadSource";
+import type { ThreadReadToolPort } from "./siblingThreads/threadLifecyclePort";
+import type { WorkThreadActionsSlot } from "./siblingThreads/crossProjectLaunch";
 import type { NavigatorStopSlot } from "./navigatorAssistant/navigatorTools";
 import { createThreadMoveStateStore, heldThreadsOf } from "./hub/threadMoveStateStore";
 import { wireReplica } from "./wiring/replica";
+import { createPrefixRouteDispatcher } from "./wiring/routeDispatch";
 
 export { MAX_CHAT_ATTACHMENT_BYTES };
 
@@ -319,6 +356,7 @@ export function startOctantServer(
       providerRuntimeRegistry,
       selectCodeConversation,
       workArtifactProjection,
+      workCoordinatorProjection,
       workThreadProjection,
       workTurnProjection,
       workTurnsCutOffByRestart,
@@ -328,16 +366,15 @@ export function startOctantServer(
       resolveProjectStrict,
       resolveHostStrict,
     } = wireFoundations({ latencyStats, options, persistence });
-    // The turns a person sent through a route, so the usage-limit defaults
-    // arm only for those; routines, wake-ups and agents never pass a route
-    // that records one.
-    const personSentTurns = new PersonSentTurns();
     // The member's Act item, which bounds what a device only the hub
     // introduced may do in a Project here. The routes that read it are built
     // before the hub side, which binds it once its spoke link exists.
     const hubActScopeSlot = createHubActScopeSlot();
     const hostSiblingThreadsSlot = createHostSiblingThreadsSlot();
     const navigatorStopSlot: NavigatorStopSlot = {};
+    // A connector app's calls read the thread as its page is found; the
+    // Canvas wiring below binds the reads.
+    const connectorAppReads: ConnectorAppReadsSlot = {};
     const {
       agentRunParentAuthority,
       agentRunRequestOwner,
@@ -409,6 +446,7 @@ export function startOctantServer(
       serverConnection,
       serverProjectStore,
       serverRegistry,
+      serverSshKeys,
       shieldHolder,
       nativeHarnessApprovals,
       nativeHarnessQuestions,
@@ -421,10 +459,17 @@ export function startOctantServer(
       agentRunRequestOwner,
       agentRunPersistence,
       onThreadArchived,
+      options,
       persistence,
       resolveThreadStrict,
       workThreadProjection,
     });
+    // A host the desktop app does not own keeps its own computer awake while
+    // agents work; the desktop's hold covers the one it owns.
+    const hostKeepAwake = serverHoldsKeepAwake(options.serviceMode)
+      ? createHostKeepAwake()
+      : undefined;
+    yield* Effect.addFinalizer(() => Effect.sync(() => hostKeepAwake?.dispose()));
     const {
       agentRunAdmission,
       agentRunChildWorktree,
@@ -455,6 +500,8 @@ export function startOctantServer(
       sideTasks,
       sideTaskReports,
       sideTaskReportAdmission,
+      delegationResultAdmission,
+      helperQuestions,
       threadUnfinishedWork,
       threadUnfinishedWorkHost,
       hostStartedAt,
@@ -493,6 +540,8 @@ export function startOctantServer(
       liveTurns,
       nativeHarnessSessions,
       nativeHarnessApprovals,
+      nativeHarnessQuestions,
+      onHarnessQuestionSettled,
       agentRunInteractions,
       onAgentRunExecutionAccepted,
       options,
@@ -500,9 +549,11 @@ export function startOctantServer(
       personMemoryAccess,
       providerRuntimeRegistry,
       selectCodeConversation,
+      shieldHolder,
       windowAuthorityStore,
       workThreadProjection,
       workTurnProjection,
+      ...(hostKeepAwake === undefined ? {} : { hostKeepAwakeStatus: () => hostKeepAwake.status() }),
     });
     yield* Effect.addFinalizer(() => Effect.sync(() => hostResourceBudget.dispose()));
     // What a child run started stops when a fact its grant rests on changes,
@@ -536,8 +587,10 @@ export function startOctantServer(
       linearConnected,
       linearIssueContextService,
       onGithubPullRequestsUnreadable,
+      githubAdmittedHosts,
       peekCreateFromIssueFramed,
       repositoryActivitySource,
+      pullRequestMergeSource,
       siblingThreadsService,
       terminalSessionImports,
       movedThreadHistory,
@@ -612,6 +665,8 @@ export function startOctantServer(
       resolveThreadStrict,
       // Deferred: Work's running turns are wired later in this scope.
       runningWorkTurnAccess: (threadId) => runningWorkTurnAccess(threadId),
+      // Deferred like the line above: the store is built with Work's request state.
+      answeredElsewhere: (threadId) => turnsAnsweredElsewhere.mark(threadId),
       onWindowRevoked,
       browserAuthority,
       externalContentIngestionStore,
@@ -648,6 +703,9 @@ export function startOctantServer(
       managedCloneProcessPort,
       managedCloneService,
       planRoutes,
+      planService,
+      playbookRoutes,
+      playbookService,
       projectBindingRoutes,
       projectMemoryAccess,
       projectRootPort,
@@ -655,13 +713,14 @@ export function startOctantServer(
       replyDetailRoutes,
       shellRoutes,
       shellService,
-      shipRoutes,
       spendCeilingService,
       themeRoutes,
       themeService,
       workProjectStatusFiles,
       workProjectStatusReader,
     } = yield* wireWorkspace({
+      agentRunPersistence,
+      structuredOutputs,
       imageGenerationOffers,
       videoOffers,
       isPairedDeviceScope,
@@ -673,6 +732,7 @@ export function startOctantServer(
       serverProjectStore,
       bindingReceiptStore,
       githubCapabilityService,
+      githubAdmittedHosts,
       githubExtensionSnapshot,
       githubIntegrationIsEffective,
       desktopRecipeKeys,
@@ -691,17 +751,22 @@ export function startOctantServer(
       runningWorkTurnAccess,
       runningWorkTurnSandbox,
       runningWorkTurns,
+      turnsAnsweredElsewhere,
       workRequestRuntime,
       workLevelChangeHolder,
+      declineReasonHolder,
       workRequestService,
       workShieldHolder,
     } = wireWorkRequestState({
       persistence,
       workThreadProjection,
+      codeActiveTurns,
+      planService,
     });
     const {
       agentPluginMcpSessionManager,
       connectorHistory,
+      connectorAppNoteOff,
       bindCodeToolHost,
       githubRoutineEventSources,
       chatAttachmentStore,
@@ -713,6 +778,7 @@ export function startOctantServer(
       credentialResolver,
       discoveryRoutes,
       canvasExportWorkerOptions,
+      cloudMachineWorkerOptions,
       extensionActivationService,
       extensionApiService,
       extensionLifecycleService,
@@ -755,6 +821,8 @@ export function startOctantServer(
       skillDiscoveryService,
       providerAvailabilityMarks,
     } = yield* wireProviders({
+      answeredElsewhere: turnsAnsweredElsewhere.mark,
+      connectorAppReads,
       personDevices,
       hubActScopeSlot,
       toolEffectLedger,
@@ -777,6 +845,7 @@ export function startOctantServer(
       latencyStats,
       managedWorktreeReceipts,
       managedWorktreeSetReceipts,
+      capacityScheduler,
       nativeHarnessRouter,
       nativeHarnessSessions,
       options,
@@ -791,6 +860,7 @@ export function startOctantServer(
     const narrationForTurn: NarrationForTurn = (turn) =>
       threadNarration.forTurn({
         ...turn,
+        strict: () => resolveThreadStrict(String(turn.scopeId)),
         offers: serviceOffers,
         gates: speechGates,
         endpoint: () =>
@@ -807,6 +877,7 @@ export function startOctantServer(
     const transcriptionForTurn: TranscriptionForTurn = (turn) =>
       threadTranscription.forTurn({
         ...turn,
+        strict: () => resolveThreadStrict(String(turn.scopeId)),
         offers: serviceOffers,
         gates: speechGates,
         uuid: randomUUID,
@@ -839,6 +910,7 @@ export function startOctantServer(
       pairedThreadSecretRoutes,
       threadSecretScopeCurrent,
     } = wireThreadSecrets({
+      answeredElsewhere: turnsAnsweredElsewhere.mark,
       options,
       persistence,
       machineChangeFeed,
@@ -859,6 +931,8 @@ export function startOctantServer(
     installThreadSecrets(threadSecrets);
     const unregisterBrowserSecretConsumer = threadSecrets.registerConsumer(BROWSER_SECRET_CONSUMER);
     yield* Effect.addFinalizer(() => Effect.sync(() => unregisterBrowserSecretConsumer()));
+    const unregisterWebhookSecretConsumer = threadSecrets.registerConsumer(WEBHOOK_SECRET_CONSUMER);
+    yield* Effect.addFinalizer(() => Effect.sync(() => unregisterWebhookSecretConsumer()));
     const {
       threadKeepsSandbox,
       isHarnessProvider,
@@ -896,8 +970,10 @@ export function startOctantServer(
       finishedReceiptRoutes,
       hostShield,
       observeTurnEnded,
+      observeEveryTurnEnd,
       threadWork,
     } = wireHarness({
+      turnsAnsweredElsewhere,
       hostDrain,
       threadSecrets,
       hubActScopeSlot,
@@ -911,6 +987,7 @@ export function startOctantServer(
       serverAttachmentCleanup,
       serverConnection,
       cloudMachineServers,
+      cloudMachineWorkerOptions,
       personMemory,
       conversationOwnershipSlot,
       liveTurns,
@@ -919,6 +996,7 @@ export function startOctantServer(
       agentRunInteractions,
       serverProjectStore,
       serverRegistry,
+      serverSshKeys,
       shieldHolder,
       codeEvidence,
       providerRuntimeRegistry,
@@ -937,6 +1015,7 @@ export function startOctantServer(
       contextHarness,
       contributeChildTools,
       effectiveSkills,
+      extensionApiService,
       externalContentIngestionStore,
       goalService,
       nativeHarnessLeadFallback,
@@ -988,8 +1067,10 @@ export function startOctantServer(
       pullRequestLinkService,
       ghPullRequestActions,
       projectPullRequestActionService,
+      projectPullRequestStackRebaseService,
       projectPullRequestSummary,
       observeProjectRemotes,
+      checkoutFetchCadence,
       projectPullRequestCadence,
       projectPullRequestService,
       projectRoutes,
@@ -1009,6 +1090,8 @@ export function startOctantServer(
       codeEvidence,
       isProjectPolicyTargetAllowed,
       resolveHostStrict,
+      resolveProjectStrict,
+      resolveThreadStrict,
       selectCodeConversation,
       worktreeBranchSuggestion,
       managedCodeThreadCreation,
@@ -1023,6 +1106,7 @@ export function startOctantServer(
       providerFolderDiscoveryPorts,
       refreshStandaloneSkills,
       onGithubPullRequestsUnreadable,
+      githubAdmittedHosts,
       onCheckoutRemoved: (checkoutId) => languageServerCheckoutRemovedSlot.current?.(checkoutId),
       onWindowRevoked,
       finishedReceipts,
@@ -1048,6 +1132,45 @@ export function startOctantServer(
       projectService,
       windowAuthorityStore,
     });
+    // An Enterprise Project's issues and pull requests are read on its own
+    // host; github.com's sign-in never stands in for that host's.
+    githubReadToolService.bindProjectHost((projectId) =>
+      projectPullRequestService.forgeHost(projectId),
+    );
+    githubIssueContextService.bindProjectRepository((projectId) =>
+      projectPullRequestService.resolveRepository(decodeProjectId(projectId)),
+    );
+    const connectorAppReadAuthority = createThreadReadAuthority({
+      chat: (threadId) => assertReadableChatThread(persistence, threadId),
+      work: (scope, threadId) => workThreadService.read(scope, threadId),
+      code: async (scope, threadId) => (await routeCodeService.read(scope, threadId)).thread,
+    });
+    // Work and Code are wired below; a request only arrives after startup.
+    const findConnectorApp = (
+      windowId: WindowId,
+      request: Pick<ConnectorAppRunRequest, "mode" | "threadId" | "turnId" | "toolCallId">,
+    ) =>
+      makeConnectorAppSource({
+        readAuthority: connectorAppReadAuthority,
+        chatSteps: (threadId, attemptId) => {
+          const attempt = readChatAttempt(persistence.connection, attemptId);
+          return attempt === undefined || String(attempt.threadId) !== String(threadId)
+            ? undefined
+            : (attempt.toolSteps ?? []);
+        },
+        workTurns: (window, threadId) => workTurnService.turns(window, threadId),
+        ...(routeCodeService.conversation === undefined
+          ? {}
+          : { codeConversation: routeCodeService.conversation }),
+        read: (key) => readThreadConnectorApp(persistence.connection, key),
+        strict: (threadId) => resolveThreadStrict(threadId),
+      })(windowId, request);
+    // The host's own person may drive a thread they can open there.
+    connectorAppReads.current = {
+      mayDrive: async (scopeId, thread) =>
+        (await connectorAppReadAuthority(scopeId, thread)).kind === "readable",
+      findApp: findConnectorApp,
+    };
     let issueVideoClipTicketSlot:
       | import("./video/videoRoutes").VideoRouteHandler["issueClipTicket"]
       | undefined;
@@ -1097,6 +1220,10 @@ export function startOctantServer(
             ? {}
             : { codeConversation: routeCodeService.conversation }),
         })(windowId, request),
+      // A kept connector app is read under the same Open check as the thread's
+      // transcript, and only where the call's step carries the page's digest.
+      findConnectorApp: (windowId: WindowId, request: ConnectorAppRunRequest) =>
+        findConnectorApp(windowId, request),
       // The remote listener is wired below; a Canvas page's proxy reads its
       // name only when a page asks for a fetch, and never fetches from it.
       canvasNetworkOwnHosts: () => {
@@ -1135,6 +1262,7 @@ export function startOctantServer(
       workArtifactProjection,
       workThreadProjection,
     });
+    let hasUnattendedHostTurn: ((threadId: string) => boolean) | undefined;
     const {
       browserCredentialUseService,
       browserSessionGrants,
@@ -1185,6 +1313,7 @@ export function startOctantServer(
       shellService,
       windowAuthorityStore,
       workThreadProjection,
+      hasUnattendedHostTurn: (threadId) => hasUnattendedHostTurn?.(threadId) === true,
     });
     const {
       androidToolchainService,
@@ -1200,6 +1329,7 @@ export function startOctantServer(
       roots,
       simulatorInputGrants,
       windowAuthorityStore,
+      resolveThreadStrict,
     });
     let threadWaitsService: ThreadWaitsService | undefined;
     const projectHookJournal = createProjectHookJournal(
@@ -1228,10 +1358,13 @@ export function startOctantServer(
         ) => Promise<ThreadMessageQueueResult>;
       };
     } = {};
+    const workThreadReadsSlot: { current?: ThreadReadToolPort } = {};
+    const workThreadActionsSlot: WorkThreadActionsSlot = {};
     const {
       androidToolchainRoutes,
       appleToolchainRoutes,
       baseRouteCodeService,
+      codeThreadActionsFor,
       codePullRequestWaitPort,
       codePullRequestWaitRoutes,
       codeSessionRoutes,
@@ -1243,6 +1376,7 @@ export function startOctantServer(
       activeWorkProjects,
       codeActiveWorkForWindow,
       codeSiblingThreadEvidence,
+      codeThreadReads,
       codeTurnDecisions,
       mergedThreadPutAway,
       linkedIssueWriteBack,
@@ -1252,12 +1386,18 @@ export function startOctantServer(
       coordinatorService,
       coordinatorWakes,
       codeThreadWakeupPort,
+      pullRequestMergeObserver,
+      repositoryTestProcessPort,
       routeCodeService,
       onCodeTurnCancelled,
       terminalProcessPort,
+      codeThreadsToolsFor,
     } = yield* wireCodeRuntime({
+      planService,
+      playbookService,
       projectHooks,
       connectorHistory,
+      connectorAppNoteOff,
       threadFollowUpSuggestions,
       isPairedDeviceSessionCurrent,
       narrationForTurn,
@@ -1269,14 +1409,20 @@ export function startOctantServer(
       isRestrictedDeviceScope,
       structuredOutputs,
       threadQueueSlot,
-      readStartFromOriginDefault: () =>
-        persistence.readCodeSettings()?.settings.worktrees?.startFromOrigin ?? true,
+      workThreadReadsSlot,
+      workThreadActionsSlot,
+      readStartFromOriginDefault: (projectId) =>
+        resolveWorktreeSettingsForProject(
+          persistence.readCodeSettings()?.settings.worktrees,
+          projectId,
+        ).startFromOrigin ?? true,
       threadSecrets,
       threadSecretScopeCurrent,
       threadsWaitingSince: (threadIds) =>
         threadWaitsService?.threadsWaitingSince("code", threadIds) ?? new Map(),
       windowAuthorityStore,
       threadWakeups,
+      workThreadProjection,
       turnMetrics,
       hostResourceBudget,
       managedWorktreeReceipts,
@@ -1309,6 +1455,7 @@ export function startOctantServer(
       onHarnessQuestionSettled,
       onHarnessRecoveryLifted,
       workRequestRuntime,
+      declineReasonHolder,
       onPullRequestSnapshotRefreshed,
       onWindowRevoked,
       threadAwaitsHarnessApproval,
@@ -1348,6 +1495,8 @@ export function startOctantServer(
       extensionPackageStore,
       externalContentIngestionStore,
       fileMentionService: (): FileMentionService => fileMentionService,
+      pullRequestMergeSource,
+      githubAdmittedHosts,
       githubExtensionSnapshot,
       githubReadToolService,
       linearReadToolService,
@@ -1369,6 +1518,7 @@ export function startOctantServer(
       pullRequestLinkService,
       ghPullRequestActions,
       projectPullRequestActionService,
+      projectPullRequestStackRebaseService,
       projectPullRequestSummary,
       observeProjectRemotes,
       projectPullRequestCadence,
@@ -1392,6 +1542,8 @@ export function startOctantServer(
       siblingThreadsService,
       sideTasks,
       sideTaskReportAdmission,
+      delegationResultAdmission,
+      helperQuestions,
       finishedReceipts,
       gitObservationPort,
       goalService,
@@ -1400,6 +1552,8 @@ export function startOctantServer(
       threadMentionService: (): ThreadMentionService => threadMentionService,
       threadOutsideContentMarks,
     });
+    hasUnattendedHostTurn = (threadId) =>
+      codeOperationRuntime?.hasUnattendedHostTurn?.(threadId) === true;
     // Octant Shield's decisions show on the transcript beside the tool rows:
     // a Code thread's operation, or a Work thread's running turn, which takes
     // a decision only when it carries the call it was for. The runtimes that
@@ -1417,8 +1571,22 @@ export function startOctantServer(
       }
     });
     workShieldHolder.port = hostShield;
+    const { shipRoutes } = yield* wireShip({
+      codeOperationRuntime,
+      extensionApiService,
+      gitObservationPort,
+      isPairedDeviceScope,
+      onWindowRevoked,
+      options,
+      persistence,
+      repositoryTestProcessPort,
+      resolveThreadStrict,
+      roots,
+      windowAuthorityStore,
+    });
     const {
       codeCheckoutOpenRoutes,
+      terminalPathTargetRoutes,
       codeExternalEditorRoutes,
       codeOperationApprovalRoutes,
       codeRoutes,
@@ -1432,6 +1600,7 @@ export function startOctantServer(
       remoteServerGrantLocalRoutes,
       remoteServerGrants,
     } = yield* wireCodeTooling({
+      answeredElsewhere: turnsAnsweredElsewhere.mark,
       proposeFindingLesson: async (windowId, finding, note, current, signal) => {
         const lesson = await repoLessons.propose(
           { windowId, local: true, current, signal },
@@ -1445,7 +1614,6 @@ export function startOctantServer(
         );
         return lesson.kind === "lesson-refused" ? lesson.reason : undefined;
       },
-      personSentTurns,
       childCodeThreads,
       configuredDriverOptions,
       hubActScopeSlot,
@@ -1482,6 +1650,7 @@ export function startOctantServer(
       managedWorktreeReceipts,
       managedWorktreeSetReceipts,
       externalContentIngestionStore,
+      gitObservationPort,
       options,
       persistence,
       projectRootPort,
@@ -1516,14 +1685,16 @@ export function startOctantServer(
       workspacePresetRoutes,
     } = yield* wireChat({
       connectorHistory,
+      connectorAppNoteOff,
       gitObservationPort,
       hubActScopeSlot,
       projectService,
       trackerMentionTrackers,
-      personSentTurns,
+      githubAdmittedHosts,
       threadUnfinishedWork,
       imageDescriber,
       resolveThreadStrict,
+      onWindowRevoked,
       verifyModelToolsOnFirstUse,
       threadMoveHolds,
       conversationInputTransfer,
@@ -1579,6 +1750,7 @@ export function startOctantServer(
       shellService,
       sideTasks,
       sideTaskReportAdmission,
+      helperQuestions,
       skillDiscoveryService,
       spendCeiling,
       threadOutsideContentMarks,
@@ -1595,7 +1767,170 @@ export function startOctantServer(
       keepsSandbox: threadKeepsSandbox,
       isHarnessProvider,
       windowCurrent: threadSecretScopeCurrent,
+      browserOrigin: (windowId, threadId) => {
+        const snapshot = browserAutomationService.inspectThread(
+          windowId,
+          decodeBrowserThreadId(threadId),
+        );
+        return snapshot.context?.state === "active"
+          ? browserSecretOrigin(snapshot.context, snapshot.observation?.url)
+          : undefined;
+      },
+      readThreadTaint: (threadId) =>
+        readThreadExternalContentTaintVersion(persistence.connection, threadId),
     };
+    const buildInlineHtmlToolDeps = (input: {
+      readonly mode: "code" | "work" | "chat";
+      readonly threadId: string;
+      readonly projectId: string | null;
+      readonly workspaceRoot?: string;
+    }): HtmlVisualToolDeps => ({
+      ...(input.workspaceRoot === undefined ? {} : { workspaceRoot: input.workspaceRoot }),
+      previewHtml: async ({ html, width, appearance }) => {
+        const rendered = await canvasPreviewRenderer.previewStandaloneHtml?.({
+          html,
+          width,
+          appearance,
+        });
+        if (rendered === undefined || rendered.kind !== "rendered") {
+          return {
+            status: "unavailable",
+            message:
+              rendered?.reason === "no-browser"
+                ? "No headless Chromium executable was found on this host to preview HTML."
+                : "HTML preview failed to render.",
+          };
+        }
+        const warnings =
+          rendered.overflowWidth === undefined
+            ? undefined
+            : [
+                `Content overflows horizontally (${rendered.overflowWidth}px > ${width}px); use fluid widths inside the frame.`,
+              ];
+        return {
+          status: "previewed",
+          contentHeight: rendered.height,
+          width,
+          appearance,
+          image: {
+            mimeType: "image/png",
+            data: Buffer.from(rendered.png).toString("base64"),
+          },
+          consoleOutput: rendered.consoleOutput,
+          ...(warnings === undefined ? {} : { warnings }),
+        };
+      },
+      renderInlineHtml: async ({ title, html, height, assets }) => {
+        const imported = importCanvasHtmlPage(html, {
+          title,
+          blockId: "inline-visual",
+          theme: "workspace",
+          ...(assets === undefined || assets.length === 0 ? {} : { assets }),
+        });
+        if (imported.status === "refused") {
+          return { status: "refused", message: imported.message };
+        }
+        const firstFrame = imported.block.frames[0];
+        const roundedHeight = Math.round(height);
+        const block =
+          firstFrame === undefined || roundedHeight < CANVAS_DESIGN_FRAME_MIN_HEIGHT
+            ? imported.block
+            : {
+                ...imported.block,
+                frames: [
+                  {
+                    ...firstFrame,
+                    customSize: {
+                      width: 728,
+                      height: Math.min(CANVAS_DESIGN_FRAME_MAX_HEIGHT, roundedHeight),
+                    },
+                  },
+                  ...imported.block.frames.slice(1),
+                ],
+              };
+        const resolvedWorkspace = await resolveCanvasWorkspace({
+          mode: input.mode,
+          threadId: input.threadId,
+        });
+        if (resolvedWorkspace === undefined) {
+          return {
+            status: "refused",
+            message: "Thread workspace is unavailable for inline HTML.",
+          };
+        }
+        const project =
+          input.projectId === null
+            ? undefined
+            : (() => {
+                const found = persistence.readProject(decodeProjectId(input.projectId));
+                return found === undefined
+                  ? undefined
+                  : { id: String(found.id), type: found.type, lifecycle: found.lifecycle };
+              })();
+        if (
+          input.projectId !== null &&
+          (project === undefined || project.lifecycle !== "active" || project.type !== input.mode)
+        ) {
+          return {
+            status: "refused",
+            message: "The Canvas Project is unavailable.",
+          };
+        }
+        const workspace =
+          input.mode === "chat" && input.projectId !== null
+            ? ({ kind: "chat-virtual", projectId: decodeProjectId(input.projectId) } as const)
+            : resolvedWorkspace;
+        const created = canvasService.create(
+          {
+            schemaVersion: CANVAS_SCHEMA_VERSION,
+            kind: "canvas-create",
+            requestId: randomUUID(),
+            intent: "blank",
+            hostId: LOCAL_HOST_ID,
+            mode: input.mode,
+            workspace,
+            originThreadId: input.threadId,
+            title,
+            sourceManifest: [],
+            requestedAuthority: {
+              filesystem: false,
+              shell: false,
+              git: false,
+              network: false,
+              tools: false,
+              subagents: false,
+              executionPolicy: "plan",
+              permissionPersistence: "current-session",
+            },
+          },
+          {
+            mode: input.mode,
+            projectId: input.projectId,
+            hostId: String(LOCAL_HOST_ID),
+            workspace,
+            originThreadId: input.threadId,
+          },
+          project,
+          [block],
+          decodeCanvasActor({ kind: "agent", actorId: randomUUID() }),
+          "inline",
+        );
+        if (created.kind !== "accepted") {
+          return { status: "refused", message: created.message };
+        }
+        return {
+          status: "rendered",
+          canvasId: String(created.card.canvasId),
+          versionId: String(created.card.versionId),
+        };
+      },
+    });
+    const buildInlineHtmlHostPort = (input: {
+      readonly mode: "code" | "work" | "chat";
+      readonly threadId: string;
+      readonly projectId: string | null;
+      readonly workspaceRoot?: string;
+    }) => createHtmlVisualHostPort(buildInlineHtmlToolDeps(input));
     const {
       canOpenWorkOrCodeThread,
       fileMentionRoutes,
@@ -1614,16 +1949,40 @@ export function startOctantServer(
       workThreadWakeupPort,
       observeWorkThreadRuntime,
       onWorkTurnCancelled,
+      workCoordinatorService,
       workThreadService,
       workThreadMentions,
+      workThreadReads,
+      workThreadsToolsFor,
       workThreadServiceWithWorkflows,
       workTurnService,
       workflowService,
       sendThreadTurn,
       startProjectThread,
     } = yield* wireWork({
+      workThreadActionsSlot,
+      codeThreadActionsFor,
+      structuredOutputs,
+      htmlVisualToolsFor: (input) =>
+        taintAppManagedToolResults({
+          tools: createHtmlVisualTools({
+            ...buildInlineHtmlToolDeps({
+              mode: "work",
+              threadId: input.threadId,
+              projectId: input.projectId,
+              ...(input.workspaceRoot === undefined ? {} : { workspaceRoot: input.workspaceRoot }),
+            }),
+            mode: "work",
+            ...(input.allowed === undefined ? {} : { allowed: input.allowed }),
+          }),
+          threadId: input.threadId,
+          recordExternalContentIngestion: (entry) => externalContentIngestionStore.record(entry),
+          uuid: randomUUID,
+          resultTaintsThread: platformToolResultTaintsThread,
+        }),
       projectHooks,
       connectorHistory,
+      connectorAppNoteOff,
       threadFollowUpSuggestions,
       threadUnfinishedWork,
       threadUnfinishedWorkHost,
@@ -1633,6 +1992,7 @@ export function startOctantServer(
       narrationForTurn,
       hubActScopeSlot,
       hostSiblingThreadsSlot,
+      codeThreadReads,
       transcriptionForTurn,
       imageDescriber,
       resolveThreadStrict,
@@ -1656,6 +2016,7 @@ export function startOctantServer(
       threadAwaitsHarnessApproval,
       threadAwaitsHarnessQuestion,
       workLevelChangeHolder,
+      declineReasonHolder,
       workRequestRuntime,
       workRequestService,
       onWindowRevoked,
@@ -1679,6 +2040,7 @@ export function startOctantServer(
       codeWorkingDirectoryProbePath,
       computerToolsFor,
       computerUseTools,
+      threadDesktopDestination,
       configuredDriverOptions,
       consumeCreateFromIssueFramed,
       contextHarness,
@@ -1686,6 +2048,7 @@ export function startOctantServer(
       followUpCreation,
       githubIssueContextService,
       goalService,
+      planService,
       imageGenerationOffers,
       videoOffers,
       keptImageChoices,
@@ -1721,6 +2084,8 @@ export function startOctantServer(
       sideTaskHost,
       sideTasks,
       sideTaskReportAdmission,
+      delegationResultAdmission,
+      helperQuestions,
       finishedReceipts,
       gitObservationPort,
       nativeHarnessApprovals,
@@ -1732,6 +2097,7 @@ export function startOctantServer(
       windowAuthorityStore,
       windowHoldsProject,
       workArtifactProjection,
+      workCoordinatorProjection,
       workAttachments,
       workProjectStatusFiles,
       workProjectStatusReader,
@@ -1743,6 +2109,10 @@ export function startOctantServer(
       threadsWaitingSince: (threadIds) =>
         threadWaitsService?.threadsWaitingSince("work", threadIds) ?? new Map(),
     });
+    // An app's message is sent as the composer sends it, once the person allowed it.
+    connectorAppReads.sendMessage = sendThreadTurn;
+
+    workThreadReadsSlot.current = workThreadReads;
     threadQueueSlot.current = {
       read: (targetWindowId, scope) => threadMessageQueue.read(targetWindowId, scope),
       execute: (targetWindowId, command) => threadMessageQueue.execute(targetWindowId, command),
@@ -1861,7 +2231,10 @@ export function startOctantServer(
         .catch(() => undefined);
     });
     const { restartRecovery } = yield* wireContinuation({
-      personSentTurns,
+      helperQuestions,
+      nativeHarnessQuestions,
+      onHarnessQuestionAsked,
+      onHarnessQuestionSettled,
       threadUnfinishedWorkHost,
       codeService,
       workThreadService,
@@ -1869,6 +2242,7 @@ export function startOctantServer(
       threadWakeups,
       workThreadWakeupPort,
       codeThreadWakeupPort,
+      pullRequestMergeObserver,
       coordinatorService,
       coordinatorWakes,
       agentRunOrchestration,
@@ -1898,7 +2272,6 @@ export function startOctantServer(
     const { navigatorAssistantRoutes, workTurnRoutes, zenBackgroundRoutes, zenRoutes, zenService } =
       wireZen({
         connectorHistory,
-        personSentTurns,
         hubActScopeSlot,
         hostSiblingThreadsSlot,
         isPairedDeviceScope,
@@ -1935,6 +2308,7 @@ export function startOctantServer(
       windowCanOpenThread,
       flowRuns,
     } = wireContext({
+      answeredElsewhere: turnsAnsweredElsewhere.mark,
       hubActScopeSlot,
       resolveThreadStrict,
       onWindowRevoked,
@@ -1966,6 +2340,7 @@ export function startOctantServer(
       isPairedDeviceSessionCurrent,
       nativeHarnessHooks,
       observeTurnEnded,
+      observeEveryTurnEnd,
       persistence,
       projectService,
       providerRuntimeRegistry,
@@ -2014,7 +2389,9 @@ export function startOctantServer(
       options,
       persistence,
       projectService,
+      projectTerminals,
       providerDataDirectory,
+      resolveThreadStrict,
       routeCodeService,
       roots,
       serverConnection,
@@ -2046,6 +2423,7 @@ export function startOctantServer(
       pushSenderRoutes,
       pushSenderService,
     } = wireAutomation({
+      turnsAnsweredElsewhere,
       personDevices,
       options,
       rememberedThreadSecrets,
@@ -2063,6 +2441,7 @@ export function startOctantServer(
       capacityScheduler,
       chatService,
       codeCompletedThreadSource,
+      codeService,
       contributeChatTools,
       contributeCodeTools,
       contributeServerCodeTools,
@@ -2087,7 +2466,9 @@ export function startOctantServer(
         codeOperationRuntime?.turnAwaitsPerson?.(threadId) === true,
       threadAwaitsHarnessApproval,
       coordinatorService,
+      playbookService,
       hostSiblingThreadsSlot,
+      threadSecretFacts,
     });
     const benchmarkThreadPurge: BenchmarkThreadPurgeSlot = {};
     const { benchmarkRoutes, benchmarkRunner } = wireBenchmarks({
@@ -2187,6 +2568,7 @@ export function startOctantServer(
       routeCodeService,
       windowAuthorityStore,
       workArtifactProjection,
+      workCoordinatorService,
       workflowService,
       workProjectStatusReader,
       workResearchProjection,
@@ -2250,6 +2632,9 @@ export function startOctantServer(
       uuid: randomUUID,
       now: () => new Date().toISOString(),
     });
+    const credentialScopeCurrent = (scopeId: WindowId): boolean =>
+      windowAuthorityStore.listWindowIds().some((id) => String(id) === String(scopeId)) ||
+      (isPairedDeviceScope(scopeId) && !isRestrictedDeviceScope(scopeId));
     const commands = new CommandCredentialBindings({
       // A request's three minutes run on the authority clock. The monotonic
       // timer it used before is CLOCK_MONOTONIC on Linux, which does not
@@ -2266,6 +2651,17 @@ export function startOctantServer(
           return false;
         }
       },
+      canRun: (window, project) => {
+        try {
+          const scopeId = decodeWindowId(window);
+          return (
+            credentialScopeCurrent(scopeId) &&
+            canAccessCodeProject(scopeId, decodeProjectId(project))
+          );
+        } catch {
+          return false;
+        }
+      },
       context: commandCredentialContext({
         persistence,
         read: async (window, thread) => (await codeService.read(window, thread)).thread,
@@ -2277,8 +2673,7 @@ export function startOctantServer(
             ? provider.version
             : undefined;
         },
-        windowCurrent: (window) =>
-          windowAuthorityStore.listWindowIds().some((id) => String(id) === String(window)),
+        windowCurrent: credentialScopeCurrent,
         runtime: codeOperationRuntime,
         canAccess: canAccessCodeProject,
       }),
@@ -2288,7 +2683,7 @@ export function startOctantServer(
         broker: commandBroker,
         prepare: prepareCredentialCommand,
       }),
-      record: (record) => commandJournal.record(record),
+      record: (record, actor) => commandJournal.record(record, actor),
       records: readCommandCredentialHistory(persistence.journal),
     });
     onWindowRevoked((window) => commands.windowRevoked(String(window)));
@@ -2297,6 +2692,7 @@ export function startOctantServer(
       commands,
       windowAuthorityStore,
       options.allowedRendererHttpOrigin,
+      { sessionCurrent: isPairedDeviceSessionCurrent },
     );
     const credentialRequests = new CredentialRequests(
       commandBroker?.requestCardRead === undefined
@@ -2320,125 +2716,11 @@ export function startOctantServer(
           (readThread()?.executionPolicy ?? thread.executionPolicy) === "full-access",
       }),
     );
-    const buildInlineHtmlHostPort = (input: {
-      readonly mode: "code" | "chat";
-      readonly threadId: string;
-      readonly projectId: string | null;
-      readonly workspaceRoot?: string;
-    }) =>
-      createHtmlVisualHostPort({
-        ...(input.workspaceRoot === undefined ? {} : { workspaceRoot: input.workspaceRoot }),
-        previewHtml: async ({ html, width, appearance }) => {
-          const rendered = await canvasPreviewRenderer.previewStandaloneHtml?.({
-            html,
-            width,
-            appearance,
-          });
-          if (rendered === undefined || rendered.kind !== "rendered") {
-            return {
-              status: "unavailable",
-              message:
-                rendered?.reason === "no-browser"
-                  ? "No headless Chromium executable was found on this host to preview HTML."
-                  : "HTML preview failed to render.",
-            };
-          }
-          return {
-            status: "previewed",
-            contentHeight: rendered.height,
-            width,
-            appearance,
-            image: {
-              mimeType: "image/png",
-              data: Buffer.from(rendered.png).toString("base64"),
-            },
-            consoleOutput: rendered.consoleOutput,
-          };
-        },
-        renderInlineHtml: async ({ title, html, height }) => {
-          const imported = importCanvasHtmlPage(html, { title });
-          if (imported.status === "refused") {
-            return { status: "refused", message: imported.message };
-          }
-          const firstFrame = imported.block.frames[0];
-          const clampedHeight = Math.max(240, Math.min(4_096, Math.round(height)));
-          const block =
-            firstFrame === undefined
-              ? imported.block
-              : {
-                  ...imported.block,
-                  frames: [
-                    {
-                      ...firstFrame,
-                      customSize: { width: 728, height: clampedHeight },
-                    },
-                    ...imported.block.frames.slice(1),
-                  ],
-                };
-          const workspace = await resolveCanvasWorkspace({
-            mode: input.mode,
-            threadId: input.threadId,
-          });
-          if (workspace === undefined) {
-            return {
-              status: "refused",
-              message: "Thread workspace is unavailable for inline HTML.",
-            };
-          }
-          const project =
-            input.projectId === null
-              ? undefined
-              : (() => {
-                  const found = persistence.readProject(decodeProjectId(input.projectId));
-                  return found === undefined
-                    ? undefined
-                    : { id: String(found.id), type: found.type, lifecycle: found.lifecycle };
-                })();
-          const created = canvasService.create(
-            {
-              schemaVersion: CANVAS_SCHEMA_VERSION,
-              kind: "canvas-create",
-              requestId: randomUUID(),
-              intent: "blank",
-              hostId: LOCAL_HOST_ID,
-              mode: input.mode,
-              workspace,
-              originThreadId: input.threadId,
-              title,
-              sourceManifest: [],
-              requestedAuthority: {
-                filesystem: false,
-                shell: false,
-                git: false,
-                network: false,
-                tools: false,
-                subagents: false,
-                executionPolicy: "plan",
-                permissionPersistence: "current-session",
-              },
-            },
-            {
-              mode: input.mode,
-              projectId: input.projectId,
-              hostId: String(LOCAL_HOST_ID),
-              workspace,
-              originThreadId: input.threadId,
-            },
-            project,
-            [block],
-            decodeCanvasActor({ kind: "agent", actorId: randomUUID() }),
-            "inline",
-          );
-          if (created.kind !== "accepted") {
-            return { status: "refused", message: created.message };
-          }
-          return {
-            status: "rendered",
-            canvasId: String(created.card.canvasId),
-            versionId: String(created.card.versionId),
-          };
-        },
-      });
+    const HUB_UNAVAILABLE = {
+      status: "refused",
+      error: "unavailable",
+      message: "Linking computers is unavailable on this host.",
+    } as const;
     const buildPlatformTools = (input: {
       readonly windowId: WindowId;
       readonly mode: "code" | "chat";
@@ -2446,6 +2728,8 @@ export function startOctantServer(
       readonly projectId: string | null;
       readonly workspaceRoot?: string;
       readonly readPosture?: () => ProviderExecutionPolicy | undefined;
+      /** Whether the turn's thread runs under Strict; absent reads as Strict. */
+      readonly readStrict?: () => boolean;
       readonly askConfirm?: (
         summary: string,
         signal?: AbortSignal,
@@ -2458,11 +2742,19 @@ export function startOctantServer(
     }) => {
       const allowlist = input.toolConstraints ?? [];
       const structuredOutput = createStructuredOutputHostPort(input.threadId, structuredOutputs);
+      // Only a Code thread that coordinates now gets its playbooks.
+      const playbooks = playbookService.portForTurn({
+        mode: input.mode,
+        threadId: input.threadId,
+        projectId: input.projectId,
+        isCoordinator: (threadId) => coordinatorService.isCoordinator(threadId),
+      });
       const port: PlatformToolHostPort = {
         turn: {
           mode: input.mode,
           inPlan: () => input.readPosture?.() === "plan",
           fullAccess: () => input.readPosture?.() === "full-access",
+          ...(input.readStrict === undefined ? {} : { strict: input.readStrict }),
           allowed: () =>
             windowAuthorityStore
               .listWindowIds()
@@ -2505,6 +2797,27 @@ export function startOctantServer(
         }),
         environment: createEnvironmentHostPort({
           windowId: input.windowId,
+          // A Code turn links and forgets for its own thread; Chat has neither.
+          ...(input.mode !== "code"
+            ? {}
+            : {
+                computers: {
+                  link: async (request) => {
+                    const port = remoteDelegationHolder.computers;
+                    if (port === undefined) return HUB_UNAVAILABLE;
+                    const { level, ...rest } = request;
+                    return await port.link(
+                      { mode: "code", threadId: input.threadId },
+                      { ...rest, ...(level === undefined ? {} : { level }) },
+                    );
+                  },
+                  forget: async ({ memberId }) =>
+                    (await remoteDelegationHolder.computers?.forget(
+                      { mode: "code", threadId: input.threadId },
+                      memberId,
+                    )) ?? HUB_UNAVAILABLE,
+                },
+              }),
           readIdentity: () => ({
             hostId: String(LOCAL_HOST_ID),
             displayName: localHostDisplayName(),
@@ -2524,7 +2837,7 @@ export function startOctantServer(
             return targets.map((target) => ({
               memberId: target.memberId,
               displayName: target.name,
-              reachable: target.accepting !== false,
+              reachable: target.reachable && target.accepting !== false,
             }));
           },
           updatePreferences: async (patch) => {
@@ -2601,6 +2914,7 @@ export function startOctantServer(
             effectiveContributedThemes(extensionApiService.snapshot().packages),
         }),
         html: buildInlineHtmlHostPort(input),
+        ...(playbooks === undefined ? {} : { playbooks }),
       };
       const set = composeBuiltinPlatformToolSet({
         port,
@@ -2660,6 +2974,7 @@ export function startOctantServer(
           projectId: String(thread.projectId),
           ...(folders[0] === undefined ? {} : { workspaceRoot: folders[0] }),
           readPosture: () => readThread()?.executionPolicy ?? thread.executionPolicy,
+          readStrict: () => resolveThreadStrict(String(thread.id)),
           askConfirm: askPerson,
           ...(deliverMidTurnMessage === undefined ? {} : { deliverMidTurnMessage }),
           ...(thread.toolConstraints === undefined
@@ -2687,6 +3002,7 @@ export function startOctantServer(
       { results: "host-answers" },
     );
     const { settleChildDevices } = wireChildTools({
+      agentRunLiveConversations,
       androidToolchainService,
       appleToolchainService,
       browserCaptures,
@@ -2694,9 +3010,11 @@ export function startOctantServer(
       childResources,
       childToolHost,
       codeOperationRuntime,
+      codeThreadsToolsFor,
       contributeChildTools,
       credentialOperations,
       credentialRequests,
+      credentialScopeCurrent,
       structuredOutputs,
       debugService,
       externalContentIngestionStore,
@@ -2713,7 +3031,10 @@ export function startOctantServer(
       providerRuntimeRegistry,
       recordAppleEvidence,
       resolveThreadStrict,
+      threadSecretFacts,
       windowAuthorityStore,
+      workThreadProjection,
+      workThreadsToolsFor,
     });
     // Devices a child run had booted when the last host stopped; a boot never
     // waits on a toolchain that may be slow or gone.
@@ -2721,6 +3042,7 @@ export function startOctantServer(
     const credentialRequestRoutes = createCredentialRequestRoutes(
       credentialRequests,
       windowAuthorityStore,
+      { sessionCurrent: isPairedDeviceSessionCurrent },
     );
     bindCodeToolHost(({ windowId, thread, contribution, toolName, current }) => {
       const providerVersion = persistence.readProviderInstance(thread.providerInstanceId)?.version;
@@ -2746,97 +3068,100 @@ export function startOctantServer(
             providerVersion &&
           isCodeProviderModelAllowed(thread) &&
           canAccessCodeProject(windowId, thread.projectId) &&
-          windowAuthorityStore.listWindowIds().some((id) => String(id) === String(windowId)),
+          credentialScopeCurrent(windowId),
       });
     });
     // One credential tool, composed from two sides that each keep their own
     // authority check: registered integration operations and saved commands.
-    contributeCodeTools(({ windowId, thread, readThread, folders, operationId, routineRun }) => {
-      const providerVersion = persistence.readProviderInstance(thread.providerInstanceId)?.version;
-      const windowCurrent = () =>
-        windowAuthorityStore.listWindowIds().some((id) => String(id) === String(windowId));
-      return createCredentialTool({
-        secrets: codeThreadSecrets(threadSecretFacts, {
-          windowId,
-          thread,
-          readThread,
-          folders,
-          operationId,
-          routineRun: routineRun !== undefined,
-          hasHandleConsumer: () =>
-            threadSecretFacts.service.hasConsumer() &&
-            (isToolAllowedByAllowlist(
-              readThread()?.toolConstraints ?? thread.toolConstraints ?? [],
-              "octant_browser",
-            ) ||
-              (threadDesktopDestination(thread) === undefined &&
-                isToolAllowedByAllowlist(
-                  readThread()?.toolConstraints ?? thread.toolConstraints ?? [],
-                  "octant_computer",
-                ))),
-        }),
-        registered: registeredCredentialOperations({
-          service: credentialRequests,
-          windowId: String(windowId),
-          thread,
-          readThread,
-          operations: credentialOperations,
-          windowCurrent,
-        }),
-        saved: savedCredentialCommands({
-          service: commands,
-          windowId: String(windowId),
-          threadId: String(thread.id),
-          projectId: String(thread.projectId),
-          current: () => {
-            try {
-              const current = readThread();
-              return (
-                current !== undefined &&
-                providerVersion !== undefined &&
-                persistence.readProviderInstance(current.providerInstanceId)?.enabled === true &&
-                persistence.readProviderInstance(current.providerInstanceId)?.version ===
-                  providerVersion &&
-                isCodeProviderModelAllowed(current) &&
-                windowCurrent() &&
-                isToolAllowedByAllowlist(
-                  current.toolConstraints ?? [],
-                  OCTANT_CREDENTIAL_TOOL.name,
-                ) &&
-                JSON.stringify([
-                  current.checkoutId,
-                  current.bindingRevisionId,
-                  current.providerInstanceId,
-                  current.modelId,
-                  current.profileId,
-                  current.toolConstraints,
-                ]) ===
+    contributeCodeTools(
+      ({ windowId, thread, readThread, folders, operationId, routineRun, coordinatorHostTurn }) => {
+        const providerVersion = persistence.readProviderInstance(
+          thread.providerInstanceId,
+        )?.version;
+        const windowCurrent = () => credentialScopeCurrent(windowId);
+        return createCredentialTool({
+          secrets: codeThreadSecrets(threadSecretFacts, {
+            windowId,
+            thread,
+            readThread,
+            folders,
+            operationId,
+            routineRun: routineRun !== undefined,
+            coordinatorHostTurn: coordinatorHostTurn === true,
+            hasHandleConsumer: codeThreadUsesHandle({
+              service: threadSecretFacts.service,
+              toolConstraints: () => readThread()?.toolConstraints ?? thread.toolConstraints ?? [],
+              desktopBound: threadDesktopDestination(thread) !== undefined,
+              // As the Code routine tool decides whether it may spend a card's handle.
+              spendsWebhookHandle:
+                routineRun === undefined &&
+                !isRoutineHostScope(windowId) &&
+                operationId !== undefined,
+            }),
+          }),
+          registered: registeredCredentialOperations({
+            service: credentialRequests,
+            windowId: String(windowId),
+            thread,
+            readThread,
+            operations: credentialOperations,
+            windowCurrent,
+          }),
+          saved: savedCredentialCommands({
+            service: commands,
+            windowId: String(windowId),
+            threadId: String(thread.id),
+            projectId: String(thread.projectId),
+            current: () => {
+              try {
+                const current = readThread();
+                return (
+                  current !== undefined &&
+                  providerVersion !== undefined &&
+                  persistence.readProviderInstance(current.providerInstanceId)?.enabled === true &&
+                  persistence.readProviderInstance(current.providerInstanceId)?.version ===
+                    providerVersion &&
+                  isCodeProviderModelAllowed(current) &&
+                  windowCurrent() &&
+                  isToolAllowedByAllowlist(
+                    current.toolConstraints ?? [],
+                    OCTANT_CREDENTIAL_TOOL.name,
+                  ) &&
                   JSON.stringify([
-                    thread.checkoutId,
-                    thread.bindingRevisionId,
-                    thread.providerInstanceId,
-                    thread.modelId,
-                    thread.profileId,
-                    thread.toolConstraints,
-                  ]) &&
-                current.lifecycle === "active" &&
-                commandCredentialPostureAllowed(
-                  (
-                    codeOperationRuntime?.threadWithActiveTurnPosture?.(
-                      codeSessionAuthority.effectiveThread(windowId, current),
-                    ) ?? codeSessionAuthority.effectiveThread(windowId, current)
-                  ).executionPolicy,
-                ) &&
-                canAccessCodeProject(windowId, current.projectId) &&
-                String(current.projectId) === String(thread.projectId)
-              );
-            } catch {
-              return false;
-            }
-          },
-        }),
-      });
-    });
+                    current.checkoutId,
+                    current.bindingRevisionId,
+                    current.providerInstanceId,
+                    current.modelId,
+                    current.profileId,
+                    current.toolConstraints,
+                  ]) ===
+                    JSON.stringify([
+                      thread.checkoutId,
+                      thread.bindingRevisionId,
+                      thread.providerInstanceId,
+                      thread.modelId,
+                      thread.profileId,
+                      thread.toolConstraints,
+                    ]) &&
+                  current.lifecycle === "active" &&
+                  commandCredentialPostureAllowed(
+                    (
+                      codeOperationRuntime?.threadWithActiveTurnPosture?.(
+                        codeSessionAuthority.effectiveThread(windowId, current),
+                      ) ?? codeSessionAuthority.effectiveThread(windowId, current)
+                    ).executionPolicy,
+                  ) &&
+                  canAccessCodeProject(windowId, current.projectId) &&
+                  String(current.projectId) === String(thread.projectId)
+                );
+              } catch {
+                return false;
+              }
+            },
+          }),
+        });
+      },
+    );
     const admittedInputReceipt = async (
       windowId: WindowId,
       query: ConversationInputQuery,
@@ -3020,6 +3345,7 @@ export function startOctantServer(
       conversationInputRoutes,
       providerCloudSessionRoutes: cloudSessions.routes,
       credentialRequestRoutes,
+      commandCredentialRoutes: commandRoutes,
       threadSecretRoutes,
       pairedThreadSecretRoutes,
       agentMessageRoutes,
@@ -3042,6 +3368,7 @@ export function startOctantServer(
       canvasRoutes,
       chatRoutes,
       codeCheckoutOpenRoutes,
+      terminalPathTargetRoutes,
       codeExternalEditorRoutes,
       codeOperationApprovalRoutes,
       codeProjectAccess,
@@ -3083,6 +3410,7 @@ export function startOctantServer(
       navigatorAssistantRoutes,
       pendingRequestRoutes,
       planRoutes,
+      playbookRoutes,
       previewHandoffBridgeRoutes,
       previewRoutes,
       safeNetworkRoutes,
@@ -3151,6 +3479,7 @@ export function startOctantServer(
       personQuitRoutes,
       supportBundleRoutes,
       threadMoveAdministrationRoutes,
+      threadMoveRequestRoutes,
       hubAdministrationRoutes,
       newDeviceAlertRoutes,
       accessActivityRoutes,
@@ -3168,6 +3497,9 @@ export function startOctantServer(
       stopBackgroundTimers: stopRemoteBackgroundTimers,
       threadRetention,
     } = wireRemote({
+      answeredElsewhere: turnsAnsweredElsewhere.mark,
+      codeThreadActionsFor,
+      workThreadActionsSlot,
       personDevices,
       navigatorStopSlot,
       providerUsageLimitsService,
@@ -3176,7 +3508,10 @@ export function startOctantServer(
       serverConnection,
       routeCodeService,
       onCodeTurnCancelled,
+      codeThreadWakeupPort,
+      workThreadWakeupPort,
       resolveThreadStrict,
+      resolveProjectStrict,
       restartRecovery,
       agentGrantRouteSlot,
       pairedDeviceRouteSlot,
@@ -3205,6 +3540,7 @@ export function startOctantServer(
       browserDownloadPermissions,
       browserAutomationService,
       codeService,
+      playbookService,
       projectService,
       browserExtensionService,
       browserFlowService,
@@ -3216,6 +3552,7 @@ export function startOctantServer(
       threadExportService,
       threadHandOffProvider,
       agentMessageService,
+      githubAdmittedHosts,
       authenticatedProductDispatch,
       automationCommandService,
       automationScheduler,
@@ -3247,6 +3584,8 @@ export function startOctantServer(
       languageServerApprovals,
       languageService,
       nativeHarnessSessions,
+      nativeHarnessApprovals,
+      nativeHarnessQuestions,
       serverAttachmentCleanup,
       onWorkTurnCancelled,
       remoteDelegationHolder,
@@ -3270,6 +3609,7 @@ export function startOctantServer(
       workAttachments,
       workThreadProjection,
       workTurnProjection,
+      codeBoardEventStore,
       observeWorkThreadRuntime,
       workThreadServiceWithWorkflows,
       workTurnService,
@@ -3302,6 +3642,97 @@ export function startOctantServer(
         options,
       ),
     );
+    // Removes scratch folders nobody uses any more under the person's worktree
+    // cleanup choices for inactivity and settled threads; off by default. A
+    // thread counts as working on the same facts the worktree cleanup's idle
+    // check reads, plus an ask waiting on the person.
+    const scratchThreadWork: ScratchThreadWorkPorts = {
+      turn: (threadId) =>
+        workTurnService.isTurnActive(decodeWorkThreadId(threadId)) ||
+        workTurnService.isTurnStarting(decodeWorkThreadId(threadId)),
+      liveTurn: (threadId) => liveTurns.read(threadId) !== undefined,
+      waitingAsk: (threadId) => {
+        const thread = workThreadProjection.read(decodeWorkThreadId(threadId));
+        return (
+          thread !== undefined &&
+          workRequestService
+            .listForThread(thread.projectId, thread.id)
+            .some((request) => request.status === "pending")
+        );
+      },
+      childWork: (threadId) => childWorkGoing(threadId),
+      debugSession: (threadId) => debugService.hasSession(decodeCodeThreadId(threadId)),
+      threadTerminal: (threadId) =>
+        agentShellCommandRunning(codeOperationRuntime?.terminals, workAgentTerminalId(threadId)),
+      projectTerminal: (projectId) => projectTerminals?.hasRunning(projectId) === true,
+      queuedMessage: (threadId) =>
+        threadMessageQueue.hasQueued(decodeThreadMessageQueueScope({ mode: "work", threadId })),
+      pendingWakeups: (threadId) => threadWakeups.service?.list("work", threadId).length,
+    };
+    const scratchFolderCleanup = new ScratchFolderCleanup({
+      readProjects: () => persistence.readProjects(),
+      threadsOf: (projectId) =>
+        workThreadProjection
+          .listByProject(projectId)
+          .map((thread) =>
+            scratchThreadFacts(
+              thread,
+              workTurnProjection.latestForThread(thread.id)?.updatedAt,
+              scratchThreadHasWork(scratchThreadWork, projectId, String(thread.id)),
+            ),
+          ),
+      choices: () => persistence.readCodeSettings()?.settings.worktrees?.cleanup,
+      enabledRoutineTargets: (projectId) =>
+        routineTargetsScratchProject(
+          persistence.automationProjection.listDefinitions(),
+          projectId,
+          workThreadProjection.listByProject(projectId).map((thread) => String(thread.id)),
+        ),
+      scratchRoot: () => {
+        const resolved = resolveScratchRoot({
+          platform: process.platform,
+          home: homedir(),
+          env: process.env,
+          dataDirectory: persistence.dataDirectory,
+        });
+        return resolved.status === "available" ? resolved.root : undefined;
+      },
+      uid: process.getuid?.() ?? 0,
+      archive: async (project) => {
+        try {
+          await projectService.executeProject(
+            ROUTINE_HOST_SCOPE_ID,
+            {
+              kind: "change-project-lifecycle",
+              projectId: project.id,
+              expectedVersion: project.version,
+              lifecycle: "archived",
+            },
+            { kind: "system", actorId: OCTANT_LOCAL_ACTOR_ID },
+          );
+          return "archived";
+        } catch {
+          return "refused";
+        }
+      },
+      // Kept on the host's own log, so a cleanup that never removes anything
+      // can be explained; it names Projects by id, never their folders.
+      report: (outcomes) => {
+        for (const line of scratchFolderCleanupLog(outcomes)) console.info(line);
+      },
+      restore: async (project) => {
+        await projectService.executeProject(
+          ROUTINE_HOST_SCOPE_ID,
+          {
+            kind: "change-project-lifecycle",
+            projectId: project.id,
+            expectedVersion: project.version,
+            lifecycle: "active",
+          },
+          { kind: "system", actorId: OCTANT_LOCAL_ACTOR_ID },
+        );
+      },
+    });
     benchmarkThreadPurge.purge = async (threadId, mode) => {
       const outcome = await threadRetention.purge(
         {
@@ -3320,8 +3751,7 @@ export function startOctantServer(
       return "purged";
     };
 
-    const desktopAgentWorkRoutes = createDesktopAgentWorkRouteHandler({
-      desktopBridgeSecret: options.desktopBridgeSecret,
+    const agentWorkSources: Omit<DesktopAgentWorkRouteOptions, "desktopBridgeSecret"> = {
       keepAwakePolicy,
       activeTurns: () => liveTurns.activeEntries(),
       isCoordinatorWorker: (threadId) => {
@@ -3340,7 +3770,12 @@ export function startOctantServer(
           enabled: definition.lifecycle === "enabled",
           nextDueAt: definition.nextDueAt,
         })),
+    };
+    const desktopAgentWorkRoutes = createDesktopAgentWorkRouteHandler({
+      desktopBridgeSecret: options.desktopBridgeSecret,
+      ...agentWorkSources,
     });
+    hostKeepAwake?.start(() => buildDesktopAgentWorkSnapshot(agentWorkSources));
     let remoteListenerError: PrivateListenerFailureCode | undefined;
     // Retained so shutdown can settle warming before the runtime registry
     // closes: an acquisition that lands after `closeAll()` would leave a warm
@@ -3352,6 +3787,36 @@ export function startOctantServer(
     return yield* Effect.acquireRelease(
       Effect.tryPromise({
         try: async () => {
+          const dispatchLoopbackAdminRoutes = createPrefixRouteDispatcher(
+            [
+              { segments: ["desktop"], handle: privateListenerAdministrationRoutes },
+              { segments: ["desktop"], handle: hubAdministrationRoutes },
+              { segments: ["desktop"], handle: pushSenderRoutes },
+              { segments: ["new-device-alerts"], handle: newDeviceAlertRoutes },
+              {
+                segments: ["access-activity", "change-notices"],
+                handle: accessActivityRoutes,
+              },
+              { segments: ["desktop"], handle: threadMoveAdministrationRoutes },
+              { segments: ["thread-move-requests"], handle: threadMoveRequestRoutes },
+              { segments: ["desktop", "providers"], handle: providerCredentialRoutes },
+              { segments: ["secret-stores"], handle: secretStoresRoutes },
+              {
+                segments: ["desktop", "remote"],
+                handle: localDeviceAdministrationRoutes,
+              },
+              { segments: ["shield"], handle: memberInstallRoutes },
+              { segments: ["desktop"], handle: agentAccessAdministrationRoutes },
+              { segments: ["agent-access"], handle: agentAccessLoopbackRoutes },
+              { segments: ["desktop"], handle: personQuitRoutes },
+              { segments: ["desktop"], handle: desktopAgentWorkRoutes },
+              { segments: ["desktop"], handle: desktopHostUpdateRoutes },
+              { segments: ["host-control"], handle: hostControlRoutes },
+              { segments: ["diagnostics"], handle: supportBundleRoutes },
+              { segments: ["thread-external-content"], handle: externalContentRoutes },
+            ],
+            { fallbackOnMiss: false },
+          );
           const localServer = await serve({
             hostname: options.hostname,
             port: options.port,
@@ -3402,30 +3867,12 @@ export function startOctantServer(
                   headers.set("access-control-allow-origin", origin);
                 }
                 return Response.json(
-                  { hosts: listHosts(localHostDisplayName(), process.platform) },
+                  { hosts: listHosts(localHostDisplayName(), process.platform, hostname()) },
                   { headers },
                 );
               }
               return (
-                (await privateListenerAdministrationRoutes(request)) ??
-                (await hubAdministrationRoutes(request)) ??
-                (await pushSenderRoutes(request)) ??
-                (await newDeviceAlertRoutes(request)) ??
-                (await accessActivityRoutes(request)) ??
-                (await threadMoveAdministrationRoutes(request)) ??
-                (await providerCredentialRoutes(request)) ??
-                (await secretStoresRoutes(request)) ??
-                (await commandRoutes(request)) ??
-                (await localDeviceAdministrationRoutes(request)) ??
-                (await memberInstallRoutes(request)) ??
-                (await agentAccessAdministrationRoutes(request)) ??
-                (await agentAccessLoopbackRoutes(request)) ??
-                (await personQuitRoutes(request)) ??
-                (await desktopAgentWorkRoutes(request)) ??
-                (await desktopHostUpdateRoutes(request)) ??
-                (await hostControlRoutes(request)) ??
-                (await supportBundleRoutes(request)) ??
-                (await externalContentRoutes(request)) ??
+                (await dispatchLoopbackAdminRoutes(request, url.pathname)) ??
                 (await dispatchMeasuredProductRoutes(request)) ??
                 (await webAssets(request)) ??
                 new Response("Not Found", { status: 404 })
@@ -3470,6 +3917,7 @@ export function startOctantServer(
           mergedThreadPutAway?.start();
           linkedIssueWriteBack?.start();
           worktreeReclaimSweep.start();
+          scratchFolderCleanup.start();
           idleCompactions.start();
           stopBenchmarkRunner = benchmarkRunner.start();
           personMemorySweep.start();
@@ -3578,6 +4026,12 @@ export function startOctantServer(
           } catch (error) {
             shutdownFailure ??= error;
           }
+          try {
+            // Aborts any background fetch or auto-pull still running.
+            checkoutFetchCadence.stop();
+          } catch (error) {
+            shutdownFailure ??= error;
+          }
           // Aborts any check command still running, which ends its process group.
           try {
             await stopBenchmarkRunner();
@@ -3589,6 +4043,7 @@ export function startOctantServer(
           mergedThreadPutAway?.stop();
           linkedIssueWriteBack?.stop();
           worktreeReclaimSweep.stop();
+          scratchFolderCleanup.stop();
           idleCompactions.stop();
           personMemorySweep.stop();
           personMemory.close();
@@ -3600,6 +4055,7 @@ export function startOctantServer(
           }
           stopArtifactSync();
           stopPublicShareSweep();
+          hostKeepAwake?.dispose();
           providerUsageLimitsService.stop();
           try {
             managedCloneService.close();
@@ -3662,6 +4118,10 @@ export function startOctantServer(
           }
           try {
             await appleToolchainService.close();
+          } catch (error) {
+            shutdownFailure ??= error;
+          }
+          try {
             await androidToolchainService.close();
           } catch (error) {
             shutdownFailure ??= error;
@@ -3673,6 +4133,10 @@ export function startOctantServer(
           }
           try {
             await warmingProviders;
+          } catch (error) {
+            shutdownFailure ??= error;
+          }
+          try {
             await providerRuntimeRegistry.closeAll();
           } catch (error) {
             shutdownFailure ??= error;
@@ -3688,7 +4152,15 @@ export function startOctantServer(
             browserSessionGrants.close();
             browserUploadPermissions.close();
             browserDownloadPermissions.close();
+          } catch (error) {
+            shutdownFailure ??= error;
+          }
+          try {
             await browserDelegatedChildren.close();
+          } catch (error) {
+            shutdownFailure ??= error;
+          }
+          try {
             await browserAutomationService?.close();
           } catch (error) {
             shutdownFailure ??= error;
@@ -3699,6 +4171,10 @@ export function startOctantServer(
           try {
             stopComputerSettingsWatch();
             stopDesktopLeases();
+          } catch (error) {
+            shutdownFailure ??= error;
+          }
+          try {
             if (computerUseTools !== undefined) await computerUseTools.close();
             else await computerUseRuntime.close();
           } catch (error) {

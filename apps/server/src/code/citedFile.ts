@@ -1,7 +1,9 @@
 import { homedir } from "node:os";
 import { constants, realpath } from "node:fs/promises";
 import { isAbsolute, join, relative, resolve, sep } from "node:path";
+import type { PreviewableImageMediaType } from "@octant/contracts";
 import { openConfinedPath } from "../confinedPathOpen";
+import { sniffBinaryImageMediaType } from "../fileImagePreview";
 
 /**
  * Where a path a reply cited lands: inside the thread's checkout, where the
@@ -12,8 +14,33 @@ export type CitedFileLocation =
   | { readonly kind: "host"; readonly path: string }
   | { readonly kind: "missing" };
 
+/**
+ * Where a path a Work reply cited lands: inside the Project's main folder
+ * (relative path), inside one of its extra folders (`${folder}/${relativePath}`
+ * matching Work's listing & preview target convention), elsewhere on this host,
+ * or missing.
+ */
+export type WorkCitedFileLocation =
+  | { readonly kind: "project"; readonly workPath: string; readonly canonicalPath: string }
+  | { readonly kind: "host"; readonly path: string }
+  | { readonly kind: "missing" };
+
+/**
+ * Where a path a Chat reply cited lands. Chat has no bound folder, so a
+ * relative path never resolves against the server's working directory.
+ */
+export type HostOnlyCitedFileLocation =
+  | { readonly kind: "host"; readonly path: string }
+  | { readonly kind: "no-folder" }
+  | { readonly kind: "missing" };
+
 export type CitedHostFileRead =
   | { readonly status: "text"; readonly bytes: Uint8Array }
+  | {
+      readonly status: "image";
+      readonly mediaType: PreviewableImageMediaType;
+      readonly bytes: Uint8Array;
+    }
   | {
       readonly status: "read-only";
       readonly byteLength: number;
@@ -37,6 +64,7 @@ export async function locateCitedFile(
   written: string,
   homeDirectory: string = homedir(),
 ): Promise<CitedFileLocation> {
+  if (written.includes("\u0000")) return { kind: "missing" };
   const expanded = written.startsWith("~/") ? join(homeDirectory, written.slice(2)) : written;
   const absolute = isAbsolute(expanded) ? expanded : resolve(checkoutRoot, expanded);
   let canonical: string;
@@ -54,6 +82,111 @@ export async function locateCitedFile(
     };
   }
   return { kind: "host", path: canonical };
+}
+
+/**
+ * Places a cited path for a Work thread against the Project's main folder
+ * (and optional working subdirectory for relative paths) and extra folders.
+ * Symlinks are canonicalized before deciding containment, so a link inside the
+ * Project that points elsewhere is classified as `{ kind: "host" }` and held
+ * to the outside-folder rules (Strict, host-person, protected files).
+ */
+export async function locateWorkCitedFile(input: {
+  readonly mainRoot: string;
+  /** Thread's selected working folder root for relative citations, distinct from the Project main root. */
+  readonly workingRoot?: string | undefined;
+  readonly workingDirectory?: string | undefined;
+  readonly extraFolders?: ReadonlyArray<string> | undefined;
+  readonly written: string;
+  readonly homeDirectory?: string | undefined;
+}): Promise<WorkCitedFileLocation> {
+  if (input.written.includes("\u0000")) return { kind: "missing" };
+  const home = input.homeDirectory ?? homedir();
+  const expanded = input.written.startsWith("~/")
+    ? join(home, input.written.slice(2))
+    : input.written;
+
+  let canonicalRoot: string;
+  try {
+    canonicalRoot = await realpath(input.mainRoot);
+  } catch {
+    return { kind: "missing" };
+  }
+
+  let canonical: string | undefined;
+  if (isAbsolute(expanded)) {
+    canonical = await realpath(expanded).catch(() => undefined);
+  } else {
+    const baseRoot = input.workingRoot ?? input.mainRoot;
+    const candidates: string[] = [];
+    if (input.workingDirectory !== undefined && input.workingDirectory !== "") {
+      candidates.push(resolve(baseRoot, input.workingDirectory, expanded));
+    }
+    candidates.push(resolve(baseRoot, expanded));
+    if (baseRoot !== input.mainRoot) {
+      candidates.push(resolve(input.mainRoot, expanded));
+    }
+    for (const candidate of candidates) {
+      canonical = await realpath(candidate).catch(() => undefined);
+      if (canonical !== undefined) break;
+    }
+  }
+  if (canonical === undefined) return { kind: "missing" };
+
+  if (canonical.startsWith(`${canonicalRoot}${sep}`)) {
+    return {
+      kind: "project",
+      workPath: relative(canonicalRoot, canonical).split(sep).join("/"),
+      canonicalPath: canonical,
+    };
+  }
+  for (const folder of input.extraFolders ?? []) {
+    const canonicalExtra = await realpath(folder).catch(() => undefined);
+    if (canonicalExtra !== undefined && canonical.startsWith(`${canonicalExtra}${sep}`)) {
+      const extraRelative = relative(canonicalExtra, canonical).split(sep).join("/");
+      return {
+        kind: "project",
+        workPath: `${folder}/${extraRelative}`,
+        canonicalPath: canonical,
+      };
+    }
+  }
+  return { kind: "host", path: canonical };
+}
+
+/**
+ * Places a cited path for a Chat thread, which has no bound folder. Only an
+ * absolute path or `~/` path resolves on the host; a relative path refuses as
+ * `no-folder` rather than resolving against the server process directory.
+ */
+export async function locateHostOnlyCitedFile(
+  written: string,
+  homeDirectory: string = homedir(),
+): Promise<HostOnlyCitedFileLocation> {
+  if (written.includes("\u0000")) return { kind: "missing" };
+  const expanded = written.startsWith("~/") ? join(homeDirectory, written.slice(2)) : written;
+  if (!isAbsolute(expanded)) return { kind: "no-folder" };
+  try {
+    return { kind: "host", path: await realpath(expanded) };
+  } catch {
+    return { kind: "missing" };
+  }
+}
+
+/**
+ * Whether a canonical path sits inside one of the folders, each compared by
+ * its own canonical path; a folder that no longer exists holds nothing.
+ */
+export async function insideAnyFolder(
+  canonicalPath: string,
+  folders: ReadonlyArray<string>,
+): Promise<boolean> {
+  for (const folder of folders) {
+    const canonicalFolder = await realpath(folder).catch(() => undefined);
+    if (canonicalFolder !== undefined && canonicalPath.startsWith(`${canonicalFolder}${sep}`))
+      return true;
+  }
+  return false;
 }
 
 /**
@@ -101,9 +234,11 @@ export async function readCitedHostFile(
       return { status: "read-only", byteLength: length, reason: "oversized" };
     }
     const bytes = buffer.slice(0, length);
-    try {
-      new TextDecoder("utf-8", { fatal: true }).decode(bytes);
-    } catch {
+    if (!isUtf8WithoutNul(bytes)) {
+      const mediaType = sniffBinaryImageMediaType(bytes, canonicalPath);
+      if (mediaType !== undefined) {
+        return { status: "image", mediaType, bytes };
+      }
       return { status: "read-only", byteLength: length, reason: "binary" };
     }
     return { status: "text", bytes };
@@ -115,5 +250,17 @@ export async function readCitedHostFile(
     };
   } finally {
     await handle.close().catch(() => undefined);
+  }
+}
+
+function isUtf8WithoutNul(bytes: Uint8Array): boolean {
+  for (let index = 0; index < bytes.byteLength; index += 1) {
+    if (bytes[index] === 0) return false;
+  }
+  try {
+    new TextDecoder("utf-8", { fatal: true }).decode(bytes);
+    return true;
+  } catch {
+    return false;
   }
 }

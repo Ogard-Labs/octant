@@ -3,18 +3,30 @@ import { act, createElement } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import { ThemeProvider } from "../../design-system/theme";
+import { diagnoseConnectionFailure, ListenerUnreachable } from "@octant/client-runtime";
 import { HostsScreen } from "./HostsScreen";
 
-const { context, none, ownerAlertsProps, guestHubProps, removeComputer } = vi.hoisted(() => {
-  Object.assign(globalThis, { __DEV__: true, IS_REACT_ACT_ENVIRONMENT: true });
-  return {
-    context: { session: undefined as unknown },
-    none: () => null,
-    ownerAlertsProps: { refreshKeys: [] as Array<unknown> },
-    guestHubProps: { onJoinedCallbacks: [] as Array<unknown> },
-    removeComputer: vi.fn(async () => ({ localCredentialRemoved: true })),
-  };
-});
+const { context, none, ownerAlertsProps, guestHubProps, removeComputer, copied } = vi.hoisted(
+  () => {
+    Object.assign(globalThis, { __DEV__: true, IS_REACT_ACT_ENVIRONMENT: true });
+    return {
+      context: { session: undefined as unknown },
+      none: () => null,
+      ownerAlertsProps: { refreshKeys: [] as Array<unknown> },
+      guestHubProps: { onJoinedCallbacks: [] as Array<unknown> },
+      removeComputer: vi.fn(async () => ({ localCredentialRemoved: true })),
+      copied: [] as Array<string>,
+    };
+  },
+);
+
+vi.mock("expo-clipboard", () => ({
+  setStringAsync: async (text: string) => {
+    copied.push(text);
+    return true;
+  },
+}));
+vi.mock("expo-constants", () => ({ default: { expoConfig: { version: "0.9.4" } } }));
 
 vi.mock("@expo/vector-icons", () => ({ Ionicons: () => null }));
 vi.mock("../../design-system", async () => ({
@@ -79,6 +91,7 @@ vi.mock("../security/expoBiometricAuthenticator", () => ({
 vi.mock("../security/PrivacySecurityPanel", () => ({ PrivacySecurityPanel: none }));
 vi.mock("./AccessActivityPanel", () => ({ AccessActivityPanel: none }));
 vi.mock("./ConnectorSignInPanel", () => ({ ConnectorSignInPanel: none }));
+vi.mock("./DesktopSettingsPanel", () => ({ DesktopSettingsPanel: none }));
 vi.mock("./expoOwnerUnlockPorts", () => ({
   createExpoPhoneUnlockKey: () => ({
     ensure: async () => ({ publicKey: "pub", fingerprint: "fp" }),
@@ -248,6 +261,36 @@ it("shows one computer's own settings on that computer's page, under its name", 
   expect(seen(`mobile-host-${studio.hostId}`)).toBeUndefined();
   // A page is not searched; the first page is.
   expect(seen("search")).toBeUndefined();
+});
+
+it("a failed connection names the stage that stopped it, shows next steps and copies the report", async () => {
+  const session = pairedSession();
+  const diagnosis = diagnoseConnectionFailure(new ListenerUnreachable("address"), "direct", {
+    origin: `https://${laptop.hostId}.example.test`,
+  });
+  context.session = {
+    ...session,
+    health: [
+      { hostId: studio.hostId, kind: "ready" },
+      {
+        hostId: laptop.hostId,
+        kind: "unavailable",
+        detail: "Remote host is unavailable.",
+        diagnosis,
+      },
+    ],
+  };
+  copied.length = 0;
+  await show("manage", { page: { kind: "computer", hostId: laptop.hostId } });
+
+  const panel = seen(`mobile-host-diagnosis-${laptop.hostId}`);
+  expect(panel?.textContent).toContain("Stopped at: Finding the address");
+  expect(panel?.textContent).toContain("turn on Tailscale");
+  await act(async () => seen("mobile-copy-connection-report")?.click());
+  expect(copied).toHaveLength(1);
+  expect(copied[0]).toContain("address: failed (name-unresolved)");
+  expect(copied[0]).toContain("App version: 0.9.4");
+  expect(copied[0]).not.toContain(laptop.hostId);
 });
 
 it("says on a removed computer's page that this phone could not delete its key for it", async () => {

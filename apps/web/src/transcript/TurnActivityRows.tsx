@@ -16,7 +16,7 @@ import {
   Check,
   ChevronRight,
   Circle,
-  Clock3,
+  Clock,
   Search,
   ShieldAlert,
   ShieldCheck,
@@ -26,9 +26,14 @@ import {
 } from "../ui/icons";
 import type { IconComponent } from "../ui/icons";
 import {
+  Fragment,
+  lazy,
+  memo,
+  Suspense,
   useCallback,
   useContext,
   useEffect,
+  useMemo,
   useRef,
   useState,
   type KeyboardEvent,
@@ -46,7 +51,6 @@ import {
   toolDisplayName,
   toolKind,
   toolPreview,
-  type ToolKind,
 } from "./toolKinds";
 import { TOOL_KIND_ICONS } from "./toolKindIcons";
 import { OctantButton } from "../ui/base/OctantButton";
@@ -55,6 +59,7 @@ import { PublishedPageCard } from "./PublishedPageCard";
 import { RoutineReceiptCard } from "./RoutineReceiptCard";
 import { PublishedSnapshot } from "./PublishedSnapshot";
 import type { DesignRunRuntime } from "../canvas/blocks/designRunningFrame";
+import type { ConnectorAppTurn } from "./ConnectorAppView";
 import {
   alwaysVisibleActivityRows,
   groupActivityRows,
@@ -100,7 +105,18 @@ export interface TurnActivityRowsProps {
    * summary alone.
    */
   readonly canvasPreview?: (preview: ThreadCanvasPreviewReceipt) => ReactNode;
+  /**
+   * The turn whose tool calls' kept apps are drawn under their rows. Absent
+   * where a surface draws none; the row then shows its summary alone.
+   */
+  readonly connectorApps?: ConnectorAppTurn;
 }
+
+/**
+ * Loaded only when a turn holds a connector app, so the frame and its bridge
+ * stay out of the window's initial load.
+ */
+const ConnectorAppView = lazy(() => import("./ConnectorAppView"));
 
 /** Rejects when the records cannot be read from this window. */
 export type ToolCallRecordsReader = () => Promise<ReadonlyArray<ThreadToolCallRecord>>;
@@ -161,7 +177,7 @@ function outcomeIcon(row: DisclosureRow, settled: boolean): IconComponent | "run
     case "pending":
       return Circle;
     case "waiting":
-      return Clock3;
+      return Clock;
     case "completed":
       return Check;
     case "failed":
@@ -172,10 +188,10 @@ function outcomeIcon(row: DisclosureRow, settled: boolean): IconComponent | "run
 /** The status slot's mark: the one spinner while running, else the outcome's glyph. */
 function StatusMark(props: { readonly icon: IconComponent | "running" }) {
   if (props.icon === "running") {
-    return <OctantSpinner className="turn-activity__status-icon" size={14} />;
+    return <OctantSpinner className="turn-activity__status-icon" size={16} />;
   }
   const Icon = props.icon;
-  return <Icon aria-hidden="true" className="turn-activity__status-icon" size={14} />;
+  return <Icon aria-hidden="true" className="turn-activity__status-icon" size={16} />;
 }
 
 /** The kinds a collapsed group names before it says "+n" for the rest. */
@@ -252,7 +268,7 @@ function setHas(values: ReadonlySet<string>, id: string, present: boolean): Read
  * starts open. Waiting or in-flight rows never hide inside that outer fold — an
  * approval-pending edit stays visible so it can be judged.
  */
-export function TurnActivityRows(props: TurnActivityRowsProps) {
+export const TurnActivityRows = memo(function TurnActivityRows(props: TurnActivityRowsProps) {
   // The outer fold is one of these choices too, so it is remembered on this
   // turn alone: expanding one settled turn must not re-fold another that the
   // user already opened.
@@ -269,6 +285,10 @@ export function TurnActivityRows(props: TurnActivityRowsProps) {
     () => new Set(),
   );
   const [toolCallRecords, setToolCallRecords] = useState<ToolCallRecordsState>();
+  const toolCallRecordById = useMemo(() => {
+    if (toolCallRecords?.status !== "read") return undefined;
+    return new Map(toolCallRecords.records.map((record) => [record.toolCallId, record] as const));
+  }, [toolCallRecords]);
   const readRecords = props.toolCallRecords;
   // Held in a ref so a caller that passes a new function each render does not
   // read the records again on every render.
@@ -373,7 +393,10 @@ export function TurnActivityRows(props: TurnActivityRowsProps) {
       disclosures.choose(id, !(currentlyOpen ?? isOpen(id)));
     };
 
-  const renderGroup = (item: Extract<ActivityItem, { readonly kind: "group" }>) => {
+  const renderGroup = (
+    item: Extract<ActivityItem, { readonly kind: "group" }>,
+    enclosingOpen: boolean,
+  ) => {
     // A lone read becomes a group when the next look arrives; it keeps the
     // open state the person gave that row. A failed call starts expanded so
     // failures stay visible by default, while still allowing manual collapse.
@@ -394,34 +417,58 @@ export function TurnActivityRows(props: TurnActivityRowsProps) {
         open={groupOpen}
         settled={settled && !running}
       >
-        {item.rows.map(renderDisclosure)}
+        {item.rows.map((row) => renderDisclosure(row, enclosingOpen && groupOpen))}
       </ExploreGroup>
     );
   };
 
-  const renderRows = (rows: ReadonlyArray<TurnActivityRow>) =>
+  /**
+   * `enclosingOpen` is false inside a closed fold: a closed `<details>` still
+   * mounts its children, and a mounted app asks for its ticket and loads its
+   * page, so a settled turn would start every past app on open.
+   */
+  const renderRows = (rows: ReadonlyArray<TurnActivityRow>, enclosingOpen: boolean) =>
     groupActivityRows(rows).map((item) =>
-      item.kind === "group" ? renderGroup(item) : renderDisclosure(item.row),
+      item.kind === "group"
+        ? renderGroup(item, enclosingOpen)
+        : renderDisclosure(item.row, enclosingOpen),
     );
 
-  function renderDisclosure(row: TurnActivityRow) {
+  function renderDisclosure(row: TurnActivityRow, enclosingOpen: boolean) {
     const id = rowKey(row);
     if (row.kind === "review") return <ShieldReviewLine key={id} row={row} />;
+    const connectorApps = props.connectorApps;
+    // A fragment for every row, app or not, so a call that gains its app as
+    // it finishes keeps its disclosure mounted.
     return (
-      <ActivityDisclosure
-        key={id}
-        onKeyDown={onSummaryKeyDown(id)}
-        onToggle={onToggle(id)}
-        open={isOpen(id)}
-        revealed={revealedSummaryIds.has(id)}
-        {...(readRecords === undefined || row.kind !== "tool"
-          ? {}
-          : { records: toolCallRecords, onLoadRecords: loadToolCallRecords })}
-        row={row}
-        settled={settled && !running}
-        onReveal={() => setRevealedSummaryIds((current) => setHas(current, id, true))}
-        {...(props.canvasPreview === undefined ? {} : { canvasPreview: props.canvasPreview })}
-      />
+      <Fragment key={id}>
+        <ActivityDisclosure
+          onKeyDown={onSummaryKeyDown(id)}
+          onToggle={onToggle(id)}
+          open={isOpen(id)}
+          revealed={revealedSummaryIds.has(id)}
+          {...(readRecords === undefined || row.kind !== "tool"
+            ? {}
+            : {
+                records: toolCallRecords,
+                recordById: toolCallRecordById,
+                onLoadRecords: loadToolCallRecords,
+              })}
+          findOpen={findOpen}
+          row={row}
+          settled={settled && !running}
+          onReveal={() => setRevealedSummaryIds((current) => setHas(current, id, true))}
+          {...(props.canvasPreview === undefined ? {} : { canvasPreview: props.canvasPreview })}
+        />
+        {!enclosingOpen ||
+        row.kind !== "tool" ||
+        row.connectorApp === undefined ||
+        connectorApps === undefined ? null : (
+          <Suspense fallback={null}>
+            <ConnectorAppView turn={connectorApps} toolCallId={row.id} />
+          </Suspense>
+        )}
+      </Fragment>
     );
   }
 
@@ -441,8 +488,8 @@ export function TurnActivityRows(props: TurnActivityRowsProps) {
         onKeyDown={onSummaryKeyDown(THINKING_ID)}
         role="button"
       >
-        <ChevronRight aria-hidden="true" className="turn-activity__chevron" size={14} />
-        <Brain aria-hidden="true" className="turn-activity__kind-icon" size={14} />
+        <ChevronRight aria-hidden="true" className="turn-activity__chevron" size={16} />
+        <Brain aria-hidden="true" className="turn-activity__kind-icon" size={16} />
         <span className="turn-activity__name">{thinkingLabel}</span>
         {/* Hidden from assistive technology: the button's name stays
             "Thinking", and the same words are read from the body once it
@@ -465,7 +512,7 @@ export function TurnActivityRows(props: TurnActivityRowsProps) {
     // the person could open onto nothing.
     <div className="turn-activity__disclosure turn-activity__disclosure--thinking">
       <div className="turn-activity__thinking-timing">
-        <Brain aria-hidden="true" className="turn-activity__kind-icon" size={14} />
+        <Brain aria-hidden="true" className="turn-activity__kind-icon" size={16} />
         <span className="turn-activity__name">{thinkingLabel}</span>
       </div>
     </div>
@@ -550,7 +597,7 @@ export function TurnActivityRows(props: TurnActivityRowsProps) {
           <p className="turn-activity__truncated">Earliest steps kept</p>
         ) : null}
         {thinking}
-        {quiet.rows.map(renderDisclosure)}
+        {quiet.rows.map((row) => renderDisclosure(row, true))}
         {showSubagents && props.subagents !== undefined ? (
           <TurnSubagentRows
             {...(quiet.subagents === "attention" ? { only: subagentFailedOrWaiting } : {})}
@@ -574,7 +621,7 @@ export function TurnActivityRows(props: TurnActivityRowsProps) {
       {thinkingDisclosure}
       {foldSettledToolchain ? (
         <>
-          {renderRows(pinnedRows)}
+          {renderRows(pinnedRows, true)}
           <details
             className="turn-activity__disclosure turn-activity__disclosure--toolchain"
             onToggle={onToggle(TOOL_CALLS_ID)}
@@ -586,8 +633,8 @@ export function TurnActivityRows(props: TurnActivityRowsProps) {
               onKeyDown={onSummaryKeyDown(TOOL_CALLS_ID)}
               role="button"
             >
-              <ChevronRight aria-hidden="true" className="turn-activity__chevron" size={14} />
-              <Wrench aria-hidden="true" className="turn-activity__kind-icon" size={14} />
+              <ChevronRight aria-hidden="true" className="turn-activity__chevron" size={16} />
+              <Wrench aria-hidden="true" className="turn-activity__kind-icon" size={16} />
               {kindCounts.length === 0 ? (
                 <span className="turn-activity__name">{summary}</span>
               ) : props.workedFor === undefined ? null : (
@@ -601,7 +648,7 @@ export function TurnActivityRows(props: TurnActivityRowsProps) {
                     const Icon = TOOL_KIND_ICONS[kind];
                     return (
                       <span className="turn-activity__kind-count" key={kind}>
-                        <Icon className="turn-activity__kind-icon" size={14} />
+                        <Icon className="turn-activity__kind-icon" size={16} />
                         {count}
                       </span>
                     );
@@ -615,11 +662,13 @@ export function TurnActivityRows(props: TurnActivityRowsProps) {
               )}
               <span className="turn-activity__status" />
             </summary>
-            <div className="turn-activity__toolchain">{renderRows(foldableRows)}</div>
+            <div className="turn-activity__toolchain">
+              {renderRows(foldableRows, isOpen(TOOL_CALLS_ID))}
+            </div>
           </details>
         </>
       ) : (
-        <>{renderRows(activity.rows)}</>
+        <>{renderRows(activity.rows, true)}</>
       )}
       {props.subagents === undefined ? null : (
         <TurnSubagentRows rows={subagentRows} window={props.subagents} />
@@ -627,7 +676,7 @@ export function TurnActivityRows(props: TurnActivityRowsProps) {
       {deliverables}
     </div>
   );
-}
+});
 
 /**
  * A run of reads, searches, and listings as one row. Its rows stay inside,
@@ -674,8 +723,8 @@ function ExploreGroup(props: {
         onKeyDown={props.onKeyDown}
         role="button"
       >
-        <ChevronRight aria-hidden="true" className="turn-activity__chevron" size={14} />
-        <Search aria-hidden="true" className="turn-activity__kind-icon" size={14} />
+        <ChevronRight aria-hidden="true" className="turn-activity__chevron" size={16} />
+        <Search aria-hidden="true" className="turn-activity__kind-icon" size={16} />
         <span className="turn-activity__name">{item.label}</span>
         <span className="turn-activity__status">
           <span className="visually-hidden turn-activity__outcome">{outcome}</span>
@@ -720,7 +769,7 @@ function ShieldReviewLine(props: { readonly row: ReviewRow }) {
         data-verdict={decision.verdict}
         role="note"
       >
-        <Icon aria-hidden="true" className="turn-activity__review-icon" size={14} />
+        <Icon aria-hidden="true" className="turn-activity__review-icon" size={16} />
         <span className="turn-activity__review-verdict">{word}</span>
         <span className="turn-activity__review-call" title={summary}>
           {summary}
@@ -745,7 +794,7 @@ function ShieldReviewLine(props: { readonly row: ReviewRow }) {
       data-verdict={decision.verdict}
       role="note"
     >
-      <Icon aria-hidden="true" className="turn-activity__review-icon" size={14} />
+      <Icon aria-hidden="true" className="turn-activity__review-icon" size={16} />
       <span className="turn-activity__review-verdict">
         {SHIELD_VERDICT_WORDS[decision.verdict]}
       </span>
@@ -772,7 +821,9 @@ function ActivityDisclosure(props: {
   readonly onReveal: () => void;
   /** Present on a tool row whose surface keeps tool-call records. */
   readonly records?: ToolCallRecordsState | undefined;
+  readonly recordById?: ReadonlyMap<string, ThreadToolCallRecord> | undefined;
   readonly onLoadRecords?: () => void;
+  readonly findOpen?: boolean;
   readonly canvasPreview?: (preview: ThreadCanvasPreviewReceipt) => ReactNode;
 }) {
   const { row } = props;
@@ -799,8 +850,8 @@ function ActivityDisclosure(props: {
         onKeyDown={props.onKeyDown}
         role="button"
       >
-        <ChevronRight aria-hidden="true" className="turn-activity__chevron" size={14} />
-        <KindIcon aria-hidden="true" className="turn-activity__kind-icon" size={14} />
+        <ChevronRight aria-hidden="true" className="turn-activity__chevron" size={16} />
+        <KindIcon aria-hidden="true" className="turn-activity__kind-icon" size={16} />
         <span className="turn-activity__name">{collapsedName(row)}</span>
         {row.kind !== "tool" ? null : (
           // The words are drawn from the attribute, so the row's text stays its
@@ -835,8 +886,13 @@ function ActivityDisclosure(props: {
         {props.open && row.kind === "tool" && row.canvasPreview !== undefined
           ? props.canvasPreview?.(row.canvasPreview)
           : null}
-        {props.onLoadRecords === undefined ? null : (
-          <ToolCallRecordDetail records={props.records} toolCallId={row.id} />
+        {props.onLoadRecords === undefined ||
+        (!props.open && !(props.findOpen === true && props.records?.status === "read")) ? null : (
+          <ToolCallRecordDetail
+            recordById={props.recordById}
+            records={props.records}
+            toolCallId={row.id}
+          />
         )}
       </div>
     </details>
@@ -859,7 +915,7 @@ function OutsideContentTag(props: { readonly mark: ToolOutsideContentMark }) {
       data-quiet={recordedOnly === true || labels.length === 0 ? "true" : "false"}
       title={recordedOnly === true ? `${text}. Recorded only at Full access.` : text}
     >
-      {labels.length === 0 ? null : <ShieldAlert aria-hidden="true" size={12} />}
+      {labels.length === 0 ? null : <ShieldAlert aria-hidden="true" size={16} />}
       <span className="turn-activity__outside-text">{text}</span>
     </span>
   );
@@ -898,6 +954,7 @@ function activityDetail(
  */
 function ToolCallRecordDetail(props: {
   readonly records: ToolCallRecordsState | undefined;
+  readonly recordById: ReadonlyMap<string, ThreadToolCallRecord> | undefined;
   readonly toolCallId: string;
 }) {
   const { records } = props;
@@ -911,7 +968,10 @@ function ToolCallRecordDetail(props: {
       </p>
     );
   }
-  const record = records.records.find((candidate) => candidate.toolCallId === props.toolCallId);
+  const record =
+    props.recordById !== undefined
+      ? props.recordById.get(props.toolCallId)
+      : records.records.find((candidate) => candidate.toolCallId === props.toolCallId);
   if (record === undefined || (record.input === undefined && record.output === undefined)) {
     return (
       <p className="turn-activity__empty-detail">No input or output was kept for this call.</p>

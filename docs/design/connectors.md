@@ -123,7 +123,9 @@
   vendor-specific cause. Every Streamable HTTP POST and session cleanup DELETE
   goes only to the configured address and refuses redirects, so a server cannot
   forward a request body, configured header, or session id to another address.
-  A normal JSON-RPC application refusal keeps the healthy session. Cleanup is
+  A normal JSON-RPC application refusal keeps the healthy session, and so does
+  a request the host stopped on purpose: it sends `notifications/cancelled`
+  for that request id and drops its response. Cleanup is
   best effort, bounded and idempotent; a late call from the old transport cannot
   evict a replacement session.
 
@@ -134,19 +136,27 @@
   invocation is needed to call a tool. Sibling sessions remain independent.
   Reconnecting the same tool catalog changes no task, transcript, draft or
   provider session. When a provider fixes tools at session start, the driver
-  compares current definitions with its persisted starting fingerprints before
-  resume. Withdrawing tools keeps the native session and host refusal policy;
-  adding a tool or changing its definition refuses continuation. Chat and Work
-  refuse before accepting the draft. Code parks the recorded, unsent turn and
-  restores the draft. **Continue with updated tools** explicitly sends that
-  draft in a fresh session through the existing bounded, journaled conversation
-  text handoff. The previous native session and full task history remain
-  preserved; hidden reasoning and tool activity do not transfer, and omissions
-  are disclosed. The choice grants no tools or authority, never replays a failed
-  call, and is not made by routine dispatch. Drivers report this through the
-  provider SDK rather than vendor checks in the host. Legacy fixed-tool cursors
-  without definition fingerprints require the same choice before offering a
-  nonempty catalogue.
+  compares current external, connector, and non-built-in tool definitions with
+  its persisted starting fingerprints before resume. Withdrawing tools keeps
+  the native session and host refusal policy, and changes or additions confined
+  to first-party built-in Octant tools (`octant_*`, excluding plugin-contributed
+  `octant_plugin_*` tools) keep the native session on the tools
+  it started with (omitting host lines for uncarried tools and enforcing current
+  host policy on every call) so routine Octant updates and posture changes do
+  not block saved Codex threads (maintainer decision, 2026-12-09). Adding or
+  changing a connector, contributed plugin, or other non-built-in tool refuses
+  continuation. Chat and Work refuse before accepting the draft. Code parks the
+  recorded, unsent turn and restores the draft. **Continue with updated tools**
+  appears as a single composer notice card directly above the composer box
+  (never inside it and never full-bleed at the top of the pane) and explicitly
+  sends that draft in a fresh session through the existing bounded, journaled
+  conversation text handoff. The previous native session and full task history
+  remain preserved; hidden reasoning and tool activity do not transfer, and
+  omissions are disclosed. The choice grants no tools or authority, never
+  replays a failed call, and is not made by routine dispatch. Drivers report
+  this through the provider SDK rather than vendor checks in the host. Legacy
+  fixed-tool cursors without definition fingerprints require the same choice
+  before offering external or non-built-in tools.
 
 - **Remembered MCP tool approvals.** Below Full access a server asks once
   (maintainer decision, 2026-11-12): the first approval of any tool of an MCP
@@ -361,7 +371,7 @@
   for a Space on this computer or on another of the person's computers that
   the recipe names are built and
   offered, with the maintainer's live smokes still owed; see
-  [Disposable desktops](disposable-desktops.md#cua-spaces-through-the-local-daemon).
+  [Cua Spaces desktop provider](disposable-desktops-cua.md).
   A driver whose provider runs a daemon on this machine reaches it only
   through the host's daemon port: one Unix socket under the home of Octant's
   user that the host checks for symlinks and other owners before connecting,
@@ -380,11 +390,257 @@
   today a local window only), sets a monthly spend cap; each
   billed lease is estimated from the recipe's hourly cost before it starts
   and refused if it would pass the cap, and no agent can change the cap
-  ([Disposable desktops: C5](disposable-desktops.md#expiry-and-teardown-when-the-daemons-host-may-die)).
+  ([Cua Spaces: C5](disposable-desktops-cua.md#expiry-and-teardown-when-the-daemons-host-may-die)).
   A host lists E2B, and Cua on Linux and macOS, from its first start; a recipe
   can name either, and a provider whose setup is missing (no credential store,
   or no Cua daemon running) is listed as needing setup and refuses every start
-  ([Disposable desktops: offering E2B and Cua](disposable-desktops.md#built-offering-e2b-and-cua)).
+  ([Disposable desktops: offered providers](disposable-desktops.md#recipe-storage-keys-and-offered-providers)).
+
+### Connector apps
+
+A connector's tool may name an interactive app: a page of the MCP Apps
+extension the same server serves at a `ui://` address. Octant keeps the app
+with the call and draws it under the tool row
+([Tool-call records](thread-data.md#tool-call-records) holds the store).
+
+- **Address and audience.** The MCP client keeps, for each listed tool, the
+  app address its `_meta.ui.resourceUri` names when that is a `ui://` address
+  of at most 4,096 bytes, and the audience its `_meta.ui.visibility` lists
+  (`model`, `app`, or both; a tool that names none is offered to both). A tool
+  is read-only only when it marks itself `annotations.readOnlyHint: true`. A
+  tool offered to apps alone is left out of the model's tool definitions, and
+  a model call of it is refused as unavailable.
+- **Page read.** After a call of such a tool succeeds, the host reads the page
+  with one `resources/read` on the same session, inside the call's timeout,
+  and never connects or signs in for it. Only an address a listed tool named
+  is read. The page must be content of type `text/html;profile=mcp-app` and
+  at most 5 MiB of UTF-8, checked on the text's length or the base64 blob's
+  length before it is decoded. A page over the bound, of another type, or that
+  cannot be read keeps no app; the call's result stands either way.
+- **Page kind.** An app page is its own page kind. It is never passed through
+  the HTML import (`importCanvasHtmlPage`) or held to the import bounds
+  (maintainer decision, 2026-12-07).
+- **Declared domains and permissions.** The client keeps the connect,
+  resource and frame domains the page's `_meta.ui.csp` declares, at most 32
+  of at most 256 characters each, and the subset of `camera`, `microphone`,
+  `geolocation` and `clipboardWrite` its `_meta.ui.permissions` names.
+- **Outside content.** Reading the page records an ingestion
+  (`sourceLabel: "mcp-app"`, `contentReference: "mcp-app-<digest>"`) and so
+  marks the thread, although the model never reads the page. A refused
+  ingestion keeps no app.
+
+- **Capability.** The client declares the MCP Apps extension
+  (`io.modelcontextprotocol/ui`, `text/html;profile=mcp-app`) when it
+  initializes a session, so a server that offers its app only to such a
+  client names it.
+- **Who sees it.** `POST /api/canvas/connector-app-run`
+  `{ mode, threadId, turnId, toolCallId, run, platform, scheme? }` answers a
+  local window or a paired device that may read the thread, checked as the
+  thread's transcript read is, and only where the call's step carries the
+  stored page's digest. It answers the row's facts (server, address, size,
+  left-out parts, Strict, permissions, declared hosts) and, with `run`, a
+  single-use ticket for the page on the `design-page` path the gateway already
+  forwards. The request names a step; it never carries a page. Only a remote
+  device's session may ask with `platform: "mobile"`, the one ticket whose
+  page loads as a top-level document; a local window or an agent grant asking
+  that way is answered unavailable. Outside Strict, an app whose connect,
+  resource and frame domains name more than 32 distinct hosts is answered
+  unavailable on every platform, since the desktop routes at most 32 and a
+  policy that named more would run the page everywhere but there.
+- **Drawing.** The page is served as stored with the bridge, a host-written
+  adapter that answers `ui/initialize` with the theme, the inline and
+  full-screen display modes, the frame's width, the platform and the locale,
+  delivers the call's input and result (none for a part left out), passes
+  the app's `tools/call` to the host (below), and answers every other request
+  "not supported"; and an inert
+  island holding the input and result. The sandbox is
+  `allow-scripts allow-forms`; the policy adds the declared domains and
+  nothing else, and in Strict no network
+  ([Canvas HTML frames threat model](../security/canvas-html-frames-threat-model.md#frame-tiers)).
+  A `*.` wildcard domain is not named: the desktop routes exact names only,
+  so a subdomain is not declared on any platform.
+  The frame's `allow` attribute names exactly the declared permissions.
+- **Gate.** The app runs as soon as its page loads (maintainer decision,
+  2026-12-07). In Strict it waits behind **Run** and its policy names no
+  domain. A browser frame is not network-contained, as for a running design
+  (a page that navigates itself or opens a WebRTC peer is not held by its
+  policy), and the Strict note says so; the desktop app's prototype host is.
+  **Stop**
+  sits outside the frame. The row names the server and says the app is
+  outside content.
+- **Desktop app.** The page runs in the prototype host, never in a frame of
+  the app's renderer, and is asked for with `platform: "desktop"`. A page with
+  no declared host, and every page in Strict, runs in the no-route host; one
+  with declared hosts runs in a prototype host process started for those
+  hosts, once the main process has judged that each resolves only to public
+  addresses (a host that leads to this machine or the local network refuses
+  the app); the host's resolver pins each to one judged address and answers
+  nothing else, and its proxy is direct for them alone. The host grants only
+  the declared permissions
+  ([Canvas: design block](canvas.md#design-block)).
+- **Phone.** The phone draws a Work or Code call's app under the turn's calls
+  in a `react-native-webview` WebView, asked for through the gateway with
+  `platform: "mobile"`, under the same policy and gate, once the turn's run
+  of calls is open, so a settled turn's folded calls start no WebView. The
+  page is the WebView's own document (the adapter makes it its own parent).
+  The phone reads only an `app-call` message from the ticketed page's own
+  address, and answers it by dispatching the `app-result` into the page as a
+  JSON literal; it injects nothing else. The page route admits a document load
+  only for a ticket asked for by the phone. The WebView's own frame loads only
+  the one ticketed page and `about:blank`, and the app stops when it tries to
+  leave; a subframe (iOS asks for each) may also load `blob:`, `about:srcdoc`
+  and the declared frame origins the host names with the app (`frameOrigins`),
+  which its policy already admits. It shares no cookies, keeps a private store, has no file
+  access and opens no windows. It asks for the camera or microphone only when
+  the app declared one and enables location only when declared (the app holds
+  no location permission, so location stays unavailable). The page is 360pt
+  tall and scrolls inside. **Stop** is a native control outside the WebView.
+
+- **An app's tool calls.** The adapter turns the app's `tools/call` into an
+  `app-call` message `{ id, payload }` (payload at most 512 KiB) and the
+  surface answers it with `app-result` `{ id, payload }` (at most 2 MiB). A
+  page may have at most 16 calls waiting; the 17th is answered
+  `too-many-at-once`. The browser takes a call only from its app frame, the
+  desktop's preload forwards it only from a page opened as a connector app,
+  and the phone as above. The surface asks
+  `POST /api/extensions/app-tool-calls`
+  `{ mode, threadId, turnId, toolCallId, name, inputJson }`, which the remote
+  gateway forwards as it forwards `connector-app-run`. Unlike that read, the
+  call can change things through its connector, so it carries no catalogued
+  remote action: a device paired at Approve and steer or Read only, a
+  hub-introduced device and an agent grant are refused before the route runs.
+  The host checks, in order, and refuses with the first that fails:
+  `not-allowed` (a local window or a device the host's own person paired at
+  Full, that may read the thread; never an agent grant), `app-unavailable`
+  (the step carries no kept app), `connector-not-connected` (no live session
+  of the same package version and digest), `tool-not-offered-to-apps`,
+  `input-invalid` (the tool's input schema), `declined`, `timed-out`,
+  `failed`, and `result-too-large` (a result over 2 MiB less room for its
+  wrapping).
+- **Approval.** A tool that marks itself read-only runs. Otherwise the call
+  asks in a Plan turn, when the connector's access is Ask, in Strict, and
+  below Full access; in Full access it runs. An app's call never inherits a
+  thread or connector "always allow": the page's script can click for itself,
+  and the host cannot tell a person's click from the page's, so it asks per
+  call under the hard line "Authority is checked on the host before any side
+  effect", and asks in Plan under "Plan mode is read-only". The card, in a
+  window and on the phone, says the app asked, not the model, and offers only
+  **Allow once** and **Decline**.
+- **Stopping.** When the app's caller stops waiting (Stop, the view closing,
+  the request withdrawn), the host sends the server MCP
+  `notifications/cancelled` for that request id alone and keeps the thread's
+  connector session for the model's calls. Over stdio the request's waiter is
+  dropped, so a reply that still comes is read and discarded; over HTTP the
+  request's own response is dropped, and every other request keeps its own.
+  No transport needs closing for it. A call the server leaves unanswered past
+  the tool timeout still retires the session, as a model's call does.
+- **Record.** Each call runs under a fresh turn id in the tool effect ledger,
+  as a model call does. Its result is outside content: it records an
+  ingestion (`sourceLabel: "mcp-app-call"`) and the Watcher reads it; a
+  refused ingestion answers `failed` although the call ran.
+- **An app's other requests.** The adapter turns the app's `resources/read`,
+  `ui/message`, `ui/update-model-context`, `ui/download-file`, `ui/open-link`
+  and `ui/request-display-mode` into an `app-call` whose payload is
+  `{ request }`, a read, message, note, save, link or display-mode request,
+  under the same 512 KiB, 2 MiB and 16-waiting bounds. The page is told it may
+  read its server's resources, open links, save files, post a message and
+  leave a note. The surface answers a link and a display mode itself and asks
+  the host for the rest with `POST /api/extensions/app-requests`
+  `{ mode, threadId, turnId, toolCallId, request }`, which the gateway
+  forwards as it forwards an app's tool call and which, like it, carries no
+  catalogued remote action, so only a device paired at Full reaches it. The
+  host first checks the caller and the kept app as it does for a tool call
+  (`not-allowed`, `app-unavailable`). No answer is ever remembered, and no request connects,
+  signs in, or reaches another server.
+  - **Read a resource.** Any address on the app's own server, through a live
+    session of the same package version and digest
+    (`connector-not-connected` otherwise), inside the tool call timeout, at
+    most 2 MiB (`result-too-large`). It never asks: it reads what the server
+    already serves the app. The result goes back to the page, never to the
+    model, and records an ingestion (`sourceLabel: "mcp-app-resource"`) the
+    Watcher reads, so the thread is marked as holding outside content. A
+    stopped read is cancelled as a stopped tool call is, keeping the session.
+  - **Post a message.** Asks every time on a card that shows the whole text
+    and offers only **Allow once** and **Decline**; on allow the host sends it
+    as the person's message to the thread, as the composer does. Text only, at
+    most 16 KiB (`too-large`); empty is `input-invalid`, and a send the thread
+    refuses, as it would refuse the composer's, answers `not-now`. The ask and
+    its bound protect "Authority is checked on the host before any side
+    effect": the page's script can click for itself, a message starts a turn,
+    and the card shows the whole text, so the person allows exactly what is
+    sent.
+  - **Leave a note for the model.** Never asks; it reaches the model only as
+    outside content, which the person's own guardrails already govern. Text
+    only (structured content is kept as its JSON text), at most 16 KiB
+    (`too-large`). Each call keeps one note: the next replaces it and an empty
+    one removes it. As for a message or a save, a note from an app whose
+    package is no longer enabled for the thread is refused
+    (`connector-not-connected`), under "Authority is checked on the host
+    before any side effect": a connector the person disabled or removed
+    writes nothing into the thread. The note is kept in the host's store
+    ([Thread data: connector apps](thread-data.md#connector-apps)), records an
+    ingestion (`sourceLabel: "mcp-app-note"`) under the connection it came
+    from, as the app's call results and reads do, before it is kept, and every
+    later turn of the thread, on a Chat branch or Code fork too, sends the
+    thread's notes as one context block framed as outside content, the apps'
+    words and not the person's, newest first and at most 64 KiB of them
+    together: past that the oldest notes are left out of the turn, though
+    they stay kept. A note from a connection whose agent access the person
+    turned Off, or whose connector is disabled or uninstalled, is not sent
+    while it stays so. Both bounds keep what every later turn sends
+    unseen small, under "a spend ceiling the person set holds at every
+    level"; the total holds four of the largest notes.
+  - **Save files.** Asks every time on a card naming each file and the
+    server, with only **Allow once** and **Decline**, under "Authority is
+    checked on the host before any side effect": saving writes to the
+    person's disk. At most 8 files, so the card names every file the person
+    allows, under the same hard line. Each is either bytes the page sent (so
+    at most the 512 KiB call) or a resource on the app's own server, read
+    only after the person allows it and at most 25 MiB. That bound is the
+    maintainer's, set with this save rule; it keeps each file whole in the
+    host's memory and protects no hard line. A file's name keeps only its
+    last path part, without control or text-direction characters, leading
+    dots and spaces, or trailing dots and spaces, at most 255 UTF-16 units
+    without splitting a character, and a Windows device name (`CON`, `LPT1`,
+    with or without an extension) gets a leading `_`; a name left empty is
+    `download`. So the card names the file as it is saved. The host returns the bytes; nothing is journaled. The browser and the desktop save through the
+    platform's own download in the app's window; an iPhone hands each file
+    to the share sheet from a cache file it deletes afterwards, and Android
+    asks for a folder in the system's own picker and writes the files
+    there. One save holds at most 25 MiB across all its files: the host
+    holds every file of a save at once, base64-encoded in one answer, and
+    without a total eight files of 25 MiB would be buffered together. Like
+    the per-file bound it is a memory bound on the host and protects no hard
+    line; it equals one largest file, so any file the per-file bound allows
+    still saves alone. A paired device receives at most the gateway's 8 MiB
+    answer, so over the gateway a save above about 6 MiB cannot reach it.
+    Both are refused with `too-large`: before the ask when the page sent the
+    bytes, and for a server's file after it is read and before the answer is
+    built, each read bounded by what is left of the save.
+  - **Open a link.** Only `http:` and `https:` addresses without credentials
+    (`input-invalid` otherwise), and only while a click in the app is current
+    (within 5 seconds, with the frame focused in a browser; a touch within 5
+    seconds on the phone), else `not-now`, under "nothing leaves unless the
+    person sent it": the app cannot send the person to an address on its own.
+    One click or touch opens at most one link: the browser's `window.open`
+    uses up the click's activation, and the desktop and the phone spend the
+    click or touch when they grant a link. On the phone a touch that moves
+    more than a tap's 10 points is a scroll and opens nothing; a scroll the
+    system takes over before the view sees the finger move still counts as
+    one touch.
+    The desktop opens it in the default browser, the browser in a new tab with
+    `noopener,noreferrer`, the phone with the system's link handling. It never
+    asks.
+  - **Full screen.** Granted only right after a click, while no approval card
+    waits and no other app is full screen; otherwise the app stays inline.
+    Any card that appears, **Escape** (in a browser the app's page holds the
+    keyboard, so the host's adapter in the page asks to return inline), focus
+    leaving the app, **Stop** or the **Exit full screen** control returns it
+    inline, so an app can never cover
+    a card that asks, under "Authority is checked on the host before any side
+    effect". The phone shows apps inline only and offers no full screen.
+    Picture-in-picture is answered inline. The page is not told when it
+    returns inline.
 
 ## Connectors and user-added MCP servers
 

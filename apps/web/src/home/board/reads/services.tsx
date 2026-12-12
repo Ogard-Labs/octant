@@ -3,7 +3,7 @@ import { useState } from "react";
 import { OctantButton } from "../../../ui/base/OctantButton";
 import { OctantConfirmDialog } from "../../../ui/base/OctantConfirmDialog";
 import { OctantDialogPresence } from "../../../ui/base/OctantDialogPresence";
-import { CircleAlert, CircleHelp, ExternalLink, Globe2, Square } from "../../../ui/icons";
+import { CircleAlert, CircleCheck, CircleHelp, ExternalLink, Stop } from "../../../ui/icons";
 import {
   NOT_OWNED_LABEL,
   REMOTE_OPEN_LIMITS,
@@ -45,7 +45,7 @@ export function useLocalServersReading(
     controller.services.map((service) => ({
       id: `service:${String(service.listenerId)}`,
       glyph: "service" as const,
-      tone: "running" as const,
+      tone: "progress" as const,
       label: runningServiceHealthLabel(service.health),
       title: runningServiceName(service),
       meta: [],
@@ -197,7 +197,7 @@ function LocalServerSlot(props: {
   const origin = runningServiceOrigin(service);
   const HealthIcon =
     service.health === "listening"
-      ? Globe2
+      ? CircleCheck
       : service.health === "unresponsive"
         ? CircleAlert
         : CircleHelp;
@@ -230,7 +230,7 @@ function LocalServerSlot(props: {
           className="oct-meta running-services__detail"
           {...(refused === undefined ? {} : { role: "status" })}
         >
-          <HealthIcon aria-hidden="true" size={12} />
+          <HealthIcon aria-hidden="true" size={16} />
           <span className="running-services__detail-text" title={line}>
             {line}
           </span>
@@ -249,7 +249,7 @@ function LocalServerSlot(props: {
               type="button"
               variant="ghost"
             >
-              <ExternalLink aria-hidden="true" size={14} />
+              <ExternalLink aria-hidden="true" size={16} />
               <span>Open</span>
             </OctantButton>
             <OctantButton
@@ -284,7 +284,7 @@ function LocalServerSlot(props: {
             type="button"
             variant="ghost"
           >
-            <ExternalLink aria-hidden="true" size={14} />
+            <ExternalLink aria-hidden="true" size={16} />
             <span>Open</span>
           </OctantButton>
         ) : null}
@@ -311,7 +311,7 @@ function LocalServerSlot(props: {
             type="button"
             variant="ghost"
           >
-            <Square aria-hidden="true" size={14} />
+            <Stop aria-hidden="true" size={16} />
             <span>Stop</span>
           </OctantButton>
         ) : null}

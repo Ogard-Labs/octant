@@ -215,7 +215,7 @@ export function MemberInstallSheet(props: MemberInstallSheetProps) {
             onReady={() => setAttempt((count) => count + 1)}
           />
           <div className="member-install__actions">
-            <OctantButton onClick={props.onClose} type="button" variant="ghost">
+            <OctantButton onClick={props.onClose} type="button" variant="outline">
               Close
             </OctantButton>
           </div>
@@ -301,18 +301,17 @@ export function MemberInstallSheet(props: MemberInstallSheetProps) {
             </dd>
           </dl>
           <div className="member-install__actions">
+            <OctantButton onClick={props.onClose} type="button" variant="outline">
+              Cancel
+            </OctantButton>
             <OctantButton
               disabled={confirming || address === undefined}
               onClick={() => {
                 if (address !== undefined) void confirm(state.plan, address);
               }}
               type="button"
-              variant="secondary"
             >
               Install and join
-            </OctantButton>
-            <OctantButton onClick={props.onClose} type="button" variant="ghost">
-              Cancel
             </OctantButton>
           </div>
         </>
@@ -340,7 +339,7 @@ export function MemberInstallSheet(props: MemberInstallSheetProps) {
             ) : null}
           </div>
           <div className="member-install__actions">
-            <OctantButton onClick={props.onClose} type="button" variant="ghost">
+            <OctantButton onClick={props.onClose} type="button" variant="outline">
               {state.progress.state === "running" ? "Hide" : "Close"}
             </OctantButton>
           </div>

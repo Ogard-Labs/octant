@@ -186,7 +186,7 @@ export function DropdownMenuCheckboxItem({
     >
       {children}
       <MenuPrimitive.CheckboxItemIndicator className="octant-menu__indicator ml-auto text-foreground">
-        <Check aria-hidden="true" size={14} />
+        <Check aria-hidden="true" size={16} />
       </MenuPrimitive.CheckboxItemIndicator>
     </MenuPrimitive.CheckboxItem>
   );
@@ -252,8 +252,8 @@ export function DropdownMenuChoiceItem({
       {...props}
     >
       {children}
-      <MenuPrimitive.RadioItemIndicator className="octant-menu__indicator col-start-3 self-center text-foreground">
-        <Check aria-hidden="true" size={14} />
+      <MenuPrimitive.RadioItemIndicator className="octant-menu__indicator ml-auto mt-px self-start text-foreground">
+        <Check aria-hidden="true" size={16} />
       </MenuPrimitive.RadioItemIndicator>
     </MenuPrimitive.RadioItem>
   );
@@ -276,7 +276,7 @@ export function DropdownMenuRadioItem({
     >
       {children}
       <MenuPrimitive.RadioItemIndicator className="octant-menu__indicator ml-auto text-foreground">
-        <Check aria-hidden="true" size={14} />
+        <Check aria-hidden="true" size={16} />
       </MenuPrimitive.RadioItemIndicator>
     </MenuPrimitive.RadioItem>
   );
@@ -298,7 +298,7 @@ export function DropdownMenuSubTrigger({
       {...props}
     >
       {children}
-      <ChevronRight aria-hidden="true" className="ml-auto size-(--oct-icon-sm)" />
+      <ChevronRight aria-hidden="true" className="ml-auto" size={16} />
     </MenuPrimitive.SubmenuTrigger>
   );
 }

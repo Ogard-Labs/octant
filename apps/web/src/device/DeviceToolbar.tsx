@@ -13,7 +13,7 @@ import {
   Power,
   RotateCw,
   Smartphone,
-  Square,
+  Stop,
   Volume1,
   Volume2,
 } from "../ui/icons";
@@ -192,7 +192,7 @@ export function DeviceToolbar(props: {
           type="button"
           variant="bare"
         >
-          <EyeOff aria-hidden="true" size={12} />
+          <EyeOff aria-hidden="true" size={16} />
           View only
         </OctantButton>
       )}
@@ -278,7 +278,7 @@ function deviceMenuItems(props: {
     items.push({
       value: "record-screen",
       label: controls.recording ? "Stop recording" : "Record screen",
-      icon: controls.recording ? <Square size={16} /> : <Circle size={16} />,
+      icon: controls.recording ? <Stop size={16} weight="fill" /> : <Circle size={16} />,
     });
   }
   if (controls.hardware && !props.wide) {

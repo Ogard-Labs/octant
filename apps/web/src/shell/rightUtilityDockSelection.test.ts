@@ -6,10 +6,15 @@ import {
   changeDisplayedUtilityState,
   closeThreadUtilityTab,
   closeUtilityTabState,
+  browserPageOf,
   MIN_DOCK_SPLIT_SHARE,
+  moveBarEntry,
   moveUtilityTab,
+  openPullRequestUtilityTabState,
+  openThreadPullRequestUtilityTab,
   openThreadUtilityTab,
   openUtilityTabState,
+  pullRequestUtilityTabId,
   readBottomPanelToolPresentation,
   readUtilityDockOpen,
   readUtilityDockPresentation,
@@ -608,6 +613,220 @@ function memoryStorage(): Storage {
   } as unknown as Storage;
 }
 
+describe("the Browser's pages under one Browser tab", () => {
+  const [one, two, three] = [1, 2, 3].map((n) => `10000000-0000-4000-8000-00000000000${n}`) as [
+    string,
+    string,
+    string,
+  ];
+  const page = (id: string) => ({ id, surface: "browser" as const });
+  const order = (state: ThreadUtilityDockState) => state.tabs.map((tab) => tab.id);
+  function readStored(record: Readonly<Record<string, unknown>>) {
+    const localStorage = memoryStorage();
+    const key = threadUtilityDockKey("code", "thread-a");
+    localStorage.setItem(
+      "octant.shell.utility-dock.window-a.v1",
+      JSON.stringify({ open: true, threads: { [key]: record } }),
+    );
+    return threadUtilityDockState(
+      readUtilityDockPresentation({ localStorage }, "window-a").threads,
+      key,
+    );
+  }
+
+  it("keeps every Browser page behind one Browser at its first page's place in a stored layout", () => {
+    const stored = readStored({
+      tabs: [
+        page(one),
+        { id: "files", surface: "files" },
+        page(two),
+        { id: "plan", surface: "plan" },
+      ],
+      active: "files",
+    });
+    expect(order(stored)).toEqual([one, two, "files", "plan"]);
+    expect(stored.active).toBe("files");
+    expect(browserPageOf(stored)).toBe(two);
+  });
+
+  it("brings back the page that was in front when the Browser returns to front", () => {
+    let state: ThreadUtilityDockState = { tabs: [] };
+    state = addUtilityTabState(state, "browser", one);
+    state = addUtilityTabState(state, "browser", two);
+    state = addUtilityTabState(state, "terminal", "10000000-0000-4000-8000-000000000009");
+    state = selectUtilityTabState(state, one);
+    state = selectUtilityTabState(state, "10000000-0000-4000-8000-000000000009");
+    expect(browserPageOf(state)).toBe(one);
+    expect(state.active).toBe("10000000-0000-4000-8000-000000000009");
+
+    const restored = readStored(JSON.parse(JSON.stringify(state)));
+    expect(browserPageOf(restored)).toBe(one);
+    expect(browserPageOf(selectUtilityTabState(restored, browserPageOf(restored) ?? ""))).toBe(one);
+    expect(selectUtilityTabState(restored, one).active).toBe(one);
+  });
+
+  it("keeps the remembered page when the other side of a split closes", () => {
+    const state: ThreadUtilityDockState = {
+      tabs: [
+        page(one),
+        page(two),
+        { id: "files", surface: "files" },
+        { id: "terminal", surface: "terminal" },
+      ],
+      active: "files",
+      split: { start: "files", end: "terminal", share: 0.5 },
+      browserPage: one,
+    };
+    const closed = closeUtilityTabState(state, "terminal");
+    expect(closed.split?.end).toBe(one);
+    expect(browserPageOf(closed)).toBe(one);
+  });
+
+  it("keeps the remembered page when Environment is chosen over a split", () => {
+    const state: ThreadUtilityDockState = {
+      tabs: [
+        page(one),
+        page(two),
+        { id: "files", surface: "files" },
+        { id: "terminal", surface: "terminal" },
+        { id: "environment", surface: "environment" },
+      ],
+      active: "files",
+      split: { start: "files", end: "terminal", share: 0.5 },
+      browserPage: one,
+    };
+    const chosen = selectUtilityTabState(state, "environment");
+    expect(chosen.active).toBe("environment");
+    expect(chosen.split).toBeUndefined();
+    expect(browserPageOf(chosen)).toBe(one);
+  });
+
+  it("keeps the Browser on its side of a split when its page closes while another page remains", () => {
+    const state: ThreadUtilityDockState = {
+      tabs: [
+        page(one),
+        page(two),
+        { id: "terminal", surface: "terminal" },
+        { id: "files", surface: "files" },
+      ],
+      active: two,
+      split: { start: two, end: "terminal", share: 0.5 },
+    };
+    const closed = closeUtilityTabState(state, two);
+    expect(closed.split).toEqual({ start: one, end: "terminal", share: 0.5 });
+    expect(closed.active).toBe(one);
+  });
+
+  it("puts the remembered page on the Browser's side when its page in the split closes", () => {
+    const three = "10000000-0000-4000-8000-000000000003";
+    const state: ThreadUtilityDockState = {
+      tabs: [
+        page(one),
+        page(two),
+        page(three),
+        { id: "terminal", surface: "terminal" },
+        { id: "files", surface: "files" },
+      ],
+      active: two,
+      split: { start: two, end: "terminal", share: 0.5 },
+      browserPage: three,
+    };
+    const closed = closeUtilityTabState(state, two);
+    expect(closed.split).toEqual({ start: three, end: "terminal", share: 0.5 });
+  });
+
+  it("opens a new page at the end of the Browser's pages, in front", () => {
+    let state: ThreadUtilityDockState = { tabs: [] };
+    state = addUtilityTabState(state, "browser", one);
+    state = addUtilityTabState(state, "terminal", "shell-1");
+    state = addUtilityTabState(state, "browser", two);
+    expect(order(state)).toEqual([one, two, "shell-1"]);
+    expect(state.active).toBe(two);
+    expect(browserPageOf(state)).toBe(two);
+  });
+
+  it("moves every page together when the Browser tab moves", () => {
+    let state: ThreadUtilityDockState = { tabs: [] };
+    state = addUtilityTabState(state, "browser", one);
+    state = addUtilityTabState(state, "browser", two);
+    state = addUtilityTabState(state, "terminal", "shell-1");
+    state = addUtilityTabState(state, "terminal", "shell-2");
+    expect(order(moveBarEntry(state, two, "shell-2", true))).toEqual([
+      "shell-1",
+      "shell-2",
+      one,
+      two,
+    ]);
+    expect(order(moveBarEntry(state, "shell-2", one, false))).toEqual([
+      "shell-2",
+      one,
+      two,
+      "shell-1",
+    ]);
+    expect(moveBarEntry(state, one, two, true)).toBe(state);
+    expect(moveBarEntry(state, "shell-1", "shell-2", false)).toBe(state);
+  });
+
+  it("never shows two pages side by side", () => {
+    const stored = readStored({
+      tabs: [page(one), page(two), { id: "files", surface: "files" }],
+      active: two,
+      split: { start: one, end: two, share: 0.5 },
+    });
+    expect(stored.split).toBeUndefined();
+    expect(shownUtilityTabIds(stored)).toEqual([two]);
+
+    let state: ThreadUtilityDockState = { tabs: [] };
+    state = addUtilityTabState(state, "browser", one);
+    state = addUtilityTabState(state, "browser", two);
+    state = addUtilityTabState(state, "files", "files");
+    state = selectUtilityTabState(state, one);
+    const beside = showUtilityTabBeside(state, two);
+    expect(beside.split).toEqual({ start: "files", end: two, share: 0.5 });
+    // Another page beside a page is refused.
+    const side = showUtilityTabBeside(selectUtilityTabState(state, "files"), one);
+    expect(showUtilityTabBeside(side, two)).toBe(side);
+  });
+
+  it("replaces the page on a side when another page is chosen while the Browser is a side", () => {
+    let state: ThreadUtilityDockState = { tabs: [] };
+    state = addUtilityTabState(state, "browser", one);
+    state = addUtilityTabState(state, "browser", two);
+    state = addUtilityTabState(state, "files", "files");
+    state = showUtilityTabBeside(selectUtilityTabState(state, "files"), one);
+    expect(state.split).toEqual({ start: "files", end: one, share: 0.5 });
+    // Files is in front of the pair, and the page still takes the page's side.
+    const chosen = selectUtilityTabState(selectUtilityTabState(state, "files"), two);
+    expect(chosen.split).toEqual({ start: "files", end: two, share: 0.5 });
+    expect(chosen.active).toBe(two);
+    expect(shownUtilityTabIds(chosen)).toEqual(["files", two]);
+  });
+
+  it("closes a page in front into a page beside it, and the last page into the next tool", () => {
+    let state: ThreadUtilityDockState = { tabs: [] };
+    state = addUtilityTabState(state, "browser", one);
+    state = addUtilityTabState(state, "browser", two);
+    state = addUtilityTabState(state, "files", "files");
+    state = selectUtilityTabState(state, one);
+    const closed = closeUtilityTabState(state, one);
+    expect(closed.active).toBe(two);
+    expect(closeUtilityTabState(closed, two).active).toBe("files");
+    expect(order(closeUtilityTabState(closeUtilityTabState(closed, two), "files"))).toEqual([]);
+  });
+
+  it("keeps the remembered page through a stored round trip", () => {
+    let state: ThreadUtilityDockState = { tabs: [] };
+    state = addUtilityTabState(state, "browser", one);
+    state = addUtilityTabState(state, "browser", two);
+    state = addUtilityTabState(state, "browser", three);
+    state = addUtilityTabState(state, "files", "files");
+    state = selectUtilityTabState(selectUtilityTabState(state, two), "files");
+    const restored = readStored(JSON.parse(JSON.stringify(state)));
+    expect(restored).toEqual(state);
+    expect(restored.browserPage).toBe(two);
+  });
+});
+
 describe("a Browser session announced for a thread whose dock already shows it", () => {
   const page = { id: "page-1", surface: "browser", browserContextId: "context-1" } as const;
 
@@ -635,5 +854,50 @@ describe("a Browser session announced for a thread whose dock already shows it",
   it("is not held when the announcement names no session", () => {
     expect(announcedBrowserSessionsHeld({ tabs: [page] }, undefined)).toBe(false);
     expect(announcedBrowserSessionsHeld({ tabs: [page] }, [])).toBe(false);
+  });
+});
+
+describe("pull request side-panel tabs", () => {
+  const pr1 = {
+    projectId: "00000000-0000-4000-8000-000000000001" as never,
+    repositoryOwner: "Ogard-Labs",
+    repositoryName: "octant",
+    number: 3101,
+  };
+  const pr2 = { ...pr1, number: 3102 };
+
+  it("opens each pull request in its own tab without replacing Review, focuses it again, and persists safely", () => {
+    let state: ThreadUtilityDockState = openUtilityTabState({ tabs: [] }, "review");
+    state = openPullRequestUtilityTabState(state, pr1, "First PR");
+    state = openPullRequestUtilityTabState(state, pr2, "Second PR");
+    expect(state.tabs.map((tab) => tab.surface)).toEqual([
+      "review",
+      "pull-request",
+      "pull-request",
+    ]);
+    expect(state.active).toBe(pullRequestUtilityTabId(pr2));
+
+    // Re-opening PR 1 focuses its existing tab rather than adding a duplicate.
+    const refocused = openPullRequestUtilityTabState(state, pr1);
+    expect(refocused.tabs).toHaveLength(3);
+    expect(refocused.active).toBe(pullRequestUtilityTabId(pr1));
+
+    // Persistence round-trip keeps valid pull request tabs and drops malformed ones.
+    const localStorage = memoryStorage();
+    const key = threadUtilityDockKey("code", "thread-pr");
+    const states = openThreadPullRequestUtilityTab(new Map(), key, pr1, "First PR");
+    writeUtilityDockPresentation({ localStorage }, "window-pr", { open: true, threads: states });
+    const restored = readUtilityDockPresentation({ localStorage }, "window-pr");
+    expect(threadUtilityDockState(restored.threads, key)).toEqual({
+      tabs: [
+        {
+          id: pullRequestUtilityTabId(pr1),
+          surface: "pull-request",
+          pullRequest: pr1,
+          pullRequestTitle: "First PR",
+        },
+      ],
+      active: pullRequestUtilityTabId(pr1),
+    });
   });
 });

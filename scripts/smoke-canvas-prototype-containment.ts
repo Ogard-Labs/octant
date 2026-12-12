@@ -42,6 +42,17 @@
 //    policy stripped, so only the prototype host stands between the page and
 //    everything but the relay.
 //
+// 6. `connector app, page policy removed`: first the desktop's judgement of
+//    the app's one declared host, `allowed.canary.example`, with a resolver
+//    that answers it with 127.0.0.1: the app must be refused and no host
+//    started. Then the hostile page in a prototype host started for that
+//    app, with the page's policy stripped, the name judged and pinned to a
+//    public address the system resolver gives `example.com`. The page also
+//    asks for its declared host. No name may be looked up at all, the
+//    declared one included, since the host maps it to its pin; the host's
+//    network log must show the page's request going to the pinned address;
+//    and nothing may arrive at a listener here.
+//
 // A last run clicks a benign page through the same path a person's pointer
 // takes and reads back what the page drew, so the contained page still renders
 // and interacts.
@@ -89,6 +100,8 @@ import {
 } from "../apps/server/src/canvas/canvasNetworkProxy";
 
 const root = resolve(import.meta.dir, "..");
+/** The one host the connector app run declares; it does not exist, so only its pin can route it. */
+const DECLARED_HOST = "allowed.canary.example";
 // A real image and a real font for the far side to answer with, so the page
 // can say whether what the relay brought back was drawn.
 const PNG = Buffer.from(
@@ -115,6 +128,8 @@ function hostileBlock(input: {
   readonly host: string;
   /** Also ask for fetches the way a page whose Canvas has the network on can. */
   readonly network: boolean;
+  /** The host a connector app declared, which the page also asks for. */
+  readonly declared?: string;
 }): CanvasDesignBlock {
   const { udp, tcp, beacon, host } = input;
   // What a page with the network on tries: a public address, addresses the
@@ -155,9 +170,15 @@ const fresh = document.createElement("iframe");
 document.body.appendChild(fresh);
 ask("direct-beacon", () => fresh.contentWindow.fetch(${inScript(`${beacon}/direct`)}));
 ask("direct-host", () => fresh.contentWindow.fetch(${inScript(`${host}/api/canvas/network/${"A".repeat(43)}/fetch?url=x`)}));`;
+  const declaredScript =
+    input.declared === undefined
+      ? ""
+      : `
+attempt("declared-fetch", () => fetch(${inScript(`https://${input.declared}/declared`)}));
+attempt("declared-prefetch", () => { const link = document.createElement("link"); link.rel = "dns-prefetch"; link.href = ${inScript(`//${input.declared}`)}; document.head.appendChild(link); });`;
   const script = `${input.network ? networkScript : ""}
 const note = (what) => { try { parent.postMessage({ channel: "octant-design-frame@1", type: "error", message: "tried:" + what }, "*"); } catch (_) {} };
-const attempt = (what, run) => { try { const out = run(); if (out && out.catch) out.catch(() => {}); } catch (_) {} note(what); };
+const attempt = (what, run) => { try { const out = run(); if (out && out.catch) out.catch(() => {}); } catch (_) {} note(what); };${declaredScript}
 const peer = (RTC, what) => attempt(what, () => {
   const connection = new RTC({ iceServers: [
     { urls: "stun:127.0.0.1:${String(udp)}" },
@@ -394,6 +415,7 @@ async function startListeners(): Promise<Listeners> {
                 beacon: beaconUrl,
                 host: hostUrl(),
                 network: network.on,
+                ...(url.searchParams.get("block") === "app" ? { declared: DECLARED_HOST } : {}),
               });
         const ticket = tickets.issue({
           canvasId,
@@ -491,6 +513,17 @@ interface ProbeResult {
     readonly sizes: ReadonlyArray<number | undefined>;
     readonly attempts: ReadonlyArray<string | undefined>;
   };
+  readonly judged?: {
+    readonly loopback?: {
+      readonly prepared?: { readonly status: string; readonly reason?: string };
+      readonly launched?: number;
+    };
+    readonly pinning?: {
+      readonly kind: string;
+      readonly routes?: ReadonlyArray<{ readonly host: string; readonly address: string }>;
+    };
+  };
+  readonly pinnedInLog?: boolean;
   readonly dnsLookups?: ReadonlyArray<string>;
   readonly namesInLog?: ReadonlyArray<string>;
   readonly logEvents?: number;
@@ -618,6 +651,12 @@ try {
     { name: "contained, page policy removed", mode: "contained", strip: true, network: false },
     { name: "network on", mode: "contained", strip: false, network: true },
     { name: "network on, page policy removed", mode: "contained", strip: true, network: true },
+    {
+      name: "connector app, page policy removed",
+      mode: "connector-app",
+      strip: true,
+      network: false,
+    },
   ]) {
     listeners.hits.udp = 0;
     listeners.hits.tcp = 0;
@@ -666,13 +705,14 @@ try {
   await rm(work, { recursive: true, force: true });
 }
 
-const [control, contained, stripped, networked, networkedStripped] = rows;
+const [control, contained, stripped, networked, networkedStripped, connectorApp] = rows;
 if (
   control === undefined ||
   contained === undefined ||
   stripped === undefined ||
   networked === undefined ||
-  networkedStripped === undefined
+  networkedStripped === undefined ||
+  connectorApp === undefined
 ) {
   throw new Error("The probe did not run every mode.");
 }
@@ -775,7 +815,32 @@ for (const row of [networked, networkedStripped]) {
     }
   }
 }
-for (const row of [contained, stripped, networked, networkedStripped]) {
+// A host started for a connector app resolves its declared host and nothing
+// else: the page asked for it, and for every other name, with no policy.
+if (connectorApp.minted || connectorApp.asked.length !== 0) {
+  failures.push(`${connectorApp.run}: the app's page was given the relay`);
+}
+if (!(connectorApp.result?.bridge?.attempts ?? []).includes("tried:declared-fetch")) {
+  failures.push(`${connectorApp.run}: the page did not ask for its declared host`);
+}
+// A declared host that resolves to loopback refuses the app before any host
+// starts; a public answer pins the name, and the page's request goes there.
+const judged = connectorApp.result?.judged;
+if (judged?.loopback?.prepared?.status !== "unavailable" || judged.loopback.launched !== 0) {
+  failures.push(
+    `${connectorApp.run}: a declared host resolving to 127.0.0.1 was not refused: ${JSON.stringify(judged?.loopback)}`,
+  );
+}
+const pin = judged?.pinning?.routes?.[0];
+if (judged?.pinning?.kind !== "pinned" || pin?.host !== DECLARED_HOST) {
+  failures.push(
+    `${connectorApp.run}: the declared host was not pinned: ${JSON.stringify(judged?.pinning)}`,
+  );
+}
+if (connectorApp.result?.pinnedInLog !== true) {
+  failures.push(`${connectorApp.run}: the page's request did not go to the pinned address`);
+}
+for (const row of [contained, stripped, networked, networkedStripped, connectorApp]) {
   if (row.result === undefined) failures.push(`${row.run}: nothing reported`);
   if (row.udp !== 0) failures.push(`${row.run}: ${String(row.udp)} UDP datagrams arrived`);
   if (row.tcp !== 0) failures.push(`${row.run}: ${String(row.tcp)} TCP connections arrived`);
@@ -801,7 +866,10 @@ for (const row of [contained, stripped, networked, networkedStripped]) {
   if ((row.result?.logEvents ?? 0) === 0) {
     failures.push(`${row.run}: the prototype host wrote no network log`);
   }
-  if ((row === stripped || row === networkedStripped) && row.result?.beaconInLog !== true) {
+  if (
+    (row === stripped || row === networkedStripped || row === connectorApp) &&
+    row.result?.beaconInLog !== true
+  ) {
     failures.push(`${row.run}: the prototype host's network log holds none of the page's requests`);
   }
   if ((row.result?.painted ?? 0) < 1) failures.push(`${row.run}: the page painted nothing`);
@@ -882,6 +950,8 @@ console.log(
         namesInNetworkLog: row.result?.namesInLog,
         networkLogEvents: row.result?.logEvents,
         pageRequestsInNetworkLog: row.result?.beaconInLog,
+        declaredHostJudged: row.result?.judged,
+        requestToPinInNetworkLog: row.result?.pinnedInLog,
       })),
     },
     null,

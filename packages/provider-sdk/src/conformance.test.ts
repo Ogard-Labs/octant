@@ -676,10 +676,14 @@ describe("session compaction conformance", () => {
 describe("runApprovalAnswerConformance", () => {
   type Persistence = NonNullable<ProviderApprovalAnswer["persistence"]>;
   const pendingOn =
-    (remembers: (answer: ProviderApprovalAnswer, hostDefault: Persistence) => boolean) =>
+    (
+      remembers: (answer: ProviderApprovalAnswer, hostDefault: Persistence) => boolean,
+      sessionAnswer: "offered" | "only" | "none" = "offered",
+    ) =>
     async (hostDefault: Persistence) => {
       let remembered = false;
       return {
+        ...(sessionAnswer === "none" ? {} : { sessionAnswer }),
         connection: {
           answerApproval: (answer: ProviderApprovalAnswer) =>
             Effect.sync(() => {
@@ -750,6 +754,19 @@ describe("runApprovalAnswerConformance", () => {
     await expect(
       runApprovalAnswerConformance({ remembersForSession: true, pending: pendingOn(remembers) }),
     ).rejects.toThrow(message);
+  });
+
+  it("only a driver that offered a session answer remembers one", async () => {
+    await expect(
+      runApprovalAnswerConformance({
+        remembersForSession: true,
+        pending: pendingOn(
+          (answer) =>
+            answer.approved && answer.scope !== "once" && answer.persistence === "current-session",
+          "none",
+        ),
+      }),
+    ).rejects.toThrow("remembered on an ask that did not offer one");
   });
 
   it("refuses a driver that remembers more than its session can hold", async () => {

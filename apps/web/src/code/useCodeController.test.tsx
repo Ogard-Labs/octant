@@ -2974,6 +2974,28 @@ describe("useCodeController", () => {
     unmount();
   });
 
+  it("says the open thread was rewound after its latest session, as the host's newest read says it", async () => {
+    const page = (rewound: boolean) => ({
+      version: 3 as const,
+      threadId: ids.thread,
+      turns: [],
+      nextCursor: 0,
+      hasMore: false,
+      ...(rewound ? { rewoundAfterSession: true as const } : {}),
+    });
+    const client = fakeClient({ conversation: vi.fn(async () => page(true)) as never } as never);
+    const { result, unmount } = renderHook(() =>
+      useCodeController({ activeThreadId: ids.thread, client, reconnectDelayMs: 60_000 }),
+    );
+    await waitFor(() => expect(result.current.rewoundAfterSession).toBe(true));
+
+    // A turn sent since starts a session of its own, and the next read says so.
+    vi.mocked(client.conversation).mockImplementation(async () => page(false) as never);
+    act(() => result.current.refreshConversation());
+    await waitFor(() => expect(result.current.rewoundAfterSession).toBe(false));
+    unmount();
+  });
+
   it("offers no restore point on a checkout the open thread moved to, though reading it again fails", async () => {
     const checkpoint = { worktree: "c".repeat(40), index: "d".repeat(40) };
     const replacement = "40000000-0000-4000-8000-000000000002";
@@ -4548,6 +4570,97 @@ describe("useCodeController", () => {
     snapshot.resolve(view(1));
 
     await waitFor(() => expect(result.current.navigation[0]?.unread).toBe(false));
+    unmount();
+  });
+
+  it("keeps the open thread read when its activity moves for something that is not a turn", async () => {
+    // A terminal's output and a Git or review read are journaled on the thread
+    // as a turn is, so they move its activity sequence. The open view looks,
+    // finds its newest turn already on screen, and has nothing new to show:
+    // the row must not go back to Ready for review for work the person did.
+    const readCursorStore = createCodeReadCursorStore();
+    let activitySequence = 4;
+    const host = windowedHost({
+      [String(ids.thread)]: {
+        turns: [
+          conversationTurn(
+            "70000000-0000-4000-8000-000000000071",
+            "60000000-0000-4000-8000-000000000071",
+          ),
+        ],
+      },
+    });
+    const client = fakeClient({
+      ...host.client,
+      bootstrap: vi.fn(async () => bootstrap(1, activitySequence)),
+    });
+    const { result, unmount } = renderHook(() =>
+      useCodeController({
+        activeThreadId: ids.thread,
+        client,
+        navigationRefreshMs: 10,
+        readCursorStore,
+        reconnectDelayMs: 60_000,
+      }),
+    );
+    await waitFor(() => expect(result.current.conversationHistory).toBe("loaded"));
+    await waitFor(() => expect(result.current.navigation[0]?.unread).toBe(false));
+    const reads = vi.mocked(host.client.conversationWindow).mock.calls.length;
+
+    activitySequence = 9;
+
+    // The view took its one look at the newest turn for the moved activity.
+    await waitFor(() =>
+      expect(vi.mocked(host.client.conversationWindow).mock.calls.length).toBeGreaterThan(reads),
+    );
+    await waitFor(() => expect(readCursorStore.getSnapshot().get(String(ids.thread))).toBe(9));
+    expect(result.current.navigation[0]?.unread).toBe(false);
+    unmount();
+  });
+
+  it("keeps the unread mark when the open thread shows its newest turn in an older state", async () => {
+    // A turn answered from a phone carries on under the same operation. The
+    // transcript still holds the copy this view read, so the reply has not
+    // been on screen and the row must keep saying Ready for review.
+    const readCursorStore = createCodeReadCursorStore();
+    let activitySequence = 4;
+    const turn = conversationTurn(
+      "70000000-0000-4000-8000-000000000072",
+      "60000000-0000-4000-8000-000000000072",
+    );
+    const host = windowedHost({ [String(ids.thread)]: { turns: [turn] } });
+    const client = fakeClient({
+      ...host.client,
+      bootstrap: vi.fn(async () => bootstrap(1, activitySequence)),
+    });
+    const { result, unmount } = renderHook(() =>
+      useCodeController({
+        activeThreadId: ids.thread,
+        client,
+        navigationRefreshMs: 10,
+        readCursorStore,
+        reconnectDelayMs: 60_000,
+      }),
+    );
+    await waitFor(() => expect(result.current.conversationHistory).toBe("loaded"));
+    await waitFor(() => expect(result.current.navigation[0]?.unread).toBe(false));
+    const reads = vi.mocked(host.client.conversationWindow).mock.calls.length;
+
+    // The host's copy of the turn moves on; this view is not told.
+    host.threads[String(ids.thread)]?.turns.splice(0, 1, {
+      ...turn,
+      updatedAt: "2026-07-21T12:05:00.000Z" as never,
+    });
+    activitySequence = 9;
+
+    await waitFor(() =>
+      expect(vi.mocked(host.client.conversationWindow).mock.calls.length).toBeGreaterThan(reads),
+    );
+    await act(async () => {
+      await new Promise((resolve) => setTimeout(resolve, 50));
+    });
+    expect(readCursorStore.getSnapshot().get(String(ids.thread))).toBe(4);
+    expect(result.current.navigation[0]?.unread).toBe(true);
     unmount();
   });
 

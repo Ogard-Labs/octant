@@ -29,6 +29,8 @@ import type {
   BackgroundHostChange,
   BackgroundHostState,
   BoundProjectType,
+  BrowserSurfaceFindEvent,
+  BrowserSurfaceFindRequest,
   BrowserSurfaceRequest,
   BrowserSurfaceState,
   BrowserSurfaceTabCommand,
@@ -39,10 +41,13 @@ import type {
   CanvasPrototypeOpenRequest,
   CanvasPrototypeOpenResult,
   CanvasPrototypeSurfacePreparation,
+  CanvasPrototypeSurfaceRequest,
   CaptureWindowList,
   CaptureWindowPermissionOutcome,
   CaptureWindowResult,
   CodeCheckoutOpenRequest,
+  TerminalPathOpenOutcome,
+  TerminalPathOpenRequest,
   CodeDeepLink,
   CodeExternalEditorRequest,
   CodeOperationApprovalAnchor,
@@ -86,6 +91,8 @@ export type {
   BackgroundHostState,
   AttentionReason,
   BoundProjectType,
+  BrowserSurfaceFindEvent,
+  BrowserSurfaceFindRequest,
   BrowserSurfaceRequest,
   BrowserSurfaceState,
   BrowserSurfaceTabCommand,
@@ -97,6 +104,7 @@ export type {
   CanvasPrototypeOpenRequest,
   CanvasPrototypeOpenResult,
   CanvasPrototypeSurfacePreparation,
+  CanvasPrototypeSurfaceRequest,
   CaptureWindowList,
   CaptureWindowPermissionOutcome,
   CaptureWindowResult,
@@ -115,6 +123,7 @@ export type {
   PairedComputerOutcome,
   PairedComputerRequest,
   PrivateListenerEnableRequest,
+  PrivateListenerAddressStatus,
   PrivateListenerPublicStatus,
   ProjectRootPickerResult,
   ProjectWindowTarget,
@@ -317,6 +326,7 @@ export function remoteAccessAdministrationOf(
 /** What a window asks of this host's hub role and hub membership. */
 export type HubAdministrationOperation =
   | "status"
+  | "usage"
   | "enable"
   | "disable"
   | "join-code"
@@ -345,6 +355,9 @@ export type HubAdministrationOperation =
   | "act-projects"
   | "read-threads"
   | "peer-read-threads"
+  | "peer-thread-actions"
+  | "peer-grant-level"
+  | "accept-thread-actions"
   | "wake-hardware-address"
   | "push"
   | "public"
@@ -533,6 +546,8 @@ export interface OctantHostBridge
     | { readonly kind: "listening"; readonly port: number }
     | { readonly kind: "refused"; readonly message: string }
   >;
+  /** Stops a local loopback port-forward listener opened by this window. Absent outside the desktop app. */
+  readonly closeRemotePortForward?: (forwardId: string) => Promise<boolean>;
   /**
    * Closes the windows of a removed host's pages, clears their storage, and
    * forgets their names. Absent outside the desktop app.
@@ -564,9 +579,12 @@ export interface OctantHostBridge
   /**
    * Closes the network of the surface a running Canvas prototype is drawn in.
    * A prototype runs in the desktop app only once this is ready, and nowhere
-   * else there. Absent outside the desktop app.
+   * else there. A connector app's page with declared hosts names them, and
+   * runs in a host that routes those alone. Absent outside the desktop app.
    */
-  readonly prepareCanvasPrototypeSurface?: () => Promise<CanvasPrototypeSurfacePreparation>;
+  readonly prepareCanvasPrototypeSurface?: (
+    request?: CanvasPrototypeSurfaceRequest,
+  ) => Promise<CanvasPrototypeSurfacePreparation>;
   /**
    * The prototype host: a running prototype is opened there under an id this
    * window chose, its pixels and bridge messages come back as events, and a
@@ -584,6 +602,12 @@ export interface OctantHostBridge
   readonly closeCanvasPrototype?: (surfaceId: string) => Promise<void>;
   /** Says the window drew a prototype's last frame, so the host sends the next. */
   readonly acknowledgeCanvasPrototypeFrame?: (surfaceId: string) => Promise<void>;
+  /** Posts the host's answer to a connector app page's tool call into that page. */
+  readonly answerCanvasPrototypeAppCall?: (
+    surfaceId: string,
+    id: number,
+    payload: string,
+  ) => Promise<void>;
   readonly subscribeCanvasPrototypeEvents?: (listener: (event: unknown) => void) => () => void;
   readonly attachBrowserSurface?: (request: BrowserSurfaceRequest) => Promise<BrowserSurfaceState>;
   readonly updateBrowserSurfaceBounds?: (request: BrowserSurfaceRequest) => Promise<void>;
@@ -641,8 +665,28 @@ export interface OctantHostBridge
     request: Omit<BrowserSurfaceRequest, "bounds"> & {
       readonly enabled: boolean;
       readonly requestId: string;
+      /** Armed for the element picker; grants nothing without the server's pick. */
+      readonly forPick?: boolean;
     },
   ) => Promise<BrowserSurfaceState>;
+  /**
+   * Find on this window's own Browser page. Absent on a remote client. The
+   * Nightly bridge carries it, but its main process refuses the channel and
+   * the pane offers neither find nor zoom there, since Nightly shows the
+   * embedded presentation. The text and the counts that come back stay on
+   * this window's own IPC: never an observation, a tool result, or a server
+   * call.
+   */
+  readonly findInBrowserSurface?: (
+    request: Omit<BrowserSurfaceRequest, "bounds"> & { readonly find: BrowserSurfaceFindRequest },
+  ) => Promise<void>;
+  readonly subscribeBrowserSurfaceFind?: (
+    listener: (event: BrowserSurfaceFindEvent) => void,
+  ) => () => void;
+  /** One zoom step on this window's own Browser page; absent where find is. */
+  readonly zoomBrowserSurface?: (
+    request: Omit<BrowserSurfaceRequest, "bounds"> & { readonly zoom: "in" | "out" | "reset" },
+  ) => Promise<void>;
   /**
    * The desktop app's own update path. Absent on a remote client, which is
    * served by a host it does not update.
@@ -727,6 +771,10 @@ export interface OctantHostBridge
   readonly openCodeExternalEditor?: (request: CodeExternalEditorRequest) => Promise<void>;
   readonly listOpenInApplications?: () => Promise<ReadonlyArray<OpenInApplicationDescriptor>>;
   readonly openCodeCheckoutInApplication?: (request: CodeCheckoutOpenRequest) => Promise<void>;
+  /** Opens a path a terminal printed at its line in an editor; desktop only. */
+  readonly openTerminalPathInApplication?: (
+    request: TerminalPathOpenRequest,
+  ) => Promise<TerminalPathOpenOutcome>;
   readonly openInNewWindow?: (target: ProjectWindowTarget) => Promise<void> | void;
   readonly requestCodeOperationApproval?: (
     request: CodeOperationApprovalRequest,
@@ -789,6 +837,12 @@ export interface OctantHostBridge
   readonly listCaptureWindows?: () => Promise<CaptureWindowList>;
   readonly requestCaptureWindowPermission?: () => Promise<CaptureWindowPermissionOutcome>;
   readonly captureWindow?: (windowId: string) => Promise<CaptureWindowResult>;
+  /**
+   * Optional macOS helpers for Safari cookie import: opens System Settings at
+   * Full Disk Access and reveals the Octant `.app` bundle in Finder.
+   */
+  readonly openFullDiskAccessSettings?: () => Promise<void>;
+  readonly revealAppInFinder?: () => Promise<void>;
   readonly setProviderCredential: (providerInstanceId: string, credential: string) => Promise<void>;
   readonly listProviderApiKeys: (
     providerInstanceId: string,
@@ -884,6 +938,45 @@ export interface OctantHostBridge
     requestId: number,
     answer: "checking" | "prompting" | "allow" | "cancel",
   ) => Promise<boolean>;
+  /**
+   * The desktop asking this window to show what it would otherwise show in a
+   * native sheet: a `dialog` (the quit confirmation) carries the finished copy
+   * and a `dismiss` takes it back; a `notice` goes to the window's notice
+   * stack and is answered `shown` once drawn there. The window answers `shown` once it is on
+   * screen and then the chosen button through `replyWindowAsk`. Absent
+   * outside the desktop app.
+   */
+  readonly subscribeWindowAskRequest?: (
+    listener: (
+      request:
+        | {
+            readonly requestId: number;
+            readonly kind: "dialog";
+            readonly dialog: {
+              readonly title: string;
+              readonly message: string;
+              readonly detail: string;
+              readonly buttons: ReadonlyArray<string>;
+              readonly cancelId: number;
+            };
+          }
+        | {
+            readonly requestId: number;
+            readonly kind: "notice";
+            readonly notice: {
+              readonly title: string;
+              readonly detail: string;
+              readonly tone: "neutral" | "success" | "warning" | "danger";
+            };
+          }
+        | { readonly requestId: number; readonly kind: "dismiss" },
+    ) => void,
+  ) => () => void;
+  /** Resolves whether the desktop accepted the reply for its own question. */
+  readonly replyWindowAsk?: (
+    requestId: number,
+    answer: { readonly kind: "shown" } | { readonly kind: "choice"; readonly index: number },
+  ) => Promise<boolean>;
   /** The first ⌘Q press: the window shows "press again to quit". */
   readonly subscribeQuitShortcutHint?: (listener: () => void) => () => void;
   /** Reports the person's setting: whether ⌘Q needs a second press. */
@@ -893,7 +986,10 @@ export interface OctantHostBridge
     listener: (command: "toggle-sidebar" | "toggle-terminal" | "toggle-environment") => void,
   ) => () => void;
   /** Reports the sidebar's chord, so the native View menu shows the one the person set. */
-  readonly setViewMenuShortcuts?: (shortcuts: { readonly "toggle-sidebar"?: string }) => void;
+  readonly setViewMenuShortcuts?: (shortcuts: {
+    readonly "toggle-sidebar"?: string;
+    readonly "toggle-terminal"?: string;
+  }) => void;
   readonly subscribeStartNewAgent?: (listener: () => void) => () => void;
 }
 

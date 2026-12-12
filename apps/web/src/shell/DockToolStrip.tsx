@@ -1,4 +1,4 @@
-import { ChevronDown, X } from "../ui/icons";
+import { ChevronDown, GripVertical, X } from "../ui/icons";
 import {
   memo,
   useCallback,
@@ -40,6 +40,8 @@ export interface DockToolStripProps {
   /** Tabs whose tool is on screen in a tile, the focused one included. */
   readonly shown?: ReadonlySet<string>;
   readonly tabs: ReadonlyArray<RightUtilityDockSurfaceDescriptor | RightUtilityDockTabDescriptor>;
+  /** By tab: what the mark of a Terminal whose shell runs a program says. */
+  readonly busy?: ReadonlyMap<string, string>;
 }
 
 export const DockToolStrip = memo(function DockToolStrip(props: DockToolStripProps) {
@@ -137,10 +139,27 @@ export const DockToolStrip = memo(function DockToolStrip(props: DockToolStripPro
     // targets to sit underneath the bottom-panel and sidebar controls.
     measure();
     if (typeof ResizeObserver === "undefined") return;
-    const observer = new ResizeObserver(measure);
+    let frameId: number | undefined;
+    const scheduleMeasure = () => {
+      if (typeof requestAnimationFrame !== "function") {
+        measure();
+        return;
+      }
+      if (frameId !== undefined) return;
+      frameId = requestAnimationFrame(() => {
+        frameId = undefined;
+        measure();
+      });
+    };
+    const observer = new ResizeObserver(scheduleMeasure);
     observer.observe(cluster ?? node);
     for (const element of node.querySelectorAll(".dock-tool-strip__tab")) observer.observe(element);
-    return () => observer.disconnect();
+    return () => {
+      if (frameId !== undefined && typeof cancelAnimationFrame === "function") {
+        cancelAnimationFrame(frameId);
+      }
+      observer.disconnect();
+    };
   }, [props.capacity, props.tabs, props.active, measuredCapacity, visible]);
 
   useEffect(() => {
@@ -257,8 +276,24 @@ export const DockToolStrip = memo(function DockToolStrip(props: DockToolStripPro
                 type="button"
                 variant="ghost"
               >
-                <DockToolIcon surface={dockToolSurface(tool)} />
+                {props.onTabDragStart === undefined ? (
+                  <DockToolIcon surface={dockToolSurface(tool)} />
+                ) : (
+                  <i aria-hidden="true" className="content-tab__glyph">
+                    <span className="content-tab__icon">
+                      <DockToolIcon surface={dockToolSurface(tool)} />
+                    </span>
+                    <GripVertical aria-hidden="true" className="content-tab__grip" size={16} />
+                  </i>
+                )}
                 <span>{tool.label}</span>
+                {props.busy?.get(tool.id) === undefined ? null : (
+                  <span
+                    aria-label={props.busy.get(tool.id)}
+                    className="content-tab__busy"
+                    role="img"
+                  />
+                )}
               </OctantButton>
               <IconButton
                 className="dock-tool-strip__close content-tab__close text-muted-foreground"

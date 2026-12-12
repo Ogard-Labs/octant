@@ -20,11 +20,16 @@ import { AnyAttachmentMediaType } from "./attachmentMediaType";
 import { DescribedImageName, ImageDescribedBy } from "./imageDescription";
 import {
   AgentResultsSteeredIntoTurn,
+  HelperQuestionsSteeredIntoTurn,
   AgentRunId,
   AgentRunResultDeliveryRunIds,
   AgentRunResultDeliveryGenerations,
 } from "./agentRun";
-import { MAX_SIDE_TASK_REPORT_DELIVERY_BATCH_SIZE, ThreadDeliveryMark } from "./sideTasks";
+import {
+  HelperQuestionRequests,
+  MAX_SIDE_TASK_REPORT_DELIVERY_BATCH_SIZE,
+  ThreadDeliveryMark,
+} from "./sideTasks";
 import { ContextCompactionSettledRecord, ContextManifestId } from "./context";
 import {
   ContextHandoffMessages,
@@ -34,7 +39,7 @@ import {
   RewindConversationHandoff,
 } from "./contextHandoff";
 import { AggregateVersion, GlobalSequence, UtcTimestamp } from "./events";
-import { ThreadRestFields, ThreadLimitedFields } from "./threadRest";
+import { ThreadRestFields, ThreadLimitedFields, ThreadTurnFailedFields } from "./threadRest";
 import { ThreadLiveTurnFields } from "./threadLiveTurn";
 import { ExtensionSelection } from "./extensions";
 import { HostId } from "./host";
@@ -60,6 +65,11 @@ import { ThreadMentionIds } from "./threadMentionIdentity";
 import { TrackerMentions } from "./trackerMention";
 import { ThreadTaskProgressList } from "./threadTasks";
 import { ThreadToolStep, ThreadToolStepList } from "./threadToolStepList";
+import {
+  CodeEvidenceReference,
+  MAX_CODE_CITED_FILE_PATH_LENGTH,
+  PreviewableImageMediaType,
+} from "./code";
 import { ThreadWindowBoundsFields } from "./threadWindow";
 
 const brandedUuid = <B extends string>(brand: Parameters<typeof Schema.brand<B>>[0]) =>
@@ -463,6 +473,8 @@ export type ChatTurnRewound = typeof ChatTurnRewound.Type;
 
 export const ChatTurn = Schema.Struct({
   toolCatalogHandoff: Schema.optional(Schema.Boolean),
+  /** The turn started a clean provider session, with nothing of the thread handed over. */
+  freshContext: Schema.optional(Schema.Boolean),
   id: ChatTurnId,
   threadId: ChatThreadId,
   /** Stable client submission identity used to reconcile an unknown response. */
@@ -513,6 +525,8 @@ export const ChatTurn = Schema.Struct({
    * the source; this is its projection onto the turn.
    */
   steeredResults: Schema.optional(AgentResultsSteeredIntoTurn),
+  /** Helpers' questions the host steered into this turn while it ran, in arrival order. */
+  steeredQuestions: Schema.optional(HelperQuestionsSteeredIntoTurn),
   createdAt: UtcTimestamp,
 })
 
@@ -789,6 +803,12 @@ export const SendChatTurnCommand = Schema.Struct({
   kind: Schema.Literal("send-chat-turn"),
   /** Explicit consent to a fresh native session with a bounded conversation handoff. */
   toolCatalogHandoff: Schema.optional(Schema.Boolean),
+  /**
+   * A clean provider session with no handoff: the turn sees none of the
+   * thread's earlier conversation. A routine's run asks for it when its
+   * routine starts each run fresh; later turns continue this turn's session.
+   */
+  freshContext: Schema.optional(Schema.Boolean),
   contextInputPolicy: Schema.optional(ConversationInputPolicy),
   ...ChatThreadCommandFields,
   prompt: PromptText,
@@ -992,6 +1012,18 @@ export const DeliverChatSideTaskReportCommand = Schema.Struct({
   ),
 });
 
+/**
+ * Host-owned: wakes the thread with a turn that tells its agent which of its
+ * helpers wait on a question. The server composes the turn's input from the
+ * pending questions on the thread's session, never from caller text, and
+ * marks the turn so no question wakes the thread twice.
+ */
+export const DeliverChatHelperQuestionCommand = Schema.Struct({
+  kind: Schema.Literal("deliver-chat-helper-question"),
+  ...ChatThreadCommandFields,
+  requests: HelperQuestionRequests,
+});
+
 export const UpdateChatSettingsCommand = Schema.Struct({
   kind: Schema.Literal("update-chat-settings"),
   expectedVersion: AggregateVersion,
@@ -1127,6 +1159,7 @@ export const ChatCommand = Schema.Union([
   AnswerChatTurnQuestionCommand,
   DeliverChatAgentResultCommand,
   DeliverChatSideTaskReportCommand,
+  DeliverChatHelperQuestionCommand,
   DeleteChatThreadCommand,
   UpdateChatSettingsCommand,
   ThreadWorkCommand,
@@ -1363,6 +1396,14 @@ export const ChatNavigationThread = Schema.Struct({
   ...ThreadLiveTurnFields,
   /** The latest attempt's current usage-limit stop; absent otherwise. */
   ...ThreadLimitedFields,
+  /** The latest turn failed and nothing has replaced it; absent otherwise. */
+  ...ThreadTurnFailedFields,
+  /**
+   * The attempt the row's failure or usage-limit stop belongs to, so a client
+   * tells a retry that stopped again from the stop it already announced.
+   * Absent with neither.
+   */
+  stoppedAttemptId: Schema.optional(ChatAttemptId),
   /** Completed and snoozed rest, so the sidebar can file the row; absent on an older host. */
   ...ThreadRestFields,
   /** Running child subagents owned by this thread; omitted when zero. */
@@ -1808,3 +1849,67 @@ export const decodeChatDeletionRequested = Schema.decodeUnknownSync(
   STRICT_DECODE_OPTIONS,
 );
 export const decodeChatDeleted = Schema.decodeUnknownSync(ChatDeleted, STRICT_DECODE_OPTIONS);
+
+/**
+ * Request to open a file path cited in a Chat reply. Chat has no bound folder,
+ * so the host resolves only absolute or `~/` paths read-only for the host's
+ * own person when Strict is off and the file is not protected.
+ */
+export const ChatCitedFileRequest = Schema.Struct({
+  threadId: ChatThreadId,
+  path: Schema.String.check(
+    Schema.isMinLength(1),
+    Schema.isMaxLength(MAX_CODE_CITED_FILE_PATH_LENGTH),
+    Schema.makeFilter((value) => !value.includes("\u0000") && value.trim().length > 0),
+  ),
+});
+export type ChatCitedFileRequest = typeof ChatCitedFileRequest.Type;
+
+export const ChatCitedFileResult = Schema.Union([
+  Schema.Struct({
+    status: Schema.Literal("host-file"),
+    path: Schema.String,
+    content: CodeEvidenceReference,
+  }),
+  Schema.Struct({
+    status: Schema.Literal("host-image"),
+    path: Schema.String,
+    mediaType: PreviewableImageMediaType,
+    content: CodeEvidenceReference,
+  }),
+  Schema.Struct({
+    status: Schema.Literal("host-read-only"),
+    path: Schema.String,
+    byteLength: NonNegativeInt,
+    reason: Schema.Literals(["binary", "oversized"]),
+  }),
+  Schema.Struct({
+    status: Schema.Literal("refused"),
+    reason: Schema.Literals([
+      "not-found",
+      "not-a-file",
+      "no-folder",
+      "protected",
+      "person-only",
+      "unreadable",
+      "strict",
+    ]),
+    message: Schema.String,
+  }),
+]);
+export type ChatCitedFileResult = typeof ChatCitedFileResult.Type;
+
+export const ChatCitedFileResultEnvelope = Schema.Struct({
+  kind: Schema.Literal("chat-cited-file-result"),
+  result: ChatCitedFileResult,
+});
+export type ChatCitedFileResultEnvelope = typeof ChatCitedFileResultEnvelope.Type;
+
+export const decodeChatCitedFileRequest = Schema.decodeUnknownSync(
+  ChatCitedFileRequest,
+  STRICT_DECODE_OPTIONS,
+);
+export const decodeChatCitedFileResultEnvelope = Schema.decodeUnknownSync(
+  ChatCitedFileResultEnvelope,
+  STRICT_DECODE_OPTIONS,
+);

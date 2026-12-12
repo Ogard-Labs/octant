@@ -102,6 +102,8 @@ export type GhProfilesObservation =
   | {
       readonly kind: "observed";
       readonly profiles: readonly GithubProfileObservation[];
+      /** An ambient token is set; `gh` was asked without it, from its stored logins. */
+      readonly externalToken?: true;
     }
   | { readonly kind: "external-token" | "unavailable" };
 
@@ -153,10 +155,19 @@ export class GhAuthenticationPort {
 
   /**
    * Observe every signed-in `gh` account across github.com and any GitHub
-   * Enterprise hosts on this computer, token-free and bounded.
+   * Enterprise hosts on this computer, token-free and bounded. An ambient
+   * token does not hide them: `gh` runs in the sanitized environment, which
+   * never carries a token, and the observation still says one is set.
    */
   async observeProfiles(signal: AbortSignal): Promise<GhProfilesObservation> {
-    if (hasExternalToken(this.#inheritedEnvironment)) return { kind: "external-token" };
+    const externalToken = hasExternalToken(this.#inheritedEnvironment);
+    const observed = await this.#observeStoredProfiles(signal);
+    return externalToken && observed.kind === "observed"
+      ? { ...observed, externalToken: true }
+      : observed;
+  }
+
+  async #observeStoredProfiles(signal: AbortSignal): Promise<GhProfilesObservation> {
     const environment = sanitizedEnvironment(this.#inheritedEnvironment);
     if (!(await this.#supportsResolvedExecutable(signal, environment)))
       return { kind: "unavailable" };

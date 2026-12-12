@@ -1,6 +1,7 @@
 import type { CodeWorktreeRef } from "@octant/contracts/code";
 import { Check, ChevronDown, ChevronRight, GitBranch, Search } from "../../ui/icons";
-import { useEffect, useId, useMemo, useRef, useState } from "react";
+import { useContext, useEffect, useId, useMemo, useRef, useState } from "react";
+import { CodeWhereStartFromRequest } from "./CodeWhereControl";
 import { OctantSwitch } from "../../ui/base/OctantSwitch";
 import { OctantBadge } from "../../ui/base/OctantBadge";
 import { OctantInput } from "../../ui/base/OctantInput";
@@ -49,6 +50,14 @@ export function CodeBranchSelector(props: CodeBranchSelectorProps) {
   const [activeIndex, setActiveIndex] = useState(-1);
   const searchRef = useRef<HTMLInputElement>(null);
   const { onOpen } = props;
+  // The branch chord opened the Where menu around this row: open the list too.
+  const startFromRequest = useContext(CodeWhereStartFromRequest);
+  const seenStartFromRequest = useRef(startFromRequest);
+  useEffect(() => {
+    if (startFromRequest === seenStartFromRequest.current) return;
+    seenStartFromRequest.current = startFromRequest;
+    if (props.disabled !== true) setOpen(true);
+  }, [startFromRequest, props.disabled]);
 
   // An open list always loads its refs, whether the person opened it or the
   // branch intent did — a picker drawn open with nothing in it lies by
@@ -104,7 +113,7 @@ export function CodeBranchSelector(props: CodeBranchSelectorProps) {
           </>
         ) : (
           <>
-            <GitBranch aria-hidden="true" size={12} />
+            <GitBranch aria-hidden="true" size={16} />
             <span className="code-branch-selector__trigger-label">{triggerLabel}</span>
             <ChevronDown aria-hidden="true" className="code-branch-selector__chevron" size={12} />
           </>
@@ -119,7 +128,7 @@ export function CodeBranchSelector(props: CodeBranchSelectorProps) {
       {...(props.disabled === undefined ? {} : { triggerDisabled: props.disabled })}
     >
       <label className="octant-popover-search code-branch-selector__search">
-        <Search aria-hidden="true" size={14} />
+        <Search aria-hidden="true" size={16} />
         <OctantInput
           aria-activedescendant={activeOptionId}
           aria-controls={listId}

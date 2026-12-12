@@ -63,7 +63,13 @@ export function agentRunAuthoritySummary(authority: AgentRunCenterSummary["autho
   } as const;
   const persistence =
     authority.permissionPersistence === "current-session" ? "this session only" : "Project default";
-  return `${executionPolicyLabels[authority.executionPolicy]} · ${capabilityText} · ${persistence}`;
+  // Only a helper started at Auto records a reviewer: Octant Shield answers
+  // its prompts first. No other level records one.
+  const level =
+    authority.reviewer !== undefined && authority.executionPolicy === "approval-gated"
+      ? "Auto · Octant Shield reviews"
+      : executionPolicyLabels[authority.executionPolicy];
+  return `${level} · ${capabilityText} · ${persistence}`;
 }
 
 export function agentRunWorkspaceLabel(kind: AgentRunCenterSummary["workspaceKind"]): string {

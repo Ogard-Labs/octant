@@ -9,6 +9,7 @@ import { Schema } from "effect";
 import { UtcTimestamp, decodeEventActor } from "@octant/contracts";
 import {
   decodePairedBrowserLeaseId,
+  PairedBrowserDocumentVersion,
   PairedBrowserNativeTarget,
 } from "@octant/contracts/paired-browser-control";
 function importPlanId() {
@@ -46,7 +47,9 @@ import type { KeepBrowserCaptureInput, RecordBrowserStepInput } from "./browserC
 import {
   BrowserNavigationBlockedError,
   BrowserRecordingUnavailableError,
+  type BrowserRecordingEndedListener,
   type BrowserRuntimePort,
+  type BrowserRuntimeRecording,
 } from "./browserRuntimePort";
 
 const windowId = "10000000-0000-4000-8000-000000000001" as WindowId;
@@ -131,6 +134,8 @@ function harness(
       typeof BrowserAutomationService
     >[0]["pageSessions"];
     readonly hostRun?: boolean;
+    readonly isUnattendedScope?: (windowId: WindowId, threadId?: BrowserThreadId) => boolean;
+    readonly recordingSizeLimitMegabytes?: number;
   } = {},
 ) {
   const contexts = new Set<BrowserContextId>();
@@ -234,11 +239,18 @@ function harness(
           },
         }
       : {}),
-    ...(options.unattended === true ? { isUnattendedScope: () => true } : {}),
+    ...(options.unattended === true
+      ? { isUnattendedScope: () => true }
+      : options.isUnattendedScope === undefined
+        ? {}
+        : { isUnattendedScope: options.isUnattendedScope }),
     ...(options.delegatedProfileIsCurrent === undefined
       ? {}
       : { delegatedProfileIsCurrent: options.delegatedProfileIsCurrent }),
     ...(options.sharedRuntime === true ? { sharedRuntime: true } : {}),
+    ...(options.recordingSizeLimitMegabytes === undefined
+      ? {}
+      : { recordingSizeLimitMegabytes: () => options.recordingSizeLimitMegabytes ?? 50 }),
     uuid: () => ids.shift() ?? crypto.randomUUID(),
     clock: () => new Date(now).toISOString(),
     now: () => now,
@@ -288,6 +300,29 @@ describe("BrowserAutomationService", () => {
     });
     expect(result.observation).toBeUndefined();
     expect(result.failure?.category).toBe("unauthorized");
+    await f.service.close();
+  });
+
+  it("passes threadId to isUnattendedScope so an interactive coordinator worker can open a signed-in profile while unattended threads cannot", async () => {
+    const f = harness({
+      isUnattendedScope: (_scope, threadId) => String(threadId) !== String(threadOne),
+    });
+    const workerPage = await f.service.create({
+      windowId,
+      threadId: threadOne,
+      action: action(),
+      policy: { ...policy, profile: { kind: "personal" } },
+    });
+    expect(workerPage.context?.state).toBe("active");
+
+    const unattendedPage = await f.service.create({
+      windowId,
+      threadId: threadTwo,
+      action: action(),
+      policy: { ...policy, profile: { kind: "personal" } },
+    });
+    expect(unattendedPage.context).toBeUndefined();
+    expect(unattendedPage.failure?.category).toBe("unauthorized");
     await f.service.close();
   });
 
@@ -433,11 +468,13 @@ describe("BrowserAutomationService", () => {
   });
 
   it.each([
-    { mode: "code" as const, unattended: true, dedicated: false },
-    { mode: "code" as const, unattended: false, dedicated: true },
-  ])(
+    { mode: "code" as const, unattended: true, dedicated: false, presentation: "native-live" },
+    { mode: "code" as const, unattended: false, dedicated: true, presentation: "native-live" },
+    { mode: "code" as const, unattended: false, dedicated: true, presentation: "headless" },
+    { mode: "chat" as const, unattended: false, dedicated: false, presentation: "headless" },
+  ] as const)(
     "does not offer a paired hold target for excluded resource %j",
-    async ({ mode, unattended, dedicated }) => {
+    async ({ mode, unattended, dedicated, presentation }) => {
       const authority = { ...authorityOne, mode };
       const pairedControl = vi.fn<NonNullable<BrowserRuntimePort["pairedControl"]>>(async () => ({
         status: "refused",
@@ -445,7 +482,7 @@ describe("BrowserAutomationService", () => {
       const f = harness({ authority, unattended, pairedControl });
       vi.mocked(f.runtime.createContext).mockImplementationOnce(async (id) => {
         f.contexts.add(id);
-        return "native-live";
+        return presentation;
       });
       await f.service.create({
         windowId,
@@ -460,6 +497,479 @@ describe("BrowserAutomationService", () => {
       await f.service.close();
     },
   );
+
+  describe("a paired device's hold on a headless page", () => {
+    const headlessTarget = (documentVersion = "b".repeat(64)) =>
+      Schema.decodeUnknownSync(PairedBrowserNativeTarget)({
+        tabId: "tab-1",
+        documentVersion,
+        origin: "https://example.com",
+        originPolicyVersion: "policy-v1",
+        viewport: { width: 1280, height: 800 },
+        devicePixelRatio: 1,
+      });
+    /** A headless page whose document can move on, as the agent's navigation does. */
+    const headlessControl = (page = { documentVersion: "b".repeat(64) }) =>
+      vi.fn<NonNullable<BrowserRuntimePort["pairedControl"]>>(async (command) => {
+        if (command.operation === "inspect")
+          return { status: "target", target: headlessTarget(page.documentVersion) };
+        if (command.operation === "claim")
+          return command.target.documentVersion === page.documentVersion
+            ? { status: "claimed" }
+            : { status: "refused", reason: "unavailable" };
+        if (command.operation === "frame")
+          return {
+            status: "frame",
+            frame: {
+              frameId: 1,
+              documentVersion: headlessTarget().documentVersion,
+              viewport: { width: 1280, height: 800 },
+              devicePixelRatio: 1,
+              jpegBase64: "AAAA",
+            },
+          };
+        if (command.operation === "release") return { status: "released" };
+        return { status: "refused" };
+      });
+    const leaseId = decodePairedBrowserLeaseId("a7880000-0000-4000-8000-000000000003");
+    const expiresAt = () =>
+      Schema.decodeUnknownSync(UtcTimestamp)(new Date(Date.now() + 30_000).toISOString());
+
+    it("lets a person-paired device take over a headless page and stream its frames", async () => {
+      const pairedControl = headlessControl();
+      const f = harness({ pairedControl });
+      try {
+        vi.mocked(f.runtime.createContext).mockImplementationOnce(async (id) => {
+          f.contexts.add(id);
+          return "headless";
+        });
+        await f.service.create({ windowId, threadId: threadOne, action: action(), policy });
+        const host = f.service.pairedBrowserHost();
+        const inspected = await host.inspectThread(threadOne);
+        if (inspected === undefined) throw new Error("Expected the headless page");
+        expect(
+          await host.claim({
+            target: inspected.target,
+            nativeTarget: inspected.nativeTarget,
+            leaseId,
+            deviceId: "device-1",
+            deviceName: "Paired phone",
+            expiresAt: expiresAt(),
+          }),
+        ).toBe(true);
+        expect(await host.frame(inspected.target, leaseId)).toMatchObject({
+          status: "frame",
+          frame: { frameId: 1 },
+        });
+        expect(f.service.inspectThread(windowId, threadOne)).toMatchObject({
+          waitingForPerson: "take-over",
+          remoteHolder: { deviceName: "Paired phone" },
+        });
+      } finally {
+        await f.service.close();
+      }
+    });
+
+    it("refuses the agent's next call while a device holds a headless page", async () => {
+      const f = harness({ pairedControl: headlessControl() });
+      try {
+        vi.mocked(f.runtime.createContext).mockImplementationOnce(async (id) => {
+          f.contexts.add(id);
+          return "headless";
+        });
+        await f.service.create({ windowId, threadId: threadOne, action: action(), policy });
+        const host = f.service.pairedBrowserHost();
+        const inspected = await host.inspectThread(threadOne);
+        if (inspected === undefined) throw new Error("Expected the headless page");
+        await host.claim({
+          target: inspected.target,
+          nativeTarget: inspected.nativeTarget,
+          leaseId,
+          deviceId: "device-1",
+          deviceName: "Paired phone",
+          expiresAt: expiresAt(),
+        });
+        vi.mocked(f.runtime.act).mockClear();
+        const answered = await f.service.act({
+          windowId,
+          threadId: threadOne,
+          request: request(),
+          capturedBy: "agent",
+          takesBack: true,
+        });
+        expect(answered.failure?.category).toBe("unavailable");
+        expect(f.runtime.act).not.toHaveBeenCalled();
+      } finally {
+        await f.service.close();
+      }
+    });
+
+    it("a take-over asked while an agent action runs waits for it and then holds the page it moved to, and no new agent action starts in between", async () => {
+      const page = { documentVersion: "b".repeat(64) };
+      const pairedControl = headlessControl(page);
+      const f = harness({ pairedControl });
+      try {
+        vi.mocked(f.runtime.createContext).mockImplementationOnce(async (id) => {
+          f.contexts.add(id);
+          return "headless";
+        });
+        await f.service.create({ windowId, threadId: threadOne, action: action(), policy });
+        const host = f.service.pairedBrowserHost();
+        const inspected = await host.inspectThread(threadOne);
+        if (inspected === undefined) throw new Error("Expected the headless page");
+        const step = Promise.withResolvers<void>();
+        vi.mocked(f.runtime.act).mockImplementationOnce(async () => {
+          await step.promise;
+          // The agent's step navigates: the page the device asked for is
+          // now a new document in the same tab.
+          page.documentVersion = "c".repeat(64);
+          return { url: "https://example.com/next", title: "Thread one" };
+        });
+        const running = f.service.act({
+          windowId,
+          threadId: threadOne,
+          request: request(),
+          capturedBy: "agent",
+        });
+        await vi.waitFor(() => expect(f.runtime.act).toHaveBeenCalledTimes(1));
+        let claimed: boolean | undefined;
+        const claiming = host
+          .claim({
+            target: inspected.target,
+            nativeTarget: inspected.nativeTarget,
+            leaseId,
+            deviceId: "device-1",
+            deviceName: "Paired phone",
+            expiresAt: expiresAt(),
+          })
+          .then((value) => {
+            claimed = value;
+            return value;
+          });
+        await Promise.resolve();
+        expect(claimed).toBeUndefined();
+        expect(pairedControl.mock.calls.map(([command]) => command.operation)).toEqual(["inspect"]);
+        // The reservation holds the page: the agent's next call, queued
+        // behind its running step, does not run.
+        const next = f.service.act({
+          windowId,
+          threadId: threadOne,
+          request: request(),
+          capturedBy: "agent",
+          takesBack: true,
+        });
+        step.resolve();
+        await running;
+        expect((await next).failure?.category).toBe("unavailable");
+        expect(f.runtime.act).toHaveBeenCalledTimes(1);
+        expect(await claiming).toBe(true);
+        expect(pairedControl.mock.calls.map(([command]) => command.operation)).toEqual([
+          "inspect",
+          "inspect",
+          "claim",
+        ]);
+      } finally {
+        await f.service.close();
+      }
+    });
+
+    it("gives the page back when the device goes away while the agent's step runs", async () => {
+      const pairedControl = headlessControl();
+      const f = harness({ pairedControl });
+      try {
+        vi.mocked(f.runtime.createContext).mockImplementationOnce(async (id) => {
+          f.contexts.add(id);
+          return "headless";
+        });
+        await f.service.create({ windowId, threadId: threadOne, action: action(), policy });
+        const host = f.service.pairedBrowserHost();
+        const inspected = await host.inspectThread(threadOne);
+        if (inspected === undefined) throw new Error("Expected the headless page");
+        const step = Promise.withResolvers<void>();
+        vi.mocked(f.runtime.act).mockImplementationOnce(async () => {
+          await step.promise;
+          return { url: "https://example.com/start", title: "Thread one" };
+        });
+        const running = f.service.act({
+          windowId,
+          threadId: threadOne,
+          request: request(),
+          capturedBy: "agent",
+        });
+        await vi.waitFor(() => expect(f.runtime.act).toHaveBeenCalledTimes(1));
+        const device = new AbortController();
+        const claiming = host.claim({
+          target: inspected.target,
+          nativeTarget: inspected.nativeTarget,
+          leaseId,
+          deviceId: "device-1",
+          deviceName: "Paired phone",
+          expiresAt: expiresAt(),
+          signal: device.signal,
+        });
+        device.abort();
+        expect(await claiming).toBe(false);
+        expect(f.service.inspectThread(windowId, threadOne).waitingForPerson).toBeUndefined();
+        expect(f.service.inspectThread(windowId, threadOne).remoteHolder).toBeUndefined();
+        step.resolve();
+        await running;
+      } finally {
+        await f.service.close();
+      }
+    });
+
+    it("a window's or another Full device's action on a held headless page takes it from the holder and runs, and a device below Full is refused", async () => {
+      const pairedControl = headlessControl();
+      const f = harness({ pairedControl });
+      const reclaimed: Array<readonly [string, string]> = [];
+      f.service.onPairedLeaseReclaimed((contextId, by) => reclaimed.push([String(contextId), by]));
+      try {
+        vi.mocked(f.runtime.createContext).mockImplementationOnce(async (id) => {
+          f.contexts.add(id);
+          return "headless";
+        });
+        await f.service.create({ windowId, threadId: threadOne, action: action(), policy });
+        const host = f.service.pairedBrowserHost();
+        const inspected = await host.inspectThread(threadOne);
+        if (inspected === undefined) throw new Error("Expected the headless page");
+        await host.claim({
+          target: inspected.target,
+          nativeTarget: inspected.nativeTarget,
+          leaseId,
+          deviceId: "device-1",
+          deviceName: "Paired phone",
+          expiresAt: expiresAt(),
+        });
+        vi.mocked(f.runtime.act).mockClear();
+        const belowFull = await f.service.act({
+          windowId,
+          request: request(),
+          relayedBy: { kind: "device", deviceId: "device-3", asPerson: false },
+        });
+        expect(belowFull.failure).toMatchObject({ category: "unavailable" });
+        expect(f.runtime.act).not.toHaveBeenCalled();
+        expect(reclaimed).toEqual([]);
+        expect(f.service.inspectThread(windowId, threadOne).remoteHolder).toBeDefined();
+
+        const elsewhere = await f.service.act({
+          windowId,
+          request: request(),
+          relayedBy: { kind: "device", deviceId: "device-2", asPerson: true },
+        });
+        // Both devices are the person: the second takes the page over.
+        expect(elsewhere.failure).toBeUndefined();
+        expect(f.runtime.act).toHaveBeenCalledTimes(1);
+        expect(reclaimed).toEqual([[String(contextOne), "another-device"]]);
+        expect(f.service.inspectThread(windowId, threadOne).remoteHolder).toBeUndefined();
+
+        reclaimed.splice(0);
+        vi.mocked(f.runtime.act).mockClear();
+        await host.claim({
+          target: inspected.target,
+          nativeTarget: inspected.nativeTarget,
+          leaseId: decodePairedBrowserLeaseId("a7880000-0000-4000-8000-000000000004"),
+          deviceId: "device-2",
+          deviceName: "Paired browser",
+          expiresAt: expiresAt(),
+        });
+        const atWindow = await f.service.act({
+          windowId,
+          request: request(),
+          relayedBy: { kind: "local-window" },
+        });
+        expect(atWindow.failure).toBeUndefined();
+        expect(f.runtime.act).toHaveBeenCalledTimes(1);
+        expect(reclaimed).toEqual([[String(contextOne), "this-computer"]]);
+        expect(f.service.inspectThread(windowId, threadOne)).toMatchObject({
+          waitingForPerson: "take-over",
+        });
+        expect(f.service.inspectThread(windowId, threadOne).remoteHolder).toBeUndefined();
+      } finally {
+        await f.service.close();
+      }
+    });
+  });
+
+  describe("watching a headless page", () => {
+    const watchedFrame = {
+      documentVersion: PairedBrowserDocumentVersion.make("b".repeat(64)),
+      viewport: { width: 1280, height: 800 },
+      devicePixelRatio: 1,
+      jpegBase64: "AAAA",
+    };
+    async function readEvents(stream: ReadableStream<Uint8Array>, count: number) {
+      const reader = stream.getReader();
+      const decoder = new TextDecoder();
+      const events: unknown[] = [];
+      let buffered = "";
+      while (events.length < count) {
+        const { done, value } = await reader.read();
+        if (done) break;
+        buffered += decoder.decode(value, { stream: true });
+        const lines = buffered.split("\n");
+        buffered = lines.pop() ?? "";
+        for (const entry of lines) if (entry.length > 0) events.push(JSON.parse(entry));
+      }
+      reader.releaseLock();
+      return events;
+    }
+    function watchedHarness(
+      watchFrame: NonNullable<BrowserRuntimePort["watchFrame"]>,
+      strict?: (threadId: string) => boolean,
+    ) {
+      const f = harness({
+        wrapRuntime: (runtime) => ({ ...runtime, watchFrame }),
+        ...(strict === undefined ? {} : { strict }),
+      });
+      vi.mocked(f.runtime.createContext).mockImplementationOnce(async (id) => {
+        f.contexts.add(id);
+        return "headless";
+      });
+      return f;
+    }
+
+    it("streams a headless page to a window and a paired device while the agent keeps acting", async () => {
+      const watchFrame = vi.fn<NonNullable<BrowserRuntimePort["watchFrame"]>>(async () => ({
+        status: "frame",
+        frame: watchedFrame,
+      }));
+      const f = watchedHarness(watchFrame);
+      try {
+        await f.service.create({ windowId, threadId: threadOne, action: action(), policy });
+        const window = new AbortController();
+        const device = new AbortController();
+        const fromWindow = f.service.watchHeadlessPage(threadOne, () => true, window.signal);
+        const fromDevice = f.service.watchHeadlessPage(threadOne, () => true, device.signal);
+        if (fromWindow.status !== "watching" || fromDevice.status !== "watching")
+          throw new Error("Expected both watches to open");
+        const [windowEvents, deviceEvents] = await Promise.all([
+          readEvents(fromWindow.stream, 2),
+          readEvents(fromDevice.stream, 2),
+        ]);
+        expect(windowEvents).toEqual([
+          { kind: "frame", frameId: 1, ...watchedFrame },
+          { kind: "frame", frameId: 2, ...watchedFrame },
+        ]);
+        expect(deviceEvents).toEqual(windowEvents);
+
+        const answered = await f.service.act({
+          windowId,
+          threadId: threadOne,
+          request: request(),
+          capturedBy: "agent",
+          takesBack: true,
+        });
+        expect(answered.failure).toBeUndefined();
+        expect(f.service.inspectThread(windowId, threadOne).waitingForPerson).toBeUndefined();
+        expect(f.service.inspectThread(windowId, threadOne).remoteHolder).toBeUndefined();
+
+        await f.service.stop(windowId, threadOne, contextOne);
+        const ended = await readEvents(fromWindow.stream, 8);
+        expect(ended.at(-1)).toEqual({ kind: "ended", reason: "page-ended" });
+        device.abort();
+      } finally {
+        await f.service.close();
+      }
+    });
+
+    it("refuses a watch the caller may not see, and one of a page the desktop window shows", async () => {
+      const watchFrame = vi.fn<NonNullable<BrowserRuntimePort["watchFrame"]>>();
+      const f = harness({ wrapRuntime: (runtime) => ({ ...runtime, watchFrame }) });
+      try {
+        vi.mocked(f.runtime.createContext).mockImplementationOnce(async (id) => {
+          f.contexts.add(id);
+          return "native-live";
+        });
+        await f.service.create({ windowId, threadId: threadOne, action: action(), policy });
+        const signal = new AbortController().signal;
+        expect(f.service.watchHeadlessPage(threadOne, () => true, signal)).toEqual({
+          status: "refused",
+        });
+        expect(f.service.watchHeadlessPage(threadTwo, () => true, signal)).toEqual({
+          status: "refused",
+        });
+        expect(watchFrame).not.toHaveBeenCalled();
+      } finally {
+        await f.service.close();
+      }
+      const headless = watchedHarness(vi.fn());
+      try {
+        await headless.service.create({ windowId, threadId: threadOne, action: action(), policy });
+        expect(
+          headless.service.watchHeadlessPage(threadOne, () => false, new AbortController().signal),
+        ).toEqual({ status: "refused" });
+      } finally {
+        await headless.service.close();
+      }
+    });
+
+    it("ends a watch as revoked once the watcher's session ends or it may no longer see the thread", async () => {
+      const watchFrame = vi.fn<NonNullable<BrowserRuntimePort["watchFrame"]>>(async () => ({
+        status: "frame",
+        frame: watchedFrame,
+      }));
+      const f = watchedHarness(watchFrame);
+      try {
+        await f.service.create({ windowId, threadId: threadOne, action: action(), policy });
+        let sessionCurrent = true;
+        let maySee = true;
+        const bySession = f.service.watchHeadlessPage(
+          threadOne,
+          () => true,
+          new AbortController().signal,
+          () => sessionCurrent,
+        );
+        const byAccess = f.service.watchHeadlessPage(
+          threadOne,
+          () => maySee,
+          new AbortController().signal,
+        );
+        if (bySession.status !== "watching" || byAccess.status !== "watching")
+          throw new Error("Expected both watches to open");
+        expect(await readEvents(bySession.stream, 1)).toMatchObject([{ kind: "frame" }]);
+        expect(await readEvents(byAccess.stream, 1)).toMatchObject([{ kind: "frame" }]);
+        sessionCurrent = false;
+        maySee = false;
+        expect((await readEvents(bySession.stream, 8)).at(-1)).toEqual({
+          kind: "ended",
+          reason: "revoked",
+        });
+        expect((await readEvents(byAccess.stream, 8)).at(-1)).toEqual({
+          kind: "ended",
+          reason: "revoked",
+        });
+      } finally {
+        await f.service.close();
+      }
+    });
+
+    it("withholds a watcher's frame of a credential page only under Strict, and says so once", async () => {
+      let strict = true;
+      const watchFrame = vi.fn<NonNullable<BrowserRuntimePort["watchFrame"]>>(async (_id, input) =>
+        input.protectCredentials
+          ? { status: "withheld", reason: "private-custody" }
+          : { status: "frame", frame: watchedFrame },
+      );
+      const f = watchedHarness(watchFrame, () => strict);
+      try {
+        await f.service.create({ windowId, threadId: threadOne, action: action(), policy });
+        const controller = new AbortController();
+        const watching = f.service.watchHeadlessPage(threadOne, () => true, controller.signal);
+        if (watching.status !== "watching") throw new Error("Expected the watch to open");
+        expect(await readEvents(watching.stream, 1)).toEqual([
+          { kind: "withheld", reason: "private-custody" },
+        ]);
+        await vi.waitFor(() => expect(watchFrame.mock.calls.length).toBeGreaterThan(2));
+        strict = false;
+        expect(await readEvents(watching.stream, 1)).toEqual([
+          { kind: "frame", frameId: 1, ...watchedFrame },
+        ]);
+        controller.abort();
+      } finally {
+        await f.service.close();
+      }
+    });
+  });
 
   it("keeps the person hold when revocation overlaps a delayed native paired hand-back", async () => {
     const now = Date.now();
@@ -2450,13 +2960,13 @@ describe("BrowserAutomationService", () => {
     describe("recordings", () => {
       const recorded = {
         status: "recorded" as const,
-        dataUrl: "data:image/png;base64,BBBB",
+        dataUrl: "data:video/webm;base64,BBBB",
         frames: 6,
         durationMs: 1_500,
         truncated: "size-limit" as const,
       };
 
-      it("keeps the agent's recording with its frames, and leaves the page's revision where it was", async () => {
+      it("keeps the agent's recording with its frames and poster, and leaves the page's revision where it was", async () => {
         const captures = {
           keep: vi.fn(async (input: KeepBrowserCaptureInput) => ({
             status: "kept" as const,
@@ -2478,7 +2988,7 @@ describe("BrowserAutomationService", () => {
           url: "https://example.com/start",
           title: "Thread one",
           contentHash: "after",
-          recording: recorded,
+          recording: { ...recorded, poster: "data:image/jpeg;base64,/9j/2Q==" },
         });
         const stopped = await service.act({
           windowId,
@@ -2493,6 +3003,7 @@ describe("BrowserAutomationService", () => {
           expect.objectContaining({
             dataUrl: recorded.dataUrl,
             recording: { frames: 6, durationMs: 1_500, truncated: "size-limit" },
+            poster: "data:image/jpeg;base64,/9j/2Q==",
             takenBy: "agent",
           }),
         );
@@ -2505,10 +3016,22 @@ describe("BrowserAutomationService", () => {
         expect(captures.recordStep).toHaveBeenCalledOnce();
       });
 
-      it("ends a recording the agent discards and keeps nothing of it", async () => {
+      it("asks for frame checks only under Strict, and keeps nothing recorded unchecked once Strict is on", async () => {
+        let strict = false;
         const captures = { keep: keep() };
-        const { runtime, service } = harness({ captures });
+        const { runtime, service } = harness({ captures, strict: () => strict });
         await service.create({ windowId, threadId: threadOne, action: action(), policy });
+        await service.act({
+          windowId,
+          request: request({ kind: "record-start" }),
+          capturedBy: "agent",
+        });
+        // The size limit is the person's setting, 50 MiB at its default.
+        expect(vi.mocked(runtime.act).mock.calls.at(-1)?.[1]).toMatchObject({
+          recording: { frameRate: 30, checksFrames: false, maxBytes: 50 * 1024 * 1024 },
+        });
+        // The person turns Strict on while the recording runs.
+        strict = true;
         vi.mocked(runtime.act).mockResolvedValueOnce({
           url: "https://example.com/start",
           title: "Thread one",
@@ -2518,16 +3041,258 @@ describe("BrowserAutomationService", () => {
           windowId,
           request: request({ kind: "record-stop" }),
           capturedBy: "agent",
-          discardRecording: true,
         });
 
-        // The stop reached the runtime, so the screencast ended.
-        expect(vi.mocked(runtime.act).mock.calls.at(-1)?.[1]).toMatchObject({
-          kind: "record-stop",
-        });
-        expect(stopped.failure).toBeUndefined();
         expect(captures.keep).not.toHaveBeenCalled();
-        expect(stopped.observation?.capture).toBeUndefined();
+        expect(stopped.observation?.capture).toEqual({ status: "not-kept", reason: "no-picture" });
+      });
+
+      it("takes the person's lifted size limit of 200 MiB to the runtime", async () => {
+        const { runtime, service } = harness({ recordingSizeLimitMegabytes: 200 });
+        await service.create({ windowId, threadId: threadOne, action: action(), policy });
+        await service.act({
+          windowId,
+          request: request({ kind: "record-start" }),
+          capturedBy: "agent",
+        });
+        expect(vi.mocked(runtime.act).mock.calls.at(-1)?.[1]).toMatchObject({
+          recording: { maxBytes: 200 * 1024 * 1024 },
+        });
+      });
+
+      describe("handed to the person", () => {
+        const stopCalls = (runtime: BrowserRuntimePort) =>
+          vi.mocked(runtime.act).mock.calls.filter(([, input]) => input.kind === "record-stop");
+
+        for (const kind of ["sign-in", "take-over"] as const) {
+          const reason = kind === "sign-in" ? "sign-in" : "taken-over";
+          const handOff = (service: BrowserAutomationService) => {
+            if (kind === "take-over") {
+              service.takeOver(windowId, threadOne);
+              return () => void service.handBack(windowId, threadOne);
+            }
+            const release = service.holdForPerson(windowId, threadOne, "sign-in");
+            if (release === undefined) throw new Error("not held");
+            return release;
+          };
+
+          it(`keeps what was recorded before a ${kind} and takes nothing from the page after it`, async () => {
+            const captures = { keep: keep() };
+            const handOffRecording = vi.fn(
+              (): Promise<BrowserRuntimeRecording> =>
+                Promise.resolve({ ...recorded, truncated: reason }),
+            );
+            const { runtime, service } = harness({
+              captures,
+              wrapRuntime: (base) => ({ ...base, handOffRecording }),
+            });
+            await service.create({ windowId, threadId: threadOne, action: action(), policy });
+            await service.act({
+              windowId,
+              request: request({ kind: "record-start" }),
+              capturedBy: "agent",
+            });
+            const handBack = handOff(service);
+            // Ended as the hand-off began, before the page was the person's.
+            expect(handOffRecording).toHaveBeenCalledWith(contextOne, reason);
+            handBack();
+            const stopped = await service.act({
+              windowId,
+              request: request({ kind: "record-stop" }),
+              capturedBy: "agent",
+            });
+
+            expect(stopCalls(runtime)).toHaveLength(0);
+            expect(captures.keep).toHaveBeenCalledWith(
+              expect.objectContaining({
+                dataUrl: recorded.dataUrl,
+                recording: { frames: 6, durationMs: 1_500, truncated: reason },
+              }),
+            );
+            expect(stopped.observation?.capture).toMatchObject({ status: "kept" });
+          });
+
+          it(`keeps nothing of a recording a ${kind} began under, where the Browser cannot stop it first`, async () => {
+            const captures = { keep: keep() };
+            const { runtime, service } = harness({ captures });
+            await service.create({ windowId, threadId: threadOne, action: action(), policy });
+            await service.act({
+              windowId,
+              request: request({ kind: "record-start" }),
+              capturedBy: "agent",
+            });
+            const handBack = handOff(service);
+            handBack();
+            vi.mocked(runtime.act).mockResolvedValueOnce({
+              url: "https://example.com/start",
+              title: "Thread one",
+              recording: recorded,
+            });
+            const stopped = await service.act({
+              windowId,
+              request: request({ kind: "record-stop" }),
+              capturedBy: "agent",
+            });
+
+            // Stopped, so the Browser lets its frames go, and none is kept.
+            expect(stopCalls(runtime)).toHaveLength(1);
+            expect(captures.keep).not.toHaveBeenCalled();
+            expect(stopped.observation?.capture).toEqual({
+              status: "not-kept",
+              reason: "handed-to-person",
+            });
+          });
+        }
+
+        it("answers a stop while the page is still the person's without touching it, and stops the Browser once it is handed back", async () => {
+          const captures = { keep: keep() };
+          const { runtime, service } = harness({ captures });
+          await service.create({ windowId, threadId: threadOne, action: action(), policy });
+          await service.act({
+            windowId,
+            request: request({ kind: "record-start" }),
+            capturedBy: "agent",
+          });
+          const release = service.holdForPerson(windowId, threadOne, "sign-in");
+          const stopped = await service.act({
+            windowId,
+            request: request({ kind: "record-stop" }),
+            capturedBy: "agent",
+          });
+          expect(stopped.observation?.capture).toEqual({
+            status: "not-kept",
+            reason: "handed-to-person",
+          });
+          expect(stopCalls(runtime)).toHaveLength(0);
+          release?.();
+          await vi.waitFor(() => expect(stopCalls(runtime)).toHaveLength(1));
+          expect(captures.keep).not.toHaveBeenCalled();
+        });
+      });
+
+      describe("when the person presses Record during a hand-off", () => {
+        const startAgentAndTakeOver = async (service: BrowserAutomationService) => {
+          await service.create({ windowId, threadId: threadOne, action: action(), policy });
+          await service.act({
+            windowId,
+            request: request({ kind: "record-start" }),
+            capturedBy: "agent",
+          });
+          service.takeOver(windowId, threadOne);
+        };
+        const personRecord = (
+          service: BrowserAutomationService,
+          kind: "record-start" | "record-stop",
+        ) => service.act({ windowId, request: request({ kind }), capturedBy: "person" });
+
+        it("keeps the person's recording through the hand-back that ends the agent's", async () => {
+          const captures = { keep: keep() };
+          const { runtime, service } = harness({ captures });
+          await startAgentAndTakeOver(service);
+          service.endAgentRecordings(windowId, threadOne);
+          await personRecord(service, "record-start");
+          vi.mocked(runtime.act).mockClear();
+          service.handBack(windowId, threadOne);
+          vi.mocked(runtime.act).mockResolvedValueOnce({
+            url: "https://example.com/start",
+            title: "Thread one",
+            recording: recorded,
+          });
+          const stopped = await personRecord(service, "record-stop");
+
+          // Only the person's own stop reaches the Browser, and keeps theirs.
+          expect(vi.mocked(runtime.act).mock.calls.map(([, input]) => input.kind)).toEqual([
+            "record-stop",
+          ]);
+          expect(stopped.observation?.capture).toMatchObject({ status: "kept" });
+        });
+
+        it("keeps the agent's video the hand-off finished, and starts the person's beside it", async () => {
+          const captures = { keep: keep() };
+          const handOffRecording = vi.fn(
+            (): Promise<BrowserRuntimeRecording> =>
+              Promise.resolve({ ...recorded, truncated: "taken-over" }),
+          );
+          const { runtime, service } = harness({
+            captures,
+            wrapRuntime: (base) => ({ ...base, handOffRecording }),
+          });
+          await startAgentAndTakeOver(service);
+          vi.mocked(runtime.act).mockClear();
+          const personStart = await personRecord(service, "record-start");
+          expect(vi.mocked(runtime.act).mock.calls.map(([, input]) => input.kind)).toEqual([
+            "record-start",
+          ]);
+          expect(personStart.recording).toMatchObject({ by: "person" });
+          const agentStop = await service.act({
+            windowId,
+            request: request({ kind: "record-stop" }),
+            capturedBy: "agent",
+          });
+
+          expect(agentStop.observation?.capture).toMatchObject({ status: "kept" });
+          expect(captures.keep).toHaveBeenCalledWith(
+            expect.objectContaining({
+              recording: { frames: 6, durationMs: 1_500, truncated: "taken-over" },
+            }),
+          );
+        });
+
+        it("answers the agent's stop while the page is still the person's, where the Browser could not cut it", async () => {
+          const captures = { keep: keep() };
+          const { runtime, service } = harness({ captures });
+          await startAgentAndTakeOver(service);
+          await personRecord(service, "record-start");
+          vi.mocked(runtime.act).mockClear();
+          const agentStop = await service.act({
+            windowId,
+            request: request({ kind: "record-stop" }),
+            capturedBy: "agent",
+          });
+
+          expect(runtime.act).not.toHaveBeenCalled();
+          expect(agentStop.observation?.capture).toEqual({
+            status: "not-kept",
+            reason: "handed-to-person",
+          });
+          expect(captures.keep).not.toHaveBeenCalled();
+        });
+      });
+
+      it("ends a recording the agent left running when its turn ends, and keeps it with that ending", async () => {
+        const captures = { keep: keep() };
+        const { runtime, service } = harness({ captures });
+        await service.create({ windowId, threadId: threadOne, action: action(), policy });
+        await service.act({
+          windowId,
+          request: request({ kind: "record-start" }),
+          capturedBy: "agent",
+        });
+        vi.mocked(runtime.act).mockResolvedValueOnce({
+          url: "https://example.com/start",
+          title: "Thread one",
+          recording: {
+            status: "recorded",
+            dataUrl: recorded.dataUrl,
+            frames: recorded.frames,
+            durationMs: recorded.durationMs,
+          },
+        });
+        service.endAgentRecordings(windowId, threadOne);
+        await vi.waitFor(() =>
+          expect(captures.keep).toHaveBeenCalledWith(
+            expect.objectContaining({
+              recording: { frames: 6, durationMs: 1_500, truncated: "turn-ended" },
+              takenBy: "agent",
+            }),
+          ),
+        );
+        // Ended once: a later turn's end finds nothing to stop.
+        service.endAgentRecordings(windowId, threadOne);
+        await Promise.resolve();
+        expect(
+          vi.mocked(runtime.act).mock.calls.filter(([, input]) => input.kind === "record-stop"),
+        ).toHaveLength(1);
       });
 
       it("keeps a recording under the address of the tab it recorded, not the tab in front", async () => {
@@ -2559,20 +3324,305 @@ describe("BrowserAutomationService", () => {
         );
       });
 
-      it("records only for the agent's own call, never for the pane or an unnamed caller", async () => {
+      it("records for the agent's call and the person's Record, never for an unnamed caller", async () => {
         const captures = { keep: keep() };
         const { runtime, service } = harness({ captures });
         await service.create({ windowId, threadId: threadOne, action: action(), policy });
-        for (const capturedBy of ["person", undefined] as const) {
-          const refused = await service.act({
-            windowId,
-            request: request({ kind: "record-start" }),
-            ...(capturedBy === undefined ? {} : { capturedBy }),
-          });
-          expect(refused.failure).toMatchObject({ category: "policy-denied" });
-        }
+        const refused = await service.act({ windowId, request: request({ kind: "record-start" }) });
+        expect(refused.failure).toMatchObject({ category: "policy-denied" });
         expect(runtime.act).not.toHaveBeenCalled();
         expect(captures.keep).not.toHaveBeenCalled();
+      });
+
+      it("keeps the person's recording as theirs and shows who records the page meanwhile", async () => {
+        const captures = { keep: keep() };
+        const { runtime, service } = harness({ captures });
+        await service.create({ windowId, threadId: threadOne, action: action(), policy });
+        const started = await service.act({
+          windowId,
+          request: request({ kind: "record-start" }),
+          capturedBy: "person",
+        });
+        expect(started.recording).toEqual({ by: "person", startedAt: expect.any(String) });
+        expect(service.inspect(windowId, threadOne, contextOne).recording).toMatchObject({
+          by: "person",
+        });
+        vi.mocked(runtime.act).mockResolvedValueOnce({
+          url: "https://example.com/start",
+          title: "Thread one",
+          recording: recorded,
+        });
+        const stopped = await service.act({
+          windowId,
+          request: request({ kind: "record-stop" }),
+          capturedBy: "person",
+        });
+        expect(captures.keep).toHaveBeenCalledWith(
+          expect.objectContaining({ dataUrl: recorded.dataUrl, takenBy: "person" }),
+        );
+        expect(stopped.recording).toBeUndefined();
+      });
+
+      it("says when and why a recording stopped on its own, and keeps it at its stop as before", async () => {
+        let ended: BrowserRecordingEndedListener | undefined;
+        const captures = { keep: keep() };
+        const { runtime, service } = harness({
+          captures,
+          wrapRuntime: (base) => ({
+            ...base,
+            onRecordingEnded: (listener) => {
+              ended = listener;
+              return () => {
+                ended = undefined;
+              };
+            },
+          }),
+        });
+        await service.create({ windowId, threadId: threadOne, action: action(), policy });
+        await service.act({
+          windowId,
+          request: request({ kind: "record-start" }),
+          capturedBy: "person",
+        });
+        const recordingId = vi.mocked(runtime.act).mock.calls.at(-1)?.[1].recording?.id;
+        expect(recordingId).toEqual(expect.any(String));
+        // A late report of an earlier recording on this page leaves this one running.
+        ended?.(contextOne, "tab-changed", "an-earlier-recording");
+        expect(service.inspect(windowId, threadOne, contextOne).recording?.ended).toBeUndefined();
+        ended?.(contextOne, "size-limit", recordingId);
+        expect(service.inspect(windowId, threadOne, contextOne).recording).toEqual({
+          by: "person",
+          startedAt: expect.any(String),
+          ended: { at: expect.any(String), reason: "size-limit" },
+        });
+        vi.mocked(runtime.act).mockResolvedValueOnce({
+          url: "https://example.com/start",
+          title: "Thread one",
+          recording: { ...recorded, truncated: "size-limit" },
+        });
+        const stopped = await service.act({
+          windowId,
+          request: request({ kind: "record-stop" }),
+          capturedBy: "person",
+        });
+        expect(captures.keep).toHaveBeenCalledWith(
+          expect.objectContaining({ dataUrl: recorded.dataUrl, takenBy: "person" }),
+        );
+        expect(stopped.recording).toBeUndefined();
+      });
+
+      it("marks a recording ended by a report that arrives while its start is still awaited", async () => {
+        let ended: BrowserRecordingEndedListener | undefined;
+        let answerStart: (() => void) | undefined;
+        const { runtime, service } = harness({
+          wrapRuntime: (base) => ({
+            ...base,
+            onRecordingEnded: (listener) => {
+              ended = listener;
+              return () => {
+                ended = undefined;
+              };
+            },
+          }),
+        });
+        await service.create({ windowId, threadId: threadOne, action: action(), policy });
+        const base = vi.mocked(runtime.act).getMockImplementation();
+        vi.mocked(runtime.act).mockImplementationOnce(async (contextId, input, signal) => {
+          await new Promise<void>((resolve) => {
+            answerStart = resolve;
+          });
+          return base!(contextId, input, signal);
+        });
+        const starting = service.act({
+          windowId,
+          request: request({ kind: "record-start" }),
+          capturedBy: "person",
+        });
+        await vi.waitFor(() => expect(answerStart).toBeDefined());
+        const recordingId = vi.mocked(runtime.act).mock.calls.at(-1)?.[1].recording?.id;
+        // The page stopped taking frames before the runtime answered the start.
+        ended?.(contextOne, "size-limit", recordingId);
+        answerStart?.();
+        const started = await starting;
+
+        expect(started.recording).toEqual({
+          by: "person",
+          startedAt: expect.any(String),
+          ended: { at: expect.any(String), reason: "size-limit" },
+        });
+      });
+
+      it("shows no recording once a start that was reported ended then fails", async () => {
+        let ended: BrowserRecordingEndedListener | undefined;
+        let answerStart: (() => void) | undefined;
+        const { runtime, service } = harness({
+          wrapRuntime: (base) => ({
+            ...base,
+            onRecordingEnded: (listener) => {
+              ended = listener;
+              return () => {
+                ended = undefined;
+              };
+            },
+          }),
+        });
+        await service.create({ windowId, threadId: threadOne, action: action(), policy });
+        vi.mocked(runtime.act).mockImplementationOnce(async () => {
+          await new Promise<void>((resolve) => {
+            answerStart = resolve;
+          });
+          throw new BrowserRecordingUnavailableError();
+        });
+        const starting = service.act({
+          windowId,
+          request: request({ kind: "record-start" }),
+          capturedBy: "agent",
+        });
+        await vi.waitFor(() => expect(answerStart).toBeDefined());
+        const recordingId = vi.mocked(runtime.act).mock.calls.at(-1)?.[1].recording?.id;
+        ended?.(contextOne, "size-limit", recordingId);
+        answerStart?.();
+        await starting;
+
+        expect(service.inspectThread(windowId, threadOne)?.recording).toBeUndefined();
+      });
+
+      it("lets one recording start at a time when the agent and the person start together", async () => {
+        const { runtime, service } = harness({ captures: { keep: keep() } });
+        await service.create({ windowId, threadId: threadOne, action: action(), policy });
+        await service.act({ windowId, request: request(), capturedBy: "agent" });
+        vi.mocked(runtime.act).mockClear();
+        const [agent, person] = await Promise.all([
+          service.act({
+            windowId,
+            request: request({ kind: "record-start" }),
+            capturedBy: "agent",
+          }),
+          service.act({
+            windowId,
+            request: request({ kind: "record-start" }),
+            capturedBy: "person",
+          }),
+        ]);
+
+        expect(agent.failure).toBeUndefined();
+        // The person's start found the agent's running and replaced it: one
+        // screencast at a time, and the person's wins.
+        expect(vi.mocked(runtime.act).mock.calls.map(([, action]) => action.kind)).toEqual([
+          "record-start",
+          "record-stop",
+          "record-start",
+        ]);
+        expect(person.recording).toMatchObject({ by: "person" });
+      });
+
+      it("says a recording was lost when the Browser that held it exited", async () => {
+        const fixture = harness();
+        await fixture.service.create({ windowId, threadId: threadOne, action: action(), policy });
+        await fixture.service.act({
+          windowId,
+          request: request({ kind: "record-start" }),
+          capturedBy: "person",
+        });
+        fixture.processExit();
+        expect(fixture.service.inspect(windowId, threadOne, contextOne).recording).toEqual({
+          by: "person",
+          startedAt: expect.any(String),
+          ended: { at: expect.any(String), reason: "browser-exited" },
+        });
+      });
+
+      it("runs the agent's recorded call without a recording while the person records", async () => {
+        const captures = { keep: keep() };
+        const { runtime, service } = harness({ captures });
+        await service.create({ windowId, threadId: threadOne, action: action(), policy });
+        await service.act({ windowId, request: request(), capturedBy: "agent" });
+        await service.act({
+          windowId,
+          request: request({ kind: "record-start" }),
+          capturedBy: "person",
+        });
+        vi.mocked(runtime.act).mockClear();
+        const agentStart = await service.act({
+          windowId,
+          request: request({ kind: "record-start" }),
+          capturedBy: "agent",
+        });
+        const agentStop = await service.act({
+          windowId,
+          request: request({ kind: "record-stop" }),
+          capturedBy: "agent",
+        });
+        // No second screencast: neither reached the runtime.
+        expect(runtime.act).not.toHaveBeenCalled();
+        expect(agentStart.failure).toBeUndefined();
+        expect(agentStop.observation?.capture).toEqual({
+          status: "not-kept",
+          reason: "person-recording",
+        });
+        expect(agentStop.recording).toMatchObject({ by: "person" });
+        expect(captures.keep).not.toHaveBeenCalled();
+      });
+
+      it("stops the agent's recording without keeping it when the person presses Record, starts the person's, and tells the agent", async () => {
+        const captures = { keep: keep() };
+        const { runtime, service } = harness({ captures });
+        await service.create({ windowId, threadId: threadOne, action: action(), policy });
+        await service.act({ windowId, request: request(), capturedBy: "agent" });
+        await service.act({
+          windowId,
+          request: request({ kind: "record-start" }),
+          capturedBy: "agent",
+        });
+        vi.mocked(runtime.act).mockClear();
+        const personStart = await service.act({
+          windowId,
+          request: request({ kind: "record-start" }),
+          capturedBy: "person",
+        });
+        expect(vi.mocked(runtime.act).mock.calls.map(([, action]) => action.kind)).toEqual([
+          "record-stop",
+          "record-start",
+        ]);
+        expect(personStart.recording).toMatchObject({ by: "person" });
+        vi.mocked(runtime.act).mockClear();
+        const agentStop = await service.act({
+          windowId,
+          request: request({ kind: "record-stop" }),
+          capturedBy: "agent",
+        });
+        expect(runtime.act).not.toHaveBeenCalled();
+        expect(agentStop.observation?.capture).toEqual({
+          status: "not-kept",
+          reason: "person-started-recording",
+        });
+        expect(captures.keep).not.toHaveBeenCalled();
+      });
+
+      it("keeps the agent's later recording after one it started while the person recorded", async () => {
+        const { runtime, service } = harness({ captures: { keep: keep() } });
+        await service.create({ windowId, threadId: threadOne, action: action(), policy });
+        await service.act({ windowId, request: request(), capturedBy: "agent" });
+        const recordAs = (kind: "record-start" | "record-stop", by: "agent" | "person") =>
+          service.act({ windowId, request: request({ kind }), capturedBy: by });
+        await recordAs("record-start", "person");
+        await recordAs("record-start", "agent");
+        await recordAs("record-stop", "person");
+        vi.mocked(runtime.act).mockClear();
+        const agentStart = await recordAs("record-start", "agent");
+        expect(agentStart.recording).toMatchObject({ by: "agent" });
+        const agentStop = await recordAs("record-stop", "agent");
+        expect(vi.mocked(runtime.act).mock.calls.map(([, action]) => action.kind)).toEqual([
+          "record-start",
+          "record-stop",
+        ]);
+        expect(agentStop.recording).toBeUndefined();
+        // The stop reached the Browser, whose fake recorded no frame; it is
+        // not answered with a person's reason left over from before.
+        expect(agentStop.observation?.capture).toEqual({
+          status: "not-kept",
+          reason: "no-picture",
+        });
       });
 
       it("says in words when the Browser cannot record", async () => {

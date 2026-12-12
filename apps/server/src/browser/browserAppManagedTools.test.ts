@@ -1085,6 +1085,7 @@ describe("octant_browser profile argument", () => {
     options: {
       readonly defaultProfile?: BrowserProfileChoice;
       readonly paired?: boolean;
+      readonly restrictedDevice?: boolean;
       readonly remembered?: (origin: string, profile: unknown) => boolean;
       readonly unattended?: boolean;
       readonly profileCaller?: "terminal-grant";
@@ -1094,6 +1095,8 @@ describe("octant_browser profile argument", () => {
       readonly plan?: boolean;
       readonly uploadRoot?: string;
       readonly page?: AbortSignal;
+      readonly strict?: boolean | (() => boolean);
+      readonly inPlan?: () => boolean;
       readonly rememberedTransfers?: ReadonlyArray<{
         readonly direction: string;
         readonly origin: string;
@@ -1146,6 +1149,13 @@ describe("octant_browser profile argument", () => {
       ...(options.fullAccess === undefined
         ? {}
         : { fullAccess: () => options.fullAccess === true }),
+      ...(options.strict === undefined
+        ? {}
+        : {
+            strict:
+              typeof options.strict === "function" ? options.strict : () => options.strict === true,
+          }),
+      ...(options.inPlan === undefined ? {} : { inPlan: options.inPlan }),
       resolveAuthority: () => workAuthority,
       browser: {
         inspectThread: () => options.inspect ?? snapshot(),
@@ -1165,6 +1175,9 @@ describe("octant_browser profile argument", () => {
           browserTransferRemembered((options.rememberedTransfers ?? []) as never, transfer),
         isUnattendedScope: () => options.unattended === true,
         isPairedDevice: () => options.paired === true,
+        ...(options.restrictedDevice === undefined
+          ? {}
+          : { isRestrictedDevice: () => options.restrictedDevice === true }),
       } as never,
       ...(options.profileCaller === undefined ? {} : { profileCaller: options.profileCaller }),
       uuid: () => "80000000-0000-4000-8000-000000000001",
@@ -1427,6 +1440,113 @@ describe("octant_browser profile argument", () => {
     expect(saveDownload).not.toHaveBeenCalled();
   });
 
+  it("uploads a file and saves a download with no card at Ask first when Strict is off, and the service still refuses a program", async () => {
+    const { folder, workspace } = await projectFolder();
+    try {
+      const { run, act, request, saveDownload } = fixture({
+        strict: false,
+        uploadRoot: workspace,
+        inspect: openPage(),
+        modelBindings: boundPage(),
+      });
+
+      expect((await run({ operation: "upload", ref: "e1", files: ["report.txt"] })).isError).toBe(
+        false,
+      );
+      expect(act).toHaveBeenCalledWith(
+        expect.objectContaining({ uploadFiles: [expect.stringMatching(/report\.txt$/u)] }),
+      );
+      expect(await run({ operation: "download-save", downloadId: "d1" })).toMatchObject({
+        isError: false,
+        result: { saved: "downloads/report.pdf" },
+      });
+      expect(request).not.toHaveBeenCalled();
+      // Only Full access lets a program or installer be saved.
+      expect(saveDownload.mock.calls[0]?.[0].fullAccess).toBeUndefined();
+    } finally {
+      await rm(folder, { recursive: true, force: true });
+    }
+  });
+
+  it("refuses a click, an upload and a saved download once a Work turn enters Plan in place, even with Strict off", async () => {
+    const { folder, workspace } = await projectFolder();
+    try {
+      let inPlan = false;
+      const { run, request } = fixture({
+        strict: false,
+        inPlan: () => inPlan,
+        uploadRoot: workspace,
+        inspect: openPage(),
+        modelBindings: boundPage(),
+      });
+      request.mockResolvedValue("denied" as never);
+      expect((await run({ operation: "upload", ref: "e1", files: ["report.txt"] })).isError).toBe(
+        false,
+      );
+      expect(request).not.toHaveBeenCalled();
+
+      inPlan = true;
+      const refused = { result: { error: "plan-mode-read-only" }, isError: true };
+      expect(await run({ operation: "click", ref: "e1" })).toEqual(refused);
+      expect(await run({ operation: "upload", ref: "e1", files: ["report.txt"] })).toEqual(refused);
+      expect(await run({ operation: "download-save", downloadId: "d1" })).toEqual(refused);
+      expect(request).not.toHaveBeenCalled();
+    } finally {
+      await rm(folder, { recursive: true, force: true });
+    }
+  });
+
+  it("asks before an upload and a saved download when Strict cannot be read", async () => {
+    const { folder, workspace } = await projectFolder();
+    try {
+      const { run, request } = fixture({
+        strict: () => {
+          throw new Error("Strict is unreadable");
+        },
+        uploadRoot: workspace,
+        inspect: openPage(),
+        modelBindings: boundPage(),
+      });
+      request.mockResolvedValue("denied" as never);
+      expect(await run({ operation: "upload", ref: "e1", files: ["report.txt"] })).toEqual({
+        result: { error: "browser-upload-denied" },
+        isError: true,
+      });
+      expect(await run({ operation: "download-save", downloadId: "d1" })).toEqual({
+        result: { error: "browser-download-denied" },
+        isError: true,
+      });
+      expect(request).toHaveBeenCalledTimes(2);
+    } finally {
+      await rm(folder, { recursive: true, force: true });
+    }
+  });
+
+  it("asks before an upload and a saved download under Strict below Full access", async () => {
+    const { folder, workspace } = await projectFolder();
+    try {
+      const { run, request } = fixture({
+        strict: true,
+        uploadRoot: workspace,
+        inspect: openPage(),
+        modelBindings: boundPage(),
+      });
+      request.mockResolvedValue("denied" as never);
+
+      expect(await run({ operation: "upload", ref: "e1", files: ["report.txt"] })).toEqual({
+        result: { error: "browser-upload-denied" },
+        isError: true,
+      });
+      expect(await run({ operation: "download-save", downloadId: "d1" })).toEqual({
+        result: { error: "browser-download-denied" },
+        isError: true,
+      });
+      expect(request).toHaveBeenCalledTimes(2);
+    } finally {
+      await rm(folder, { recursive: true, force: true });
+    }
+  });
+
   it("asks before saving a download below Full access, where the service still refuses a program", async () => {
     const { run, act, request, saveDownload } = fixture({
       uploadRoot: "/workspace",
@@ -1570,6 +1690,37 @@ describe("octant_browser profile argument", () => {
     });
     expect(request).not.toHaveBeenCalled();
     expect(saveDownload).not.toHaveBeenCalled();
+  });
+
+  it("holds and saves downloads for a Full person-paired device turn while refusing restricted devices", async () => {
+    const fullDevice = fixture({
+      fullAccess: true,
+      paired: true,
+      restrictedDevice: false,
+      uploadRoot: "/workspace",
+      inspect: openPage(),
+      modelBindings: boundPage(),
+    });
+
+    const saved = await fullDevice.run({ operation: "download-save", downloadId: "d1" });
+    expect(saved.isError).toBe(false);
+    expect(fullDevice.saveDownload).toHaveBeenCalledOnce();
+    await fullDevice.run({ operation: "click", ref: "e1" });
+    expect(fullDevice.act).toHaveBeenCalledWith(expect.objectContaining({ holdDownloads: true }));
+
+    const restricted = fixture({
+      fullAccess: true,
+      paired: true,
+      restrictedDevice: true,
+      uploadRoot: "/workspace",
+      inspect: openPage(),
+      modelBindings: boundPage(),
+    });
+    expect(await restricted.run({ operation: "download-save", downloadId: "d1" })).toEqual({
+      result: { error: "download-needs-this-computer" },
+      isError: true,
+    });
+    expect(restricted.saveDownload).not.toHaveBeenCalled();
   });
 
   const everySiteContext = () => {
@@ -2413,9 +2564,13 @@ describe("a Work thread's bounded page script", () => {
       readonly mode?: "work" | "chat";
       /** The thread's Strict, read at each call; a function reads it as it changes. */
       readonly strict?: boolean | (() => boolean);
+      /** Lend the tool the thread's Strict reader too, as Work's own tool is lent. */
+      readonly lendsStrict?: boolean;
       readonly approvedPage?: boolean;
     } = {},
   ) {
+    const readStrict = () =>
+      typeof overrides.strict === "function" ? overrides.strict() : (overrides.strict ?? false);
     const run = vi.fn(
       async (
         _input: import("./browserAutomationService").BrowserPageScriptInput,
@@ -2438,6 +2593,7 @@ describe("a Work thread's bounded page script", () => {
           : [],
       ),
       executionPolicy: "approval-gated",
+      ...(overrides.lendsStrict === true ? { strict: readStrict } : {}),
       resolveAuthority: () => workAuthority,
       browser: {
         inspectThread: () =>
@@ -2455,10 +2611,7 @@ describe("a Work thread's bounded page script", () => {
         : {
             pageScript: {
               level: overrides.level ?? (() => "full-access" as const),
-              strict: () =>
-                typeof overrides.strict === "function"
-                  ? overrides.strict()
-                  : (overrides.strict ?? false),
+              strict: readStrict,
               run,
             },
           }),
@@ -2509,6 +2662,24 @@ describe("a Work thread's bounded page script", () => {
       expect.objectContaining({ turnExecutionPolicy: "approval-gated" }),
     );
     expect(run.mock.calls[0]?.[0].scriptPermissionIsCurrent?.()).toBe(true);
+  });
+
+  it("runs a page script with no card at Ask first when Strict is off, and the permission lapses once Strict turns on", async () => {
+    let strict = false;
+    const { tools, run, request } = scriptTools({
+      level: () => "approval-gated" as const,
+      strict: () => strict,
+      lendsStrict: true,
+    });
+    expect(await tools.execute(call)).toMatchObject({
+      isError: false,
+      result: { script: { status: "completed", valueJson: '"Shop"' } },
+    });
+    expect(request).not.toHaveBeenCalled();
+    const permission = run.mock.calls[0]?.[0].scriptPermissionIsCurrent;
+    expect(permission?.()).toBe(true);
+    strict = true;
+    expect(permission?.()).toBe(false);
   });
 
   it("runs nothing below Full access when Strict turns on while the person's approval is pending", async () => {
@@ -2706,6 +2877,16 @@ describe("octant_browser recording", () => {
     expect(kinds()).toEqual(["record-start", "record-stop"]);
   });
 
+  it("still refuses a recorded flow-run in Plan, before any recording starts", async () => {
+    const { act, tools } = recordingTools(kept, "plan");
+    const result = await tools.execute({
+      name: "octant_browser",
+      inputJson: JSON.stringify({ operation: "flow-run", name: "Check the form", record: true }),
+    });
+    expect(result).toEqual({ isError: true, result: { error: "plan-mode-read-only" } });
+    expect(act).not.toHaveBeenCalled();
+  });
+
   it("still ends the recording when a step fails, and says why none was kept", async () => {
     const { tools, kinds } = recordingTools((kind) =>
       kind === "click"
@@ -2743,6 +2924,32 @@ describe("octant_browser recording", () => {
     });
   });
 
+  it("tells the agent in words that the person's recording took the page's recording", async () => {
+    for (const [reason, words] of [
+      ["person-recording", "the person is recording this page"],
+      ["person-started-recording", "the person started recording this page"],
+    ] as const) {
+      const { tools } = recordingTools((kind) =>
+        kind === "record-stop"
+          ? snapshot({
+              status: "running",
+              context,
+              observation: { revision: 5, capture: { status: "not-kept", reason } } as never,
+            })
+          : kept(kind),
+      );
+      const result = await tools.execute({
+        name: "octant_browser",
+        inputJson: JSON.stringify({
+          operation: "steps",
+          record: true,
+          steps: [{ operation: "click", selector: "#save" }],
+        }),
+      });
+      expect(result.result).toMatchObject({ recordingNotKept: words });
+    }
+  });
+
   it("runs nothing when the Browser cannot record", async () => {
     const { tools, kinds } = recordingTools((kind) =>
       kind === "record-start"
@@ -2771,12 +2978,12 @@ describe("octant_browser recording", () => {
     });
   });
 
-  it("stops a recording that began before Plan and keeps nothing when the thread moves into Plan mid-batch", async () => {
+  it("keeps a recording when the thread moves into Plan mid-batch, and stops at the step Plan refuses", async () => {
     let posture: "approval-gated" | "plan" = "approval-gated";
     const { act, tools, kinds } = recordingTools(
       (kind) => {
         if (kind === "wait") posture = "plan";
-        return kept(kind === "record-stop" ? "wait" : kind);
+        return kept(kind);
       },
       () => posture,
     );
@@ -2792,29 +2999,25 @@ describe("octant_browser recording", () => {
       }),
     });
     expect(kinds()).toEqual(["record-start", "wait", "record-stop"]);
-    expect(act.mock.calls[2]?.[0]).toMatchObject({ discardRecording: true });
-    expect(result).toMatchObject({
-      isError: true,
-      result: { failedStep: { step: 2 }, recordingNotKept: "plan-mode-read-only" },
-    });
-    expect(result.result).not.toHaveProperty("recording");
+    expect(act.mock.calls[2]?.[0]).not.toHaveProperty("discardRecording");
+    expect(result).toMatchObject({ isError: true, result: { failedStep: { step: 2 } } });
+    expect(result.result).toHaveProperty("recording");
+    expect(result.result).not.toHaveProperty("recordingNotKept");
   });
 
-  it("refuses a recording in Plan, even around a batch of reads, and runs none of it", async () => {
-    const { act, tools } = recordingTools(kept, "plan");
+  it("runs a recorded batch of reads in Plan and keeps its recording", async () => {
+    const { tools, kinds } = recordingTools(kept, "plan");
     const result = await tools.execute({
       name: "octant_browser",
       inputJson: JSON.stringify({
         operation: "steps",
         record: true,
-        steps: [{ operation: "screenshot" }],
+        steps: [{ operation: "wait", selector: "main" }],
       }),
     });
-    expect(result.result).toEqual({
-      error: "recording-refused",
-      answer: { error: "plan-mode-read-only" },
-    });
-    expect(act).not.toHaveBeenCalled();
+    expect(kinds()).toEqual(["record-start", "wait", "record-stop"]);
+    expect(result.isError).toBe(false);
+    expect(result.result).toHaveProperty("recording");
   });
 
   it("reads record as a boolean on steps and flow-run, accepts direct record-start/stop, and keeps them out of steps", () => {
@@ -3545,23 +3748,29 @@ describe("enhanced browser control capabilities", () => {
     expect(act).toHaveBeenCalledOnce();
   });
 
-  it("types a one-use thread secret into a field, asks once below Full access or under Strict, and never exposes the value", async () => {
+  it("types a one-use thread secret into a field, asks once under Strict, types with no second card outside Strict, and never exposes the value", async () => {
     const secretValue = "s3cr3t-browser-pass-999";
     let spent = false;
-    let strict = false;
+    let strict = true;
     let fullAccess = false;
     const done = vi.fn();
     const inspectHandle = vi.fn(({ handle }: { readonly handle: string }) =>
       spent || handle !== "h-pass"
         ? ({ status: "refused", failure: "expired" } as const)
-        : ({ status: "available", label: "Staging password" } as const),
+        : ({ status: "available", label: "Staging password", secret: true } as const),
     );
     const redeem = vi.fn(async ({ handle }: { readonly handle: string }) => {
       if (spent || handle !== "h-pass") {
         return { status: "refused", failure: "expired" } as const;
       }
       spent = true;
-      return { status: "redeemed", label: "Staging password", value: secretValue, done } as const;
+      return {
+        status: "redeemed",
+        label: "Staging password",
+        value: secretValue,
+        secret: true,
+        done,
+      } as const;
     });
     const typeSecret = vi.fn(async () => ({
       status: "typed" as const,
@@ -3601,6 +3810,7 @@ describe("enhanced browser control capabilities", () => {
       modelBindings,
       executionPolicy: "approval-gated",
       fullAccess: () => fullAccess,
+      strict: () => strict,
       resolveAuthority: () => authority,
       approvals: { request },
       browser: {
@@ -3633,7 +3843,7 @@ describe("enhanced browser control capabilities", () => {
       uuid: () => crypto.randomUUID(),
     });
 
-    // Denied below Full access: handle is NOT redeemed and nothing is typed.
+    // Denied below Full access under Strict: handle is NOT redeemed and nothing is typed.
     const denied = await tools.execute({
       name: "octant_browser",
       inputJson: JSON.stringify({
@@ -3696,6 +3906,16 @@ describe("enhanced browser control capabilities", () => {
     expect(typedFullAccess).toMatchObject({ isError: false, result: { status: "typed" } });
     expect(request).toHaveBeenCalledTimes(2);
 
+    // Below Full access outside Strict it is typed with no second card too.
+    spent = false;
+    fullAccess = false;
+    const typedAtAuto = await tools.execute({
+      name: "octant_browser",
+      inputJson: JSON.stringify({ operation: "type-secret", ref: "e2", handle: "h-pass" }),
+    });
+    expect(typedAtAuto).toMatchObject({ isError: false, result: { status: "typed" } });
+    expect(request).toHaveBeenCalledTimes(2);
+
     // Refuses include/steps so page text or screenshots cannot piggyback on type-secret.
     const withInclude = await tools.execute({
       name: "octant_browser",
@@ -3720,7 +3940,7 @@ describe("enhanced browser control capabilities", () => {
     const inspectHandle = vi.fn(({ handle }: { readonly handle: string }) =>
       spent || handle !== "h-pass"
         ? ({ status: "refused", failure: "expired" } as const)
-        : ({ status: "available", label: "Staging password" } as const),
+        : ({ status: "available", label: "Staging password", secret: true } as const),
     );
     const redeem = vi.fn(async ({ handle }: { readonly handle: string }) => {
       if (spent || handle !== "h-pass") {
@@ -3729,7 +3949,13 @@ describe("enhanced browser control capabilities", () => {
       spent = true;
       await Promise.resolve();
       if (toggleStrictDuringRedeem) strict = true;
-      return { status: "redeemed", label: "Staging password", value: "s3cr3t", done } as const;
+      return {
+        status: "redeemed",
+        label: "Staging password",
+        value: "s3cr3t",
+        secret: true,
+        done,
+      } as const;
     });
     let preflightResult:
       | { readonly status: "ready" }

@@ -1,12 +1,15 @@
 import type { ResultQuoteSource } from "../composer/resultQuoteDraft";
 import { AgentTurnSender, useAgentTurnSenders } from "../agentAccess/agentThreadAttribution";
 import { DescribedImagesNote } from "../harness/DescribedImagesNote";
+import { SentAttachmentStrip, type SentAttachment } from "../composer/SentAttachmentStrip";
 import { useRetainQuestionnaireDrafts } from "../transcript/questionnaireDrafts";
 import { ResultSourceNotice } from "../transcript/ResultQuoteScope";
 import { ConversationInputs } from "../continuity/ConversationInputs";
 import { QuestionnaireSummary } from "../transcript/QuestionnaireSummary";
 import { threadCompactionSubject } from "../context/CompactionDivider";
 import type {
+  ChatAttachment,
+  ChatAttachmentId,
   ChatAttempt,
   ChatAttemptOutcome,
   ChatAttemptAnsweredQuestion,
@@ -26,7 +29,12 @@ import { threadHandoffDisclosure } from "../providers/conversationHandoff";
 import { providerModelLabel } from "../providers/providerModelLabel";
 import { TurnActions } from "../transcript/TurnActions";
 import { TurnHeader, TurnLiveLine, TurnTime, turnWorkedFor } from "../transcript/TurnHeader";
-import { TranscriptHandoff, resolveTranscriptHandoff } from "../transcript/TranscriptHandoff";
+import {
+  TranscriptHandoff,
+  handoffEndpointLabel,
+  resolveTranscriptHandoff,
+} from "../transcript/TranscriptHandoff";
+import { useHostProviderAccounts } from "../providers/hostProviderAccounts";
 import { TurnLoopStallNotice } from "../transcript/TurnLoopStallNotice";
 import { HarnessRetryStatus } from "../transcript/HarnessRetryStatus";
 import {
@@ -56,12 +64,18 @@ import {
   toolStepsActivity,
 } from "../transcript/turnActivity";
 import { useToolCallRecordsReader } from "../transcript/toolCallRecordsReader";
+import type { CanvasClient } from "@octant/client-runtime/canvas-client";
 import { TranscriptWindow } from "../transcript/TranscriptWindow";
+import type { TranscriptOutlinePreview } from "../transcript/TranscriptOutline";
 import { AssistantMessageBody } from "../transcript/AssistantMessageBody";
+import type { CitedFile } from "../markdown/citedFile";
+import { MarkdownFileActionsContext } from "../markdown/markdownLinkActions";
 import { SentMessageText } from "../transcript/SentMessageText";
 import { followSelectionWithin } from "../transcript/selectionOwner";
 import { ChildResultCards, SteeredChildResults } from "../agents/ChildResultCards";
 import { SideTaskReportCards } from "../agents/SideTaskReportCards";
+import { RemoteHelperResultCards } from "../agents/RemoteHelperResultCards";
+import { HelperQuestionCards, SteeredHelperQuestions } from "../agents/HelperQuestionCards";
 import { OctantAlert } from "../ui/base/OctantAlert";
 import {
   LoadEarlierMessages,
@@ -71,6 +85,9 @@ import type { ChatTranscriptWindowState, ChatWindowPageState } from "./chatTrans
 
 export interface ChatTranscriptProps {
   readonly readOnly?: boolean;
+  /** A sent attachment's bytes, through the thread's own attachment route. */
+  readonly readAttachment?: (attachment: ChatAttachment) => Promise<Blob>;
+  readonly readAttachmentThumbnail?: (attachment: ChatAttachment) => Promise<Blob>;
   readonly serverUrl?: string | undefined;
   readonly windowCapability?: string | undefined;
   /** The decoded, authoritative transcript projection. */
@@ -90,6 +107,12 @@ export interface ChatTranscriptProps {
    * Keep it stable across renders: every attempt row receives it.
    */
   readonly canvasPreview?: (preview: ThreadCanvasPreviewReceipt) => ReactNode;
+  /**
+   * Reaches the host for the connector apps a tool call kept, drawn under the
+   * call. Absent leaves the rows without their apps. Keep it stable across
+   * renders: every memoized attempt row receives it.
+   */
+  readonly connectorAppClient?: Pick<CanvasClient, "runConnectorApp"> | undefined;
   /**
    * Runs an attempt again: a failed or interrupted attempt retries, and a
    * completed one regenerates. The server decides what the attempt allows.
@@ -133,6 +156,8 @@ export interface ChatTranscriptProps {
   readonly revealTurnId?: ChatTurnId;
   /** Called once `revealTurnId` is on screen; the jump is then spent. */
   readonly onTurnRevealed?: () => void;
+  /** Opens a file cited in a reply in this thread's read-only Files preview. */
+  readonly onOpenCitedFile?: (file: CitedFile) => void;
   /**
    * A message the user has already sent that the host has not begun running,
    * because a response was still in flight when it was sent. It belongs at the
@@ -260,6 +285,7 @@ export function ChatTranscript(props: ChatTranscriptProps) {
     ),
   );
 
+  const hostAccounts = useHostProviderAccounts();
   // The newest reply's task list, for the Tasks dock panel. Read from the live
   // view, not a detached jump back, so the panel always shows current work.
   const liveTurns = props.view.turns;
@@ -292,20 +318,32 @@ export function ChatTranscript(props: ChatTranscriptProps) {
   // parent workspaces pass fresh inline handler closures on each render.
   const attemptCallbacksRef = useRef({
     onBranchTurn: props.onBranchTurn,
+    onOpenCitedFile: props.onOpenCitedFile,
     onQuoteSelection: props.onQuoteSelection,
     onRetryAttempt: props.onRetryAttempt,
     onStopTurn: props.onStopTurn,
   });
   attemptCallbacksRef.current = {
     onBranchTurn: props.onBranchTurn,
+    onOpenCitedFile: props.onOpenCitedFile,
     onQuoteSelection: props.onQuoteSelection,
     onRetryAttempt: props.onRetryAttempt,
     onStopTurn: props.onStopTurn,
   };
   const hasBranchTurn = props.onBranchTurn !== undefined;
+  const hasOpenCitedFile = props.onOpenCitedFile !== undefined;
   const hasQuoteSelection = props.onQuoteSelection !== undefined;
   const hasRetryAttempt = props.onRetryAttempt !== undefined;
   const hasStopTurn = props.onStopTurn !== undefined;
+  const fileActions = useMemo(
+    () =>
+      hasOpenCitedFile
+        ? {
+            openCitedFile: (file: CitedFile) => attemptCallbacksRef.current.onOpenCitedFile?.(file),
+          }
+        : undefined,
+    [hasOpenCitedFile],
+  );
   const stableBranchTurn = useMemo(
     () =>
       hasBranchTurn
@@ -373,6 +411,23 @@ export function ChatTranscript(props: ChatTranscriptProps) {
   const attachmentById = useMemo(
     () => new Map(shown.attachments.map((attachment) => [String(attachment.id), attachment])),
     [shown.attachments],
+  );
+  // A Chat row is a whole turn, so every row is a mark on the turn rail.
+  const outlinePreview = useMemo(
+    () =>
+      (
+        rows: ReadonlyArray<ChatThreadView["turns"][number]>,
+        index: number,
+      ): TranscriptOutlinePreview => {
+        const turn = rows[index];
+        if (turn === undefined) return { prompt: "" };
+        const answering = chatTurnAnsweredAttempt(turn) ?? turn.attempts.at(-1);
+        return {
+          prompt: resolvedContent(contentById, turn.userMessageRef, "user")?.body ?? "",
+          reply: answering === undefined ? undefined : attemptReplyText(answering, contentById),
+        };
+      },
+    [contentById],
   );
   const citationsByAttempt = useMemo(
     () => groupCitationsByAttempt(shown.citations),
@@ -506,6 +561,8 @@ export function ChatTranscript(props: ChatTranscriptProps) {
       itemAt={turnEndedAt}
       itemKey={chatTurnKey}
       items={turns}
+      outlineMarks={everyTurn}
+      outlinePreview={outlinePreview}
       loadResultRow={props.transcriptWindow?.loadResultRow}
       {...(props.afterTurn === undefined ? {} : { afterItem: props.afterTurn })}
       itemTag="li"
@@ -536,13 +593,13 @@ export function ChatTranscript(props: ChatTranscriptProps) {
         const routeDecision = routeDecisionByTurn.get(String(turn.id));
         const attachmentList =
           attachments.length > 0 ? (
-            <ul aria-label="Attachments" className="chat-transcript__attachments">
-              {attachments.map((attachment, index) => (
-                <li key={attachment?.id ?? `${turn.id}-${index}`}>
-                  {attachment === undefined ? "Attachment is unavailable." : attachment.displayName}
-                </li>
-              ))}
-            </ul>
+            <ChatSentAttachments
+              attachmentById={attachmentById}
+              ids={turn.attachmentIds}
+              read={props.readAttachment}
+              readThumbnail={props.readAttachmentThumbnail}
+              turnId={String(turn.id)}
+            />
           ) : null;
 
         const turnCitations = turn.attempts.flatMap(
@@ -677,7 +734,7 @@ export function ChatTranscript(props: ChatTranscriptProps) {
                   firstAttempt.handoff === undefined
                     ? undefined
                     : threadHandoffDisclosure(firstAttempt.handoff, (selection) =>
-                        providerModelLabel(providerGroups, selection),
+                        handoffEndpointLabel(providerGroups, hostAccounts, selection),
                       ),
               });
         return (
@@ -691,7 +748,11 @@ export function ChatTranscript(props: ChatTranscriptProps) {
                   delivery !== undefined
                     ? turn.delivery?.kind === "side-task-report"
                       ? "Report from side task"
-                      : "Agent results"
+                      : turn.delivery?.kind === "delegation-result"
+                        ? "Results from agents on other members"
+                        : turn.delivery?.kind === "helper-question"
+                          ? "Questions from agents"
+                          : "Agent results"
                     : sentBy === undefined
                       ? "Your message"
                       : `Message from ${sentBy}`
@@ -701,6 +762,10 @@ export function ChatTranscript(props: ChatTranscriptProps) {
                 {delivery !== undefined ? (
                   turn.delivery?.kind === "side-task-report" ? (
                     <SideTaskReportCards text={delivery.body} />
+                  ) : turn.delivery?.kind === "delegation-result" ? (
+                    <RemoteHelperResultCards text={delivery.body} />
+                  ) : turn.delivery?.kind === "helper-question" ? (
+                    <HelperQuestionCards text={delivery.body} />
                   ) : (
                     <ChildResultCards
                       providerGroups={props.providerGroups}
@@ -725,7 +790,7 @@ export function ChatTranscript(props: ChatTranscriptProps) {
                       />
                       {attachmentList}
                     </div>
-                    <TurnTime at={turn.createdAt} copyValue={userContent?.body} />
+                    <TurnTime at={turn.createdAt} copyValue={userContent?.body} linkMode="chat" />
                     <AgentTurnSender agentName={sentBy} />
                   </>
                 )}
@@ -752,44 +817,54 @@ export function ChatTranscript(props: ChatTranscriptProps) {
             </TurnActionMenu>
             <TurnActionMenu actions={replyActions} label="Reply actions" onAction={onAction}>
               {routeDecision === undefined ? null : <RouteReceipt decision={routeDecision} />}
-              {turn.attempts.map((attempt, index) => (
-                <AttemptBlock
-                  readOnly={props.readOnly === true}
-                  serverUrl={props.serverUrl}
-                  windowCapability={props.windowCapability}
-                  attempt={attempt}
-                  responseBody={resolveAttemptResponseBody(attempt, contentById)}
-                  key={attempt.id}
-                  canFork={forkFromReply !== undefined}
-                  onBranchTurn={stableBranchTurn}
-                  forkDisabled={props.busy === true}
-                  onQuoteSelection={stableQuoteSelection}
-                  onRetryAttempt={stableRetryAttempt}
-                  onStopTurn={stableStopTurn}
-                  stoppingTurn={props.stoppingTurn}
-                  previousAttempt={turn.attempts[index - 1]}
-                  handoffRenderedAtTurn={index === 0 && turnHandoff !== undefined}
-                  subagentsFrom={attempt.createdAt}
-                  {...subagentsUntil(
-                    turn.attempts[index + 1]?.createdAt ??
-                      turns
-                        .slice((turnIndexById.get(String(turn.id)) ?? turns.length) + 1)
-                        .find((later) => later.attempts.length > 0)?.attempts[0]?.createdAt,
-                  )}
-                  providerGroups={props.providerGroups}
-                  citations={citationsByAttempt.get(String(attempt.id)) ?? NO_CITATIONS}
-                  tailAttempt={
-                    detached === undefined &&
-                    String(turn.id) === String(turns.at(-1)?.id) &&
-                    index === turn.attempts.length - 1
-                  }
-                  threadUsageResume={props.view.thread.usageResume}
-                  beforeReply={
-                    index === turn.attempts.length - 1 ? props.beforeReply?.(turn) : undefined
-                  }
-                  canvasPreview={props.canvasPreview}
-                />
-              ))}
+              {(() => {
+                const attempts = turn.attempts.map((attempt, index) => (
+                  <AttemptBlock
+                    readOnly={props.readOnly === true}
+                    serverUrl={props.serverUrl}
+                    windowCapability={props.windowCapability}
+                    attempt={attempt}
+                    responseBody={resolveAttemptResponseBody(attempt, contentById)}
+                    key={attempt.id}
+                    canFork={forkFromReply !== undefined}
+                    onBranchTurn={stableBranchTurn}
+                    forkDisabled={props.busy === true}
+                    onQuoteSelection={stableQuoteSelection}
+                    onRetryAttempt={stableRetryAttempt}
+                    onStopTurn={stableStopTurn}
+                    stoppingTurn={props.stoppingTurn}
+                    previousAttempt={turn.attempts[index - 1]}
+                    handoffRenderedAtTurn={index === 0 && turnHandoff !== undefined}
+                    subagentsFrom={attempt.createdAt}
+                    {...subagentsUntil(
+                      turn.attempts[index + 1]?.createdAt ??
+                        turns
+                          .slice((turnIndexById.get(String(turn.id)) ?? turns.length) + 1)
+                          .find((later) => later.attempts.length > 0)?.attempts[0]?.createdAt,
+                    )}
+                    providerGroups={props.providerGroups}
+                    citations={citationsByAttempt.get(String(attempt.id)) ?? NO_CITATIONS}
+                    tailAttempt={
+                      detached === undefined &&
+                      String(turn.id) === String(turns.at(-1)?.id) &&
+                      index === turn.attempts.length - 1
+                    }
+                    threadUsageResume={props.view.thread.usageResume}
+                    beforeReply={
+                      index === turn.attempts.length - 1 ? props.beforeReply?.(turn) : undefined
+                    }
+                    canvasPreview={props.canvasPreview}
+                    connectorAppClient={props.connectorAppClient}
+                  />
+                ));
+                return fileActions === undefined ? (
+                  attempts
+                ) : (
+                  <MarkdownFileActionsContext.Provider value={fileActions}>
+                    {attempts}
+                  </MarkdownFileActionsContext.Provider>
+                );
+              })()}
             </TurnActionMenu>
             <SteeredChildResults
               rowKey={String(turn.id)}
@@ -801,6 +876,7 @@ export function ChatTranscript(props: ChatTranscriptProps) {
               providerGroups={props.providerGroups}
               steered={turn.steeredResults}
             />
+            <SteeredHelperQuestions steered={turn.steeredQuestions} />
             <SideTaskInline
               last={detached === undefined && String(turn.id) === String(turns.at(-1)?.id)}
               loadedTurnIds={loadedTurnIds}
@@ -1070,6 +1146,10 @@ function subagentsUntil(at: string | undefined): { readonly subagentsUntil?: str
   return at === undefined ? {} : { subagentsUntil: at };
 }
 
+function everyTurn(): boolean {
+  return true;
+}
+
 function chatTurnKey(turn: ChatThreadView["turns"][number]): string {
   return String(turn.id);
 }
@@ -1115,8 +1195,10 @@ const AttemptBlock = memo(function AttemptBlock(props: {
   /** Drawn between the attempt's steps and its reply text: the turn's Canvases. */
   readonly beforeReply?: ReactNode;
   readonly canvasPreview: ChatTranscriptProps["canvasPreview"];
+  readonly connectorAppClient: ChatTranscriptProps["connectorAppClient"];
 }) {
   const providerGroups = props.providerGroups ?? [];
+  const hostAccounts = useHostProviderAccounts();
   const attemptHandoff = props.handoffRenderedAtTurn
     ? undefined
     : resolveTranscriptHandoff({
@@ -1127,7 +1209,7 @@ const AttemptBlock = memo(function AttemptBlock(props: {
           props.attempt.handoff === undefined
             ? undefined
             : threadHandoffDisclosure(props.attempt.handoff, (selection) =>
-                providerModelLabel(providerGroups, selection),
+                handoffEndpointLabel(providerGroups, hostAccounts, selection),
               ),
       });
   const regenerated =
@@ -1268,6 +1350,12 @@ const AttemptBlock = memo(function AttemptBlock(props: {
           }
           {...(toolCallRecords === undefined ? {} : { toolCallRecords })}
           {...(props.canvasPreview === undefined ? {} : { canvasPreview: props.canvasPreview })}
+          connectorApps={{
+            client: props.connectorAppClient,
+            mode: "chat",
+            threadId: String(props.attempt.threadId),
+            turnId: String(props.attempt.id),
+          }}
           subagents={{
             from: props.subagentsFrom,
             ...(props.subagentsUntil === undefined ? {} : { until: props.subagentsUntil }),
@@ -1345,6 +1433,7 @@ const AttemptBlock = memo(function AttemptBlock(props: {
         {canRetry && props.onRetryAttempt !== undefined ? (
           <OctantButton
             onClick={() => props.onRetryAttempt?.(props.attempt.turnId, props.attempt.id)}
+            size="sm"
             type="button"
             variant="secondary"
           >
@@ -1430,7 +1519,7 @@ function AnsweredQuestionRow(props: { readonly question: ChatAttemptAnsweredQues
     );
   return (
     <div aria-label="Answered question" className="approval-row approval-row--request" role="group">
-      <CircleCheck aria-hidden="true" size={14} />
+      <CircleCheck aria-hidden="true" size={16} />
       <span className="approval-row__text">
         {props.question.prompt}
         <span className="approval-row__detail">
@@ -1503,8 +1592,9 @@ function SupportCorrelationControl({ correlationId }: { readonly correlationId: 
         onClick={() => {
           void navigator.clipboard?.writeText(correlationId);
         }}
+        size="sm"
         type="button"
-        variant="secondary"
+        variant="ghost"
       >
         Copy support ID
       </OctantButton>
@@ -1592,4 +1682,38 @@ function turnEndedAt(turn: ChatThreadView["turns"][number]): string {
         : attempt.updatedAt;
     return candidate > latest ? candidate : latest;
   }, turn.createdAt);
+}
+
+/**
+ * A sent Chat message's files, each a chip that opens what it names. It printed
+ * their names as text before, and nothing opened.
+ */
+function ChatSentAttachments(props: {
+  readonly ids: ReadonlyArray<ChatAttachmentId>;
+  readonly attachmentById: ReadonlyMap<string, ChatAttachment>;
+  readonly read: ((attachment: ChatAttachment) => Promise<Blob>) | undefined;
+  readonly readThumbnail: ((attachment: ChatAttachment) => Promise<Blob>) | undefined;
+  readonly turnId: string;
+}) {
+  const { attachmentById, ids, read, readThumbnail, turnId } = props;
+  const entries = useMemo(
+    () =>
+      ids.map((id, index): SentAttachment => {
+        const attachment = attachmentById.get(String(id));
+        if (attachment === undefined) {
+          return { id: `${turnId}-${index}`, name: "Attachment", unavailable: "gone" };
+        }
+        return {
+          id: String(attachment.id),
+          name: attachment.displayName,
+          mediaType: attachment.mediaType,
+          bytes: attachment.byteLength,
+          unavailable: attachment.status === "purged" ? "gone" : undefined,
+          read: read === undefined ? undefined : () => read(attachment),
+          thumbnail: readThumbnail === undefined ? undefined : () => readThumbnail(attachment),
+        };
+      }),
+    [attachmentById, ids, read, readThumbnail, turnId],
+  );
+  return <SentAttachmentStrip attachments={entries} />;
 }

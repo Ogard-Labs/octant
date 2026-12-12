@@ -1,5 +1,5 @@
 import type { FirstRunOnboardingStatus } from "@octant/contracts/shell";
-import { useEffect, useSyncExternalStore } from "react";
+import { memo, useEffect, useSyncExternalStore } from "react";
 import { lazyOr } from "../lib/lazyOr";
 import {
   closeGuidedTour,
@@ -42,7 +42,7 @@ const OFFER_CHECK_MS = 400;
  * opens it again any time. The offer is withheld, not skipped, while a dialog,
  * Settings or a waiting thread is up: it comes when the window is quiet.
  */
-export function GuidedTour(props: GuidedTourProps) {
+export const GuidedTour = memo(function GuidedTour(props: GuidedTourProps) {
   const open = useSyncExternalStore(subscribeGuidedTour, isGuidedTourOpen);
   const { firstRunStatus, blocked, offerBlocked = false } = props;
 
@@ -72,4 +72,4 @@ export function GuidedTour(props: GuidedTourProps) {
   }, [blocked, open]);
 
   return open ? <GuidedTourSurface /> : null;
-}
+});

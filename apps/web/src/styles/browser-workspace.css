@@ -8,7 +8,7 @@
   min-height: 0;
   overflow: hidden;
   color: var(--oct-fg);
-  background: var(--octant-surface-canvas);
+  background: var(--octant-instrument-well);
 }
 
 .browser-workspace--message {
@@ -35,15 +35,16 @@
   min-width: 0;
   min-height: var(--oct-pane-header-h);
   box-sizing: border-box;
-  /* A pixel less under the controls than over them, where the hairline is, so
-     28px controls make the row 36px: a tool's own bar, 4px taller than a header
-     on the sheet. */
-  padding: var(--oct-space-1) var(--oct-space-1) var(--oct-rail-pad-end) var(--browser-row-inset);
+  /* The sheet's header height, with the hairline inside it as a tile bar's
+     is. Padded over a border, 28px controls made the row 36px, and its rule
+     stood 4px under the rule of the pane beside it. */
+  padding: 0 var(--oct-space-1) 0 var(--browser-row-inset);
   --browser-row-inset: calc(
     var(--oct-space-3) - (var(--oct-rail-button-h) - var(--oct-icon-md)) / 2
   );
-  border-bottom: 1px solid var(--octant-pane-line, var(--oct-border-soft));
-  background: var(--oct-surface);
+  border-bottom: 0;
+  box-shadow: inset 0 -1px 0 var(--octant-pane-line, var(--oct-border-soft));
+  background: var(--octant-surface-canvas);
 }
 
 .browser-workspace__chrome > .shell-icon-button,
@@ -95,22 +96,23 @@
   gap: var(--oct-space-1);
   min-width: 120px;
   max-width: 720px;
-  margin-inline: auto;
   height: var(--oct-rail-button-h);
   box-sizing: border-box;
   padding: 0 var(--oct-space-2);
   color: var(--oct-fg);
-  border: 1px solid var(--input);
+  border: 1px solid transparent;
   border-radius: var(--oct-radius-sm);
-  background: transparent;
+  background: var(--oct-fill-4);
 }
 
 .browser-workspace__field:hover {
-  border-color: var(--muted-foreground);
+  border-color: var(--oct-hairline);
+  background: var(--oct-fill-3);
 }
 
 .browser-workspace__field:focus-within {
-  background: var(--accent);
+  border-color: var(--octant-border-strong);
+  background: var(--oct-fill-2);
 }
 
 .browser-workspace__mark svg,
@@ -201,11 +203,35 @@
   display: grid;
   place-content: center;
   justify-items: center;
-  gap: 8px;
+  gap: var(--oct-space-2);
   min-height: 0;
-  padding: 32px;
+  max-width: 420px;
+  margin: auto;
+  padding: var(--oct-space-8) var(--oct-space-6);
   color: var(--oct-muted);
   text-align: center;
+}
+
+.browser-workspace__empty-icon {
+  display: grid;
+  width: 40px;
+  height: 40px;
+  margin-bottom: var(--oct-space-1);
+  place-items: center;
+  border: 1px solid var(--oct-hairline);
+  border-radius: var(--oct-radius-md);
+  background: var(--oct-fill-4);
+  color: var(--oct-muted);
+}
+
+.browser-workspace__empty > [data-slot="button"] {
+  margin-top: var(--oct-space-2);
+}
+
+.browser-workspace__empty-hint {
+  margin-top: var(--oct-space-2);
+  color: var(--oct-meta);
+  font-size: var(--oct-text-xs);
 }
 
 /* An empty state's title is a row label and its sentence is a detail. */
@@ -219,7 +245,7 @@
 
 .browser-workspace__empty p,
 .browser-workspace__remote-empty p {
-  max-width: 420px;
+  max-width: 360px;
   color: var(--oct-muted);
   font-size: var(--oct-text-detail);
   line-height: var(--oct-leading-detail);
@@ -228,51 +254,81 @@
 .browser-workspace__local {
   display: grid;
   align-content: start;
-  gap: 8px;
+  gap: var(--oct-space-2);
   min-height: 0;
-  overflow: auto;
-  padding: 24px;
+  overflow: visible;
+  padding: 0;
 }
 
 .browser-workspace__local-header {
   display: flex;
   align-items: center;
   justify-content: space-between;
+  min-height: 24px;
 }
 
 .browser-workspace__local-header h2 {
-  color: var(--oct-fg);
-  font-size: var(--oct-text-detail);
-  font-weight: var(--oct-weight-regular);
+  display: inline-flex;
+  align-items: center;
+  gap: var(--oct-space-2);
+  color: var(--oct-muted);
+  font-size: var(--oct-text-xs);
+  font-weight: var(--oct-weight-medium);
 }
 
+/* One calm grouped hairline card per start-page section, matching Settings and
+   workspace list surfaces instead of stacking separate floating boxes. */
 .browser-workspace__servers {
   display: grid;
-  gap: 8px;
+  gap: 0;
   margin: 0;
   padding: 0;
   list-style: none;
+  overflow: hidden;
+  border: 1px solid var(--oct-hairline);
+  border-radius: var(--oct-radius-md);
+  background: color-mix(in oklab, var(--oct-fg) 2%, transparent);
 }
 
 .browser-workspace__server-row {
-  border: 1px solid var(--oct-border);
-  border-radius: var(--oct-radius-md);
-  background: var(--octant-surface-raised);
+  border: 0;
+  border-radius: 0;
+  background: transparent;
+}
+
+.browser-workspace__server-row + .browser-workspace__server-row {
+  border-top: 1px solid var(--oct-hairline);
 }
 
 .browser-workspace__server-row > button {
   width: 100%;
   height: auto;
-  min-height: 0;
+  min-height: 52px;
   justify-content: stretch;
-  padding: 8px 12px;
+  padding: var(--oct-space-2) var(--oct-space-3);
+  border-radius: 0;
+}
+
+.browser-workspace__server-row > button:hover {
+  background: var(--oct-fill-4);
+}
+
+.browser-workspace__item-icon {
+  display: grid;
+  flex: none;
+  width: 28px;
+  height: 28px;
+  place-items: center;
+  border: 1px solid var(--oct-hairline);
+  border-radius: var(--oct-radius-sm);
+  background: var(--oct-fill-4);
 }
 
 .browser-workspace__server {
   display: flex;
   flex: 1;
   align-items: center;
-  gap: 12px;
+  gap: var(--oct-space-3);
   min-width: 0;
 }
 
@@ -312,46 +368,43 @@
 }
 
 /* Under Glass the Browser is clear wherever it shows Octant's own start page,
-   and its rows are cards. Its page colour made the dock's Browser a black
-   slab beside a thread of glass on an OLED preset. A loaded page keeps its
-   own opaque canvas (the native view, the remote frame, the preview). */
-.shell--material-translucent .browser-workspace {
+   and its grouped list takes the glass card surface. */
+.shell--material-translucent .browser-workspace,
+.shell--material-translucent .browser-workspace__chrome {
   background: transparent;
+}
+
+.browser-workspace .terminal-leave-hint {
+  background: var(--octant-instrument-well);
 }
 
 html:not([data-octant-reduced-transparency="true"], [data-octant-increased-contrast="true"])
   .shell--material-translucent
-  .browser-workspace__server-row {
+  .browser-workspace__servers {
   background: var(--octant-card);
 }
 
-/* A Browser that has not opened a page is a start page: the running servers,
-   then the pages opened before, then the note. It used to offer only a button
-   and an empty address bar unless a server for this checkout was running. */
+/* A Browser that has not opened a page is a centred start column: recent pages,
+   running local servers, then a quiet note. */
 .browser-workspace__start {
-  display: grid;
-  align-content: start;
-  gap: var(--oct-space-6);
+  display: flex;
+  flex-direction: column;
   min-height: 0;
   overflow: auto;
-  padding: var(--oct-space-6);
+  padding: var(--oct-space-8) var(--oct-space-6);
 }
 
-.browser-workspace__start > .browser-workspace__local {
-  overflow: visible;
-  padding: 0;
+.browser-workspace__start-column {
+  display: grid;
+  width: min(100%, 560px);
+  margin-inline: auto;
+  align-content: start;
+  gap: var(--oct-space-6);
 }
 
-/* The rows keep their content's height. In a short tile they were squeezed
-   below it and the note printed over the server cards. */
-.browser-workspace__start:not(:has(> .browser-workspace__empty)) {
-  grid-auto-rows: max-content;
-}
-
-/* With nothing to suggest, the invitation fills the page as before. */
+/* With nothing to suggest, centre the invitation cleanly in the pane. */
 .browser-workspace__start:has(> .browser-workspace__empty) {
-  align-content: stretch;
-  padding: 0;
+  padding: var(--oct-space-6);
 }
 
 .browser-workspace__recent-icon {
@@ -363,7 +416,7 @@ html:not([data-octant-reduced-transparency="true"], [data-octant-increased-contr
   position: relative;
   min-width: 0;
   min-height: 0;
-  background: var(--octant-surface-canvas);
+  background: var(--octant-instrument-well);
 }
 
 /* The page's last picture while a menu over it holds the page out of the
@@ -393,7 +446,7 @@ html:not([data-octant-reduced-transparency="true"], [data-octant-increased-contr
   min-width: 0;
   min-height: 0;
   overflow: hidden;
-  background: var(--octant-surface-canvas);
+  background: var(--octant-instrument-well);
   outline: 0;
 }
 
@@ -413,7 +466,7 @@ html:not([data-octant-reduced-transparency="true"], [data-octant-increased-contr
   min-height: 0;
   object-fit: contain;
   object-position: top center;
-  background: var(--octant-surface-canvas);
+  background: var(--octant-instrument-well);
   cursor: default;
   user-select: none;
 }
@@ -427,12 +480,101 @@ html:not([data-octant-reduced-transparency="true"], [data-octant-increased-contr
   min-height: 0;
 }
 
-/* ─── the Browser's empty and error states are left-aligned lines ─────── */
-.browser-workspace__empty,
+/* ─── remote/native error states keep left-aligned lines ──────────────── */
 .browser-workspace__remote-empty,
 .browser-workspace__native-error {
   place-content: start;
   justify-items: start;
+  margin: 0;
+  max-width: none;
   padding: var(--oct-space-3);
   text-align: start;
+}
+
+/* ─── find on page ─────────────────────────────────────────────────────── */
+/* Nothing can cover the native page, so the find row takes a row of its own
+   between the toolbar and the page, and the page gives up that height. A
+   column, like the feedback layout, so the row needs no grid track of its own
+   in every place the pane is drawn. */
+.browser-workspace.browser-workspace--find {
+  display: flex;
+  flex-direction: column;
+}
+
+.browser-workspace--find > * {
+  flex: 0 0 auto;
+}
+
+.browser-workspace--find > .browser-workspace__native {
+  flex: 1 1 0;
+  min-height: 0;
+}
+
+/* The toolbar's own height, inset and hairline, so the two rows read as one
+   bar. */
+.browser-find {
+  display: flex;
+  align-items: center;
+  gap: var(--oct-space-1);
+  min-width: 0;
+  min-height: var(--oct-pane-header-h);
+  box-sizing: border-box;
+  padding: 0 var(--oct-space-1) 0
+    calc(var(--oct-space-3) - (var(--oct-rail-button-h) - var(--oct-icon-md)) / 2);
+  border-bottom: 0;
+  box-shadow: inset 0 -1px 0 var(--octant-pane-line, var(--oct-border-soft));
+  background: var(--oct-surface);
+}
+
+/* The thread's find field at the toolbar's rail height and the address's
+   text size. */
+.browser-find__field {
+  flex: 1 1 12rem;
+  min-width: 0;
+  max-width: 24rem;
+  height: var(--oct-rail-button-h);
+  font-size: var(--oct-text-detail);
+}
+
+.browser-find__status {
+  flex: 0 1 auto;
+  min-width: 0;
+  overflow: hidden;
+  font-size: var(--oct-text-xs);
+  color: var(--oct-muted);
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+
+.browser-find > button {
+  flex: 0 0 auto;
+}
+
+/* The Browser's pages, as a row under its address bar. It stands only with two
+   or more pages, in the toolbar's inset, with a hairline under it like the bar
+   above; each page is a tab of a fixed width whose title gives way to an
+   ellipsis. */
+.browser-page-row {
+  flex: none;
+  min-width: 0;
+  --browser-row-inset: calc(
+    var(--oct-space-3) - (var(--oct-rail-button-h) - var(--oct-icon-md)) / 2
+  );
+}
+.browser-page-row > .panel-tabs {
+  height: 32px;
+  padding: 0 var(--oct-space-1) 0 var(--browser-row-inset);
+}
+.browser-page-row .content-tab {
+  flex: 0 0 160px;
+  width: 160px;
+  max-width: 160px;
+  border-radius: var(--oct-radius-md);
+}
+.browser-page-row .content-tab > .content-tab__select {
+  min-width: 0;
+  flex: 1 1 auto;
+  justify-content: flex-start;
+  max-width: none;
 }

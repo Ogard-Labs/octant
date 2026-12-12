@@ -8,22 +8,25 @@ import type { EventActor } from "@octant/contracts";
 import { createHash } from "node:crypto";
 import { connect as connectSocket, createServer, type Socket } from "node:net";
 import { realpath } from "node:fs/promises";
+import { relative, sep } from "node:path";
 import type {
   CodeCheckoutId,
   CodeCheckoutIdentity,
+  CodeProjectFilePath,
   CodeRelativePath,
   CodeThread,
   CodeThreadId,
   ProjectId,
   WindowId,
 } from "@octant/contracts";
-import { decodeCodeRelativePath } from "@octant/contracts";
+import { decodeCodeProjectFilePath, decodeCodeRelativePath } from "@octant/contracts";
 import {
   CODE_DEBUG_CONFIGURATION_AGGREGATE,
   MAX_CODE_DEBUG_APPROVED_CONFIGURATIONS,
   MAX_CODE_DEBUG_BREAKPOINT_FILES,
   MAX_CODE_DEBUG_CHILDREN_AT_ONCE,
   MAX_CODE_DEBUG_CHILDREN_PER_SESSION,
+  MAX_CODE_DEBUG_CONFIGURATION_NAME_LENGTH,
   MAX_CODE_DEBUG_NAME_LENGTH,
   MAX_CODE_DEBUG_MESSAGE_LENGTH,
   MAX_CODE_DEBUG_OUTPUT_ENTRIES,
@@ -32,9 +35,12 @@ import {
   decodeCodeDebugChildId,
   decodeCodeDebugConfigurationDigest,
   decodeCodeDebugSessionId,
+  type CodeDebugAdapterAttachMode,
   type CodeDebugApprovalRequest,
   type CodeDebugApprovalResult,
   type CodeDebugApprovedConfiguration,
+  type CodeDebugAttachRequest,
+  type CodeDebugAttachResult,
   type CodeDebugChildId,
   type CodeDebugChildSummary,
   type CodeDebugConfiguration,
@@ -81,8 +87,18 @@ import type {
   DebugAdapterLaunchInput,
   DebugAdapterLaunchOutcome,
   DebugAdapterProcess,
+  DebugAttachAdapterLaunchInput,
   DebugChildEndpoint,
 } from "./debugAdapterProcess";
+import {
+  createLiveDebugAttachTargetInspector,
+  extractCandidateProgramPaths,
+  isAttachPortEligible,
+  isAttachProcessEligible,
+  normalizeLoopbackAttachHost,
+  type DebugAttachTargetInspector,
+  type ObservedDebugAttachProcess,
+} from "./debugAttachTargetInspector";
 import type { DebugSessionAgent, DebugSessionRecords } from "./debugSessionRecords";
 import {
   adapterText,
@@ -208,9 +224,15 @@ export interface CodeDebugServiceOptions {
   readonly adapters: () => ReadonlyArray<CodeDebugAdapterComponent>;
   readonly processes: {
     readonly launch: (input: DebugAdapterLaunchInput) => Promise<DebugAdapterLaunchOutcome>;
+    /** Launches an attach adapter outside the capsule on macOS or Linux. */
+    readonly launchAttach?: (
+      input: DebugAttachAdapterLaunchInput,
+    ) => Promise<DebugAdapterLaunchOutcome>;
     /** Whether this host can confine a session's network below Full access. */
     readonly proxies: boolean;
   };
+  /** Inspects target processes and loopback listeners before attaching; defaults to live OS inspection. */
+  readonly attachInspector?: DebugAttachTargetInspector;
   readonly records: Pick<DebugSessionRecords, "started" | "ended">;
   readonly platform: DebugSessionHostPlatform;
   /**
@@ -292,6 +314,12 @@ interface SessionRecord extends DebugTarget {
   readonly startedBy: WindowId;
   /** Whether the person answered the agent's ask for this session in the thread. */
   readonly answeredInThread: boolean;
+  /** Present for an attach session: Stop detaches (`terminateDebuggee: false`). */
+  readonly attach?: {
+    readonly pid: number;
+    readonly program: CodeProjectFilePath;
+    readonly port?: number;
+  };
   process: DebugAdapterProcess | undefined;
   launchInFlight: Promise<void> | undefined;
   removeSandboxCleanup: (() => void) | undefined;
@@ -324,6 +352,7 @@ export class CodeDebugService {
   readonly #approvals: CodeDebugApprovals;
   readonly #adapters: () => ReadonlyArray<CodeDebugAdapterComponent>;
   readonly #processes: CodeDebugServiceOptions["processes"];
+  readonly #attachInspector: DebugAttachTargetInspector;
   readonly #records: CodeDebugServiceOptions["records"];
   readonly #platform: DebugSessionHostPlatform;
   readonly #threadStrict: (threadId: CodeThreadId) => boolean;
@@ -348,6 +377,7 @@ export class CodeDebugService {
     this.#approvals = options.approvals;
     this.#adapters = options.adapters;
     this.#processes = options.processes;
+    this.#attachInspector = options.attachInspector ?? createLiveDebugAttachTargetInspector();
     this.#records = options.records;
     this.#platform = options.platform;
     this.#threadStrict = options.threadStrict ?? (() => true);
@@ -424,20 +454,41 @@ export class CodeDebugService {
     const canStartUnconfirmed =
       authorized.thread.executionPolicy === "full-access" &&
       this.offersSessions(authorized.thread.id);
+    const canAttach =
+      authorized.thread.executionPolicy === "full-access" &&
+      this.offersAttach(authorized.thread.id);
     return {
       status: "listed",
-      adapters: adapters.slice(0, 64).map((adapter) => ({
-        adapter: adapter.adapter,
-        displayName: adapter.displayName,
-        runtimes: adapter.declaration.runtimes,
-        packageName: adapter.packageName,
-        packageVersion: adapter.packageVersion,
-      })),
+      adapters: adapters.slice(0, 64).map((adapter) => {
+        const attachModes = attachModesOf(adapter);
+        return {
+          adapter: adapter.adapter,
+          displayName: adapter.displayName,
+          runtimes: adapter.declaration.runtimes,
+          packageName: adapter.packageName,
+          packageVersion: adapter.packageVersion,
+          ...(attachModes.length === 0 ? {} : { attachModes }),
+        };
+      }),
       approved,
       launchFile,
       canStartUnconfirmed,
+      canAttach,
       ...(running === undefined ? {} : { session: runningSession(running) }),
     };
+  }
+
+  /**
+   * Whether attaching to a running process could succeed on this host: macOS or
+   * Linux with unconfined attach launch support and at least one effective
+   * adapter declaring an `attach` body.
+   */
+  offersAttach(_threadId: CodeThreadId): boolean {
+    return (
+      (this.#platform === "macos" || this.#platform === "linux") &&
+      this.#processes.launchAttach !== undefined &&
+      this.#adapters().some((adapter) => adapter.declaration.attach !== undefined)
+    );
   }
 
   /**
@@ -757,6 +808,305 @@ export class CodeDebugService {
       return { status: "failed", reason: "adapter-refused" };
     }
     return { status: "started", sessionId };
+  }
+
+  /**
+   * Attaches to an already-running process by PID or loopback port.
+   * Canonical: docs/design/language-services.md § Attach to a running process.
+   *
+   * Runs unasked at Full access only; refused with `full-access-required`
+   * below Full access and `plan-read-only` in Plan. Never attaches to Octant's
+   * own processes or ports, another user's process, a non-loopback address, or
+   * a program whose realpath falls outside the thread's checkout or extra
+   * folders. Stop detaches (`terminateDebuggee: false`) leaving the target alive.
+   */
+  async attach(
+    caller: CodeDebugCaller,
+    request: CodeDebugAttachRequest,
+  ): Promise<CodeDebugAttachResult> {
+    const key = String(request.threadId);
+    this.#launching.set(key, (this.#launching.get(key) ?? 0) + 1);
+    try {
+      return await this.#attachNow(caller, request);
+    } finally {
+      const left = (this.#launching.get(key) ?? 1) - 1;
+      if (left <= 0) this.#launching.delete(key);
+      else this.#launching.set(key, left);
+    }
+  }
+
+  #authorizeAttach(
+    caller: CodeDebugCaller,
+    request: CodeDebugAttachRequest,
+  ):
+    | { readonly status: "refused"; readonly reason: CodeDebugRefusalReason }
+    | {
+        readonly status: "authorized";
+        readonly authorized: Extract<Authorized, { status: "authorized" }>;
+        readonly adapter: CodeDebugAdapterComponent;
+        readonly attachBody: Readonly<Record<string, unknown>>;
+        readonly launchAttach: NonNullable<CodeDebugServiceOptions["processes"]["launchAttach"]>;
+      } {
+    if (caller.principal !== "agent" && !actsAsHostPerson(caller.principal)) {
+      return refused("local-host-required");
+    }
+    const authorized = this.#authorize(caller, request.threadId, request.checkoutId);
+    if (authorized.status === "refused") return authorized;
+    const { thread } = authorized;
+    if (this.#platform !== "macos" && this.#platform !== "linux") {
+      return refused("unsupported-platform");
+    }
+    if (thread.executionPolicy === "plan") return refused("plan-read-only");
+    if (thread.executionPolicy !== "full-access") return refused("full-access-required");
+    const sandbox = sandboxToolPolicy() ?? activeSandboxPolicy(String(thread.id));
+    const launchAttach = this.#processes.launchAttach;
+    if (sandbox !== undefined || launchAttach === undefined) {
+      return refused("confinement-unavailable");
+    }
+    const adapter = this.#adapters().find(
+      (candidate) => String(candidate.adapter) === String(request.adapter),
+    );
+    if (adapter === undefined) return refused("no-debug-adapter");
+    const attachDeclaration = adapter.declaration.attach;
+    if (attachDeclaration === undefined) return refused("attach-unsupported");
+    const attachBody =
+      request.target.kind === "process"
+        ? attachDeclaration.processArguments
+        : attachDeclaration.portArguments;
+    if (attachBody === undefined) return refused("attach-unsupported");
+    return { status: "authorized", authorized, adapter, attachBody, launchAttach };
+  }
+
+  async #attachNow(
+    caller: CodeDebugCaller,
+    request: CodeDebugAttachRequest,
+  ): Promise<CodeDebugAttachResult> {
+    if (this.#closed) return { status: "failed", reason: "launch-failed" };
+    const initialAuth = this.#authorizeAttach(caller, request);
+    if (initialAuth.status === "refused") return initialAuth;
+    const { authorized } = initialAuth;
+
+    const extraForbiddenPids = this.#activeAdapterPids();
+    let inspectedProcess: ObservedDebugAttachProcess;
+    let resolvedHost: "127.0.0.1" | "::1" | undefined;
+    let attachedPort: number | undefined;
+    if (request.target.kind === "process") {
+      const inspected = await this.#attachInspector.inspectProcess(request.target.processId, {
+        extraForbiddenPids,
+      });
+      if (inspected.status === "not-found") return refused("target-not-found");
+      if (inspected.status !== "inspected") return refused("target-prohibited");
+      if (
+        !isAttachProcessEligible({
+          currentUid: inspected.currentUid,
+          process: inspected.process,
+          processTable: inspected.processTable,
+          octantRootPids: mergeNumberSets(inspected.octantRootPids, extraForbiddenPids),
+          octantServerPids: inspected.octantServerPids,
+        })
+      ) {
+        return refused("target-prohibited");
+      }
+      inspectedProcess = inspected.process;
+    } else {
+      const loopbackHost = normalizeLoopbackAttachHost(request.target.host);
+      if (loopbackHost === undefined) return refused("target-prohibited");
+      const inspected = await this.#attachInspector.inspectLoopbackPort(
+        loopbackHost,
+        request.target.port,
+        { extraForbiddenPids },
+      );
+      if (inspected.status === "not-found") return refused("target-not-found");
+      if (inspected.status !== "inspected") return refused("target-prohibited");
+      if (
+        !isAttachPortEligible({
+          port: request.target.port,
+          currentUid: inspected.currentUid,
+          targetPid: inspected.process.pid,
+          listeners: inspected.listeners,
+          octantListeningPorts: inspected.octantListeningPorts,
+        }) ||
+        !isAttachProcessEligible({
+          currentUid: inspected.currentUid,
+          process: inspected.process,
+          processTable: inspected.processTable,
+          octantRootPids: mergeNumberSets(inspected.octantRootPids, extraForbiddenPids),
+          octantServerPids: inspected.octantServerPids,
+        })
+      ) {
+        return refused("target-prohibited");
+      }
+      inspectedProcess = inspected.process;
+      resolvedHost = inspected.resolvedHost;
+      attachedPort = request.target.port;
+    }
+
+    const resolvedProgram = await this.#resolveAttachedProgram(
+      caller,
+      authorized,
+      inspectedProcess,
+    );
+    if (resolvedProgram === undefined) return refused("target-prohibited");
+
+    if (this.#closed) return { status: "failed", reason: "launch-failed" };
+    // Re-read current thread/confinement/adapter authority after async target
+    // inspection and path resolution: if the thread left Full access while I/O
+    // was in flight, sweep() saw no session record yet.
+    const reauthorized = this.#authorizeAttach(caller, request);
+    if (reauthorized.status === "refused") return reauthorized;
+    const {
+      authorized: { thread, checkout },
+      adapter,
+      attachBody,
+    } = reauthorized;
+    if ([...this.#sessions.values()].some((record) => sameThread(record, thread.id))) {
+      return { status: "busy", reason: "thread-has-session" };
+    }
+    if (this.#sessions.size >= MAX_DEBUG_SESSIONS_PER_HOST) {
+      return { status: "busy", reason: "host-limit" };
+    }
+
+    const sessionId = decodeCodeDebugSessionId(this.#uuid());
+    const configurationDigest = attachDigestOf({
+      adapter: adapter.adapter,
+      pid: inspectedProcess.pid,
+      program: resolvedProgram.projectPath,
+      ...(attachedPort === undefined ? {} : { port: attachedPort }),
+    });
+    const sessionName = attachSessionName({
+      pid: inspectedProcess.pid,
+      program: resolvedProgram.projectPath,
+      ...(attachedPort === undefined ? {} : { port: attachedPort }),
+    });
+    const record = newRecord({
+      sessionId,
+      projectId: thread.projectId,
+      threadId: thread.id,
+      checkoutId: checkout.id,
+      configurationDigest,
+      name: sessionName,
+      adapter,
+      network: "allow",
+      checkoutRoot: resolvedProgram.checkoutRoot,
+      ...(resolvedProgram.extraFolder === undefined
+        ? {}
+        : { extraFolder: resolvedProgram.extraFolder }),
+      startedBy: caller.scopeId,
+      answeredInThread: false,
+      attach: {
+        pid: inspectedProcess.pid,
+        program: resolvedProgram.projectPath,
+        ...(attachedPort === undefined ? {} : { port: attachedPort }),
+      },
+    });
+    this.#sessions.set(String(sessionId), record);
+
+    const executable = await adapter.executable().catch(() => undefined);
+    if (executable === undefined) {
+      if (record.ending !== undefined) await record.ending;
+      this.#sessions.delete(String(sessionId));
+      return { status: "failed", reason: "adapter-unverified" };
+    }
+    if (record.ending !== undefined || this.#closed) {
+      if (record.ending !== undefined) await record.ending;
+      this.#sessions.delete(String(sessionId));
+      return { status: "failed", reason: "launch-failed" };
+    }
+    const preLaunchAuth = this.#authorizeAttach(caller, request);
+    if (preLaunchAuth.status === "refused") {
+      if (record.ending !== undefined) await record.ending;
+      this.#sessions.delete(String(sessionId));
+      return preLaunchAuth;
+    }
+
+    const started = this.#records.started(
+      {
+        sessionId,
+        projectId: thread.projectId,
+        threadId: thread.id,
+        checkoutId: checkout.id,
+        configurationDigest,
+        network: "allow",
+        attach: {
+          pid: inspectedProcess.pid,
+          program: resolvedProgram.projectPath,
+          ...(attachedPort === undefined ? {} : { port: attachedPort }),
+        },
+      },
+      agentOf(caller, thread),
+    );
+    if (started !== "recorded") {
+      if (record.ending !== undefined) await record.ending;
+      this.#sessions.delete(String(sessionId));
+      return { status: "failed", reason: "launch-failed" };
+    }
+    record.startedRecorded = true;
+    for (const file of request.breakpoints) rememberBreakpoints(record, file);
+    if (record.ending !== undefined || this.#closed) {
+      await this.#end(record, "host-shutdown");
+      return { status: "failed", reason: "launch-failed" };
+    }
+
+    const launchPromise = preLaunchAuth.launchAttach({
+      sessionId: String(sessionId),
+      executable,
+      installRoot: adapter.installRoot,
+      checkoutRoot: resolvedProgram.checkoutRoot,
+      stateRoot: this.#stateRoot,
+    });
+    record.launchInFlight = launchPromise.then(
+      (result) => {
+        if (result.status === "launched") record.process = result.process;
+      },
+      () => undefined,
+    );
+    let outcome: DebugAdapterLaunchOutcome;
+    try {
+      outcome = await launchPromise;
+    } finally {
+      await record.launchInFlight;
+      record.launchInFlight = undefined;
+    }
+    if (outcome.status !== "launched") {
+      await this.#end(record, "start-failed");
+      return outcome.status === "confinement-unavailable"
+        ? refused("confinement-unavailable")
+        : { status: "failed", reason: "launch-failed" };
+    }
+    if (record.ending !== undefined || this.#closed) {
+      await this.#end(record, "host-shutdown");
+      return { status: "failed", reason: "launch-failed" };
+    }
+    const postLaunchAuth = this.#authorizeAttach(caller, request);
+    if (postLaunchAuth.status === "refused") {
+      await this.#end(record, "network-changed");
+      return postLaunchAuth;
+    }
+    const connection = this.#connect(record, outcome.process, "attach-session");
+    const ready = await this.#handshakeAttach(
+      record,
+      connection,
+      request.breakpoints,
+      fillAttachArguments(attachBody, {
+        processId: inspectedProcess.pid,
+        ...(resolvedHost === undefined ? {} : { host: resolvedHost }),
+        ...(attachedPort === undefined ? {} : { port: attachedPort }),
+        program: resolvedProgram.program,
+        cwd: resolvedProgram.cwd,
+      }),
+    );
+    if (!ready || record.ending !== undefined || this.#closed) {
+      await this.#end(record, this.#closed ? "host-shutdown" : "start-failed");
+      return { status: "failed", reason: "adapter-refused" };
+    }
+    return {
+      status: "attached",
+      sessionId,
+      name: sessionName,
+      pid: inspectedProcess.pid,
+      program: resolvedProgram.projectPath,
+      ...(attachedPort === undefined ? {} : { port: attachedPort }),
+    };
   }
 
   /** A request on a running session, checked when it runs. */
@@ -1203,28 +1553,199 @@ export class CodeDebugService {
       : { status: "unreadable" };
   }
 
-  #connect(record: SessionRecord, process: DebugAdapterProcess): DebugAdapterConnection {
+  /** Active adapter PIDs across every live debug session so another session never attaches to one. */
+  #activeAdapterPids(): ReadonlySet<number> {
+    const pids = new Set<number>();
+    for (const record of this.#sessions.values()) {
+      const pid = record.process?.pid;
+      if (pid !== undefined && Number.isSafeInteger(pid) && pid > 1) pids.add(pid);
+    }
+    return pids;
+  }
+
+  /**
+   * Resolves a running process's program path with symlinks followed and checks
+   * that it is a regular file inside the thread's checkout or one of its extra
+   * folders, as a launch configuration's program must be.
+   */
+  async #resolveAttachedProgram(
+    caller: CodeDebugCaller,
+    authorized: Extract<Authorized, { status: "authorized" }>,
+    target: ObservedDebugAttachProcess,
+  ): Promise<(ResolvedPaths & { readonly projectPath: CodeProjectFilePath }) | undefined> {
+    const candidates = extractCandidateProgramPaths(target);
+    if (candidates.length === 0) return undefined;
+
+    let mainRoot: CodeFolderRootResolution | undefined;
+    try {
+      mainRoot = await this.#authority.resolveRoot(
+        caller.scopeId,
+        authorized.thread,
+        authorized.checkout,
+        decodeCodeRelativePath("package.json"),
+      );
+    } catch {
+      mainRoot = undefined;
+    }
+    if (mainRoot === undefined) return undefined;
+    const canonicalMainRoot = await this.#files.realpath(mainRoot.rootPath).catch(() => undefined);
+    if (canonicalMainRoot === undefined) return undefined;
+
+    for (const candidate of candidates) {
+      const canonicalCandidate = await this.#files.realpath(candidate).catch(() => undefined);
+      if (canonicalCandidate === undefined) continue;
+
+      // 1. Inside the thread's main checkout (with all symlinks followed).
+      const inCheckout = await resolveContainedPath(
+        this.#files,
+        canonicalMainRoot,
+        canonicalCandidate,
+      );
+      if (inCheckout !== undefined && inCheckout.stat.isFile) {
+        const relativePath = relative(canonicalMainRoot, inCheckout.canonical).split(sep).join("/");
+        let projectPath: CodeProjectFilePath;
+        try {
+          projectPath = decodeCodeProjectFilePath(relativePath);
+        } catch {
+          continue;
+        }
+        const cwd = await this.#containedDirectoryOrRoot(canonicalMainRoot, target.cwd);
+        return {
+          checkoutRoot: canonicalMainRoot,
+          program: inCheckout.canonical,
+          cwd,
+          projectPath,
+        };
+      }
+
+      // 2. Inside one of the thread's current extra folders.
+      let absoluteProjectPath: CodeProjectFilePath;
+      try {
+        absoluteProjectPath = decodeCodeProjectFilePath(canonicalCandidate);
+      } catch {
+        continue;
+      }
+      let extraRoot: CodeFolderRootResolution | undefined;
+      try {
+        extraRoot = await this.#authority.resolveRoot(
+          caller.scopeId,
+          authorized.thread,
+          authorized.checkout,
+          absoluteProjectPath,
+        );
+      } catch {
+        extraRoot = undefined;
+      }
+      if (extraRoot === undefined || extraRoot.relativePath === undefined) continue;
+      const inExtra = await resolveContainedPath(
+        this.#files,
+        extraRoot.rootPath,
+        joinCodePath(extraRoot.rootPath, pathInResolvedRoot(extraRoot, absoluteProjectPath)),
+      );
+      if (inExtra === undefined || !inExtra.stat.isFile) continue;
+      let canonicalProjectPath: CodeProjectFilePath;
+      try {
+        canonicalProjectPath = decodeCodeProjectFilePath(inExtra.canonical);
+      } catch {
+        continue;
+      }
+      const canonicalExtraRoot = await this.#files
+        .realpath(extraRoot.rootPath)
+        .catch(() => extraRoot.rootPath);
+      const cwd = await this.#containedDirectoryOrRoot(canonicalExtraRoot, target.cwd);
+      return {
+        checkoutRoot: canonicalExtraRoot,
+        extraFolder: canonicalExtraRoot,
+        program: inExtra.canonical,
+        cwd,
+        projectPath: canonicalProjectPath,
+      };
+    }
+
+    return undefined;
+  }
+
+  async #containedDirectoryOrRoot(root: string, candidate: string | undefined): Promise<string> {
+    if (candidate === undefined) return root;
+    const resolved = await resolveContainedPath(this.#files, root, candidate);
+    return resolved !== undefined && resolved.stat.isDirectory ? resolved.canonical : root;
+  }
+
+  #connect(
+    record: SessionRecord,
+    process: DebugAdapterProcess,
+    role: "session" | "attach-session" = "session",
+  ): DebugAdapterConnection {
     const connection = new DebugAdapterConnection({
+      role,
       input: process.stdout,
       output: process.stdin,
       requestDeadlineMs: this.#requestDeadlineMs,
       onViolation: () => void this.#end(record, "protocol-violation"),
       onEvent: (event, body) => this.#receive(record, record, event, body),
       onRefusedRequest: (command) => countRefused(record, command),
-      ...(record.adapter.declaration.childAnnouncement === undefined
-        ? {}
-        : {
+      ...(role === "session" && record.adapter.declaration.childAnnouncement !== undefined
+        ? {
             childAnnouncement: record.adapter.declaration.childAnnouncement,
             onChildAnnounced: (configuration: unknown) =>
               this.#announceChild(record, configuration),
-          }),
+          }
+        : {}),
     });
     record.connection = connection;
     // An adapter that leaves without saying the program ended took the
     // session with it; it is not restarted, since that would run the program
     // again.
-    void process.exited.then(() => this.#end(record, "adapter-exited"));
+    void process.exited.then(() => this.#end(record, "adapter-exited")).catch(() => undefined);
     return connection;
+  }
+
+  /**
+   * `initialize`, then `attach` with the filled attach body, breakpoints once
+   * initialized, default exception filters, and `configurationDone`.
+   */
+  async #handshakeAttach(
+    record: SessionRecord,
+    connection: DebugAdapterConnection,
+    breakpoints: ReadonlyArray<CodeDebugFileBreakpoints>,
+    attachArguments: unknown,
+  ): Promise<boolean> {
+    const initialized = await connection.request("initialize", {
+      adapterID: String(record.adapter.adapter),
+      ...INITIALIZE_ARGUMENTS,
+      supportsStartDebuggingRequest: false,
+    });
+    if (initialized.status !== "answered") return false;
+    record.exceptionFilters = toExceptionFilters(initialized.body);
+    const attached = connection.request("attach", attachArguments);
+    const ready = await Promise.race([
+      record.initialized.promise.then(() => "initialized" as const),
+      attached.then((response) => (response.status === "answered" ? "waiting" : "failed")),
+      delay(this.#requestDeadlineMs).then(() => "timed-out" as const),
+    ]);
+    if (ready === "failed" || ready === "timed-out") return false;
+    if (ready === "waiting") {
+      const initializedLate = await Promise.race([
+        record.initialized.promise.then(() => true),
+        delay(this.#requestDeadlineMs).then(() => false),
+      ]);
+      if (!initializedLate) return false;
+    }
+    for (const file of breakpoints) {
+      await connection.request("setBreakpoints", breakpointArguments(record, file));
+    }
+    await connection.request("setExceptionBreakpoints", {
+      filters: record.exceptionFilters
+        .filter((filter) => filter.default)
+        .map((filter) => filter.filter),
+    });
+    const done = await connection.request("configurationDone");
+    if (done.status === "failed" || done.status === "closed") return false;
+    const answered = await attached;
+    if (answered.status !== "answered") return false;
+    if (record.state.status === "starting") record.state = { status: "running" };
+    record.revision += 1;
+    return true;
   }
 
   /**
@@ -1489,6 +2010,10 @@ export class CodeDebugService {
     if (stored === undefined || !isActiveThread(stored)) return "thread-inactive";
     const thread = this.#authority.effectiveThread(record.startedBy, stored);
     if (thread.executionPolicy === "plan") return "plan-read-only";
+    // Attach runs unconfined at Full access only; leaving Full access ends it at once.
+    if (record.attach !== undefined && thread.executionPolicy !== "full-access") {
+      return "network-changed";
+    }
     // A Windows session runs unconfined on the open network at every level
     // outside Strict, having no proxy to hold it to; Strict turned on since
     // takes that reach away, so the session ends as one whose network changed.
@@ -1747,7 +2272,13 @@ export class CodeDebugService {
       const connection = record.connection;
       const process = record.process;
       if (connection !== undefined && !connection.closed && process !== undefined) {
-        void connection.request("disconnect", { terminateDebuggee: true }, this.#disconnectGraceMs);
+        // Attach sessions detach (`terminateDebuggee: false`) so Stop and any
+        // authority end never kill the already-running target process.
+        void connection.request(
+          "disconnect",
+          { terminateDebuggee: record.attach === undefined },
+          this.#disconnectGraceMs,
+        );
         await Promise.race([process.exited, delay(this.#disconnectGraceMs)]);
       }
       connection?.close();
@@ -1822,6 +2353,11 @@ function newRecord(input: {
   readonly extraFolder?: string;
   readonly startedBy: WindowId;
   readonly answeredInThread: boolean;
+  readonly attach?: {
+    readonly pid: number;
+    readonly program: CodeProjectFilePath;
+    readonly port?: number;
+  };
 }): SessionRecord {
   return {
     ...input,
@@ -1954,6 +2490,71 @@ export function digestOf(configuration: CodeDebugConfiguration): CodeDebugConfig
   );
 }
 
+/** Deterministic journal digest for one attach session target (adapter, PID, program, optional port). */
+export function attachDigestOf(input: {
+  readonly adapter: CodeDebugAdapterComponent["adapter"];
+  readonly pid: number;
+  readonly program: CodeProjectFilePath;
+  readonly port?: number;
+}): CodeDebugConfigurationDigest {
+  const canonical = JSON.stringify([
+    "octant.code-debug-attach@1",
+    String(input.adapter),
+    input.pid,
+    String(input.program),
+    input.port ?? null,
+  ]);
+  return decodeCodeDebugConfigurationDigest(
+    `sha256:${createHash("sha256").update(canonical).digest("hex")}`,
+  );
+}
+
+/**
+ * Fills an adapter's `attach` body (`processArguments` or `portArguments`).
+ * Only exact whole-value placeholders are replaced; every literal stays intact.
+ */
+export function fillAttachArguments(
+  body: unknown,
+  values: {
+    readonly processId: number;
+    readonly host?: "127.0.0.1" | "::1";
+    readonly port?: number;
+    readonly program: string;
+    readonly cwd: string;
+  },
+): unknown {
+  if (typeof body === "string") {
+    switch (body) {
+      case "{{processId}}":
+        return values.processId;
+      case "{{host}}":
+        return values.host ?? "127.0.0.1";
+      case "{{port}}":
+        return values.port ?? null;
+      case "{{program}}":
+        return values.program;
+      case "{{cwd}}":
+        return values.cwd;
+      default:
+        return body;
+    }
+  }
+  if (Array.isArray(body)) return body.map((item) => fillAttachArguments(item, values));
+  if (isRecord(body)) {
+    const filled: Record<string, unknown> = {};
+    for (const [key, value] of Object.entries(body)) {
+      Object.defineProperty(filled, key, {
+        value: fillAttachArguments(value, values),
+        enumerable: true,
+        writable: true,
+        configurable: true,
+      });
+    }
+    return filled;
+  }
+  return body;
+}
+
 /**
  * Fills the adapter's `launch` body. A string that is exactly one placeholder
  * becomes the checked value; every other value is the adapter's literal.
@@ -2063,7 +2664,45 @@ function agentOf(caller: CodeDebugCaller, thread: CodeThread): DebugSessionAgent
 }
 
 function runningSession(record: SessionRecord): CodeDebugRunningSession {
-  return { sessionId: record.sessionId, name: record.name };
+  return {
+    sessionId: record.sessionId,
+    name: record.name,
+    ...(record.attach === undefined ? {} : { attached: true }),
+  };
+}
+
+function attachModesOf(
+  adapter: CodeDebugAdapterComponent,
+): ReadonlyArray<CodeDebugAdapterAttachMode> {
+  const attach = adapter.declaration.attach;
+  if (attach === undefined) return [];
+  const modes: CodeDebugAdapterAttachMode[] = [];
+  if (attach.processArguments !== undefined) modes.push("process");
+  if (attach.portArguments !== undefined) modes.push("port");
+  return modes;
+}
+
+function attachSessionName(input: {
+  readonly pid: number;
+  readonly program: CodeProjectFilePath;
+  readonly port?: number;
+}): CodeDebugConfigurationName {
+  const prefix =
+    input.port === undefined ? `Attach PID ${String(input.pid)}` : `Attach :${String(input.port)}`;
+  const full = `${prefix} (${String(input.program)})`;
+  return full.length <= MAX_CODE_DEBUG_CONFIGURATION_NAME_LENGTH
+    ? full
+    : `${full.slice(0, MAX_CODE_DEBUG_CONFIGURATION_NAME_LENGTH - 1)}…`;
+}
+
+function mergeNumberSets(
+  left: ReadonlySet<number>,
+  right: ReadonlySet<number>,
+): ReadonlySet<number> {
+  if (right.size === 0) return left;
+  const merged = new Set<number>(left);
+  for (const value of right) merged.add(value);
+  return merged;
 }
 
 function sameThread(record: SessionRecord, threadId: CodeThreadId): boolean {

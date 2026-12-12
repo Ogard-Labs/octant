@@ -1,51 +1,73 @@
+import { githubPullRequestUrl } from "../threadBoard/githubPullRequestUrl";
 import { ACCESS_LEVEL_RENDERERS } from "./accessLevelScenes";
+import { COORDINATOR_RENDERERS } from "./coordinatorScenes";
 import { askRenderers } from "./askScenes";
+import { composerRenderers } from "./composerScenes";
+import type { ComposerNoticeItem } from "../composer/ComposerNotice";
+import { ThreadNoticeProvider, useThreadNotices } from "../shell/threadNotices";
 import { DEFAULT_THEME_SETTINGS, type ThemeSettings } from "@octant/contracts/theme";
+import type { AutomationEventSourceChoice } from "@octant/contracts";
 import type { ProjectId } from "@octant/contracts/projects";
-import { decodeWindowId } from "@octant/contracts/shell";
+import { decodePaneId, decodeWindowId, decodeWorkspaceLayoutNode } from "@octant/contracts/shell";
 import { defaultShellSettings, defaultWindowWorkspace } from "@octant/domain/shell-policy";
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import { ChildResultCards } from "../agents/ChildResultCards";
-import { SubagentsTray } from "../agents/ComposerSubagentsTray";
+import { EnvironmentSubagents } from "../environment/EnvironmentSubagents";
 import { TurnSubagentRows, ThreadSubagentsContext } from "../agents/threadSubagents";
 import { AgentsCenter } from "../agents/AgentsCenter";
 import { ArtifactLibraryView } from "../artifacts/ArtifactLibraryView";
 import { ArtifactDockList } from "../dockModules/ArtifactsModule";
 import { INITIAL_ARTIFACT_FILTERS } from "../artifacts/useArtifactLibrary";
 import { AutomationCenter } from "../automation/AutomationCenter";
+import { AutomationEventSourceStatus } from "../automation/AutomationEventSourceStatus";
+import { RoutineEventFields } from "../automation/RoutineEventFields";
+import { initialRoutineScheduleState } from "../automation/RoutineScheduleFields";
 import { CodeWhereControl } from "../code/composer/CodeWhereControl";
 import { PermissionModePicker } from "../code/PermissionModePicker";
+import { PullRequestActionsContext, type PullRequestActions } from "../code/PullRequestActionsMenu";
 import { ThreadComposer } from "../composer/ThreadComposer";
 import { CodeThreadEnvironment } from "../environment/CodeThreadEnvironment";
 import { ComposerProjectSelector } from "../projects/ComposerProjectSelector";
 import { DraftThreadWorkspace } from "../shell/DraftThreadWorkspace";
+import { setEnvironmentCardHost } from "../shell/environmentCardHost";
+import { NewThreadProjectList } from "../shell/NewThreadProjectList";
 import { SettingsView } from "../shell/SettingsView";
+import { SplitWorkspace } from "../shell/SplitWorkspace";
+import { useWorkspaceSurfaceDrag } from "../shell/useWorkspaceTabDrag";
 import { OctantSheet } from "../ui/base/OctantSheet";
 import { RailAccount } from "../shell/SidebarProfile";
 import { ShellFrame } from "../shell/ShellFrame";
 import { ShellSidebar } from "../shell/ShellSidebar";
+import type { SidebarThreadSearchModel } from "../shell/SidebarThreadSearch";
 import { SidebarRail } from "../shell/SidebarRail";
 import { WindowControls } from "../shell/WindowControls";
 import { ProjectSidebarSection } from "../projects/ProjectSidebarSection";
+import { ProjectsDirectory } from "../projects/ProjectsDirectory";
 import { FirstRunOnboarding } from "../onboarding/FirstRunOnboarding";
 import type { ThemeController } from "../theme/useThemeController";
 import { PlanUsageProvider } from "../usage/PlanUsageContext";
-import { RailUsage } from "../usage/RailUsage";
 import { SCENE_LIST, type SceneMeta } from "./sceneList";
 import {
   agentRunClient,
   ARTIFACT_LISTING,
   automationCatalog,
   automationClient,
+  loadWebhookRoutineDeliveries,
+  webhookRoutine,
+  WEBHOOK_ROUTINE_SOURCE,
   CODE_PROJECT,
   CODE_SOURCES,
   CODE_TAB,
+  CODE_THREAD_PULL_REQUESTS,
   FIRST_RUN_READINESS,
   codeProjectClient,
   localUsageHistoryFixture,
+  modelPickerCatalog,
   modelPickerGroups,
   planUsageClient,
   RAIL_ACCOUNTS,
+  RAIL_USAGE_ACCOUNTS,
+  railUsageClient,
   SIDEBAR_THREADS,
   codeSourceClient,
   pullRequestReviewClient,
@@ -62,10 +84,12 @@ import {
   usageLimitsClient,
   VISUAL_NOW,
 } from "./fixtures";
+import { DIRECTORY_PROJECTS } from "./projectPageFixtures";
 import { ComposerInput } from "../composer/ComposerInput";
 import type { OctantCommand } from "../palette/commandModel";
 import { OctantCommandProvider } from "../palette/CommandRegistry";
 import { ComposerModelPicker } from "../providers/ComposerModelPicker";
+import { requestThreadControl } from "../composer/threadControlNavigation";
 import { approvalReason } from "../transcript/approvalReason";
 import { PendingRequests } from "../transcript/PendingRequests";
 import { ProviderApprovalPrompt } from "../transcript/ProviderApprovalPrompt";
@@ -103,6 +127,15 @@ export interface VisualScene extends SceneMeta {
 type SceneRenderer = Omit<VisualScene, Exclude<keyof SceneMeta, "id">>;
 
 const noop = (): void => undefined;
+
+/** The sidebar's search with nothing typed, as the window always hands it one. */
+const IDLE_SEARCH: SidebarThreadSearchModel = {
+  query: "",
+  onQueryChange: noop,
+  contentStatus: "idle",
+  onOpen: noop,
+  onShowAll: noop,
+};
 
 const WINDOW_ID = "00000000-0000-4000-8000-000000000301";
 
@@ -167,6 +200,27 @@ function Pane(props: { readonly children: ReactNode; readonly padded?: boolean }
   );
 }
 
+/** The Webhook source a spoke contributes, as the routine editor lists it. */
+const WEBHOOK_SOURCE: AutomationEventSourceChoice = {
+  integrationId: "octant.webhooks",
+  sourceId: "endpoint",
+  label: "Webhook",
+  fields: [
+    {
+      id: "endpoint",
+      label: "Endpoint",
+      required: true,
+      options: [{ value: "Cb1xQ3vT9kLmN2pR4sUw8y", label: "Repository events" }],
+    },
+    ...Array.from({ length: 16 }, (_, index) => ({
+      id: `when-${index + 1}`,
+      label: `Condition ${index + 1}`,
+      required: false,
+      placeholder: "body.ref starts-with refs/heads/",
+    })),
+  ],
+};
+
 function Stage(props: { readonly children: ReactNode }) {
   return <div className="visual-check__stage">{props.children}</div>;
 }
@@ -217,6 +271,93 @@ function NewThreadScene(props: { readonly prompt?: string }) {
   );
 }
 
+/**
+ * New thread's list of Projects over the draft it opens from: the search
+ * field, the current Project first and marked, each with its computer and
+ * folder and its number, then No project.
+ */
+function NewThreadProjectsScene() {
+  return (
+    <>
+      <NewThreadScene />
+      <NewThreadProjectList
+        currentProjectId={CODE_PROJECT.id}
+        offersNoProject
+        onClose={noop}
+        onPick={noop}
+        projects={[
+          {
+            id: CODE_PROJECT.id,
+            name: "Octant",
+            location: "Local",
+            folder: "/Users/example/Dev/Repos/octant",
+          },
+          {
+            id: "00000000-0000-4000-8000-00000000f0a2" as ProjectId,
+            name: "octant-site",
+            location: "Local",
+            folder: "/Users/example/Dev/Repos/octant-site",
+          },
+          {
+            id: "00000000-0000-4000-8000-00000000f0a3" as ProjectId,
+            name: "Notes",
+            location: "Local",
+            folder: "/Users/example/Documents/Notes",
+          },
+        ]}
+      />
+    </>
+  );
+}
+
+const DRAFT_PANE_ID = decodePaneId("00000000-0000-4000-8000-000000000621");
+const DRAFT_LAYOUT = decodeWorkspaceLayoutNode({
+  kind: "pane",
+  nodeId: "00000000-0000-4000-8000-000000000622",
+  paneId: String(DRAFT_PANE_ID),
+  surface: {
+    kind: "draft-thread",
+    id: "00000000-0000-4000-8000-000000000623",
+    mode: "code",
+    title: "New Code thread",
+    projectId: String(CODE_PROJECT.id),
+  },
+});
+
+/**
+ * A draft with its one tool: Environment's button at the end of the draft
+ * pane's header, pressed by the scene, and its card saying where the thread
+ * will start. A draft's pane holds no place for the card, so it floats where
+ * the shell puts it, over the stage's top-right corner under the top row.
+ */
+function NewThreadEnvironmentScene() {
+  const drag = useWorkspaceSurfaceDrag({ onDrop: noop });
+  return (
+    <div className="visual-check__pane visual-check__draft">
+      <main className="workspace">
+        <SplitWorkspace
+          activePaneId={DRAFT_PANE_ID}
+          contextLabel={CODE_PROJECT.name}
+          drag={drag}
+          layout={DRAFT_LAYOUT}
+          mode="code"
+          onActivatePane={noop}
+          onClearFocus={noop}
+          onClosePane={noop}
+          onCommitResize={noop}
+          onFocus={noop}
+          onPreviewResize={noop}
+          onSplitPane={noop}
+          renderSurface={() => <NewThreadScene />}
+          showSinglePaneHeader={false}
+          totalWorkspacePaneCount={1}
+        />
+      </main>
+      <div className="visual-check__environment" ref={setEnvironmentCardHost} />
+    </div>
+  );
+}
+
 /** One finished turn's steps, settled: the read, the edit and the command it ran. */
 const THREAD_TURN_ACTIVITY: TurnActivity = {
   reasoning: "",
@@ -254,10 +395,43 @@ const THREAD_TURN_ACTIVITY: TurnActivity = {
  */
 /**
  * A thread; with `modelPicker`, its composer row also carries the model
- * picker, and with `asks`, those cards stand in the stack above its composer
- * in place of the one approval.
+ * picker, with `asks`, those cards stand in the stack above its composer
+ * in place of the one approval, and with `prompt`, the composer holds it.
  */
-function ThreadScene(props: { readonly modelPicker?: boolean; readonly asks?: ReactNode }) {
+/** A thread that holds one notice of its own, read the way the app's composer reads it. */
+const NOTICE_THREAD_ID = "00000000-0000-4000-8000-000000000621";
+const THREAD_NOTICE_SLOT = {
+  held: new Map([
+    [
+      NOTICE_THREAD_ID,
+      {
+        id: 1,
+        tone: "warning" as const,
+        text: "The link could not open in Octant (No Browser tab adopted the context opened for this link.); it opened in the external browser instead.",
+      },
+    ],
+  ]),
+  dismiss: () => undefined,
+};
+
+function ThreadNoticeScene() {
+  const notices = useThreadNotices(NOTICE_THREAD_ID);
+  return <ThreadScene notices={notices} />;
+}
+
+function ThreadScene(props: {
+  readonly modelPicker?: boolean;
+  /** A picker in place of the default one, for the picker's own scenes. */
+  readonly picker?: ReactNode;
+  readonly asks?: ReactNode;
+  readonly prompt?: string;
+  /** What the composer holds above its prompt: an attachment strip. */
+  readonly chips?: ReactNode;
+  /** What the sent message carried under its words. */
+  readonly sent?: ReactNode;
+  /** What this thread said about itself, above its composer. */
+  readonly notices?: ReadonlyArray<ComposerNoticeItem>;
+}) {
   return (
     <section aria-label="Code thread" className="code-thread-workspace">
       <div className="code-thread-workspace__conversation transcript-scroll">
@@ -265,6 +439,7 @@ function ThreadScene(props: { readonly modelPicker?: boolean; readonly asks?: Re
           <article aria-label="Your message" className="code-thread-workspace__message turn-user">
             <div className="bubble">
               <p>The composer loses focus after I send. Find the cause and fix it.</p>
+              {props.sent}
             </div>
           </article>
           <article className="code-thread-workspace__message turn-agent">
@@ -293,20 +468,25 @@ function ThreadScene(props: { readonly modelPicker?: boolean; readonly asks?: Re
       </PendingRequests>
       <ThreadComposer
         className="thread-composer code-thread-workspace__composer thread-column"
+        {...(props.chips === undefined ? {} : { chips: props.chips })}
         input={
           <ComposerInput
             aria-label="Follow-up message"
             className="composer-input"
             onChange={noop}
             placeholder="Reply…"
-            value=""
+            value={props.prompt ?? ""}
           />
         }
-        notices={[]}
+        notices={props.notices ?? []}
         row={{
           actions: { kind: "send", send: { ariaLabel: "Send", disabled: true } },
           approval: <PermissionModePicker autoSupported onChange={noop} value="ask-first" />,
-          ...(props.modelPicker === true ? { trailing: <ThreadModelPicker /> } : {}),
+          ...(props.picker !== undefined
+            ? { trailing: props.picker }
+            : props.modelPicker === true
+              ? { trailing: <ThreadModelPicker /> }
+              : {}),
         }}
       />
     </section>
@@ -321,6 +501,60 @@ function ThreadModelPicker() {
       groups={groups}
       onSelect={noop}
       selectedModelId={chosen?.sections[0]?.models[0]?.model.id}
+      selectedProviderInstanceId={chosen?.instance.id}
+    />
+  );
+}
+
+/**
+ * A prompt that uses every Markdown kind the composer draws as it is typed:
+ * a heading, a list, a task, a quote, bold, italic, strike-through, inline
+ * code and a fenced block in a language the editor colours.
+ */
+const MARKDOWN_PROMPT = [
+  "## Fix the focus loss",
+  "Keep the editor keyed by **thread**, not by *revision*; ~~remount~~ is gone.",
+  "- Check `ThreadComposer`",
+  "1. Send, then type",
+  "- [x] Repro on a fresh thread",
+  "> Focus returns once the send resolves.",
+  "```ts",
+  "const key = threadId;",
+  "```",
+].join("\n");
+
+const CATALOG_PICKER_THREAD = "visual-model-picker";
+
+/**
+ * Opens the catalog picker the way a request from outside the composer does,
+ * so the picture is of the frame as it opens, before any pointer moves.
+ */
+async function openCatalogPicker(): Promise<void> {
+  requestThreadControl(CATALOG_PICKER_THREAD, "provider");
+  const deadline = performance.now() + 10_000;
+  while (document.querySelector(".composer-model-picker__menu") === null) {
+    if (performance.now() > deadline) throw new Error("The model picker never opened.");
+    await new Promise<void>((resolve) => requestAnimationFrame(() => resolve()));
+  }
+}
+
+/**
+ * The picker on a thread's composer whose account lists `count` models with
+ * reasoning levels, the last one chosen at High: three and seven draw in the
+ * same frame, and seven open with the chosen one in view.
+ */
+function CatalogModelPicker(props: { readonly count: number }) {
+  const groups = modelPickerCatalog(props.count);
+  const chosen = groups[0];
+  const models = chosen?.sections.flatMap((section) => section.models) ?? [];
+  return (
+    <ComposerModelPicker
+      groups={groups}
+      threadId={CATALOG_PICKER_THREAD}
+      modelOptionValues={{ effort: "high" }}
+      onModelOptionChange={noop}
+      onSelect={noop}
+      selectedModelId={models.at(-1)?.model.id}
       selectedProviderInstanceId={chosen?.instance.id}
     />
   );
@@ -356,14 +590,13 @@ function RailScene() {
       <div className="visual-check__rail">
         <SidebarRail
           account={<RailAccount onOpenNavigator={noop} onOpenSettings={noop} profile={PROFILE} />}
-          activeMode="code"
           destinations={[
+            { id: "inbox", label: "Inbox", onSelect: noop, active: false, count: 3 },
             { id: "thread-board", label: "Board", onSelect: noop, active: false },
             { id: "todos", label: "To-dos", onSelect: noop, active: false, count: 2 },
             { id: "pull-requests", label: "Pull requests", onSelect: noop, active: false },
           ]}
           home={{ onOpen: noop, active: true }}
-          modes={["chat", "work", "code"]}
           navigator={{
             activity: { asks: 2, replying: false, failed: false, unread: false },
             onToggle: noop,
@@ -371,15 +604,12 @@ function RailScene() {
           }}
           onOpenProjects={noop}
           onOpenSettings={noop}
-          onSelectMode={noop}
           pinnedProjects={[
             { id: "p1", name: "Octant", active: true, onOpen: noop },
             { id: "p2", name: "Storefront", active: false, onOpen: noop },
           ]}
           placement="collapsed"
           projects={[{ id: "p3", name: "Field notes", active: false, onOpen: noop }]}
-          tiles={[{ id: "inbox", count: 3, onSelect: noop }]}
-          usage={<RailUsage onOpenUsage={noop} />}
         />
       </div>
     </PlanUsageProvider>
@@ -387,8 +617,45 @@ function RailScene() {
 }
 
 /**
+ * The rail's foot in each way plan usage can show, side by side: the ring
+ * round the face in Codex's hue (its account is the nearer its limit), the
+ * Usage button above the face, and neither.
+ */
+function RailUsageScene() {
+  return (
+    <PlanUsageProvider client={railUsageClient()} instances={RAIL_USAGE_ACCOUNTS}>
+      <div className="visual-check__rail-feet">
+        {(["ring", "button", "hidden"] as const).map((presentation) => (
+          <div
+            className="visual-check__rail"
+            data-usage-presentation={presentation}
+            key={presentation}
+          >
+            <SidebarRail
+              account={
+                <RailAccount
+                  onOpenNavigator={noop}
+                  onOpenSettings={noop}
+                  profile={PROFILE}
+                  usagePresentation={presentation}
+                />
+              }
+              destinations={[]}
+              home={{ onOpen: noop, active: true }}
+              onOpenSettings={noop}
+              placement="collapsed"
+              projects={[]}
+            />
+          </div>
+        ))}
+      </div>
+    </PlanUsageProvider>
+  );
+}
+
+/**
  * The rail beside the open sidebar, as the window draws them: plan usage and
- * the person's face at the rail's foot, Working and Settled at the sidebar's.
+ * the person's face at the rail's foot, Working, Snoozed and Settled at the sidebar's.
  */
 function RailBesideScene() {
   const actions = {
@@ -415,7 +682,6 @@ function RailBesideScene() {
             onOpenArchive={noop}
             onOpenNavigator={noop}
             onOpenSettings={noop}
-            onSelectMode={noop}
             projectSection={
               <ProjectSidebarSection
                 activityMode="code"
@@ -429,12 +695,15 @@ function RailBesideScene() {
                 onRestore={noop}
                 onSelectThread={noop}
                 projects={[CODE_PROJECT]}
+                projectViewsEnabled
+                projectViewsMode="code"
                 threads={SIDEBAR_THREADS}
               />
             }
             railBeside
             settings={{ ...defaultShellSettings(), userProfile: PROFILE }}
             settingsShortcut="⌘,"
+            threadSearch={IDLE_SEARCH}
             workspace={{ ...defaultWindowWorkspace(decodeWindowId(WINDOW_ID)), activeMode: "code" }}
           />
         }
@@ -456,7 +725,19 @@ const RENDERERS: ReadonlyArray<SceneRenderer> = [
     render: () => ACCESS_LEVEL_RENDERERS.find((r) => r.id === "qa-paired-devices")?.render(),
   },
   { id: "new-thread", render: () => <NewThreadScene /> },
+  { id: "new-thread-projects", render: () => <NewThreadProjectsScene /> },
+  { id: "new-thread-environment", render: () => <NewThreadEnvironmentScene /> },
   { id: "new-thread-model-picker", render: () => <NewThreadScene /> },
+  {
+    id: "thread-model-picker-three",
+    render: () => <ThreadScene picker={<CatalogModelPicker count={3} />} />,
+    settled: openCatalogPicker,
+  },
+  {
+    id: "thread-model-picker-seven",
+    render: () => <ThreadScene picker={<CatalogModelPicker count={7} />} />,
+    settled: openCatalogPicker,
+  },
   {
     id: "new-thread-commands",
     render: () => (
@@ -501,7 +782,7 @@ const RENDERERS: ReadonlyArray<SceneRenderer> = [
         }}
         onCreateProject={noop}
         onOpenProviderSettings={noop}
-        onRescan={noop}
+        onRescan={async () => undefined}
         onSelectModel={async () => true}
         onSetProviderEnabled={async () => true}
         onStartThread={noop}
@@ -517,30 +798,53 @@ const RENDERERS: ReadonlyArray<SceneRenderer> = [
     // The side panel is the dock's Environment tool. The panel renders in place
     // when no dock host exists, so it is drawn on its own in a dock-width pane.
     id: "code-side-panel",
-    render: () => (
-      <Pane>
-        <div style={{ width: 320 }}>
-          <CodeThreadEnvironment
-            active
-            automationClient={threadRoutinesClient()}
-            deliveryOutcome="opened-pr"
-            environmentOpen
-            onExecute={async () => undefined}
-            onOpenRoutine={noop}
-            onOpenUsageDashboard={noop}
-            project={CODE_PROJECT}
-            projectClient={codeProjectClient()}
-            pullRequestReviewClient={pullRequestReviewClient()}
-            sourceClient={codeSourceClient()}
-            sources={CODE_SOURCES}
-            tab={CODE_TAB}
-            usageDashboardClient={threadUsageClient()}
-          >
-            {null}
-          </CodeThreadEnvironment>
-        </div>
-      </Pane>
-    ),
+    render: () => {
+      const pullRequestActions: PullRequestActions = {
+        activeMode: "code",
+        openInSidePanel: noop,
+        openAsTab: noop,
+        openInBrowser: noop,
+        openInSystemBrowser: noop,
+        copyLink: noop,
+        addressOf: (identity) => githubPullRequestUrl(identity, "github.com"),
+      };
+      return (
+        <Pane>
+          <div style={{ width: 320 }}>
+            <PullRequestActionsContext.Provider value={pullRequestActions}>
+              <ThreadSubagentsContext value={subagentsRead(SUBAGENT_TRAY_ENTRIES)}>
+                <CodeThreadEnvironment
+                  active
+                  agentRunClient={SCENE_SUBAGENTS_CLIENT}
+                  automationClient={threadRoutinesClient()}
+                  deliveryOutcome="opened-pr"
+                  environmentOpen
+                  onExecute={async () => undefined}
+                  onOpenAgents={noop}
+                  onOpenChanges={noop}
+                  onOpenGit={noop}
+                  onOpenPullRequests={noop}
+                  onOpenRoutine={noop}
+                  onOpenThreadPullRequest={noop}
+                  onOpenUsageDashboard={noop}
+                  onCreatePullRequest={noop}
+                  project={CODE_PROJECT}
+                  projectClient={codeProjectClient()}
+                  pullRequestReviewClient={pullRequestReviewClient()}
+                  sourceClient={codeSourceClient()}
+                  sources={CODE_SOURCES}
+                  tab={CODE_TAB}
+                  threadPullRequests={CODE_THREAD_PULL_REQUESTS}
+                  usageDashboardClient={threadUsageClient()}
+                >
+                  {null}
+                </CodeThreadEnvironment>
+              </ThreadSubagentsContext>
+            </PullRequestActionsContext.Provider>
+          </div>
+        </Pane>
+      );
+    },
   },
   {
     id: "settings-appearance",
@@ -725,6 +1029,80 @@ const RENDERERS: ReadonlyArray<SceneRenderer> = [
     ),
   },
   {
+    id: "routine-webhook-conditions",
+    render: () => (
+      <Pane padded>
+        <form className="automation-editor" aria-label="Webhook routine" noValidate>
+          <RoutineEventFields
+            trigger={initialRoutineScheduleState(undefined, {
+              kind: "integration-event",
+              integrationId: WEBHOOK_SOURCE.integrationId,
+              sourceId: WEBHOOK_SOURCE.sourceId,
+              sourceLabel: WEBHOOK_SOURCE.label,
+              eventFilters: {
+                endpoint: "Cb1xQ3vT9kLmN2pR4sUw8y",
+                "when-1": "headers.x-github-event is pull_request",
+                "when-2": "body.action is opened, reopened",
+              },
+              pollMinutes: "5",
+              automaticStartLimit: "8",
+            })}
+            sources={[WEBHOOK_SOURCE]}
+            onChange={noop}
+          />
+        </form>
+      </Pane>
+    ),
+  },
+  {
+    id: "routine-webhook-detail",
+    render: () => (
+      <Pane padded>
+        <AutomationEventSourceStatus
+          automation={webhookRoutine()}
+          source={WEBHOOK_ROUTINE_SOURCE}
+          notRun={3}
+          execute={async () => ({ kind: "unconfirmed" }) as never}
+          refresh={noop}
+        />
+      </Pane>
+    ),
+  },
+  {
+    // The detail's recent deliveries with one opened: the request as the
+    // spoke kept it, and the prompt its run received.
+    id: "routine-webhook-delivery",
+    render: () => (
+      <Pane padded>
+        <AutomationEventSourceStatus
+          automation={webhookRoutine()}
+          source={WEBHOOK_ROUTINE_SOURCE}
+          webhookDeliveries={loadWebhookRoutineDeliveries}
+          execute={async () => ({ kind: "unconfirmed" }) as never}
+          refresh={noop}
+        />
+      </Pane>
+    ),
+  },
+  {
+    id: "projects-table",
+    render: () => (
+      <Pane>
+        <ProjectsDirectory
+          onAddProject={noop}
+          onBack={noop}
+          onCloneRepositories={noop}
+          onOpenProject={noop}
+          projects={DIRECTORY_PROJECTS}
+          selectedProjectId={CODE_PROJECT.id}
+          threadCountByProject={
+            new Map(DIRECTORY_PROJECTS.map((project, index) => [String(project.id), 3 - index]))
+          }
+        />
+      </Pane>
+    ),
+  },
+  {
     id: "where-menu",
     render: () => (
       <Stage>
@@ -770,6 +1148,7 @@ const RENDERERS: ReadonlyArray<SceneRenderer> = [
   },
   { id: "rail", render: () => <RailScene /> },
   { id: "rail-beside", render: () => <RailBesideScene /> },
+  { id: "rail-usage", render: () => <RailUsageScene /> },
   { id: "subagent-progress", render: () => <SubagentProgressScene /> },
   ...groundRenderers({
     start: (options) => (options.cards ? <HomeGalleryBoard /> : <NewThreadScene />),
@@ -777,10 +1156,21 @@ const RENDERERS: ReadonlyArray<SceneRenderer> = [
     environment: () => <ThreadEnvironmentScene />,
   }),
   ...shellRenderers(() => <ThreadScene />),
+  {
+    id: "thread-notice-composer",
+    render: () => (
+      <ThreadNoticeProvider value={THREAD_NOTICE_SLOT}>
+        <ThreadNoticeScene />
+      </ThreadNoticeProvider>
+    ),
+  },
+  { id: "thread-composer-markdown", render: () => <ThreadScene prompt={MARKDOWN_PROMPT} /> },
   { id: "questionnaire-card", render: () => <QuestionnaireCardScene /> },
   { id: "questionnaire-card-paged", render: () => <QuestionnaireCardPagedScene /> },
   ...askRenderers((asks) => <ThreadScene asks={asks} />),
+  ...composerRenderers((parts) => <ThreadScene asks={null} {...parts} />),
   ...SURFACE_RENDERERS,
+  ...COORDINATOR_RENDERERS,
   // The rail with the pointer resting on Home: the compact tooltip beside the
   // face.
   { id: "tooltip-rail", render: () => <RailScene /> },
@@ -919,12 +1309,12 @@ function QuestionnaireCardPagedScene() {
   );
 }
 
-const FOLDED_TRAY_STORAGE = { getItem: () => "false", setItem: noop };
+const SCENE_SUBAGENTS_CLIENT = {} as Parameters<typeof EnvironmentSubagents>[0]["client"];
 
 /**
  * How a thread shows its subagents: the rows under a turn, a finished child's
- * quiet result line, and the composer's folded card naming what it waits on.
- * Run times are measured against the fixed clock the page runs on, so a
+ * quiet result line, and Environment's Agents list with running and previous
+ * agents. Run times are measured against the fixed clock the page runs on, so a
  * working child's time does not change between frames.
  */
 function SubagentProgressScene() {
@@ -936,13 +1326,13 @@ function SubagentProgressScene() {
       <ThreadSubagentsContext value={subagentsRead([SUBAGENT_RESULT_ENTRY])}>
         <ChildResultCards text={SUBAGENT_RESULT_DELIVERY} />
       </ThreadSubagentsContext>
-      <SubagentsTray
-        entries={SUBAGENT_TRAY_ENTRIES}
-        onOpenSubagent={noop}
-        onStop={noop}
-        onStopAll={noop}
-        storage={FOLDED_TRAY_STORAGE}
-      />
+      <ThreadSubagentsContext value={subagentsRead(SUBAGENT_TRAY_ENTRIES)}>
+        <EnvironmentSubagents
+          client={SCENE_SUBAGENTS_CLIENT}
+          onOpenAgents={noop}
+          threadId={String(CODE_TAB.threadId)}
+        />
+      </ThreadSubagentsContext>
     </Pane>
   );
 }

@@ -2,7 +2,7 @@ import { Schema, SchemaAST } from "effect";
 import { describe, expect, it } from "vitest";
 import * as contracts from "./index";
 import { CodeRuntimeWork, decodeCodeRuntimeWork } from "./code";
-import { CodeOperationStreamFrame } from "./codeOperations";
+import { CodeOperationStreamFrame } from "./codeOperationEvents";
 import {
   RoutineAgentRequest,
   RoutineChangeRequest,
@@ -43,6 +43,12 @@ describe("decodeHostAnswer", () => {
     expect(() =>
       decodeHostAnswer(Folder)({ name: "root", children: [{ name: 3, children: [] }] }),
     ).toThrow(/Expected string/);
+  });
+
+  it("reuses one compiled decoder per schema instead of recompiling on every decode", () => {
+    expect(decodeHostAnswer(Folder)).toBe(decodeHostAnswer(Folder));
+    expect(decodeHostAnswer(CodeRuntimeWork)).toBe(decodeHostAnswer(CodeRuntimeWork));
+    expect(decodeHostAnswer(Folder)).not.toBe(decodeHostAnswer(CodeRuntimeWork));
   });
 
   it("keeps the evidence reference of Code runtime work", () => {

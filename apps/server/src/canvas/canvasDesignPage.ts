@@ -18,12 +18,13 @@ import {
   type CanvasVersionId,
 } from "@octant/contracts/canvas";
 import { CANVAS_NETWORK_PROXY_PATH_PREFIX } from "@octant/contracts/canvas-network";
+import { CONNECTOR_APP_CALL_PAYLOAD_MAX_BYTES } from "@octant/contracts/connector-apps";
 import type { CanvasStaticExportDocument } from "@octant/contracts/canvas-share";
 import {
   DESIGN_FRAME_KIT,
-  DESIGN_FRAME_THEME_TOKENS,
+  defaultWorkspaceFrameTheme,
   designBrandDeclarations,
-  designFrameTokenValueIsSafe,
+  renderWorkspaceThemeStyleTags,
   type DesignFrameThemeValues,
 } from "@octant/domain";
 import { getDefaultToken } from "@octant/theme";
@@ -76,13 +77,16 @@ export function canvasDesignPageNetworkBase(origin: string, token: string): stri
 export function canvasDesignPageHeaders(
   contentType: string,
   networkBase?: string,
+  /** A connector app's page names its own policy (`connectorAppPagePolicy`). */
+  policy?: string,
 ): Record<string, string> {
   return {
     "content-type": contentType,
     "content-security-policy":
-      networkBase === undefined
+      policy ??
+      (networkBase === undefined
         ? CANVAS_DESIGN_PAGE_POLICY
-        : canvasDesignPageNetworkPolicy(networkBase),
+        : canvasDesignPageNetworkPolicy(networkBase)),
     "referrer-policy": "no-referrer",
     "cache-control": "no-store",
     "x-content-type-options": "nosniff",
@@ -119,6 +123,43 @@ export interface CanvasDesignRunGrant {
    * it.
    */
   readonly network?: true;
+  /** The reader's workspace theme when serving a workspace-themed running document design. */
+  readonly frameTheme?: DesignFrameThemeValues;
+}
+
+/**
+ * What one ticket opens for a connector's app: the page its server served,
+ * kept as it was read, with the call's input and result. It is its own page
+ * kind: it never passes the HTML import, and it holds no Canvas, credential,
+ * token, or host address.
+ */
+export interface CanvasConnectorAppRunGrant {
+  readonly kind: "connector-app";
+  readonly html: string;
+  /** `undefined` for a part that was over its bound and left out. */
+  readonly inputJson: string | undefined;
+  readonly resultJson: string | undefined;
+  readonly domains: ConnectorAppPageDomains;
+  readonly permissions: ReadonlyArray<ConnectorAppPagePermission>;
+  /** Strict is on for the thread: the page runs with no network. */
+  readonly strict: boolean;
+  /** Told to the app in its host context, so it can lay itself out. */
+  readonly platform: "web" | "desktop" | "mobile";
+  readonly scheme?: "light" | "dark";
+}
+
+export interface ConnectorAppPageDomains {
+  readonly connect: ReadonlyArray<string>;
+  readonly resource: ReadonlyArray<string>;
+  readonly frame: ReadonlyArray<string>;
+}
+
+export type ConnectorAppPagePermission = "camera" | "microphone" | "geolocation" | "clipboardWrite";
+
+export type CanvasRunGrant = CanvasDesignRunGrant | CanvasConnectorAppRunGrant;
+
+export function isConnectorAppRunGrant(grant: CanvasRunGrant): grant is CanvasConnectorAppRunGrant {
+  return "kind" in grant && grant.kind === "connector-app";
 }
 
 // A reader asks for a ticket just before it loads the page, so only a handful
@@ -135,14 +176,14 @@ export class CanvasDesignRunTickets {
   readonly #now: () => number;
   readonly #tickets = new Map<
     string,
-    { readonly grant: CanvasDesignRunGrant; readonly expiresAt: number }
+    { readonly grant: CanvasRunGrant; readonly expiresAt: number }
   >();
 
   constructor(now: () => number = Date.now) {
     this.#now = now;
   }
 
-  issue(grant: CanvasDesignRunGrant): string {
+  issue(grant: CanvasRunGrant): string {
     const ticket = randomBytes(32).toString("base64url");
     this.#forgetExpired();
     while (this.#tickets.size >= MAX_OUTSTANDING_TICKETS) {
@@ -154,7 +195,7 @@ export class CanvasDesignRunTickets {
     return ticket;
   }
 
-  redeem(ticket: string): CanvasDesignRunGrant | undefined {
+  redeem(ticket: string): CanvasRunGrant | undefined {
     const entry = this.#tickets.get(ticket);
     if (entry === undefined) return undefined;
     this.#tickets.delete(ticket);
@@ -259,14 +300,50 @@ const BRIDGE_SCRIPT = `(function () {
   var measure = function () {
     var body = document.body;
     if (!body) return;
-    var height = Math.ceil(body.getBoundingClientRect().height);
+    var root = document.documentElement;
+    var cs = root && window.getComputedStyle ? window.getComputedStyle(root) : null;
+    var padY = cs ? (parseFloat(cs.paddingTop) || 0) + (parseFloat(cs.paddingBottom) || 0) : 0;
+    var height = Math.ceil(body.getBoundingClientRect().height + padY);
     if (height === last) return;
     last = height;
     post("size", { height: height });
   };
   document.addEventListener("DOMContentLoaded", function () {
     measure();
-    if (typeof ResizeObserver === "function") new ResizeObserver(measure).observe(document.body);
+    if (typeof ResizeObserver === "function") {
+      new ResizeObserver(measure).observe(document.body);
+    }
+    if (typeof MutationObserver === "function") {
+      new MutationObserver(measure).observe(document.body, {
+        subtree: true,
+        childList: true,
+        attributes: true,
+        attributeFilter: ["class", "style", "hidden", "open", "data-view", "data-pins"],
+      });
+    }
+    window.addEventListener("resize", measure);
+  });
+  window.addEventListener("message", function (event) {
+    if (event.source !== host || !event.data || event.data.channel !== channel || event.data.type !== "theme") return;
+    var root = document.documentElement;
+    if (!root) return;
+    if (event.data.scheme === "dark" || event.data.scheme === "light") {
+      root.style.colorScheme = event.data.scheme;
+    }
+    if (Array.isArray(event.data.tokens)) {
+      for (var i = 0; i < event.data.tokens.length; i++) {
+        var pair = event.data.tokens[i];
+        if (
+          Array.isArray(pair) &&
+          typeof pair[0] === "string" &&
+          /^--oct-[a-z0-9-]{1,40}$/.test(pair[0]) &&
+          typeof pair[1] === "string" &&
+          /^[^<>{};\\\\]*$/.test(pair[1])
+        ) {
+          root.style.setProperty(pair[0], pair[1]);
+        }
+      }
+    }
   });
   post("heartbeat", {});
   every(function () { post("heartbeat", {}); }, ${String(CANVAS_DESIGN_HEARTBEAT_INTERVAL_MS)});
@@ -482,16 +559,16 @@ export function renderCanvasDesignPage(
   assets: ReadonlyArray<CanvasDesignAssetResolution>,
   networkBase?: string,
   fonts?: ReadonlyArray<CanvasDesignFontFaceResolution>,
+  frameTheme?: DesignFrameThemeValues,
 ): string {
   const isDocument = block.size === "document";
   const startFrame =
     block.frames.find((frame) => String(frame.frameId) === startFrameId) ?? block.frames[0];
-  const viewportWidth =
-    startFrame?.customSize !== undefined
+  const viewportWidth = isDocument
+    ? "device-width"
+    : startFrame?.customSize !== undefined
       ? String(startFrame.customSize.width)
-      : block.size === "document"
-        ? "device-width"
-        : String(CANVAS_DESIGN_VIEWPORT[block.size].width);
+      : String(CANVAS_DESIGN_VIEWPORT[block.size].width);
   const urls = new Map<string, string>();
   for (const asset of block.assets ?? []) {
     const id = String(asset.assetId);
@@ -511,6 +588,13 @@ export function renderCanvasDesignPage(
       return `<div class="octant-frame" id="${escapeAttribute(id)}"${start}>${withAssets(frame.html, budget)}</div>`;
     })
     .join("");
+  const pageThemeStyles =
+    block.theme === "workspace"
+      ? renderWorkspaceThemeStyleTags(frameTheme ?? defaultWorkspaceFrameTheme("dark"), {
+          transparentRoot: isDocument,
+          inlineVisualGutter: isDocument && String(block.blockId) === "inline-visual",
+        })
+      : `<style>${UNTHEMED_PAGE}</style>`;
   const beforeFonts = [
     "<!doctype html>",
     '<html><head><meta charset="utf-8">',
@@ -518,7 +602,7 @@ export function renderCanvasDesignPage(
     ...(networkBase === undefined ? [] : [`<script>${networkScript(networkBase)}</script>`]),
     `<meta name="viewport" content="width=${viewportWidth}">`,
     `<style>${isDocument ? DOCUMENT_FRAME_RULES : DEVICE_FRAME_RULES}</style>`,
-    `<style>${UNTHEMED_PAGE}</style>`,
+    pageThemeStyles,
   ].join("");
   const afterFonts = [
     // The host refuses a stylesheet that closes its element; this keeps that
@@ -596,19 +680,11 @@ export function renderCanvasDesignExportFrames(
         `<style>${DESIGN_FRAME_KIT}</style>`,
       ].join("")
     : themed && theme !== undefined
-      ? [
-          `<style>:root { color-scheme: ${theme.scheme === "dark" ? "dark" : "light"}; ${theme.tokens
-            .filter(
-              ([name, value]) =>
-                DESIGN_FRAME_THEME_TOKENS.includes(name) && designFrameTokenValueIsSafe(value),
-            )
-            .map(([name, value]) => `${name}: ${value};`)
-            .join(" ")} }`,
-          // An exported page stands alone, so it paints the workspace ground
-          // itself where the app's frame sits on the Canvas surface.
-          "html { background: var(--oct-bg); }</style>",
-          `<style>${DESIGN_FRAME_KIT}</style>`,
-        ].join("")
+      ? renderWorkspaceThemeStyleTags(theme, {
+          transparentRoot: false,
+          inlineVisualGutter:
+            block.size === "document" && String(block.blockId) === "inline-visual",
+        })
       : `<style>${UNTHEMED_PAGE}</style>`;
   const isDocument = block.size === "document";
   const defaultViewport =
@@ -852,4 +928,503 @@ function assetPlaceholder(assetId: string, reason?: CanvasDesignAssetUnavailable
 
 function escapeAttribute(value: string): string {
   return value.replace(/&/g, "&amp;").replace(/"/g, "&quot;").replace(/</g, "&lt;");
+}
+
+/**
+ * A declared domain the policy can name: an `https:` or `wss:` origin with an
+ * optional port and nothing else. A declaration is the server's claim, so
+ * anything that could add a source keyword, a path, or a directive of its own
+ * is left out rather than quoted. A `*.` wildcard is left out too: the
+ * desktop's prototype host routes exact names only, so a policy that named
+ * one would let a page reach a subdomain in a browser that it could not reach
+ * on desktop. A subdomain is not declared on any platform.
+ */
+const CONNECTOR_APP_POLICY_DOMAIN =
+  /^(?:https|wss):\/\/[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?(?:\.[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?)*(?::[0-9]{1,5})?$/;
+
+function policySources(domains: ReadonlyArray<string>): ReadonlyArray<string> {
+  return [
+    ...new Set(
+      domains
+        .map((domain) => domain.trim().toLowerCase().replace(/\/$/, ""))
+        .filter((domain) => CONNECTOR_APP_POLICY_DOMAIN.test(domain)),
+    ),
+  ];
+}
+
+/**
+ * The policy a connector app's page runs under. It is the running design
+ * policy with `allow-forms` in its sandbox, so the app's own forms submit
+ * inside the page (`form-action 'none'` still keeps them from navigating),
+ * and with the domains the page declared: its resource domains may serve
+ * scripts, styles, images, fonts and media, its connect domains take its
+ * requests, and its frame domains (with `blob:`) may be framed. With none
+ * declared, a directive stays as the running policy has it. In Strict
+ * (`domains` absent) nothing is added: the app has no network.
+ */
+export function connectorAppPagePolicy(domains: ConnectorAppPageDomains | undefined): string {
+  const formed = CANVAS_DESIGN_PAGE_POLICY.replace(
+    "sandbox allow-scripts;",
+    "sandbox allow-scripts allow-forms;",
+  );
+  if (domains === undefined) return formed;
+  const resource = policySources(domains.resource);
+  const connect = policySources(domains.connect);
+  const frame = policySources(domains.frame);
+  const add = (directive: string, sources: ReadonlyArray<string>) =>
+    sources.length === 0 ? directive : `${directive} ${sources.join(" ")}`;
+  return formed
+    .replace("script-src 'unsafe-inline'", add("script-src 'unsafe-inline'", resource))
+    .replace("style-src 'unsafe-inline'", add("style-src 'unsafe-inline'", resource))
+    .replace("img-src data: blob:", add("img-src data: blob:", resource))
+    .replace("font-src data:", add("font-src data:", resource))
+    .replace("media-src data: blob:", add("media-src data: blob:", resource))
+    .replace(
+      "connect-src 'none'",
+      connect.length === 0 ? "connect-src 'none'" : `connect-src ${connect.join(" ")}`,
+    )
+    .replace(
+      "frame-src 'none'",
+      frame.length === 0 ? "frame-src 'none'" : `frame-src blob: ${frame.join(" ")}`,
+    );
+}
+
+/**
+ * Whether `policy` is exactly one `connectorAppPagePolicy` produces: the
+ * Strict policy, or the policy rebuilt from the sources it names. The remote
+ * gateway keeps a design page's served policy only when this holds, so a page
+ * reached through it keeps the policy checked for that app and can never
+ * carry a source the host's own filter would not have written.
+ */
+export function isConnectorAppPagePolicy(policy: string): boolean {
+  if (policy === connectorAppPagePolicy(undefined)) return true;
+  const directives = new Map(
+    policy.split("; ").map((directive) => {
+      const [name = "", ...sources] = directive.split(" ");
+      return [name, sources] as const;
+    }),
+  );
+  const named = (directive: string, fixed: number): ReadonlyArray<string> => {
+    const sources = directives.get(directive) ?? [];
+    return sources[0] === "'none'" ? [] : sources.slice(fixed);
+  };
+  return (
+    policy ===
+    connectorAppPagePolicy({
+      resource: named("script-src", 1),
+      connect: named("connect-src", 0),
+      frame: named("frame-src", 1),
+    })
+  );
+}
+
+/** The origins a connector app's page may frame outside Strict, as its policy names them. */
+export function connectorAppFrameOrigins(domains: ConnectorAppPageDomains): ReadonlyArray<string> {
+  return policySources(domains.frame);
+}
+
+/**
+ * The most distinct hosts one app's page may declare across its connect,
+ * resource and frame domains: the most the desktop's prototype host routes.
+ */
+export const CONNECTOR_APP_MAX_DECLARED_HOSTS = 32;
+
+/**
+ * The hosts a connector app's page may reach outside Strict, for the desktop's
+ * resolver: every host its policy names, or `too-many` when they are more
+ * than the desktop routes. The page is then refused on every platform, so its
+ * policy never names a host the desktop would not route.
+ */
+export function connectorAppDeclaredHosts(
+  domains: ConnectorAppPageDomains,
+):
+  | { readonly kind: "declared"; readonly hosts: ReadonlyArray<string> }
+  | { readonly kind: "too-many"; readonly count: number } {
+  const hosts = [
+    ...new Set(
+      policySources([...domains.connect, ...domains.resource, ...domains.frame]).map((source) =>
+        source.replace(/^[a-z]+:\/\//, "").replace(/:[0-9]+$/, ""),
+      ),
+    ),
+  ];
+  return hosts.length > CONNECTOR_APP_MAX_DECLARED_HOSTS
+    ? { kind: "too-many", count: hosts.length }
+    : { kind: "declared", hosts };
+}
+
+/** The element id of the inert data island a connector app's page carries. */
+/**
+ * The page's own `Permissions-Policy`: each device feature the app declared
+ * is allowed to the page itself, every other one to no one. A frame's `allow`
+ * attribute and the desktop host's grants already hold this; the header holds
+ * it where the page is a top-level document whose shell cannot refuse a
+ * single request, such as the phone's Android WebView, which grants camera and
+ * microphone to any page while the app holds them.
+ */
+export function connectorAppPermissionsPolicy(
+  permissions: ReadonlyArray<ConnectorAppPagePermission>,
+): string {
+  const features: ReadonlyArray<readonly [ConnectorAppPagePermission, string]> = [
+    ["camera", "camera"],
+    ["microphone", "microphone"],
+    ["geolocation", "geolocation"],
+    ["clipboardWrite", "clipboard-write"],
+  ];
+  return features
+    .map(([permission, feature]) =>
+      permissions.includes(permission) ? `${feature}=(self)` : `${feature}=()`,
+    )
+    .join(", ");
+}
+
+export const CONNECTOR_APP_DATA_ISLAND_ID = "octant-connector-app-data";
+
+/**
+ * The one host-written script that speaks the MCP Apps wire to the page. The
+ * app posts JSON-RPC to `window.parent`; the bridge above already holds the
+ * real parent, so this script makes the page its own parent, as it is in the
+ * desktop's prototype host, and reads every JSON-RPC message the app posts to
+ * itself before the app's own listeners can. It answers `ui/initialize`
+ * itself, delivers the call's input and result from the data island, sends a
+ * `tools/call` to the host it captured as an `app-call` on the bridge (on the
+ * phone, the WebView's message channel), and maps the app's other requests
+ * (`resources/read`, `ui/message`, `ui/update-model-context`, `ui/open-link`,
+ * `ui/download-file`, `ui/request-display-mode`) to Octant's request kinds sent
+ * the same way. The MCP Apps names stop here. It answers every other request
+ * "not supported". An `app-result` from that host becomes the request's reply:
+ * the result, or an error naming the host's refusal. Replies are dispatched as
+ * message events from the page's own window, which is what the app's
+ * `event.source === window.parent` check expects. The page gains nothing
+ * here: the adapter holds no credential and reaches only the bridge.
+ */
+const CONNECTOR_APP_ADAPTER_SCRIPT = `(function () {
+  "use strict";
+  var channel = ${JSON.stringify(CANVAS_DESIGN_BRIDGE_CHANNEL)};
+  var host = window.parent;
+  var page = window;
+  var native = window.ReactNativeWebView && typeof window.ReactNativeWebView.postMessage === "function"
+    ? window.ReactNativeWebView.postMessage.bind(window.ReactNativeWebView)
+    : undefined;
+  var toHost = host.postMessage.bind(host);
+  try { Object.defineProperty(window, "parent", { value: page, configurable: true }); } catch (_) {
+    try { window.parent = page; } catch (_) {}
+  }
+  var data;
+  var read = function () {
+    if (data !== undefined) return data;
+    data = {};
+    try {
+      var island = document.getElementById(${JSON.stringify(CONNECTOR_APP_DATA_ISLAND_ID)});
+      if (island) data = JSON.parse(island.textContent || "{}") || {};
+    } catch (_) { data = {}; }
+    return data;
+  };
+  var parsed = function (text) {
+    if (typeof text !== "string") return undefined;
+    try { return JSON.parse(text); } catch (_) { return undefined; }
+  };
+  var delivering = false;
+  var deliver = function (message) {
+    delivering = true;
+    try {
+      page.dispatchEvent(new MessageEvent("message", { data: message, origin: location.origin, source: page }));
+    } catch (_) {
+    } finally {
+      delivering = false;
+    }
+  };
+  // A request the adapter makes on its own behalf; its answer goes to no one.
+  var quiet = {};
+  var answer = function (id, result) { if (id !== quiet) deliver({ jsonrpc: "2.0", id: id, result: result }); };
+  var refuse = function (id, code, message) {
+    if (id !== quiet) deliver({ jsonrpc: "2.0", id: id, error: { code: code, message: message } });
+  };
+  var notify = function (method, params) { deliver({ jsonrpc: "2.0", method: method, params: params }); };
+  var scheme = function () {
+    var given = read().scheme;
+    if (given === "light" || given === "dark") return given;
+    try { return window.matchMedia("(prefers-color-scheme: dark)").matches ? "dark" : "light"; } catch (_) { return "light"; }
+  };
+  var context = function () {
+    return {
+      theme: scheme(),
+      displayMode: "inline",
+      availableDisplayModes: read().platform === "mobile" ? ["inline"] : ["inline", "fullscreen"],
+      containerDimensions: { width: Math.round(window.innerWidth || 0) },
+      platform: read().platform === "mobile" ? "mobile" : read().platform === "desktop" ? "desktop" : "web",
+      locale: (navigator.language || "en").slice(0, 35)
+    };
+  };
+  var delivered = false;
+  var deliverCall = function () {
+    if (delivered) return;
+    delivered = true;
+    var input = parsed(read().inputJson);
+    if (input !== undefined) notify("ui/notifications/tool-input", { arguments: input });
+    var result = parsed(read().resultJson);
+    if (result !== undefined) notify("ui/notifications/tool-result", result);
+  };
+  var waiting = {};
+  var lastCall = 0;
+  var texts = function (content) {
+    var list = Array.isArray(content) ? content : content ? [content] : [];
+    var found = [];
+    for (var i = 0; i < list.length; i += 1) {
+      if (list[i] && list[i].type === "text" && typeof list[i].text === "string") found.push(list[i].text);
+    }
+    return found;
+  };
+  var named = function (uri) {
+    var tail = typeof uri === "string" ? uri.split(/[\\/?#]/).filter(Boolean).pop() : undefined;
+    return tail || "download";
+  };
+  var file = function (item) {
+    if (item && item.type === "resource_link" && typeof item.uri === "string") {
+      return { name: typeof item.name === "string" && item.name ? item.name : named(item.uri), mimeType: item.mimeType, uri: item.uri };
+    }
+    var resource = item && item.type === "resource" ? item.resource : undefined;
+    if (!resource) return undefined;
+    var base = { name: named(resource.uri), mimeType: resource.mimeType };
+    if (typeof resource.text === "string") base.text = resource.text;
+    else if (typeof resource.blob === "string") base.base64 = resource.blob;
+    else return undefined;
+    return base;
+  };
+  var requestOf = function (method, params) {
+    params = params || {};
+    if (method === "resources/read") return typeof params.uri === "string" ? { kind: "read-resource", uri: params.uri } : undefined;
+    if (method === "ui/message") return params.role === "user" ? { kind: "message", text: texts(params.content).join("\\n") } : undefined;
+    if (method === "ui/update-model-context") {
+      var note = texts(params.content);
+      if (params.structuredContent !== undefined) {
+        try { note.push(JSON.stringify(params.structuredContent)); } catch (_) { return undefined; }
+      }
+      return { kind: "note", text: note.join("\\n") };
+    }
+    if (method === "ui/open-link") return typeof params.url === "string" ? { kind: "open-link", url: params.url } : undefined;
+    if (method === "ui/request-display-mode") return { kind: "display-mode", mode: params.mode };
+    if (method === "ui/download-file") {
+      var files = Array.isArray(params.contents) ? params.contents.map(file) : [];
+      return files.length > 0 && files.every(Boolean) ? { kind: "save-files", files: files } : undefined;
+    }
+    return undefined;
+  };
+  var call = function (id, params, method) {
+    var payload;
+    if (method === "tools/call") {
+      var name = params && typeof params.name === "string" ? params.name : "";
+      var args = params && params.arguments !== undefined ? params.arguments : {};
+      try { payload = name === "" ? undefined : JSON.stringify({ name: name, arguments: args }); } catch (_) { payload = undefined; }
+    } else {
+      var asked = requestOf(method, params);
+      try { payload = asked === undefined ? undefined : JSON.stringify({ request: asked }); } catch (_) { payload = undefined; }
+    }
+    if (typeof payload !== "string") { refuse(id, -32602, "Octant could not read the request."); return; }
+    if (new Blob([payload]).size > ${String(CONNECTOR_APP_CALL_PAYLOAD_MAX_BYTES)}) { refuse(id, -32602, "The request is too large."); return; }
+    lastCall += 1;
+    waiting[lastCall] = id;
+    var message = { channel: channel, type: "app-call", id: lastCall, payload: payload };
+    try {
+      if (host === page && native && read().platform === "mobile") native(JSON.stringify(message));
+      else toHost(message, "*");
+    } catch (_) {
+      delete waiting[lastCall];
+      refuse(id, -32603, "Octant could not reach the host.");
+    }
+  };
+  var settle = function (data) {
+    if (typeof data === "string") { try { data = JSON.parse(data); } catch (_) { return; } }
+    if (!data || data.channel !== channel || data.type !== "app-result" || typeof data.payload !== "string") return;
+    if (!Object.prototype.hasOwnProperty.call(waiting, data.id)) return;
+    var id = waiting[data.id];
+    delete waiting[data.id];
+    var outcome;
+    try { outcome = JSON.parse(data.payload); } catch (_) { outcome = undefined; }
+    if (outcome && typeof outcome.refused === "string") refuse(id, -32000, "Octant refused the call: " + outcome.refused.slice(0, 64));
+    else if (outcome && outcome.result && typeof outcome.result === "object") answer(id, outcome.result);
+    else refuse(id, -32603, "Octant could not read the call's result.");
+  };
+  var handle = function (message) {
+    var method = message.method;
+    var id = message.id;
+    var request = id !== undefined && id !== null;
+    if (typeof method !== "string") return;
+    if (method === "ui/initialize" && request) {
+      var asked = message.params && typeof message.params.protocolVersion === "string"
+        ? message.params.protocolVersion.slice(0, 32)
+        : "2025-06-18";
+      answer(id, {
+        protocolVersion: asked,
+        hostInfo: { name: "Octant", version: "1" },
+        hostCapabilities: {
+          serverTools: {},
+          serverResources: {},
+          openLinks: {},
+          downloadFile: {},
+          message: { text: {} },
+          updateModelContext: { text: {}, structuredContent: {} }
+        },
+        hostContext: context()
+      });
+      return;
+    }
+    if (method === "ui/notifications/initialized") { deliverCall(); return; }
+    if (method === "ping" && request) { answer(id, {}); return; }
+    if (request && (method === "tools/call" || method === "resources/read" || method.slice(0, 3) === "ui/")) {
+      call(id, message.params, method);
+      return;
+    }
+    if (request) refuse(id, -32601, "Octant does not support " + method.slice(0, 64) + " for this app yet.");
+  };
+  page.addEventListener("message", function (event) {
+    if (delivering || event.source !== page) return;
+    var message = event.data;
+    if (!message || typeof message !== "object" || message.jsonrpc !== "2.0") return;
+    event.stopImmediatePropagation();
+    handle(message);
+  }, true);
+  // In a browser the page's frame holds the keyboard, so Octant's window never
+  // hears Escape; the page asks to return inline itself.
+  document.addEventListener("keydown", function (event) {
+    if (event.key === "Escape") call(quiet, { mode: "inline" }, "ui/request-display-mode");
+  }, true);
+  window.addEventListener("message", function (event) {
+    // Beside a frame's real parent, the desktop's preload posts the answer as
+    // the page itself, and the phone's WebView with no source; a page that
+    // forges one only answers itself.
+    if (event.source === host && host !== page) settle(event.data);
+    else if (host === page && (event.source === page || event.source === null)) settle(event.data);
+  });
+  window.addEventListener("message", function (event) {
+    if (event.source !== host || host === page || !event.data || event.data.channel !== channel) return;
+    if (event.data.type !== "theme") return;
+    if (event.data.scheme !== "dark" && event.data.scheme !== "light") return;
+    read().scheme = event.data.scheme;
+    notify("ui/notifications/host-context-changed", { theme: event.data.scheme });
+  });
+})();`;
+
+/**
+ * The data island: input, result and host facts as JSON text an element of
+ * type `application/json` holds inertly. Every `<`, `>` and `&` is escaped, so
+ * no value can end the element, open a comment, or start markup.
+ */
+function connectorAppDataIsland(value: Readonly<Record<string, unknown>>): string {
+  const text = JSON.stringify(value)
+    .replaceAll("<", "\\u003c")
+    .replaceAll(">", "\\u003e")
+    .replaceAll("&", "\\u0026")
+    .replaceAll(" ", "\\u2028")
+    .replaceAll(" ", "\\u2029");
+  return `<script type="application/json" id="${CONNECTOR_APP_DATA_ISLAND_ID}">${text}</script>`;
+}
+
+/**
+ * Where a page's real `<head>` starts, read as a browser reads the page's
+ * opening: the doctype, comments and whitespace are passed over, and an
+ * `<html>` start tag is noted. A `<head>` written inside a comment would
+ * otherwise take the bridge out of the page. Any other tag or text before a
+ * `<head>` (a `<script>`, `<title>` or `<body>`, or body text) means the page
+ * wrote no head of its own: the browser opens one there, so the bridge goes in
+ * a head of its own just after `<html>`, or ahead of all page script. With
+ * no `<html>` either, it goes just past the doctype and leading comments: a
+ * head ahead of the doctype would put the page in quirks mode.
+ */
+function pageHeadStart(html: string): {
+  readonly kind: "head" | "root" | "none";
+  readonly at: number;
+} {
+  let root: number | undefined;
+  let at = 0;
+  // The end of the last doctype or comment, before the whitespace after it.
+  let preamble = 0;
+  for (;;) {
+    while (at < html.length && /\s/.test(html.charAt(at))) at += 1;
+    if (html.startsWith("<!--", at)) {
+      const close = html.indexOf("-->", at + 4);
+      if (close === -1) break;
+      at = close + 3;
+      preamble = at;
+      continue;
+    }
+    if (html.startsWith("<!", at) || html.startsWith("<?", at)) {
+      const close = html.indexOf(">", at);
+      if (close === -1) break;
+      at = close + 1;
+      preamble = at;
+      continue;
+    }
+    const tag = /^<([a-z][^\s/>]*)/i.exec(html.slice(at, at + 64));
+    const name = tag?.[1]?.toLowerCase();
+    if (name !== "html" && name !== "head") break;
+    const end = startTagEnd(html, at);
+    if (end === undefined) break;
+    if (name === "head") return { kind: "head", at: end };
+    root ??= end;
+    at = end;
+  }
+  return root === undefined ? { kind: "none", at: preamble } : { kind: "root", at: root };
+}
+
+/** The index just past a start tag's `>`, passing over quoted attribute values. */
+function startTagEnd(html: string, from: number): number | undefined {
+  let quote: string | undefined;
+  for (let index = from + 1; index < html.length; index += 1) {
+    const char = html.charAt(index);
+    if (quote !== undefined) {
+      if (char === quote) quote = undefined;
+    } else if (char === '"' || char === "'") {
+      quote = char;
+    } else if (char === ">") {
+      return index + 1;
+    }
+  }
+  return undefined;
+}
+
+/**
+ * A connector app's page, served as its server wrote it, with the bridge, the
+ * adapter and the data island at the start of its `<head>` (a `<head>` is
+ * added when it has none). The page fits the size the remote gateway carries
+ * to a paired device: when the island would take it over, the result and then
+ * the input are left out, as an oversized part already is.
+ */
+export function renderConnectorAppPage(grant: CanvasConnectorAppRunGrant): {
+  readonly html: string;
+  readonly leftOut: ReadonlyArray<"input" | "result">;
+} {
+  const leftOut: Array<"input" | "result"> = [];
+  let inputJson = grant.inputJson;
+  let resultJson = grant.resultJson;
+  if (inputJson === undefined) leftOut.push("input");
+  if (resultJson === undefined) leftOut.push("result");
+  const render = () => {
+    const injected = [
+      `<script>${BRIDGE_SCRIPT}</script>`,
+      `<script>${CONNECTOR_APP_ADAPTER_SCRIPT}</script>`,
+      connectorAppDataIsland({
+        ...(inputJson === undefined ? {} : { inputJson }),
+        ...(resultJson === undefined ? {} : { resultJson }),
+        platform: grant.platform,
+        ...(grant.scheme === undefined ? {} : { scheme: grant.scheme }),
+      }),
+    ].join("");
+    const start = pageHeadStart(grant.html);
+    if (start.kind === "head") {
+      return `${grant.html.slice(0, start.at)}${injected}${grant.html.slice(start.at)}`;
+    }
+    return `${grant.html.slice(0, start.at)}<head>${injected}</head>${grant.html.slice(start.at)}`;
+  };
+  let html = render();
+  while (Buffer.byteLength(html, "utf8") > DESIGN_PAGE_MAX_BYTES) {
+    if (resultJson !== undefined) {
+      resultJson = undefined;
+      leftOut.push("result");
+    } else if (inputJson !== undefined) {
+      inputJson = undefined;
+      leftOut.push("input");
+    } else break;
+    html = render();
+  }
+  return { html, leftOut };
 }

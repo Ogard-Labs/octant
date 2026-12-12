@@ -16,8 +16,29 @@ network calls
 release scope
 ([Current Release Boundary](../architecture.md#current-release-boundary)).
 
-**Status: approved design 2026-10-28; the hub role, joining, phone guests, and
-owner devices are built.** A host can act as hub, make a join code, approve and
+**Status and 2026-12-11 scope update (one-person linked machines).** On
+2026-12-11 the maintainer committed Octant to a simpler **one-person
+linked-machine model** supporting any number of the person's own computers,
+paired browsers, and phones over LAN or Tailscale. Within this model, paired
+machines, private HTTPS listeners, read federation, direct SSH computer setup
+as a user service, wake/push services, webhooks, read-only visitor links, and
+the end-to-end encrypted device relay stay supported; the following
+multi-member complexity is **retired** rather than open work:
+
+- **Multi-member hub delegation** (spoke-to-spoke delegated Work/Code turns).
+- **Cross-member thread moving** (moving active threads between hub members).
+- **Visitor-link comment posting into threads** (visitor links stay read-only).
+- **Roster trust migration** across rotated TLS keys
+  ([Remote client authority](remote-client-authority.md#remote-client-authority-and-pairing)).
+- **Boot-without-login Mac daemons** (macOS runs as a user launchd agent after
+  sign-in; boot-time LaunchDaemons are retired).
+
+Existing sections below retain their anchors and document the underlying hub,
+pairing, owner-device, wake, push, webhook, and device-relay mechanics. Planned
+linked-machine simplification work is tracked in Linear.
+
+Earlier design baseline (approved 2026-10-28; hub role, joining, phone guests,
+and owner devices built): a host can act as hub, make a join code, approve and
 remove members, and keep the roster; another computer can join, change its hub
 grant, and leave. This works from Settings in a desktop window and from
 `octant hub`, and the hub can run as a boot service. A phone can join as a
@@ -79,7 +100,7 @@ accepts, and one outcome word back), read narrowly as the delivery plan's
 closing note records; it has run only between hosts on loopback with a fake
 view of the provider's own app, never against a real provider sign-in. After this slice every delivery-plan slice up to 10 is built. Slice 11,
 [messaging between members](#messaging-between-members), was added on
-2026-11-07 and is designed, not built. Slice 12,
+2026-11-07 and rebuilt to the 2026-12-08 rule. Slice 12,
 [moving a thread to another member](#moving-a-thread-to-another-member), was
 added the same day and is designed, not built. Slices 13 to 20, starting a
 coding session on any member from one window, the hub as the front door, Code
@@ -171,10 +192,12 @@ in a browser at its Tailscale name. After that:
 Items 10 to 13 were added by maintainer decision on 2026-11-26; each one's
 section says what is built, all of it run only on loopback.
 
-**Not in scope:** members that are not the person's own devices (teams, shared
-machines, other people's computers), cloud machines Octant provisions, an
-Octant-run relay or tunnel, and any path over the public internet except the
-hub's [public entrance](#public-entrance), which the person turns on and
+**Not in scope (updated 2026-12-11):** members that are not the person's own
+devices (teams, shared machines, other people's computers), cloud machines
+Octant provisions, an Octant-run relay or tunnel, multi-member hub delegation,
+cross-member thread moving, visitor-link comment posting into threads,
+boot-without-login Mac daemons, and any path over the public internet except
+the hub's [public entrance](#public-entrance), which the person turns on and
 which serves only its closed route table. Joining, pairing, and every
 member-to-member request stay on the private network.
 
@@ -224,7 +247,7 @@ member-to-member request stay on the private network.
   certificate works only for the desktop and phone apps, which check its pin.
 - **Push.** The host seals redacted notifications per phone and hands them to a
   transport that never sends until the push gateway lands
-  ([Mobile maturity: delivery path](mobile-maturity.md#delivery-path)).
+  ([Mobile maturity: delivery path](mobile-maturity.md#direct-delivery-any-host-and-hub)).
 - **Routines.** Definitions, revalidation, and the scheduler live in the host
   that owns the Project. Nothing wakes a sleeping computer.
 
@@ -552,8 +575,9 @@ otherwise.
   the one box whose compromise reaches every machine.
 - **The hub is the directory.** Members, their roles and addresses, which
   member is online or asleep, and what each accepts (delegation, moves,
-  messages, and its load, [slice 20](#delivery-plan)) come from the roster and
-  the live data beside it.
+  messages, and its load level, under
+  [Spoke-to-spoke discovery and delegation](#spoke-to-spoke-discovery-and-delegation))
+  come from the roster and the live data beside it.
 - **The hub owns the shared services.** A service a specification places on
   the hub runs there for every member: the roster and failover, the update
   mirror and other provisioning, the wake service, push, and the shared
@@ -582,7 +606,10 @@ otherwise.
   Projects (its row, New coordinator) chooses this computer. A
   spoke the hub introduced is built the same way in slice 16 (below), and
   choosing a folder there and making it a Code Project is built for a device
-  its own person paired (slice 14); image attachments there are not built yet.
+  its own person paired (the private listener forwards `/api/folders/browse`
+  and `/select` scoped to that device, refusing hub-introduced devices and
+  agent grants, and the Code start form offers **New Project from a folder…**
+  on that computer); image attachments there are not built yet.
   A desktop window can also bootstrap an existing local Code Project onto
   another paired computer where the window acts as that computer's own person
   ([decision H28](#decisions)): one modal inspects the local repository's
@@ -886,6 +913,29 @@ member are the ones it gave other members on itself.
   to revoke them.
 - Every join, grant change, leave, and removal is journaled on the host where
   it happened, with its principal.
+- **An agent forgets a computer** with `octant_environment` `forget`, naming a
+  member from `octant_agents` `capabilities`. It does what the person's own
+  action for that computer does on its host, with no card: on the hub, Remove;
+  on a spoke, for the hub itself, Leave; on a spoke, for a computer only the
+  hub introduced, what Remove on that computer's alert does (the spoke ends
+  every grant it gives the member, revokes its guest devices, and keeps it out
+  while the roster lists it; the roster stays the hub's). Each is journaled by
+  that action as this host's window, and `environment.computer-forgotten@1`
+  names the thread whose agent did it. Plan refuses it and Strict asks, as for
+  any change through Octant's own tools. A thread that works for another
+  computer (one that computer's agent started here, a helper it delegated
+  here while the delegated turn runs, or a thread that moved in limited to it;
+  once the delegated turn ends, the person's later turns there act for this
+  computer, and a turn that cannot be read counts as running) is refused `forget` and
+  `link`; that refusal applies with Strict off and protects the hard line
+  "Authority is checked on the host before any side effect", because such a
+  thread acts under that computer's grant here, and no grant lets another
+  computer change whom this one trusts. A computer paired directly with a
+  window, outside any hub, is held by that window's client rather than by the
+  host, so an agent cannot list or forget it; the person unpairs it in
+  Settings. A phone in the roster is no computer either: an agent is never
+  shown one, so `forget` names only a hub or spoke, and the person removes a
+  phone in Settings.
 
 ### Adding a computer over SSH
 
@@ -926,8 +976,9 @@ keys when it has them) and changes nothing anywhere. The sheet states:
   `octant server install` runs;
 - the install location, `install` in the login's own state folder (the
   headless CLI's default), and that Octant never uses sudo;
-- that it runs as a user service of that login (a systemd user service, or a
-  launchd agent on a Mac);
+- that it runs as a user service of that login (a systemd user service on
+  Linux, or a launchd user agent on a Mac; boot-without-login Mac LaunchDaemons
+  are retired, maintainer decision 2026-12-11);
 - for Linux, unless the login already lingers, the one administrator command
   for starting at boot with no one logged in, `sudo loginctl enable-linger
 <login>`, for the person to copy and run themselves ([decision
@@ -1201,21 +1252,21 @@ spoke checks it on every hub request. A standby hub acting as hub uses the
 same grant, except Status and Usage (below), only on spokes that ticked
 Standby:
 
-| Hub grant item | Lets the hub                                                                                                                                                                                                                                                           |
-| -------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| Roster         | The hub's signed list of members; its fields are listed once, under [Discovery](#spoke-to-spoke-discovery-and-delegation)                                                                                                                                              |
-| Status         | Read host resources, running threads' titles and states, waiting approvals (count and kind), and update status, the same read a paired device has                                                                                                                      |
-| Introduce      | Introduce other members to this spoke; each becomes a full member here (decision H2). Ticked by default                                                                                                                                                                |
-| Wake           | Hold this spoke's routine wake times and wake it (see [Wake service](#wake-service))                                                                                                                                                                                   |
-| Owners         | Let the person's owner devices, and an owner computer's desktop window, act on this spoke as the person (see [Owner devices](#owner-devices)). Ticked by default                                                                                                       |
-| Standby        | Let a standby hub the person named use this same grant, except Status and Usage, while it stands in for the hub (see [Failover](#failover))                                                                                                                            |
-| Push           | Receive this spoke's checked v2 phone notifications and send them directly to Apple and Google through the hub's push sender                                                                                                                                           |
-| Provision      | Offer configuration (below). Every offer lands on the spoke as a proposal the person on the spoke applies, unless the person turned on auto-apply for that kind of offer ([decision H5](#decisions))                                                                   |
-| Sign-in        | Ask this spoke's person to sign in to a provider account on this spoke. Nothing starts until a person on the spoke accepts; the hub learns one outcome word (see [Shared sign-ins](#shared-sign-ins))                                                                  |
-| Act            | Act on the spoke as a paired device would, within the Projects the person names: create threads, send turns, answer questions. Approvals stay on the spoke (below)                                                                                                     |
-| Usage          | Read the spoke's provider plan-limit readings, the windows its own Limits view shows, through `GET /api/hub/usage` (maintainer decision C, 2026-11-26). Never a credential, thread, or cost                                                                            |
-| Public         | Hold this spoke's visitor-link grants and sealed webhook secrets, and carry visitor traffic and webhook deliveries between the [public entrance](#public-entrance) and this spoke. The spoke still checks every fetch and owns every run (built, run only on loopback) |
-| Relay          | Carry this spoke's own paired devices to it through the public entrance as ciphertext the hub cannot read ([Your own devices through the hub](#your-own-devices-through-the-hub); built, run only on loopback)                                                         |
+| Hub grant item | Lets the hub                                                                                                                                                                                                                                                                                                                                                         |
+| -------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Roster         | The hub's signed list of members; its fields are listed once, under [Discovery](#spoke-to-spoke-discovery-and-delegation)                                                                                                                                                                                                                                            |
+| Status         | Read host resources, running threads' titles and states, waiting approvals (count and kind), and update status, the same read a paired device has                                                                                                                                                                                                                    |
+| Introduce      | Introduce other members to this spoke; each becomes a full member here (decision H2). Ticked by default                                                                                                                                                                                                                                                              |
+| Wake           | Hold this spoke's routine wake times and wake it (see [Wake service](#wake-service))                                                                                                                                                                                                                                                                                 |
+| Owners         | Let the person's owner devices, and an owner computer's desktop window, act on this spoke as the person (see [Owner devices](#owner-devices)). Ticked by default                                                                                                                                                                                                     |
+| Standby        | Let a standby hub the person named use this same grant, except Status and Usage, while it stands in for the hub (see [Failover](#failover))                                                                                                                                                                                                                          |
+| Push           | Receive this spoke's checked v2 phone notifications and send them directly to Apple and Google through the hub's push sender                                                                                                                                                                                                                                         |
+| Provision      | Offer configuration (below). Every offer lands on the spoke as a proposal the person on the spoke applies, unless the person turned on auto-apply for that kind of offer ([decision H5](#decisions))                                                                                                                                                                 |
+| Sign-in        | Ask this spoke's person to sign in to a provider account on this spoke. Nothing starts until a person on the spoke accepts; the hub learns one outcome word (see [Shared sign-ins](#shared-sign-ins))                                                                                                                                                                |
+| Act            | Act on the spoke as a paired device would, within the Projects the person names: create threads, send turns, answer questions. Approvals stay on the spoke (below)                                                                                                                                                                                                   |
+| Usage          | Read the spoke's provider plan-limit readings, the windows its own Limits view shows, through `GET /api/hub/usage` (maintainer decision C, 2026-11-26; optionally carrying non-secret provider display names and driver kinds for pooled Limits display, aggregated by the hub's local window via `GET /api/desktop/hub/usage`). Never a credential, thread, or cost |
+| Public         | Hold this spoke's visitor-link grants and sealed webhook secrets, and carry visitor traffic and webhook deliveries between the [public entrance](#public-entrance) and this spoke. The spoke still checks every fetch and owns every run (built, run only on loopback)                                                                                               |
+| Relay          | Carry this spoke's own paired devices to it through the public entrance as ciphertext the hub cannot read ([Your own devices through the hub](#your-own-devices-through-the-hub); built, run only on loopback)                                                                                                                                                       |
 
 **Status and Usage stay with the hub itself.** A standby standing in uses
 the spoke's grant for what keeps the network running (the roster, wakes,
@@ -1226,14 +1277,35 @@ item (maintainer decision, 2026-11-26): what a spoke's threads are doing and
 which provider accounts it holds are not needed to stand in, so a standby
 that is compromised or wrongly promoted learns neither.
 
-**Provisioning** offers are data, never code paths. The kinds are: an update
-channel (the hub may mirror the signed update feed, because the feed signature,
-not the server, is the trust root), a plugin or skill from the hub's catalog
-(arriving installed-but-untrusted, under the ordinary activation ladder),
-agent profiles and model endpoint rows without secrets, and a routine
-definition. A routine definition offered by the hub is authored on the spoke
-by the spoke's own principal when applied, so it gets the spoke's ordinary
-authority ceiling and revalidation.
+**Provisioning** offers are data with closed fields, never code paths, served
+behind the hub's own window-only switch (`octant hub provision on|off`,
+Settings › Hub, off by default; turning it off forgets offers and stops any
+mirror). Only the hub offers (never a standing-in standby, peer, or guest),
+and a spoke without **Provision** ticked refuses `provision-not-granted`. Five
+strict offer shapes exist: an update channel (the hub may mirror the signed
+update feed, verified via `@octant/host-runtime`'s release public keys—desktop
+maintains a test-verified copy, though the desktop updater does not read the
+mirrored feed yet; the candidate channel is followed only by a spoke already on
+it), a plugin or skill from the hub's catalog (digest checked against the
+catalog, arriving installed-but-untrusted under the ordinary activation
+ladder), an agent profile without secrets (refused if it asks for Full access
+or a remembered permission), a model endpoint row without secrets (HTTPS only,
+no key field, user/password/query/fragment, or credential-shaped free text;
+created switched off requiring the person's key), and a routine definition.
+Proposals lapse after seven days, a spoke holds at most 32, unsupported kinds
+refuse `kind-unsupported`, and unticking **Provision** drops them. Apply and
+Dismiss run via loopback window routes or an owner device with an unlock or
+administration session (`owner-unlock`; no Settings row or phone screen yet).
+Auto-apply ([decision H5](#decisions)) covers only update channels, untrusted
+plugin installs, and secret-free profiles; endpoint rows and routines always
+ask. Applying a routine binds it to an active Work Project on the spoke
+(`octant hub apply <id> --project <id>`; Code routines refuse
+`kind-unsupported`), uses the first approval-gated Work profile and Work
+default model, and journals it paused from its first event under the host's own
+scope. Settings makes stable/preview channel offers while `octant hub offer`
+makes all kinds; the desktop bridge allow-lists the six provisioning
+operations, and the journal records offer/proposal/apply/dismiss/refusal with
+reason words only, never offer text.
 
 **What a spoke always keeps**, whatever the hub grant says:
 
@@ -1385,14 +1457,19 @@ owner list is not the person there; it keeps its peer or guest grant.
 - **An administration session, five minutes.** An owner device may spend one
   such unlock on a session for the administration scope
   ([decision H17](#decisions)). The host answers with a secret id, keeps it in
-  memory only (a restart ends it), and binds it to that owner device and to the
-  owner list as it stood; the device presents it beside its signed requests for
-  actions of the administration class. It ends five minutes after it opened,
-  when anything is added to or removed from the host's owner list, and when the
-  device is revoked or no longer listed. Full access, merge, a sign-in copy, an
-  owner change, leaving the hub, and opening a session each need their own
-  challenge and are refused with `own-unlock-required` when a session is all
-  that is presented. Reading private runtime approval facts and each approval
+  memory only (a restart ends it), and binds it to that owner device and to an
+  in-memory counter of owner-list changes (incremented on every add and remove,
+  so removing and re-adding a device ends the session too). The device presents
+  it beside its signed requests for administration-class actions: dismissing or
+  removing from an alert, changing the hub grant, Confirm new members, a
+  non-owner join code, the hub role, Remove, reading a posture, any posture
+  change below Full access, and applying or dismissing a provisioning offer. It
+  ends five minutes after it opened, on any owner-list change, and when the
+  device is revoked or no longer listed. Opening a session, adding or removing
+  an owner, confirming a member, leaving the hub, an owner join code, Full
+  access, merge, and a sign-in copy are the own-unlock class and are refused
+  with `own-unlock-required` when only a session is presented. Reading private
+  runtime approval facts and each approval
   answer ride the session by default; a setting asks for an unlock per answer
   instead (maintainer request, 2026-11-12). Built: the setting is "Owner
   unlock for each approval answer", off by default, set only in a window on
@@ -1403,6 +1480,31 @@ owner list is not the person there; it keeps its peer or guest grant.
   spends the unlock for its first reading on a session, and unlocks again for
   one answer only when the host refuses the session with
   `own-unlock-required`.
+- **Mac unlock key.** On macOS, the desktop's native Keychain helper creates a
+  P-256 key in the Secure Enclave requiring user presence (Touch ID or login
+  password) and stores only the enclave-bound blob in Keychain; a Mac without a
+  Secure Enclave or authentication configured refuses `unavailable` and never
+  falls back to a software key. The window bridge exposes only create, sign,
+  and forget, builds the unlock text itself, and refuses any path outside owner
+  routes, non-GET/POST method, line break, or extra field. Joining a hub from
+  desktop creates the key and forgets it on cancel or leave; it signs unlock
+  text only (new-member confirmation uses a phone or browser key). The server
+  routes and `client-runtime` calls (`openSession`, `readPosture`,
+  `changePosture`, `copyApiKeySignIn`) and `desktopUnlockSigner` are built;
+  posture and sign-in copy Settings/phone screens and physical Touch ID runs
+  remain follow-ups or maintainer gates.
+- **Posture recovery scope and freshness.** Posture routes cover a Code
+  Project's remembered Full access default (never changing existing threads), a
+  Code thread, or a local Work thread (exact Work levels, no remembered Project
+  default; Server Projects excluded). Reading postures requires an unlock or
+  open administration session and returns named active targets with a digest of
+  current thread, Project, binding, and checkout records. Signed changes carry
+  that digest, re-read records before the synchronous service transaction,
+  refuse stale/removed/archived/rebound targets, journal `owner-unlock`, and
+  discard legacy session grants; running turns keep their launch posture. UI
+  readings, selections, and pending results belong to the selected member and
+  client incarnation and clear on roster removal or client replacement without
+  retrying against a replacement host.
 - **Alerts live on spokes.** Each spoke compares a newer roster with the one it
   held and keeps an alert for every member added, whatever Confirm new members
   says. An owner device reads them from the spoke it concerns; the hub holds no
@@ -1493,11 +1595,19 @@ owner list is not the person there; it keeps its peer or guest grant.
   happens on that spoke.
 - **Browsers.** A passkey belongs to one web origin, so a browser owner
   registers one passkey per host origin it uses (with decision H15's direct
-  option, one per spoke). A browser without a platform authenticator cannot
-  be an owner. A browser cannot check a certificate pin, so it reaches a host
-  only at the origin that served its page, under the browser's own certificate
-  check ([decision H14](#decisions)); it joins with only the ticket of a join
-  code, never the code's address or pin.
+  option, one per spoke). A browser without a platform authenticator stays a
+  plain guest and cannot be an owner. A browser cannot check a certificate pin,
+  so it reaches only the origin that served its page or a spoke web-app origin
+  derived from the signed roster (`https://` + first `.ts.net` name + listener
+  port; no hub proxying), under the browser's own certificate check
+  ([decision H14](#decisions)); it joins with only the ticket of a join code,
+  never the code's address or pin, and asks each spoke to admit it via signed
+  `POST /api/hub/guest`. A spoke answers the hub's own web-app origin (from the
+  held roster) cross-origin only for three signed requests: `POST /api/hub/guest`,
+  `GET /api/hub/owner/alerts`, and `GET /api/hub/owner/held-members`; every
+  mutating action stays same-origin because passkeys are origin-bound. The
+  hub's owner panel reads each spoke's alerts directly and points the person to
+  that spoke's page to confirm, dismiss, or remove.
 - **Losing a device.** Remove on the hub, an unmark from another owner device,
   or a revoke on any host ends its owner powers there; Remove ends them
   everywhere at the next roster. A thief holding the device without the
@@ -1684,17 +1794,24 @@ expires or the device is revoked (maintainer decision, 2026-11-12).
 An owner device with a fresh unlock can copy a sign-in from one host to
 another, so the person signs in once:
 
-- **What can be copied.** API keys and model endpoint keys from the credential
-  broker, and MCP server secrets. The source host sends the value over the
-  pinned session to the target host's broker, and the target stores it like a
-  key the person typed there. No agent on either host can read it.
+- **What can be copied.** API keys and bearer tokens on a provider row from the
+  credential broker (and planned for MCP server secrets). A copy takes two
+  own-class unlocks on two spokes (the hub is neither source nor target): the
+  owner unlocks on the receiving spoke to mint a two-minute one-time ticket
+  naming the sending spoke and the receiving provider row, then unlocks on the
+  sending spoke, which reads the key from its own row and sends it over the
+  pinned link against that ticket. The receiving spoke never replaces an
+  already-stored key (answering `already-stored`, including under concurrent
+  redemption), refuses a multi-key pool, refuses subscription sign-ins as
+  `subscription-sign-in`, and never returns the key to the owner device. No
+  agent on either host can read it.
 - **Records.** Both hosts journal the copy with the owner device, the source,
-  the target, and the credential's name, never the value. The hub's view lists
-  where each sign-in was copied.
+  the target, and the credential's name, never the value. The hub's view of
+  copies and **Remove everywhere** are not built yet.
 - **Removing.** Removing a sign-in on the source does not remove the copies;
-  the person removes each one, or chooses **Remove everywhere**, which asks
-  each reachable host to delete its copy and lists the ones it could not
-  reach. A leaked key still needs rotating at the provider.
+  the person removes each one (or, once built, chooses **Remove everywhere**,
+  which asks each reachable host to delete its copy and lists unreachable
+  ones). A leaked key still needs rotating at the provider.
 - **Never copied.** Subscription sign-ins held by a provider's own app (for
   example a Claude or Codex account login) are never copied
   ([decision H6](#decisions)). These tokens refresh, so a copy and its source
@@ -1702,38 +1819,59 @@ another, so the person signs in once:
   work never carries a sign-in; it uses what the receiving host holds.
 - **Hub-started sign-in.** Instead, an owner can ask a spoke to sign in
   itself. A window on the hub, or an owner device with a fresh administration
-  unlock on the hub, asks one spoke to sign in to one kind of provider account
-  (a Claude or Codex account). The hub relays only the kind and a request id
-  over the signed member link; it never signs in for a spoke, and a peer, a
-  guest, an agent, and a routine cannot send the request. A spoke holds the
-  request only if its person ticked the Sign-in grant item (off by default), and
-  then shows it as a question. Nothing starts until a person in that spoke's own
-  window, or that spoke's own owner device after an unlock, accepts. Accepting
-  shows the provider's own sign-in command on the spoke, which the person runs
-  in a terminal there; any code or address the provider prints appears only in
-  that terminal. No token, code, address, or account name reaches the hub, the
-  journal, or an answer. When the request ends, the spoke tells the hub one word:
-  `signed-in`, `declined`, `expired`, or `failed`, which the hub shows beside the
-  member. A spoke refuses a request when the grant is off, the kind is unknown
-  or has no provider there, the account is already signed in, a request for that
-  account is already open, or the requester has sent three in an hour; a request
-  lapses ten minutes after it arrives.
+  unlock on the hub, asks one spoke to sign in to one closed kind
+  (`claude-subscription` or `codex-subscription`; unknown kinds or missing
+  enabled provider rows refuse `unknown-kind`, and a Claude API-key row never
+  counts). The hub relays only the kind and a request id over the signed member
+  link; it never signs in for a spoke, and a peer, a guest, an agent, and a
+  routine cannot send the request. A spoke holds the request only if its person
+  ticked the Sign-in grant item (off by default), listing it in its own
+  Settings list beside new-member alerts and on dedicated owner-device routes
+  (list, accept, decline, check). Nothing starts until a person in that spoke's
+  own window, or that spoke's own owner device after an administration unlock,
+  accepts. Accepting shows the provider's own sign-in command (built from the
+  first enabled row for the kind), which the person runs in a terminal there;
+  **Check sign-in** runs the ordinary probe and accepts only a verified
+  subscription account. No token, code, address, or account name reaches the
+  hub, the journal, or an answer (the journal writes only request id, kind, and
+  reason/outcome words). When the request ends, the spoke tells the hub one
+  word: `signed-in`, `declined`, `expired`, or `failed` (retried on the
+  30-second lapse tick if the hub is unreachable). The hourly rate limit (three
+  per hour, max eight open requests -> `rate-limited`) counts by the hub's key
+  including post-grant refusals so asking cannot probe sign-in state; a request
+  lapses ten minutes after arrival. Phone UI, CLI commands, and system
+  notifications for hub-started sign-in are not built yet.
 
 ### Spoke-to-spoke discovery and delegation
 
-**Discovery.** Every member holds the latest roster the hub signed. The
-roster holds, for each member, its name, role, identity key fingerprint,
-listener pin, private-network host names (for example a Tailscale name) and
-addresses, and owner mark (with the unlock public key of a member that joined
-with an owner code; it adds no owner), plus the standby order and a sequence
-number. A
-member checks the hub's signature and keeps the roster with the highest
-sequence number it has seen. Live data travels beside the roster, unsigned
-and advisory: each member's online or asleep state from the hub, and what
-delegation a spoke accepts, which only that spoke can say and serves itself.
+**Scope update (2026-12-11):** Multi-member hub delegation (spoke-to-spoke
+delegated Work and Code turns) is **retired** under the simpler one-person
+linked-machine model ([Architecture: Security and authority](../architecture.md#security-and-authority)).
+The discovery and peer-grant rules below remain for historical context while
+linked-machine simplification is completed in Linear.
+
+**Discovery and placement advice.** Every member holds the latest roster the hub
+signed. The roster holds, for each member, its name, role, identity key
+fingerprint, listener pin, private-network host names (for example a Tailscale
+name) and addresses, and owner mark (with the unlock public key of a member
+that joined with an owner code; it adds no owner), plus the standby order and a
+sequence number. A member checks the hub's signature and keeps the roster with
+the highest sequence number it has seen. Live data travels beside the roster,
+unsigned and advisory: each member's online or asleep state from the hub, its
+advisory load level (`light`, `busy`, or `heavy`, derived from memory pressure
+and live turns and changing only after holding two minutes), whether it accepts
+delegated work (controlled by a Hub settings switch that refuses new request
+ids, including preparing starts, while letting retries of lost acceptances
+return their original answer; displaying the level beside the roster is not
+built yet), and what delegation a spoke accepts, which only that spoke can say
+and serves itself.
 
 **Introduction and the peer grant.** Before member A can do anything on spoke
-B, A must appear in B's roster and B must accept it. A spoke that ticked Introduce
+B, A must appear in B's roster and B must accept it. A spoke introduces other
+spokes as well as guests (never the hub); on signed peer calls the sender's
+identity public key travels in `x-octant-hub-peer-key` and is accepted only
+when its fingerprint matches the held roster. The hub and a standby never send
+delegated work; guests neither send nor receive it. A spoke that ticked Introduce
 accepts every new member automatically as a **full member** and lets its
 person narrow or revoke that member's **peer grant** at any time
 ([decision H2](#decisions)). Pairing by QR or code over the private network is
@@ -1779,11 +1917,12 @@ the check that the new member is the person's own.
     whose New devices list reads every paired computer's alerts.
 
   Partly built: the addresses, the read route, the direct-pairing alert, the
-  alerts in the paired browser, the window and the phone, and the phone push
-  with its setting, and the hub telling its own devices about a member's
-  window it admitted. Not built: the hub telling its own window about a
-  spoke or standby it added. The phone push has run only in tests; a real phone is a
-  maintainer check.
+  alerts in the paired browser, the window (on both the hub and spokes) and the
+  phone, the phone push with its setting, the hub telling its own devices about
+  a member's window it admitted, and the hub alerting its own window and
+  connected devices when a spoke or standby is added (including stand-in
+  handback). The phone push has run only in tests; a real phone is a maintainer
+  check.
 
 - **Confirm new members (optional).** A spoke can turn on a setting that
   holds each new member at status-only until the person confirms it, after
@@ -1798,24 +1937,31 @@ the check that the new member is the person's own.
 A peer grant names:
 
 - whether A may delegate work to B, and into which of B's Projects;
-- the mode and the highest posture B will run that work at (Work ask-first,
-  Code approval-gated, or Plan read-only; Full access only when an owner chose
-  it for that peer and Project with a fresh unlock, and only where B's own
-  Project allows Full access);
+- the mode and the highest level B will run that work at (any level a thread
+  runs at: Plan, Ask first, Accept edits or Auto; Full access only when an
+  owner chose it for that peer and Project with a fresh unlock, and only where
+  B's own Project allows Full access);
 - which provider profiles on B that work may use;
 - whether A may read B's status;
-- whether A may list and message B's tagged threads (the Message item, see
-  [Messaging between members](#messaging-between-members)); and
-- whether A may read open Work and Code thread status or transcripts in named
-  Projects on B (`readThreads`, with depth `status` or `status-and-text`,
-  bound to A's identity key fingerprint when granted; absent is off, never in
-  the full-member grant, changed only on B, and dropped on key swap). The hub
-  keeps no peer grants, so it holds its own `readThreads` Project list and
-  depth for full members, editable in Settings and via `octant hub read-threads`.
+- whether A's agents may read open Work and Code thread status or transcripts
+  on B (`readThreads`: named Projects or all of them, with depth `status` or
+  `status-and-text`, bound to A's identity key fingerprint; in the full-member
+  grant for all Projects with text, changed only on B, and an explicit empty
+  list is off); and
+- whether A's agents may start and steer threads on B (`threadActions`: named
+  Projects or all of them; in the full-member grant for all Projects), at the
+  grant's level, fenced below Full access (see
+  [Messaging between members](#messaging-between-members)).
 
-The full-member grant lets A read B's status, message B's tagged threads, and
-delegate into every Project on B, at Work ask-first or Code approval-gated
-(never Full access), with B's default provider profile. For a guest it is the ordinary paired-device
+The hub keeps no peer grants, so it holds its own read-threads Project list
+and depth for full members, editable in Settings and via `octant hub
+read-threads`, and its own **Agents from other computers** switch.
+
+The full-member grant lets A read B's status, read and act on B's Work and
+Code threads, and delegate into every Project on B, at Ask first (Work
+ask-first, Code approval-gated), with B's default provider profile. B's person
+may set the grant's level to any level a thread runs at, and Full access for
+named Projects or for all of them in one choice. For a guest it is the ordinary paired-device
 authority in every Project on B, including answering B's approvals the way a
 paired phone does today. A browser guest reaches a spoke the way
 [decision H15](#decisions) settles.
@@ -1823,13 +1969,53 @@ paired phone does today. A browser guest reaches a spoke the way
 **Delegation.** An agent on spoke A delegates by asking A's host for a remote
 child run on B. A's host checks A's own rules first (the parent thread's mode
 and authority, and that subagents are allowed), then sends B a signed request
-naming the target Project, the task, and a narrowed authority. A thread that
+naming the target Project, the task, and a narrowed authority.
+
+The agent may name the helper's level, and a provider, model and reasoning
+level, as for a helper on A (maintainer decision, 2026-12-07). The level is at
+most the parent's own and the grant's: A refuses one above the parent's before
+anything is sent (`level-above-parent`). A reads B's grant from the answer
+that lists what its agents may do on B (`mayDo`), refuses a level above it in
+its own words, and without a named level sends the lower of the parent's and
+the grant's; a named level is never run lower. B still checks the grant before
+any side effect and refuses one above it; when B gave A no such answer, A
+lowers an unnamed level once to the level B's refusal allows. Both level
+refusals hold the hard line that a remote client never exceeds what the person
+allowed. Every refusal from B reaches the agent in the same words, whatever
+its reason, except that B is not accepting new work, which changes no
+grant. A provider's id means nothing on B, so A
+sends its kind. With no provider named, B runs the helper on the Project's
+default provider, as a new thread there starts. A named provider kind runs on
+the first enabled provider of that kind in B's person's provider order whose
+catalog holds the named model, or any model when none is named, and whose
+Project provider policy allows it, at that model (or its first allowed one)
+with the reasoning level as the model's option, so a helper may run on another
+provider than the default (maintainer decision, 2026-12-09). That provider
+must still take helper runs. Only a grant that names the provider profiles A's
+work may use keeps the helper on the Project's default provider, and a model
+only another provider offers is then refused (`profile-not-granted`, hard
+line: a remote client never exceeds what the person allowed). A model no
+provider there may run is refused
+(`provider-unavailable`, hard line: providers fail closed). A Code
+helper may name no Project: A sends B the remotes of the parent's checkout
+with the Project list request, B marks each Code Project whose checkout shares
+one (`sameRepository`), and A sends the helper to the one marked Project,
+refusing when there are none or several, naming the ids to choose from and
+asking for `targetProjectId`, with only the Projects' ids, since
+their names are B's text and reach the agent only through `capabilities`. The remotes
+go only to the member named, each without the user name, password, query and
+fragment a clone made with a token names in its URL. Waiting on siblings, structured output and the
+parent's conversation stay refused for a helper on another member. A B on an
+earlier build refuses a model or a new level as invalid, which A tells the
+agent as "That computer does not answer this yet". No new event records this;
+the delegation's own records carry it. A thread that
 has read outside content meets the same rule as a helper on its own host
-(maintainer decision, 2026-11-13): at Full access it hands work on unasked;
-below Full access it needs its person's one answer for the thread, the same
+(maintainer decision, 2026-11-13): at Full access, and outside Strict at any
+level but Plan, it hands work on unasked; under Strict below Full access it
+needs its person's one answer for the thread, the same
 journaled `delegation` answer (`thread.standing-answer-recorded@1`) a helper on
 A asks for, so one answer covers both kinds of helper; Plan stays refused
-(`parent-tainted`). A Work thread below Full access asks through the host's
+(`parent-tainted`). A Work thread under Strict below Full access asks through the host's
 approval card, as for a helper on A; a Work routine run, which nobody can
 answer, is still refused. B then:
 
@@ -1848,9 +2034,97 @@ answer, is still refused. B then:
 A delegated thread on B belongs to B: it appears in B's sidebar and board, and
 only a person can mark it Done there. A's thread shows the remote child's
 state as read through B, and cancelling the parent asks B to interrupt the
-child. B answers for the turn the request started: a follow-up a person runs on
-that thread is neither the result A receives nor something A can interrupt. A
-guest never receives delegated work.
+child. A's agent reads the child through `octant_agents`: `status` lists the
+helpers its own thread sent, and `wait` on a request id reads B and returns the
+framed result once A marked the thread; another thread's request id answers as
+not found, and nothing is sent to B for it. A result A records, or a fixed
+notice that the child failed, also starts one delivery turn in the thread that
+sent it, as for a local helper
+([Agent runs](agent-runs.md#delegation-and-managed-child-runs)); one `wait`
+already handed back starts none. A's agent may also cancel its own thread's
+child with `octant_agents` `cancel` and the request id, over the same cancel
+route; another thread's id answers as not found and nothing is sent, and a B
+that cannot be reached, or does not yet know a request still awaiting its
+acceptance, leaves the cancel owed for the poll to send (`cancel-pending`): the
+helper will be cancelled, and may start and run briefly first. A start or
+follow-up whose cancel was asked is never resent, so the same `delegate` or
+follow-up again is a new request. Only the member that sent a delegation may cancel it; a cancel that
+reaches B while the child is still starting waits for the start, and a cancel
+B already carried out, sent again after a lost answer, answers `cancelled`
+again and interrupts nothing more. A's agent
+may send its own thread's child a follow-up with `follow-up` and the request id
+(at most 4,096 characters), over a signed follow-up route. A first applies
+the rules a new delegation from that thread meets, judged now, and refuses a
+follow-up whose helper would run above the parent's current level
+(`authority-above-parent`). B checks the peer
+grant and that the thread is one it started for A, steers the message into the
+delegated turn while it runs (as host-relayed words whose text names them the
+delegating agent's, not a person's on B or B's host: no steer source names
+that agent; the words sit inside a frame with every angle bracket and
+ampersand escaped, so they cannot close it or pass for a line B wrote, and
+B's transcript shows them as sent by the agent that delegated the task), and starts a new turn on a finished thread at
+the delegated level, under a new request id that reports back to A as a new
+result. Only that new turn counts against B's cap on open delegations; a steer
+joins a turn that already runs and takes no room (A, too, sends a follow-up
+to a running helper while it holds its own full count, since a steer adds no
+delegation), a B making room for that new turn never forgets the delegation
+it continues, and a B with no room answers
+`too-many-open-delegations`, which A takes as decided (nothing started) and
+tells its agent in those words. A B with Work turned off refuses a Work steer
+as it refuses a new turn. That turn is one billed turn on B, under B's sign-ins and never one
+that refuses helper runs. B starts no new turn on a thread its person marked
+Done, put away or archived (`thread-closed`): a peer's follow-up never reopens
+it. A keeps the new id before it sends, so a lost answer, or a B that says to
+try again (408, 429 or a 5xx), leaves the turn found by A's poll, and the same
+follow-up sent again to the same helper reuses it (the same words to another
+helper get a new id). Which helper a pending follow-up follows is kept with
+the request in A's delegation state, so after A restarts a resent follow-up or
+start reuses its pending id and B applies it once (a follow-up B started is answered as started even after B forgot the delegation it continued), and a pending follow-up with
+the same words is never taken for a start. B remembers
+the follow-up ids it steered (the last 256, in memory), and a resend that
+arrives while the first is still in flight awaits its answer, so a resend after
+a lost answer is not steered into the running turn a second time; after B
+restarts, such a resend may steer again. While the
+delegated turn waits on B's person, B's status names the request: its kind and
+id, and for a question that is not a secret its prompt and options, and a
+question set as B's mode shows it (or that B withheld one it cannot show),
+which A hands its agent only after marking the parent thread, for words it
+hands on alone, held to a local helper's 16 KiB bound: once per question while
+the mark stands, and again if the person clears it. B bounds what it reports
+to the read route's 64 KiB response, sending a question set too large for it
+as withheld. A request B cannot describe within the wire
+bounds gives way to the next one that fits; when none fits, B reports the
+turn waiting on its person with no request named. Only the delegated turn
+counts, and only while it is the thread's newest: a question in a turn B's
+person started is theirs. A's agent may answer such a question with `answer`
+(at most 16,384 characters, as for a local helper; a set only in its own JSON
+shape, checked on A before anyone is asked), over a signed answer route. A
+holds the answer to the gates a follow-up meets (subagents on, the thread not
+paused, and under Strict below Full access a thread that read outside content), refusing
+rather than asking, since B's person has the question's card; and a question
+id the wire does not take answers `invalid-question-id` before anything is
+sent. The
+route's body cap is derived from that bound (16,384 characters at six bytes each
+when JSON escapes them, plus room for the ids), as the follow-up route's is from
+its 4,096 characters, and B reads each route at the cap A sends to; A checks an
+answer's encoded size against it before the person is asked under Strict, and a
+413 from B is a decided refusal, never a B that did not answer. B admits the answer as it admits a follow-up
+(delegated work on, A's grant still covering the Project at the delegated
+level) and takes it only for a question whose waiter is still live and whose
+set B sent in full (a set B's mode cannot show, or the wire could not carry,
+answers `question-set-withheld` and stays B's person's), then
+records it as A's agent (`peer-agent`, naming A and A's thread). B remembers each
+answer it recorded for ten minutes (the last 256, in memory), and the same
+answer resent after a lost reply answers `answered` as the first did; other
+words to a settled question are not a resend. An approval or a
+secret question carries no text and is never answered this way: approvals
+stay with B's person (Authority is checked on the host before any side
+effect), and a secret question with whoever B lets answer, since the journal
+never holds a secret value. A follow-up or answer for another thread's id
+answers as not found and nothing is sent; a member that did not start the
+thread finds nothing on B; a B on an older build answers `remote-unsupported`.
+A follow-up a person on B runs on that thread is neither a result A receives
+nor something A can interrupt. A guest never receives delegated work.
 
 A keeps the request on file before it sends it. If B's answer is lost (a
 timeout, a reset connection, a reply that cannot be read), B may already run the
@@ -1859,7 +2133,12 @@ later read finds B's child by that id, and cancel reaches B the same way. A
 refusal B itself wrote removes the request. A pending request B has no record of
 is dropped once its signature could no longer be accepted; a request B has
 accepted and is still starting reads as starting, never as unknown, so A keeps
-it. Erasing the parent thread stops its remote children and erases what A kept
+it. A missing delegation state file reads as no state; one this build cannot
+read or decode fails the call that needed it and is left as it is, so a save
+never overwrites delegations A still owes, on every platform. The failure names
+the file and says to repair or restore it, or move it aside to forget the remote
+helpers it records; a thread purge it stops shows those words
+([Thread data](thread-data.md)). Erasing the parent thread stops its remote children and erases what A kept
 of them, a result included; a read for them then answers as unknown. If B could
 not be reached for that stop, A keeps only the request id and target, no task,
 result or thread, and asks again until B answers or a day has passed.
@@ -1878,29 +2157,34 @@ mark is built, as a `project.code-delegated-code-changed@1` event the
 host's person sets from the Project overview and a device the hub
 introduced is refused; the receiving Code thread, the listing route, a
 Code parent sending Code work, Stop reaching the remote child, and the
-refusal to move a delegated Code thread are built; the three-host smoke
-for a Code delegation and a real-provider run are not yet exercised). A
+refusal to move a delegated Code thread while it is limited are built. The
+three-host smoke exercises the handoff with a simulated child. A run through
+the receiving Code runtime and a real-provider run remain to be verified). A
 delegated Code thread runs on the first turned-on provider in the person's
 provider order, at the first model in that provider's catalog order the
 Project's provider policy allows (whitelist and EU/ZDR tags alike), as the
-composer preselects, and a request naming a provider profile is refused.
+composer preselects, unless the agent named a model (above); a request naming
+a provider profile is refused.
 Its branch is
 `octant/delegated/<slug>-<request id>`, made from the marked remote and base
 branch. A pull-request outcome names its base as the `owner/repository` the
 marked remote points at; when that remote names no GitHub repository the
-request is refused before any thread is made; any other outcome keeps the Project's own identity as its base. The sender's grant and the
-Project's mark are checked again immediately before the provider turn
-starts. The delegating member reads the thread's state, and on completion
+request is refused before any thread is made; any other outcome keeps the Project's own identity as its base. The sender's grant is
+checked again immediately before the provider turn starts. The delegating member reads the thread's state, and on completion
 is told the changes are on the thread's own branch on this computer; the
-thread's text stays here. A Code Project takes delegated work only once
-marked, because a Code thread needs a
-managed worktree and a delivery target a person confirmed. B offers Code for a
-Code Project only after its person marks that Project as accepting delegated
-Code work, which records the delivery target they confirmed (the remote, base
-branch and outcome). A delegated Code thread is a managed thread on a branch
-named from the request id, the way a routine names its branch, approval-gated
-at most (Full access only under the owner rule above), and marked as having
+thread's text stays here. Every active Code Project takes delegated Code work
+(maintainer decision, 2026-12-07). One its person marked as accepting it keeps
+the delivery target they confirmed (the remote, base branch and outcome); any
+other delivers the delegated branch itself (`local-implementation`), made
+from the checkout's `origin` (else its only remote) and that remote's default
+branch as the clone recorded it, and is refused (`project-unavailable`) when
+the checkout names neither. A delegated Code thread is a managed thread on a branch
+named from the request id, the way an automation names its branch, at the
+level the sender's grant allows (Full access only under the owner rule above;
+under Strict on B's Project, asking first at most), and marked as having
 read outside content from its first turn, because its task is a peer's text.
+A follow-up turn runs at most at the level the delegation was accepted at:
+one on a thread B's person raised above it is refused.
 A's agent lists the members that take delegated work and the Projects each
 accepts through a read-only route B filters by its peer grant, with titles
 and no paths. B bounds the listing it sends (names cut to 200 characters,
@@ -1909,76 +2193,189 @@ cannot make the asker drop the member. The names are another member's
 text: A marks the asking thread as having read outside content before its
 agent sees them, frames them as data, and withholds the listing when that
 mark cannot be recorded. Cancelling the parent cancels the remote Code child as it does a
-Work child, and a delegated Code thread cannot move, as a delegated Work
-thread cannot.
+Work child. On `octant_agents` and the native harness `delegate` tool,
+capabilities report `remoteDelegation` honestly; a request naming a member
+carries `targetProjectId` for Work (missing answers
+`remote-delegation-project-required`), a request asking above the clamp refuses
+with the allowable posture rather than running narrower, target refusal wording
+is not echoed verbatim to the model, and `wait` polls at most every five
+seconds. A delegated Work or Code thread moves only under a Full access
+grant; below one it is limited to the sending computer and cannot move
+([Moving a thread](#moving-a-thread-to-another-member)).
 
 ### Messaging between members
 
-An agent's thread on one member can message a running thread on another
-member, so agents on the person's computers can coordinate, whichever provider
-each runs. It extends the one-host channel in
-[Architecture: agent-to-agent messaging](thread-messaging.md#agent-to-agent-messaging-and-sibling-reads):
-everything that rule says holds on each host, and this section states only what
-changes when the two threads live on different members. Delegation hands work
-to another spoke; a message hands text to a thread that already runs there.
+An agent's thread on one member reads, starts, messages, steers and stops Work
+and Code threads on another member, whichever provider each runs, with the
+same `octant_threads` actions it has on its own computer
+([Architecture: agent-to-agent messaging](thread-messaging.md#agent-to-agent-messaging-and-sibling-reads)).
+Delegation hands a task to a helper there; these actions work with threads
+that already run there, or start new top-level ones. There is no per-thread
+tag and no Message item: the grant below decides. Chat stays out, as on one
+computer.
 
-**The tag.** A Code thread takes part only when a person turned on **Reachable
-from my other computers** for it, in the thread's header menu and its row's
-context menu, on the host that owns the thread (a window there, or an owner
-device after a fresh unlock). It is off for every thread by default; an agent,
-the hub, and a peer cannot turn it on; and turning it on or off is journaled on
-that host as `thread.member-reachable-set@1` with its principal. A thread that
-is completed, archived, deleted, or in Plan keeps its tag but takes part in
-nothing until it is active Code outside Plan again. Both ends need the tag: a
-thread may send to another member only while it is tagged itself, so the
-person opted in on both sides and the recipient can always answer. Turning the
-tag on also turns on the thread's **Wake when a message arrives** switch,
-which can then be turned off on its own (see
-[Waking an idle thread](#waking-an-idle-thread)).
+**Every request is a signed member request.** The asking member A sends each
+read and action to member B directly, over B's pinned private listener, signed
+with A's identity key the way delegation is. The hub carries none of it, and
+nothing goes through a relay or any service Octant runs.
 
-**Who.** Spokes, the hub's own threads (the hub is also its own spoke), and a
-standby's own threads may send and receive; a guest runs no agents and does
-neither. Only Code to Code, as on one host: Chat, Work, and child runs neither
-send nor receive across members, and a delegated thread on B takes part only if
-a person tags it.
+**The grant (amended 2026-12-08).** B's peer grant for A holds two items for
+this: **Read threads** (`readThreads`: its Projects or all of them, and depth
+`status` or `status-and-text`) and **Start and steer threads**
+(`threadActions`: its Projects or all of them). The full-member grant
+(decision H2) holds both, in every Project, with depth `status-and-text`. Both
+items are bound to the member's identity key fingerprint when granted, and
+a swapped key ends them. A grant stored before the two items existed reads
+them as on while its other items still match the earlier full-member grant,
+the rule Move in already follows; an explicit empty list is off. Any change
+B's person makes to such a grant, and the first roster B installs after it,
+first writes both items out, bound to the key the held roster names: so
+changing only the level keeps them on, and a newer roster that swaps the key
+ends them as it ends items granted since. B's person narrows or removes either
+per member in Settings → Hub, and the hub has its own switch for its members,
+**Agents from other computers**, on by default, under which they act at Ask
+first and fenced. A spoke keeps no grant for the hub until its person shares
+something with it, as with thread reads: turning Start and steer threads on
+for the hub there lets the hub's agents act at Ask first, and the person
+sets their level as for any member (decision 4 lets the grant hold any
+level). A grant with no delegation item, as the hub's is, keeps that level
+on the Start and steer threads item, so setting it never gives the hub
+helpers there. Rolling back: a build from before Start and steer threads
+existed reads the hub state strictly and cannot read a grant that holds it,
+so moving back to such a build drops the link, the roster and the grants,
+and the computer joins again. No later build can change how an older one
+reads its state. From this build on, the state loader drops a peer grant
+item, or a Start and steer threads field, it does not know before decoding,
+as it drops an unknown hub grant item, so a later rollback to this build
+keeps the link and loses only what it cannot enforce.
 
-**The Message item.** A peer grant gains one item, **Message**: member A may
-list B's tagged threads and send them messages. It is in the full-member grant
-(decision H2), because the tag, off by default, is the consent that matters,
-and the item only says which members may use it. A spoke also holds a peer
-grant for its hub whose only item is Message, ticked at join and changeable
-there, so the hub's own threads can take part. Rationale: a compromised hub can
-already introduce a fake member that gets the full-member grant, so this adds
-no power a compromised hub lacked; a spoke that wants none unticks it.
+**The ceiling.** The grant's level is any level a thread runs at: Plan, Ask
+first, Accept edits, Auto or Full access, where Full access names Projects or
+covers all of them in one choice. The full-member grant starts at Ask first. A
+thread A's agent starts or acts on runs at most at the lower of the calling
+turn's level, which A sends, and the grant's level for that Project. A launch
+naming a higher level is refused, since nobody on B can be asked, and a target
+thread already above the ceiling is refused. Neither shows a card. After B's
+person lowers the grant, nothing A's agents started on B runs above it: each
+such thread above the grant's new level for its Project is set to that level
+at once, as the person's own change on the thread applies, and then any turn
+running on it is stopped, because a turn keeps the level it started with. The
+level changes first, so a send A queued runs at the new level when that turn
+ends. A thread whose level cannot be changed (tried twice, the second time on
+the thread as it then stands), and every thread whose Project the grant no
+longer names, as when the grant is turned off, also has its queue paused, the
+person's own Pause and theirs to lift, so nothing queued runs with no grant
+behind it. B reads the grant again as each thread a launch starts is recorded:
+a thread started above a grant lowered while the launch ran takes no first
+message and is held the same way.
 
-**Finding and reading threads across members (amended 2026-11-29).**
-`octant_threads list` takes an optional `member`, a roster member id. On a
-person-started or coordinator turn, A's host sends B a signed, pinned member
+**The fence.** Below Full access, A's agents change only threads A's agents
+started on B. B records each start as `hub-and-spokes.thread-action@1` on the
+started thread's own aggregate, with `fenced`, before the thread's first
+message, and reads the fence from that record; a start B cannot record sends
+no message. Reads are not fenced. A thread started under a fence works for A
+alone: on B its own `octant_threads` changes and messages only threads A's
+agents started there, and only while B's grant still names their Project and
+the target runs at or below the grant's level there now, and
+launches and forks none, and it reaches no third computer, so
+neither its `octant_threads` nor its helpers go to a member other than A. A
+Full access grant is not fenced. Rationale: a limited grant says which of B's
+threads A may change; without the fence, A could steer every thread the
+person runs there, directly or through a thread it started (hard line: a
+remote client never exceeds what the person allowed).
+
+**Acting.** `octant_threads` sends every action on a remote reference
+`<thread id>@<project id>@<member id>` (`send`, `interrupt`, `organize`,
+`update`, `configure`, `queue` and `pending-requests`) to B's
+`POST /api/hub/peer/threads/act`, and `launch` with `member` and that
+computer's `projectId` starts top-level threads there. `transfer` and
+`attach` name the caller's own files or thread and stay on one computer. The
+body limit is 512 KiB, enough for a message of 120,000 characters in any
+script. A's host checks its own caller first (mode, Plan, the profile, and
+Strict: under Strict on the calling thread every write asks the person there
+first, with the card the same write shows on one computer, and a `queue` or
+`pending-requests` read counts against the turn's read cap), and B checks the
+grant, the Project, the ceiling and the fence before any side effect, then runs the action through the same Work and Code thread actions a
+Work turn uses on a thread in another Project, as B's host scope. Strict on
+the target thread, or on the Project a launch starts in, or any other ask, is
+refused as not approved. Listing or reading a thread's queued messages or
+pending questions (`queue` and `pending-requests` with `list` or `read`)
+returns its text, so B admits it as a read, exactly as `/threads/read`: Read
+threads at `status-and-text` for the Project, an open thread, and no managed
+connector history (hard line: nothing leaves unless the person sent it or
+chose where it goes). Such a read is not fenced and not held to the level. A Project
+with a provider rule takes no action, as it answers no read: B cannot verify
+which model A's thread runs, and what the action returns would leave for a
+provider the Project's rule does not name (hard line: nothing leaves unless
+the person sent it or chose where it goes).
+
+**What crosses back.** A message B delivers marks the receiving thread with
+`thread.external-content-ingested@1` and arrives framed as data, under a host
+sentence that names an agent's thread on A. B's answer, with each reference
+rewritten so A can act on it next, is text another computer wrote: A marks the
+calling thread the same way before returning it, and frames it. Every
+refusal before the action runs (the grant, the Project, the ceiling, the
+fence, an unknown thread) answers `unauthorized` in the same words, so no
+refusal confirms a thread exists. An admitted action's answer, a refusal from
+B's own thread actions included, is B's host's answer and reaches the model
+only framed as data.
+
+**A member that does not answer.** A call to a member that does not answer
+returns `unreachable` at once, and nothing queues on either side. A member
+that does not know the route answers `"That computer does not answer this
+yet."`. An action may take up to two minutes to answer, since a launch of
+several worktree threads there takes far longer than a read, and its answer
+may be up to 512 KiB, the route's own limit. When the request went and no
+answer came in time, A says the action may have run there and to list that
+computer's threads before trying again, never that it is unreachable, so an
+agent does not start the same threads twice.
+
+**Records.** B journals each action it was asked for as
+`hub-and-spokes.thread-action@1`: the member, the action, the Project and
+thread, and done, refused or failed. A refusal goes on the asking member's
+own stream, never on the stream of the thread it names, which need not
+exist. A journals each one its thread sent as
+`thread.member-action-sent@1` on that thread: the member, the action, and
+done, refused, unreachable, unsupported or failed. Neither carries a message,
+title or any other text. A grant change is
+`hub-and-spokes.thread-actions-grant-changed@1` on the membership stream. A
+thread A's agent started reads "Started by an agent on ‹A›" in B's rows and
+pane header.
+
+**Finding and reading threads across members (amended 2026-12-08).**
+`octant_threads list` takes an optional `member`, a roster member id. On any
+running turn with the wider view, A's host sends B a signed, pinned member
 request (`POST /api/hub/peer/threads`), and B answers with its open Work and
-Code threads in the Projects B's `readThreads` grant names for A (or the hub's
-own `readThreads` list when B is the hub), dropping any Project that carries a
+Code threads in the Projects B's Read threads grant covers for A (or the hub's
+own read-threads list when B is the hub), dropping any Project that carries a
 provider rule because B cannot verify the remote asking thread's model. Rows
 use the shared active-work row builder (at most 32, newest first, no PR or
 issue titles) and remote references `<thread id>@<project id>@<member id>`.
-With depth `status-and-text`, A may also `read` a remote reference via
-`POST /api/hub/peer/threads/read` (A taints the calling thread with
+`list` without `member`, on any turn with the wider view, names each member,
+whether it answered just now, and `mayDo`: what B's grant lets A's agents do
+on B, as B answers it (`POST /api/hub/peer/threads/grant`): Read threads with
+its Projects and depth, Start and steer threads with its Projects, level and
+the Projects where it is Full access, and the agent profiles a helper there may
+run. B answers from A's own grant only and names no thread and no other
+member's grant. A member from before that route stays listed without `mayDo`,
+so the agent can choose a Project, level and profile B will take before it
+sends. With depth
+`status-and-text`, A may also `read` a remote reference via
+`POST /api/hub/peer/threads/read` (A marks the calling thread with
 `thread.external-content-ingested@1` and frames the body as data before
 returning it, journaling `thread.sibling-observed@2` with `targetMemberId`).
 B shares transcript text only when it can verify the absence of managed
 connector history. The member signature proves the identity of the other
 host, and connector sharing is granted to a specific provider account
 ([Hard lines](../architecture.md#overview-and-principles)).
-With either `status` or `status-and-text`, A may `wait` via a bounded loop of
+With either depth, A may `wait` via a bounded loop of
 `POST /api/hub/peer/threads/state` reads (which return `working`, `waiting`,
 `idle`, or `done` plus the newest completed turn id and timestamp when
 present). B rate-limits per member, journals `hub-and-spokes.threads-read@1`
 without transcript text or titles, and collapses missing grants, provider-ruled
 Projects, connector history it cannot share, and unknown threads into one
-uniform `unauthorized` refusal. An
-offline member marks `list` `unreachable: true` and returns `unavailable` for
-`read` (nothing cached); an older host answering 404/405 returns `"That
-computer does not answer this yet."`. `send` continues to require the
-local/tagged messaging rules below.
+uniform `unauthorized` refusal. An offline member marks `list`
+`unreachable: true` and returns `unavailable` for `read` (nothing cached).
 
 **Cross-host thread finish waits (amended 2026-11-29).** A person on member A
 may arm a one-shot `thread-finished` follow-up or routine wait watching a
@@ -1997,105 +2394,13 @@ the wait `unavailable` ("cannot be checked") and starts nothing. An older member
 refusing `/api/hub/peer/threads/state` with 404/405 fails arming with `"That
 computer does not answer this yet."`.
 
-**Sending.** A's host admits the send under the local rules (Code, not Plan,
-the profile names `octant_threads.send`, at most four recipients, a 64 KiB
-body, eight messages waiting per sender), journals `agent.message-sent@1` with
-the remote recipient's reference, and keeps the body in its own store. It then
-sends B a signed member request (`POST /api/hub/peer/messages`) over B's
-pinned listener, signed with A's identity key the way delegation is. B checks
-that A is in the roster it holds, that A's peer grant carries Message, and that
-the recipient is an active tagged Code thread. If all hold, B journals
-`agent.message-received@1` on its own `agent-message` aggregate with principal
-`peer:A`, the sender's remote reference, and an opaque reference to the body in
-B's store, and answers `accepted`; A journals `agent.message-forwarded@1` and
-deletes its copy of the body. Any other answer is `unauthorized`, in the same
-words for every reason, and A journals `agent.message-refused@1`. B holds at
-most eight waiting messages per remote sender thread and 32 per member; past
-either, it refuses until a turn carries some.
-
-**A member that cannot be reached.** A message B has not answered stays
-waiting on A. A sends it again with backoff while the member is unreachable,
-until B answers or the 24-hour deadline passes, when A journals
-`agent.message-expired@1`. Every try carries the same message id, and B keeps
-one message per id, so a lost answer never doubles a message. Rationale:
-Architecture says nothing queues offline work for another host. A message is
-not work: it carries no authority, starts nothing, and B decides afresh when it
-arrives. Waiting on the sender is what the one-host channel already does, so
-this is the same rule with a network in between.
-
-**Delivery on B.** Delivery follows the one-host rule on B. When the
-recipient's next Code turn assembles its context, B rechecks that the recipient
-is still active and tagged, that A is still in the roster, that A's grant
-still carries Message, and that A has not withdrawn the message (below), and
-refuses otherwise. A delivered message marks the
-recipient with `thread.external-content-ingested@1` under the source label
-`member-message` and joins the turn as one context block: a host sentence that
-names the sending member and the sender's remote reference, then the body
-inside the shared external-data frame. A message grants no authority on B and
-never answers an approval there; the only turn it can start is the wake turn
-below. The agent on B replies by sending to the reference in that sentence.
-
-#### Waking an idle thread
-
-Waking follows the one-host rule in
-[Architecture: agent-to-agent messaging](thread-messaging.md#agent-to-agent-messaging-and-sibling-reads):
-a message to an idle thread whose **Wake when a message arrives** switch is on
-starts one bounded, `agent`-initiated turn there. Across members, only these
-parts differ:
-
-- B starts the wake turn when it accepts the message, and the turn's host
-  sentence and the thread's row name the member that woke it. The turn is
-  journaled with the initiator kind `member-message`.
-- The hop count travels in A's signed request, set by A from its own record.
-  B cannot check it, so a member that sends a false count is still held by
-  B's one-at-a-time and hourly bounds, which B counts itself and which cover
-  local and member messages together.
-- Turning the tag off stops new wake turns from members, as turning off the
-  wake switch does.
-
-Rationale: a compromised member could otherwise turn one message into
-unbounded turns on B. B's own bounds cap what it can spend there without B
-having to trust anything A counts.
-
-**The sender's end after B accepts.** The one-host rule rechecks the sender at
-delivery. Across members B cannot see the sender, so A tells it. When a
-sending thread stops being eligible (it is completed, archived, deleted, or
-purged, or a person turns its tag off), A sends B a signed member request
-(`POST /api/hub/peer/messages/withdraw`) naming every message from that thread
-that B accepted and has not yet delivered. B refuses each one at once, deletes
-its body, and sends the `refused` receipt back. A withdraw that cannot reach B
-is sent again with the same ids until B answers or the message's 24-hour
-deadline passes. A thread that only dropped to Plan withdraws nothing, because
-Plan stops a thread from sending, not from having sent. Rationale: if B asked A
-before every delivery, delivery would depend on A being online, and waiting for
-an unreachable member would no longer work. The cost is a window: while A
-cannot reach B, B may still deliver a message whose sender A already closed.
-That message is unchanged text the sender wrote while it was eligible, framed
-and tainting, so the window exposes nothing the person had not allowed when it
-was sent.
-
-**Receipts.** B sends `delivered`, `acknowledged`, `refused`, and `expired`
-back to A as signed member requests (`POST /api/hub/peer/messages/receipts`)
-that name only the message id. A records them on its own message, so the
-sender's `receipts` reads the same states as on one host, plus `forwarded`. A
-receipt that cannot reach A is sent again with the same id until A answers or
-a day has passed; a receipt A cannot match to a message it sent is dropped.
-
-**Leaving and revoking.** When B's person unticks Message for A, removes A, or
-B sees A's removal in a newer roster, B refuses every waiting message from A at
-its next delivery check, and every new one. Turning off a thread's tag makes B
-refuse messages to it the same way. On A, messages waiting for a member that
-left the roster are refused at the sender's next send. The hub never carries a
-message: members reach each other directly, as for delegation, and the hub only
-introduces them.
-
-Rationale: tagging threads rather than whole Projects lets a person open one
-long-running coordinator on each computer without exposing every thread there.
-Reusing delegation's signed member request gives each message a sender
-identity checked against the roster and a receiver that keeps the final say,
-so no host trusts another more than the hub-and-spoke rules already allow.
-
 ### Moving a thread to another member
+
+**Scope update (2026-12-11):** Cross-member thread moving is **retired** under
+the simpler one-person linked-machine model
+([Architecture: Security and authority](../architecture.md#security-and-authority)).
+Continuing Code work on another computer uses Git branches directly. The
+section below is retained for anchor compatibility and historical context.
 
 A person about to shut down or restart the computer a thread runs on can move
 that thread to another of their computers and carry on there. The move happens
@@ -2111,21 +2416,96 @@ dies or loses power without warning hands nothing over; that would need a
 continuously updated copy on another member, and threads are in no replica
 log.
 
-**Who starts it.** Only a person, and for one thread only from that thread's
+**Who starts it.** A person, and for one thread only from that thread's
 Environment tool: its Computer card lists the member computers, and the move
 sheet states what moves, what stays, and that the source is erased
 ([Moving a thread: screens](#moving-a-thread-screens) shows the
 screens). No header menu, row menu, or command palette entry moves a thread.
 [Prepare to shut down](#prepare-to-shut-down) is the one host-wide entry,
 for many threads at once. An owner device acting on the source host uses the
-same Environment view. An agent, a routine, the hub, a standby, and a peer
-cannot start a move or a handover, and no tool offers either.
+same Environment view. A routine, the hub, a standby, and a peer cannot start
+a move or a handover.
 
-**Every move is an owner act on the destination** ([decision H20](#decisions)).
-The destination accepts a move only when it carries a fresh unlock, of the
-own-unlock class (an administration session never covers it), from an owner
-device on the destination's own owner list, and only when the destination's
-peer grant for the source has the **Move in** item. Move in is in the
+**An agent asks; the person moves.** A Work or Code thread's own running
+turn may ask to move its thread with `octant_threads` `move`, naming a member
+computer, that computer's Project, and what is left to do there (at most
+120,000 characters). It is offered while the host is in a hub with another
+member to move to, in Plan too, since asking moves nothing. The request is
+journaled as `thread.move-requested@1` and shown above the thread's composer
+as a proposal card, in a window and on a paired phone alike: **Move** accepts
+the agent's suggestion, **Keep here** declines it, and the move sheet chooses
+any other computer, which accepts the request too. Each names the request
+the card showed, and a request the agent has since replaced is refused, so
+the destination never runs text the person did not see (hard line: nothing
+leaves unless the person sent it or chose where it goes); a move that names
+none, as Prepare to shut down's, carries no agent text and ends the request. An accepted move waits for
+the turn to end, and for any message the person queued before accepting,
+which runs here first; a message the person writes before then cancels it,
+since the person is still working with the thread here. The card names the
+computer and the Project there, by the name that computer gave it when the
+agent asked or else by its id, and shows the agent's text whole before the
+person accepts. Anyone who may answer the
+thread's approvals answers the card, a phone paired at Approve and steer
+included, on a thread its window shows; an agent's grant never does. The
+journal names who answered: the request's acceptance or decline, and a limited
+thread's adoption, carry a paired device's own id, never the person here. Once the
+move commits, the destination starts one turn with that text, or a fixed
+sentence when there is none, marked as external content and framed as data
+the agent reads as its own earlier note, never as the person's instruction.
+The note stays with the move until a turn is admitted, since the source has
+already erased the thread: a busy thread is offered it again every 15
+seconds and at the next start, and when this host will not start the turn
+(Work turned off, say) the thread's card keeps the note for the person until
+they dismiss it. Either outcome is journaled as `thread.move-continued@1`,
+naming the sending member's move as its cause. The offer carries
+the thread's level on the source, and the thread opens there no higher than
+that level and, when limited, its grant's: in Plan when either is Plan, else
+at Ask first (hard line: a remote client never exceeds what the person
+allowed). A person's own move starts no turn. The tool refuses a thread that is archived, limited to
+another computer (below), already moving or held, and any call but the
+thread's own running turn, a helper's included, since a helper has no thread of
+its own. None of these is a limit the person set: an archived thread is not
+there to move, a moving one is already going, and only the thread's own
+running turn speaks for it (hard line: authority is checked on the host
+before any side effect, and no caller exceeds what the person allowed). A
+turn a device paired below Full, or one the hub introduced, started is
+offered no `move`, since such a turn takes no thread action at all (hard
+line: a remote client never exceeds what the person allowed).
+
+**A move goes on Move in; an owner's unlock makes it the person's own**
+([decision H20](#decisions)). The destination accepts a move only when its
+peer grant for the source has the **Move in** item. With a fresh unlock, of
+the own-unlock class (an administration session never covers it), from an
+owner device on the destination's own owner list, the moved thread is the
+person's own thread there. Without one (**Move without unlock** in the move
+sheet, or an agent's request the person accepted), it arrives as the source's
+grant on the destination allows: under a Full access grant for its Project as
+an ordinary thread, and below Full access **limited** to the source member,
+journaled as `thread.moved-in@2` with that level before it opens. Its level
+is the one the source's **Start and steer threads** item gives there, and
+it lands only in a Project that item names: any other answers
+`no-eligible-project`, since only the source's agents act on a limited
+thread (hard line: a remote client never exceeds what the person allowed).
+A limited
+Work thread opens at Ask first, and a Code thread approval-gated, or Plan
+under a Plan grant; it carries [the fence](#messaging-between-members) exactly as a thread
+the source's agents started there, so only the source's agents act on it.
+Its cards say which computer it works for and at what level, and **Make it
+mine**, from a person on the destination (a window there or a device paired
+at Full; never an agent's grant, a device paired below Full, or a device
+another computer's person reached it with), lifts the fence, since it makes
+the thread the person's own (hard line: a remote client never exceeds what
+the person allowed). A
+limited thread cannot move on to a third computer; the refusal is
+`delegated`. Both the limited level and this refusal hold the same hard line:
+a remote client never exceeds what the person allowed. Whatever its level,
+a thread that arrives without an owner's unlock is marked as outside
+content under the source label `moved-thread`, a Chat thread included: its
+conversation is text no owner here confirmed, and the mark is what holds
+it to the guardrails outside content gets (hard line: a remote client never
+exceeds what the person allowed). A Chat thread has no level
+and no other computer's agent reaches it, so it is never limited. A person on the destination
+can still raise a limited thread's level, as on any thread there. Move in is in the
 full-member grant ([decision H2](#decisions)); a destination with Owners
 unticked refuses every move. Usually the source is itself an owner device, so
 the person touches Touch ID on the laptop they are leaving; a phone that is an
@@ -2137,16 +2517,19 @@ to mark it, and offered the phone.
 A full member's grant stored before Move in existed has no such item. It
 reads as on while the rest of it is still exactly the full-member grant, and
 as off once the person narrowed it, so existing hubs take moves without
-re-joining. Rationale: a member joining now gets Move in, and the owner
-unlock, not the item, is what authorizes a move.
+re-joining. Rationale: a member joining now gets Move in, which alone lets a
+move arrive only as the member's grant allows; the owner unlock is what makes
+the moved thread the person's own.
 
 **The hub as a destination.** The hub keeps no peer grants, so its own
 **Accept moved threads** setting stands where a spoke's Move in item does. It
 is on by default, only a window on the hub turns it on or off (Settings ›
 Hub › Moved threads), and each change is journaled. The hub checks a move's
 sender against the identity key that member joined with, takes moves only
-from a spoke or a standby (never a guest), and still requires the fresh
-own-class unlock from an owner device on the hub's own owner list. Off, it
+from a spoke or a standby (never a guest). With the fresh own-class unlock
+from an owner device on the hub's own owner list the thread is the person's
+own; without one it arrives limited at Ask first, as the hub keeps no grant
+to read a higher level from. Off, it
 answers every move with the same `refused` as a spoke without Move in. A
 host whose hub role is on judges a move only as the hub, as its owner routes
 do: a spoke that turned its hub role on keeps its old link, and the peer grants
@@ -2213,7 +2596,7 @@ waits live in memory only, so a restart ends them and the person asks again.
 
 **Telling the phone a move waits.** When a move starts waiting, the source
 tells its owner phones through the phone notification path it already uses for
-a waiting approval ([Mobile maturity: delivery path](mobile-maturity.md#delivery-path),
+a waiting approval ([Mobile maturity: delivery path](mobile-maturity.md#direct-delivery-any-host-and-hub),
 and the [push sender on the hub](#push-sender-on-the-hub) when the spoke ticked
 Push); nothing else is contacted. It sends one notification per wait, never
 one per thread: a Prepare to shut down batch for one destination is one
@@ -2242,7 +2625,7 @@ destination would accept. Confirming from a browser would need the person to
 open the destination's own page, which would then have to read what the source
 holds and hand the source the ticket: a cross-origin read and a cross-origin
 write to the source. Every request that changes something stays same-origin
-(see [Delivery plan](#delivery-plan), Guests and client views). Touch ID and
+(see [Owner devices](#owner-devices), Browsers). Touch ID and
 an owner phone cover the move, so no new credential, origin allowance, or
 related-origin passkey is added for it.
 
@@ -2266,8 +2649,9 @@ its kind never converts:
   repository: a remote the source checkout also has, and a base commit the
   destination holds or fetches with its own Git identity.
 
-A move is refused for a thread delegated to this host by a peer (it belongs to
-that delegation), a thread with a running turn, a thread waiting on the
+A move is refused for a thread limited to another computer (delegated here
+below a Full access grant, or moved in limited; `delegated`, hard line: a
+remote client never exceeds what the person allowed), a thread with a running turn, a thread waiting on the
 person, and a thread with a running child run or a pending remote child run.
 The move sheet offers **Move after this turn**, which waits for the turn to
 end, and **Stop and move**, which stops it and cancels its pending approvals
@@ -2481,7 +2865,7 @@ for Move after this turn.
 - Never: credentials and sign-ins, the provider's own session, remembered Full
   access, session grants and "always allow" answers, running terminals and
   processes, dev-server previews, Browser pages and profiles, device panes,
-  routines, the Reachable tag, Project memory, and Project artifacts (which
+  routines, Project memory, and Project artifacts (which
   [artifact replica sync](artifact-replica-sync.md) carries when it is on).
   The receipt names each one that applied to the thread.
 
@@ -2490,7 +2874,10 @@ for Move after this turn.
 Before the person picks a destination, the Computer card asks each member
 which of its Projects would take the thread
 (`POST /api/hub/peer/thread-moves/projects`, naming the mode and, for Code,
-the source checkout's remotes). A member answers with Project names and ids
+the source checkout's remotes, each without the user name, password, query
+and fragment a clone made with a token names in its URL, as a handover's
+notice names its remote too; hard line: nothing leaves unless the person
+sent it or chose where it goes). A member answers with Project names and ids
 only when its peer grant for the source has Move in; every other sender gets
 the refusal a move would, and a member that does not answer is listed as
 unreachable.
@@ -2667,7 +3054,8 @@ always this computer; a pane's host id only marks a thread as elsewhere and
 refuses it, and the federated paired computers a desktop window reads carry
 Running services and resources, not threads. Handing the `octant://` link to
 the system does not help either: the desktop app registers the scheme, but
-its handler takes only `octant://code/` links and ignores every other one.
+its handler takes only Code links and the Work and Chat `new` and `thread`
+links, each of which opens a thread on this computer's host.
 The destination's own page is the one existing view of its threads, so Open
 there uses it; a view of another member's thread inside this window is not
 built.
@@ -2983,7 +3371,11 @@ this is how it looks.
   Touch ID, **Confirm on your phone** is an outline button, and one sentence
   above the buttons names the phone it means (one that is an owner on the
   destination). A browser passkey does not unlock a move, so no **Move with
-  passkey** button is offered. Cancel sits beside them, and a Code thread has
+  passkey** button is offered. **Move without unlock** is an outline button
+  after Cancel; the same sentence says that without an unlock the thread moves
+  only if the destination takes threads from this computer and, for Work and
+  Code below Full access, works only for this computer's agents there until a
+  person there makes it theirs. Cancel sits beside them, and a Code thread has
   **Hand over instead** as a quiet text button at the sheet's start edge. Focus
   lands on the primary button, Escape cancels, and the unlock prompt is the
   platform's own.
@@ -3146,12 +3538,75 @@ this is how it looks.
     row's choice is named for its thread ("Choice for" and the title), and its
     menu opens on Space or Return.
 
+**Protocol, bounds, and handover mechanics.** Moves cross six `POST` member
+routes under `/api/hub/peer/thread-moves` (`offer`, `chunk`, `finish`, `commit`,
+`status`, `discard`, each naming the move id) and loopback window routes under
+`/api/desktop/hub/thread-moves/` (including `sizes` up to 512 threads measured
+at most four at a time, `shutdown/sizes`, `phone-ask`, `shutdown/phone-ask`,
+`shutdown/handover`, and `remove-kept-worktree`). Move notices and the last 500
+"Moved to" records persist beside move state across restarts. A Prepare to shut
+down batch moves at most 64 threads per owner unlock (to fit the 16 KiB
+owner-challenge body cap), leaving remaining rows for a follow-up unlock. Under
+`stop-and-move`, the source stops the thread and its local and remote children
+and waits up to two minutes (`busy` if still running); delegated rows refuse
+`delegated`. Bulk parts (Chat attachments, completed generated images, retained
+Browser captures oldest-first, and every version of provenance-linked Canvases)
+travel as manifest parts over the chunked transfer under deterministic ids so a
+retried finish records each once. A Code handover builds its commit from a
+throwaway index (never switching the checkout) on the thread branch or a fresh
+`octant/handover/…` branch with `Octant-Handover` and `Octant-Origin` trailers
+and a redacted note (max 32 KiB, no host paths; optional agent summary turn
+capped at two minutes), notifies a chosen destination via
+`POST /api/hub/peer/handovers`, opens on the destination marked `handover-note`,
+and reports back via `POST /api/hub/peer/handovers/continued` (retried at
+startup and every minute until the source erases its frozen copy). A
+`move-waiting` sealed phone notification links to `octant://hosts/<host>/moves`.
+Open there currently opens the destination's web app (or copies its link when
+none is served); opening another member's thread inline inside this window and
+showing turn/commit/`+`/`-` counts beside sizes remain follow-ups.
+
 Rationale: Environment already answers "where does this thread run", so the
 control that changes the answer belongs beside it, and a person looking for
 it in a menu finds the one place that also shows what will and will not
 travel. The dialog is where the consequence is stated, because a move erases
 the source, and the frozen bar keeps that state on screen where the composer
 was, the first place the person would try to type.
+
+### An agent asks to link a computer
+
+An agent asks the person to link another computer with `octant_environment`
+`link`: the person's own words for the computer, one sentence on why, and
+optionally a computer the hub already lists, an address the person gave
+(Tailscale, LAN or loopback, never a guessed one), and a level to suggest. It
+answers `pending` at once and links nothing. The thread shows a card, **Link a
+computer**, above its composer, on a window and on a paired device, the phone
+app included; anyone who may answer the thread's approvals answers it, and an
+agent never does.
+
+The person links the computer the way they always do, in Settings › Remote
+access with a hub join code, with its comparison code and approval on the
+other computer, and chooses its level there; Ask first is the default and
+every level is offered. A computer paired directly with a window is that
+window's, not this host's, so the card cannot name it. The card then offers each computer listed
+since the agent asked (**Linked ‹name›**), with **It did not link** and
+**Decline**. A computer listed before the agent asked is refused as an answer,
+so the card never tells the agent of a link the person did not make. The card
+does not open Settings itself: opening it from a thread would add to the
+first-loaded renderer, which the [initial renderer
+budget](workspace.md) keeps from growing.
+
+The answer reaches the thread as one host turn, started once per card: the
+computer's member id and the level this host gives it (where it keeps one),
+with the computer's own name after it framed as data and the thread marked
+first; or that the person declined, or that it did not link. A thread busy
+with a turn takes it every 15 seconds until the turn ends. One card waits per
+thread: asking again closes the earlier card as cancelled, and so do the
+thread being archived or deleted and this host stopping. The host journals
+`environment.link-requested@1` (the thread and the listed computer it named;
+no address or reason) and `environment.link-answered@1` (the outcome, and the
+computer and level when linked). Plan refuses `link`, because a link changes
+the host. A thread that works for another computer is refused, as for
+`forget` above.
 
 ### Connectivity
 
@@ -3226,7 +3681,10 @@ Its rules:
 - **A closed route table.** The visitor page and its assets, the visitor
   stream, visitor comments, webhook receipt, the device relay, and health.
   Every other path answers 404, and a known path with another method answers
-  405 without reading the body. HEAD and GET never start a run.
+  405 without reading the body. Webhook receipt takes GET, POST, PUT and
+  PATCH for every scheme, since senders sign each of them; HEAD never starts
+  a run, and a GET starts one only at a webhook address, with a signature
+  that passes.
 - **Off at three levels.** The host's own Public entrance switch; each
   spoke's Public (and, for the device relay, Relay) hub-grant item; and each
   link, endpoint, or device. Visitor links and the device relay also have
@@ -3268,7 +3726,9 @@ Its rules:
   stable address across failover. With Funnel alone, a URL names one machine
   ([The public entrance during failover](#the-public-entrance-during-failover)).
 - **Limits.** Each webhook endpoint takes 60 requests a minute and a body of
-  at most 256 KiB, and holds at most 500 queued deliveries or 32 MiB for at
+  at most 1 MiB (the largest common senders send; the queue's 32 MiB, which counts
+  each delivery as its state file holds it, the body as base64 with the headers
+  and query beside it, keeps the hub's memory and state file in check), and holds at most 500 queued deliveries or 32 MiB for at
   most 24 hours while its spoke is away. A visitor link expires after 24
   hours by default and 7 days at most, and is bound to the first browser that
   opens it with its secret, which the spoke itself checks before it binds
@@ -3372,16 +3832,11 @@ inside the transcript itself is not built yet.
   held back with it, and a credential written after one is replaced with the
   word, so no part of its value shows. The stream asks the spoke again every two seconds and
   ends when the spoke refuses. Not built yet: step titles and states.
-- **Comments.** On a comment-only link, a visitor's message lands on the
-  spoke as a **Request** in the thread with **Send** and **Dismiss**. Only
-  the person's Send delivers it, framed as outside content from the visitor.
-  Built: Send journals the thread's outside-content taint first and then
-  hands the person the framed comment to send as their next message there;
-  posting it into the thread from the server is not built yet. At most 20
-  comments wait per link, 4,000 characters each, 10 a minute.
+- **Comments (retired 2026-12-11).** Visitor links stay read-only; posting
+  visitor comments into threads is retired under the one-person linked-machine
+  scope ([Architecture: Security and authority](../architecture.md#security-and-authority)).
   A visitor never answers an approval, changes the model or mode, or acts on
-  the thread. The CLI shows a visitor's text with its control characters
-  replaced.
+  the thread.
 - **Ends.** A link ends when it expires, is revoked, or its thread is
   archived or moves to another member. A spoke refuses to share a thread it
   cannot find or one already archived, and while its person pauses remote
@@ -3404,8 +3859,9 @@ Built for a hub and its spokes (slice 24) and a standing-in standby (slice 26).
   names one of the spoke's endpoints in it, so a webhook routine takes the
   same run-first claims, framing, allowance, busy and output holds, and
   Review/Re-arm as any event routine. The spoke mints the endpoint (Standard
-  Webhooks, GitHub or Stripe signing) and, except for Stripe, which mints its
-  own (below), its secret, shows the secret once, and keeps
+  Webhooks, GitHub, Stripe or signed-body `hmac-sha256` signing) and, except
+  for Stripe, which mints its own (below), its secret, shows the secret
+  once, and keeps
   a log of recent deliveries; rotating gives a new URL and secret and ends the
   old pair at once. The new endpoint remembers the ids it replaced, so a
   routine that named the old one reads the new one without an edit or a
@@ -3418,6 +3874,15 @@ Built for a hub and its spokes (slice 24) and a standing-in standby (slice 26).
   Stripe secret form, and no rotation of another endpoint, any of which would
   clear a secret that is never read back; rotating or removing the shown
   endpoint still clears it.
+- **Who sees an endpoint.** The endpoint id names the routine's public URL
+  (`/hooks/<id>`). An agent whose turn is below a level the routine's runs
+  take, and a device that is not the host's person for a routine whose runs
+  take Full access, read the routine without it (`octant_routines` `list`
+  and `get`, and Automation list, detail and run history); the person in the
+  app and a caller at or above that level see it (maintainer decision,
+  2026-12-08). The URL alone starts nothing, since every delivery must carry
+  the endpoint secret's signature, and the secret never leaves the host's
+  own window: only the loopback administration routes and the CLI show it.
 - **Sealed to the hub.** The hub keeps a P-256 sealing key in its state file
   and hands it out signed with its host identity key; a spoke takes it only
   when the signer's fingerprint is the roster's key for the hub, so no roster
@@ -3429,23 +3894,48 @@ Built for a hub and its spokes (slice 24) and a standing-in standby (slice 26).
   sends one list at a time, and a list that was out while an endpoint
   changed does not count as the newer one sent.
 - **A new scheme needs the hub updated first.** The hub and every named
-  standby must run a build that knows Stripe before a spoke makes a Stripe
-  endpoint. An older one refuses the spoke's whole endpoint list once one
-  entry uses `stripe`, so it keeps the list it last took and no later change
-  to any of that spoke's endpoints reaches it, and the spoke shows the list as
-  not published. There is no version negotiation: update the hub and
-  standbys, or remove the Stripe endpoint.
+  standby must run a build that knows a scheme (Stripe, or the signed-body
+  `hmac-sha256`) before a spoke makes an endpoint that uses it. An older one
+  refuses the spoke's whole endpoint list once one entry uses it, so it
+  keeps the list it last took and no later change to any of that spoke's
+  endpoints reaches it, and the spoke shows the list as not published. There
+  is no version negotiation: update the hub and standbys, or remove that
+  endpoint.
 - **Verify, queue, forward.** The acting hub checks each delivery's
   signature and timestamp on the raw bytes before it queues anything, and
   answers a forged one 401, a stale one 400, a repeat of one it still holds
   200, an oversized one 413, the sixty-first in a minute 429, and a full queue 503. It holds a delivery in its state file at most 24 hours, then drops it
   and counts it as expired, and journals counts, never a payload. It hands the
-  original bytes and headers to the spoke, which checks them again with its
+  spoke the original bytes, the scheme's signing headers, the sender's other
+  headers (at most 64, each value at most 4,096 characters) and the query
+  string (at most 4,096 characters), bounds past what common senders send
+  that keep what travels beside a body, the state file and the forward read
+  small. They are bounds on outside input and limit no action of the person
+  or an agent. A part past its bound is left
+  out whole and the envelope names it (`headers`, `query`), as a member's
+  entrance names a query it left behind, so the run's data lists it with
+  what was cut rather than dropping it silently. A header whose name marks a credential
+  (`set-cookie`, or a name containing `token`, `secret`, `password`,
+  `passwd`, `credential`, `auth`, `key`, `jwt`, `hmac`, `assertion`,
+  `signature`, `cookie`, `bearer` or `session`, or with `sig`, `pass` or
+  `pwd` as a whole part between `-`, `_` or `.`) is never forwarded except as
+  a scheme's own signing header, and the hub drops a query value with such a
+  name before it queues the delivery, as the spoke does again before it
+  stores anything (hard line: Octant never journals a secret value). The
+  filter goes by name, so it cannot see a credential inside the value of a
+  neutral name. A member's entrance
+  forwards the query to the acting hub with the request, and the acting hub
+  reads a forwarded request up to the bound its parts make: the largest body
+  as base64, then the entrance's 16 KiB of headers, 4 KiB of query and 2 KiB
+  of path, each doubled for escaping, and 16 KiB for the envelope, so it reads
+  every request a member's entrance took. The hub, standbys
+  and spokes are updated together: an older spoke refuses a delivery that
+  carries a query or another header. The spoke checks them again with its
   own secret, judging the timestamp at the time the hub received it (which
   may lead the spoke's clock by up to five minutes), and
   accepts a delivery only if none of its dedupe keys (the delivery id, and for
   GitHub also the body's digest, kept seven days) is already claimed. Claims
-  are never evicted to make room: a spoke holding 16 of an endpoint's
+  are never evicted to make room: a spoke holding 20 of an endpoint's
   deliveries its routine has not taken, or whose claims are full, answers
   busy and the hub keeps that endpoint's deliveries for a later look within
   the hold, while other endpoints on the spoke go on. Reading the endpoint is
@@ -3454,12 +3944,13 @@ Built for a hub and its spokes (slice 24) and a standing-in standby (slice 26).
   watching that endpoint without a permanent authority mismatch (including
   across rotated endpoint ids; recoverable pauses such as a temporarily disabled
   provider keep the barrier so re-enabling cannot overflow its pending list) has
-  finished with — initial baseline, claimed for a run, or dropped by a
-  missed-run policy — and never for deliveries still pending or arriving while
+  finished with — initial baseline, claimed for a run, dropped by a
+  missed-run policy, or, while that routine watches, covered by its read and
+  left out of its events — and never for deliveries still pending or arriving while
   busy. Subsequent committed polls reconcile completed ids idempotently from
   each routine's durable checkpoint so a failed state write, restart, or
   run-first claim recovery never strands unread slots. A routine starts at most
-  one run a look, so each new-claim look frees at most one of those 16 places
+  one run a look, so each new-claim look frees at most one of those 20 places
   (zero when another routine on the same endpoint still needs that delivery;
   while initial baselining, missed-run drops, and retry reconciliation free
   every already-finished place together), and a burst waits on the hub rather
@@ -3482,9 +3973,31 @@ Built for a hub and its spokes (slice 24) and a standing-in standby (slice 26).
   `octant hub webhook secret <id>`, which reads it from standard input, or in
   Settings › Public entrance › Webhook endpoints, which shows the URL, marks the
   endpoint as waiting for its secret, and takes the secret in a masked field
-  it empties on send and never shows back. Until
+  it empties on send and never shows back. An agent sets it only by
+  reference: `octant_propose_routine` takes `webhookSecretHandle`, a one-use
+  handle from the secret card the person answered (`octant_request_secret`,
+  delivery `handle`), checks it before making anything, and spends it once the
+  routine and endpoint exist, through the `webhook-secret` consumer; the tool
+  answers with the outcome's kind and never the value. Until
   then the spoke hands the hub nothing for it and it takes no delivery;
-  pasting again after rolling the secret in Stripe replaces it. A replaced
+  pasting again after rolling the secret in Stripe replaces it. Only a handle
+  the agent requested with purpose `webhook-signing-secret` sets an
+  endpoint's secret, so the card says, in the host's words, that it will be
+  used as one; a handle requested for anything else is refused before it is
+  spent (`other-purpose`). That refusal keeps the hard line that Octant never
+  journals a secret value and credentials pass only through the credential
+  broker ([Hard lines](../architecture.md#hard-lines)): the secret stays
+  broker-held, never journaled or shown. Replacing an existing endpoint's secret this way
+  asks on the routine card under Strict at every level, Full access included,
+  and the card names the endpoint and how many routines use it; confirming it
+  does not enable a routine Strict would create paused. That ask is
+  behind Strict and protects no hard line: the person chose the turn's level,
+  and the journal records the replacement. With Strict off it does not ask,
+  and the tool's result says that the endpoint's signing secret was replaced,
+  names the endpoint and says how many other routines use it, counted before
+  this one binds it, as the card counts. The journal entry for the new secret records the
+  thread that asked and whether the person confirmed it on the routine card,
+  never the value. A replaced
   secret has two deadlines, because the hub or a standby may have answered
   202 for a delivery signed with it that Stripe will not send again. The hub
   and a standby take a new delivery signed with it, as Stripe itself does,
@@ -3514,18 +4027,84 @@ Built for a hub and its spokes (slice 24) and a standing-in standby (slice 26).
   and other schemes are ignored. The five-minute timestamp window applies as
   for Standard Webhooks. The dedupe key is the event `id` from the body, read
   only after the signature passes; a signed body with no `id` is refused.
+- **A signed-body endpoint checks any HMAC-SHA256 sender.** Many senders
+  sign only the raw body with HMAC-SHA256 and put the digest in a header of
+  their own choosing. A `hmac-sha256` endpoint names that header (lower
+  case), its encoding (`hex` or `base64`) and a prefix of at most 32
+  printable characters that comes before the digest (`sha256=`, or none);
+  the CLI (`--signature-header`, `--signature-encoding`,
+  `--signature-prefix`), Settings and `octant_propose_routine` take the same
+  three, and refuse them for another scheme, and refuse a header the public
+  entrance never passes on (`authorization`, `proxy-authorization`, `cookie`,
+  `forwarded`, `x-real-ip`, `host`, every `x-forwarded-*` and the hop-by-hop
+  ones), naming it: no delivery would carry its signature. The entrance and
+  these checks read one list. The hub and the spoke key
+  HMAC-SHA256 with the secret's text over the raw body and compare it with
+  the header after the prefix in constant time. The sender signs no
+  timestamp and gives no id, so there is no timestamp window, the hub mints
+  each delivery a random 128-bit hex id, and a repeat is caught only by the
+  routine's own replay key ([routines](routines.md)). The sender signs only
+  the body: the query and headers, which fill a routine's `{{query.*}}` and
+  `{{headers.*}}`, are not signed, so a captured body can be sent again with
+  any of them. Nothing refuses such an endpoint; Settings, the agent tool's
+  description and the spec say so, and the routine editor says so under the
+  endpoint until the routine has a replay key. The named header
+  travels to the spoke apart from the other headers, for verification only,
+  and is never stored. The spoke mints a secret and shows it once, as for
+  Standard Webhooks, or the person pastes the sender's own (16 to 246
+  printable characters) with `octant hub webhook secret` or in Settings, or
+  an agent gives it by secret-card handle as for Stripe; a replaced secret is
+  kept and bounded as a replaced Stripe secret is.
+- **Every write method.** A webhook address takes GET, POST, PUT and PATCH
+  for every scheme, and answers any other method 405 with those four in
+  `Allow`. The method travels with the delivery (absent when it is POST)
+  and is kept with its request; a GET carries an empty body.
 - **Waking a sleeping spoke.** While a spoke does not answer, the hub sends
   it a Wake-on-LAN packet at most every five minutes, only when the wake
   service is on and the spoke's own person entered its address, and hands
   the delivery on when it returns ([Wake service](#wake-service)). The
   routine reads it at its next look, at most its poll interval later.
+- **A body waits in its own file until read.** Each accepted delivery's
+  verified body, its content type, its query and its headers other than the
+  signature, timestamp and id headers, without credential-named ones, go into
+  one owner-only file,
+  `hub/webhook-bodies/<endpoint id>/<SHA-256 of the delivery id>.json` in
+  the data directory (folder `0o700`, file `0o600`, written to a fresh
+  staging file and renamed), so the hub state file, written whole on every
+  save, carries no body. The file is written before the delivery's row, so
+  a crash leaves only an orphan; it is deleted once the delivery is read and
+  with its endpoint, and each start removes files no unread delivery names.
+  The delivery's row keeps its method, so a delivery whose file is gone still
+  reads with it, its headers, query and body marked lost rather than guessed.
+  A routine's read shows only unread deliveries, each in its window and, when
+  it meets the routine's conditions, as an event
+  ([Routines](routines.md#routines-and-the-automation-center)). On Windows
+  the file takes the profile data directory's owner-and-SYSTEM access list
+  ([Windows desktop and CLI](windows-platform.md)).
+- **A delivery can be opened after it was read.** Each accepted delivery
+  also leaves a copy under `log/` in its endpoint's folder, written the same
+  owner-only way, with its method, content type, kept headers, kept query and body cut
+  at 64 KiB, and whether it was cut. A copy lives while the spoke's
+  log of its latest 50 deliveries names it: it is deleted when its entry
+  leaves the log, with its endpoint, and at start when no entry names it.
+  The routine's detail lists the endpoint's log, a rotated endpoint's
+  entries under the ids it replaced included, and opens one delivery, with
+  the prompt its run received when it started one of the routine's runs, cut
+  at 64 KiB. The route reads for the host's own person only, at a local
+  window or a device they paired, as the source's configuration does
+  ([Routines](routines.md#routines-and-the-automation-center)).
 - **A payload never changes authority.** The routine's own task, Project,
-  profile, and allowance apply, and the payload arrives as the event's data,
-  framed as outside content, cut at 2,048 characters. A routine whose trigger
-  is the Webhook source cannot follow its Project's level or name one above
-  Ask first, checked when it is saved and again before every occurrence, so a
-  run a webhook starts never runs at Full access: Code is approval-gated at
-  most and Work runs at its default level (decision H34).
+  profile, and allowance apply, and the delivery arrives as the event's data
+  (its method, path, event, content type, kept headers, kept query and body,
+  up to 120,000 characters, shrunk past that), framed as outside content, or
+  only as the values the task's placeholders name, each framed
+  ([Routines](routines.md#routines-and-the-automation-center)). The spoke
+  builds the data from the delivery's body file when a routine looks, so the
+  hub state keeps no copy of it. A run a webhook starts
+  runs at the level its routine was given, as any routine does, Full access
+  included; with none it asks first (decision H34, amended 2026-12-07:
+  [Routines](routines.md#routines-and-the-automation-center)). The payload
+  is still outside content at every level.
 
 #### Your own devices through the hub
 
@@ -3628,15 +4207,21 @@ between hosts on loopback; what is not built is listed below.
   tunnels when its Relay item, its allowance for that device, or the device
   itself goes, or remote access pauses there. Revoking a device takes its
   key off the hub's list at once.
-- **Not built yet:** WebSocket routes inside a relay (a host
-  answers them 501); a relay through a forwarding member or a standing-in
-  standby (only the acting hub admits relays, and a forwarding member answers
-  the relay route 404). The switch and each host's device list are in
-  Settings › Public entrance › Device relay as well as the CLI.
+- **Relayed WebSockets and standby failover.** WebSocket upgrades inside a
+  relayed TLS connection pass through the same remote authentication, origin,
+  and path policy as HTTP requests, capped at 16 concurrent WebSockets per
+  relayed connection and torn down immediately when the outer relay tunnel
+  closes. A forwarding member forwards `/relay/v1` upgrades over signed
+  `/api/hub/public/forward-relay` to the acting hub or standing-in standby,
+  and a named standby holding the spoke's `Standby` and `Relay` grant items
+  admits relayed devices once the hub is verified unreachable (refusing
+  split-brain admission while the hub answers) and tears down every open
+  tunnel immediately on step-down. The switch and each host's device list are
+  in Settings › Public entrance › Device relay as well as the CLI.
 - **Phone push is separate.** The relay carries a device's own connection,
   not notifications. The store build of the phone app still gets push through
   the minimal Octant push gateway
-  ([Mobile maturity: delivery path](mobile-maturity.md#delivery-path)),
+  ([Mobile maturity: delivery path](mobile-maturity.md#direct-delivery-any-host-and-hub)),
   because Apple and Google deliver only with the credential of the account
   that signs the app; a phone app the person built uses the hub as its own
   gateway ([decision H7](#decisions)).
@@ -3648,45 +4233,66 @@ connect only to the active hub; the roster tells every member who the standbys
 are and how to reach them.
 
 - **What a standby holds.** A standby is a spoke whose hub grant to the hub
-  includes Standby, and which the person marked on the hub. The hub sends it
-  each new roster and the wake times, so it can take over the hub's services.
-  It holds no more authority on other spokes than the hub has: each spoke's
-  hub grant names whether it applies to the standby too, and it does only
-  when the spoke ticked Standby at join (off by default).
-- **When members switch.** A member that cannot reach the active hub for a
-  set time (default five minutes) tries the first standby, then the next. A
-  standby that sees no hub for that time starts acting as hub: it serves the
-  roster it has, runs wake and push for members whose grants allow it, and
-  tells members it is standing in.
+  includes Standby, and which the person marked on the hub through a signed
+  naming handshake (the spoke answers only while Standby is ticked). A standby
+  signs rosters with its own host identity key (presented beside its signature
+  and matched to the latest hub-signed roster fingerprint; no separate standby
+  roster key). The hub sends it each new roster and the wake times, so it can
+  take over the hub's services. It holds no more authority on other spokes than
+  the hub has: each spoke's hub grant names whether it applies to the standby
+  too, and it does only when the spoke ticked Standby at join (off by default);
+  a spoke that later unticks Standby refuses to stand in, and members that did
+  not tick it refuse its rosters.
+- **When members switch.** Every member measures hub silence via signed
+  heartbeats and accepts a standby-signed roster only after a fresh heartbeat
+  fails and silence has lasted the roster's failover time (default five
+  minutes). A member that cannot reach the active hub for that time tries the
+  standbys in order. A standby that sees no hub for that time starts acting as
+  hub: it serves the roster it has, runs wake and push for members whose grants
+  allow it, and tells members it is standing in by signing and sending the next
+  roster.
 - **Membership while standing in.** A standby that is standing in may add
-  and remove members, signing each roster update with its own key. A member
-  accepts a standby-signed roster only from a standby the latest hub-signed
-  roster names, and only while that member cannot reach the hub. A member
-  that joins for the first time during a stand-in has no hub-signed roster
-  yet, so it trusts the standby the way a device trusts the hub when it
-  joins: it reads the standby's join code and compares codes, and it receives
-  the hub-signed roster that names the standby along with the update. A
-  standby never changes the standby order or promotes itself
+  spokes only (never owners or guests; guest joins and owner codes wait for the
+  hub) and remove spokes (never the hub or a standby, which every member
+  refuses), signing each roster update with its own key; Leave is told to the
+  hub only. A member accepts a standby-signed roster only from a standby the
+  latest hub-signed roster names, and only while that member cannot reach the
+  hub. A member that joins for the first time during a stand-in has no
+  hub-signed roster yet, so it trusts the standby the way a device trusts the
+  hub when it joins: it reads the standby's join code and compares codes, and
+  it receives the hub-signed roster that names the standby along with the
+  update. A standby never changes the standby order or promotes itself
   ([decision H10](#decisions)). A member installs a roster, whoever signed it
   and however it arrives (a push, the hub's heartbeat answer, a hand-back),
   only where its person ticked Roster. Where Roster is off, a heartbeat still
   shows the hub is reachable, but nothing it carries is installed.
 - **Switching back.** When the hub is reachable again, the standby steps down
-  and hands back the wake times and membership changes it made, and members
-  return to the hub. From the moment the hand-back is built until the hub has
-  taken it, the standby refuses joins and removals (`handing-back`), so none
-  is lost when the stand-in ends; if the hub does not take the hand-back, the
-  standby unfreezes and tries again at the next look. The hub's next signed roster includes those changes; when
-  a member was both added and removed in the meantime, removal wins. If
-  both are reachable at once to different members (a split network), the only
-  duplicated work is a second wake nudge or a delayed notification: neither
-  can start work, because spokes decide.
+  and hands back the wake times (`wakeTimes`) and membership changes it made
+  with the hub-signed sequence it stood in on, and members return to the hub.
+  From the moment the hand-back is built until the hub has taken it, the
+  standby refuses joins and removals (`handing-back`), so none is lost when the
+  stand-in ends; if the hub does not take the hand-back, the standby unfreezes
+  and tries again at the next look. The hub merges with
+  `mergeStandInMembership` against its own removal log (removal wins), drops
+  unsigned owner/unlock/port claims on added spokes, and refuses the whole
+  hand-back (`handback-invalid`, journaled `stand-in-refused`) if it removes
+  the hub, a standby, or the sender or adds anything but a spoke. If both are
+  reachable at once to different members (a split network), the only duplicated
+  work is a second wake nudge or a delayed notification: neither can start
+  work, because spokes decide.
 - **Replacing the hub for good.** Promoting a standby to hub permanently, for
-  example after the Mac mini dies, is a local action on the standby that the
-  person confirms, followed by each spoke accepting the new hub
-  ([decision H11](#decisions)): a spoke that ticked Standby takes it after the old
-  hub has been silent for the failover time, and any other spoke accepts it in
-  its own window.
+  example after the Mac mini dies, is a local action on the standby confirmed
+  in its own window or via `octant hub promote --confirm`, which clears the
+  standby order, drops the old hub, and signs with its own roster key
+  ([decision H11](#decisions)). A spoke whose hub grant ticks both Standby and
+  Roster follows automatically (`decideHubFollow`, journaled `new-hub-accepted`
+  with reason `standby-granted-hub-silent`) only after the old hub has been
+  silent for the full failover time, preserving its grants and owners (another
+  standby currently standing in does not auto-follow). Every other spoke
+  accepts the new hub explicitly via its own window or `octant hub accept-hub`.
+  Guests the standby admitted as a spoke are revoked and join the new hub
+  again. Stand-in join codes, stand-in removal, and accepting a promoted hub
+  are `octant hub` commands and loopback routes only.
 
 Rationale: the hub holds little authority (a roster, wake times, and a send
 path), so a short-lived second hub costs little, and failover needs no
@@ -3779,38 +4385,47 @@ Routines today run only while their host is awake, and nothing wakes it
 may run a self-hosted wake service for spokes whose hub grant includes Wake:
 
 - **The spoke keeps the routine.** Definitions, authority snapshots,
-  revalidation, and runs stay on the spoke. The spoke tells the hub only each
-  routine's next occurrence time and an opaque routine id, never its prompt,
-  Project, or profile.
-- **The hub wakes, the spoke decides.** Shortly before an occurrence, the hub
-  wakes the spoke. When the spoke's host is running, it fires its own timer
-  and revalidates as today; a missed occurrence follows the routine's own
-  missed-run policy. The hub's message is a nudge, never a command to run; a
-  spoke that receives one for a routine it does not have, or early, does
-  nothing.
-- **How it wakes.** By Wake-on-LAN magic packet when the hub and spoke share a
-  LAN and the spoke's firmware and OS allow it (on a Mac, "Wake for network
-  access"), or by a message over the private network when the machine is awake
-  but the host is idle. A machine that is powered off, away from home, or not
-  set to wake cannot be woken; the hub records the occurrence as unreachable,
-  and the spoke handles it on return under its missed-run policy. The hub
-  stores each spoke's hardware address only if the person entered it on the
-  spoke.
-- **The switch is the hub's own, and a stand-in obeys it.** The hub hands each
-  standby its wake switch with the copy of the times. A standby that is
-  standing in takes reports and wakes spokes only while the copy says the
-  switch is on; a copy that does not say so (missing, or from an older hub)
-  counts as off, and the standby refuses a report with `wake-service-off`.
+  revalidation, and runs stay on the spoke. Each report replaces the hub's held
+  list for that spoke with every enabled routine's next occurrence under a
+  random id kept only in hub-link state (dropped on disable, removal, or
+  leave), never its prompt, Project, or profile. Reports are filed under the
+  signing member key (guests and the hub itself are refused; the hub's own
+  routines are never reported), serialized one at a time, and numbered with a
+  persisted monotonic sequence (`>= clock ms`); older sequences answer
+  `stale-report`. Unticking Wake withdraws the list and hardware address (with
+  a persisted pending-withdrawal flag cleared only on confirmation), and the
+  spoke refuses nudges whenever Wake is unticked.
+- **The hub wakes, the spoke decides.** Shortly before an occurrence (default
+  two-minute lead time), the hub broadcasts one Wake-on-LAN magic packet
+  (`6 × 0xFF` plus `16 × MAC` on `255.255.255.255:9`) when the spoke supplied a
+  hardware address in its own window, then sends signed nudges every 15 seconds
+  until the spoke answers or the occurrence passes (then recorded unreachable).
+  The spoke accepts a nudge only if the id maps to an enabled routine, the time
+  is within one minute of its next occurrence and within ten minutes, and Wake
+  is ticked; accepting pokes the scheduler (never directly starts a run), and
+  anything else is ignored and journaled. A standby's nudge also requires
+  Standby ticked and hub silence for the full failover time.
+- **The switch is the hub's own, and a stand-in obeys it.** `octant hub wake
+on|off` and Settings › Hub (loopback window only; desktop bridge allow-lists
+  `wake` and `wake-hardware-address`) control the hub's wake service. Turning
+  it off clears held times, tells standbys to clear theirs, and refuses
+  reports. The hub sends standbys revisioned copies (`stale-copy` 409 for older
+  or equal revisions; copy/hand-back bodies sized up to ~8 MiB plus 1 MiB for
+  membership, with a 413 on hand-back journaling `wake-times-dropped` and
+  handing back membership alone). A standby takes reports and wakes spokes only
+  while the copy says the switch is on (`wake-service-off` otherwise).
 - **Times the hub cleared are sent again.** Turning the switch off or on
   clears the hub's times and moves a wake generation. Turning the hub role off
   and on does the same, and the generation never goes backwards. The hub's report answer
   and heartbeat carry it, and a spoke that sees it change forgets what it last
-  sent and reports in full on its next look, without any routine changing.
+  sent and reports in full on its next look, without any routine changing. The
+  hub keeps the last result per spoke (`nudged`, `ignored`, `refused`,
+  `unreachable`) for Settings and `octant hub status`, and journals only
+  principal, count, and reason words (never routine ids, names, or times).
 - **Held webhook deliveries.** A webhook delivery queued for a spoke that
   is asleep sends the same nudge, when that spoke's Wake item is ticked; the
   spoke runs it on return if it is still within the 24-hour hold. A nudge
-  never carries the payload, and the spoke fetches queued deliveries itself
-  (designed, not built).
+  never carries the payload, and the spoke fetches queued deliveries itself.
 - **Hub-held schedules.** A routine the person wants to run "on whichever
   spoke is awake" is not in this design; a routine always belongs to one
   spoke's Project.
@@ -3827,15 +4442,27 @@ Firebase credentials on every spoke:
 
 - Spokes whose hub grant includes Push hand their checked v2 push messages and
   platform token to the hub instead of needing their own Apple/Firebase
-  credentials. The hub repeats the host-side secret check on every free-text
-  field and sends directly to Apple and Google using its own stored push
-  credentials. A standing-in standby sends for spokes only when it holds its
-  own push credentials; credentials are never copied to standbys.
+  credentials (bounded at 16 KiB per hand-off and 60 requests per minute per
+  spoke). Before each send, the hub confirms the Push grant live with the spoke
+  over the pinned link (uncached, refusing `grant-unconfirmed` or
+  `push-not-granted` so unticking Push takes effect immediately), repeats the
+  host-side secret check on every free-text field, and sends directly to Apple
+  and Google using its own stored push credentials. Direct sending is gated by
+  a window-only switch on the hub (`/api/desktop/hub/direct-push`, off by
+  default, requires hub role on; no CLI switch). Apple (`.p8` key, key ID, team
+  ID, bundle ID; production vs development sandbox chosen in Settings) and
+  Google service-account credentials live in their own credential namespace and
+  are never journaled, logged, or returned (status reports `stored` or
+  `not-stored`). A standing-in standby sends for spokes only when it holds its
+  own push credentials; credentials are never copied to standbys. The hub keeps
+  per-spoke counts and last result in memory and journals only spoke, size, and
+  reason word (rate-limit refusals at most once a minute per spoke).
 - Older spokes still speaking v1 sealed handoffs are refused (`update-member`).
   No Octant-hosted push gateway exists ([decision H7](#decisions),
   [Mobile maturity](mobile-maturity.md#phase-c-host-originated-push)).
 - A notification remains awareness only; opening it lands on the thread on the
-  spoke that owns it, where that spoke's authentication applies.
+  spoke that owns it, where that spoke's authentication applies. Live delivery
+  to a physical phone remains a maintainer verification gate.
 
 ### Journal and authority boundaries
 
@@ -3846,10 +4473,9 @@ Firebase credentials on every spoke:
 | Roster, standby order, removal                    | The hub; a standby adds and removes while standing in                                                                     | Changed in standby order by a standby                                                                       |
 | Delegation request and result reference           | The delegating spoke (A)                                                                                                  | Treated as authority on B                                                                                   |
 | Delegated thread                                  | The receiving spoke (B), principal `peer:A`                                                                               | Approvable from A or the hub                                                                                |
-| A message between members                         | The sender (A) until B accepts it, then B, `peer:A`                                                                       | Carried by the hub; a body in either journal                                                                |
+| A thread action from another member               | The receiving member (B), checked against A's grant, its level and its fence; recorded on both                            | Carried by the hub; queued for a member that does not answer; a message or title in either record           |
 | A moved thread                                    | The source until the destination commits, then the destination, as the person's own thread (owner device, `owner-unlock`) | Able to take turns on two hosts unless the person chose Take back or Activate anyway; journaled as `peer:A` |
 | A handover                                        | The source until a destination reports it continued, then the destination's new thread                                    | Carried by the hub; a credential or an absolute path in its note                                            |
-| A thread's Reachable tag                          | The host that owns the thread, set by a person                                                                            | Set by an agent, the hub, or a peer                                                                         |
 | Wake times (routine id, next time, hardware addr) | The hub and standbys, rebuilt from spoke reports                                                                          | Holds the routine's prompt, Project, or profile                                                             |
 | Push messages in transit                          | Not journaled on the hub; counts and failure category only                                                                | Stored with message text or tokens; sent without re-checking free-text fields                               |
 | Visitor links (grant, revocation, binding)        | The spoke that owns the thread; the hub and standbys hold the spoke-signed grant                                          | Created, widened, or revived by the hub                                                                     |
@@ -3872,25 +4498,25 @@ reads each spoke directly.
 
 ## Threat model
 
-| Party                                                                     | Can                                                                                                                                                                                                                                                                                                                                                                                                      | Cannot, and why                                                                                                                                                                                                                                          |
-| ------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| A compromised hub                                                         | Use every hub grant each spoke gave it; add a fake member to the roster, which spokes accept as a full member unless they turned on Confirm new members, and which every spoke alerts on; drop or delay wakes and push; read roster metadata and readable push labels/tokens for spokes that granted Push; list a fake member window, which may act on the hub itself only within the hub's own Act list | Approve on a spoke itself, hide a new-member alert, read a spoke's credentials, add an owner to any host's owner list, pass its guest off as an owner's window, change a hub or peer grant, loosen a sandbox, or act on a spoke that never granted Act   |
-| A compromised standby                                                     | While standing in, what a compromised hub can except read Status or Usage, limited to the spokes whose grant covers the standby                                                                                                                                                                                                                                                                          | Stand in while members still reach the hub, change the standby order, promote itself, or anything a compromised hub cannot                                                                                                                               |
-| A compromised spoke                                                       | Use the peer grants other spokes gave it; send bad results back to a delegating spoke; post text into the threads other members tagged Reachable, which arrives framed and tainting and can wake an idle tagged thread within the wake bounds, spending that spoke's provider usage; claim to be standing in as hub                                                                                      | Exceed those grants; answer approvals on another spoke; make another spoke's agent follow its output as instructions; stand in unless it is a named standby in the hub-signed roster; move a thread onto another member without an owner's fresh unlock  |
-| A stolen owner device                                                     | What an ordinary member can, until removed or revoked                                                                                                                                                                                                                                                                                                                                                    | Use owner powers without the person's face, finger, passcode, or passkey                                                                                                                                                                                 |
-| A stolen or compromised device a host's own person paired with it         | Everything a local window on that host can, Full access included, until its session expires or the device is revoked, each action journaled with the device as its actor (maintainer decision, 2026-11-12)                                                                                                                                                                                               | Read a stored credential back, act on a host it never paired with beyond the grant that host gave, or outlive session expiry and revocation                                                                                                              |
-| A lost or stolen phone                                                    | What each spoke allows that guest, until revoked                                                                                                                                                                                                                                                                                                                                                         | Run agents, receive delegated work, or outlive Remove on the hub and revocation on each spoke                                                                                                                                                            |
-| A hub a spoke ticked Usage for                                            | Read that spoke's plan-limit readings: which provider accounts it has, their limit windows and resets                                                                                                                                                                                                                                                                                                    | Read a credential, a thread, a prompt or a cost; act on the spoke; read anything while Usage is unticked, which it is unless the person ticks it                                                                                                         |
-| A spoke's agent                                                           | Ask its own host to delegate within its thread's authority; from a tagged thread, message other members' tagged threads                                                                                                                                                                                                                                                                                  | Choose the peer grant, tag a thread, start more than the bounded wake turns on a tagged receiver, approve on the receiver, widen authority, carry a credential                                                                                           |
-| Someone on the private net                                                | Reach members' listeners, as today, and send Wake-on-LAN packets, as anyone on that LAN already can                                                                                                                                                                                                                                                                                                      | Pass device authentication; make a spoke run anything: a wake starts no routine the spoke did not define                                                                                                                                                 |
-| Someone who can push to a repository                                      | Push a branch whose tip carries an `Octant-Handover` trailer, which a member lists under Handovers                                                                                                                                                                                                                                                                                                       | Make its note more than outside content, or start a turn: only a person continues a handover                                                                                                                                                             |
-| Anyone on the internet, once the public entrance is on                    | Reach the entrance's closed routes, rate-limited; learn that an Octant hub answers there                                                                                                                                                                                                                                                                                                                 | Reach the private listener, pairing, administration, or a member-to-member route; start a run without a valid signature; read a thread without a link's secret; open a device relay without a key a host listed                                          |
-| A visitor link holder                                                     | Read the one thread's redacted projection live from one browser until the link expires or is revoked; on a comment-only link, send comments the person may Send or Dismiss                                                                                                                                                                                                                               | Act on the thread, answer approvals, see diffs, files, tool output or paths, change the model, open the link in a second browser, or outlive revocation                                                                                                  |
-| Someone holding a leaked webhook secret                                   | Start the routine that endpoint names, with outside content, within that routine's allowance and the hold limits                                                                                                                                                                                                                                                                                         | Change the routine's task, Project or authority, reach Full access, skip an approval, or replay a delivery id the spoke has claimed                                                                                                                      |
-| The front operator (Tailscale with Funnel; the person's tunnel or proxy)  | Funnel: see connection metadata (addresses, sizes, timing); TLS ends on the hub. The person's own tunnel or proxy: also see visitor-page and webhook plaintext, and the device relay's inner ciphertext                                                                                                                                                                                                  | Read a visitor link's secret (it stays in the fragment), forge a link or a delivery, or read device-relay traffic, which is pinned end to end to the host                                                                                                |
-| A compromised hub, with the public entrance on                            | Also: forge a webhook delivery into a routine the person defined, as outside content; read shared threads' visitor projections and webhook payloads in transit; drop, delay or replay relayed ciphertext; see which device reaches which host and when                                                                                                                                                   | Sign or revive a visitor link, widen a link's scope, start a run twice for one delivery id, raise a webhook run to Full access, or read or alter device-relay traffic                                                                                    |
-| A stolen device with the device relay on                                  | What it could already do on each host, now from anywhere, until the host revokes it                                                                                                                                                                                                                                                                                                                      | Pair a new device or administer a listener through the relay, or outlive revocation, which also removes its key from the relay list                                                                                                                      |
-| A hub-introduced device with Act unticked (or outside named Act Projects) | List and read Code thread transcripts directly from that member over its direct session, until removed from the hub or revoked (residual risk accepted 2026-11-28)                                                                                                                                                                                                                                       | Start threads, send turns, answer approvals or questions, stop turns, forward ports, read credentials, or widen authority; every mutation is refused by that member's Act check, and removing the member or enabling Confirm new members cuts off access |
+| Party                                                                     | Can                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                          | Cannot, and why                                                                                                                                                                                                                                                     |
+| ------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| A compromised hub                                                         | Use every hub grant each spoke gave it; add a fake member to the roster, which spokes accept as a full member unless they turned on Confirm new members, and which every spoke alerts on; drop or delay wakes and push; read roster metadata and readable push labels/tokens for spokes that granted Push; list a fake member window, which may act on the hub itself only within the hub's own Act list                                                                                                                                                     | Approve on a spoke itself, hide a new-member alert, read a spoke's credentials, add an owner to any host's owner list, pass its guest off as an owner's window, change a hub or peer grant, loosen a sandbox, or act on a spoke that never granted Act              |
+| A compromised standby                                                     | While standing in, what a compromised hub can except read Status or Usage, limited to the spokes whose grant covers the standby                                                                                                                                                                                                                                                                                                                                                                                                                              | Stand in while members still reach the hub, change the standby order, promote itself, or anything a compromised hub cannot                                                                                                                                          |
+| A compromised spoke                                                       | Use the peer grants other spokes gave it; send bad results back to a delegating spoke; start and steer threads on other members within the grants they gave it, at most at each grant's level and only on threads it started below Full access, with text that arrives framed and tainting, spending those members' provider usage; move a thread onto a member that granted it Move in, arriving marked as outside content, and limited and fenced at most at that grant's level, which starts one turn there with its text; claim to be standing in as hub | Exceed those grants; answer approvals on another spoke; make another spoke's agent follow its output as instructions; stand in unless it is a named standby in the hub-signed roster; make a thread it moved the person's own there without an owner's fresh unlock |
+| A stolen owner device                                                     | What an ordinary member can, until removed or revoked                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                        | Use owner powers without the person's face, finger, passcode, or passkey                                                                                                                                                                                            |
+| A stolen or compromised device a host's own person paired with it         | Everything a local window on that host can, Full access included, until its session expires or the device is revoked, each action journaled with the device as its actor (maintainer decision, 2026-11-12)                                                                                                                                                                                                                                                                                                                                                   | Read a stored credential back, act on a host it never paired with beyond the grant that host gave, or outlive session expiry and revocation                                                                                                                         |
+| A lost or stolen phone                                                    | What each spoke allows that guest, until revoked                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                             | Run agents, receive delegated work, or outlive Remove on the hub and revocation on each spoke                                                                                                                                                                       |
+| A hub a spoke ticked Usage for                                            | Read that spoke's plan-limit readings: which provider accounts it has, their limit windows and resets                                                                                                                                                                                                                                                                                                                                                                                                                                                        | Read a credential, a thread, a prompt or a cost; act on the spoke; read anything while Usage is unticked, which it is unless the person ticks it                                                                                                                    |
+| A spoke's agent                                                           | Ask its own host to delegate within its thread's authority; read, start, message, steer and stop threads on other members under their grants                                                                                                                                                                                                                                                                                                                                                                                                                 | Choose the peer grant, run anything above the lower of its own level and the grant, act on a thread it did not start below Full access, reach a third computer from a fenced thread, approve on the receiver, widen authority, carry a credential                   |
+| Someone on the private net                                                | Reach members' listeners, as today, and send Wake-on-LAN packets, as anyone on that LAN already can                                                                                                                                                                                                                                                                                                                                                                                                                                                          | Pass device authentication; make a spoke run anything: a wake starts no routine the spoke did not define                                                                                                                                                            |
+| Someone who can push to a repository                                      | Push a branch whose tip carries an `Octant-Handover` trailer, which a member lists under Handovers                                                                                                                                                                                                                                                                                                                                                                                                                                                           | Make its note more than outside content, or start a turn: only a person continues a handover                                                                                                                                                                        |
+| Anyone on the internet, once the public entrance is on                    | Reach the entrance's closed routes, rate-limited; learn that an Octant hub answers there                                                                                                                                                                                                                                                                                                                                                                                                                                                                     | Reach the private listener, pairing, administration, or a member-to-member route; start a run without a valid signature; read a thread without a link's secret; open a device relay without a key a host listed                                                     |
+| A visitor link holder                                                     | Read the one thread's redacted projection live from one browser until the link expires or is revoked; on a comment-only link, send comments the person may Send or Dismiss                                                                                                                                                                                                                                                                                                                                                                                   | Act on the thread, answer approvals, see diffs, files, tool output or paths, change the model, open the link in a second browser, or outlive revocation                                                                                                             |
+| Someone holding a leaked webhook secret                                   | Start the routine that endpoint names, with outside content, within that routine's allowance and the hold limits                                                                                                                                                                                                                                                                                                                                                                                                                                             | Change the routine's task, Project or authority, reach Full access, skip an approval, or replay a delivery id the spoke has claimed                                                                                                                                 |
+| The front operator (Tailscale with Funnel; the person's tunnel or proxy)  | Funnel: see connection metadata (addresses, sizes, timing); TLS ends on the hub. The person's own tunnel or proxy: also see visitor-page and webhook plaintext, and the device relay's inner ciphertext                                                                                                                                                                                                                                                                                                                                                      | Read a visitor link's secret (it stays in the fragment), forge a link or a delivery, or read device-relay traffic, which is pinned end to end to the host                                                                                                           |
+| A compromised hub, with the public entrance on                            | Also: forge a webhook delivery into a routine the person defined, as outside content; read shared threads' visitor projections and webhook payloads in transit; drop, delay or replay relayed ciphertext; see which device reaches which host and when                                                                                                                                                                                                                                                                                                       | Sign or revive a visitor link, widen a link's scope, start a run twice for one delivery id, raise a webhook run to Full access, or read or alter device-relay traffic                                                                                               |
+| A stolen device with the device relay on                                  | What it could already do on each host, now from anywhere, until the host revokes it                                                                                                                                                                                                                                                                                                                                                                                                                                                                          | Pair a new device or administer a listener through the relay, or outlive revocation, which also removes its key from the relay list                                                                                                                                 |
+| A hub-introduced device with Act unticked (or outside named Act Projects) | List and read Code thread transcripts directly from that member over its direct session, until removed from the hub or revoked (residual risk accepted 2026-11-28)                                                                                                                                                                                                                                                                                                                                                                                           | Start threads, send turns, answer approvals or questions, stop turns, forward ports, read credentials, or widen authority; every mutation is refused by that member's Act check, and removing the member or enabling Confirm new members cuts off access            |
 
 The biggest risk is the hub as introducer: whoever controls the hub can tell a
 spoke that an attacker's key belongs to another member, and with full
@@ -3937,10 +4563,10 @@ choice to the design, the design's recommendation was taken.
 | H10 | May a standby add or remove members while standing in?                                                          | Yes; the hub takes the changes back on return, and removal wins                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                  |
 | H11 | How is a standby promoted to hub for good?                                                                      | A local action on the standby; spokes whose grant covers the standby follow it, and the rest confirm the new hub locally                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                         |
 | H12 | How long without the hub before members fail over?                                                              | A setting on the hub, carried in the roster, default five minutes                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                |
-| H13 | Does the hub keep running when the desktop app quits, and after a restart?                                      | Yes, on macOS, Linux, and Windows: the hub runs as a boot service under the person's account (a launch daemon, a lingering systemd user service, a Windows service) and starts unattended after a restart, power cut, or update. The desktop app connects to it                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                  |
+| H13 | Does the hub keep running when the desktop app quits, and after a restart?                                      | Linux runs a lingering systemd user service and Windows uses its service track; on macOS the hub runs as a user launchd agent after login, and boot-without-login Mac LaunchDaemons are retired (maintainer decision, 2026-12-11). The desktop app connects to it                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                |
 | H18 | Where does the hub keep its own keys so it can serve before anyone logs in?                                     | The same way on every platform: a file in the Octant data folder readable only by the person's account, on an encrypted disk (FileVault, LUKS, or BitLocker); setup warns when the disk is not encrypted                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                         |
 | H24 | What does the hub own, and where do sessions run?                                                               | The hub coordinates: it is the front door (pair once, reach every member), the directory, and the owner of the shared services a specification places on it. Every member keeps running and authorizing its own threads; the hub carries no session traffic. Two computers can pair directly with no hub (2026-11-19)                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                            |
-| H25 | May a member take delegated Code work?                                                                          | Yes, into a Code Project its person marked as accepting delegated Code work with a confirmed delivery target; approval-gated at most, on a branch named from the request, marked as outside content (2026-11-19)                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                 |
+| H25 | May a member take delegated Code work?                                                                          | Retired 2026-12-11 under the one-person linked-machine model: multi-member hub delegation is no longer in scope (previously approved 2026-11-19)                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                 |
 | H26 | May a computer be added as a member over SSH without visiting it?                                               | Yes, as an option: the person's window, or a device the host's person paired directly, runs the signed headless installer over SSH after the person confirms, as a user service with no sudo, then the computer joins with a join code passed in the same session. The SSH login is the person on that machine, so only the spoke joins. The install dialog's confirmation also approves that one join in advance; the comparison code exists only once the installed computer's listener runs and the join opens, so the window then reads it from the computer over the pinned SSH connection and completes the join only if it matches the hub's, refusing it otherwise without asking again. The headless build carries its own runtime, Octant never runs sudo, and the install is journaled. Updates drain, swap and roll back after a failed handshake (2026-11-19)                                       |
 | H27 | Who is told when a new device joins or pairs?                                                                   | Every device connected to the hub or the host: the hub, spokes, guests and paired devices, each with the new device's name and private-network IP address, key fingerprint and role, Remove one tap away, and a push notification on phones (2026-11-19)                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                         |
 | H28 | How does a person bootstrap a local repository onto another computer?                                           | From one modal over the pinned direct paired session (never via the hub), limited to computers where the caller acts as that computer's own person: derive SSH and HTTPS clone URLs from `origin` (never `file://` or `ext::`), clone non-interactively into an empty/new folder (`~/<repo>` default) with hooks/templates suppressed and strict SSH host-key checking, bind the Code Project with a one-time receipt, and optionally copy only explicitly ticked plain gitignored files afterwards (0 selected by default; whole ignored directories, OS junk, symlinks, `.git/**`, and special permission bits excluded; secret-guard matches badged; partial copy keeps the clone and names failed paths) (2026-11-24)                                                                                                                                                                                        |
@@ -3948,9 +4574,9 @@ choice to the design, the design's recommendation was taken.
 | H30 | How does the public address survive failover?                                                                   | Every member's entrance forwards to the acting hub over the pinned private transport, and only the acting hub serves, so a front with connectors on the hub and the standby keeps one address. With Funnel alone, a Funnel the standby's own person turned on stays on and forwards to the acting hub; the standby serves through it only while it stands in, and `octant hub public status` lists that URL for senders that accept a fallback. Octant runs no Tailscale command at the start or end of a stand-in (2026-11-26; built, run only on loopback; reconciled on build: the standby never turns Funnel on by itself, so no command runs that the person did not turn on)                                                                                                                                                                                                                               |
 | H31 | What are the outside person and the link called?                                                                | A **visitor** and a **visitor link**; "guest" stays the person's own phone or browser (2026-11-26)                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                               |
 | H32 | Who signs a visitor link?                                                                                       | The spoke that owns the thread, with its host identity key. The hub and standbys verify it against the roster's key, and the spoke checks revocation on every fetch (2026-11-26; built, run only on loopback)                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                    |
-| H33 | Who holds a webhook secret?                                                                                     | The spoke that owns the routine mints and keeps it and seals it to the hub and each standby. The acting hub drops a forged request before queueing, and the spoke verifies the original bytes again. GitHub, which signs no timestamp, is deduped by delivery id and body digest for seven days. Stripe mints its own secret, which the person pastes into the spoke, and is deduped by the event id from its signed body. Residual risk: a compromised hub can forge a delivery, only into a routine the person defined and only as outside content (2026-11-26; built, run only on loopback)                                                                                                                                                                                                                                                                                                                   |
-| H34 | How much may a run a webhook starts do?                                                                         | Never Full access: Code runs approval-gated at most, and Work at its default level (2026-11-26; built, run only on loopback)                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                     |
-| H35 | What are the public entrance's limits?                                                                          | A webhook endpoint takes 60 requests a minute and a 256 KiB body, and holds at most 500 deliveries or 32 MiB for at most 24 hours while its spoke is away. A visitor link expires after 24 hours by default, 7 days at most, and is bound to the first browser that opens it with its secret, which the spoke checks before it binds; each browser key on a link takes 120 requests and 10 comments a minute and holds at most 4 of the entrance's 64 streams (2026-11-26; built, run only on loopback)                                                                                                                                                                                                                                                                                                                                                                                                          |
+| H33 | Who holds a webhook secret?                                                                                     | The spoke that owns the routine mints and keeps it and seals it to the hub and each standby. The acting hub drops a forged request before queueing, and the spoke verifies the original bytes again. GitHub, which signs no timestamp, is deduped by delivery id and body digest for seven days. Stripe mints its own secret, which the person pastes into the spoke (or an agent gives by secret-card handle, never by value), and is deduped by the event id from its signed body. A signed-body `hmac-sha256` endpoint takes a minted or pasted secret and the sender's header, encoding and prefix; the hub mints its delivery id and only the routine's replay key dedupes it (2026-12-08). Residual risk: a compromised hub can forge a delivery, only into a routine the person defined and only as outside content (2026-11-26; built, run only on loopback)                                             |
+| H34 | How much may a run a webhook starts do?                                                                         | The level its routine was given, as any routine, Full access included; Ask first with none (2026-11-26, amended 2026-12-07; built, run only on loopback)                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                         |
+| H35 | What are the public entrance's limits?                                                                          | A webhook endpoint takes 60 requests a minute and a 1 MiB body, and holds at most 500 deliveries or 32 MiB for at most 24 hours while its spoke is away. A visitor link expires after 24 hours by default, 7 days at most, and is bound to the first browser that opens it with its secret, which the spoke checks before it binds; each browser key on a link takes 120 requests and 10 comments a minute and holds at most 4 of the entrance's 64 streams (2026-11-26; built, run only on loopback)                                                                                                                                                                                                                                                                                                                                                                                                            |
 | H36 | Can the person's own devices reach their hosts without the tailnet?                                             | Yes, through the hub's public entrance as an end-to-end encrypted channel pinned to the host key and certificate from pairing, so the hub and the front see only ciphertext; pairing still happens on the private network or by QR; off by default. The hub is the person's own relay and Octant runs none. Phone push goes directly from each host (or hub) to Apple and Google using the person's own push credentials (2026-11-26, push updated 2026-11-28; partly built: server side plus desktop and phone apps, run only on loopback; WebSocket routes inside a relay and relay through a standby are not built yet)                                                                                                                                                                                                                                                                                       |
 | H37 | How does Settings show machine connections, and how does a window read a linked thread before pairing directly? | Settings › Remote access shows a connections map and keyboard-accessible list derived from this computer, its registry, and the hub roster, separating transport path (LAN or Tailscale) from trust reason (`Paired by you` or `Introduced by the hub`) and drawing peer edges unmeasured as `Both in the hub`. Dragging or multi-selecting starts existing local pairing or hub join-code flows only when one end is this computer, never a remote join. Reading a thread before direct pairing stays a direct session for computers in the same hub (never relayed), opens in read-only Watching mode with Connect to reply (ordinary pairing with origin/pin check and comparison code) when outside `Act`, and keeps today's read-only Code transcript access when `Act` is unticked, documented as an accepted residual risk (2026-11-28; built, two real machines on Tailscale owed as a maintainer check) |
 | H38 | Does an owner device need an unlock to act on a host that lists it?                                             | No. An owner device on a host's own owner list acts there as the person, with no unlock, as a device paired with that host does; on a spoke only while Owners is ticked. **Require an unlock** puts one device back under the unlock for each action and is off by default. Owner changes, the unlock requirement and a thread move's ticket keep their own unlock (maintainer decision, 2026-11-30)                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                             |
@@ -3959,8 +4585,8 @@ choice to the design, the design's recommendation was taken.
 | H15 | How does a browser guest reach a spoke?                                                                         | Directly: each spoke serves its own web app at its own Tailscale name, and the hub's web app links to it, so the hub never sees spoke traffic                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                    |
 | H16 | Do spokes honor owner devices by default?                                                                       | Yes: ticked at join, clearly labeled, and untickable                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                             |
 | H17 | How long does one unlock last?                                                                                  | One Face ID, Touch ID, passcode, or passkey check covers five minutes of the hub's owner administration; credential copy, owner changes and a thread move's ticket need their own. A device paired with a host needs no unlock there for Full access, merge or approval answers (maintainer decision, 2026-11-12; built; an owner device on a host that lists it acts as the person with no unlock, decision H38; for one the person requires an unlock of, Full access and merge need their own unlock and approval answers ride the session)                                                                                                                                                                                                                                                                                                                                                                   |
-| H19 | Which thread moves are in scope?                                                                                | Planned moves only. A computer that dies without warning hands nothing over; a continuously updated copy on another member is not designed                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                       |
-| H20 | What authorizes a move on the destination?                                                                      | An owner device's own fresh unlock for every move, and the destination's Move in peer-grant item, which is in the full-member grant. The moved thread is the person's own thread there                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                           |
+| H19 | Which thread moves are in scope?                                                                                | Retired 2026-12-11 under the one-person linked-machine model: cross-member thread moving is retired; Code work continues across computers via Git branches                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                       |
+| H20 | What authorizes a move on the destination?                                                                      | The destination's Move in peer-grant item, which is in the full-member grant. With an owner device's own fresh unlock the moved thread is the person's own thread there; without one it arrives as the source's grant allows, below Full access limited to the source member until a person there makes it theirs (maintainer decision, 2026-12-08)                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                              |
 | H21 | What happens to the source's copy?                                                                              | It is erased through the ordinary thread purge once the destination commits, and its tombstone points to the destination                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                         |
 | H22 | Is a move limited in size?                                                                                      | No. Attachments, original inputs, captures, owned Canvases, and a Code thread's whole branch and uncommitted work travel whatever their size; ignored files never do                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                             |
 | H23 | What happens when a move cannot finish?                                                                         | There is no file export. A Code thread hands over: everything is committed to its branch with a generated note, pushed when there is a remote, and continued from that branch on another computer. Chat and Work threads stay where they are, and every failed move shows an explicit error with its reason                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                      |
@@ -3976,9 +4602,9 @@ code read over SSH. See [Adding a computer over SSH](#adding-a-computer-over-ssh
 On 2026-11-07 the maintainer added messaging between members: an agent on one
 computer must be able to message a running thread on another when that thread
 is tagged, across providers, using this topology rather than a new host-to-host
-channel. The design took its own recommendation for the rest (a per-thread tag
-on both ends, the Message peer-grant item, a message waiting on the sender while
-the receiver is unreachable); see
+channel. On 2026-12-07 the maintainer replaced that design with the reference
+product's: every thread action crosses under the grant, its level and its
+fence, with no tag, no Message item and no waiting on the sender; see
 [Messaging between members](#messaging-between-members).
 
 The same day the maintainer asked for moving an active thread to another member
@@ -4013,1137 +4639,6 @@ Earlier on 2026-10-28 the maintainer settled that a standby hub exists (was
 H1), and that no member acts as a relay or introducer except the hub and a
 named standby (was H9).
 
-## Delivery plan
-
-Each slice is one reviewable PR and keeps everything off by default. A slice
-that ships user-visible behavior updates the user guide in
-[octant-site](https://github.com/Ogard-Labs/octant-site/tree/main/docs) through a
-companion PR linked in both descriptions; slices 3, 5, and 7 together document every row of
-[Recovery and approval scenarios](#recovery-and-approval-scenarios) there. Each
-slice says whether an agent can verify it in a Linux container without the
-maintainer's hardware, or names the maintainer gate.
-
-1. **This design and the rule changes.** Release boundary and architecture
-   updated to allow a self-hosted wake service and hub-and-spoke work. Docs
-   only. **Linux container: yes.**
-2. **Contracts and pure policy.** The `hub` and `peer` principal kinds, the
-   guest role, the hub grant and peer grant schemas, the signed roster and its
-   sequence rule, the delegation request and result, and the pure clamping
-   policy (peer grant ∩ Project authority; Full access only by an owner's
-   choice). Acceptance:
-   strict decode refuses unknown fields; clamping never widens; a roster entry
-   without a peer grant authorizes nothing; an older roster never replaces a
-   newer one. Verification: focused contract and domain tests. **Yes.**
-3. **Hub role and joining.** The hub as a service that runs without the
-   desktop app (H13), Act as hub, Add a device with QR and text codes,
-   Join a hub on a computer, Leave, Remove, the hub grant screen, and the
-   roster, through the loopback administration channel and `octant hub`.
-   Acceptance: the hub comes back by itself after a restart with no one
-   logged in; only the member can join, leave, or change its grant; the hub
-   principal is refused every route outside its grant; joining refuses any
-   path that is not private. Verification: route registration, permission
-   negatives, a two-host smoke on loopback. **Yes.**
-4. **Guests and client views.** The phone app or a browser joins by QR or
-   code as a guest, receives the roster, and reaches each spoke that accepted
-   it (H15); the hub can fetch its Tailscale certificate for the web app
-   (H14); desktop windows show every member. Acceptance: a spoke that has not accepted a
-   guest refuses it; a forged roster refuses. Verification: client-runtime
-   tests and a three-host smoke; a phone run is a maintainer gate.
-
-   Built, with these narrower readings for a browser on the hub's page:
-   - **The roster already carries the link.** A spoke's web app origin is
-     `https://` plus the first `.ts.net` name its signed roster entry lists, and
-     its listener port. No roster field was added, the hub signs nothing new, and a
-     member with no Tailscale name has no web app to link. The hub never proxies.
-   - **The introduction is the roster the spoke holds.** A browser guest asks a
-     spoke at that origin to admit it with the same signed request a phone sends
-     (`/api/hub/guest`). The spoke admits it only if it accepted the guest when a
-     verified roster listed it, and refuses it otherwise, so there is no new
-     code or token. A browser that cannot make a passkey stays a plain guest.
-   - **The browser reaches only origins it was served from or the roster names.**
-     It never relaxes its certificate check and sends no request that asks for a
-     pin.
-   - **A spoke answers the hub's page cross-origin for three requests.** The
-     spoke lets the origin of the hub's own web app, taken from the roster it
-     holds, make `POST /api/hub/guest` and read `GET /api/hub/owner/alerts` and
-     `GET /api/hub/owner/held-members`. Each stays signed and judged by the
-     handler. Every request that changes something stays same-origin, because it
-     asks for an unlock and a passkey belongs to one origin. No other origin, and
-     no spoke without a roster naming a hub web app, gets any of it.
-   - **The owner panel reads, then points.** It reads each spoke's alerts from the
-     spoke's origin with the browser's device key and names a spoke that did not
-     answer; to confirm, dismiss, or remove, the person opens that spoke's own
-     page. A browser that is not an owner on a spoke gets that spoke's refusal.
-
-5. **Owner devices and shared sign-ins.** Owner marking, the Owners hub grant
-   item, unlock keys on the phone (Secure Enclave, Android Keystore), the Mac
-   (Touch ID or password), and the browser (passkey), unlock verification on
-   the host, the owner routes for administration, credentials, and postures,
-   and sign-in copy. Acceptance: an owner request without a fresh unlock is
-   refused every window power; an agent, routine, hub, or peer request never
-   reaches them; a copied key is unreadable by agents on both hosts and never
-   journaled; a headless hub is set up end to end from a browser owner; with
-   Confirm new members on, a new member stays status-only until a spoke's
-   window or an owner's signed unlock confirms it, and the hub cannot; losing
-   every owner device is recovered from a spoke's window or the hub's shell.
-   Verification: server permission negatives and a two-host smoke with a
-   software authenticator; phone and Touch ID runs are maintainer gates.
-
-   The five-minute session, the posture routes, and the API-key copy are built,
-   with these narrower readings:
-   - **Administration is a short list.** A session covers dismissing or removing
-     from an alert, changing the hub grant, Confirm new members, a join code
-     without the owner mark, the hub role, Remove, reading a posture, any
-     posture change but Full access, and applying or dismissing an offer. Opening a
-     session, adding or removing an owner, confirming a member, leaving the hub,
-     an owner join code, Full access, and a sign-in copy are the own-unlock
-     class, stricter than the decision's list names (confirming and leaving are
-     placed there because each is a one-way membership act).
-   - **A session is checked against the owner list, not a clock alone.** The host
-     compares a counter of owner-list changes (kept in memory, raised on every
-     add and remove) with the one the session opened against, so a window that
-     removes a device and lists it again ends the session too.
-   - **Postures belong to a Code Project, Code thread or local Work thread.** A
-     Code Project's posture is whether it remembers Full access for its threads.
-     Work retains its exact levels: Ask first, Accept folder edits, Auto, Plan
-     and Full access. It has no remembered Project access default.
-     Reading one asks for an unlock or open administration session, stricter than
-     reading an alert. The same read route lists active eligible targets by name.
-     Every reading carries a digest of the current thread, Project, binding and
-     checkout records. The signed change names that digest, the target and the
-     requested posture and Code persistence where applicable. The host re-reads these records and
-     refuses a changed version or target before calling the synchronous Code or
-     Project service transaction, or the Work service transaction for a Work
-     thread. Its digest binds that thread and its entire current Project and
-     binding; a removed, archived or rebound target is refused. Server Projects
-     are not admitted through this local-Project recovery path. Full access requires this action's own fresh
-     unlock; an administration session cannot satisfy it. The services journal
-     the actual `owner-unlock` member, including any lowered guardrail, and
-     never mint a window or cache a grant. A thread change discards legacy
-     session grants everywhere. Settings and the phone show named targets and
-     current/requested postures, including an existing automatic reviewer, and discard their reading after any apply;
-     retry begins with an authoritative refresh and the required proof. Readings,
-     selections and pending UI results belong to the selected member and client
-     incarnation. A roster removal or client replacement clears that state before
-     display and ignores old completions; it never transfers or retries a signed
-     command against the replacement host. A
-     running turn keeps the posture it launched with. The Project path changes
-     its remembered Full access default; it does not change existing threads.
-     Actual signed routes, Work/Code/Project services and SQLite readback/replay are
-     proved with deterministic unlocks. Physical-device unlock remains unrun.
-   - **A sign-in copy is two unlocks on two hosts.** Each host keeps its own owner
-     list, so the owner device unlocks on the receiving host first, which makes
-     a one-time ticket (two minutes) naming the sending host and the receiving
-     host's own provider row, then on the sending host, which reads the key from
-     its own provider row and hands it over the pinned link against that ticket.
-     Provider rows get a fresh id on every host, so the owner names the row on
-     each side and the ticket, not the sender, decides where the key lands. It
-     runs between spokes only: the hub is neither source nor target. Only an API
-     key or bearer token on a provider row is copied; the receiving host never
-     replaces a key already stored (two copies redeemed together store once, and
-     the second is answered `already-stored`), a pool of several keys is refused,
-     and a subscription sign-in is refused as `subscription-sign-in`.
-     Both hosts journal the names and the owner device, never the value, and the
-     key is never returned to the owner device. The hub's view of copies and
-     Remove everywhere are not built.
-   - **No window for these yet.** The server routes and the client-runtime calls
-     (`openSession`, `readPosture`, `changePosture`, `copyApiKeySignIn`) are built;
-     the Settings rows and the phone screens that call them are not.
-   - **A Mac's unlock key is built and has one door.** The desktop's native
-     Keychain helper makes a P-256 key in the Secure Enclave whose access
-     control needs the person present (Touch ID, falling back to the account
-     password) and keeps only the key's enclave-bound blob in the Keychain. The
-     window's bridge has three calls: make the key (the public key comes back),
-     sign one owner unlock challenge, and forget the key. `sign` takes the
-     host's challenge fields and the desktop builds the unlock text itself; a
-     path outside the owner routes, a method other than GET or POST, a field
-     with a line break, or any extra field is refused, so the bridge signs no
-     other text. A Mac with no Secure Enclave, or with no Touch ID or password
-     set, refuses with `unavailable`; it never makes a software key. Joining a
-     hub from the desktop makes the key and presents its public half at the end
-     of the join, and the hub keeps it only for an owner code; a join that ends
-     without joining, and leaving the hub, forget the key. The key is made on
-     every desktop join because the joining side cannot tell an owner code from
-     another; an unused key of a non-owner join stays until the Mac leaves. The
-     Mac's key signs the unlock text only: a new-member confirmation needs a
-     phone's or a browser's key, and a Touch ID prompt that is declined reads as
-     a cancelled unlock. No desktop screen acts as an owner on another
-     computer yet (a desktop window already holds its own host's powers), so
-     the signer (`desktopUnlockSigner` in client-runtime) is built and tested
-     with a software key but has no caller beyond the join. Not run: the real
-     Touch ID prompt and a signed, packaged helper on a real Mac are a
-     maintainer gate.
-
-6. **Delegation.** Remote child runs from A to B with the peer grant, `peer:A`
-   principal, approvals on B, results as data, and cancel. Acceptance: B
-   refuses a request outside the grant or above approval-gated Code; an
-   approval on B cannot be answered from A or the hub; the result is recorded
-   on A as external content. Verification: server tests and a three-host smoke
-   with a fake provider; a real-provider run is a maintainer gate.
-
-   Built, with these narrower readings:
-   - A spoke now introduces the other spokes as well as guests (the hub is never
-     introduced), so a new spoke holds the full-member peer grant for each.
-   - The sender's identity public key travels beside its signature
-     (`x-octant-hub-peer-key`); the receiver accepts it only if its fingerprint is
-     the one the held roster lists, then checks the signature.
-   - The hub and a standby never send delegated work; a guest neither sends nor
-     receives it. A request asking for more than the clamp allows is refused with
-     the posture it could have had, never run narrower.
-   - A remote child has the parent's mode and no more than the parent's posture.
-   - In this slice only Work Projects took delegated work; Code delegation
-     ([above](#spoke-to-spoke-discovery-and-delegation)) later added Code Projects
-     their person marked, with a confirmed delivery target. Work asks first and has no read-only posture, so a plan-only
-     request is refused; a named provider profile is refused, and the thread runs on
-     the default model the Work settings name.
-   - Artifact references are empty: a Work turn reports the paths it changed, not
-     content digests.
-   - An agent's helper request carries an optional target member (a roster member
-     id), on the `octant_agents` tool and the native harness `delegate` tool alike.
-     It also carries `targetProjectId`, required with a member: Projects get their
-     own ids on each host, so the parent's Project id on A means nothing on B and is
-     never sent. A cannot list B's Projects (the grant naming them is held on B),
-     so the agent is given the id by the person and B checks it against that grant.
-     A missing one answers
-     `remote-delegation-project-required`; one B does not have or the grant does not
-     cover answers as the member's refusal.
-     Both tools reach the host's delegating service directly, so the parent
-     check, the peer-grant clamp, `peer:A` on B, approvals on B, the framed and
-     tainting result, and the cancel on a stopped turn are one set of rules. The
-     request takes a task only: a model, `after`, or the parent's conversation is
-     refused. The posture is always approval-gated, clamped by the parent
-     and the grant, never chosen by the agent. Only a Work thread in a Work Project,
-     or (since Code delegation) a Code thread in a Code Project, may name a member;
-     a Chat parent, a Project whose type differs from the parent's mode,
-     Work turned off, no hub membership, an unknown member, a paused parent, and a
-     member that refuses (no grant for this host, or a grant that does not cover the
-     request) each answer as a refusal value, and the target's own words are not
-     repeated to the model. Capabilities report `remoteDelegation` honestly. The
-     agent receives the request id, the host polls open delegations for results, and
-     a stopped parent turn cancels its open remote children; a driver whose tool
-     surface is not one of these two has no way to name a member.
-
-7. **Failover.** Standby order, roster and wake-time copies, stand-in and
-   step-down. Acceptance: members switch after the set time and return when
-   the hub is back; a standby's membership changes merge back with removal
-   winning; a spoke not named as
-   standby cannot stand in. Verification: a three-host smoke that stops the
-   hub. **Yes.**
-
-   Built, with these narrower readings:
-   - **Naming is a handshake.** The hub signs a request to each spoke it means to
-     name, and the spoke answers only if its person ticked Standby. The hub does
-     not learn a grant from anything else, so a spoke that unticks Standby later is
-     still named in the roster; it refuses to stand in (a standby needs the item
-     on its own grant), and members that did not tick it refuse its rosters.
-   - **A standby's key is its host identity key.** It signs rosters with it and
-     presents the public key beside its signature; a member accepts the key only if
-     its fingerprint is the one the latest hub-signed roster lists for that
-     standby. There is no separate standby roster key.
-   - **"Cannot reach the hub" is measured by the member.** Every member looks for
-     the hub on a timer (a signed heartbeat) and remembers when it last answered. A
-     standby-signed roster is accepted only if a fresh heartbeat fails and the
-     silence has lasted the failover time; the time comes from the roster
-     (default five minutes) and a test may override it. Only a standby that stands
-     in tells members, by signing the next roster with its own key and sending it;
-     a member that missed that asks the standbys in order.
-   - **The standby holds the roster, and the wake times once the wake service
-     is on.** What a standby needs to take over is the latest hub-signed roster,
-     which names every member's address, pin, and key fingerprint. The wake times
-     travel apart from the roster, as slice 8 records; the hand-back's `wakeTimes`
-     field carries what spokes reported to the standby while it stood in.
-   - **A stand-in adds spokes only, never owners or guests.** A join through a
-     stand-in code makes a spoke with no owner mark; guest joins and the owner
-     code wait for the hub. A standing-in standby cannot remove the hub or a
-     standby, because either would change the standby order or a hub role, which
-     every member refuses from a standby. Leave is told to the hub only.
-   - **Merge-back is the hub's.** The standby sends its additions and removals
-     with the hub-signed sequence it stood in on; the hub keeps a log of its own
-     removals by sequence and merges with `mergeStandInMembership`. The hub drops
-     an unsigned claim of an owner mark, an unlock key, or a port from an added
-     member and records the member with no paired device, so the hub holds no owner
-     power for it until a person confirms one. The hub refuses the whole hand-back
-     (`handback-invalid`, journaled as `stand-in-refused`) if it removes the hub, a
-     standby, or the sender, or adds anything but a spoke: the hub signs the merge,
-     so it must not carry a change members refuse from a standby.
-   - **Promotion is followed by spokes that ticked Standby, and awaited by the
-     rest.** A named standby, on the person's confirmation in its own window or
-     `octant hub promote --confirm`, becomes the hub, clears the standby order,
-     drops the old hub from the roster, and signs with its own roster key. A
-     spoke whose hub grant ticks Standby takes it without a person
-     (`decideHubFollow`) only if it also ticks Roster, and only on its own failover look: the old hub must have
-     been silent for the whole failover time (so a promotion while the old hub is
-     reachable waits for the person, as a standby-signed roster does), the signer
-     must be a standby the last hub-signed roster named, with the key that roster
-     fingerprints, answering as hub with a signature that verifies against its
-     roster key, and the roster must list the spoke and move the sequence
-     forward. The spoke's grant, peer grants, and owners carry over untouched, and
-     the journal records `new-hub-accepted` under the new hub with the reason
-     `standby-granted-hub-silent`. A refusal changes nothing. Every other spoke
-     accepts the new hub in its own window (`octant hub accept-hub`); none shows a
-     pending notice, and a spoke that is off or asleep during the look follows or
-     waits on a later one. A standby that is itself standing in when another is
-     promoted does not follow. The new hub trusts
-     the key a member presents when its fingerprint matches the roster. Guests the
-     standby admitted as a spoke are revoked, and guests join the new hub again.
-   - **Where the person reaches it.** The hub's Settings section sets the
-     order; a standby's Settings shows that it is standing in and carries the
-     promotion. Stand-in join codes, stand-in removal, and accepting a promoted hub
-     are `octant hub` commands and loopback routes only.
-
-8. **Wake service.** Spokes report wake times; the hub sends Wake-on-LAN or a
-   nudge; the spoke fires its own timer. Acceptance: the hub never learns a
-   routine's prompt or Project; a nudge for an unknown routine does nothing.
-   Verification: server tests; a real Wake-on-LAN wake of a sleeping Mac is a
-   maintainer gate (hardware).
-
-   Built, with these narrower readings:
-   - **A report replaces what the hub held.** A spoke sends every enabled
-     routine's next occurrence in one list, under a random id it made for each
-     routine and keeps only in its own hub-link state (dropped when it leaves).
-     A routine that is removed or disabled drops out of the list, which withdraws
-     it, and loses its id. The body carries no member id: the hub files it under
-     the member whose key signed it, and refuses a guest or the hub itself.
-   - **Reports are numbered and sent one at a time.** Every way into a report
-     (the timer, a new hardware address, a grant change, a new hub wake
-     generation) goes through one path on the spoke: a change asked for while a
-     report is in flight is sent once when it completes, never in parallel. Each
-     report carries a sequence the spoke keeps in its hub-link state, above its
-     last and never below the clock in milliseconds, so it survives a restart. The
-     hub (or a standing-in standby) applies a report only when its sequence is
-     above the last it applied for that spoke, counting a withdrawal's, and
-     answers `stale-report` otherwise; the spoke counts that as done. Without
-     this a withdrawal that outran an older report was undone by it, and later
-     looks never withdrew again. Hand-backs still use `reportedAt` and the
-     withdrawal record.
-   - **Wake is its own switch on the hub, window only.** `octant hub wake on|off`
-     and Settings › Hub reach the loopback administration route; a remote client
-     never does. Turning it off forgets every held time and tells the standbys to
-     do the same. While it is off the hub refuses reports.
-   - **A spoke reports only while its grant ticks Wake.** Unticking withdraws the
-     list and the hardware address. The spoke keeps, in its hub state, that it
-     has shared wake state not yet withdrawn, and clears that only after the hub
-     confirms, so a restart before its next look still withdraws. The hub also
-     drops a spoke's held times and address when that spoke leaves or is removed.
-     The hub cannot know a spoke's grant, so the spoke is the only check:
-     it also refuses a nudge once Wake is unticked, so stale hub-held times cost
-     nothing.
-   - **The hardware address is the spoke's, entered in its own window or never.**
-     It travels inside the report, only while Wake is ticked, and is stored with
-     that spoke's times, copied to standbys with them, and forgotten with them.
-     The packet is six `0xFF` bytes then the address sixteen times, broadcast on
-     the LAN (`255.255.255.255:9`) through a port tests replace.
-   - **A packet alone is not a wake.** Wake-on-LAN cannot be confirmed, so the
-     hub sends the packet once per occurrence, then repeats the signed nudge on
-     each look (every 15 seconds) from the lead time (default two minutes) until
-     the spoke answers or the occurrence arrives. If no nudge was answered by
-     then the occurrence is recorded unreachable, even when a packet went out.
-   - **The spoke believes a nudge only if** the id maps to an enabled routine it
-     has, the time is within a minute of that routine's own next occurrence, the
-     occurrence is within ten minutes, and its grant ticks Wake. Believing it
-     pokes the host's scheduler, which claims only what its own clock says is
-     due; nothing in the nudge path can start a run. Anything else is answered as
-     ignored, with the reason, and journaled.
-   - **A standby's nudge needs more.** The spoke must also have ticked Standby,
-     and must itself be unable to reach the hub for the failover time, the test
-     it applies to a standby's roster. The hub's own nudge needs neither.
-   - **Standbys hold a copy.** The hub hands every named standby the times it
-     holds (also on a timer, and when the switch changes). Only a spoke that
-     ticked Standby takes one. While a standby stands in, spokes that follow its
-     roster report to it, it wakes from the copy overlaid with those reports, and
-     on step-down it hands the reports back with the membership changes. The hub
-     takes them only for spokes it still lists, only while its wake service is
-     on, and a report replaces what it held for that spoke.
-   - **Copies are numbered, and the routes are sized for the largest.** The hub
-     sends copies without waiting for each other, so each carries a revision the
-     hub keeps rising; a standby keeps a copy only if its revision is newer than
-     the one it holds, and answers an older or equal one `stale-copy` (409). The
-     copy and hand-back routes accept a body of every allowed spoke at the
-     allowed number of times (about 8 MiB, plus 1 MiB for the membership changes
-     in a hand-back). If a gateway still answers a hand-back 413, the standby
-     journals `wake-times-dropped` and hands back the membership without wake
-     times; spokes report them again.
-   - **Results.** The last result per spoke (nudged, ignored, refused,
-     unreachable) is kept on the hub for Settings and `octant hub status`; a
-     standing-in standby journals its results and does not keep them.
-   - **The journal** records reports, merges, nudges sent, refused, and
-     unreachable occurrences, each with its principal, a count, and a reason
-     word. Routine ids, names, and times are not journaled.
-   - **The hub's own routines are not reported.** It is awake, runs its own
-     scheduler, and has no hub to tell.
-   - **The window bridge.** The desktop's allow-list of hub operations gained
-     `wake` and `wake-hardware-address`, each decoded against its contract before
-     it is forwarded.
-
-9. **Push through the hub.** Spokes hand sealed envelopes to the hub, which
-   forwards per H7. Depends on the push gateway slices in Mobile maturity.
-   Verification: transport tests against a local gateway; a device delivery
-   is a maintainer gate.
-
-   Built, with these narrower readings:
-   - **The capability names no gateway, so the request may.** A capability is
-     opaque (`v1.<key id>.<sealed>`), so nothing in it says where to send. The
-     hand-off carries the spoke's own gateway address only when its Notifications
-     setting names one other than the default. The hub forwards to the gateway its
-     own Notifications setting names, when the request names none or names that
-     same one, and refuses any other (`gateway-mismatch`): a spoke cannot aim the
-     hub's forward at an address the hub's person never chose. The spoke then
-     falls back to its own gateway.
-   - **The hub forwards only if its own Notifications setting is on.** That
-     switch is what lets a host contact a gateway at all, so push through the hub
-     adds no external call the person did not allow on that host. The push
-     sender is a second switch on top of it, off by default, window only
-     (`octant hub push on|off`, Settings › Hub). A standing-in standby uses its
-     own Notifications setting the same way.
-   - **The hub asks the spoke; it never assumes a grant.** Only the spoke knows
-     its grant, so before each forward the hub (or a standing-in standby) sends the
-     spoke a signed question over the pinned link and forwards only on `granted`.
-     A spoke it cannot reach, or one that says no, gets no forward
-     (`grant-unconfirmed`, `push-not-granted`). No answer is cached, so unticking
-     Push takes effect on the next notification.
-   - **A standby needs more, and the spoke checks it twice.** A standby forwards
-     only while it stands in, only if the hub's switch was on when the hub last
-     told it (a signed copy of the switch, taken only by a spoke that ticked
-     Standby), and only for a spoke that ticked Push and Standby and cannot reach
-     the hub for the failover time. The spoke applies the last rule when it hands
-     over and again when the standby asks.
-   - **A spoke hands over to one place.** The hub, or the standby whose
-     roster it follows because it could not reach the hub; it does not try other
-     standbys. A standing-in standby sends its own notifications itself.
-   - **The hub's switch is not the spoke's.** A spoke that ticked Push uses the
-     hub even when its own Notifications setting is off, and reports delivery
-     available. If the hub cannot or will not forward, it sends to the gateway
-     itself only when its own setting is on; otherwise the delivery is not sent,
-     as a failure categorized `hub-unreachable` (retryable) or `hub-refused`
-     (retryable only for a busy hub or a gateway it could not reach). A gateway
-     that answered is relayed as data and is never followed by a second send.
-   - **Bounds.** A hand-off body is at most 16 KiB and must decode as a delivery
-     request (a capability and one sealed envelope); the hub reads no field of the
-     envelope. One spoke may ask 60 times a minute, counted in memory.
-   - **What the hub keeps.** Counts of forwards and refusals per spoke and the
-     last result, which a switch-off forgets. The journal records the spoke, the
-     size, and a reason word; rate-limit refusals once a minute per spoke. A
-     standing-in standby journals and keeps no counts.
-   - **The window bridge.** The desktop's allow-list of hub operations gained
-     `push`, decoded against its contract before it is forwarded.
-   - **Direct sending is the hub's own gateway.** A hub whose person turned on
-     Send notifications directly serves the gateway's two routes
-     (`/v1/capabilities`, `/v1/deliveries`) on its private listener, with the
-     rules, bounds, and status codes of Mobile maturity's Gateway rules, and
-     sends to Apple and Google itself with credentials the person stored. The
-     switch is a second one on the hub, off by default, window only, and it
-     needs the hub role on. A forward then goes to the hub's own gateway in
-     the same process, not over the network, and the Notifications setting, which
-     names a gateway to contact, is not consulted: a hub that sends directly
-     contacts no gateway. A request that names another gateway is answered by
-     the hub's own, which refuses a capability it did not issue (`421`, reported
-     to the spoke as `gateway-mismatch`).
-   - **Only a hub sends directly.** A standing-in standby holds no credentials and
-     forwards to its configured gateway as before. Turning off the hub role turns
-     direct sending off. Removing a platform's credential leaves the sealing key,
-     so capabilities already given to phones keep opening; the platform answers
-     `503 unavailable` until a credential is stored again.
-   - **Credentials stay out of the journal.** The Apple `.p8` key with its key ID,
-     team ID, and bundle ID, the Google service account (reduced to its client
-     email, project, and signing key), and the key that seals capabilities live in
-     a credential namespace of their own. They are never journaled, logged, or
-     returned: status says `stored` or `not-stored`, and the journal records the
-     platform that changed. Only the loopback window route changes any of this
-     (`/api/desktop/hub/direct-push` and its environment and credential routes); a
-     peer, guest, device, agent, or routine cannot. No command-line switch exists.
-   - **The Apple environment is the person's word.** Production or development,
-     picked in Settings; the sandbox host is used only for development.
-   - **Not built.** Any delivery to a real phone, with either path: a maintainer
-     check that needs a phone app built with the person's own accounts.
-
-10. **Provisioning.** Update-feed mirror, catalog offers, profiles, and routine
-    offers as proposals, with per-kind auto-apply per H5. Acceptance: nothing
-    offered installs trusted, enables, or carries a secret. **Yes.**
-
-    Built, with these narrower readings:
-    - **Offers are data with closed fields.** An offer is one of five strict
-      shapes. An endpoint row has no key field and takes an https address with no
-      user, password, query, or fragment; no free-text field may look like a
-      credential. Anything else fails the schema, on the hub when it is made and on
-      the spoke when it arrives.
-    - **Hub switch, window only.** Offers are the hub's own switch, off by default
-      (`octant hub provision on|off`, Settings › Hub). Turning it off forgets the
-      offers and stops serving any mirror. Only a window on the hub makes or
-      withdraws an offer. A spoke whose person did not tick Provision refuses with
-      `provision-not-granted` and the hub keeps only that word.
-    - **Only the hub offers.** A spoke accepts an offer only from the key it joined
-      the hub with. A standing-in standby sends none: offers are not copied to a
-      standby, so the "or a standing-in standby" case of the grant is not
-      expressed, and a peer, a guest, or a stranger is refused as not the hub.
-    - **The spoke refuses what it cannot apply.** A kind with no service behind it
-      on that host is refused on arrival (`kind-unsupported`). Proposals lapse after
-      a week and a spoke holds at most 32; unticking Provision drops them.
-    - **Applying is the window's, or an owner device's after an unlock.** Apply and
-      Dismiss are loopback administration routes, so a remote device, the hub, and
-      a peer never apply. An owner device on this spoke's owner list does, with a
-      fresh unlock or an open administration session, through the same apply path
-      and journaled with `owner-unlock` as the principal; it has no Settings row
-      or phone screen yet. Each kind goes through the service a
-      person would use: the plugin service's inspect then install (nothing trusts
-      or enables it), the profile service, the provider service (the row is made
-      switched off, with authentication that wants a key the person adds), and the
-      shell settings for the release channel. Applying a plugin checks the digest
-      the offer named against the catalog's.
-    - **Narrower than the grant text.** A profile that asks for Full access or a
-      remembered permission is refused, because only a person on the spoke chooses
-      those. The candidate channel is followed on an offer only by a spoke already
-      on it. The update-feed mirror's signature is checked with the release public
-      keys; a host with none refuses a mirrored offer. The server reads them from
-      `@octant/host-runtime`, the same check the desktop updater runs, so a headless
-      hub verifies a mirrored feed too, and a feed whose signature fails is refused.
-      The desktop keeps its own copy of the key literals because the release
-      tooling rewrites them there; a desktop test requires the two lists to agree.
-      The verified feed is kept as the document the hub served; the desktop updater
-      does not read it.
-    - **Endpoint rows ask (the H5 reading).** H5 lists three kinds that may apply
-      on arrival: an update channel, an untrusted plugin install, and a profile
-      without secrets. An endpoint row is not among them, so it always asks, as a
-      routine does; the request that sets applying on arrival names only the three.
-    - **A routine needs a Project.** A routine offer names no Project, host,
-      profile, or authority. The person binds it to a Project when applying it
-      (`octant hub apply <id> --project <id>`; Settings points to that). The server
-      builds the definition itself and creates it through the Automation command
-      service a window uses. It reads narrowly: only an active Work Project binds
-      (a Code routine needs a checkout only a window prepares, so it is refused as
-      `kind-unsupported`); the profile is the first approval-gated one compatible
-      with Work, and the model is Work's own default, so a host with neither refuses
-      (`apply-failed`) rather than widen anything; authority is Work's, with no
-      shell or Git; and the routine is journaled paused from its first event (one create
-      command with a paused initial state, never a create then a pause), so it runs
-      only after the person resumes it in Automation Center. It is recorded under the host's own
-      scope, never the hub's. The receipt derivations repeat the editor's.
-    - **Journal.** Offers made and withdrawn, proposals received, applied (the
-      principal and whether a person or the standing choice did it), dismissed, and
-      refused, each with a reason word and never an offer's text. Applying on arrival
-      is journaled with the window as principal and `auto` as the mode.
-    - **Window bridge and Settings.** The desktop's allow-list of hub operations
-      gained the six provisioning operations, each decoded against its contract.
-      Settings makes only stable and preview channel offers; the other kinds are
-      offered with `octant hub offer`.
-
-**Hub-started sign-in** closes the gap [decision H6](#decisions) left. It is not
-a numbered slice. Built, with these narrower readings:
-
-- **The sign-in runs outside Octant.** A host has no server-run Claude or Codex
-  login today; Settings shows the provider's own command and the person runs it
-  in a terminal. So accepting shows that command on the spoke, built as
-  Provider Settings builds it from the first enabled row for the kind: that
-  row's binary and, for an isolated account, its account directory. The spoke
-  records it when the request arrives. It reads only whether the provider's own
-  app is now signed in (the same probe as Check the connection), and only a
-  subscription account counts: a ready Codex on an API key or with no OpenAI
-  login is signed-out, and a probe that names no account kind is unavailable.
-  It never runs a login and never reads a token. Because
-  of that, a request is ended by the person choosing **Check sign-in** (or by
-  the ten minutes passing), not by the server watching the terminal.
-- **Closed kinds.** A request names `claude-subscription` or `codex-subscription`
-  and nothing else; the delivery reads the kind as text, so a spoke refuses an
-  unknown one by name (`unknown-kind`). A spoke with no enabled provider row for
-  the kind refuses the same way, and a Claude API-key row never counts as a
-  subscription sign-in.
-- **The requester is the hub's key.** A spoke can verify only the hub that
-  relayed a request, not the window or owner device behind it, so the hourly
-  limit counts requests from the hub's key. Refusals after the grant check count
-  toward it, so asking cannot be used to probe whether an account is signed in.
-  Admission is checked again after the provider is read, with no wait before the
-  save, so requests that arrive together cannot both pass. A full list (eight)
-  refuses the new request as `rate-limited`; an open request is never dropped.
-- **The ten minutes cover the whole request.** A request lapses ten minutes after
-  it arrives, accepted or not, and the spoke reports `expired`. Lapses are
-  settled by a thirty-second tick and whenever the spoke's Settings is read; an
-  outcome word the hub could not take is kept and sent again on the next tick.
-- **A sibling of the alert list, not a new-member alert.** The existing alerts
-  are about new members and offer Remove, Confirm, and Dismiss. A sign-in request
-  has its own list in the same Settings view, with Accept and Decline, and its own
-  owner-device routes (list, accept, decline, check). An owner device acts on a
-  spoke only after an administration unlock, and the hub itself is refused there.
-- **No phone screen, no `octant hub` command, no notification yet.** The hub's
-  window and owner-device routes can ask, and Settings shows the request on the
-  spoke, but the phone app has no screen for it, the CLI has no command, and no
-  system notification is raised.
-- **What is journaled.** On the hub: the request, a refusal's reason word, and
-  the outcome word received. On the spoke: the request, a refusal, the decision,
-  and how it ended with the outcome word. Only the request id, the kind, and the
-  words are written; the schema has no field for a token, a code, an address, or
-  an account name.
-
-11. **Messaging between members.** The Reachable tag and its event, the
-    Message peer-grant item (in the full-member grant, and a Message-only
-    grant for the hub), remote references, `list` with a `member`, the
-    threads, messages, receipts, and withdraw member routes, sending with retry and
-    the 24-hour deadline, delivery on the receiver, waking an idle thread,
-    and receipts back.
-    Acceptance: an untagged thread is never listed and refuses a message in
-    the same words as an unknown one; a sender thread without the tag cannot
-    send to a member; a member without Message gets an empty list and
-    `unauthorized`; a message sent while the receiver is down arrives once
-    after it returns and expires after 24 hours; a message to an idle thread
-    with the wake switch on starts one `agent`-initiated turn, a busy or
-    waiting thread is not interrupted, and the hourly and hop bounds stop a
-    reply loop after three rounds; nothing that arrives reaches an approval on
-    the receiver; untagging or revoking refuses
-    waiting messages; closing or untagging the sender withdraws what B still
-    holds; a Claude thread on one host and a Codex thread on another
-    exchange a message and a reply. Verification: server tests and a
-    three-host loopback smoke with fake providers; a run between two real
-    computers and real providers is a maintainer gate. **Linux container:
-    yes, except that gate.**
-12. **Moving a thread to another member.** The Move in peer-grant item, the
-    own-unlock challenge for a move, the offer, chunk, finish, commit, and
-    cancel member routes, the freeze, arriving, committed, and moved-out
-    events, the source erase and its tombstone, recovery on both ends, Prepare
-    to shut down, the handover (note, commit, push, notice, continued report,
-    and Continue handover), and the screens: Environment's Computer card, the
-    move and handover sheets, the frozen bar, the tombstone, the Arriving
-    chip, and This thread can't move.
-    Acceptance: a move without an own fresh unlock, or to a member without
-    Move in or with Owners unticked, is refused before any part is sent; at no
-    point can both copies start a turn unless the person chose Take back here
-    or Activate anyway; a transfer cut at any chunk resumes and arrives once; a
-    lost commit answer neither duplicates nor loses the thread; the source
-    erases only after `committed`, and its tombstone opens the destination; a
-    Code thread arrives with its branch, its commits, its staged and unstaged
-    versions of a file edited both ways, and its uncommitted and
-    untracked work identical to the source, and with no ignored file; a file
-    the Secret guard refuses stays behind and is listed, and the source keeps
-    a worktree that still holds a refused or ignored file; no credential,
-    provider session, grant, or Full access arrives; a Code thread whose
-    destination lacks its repository falls back to a handover whose commit
-    holds every change and whose message is the note; a handover never forces
-    a push or pushes to the default branch; continuing a handover marks the
-    thread with outside content and erases the frozen source; every move that
-    cannot finish journals `thread.move-failed@1` with one listed reason,
-    unfreezes the thread, and shows This thread can't move in the move sheet,
-    on the thread, and in Prepare to shut down, which then never says Safe to
-    shut down; no header menu, row menu, or palette entry starts a move;
-    Prepare to shut down moves nothing before the person presses its primary
-    action, starts each row on the choice above, never preselects a handover
-    or Stop and move, and needs one unlock per destination for the batch.
-    Verification: the closest web component tests, rendered QA of each screen
-    state at a wide window and at 390px,
-    contract and domain tests, server tests, and a two-host loopback smoke with
-    fake providers covering a large worktree and a cut transfer; a move between
-    two real computers with a real Touch ID unlock before a real shutdown is a
-    maintainer gate. **Linux container: yes, except that gate.**
-
-    Slice 12 lands in parts. The first part is the contracts (the move offer,
-    manifest, answers and destination state, the handover notice, the move
-    events, the failure reasons, and the Move in item on the peer grant, in
-    the full-member grant for new members) and the pure policy (eligibility,
-    the destination's Move in check, Prepare to shut down's starting choices
-    and destination, recovery, Activate anyway, keeping a worktree that holds
-    unmoved files, and the handover branch). A grant stored before Move in
-    existed read as off until the fifth part, which reads it as described
-    under [Every move is an owner act](#moving-a-thread-to-another-member).
-
-    The second part is the move itself for Chat threads between spokes: the
-    owner route that issues the one-use ticket (own-class unlock, every
-    time), the six member routes (`/api/hub/peer/thread-moves` for the offer,
-    and `chunk`, `finish`, `commit`, `status`, and `discard` under it, each
-    `POST` with the move id in the body), the move state each host keeps so a
-    restart resumes, the freeze as a hold every Chat command checks, the
-    Chat conversation carried as real turns the way a branch carries them,
-    the erase through the ordinary purge, the journal events, and recovery at
-    startup. A two-host loopback smoke moves a thread with a real owner
-    unlock.
-
-    The third part moves Code threads between spokes: the Git bundle with
-    the index and working-tree snapshot commits under a move ref, fetched
-    into a destination clone whose remote names the same repository (a
-    local path or `file://` remote by its path), the managed thread started
-    from them under the host's own scope, the moved transcript as a
-    per-thread history its first turn carries once, the freeze on Code
-    commands and turn starts, the provider of the same kind, and the
-    erase-time check that moves a worktree out of the managed folder when it
-    holds anything the move did not carry.
-
-    The fourth part moves Work threads between spokes: the conversation as
-    a moved transcript into a Work Project the person picks on the
-    destination (the folder's files stay where they are), the thread opened
-    under the host's own scope on a provider of the same kind, the freeze
-    on Work commands and turn admission, and a delegated Work thread read
-    as one that cannot move. What it does not do yet: accept moves on the
-    hub (which keeps no peer grants and needs its own Accept moved threads
-    setting), offer a window route to start a move, or show any screen.
-
-    The fifth part lets a person start a move from the thread's Environment.
-    The window route, under `/api/desktop/hub/thread-moves/`, is
-    loopback-only behind the desktop secret and a window capability, and
-    acts only on a thread the window shows. It lists the member computers
-    and their Projects (through the new `projects` member route), fetches
-    the destination's owner challenge for this Mac's Touch ID, redeems the
-    signature for the ticket and starts the move now or after the running
-    turn, and reads where the thread stands: sending with its progress,
-    waiting for its turn, arriving with Activate anyway after five minutes
-    of silence, its This thread can't move notice until dismissed, and the
-    "Moved to" record with any kept worktree. Cancel, Take back here, and
-    Activate anyway go through it too. The notices and the last 500 records
-    are kept beside the move state, so a restart keeps them, and a move
-    refused before anything froze (the unlock declined or expired, the
-    destination unreachable, a busy or delegated thread) journals its
-    reason the same way. The desktop forwards each as a hub administration
-    operation. Environment's Computer card lists the computers with their
-    chips, picks the one fitting Project, opens the move sheet (what moves,
-    what stays, the erase sentence, Move with Touch ID, or Move after this
-    turn for a busy thread), and shows the progress line with Cancel move,
-    Take back here, the This thread can't move notice with Choose another
-    computer and Dismiss, the Arriving notice with Activate anyway, and the
-    Moved notice. What it does not do yet: Hand over instead, accept moves
-    on the hub, or Prepare to shut down. The eleventh part adds the owner
-    phone.
-
-    The sixth part lets the hub take moved threads: its Accept moved
-    threads setting (on by default, a window on the hub only, journaled),
-    the hub checking a move's sender against the key that member joined
-    with, the hub's own owner list for the unlock, and the hub listed in the
-    Computer card like any member. What it does not do yet: Prepare to shut
-    down.
-
-    The seventh part is Prepare to shut down. The window route lists every
-    thread on this host with its last journaled activity: a busy one (a turn
-    runs or it waits on the person), an open one active in the last 14
-    days, and older open threads folded closed. It asks each member once per
-    mode and repository which Projects fit. The dialog starts on the
-    destination the domain policy picks, puts each row on its starting
-    choice, re-reads untouched rows when the destination changes, and moves
-    every chosen row with one Touch ID through the batch ticket. One unlock
-    moves at most 64 threads, because the batch's thread list rides inside
-    the destination's owner challenge, whose body the owner routes cap at
-    16 KiB. When more are set to move, the dialog says so before the press,
-    counts the rest as staying here, and offers to move them next with one
-    more Touch ID. It then follows each row to Moved or Can't move and ends
-    on Safe to shut down, or on how many threads stay here. A row the
-    person sets themselves keeps its choice through destination changes.
-    Each thread's status says when the last move or wait a window started
-    for it ended, never dismissed and kept until it starts another move, so
-    a row that ended without moving (Don't move pressed, or its failure
-    notice already put away) counts as staying rather than waiting forever.
-    Hiding the dialog leaves its batch moving, and opening it again shows
-    that batch. **Prepare to shut down…** sits in the application menu (File on
-    Windows and Linux) above Quit. The quit confirmation gains **Move threads
-    first…** while the window last saw this host in a hub with another
-    member, and the dialog then ends with Quit Octant through the guarded
-    quit.
-
-    The eighth part is the handover's source side. **Hand over instead**, in
-    the move sheet and in This thread can't move for a Code thread, opens
-    the handover sheet with the branch, the remote, and a preview of the
-    note. A thread a move or another handover holds, or one another window
-    is handing over at that moment, is refused as busy. The thread is frozen
-    before the plan reads whether a turn runs, so no turn starts while the
-    checkout is inspected, and Take back here is refused while its handover
-    is still committing or pushing. **Commit and push** (or **Commit**,
-    without a remote) then journals the freeze, freezes the thread, and
-    saves it as held (handed over, not pushed) before anything is committed
-    or pushed, so a stop midway restarts with the thread still held until
-    Take back here. The commit is built from a throwaway index, so the
-    checkout is never switched: it lands on the thread's branch (the index
-    follows; the files stay as they are), or on a new `octant/handover/…`
-    branch for the default branch or a detached head, taking the next free
-    name when an earlier handover's branch is still there. The default
-    branch is the one the push remote names, not origin's. The commit takes
-    every change Git does not ignore except files the Secret guard refuses,
-    and its message is the note with the `Octant-Handover` and
-    `Octant-Origin` trailers; a branch that already holds the work and has
-    nothing left to commit still gets a commit carrying the note, because
-    the destination reads the note only from a tip naming this handover. The
-    branch is then pushed to the remote the preview named (the one the
-    checkout's branch tracks, or `origin`), never worked out again for a new
-    handover branch, never forced, and never to the default branch. The note
-    comes from the thread's title, its latest instruction and answer, the
-    changed files, and what stays behind. It is redacted, names no folder on
-    this computer, and is at most 32 KiB. The thread stays frozen, marked
-    Handed over with the branch and whether it was pushed (`push-failed` and
-    `no-remote` say the work is on no other computer yet), held across a
-    restart, until **Take back here**. While it is held, no move of the
-    thread can start: the move service refuses any frozen thread as busy
-    before touching it, and the Computer card offers no destination. With
-    **Ask the agent to summarize** on (the sheet's default), Commit and push
-    first sends the thread's own agent one bounded summary turn on the frozen
-    thread, after the plan has refused a busy thread and before the handover
-    is journaled or saved, so a host that stops while the agent writes
-    restarts with nothing handed over and the thread free. A provider that is
-    not ready, a turn that fails or answers with nothing, and a turn still
-    running after two minutes (cancelled, and no longer waited on even if the
-    runtime ignores the cancel) all leave the note without it, and the
-    handover goes on. While it runs the sheet says "Asking the agent to
-    summarize…". What it does not do yet: the notice to a chosen destination,
-    Handovers on the destination's start screen, Continue handover, and the
-    erase once a destination continues it.
-
-    The ninth part is the handover's destination side. A handover started
-    with a chosen member sends it a signed notice (`POST
-/api/hub/peer/handovers`, any member), carrying the remote, the branch,
-    and the provider kind and model, which the destination keeps for its
-    **Handovers** widget on Home. **Continue** there picks the
-    one Code Project bound to the same repository (or offers the ones that
-    are). It fetches the branch with the destination's own Git identity,
-    through whichever remote the clone names that repository by (the notice
-    names the push URL, which a separate `pushurl` makes different from the
-    fetch URL), reads the note only from a tip whose `Octant-Handover`
-    trailer names this handover, and opens a managed Code thread started
-    from that very commit, named by its id so a later push to the branch
-    cannot change where it starts, on the destination's own provider of that
-    kind with the same model. When the clone already has a local branch of
-    that name, the thread's own branch takes a `-handover-` suffix, as a
-    moved thread's does. The thread starts marked under the source label
-    `handover-note`, and its first turn reads the note framed as outside
-    content. The destination then reports (`POST
-/api/hub/peer/handovers/continued`, the handover and the new thread in
-    the body). Continue handover makes one thread per handover: a second
-    press, from any window, gets the first one's answer. The source erases
-    its frozen copy the way a moved thread is erased, claiming the thread
-    first so Take back here is refused until the erase ends, keeping a
-    worktree that holds anything the handover did not carry, and records
-    "Moved to" for old links. The destination keeps the continued report and
-    sends it again at startup and every minute until the source answers that
-    it erased its copy or no longer holds the handover, so a source that was
-    offline still lets its frozen copy go. A branch found by fetching
-    without a notice is offered too, after the clone's next fetch, as the
-    handover rules above describe; the continued report names the commit
-    continued, and the source erases only for its own.
-
-    The tenth part is the frozen bar and the pane tombstone. While a move
-    holds a thread (moving away, set to move after its turn, handed over, or
-    arriving here), a window on that host gives the composer's place to the
-    frozen bar, which says what holds it and offers its one action: Moving to
-    the member with the progress line, the moved and total sizes, and Cancel
-    move (Take back here when the destination cannot confirm); Moving after
-    this turn with Don't move, because a message sent then would start another
-    turn and keep the move waiting; Handed over on the branch with Take back
-    here; or Arriving from the member, with Activate anyway after five minutes
-    of silence. The host still refuses every command on a held thread. A thread
-    pane whose thread departed shows the tombstone instead (the route line,
-    Moved to with the time, and Open there), and a kept worktree adds its
-    files and Remove worktree, which asks once, through a window route
-    (`remove-kept-worktree`) as
-    [Erase on the source](#moving-a-thread-to-another-member) describes.
-    The shell opens a departed thread's pane again after it closed, so an old
-    link, a notification, or a search reaches the tombstone. A remote client,
-    or a window reading another host, shows neither. Open there opens the
-    thread on the destination's own web app in the default browser, and
-    copies its link when the destination serves no web app, as
-    [the tombstone rules](#moving-a-thread-to-another-member) record. What it
-    does not do yet: Open there opening the thread inside this window, which
-    waits on a window view of another member's thread, and the estimate in
-    the bar.
-
-    The eleventh part lets an owner phone unlock a move a window started, as
-    [Confirming on a phone](#moving-a-thread-to-another-member) describes.
-    The move sheet offers **Confirm on your phone** beside Move with Touch
-    ID, and as its primary button in a window with no Touch ID key; Prepare
-    to shut down offers it for the batch the same way. The window route
-    (`phone-ask`, and `shutdown/phone-ask` for a batch) holds the move on
-    the source for five minutes and runs the checks Move with Touch ID runs
-    first; the thread's status reads Waiting for your phone with Don't move,
-    in the Computer card and in the frozen bar in the composer's place,
-    and a wait no phone answers journals `unlock-required`. Two owner routes
-    on the source list what waits (a read) and take the ticket id (an
-    administration-class action, so a session covers it). The destination's
-    ticket route is unchanged: the phone asks it for the ticket as an owner
-    there, with its own fresh own-class unlock bound to the route and to the
-    body naming the source and the held threads. The phone app lists the
-    waits under Moves waiting for you, read again every five seconds while
-    the Computers screen shows and the app is in front and at once when the
-    app returns to the front, so a move held after the screen opened
-    appears before its wait runs out. It confirms one with a single
-    biometric prompt, asking the destination before telling the source.
-    Server smokes cover the move and the batch, a phone that is not an owner
-    on the source, a confirmation spent once, a confirmation without an
-    unlock, a challenge bound to another body, an administration session on
-    the ticket route, a ticket for other threads, and a phone removed from
-    the destination's owner list after the ticket. What it does not do yet:
-    a run on a real phone, which is a maintainer gate. A browser
-    passkey confirming a move is not planned (above). The source now
-    tells its owner phones when a move starts waiting, as
-    [Telling the phone a move waits](#moving-a-thread-to-another-member)
-    describes: a held move is its own sealed notification kind
-    (`move-waiting`, no thread, high urgency) with its own receipt, and the
-    phone's native openers link it to `octant://hosts/<host>/moves`, which
-    opens the Computers screen. Server tests cover one notification per
-    wait for a single thread and a three-thread batch, owner phones only,
-    a phone with approvals off, and nothing sent or failed with
-    Notifications off; a spoke smoke covers which devices count as owner
-    phones; the phone's tests cover the link. Delivery to a real phone is
-    part of the same maintainer gate.
-
-    A further part carries each thread's bulk parts with every move, in all
-    three modes, as described under **What moves**. The source packs a Chat
-    thread's sent and unsent attachments and the inputs its turns admitted
-    from another Chat thread, and in every mode the thread's completed
-    generated images, its retained Browser captures (oldest first, so the
-    newest stay newest), and every version of each Canvas whose provenance
-    names it. Each becomes a manifest part beside the conversation, which
-    lists them, and crosses the existing chunked transfer. A part it cannot
-    read, or whose bytes no longer match the digest a turn admitted, is kept
-    on the sent move and named on the "Moved to" record and its notice. The
-    destination opens a Chat thread with each attachment on its turn in the
-    same journal unit, then records the images, captures, and Canvases under
-    ids derived from the move and the part, so a finish asked again records
-    each once; a part it cannot record answers `transfer-failed`. The move
-    sheet lists these parts under What moves as one row with their size.
-
-    Sizes and an estimate are built for the move sheet and Prepare to shut
-    down. Two read-only window routes,
-    `/api/desktop/hub/thread-moves/sizes` (only for threads the window
-    shows) and `/api/desktop/hub/thread-moves/shutdown/sizes` (any thread
-    on this host, as the listing is), take one destination and up to 512
-    threads and answer each thread's size, by part, with the rate to that
-    destination as described under
-    [What moves](#moving-a-thread-to-another-member); at most four threads
-    are measured at once. Each answer lists the size of every kind of part
-    the move would carry, bulk parts included, and a thread whose bulk-part
-    sizes could not all be read answers `partly-measured`, naming the kinds
-    left out. The move sheet's What moves rows show the conversation's, the
-    bulk parts', and the checkout's sizes (a row whose parts could not be
-    sized reads Size unknown), with a total line, the estimate, and its
-    basis, and it opens and moves without waiting for them. Prepare to shut
-    down measures the rows its destination can take when the list or the
-    destination changes, shows each row's size ("At least" what was measured
-    for a partly measured thread), and adds the total and estimate of the
-    rows set to move to its summary, with the basis under it. What it does
-    not do yet: the conversation's turn count and the branch's commit and
-    `+`/`-` counts beside the sizes.
-
-    The tenth part is Stop and move and the rest of Prepare to shut down's
-    choices. The window's start and the batch's start take a `stop-and-move`
-    timing; after the destination's ticket is redeemed, the source stops the
-    thread through each mode's own Stop (the Chat attempt's interrupt, the
-    Code provider turn's cancel, the Work turn's cancel), cancels its child
-    runs here with their children and the children it delegated to other
-    members, and moves it once it reads idle, ending with `busy` when it is
-    still running two minutes later. A batch row on a delegated thread is
-    refused as `delegated` and never stopped. A thread with a child run still
-    going here, or a delegated child that has not reported back, now reads as
-    busy in every mode, so Move refuses it and Prepare to shut down starts it
-    on Move after this turn. The move sheet's busy thread gets the two-way
-    choice, with **Stop and move with Touch ID**, and the Computer card and
-    the dialog read Stopping until the turn has stopped. In Prepare to shut
-    down, Stop and move and Hand over are row choices, Hand over only for a
-    Code thread that cannot move to the head's destination, never
-    preselected; a row can name **Move to** another member that can take it;
-    the press asks each destination's challenge and Touch ID in turn and goes
-    on past one that is declined; rows set to hand over go, after the
-    unlocks, through a host-wide `shutdown/handover` window route that
-    hands over only a Code thread the head's destination cannot take,
-    telling that destination, and count as done only when pushed. The dialog reports its
-    batch's progress to the desktop, which shows it beside the menu bar glyph
-    and as a Moving threads line, and the menu bar offers Prepare to Shut
-    Down… while the window last saw this host in a hub with another member or
-    a batch runs. The dialog keeps reading its batch while hidden so the
-    progress stays current. Sizes are read per destination, the head's and
-    each member a row names, and each destination's total and estimate show
-    at the rate to that member, with one basis line each.
-
-Slice 18, **Add a computer over SSH** ([decision H26](#decisions); see
-[Adding a computer over SSH](#adding-a-computer-over-ssh)): the signed
-headless build installed over SSH after the person confirms, the join code
-passed in the same session and the join approved for its one ticket when the
-comparison code read over SSH matches, then updates that drain, swap and roll
-back. Built for a hub: Make this an Octant computer on a registered server's
-row, the sheet, the six steps, and their journal events; then Update (copy,
-verify, drain by waiting up to the chosen minutes for running turns or stop
-now, `octant server upgrade`, the signed hello confirmed, and a
-roll-back when the hello does not come, is not the member's, names another
-version or does not cover this computer) and Remove Octant (leave, stop and
-remove the service, delete the install, the data folder only when ticked),
-with their journal events; and, when no suitable build is on this computer,
-the build downloaded from its ring through the signed feed listing, its
-digest and its own signature checked before it is kept. Not built: a join
-made from a member's window, pairing with no hub, and rolling back a swap
-that migrated the store.
-Verification: server tests against a stand-in `ssh` that runs the remote
-command in `sh` with a stand-in signed build, a stand-in hello and a
-stand-in release host serving a signed listing, and component tests of the
-sheets; a real machine and a published listing are maintainer gates.
-
-13. **Start a coding session on a paired computer from one window.** Built for a
-    computer paired directly: the Code start screen shows that computer's Code
-    surface over its session, the desktop's paired-computer channel carries
-    the Code routes, and thread events are read without waiting (`wait=0`). A
-    Code
-    client per host on the client runtime's routing to the owning host, the
-    desktop's paired-computer channel carrying the Code commands, reads and
-    stream, and the composer reading that host's Projects, providers, models
-    and defaults. Acceptance: a thread started with another computer chosen
-    is created there, never here; its turn streams, its approvals and Needs
-    you reach the window, and Stop reaches it; the window's own refusal is
-    lifted per action only as routing lands. Verification: client-runtime
-    and web tests and a two-host loopback smoke with fake providers.
-14. **Choose or bind a folder on another computer.** That host's folder
-    browse and one-use receipt for a device it admits as its person, and its
-    Project bind. Acceptance: a device the host's person paired binds a
-    folder there; a hub-introduced or restricted device is refused.
-    Verification: server route and permission tests. Built (2026-11-20):
-    the private listener forwards `/api/folders/browse` and `/select` as
-    routes for a device the host's own person paired, the route answers that
-    device in its own scope (so its candidates and receipt are its own) and
-    refuses a hub-introduced device and an agent grant, and the Code start
-    form in a paired browser or a desktop window's paired computer offers
-    **New Project from a folder…** on that computer.
-15. **One window shows every computer's work.** Built for computers paired
-    directly: the merged reads carry each reachable host's active Code
-    threads and Needs you, stale and read-only when a host is unreachable,
-    and a row opens its thread on that computer. A hub-introduced member's
-    rows follow with slice 16. Verification: client-runtime tests and web
-    component tests.
-16. **The hub as front door.** A device that joins the hub gets every
-    member through introductions and reaches each directly; the Act item is
-    enforced on each member. Partly built: the Act item bounds where a
-    hub-introduced device starts Code and Work threads, with server route
-    and domain tests, and the hub settings name its Projects; unticking Act
-    ends such a device's open sessions on that member; and a desktop window
-    on a member or the hub adds the hub's spokes to its computers, each
-    reached directly with a device that member issued. A loopback smoke with
-    a hub and three spokes in one process, each a real gateway behind its own
-    TLS listener, runs the window's client runtime against them: the window
-    lists the other spokes, starts a Code thread on one in a Project its Act
-    item names through that spoke's real Code route and product dispatch and
-    is refused in another, the spoke's list shows it, unticking Act ends the
-    window's session there and refuses its next start, and a removed member
-    leaves the list. Approvals and Stop are held to the Act item. The hub is
-    one of a spoke window's computers, labelled hub, holding the window to
-    its own Act list, which Hub settings on the hub name; the smoke starts,
-    answers, and stops on the hub only in a Project that list names. Code
-    start under Act is built: the member lists such a device only the Code
-    Projects its Act item names, holds checkout preparation, remote reads
-    and Code turns to it, and the start form offers those Projects alone;
-    the smoke prepares, starts, and sends the first turn in a named Project
-    and is refused preparing in another. Work turns in an existing thread and
-    Chat threads are held to the Act item too. Acceptance: a hub-introduced device starts a Code thread only
-    in a Project the Act item names; removing the item refuses the next
-    create; from a phone and from a browser, that thread's turn streams, its
-    approvals are answered within the Act item, and Stop reaches it.
-    Verification: server tests and a three-host loopback smoke.
-17. **Code delegation.** The Project mark, the receiving Code host, the
-    member and Project list route, cancel and move as above. Built, with server tests; the three-host smoke and a real
-    provider run are not yet exercised. Acceptance: B
-    refuses Code into an unmarked Project; a delegated Code thread is
-    approval-gated, on its own branch, marked as outside content, and its
-    approvals cannot be answered from A or the hub. Verification: server
-    tests and a three-host loopback smoke with fake providers; a real run is
-    a maintainer gate.
-18. **Add a computer over SSH.** [Decision H26](#decisions); built for a
-    hub, with what is not built, as slice 18 above.
-19. **Every connected device hears of a new one.** [Decision H27](#decisions):
-    the hub, spokes, guests and each host's paired devices are told when a
-    device joins the hub (by code or over SSH) or pairs with a host, with its
-    name, private-network IP address, role, key fingerprint and Remove.
-    Acceptance: with push off, a connected phone, browser and window each
-    show the alert, and an offline device shows it on reconnect; with push
-    on, the phone also gets a push notification. Verification: server and
-    client-runtime tests and a three-host loopback smoke.
-20. **Placement advice.** Each member reports a load level that changes
-    only after it holds, beside the roster, and a member can stop accepting
-    delegated work with one switch. Verification: server tests. Built: the
-    level (light, busy, heavy) comes from memory pressure and live turns and
-    changes after holding two minutes; the hub's status read and the
-    member's Project list carry it with whether the member accepts
-    delegated work, and the switch is in the hub settings (and Settings
-    search). The switch refuses new request ids only, including a start
-    still preparing; a retry of a start whose acceptance was lost gets its
-    original answer. Not built yet: showing the level beside the roster.
-
-Slices 21 to 27 deliver the [public entrance](#public-entrance) (maintainer
-decision, 2026-11-26; designed, not built). They ship as one issue's branch
-in a native stack, and slices 22 to 27 start only after the maintainer
-approves the security proposal on the issue: the route table and bind, the
-Funnel command and port, the link token format, the signature schemes, the
-limits, and the device relay's channel design.
-
-21. **The public entrance's design and rule changes.** This section,
-    Connectivity, the Release Boundary, and the decisions. Docs only.
-    **Linux container: yes.**
-22. **Contracts and pure policy.** The Public and Relay hub-grant items; the
-    visitor-link grant (link id, spoke, scope, expiry, revision, secret hash)
-    and the browser-binding refusal; the webhook endpoint and delivery envelope; pure checks
-    for the signature schemes, the five-minute timestamp window, dedupe keys,
-    and link validity. Tests first: a delivery whose timestamp is older than
-    five minutes is refused; a redelivered webhook id starts no second run; a
-    link signed by a key the roster does not list is refused. Built: the
-    contracts, the pure checks, and the signing, signature and sealing
-    crypto on the server, with nothing yet calling them. **Linux container:
-    yes.**
-23. **The entrance on the hub.** The separate listener, its route table,
-    limits, and health served by the acting hub only; the Funnel switch in
-    Settings and `octant hub public`; Pause; forwarding to the acting hub.
-    Acceptance: the public listener answers 404 to every private route, and
-    pausing remote access closes it. Built: the separate loopback listener
-    with its closed route table, the entrance-wide rate cap, header and body
-    timeouts and hardening headers, health on the acting hub only, the
-    switch and the Funnel front in Settings and `octant hub public` (443 or
-    10000; 8443 is refused while the private listener serves it), Pause and
-    the end of the hub role closing it and turning Funnel off (a resume
-    reopens it only once Funnel is off, and a saved port another program
-    took turns Funnel off before a new port opens), the entrance closing
-    with the host, and a member forwarding to the hub over the pinned
-    private transport. Every
-    feature route answers 404 until its slice plugs in. The bind on the
-    hub's Tailscale address for the person's own proxy on another machine,
-    serving only the listed front addresses, is built with server tests.
-    Not built yet: reading `tailscale funnel status`, forwarding to a standing-in standby (slice
-    26), and forwarding a streamed answer. **Linux container: yes**, with a
-    fake Tailscale daemon; a real Funnel URL from mobile data is a
-    maintainer gate.
-24. **Webhook triggers.** The `webhook` trigger kind, secret mint and
-    rotation, and the delivery log on the spoke; verify, queue, and forward
-    on the hub under the Public item; a wake for a sleeping spoke; claims in
-    the run-first claim ledger keyed by delivery id; the routine's allowance
-    and decision H34. Acceptance: a delivery to a sleeping spoke wakes it and
-    runs once on return; a payload never changes the routine's authority.
-    Built as [Webhook triggers](#webhook-triggers) records, as a Webhook
-    source on the integration-event trigger rather than a new trigger kind;
-    tested by server tests and a two-host loopback smoke with a fake
-    Wake-on-LAN socket. The CLI, the loopback routes and Settings › Remote
-    access make endpoints. The standby's copy is slice 26.
-    **Linux container: yes**; a real GitHub delivery is a maintainer gate.
-25. **Visitor links.** Share with visitor and Stop sharing, expiry, the
-    redacted live projection, and comment Requests with Send and Dismiss on
-    the spoke; the viewer page, a fetch from the spoke on each open, and the
-    browser binding on the hub, reusing the token and rate-limit patterns of
-    `apps/share` and leaving it unchanged. Acceptance: a revoked link stops
-    on the next fetch on the hub and the standby; a comment-only visitor
-    cannot answer an approval. Built for Code, Chat and Work threads from
-    the CLI and loopback administration, with server tests and a headless
-    Chromium check of the viewer at 1280 and 390 pixels in light and dark
-    (no horizontal scroll) and of two tabs opening one link at once (one
-    key); the window's Share with visitor and its Requests with Send and
-    Dismiss are built as lazy chunks (the renderer has no room left for them
-    outside one); not built: step titles in the projection,
-    and Send posting into the thread itself. **Linux container: yes**, with
-    a rendered check; a phone outside the tailnet is a maintainer gate.
-26. **Failover of the public entrance.** Sealed copies on standbys, the
-    standby's own Serve the public entrance choice, the queue in the
-    hand-back, and spoke-side dedupe in a split network. Acceptance: a
-    three-host loopback smoke stops the hub, the standby serves both
-    features, and no delivery is lost or runs twice. Built, with that smoke;
-    the standby's window has the Serve the public entrance switch; not
-    built yet: a test of a member forwarding to a
-    standing-in standby through a real entrance. **Linux container: yes**;
-    failover on a real network is a maintainer gate.
-27. **Your own devices through the hub.** The relay route, the host's relay
-    key list, relayed connections into the private listener with pairing and
-    administration refused, and the per-device choice in the phone and
-    desktop apps. Acceptance: a paired device reaches its host through the
-    entrance with its pin checked, the hub sees only ciphertext, and an
-    unlisted key or a pairing route is refused. **Linux container: yes**
-    for the server; a phone on mobile data is a maintainer gate. Partly
-    built: the server side, the CLI and loopback routes, the relay address a
-    device learns at home, and the desktop and phone apps with each device's
-    own choice, proved by a two-host loopback smoke over real TLS in which a
-    recording front never sees the request or its answer, which drives the
-    desktop's client path and both phone TLS streams through the relay; not
-    built yet: a relay through a standby
-    ([Your own devices through the hub](#your-own-devices-through-the-hub)).
-
-Any slice that would deploy an Octant-operated service, create an account, or
-spend money stops for a separate maintainer action.
-
 ## Verification
 
 This change is design only; the format, path, and decision-archive checks cover
@@ -5152,7 +4647,7 @@ authority over its threads; the hub principal is refused outside its grant;
 no approval, credential, or sandbox change can come from the hub, a standby,
 or a peer; owner powers need a fresh unlock and never reach an agent or
 routine; results from another spoke are data; a moved thread takes turns on one host at
-a time unless the person chooses otherwise, needs an owner's own fresh unlock,
+a time unless the person chooses otherwise, is the person's own there only with an owner's own fresh unlock,
 and leaves the source only after the destination commits; joining happens only
 over a private network; the hub runs and serves the web app with no desktop window; and every hub service is off until the person turns it on.
 
@@ -5161,7 +4656,7 @@ member-to-member route answers on the public listener (a route-table test);
 nothing opens until the hub's switch, the spoke's Public or Relay item, and
 the link, endpoint, or device are all on, and Pause closes it (server
 tests); a signed delivery starts its routine once, and an unsigned, stale, or
-replayed one starts nothing; a webhook run never reaches Full access; a
+replayed one starts nothing; a webhook run runs at its routine's level; a
 revoked or expired link stops on the next fetch on every hub; a comment-only
 visitor cannot answer an approval; a standing-in standby serves both
 features and the hand-back loses and repeats no delivery (a three-host

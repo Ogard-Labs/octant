@@ -32,7 +32,7 @@ import {
   OctantMenuTrigger,
 } from "../ui/base/OctantMenu";
 import { OctantInput } from "../ui/base/OctantInput";
-import { OctantStatusDot } from "../ui/base/OctantStatusDot";
+import { OctantStatusChip } from "../ui/base/OctantStatusChip";
 import { OctantToggleGroup, OctantToggleGroupItem } from "../ui/base/OctantToggleGroup";
 import {
   agentRunAcknowledgementLabel,
@@ -304,7 +304,7 @@ function AgentsCenterToolbar(props: {
     >
       <label className="surface-toolbar__search agents-center__search">
         <span className="sr-only">Search agent runs</span>
-        <Search aria-hidden="true" size={14} />
+        <Search aria-hidden="true" size={16} />
         <OctantInput
           onChange={(event) => controller.setSearch(event.target.value)}
           placeholder="Search tasks, roles, threads"
@@ -532,16 +532,14 @@ function AgentsCenterListBody(props: {
                   </span>
                 </span>
                 <span className="agents-center-row__status" id={`${rowId}-state`}>
-                  <span
+                  <OctantStatusChip
                     className="agents-center-row__state"
                     data-lifecycle={summary.lifecycleStatus}
+                    {...(summary.lifecycleStatus === "running" ? { glyph: "spinner" } : {})}
+                    tone={agentStatusTone(summary.lifecycleStatus)}
                   >
-                    <OctantStatusDot
-                      live={summary.lifecycleStatus === "running"}
-                      tone={agentStatusTone(summary.lifecycleStatus)}
-                    />
                     {agentRunLifecycleLabel(summary.lifecycleStatus)}
-                  </span>
+                  </OctantStatusChip>
                   <span className="agents-center-row__quiet">
                     {needsAcknowledgement ? "Needs acknowledgement" : ""}
                   </span>

@@ -22,6 +22,7 @@ import {
   type ProviderExecutionPolicy,
   type WindowId,
 } from "@octant/contracts";
+import type { PlaybookRun } from "@octant/contracts/playbook";
 import {
   chooseWorkerModel,
   coordinatorDoneWhenKey,
@@ -186,6 +187,8 @@ export interface CoordinatorServicePorts {
    */
   readonly observePullRequest?: (
     target: {
+      /** The coordinator's Project: its repository's host names the forge. */
+      readonly projectId: CodeThread["projectId"];
       readonly repositoryOwner: string;
       readonly repositoryName: string;
       readonly number: number;
@@ -204,6 +207,22 @@ export interface CoordinatorServicePorts {
     readonly maxDelayMs: number;
   };
   readonly onError?: (message: string, error: unknown) => void;
+  /** The coordinator's playbook runs, for its turn context and its wakes. */
+  readonly playbooks?: CoordinatorPlaybookPort;
+}
+
+/**
+ * What the coordinator reads of its playbook runs. A run changes without the
+ * coordinator when a helper's output is accepted, the person answers, stops
+ * or withdraws, a deadline passes, or the host restarts; those threads wait
+ * in `changedThreads` until a sweep wakes them or finds them no longer
+ * coordinating.
+ */
+export interface CoordinatorPlaybookPort {
+  readonly liveRunsOf: (threadId: string) => ReadonlyArray<PlaybookRun>;
+  readonly playbookCount: (projectId: string) => number;
+  readonly changedThreads: () => ReadonlyArray<string>;
+  readonly settleChanged: (threadId: string) => void;
 }
 
 type ToolAnswer = { readonly result: unknown; readonly isError: boolean };
@@ -879,8 +898,41 @@ export class CoordinatorService {
             "Done-when items still unmet (checked by Octant):",
             ...unmetDoneWhen.map((item) => `- ${item}`),
           ]),
+      ...this.#playbookLinesFor(coordinator),
       ...this.#roleCardFor(coordinator),
     ].join("\n");
+  }
+
+  /**
+   * Each live playbook run as host facts only: its id, and each step's
+   * number, kind, state and helper run. Never a title, instruction or result,
+   * which agents wrote.
+   */
+  #playbookLinesFor(coordinator: CodeThread): ReadonlyArray<string> {
+    const port = this.#ports.playbooks;
+    if (port === undefined) return [];
+    const runs = port.liveRunsOf(String(coordinator.id));
+    const count = port.playbookCount(String(coordinator.projectId));
+    if (runs.length === 0 && count === 0) return [];
+    return [
+      ...(runs.length === 0
+        ? []
+        : [
+            "Live playbook runs (octant_playbooks; run id, then each step):",
+            ...runs.map(
+              (run) =>
+                `- ${String(run.playbookRunId)}: ${run.stepStates
+                  .map((state) => {
+                    const kind = run.steps[state.step - 1]?.kind ?? "work";
+                    const helper =
+                      state.helperRunId === undefined ? "" : ` helper ${state.helperRunId}`;
+                    return `${String(state.step)} ${kind} ${state.status}${helper}`;
+                  })
+                  .join("; ")}`,
+            ),
+          ]),
+      `This Project has ${String(count)} saved playbook${count === 1 ? "" : "s"}.`,
+    ];
   }
 
   #roleCardFor(coordinator: CodeThread): ReadonlyArray<string> {
@@ -1015,7 +1067,37 @@ export class CoordinatorService {
         }).catch((error: unknown) => this.#ports.onError?.("A wake turn failed to start.", error));
       }
     }
+    await this.#wakeForPlaybookChanges();
     await this.#checkDoneWhenConditions(threads);
+  }
+
+  /**
+   * Wakes an idle coordinator once for a playbook run change it did not make
+   * (and once after a restart for each live run), through the same wake as a
+   * worker notice, under its hourly bound and switch but not its rounds. A busy coordinator keeps the change until it is
+   * idle; a thread that no longer coordinates drops it.
+   */
+  async #wakeForPlaybookChanges(): Promise<void> {
+    const port = this.#ports.playbooks;
+    if (port === undefined) return;
+    for (const threadId of port.changedThreads()) {
+      const thread = this.#ports.readThread(threadId);
+      if (thread === undefined || !this.#readsAsCoordinator(thread)) {
+        port.settleChanged(threadId);
+        continue;
+      }
+      if (!this.#idle(thread)) continue;
+      // Settled when a wake is decided, before its turn starts: a change a bound
+      // holds back stays queued and wakes the coordinator when the bound allows
+      // it again, and a change that arrives while the turn starts stays queued
+      // for the next wake. A run's change starts its turn at hop zero, as a
+      // person's turn does: counted from the coordinator's last wake, a late
+      // step's turn would start past the rounds, and the worker it asks could
+      // never wake it back.
+      await this.#maybeWake(threadId, threadId, 0, { kind: "notice", playbook: true }, () =>
+        port.settleChanged(threadId),
+      ).catch((error: unknown) => this.#ports.onError?.("A wake turn failed to start.", error));
+    }
   }
 
   async #evaluateDoneWhen(
@@ -1058,6 +1140,7 @@ export class CoordinatorService {
           : await this.#ports
               .observePullRequest(
                 {
+                  projectId: coordinator.projectId,
                   repositoryOwner: target.repositoryOwner,
                   repositoryName: target.repositoryName,
                   number: target.number,
@@ -1604,8 +1687,9 @@ export class CoordinatorService {
     hop: number,
     cause:
       | { readonly kind: "message" }
-      | { readonly kind: "notice"; readonly notice?: PendingNotice }
+      | { readonly kind: "notice"; readonly notice?: PendingNotice; readonly playbook?: true }
       | { readonly kind: "done-when"; readonly unmet: ReadonlyArray<string> },
+    onWake?: () => void,
   ): Promise<void> {
     if (this.#waking.has(recipientId)) return;
     const recipient = this.#ports.readThread(recipientId);
@@ -1625,6 +1709,9 @@ export class CoordinatorService {
       },
       senderThreadId: senderId,
       hop,
+      // A playbook run's own change is not an agent answering an agent, and a
+      // run is finite, so the rounds do not apply; the hourly bound does.
+      countsRounds: !(cause.kind === "notice" && cause.playbook === true),
       wakeTurnRunning: false,
       wakeTurnsInLastHour: this.#ports.counts.wakesSince(recipientId, now - HOUR_MS),
       bounds: this.#boundsFor(recipient),
@@ -1632,6 +1719,7 @@ export class CoordinatorService {
     });
     if (decision.status !== "wake") return;
     this.#waking.add(recipientId);
+    onWake?.();
     try {
       this.#ports.counts.recordWake(recipientId, now);
       const wakeId = this.#ports.uuid();
@@ -1677,7 +1765,9 @@ export class CoordinatorService {
         ? `Octant started this turn because thread ${senderId} left you a message; it is in this turn's context as untrusted data.`
         : cause === "done-when"
           ? coordinatorDoneWhenWakePrompt(unmet ?? [])
-          : `Octant started this turn because one of your workers changed state; the roster in this turn's context says which.`;
+          : String(recipientId) === senderId
+            ? `Octant started this turn because one of your playbook runs changed; the run states in this turn's context say which.`
+            : `Octant started this turn because one of your workers changed state; the roster in this turn's context says which.`;
     let turn: Awaited<ReturnType<CoordinatorServicePorts["startHostTurn"]>>;
     try {
       turn = await this.#ports.startHostTurn(recipientId, prompt);

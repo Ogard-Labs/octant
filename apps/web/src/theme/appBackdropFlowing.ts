@@ -7,6 +7,7 @@ import {
   type FlowingPaletteMode,
 } from "@octant/theme/flowing-background";
 import { watchDisplayPixelRatio } from "./appBackdropPhoto";
+import { cssColorToHex } from "./cssColorHex";
 
 /**
  * Flowing ground: a full-window colour field whose stops come from the theme
@@ -132,20 +133,6 @@ export function applyFlowingPaletteCss(element: HTMLElement, palette: FlowingPal
   element.style.setProperty(CSS_VARS.glow, palette.glow);
 }
 
-function cssColorToHex(css: string): string | null {
-  if (css.trim() === "") return null;
-  const scratch = document.createElement("canvas");
-  scratch.width = 1;
-  scratch.height = 1;
-  const context = scratch.getContext("2d");
-  if (context === null) return null;
-  context.fillStyle = css;
-  context.fillRect(0, 0, 1, 1);
-  const data = context.getImageData(0, 0, 1, 1).data;
-  const hex = (channel: number) => channel.toString(16).padStart(2, "0");
-  return `#${hex(data[0] ?? 0)}${hex(data[1] ?? 0)}${hex(data[2] ?? 0)}`;
-}
-
 function themeMode(): FlowingPaletteMode {
   return document.documentElement.getAttribute("data-octant-theme-mode") === "light"
     ? "light"
@@ -248,25 +235,11 @@ function createGlPainter(canvas: HTMLCanvasElement, gl: WebGL2RenderingContext):
       canvas.removeEventListener("webglcontextrestored", onRestored);
       if (program !== undefined) gl.deleteProgram(program);
       if (vertexArray !== null) gl.deleteVertexArray(vertexArray);
+      // Keep the WebGL2 context alive so React StrictMode re-runs and animation
+      // toggles can restart cleanly on the same <canvas> without falling back to CSS.
       program = undefined;
     },
   };
-}
-
-function shadersCompile(gl: WebGL2RenderingContext): boolean {
-  const vertex = gl.createShader(gl.VERTEX_SHADER);
-  const fragment = gl.createShader(gl.FRAGMENT_SHADER);
-  if (vertex === null || fragment === null) return false;
-  gl.shaderSource(vertex, FLOWING_VERTEX_SHADER);
-  gl.compileShader(vertex);
-  gl.shaderSource(fragment, FLOWING_FRAGMENT_SHADER);
-  gl.compileShader(fragment);
-  const compiled =
-    gl.getShaderParameter(vertex, gl.COMPILE_STATUS) === true &&
-    gl.getShaderParameter(fragment, gl.COMPILE_STATUS) === true;
-  gl.deleteShader(vertex);
-  gl.deleteShader(fragment);
-  return compiled;
 }
 
 /**
@@ -287,16 +260,11 @@ export function runFlowingField(
     powerPreference: "low-power",
     preserveDrawingBuffer: false,
   };
-  const probe = document.createElement("canvas").getContext("webgl2", attributes);
   let painter: FlowingPainter | undefined;
-  if (probe !== null) {
+  const gl = canvas.getContext("webgl2", attributes);
+  if (gl !== null) {
     try {
-      const compiled = shadersCompile(probe);
-      probe.getExtension("WEBGL_lose_context")?.loseContext();
-      if (compiled) {
-        const gl = canvas.getContext("webgl2", attributes);
-        if (gl !== null) painter = createGlPainter(canvas, gl);
-      }
+      painter = createGlPainter(canvas, gl);
     } catch {
       painter = undefined;
     }
@@ -342,11 +310,15 @@ export function runFlowingField(
 
   const fieldTime = (now: number): number => (animated ? (now - started) / 1000 : STILL_TIME);
 
-  const fit = () => {
+  const fit = (): boolean => {
     const rect = canvas.getBoundingClientRect();
     const scale = FLOWING_RESOLUTION_SCALE;
-    canvas.width = Math.max(1, Math.round(rect.width * scale));
-    canvas.height = Math.max(1, Math.round(rect.height * scale));
+    const width = Math.max(1, Math.round(rect.width * scale));
+    const height = Math.max(1, Math.round(rect.height * scale));
+    if (canvas.width === width && canvas.height === height) return false;
+    canvas.width = width;
+    canvas.height = height;
+    return true;
   };
 
   const draw = (now: number) => {
@@ -409,13 +381,26 @@ export function runFlowingField(
   };
   document.addEventListener("visibilitychange", visibility);
 
+  let refitFrame: number | undefined;
   const refit = () => {
-    fit();
+    if (!fit()) return;
     draw(performance.now());
   };
-  const observer = typeof ResizeObserver === "undefined" ? undefined : new ResizeObserver(refit);
+  const scheduleRefit = () => {
+    if (typeof requestAnimationFrame !== "function") {
+      refit();
+      return;
+    }
+    if (refitFrame !== undefined) return;
+    refitFrame = requestAnimationFrame(() => {
+      refitFrame = undefined;
+      refit();
+    });
+  };
+  const observer =
+    typeof ResizeObserver === "undefined" ? undefined : new ResizeObserver(scheduleRefit);
   observer?.observe(root);
-  const stopPixelRatio = watchDisplayPixelRatio(refit);
+  const stopPixelRatio = watchDisplayPixelRatio(scheduleRefit);
 
   const intersect =
     typeof IntersectionObserver === "undefined"
@@ -441,6 +426,9 @@ export function runFlowingField(
   return () => {
     if (frame !== undefined) cancelAnimationFrame(frame);
     if (nextFrame !== undefined) clearTimeout(nextFrame);
+    if (refitFrame !== undefined && typeof cancelAnimationFrame === "function") {
+      cancelAnimationFrame(refitFrame);
+    }
     document.removeEventListener("visibilitychange", visibility);
     observer?.disconnect();
     stopPixelRatio();

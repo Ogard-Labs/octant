@@ -653,6 +653,48 @@ async function readyBridge(
 }
 
 describe("RemoteShellView", () => {
+  it("a failed connection names the stage that stopped it, shows next steps and copies the report", async () => {
+    // A browser's fetch hides why it failed, so the transport stages read unknown.
+    const bridge = createRemoteSessionBridge({
+      fetch: async () => {
+        throw new TypeError("Failed to fetch");
+      },
+      deviceKeyStore: createInMemoryDeviceKeyStore(),
+    });
+    bridge.connect({
+      ticketId: TICKET_ID,
+      hostId,
+      deviceId: "22222222-2222-4222-8222-222222222222",
+      credentialGeneration: 1,
+      deviceKeyId: "missing-key",
+      origin: ORIGIN,
+      hostKeyFingerprint: HOST_KEY_FINGERPRINT,
+      listenerTrust: PLATFORM_LISTENER_TRUST,
+    });
+    await waitUntil(() => bridge.getState().kind === "unavailable");
+    const user = userEvent.setup();
+    const writeText = vi.fn(async (_value: string) => undefined);
+    const clipboard = Object.getOwnPropertyDescriptor(navigator, "clipboard");
+    Object.defineProperty(navigator, "clipboard", { configurable: true, value: { writeText } });
+    try {
+      render(<RemoteShellView bridge={bridge} onReset={vi.fn()} />);
+      expect(await screen.findByText(/^Stopped at:/)).toHaveTextContent(
+        "Stopped at: Connecting (this window can't see which step)",
+      );
+      expect(screen.getByText(/Octant is running on it/)).toBeVisible();
+      await user.click(screen.getByRole("button", { name: "Copy connection report" }));
+      expect(await screen.findByText("Report copied.")).toBeVisible();
+      const report = writeText.mock.calls[0]?.[0] ?? "";
+      expect(report).toContain("Octant connection report");
+      expect(report).toContain("address: unknown");
+      expect(report).not.toContain(new URL(ORIGIN).hostname);
+    } finally {
+      if (clipboard === undefined) Reflect.deleteProperty(navigator, "clipboard");
+      else Object.defineProperty(navigator, "clipboard", clipboard);
+      bridge.disconnect();
+    }
+  });
+
   it("passes a local credential cleanup warning after revocation unmounts the shell", async () => {
     const user = userEvent.setup();
     const { bridge } = await readyBridge();
@@ -1448,13 +1490,17 @@ describe("RemoteShellView", () => {
     restrictedView.unmount();
   });
 
-  it("mounts Automatic models, Desktop recipes, Artifacts, and editable Sync/Mirror for a Full host-person paired browser and hides them when restricted", async () => {
+  it("mounts Automatic models, Desktop recipes, Artifacts, and editable Sync/Mirror in Computer settings for a Full host-person paired browser and hides them when restricted", async () => {
     const user = userEvent.setup();
     const seen: ProductRequest[] = [];
     const { bridge } = await readyBridge(seen, false, true);
     const view = render(<RemoteShellView bridge={bridge} onReset={vi.fn()} />);
 
-    // Sync store/membership setup and Artifact Mirror load instead of the read-only note.
+    const settings = await screen.findByRole("region", { name: "Computer settings" });
+    // Sync settings stay closed until opened so initial shell mount avoids eager reads.
+    expect(seen.map((request) => request.path)).not.toContain("/api/replica-membership/state");
+
+    await user.click(await within(settings).findByRole("button", { name: "Sync" }));
     await waitFor(
       () => {
         const paths = seen.map((request) => request.path);
@@ -1465,7 +1511,6 @@ describe("RemoteShellView", () => {
       { timeout: 4000 },
     );
 
-    const settings = await screen.findByRole("region", { name: "Computer settings" });
     await user.click(await within(settings).findByRole("button", { name: "Automatic models" }));
     await waitFor(
       () => {
@@ -1494,11 +1539,15 @@ describe("RemoteShellView", () => {
     const { bridge: restrictedBridge } = await readyBridge(restrictedSeen, false, false);
     const restrictedView = render(<RemoteShellView bridge={restrictedBridge} onReset={vi.fn()} />);
     await screen.findByRole("note", { name: "Only on that computer" });
+    expect(screen.queryByRole("button", { name: "Sync" })).toBeNull();
     expect(screen.queryByRole("button", { name: "Automatic models" })).toBeNull();
     expect(screen.queryByRole("button", { name: "Desktop recipes" })).toBeNull();
     expect(screen.queryByRole("button", { name: "Artifacts" })).toBeNull();
     expect(restrictedSeen.map((request) => request.path)).not.toContain(
       "/api/replica-store/settings",
+    );
+    expect(restrictedSeen.map((request) => request.path)).not.toContain(
+      "/api/replica-membership/state",
     );
     expect(restrictedSeen.map((request) => request.path)).not.toContain("/api/artifacts/mirror");
     restrictedView.unmount();

@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from "react";
-import { CornerDownLeft, Search } from "../ui/icons";
+import { Search } from "../ui/icons";
 import {
   describeChord,
   matchKeybinding,
@@ -39,7 +39,7 @@ function optionId(index: number): string {
  */
 export function isCommandPaletteEvent(
   event: globalThis.KeyboardEvent,
-  keybindings: OctantKeybindings = resolveKeybindings(),
+  keybindings: OctantKeybindings = resolveKeybindings({}, isApplePlatform()),
 ): boolean {
   return matchKeybinding(keybindings, event, isApplePlatform()) === "command-palette";
 }
@@ -209,7 +209,7 @@ export function CommandPalette() {
           restoreFocus={restoreFocusRef}
         >
           <div className="command-palette__field">
-            <Search aria-hidden="true" size={14} />
+            <Search aria-hidden="true" size={16} />
             <OctantListboxInput
               activeDescendantId={active >= 0 ? optionId(active) : undefined}
               aria-label="Search commands"
@@ -301,7 +301,6 @@ export function CommandPalette() {
                         className="command-palette__result-hint"
                         data-visible={index === active}
                       >
-                        <CornerDownLeft aria-hidden="true" size={12} />
                         <span>Enter</span>
                       </span>
                     </OctantListboxOption>

@@ -1,4 +1,8 @@
-import { WebhookSignatureScheme } from "@octant/contracts";
+import {
+  WEBHOOK_PASTED_SECRET_SCHEMES,
+  WebhookSignatureScheme,
+  signatureHeaderDroppedMessage,
+} from "@octant/contracts";
 import { useEffect, useId, useRef, useState } from "react";
 import { SettingsSection, SettingsState } from "../settings/primitives";
 import { OctantButton } from "../ui/base/OctantButton";
@@ -22,7 +26,9 @@ import "../styles/hub-entrance.css";
  * its routines, made, rotated and removed through the loopback hub
  * administration. The host mints each secret and the window shows it once;
  * it is never read back. Stripe mints its own, so a Stripe endpoint shows
- * its URL and takes the secret Stripe shows, pasted in and never echoed.
+ * its URL and takes the secret Stripe shows, pasted in and never echoed. A
+ * signed-body endpoint names the sender's header, encoding and prefix, and
+ * takes the sender's own secret the same way.
  * Loaded as its own chunk (hub-and-spokes.md, Webhook triggers).
  */
 
@@ -115,6 +121,7 @@ export function readWebhooks(value: unknown): WebhooksView | undefined {
 const SCHEME_NAMES: Readonly<Record<string, string>> = {
   "standard-webhooks": "Standard Webhooks",
   github: "GitHub",
+  "hmac-sha256": "Signed body (HMAC-SHA256)",
 };
 
 export function schemeName(scheme: string): string {
@@ -145,10 +152,15 @@ const REFUSALS: Readonly<Record<string, string>> = {
   full: "This computer already has 64 endpoints. Remove one first.",
   "invalid-secret": "That is not a Stripe signing secret. It starts with whsec_.",
   "scheme-mints-its-own":
-    "That endpoint uses the secret Octant made; only a Stripe endpoint takes one pasted in.",
+    "That endpoint uses the secret Octant made; only a Stripe or signed-body endpoint takes one pasted in.",
+  "missing-signature-format": "Name the header the sender puts its signature in.",
   "too-many-replaced-secrets":
     "This endpoint still keeps two replaced secrets for deliveries the hub may hold, and another would drop one early. Paste again two days after the oldest was replaced. Rotating the endpoint instead retires its URL, drops the deliveries it has not run yet, and needs the new URL given to Stripe and the secret Stripe then shows pasted here.",
 };
+
+/** A signed-body sender signs the body alone (hub-and-spokes.md, Webhook triggers). */
+const SIGNED_BODY_HINT =
+  "The sender signs only the body: its query and headers are not signed, and a captured delivery can be sent again. Give each automation on this endpoint a replay key so a repeat starts nothing.";
 
 interface Minted {
   readonly endpointId: string;
@@ -163,6 +175,8 @@ interface Pasting {
   readonly endpointId: string;
   readonly label: string;
   readonly path: string;
+  /** Stripe's secret starts with whsec_; a signed-body sender's is any text. */
+  readonly stripe: boolean;
   /** Whether Stripe's first secret is awaited, rather than a rolled one. */
   readonly first: boolean;
 }
@@ -183,6 +197,10 @@ export default function HubWebhooksSection(props: {
   const schemes = WebhookSignatureScheme.literals;
   const [label, setLabel] = useState("");
   const [scheme, setScheme] = useState<string>(schemes[0]);
+  const [signatureHeader, setSignatureHeader] = useState("");
+  const [signatureEncoding, setSignatureEncoding] = useState<"hex" | "base64">("hex");
+  const [signaturePrefix, setSignaturePrefix] = useState("");
+  const signedBody = scheme === "hmac-sha256";
   const [minted, setMinted] = useState<Minted>();
   const [pasting, setPasting] = useState<Pasting>();
   /** What the person is pasting; emptied the moment it is sent, saved or not. */
@@ -194,6 +212,9 @@ export default function HubWebhooksSection(props: {
   const opener = useRef<HTMLButtonElement>(null);
   const labelId = useId();
   const schemeId = useId();
+  const headerId = useId();
+  const encodingId = useId();
+  const prefixId = useId();
   const secretId = useId();
   const keepId = useId();
   // The host never reads a minted secret back, so until the person presses
@@ -232,7 +253,7 @@ export default function HubWebhooksSection(props: {
     } else if (field(body, "status") === "awaiting-secret") {
       setMinted(undefined);
       setSecretDraft("");
-      setPasting({ endpointId, label: name, path, first: true });
+      setPasting({ endpointId, label: name, path, stripe: true, first: true });
     }
   };
 
@@ -246,13 +267,30 @@ export default function HubWebhooksSection(props: {
     const name = label.trim();
     const body = await action.run(
       "webhook-create",
-      { scheme, label: name },
+      {
+        scheme,
+        label: name,
+        ...(signedBody
+          ? {
+              signature: {
+                header: signatureHeader.trim().toLowerCase(),
+                encoding: signatureEncoding,
+                prefix: signaturePrefix.trim(),
+              },
+            }
+          : {}),
+      },
       ["created", "awaiting-secret"],
       "Octant could not make the endpoint.",
-      REFUSALS,
+      {
+        ...REFUSALS,
+        "signature-header-dropped": signatureHeaderDroppedMessage(signatureHeader.trim()),
+      },
     );
     if (body !== undefined) {
       setLabel("");
+      setSignatureHeader("");
+      setSignaturePrefix("");
       show(body, name);
     }
     await props.onChanged();
@@ -307,13 +345,21 @@ export default function HubWebhooksSection(props: {
       { endpointId: target.endpointId, secret },
       "set",
       "Octant could not save the secret.",
-      REFUSALS,
+      target.stripe
+        ? REFUSALS
+        : {
+            ...REFUSALS,
+            "invalid-secret":
+              "That secret does not fit: it takes 16 to 246 characters, with no spaces.",
+          },
     );
     if (body !== undefined) {
       setPasting(undefined);
       action.say({
         kind: "success",
-        text: `Saved the secret for ${target.label}. Stripe's deliveries are checked with it now.${
+        text: `Saved the secret for ${target.label}. ${
+          target.stripe ? "Stripe's" : "The sender's"
+        } deliveries are checked with it now.${
           field(body, "published") === true
             ? ""
             : " The hub has not taken it yet; this computer tries again shortly."
@@ -376,10 +422,62 @@ export default function HubWebhooksSection(props: {
                 value={scheme}
               />
             </OctantField>
+            {!signedBody ? null : (
+              <>
+                <p className="setrow-hint">{SIGNED_BODY_HINT}</p>
+                <OctantField>
+                  <OctantFieldLabel htmlFor={headerId}>Signature header</OctantFieldLabel>
+                  <OctantInput
+                    autoComplete="off"
+                    disabled={!props.publicGranted}
+                    id={headerId}
+                    maxLength={128}
+                    onChange={(event) => setSignatureHeader(event.target.value)}
+                    placeholder="x-signature"
+                    spellCheck={false}
+                    value={signatureHeader}
+                  />
+                </OctantField>
+                <OctantField>
+                  <OctantFieldLabel htmlFor={encodingId}>Encoding</OctantFieldLabel>
+                  <OctantSelectField
+                    disabled={!props.publicGranted}
+                    id={encodingId}
+                    onValueChange={(value) =>
+                      setSignatureEncoding(value === "base64" ? "base64" : "hex")
+                    }
+                    options={[
+                      { id: "hex", label: "Hex" },
+                      { id: "base64", label: "Base64" },
+                    ]}
+                    value={signatureEncoding}
+                  />
+                </OctantField>
+                <OctantField>
+                  <OctantFieldLabel htmlFor={prefixId}>Prefix</OctantFieldLabel>
+                  <OctantInput
+                    autoComplete="off"
+                    disabled={!props.publicGranted}
+                    id={prefixId}
+                    maxLength={32}
+                    onChange={(event) => setSignaturePrefix(event.target.value)}
+                    placeholder="sha256="
+                    spellCheck={false}
+                    value={signaturePrefix}
+                  />
+                </OctantField>
+              </>
+            )}
             <div className="host-settings__controls">
               <OctantButton
                 aria-describedby={keeping ? keepId : undefined}
-                disabled={action.busy || keeping || !props.publicGranted || label.trim() === ""}
+                disabled={
+                  action.busy ||
+                  keeping ||
+                  !props.publicGranted ||
+                  label.trim() === "" ||
+                  (signedBody && signatureHeader.trim() === "")
+                }
                 onClick={() => void create()}
               >
                 Make endpoint
@@ -443,16 +541,18 @@ export default function HubWebhooksSection(props: {
 
           {pasting === undefined ? null : (
             <div
-              aria-label="Stripe signing secret"
+              aria-label={pasting.stripe ? "Stripe signing secret" : "Sender's signing secret"}
               className="settings-panel__stack"
               ref={pastePanel}
               role="group"
               tabIndex={-1}
             >
               <p className="setrow-hint">
-                {pasting.first
-                  ? `${pasting.label}: in Stripe, add an endpoint with the full URL, then paste the signing secret Stripe shows. It starts with whsec_.`
-                  : `${pasting.label}: after you roll the secret in Stripe, paste the new one here. Octant keeps taking the old one for 24 hours.`}
+                {!pasting.stripe
+                  ? `${pasting.label}: paste the secret the sender signs with, 16 to 246 characters. Octant keeps taking the old one for 24 hours.`
+                  : pasting.first
+                    ? `${pasting.label}: in Stripe, add an endpoint with the full URL, then paste the signing secret Stripe shows. It starts with whsec_.`
+                    : `${pasting.label}: after you roll the secret in Stripe, paste the new one here. Octant keeps taking the old one for 24 hours.`}
               </p>
               <div className="setrow">
                 <span className="setrow-label">Path on your hub's public address</span>
@@ -476,13 +576,17 @@ export default function HubWebhooksSection(props: {
                 }}
               >
                 <OctantField>
-                  <OctantFieldLabel htmlFor={secretId}>Signing secret from Stripe</OctantFieldLabel>
+                  <OctantFieldLabel htmlFor={secretId}>
+                    {pasting.stripe
+                      ? "Signing secret from Stripe"
+                      : "Signing secret from the sender"}
+                  </OctantFieldLabel>
                   <OctantInput
                     autoComplete="off"
                     id={secretId}
                     maxLength={256}
                     onChange={(event) => setSecretDraft(event.target.value)}
-                    placeholder="whsec_…"
+                    {...(pasting.stripe ? { placeholder: "whsec_…" } : {})}
                     spellCheck={false}
                     type="password"
                     value={secretDraft}
@@ -528,7 +632,9 @@ export default function HubWebhooksSection(props: {
                     }`}
                   </p>
                   <div className="setrow-control">
-                    {endpoint.scheme !== "stripe" ? null : (
+                    {!WEBHOOK_PASTED_SECRET_SCHEMES.some(
+                      (entry) => entry === endpoint.scheme,
+                    ) ? null : (
                       <OctantButton
                         aria-label={`${endpoint.awaitingSecret ? "Paste secret" : "Paste new secret"} for ${endpoint.label}`}
                         aria-describedby={keeping ? keepId : undefined}
@@ -539,6 +645,7 @@ export default function HubWebhooksSection(props: {
                             endpointId: endpoint.endpointId,
                             label: endpoint.label,
                             path: endpoint.path,
+                            stripe: endpoint.scheme === "stripe",
                             first: endpoint.awaitingSecret,
                           });
                         }}

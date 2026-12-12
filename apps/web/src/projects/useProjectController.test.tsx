@@ -647,7 +647,7 @@ describe("useProjectController", () => {
     expect(server.api.executeProject).not.toHaveBeenCalled();
   });
 
-  it("lets a Code Project's agents comment and push to the default branch as versioned commands, and sends nothing for a no-op", async () => {
+  it("lets a Code Project turn agents' comments off and their default-branch pushes on as versioned commands, and sends nothing for a no-op", async () => {
     const server = client();
     vi.mocked(server.api.executeProject).mockResolvedValue({} as never);
     const { result } = renderHook(() =>
@@ -656,14 +656,14 @@ describe("useProjectController", () => {
     await waitFor(() => expect(result.current.status).toBe("ready"));
 
     await act(async () => {
-      await result.current.setCodeAgentPullRequestComments(codeId, "enabled");
+      await result.current.setCodeAgentPullRequestComments(codeId, "disabled");
       await result.current.setCodeAgentDefaultBranchPush(codeId, "enabled");
     });
     expect(server.api.executeProject).toHaveBeenCalledWith({
       kind: "change-code-project-agent-pull-request-comments",
       projectId: codeId,
       expectedVersion: 1,
-      agentPullRequestComments: "enabled",
+      agentPullRequestComments: "disabled",
     });
     expect(server.api.executeProject).toHaveBeenCalledWith({
       kind: "change-code-project-agent-default-branch-push",
@@ -675,16 +675,20 @@ describe("useProjectController", () => {
     vi.mocked(server.api.executeProject).mockClear();
     let refused: boolean | undefined;
     let alreadyDisabled: boolean | undefined;
+    let alreadyCommenting: boolean | undefined;
     await act(async () => {
       refused = await result.current.setCodeAgentPullRequestComments(chatId, "enabled");
       alreadyDisabled = await result.current.setCodeAgentDefaultBranchPush(codeId, "disabled");
+      // A Project that never set the switch already lets agents comment.
+      alreadyCommenting = await result.current.setCodeAgentPullRequestComments(codeId, "enabled");
     });
     expect(refused).toBe(false);
     expect(alreadyDisabled).toBe(true);
+    expect(alreadyCommenting).toBe(true);
     expect(server.api.executeProject).not.toHaveBeenCalled();
   });
 
-  it("lets a Code Project's agents merge as a versioned command, and sends nothing for a no-op", async () => {
+  it("lets a Code Project turn agents' merging off as a versioned command, and sends nothing for a no-op", async () => {
     const server = client();
     vi.mocked(server.api.executeProject).mockResolvedValue({} as never);
     const { result } = renderHook(() =>
@@ -692,26 +696,26 @@ describe("useProjectController", () => {
     );
     await waitFor(() => expect(result.current.status).toBe("ready"));
 
+    // A Project that never set the switch already lets agents merge.
+    let refused: boolean | undefined;
+    let alreadyEnabled: boolean | undefined;
     await act(async () => {
-      await result.current.setCodeAgentMerge(codeId, "enabled");
+      refused = await result.current.setCodeAgentMerge(chatId, "disabled");
+      alreadyEnabled = await result.current.setCodeAgentMerge(codeId, "enabled");
+    });
+    expect(refused).toBe(false);
+    expect(alreadyEnabled).toBe(true);
+    expect(server.api.executeProject).not.toHaveBeenCalled();
+
+    await act(async () => {
+      await result.current.setCodeAgentMerge(codeId, "disabled");
     });
     expect(server.api.executeProject).toHaveBeenCalledWith({
       kind: "change-code-project-agent-merge",
       projectId: codeId,
       expectedVersion: 1,
-      agentMerge: "enabled",
+      agentMerge: "disabled",
     });
-
-    vi.mocked(server.api.executeProject).mockClear();
-    let refused: boolean | undefined;
-    let alreadyDisabled: boolean | undefined;
-    await act(async () => {
-      refused = await result.current.setCodeAgentMerge(chatId, "enabled");
-      alreadyDisabled = await result.current.setCodeAgentMerge(codeId, "disabled");
-    });
-    expect(refused).toBe(false);
-    expect(alreadyDisabled).toBe(true);
-    expect(server.api.executeProject).not.toHaveBeenCalled();
   });
 
   it("creates virtual and receipt-bound Projects without accepting renderer paths", async () => {

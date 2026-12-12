@@ -35,6 +35,7 @@ import {
   type CodePullRequestReactionContent,
 } from "@octant/contracts";
 import type { PullRequestGuideView } from "@octant/contracts/pull-request-guide";
+import { CHECK_PRESENTATION } from "@octant/theme/status-presentation";
 import { MOBILE_COPY } from "../copy";
 import { fonts, radii, space, typography, useTheme, withAlpha } from "../../design-system";
 import { useMobileThreads } from "../inbox/MobileThreadsContext";
@@ -53,6 +54,7 @@ import { useMobileSession } from "../session/MobileSessionContext";
 import { ChoicePill } from "../ui/ChoicePill";
 import { MessageBlocks } from "../ui/MessageBlocks";
 import { ListNote, ListRow, ListSection } from "../ui/NativeChrome";
+import { pullRequestStateInk, STATUS_GLYPH_ICONS, statusInk } from "../ui/statusPresentation";
 import { SegmentedControl } from "../ui/SegmentedControl";
 import {
   UnifiedDiff,
@@ -61,7 +63,6 @@ import {
 } from "../ui/UnifiedDiff";
 import { PullRequestGuideSection } from "./PullRequestGuideSection";
 import { PullRequestReactionsRow } from "./PullRequestReactionsRow";
-import { CHECKS_ICON, toneInk } from "./PullRequestRow";
 import {
   babysitStatusLabel,
   hostHealthIsStale,
@@ -75,8 +76,8 @@ import {
   pullRequestReview,
   pullRequestStackForRow,
   pullRequestStateChip,
+  pullRequestStateMark,
   pullRequestWorkThreadRefusalCopy,
-  type PullRequestTone,
 } from "./pullRequestPresentation";
 import { splitDescriptionWithTasks, toggleDescriptionTaskItem } from "./pullRequestTaskList";
 
@@ -101,14 +102,18 @@ const CHECK_ORDER: Readonly<
   success: 4,
 };
 
-const CHECK_TONE: Readonly<
-  Record<CodeProjectPullRequestDetailObserved["checks"][number]["state"], PullRequestTone>
+/** A check the host observed, as the shared table's check state. */
+const CHECK_PRESENTATION_STATE: Readonly<
+  Record<
+    CodeProjectPullRequestDetailObserved["checks"][number]["state"],
+    keyof typeof CHECK_PRESENTATION
+  >
 > = {
-  success: "success",
-  failure: "danger",
-  pending: "warning",
-  neutral: "neutral",
-  unknown: "neutral",
+  success: "passing",
+  failure: "failing",
+  pending: "pending",
+  neutral: "unknown",
+  unknown: "unknown",
 };
 
 const CHECK_WORD: Readonly<
@@ -909,7 +914,7 @@ export function PullRequestDetailScreen(props: {
           paddingVertical: 3,
           borderRadius: radii.pill,
           overflow: "hidden",
-          color: colors.sendLabel,
+          color: colors.statusForeground,
           fontSize: typography.meta.fontSize,
           fontWeight: "600",
         },
@@ -987,7 +992,7 @@ export function PullRequestDetailScreen(props: {
           borderWidth: StyleSheet.hairlineWidth,
           borderColor: colors.hairlineStrong,
         },
-        buttonPrimary: { backgroundColor: colors.accent, borderColor: colors.accent },
+        buttonPrimary: { backgroundColor: colors.send, borderColor: colors.send },
         buttonDanger: {
           backgroundColor: withAlpha(colors.danger, 0.12),
           borderColor: colors.danger,
@@ -1243,7 +1248,8 @@ export function PullRequestDetailScreen(props: {
   }
 
   const stateChip = pullRequestStateChip(effectiveState);
-  const stateFill = toneInk(stateChip.tone, colors);
+  const stateFill = pullRequestStateInk(stateChip.state, colors);
+  const stateMark = pullRequestStateMark(effectiveState);
   const checks = row !== undefined ? pullRequestChecks(row) : undefined;
   const review = row !== undefined ? pullRequestReview(row) : undefined;
   const mergeability = row !== undefined ? pullRequestMergeability(row) : undefined;
@@ -1324,7 +1330,12 @@ export function PullRequestDetailScreen(props: {
               </View>
             ) : null}
             {hostStale ? (
-              <Text style={[styles.stateBadge, { backgroundColor: colors.warning }]}>
+              <Text
+                style={[
+                  styles.stateBadge,
+                  { backgroundColor: colors.control, color: colors.textSecondary },
+                ]}
+              >
                 {MOBILE_COPY.pullRequestStaleBadge}
               </Text>
             ) : null}
@@ -1348,9 +1359,9 @@ export function PullRequestDetailScreen(props: {
         {hostStale ? (
           <ListSection testID="mobile-pr-host-stale">
             <ListNote
+              icon="warning-outline"
               last={transport === undefined}
               text={MOBILE_COPY.pullRequestHostStaleReadOnly}
-              tone={colors.warning}
             />
             {transport !== undefined ? (
               <ListRow
@@ -1368,7 +1379,7 @@ export function PullRequestDetailScreen(props: {
 
         {detailError !== undefined ? (
           <ListSection testID="mobile-pr-detail-error">
-            <ListNote last text={detailError} tone={colors.warning} />
+            <ListNote last text={detailError} tone={colors.danger} />
           </ListSection>
         ) : null}
 
@@ -1559,22 +1570,22 @@ export function PullRequestDetailScreen(props: {
 
             <ListSection title={MOBILE_COPY.pullRequestSectionStatus}>
               <ListRow
-                icon={merged ? "git-merge-outline" : "git-pull-request-outline"}
+                icon={STATUS_GLYPH_ICONS[stateMark.glyph]}
                 label={stateChip.label}
-                labelTone={toneInk(stateChip.tone, colors)}
+                labelTone={stateFill}
                 last={!open && badges.length === 0}
               />
               {open && review !== undefined && mergeability !== undefined ? (
                 <>
                   <ListRow
-                    icon="eye-outline"
+                    icon="reader-outline"
                     label={review.label}
-                    labelTone={toneInk(review.tone, colors)}
+                    labelTone={statusInk(review.tone, colors)}
                   />
                   <ListRow
                     icon="git-branch-outline"
                     label={mergeability.label}
-                    labelTone={toneInk(mergeability.tone, colors)}
+                    labelTone={statusInk(mergeability.tone, colors)}
                     last={badges.length === 0}
                   />
                 </>
@@ -1584,7 +1595,7 @@ export function PullRequestDetailScreen(props: {
                   icon="time-outline"
                   key={badge}
                   label={badge}
-                  labelTone={colors.accent}
+                  labelTone={colors.textSecondary}
                   last={index === badges.length - 1}
                 />
               ))}
@@ -1593,21 +1604,28 @@ export function PullRequestDetailScreen(props: {
             <ListSection testID="mobile-pr-checks" title={MOBILE_COPY.pullRequestSectionChecks}>
               {checks !== undefined ? (
                 <ListRow
-                  icon={CHECKS_ICON[checks.tone]}
+                  icon={STATUS_GLYPH_ICONS[checks.glyph]}
                   label={checks.label}
-                  labelTone={toneInk(checks.tone, colors)}
+                  labelTone={statusInk(checks.tone, colors)}
                   last={sortedObservedChecks.length === 0 && failing.length === 0}
                 />
               ) : null}
               {sortedObservedChecks.length > 0 ? (
                 sortedObservedChecks.map((check, index) => (
                   <ListRow
-                    icon={CHECKS_ICON[CHECK_TONE[check.state]]}
+                    icon={
+                      STATUS_GLYPH_ICONS[
+                        CHECK_PRESENTATION[CHECK_PRESENTATION_STATE[check.state]].glyph
+                      ]
+                    }
                     key={`${check.name}:${index}`}
                     label={formatScreenshotSafeLabel(check.name)}
                     last={index === sortedObservedChecks.length - 1}
                     value={CHECK_WORD[check.state]}
-                    valueTone={toneInk(CHECK_TONE[check.state], colors)}
+                    valueTone={statusInk(
+                      CHECK_PRESENTATION[CHECK_PRESENTATION_STATE[check.state]].tone,
+                      colors,
+                    )}
                   />
                 ))
               ) : failing.length > 0 ? (

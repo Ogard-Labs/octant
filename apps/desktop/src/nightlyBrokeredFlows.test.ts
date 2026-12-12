@@ -78,6 +78,7 @@ describe("Nightly brokered pickers and handoffs", () => {
         DESKTOP_IPC_CHANNELS.saveSupportBundle,
         DESKTOP_IPC_CHANNELS.openCodeExternalEditor,
         DESKTOP_IPC_CHANNELS.openCodeCheckoutInApplication,
+        DESKTOP_IPC_CHANNELS.openTerminalPathInApplication,
         DESKTOP_IPC_CHANNELS.previewHandoff,
       ].sort(),
     );

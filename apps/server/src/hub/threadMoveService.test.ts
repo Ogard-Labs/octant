@@ -7,10 +7,13 @@ import {
   type HubMemberId,
   type MovedThreadReference,
   type PeerGrant,
+  type ProjectId,
   type RosterMember,
   type ThreadMoveFailureReason,
   type ThreadMovePartLeftBehind,
+  type WorkAccess,
 } from "@octant/contracts";
+import { moveArrivalLevel } from "./threadMoveSenders";
 import type { HubHostIdentity } from "./hubService";
 import type { HubTransport } from "./pinnedHubTransport";
 import type { MemberTarget } from "./spokeLinkService";
@@ -46,7 +49,11 @@ const member = (memberId: HubMemberId, n: number, role: RosterMember["role"]): R
 
 const chatThread: MovedThreadReference = { mode: "chat", threadId: id(5) };
 
-type Recorded = { readonly name: string; readonly reason?: ThreadMoveFailureReason };
+type Recorded = {
+  readonly name: string;
+  readonly reason?: ThreadMoveFailureReason;
+  readonly limitedTo?: WorkAccess;
+};
 
 interface Harness {
   readonly laptop: ThreadMoveService;
@@ -55,6 +62,10 @@ interface Harness {
   readonly frozen: Set<string>;
   readonly erased: string[];
   readonly arrived: MovedThreadReference[];
+  /** The level each arrival was limited to, or undefined for an ordinary thread. */
+  readonly arrivedLimits: Array<WorkAccess | undefined>;
+  /** The highest level each arrival may open at. */
+  readonly arrivedOpensAt: Array<WorkAccess | undefined>;
   readonly received: ReadonlyArray<{ readonly partId: string; readonly bytes: Buffer }>;
   readonly active: string[];
   readonly discarded: string[];
@@ -78,6 +89,12 @@ afterEach(() => {
 function harness(
   options: {
     readonly grant?: Partial<PeerGrant>;
+    /** Whether the destination's Work Project takes a Work thread. */
+    readonly acceptsWork?: boolean;
+    /** Whether the sending computer reads the thread as limited. */
+    readonly sourceLimited?: boolean;
+    /** The thread's level on the sending computer. */
+    readonly sourceLevel?: WorkAccess;
     readonly bytes?: number;
     /** Bulk parts the thread owns beside its bundle, and the ones that could not be read. */
     readonly bulk?: {
@@ -93,6 +110,8 @@ function harness(
   const frozen = new Set<string>();
   const erased: string[] = [];
   const arrived: MovedThreadReference[] = [];
+  const arrivedLimits: Array<WorkAccess | undefined> = [];
+  const arrivedOpensAt: Array<WorkAccess | undefined> = [];
   const received: Array<{ readonly partId: string; readonly bytes: Buffer }> = [];
   const active: string[] = [];
   const discarded: string[] = [];
@@ -111,11 +130,16 @@ function harness(
 
   const recorder = (into: Recorded[]) => ({
     moveStarted: () => into.push({ name: "move-started" }),
-    movedIn: () => into.push({ name: "moved-in" }),
+    movedIn: (input: { limitedTo?: WorkAccess }) =>
+      into.push({
+        name: "moved-in",
+        ...(input.limitedTo === undefined ? {} : { limitedTo: input.limitedTo }),
+      }),
     moveCommitted: () => into.push({ name: "move-committed" }),
     movedOut: () => into.push({ name: "moved-out" }),
     moveFailed: (input: { reason: ThreadMoveFailureReason }) =>
       into.push({ name: "move-failed", reason: input.reason }),
+    moveContinued: () => into.push({ name: "move-continued" }),
   });
   const identity = (): HubHostIdentity => ({
     hostId: "host" as HubHostIdentity["hostId"],
@@ -127,7 +151,13 @@ function harness(
   const authenticate = (request: SignedRequest): MoveSender => {
     const sender = request.header?.split(".")[1];
     if (sender !== String(laptopId)) return { status: "refused" };
-    return { status: "member", memberId: String(laptopId), moveIn: grant.moveIn === true };
+    return {
+      status: "member",
+      memberId: String(laptopId),
+      moveIn: grant.moveIn === true,
+      levelIn: (projectId) =>
+        moveArrivalLevel({ member: member(laptopId, 3, "spoke"), grant }, projectId),
+    };
   };
 
   let mini: ThreadMoveService | undefined;
@@ -176,7 +206,8 @@ function harness(
         status: "found",
         title: "Plan the trip",
         busy: false,
-        delegated: false,
+        limited: options.sourceLimited === true,
+        ...(options.sourceLevel === undefined ? {} : { level: options.sourceLevel }),
         repositoryRemotes: [],
       }),
       freeze: (thread) => frozen.add(thread.threadId),
@@ -233,13 +264,19 @@ function harness(
       erase: async () => ({ worktreeKept: false }),
     },
     destination: {
-      acceptsProject: (placement) => placement.mode === "chat",
-      arrive: async ({ thread, parts }) => {
+      acceptsProject: (placement) =>
+        placement.mode === "chat" ||
+        (options.acceptsWork === true &&
+          placement.mode === "work" &&
+          placement.destinationProjectId === id(4)),
+      arrive: async ({ thread, parts, limitedTo, opensAt }) => {
         // Idempotent by the planned id, as a real host must be.
         if (opened.has(thread.threadId)) return { status: "arrived", thread };
         opened.add(thread.threadId);
         for (const [partId, path] of parts) received.push({ partId, bytes: readFileSync(path) });
         arrived.push(thread);
+        arrivedLimits.push(limitedTo);
+        arrivedOpensAt.push(opensAt);
         if (network.stopAfterOpening) {
           network.stopAfterOpening = false;
           throw new Error("The host stopped after opening the thread.");
@@ -282,6 +319,8 @@ function harness(
     frozen,
     erased,
     arrived,
+    arrivedLimits,
+    arrivedOpensAt,
     received,
     active,
     discarded,
@@ -296,6 +335,18 @@ const start = (h: Harness, ticketId = h.ticket()) =>
     thread: chatThread,
     targetMemberId: miniId,
     ticketId,
+    principal: { kind: "local-window" },
+  });
+
+const workThread: MovedThreadReference = { mode: "work", threadId: id(5) };
+const workProject = id(4) as ProjectId;
+
+/** A Work thread moved into the destination's Work Project on Move in alone, with no unlock. */
+const startWorkWithoutUnlock = (h: Harness) =>
+  h.laptop.start({
+    thread: workThread,
+    targetMemberId: miniId,
+    destinationProjectId: workProject,
     principal: { kind: "local-window" },
   });
 
@@ -554,5 +605,130 @@ describe("moving a thread", () => {
     });
     if (batch.status !== "issued") throw new Error("ticket refused");
     expect((await start(h, batch.ticketId)).status).toBe("moved");
+  });
+});
+
+describe("a move without the destination owner's unlock", () => {
+  const delegation = (fullAccess: boolean): PeerGrant["delegation"] => ({
+    projects: "all",
+    modes: ["work", "code"],
+    posture: "auto-accept-edits",
+    ...(fullAccess
+      ? {
+          fullAccess: {
+            chosenBy: miniId,
+            chosenAt: "2026-11-08T12:00:00.000Z" as never,
+            projects: [workProject],
+          },
+        }
+      : {}),
+    providerProfiles: { allowDefault: true, profileIds: [] },
+  });
+
+  const startAndSteer: PeerGrant["threadActions"] = {
+    projects: [workProject],
+    identityKeyFingerprint: key(3),
+  };
+
+  it("arrives limited to the level the sender's grant allows below Full access", async () => {
+    const h = harness({
+      acceptsWork: true,
+      grant: { delegation: delegation(false), threadActions: startAndSteer },
+    });
+    expect((await startWorkWithoutUnlock(h)).status).toBe("moved");
+    expect(h.arrivedLimits).toEqual(["auto-accept-edits"]);
+    expect(h.records.mini[0]).toEqual({ name: "moved-in", limitedTo: "auto-accept-edits" });
+  });
+
+  it("refuses a limited arrival in a Project the sender's agents may not start and steer threads in", async () => {
+    const elsewhere = harness({
+      acceptsWork: true,
+      grant: {
+        delegation: delegation(false),
+        threadActions: { ...startAndSteer, projects: [id(8) as ProjectId] },
+      },
+    });
+    expect(await startWorkWithoutUnlock(elsewhere)).toEqual({
+      status: "failed",
+      reason: "no-eligible-project",
+    });
+    const none = harness({ acceptsWork: true });
+    expect(await startWorkWithoutUnlock(none)).toEqual({
+      status: "failed",
+      reason: "no-eligible-project",
+    });
+    expect([...elsewhere.arrived, ...none.arrived]).toEqual([]);
+  });
+
+  it("arrives as an ordinary thread under a Full access grant for its Project", async () => {
+    const h = harness({ acceptsWork: true, grant: { delegation: delegation(true) } });
+    expect((await startWorkWithoutUnlock(h)).status).toBe("moved");
+    expect(h.arrivedLimits).toEqual([undefined]);
+    expect(h.records.mini[0]).toEqual({ name: "moved-in" });
+  });
+
+  it("opens an agent's move no higher than the thread's level on the source or the grant's", async () => {
+    const requested = (h: Harness) =>
+      h.laptop.start({
+        thread: workThread,
+        targetMemberId: miniId,
+        destinationProjectId: workProject,
+        request: { continuation: "Carry on." },
+        principal: { kind: "local-window" },
+      });
+    // A Plan thread stays in Plan under an Accept edits grant.
+    const plan = harness({
+      acceptsWork: true,
+      sourceLevel: "plan",
+      grant: { delegation: delegation(false), threadActions: startAndSteer },
+    });
+    expect((await requested(plan)).status).toBe("moved");
+    expect(plan.arrivedLimits).toEqual(["auto-accept-edits"]);
+    expect(plan.arrivedOpensAt).toEqual(["plan"]);
+    // Under a Full access grant it is not limited, and still opens no higher than on the source.
+    const full = harness({
+      acceptsWork: true,
+      sourceLevel: "plan",
+      grant: { delegation: delegation(true) },
+    });
+    expect((await requested(full)).status).toBe("moved");
+    expect(full.arrivedLimits).toEqual([undefined]);
+    expect(full.arrivedOpensAt).toEqual(["plan"]);
+    // Auto on the source and Accept edits in the grant hold neither the other: Ask first.
+    const auto = harness({
+      acceptsWork: true,
+      sourceLevel: "auto",
+      grant: { delegation: delegation(false), threadActions: startAndSteer },
+    });
+    expect((await requested(auto)).status).toBe("moved");
+    expect(auto.arrivedOpensAt).toEqual(["ask-first"]);
+    // A person's own move opens at the grant's limit alone.
+    const own = harness({
+      acceptsWork: true,
+      sourceLevel: "plan",
+      grant: { delegation: delegation(false), threadActions: startAndSteer },
+    });
+    expect((await startWorkWithoutUnlock(own)).status).toBe("moved");
+    expect(own.arrivedOpensAt).toEqual(["auto-accept-edits"]);
+  });
+
+  it("still arrives as the person's own thread when the owner unlocked it", async () => {
+    const h = harness({ acceptsWork: true });
+    const outcome = await h.laptop.start({
+      thread: workThread,
+      targetMemberId: miniId,
+      destinationProjectId: workProject,
+      ticketId: h.ticket(),
+      principal: { kind: "local-window" },
+    });
+    expect(outcome.status).toBe("moved");
+    expect(h.arrivedLimits).toEqual([undefined]);
+  });
+
+  it("refuses to send a thread another computer's agent holds here below Full access, and freezes nothing", async () => {
+    const h = harness({ acceptsWork: true, sourceLimited: true });
+    expect(await startWorkWithoutUnlock(h)).toEqual({ status: "failed", reason: "delegated" });
+    expect(h.frozen.size).toBe(0);
+    expect(h.arrived).toEqual([]);
   });
 });

@@ -20,6 +20,7 @@ import type { ProjectId } from "@octant/contracts/projects";
 export interface ResolvedWorktreeSettings {
   readonly location?: CodeWorktreeLocation | undefined;
   readonly startFromOrigin?: boolean | undefined;
+  readonly autoPullDefaultBranch?: boolean | undefined;
   readonly branchPrefix?: CodeWorktreeSettings["branchPrefix"] | undefined;
   readonly branchNaming?: CodeWorktreeNaming | undefined;
   readonly cleanup?: CodeWorktreeCleanupSettings | undefined;
@@ -97,6 +98,9 @@ export function resolveWorktreeSettingsForProject(
     ...(settings.startFromOrigin === undefined
       ? {}
       : { startFromOrigin: settings.startFromOrigin }),
+    ...(settings.autoPullDefaultBranch === undefined
+      ? {}
+      : { autoPullDefaultBranch: settings.autoPullDefaultBranch }),
     ...(settings.branchPrefix === undefined ? {} : { branchPrefix: settings.branchPrefix }),
     ...(settings.branchNaming === undefined ? {} : { branchNaming: settings.branchNaming }),
     ...(settings.cleanup === undefined ? {} : { cleanup: settings.cleanup }),
@@ -106,12 +110,14 @@ export function resolveWorktreeSettingsForProject(
   if (override === undefined) return base;
   const location = override.location === null ? undefined : (override.location ?? base.location);
   const startFromOrigin = override.startFromOrigin ?? base.startFromOrigin;
+  const autoPullDefaultBranch = override.autoPullDefaultBranch ?? base.autoPullDefaultBranch;
   const branchPrefix = override.branchPrefix ?? base.branchPrefix;
   const branchNaming = override.branchNaming ?? base.branchNaming;
   const cleanup = resolveCleanupOverride(base.cleanup, override.cleanup);
   return {
     ...(location === undefined ? {} : { location }),
     ...(startFromOrigin === undefined ? {} : { startFromOrigin }),
+    ...(autoPullDefaultBranch === undefined ? {} : { autoPullDefaultBranch }),
     ...(branchPrefix === undefined ? {} : { branchPrefix }),
     ...(branchNaming === undefined ? {} : { branchNaming }),
     ...(cleanup === undefined ? {} : { cleanup }),

@@ -83,7 +83,19 @@ describe("GitHub onboarding contracts", () => {
       status: "ready",
       profiles: [{ host: "github.com" }, { login: "alice_corp" }],
     });
-    for (const host of ["localhost", "127.0.0.1", "GITHUB.COM", "https://github.com", "a/b.com"]) {
+    expect(decodeGithubProfileRef({ host: "ghe.acme.internal:8443", login: "alice" })).toEqual({
+      host: "ghe.acme.internal:8443",
+      login: "alice",
+    });
+    for (const host of [
+      "localhost",
+      "127.0.0.1",
+      "GITHUB.COM",
+      "https://github.com",
+      "a/b.com",
+      "ghe.acme.internal:0",
+      "ghe.acme.internal:8443:1",
+    ]) {
       expect(() => decodeGithubProfileRef({ host, login: "alice" })).toThrow();
     }
     for (const login of ["-alice", "alice/bob", "alice:bob", "alice bob", ""]) {

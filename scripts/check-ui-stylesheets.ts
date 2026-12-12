@@ -58,10 +58,12 @@ const COLOR_LITERAL =
 // type scale in DESIGN.md that octant.css and surface.css name (11 2xs, 12 xs,
 // 13 detail, 14 sm, 17 lg, 20 xl, 26 2xl, 28 title, 36 3xl). A token is its
 // step rounded to a whole pixel and a raw calc is not, so feature CSS reads
-// the token (maintainer decision, 2026-12-02).
+// the token (maintainer decision, 2026-12-02). A chrome type role
+// (`--oct-type-*`: section head, row label, meta) names one of those tokens,
+// so reading the role is reading the scale.
 const SCALE_STEPS = new Set([11, 12, 13, 14, 17, 20, 26, 28, 36]);
 const SCALE_TOKEN =
-  /^var\(--(?:oct-text-[a-z0-9-]+|oct-fs-[a-z0-9-]+|oct-transcript-font-size|octant-(?:ui|editor|terminal)-font-size)\)$/;
+  /^var\(--(?:oct-text-[a-z0-9-]+|oct-type-[a-z0-9-]+|oct-fs-[a-z0-9-]+|oct-transcript-font-size|octant-(?:ui|editor|terminal)-font-size)\)$/;
 const SCALE_CALC = /^calc\((\d+) \* var\(--oct-text-step\)\)$/;
 
 const MOTION_PROPERTY =

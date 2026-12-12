@@ -35,6 +35,7 @@ import type {
   HubAdministrationBridge,
   OwnerUnlockBridge,
   PrivateListenerEnableRequest,
+  PrivateListenerAddressStatus,
   PrivateListenerPublicStatus,
   RemoteAccessAdministrationBridge,
   RemoteDeviceInventoryEntry,
@@ -610,6 +611,17 @@ export function RemoteAccessSettingsSection({
                     : `${listener.status.hostname}:${listener.status.port ?? ""}`,
               },
               { label: "Origin", value: listener.status.origin ?? "—" },
+              ...(listener.status.state === "ready" &&
+              otherAddresses(listener.status.addresses, listener.status.hostname).length > 0
+                ? [
+                    {
+                      label: "Also on",
+                      value: otherAddresses(listener.status.addresses, listener.status.hostname)
+                        .map((each) => `${each.address} (${ADDRESS_SERVING_COPY[each.serving]})`)
+                        .join(", "),
+                    },
+                  ]
+                : []),
               {
                 label: "Reach",
                 value:
@@ -760,6 +772,15 @@ export function RemoteAccessSettingsSection({
                     { label: "Address", value: `${confirming.hostname}:${confirming.port}` },
                     { label: "Origin", value: confirming.origin },
                     {
+                      label: "Also on",
+                      value: [
+                        ...otherAddresses(status?.addresses, confirming.hostname).map(
+                          (each) => each.address,
+                        ),
+                        "any private address found later",
+                      ].join(", "),
+                    },
+                    {
                       label: "Reach",
                       value:
                         classifyRemoteListenerAddress(confirming.hostname) === "tailscale"
@@ -782,8 +803,8 @@ export function RemoteAccessSettingsSection({
               restoreFocus={listenerOpener}
               title={status?.enabled === true ? "Move remote listener?" : "Enable remote listener?"}
             >
-              Other devices on this network will be able to reach this computer. Pairing still needs
-              your approval here for every device.
+              Other devices on this network will be able to reach this computer on each of its
+              private addresses. Pairing still needs your approval here for every device.
             </OctantConfirmDialog>
           )}
         </OctantDialogPresence>
@@ -1253,4 +1274,19 @@ function pairingCodeListenerOf(
     return undefined;
   }
   return { origin: status.origin, pin: status.tlsPin, exposureClass: status.exposureClass };
+}
+
+const ADDRESS_SERVING_COPY: Readonly<Record<PrivateListenerAddressStatus["serving"], string>> = {
+  served: "served",
+  "not-named": "not served: the certificate does not name it",
+  "not-served": "not served yet",
+};
+
+/** This computer's private addresses other than the primary one. */
+function otherAddresses(
+  addresses: ReadonlyArray<PrivateListenerAddressStatus> | undefined,
+  primary: string | null,
+): ReadonlyArray<PrivateListenerAddressStatus> {
+  const bare = primary?.replace(/^\[|\]$/g, "").toLowerCase();
+  return (addresses ?? []).filter((each) => !each.primary && each.address !== bare);
 }

@@ -2835,6 +2835,69 @@ describe("mapClaudeMessage", () => {
     expect(ctx.terminal).toBe(true);
   });
 
+  it("reports the first of ten retries as attempt 2 of 11", () => {
+    const ctx = context();
+    expect(
+      mapped(ctx, {
+        kind: "retry",
+        sessionId: claudeSessionId,
+        retryNumber: 1,
+        maxRetries: 10,
+        delayMs: 581.4,
+        rateLimited: false,
+      }),
+    ).toMatchObject([
+      {
+        kind: "event",
+        event: {
+          kind: "retrying",
+          attempt: 2,
+          maxAttempts: 11,
+          delayMs: 581,
+          reason: "unavailable",
+        },
+      },
+    ]);
+    expect(ctx.terminal).toBe(false);
+  });
+
+  it("clamps a retry past the sixteenth to 16 of 16", () => {
+    expect(
+      mapped(context(), {
+        kind: "retry",
+        sessionId: claudeSessionId,
+        retryNumber: 40,
+        maxRetries: 20,
+        delayMs: 7_200_000,
+        rateLimited: true,
+      }),
+    ).toMatchObject([
+      {
+        kind: "event",
+        event: {
+          kind: "retrying",
+          attempt: 16,
+          maxAttempts: 16,
+          delayMs: 3_600_000,
+          reason: "rate-limited",
+        },
+      },
+    ]);
+  });
+
+  it("reports a retry numbered past its own limit as the last attempt", () => {
+    expect(
+      mapped(context(), {
+        kind: "retry",
+        sessionId: claudeSessionId,
+        retryNumber: 5,
+        maxRetries: 3,
+        delayMs: 0,
+        rateLimited: false,
+      }),
+    ).toMatchObject([{ kind: "event", event: { kind: "retrying", attempt: 4, maxAttempts: 4 } }]);
+  });
+
   it("carries the rejected window's reset time on the limited failure", () => {
     const ctx = context();
     const results = mapped(ctx, {
@@ -4077,5 +4140,28 @@ describe("mapClaudeToolRequest", () => {
     const serialized = JSON.stringify(result);
 
     for (const secret of secrets) expect(serialized).not.toContain(secret);
+  });
+
+  it("shows a bounded, secret-redacted preview of REPL code up to 1,024 chars in approval descriptions", () => {
+    const longPrefix = "const step = 1; ".repeat(15);
+    const result = mapClaudeToolRequest(
+      context(),
+      toolRequest({
+        toolName: "REPL",
+        input: {
+          code: `${longPrefix}\nconst token = 'sk-ant-secretvalue1234567890';\nconst out = await $\`git status\`.text();\nreturn out;`,
+        },
+      }),
+    );
+    expect(result.kind).toBe("approval");
+    if (result.kind !== "approval" || result.request.event.kind !== "approval-request") return;
+    expect(result.request.event.action).toBe("REPL");
+    expect(result.request.event.description).toContain("REPL ·");
+    expect(result.request.event.description).toContain("git status");
+    expect(result.request.event.description).toContain("[redacted]");
+    expect(result.request.event.description).not.toContain("sk-ant-secretvalue1234567890");
+    expect(result.request.event.description).not.toContain("\n");
+    expect(result.request.event.description.length).toBeGreaterThan(200);
+    expect(result.request.event.description.length).toBeLessThanOrEqual(1_040);
   });
 });

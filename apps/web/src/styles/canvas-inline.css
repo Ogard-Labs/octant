@@ -24,6 +24,52 @@
   background: var(--octant-card, var(--octant-workspace));
 }
 
+/* Inline HTML visuals sit directly on the conversation surface without an outer
+   card border, header strip, or 2,000px clip. Host actions rest in a quiet
+   footer bar strictly outside the frame. */
+
+.thread-canvas--visual {
+  overflow: visible;
+  border: 0;
+  border-radius: 0;
+  background: transparent;
+}
+
+.thread-canvas--visual .canvas-view--thread {
+  padding: 0;
+}
+
+.thread-canvas--visual .thread-canvas__body {
+  max-height: none;
+  overflow: visible;
+}
+
+.thread-canvas__visual-footer {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--oct-space-2);
+  padding: 2px 8px 0;
+  opacity: 0.72;
+  transition: opacity var(--oct-motion-fast) ease;
+}
+
+.thread-canvas--visual:hover .thread-canvas__visual-footer,
+.thread-canvas__visual-footer:focus-within {
+  opacity: 1;
+}
+
+.thread-canvas__visual-title {
+  flex: 1 1 auto;
+  min-width: 0;
+  overflow: hidden;
+  color: var(--oct-meta);
+  font-size: var(--oct-text-xs);
+  font-weight: var(--oct-weight-medium);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
 .thread-canvas__header {
   display: flex;
   align-items: center;
@@ -60,12 +106,13 @@
   gap: 2px;
 }
 
-/* Sized to the strip, like a code block's copy control; the ghost recipe paints it. */
+/* A header's icon control: the 28px face with the 16px drawing, as every
+   header control is; the ghost recipe paints it. */
 
 .thread-canvas__action {
-  width: 24px;
-  height: 24px;
-  min-height: 24px;
+  width: var(--oct-rail-button-h);
+  height: var(--oct-rail-button-h);
+  min-height: var(--oct-rail-button-h);
 }
 
 .thread-canvas__viewport {

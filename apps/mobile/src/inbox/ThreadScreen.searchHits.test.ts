@@ -14,6 +14,8 @@ import type { MobileInboxRow } from "@octant/client-runtime";
 import { ThemeProvider } from "../../design-system/theme";
 import { ThreadScreen, type ThreadInspectorHost } from "./ThreadScreen";
 
+vi.mock("expo-clipboard", () => ({ setStringAsync: async () => true }));
+
 const harness = vi.hoisted(() => {
   Object.assign(globalThis, { __DEV__: true, IS_REACT_ACT_ENVIRONMENT: true });
   return {
@@ -362,6 +364,10 @@ vi.mock("../surfaces/BrowserSurfacePanel", () => ({
 vi.mock("../surfaces/BrowserApprovalCard", () => ({ BrowserApprovalCard: () => null }));
 vi.mock("../surfaces/ExtensionToolApprovalCard", () => ({ ExtensionToolApprovalCard: () => null }));
 vi.mock("../surfaces/ThreadSecretCard", () => ({ ThreadSecretCards: () => null }));
+vi.mock("../surfaces/CredentialRequestCards", () => ({
+  CredentialRequestCards: () => null,
+  CommandCredentialCards: () => null,
+}));
 vi.mock("../surfaces/AgentProposalCards", () => ({
   MemoryProposalCard: () => null,
   RoutineProposalCard: () => null,
@@ -371,6 +377,7 @@ vi.mock("../surfaces/ServiceOfferCard", () => ({ ServiceOfferCard: () => null })
 vi.mock("../surfaces/WorkRequestCards", () => ({ WorkRequestCards: () => null }));
 vi.mock("../surfaces/CodeApprovalCards", () => ({ CodeApprovalCards: () => null }));
 vi.mock("../surfaces/PendingQuestionCards", () => ({ PendingQuestionCards: () => null }));
+vi.mock("../surfaces/ThreadMoveRequestCards", () => ({ ThreadMoveRequestCards: () => null }));
 vi.mock("../review/CoordinatorProposalsPanel", () => ({ CoordinatorProposalsPanel: () => null }));
 vi.mock("../review/PullRequestReviewPanel", () => ({ PullRequestReviewPanel: () => null }));
 vi.mock("../review/ThreadRoutinesPanel", () => ({ ThreadRoutinesPanel: () => null }));

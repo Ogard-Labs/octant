@@ -168,7 +168,17 @@ describe("GithubCatalogueService", () => {
   });
 
   it("serves a fresh repository page with per-operation capability state on every row", async () => {
-    const { service: catalogue } = service();
+    const { service: catalogue } = service({
+      port: fakePort({
+        listRepositories: vi.fn(async () => ({
+          kind: "ok" as const,
+          value: {
+            rows: [{ ...observationRow, pushedAt: "2026-12-05T14:30:00.000Z" }],
+            hasNextPage: false,
+          },
+        })),
+      }),
+    });
     const response = await catalogue.read({ kind: "repositories", pageSize: 30 }, signal());
     expect(response).toMatchObject({
       kind: "repositories",
@@ -178,6 +188,7 @@ describe("GithubCatalogueService", () => {
         rows: [
           {
             nodeId: "R_kgDOG8x1Aa",
+            pushedAt: "2026-12-05T14:30:00.000Z",
             viewerPermission: "admin",
             capabilities: [
               { kind: "issues-read", available: true },

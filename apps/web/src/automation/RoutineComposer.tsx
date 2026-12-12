@@ -50,7 +50,7 @@ export function RoutineComposer(props: RoutineComposerProps) {
     <section aria-label="Describe an automation" className="routine-composer">
       <div className="routine-composer__head">
         <label className="routine-composer__label" htmlFor="routine-composer-request">
-          <Sparkles aria-hidden="true" size={14} />
+          <Sparkles aria-hidden="true" size={16} />
           What do you want automated?
         </label>
         {props.onCancel === undefined ? null : (

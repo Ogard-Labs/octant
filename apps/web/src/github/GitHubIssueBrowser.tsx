@@ -17,7 +17,7 @@ import {
   CircleCheck,
   CircleDot,
   CircleSlash,
-  FolderGit2,
+  Folder,
   Search,
   SquarePen,
 } from "../ui/icons";
@@ -40,6 +40,7 @@ import {
 } from "../threadBoard/threadBoardState";
 import { OctantAlert } from "../ui/base/OctantAlert";
 import { OctantBadge } from "../ui/base/OctantBadge";
+import { OctantStatusChip } from "../ui/base/OctantStatusChip";
 import { OctantButton } from "../ui/base/OctantButton";
 import { OctantEmpty } from "../ui/base/OctantEmpty";
 import { OctantInput } from "../ui/base/OctantInput";
@@ -465,7 +466,7 @@ export function GitHubIssueBrowser(props: GitHubIssueBrowserProps) {
       trigger={
         <>
           <span className="work-list__repository-words">{repositoryLabel}</span>
-          <ChevronDown aria-hidden="true" size={14} />
+          <ChevronDown aria-hidden="true" size={16} />
         </>
       }
       triggerClassName="github-issue-browser__repository work-list__repository-trigger"
@@ -587,7 +588,7 @@ export function GitHubIssueBrowser(props: GitHubIssueBrowserProps) {
       // Nothing to list until a repository is chosen; the page says so in
       // one panel rather than opening on the whole catalogue.
       <div className="github-issue-browser__empty">
-        <FolderGit2 aria-hidden="true" size={20} />
+        <Folder aria-hidden="true" size={20} />
         <p className="github-issue-browser__empty-title">Choose a repository</p>
         <p className="github-issue-browser__note">
           Issues are read from any repository this computer can reach. Repositories a Code thread
@@ -694,7 +695,7 @@ export function GitHubIssueBrowser(props: GitHubIssueBrowserProps) {
                 <ArrowLeft aria-hidden="true" size={16} />
               </OctantButton>
             )}
-            <h1 className="pr-page__list-title">Issues</h1>
+            <h1 className="pr-page__list-title oct-page-title">Issues</h1>
             <div className="pr-page__list-actions">
               {browsing ? (
                 <WorkListSortMenu
@@ -725,7 +726,7 @@ export function GitHubIssueBrowser(props: GitHubIssueBrowserProps) {
             <>
               <div aria-label="Issue controls" className="surface-toolbar" role="group">
                 <label className="surface-toolbar__search code-project-pull-requests__search github-issue-browser__search">
-                  <Search aria-hidden="true" size={14} />
+                  <Search aria-hidden="true" size={16} />
                   <span className="sr-only">Search GitHub issues</span>
                   <OctantInput
                     aria-label="Search GitHub issues"
@@ -746,7 +747,7 @@ export function GitHubIssueBrowser(props: GitHubIssueBrowserProps) {
           {selected === undefined ? null : (
             <div className="pr-page__detail-back">
               <OctantButton onClick={clearSelection} size="sm" type="button" variant="ghost">
-                <ArrowLeft aria-hidden="true" size={14} />
+                <ArrowLeft aria-hidden="true" size={16} />
                 Issues
               </OctantButton>
             </div>
@@ -802,13 +803,13 @@ function issueStateWords(issue: Pick<GithubIssueRow, "state" | "stateReason">): 
 function IssueStateBadge(props: { readonly issue: Pick<GithubIssueRow, "state" | "stateReason"> }) {
   const { state } = props.issue;
   return (
-    <OctantBadge
+    <OctantStatusChip
       className="github-issue-browser__state"
       data-state={state}
-      variant={state === "open" ? "success" : "secondary"}
+      tone={state === "open" ? "positive" : "neutral"}
     >
       {issueStateWords(props.issue)}
-    </OctantBadge>
+    </OctantStatusChip>
   );
 }
 
@@ -899,6 +900,7 @@ function IssueDetailPane(props: {
     <article
       aria-label={`Issue #${issue.number}`}
       className="pr-detail github-issue-browser__detail"
+      data-layout="issues"
     >
       <div className="pr-detail__bar">
         <span />
@@ -922,7 +924,7 @@ function IssueDetailPane(props: {
               type="button"
               variant="secondary"
             >
-              <SquarePen aria-hidden="true" size={14} />
+              <SquarePen aria-hidden="true" size={16} />
               Start a Code thread
             </OctantButton>
           )}

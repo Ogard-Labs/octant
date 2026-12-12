@@ -28,6 +28,30 @@ export interface AppleExecutionScope {
    * ever learns of the grant, and cannot make one.
    */
   readonly inputGranted?: boolean;
+  /**
+   * The thread runs outside Strict, where booting, shutting down, recording
+   * and rotating a Simulator need no one-use approval at any level but Plan.
+   */
+  readonly outsideStrict?: boolean;
+}
+
+const LIFECYCLE_KINDS: ReadonlySet<string> = new Set([
+  "boot",
+  "shutdown",
+  "start-recording",
+  "rotate",
+]);
+
+/**
+ * Whether a device effect only starts, stops, records or turns a Simulator
+ * or emulator. Outside Strict these show no card at any level but Plan:
+ * they change no file and run none of the project's code, and Octant's own
+ * tools show no card outside Strict. What builds, installs, runs or types
+ * into the device still follows the thread's level, as a shell command does
+ * (maintainer decision, 2026-12-08).
+ */
+export function isDeviceLifecycleKind(kind: string): boolean {
+  return LIFECYCLE_KINDS.has(kind);
 }
 
 // Repair input rides the same grant as a tap: it is input to the device a
@@ -116,19 +140,23 @@ export function evaluateAppleSimulatorRequest(
   scope: AppleExecutionScope,
   simulators: ReadonlyArray<AppleSimulatorRecord>,
 ): AppleToolchainPolicyDecision {
-  // Reading a running Simulator's logs or its screen changes nothing, so both
-  // stay available under a read-only posture. Booting, shutting down,
-  // terminating an app, and injecting tap/text/keys do change it, and go
-  // through approval like any other Code effect.
+  // Reading a running Simulator's screen hierarchy, logs, or picture changes
+  // nothing, so all three stay available under a read-only posture. Booting,
+  // shutting down, terminating an app, and injecting tap/text/keys do change
+  // it, and go through approval like any other Code effect.
   // Stopping a recording ends what a person already approved starting, so it
   // never asks again; starting one writes the screen to disk and does.
   const readOnly =
-    request.kind === "logs" || request.kind === "screenshot" || request.kind === "stop-recording";
+    request.kind === "describe-ui" ||
+    request.kind === "logs" ||
+    request.kind === "screenshot" ||
+    request.kind === "stop-recording";
   const scoped = evaluateScope(
     request,
     scope,
     !readOnly,
-    isAppleSimulatorInputKind(request.kind) && scope.inputGranted === true,
+    (isAppleSimulatorInputKind(request.kind) && scope.inputGranted === true) ||
+      (isDeviceLifecycleKind(request.kind) && scope.outsideStrict === true),
   );
   if (scoped.kind === "denied") return scoped;
   if (
@@ -168,6 +196,7 @@ export function evaluateAppleSimulatorRequest(
   if (
     (request.kind === "shutdown" ||
       request.kind === "terminate" ||
+      request.kind === "describe-ui" ||
       request.kind === "logs" ||
       request.kind === "screenshot" ||
       request.kind === "open-url" ||
@@ -251,6 +280,12 @@ export function redactedAppleInputDiagnostic(
     return {
       severity: "note",
       message: `key-press completed (key=${request.key ?? "unknown"})`,
+    };
+  }
+  if (request.target !== undefined && request.point !== undefined) {
+    return {
+      severity: "note",
+      message: `tap completed (target=${request.target}, x=${request.point.x}, y=${request.point.y})`,
     };
   }
   if (request.target !== undefined) {

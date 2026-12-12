@@ -1,7 +1,8 @@
 import { DEFAULT_CODE_NEW_THREAD_WORKSPACE } from "@octant/contracts/projects";
 import type { CodeNewThreadWorkspace } from "@octant/contracts/projects";
-import { Check, ChevronDown, ChevronRight, GitBranch, GitFork } from "../../ui/icons";
-import { useId, useRef, useState, type ReactNode } from "react";
+import { Check, ChevronDown, ChevronRight, GitBranch, Worktree } from "../../ui/icons";
+import { createContext, useId, useRef, useState, type ReactNode } from "react";
+import { useComposerControl } from "../../composer/composerControl";
 import { OctantButton } from "../../ui/base/OctantButton";
 import { OctantDialog } from "../../ui/base/OctantDialog";
 import { OctantPopover } from "../../ui/base/OctantPopover";
@@ -43,6 +44,12 @@ export interface CodeWhereControlProps {
   readonly disabled?: boolean;
 }
 
+/**
+ * Counts the branch chord's requests to open the Start from list, so the base
+ * branch picker drawn as that row opens beside the menu the chord opened.
+ */
+export const CodeWhereStartFromRequest = createContext(0);
+
 const CHOICES: ReadonlyArray<{
   readonly id: CodeNewThreadWorkspace;
   readonly label: string;
@@ -76,7 +83,7 @@ export function CodeWhereControl(props: CodeWhereControlProps) {
     ...(subfolder === "" ? [] : [subfolder]),
     ...(subfolderUsable ? [] : ["subfolder not usable"]),
   ].join(" · ");
-  const TriggerIcon = worktree ? GitFork : GitBranch;
+  const TriggerIcon = worktree ? Worktree : GitBranch;
   const remembered = props.remembered;
   const chip = useRef<HTMLSpanElement>(null);
   // The dialog opens from a row in this menu, and the menu closes as it
@@ -84,6 +91,20 @@ export function CodeWhereControl(props: CodeWhereControlProps) {
   // 2026-11-17: focus was left on the page's body).
   const chipButton = useRef<HTMLElement | null>(null);
   const rememberedHere = remembered !== undefined && remembered.value === props.workspace;
+  const [startFromRequest, setStartFromRequest] = useState(0);
+  useComposerControl("where", () => {
+    if (props.disabled === true) return false;
+    setOpen(true);
+    return true;
+  });
+  // With This checkout chosen there is no Start from list: the branch chord
+  // opens the menu as the worktree chord does.
+  useComposerControl("branch", () => {
+    if (props.disabled === true) return false;
+    setOpen(true);
+    if (worktree && props.baseBranchPicker !== undefined) setStartFromRequest((count) => count + 1);
+    return true;
+  });
   const openDialog = (which: "worktree") => {
     chipButton.current = chip.current?.closest("button") ?? null;
     setOpen(false);
@@ -105,7 +126,7 @@ export function CodeWhereControl(props: CodeWhereControlProps) {
         titledBy={headingId}
         trigger={
           <span className="code-where__chip" ref={chip}>
-            <TriggerIcon aria-hidden="true" size={14} />
+            <TriggerIcon aria-hidden="true" size={16} />
             <span className="code-where__label">{label}</span>
             <ChevronDown aria-hidden="true" className="code-where__chevron" size={12} />
           </span>
@@ -157,7 +178,9 @@ export function CodeWhereControl(props: CodeWhereControlProps) {
             so the menu keeps its size and nothing moves when the choice
             changes. */}
         {worktree && props.baseBranchPicker !== undefined ? (
-          props.baseBranchPicker
+          <CodeWhereStartFromRequest.Provider value={startFromRequest}>
+            {props.baseBranchPicker}
+          </CodeWhereStartFromRequest.Provider>
         ) : (
           <div className="code-where__row code-where__row--fact">
             <span className="code-where__row-name">Branch</span>
@@ -220,7 +243,7 @@ export function CodeWhereControl(props: CodeWhereControlProps) {
           >
             <span className="code-where__row-name">
               <span aria-hidden="true" className="code-where__tick">
-                {rememberedHere ? <Check size={14} /> : null}
+                {rememberedHere ? <Check size={12} /> : null}
               </span>
               Remember for this Project
             </span>

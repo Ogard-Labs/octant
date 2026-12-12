@@ -46,8 +46,8 @@ export function DeviceLine(props: { readonly content: DeviceLineContent }) {
             {content.problem.fix.label}
           </OctantButton>
         )}
-        <OctantIconButton label="Dismiss" onClick={content.onDismiss} size="icon-sm" type="button">
-          <X aria-hidden="true" size={14} />
+        <OctantIconButton label="Dismiss" onClick={content.onDismiss} type="button">
+          <X aria-hidden="true" size={16} />
         </OctantIconButton>
       </div>
     );
@@ -135,8 +135,8 @@ function TypeLine(props: { readonly content: Extract<DeviceLineContent, { kind: 
       <OctantButton disabled={text.length === 0} size="sm" type="submit">
         Send
       </OctantButton>
-      <OctantIconButton label="Close typing" onClick={content.onClose} size="icon-sm" type="button">
-        <X aria-hidden="true" size={14} />
+      <OctantIconButton label="Close typing" onClick={content.onClose} type="button">
+        <X aria-hidden="true" size={16} />
       </OctantIconButton>
     </form>
   );
@@ -202,13 +202,8 @@ function OpenUrlLine(props: {
       <OctantButton disabled={text.trim().length === 0} size="sm" type="submit">
         Open
       </OctantButton>
-      <OctantIconButton
-        label="Close Open URL"
-        onClick={content.onClose}
-        size="icon-sm"
-        type="button"
-      >
-        <X aria-hidden="true" size={14} />
+      <OctantIconButton label="Close Open URL" onClick={content.onClose} type="button">
+        <X aria-hidden="true" size={16} />
       </OctantIconButton>
     </form>
   );

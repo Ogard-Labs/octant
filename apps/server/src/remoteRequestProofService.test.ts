@@ -13,6 +13,7 @@ import {
 import { applyMigrations, MIGRATIONS } from "./persistence/migrations";
 import { openSqlite, type SqliteConnection } from "./persistence/sqlitePort";
 import {
+  deviceMayUseOrigin,
   isAuthenticatedPairedDeviceSessionCurrent,
   isPairedDeviceSessionCurrent,
   RemoteRequestProofError,
@@ -155,6 +156,31 @@ function makeFacts(
   };
 }
 
+describe("which served origin a paired device may use", () => {
+  const PRIMARY = "https://192.168.1.20:9443";
+  const TAILSCALE = "https://100.64.0.7:9443";
+  const LAN_TWO = "https://10.0.0.5:9443";
+  const served = { primary: PRIMARY, origins: [TAILSCALE, LAN_TWO] };
+
+  it("a device always uses the origin it registered on", () => {
+    expect(deviceMayUseOrigin(PRIMARY, PRIMARY, served)).toBe(true);
+    expect(deviceMayUseOrigin(TAILSCALE, TAILSCALE, undefined)).toBe(true);
+  });
+
+  it("a device registered on the primary uses any origin the host serves now", () => {
+    expect(deviceMayUseOrigin(PRIMARY, TAILSCALE, served)).toBe(true);
+    expect(deviceMayUseOrigin(PRIMARY, LAN_TWO, served)).toBe(true);
+  });
+
+  it("refuses another origin to a device registered elsewhere, and an origin the host does not serve", () => {
+    expect(deviceMayUseOrigin(TAILSCALE, LAN_TWO, served)).toBe(false);
+    expect(deviceMayUseOrigin(TAILSCALE, PRIMARY, served)).toBe(false);
+    expect(deviceMayUseOrigin(PRIMARY, "https://100.64.0.9:9443", served)).toBe(false);
+    expect(deviceMayUseOrigin(PRIMARY, TAILSCALE, { primary: PRIMARY, origins: [] })).toBe(false);
+    expect(deviceMayUseOrigin(PRIMARY, TAILSCALE, undefined)).toBe(false);
+  });
+});
+
 describe("RemoteRequestProofService", () => {
   it("issues a short session and authenticates only a matching signed request", () => {
     const { connection, service, privateKey } = setup();
@@ -282,6 +308,7 @@ describe("RemoteRequestProofService", () => {
             authority: {
               authorizePullRequest: async () => ({
                 status: "authorized",
+                host: "github.com",
                 linkedThreadIds: [String(threadId)],
               }),
               connectionRevoked: () => false,

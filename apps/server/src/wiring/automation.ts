@@ -1,4 +1,5 @@
 import { secretGuardRefusal } from "../process/secretGuard";
+import type { TurnsAnsweredElsewhere } from "../automation/turnsAnsweredElsewhere";
 import {
   integrationEventSources as combineIntegrationEventSources,
   lateIntegrationEventSources,
@@ -41,6 +42,7 @@ import {
   type AutomationDefinition,
   type AutomationFinishWaitTargetCandidate,
   type AutomationMode,
+  type AutomationThreadId,
   decodeAutomationCommand,
   decodeAutomationId,
   decodeAutomationRunId,
@@ -48,7 +50,6 @@ import {
   decodeAgentRunParentThreadId,
   decodeProjectId,
   decodeThreadMessageQueueScope,
-  type CapacityReservationId,
   type AutomationRun,
   type CodeThreadId,
   decodeChatThreadId,
@@ -57,9 +58,17 @@ import {
   decodeWorkTurnRequestId,
   LOCAL_HOST_ID,
   type UtcTimestamp,
+  type WebhookSignatureFormat,
   type WebhookSignatureScheme,
+  WEBHOOK_PASTED_SECRET_SCHEMES,
+  signatureHeaderDroppedMessage,
   type WorkThreadId,
+  type OctantMode,
+  type ProjectId,
+  type WorkAccess,
+  type WindowId,
 } from "@octant/contracts";
+import type { ClientPrincipal } from "../clientPrincipal";
 import { AutomationThreadFinishWatcher } from "../automation/automationThreadFinishWatcher";
 import {
   listRemoteFinishWaitTargets,
@@ -70,6 +79,7 @@ import {
 import type { HostSiblingThreadsSlot } from "../siblingThreads/hostSiblingThreadSource";
 import { createCoordinatorCountStore } from "../coordinator/coordinatorCountStore";
 import type { CoordinatorService } from "../coordinator/coordinatorService";
+import type { PlaybookService } from "../playbook/playbookService";
 import type { ThreadMessageQueueService } from "../messageQueue/threadMessageQueueService";
 import type { CodeTurnDecisions } from "../turnDecisions/codeTurnDecisions";
 import { workTurnDecision } from "../turnDecisions/workTurnDecisions";
@@ -84,20 +94,31 @@ import { createAutomationCodeDispatchPort } from "../automation/automationCodeDi
 import { automationCodeOperationId } from "../automation/automationRunIdentity";
 import { createAutomationChatDispatchPort } from "../automation/automationChatDispatchPort";
 import { createAutomationWorkDispatchPort } from "../automation/automationWorkDispatchPort";
-import { AutomationDispatchService } from "../automation/automationDispatchService";
+import { createAutomationCapacityAdmission } from "../automation/automationCapacityAdmission";
+import {
+  AutomationDispatchService,
+  DEFAULT_LAUNCH_CLAIM_LEASE_MS,
+} from "../automation/automationDispatchService";
 import { hydrateAutomationProjection } from "../automation/automationProjection";
-import { createAutomationRouteHandler } from "../automation/automationRoutes";
+import {
+  armFinishWaitAsTurn,
+  canArmFinishWaitPrincipal,
+  createAutomationRouteHandler,
+  type AutomationRouteDependencies,
+} from "../automation/automationRoutes";
 import { AutomationSchedulerService } from "../automation/automationSchedulerService";
 import { createRoutineProposalTools } from "../automation/routineProposalTools";
 import {
   createRoutineManagementOperations,
   createRoutineTools,
+  readRoutineRunLevels,
   type RoutineManagementOperations,
 } from "../automation/routineTools";
 import { combineAppManagedToolSets } from "../providers/appManagedToolSet";
 import { readThreadExternalContentTaint } from "../context/externalContentTaintProjection";
 import { buildThreadRoutineDraft } from "../automation/threadRoutineDraft";
-import { isRoutineHostScope } from "../routineHostScope";
+import { isRoutineHostScope, ROUTINE_HOST_SCOPE_ID } from "../routineHostScope";
+import { CodeService } from "../code/codeService";
 import {
   resolveAutomationAuthorityLiveFacts,
   type ResolveAutomationAuthorityLiveFactsDeps,
@@ -123,6 +144,7 @@ import {
   makePushPlatformCredentialBrokerClient,
 } from "../providers/credentialBrokerClient";
 import type { RememberedThreadSecrets } from "../threadSecrets/rememberedThreadSecrets";
+import { webhookSecretCard, type ThreadSecretTurnFacts } from "./threadSecrets";
 import { createHubStateStore } from "../hub/hubStateStore";
 import {
   readDeviceAccessLevel,
@@ -132,12 +154,17 @@ import { createHostPersonScopes } from "../hostPersonScope";
 import { OCTANT_LOCAL_ACTOR_ID } from "../shellService";
 import {
   clampTurnAccessPosture,
+  clampWorkAccess,
   coordinatorBoundsFor,
   defaultPermissionModeFor,
+  permissionModeOf,
+  workAccessOfPermissionMode,
+  workProjectNewThreadAccess,
   defaultShellSettings,
   isAutomationRunLifecycleActive,
   isAgentRunActiveStatus,
   isThreadFinishConditionMetNow,
+  type AutomationFollowUpThreadFacts,
   type ThreadFinishTargetFacts,
 } from "@octant/domain";
 import type { ServerStart } from "./serverShape";
@@ -157,17 +184,26 @@ import {
 import { serverCodeCheckout, serverProjectOf } from "../serverProjects/serverProjectThreads";
 import { serverWorkBindingRevisionId } from "../serverProjects/serverWorkThreads";
 import type { AutomationSourceBranch } from "../automation/automationCodeDispatchPort";
+import { resolveAgentEventTrigger } from "../automation/agentEventTriggers";
 
 export type AutomationDependencies = {
   readonly integrationEventSources: IntegrationEventSourceProvider;
+  /** Running turns a paired device has answered or steered; such a turn keeps the finish-wait card. */
+  readonly turnsAnsweredElsewhere: Pick<TurnsAnsweredElsewhere, "answeredElsewhere">;
   readonly workRequestService?: Pick<WorkRequestService, "listForThread">;
   readonly codeTurnDecisions?: Pick<CodeTurnDecisions, "forThread">;
   readonly threadMessageQueue?: Pick<ThreadMessageQueueService, "hasQueued">;
   readonly codeTurnAwaitsPerson?: (threadId: string) => boolean;
   readonly threadAwaitsHarnessApproval?: (threadId: string) => boolean;
   readonly coordinatorService?: Pick<CoordinatorService, "isCoordinator">;
+  readonly playbookService?: Pick<
+    PlaybookService,
+    "hasPlaybook" | "startForAutomation" | "startedForAutomation" | "stopForAutomation"
+  >;
   readonly rememberedThreadSecrets?: RememberedThreadSecrets | undefined;
   readonly hostSiblingThreadsSlot?: Pick<HostSiblingThreadsSlot, "currentRemote" | "onRemoteBound">;
+  /** Lets a Code turn's routine tool spend a secret-card handle on a webhook endpoint's secret. */
+  readonly threadSecretFacts?: Pick<ThreadSecretTurnFacts, "service" | "windowCurrent">;
 } & Pick<ServerStart, "persistence" | "options"> &
   Pick<
     AuthorityWiring,
@@ -183,6 +219,7 @@ export type AutomationDependencies = {
   Pick<
     CodeRuntimeWiring,
     | "codeCompletedThreadSource"
+    | "codeService"
     | "contributeCodeTools"
     | "contributeServerCodeTools"
     | "routeCodeService"
@@ -212,6 +249,7 @@ export interface WebhookEndpointPort {
   readonly create: (input: {
     readonly scheme: WebhookSignatureScheme;
     readonly label: string;
+    readonly signature?: WebhookSignatureFormat;
   }) => Promise<
     | {
         readonly status: "created";
@@ -226,11 +264,27 @@ export interface WebhookEndpointPort {
       }
     | {
         readonly status: "refused";
-        readonly kind: "public-not-granted" | "unknown-endpoint" | "full";
+        readonly kind:
+          | "public-not-granted"
+          | "unknown-endpoint"
+          | "full"
+          | "missing-signature-format"
+          | "signature-header-dropped";
       }
   >;
+  readonly setSecret: (
+    endpointId: string,
+    secret: string,
+    asked?: { readonly threadId: string; readonly confirmedOnCard: boolean },
+  ) => Promise<
+    | { readonly status: "set"; readonly published: boolean }
+    | { readonly status: "refused"; readonly kind: string }
+  >;
   readonly remove: (endpointId: string) => Promise<unknown>;
+  readonly endpointIds: (endpointId: string) => ReadonlyArray<string>;
   readonly publicOrigin: () => string | undefined;
+  readonly deliveryLog: NonNullable<AutomationRouteDependencies["webhookDeliveries"]>["log"];
+  readonly deliveryDetail: NonNullable<AutomationRouteDependencies["webhookDeliveries"]>["detail"];
 }
 
 export function wireAutomation(deps: AutomationDependencies) {
@@ -259,6 +313,7 @@ export function wireAutomation(deps: AutomationDependencies) {
     chatService,
     contributeChatTools,
     codeCompletedThreadSource,
+    codeService,
     codeEvidence,
     codeBoardEventStore,
     contributeCodeTools,
@@ -713,6 +768,9 @@ export function wireAutomation(deps: AutomationDependencies) {
     readChildren: (threadId) =>
       agentRunOrchestration.parentSummary(decodeAgentRunParentThreadId(threadId)),
     isTargetThreadAvailable: (target) => readFinishWaitTarget(target).kind === "present",
+    coordinatorKeepsPlaybook: (threadId, projectId, name) =>
+      deps.coordinatorService?.isCoordinator(threadId) === true &&
+      deps.playbookService?.hasPlaybook(projectId, name) === true,
     isChildThreadOf: (parentThreadId, candidateThreadId) => {
       if (
         agentRunOrchestration
@@ -738,7 +796,40 @@ export function wireAutomation(deps: AutomationDependencies) {
   // launches the first turn behind a durable intent/claim. Work uses the
   // provider-backed first-turn runtime through the ordinary thread
   // and turn services.
+  /** The mode a Code Project's new threads start in now. */
+  const codeProjectNewThreadMode = (projectId: ProjectId) => {
+    const project = persistence.readProject(projectId);
+    const settings = persistence.readCodeSettings()?.settings;
+    return defaultPermissionModeFor({
+      project: project?.type === "code" ? project : undefined,
+      settings: {
+        defaultExecutionPolicy: settings?.defaultExecutionPolicy ?? "approval-gated",
+        defaultAutoApprove: settings?.defaultAutoApprove,
+      },
+    });
+  };
   const automationCodeDispatch = createAutomationCodeDispatchPort({
+    startedPlaybookRun: (input) =>
+      deps.playbookService?.startedForAutomation(input.threadId, input.automationRunId),
+    // A routine's playbook runs only while its thread still coordinates.
+    startPlaybookRun: (input) => {
+      const playbooks = deps.playbookService;
+      if (
+        playbooks === undefined ||
+        deps.coordinatorService?.isCoordinator(input.threadId) !== true
+      ) {
+        return {
+          status: "refused",
+          message: "This thread no longer coordinates, so its playbook cannot start.",
+        };
+      }
+      return playbooks.startForAutomation(input.threadId, input.projectId, input.name, {
+        automationId: input.automationId,
+        automationRunId: input.automationRunId,
+      });
+    },
+    stopPlaybookRun: (input) =>
+      deps.playbookService?.stopForAutomation(input.threadId, input.automationRunId),
     sourceBranchForRun: async (run): Promise<AutomationSourceBranch> => {
       const binding = run.definitionSnapshot.binding;
       const none = {
@@ -810,6 +901,7 @@ export function wireAutomation(deps: AutomationDependencies) {
           threads: bootstrap.threads.map((thread) => ({
             id: thread.id,
             checkoutId: String(thread.checkoutId),
+            executionPolicy: thread.executionPolicy,
           })),
         };
       },
@@ -827,17 +919,7 @@ export function wireAutomation(deps: AutomationDependencies) {
     uuid: randomUUID,
     // Read at each run, so a routine opted into its Project's level runs at
     // the level that Project's new threads start at then.
-    projectLevel: (projectId) => {
-      const project = persistence.readProject(projectId);
-      const settings = persistence.readCodeSettings()?.settings;
-      return defaultPermissionModeFor({
-        project: project?.type === "code" ? project : undefined,
-        settings: {
-          defaultExecutionPolicy: settings?.defaultExecutionPolicy ?? "approval-gated",
-          defaultAutoApprove: settings?.defaultAutoApprove,
-        },
-      });
-    },
+    projectLevel: codeProjectNewThreadMode,
   });
   const automationWorkDispatch = createAutomationWorkDispatchPort({
     readTurn: (requestId) => workTurnProjection.lookup(requestId),
@@ -1113,6 +1195,134 @@ export function wireAutomation(deps: AutomationDependencies) {
     const current = () => admissionCurrent() && routineFileInputCurrent(run) && source.current();
     return current() ? current : undefined;
   }
+  /**
+   * The level a Code or Work thread runs at now, Auto included; none for a
+   * thread that is gone or cannot be read. An agent's change to a routine
+   * compares it with the agent's own.
+   */
+  const readRoutineThreadLevel = ({
+    mode,
+    threadId,
+  }: {
+    readonly mode: OctantMode;
+    readonly threadId: string;
+  }): WorkAccess | undefined => {
+    try {
+      if (mode === "work") {
+        const thread = workThreadProjection.read(decodeWorkThreadId(threadId));
+        return thread === undefined ||
+          thread.lifecycle === "deleting" ||
+          thread.lifecycle === "deleted"
+          ? undefined
+          : thread.access;
+      }
+      if (mode !== "code") return undefined;
+      const thread = persistence.readCodeThread(decodeCodeThreadId(threadId));
+      return thread === undefined
+        ? undefined
+        : workAccessOfPermissionMode(permissionModeOf(thread));
+    } catch {
+      return undefined;
+    }
+  };
+  /** The level a Code or Work Project's new threads start at now. */
+  const readRoutineProjectLevel = ({
+    mode,
+    projectId,
+  }: {
+    readonly mode: OctantMode;
+    readonly projectId: string;
+  }): WorkAccess | undefined => {
+    try {
+      if (mode === "code")
+        return workAccessOfPermissionMode(codeProjectNewThreadMode(decodeProjectId(projectId)));
+      if (mode !== "work") return undefined;
+      const project = persistence.readProject(decodeProjectId(projectId));
+      return project?.type === "work"
+        ? workProjectNewThreadAccess(project, workThreadProjection.settings()?.defaultAccess)
+        : undefined;
+    } catch {
+      return undefined;
+    }
+  };
+  /** What the host knows now of a thread a routine runs in, read in the routine's mode. */
+  const readRoutineThread = ({
+    mode,
+    threadId,
+  }: {
+    readonly mode: AutomationMode;
+    readonly threadId: AutomationThreadId;
+  }): AutomationFollowUpThreadFacts => {
+    if (mode === "chat") {
+      const chatThreadId = decodeChatThreadId(String(threadId));
+      let view;
+      try {
+        view = chatService.read(chatThreadId);
+      } catch {
+        return { kind: "missing" };
+      }
+      const thread = view.thread;
+      if (
+        thread.projectId === undefined ||
+        thread.lifecycle === "deleting" ||
+        thread.lifecycle === "deleted"
+      )
+        return { kind: "missing" };
+      return {
+        kind: "present",
+        projectId: String(thread.projectId),
+        archived: thread.lifecycle === "archived",
+        done: thread.completedAt !== undefined,
+        busy: chatService.isTurnActive(chatThreadId),
+        providerInstanceId: String(thread.providerInstanceId),
+        modelId: String(thread.modelId),
+      };
+    }
+    if (mode === "work") {
+      const thread = workThreadProjection.read(decodeWorkThreadId(String(threadId)));
+      if (thread === undefined || thread.lifecycle === "deleting" || thread.lifecycle === "deleted")
+        return { kind: "missing" };
+      return {
+        kind: "present",
+        projectId: String(thread.projectId),
+        archived: thread.lifecycle === "archived",
+        done: thread.completionConfirmed === true || thread.completedAt !== undefined,
+        busy:
+          liveTurns.read(String(thread.id)) !== undefined ||
+          workTurnService.isTurnStarting(thread.id),
+        providerInstanceId: String(thread.providerInstanceId),
+        modelId: String(thread.modelId),
+      };
+    }
+    const thread = persistence.readCodeThread(decodeCodeThreadId(String(threadId)));
+    if (thread === undefined) return { kind: "missing" };
+    return {
+      kind: "present",
+      projectId: String(thread.projectId),
+      archived: thread.lifecycle === "archived",
+      done: thread.completedAt !== undefined,
+      busy: liveTurns.read(String(thread.id)) !== undefined,
+      providerInstanceId: String(thread.providerInstanceId),
+      modelId: String(thread.modelId),
+      executionPolicy: thread.executionPolicy,
+      ...(persistence.readCodeCheckout(thread.checkoutId)?.availability === "unavailable"
+        ? { checkoutUnavailable: true }
+        : {}),
+    };
+  };
+
+  /** Only a Code thread has a folder that is looked at again; the host looks as itself. */
+  const recheckThreadFolder = async ({
+    mode,
+    threadId,
+  }: Parameters<typeof readRoutineThread>[0]) => {
+    if (mode !== "code" || !(codeService instanceof CodeService)) return;
+    await codeService.recheckUnavailableCheckout(
+      ROUTINE_HOST_SCOPE_ID,
+      decodeCodeThreadId(String(threadId)),
+    );
+  };
+
   const automationDispatch = new AutomationDispatchService({
     store: automationEventStore,
     refusesNewRuns: () => hostDrain.refusal() !== undefined,
@@ -1120,121 +1330,18 @@ export function wireAutomation(deps: AutomationDependencies) {
     code: automationCodeDispatch,
     work: automationWorkDispatch,
     chat: automationChatDispatch,
-    capacity: {
-      admit: (input) => {
-        try {
-          const submission = capacityScheduler.submit({
-            reservationId: input.reservationId as CapacityReservationId,
-            subject: {
-              aggregateType: "code-thread" as never,
-              aggregateId: input.subjectThreadId as never,
-            },
-            providerInstanceId: input.providerInstanceId as never,
-            modelId: input.modelId as never,
-            estimatedTokens: 0,
-            requests: 1,
-            origin: "thread",
-          });
-          if (submission.status === "queued") {
-            return {
-              kind: "waiting",
-              message: "Provider capacity is unavailable for Automation dispatch.",
-            };
-          }
-          capacityScheduler.markRunning(input.reservationId as CapacityReservationId);
-          return {
-            kind: "admitted",
-            release: () => {
-              try {
-                capacityScheduler.recordTerminal({
-                  reservationId: input.reservationId as CapacityReservationId,
-                  outcome: "completed",
-                });
-              } catch {
-                // Capacity release is best-effort; the claim lease bounds retry.
-              }
-            },
-          };
-        } catch (error) {
-          // No provider capacity facts yet: do not invent a limit, but do not
-          // block Automation behind an unconfigured scheduler.
-          if (
-            error instanceof Error &&
-            error.name === "ProviderCapacitySchedulerRejected" &&
-            "code" in error &&
-            (error as { readonly code?: string }).code === "invalid-configuration"
-          ) {
-            return { kind: "admitted", release: () => undefined };
-          }
-          return {
-            kind: "waiting",
-            message: "Provider capacity admission failed for Automation dispatch.",
-          };
-        }
-      },
-    },
+    capacity: createAutomationCapacityAdmission({
+      scheduler: capacityScheduler,
+      newReservationId: randomUUID,
+      now: Date.now,
+      launchLeaseMs: DEFAULT_LAUNCH_CLAIM_LEASE_MS,
+      wake: () => automationScheduler.poke(),
+    }),
     followUpLatenessLimitHours: () =>
       (persistence.readShellSettings()?.settings ?? defaultShellSettings())
         .followUpLatenessLimitHours,
-    readFollowUpThread: ({ mode, threadId }) => {
-      if (mode === "chat") {
-        const chatThreadId = decodeChatThreadId(String(threadId));
-        let view;
-        try {
-          view = chatService.read(chatThreadId);
-        } catch {
-          return { kind: "missing" };
-        }
-        const thread = view.thread;
-        if (
-          thread.projectId === undefined ||
-          thread.lifecycle === "deleting" ||
-          thread.lifecycle === "deleted"
-        )
-          return { kind: "missing" };
-        return {
-          kind: "present",
-          projectId: String(thread.projectId),
-          archived: thread.lifecycle === "archived",
-          done: thread.completedAt !== undefined,
-          busy: chatService.isTurnActive(chatThreadId),
-          providerInstanceId: String(thread.providerInstanceId),
-          modelId: String(thread.modelId),
-        };
-      }
-      if (mode === "work") {
-        const thread = workThreadProjection.read(decodeWorkThreadId(String(threadId)));
-        if (
-          thread === undefined ||
-          thread.lifecycle === "deleting" ||
-          thread.lifecycle === "deleted"
-        )
-          return { kind: "missing" };
-        return {
-          kind: "present",
-          projectId: String(thread.projectId),
-          archived: thread.lifecycle === "archived",
-          done: thread.completionConfirmed === true || thread.completedAt !== undefined,
-          busy:
-            liveTurns.read(String(thread.id)) !== undefined ||
-            workTurnService.isTurnStarting(thread.id),
-          providerInstanceId: String(thread.providerInstanceId),
-          modelId: String(thread.modelId),
-        };
-      }
-      const thread = persistence.readCodeThread(decodeCodeThreadId(String(threadId)));
-      if (thread === undefined) return { kind: "missing" };
-      return {
-        kind: "present",
-        projectId: String(thread.projectId),
-        archived: thread.lifecycle === "archived",
-        done: thread.completedAt !== undefined,
-        busy: liveTurns.read(String(thread.id)) !== undefined,
-        providerInstanceId: String(thread.providerInstanceId),
-        modelId: String(thread.modelId),
-        executionPolicy: thread.executionPolicy,
-      };
-    },
+    readFollowUpThread: readRoutineThread,
+    recheckThreadFolder,
     resolveFacts: (input) => resolveAutomationAuthorityLiveFacts(automationAuthorityDeps, input),
     admitCoordinatorWake: (threadId, nowMs) => {
       if (deps.coordinatorService?.isCoordinator(threadId) !== true) {
@@ -1492,15 +1599,18 @@ export function wireAutomation(deps: AutomationDependencies) {
   const routineManagement: RoutineManagementOperations = createRoutineManagementOperations({
     historyAvailable: () => automationHistoryAvailable,
     getDefinition: (id) => persistence.automationProjection.getDefinition(id),
-    execute: (command, prepared) =>
+    execute: (command, prepared, threadTarget) =>
       automationCommandService.execute(
         command,
         undefined,
         prepared?.fileSource,
         prepared?.eventSource,
+        undefined,
+        threadTarget,
       ),
     prepareEventSource,
     prepareFileSource,
+    eventSourceChoices: integrationEventSources.choices,
     offerRun: (input) => automationDispatch.offer(input),
     pokeScheduler: () => automationScheduler.poke(),
     uuid: randomUUID,
@@ -1517,21 +1627,65 @@ export function wireAutomation(deps: AutomationDependencies) {
     readThread,
     routineRun,
     askPerson,
-  }: Parameters<Parameters<typeof contributeServerCodeTools>[0]>[0]) => {
+    operationId,
+  }: Parameters<Parameters<typeof contributeServerCodeTools>[0]>[0] & {
+    readonly operationId?: string;
+  }) => {
     const turn = {
       windowId,
       thread: { id: String(thread.id), mode: "code" as const, projectId: String(thread.projectId) },
       isAutomationOrigin: routineRun !== undefined || isRoutineHostScope(windowId),
       now: Date.now,
     };
+    // The turn's level in full, Auto included, which a bare posture reads as
+    // Ask first. The running and the journaled level are both read and the
+    // stricter wins, as the posture below does.
+    const readTurnLevel = () =>
+      clampWorkAccess(
+        workAccessOfPermissionMode(permissionModeOf(readThread() ?? thread)),
+        workAccessOfPermissionMode(
+          permissionModeOf(persistence.readCodeThread(thread.id) ?? thread),
+        ),
+      );
+    // A secret card's handle is the turn's own: only a person's turn on this
+    // host, which could have answered the card, may spend one.
+    const secretFacts = deps.threadSecretFacts;
+    const webhookSecrets =
+      turn.isAutomationOrigin || operationId === undefined || secretFacts === undefined
+        ? undefined
+        : webhookSecretCard(secretFacts.service, {
+            windowId: String(windowId),
+            threadId: String(thread.id),
+            turnId: operationId,
+            authority: () => {
+              const now = readThread();
+              return now === undefined ||
+                now.lifecycle !== "active" ||
+                now.executionPolicy === "plan" ||
+                String(now.projectId) !== String(thread.projectId) ||
+                !secretFacts.windowCurrent(windowId)
+                ? undefined
+                : {
+                    mode: "code",
+                    strict: resolveThreadStrict(String(thread.id)),
+                    commandsConfined: false,
+                    fullAccess: now.executionPolicy === "full-access",
+                  };
+            },
+            signal: new AbortController().signal,
+          });
     return combineAppManagedToolSets(
       createRoutineProposalTools({
         ...turn,
         proposals: routineProposalService,
+        ...(webhookSecrets === undefined ? {} : { webhookSecrets }),
         ...(askPerson === undefined ? {} : { askWebhookConfirm: askPerson }),
         startsActiveAtFullAccess: () =>
           (persistence.readShellSettings()?.settings ?? defaultShellSettings())
             .agentRoutinesStartActiveAtFullAccess,
+        inThreadWaitsForCard: () =>
+          (persistence.readShellSettings()?.settings ?? defaultShellSettings())
+            .agentInThreadRoutinesWaitForCard,
         // The running posture and the journaled level are both read and the
         // stricter wins, so a thread lowered mid-turn stops skipping the card.
         readPosture: () =>
@@ -1540,6 +1694,19 @@ export function wireAutomation(deps: AutomationDependencies) {
             thread:
               persistence.readCodeThread(thread.id)?.executionPolicy ?? thread.executionPolicy,
           }),
+        readLevel: readTurnLevel,
+        readRoutineRun: (routineId) => {
+          const routine = persistence.automationProjection.getDefinition(routineId);
+          return routine === undefined
+            ? undefined
+            : {
+                projectId: String(routine.projectId),
+                levels: readRoutineRunLevels(routine, {
+                  readThreadLevel: readRoutineThreadLevel,
+                  readProjectLevel: readRoutineProjectLevel,
+                }),
+              };
+        },
         readStrict: () => resolveThreadStrict(String(thread.id)),
         readOutsideContent: () =>
           readThreadExternalContentTaint(persistence.connection, String(thread.id))
@@ -1548,6 +1715,8 @@ export function wireAutomation(deps: AutomationDependencies) {
       createRoutineTools({
         ...turn,
         readPosture: () => readThread()?.executionPolicy ?? thread.executionPolicy,
+        readCallerLevel: readTurnLevel,
+        readStrict: () => resolveThreadStrict(String(thread.id)),
         ...(routineRun === undefined ? {} : { routineRun }),
         routines: {
           hostId: LOCAL_HOST_ID,
@@ -1558,6 +1727,8 @@ export function wireAutomation(deps: AutomationDependencies) {
             ...routineManagement,
             ...(askPerson === undefined ? {} : { askConfirm: askPerson }),
           },
+          readThreadLevel: readRoutineThreadLevel,
+          readProjectLevel: readRoutineProjectLevel,
         },
         recordExternalContentIngestion: (mark) => externalContentIngestionStore.record(mark),
         uuid: randomUUID,
@@ -1567,12 +1738,13 @@ export function wireAutomation(deps: AutomationDependencies) {
   contributeCodeTools(routineToolsForCodeTurn);
   // A server Project's turn holds only its server tools, since every other
   // set acts on this host's folders. The routine tools act on this host's
-  // routine records alone, so a server thread may propose, read, and report
-  // on its Project's routines as a local one does.
+  // routine records alone, so a server thread is offered the same proposal
+  // and routine tools, with the same asks and refusals, as a local one.
   contributeServerCodeTools(routineToolsForCodeTurn);
-  // A Chat thread in a Chat Project may propose a follow-up in itself, and
-  // nothing else; one outside a Project has nowhere for a routine to live.
-  // Its answer is the host's own receipt, so it does not mark the thread.
+  // A Chat thread in a Chat Project may set up a routine that runs in
+  // itself, and nothing else; one outside a Project has nowhere for a routine
+  // to live. Chat has no level, so Strict and the person's setting decide the
+  // card. Its answer is the host's own receipt, so it does not mark the thread.
   contributeChatTools(
     (windowId, thread) =>
       thread.projectId === undefined
@@ -1582,6 +1754,10 @@ export function wireAutomation(deps: AutomationDependencies) {
             thread: { id: String(thread.id), mode: "chat", projectId: String(thread.projectId) },
             isAutomationOrigin: isRoutineHostScope(windowId),
             proposals: routineProposalService,
+            inThreadWaitsForCard: () =>
+              (persistence.readShellSettings()?.settings ?? defaultShellSettings())
+                .agentInThreadRoutinesWaitForCard,
+            readStrict: () => resolveThreadStrict(String(thread.id)),
             now: Date.now,
           }),
     { results: "host-answers" },
@@ -1591,6 +1767,9 @@ export function wireAutomation(deps: AutomationDependencies) {
       {
         hostId: String(LOCAL_HOST_ID),
         actorId: OCTANT_LOCAL_ACTOR_ID,
+        coordinatorKeepsPlaybook: (threadId, projectId, name) =>
+          deps.coordinatorService?.isCoordinator(threadId) === true &&
+          deps.playbookService?.hasPlaybook(projectId, name) === true,
         readThread: (mode, threadId) => {
           if (mode === "chat") {
             let thread;
@@ -1711,8 +1890,13 @@ export function wireAutomation(deps: AutomationDependencies) {
       },
       proposal,
     );
-  const automationRoutes = createAutomationRouteHandler({
+  const automationRouteDependencies: Parameters<typeof createAutomationRouteHandler>[0] = {
     eventSourceChoices: integrationEventSources.choices,
+    webhookDeliveries: {
+      log: (endpointId) => webhookEndpointSlot.current()?.deliveryLog(endpointId) ?? [],
+      detail: (endpointId, deliveryId) =>
+        webhookEndpointSlot.current()?.deliveryDetail(endpointId, deliveryId),
+    },
     prepareEventSource,
     projection: persistence.automationProjection,
     commands: {
@@ -1720,13 +1904,14 @@ export function wireAutomation(deps: AutomationDependencies) {
       // cancel re-arm timers immediately instead of at the next poll.
       // Human-confirmed and Run-now runs offer with the person's window via
       // `onHumanConfirmedRun` first so the scheduler never races unattended.
-      execute: (command, provenance, source, eventSource, remoteFinishTarget) => {
+      execute: (command, provenance, source, eventSource, remoteFinishTarget, threadTarget) => {
         const result = automationCommandService.execute(
           command,
           provenance,
           source,
           eventSource,
           remoteFinishTarget,
+          threadTarget,
         );
         if (
           result.kind !== "automation-run-confirmed" &&
@@ -1749,6 +1934,10 @@ export function wireAutomation(deps: AutomationDependencies) {
         .map((project) => ({ id: String(project.id), mode: project.mode ?? "code" })),
     hostId: String(LOCAL_HOST_ID),
     historyAvailable: () => automationHistoryAvailable,
+    readRoutineThread,
+    recheckRoutineThreadFolder: recheckThreadFolder,
+    readThreadLevel: readRoutineThreadLevel,
+    readProjectLevel: readRoutineProjectLevel,
     personPairedDeviceCurrent: (scopeId) =>
       createHostPersonScopes({
         localWindows: () => [],
@@ -1766,7 +1955,52 @@ export function wireAutomation(deps: AutomationDependencies) {
     readFinishWaitTarget,
     readRemoteFinishWaitTarget: readRemoteTargetForRoute,
     listFinishWaitTargets,
-  });
+  };
+  const automationRoutes = createAutomationRouteHandler(automationRouteDependencies);
+  // A wait-on-thread an agent sets up outside Strict is armed as its turn's
+  // own principal through the same check and command a confirmed card takes.
+  // A tool call carries only its scope, so the principal is the local window
+  // that scope names, as its capability authenticates; any other scope (a
+  // paired device's) has no principal here and keeps the card. A window's turn
+  // a paired device has answered or steered keeps the card too: the device's
+  // words may be in the wait, and only the card lets the person confirm them.
+  const turnPrincipal = (windowId: WindowId): ClientPrincipal | undefined => {
+    const authority = automationRouteDependencies.windowAuthorityStore.currentAuthority(windowId);
+    return authority === undefined
+      ? undefined
+      : {
+          kind: "local-window",
+          windowId: String(authority.windowId),
+          capabilityGeneration: authority.generation ?? 0,
+        };
+  };
+  routineProposalService.bindFinishWaitArmer(
+    async ({ windowId, ...input }) => {
+      const principal = turnPrincipal(windowId);
+      if (principal === undefined) {
+        return { status: "not-created", message: "This turn's window is no longer open." };
+      }
+      const armed = await armFinishWaitAsTurn(automationRouteDependencies, {
+        ...input,
+        principal,
+        scopeId: windowId,
+      });
+      return armed.kind === "automation-created" || armed.kind === "automation-updated"
+        ? { status: "confirmed", automationId: armed.automation.id }
+        : {
+            status: "not-created",
+            message:
+              armed.kind === "automation-command-failed"
+                ? armed.message
+                : "The wait was not armed.",
+          };
+    },
+    ({ windowId, threadId }) => {
+      if (deps.turnsAnsweredElsewhere.answeredElsewhere(threadId)) return false;
+      const principal = turnPrincipal(windowId);
+      return principal !== undefined && canArmFinishWaitPrincipal(principal);
+    },
+  );
   // A routine the person asked a thread for is created at once, paused, as
   // that window's principal through the same draft and command path a
   // confirmed card takes, so only the card and the pause differ.
@@ -1809,6 +2043,25 @@ export function wireAutomation(deps: AutomationDependencies) {
   // create an integration-event routine through the authoritative Automation
   // command path. Because the hub public entrance is wired after Automation,
   // `webhookEndpointSlot` is late-bound alongside `webhookEventSourceSlot`.
+  // The card that replaces an endpoint's signing secret says how many routines read it.
+  routineProposalService.bindEndpointRoutineCounter((endpointId) => {
+    const ids = new Set(webhookEndpointSlot.current()?.endpointIds(endpointId) ?? [endpointId]);
+    return persistence.automationProjection
+      .listDefinitions()
+      .filter(
+        (definition) =>
+          definition.lifecycle !== "archived" &&
+          definition.trigger.kind === "integration-event" &&
+          definition.trigger.integrationId === AUTOMATION_WEBHOOK_INTEGRATION_ID &&
+          ids.has(definition.trigger.filters[AUTOMATION_WEBHOOK_ENDPOINT_FILTER] ?? ""),
+      ).length;
+  });
+  routineProposalService.bindWebhookSecretSetter(async (endpointId, secret, asked) => {
+    const endpoints = webhookEndpointSlot.current();
+    return endpoints === undefined
+      ? { status: "refused", kind: "unsupported" }
+      : endpoints.setSecret(endpointId, secret, asked);
+  });
   routineProposalService.bindWebhookCreator(async (input) => {
     if (!automationHistoryAvailable) {
       return {
@@ -1841,6 +2094,13 @@ export function wireAutomation(deps: AutomationDependencies) {
           message: `Webhook endpoint "${input.endpointId}" was not found on this host.`,
         };
       }
+      if (input.pastesSecret === true && !WEBHOOK_PASTED_SECRET_SCHEMES.includes(existing.scheme)) {
+        return {
+          status: "refused",
+          reason: "scheme-mints-its-own",
+          message: `Webhook endpoint "${input.endpointId}" uses "${existing.scheme}", which mints its own secret; only a "stripe" or "hmac-sha256" endpoint takes one from a secret card.`,
+        };
+      }
       if (input.scheme !== undefined && existing.scheme !== input.scheme) {
         return {
           status: "refused",
@@ -1858,6 +2118,7 @@ export function wireAutomation(deps: AutomationDependencies) {
       const minted = await endpoints.create({
         scheme: requestedScheme,
         label: input.name,
+        ...(input.signature === undefined ? {} : { signature: input.signature }),
       });
       if (minted.status === "refused") {
         const message =
@@ -1865,7 +2126,9 @@ export function wireAutomation(deps: AutomationDependencies) {
             ? "Tick Public in this computer's hub grant first before creating a webhook routine."
             : minted.kind === "full"
               ? "This computer already has 64 webhook endpoints. Remove one first."
-              : "Could not create a webhook endpoint on this host.";
+              : minted.kind === "signature-header-dropped" && input.signature !== undefined
+                ? signatureHeaderDroppedMessage(input.signature.header)
+                : "Could not create a webhook endpoint on this host.";
         return { status: "refused", reason: minted.kind, message };
       }
       endpointId = minted.endpointId;
@@ -1890,12 +2153,16 @@ export function wireAutomation(deps: AutomationDependencies) {
         kind: "integration-event",
         integrationId: AUTOMATION_WEBHOOK_INTEGRATION_ID,
         sourceId: AUTOMATION_WEBHOOK_SOURCE_ID,
-        filters: { [AUTOMATION_WEBHOOK_ENDPOINT_FILTER]: endpointId },
+        filters: { ...input.keys, [AUTOMATION_WEBHOOK_ENDPOINT_FILTER]: endpointId },
         pollMinutes: 1,
         automaticStartLimit: 8,
       },
       missedRunPolicy: "skip",
-      targetPolicy: "new-thread",
+      targetPolicy: input.inThread === true ? "same-thread" : "new-thread",
+      ...(input.inThread === true && input.freshSession === true
+        ? { sessionPolicy: "fresh-each-run" }
+        : {}),
+      ...(input.runLevel === undefined ? {} : { runLevel: input.runLevel }),
     });
     if (built.status === "refused") {
       await cleanupEndpoint();
@@ -1972,6 +2239,105 @@ export function wireAutomation(deps: AutomationDependencies) {
       endpointCreated,
       paused: input.active !== true,
     };
+  });
+  // An agent's routine on an event source a provider marks agent-settable:
+  // the host checks the filter keys against the choice's own fields, the
+  // provider's bind proves the values and the connection before anything is
+  // created, and the routine is created as the turn's window with the thread
+  // as its origin. A disabled plugin offers no choices, so no agent path.
+  routineProposalService.bindEventRoutineCreator({
+    resolve: async (request) =>
+      resolveAgentEventTrigger(await integrationEventSources.choices(), request),
+    create: async (input) => {
+      if (!automationHistoryAvailable) {
+        return {
+          status: "refused",
+          reason: "history-unavailable",
+          message: "Automation history could not be loaded, so Automations cannot change.",
+        };
+      }
+      const trigger = input.trigger;
+      const built = draftThreadRoutine({
+        threadId: decodeAutomationThreadId(input.threadId),
+        mode: input.mode,
+        projectId: decodeProjectId(input.projectId),
+        displayName: input.name,
+        taskPrompt: input.prompt,
+        trigger: {
+          kind: "integration-event",
+          integrationId: trigger.integrationId,
+          sourceId: trigger.sourceId,
+          filters: trigger.filters,
+          pollMinutes: input.pollMinutes,
+          ...(input.automaticStartLimit === undefined
+            ? {}
+            : { automaticStartLimit: input.automaticStartLimit }),
+        },
+        missedRunPolicy: "skip",
+        targetPolicy: "new-thread",
+        ...(input.runLevel === undefined ? {} : { runLevel: input.runLevel }),
+      });
+      if (built.status === "refused")
+        return { status: "refused", reason: "not-created", message: built.message };
+      let preparation;
+      try {
+        preparation = await prepareAutomationEventDefinition({
+          definition: built.draft,
+          sources: integrationEventSources,
+          rearm: false,
+          current: () => !input.signal?.aborted,
+          signal: input.signal ?? new AbortController().signal,
+          now: () => new Date().toISOString() as UtcTimestamp,
+        });
+      } catch {
+        preparation = undefined;
+      }
+      if (preparation === undefined)
+        return {
+          status: "refused",
+          reason: "source-unavailable",
+          message:
+            "The source refused these filters, or its connection cannot read them now. Check the values against octant_routines sources, and the connection in Settings.",
+        };
+      const created = automationCommandService.execute(
+        decodeAutomationCommand({
+          kind: "create-automation",
+          automationId: decodeAutomationId(randomUUID()),
+          expectedVersion: 0,
+          principal: {
+            kind: "local-window",
+            windowId: String(input.windowId),
+            capabilityGeneration: 0,
+          },
+          origin: { kind: "interactive" },
+          definition: preparation.definition,
+          ...(input.active ? {} : { initialLifecycle: "paused" }),
+        }),
+        { originThreadId: decodeAutomationThreadId(input.threadId) },
+        undefined,
+        preparation,
+      );
+      if (created.kind !== "automation-created")
+        return {
+          status: "refused",
+          reason: "not-created",
+          message:
+            created.kind === "automation-command-failed"
+              ? created.message
+              : "The routine was not created.",
+        };
+      automationScheduler.poke();
+      const prepared = preparation.definition.trigger;
+      return {
+        status: "created",
+        routineId: String(created.automation.id),
+        sourceLabel:
+          prepared.kind === "integration-event" && prepared.sourceLabel !== undefined
+            ? prepared.sourceLabel
+            : trigger.label,
+        paused: !input.active,
+      };
+    },
   });
   return {
     automationCommandService,

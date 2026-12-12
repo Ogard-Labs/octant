@@ -13,7 +13,7 @@ import {
   isActiveAgentHierarchyStatus,
   subagentNeedsReview,
 } from "../agents/buildAgentHierarchyModel";
-import { useNow } from "../agents/ComposerSubagentsTray";
+import { useNow } from "../agents/useNow";
 import { buildSubagentRows, subagentRunTime } from "../agents/subagentRows";
 import { subagentStatusWord } from "../agents/subagentStatus";
 import { useChildRunStatus } from "../agents/useChildRunStatus";

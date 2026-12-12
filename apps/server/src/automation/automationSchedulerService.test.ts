@@ -269,6 +269,7 @@ describe("automation scheduler reconciliation pass", () => {
       store: {
         appendRunCreated: (input) => session.store.appendRunCreated(input),
         appendRunStatusChanged: (input) => session.store.appendRunStatusChanged(input),
+        transaction: (body) => body(),
         replayEach: (apply) => session.store.replayEach(apply),
         appendOccurrenceLedger: () => {
           throw new Error("Injected ledger interruption");
@@ -635,6 +636,7 @@ describe("automation scheduler reconciliation pass", () => {
         },
         appendRunStatusChanged: (input) => session.store.appendRunStatusChanged(input),
         // The journal grew past the scan cap while the host was running.
+        transaction: (body) => body(),
         replayEach: () => ({ status: "snapshot-required", reason: "scan-limit" }),
       },
       projection: session.projection,
@@ -663,6 +665,7 @@ describe("automation scheduler reconciliation pass", () => {
       },
       appendRunCreated: (input) => session.store.appendRunCreated(input),
       appendRunStatusChanged: (input) => session.store.appendRunStatusChanged(input),
+      transaction: (body) => body(),
       replayEach: (apply) => session.store.replayEach(apply),
     };
     let wallNow = "2026-08-10T16:30:00.000Z";
@@ -793,6 +796,41 @@ describe("automation scheduler reconciliation pass", () => {
       .get(String(run.id)) as { readonly count: number };
     expect(runEvents.count).toBe(3);
     expect(journalEventCount(session.connection)).toBeGreaterThanOrEqual(before);
+    session.connection.close();
+  });
+
+  it("offers an in-thread run that recorded its thread and is waiting to launch on every pass", () => {
+    const session = openSession();
+    const definition = intervalDefinition({
+      missedRunPolicy: "skip" as never,
+      targetPolicy: "same-thread",
+      originThreadId: "aa000000-0000-4000-8000-0000000000f3" as never,
+    });
+    session.store.appendDefinitionCreated({ automation: definition });
+    const { scheduler, offers, setNow } = createScheduler(session, "2026-08-10T13:00:10.000Z");
+    const run = session.projection.getRun(scheduler.runPass().claimedRunIds[0] as never);
+    if (run === undefined) throw new Error("expected the claimed run");
+    markDispatching(session, run, "2026-08-10T13:00:20.000Z");
+    session.store.appendDispatchIntentRecorded({
+      automationId: definition.id,
+      runId: run.id,
+      intent: {
+        firstTurnRequestId: run.firstTurnRequestId,
+        threadId: "aa000000-0000-4000-8000-0000000000f3" as never,
+        authoritySnapshot: run.authoritySnapshot,
+        promptDigest: "prompt-digest" as never,
+        recordedAt: "2026-08-10T13:00:30.000Z" as never,
+      },
+      expectedVersion: 2,
+    });
+    const before = offers.length;
+    // The run waits for its thread or for provider capacity and records
+    // nothing, so its version does not change between passes.
+    setNow("2026-08-10T13:00:40.000Z");
+    scheduler.runPass();
+    setNow("2026-08-10T13:00:55.000Z");
+    scheduler.runPass();
+    expect(offers.slice(before).map((offer) => offer.run.id)).toEqual([run.id, run.id]);
     session.connection.close();
   });
 

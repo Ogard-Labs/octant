@@ -20,6 +20,32 @@ export interface BrowserFeedbackElementRead {
   readonly markup?: { readonly html: string; readonly truncated: boolean };
 }
 
+export interface BrowserFeedbackReaderArgument {
+  readonly x: number;
+  readonly y: number;
+  readonly viewportWidth: number;
+  readonly viewportHeight: number;
+  readonly pageX?: number;
+  readonly pageY?: number;
+  readonly markup?: boolean;
+  /**
+   * The picker keeps the element in this isolated world, where page scripts
+   * cannot see it, so the host's component read names exactly this node.
+   */
+  readonly keep?: boolean;
+  /**
+   * The picker follows a click into a child frame: a frame element is reported
+   * (and kept) so the host can enter the frame it shows. A note's read never
+   * asks, and a frame element answers nothing.
+   */
+  readonly frames?: boolean;
+}
+
+/** The picker's click landed on a frame element, now kept for the host. */
+export interface BrowserFeedbackFrameHit {
+  readonly frame: true;
+}
+
 /**
  * Fixed host script, serialized into the document's isolated world. It reads
  * one selected element and a small structural neighborhood, never outerHTML or
@@ -28,17 +54,23 @@ export interface BrowserFeedbackElementRead {
  * event handlers or addresses. The surrounding host owns origin/node/capture
  * checks.
  */
-export function readBrowserFeedbackElement(argument: {
-  readonly x: number;
-  readonly y: number;
-  readonly viewportWidth: number;
-  readonly viewportHeight: number;
-  readonly pageX?: number;
-  readonly pageY?: number;
-  readonly markup?: boolean;
-}): BrowserFeedbackElementRead | null {
+export function readBrowserFeedbackElement(
+  argument: BrowserFeedbackReaderArgument & { readonly frames: true },
+): BrowserFeedbackElementRead | BrowserFeedbackFrameHit | null;
+export function readBrowserFeedbackElement(
+  argument: BrowserFeedbackReaderArgument & { readonly frames?: false },
+): BrowserFeedbackElementRead | null;
+export function readBrowserFeedbackElement(
+  argument: BrowserFeedbackReaderArgument,
+): BrowserFeedbackElementRead | BrowserFeedbackFrameHit | null {
   const element = document.elementFromPoint(argument.x, argument.y);
-  if (element === null || /^(?:iframe|frame)$/i.test(element.tagName)) return null;
+  if (element === null) return null;
+  if (/^(?:iframe|frame)$/i.test(element.tagName)) {
+    if (argument.frames !== true) return null;
+    Reflect.set(globalThis, "octantPickedElement", element);
+    return { frame: true };
+  }
+  if (argument.keep === true) Reflect.set(globalThis, "octantPickedElement", element);
   const tag = element.tagName.toLowerCase().slice(0, 64);
   const step = (node: Element): string => {
     const id = node.getAttribute("id");

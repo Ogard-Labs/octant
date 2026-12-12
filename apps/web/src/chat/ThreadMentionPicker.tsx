@@ -8,7 +8,7 @@ import {
   parseThreadMentionToken,
   type ThreadMentionToken,
 } from "@octant/domain";
-import { useState, type KeyboardEvent } from "react";
+import { useMemo, useRef, useState, type KeyboardEvent } from "react";
 import { OctantListbox, OctantListboxOption, useOctantListbox } from "../ui/base/OctantListbox";
 import type { ComposerInlineChips, ComposerInputElement } from "../composer/ComposerInput";
 import { lazyOr } from "../lib/lazyOr";
@@ -194,55 +194,74 @@ export function useThreadMentionTypeahead(input: {
     return listbox.handleKeyDown(event);
   }
 
-  const inlineChips: ComposerInlineChips | undefined =
-    mentions === undefined
-      ? undefined
-      : {
-          find: (value) =>
-            [
-              ...findThreadMentionTags(value, mentions.chips).map((tag) => ({
-                start: tag.start,
-                end: tag.end,
-                text: tag.text,
-                id: String(tag.chip.threadId),
-              })),
-              ...findTrackerMentionSpans(value).map((span) => ({
-                start: span.start,
-                end: span.end,
-                text: span.text,
-                id: `${TRACKER_CHIP}${span.mention.url}`,
-              })),
-            ].sort((left, right) => left.start - right.start),
-          render: (id) => {
-            if (id.startsWith(TRACKER_CHIP)) {
-              const url = id.slice(TRACKER_CHIP.length);
-              const span = findTrackerMentionSpans(input.draft).find(
-                (each) => each.mention.url === url,
-              );
-              return span === undefined ? null : (
-                <LazyTrackerMentionChip
-                  mention={span.mention}
-                  composer={{
-                    draft: input.draft,
-                    onDraftChange: input.onDraftChange,
-                    textarea: input.textarea,
-                  }}
-                  title={span.title}
+  const latestChipContextRef = useRef({
+    draft: input.draft,
+    onDraftChange: input.onDraftChange,
+    textarea: input.textarea,
+    mentions,
+  });
+  latestChipContextRef.current = {
+    draft: input.draft,
+    onDraftChange: input.onDraftChange,
+    textarea: input.textarea,
+    mentions,
+  };
+  const mentionChips = mentions?.chips;
+  const inlineChips: ComposerInlineChips | undefined = useMemo(
+    () =>
+      mentionChips === undefined
+        ? undefined
+        : {
+            find: (value) =>
+              [
+                ...findThreadMentionTags(value, mentionChips).map((tag) => ({
+                  start: tag.start,
+                  end: tag.end,
+                  text: tag.text,
+                  id: String(tag.chip.threadId),
+                })),
+                ...findTrackerMentionSpans(value).map((span) => ({
+                  start: span.start,
+                  end: span.end,
+                  text: span.text,
+                  id: `${TRACKER_CHIP}${span.mention.url}`,
+                })),
+              ].sort((left, right) => left.start - right.start),
+            render: (id) => {
+              const ctx = latestChipContextRef.current;
+              if (id.startsWith(TRACKER_CHIP)) {
+                const url = id.slice(TRACKER_CHIP.length);
+                const span = findTrackerMentionSpans(ctx.draft).find(
+                  (each) => each.mention.url === url,
+                );
+                return span === undefined ? null : (
+                  <LazyTrackerMentionChip
+                    mention={span.mention}
+                    composer={{
+                      draft: ctx.draft,
+                      onDraftChange: ctx.onDraftChange,
+                      textarea: ctx.textarea,
+                    }}
+                    title={span.title}
+                  />
+                );
+              }
+              const activeMentions = ctx.mentions;
+              if (activeMentions === undefined) return null;
+              const chip = activeMentions.chips.find((each) => String(each.threadId) === id);
+              return chip === undefined ? null : (
+                <LazyThreadMentionChip
+                  chip={chip}
+                  draft={ctx.draft}
+                  mentions={activeMentions}
+                  onDraftChange={ctx.onDraftChange}
+                  textarea={ctx.textarea}
                 />
               );
-            }
-            const chip = mentions.chips.find((each) => String(each.threadId) === id);
-            return chip === undefined ? null : (
-              <LazyThreadMentionChip
-                chip={chip}
-                draft={input.draft}
-                mentions={mentions}
-                onDraftChange={input.onDraftChange}
-                textarea={input.textarea}
-              />
-            );
+            },
           },
-        };
+    [mentionChips],
+  );
 
   return {
     open,

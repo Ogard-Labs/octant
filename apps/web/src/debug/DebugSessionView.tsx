@@ -9,16 +9,7 @@ import type {
   CodeDebugStackFrame,
   CodeDebugVariable,
 } from "@octant/contracts/code-debug";
-import {
-  ArrowDownToLine,
-  ArrowUpFromLine,
-  ChevronDown,
-  ChevronRight,
-  Pause,
-  Play,
-  Redo2,
-  Square,
-} from "../ui/icons";
+import { Download, Upload, ChevronDown, ChevronRight, Pause, Play, Redo2, Stop } from "../ui/icons";
 import { defaultRangeExtractor, useVirtualizer } from "@tanstack/react-virtual";
 import {
   useEffect,
@@ -55,6 +46,8 @@ export interface DebugSessionViewProps {
   readonly checkoutId: CodeCheckoutId;
   readonly sessionId: CodeDebugSessionId;
   readonly name: string;
+  /** True when the session attached to an already-running process; Stop detaches. */
+  readonly attached?: boolean;
   readonly store?: CodeDebugWindowState;
   /** Shows a checkout file at a line: the ordinary file-open path. */
   readonly onShowLocation: (path: CodeRelativePath, line: number) => void;
@@ -78,6 +71,7 @@ export function DebugSessionView(props: DebugSessionViewProps) {
     threadId: props.threadId,
     checkoutId: props.checkoutId,
     sessionId: props.sessionId,
+    ...(props.attached === true ? { attached: true } : {}),
     ...(child === undefined ? {} : { child }),
     onChildGone: () => setChild(undefined),
     onStoppedAt: (frame) => {
@@ -146,7 +140,7 @@ export function DebugSessionView(props: DebugSessionViewProps) {
           onClick={() => controls.step("step-in")}
           type="button"
         >
-          <ArrowDownToLine aria-hidden="true" size={16} />
+          <Download aria-hidden="true" size={16} />
         </OctantIconButton>
         <OctantIconButton
           disabled={!stopped || busy}
@@ -155,16 +149,18 @@ export function DebugSessionView(props: DebugSessionViewProps) {
           onClick={() => controls.step("step-out")}
           type="button"
         >
-          <ArrowUpFromLine aria-hidden="true" size={16} />
+          <Upload aria-hidden="true" size={16} />
         </OctantIconButton>
         <OctantIconButton
           disabled={view.pending === "stop"}
           focusableWhenDisabled
-          label={child === undefined ? "Stop" : "Stop child process"}
+          label={
+            child !== undefined ? "Stop child process" : props.attached === true ? "Detach" : "Stop"
+          }
           onClick={controls.stop}
           type="button"
         >
-          <Square aria-hidden="true" size={14} />
+          <Stop aria-hidden="true" size={16} weight="fill" />
         </OctantIconButton>
       </div>
       {view.state?.status === "stopped" && view.state.description !== undefined ? (
@@ -601,9 +597,9 @@ function Variables(props: {
     }
     const canToggle = row.kind === "scope" || row.expandable;
     const chevron = row.expanded ? (
-      <ChevronDown aria-hidden="true" size={14} />
+      <ChevronDown aria-hidden="true" size={16} />
     ) : (
-      <ChevronRight aria-hidden="true" size={14} />
+      <ChevronRight aria-hidden="true" size={16} />
     );
     return (
       <li

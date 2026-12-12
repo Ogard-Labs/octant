@@ -2095,14 +2095,23 @@ screens shares.
 Version 18 lets a design declare `runsScript: true`, which makes it a running
 prototype. For it alone, the markup policy admits inline `<script>` elements
 and event handlers; a script file, every remote load, `meta`, `base`,
-embedded documents, and links that leave the design stay refused, and it
-cannot take the `workspace` theme, which only the reader's renderer can
-write. A `srcdoc` page inherits the app policy (`script-src 'self'`), so the
-host serves the page itself. `POST /api/canvas/design-run` names the
-version, block, and optional start frame; it runs the same window
+embedded documents, and links that leave the design stay refused. Device-size
+running prototypes cannot take the `workspace` theme; running `document`
+designs (`size: "document"`, `runsScript: true`) may declare `theme: "workspace"`
+so interactive inline HTML visuals follow Octant's appearance. A `srcdoc` page
+inherits the app policy (`script-src 'self'`), so the host serves the page
+itself. `POST /api/canvas/design-run` names the version, block, optional start
+frame, and optional validated `frameTheme` (`scheme` and allowlisted `--oct-*`
+token values for workspace-themed running documents); it runs the same window
 authorization as `get` (mode, Project, window, and a paired device's Canvas
 read grant) and returns a path holding a single-use ticket of 32 random bytes
-that expires in 10 seconds and authorizes that one page. The ticket is held in
+that expires in 10 seconds and authorizes that one page. When serving a
+workspace-themed running document, the host injects the validated `--oct-*`
+tokens, semantic visual theme aliases (`--background`, `--foreground`,
+`--card`, `--border`, `--primary`, semantic tone/surface pairs, `--chart-1..6`,
+`--radius`, `--font-sans`, `--font-mono`), a transparent root, and (for
+`inline-visual` blocks) an overridable `8px` `html` gutter ahead of the
+author's stylesheet. The ticket is held in
 memory only and is forgotten when redeemed, so a replayed or expired one is
 refused; the window credential never enters the address. `GET
 /api/canvas/design-page?ticket=` redeems it only for a frame load
@@ -2121,7 +2130,54 @@ fetch public addresses for it through the host's filtering proxy, which
 refuses loopback, private ranges, link-local addresses and the host's own
 listeners, and nothing else about its sandbox changes
 ([Allow network](#allow-network); maintainer decision, 2026-11-12). A browser
-the host's own person paired offers the switch; the phone does not yet.
+or phone the host's own person paired at Full offers the switch for Canvases
+holding a running design (`runsScript: true`); restricted, watching, and
+hub-introduced sessions never see it and receive `403`.
+
+**A connector app's page.** A connector app
+([Connectors: connector apps](connectors.md#connector-apps)) is its own page
+kind on the same ticket and path, not a design block, and it never passes the
+HTML import or its bounds (maintainer decision, 2026-12-07).
+`POST /api/canvas/connector-app-run` names the thread, turn and tool call,
+runs that thread's read check, and serves only an app whose step carries the
+stored page's digest; with `run` it issues the ticket. The host serves the
+page as its server wrote it, with three things at the start of its real
+`<head>`, found by reading the page's opening as a browser does, so a `<head>`
+named in a comment or a script does not count (when anything else comes
+before a `<head>`, the page wrote none, and a head is added after `<html>` or,
+without one, just past the doctype and leading comments, so the page keeps
+standards mode): the bridge script, one host-written adapter, and
+one inert JSON island holding the call's input and result, escaped so no text
+in them ends the element. The adapter makes the page its own `window.parent`,
+reads every JSON-RPC message the app posts before the app's listeners can,
+answers `ui/initialize` with the theme, the inline and full-screen display
+modes, the frame's width, the platform and the locale, delivers the input and
+result (none for a part left out), passes the app's `tools/call` on as an
+`app-call` message on the bridge channel (`{ id, payload }`, payload at most
+512 KiB) and answers it with the surface's `app-result` (`{ id, payload }`, at
+most 2 MiB), with at most 16 calls waiting per page and the 17th answered
+`too-many-at-once`. On the same channel and bounds it passes the app's other
+requests as `{ request }` payloads of six kinds: `read-resource` (from
+`resources/read`), `message` (`ui/message`), `note`
+(`ui/update-model-context`, structured content as its JSON text),
+`save-files` (`ui/download-file`, embedded text or bytes or a resource
+address per file), `open-link` (`ui/open-link`) and `display-mode`
+(`ui/request-display-mode`); its `ui/initialize` names the matching host
+capabilities, and offers only the inline mode on the phone. The wire method
+names stop at the adapter. It answers every other request "not
+supported". The host decides each call
+([Connectors: connector apps](connectors.md#connector-apps)). Its policy is the running policy with
+`sandbox allow-scripts allow-forms`, the declared resource origins added to
+`script-src`, `style-src`, `img-src`, `font-src` and `media-src`, the connect
+origins as `connect-src`, and `blob:` and the frame origins as `frame-src`;
+only `https:` and `wss:` origins pass, and `form-action 'none'` and
+`base-uri 'none'` stay. In Strict it gets the running policy with `allow-forms`
+and no origin. The app runs as soon as its page loads, and in Strict only
+after **Run** (maintainer decisions, 2026-12-07); it needs no Allow network
+switch, since the person chose the connector and its server chose the
+domains. A browser draws it in a frame whose `allow` attribute names exactly
+the declared permissions.
+
 Declared
 images are resolved under the version's provenance and written in as `data:`
 images: every image once, and a repeated reference only while the page's
@@ -2129,23 +2185,38 @@ images stay within the design's 5 MiB as base64, after which it draws a
 placeholder, so the page fits the remote gateway's 8 MiB rather than arriving
 cut short. The remote gateway forwards that one path as a pre-auth route,
 because a frame's load carries neither the session proof nor Octant's
-headers and the ticket is its whole authority, and keeps the page's policy in
-place of its own; its document policy adds `frame-src` for that path on its
-own origin. The renderer's policy adds `frame-src 'self'` and the loopback
+headers and the ticket is its whole authority, and serves the page under the
+running policy in place of its own. The one exception is a connector app's
+page: the gateway keeps its served policy, and its `Permissions-Policy`, only
+when that policy is exactly one the host writes for an app, the Strict policy
+or one rebuilt from the sources it names (`isConnectorAppPagePolicy`), so a
+phone or a browser frame reached remotely keeps the app's declared sources and
+forms and no answer can widen its own policy. Its document policy adds
+`frame-src` for that path on its own origin. The renderer's policy adds `frame-src 'self'` and the loopback
 design-page path, which the packaged `file://` and Vite renderers reach on the
 loopback host. The host writes a bridge script first in the page; it posts the
-page's height, uncaught errors cut to 280 characters, and a heartbeat every
-second on the `octant-design-frame@1` channel and grants nothing. The
-renderer reads only typed, bounded messages (below), clamps height to
-48–12,000px, and shows errors as text. A page with no heartbeat for 5 seconds
+page's height (including root vertical padding and re-measuring on DOM or
+layout mutations as tabs and toggles switch), uncaught errors cut to 280
+characters, and a heartbeat every second on the `octant-design-frame@1`
+channel, listens for host-to-frame `theme` updates so browser iframes adapt to
+dark/light switches without reloading or dropping interactive state, and grants
+nothing. The renderer reads only typed, bounded messages (below), clamps height
+to 48–12,000px, and shows errors as text. A page with no heartbeat for 5 seconds
 (10 for the first) while the window is visible is removed and shown as stopped
 with **Run again**, as is a page that posts more than 250 messages in a second,
 which would starve the renderer that holds **Stop**, and a page that loads a
-second time, which is a page it navigated to. Host chrome holds a running label
-and **Stop**. In the thread a prototype starts only on **Run**; the sidebar
-runs it on open. A running page is in the tab order, right after Stop, and Octant
-never moves focus into it when it opens; in a browser, page script can still
-take focus on its own in some cases (see the frame threat model, F10).
+second time, which is a page it navigated to. Host chrome holds a visible
+running label and **Stop** strictly outside the frame. In the thread, a regular
+prototype or third-party imported page starts only on **Run**; the sidebar runs
+it on open. A thread's own `octant_html` inline visual (a single inline
+`document` block with `blockId: "inline-visual"`) runs immediately on open so
+tabs, toggles, and comparisons are directly clickable above the reply, renders
+chromeless on the conversation surface with its host-owned **Running**/**Stop**
+and card/sidebar actions in a quiet footer outside the frame, and leaves wheel
+scrolling with the thread on desktop. A running page is in the tab order, right
+after Stop, and Octant never moves focus into it when it opens; in a browser,
+page script can still take focus on its own in some cases (see the frame threat
+model, F10).
 
 In a browser the page is drawn in a frame sandboxed to `allow-scripts` alone,
 and the renderer accepts only messages whose `source` is that frame's window
@@ -2193,8 +2264,9 @@ answers every name with not-found among them:
   in-memory session at a SOCKS address that is never a proxy, with
   `<-loopback>` so loopback is not exempt, reads back that a public and a
   loopback address both resolve to it and neither to `DIRECT`, reads back that
-  `localhost` does not resolve, and refuses every permission, device, screen
-  capture, and download. When it cannot, the prototype reports why and does not
+  `localhost` does not resolve, and refuses every device, screen capture, and
+  download, and every permission but those a connector app's page declared
+  (below). When it cannot, the prototype reports why and does not
   run; it is never drawn in a frame instead, and the app window cancels any
   frame navigation to the design page. The app window has no `<webview>`.
 - **What may open.** The renderer names only the host's ticketed address and
@@ -2234,11 +2306,65 @@ answers every name with not-found among them:
   There is no window or origin to check because the page has no parent frame to
   post to.
 - **What the page may do.** The host refuses new windows, every navigation and
-  redirect, non-proxied UDP, and every permission. The renderer reads
+  redirect, non-proxied UDP, and every permission a connector app's page did
+  not declare. The renderer reads
   Command-Escape (Control-Escape elsewhere) before anything is forwarded and
   moves focus to the prototype's Stop; the main process also refuses to forward
   it. The page never holds the window's focus, so it cannot take the keyboard
   back.
+- **A connector app's page.** The desktop draws a connector app
+  ([Connectors: connector apps](connectors.md#connector-apps)) on the same
+  surface, asked for with `platform: "desktop"`, its Stop outside the canvas.
+  The window prepares the host for the app's declared hosts before it asks
+  for the page, and names those hosts and the declared permissions when it
+  opens it; the main process checks both again. A page with no declared host
+  (every page in Strict) runs in the no-route host above, unchanged. A page
+  with declared hosts runs in a second prototype host started for that set of
+  hosts, one process per distinct set, never in the no-route host: the same
+  executable, switch, data directory, lifetime, and stop rules, with a routes
+  argument (`--octant-canvas-prototype-routes=<host>=<address>,...`) that
+  changes two switches. A packaged app's launch accepts the host switch
+  alone or followed by exactly one routes argument of that shape, read by the
+  same parser the host uses, and refuses anything else. Before it starts that host, the main process judges
+  where each declared host leads: it resolves every name with the system
+  resolver (5 seconds each) and judges every answer under the Allow network
+  proxy's address rule (`canvasNetworkAddressRefusal`, below), with this
+  machine's interface addresses reserved, and, when the Octant server the
+  desktop reaches is on another computer, that server's name and the
+  addresses it resolves to: a declared host that names or leads to it is
+  refused, so a page never gets a direct route around the host's authority
+  checks (hard line: authority is checked on the host before any side
+  effect). When that server's name does not resolve within 3 seconds, its
+  addresses are unknown and no app with declared hosts runs. A name that does not resolve, or
+  any answer that is loopback, private, link-local, an overlay network, or
+  another address the internet does not route, refuses the whole app, so a
+  declared `127.0.0.1.nip.io`, a rebinding name, or `router.local` never
+  becomes a route to this machine or the local network. Each admitted name is
+  pinned to one judged address (an IPv4 one when it has one), and the host's
+  resolver rule is `MAP <host> <address>, ..., MAP * ~NOTFOUND`: the declared
+  names resolve to their pins alone and every other name answers not-found,
+  so a DNS answer that changes later cannot move the route. Its proxy stays
+  the dead SOCKS address with a bypass list of `<-loopback>` and exactly those
+  hosts, so only they go direct. The pins are that host process's identity
+  and last as long as it runs: pages that declared the same hosts open in it
+  under the same pins, and once it has stopped the next page judges the hosts
+  afresh. A window that closes, reloads, or loses its renderer while its
+  hosts are being judged, or an app that stops its hosts meanwhile, gets no
+  host from that judgement: none is started for a page that is gone, so none
+  runs unowned until the app quits. Before it is ready the host reads back that a `.invalid` name and a
+  loopback address go to the dead proxy, that each declared host goes
+  `DIRECT` and resolves to its pin and nothing else, and that `localhost` does
+  not resolve. The main process and that host each admit only plain lowercase
+  host names of at most 253 characters, at most 32, with no wildcard, port,
+  scheme, IP literal, `localhost`, `.local`, or `.invalid` name, and the host
+  admits only a pin the internet routes; either refuses the app otherwise.
+  Pages that declared the same hosts share that process; each page's origin is
+  opaque, so they share only the route. The main app's sessions never use it.
+  Either host
+  grants a connector app's page only the permissions it declared (a camera or
+  microphone for each media type asked, a location, writing the clipboard), and
+  every other page none; reading the clipboard, notifications, and devices are
+  never granted.
 
 The app window still gives each sandboxed document its own process
 (`IsolateSandboxedIframes`, per-document grouping), because Electron 43 grouped
@@ -2249,7 +2375,14 @@ The containment probe (`bun run smoke:canvas-prototype-containment`) holds this:
 a hostile page in the prototype host reaches no UDP, TCP, HTTP, or host
 listener and asks the resolver for none of its names (`dns-prefetch` and
 `preconnect` links, STUN and TURN servers named by host name), while the same
-page in a frame of the app's own process does look them up.
+page in a frame of the app's own process does look them up. It also opens the
+hostile page, with its policy removed, as a connector app's page for one
+declared host that does not exist. The main process's judgement refuses that
+host when the resolver answers 127.0.0.1 and starts no host; pinned instead to
+the public address the system resolver gives `example.com`, the page runs, its
+request to the declared host goes to that address, no resolver is asked for
+any of the page's names, the declared one included, and nothing reaches a
+listener here (measured on macOS with the pinned Electron, 2026-12-09).
 
 ### Allow network
 
@@ -2549,10 +2682,10 @@ artifact format and copies no other product's identifiers.
   stays owned by the thread it names, which the create policy checks), and
   journals the create with the device as actor while the version keeps the
   person as its author. A device the hub's roster introduced has no window
-  context and is refused. The paired browser offers **Import HTML…** in a
-  Chat thread's Canvas tools to a device that acts as the host's person, on
-  its own: a device's plain create is not built, so no create draft is
-  shown beside it. The phone offers the same import from a Chat thread's
+  context and is refused. The paired browser offers the Create Canvas form and
+  **Import HTML…** together in a Chat thread's Canvas tools to a device that
+  acts as the host's person, using the same named-Project scope check and
+  device-actor journaling. The phone offers the same import from a Chat thread's
   Views and panes, from a file or pasted markup with an optional title, and
   shows the host's summary of what was taken out or its refusal.
 - **Bounds and refusals.** The page is at most 256 KiB of UTF-8
@@ -2941,13 +3074,13 @@ document as a future version. Frames follow the
   respect authority sees: the same window context, Project, and create-policy
   checks run on the host before the page is read, the server writes the
   Canvas, and a paired device imports and creates as a local window does
-  (maintainer decision, 2026-11-12). Built for import: a device the host's own
-  person paired has no window context, so its import is checked against the
-  mode and Project its request's workspace scope names (an active Project of
-  that mode, or a Chat thread's own Canvas in no Project) and journaled with
-  the device as actor, while the version keeps the person as author; the
-  paired browser offers no create panel yet, and a device's plain create is
-  not built. The host
+  (maintainer decision, 2026-11-12). Built for both plain create and HTML
+  import: a device the host's own person paired has no window context, so both
+  routes check the mode and Project the request's workspace scope names (an
+  active Project of that mode, or a Chat thread's own Canvas in no Project) and
+  journal the create with the device as actor while the version keeps the
+  person as author; the paired browser offers both Create Canvas and
+  **Import HTML…** in a Chat thread's Canvas tools. The host
   bounds the page (256 KiB, and one frame and stylesheet after the import)
   and answers `too-large`, `not-html`, `unparseable`, `empty`, or
   `unsupported` before anything is journaled. The tier is the design policy's
@@ -3058,8 +3191,11 @@ Executable exports use the portable `canvas-export/1` stdio protocol through a
 host-owned supervised worker; package modules never enter the server process.
 Each invocation gets a fresh process and private temporary directory. The OS
 profile denies ambient host data, direct network, child execution and fork.
-macOS uses the existing deny-default native process boundary; Linux and Windows
-remain host-prohibited until their corresponding boundary is implemented and
+macOS uses deny-default Seatbelt and Linux uses Bubblewrap with Landlock
+(`LANDLOCK_ACCESS_FS_EXECUTE`) and process-deny seccomp (`--unshare-all`,
+read-only package root, private temporary directory with `/tmp` remounted
+read-only, no network, no exec beyond the runtime, and no fork); Windows
+remains host-prohibited until its corresponding boundary is implemented and
 verified. A shared protocol is not evidence of platform confinement.
 
 The reference page-host example includes a local package document naming its

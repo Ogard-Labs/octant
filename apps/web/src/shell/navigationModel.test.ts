@@ -84,11 +84,32 @@ describe("layoutSidebarDestinations", () => {
       activeMode: "code",
       input: codeCapabilities,
       moreEnabled: false,
-      customization: { order: [], visibility: [{ id: "inbox", visibility: "hidden" }] },
+      customization: { order: [], visibility: [{ id: "board", visibility: "hidden" }] },
+    });
+    expect(layout.rows).toEqual([
+      "new-code-thread",
+      "inbox",
+      "github-issues",
+      "pull-requests",
+      "linear-issues",
+      "projects",
+    ]);
+  });
+
+  it("keeps Inbox in the rows where an older store hid it, in the place the person moved it to", () => {
+    const layout = layoutSidebarDestinations({
+      activeMode: "code",
+      input: codeCapabilities,
+      moreEnabled: false,
+      customization: {
+        order: ["new-thread", "board", "inbox"],
+        visibility: [{ id: "inbox", visibility: "hidden" }],
+      },
     });
     expect(layout.rows).toEqual([
       "new-code-thread",
       "thread-board",
+      "inbox",
       "github-issues",
       "pull-requests",
       "linear-issues",
@@ -232,13 +253,32 @@ describe("layoutSidebarDestinations", () => {
 
 describe("sidebar destination preference helpers", () => {
   it("records only deviations from the default visibility", () => {
-    const hidden = setSidebarDestinationVisibility(untouched, "inbox", "hidden");
-    expect(hidden.visibility).toEqual([{ id: "inbox", visibility: "hidden" }]);
-    expect(setSidebarDestinationVisibility(hidden, "inbox", "shown").visibility).toEqual([]);
+    const hidden = setSidebarDestinationVisibility(untouched, "board", "hidden");
+    expect(hidden.visibility).toEqual([{ id: "board", visibility: "hidden" }]);
+    expect(setSidebarDestinationVisibility(hidden, "board", "shown").visibility).toEqual([]);
 
     const promoted = setSidebarDestinationVisibility(untouched, "plugins", "shown");
     expect(promoted.visibility).toEqual([{ id: "plugins", visibility: "shown" }]);
     expect(setSidebarDestinationVisibility(promoted, "plugins", "menu").visibility).toEqual([]);
+  });
+
+  it("stores nothing when Inbox is set to Don't show, and drops an older hidden Inbox on the next save", () => {
+    expect(setSidebarDestinationVisibility(untouched, "inbox", "hidden")).toEqual(untouched);
+
+    const older = {
+      order: [],
+      visibility: [
+        { id: "inbox", visibility: "hidden" },
+        { id: "todos", visibility: "hidden" },
+      ],
+    } as const;
+    expect(setSidebarDestinationVisibility(older, "plugins", "shown").visibility).toEqual([
+      { id: "todos", visibility: "hidden" },
+      { id: "plugins", visibility: "shown" },
+    ]);
+    expect(moveSidebarDestination(older, "board", "up").visibility).toEqual([
+      { id: "todos", visibility: "hidden" },
+    ]);
   });
 
   it("reports the effective visibility a reader of the sidebar sees", () => {
@@ -246,10 +286,13 @@ describe("sidebar destination preference helpers", () => {
       order: [],
       visibility: [
         { id: "inbox", visibility: "hidden" },
+        { id: "board", visibility: "hidden" },
         { id: "plugins", visibility: "shown" },
       ],
     } as const;
-    expect(sidebarDestinationVisibility(customized, "inbox")).toBe("hidden");
+    // Inbox is never hidden, whatever an older store says.
+    expect(sidebarDestinationVisibility(customized, "inbox")).toBe("shown");
+    expect(sidebarDestinationVisibility(customized, "board")).toBe("hidden");
     expect(sidebarDestinationVisibility(customized, "plugins")).toBe("shown");
     expect(sidebarDestinationVisibility(customized, "automations")).toBe("menu");
     expect(sidebarDestinationVisibility(untouched, "inbox")).toBe("shown");

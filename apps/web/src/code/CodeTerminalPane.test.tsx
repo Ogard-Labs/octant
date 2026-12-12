@@ -1,5 +1,6 @@
 import { DockBarTestHost } from "../shell/dockBarHost.test-support";
-import { fireEvent, render, screen, waitFor, within } from "@testing-library/react";
+import { SidePanelPanes } from "../shell/SidePanelPanes";
+import { act, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { Profiler } from "react";
 import { describe, expect, it, vi } from "vitest";
 import { readFileSync } from "node:fs";
@@ -7,7 +8,14 @@ import { resolve } from "node:path";
 import type { XtermAdapterRuntime } from "./XtermTerminalAdapter";
 import { CodeClientFailure } from "@octant/client-runtime/code-client";
 import { CodeTerminalPane } from "./CodeTerminalPane";
+import type { WorkspaceTab } from "@octant/contracts/shell";
+import { workspaceSurfaceTitle } from "../shell/workspaceTabLifecycle";
+import { useRunningPrograms } from "./terminalRunningPrograms";
+import { publishRunningProgram } from "./terminalShellPrograms";
+import { TerminalTextSettings } from "./TerminalTextSettings";
 import { codeClient, ids, scope, terminalResult } from "./CodeDeliveryPane.test-fixtures";
+import { MarkdownFileActionsContext } from "../markdown/markdownLinkActions";
+import { TerminalEditorContext } from "./terminalEditor";
 
 const codeStyles = readFileSync(resolve(process.cwd(), "src/styles/code.css"), "utf8");
 
@@ -49,6 +57,40 @@ describe("CodeTerminalPane", () => {
     expect(await screen.findByRole("menuitem", { name: "Add selection to chat" })).toBeVisible();
     expect(screen.getByRole("menuitem", { name: "New terminal" })).toBeVisible();
     expect(screen.getByRole("menuitem", { name: "Stop terminal" })).toBeVisible();
+  });
+
+  it("draws no tile bar in the side panel, and offers its actions on the terminal's context menu instead", async () => {
+    render(
+      <SidePanelPanes
+        focusedTabId="terminal"
+        onFocusPane={() => {}}
+        onResizeSplit={() => {}}
+        renderPane={(tabId) => ({
+          key: tabId,
+          label: "Terminal",
+          surface: "terminal",
+          bodyClassName: "right-utility-dock__tool",
+          inset: false,
+          children: (
+            <CodeTerminalPane
+              client={codeClient({ evidence: "ready" })}
+              createOperationId={() => ids.operation as never}
+              executionPolicy="full-access"
+              loadRuntime={xtermRuntime().loadRuntime}
+              result={terminalResult}
+              scope={scope}
+            />
+          ),
+        })}
+        share={1}
+        shownTabIds={["terminal"]}
+      />,
+    );
+    const bar = document.querySelector(".dock-tile__bar");
+    expect(bar).not.toHaveAttribute("data-has-controls");
+    expect(screen.queryByRole("button", { name: "More terminal actions" })).toBeNull();
+    fireEvent.contextMenu(screen.getByRole("region", { name: "Terminal pane" }));
+    expect(await screen.findByRole("menuitem", { name: "Stop terminal" })).toBeVisible();
   });
 
   it("lists the terminal's actions in the bar, changes the list with the state and floats no menu over the output", async () => {
@@ -102,6 +144,188 @@ describe("CodeTerminalPane", () => {
       />,
     );
     expect(document.querySelector(".code-terminal-pane__actions-menu")).not.toBeNull();
+  });
+
+  it("find moves to the next match and reports the count", async () => {
+    const runtime = xtermRuntime();
+    render(
+      <CodeTerminalPane
+        client={codeClient({ evidence: "ready" })}
+        createOperationId={() => ids.operation as never}
+        executionPolicy="full-access"
+        loadRuntime={runtime.loadRuntime}
+        result={terminalResult}
+        scope={scope}
+      />,
+    );
+    await waitFor(() => expect(runtime.options).toBeDefined());
+    // Three matches; each step moves the current one on and wraps.
+    let current = -1;
+    runtime.find.mockImplementation((query: string, direction: string) => {
+      if (query === "") return;
+      current =
+        direction === "previous"
+          ? (current + 2) % 3
+          : direction === "next"
+            ? (current + 1) % 3
+            : Math.max(current, 0);
+      runtime.options?.onFindResults?.({ index: current, count: 3 });
+    });
+    act(() => {
+      runtime.options?.interceptKey?.(
+        new KeyboardEvent("keydown", { key: "F", ctrlKey: true, shiftKey: true, cancelable: true }),
+      );
+    });
+
+    const field = await screen.findByRole("textbox", { name: "Find in terminal" });
+    fireEvent.change(field, { target: { value: "error" } });
+    expect(await screen.findByText("1 of 3")).toBeVisible();
+    fireEvent.keyDown(field, { key: "Enter" });
+    expect(await screen.findByText("2 of 3")).toBeVisible();
+    fireEvent.click(screen.getByRole("button", { name: "Previous match" }));
+    expect(await screen.findByText("1 of 3")).toBeVisible();
+    expect(runtime.find.mock.calls.map(([, direction]) => direction)).toEqual([
+      "same",
+      "next",
+      "previous",
+    ]);
+
+    fireEvent.keyDown(field, { key: "Escape" });
+    expect(screen.queryByRole("search")).toBeNull();
+    expect(runtime.endFind).toHaveBeenCalledOnce();
+  });
+
+  it("Mod+click on a path in a Code thread's terminal opens the Open in editor, and a plain click opens the Files tab", async () => {
+    const runtime = xtermRuntime();
+    const openCitedFile = vi.fn();
+    const editor = vi.fn(async () => undefined);
+    render(
+      <TerminalEditorContext value={editor}>
+        <MarkdownFileActionsContext.Provider value={{ openCitedFile }}>
+          <CodeTerminalPane
+            client={codeClient({ evidence: "ready" })}
+            createOperationId={() => ids.operation as never}
+            executionPolicy="full-access"
+            loadRuntime={runtime.loadRuntime}
+            result={terminalResult}
+            scope={scope}
+          />
+        </MarkdownFileActionsContext.Provider>
+      </TerminalEditorContext>,
+    );
+    await waitFor(() => expect(runtime.options?.onLink).toBeDefined());
+    const file = { path: "src/app.ts", line: 4, column: 2 };
+
+    act(() => runtime.options?.onLink?.({ kind: "path", file }, false));
+    expect(openCitedFile).toHaveBeenCalledExactlyOnceWith(file);
+    expect(editor).not.toHaveBeenCalled();
+
+    await act(async () => runtime.options?.onLink?.({ kind: "path", file }, true));
+    expect(editor).toHaveBeenCalledExactlyOnceWith(
+      { kind: "code-thread", threadId: String(scope.threadId) },
+      file,
+    );
+    expect(openCitedFile).toHaveBeenCalledOnce();
+  });
+
+  it("Mod+click on a path in a server thread's terminal opens its Files tab, as the desktop's editor cannot reach the server's files", async () => {
+    const runtime = xtermRuntime();
+    const openCitedFile = vi.fn();
+    const editor = vi.fn(async () => undefined);
+    render(
+      <TerminalEditorContext value={editor}>
+        <MarkdownFileActionsContext.Provider value={{ openCitedFile }}>
+          <CodeTerminalPane
+            client={codeClient({ evidence: "ready" })}
+            createOperationId={() => ids.operation as never}
+            executionPolicy="full-access"
+            loadRuntime={runtime.loadRuntime}
+            onServer
+            result={terminalResult}
+            scope={scope}
+          />
+        </MarkdownFileActionsContext.Provider>
+      </TerminalEditorContext>,
+    );
+    await waitFor(() => expect(runtime.options?.onLink).toBeDefined());
+    const file = { path: "src/app.ts", line: 4 };
+
+    await act(async () => runtime.options?.onLink?.({ kind: "path", file }, true));
+    expect(openCitedFile).toHaveBeenCalledExactlyOnceWith(file);
+    expect(editor).not.toHaveBeenCalled();
+  });
+
+  it("opens a relative path from the thread's working directory, where its shell starts, and an absolute one as printed", async () => {
+    const runtime = xtermRuntime();
+    const openCitedFile = vi.fn();
+    render(
+      <MarkdownFileActionsContext.Provider value={{ openCitedFile }}>
+        <CodeTerminalPane
+          client={codeClient({ evidence: "ready" })}
+          createOperationId={() => ids.operation as never}
+          executionPolicy="full-access"
+          loadRuntime={runtime.loadRuntime}
+          result={terminalResult}
+          scope={scope}
+          startsIn="packages/app"
+        />
+      </MarkdownFileActionsContext.Provider>,
+    );
+    await waitFor(() => expect(runtime.options?.onLink).toBeDefined());
+
+    act(() =>
+      runtime.options?.onLink?.({ kind: "path", file: { path: "src/app.ts", line: 4 } }, false),
+    );
+    act(() => runtime.options?.onLink?.({ kind: "path", file: { path: "/etc/hosts" } }, false));
+    expect(openCitedFile.mock.calls).toEqual([
+      [{ path: "packages/app/src/app.ts", line: 4 }],
+      [{ path: "/etc/hosts" }],
+    ]);
+  });
+
+  it("after a reload opens a relative path from the extra folder the host says the shell started in", async () => {
+    const runtime = xtermRuntime();
+    const openCitedFile = vi.fn();
+    render(
+      <MarkdownFileActionsContext.Provider value={{ openCitedFile }}>
+        <CodeTerminalPane
+          client={codeClient({ evidence: "ready" })}
+          createOperationId={() => ids.operation as never}
+          executionPolicy="full-access"
+          loadRuntime={runtime.loadRuntime}
+          result={{ ...terminalResult, startedIn: "/Users/me/notes" }}
+          scope={scope}
+          startsIn="packages/app"
+        />
+      </MarkdownFileActionsContext.Provider>,
+    );
+    await waitFor(() => expect(runtime.options?.onLink).toBeDefined());
+
+    act(() => runtime.options?.onLink?.({ kind: "path", file: { path: "todo.md" } }, false));
+    expect(openCitedFile).toHaveBeenCalledExactlyOnceWith({ path: "/Users/me/notes/todo.md" });
+  });
+
+  it("says in one line why a path opened nothing where the terminal has no file view", async () => {
+    const runtime = xtermRuntime();
+    render(
+      <CodeTerminalPane
+        client={codeClient({ evidence: "ready" })}
+        createOperationId={() => ids.operation as never}
+        executionPolicy="full-access"
+        loadRuntime={runtime.loadRuntime}
+        result={terminalResult}
+        scope={scope}
+      />,
+    );
+    await waitFor(() => expect(runtime.options?.onLink).toBeDefined());
+
+    await act(async () =>
+      runtime.options?.onLink?.({ kind: "path", file: { path: "src/app.ts" } }, false),
+    );
+    expect(await screen.findByText("Octant has no file view for this terminal.")).toHaveAttribute(
+      "role",
+      "status",
+    );
   });
 
   it("loads authoritative replay and routes input and resize through codeClient", async () => {
@@ -721,12 +945,73 @@ describe("CodeTerminalPane", () => {
         terminalId: ids.terminal,
         operationId: terminalResult.operationId,
         afterCharacters: 6,
+        // A window that cannot continue is replayed the lines it keeps.
+        replayLines: 10_000,
       },
       expect.any(AbortSignal),
     );
     expect(client.subscribeOperation).not.toHaveBeenCalled();
     unmount();
   });
+
+  it.each([
+    { startedHere: true, openings: ["opening\n"] },
+    { startedHere: false, openings: [] },
+  ])(
+    "draws a shell it started as an opening once and anything else as a replay (started here: $startedHere)",
+    async ({ startedHere, openings }) => {
+      const client = codeClient({ evidence: "" });
+      // A first frame, then the same shell's history again after a dropped stream.
+      const frames = [
+        { text: "opening\n", replace: true, characters: 8, state: "running" },
+        { text: "opening\nmore\n", replace: true, characters: 13, state: "running" },
+      ];
+      (client.watchTerminal as ReturnType<typeof vi.fn>).mockImplementation(async function* (
+        _request: unknown,
+        signal: AbortSignal,
+      ) {
+        for (const frame of frames) yield { terminalId: ids.terminal, ...frame } as never;
+        await new Promise<void>((resolve) =>
+          signal.addEventListener("abort", () => resolve(), { once: true }),
+        );
+      });
+      // A new shell has no transcript yet; its output comes from the stream.
+      const { transcript: _transcript, ...newShell } = terminalResult;
+      const drawn: Array<{ readonly text: string; readonly opening: boolean }> = [];
+      const runtime: XtermAdapterRuntime = {
+        mount: () => ({
+          dispose: vi.fn(),
+          focus: vi.fn(),
+          readSelection: () => "",
+          replaceOutput: (text, opening) => drawn.push({ text, opening: opening === true }),
+          setInteractive: vi.fn(),
+          setOutput: vi.fn(),
+        }),
+      };
+
+      const openingDrawn = vi.fn();
+
+      const { unmount } = render(
+        <CodeTerminalPane
+          client={client}
+          createOperationId={() => ids.operation as never}
+          executionPolicy="full-access"
+          loadRuntime={async () => runtime}
+          onOpeningDrawn={openingDrawn}
+          result={newShell}
+          scope={scope}
+          startedHere={startedHere}
+        />,
+      );
+
+      await waitFor(() => expect(drawn.map((write) => write.text)).toContain("opening\nmore\n"));
+      expect(drawn.filter((write) => write.opening).map((write) => write.text)).toEqual(openings);
+      // The view that started it hears the opening is spent, so a pane it
+      // mounts again for the same shell draws the history as a replay.
+      expect(openingDrawn).toHaveBeenCalledTimes(openings.length);
+      unmount();
+    },
+  );
 
   it("asks for the current output when the replay it holds was truncated by the host", async () => {
     const client = codeClient({ evidence: "tail only\n" });
@@ -996,7 +1281,7 @@ describe("CodeTerminalPane", () => {
       </Profiler>,
     );
 
-    await waitFor(() => expect(replaceOutput).toHaveBeenCalledWith("start\n"));
+    await waitFor(() => expect(replaceOutput).toHaveBeenCalledWith("start\n", false));
     const commitsBeforeStream = commits;
     releaseChunks?.();
 
@@ -1318,6 +1603,226 @@ describe("CodeTerminalPane", () => {
   });
 });
 
+describe("CodeTerminalPane running program", () => {
+  const tab = {
+    kind: "code-terminal",
+    id: "90000000-0000-4000-8000-0000000000aa",
+    mode: "code",
+    title: "Terminal 2",
+    threadId: ids.thread,
+  } as unknown as WorkspaceTab;
+
+  function TabLabel() {
+    const programs = useRunningPrograms();
+    return <span data-testid="tab-label">{workspaceSurfaceTitle(tab, undefined, programs)}</span>;
+  }
+
+  /** A live stream the test feeds one frame at a time. */
+  function liveClient() {
+    const client = codeClient();
+    const queued: Array<Record<string, unknown>> = [];
+    let wake: (() => void) | undefined;
+    (client.watchTerminal as ReturnType<typeof vi.fn>).mockImplementation(async function* (
+      _request: unknown,
+      signal: AbortSignal,
+    ) {
+      let characters = 0;
+      while (!signal.aborted) {
+        const next = queued.shift();
+        if (next === undefined) {
+          await new Promise<void>((resolve) => {
+            wake = resolve;
+            signal.addEventListener("abort", () => resolve(), { once: true });
+          });
+          continue;
+        }
+        characters += 1;
+        yield {
+          terminalId: ids.terminal,
+          text: "x",
+          replace: false,
+          characters,
+          state: "running",
+          ...next,
+        } as never;
+      }
+    });
+    return {
+      client,
+      send(frame: Record<string, unknown>) {
+        queued.push(frame);
+        wake?.();
+      },
+    };
+  }
+
+  function pane(client: ReturnType<typeof codeClient>) {
+    return (
+      <>
+        <CodeTerminalPane
+          client={client}
+          createOperationId={() => ids.operation as never}
+          executionPolicy="full-access"
+          loadRuntime={xtermRuntime().loadRuntime}
+          onRunningProgram={(program) => publishRunningProgram(String(tab.id), program)}
+          result={terminalResult}
+          scope={scope}
+        />
+        <TabLabel />
+      </>
+    );
+  }
+
+  async function chooseStop() {
+    fireEvent.contextMenu(screen.getByRole("region", { name: "Terminal pane" }));
+    fireEvent.click(await screen.findByRole("menuitem", { name: "Stop terminal" }));
+  }
+
+  const stopSent = (client: ReturnType<typeof codeClient>) =>
+    (client.executeOperation as ReturnType<typeof vi.fn>).mock.calls.some(
+      ([command]) => (command as { kind: string }).kind === "stop-terminal",
+    );
+
+  it("a tab is labelled with the running program and returns to its plain label at the prompt", async () => {
+    const live = liveClient();
+    const { unmount } = render(pane(live.client));
+    expect(screen.getByTestId("tab-label")).toHaveTextContent("Terminal 2");
+
+    live.send({ runningProgram: "vim" });
+    await waitFor(() => expect(screen.getByTestId("tab-label")).toHaveTextContent("vim"));
+    expect(screen.getByRole("status")).toHaveTextContent("Running: vim");
+
+    live.send({});
+    await waitFor(() => expect(screen.getByTestId("tab-label")).toHaveTextContent("Terminal 2"));
+    unmount();
+  });
+
+  it("stopping a busy terminal asks first and names the program", async () => {
+    const live = liveClient();
+    const { unmount } = render(pane(live.client));
+    live.send({ runningProgram: "npm" });
+    await waitFor(() => expect(screen.getByTestId("tab-label")).toHaveTextContent("npm"));
+
+    await chooseStop();
+    const dialog = await screen.findByRole("dialog", { name: "npm is still running" });
+    expect(within(dialog).getByText(/This stops npm/)).toBeVisible();
+    expect(stopSent(live.client)).toBe(false);
+
+    fireEvent.click(within(dialog).getByRole("button", { name: "Cancel" }));
+    await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
+    expect(stopSent(live.client)).toBe(false);
+
+    await chooseStop();
+    fireEvent.click(
+      within(await screen.findByRole("dialog")).getByRole("button", { name: "Stop terminal" }),
+    );
+    await waitFor(() => expect(stopSent(live.client)).toBe(true));
+    unmount();
+  });
+
+  it("closing a busy split asks, stops its shell and clears the program its tab named", async () => {
+    const live = liveClient();
+    // The host answers the stop with the shell it ended.
+    (live.client.executeOperation as ReturnType<typeof vi.fn>).mockImplementation(
+      async (command: { readonly operationId: string }) =>
+        ({ ...terminalResult, operationId: command.operationId, state: "exited" }) as never,
+    );
+    const named = vi.fn();
+    const onCloseSplit = vi.fn();
+    const { unmount } = render(
+      <CodeTerminalPane
+        client={live.client}
+        createOperationId={() => ids.operation as never}
+        executionPolicy="full-access"
+        loadRuntime={xtermRuntime().loadRuntime}
+        onCloseSplit={onCloseSplit}
+        onRunningProgram={named}
+        result={terminalResult}
+        scope={scope}
+      />,
+    );
+    live.send({ runningProgram: "vim" });
+    await waitFor(() => expect(named).toHaveBeenLastCalledWith("vim"));
+
+    fireEvent.contextMenu(screen.getByRole("region", { name: "Terminal pane" }));
+    fireEvent.click(await screen.findByRole("menuitem", { name: "Close split" }));
+    fireEvent.click(
+      within(await screen.findByRole("dialog", { name: "vim is still running" })).getByRole(
+        "button",
+        { name: "Close and stop" },
+      ),
+    );
+
+    await waitFor(() => expect(onCloseSplit).toHaveBeenCalledOnce());
+    expect(stopSent(live.client)).toBe(true);
+    expect(named).toHaveBeenLastCalledWith(undefined);
+    unmount();
+  });
+
+  it("in Plan, a split's close chord does nothing and goes on", async () => {
+    const runtime = xtermRuntime();
+    const onCloseSplit = vi.fn();
+    render(
+      <CodeTerminalPane
+        client={codeClient({ evidence: "ready" })}
+        createOperationId={() => ids.operation as never}
+        executionPolicy="plan"
+        loadRuntime={runtime.loadRuntime}
+        onCloseSplit={onCloseSplit}
+        result={terminalResult}
+        scope={scope}
+      />,
+    );
+    await waitFor(() => expect(runtime.options?.interceptKey).toBeDefined());
+
+    const close = new KeyboardEvent("keydown", {
+      key: "W",
+      ctrlKey: true,
+      shiftKey: true,
+      cancelable: true,
+    });
+    expect(runtime.options?.interceptKey?.(close)).toBe(false);
+    expect(onCloseSplit).not.toHaveBeenCalled();
+  });
+
+  it("stopping an idle terminal does not ask", async () => {
+    const live = liveClient();
+    const { unmount } = render(pane(live.client));
+    live.send({});
+    await waitFor(() => expect(live.client.watchTerminal).toHaveBeenCalled());
+
+    await chooseStop();
+    await waitFor(() => expect(stopSent(live.client)).toBe(true));
+    expect(screen.queryByRole("dialog")).toBeNull();
+    unmount();
+  });
+
+  it("with the question turned off, stopping a busy terminal does not ask", async () => {
+    const settings = render(<TerminalTextSettings focusedSetting={undefined} />);
+    const question = screen.getByRole("switch", { name: "Ask before stopping a busy terminal" });
+    expect(question).toBeChecked();
+    fireEvent.click(question);
+    expect(question).not.toBeChecked();
+    settings.unmount();
+    try {
+      const live = liveClient();
+      const { unmount } = render(pane(live.client));
+      live.send({ runningProgram: "cargo" });
+      await waitFor(() => expect(screen.getByTestId("tab-label")).toHaveTextContent("cargo"));
+
+      await chooseStop();
+      await waitFor(() => expect(stopSent(live.client)).toBe(true));
+      expect(screen.queryByRole("dialog")).toBeNull();
+      unmount();
+    } finally {
+      // The setting is this client's own; put it back for the tests after.
+      const restore = render(<TerminalTextSettings focusedSetting={undefined} />);
+      fireEvent.click(screen.getByRole("switch", { name: "Ask before stopping a busy terminal" }));
+      restore.unmount();
+    }
+  });
+});
+
 describe("CodeTerminalPane Browser switch", () => {
   const restart = {
     columns: 100,
@@ -1485,7 +1990,13 @@ describe("CodeTerminalPane Browser switch", () => {
       );
       fireEvent.click(await screen.findByRole("button", { name: "Restart with the Browser" }));
 
-      expect(await screen.findByRole("alert")).toHaveTextContent(sentence);
+      // Under load the live stream's own "Reconnecting…" alert can stand
+      // first, so the refusal is looked for among every alert.
+      await waitFor(() =>
+        expect(
+          screen.getAllByRole("alert").some((alert) => alert.textContent?.includes(sentence)),
+        ).toBe(true),
+      );
       expect(screen.queryByText("Browser on")).not.toBeInTheDocument();
       expect(screen.getByText("Unavailable")).toBeVisible();
     },
@@ -1532,12 +2043,16 @@ function terminalWriteData(client: ReturnType<typeof codeClient>): readonly stri
 function xtermRuntime(selection = "") {
   let options: Parameters<XtermAdapterRuntime["mount"]>[1] | undefined;
   const setOutput = vi.fn();
+  const find = vi.fn();
+  const endFind = vi.fn();
   const loadRuntime = vi.fn(
     async (): Promise<XtermAdapterRuntime> => ({
       mount: (_element, value) => {
         options = value;
         return {
           dispose: vi.fn(),
+          endFind,
+          find,
           focus: vi.fn(),
           readSelection: () => selection,
           setInteractive: vi.fn(),
@@ -1547,6 +2062,8 @@ function xtermRuntime(selection = "") {
     }),
   );
   return {
+    endFind,
+    find,
     loadRuntime,
     setOutput,
     get options() {

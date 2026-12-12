@@ -3,8 +3,8 @@
 .thread-row-info-card {
   display: flex;
   flex-direction: column;
-  gap: 8px;
-  max-width: 296px;
+  gap: var(--oct-space-2);
+  max-width: 312px;
 }
 
 /* The title and recency share one compact line so the card is scannable before
@@ -12,14 +12,14 @@
 .thread-row-info-card__header {
   display: flex;
   align-items: flex-start;
-  gap: 8px;
+  gap: var(--oct-space-2);
   justify-content: space-between;
 }
 
 .thread-row-info-card__states {
   display: flex;
   flex-wrap: wrap;
-  gap: 4px;
+  gap: var(--oct-space-1);
   min-width: 0;
 }
 
@@ -28,7 +28,7 @@
   color: var(--oct-muted);
   background: var(--oct-fg-soft);
   border-radius: var(--oct-radius-sm);
-  font-size: var(--oct-text-xs);
+  font-size: var(--oct-text-2xs);
   font-weight: var(--oct-weight-medium);
   line-height: 1.4;
 }
@@ -36,14 +36,16 @@
 .thread-row-info-card__age {
   flex: 0 0 auto;
   color: var(--oct-meta);
-  font-size: var(--oct-text-xs);
+  font-size: var(--oct-text-2xs);
+  font-variant-numeric: tabular-nums;
 }
 
 .thread-row-info-card__title {
   min-width: 0;
   overflow: hidden;
-  color: var(--oct-fg);
-  font-weight: var(--oct-weight-medium);
+  color: var(--oct-fg-strong);
+  font-size: var(--oct-text-detail);
+  font-weight: var(--oct-weight-strong);
   line-height: 1.35;
   text-overflow: ellipsis;
   white-space: nowrap;
@@ -60,10 +62,11 @@
 .thread-row-info-card__fact {
   display: flex;
   align-items: center;
-  gap: 8px;
+  gap: var(--oct-space-2);
   min-width: 0;
   color: var(--oct-fg);
-  font-size: var(--oct-text-xs);
+  font-size: var(--oct-text-2xs);
+  font-variant-numeric: tabular-nums;
 }
 
 .thread-row-info-card__fact svg:not(.provider-glyph) {
@@ -80,11 +83,11 @@
 }
 
 .thread-row-info-card__fact[data-live="working"] svg {
-  color: var(--octant-accent-text);
+  color: var(--oct-in-progress);
 }
 
 .thread-row-info-card__fact[data-live="attention"] svg {
-  color: var(--oct-warn-fg);
+  color: var(--octant-warning-text);
 }
 
 .thread-row-info-card__step {
@@ -263,11 +266,16 @@
    the width the rest of the time; it stays in the layout, so revealing it
    moves nothing. */
 .thread-row-info-card__pr-github {
+  display: inline-flex;
   flex: 0 0 auto;
+  align-items: center;
+  justify-content: center;
   width: 24px;
   height: 24px;
   min-height: 24px;
   padding: 0;
+  border: 0;
+  background: transparent;
   color: var(--oct-meta);
   border-radius: var(--oct-radius-sm);
   opacity: 0;
@@ -279,7 +287,8 @@
 }
 
 .thread-row-info-card__pr:hover .thread-row-info-card__pr-github,
-.thread-row-info-card__pr:focus-within .thread-row-info-card__pr-github {
+.thread-row-info-card__pr:focus-within .thread-row-info-card__pr-github,
+.thread-row-info-card__pr-github[aria-expanded="true"] {
   opacity: 1;
 }
 

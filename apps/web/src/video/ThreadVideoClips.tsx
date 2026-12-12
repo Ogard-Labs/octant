@@ -189,7 +189,7 @@ function VideoClipCard(props: {
     <article className="thread-video-clips__card" aria-label={`Video clip, ${label}`}>
       <div className="thread-video-clips__head">
         <span className="thread-video-clips__kind">
-          <VideoIcon aria-hidden="true" size={12} /> Video · {label}
+          <VideoIcon aria-hidden="true" size={16} /> Video · {label}
         </span>
         {job.status === "queued" || job.status === "running" ? (
           <span className="thread-video-clips__actions">

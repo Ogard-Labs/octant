@@ -7,6 +7,8 @@ import { threadRowActivity } from "../shell/navigationModel";
 import { OctantButton } from "../ui/base/OctantButton";
 import { OctantPopover } from "../ui/base/OctantPopover";
 import { Hash } from "../ui/icons";
+import { INLINE_REFERENCE_CLASS, InlineReferenceFace } from "../ui/InlineReference";
+import { StatusGlyph } from "../ui/StatusGlyph";
 import { useThreadReferences, type ThreadReference } from "./useThreadReferences";
 import { threadModeLabel } from "./threadModeLabel";
 import "../composer/composer-chip.css";
@@ -37,10 +39,11 @@ export interface ThreadReferenceChipProps {
   readonly unavailableReason?: string;
   readonly actions?: ReadonlyArray<ThreadReferenceAction>;
   /**
-   * `chip` stands in text as one unit; `link` is the bare name in a sentence,
-   * and the name alone for a thread this window does not list.
+   * `chip` stands in a prompt as one unit; `reference` is the shared reference
+   * in reading text, such as a sent message; `link` is the bare name in a
+   * sentence, and the name alone for a thread this window does not list.
    */
-  readonly look?: "chip" | "link";
+  readonly look?: "chip" | "reference" | "link";
 }
 
 function liveState(reference: ThreadReference | undefined): ThreadRowStateReading["state"] {
@@ -55,10 +58,10 @@ function liveState(reference: ThreadReference | undefined): ThreadRowStateReadin
 }
 
 /**
- * A thread named in text: its Project's mark, its title, and a dot while it
- * works or waits on the person. Hovering it shows the thread's card; pressing
- * it, by pointer, touch or key, opens the same card with focus in it, so the
- * card's actions are reachable without a pointer.
+ * A thread named in text: its Project's mark, its title, and its state's glyph
+ * while it works or waits on the person. Hovering it shows the thread's card;
+ * pressing it, by pointer, touch or key, opens the same card with focus in it,
+ * so the card's actions are reachable without a pointer.
  */
 export function ThreadReferenceChip(props: ThreadReferenceChipProps) {
   const references = useThreadReferences();
@@ -91,9 +94,10 @@ export function ThreadReferenceChip(props: ThreadReferenceChipProps) {
       : [{ label: "Open thread", onSelect: () => openThread(reference) }]),
     ...(props.actions ?? []),
   ];
+  const look = props.look ?? "chip";
   const mark: ReactNode =
     reference?.projectName === undefined || reference.thread.projectId === undefined ? (
-      <Hash aria-hidden="true" size={12} />
+      <Hash aria-hidden="true" size={16} />
     ) : (
       <ProjectMark name={reference.projectName} projectId={reference.thread.projectId} />
     );
@@ -107,24 +111,37 @@ export function ThreadReferenceChip(props: ThreadReferenceChipProps) {
       sideOffset={8}
       title="Thread details"
       trigger={
-        props.look === "link" ? (
+        look === "link" ? (
           <span className="thread-reference-link__title">{props.title}</span>
         ) : (
           <>
-            {mark}
-            <span className="composer-chip__text">{props.title}</span>
+            {look === "reference" ? (
+              <InlineReferenceFace glyph={mark} label={props.title} />
+            ) : (
+              <>
+                {mark}
+                <span className="composer-chip__text">{props.title}</span>
+              </>
+            )}
             {state === undefined ? null : (
               <span
                 aria-hidden="true"
-                className="thread-reference-dot"
-                data-status={state.status}
-              />
+                className="thread-reference-state"
+                data-glyph={state.glyph}
+                data-tone={state.tone}
+              >
+                <StatusGlyph glyph={state.glyph} size={16} />
+              </span>
             )}
           </>
         )
       }
       triggerClassName={
-        props.look === "link" ? "thread-reference-link" : "composer-chip__button thread-reference"
+        look === "link"
+          ? "thread-reference-link"
+          : look === "reference"
+            ? INLINE_REFERENCE_CLASS
+            : "composer-chip__button thread-reference"
       }
       triggerDataAttributes={unavailable === undefined ? {} : { "data-unavailable": "true" }}
       triggerLabel={label}

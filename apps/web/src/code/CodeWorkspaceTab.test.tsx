@@ -1,11 +1,16 @@
-import type { CodeFileChangeNotice } from "@octant/contracts";
+import { decodeUtcTimestamp, type CodeFileChangeNotice } from "@octant/contracts";
 import type { WorkspaceTab } from "@octant/contracts/shell";
 import { act, render, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { describe, expect, it, vi } from "vitest";
+import { decodeProjectId } from "@octant/contracts/projects";
 import { codeClient, ids } from "./CodeDeliveryPane.test-fixtures";
 import CodeWorkspaceTab from "./CodeWorkspaceTab";
 import { nativeCodeWorkspaceApprovals } from "./codeWorkspaceApprovals";
+import {
+  ServerCodeProjectsContext,
+  type ServerCodeProjects,
+} from "../projects/serverProjectEntries";
 
 /**
  * The editor engine only has to make the mounted text observable, so the tab's
@@ -481,6 +486,78 @@ describe("CodeWorkspaceTab code files", () => {
     expect(await screen.findByText("Code file is unavailable. Reconnect and retry.")).toBeVisible();
     expect(screen.queryByText("src/index.ts is unavailable")).not.toBeInTheDocument();
   });
+
+  it("defers opening a server Project file while its cloud machine wakes and loads it once running", async () => {
+    const client = codeClient();
+    vi.mocked(client.openFile).mockResolvedValue(openedFile(reloadedContentId, "d".repeat(64)));
+    vi.mocked(client.content).mockResolvedValue(
+      new TextEncoder().encode("export const woke = 1;\n"),
+    );
+    const serverProjectId = decodeProjectId("70000000-0000-4000-8000-000000000088");
+    const wakeCloudMachine = vi.fn();
+    const providerValue = (state: "suspended" | "running"): ServerCodeProjects => ({
+      catalog: "ready",
+      projects: [
+        {
+          projectId: serverProjectId,
+          name: "Boat Box",
+          location: "boat:/workspace",
+          serverName: "boat",
+          folder: "/workspace",
+          cloudMachine: {
+            machineId: "80000000-0000-4000-8000-000000000088" as never,
+            targetId: "octant.boat/cloud-machine",
+            state,
+            stateObservedAt: decodeUtcTimestamp("2026-12-11T12:00:00.000Z"),
+          },
+        },
+      ],
+      workProjects: [],
+      refresh: vi.fn(),
+      wakeCloudMachine,
+      cloudMachineWake:
+        state === "suspended" ? { [String(serverProjectId)]: { kind: "waking" } } : {},
+    });
+    const base = controller(client) as {
+      readonly activeView: {
+        readonly checkout: object;
+        readonly thread: object;
+      };
+    };
+    const serverController = {
+      ...base,
+      activeView: {
+        ...base.activeView,
+        checkout: { ...base.activeView.checkout, kind: "remote-root", head: { kind: "none" } },
+        thread: { ...base.activeView.thread, projectId: serverProjectId },
+      },
+    } as never;
+
+    const rendered = render(
+      <ServerCodeProjectsContext.Provider value={providerValue("suspended")}>
+        <CodeWorkspaceTab controller={serverController} tab={fileTab()} />
+      </ServerCodeProjectsContext.Provider>,
+    );
+
+    expect(await screen.findByText("Waking Boat Box…")).toBeVisible();
+    await waitFor(() =>
+      expect(wakeCloudMachine).toHaveBeenCalledExactlyOnceWith(serverProjectId, {
+        observedAt: "2026-12-11T12:00:00.000Z",
+      }),
+    );
+    expect(client.openFile).not.toHaveBeenCalled();
+
+    rendered.rerender(
+      <ServerCodeProjectsContext.Provider value={providerValue("running")}>
+        <CodeWorkspaceTab controller={serverController} tab={fileTab()} />
+      </ServerCodeProjectsContext.Provider>,
+    );
+
+    await waitFor(() =>
+      expect(client.openFile).toHaveBeenCalledWith(ids.thread, ids.checkout, "src/index.ts"),
+    );
+    expect(await screen.findByText("export const woke = 1;")).toBeVisible();
+  });
 });
 
 const reloadedContentId = "e0000000-0000-4000-8000-000000000001";
@@ -525,7 +602,7 @@ function testTab() {
     mode: "code",
     threadId: ids.thread,
     title: "Tests",
-  } as Extract<WorkspaceTab, { readonly mode: "code" }>;
+  } as Extract<WorkspaceTab, { readonly kind: "code-test" }>;
 }
 
 function controller(

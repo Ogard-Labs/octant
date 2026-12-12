@@ -19,7 +19,7 @@ import {
 import type { PullRequestLinkRecord } from "@octant/domain/pull-request-identity-policy";
 import { Schema } from "effect";
 import type { PullRequestGuideService } from "../pullRequestGuides/pullRequestGuideService";
-import type { GhPullRequestActionPort } from "./ghPullRequestActionPort";
+import type { ForgePullRequestActionPort } from "./forgePullRequestPorts";
 import {
   parseGithubPullRequestUrl,
   type CodePullRequestExtendedPort,
@@ -28,6 +28,7 @@ import {
   type PullRequestWatchUntil,
 } from "./pullRequestExtendedPort";
 import type { PullRequestLinkRecorder, PullRequestLinkReader } from "./pullRequestLinkService";
+import type { SchedulePullRequestMerge } from "../wakeups/pullRequestMergeTool";
 import type { PullRequestWatchOutcome } from "./pullRequestWatchPort";
 
 const decodeOwner = Schema.decodeUnknownSync(GithubRepositoryOwner);
@@ -48,7 +49,9 @@ export interface PullRequestExtendedServiceDeps {
   readonly readThread: (threadId: CodeThreadId) => CodeThread | undefined;
   readonly resolveRepository: (
     thread: CodeThread,
-  ) => Promise<{ readonly owner: string; readonly name: string } | undefined>;
+  ) => Promise<
+    { readonly host: string; readonly owner: string; readonly name: string } | undefined
+  >;
   readonly refreshBoard: (
     windowId: WindowId,
     projectId: CodeThread["projectId"],
@@ -79,7 +82,7 @@ export interface PullRequestExtendedServiceDeps {
     command: CodeProjectPullRequestMergeWhenReadyCommand,
     signal: AbortSignal,
   ) => Promise<CodeProjectPullRequestSwitchOutcome>;
-  readonly actions: GhPullRequestActionPort | undefined;
+  readonly actions: ForgePullRequestActionPort | undefined;
   readonly links: PullRequestLinkReader & PullRequestLinkRecorder;
   readonly unlinkFromThread: (
     windowId: WindowId,
@@ -87,6 +90,10 @@ export interface PullRequestExtendedServiceDeps {
     target: { readonly owner: string; readonly repository: string; readonly number: number },
   ) => Promise<boolean>;
   readonly guides: () => PullRequestGuideService | undefined;
+  readonly mergeWatch?: {
+    readonly resolveRepository: PullRequestExtendedServiceDeps["resolveRepository"];
+    readonly schedule: SchedulePullRequestMerge;
+  };
   readonly watchPullRequest?: (input: {
     readonly windowId: WindowId;
     readonly threadId: CodeThreadId;
@@ -123,17 +130,20 @@ export function createPullRequestExtendedPort(
   deps: PullRequestExtendedServiceDeps,
 ): CodePullRequestExtendedPort {
   const matchesBoundRepository = (
-    entry: { readonly owner: string; readonly name: string },
-    repo: { readonly owner: string; readonly name: string },
+    entry: { readonly host?: string; readonly owner: string; readonly name: string },
+    repo: { readonly host: string; readonly owner: string; readonly name: string },
   ): boolean =>
+    (entry.host ?? "github.com").toLowerCase() === repo.host.toLowerCase() &&
     entry.owner.toLowerCase() === repo.owner.toLowerCase() &&
     entry.name.toLowerCase() === repo.name.toLowerCase();
 
   const resolveTarget = async (
     thread: CodeThread,
     explicitNumber: number | undefined,
+    resolveRepository = deps.resolveRepository,
   ): Promise<
     | {
+        readonly host: string;
         readonly owner: string;
         readonly name: string;
         readonly number: number;
@@ -141,7 +151,7 @@ export function createPullRequestExtendedPort(
       }
     | { readonly error: string; readonly message: string }
   > => {
-    const repo = await deps.resolveRepository(thread);
+    const repo = await resolveRepository(thread);
     if (repo === undefined) {
       return {
         error: "pull-request-repository-unavailable",
@@ -153,6 +163,7 @@ export function createPullRequestExtendedPort(
       // repository; linked references from another repo must never widen or
       // redirect reads or writes.
       return {
+        host: repo.host,
         owner: repo.owner,
         name: repo.name,
         number: explicitNumber,
@@ -161,7 +172,10 @@ export function createPullRequestExtendedPort(
     }
     const links = activeLinksForThread(deps.links, thread);
     const boundLinks = links.filter((entry) =>
-      matchesBoundRepository({ owner: entry.repositoryOwner, name: entry.repositoryName }, repo),
+      matchesBoundRepository(
+        { host: entry.host, owner: entry.repositoryOwner, name: entry.repositoryName },
+        repo,
+      ),
     );
     const branchMatch = boundLinks.find(
       (entry) =>
@@ -185,6 +199,7 @@ export function createPullRequestExtendedPort(
       };
     }
     return {
+      host: repo.host,
       owner: repo.owner,
       name: repo.name,
       number: chosen.number,
@@ -203,6 +218,24 @@ export function createPullRequestExtendedPort(
     repositoryName: decodeName(target.name),
     number: target.number,
   });
+
+  /**
+   * The thread's own call merged or closed the pull request it watches, so a
+   * final wake would only tell it what it just did: its watch ends as its own
+   * change instead. A failure here leaves the watch to end on its next pass.
+   */
+  const endOwnWatch = async (
+    thread: CodeThread,
+    target: Parameters<typeof toSchemaTarget>[0],
+  ): Promise<void> => {
+    await deps
+      .unwatchPullRequest?.({
+        threadId: thread.id,
+        providerInstanceId: String(thread.providerInstanceId),
+        target: toSchemaTarget(target),
+      })
+      .catch(() => undefined);
+  };
 
   return {
     read: async (input, signal) => {
@@ -230,7 +263,7 @@ export function createPullRequestExtendedPort(
         | undefined;
       if (include.has("threads") && deps.actions !== undefined) {
         const ctx = await deps.actions.readContext(
-          { owner: target.owner, name: target.name, number: target.number },
+          { host: target.host, owner: target.owner, name: target.name, number: target.number },
           activeSignal,
         );
         if (ctx.status === "read") {
@@ -353,7 +386,9 @@ export function createPullRequestExtendedPort(
       let viewerLower: string | undefined;
       if (input.involvement === "authored" || input.involvement === "reviewing") {
         const viewer =
-          deps.actions === undefined ? undefined : await deps.actions.viewerLogin(activeSignal);
+          deps.actions === undefined
+            ? undefined
+            : await deps.actions.viewerLogin(repo?.host ?? "github.com", activeSignal);
         if (viewer === undefined) {
           return fail(
             "pull-request-viewer-unavailable",
@@ -410,7 +445,13 @@ export function createPullRequestExtendedPort(
           );
         }
         const listed = await deps.actions.listPullRequests(
-          { owner: repo.owner, name: repo.name, state: requestedState, limit: 100 },
+          {
+            host: repo.host,
+            owner: repo.owner,
+            name: repo.name,
+            state: requestedState,
+            limit: 100,
+          },
           activeSignal,
         );
         if (listed.status !== "listed") {
@@ -455,7 +496,7 @@ export function createPullRequestExtendedPort(
         candidates = view.rows.filter(belongsToCallerProject).map((row) => ({
           number: row.number,
           title: row.title,
-          url: `https://github.com/${row.repositoryOwner}/${row.repositoryName}/pull/${row.number}`,
+          url: `https://${repo?.host ?? "github.com"}/${row.repositoryOwner}/${row.repositoryName}/pull/${row.number}`,
           draft: row.draft,
           state: row.state,
           author: row.author,
@@ -527,7 +568,7 @@ export function createPullRequestExtendedPort(
       if ("error" in target) return fail(target.error, target.message);
       const activeSignal = signal ?? new AbortController().signal;
       const summary = await deps.actions.summary(
-        { owner: target.owner, name: target.name, number: target.number },
+        { host: target.host, owner: target.owner, name: target.name, number: target.number },
         activeSignal,
       );
       if (summary.status !== "read") {
@@ -568,6 +609,7 @@ export function createPullRequestExtendedPort(
       }));
       const outcome = await deps.actions.review(
         {
+          host: target.host,
           owner: target.owner,
           name: target.name,
           number: target.number,
@@ -601,7 +643,12 @@ export function createPullRequestExtendedPort(
       const target = await resolveTarget(thread, input.number);
       if ("error" in target) return fail(target.error, target.message);
       const activeSignal = signal ?? new AbortController().signal;
-      const identity = { owner: target.owner, name: target.name, number: target.number };
+      const identity = {
+        host: target.host,
+        owner: target.owner,
+        name: target.name,
+        number: target.number,
+      };
       if (input.reviewThreadId !== undefined) {
         if (input.body !== undefined && input.body.trim().length > 0) {
           const reply = await deps.actions.replyToReviewThread(
@@ -648,13 +695,19 @@ export function createPullRequestExtendedPort(
       const target = await resolveTarget(thread, input.number);
       if ("error" in target) return fail(target.error, target.message);
       const activeSignal = signal ?? new AbortController().signal;
-      const identity = { owner: target.owner, name: target.name, number: target.number };
+      const identity = {
+        host: target.host,
+        owner: target.owner,
+        name: target.name,
+        number: target.number,
+      };
       const updated: string[] = [];
 
       if (input.state !== undefined) {
         const res = await deps.actions.setState({ ...identity, state: input.state }, activeSignal);
         if (res.status !== "done") return fail(`pull-request-update-${res.reason}`);
         updated.push(`state:${input.state}`);
+        if (input.state === "closed") await endOwnWatch(thread, target);
       }
       if (input.title !== undefined || input.body !== undefined) {
         const res = await deps.actions.edit(
@@ -777,7 +830,12 @@ export function createPullRequestExtendedPort(
             deps.actions === undefined
               ? undefined
               : await deps.actions.summary(
-                  { owner: target.owner, name: target.name, number: cursor.number },
+                  {
+                    host: target.host,
+                    owner: target.owner,
+                    name: target.name,
+                    number: cursor.number,
+                  },
                   activeSignal,
                 );
           const sha =
@@ -832,6 +890,7 @@ export function createPullRequestExtendedPort(
       if (merged.status !== "merged") {
         return fail(`pull-request-merge-${merged.reason}`);
       }
+      await endOwnWatch(thread, target);
       return ok({
         status: "merged",
         number: merged.number,
@@ -863,11 +922,19 @@ export function createPullRequestExtendedPort(
         targets.push({ owner: repo.owner, name: repo.name, number });
       }
       for (const rawUrl of input.urls ?? []) {
-        const parsed = parseGithubPullRequestUrl(rawUrl);
-        if (parsed === undefined) {
+        const parsed = parseGithubPullRequestUrl(rawUrl, repo.host);
+        if (parsed === undefined && pullRequestUrlOnAnotherHost(rawUrl, repo.host)) {
+          return fail(
+            "pull-request-repository-mismatch",
+            `Pull request URLs must belong to this thread's connected repository (${repo.host}/${repo.owner}/${repo.name}).`,
+          );
+        } else if (parsed === undefined) {
           invalidUrls.push(rawUrl);
         } else if (
-          !matchesBoundRepository({ owner: parsed.owner, name: parsed.repository }, repo)
+          !matchesBoundRepository(
+            { host: repo.host, owner: parsed.owner, name: parsed.repository },
+            repo,
+          )
         ) {
           return fail(
             "pull-request-repository-mismatch",
@@ -893,12 +960,13 @@ export function createPullRequestExtendedPort(
           deps.actions === undefined
             ? undefined
             : await deps.actions.summary(
-                { owner: entry.owner, name: entry.name, number: entry.number },
+                { host: repo.host, owner: entry.owner, name: entry.name, number: entry.number },
                 activeSignal,
               );
         const obs = await deps.links.recordObservation(
           {
             projectId: thread.projectId,
+            host: repo.host,
             repositoryOwner: entry.owner,
             repositoryName: entry.name,
             number: entry.number,
@@ -947,13 +1015,14 @@ export function createPullRequestExtendedPort(
       const links = activeLinksForThread(deps.links, thread);
       const targets: PullRequestLinkRecord[] = [];
       if (input.url !== undefined) {
-        const parsed = parseGithubPullRequestUrl(input.url);
+        const parsed = parseGithubPullRequestUrl(input.url, repo?.host);
         if (parsed === undefined) {
           return fail("invalid-pull-request-input", "url must be a valid GitHub pull request URL.");
         }
         const match = links.find(
           (entry) =>
             entry.number === parsed.number &&
+            entry.host.toLowerCase() === (repo?.host ?? "github.com").toLowerCase() &&
             entry.repositoryOwner.toLowerCase() === parsed.owner.toLowerCase() &&
             entry.repositoryName.toLowerCase() === parsed.repository.toLowerCase(),
         );
@@ -966,7 +1035,7 @@ export function createPullRequestExtendedPort(
                 (entry) =>
                   entry.number === input.number &&
                   matchesBoundRepository(
-                    { owner: entry.repositoryOwner, name: entry.repositoryName },
+                    { host: entry.host, owner: entry.repositoryOwner, name: entry.repositoryName },
                     repo,
                   ),
               )) ?? links.find((entry) => entry.number === input.number);
@@ -978,14 +1047,19 @@ export function createPullRequestExtendedPort(
             deps.actions === undefined ||
             repo === undefined ||
             !matchesBoundRepository(
-              { owner: entry.repositoryOwner, name: entry.repositoryName },
+              { host: entry.host, owner: entry.repositoryOwner, name: entry.repositoryName },
               repo,
             )
           ) {
             continue;
           }
           const summary = await deps.actions.summary(
-            { owner: entry.repositoryOwner, name: entry.repositoryName, number: entry.number },
+            {
+              host: entry.host,
+              owner: entry.repositoryOwner,
+              name: entry.repositoryName,
+              number: entry.number,
+            },
             activeSignal,
           );
           if (summary.status === "read" && wanted.has(summary.state)) {
@@ -1031,10 +1105,18 @@ export function createPullRequestExtendedPort(
         if (
           deps.actions !== undefined &&
           repo !== undefined &&
-          matchesBoundRepository({ owner: entry.repositoryOwner, name: entry.repositoryName }, repo)
+          matchesBoundRepository(
+            { host: entry.host, owner: entry.repositoryOwner, name: entry.repositoryName },
+            repo,
+          )
         ) {
           const summary = await deps.actions.summary(
-            { owner: entry.repositoryOwner, name: entry.repositoryName, number: entry.number },
+            {
+              host: entry.host,
+              owner: entry.repositoryOwner,
+              name: entry.repositoryName,
+              number: entry.number,
+            },
             activeSignal,
           );
           if (summary.status === "read") {
@@ -1069,7 +1151,7 @@ export function createPullRequestExtendedPort(
         deps.actions === undefined
           ? undefined
           : await deps.actions.summary(
-              { owner: target.owner, name: target.name, number: target.number },
+              { host: target.host, owner: target.owner, name: target.name, number: target.number },
               activeSignal,
             );
       const read = await guides.read(
@@ -1146,6 +1228,37 @@ export function createPullRequestExtendedPort(
             if (watchPullRequest === undefined) return fail("pull-request-watch-unavailable");
             const thread = deps.readThread(input.threadId);
             if (thread === undefined) return fail("thread-not-found");
+            if (input.prompt !== undefined) {
+              if (input.until !== "merged" || deps.mergeWatch === undefined) {
+                return fail("pull-request-merge-follow-up-unavailable");
+              }
+              const target = await resolveTarget(
+                thread,
+                input.number,
+                deps.mergeWatch.resolveRepository,
+              );
+              if ("error" in target) return fail(target.error, target.message);
+              const repository = `${target.owner}/${target.name}`;
+              const outcome = await deps.mergeWatch.schedule({
+                mode: "code",
+                threadId: String(thread.id),
+                repository,
+                number: target.number,
+                prompt: input.prompt,
+                ...(input.current === undefined ? {} : { current: input.current }),
+                ...(input.base === undefined ? {} : { baseBranch: input.base }),
+                ...(signal === undefined ? {} : { signal }),
+              });
+              return outcome.status === "scheduled"
+                ? ok({
+                    status: "watching",
+                    repository,
+                    number: target.number,
+                    untilMode: "merged",
+                    wakeupId: outcome.wakeup.id,
+                  })
+                : fail("pull-request-merge-follow-up-refused", outcome.reason);
+            }
             let schemaTarget: CodeProjectPullRequestSwitchTarget | undefined;
             if (input.number !== undefined) {
               const target = await resolveTarget(thread, input.number);
@@ -1211,6 +1324,23 @@ export function createPullRequestExtendedPort(
           },
         }),
   };
+}
+
+/**
+ * A well-formed pull request URL on a host other than the Project's, such as
+ * a github.com link in a Project bound to a same-named Enterprise repository.
+ */
+function pullRequestUrlOnAnotherHost(raw: string, projectHost: string): boolean {
+  let host: string;
+  try {
+    host = new URL(raw.trim()).host;
+  } catch {
+    return false;
+  }
+  return (
+    host.toLowerCase() !== projectHost.toLowerCase() &&
+    parseGithubPullRequestUrl(raw, host) !== undefined
+  );
 }
 
 function activeLinksForThread(

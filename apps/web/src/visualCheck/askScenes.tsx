@@ -1,13 +1,24 @@
+import type {
+  AgentRunClient,
+  AgentRunParentSummaryResponse,
+} from "@octant/client-runtime/agent-run-client";
 import type { NativeHarnessClient } from "@octant/client-runtime/native-harness-client";
 import {
+  decodeAgentRunConversationResponse,
+  decodeAgentRunId,
+  decodeAgentRunParentThreadId,
   decodeNativeHarnessApproval,
+  decodeNativeHarnessQuestion,
   decodeNativeHarnessSessionView,
   decodeProjectMemoryProposal,
+  type AgentRunConversationResponse,
   type NativeHarnessSessionView,
 } from "@octant/contracts";
 import type { CredentialRequestCard as CredentialRequest } from "@octant/contracts/credential-request";
 import type { ThreadSecretRequestCard } from "@octant/contracts/thread-secrets";
 import type { ReactNode } from "react";
+import type { ChildRunInteractionsClient } from "../agents/ChildRunRequests";
+import { SubagentThread } from "../agents/SubagentThread";
 import { CredentialRequestCard } from "../credentials/CredentialRequestCard";
 import { ThreadSecretCard } from "../credentials/ThreadSecretCard";
 import { ThreadHarnessApproval } from "../harness/ThreadHarnessApproval";
@@ -188,10 +199,232 @@ function AskFamily() {
   );
 }
 
+/**
+ * Two provider runtime asks that take a decline reason; the scene opens the
+ * first one's field, so the picture shows the field open over a closed card.
+ */
+function DeclineWithReason() {
+  return (
+    <>
+      <ProviderApprovalPrompt
+        command="rm -rf apps/web/dist"
+        declineWithReason={noop}
+        kind="command"
+        onAnswer={noop}
+        reason={approvalReason("ask-first")}
+        summary="Run this command?"
+      />
+      <ProviderApprovalPrompt
+        command="apps/web/src/composer/Composer.tsx"
+        declineWithReason={noop}
+        kind="edit"
+        onAnswer={noop}
+        reason={approvalReason("ask-first")}
+        summary="Edit this file?"
+      />
+    </>
+  );
+}
+
+/**
+ * Allow for this session beside Allow once, and alone where the agent offers
+ * no one-call allow.
+ */
+function AllowForSession() {
+  return (
+    <>
+      <ProviderApprovalPrompt
+        command="bun run test apps/web/src/composer"
+        declineWithReason={noop}
+        kind="command"
+        onAllowForSession={noop}
+        onAnswer={noop}
+        reason={approvalReason("ask-first")}
+        summary="Run the composer tests?"
+      />
+      <ProviderApprovalPrompt
+        command="apps/web/src/composer/Composer.tsx"
+        declineWithReason={noop}
+        kind="edit"
+        onAllowForSession={noop}
+        onAnswer={noop}
+        reason={approvalReason("ask-first")}
+        sessionOnly
+        summary="Edit this file?"
+      />
+    </>
+  );
+}
+
 /** The proposal reads its client after it mounts; the picture waits for its place in the stack. */
 const PROPOSAL_PLACED = drawn(
   ".thread-pending-requests [data-ask-kind='proposal'] .ask-card__place",
 );
+
+/**
+ * A helper opened as a thread of its own, waiting on its person: the card
+ * that asks stands above its composer, as the parent's stack shows it. Its
+ * clients read fixed answers, decoded as the host's would be, and refuse any
+ * answer, so nothing settles while the picture is taken.
+ */
+const HELPER_PARENT_ID = decodeAgentRunParentThreadId("00000000-0000-4000-8000-000000000702");
+const HELPER_RUN_ID = decodeAgentRunId("00000000-0000-4000-8000-000000000b01");
+const HELPER_TASK = "Rebase the composer fix onto the branch the release ships from";
+const HELPER_PROVIDER_ID = "00000000-0000-4000-8000-000000000001";
+
+const HELPER_QUESTION = decodeNativeHarnessQuestion({
+  id: "00000000-0000-4000-8000-000000000b02",
+  source: {
+    runId: HELPER_RUN_ID,
+    providerInstanceId: HELPER_PROVIDER_ID,
+    providerName: "Codex",
+    modelId: "frontier-large",
+    targetFolder: "~/Code/octant",
+  },
+  prompt: "The fix is on main, but the release ships from release/0.9. Which should I rebase onto?",
+  options: ["release/0.9", "main"],
+  status: "pending",
+  askedAt: "2026-08-18T08:58:40.000Z",
+});
+
+/** The parent's session, with the helper's question waiting or, once answered, none. */
+function helperRequestsView(waiting: boolean): NativeHarnessSessionView {
+  return decodeNativeHarnessSessionView({
+    session: {
+      id: "00000000-0000-4000-8000-000000000b03",
+      threadId: HELPER_PARENT_ID,
+      mode: "code",
+      leadSlotId: "default",
+      lead: {
+        hostId: "00000000-0000-4000-8000-0000000000aa",
+        providerInstanceId: HELPER_PROVIDER_ID,
+        modelId: "frontier-large",
+      },
+      status: "running",
+      turnsRun: 1,
+      cutovers: 0,
+      startedAt: "2026-08-18T08:50:00.000Z",
+      updatedAt: VISUAL_NOW,
+      version: 6,
+    },
+    routes: [],
+    turns: [],
+    reductions: [],
+    interventions: [],
+    activatedFollowUpIds: [],
+    questions: waiting ? [HELPER_QUESTION] : [],
+    approvals: [],
+  });
+}
+
+function helperRequests(waiting: boolean): ChildRunInteractionsClient {
+  const view = helperRequestsView(waiting);
+  return {
+    session: async () => view,
+    decideApproval: async () => ({
+      kind: "approval-refused",
+      approvalId: HARNESS_APPROVAL.id,
+      reason: "not-authorized",
+      message: REFUSED,
+    }),
+    answerQuestion: async () => ({
+      kind: "question-refused",
+      questionId: HELPER_QUESTION.id,
+      reason: "not-authorized",
+      message: REFUSED,
+    }),
+  };
+}
+
+/** What the helper said before it asked, and, once answered, the answer and what it did. */
+function helperConversation(answered: boolean): AgentRunConversationResponse {
+  const asked = [
+    {
+      sequence: 1,
+      kind: "assistant",
+      text: "The composer fix is one commit on main. The release branch is three commits behind it and carries its own copy of the focus handling, so the rebase target decides which copy changes.",
+      occurredAt: "2026-08-18T08:58:30.000Z",
+    },
+  ];
+  const after = [
+    {
+      sequence: 2,
+      kind: "status",
+      text: "answer: release/0.9",
+      occurredAt: "2026-08-18T08:59:20.000Z",
+    },
+    {
+      sequence: 3,
+      kind: "assistant",
+      text: "Rebasing onto release/0.9. The focus handling there keeps the editor keyed by the draft, so I am moving it to the thread key as main does.",
+      occurredAt: "2026-08-18T08:59:40.000Z",
+    },
+  ];
+  return decodeAgentRunConversationResponse({
+    runId: HELPER_RUN_ID,
+    parentThreadId: HELPER_PARENT_ID,
+    executionKind: "octant-managed",
+    modelId: "frontier-large",
+    lifecycleStatus: "running",
+    status: "live",
+    entries: answered ? [...asked, ...after] : asked,
+    truncated: false,
+  });
+}
+
+const HELPER_SUMMARY: AgentRunParentSummaryResponse = {
+  parentThreadId: HELPER_PARENT_ID,
+  entries: [
+    {
+      runId: HELPER_RUN_ID,
+      requestId: "00000000-0000-4000-8000-000000000b05",
+      parentThreadId: HELPER_PARENT_ID,
+      role: "implementation",
+      task: HELPER_TASK,
+      lifecycleStatus: "running",
+      executionKind: "octant-managed",
+      usageQuality: "provider-reported",
+      resultAcknowledgement: { required: false, acknowledged: false },
+      version: 4,
+      createdAt: "2026-08-18T08:56:00.000Z",
+      updatedAt: "2026-08-18T08:59:40.000Z",
+    },
+  ],
+};
+
+/** Reads the helper and its conversation; it is never steered, stopped or resumed here. */
+function helperRuns(answered: boolean): AgentRunClient {
+  const conversation = helperConversation(answered);
+  const refused = async (): Promise<never> => Promise.reject(new Error(REFUSED));
+  return {
+    center: async () => ({ items: [] }),
+    conversation: async () => conversation,
+    parentSummary: async () => HELPER_SUMMARY,
+    snapshotCanvas: refused,
+    acknowledge: refused,
+    cancel: refused,
+    steer: refused,
+    retry: refused,
+    resume: refused,
+    usageResume: refused,
+  };
+}
+
+function HelperThread(props: { readonly answered: boolean }) {
+  return (
+    <div className="visual-check__pane">
+      <SubagentThread
+        client={helperRuns(props.answered)}
+        onOpenParent={noop}
+        parentThreadId={HELPER_PARENT_ID}
+        parentTitle="Fix the composer losing focus after send"
+        requests={helperRequests(!props.answered)}
+        runId={String(HELPER_RUN_ID)}
+        title={HELPER_TASK}
+      />
+    </div>
+  );
+}
 
 interface AskRenderer {
   readonly id: string;
@@ -204,6 +437,8 @@ export function askRenderers(thread: (asks: ReactNode) => ReactNode): ReadonlyAr
   return [
     { id: "ask-stack", render: () => thread(<AskFamily />), settled: PROPOSAL_PLACED },
     { id: "ask-stack-end", render: () => thread(<AskFamily />), settled: PROPOSAL_PLACED },
+    { id: "decline-reason-card", render: () => thread(<DeclineWithReason />) },
+    { id: "session-answer-card", render: () => thread(<AllowForSession />) },
     {
       id: "sign-in-card",
       render: () => thread(<ThreadSecretCard answer={answerSecret} card={DEPLOY_TOKEN} />),
@@ -235,5 +470,8 @@ export function askRenderers(thread: (asks: ReactNode) => ReactNode): ReadonlyAr
         </ThreadAsksContext>
       ),
     },
+    // The helper's own thread draws itself; it is not a card in another pane.
+    { id: "helper-question-thread", render: () => <HelperThread answered={false} /> },
+    { id: "helper-question-thread-answered", render: () => <HelperThread answered /> },
   ];
 }

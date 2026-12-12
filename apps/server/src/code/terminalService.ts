@@ -1,5 +1,9 @@
 import { delimiter, win32 } from "node:path";
-import { activeHostRedactionSecrets, redactHostSecrets } from "../process/secretRedaction";
+import {
+  activeHostRedactionSecrets,
+  longestWithheldPrefix,
+  redactHostSecrets,
+} from "../process/secretRedaction";
 import { WINDOWS_PROCESS_ENVIRONMENT_NAMES } from "../process/windowsEnvironment";
 import type { TerminalLaunchInput, TerminalProcessHandle } from "./terminalProcessPort";
 import { startServerTerminal, type ServerTerminalLogin } from "../serverProjects/serverTerminal";
@@ -18,6 +22,8 @@ export const MAX_TERMINAL_OUTPUT_CHUNK_BYTES = 64 * 1024;
 export const MAX_RETAINED_ENDED_TERMINALS = 16;
 
 const TRUNCATION_MARKER = "[Octant terminal output truncated]\n";
+/** The longest program name a window is told; a name is a label, not a command line. */
+export const MAX_RUNNING_PROGRAM_NAME_LENGTH = 64;
 const MAX_LIVE_TERMINAL_TRANSCRIPT_CHARACTERS = 64 * 1024;
 /** Trailing window re-checked so host secrets split across PTY callbacks are redacted. */
 const HOST_SECRET_OVERLAP = 256;
@@ -146,6 +152,16 @@ export interface TerminalObserveOptions {
   readonly afterCharacters?: number;
   readonly windowMs?: number;
   readonly maxDeltaCharacters?: number;
+}
+
+/**
+ * How a polling reader is caught up. `replayLines` is how many lines of output
+ * the reader keeps: when it cannot continue from its offset it is sent that
+ * many of the last lines the transcript holds, rather than the 64 KiB tail. The
+ * transcript's own 8 MiB bound still caps what any reader is sent.
+ */
+export interface TerminalReadOptions {
+  readonly replayLines?: number;
 }
 
 interface TerminalProcessStarter {
@@ -321,7 +337,11 @@ export class TerminalService {
       throw new Error("Terminal authority changed before launch.");
     const process =
       request.server !== undefined
-        ? startServerTerminal(request.server, { columns: request.columns, rows: request.rows })
+        ? await startServerTerminal(request.server, {
+            columns: request.columns,
+            rows: request.rows,
+            admit: request.admit,
+          })
         : this.#options.port.start({
             ...(request.sandboxPolicy === undefined
               ? {}
@@ -433,6 +453,42 @@ export class TerminalService {
     };
   }
 
+  /**
+   * The program running in the terminal in place of its shell, by base name,
+   * for a window's tab and its question before a stop; undefined at the
+   * prompt or where the platform cannot say. The terminal process's last
+   * read, taken off the event loop with the host's other terminals after
+   * output or input, because on macOS a read starts `ps`. It goes only where
+   * the terminal's output goes, and is never journaled.
+   */
+  runningProgram(terminalId: string): string | undefined {
+    const record = this.#terminals.get(terminalId);
+    if (record === undefined || record.status !== "running" || record.shell === undefined) {
+      return undefined;
+    }
+    return this.#programOf(record.shell, record.process?.runningProgram?.());
+  }
+
+  /**
+   * The same name, read once first when no window read the terminal within
+   * the watch's active interval, for at most `withinMs`; a read that fails or
+   * takes longer leaves the last name. For a window opening a shell it will
+   * name, and may close.
+   */
+  async settledRunningProgram(terminalId: string, withinMs: number): Promise<string | undefined> {
+    await this.#terminals
+      .get(terminalId)
+      ?.process?.settledRunningProgram?.(withinMs)
+      .catch(() => undefined);
+    return this.runningProgram(terminalId);
+  }
+
+  #programOf(shell: string, foreground: string | undefined): string | undefined {
+    return foreground === undefined || foreground === win32.basename(shell)
+      ? undefined
+      : programName(foreground);
+  }
+
   noteAgentCommand(terminalId: string, pending: string | undefined): void {
     const record = this.#require(terminalId);
     if (pending === undefined) delete record.agentCommand;
@@ -460,6 +516,7 @@ export class TerminalService {
   readSince(
     terminalId: string,
     afterCharacters: number,
+    options?: TerminalReadOptions,
   ): {
     readonly text: string;
     readonly replace: boolean;
@@ -469,12 +526,27 @@ export class TerminalService {
     const record = this.#require(terminalId);
     const end = publishableEnd(record);
     const replace = afterCharacters < record.transcript.retainedFrom() || afterCharacters > end;
-    const behind = end - afterCharacters > MAX_LIVE_TERMINAL_TRANSCRIPT_CHARACTERS;
+    // A reader that names the lines it keeps is caught up with that many of
+    // the last lines; one that names none, with the 64 KiB tail. Either way a
+    // reader further back than that is sent the window as a replace.
+    // Counting lines back from the end is a scan, so a poll that is caught up
+    // (the 150 ms read of a card while output flows) never makes one.
+    const farBehind = replace || end - afterCharacters > MAX_LIVE_TERMINAL_TRANSCRIPT_CHARACTERS;
+    const replayFrom =
+      options?.replayLines === undefined || !farBehind
+        ? undefined
+        : record.transcript.startOfLastLines(end, options.replayLines);
+    const behind =
+      replayFrom === undefined
+        ? end - afterCharacters > MAX_LIVE_TERMINAL_TRANSCRIPT_CHARACTERS
+        : afterCharacters < replayFrom;
     record.highestPublished = Math.max(record.highestPublished, end);
     return {
       text:
         replace || behind
-          ? liveWindow(record, end)
+          ? replayFrom === undefined
+            ? liveWindow(record, end)
+            : record.transcript.textBetween(replayFrom, end)
           : record.transcript.textBetween(afterCharacters, end),
       replace: replace || behind,
       characters: end,
@@ -711,6 +783,17 @@ export class TerminalService {
   }
 }
 
+/** A program's base name, without `.exe` or a login shell's dash, bounded and printable. */
+function programName(raw: string): string | undefined {
+  const name = win32
+    .basename(raw.trim())
+    .replace(/^-/, "")
+    .replace(/\.exe$/i, "")
+    .replace(/[^\p{L}\p{N}._+@-]/gu, "")
+    .slice(0, MAX_RUNNING_PROGRAM_NAME_LENGTH);
+  return name.length === 0 ? undefined : name;
+}
+
 function clearObserverTimer(observer: OutputObserver): void {
   if (observer.timer === undefined) return;
   clearTimeout(observer.timer);
@@ -741,33 +824,6 @@ function publishableEnd(record: TerminalRecord): number {
   let withheld = longestWithheldPrefix(tail, record.secrets, 1, 0);
   withheld = longestWithheldPrefix(tail, hostSecrets, MIN_HOST_SECRET_PREFIX_WITHHOLD, withheld);
   return end - withheld;
-}
-
-function longestWithheldPrefix(
-  tail: string,
-  secrets: readonly string[],
-  minLength: number,
-  currentWithheld: number,
-): number {
-  const lastChar = tail[tail.length - 1];
-  if (lastChar === undefined) return currentWithheld;
-  let withheld = currentWithheld;
-  for (const secret of secrets) {
-    const maxLength = Math.min(secret.length - 1, tail.length);
-    const floor = Math.max(minLength, withheld + 1);
-    if (maxLength < floor) continue;
-    let position = secret.lastIndexOf(lastChar, maxLength - 1);
-    while (position + 1 >= Math.max(minLength, withheld + 1)) {
-      const length = position + 1;
-      if (tail.endsWith(secret.slice(0, length))) {
-        withheld = length;
-        break;
-      }
-      if (position === 0) break;
-      position = secret.lastIndexOf(lastChar, position - 1);
-    }
-  }
-  return withheld;
 }
 
 /** The bounded tail sent to a reader whose position the transcript no longer holds. */
@@ -895,6 +951,37 @@ class TranscriptBuffer {
   /** Absolute offset one past the last character held. */
   characters(): number {
     return this.#retainedFrom + this.#characters;
+  }
+
+  /**
+   * The absolute offset where the last `lines` lines before `end` begin, or
+   * the first character held when the transcript holds fewer. A line ends at
+   * a line feed, so a terminal that stopped mid-line counts that line too.
+   * Read from the end backwards, so the work is the size of the answer.
+   */
+  startOfLastLines(end: number, lines: number): number {
+    const last = Math.min(end, this.characters());
+    let position = this.characters();
+    let feeds = 0;
+    for (let index = this.#chunks.length - 1; index >= 0; index--) {
+      const chunk = this.#chunks[index];
+      if (chunk === undefined) continue;
+      const chunkStart = position - chunk.length;
+      position = chunkStart;
+      if (chunkStart >= last) continue;
+      // A line feed as the very last character ends the last line rather than
+      // starting one more.
+      let from = Math.min(last - chunkStart, chunk.length) - 1;
+      if (chunkStart + from === last - 1 && chunk.charCodeAt(from) === 0x0a) from -= 1;
+      while (from >= 0) {
+        const feed = chunk.lastIndexOf("\n", from);
+        if (feed < 0) break;
+        feeds += 1;
+        if (feeds >= lines) return chunkStart + feed + 1;
+        from = feed - 1;
+      }
+    }
+    return this.#retainedFrom;
   }
 
   /** Absolute offset of the first character still held. */

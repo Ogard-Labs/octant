@@ -4,19 +4,24 @@
 
 ## Provider capability matrix
 
-- **Provider capability matrix ("degraded on").** Claude Code, Codex, Mistral
-  Vibe, and OpenCode are the first-class providers, with the same promise:
-  full native capability, documented
-  ([Key providers run as themselves](provider-registry.md#driver-policy-catalog-and-accounts)). A feature may be built in
-  full for Claude Code and Codex first; what Mistral Vibe (an ACP agent
-  column below) and OpenCode lack is listed as not built yet. Every other
-  provider is listed below with what is weaker, and reports the capability
-  `unsupported` or `unavailable` and fails closed where it has no form of it.
-  Nothing in code makes the providers match; the conformance harness checks
-  that a driver reports its own capabilities honestly, not that drivers agree.
-  A feature only some providers have still reaches the others through
-  `@octant/provider-sdk` or `@octant/plugin-api`, and no seam is widened for one
-  vendor.
+- **Provider capability matrix ("degraded on").** Claude Code, Codex, and the
+  Octant Harness are Octant's **Tier-1 deep integrations** (maintainer
+  decision, 2026-12-11), receiving full native workflow integration. OpenCode,
+  Pi, Mistral Vibe, and other ACP agents keep the person's own native setup on
+  by default and run cleanly on their honest generic capabilities without
+  chasing bespoke per-CLI parity (in the table below, Claude Code, Codex, Mistral Vibe, and OpenCode are
+  the four CLI columns with dedicated native-setup rows;
+  [Driver policy](provider-registry.md#driver-policy-catalog-and-accounts)).
+  Third-party SDK and protocol ceilings — such as shared-process runtimes
+  declining `forceStop`, ACP lacking a built-in search toggle or
+  `stopChildAgent` RPC, or CLIs omitting structured tool payloads — are
+  documented plainly as upstream limits, not unfinished Octant work. Every
+  provider reports what it supports honestly and fails closed (`unsupported` or
+  `unavailable`) where it has no form of a capability. Nothing in code makes
+  the providers match; the conformance harness checks that a driver reports its
+  own capabilities honestly, not that drivers agree. A feature only some
+  providers have still reaches the others through `@octant/provider-sdk` or
+  `@octant/plugin-api`, and no seam is widened for one vendor.
 
   The first token of each cell is what the driver declares in its static
   capability block (`ProviderCapabilitySupport`, or `absent` where the block
@@ -100,32 +105,31 @@
     runs it in; outside Plan a question the model would ask is not offered, as
     in Codex itself. It takes image input only when a model reports it.
     Compaction needs Codex 0.162.1 or newer.
-  - **OpenCode** (first-class) is OpenCode 2 from 2.0.22; an older install,
-    OpenCode 1 included, reports `incompatible` with the release required. It
-    reports file changes and runtime compaction
-    only from the release whose events and routes were read (2.2.0); an
-    older release reports no file changes and compaction `unavailable`.
-    It offers Octant's tools as `supported` only on macOS and Linux
-    in the verified isolated configuration, which is the release and platform
-    boundary, not a gap; on every other release they are offered as mixed at
-    Full access and, outside Strict, to a Work or Code thread below it
-    ([detail](provider-runtimes.md#octants-tools-outside-strict)). A runtime whose confined jail cannot serve a Git
-    work tree is listing-only: models show, no turn is offered. Rationale: a
-    capability is claimed only for a release whose server was read for it, and
-    the file-change grants and the compaction wait below hold the claim to
-    what the server reports.
-  - **Pi** reports no user questions, file changes, diffs, or task progress,
-    and offers Octant's tools only after its probe attests the tool bridge on
-    the one release that bridge was read against.
-  - **Mistral Vibe** is first-class and runs through the ACP bridge, so every
-    ACP gap below applies to it. Its `vibe-app-server` is not adopted
-    ([why](provider-runtimes.md#mistral-vibe-surface)); usage and
-    context from verified `vibe-acp` 3.0.3 are read, and reading compaction,
-    review, and questions from its own ACP extensions is allowed, not built
-    yet.
+  - **OpenCode** (generic CLI runtime) is OpenCode 2 from 2.0.22; an older
+    install, OpenCode 1 included, reports `incompatible` with the release
+    required. It reports file changes and runtime compaction only from the
+    release whose events and routes were read (2.2.0); an older release reports
+    no file changes and compaction `unavailable`. It offers Octant's tools as
+    `supported` on macOS and Linux in the verified isolated configuration, and
+    as mixed at Full access and outside Strict below it
+    ([detail](provider-runtimes.md#octants-tools-outside-strict)). A runtime
+    whose confined jail cannot serve a Git work tree is listing-only: models
+    show, no turn is offered. Upstream limits: OpenCode's single-process server
+    declines per-turn `forceStop`, omits structured tool-call input/output
+    payloads, and keeps no bespoke PR/issue link extraction.
+  - **Pi** (generic CLI runtime) reports no user questions, file changes,
+    diffs, or task progress, and offers Octant's tools only after its probe
+    attests the tool bridge on a reviewed release.
+  - **Mistral Vibe** runs cleanly on the shared ACP bridge (`vibe-acp`), so ACP
+    protocol limits apply to it rather than bespoke parity tracking. Its
+    `vibe-app-server` is not adopted
+    ([why](provider-runtimes.md#mistral-vibe-surface)); usage and context from
+    verified `vibe-acp` 3.0.3 are read, and its 3.0.3 form questions reach the
+    shared questionnaire. Native review and bespoke Vibe-only ACP extensions
+    are not pursued under the 2026-12-11 generic/ACP contract.
   - **ACP agents** report ACP's standard usage: the prompt reply's tokens,
     a `usage_update`'s context and a US-dollar cost's growth
-    ([Provider runtimes](provider-runtimes.md#usage-an-acp-agent-reports)).
+    ([Provider runtimes](runtime-acp.md#usage-an-acp-agent-reports)).
     Mistral Vibe reports from verified 3.0.3 on (a later release
     unverified), its cumulative counters becoming per-turn deltas with
     provider cost absent
@@ -222,11 +226,12 @@
 
 - **Capabilities are honest and fail closed.** Every provider reports what it
   supports in every mode; an unsupported capability is disabled or refused,
-  never silently emulated. Claude Code, Codex, Mistral Vibe, and OpenCode are
-  the first-class providers, with one promise: full native capability,
-  documented. A capability may be built for Claude Code and Codex first; what
-  Mistral Vibe and OpenCode still lack is listed as not built yet, not as a
-  lower tier. Every other provider gets a documented degraded form, listed in
-  the [provider capability matrix](#provider-capability-matrix) ("degraded on"),
-  or reports the capability unsupported. The app-managed tools below stay provider-neutral, and a seam is
+  never silently emulated. Claude Code, Codex, and the Octant Harness are
+  Octant's Tier-1 deep integrations (maintainer decision, 2026-12-11), while
+  OpenCode, Pi, Mistral Vibe, and other ACP agents run cleanly on their honest
+  generic capabilities without chasing bespoke per-CLI parity. Every degraded
+  or unsupported capability is listed in the
+  [provider capability matrix](#provider-capability-matrix) ("degraded on"),
+  and upstream SDK or protocol ceilings are documented plainly as upstream
+  limits. The app-managed tools below stay provider-neutral, and a seam is
   never widened for one vendor.

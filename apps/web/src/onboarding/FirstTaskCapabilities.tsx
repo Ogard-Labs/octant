@@ -4,7 +4,7 @@ import type { AgentRunSettingsClient } from "@octant/client-runtime/agent-run-se
 import type { PersonMemoryClient } from "@octant/client-runtime/person-memory-client";
 import { type ComputerUseSettings } from "@octant/contracts/computer-use-plugin";
 import type { AgentRunCreationPosture, SettingsDeepLink } from "@octant/contracts";
-import { Brain, ChevronDown, Globe2, Monitor, Users } from "../ui/icons";
+import { Brain, ChevronDown, Globe, MousePointerClick, Users } from "../ui/icons";
 import { useEffect, useState } from "react";
 import { OctantButton } from "../ui/base/OctantButton";
 import {
@@ -82,7 +82,7 @@ export function FirstTaskCapabilities(props: FirstTaskCapabilitiesProps) {
   const capabilities = [
     {
       title: "Browser",
-      Icon: Globe2,
+      Icon: Globe,
       state:
         props.browser === "supported"
           ? "Provider supports Browser tools"
@@ -97,7 +97,7 @@ export function FirstTaskCapabilities(props: FirstTaskCapabilitiesProps) {
     },
     {
       title: "Computer use",
-      Icon: Monitor,
+      Icon: MousePointerClick,
       state: computerState,
       description:
         "Work with supported apps when the thread needs them. Enabling this does not approve an app or install a driver.",

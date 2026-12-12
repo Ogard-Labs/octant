@@ -171,7 +171,7 @@ export function BenchmarkSuiteEditor(props: BenchmarkSuiteEditorProps) {
               type="button"
               variant="ghost"
             >
-              <Plus aria-hidden="true" size={14} />
+              <Plus aria-hidden="true" size={16} />
               Add prompt case
             </OctantButton>
             <OctantButton
@@ -180,7 +180,7 @@ export function BenchmarkSuiteEditor(props: BenchmarkSuiteEditorProps) {
               type="button"
               variant="ghost"
             >
-              <Plus aria-hidden="true" size={14} />
+              <Plus aria-hidden="true" size={16} />
               Add Code case
             </OctantButton>
           </>
@@ -230,7 +230,7 @@ export function BenchmarkSuiteEditor(props: BenchmarkSuiteEditorProps) {
                 type="button"
                 variant="ghost"
               >
-                <Trash2 aria-hidden="true" size={14} />
+                <Trash2 aria-hidden="true" size={16} />
               </OctantButton>
             </div>
             {candidate.kind === "code" ? (
@@ -397,7 +397,7 @@ function ChecksEditor(props: {
           type="button"
           variant="ghost"
         >
-          <Plus aria-hidden="true" size={14} />
+          <Plus aria-hidden="true" size={16} />
           Add check
         </OctantButton>
       </div>
@@ -424,7 +424,7 @@ function ChecksEditor(props: {
               type="button"
               variant="ghost"
             >
-              <Trash2 aria-hidden="true" size={14} />
+              <Trash2 aria-hidden="true" size={16} />
             </OctantButton>
           </div>
         );

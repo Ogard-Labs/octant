@@ -84,15 +84,121 @@ the boundary label (**Context handoff**, **Model switch**, **Forked context**,
 changed, the source and target models joined by a 12px arrow with their
 provider marks (`ProviderGlyph` at 14px; one mark on a same-provider model
 switch, both marks when switching providers or accounts, and account names
-beside the model when two accounts share one model name). Across turns, the
+beside the model when the two ends are accounts of one provider, which wear
+the same mark, or share one model name). Across turns, the
 boundary sits ahead of the next user message so it marks the handoff between
 the previous reply and the prompt sent to the new provider; within a single
 Chat turn's retry onto another provider or model, it sits ahead of that
 attempt. Whenever the host recorded a handoff, its disclosure sentence sits
 centred in meta ink (`role="note"`, no card or banner) directly beneath the
 hairline, naming what carried over, every omission, any outside-content mark,
-and what stayed behind. The phone draws the same boundary and disclosure across
-Chat, Work, and Code (`TranscriptHandoffDivider` in `apps/mobile/src/ui/`).
+and what stayed behind. Where that sentence names an account it names it as
+the route above it does (`handoffEndpointLabel`), from every account set up on
+the computer and not only the ones the picker offers: under a route that named
+a signed-out account, the sentence read that account's raw id. The phone draws the same boundary and disclosure across
+Chat, Work, and Code (`TranscriptHandoffDivider` in `apps/mobile/src/ui/`). An
+end that names its account is drawn there as two names, the account and then
+the model, and takes a row of its own when it must, so a long account name is
+cut before the model: cut as one line at the width of a model name, a move
+between two accounts on different models read the same at both ends and hid
+the model change. An end the picker leaves out takes its model's name from
+another account of the same provider, which lists the same models; a model
+nobody names keeps its id, as the turn's own header shows it. Two endpoints
+or added ACP agents that only share a driver are not accounts of one provider
+(`providerInstancesAreAccounts` in `packages/domain`), so one never names the
+other's model: the same model id there is a different model.
+
+Before a message that will start a new session
+([Provider sessions: Stop reasons](provider-sessions.md#stop-reasons) says
+when), the composer draws the same boundary at the head of its frame, at the
+foot of the conversation where the recorded one will stand once the message is
+sent: the hairline, **Context handoff** (**Branched context** for a Chat branch
+and **Forked context** for a Work fork that has run no turn of its own, the
+label the host then records; a Code fork that has run none draws **Forked
+context** when it is pointed at another provider, account or model than its
+source's last reply, since the reply it shows ran in the source's session)
+and, when the provider or model differs, the route
+from where the conversation is held to the selection. One sentence sits under
+it in meta ink: "Your next message starts a new session.
+Recent messages go as text; hidden reasoning and the previous session do not
+carry over." (for a branch, "The branched conversation goes as text; hidden
+reasoning and the original session do not carry over."; for a fork, "The
+forked conversation goes as text; hidden reasoning and the source's session do
+not carry over."). A move to another account of a provider whose session can
+be copied between accounts (Claude Code; `providerCopiesSessionBetweenAccounts`
+in `packages/domain` mirrors the drivers) says instead "Your next message
+continues on the new account. The provider's own session is copied there when
+it can be; otherwise recent messages go as text.": the host copies the session
+on that turn and only then knows whether it could
+([Provider registry: Move to account](provider-registry.md#driver-policy-catalog-and-accounts)),
+so the sentence promises neither outcome, and the recorded boundary then says
+which happened. The two ends are read from every account set up on the
+computer the thread runs on, not only the ones the picker offers and never
+from another computer's list: an account that is signed out or turned off
+still gives up its session to the move, and the route still names it. Every
+other move keeps the text sentence: from an account that is no longer set up,
+since the host has nothing to copy from it; between two accounts of any other
+provider, or two agents that only share a driver, since the host never tries a
+copy there (said of Codex, the sentence promised one the host does not make);
+for a branch or fork that has run no turn of its own, which has no session
+to copy; for a thread rewound since its last turn, whose session still holds
+the removed turns and is neither resumed nor copied (Chat reads the rewound
+tail turn; the Work and Code hosts say it on the newest page they answer,
+`rewoundSinceLatestTurn` and `rewoundAfterSession`); for a Chat or Work thread
+whose last turn was itself to hand the conversation over and stopped, since
+its session may hold less than the thread, or stopped before its session
+started, as after a failed sign-in; for a Work thread whose last turn ran in
+another folder or binding than the next will, and a Code thread moved into
+its own worktree, whose session stays with the folder it ran in; and for a
+Code thread in a Project on a server, whose session is
+there and out of reach of the copy between this computer's account folders.
+The Move to account dialog draws the same line
+([Provider registry: Move to account](provider-registry.md#driver-policy-catalog-and-accounts)),
+and promises a copy only when the session is held by another account of the
+target's provider: after a reply that ran on Codex, a thread pointed at one
+Claude Code account has no Claude Code session to take to the next. Where a
+listed account already holds the session the next message would take up (the
+thread was pointed elsewhere and has run no turn since), the dialog names it
+and says the next message continues there with nothing handed over: called a
+new session started from text, the way back from a move made by mistake read
+as one that loses the session.
+The route names
+both ends, so the sentence does not repeat them. It is not a notice card: a card
+read as a warning about a choice the person had just made on purpose
+(maintainer request, 2026-12-07). A polite live region of the composer's own,
+which is in the page before the boundary appears and describes the prompt
+while one is pending, says the route
+and the sentence, so assistive technology hears them when the boundary appears
+and again when the prompt takes focus; the drawn boundary is hidden from it,
+so nothing is read twice. (As a `role="status"` mounted together
+with its text, the sentence was not announced by every screen reader; said
+inside the prompt's own status region, which is read whole on every change, it
+was heard again each time that region's line changed, as from "Enter a message
+before sending." to "Ready to send.".) It
+stands above the composer's queue and notice cards, 16px clear of what
+follows. It goes when the next turn is recorded on the new session, or when
+the selection returns to the session's provider. Code hides it while the
+provider change is being saved and while a turn runs, Work while a turn
+runs, a message is being sent or the task is locked as Done, and Chat while
+the message just sent has no turn yet: the message above it is then the one
+crossing the boundary, not the next one. In Code the session's provider moves
+only once the switching turn's handoff is journaled, so the boundary returns
+if that turn stops before its session started. In Chat and Work the stopped
+turn already ran on the selected provider, so its recorded handoff brings the
+boundary back: the session may never have received that handoff, the host
+makes it again on the next message, and the boundary is drawn from the
+recorded source of a switch, or as **Branched context** or **Forked context**
+again for a branch's or fork's first turn. It is not drawn again while that
+turn is still going (queued, streaming, or parked and holding the thread): the
+host records the handoff when it creates the turn, and under a reply still
+streaming the sentence would be false as soon as the reply finishes. A Chat thread that routes its
+turns through a model pool draws none: the pool picks each turn's provider
+when the message is sent and leaves the thread's own unchanged, so nothing
+says beforehand whether the next turn changes hands; the recorded boundary
+still marks one that did. The one thing known ahead is a pooled branch that
+has run no turn of its own, when every model in the pool keeps a session of
+its own: its first message starts a new session whichever is picked, so
+**Branched context** still stands there, without a route.
 
 ## Loop and stall notices
 
@@ -150,10 +256,11 @@ action row, `TurnActions` in `apps/web/src/transcript/`, the same in Chat, Work
 and Code: Copy, Fork from here (where the thread can fork), Read aloud (only
 where speech is available), Regenerate (where the host supports it), and the
 time at the right of the buttons, a clock time today and the date and time
-older, with the full date in its title. The buttons are 14px ghost icons in
+older, with the full date in its title. The buttons are 16px ghost icons in
 the meta ink on a 28px row. The row always holds its height, so showing it
 moves nothing: the thread's last reply keeps it visible at rest, an older reply
-shows it on hover or keyboard focus, and touch and increased contrast always
+fades it up gently on hover or keyboard focus (with no motion under reduced
+motion), and touch and increased contrast always
 show it (the phone keeps it to the last reply; see [Message actions](#message-actions)). A reply still working has no row. A failed or interrupted reply shows
 its time (its last update, or its start when none is journaled yet). Fork also
 stays in a turn's "…" menu. The turn header above the reply keeps only the
@@ -182,11 +289,22 @@ sits below it. The find bar sits just below the top fade so it is never dimmed;
 the fade also dims the scrollbar thumb at the two extremes, which is accepted. A person's message is a right-aligned bubble (`turn-user`,
 `bubble`: control fill, hairline, `--oct-radius-md`, no shadow) with its time beneath
 it (`turn-time`: detail size, muted, right edge), and carries 12px more air
-above it than the reply before it. A reply (`turn-agent`) is bare prose at the
+above it than the reply before it. Unambiguous inline prompt tokens in a sent
+message (`/command`, `@file`, and `$skill`) render as soft semantic-tinted
+inline spans (`--oct-accent-tint` for commands and file mentions,
+`--oct-skill-tint` for skills; neutral fill under Mono) while keeping the
+journal text verbatim and leaving URLs, Unix paths, email addresses, and
+currency amounts as plain text. A reply (`turn-agent`) is bare prose at the
 transcript size, its paragraphs and list items on the 1.55 reading leading in
 whole pixels (22px at the default Medium size) and its table cells on a 20px
 line ([DESIGN.md: Type](../../DESIGN.md#type)), with no card of its own: only the work a turn
-produced is boxed. Over the application ground, the conversation supplies one quiet,
+produced is boxed, and expanded tool-call disclosures stay borderless along a
+left hairline guide rather than stacking grey boxes inside the transcript. In
+Code, the edited-files summary card (`CodeTurnChangedFilesCard`) shows a
+file-type glyph beside each path (matching the Files explorer hues under Colour
+and muted ink under Mono), right-aligned tabular `+N −M` totals, and inline
+header actions (**Undo** when the turn's checkout checkpoint can be restored,
+confirming before overwriting files, and **Review** to open the turn's diff). Over the application ground, the conversation supplies one quiet,
 continuous reading veil: the sheet colour at 94%, so the
 ground stays a whisper behind the transcript. The pane's header row lies on it
 whole, edge to edge, because its title stands outside the text column. Replies remain bare prose, including on translucent
@@ -254,9 +372,11 @@ by the host and journaled on the call's row apart from its progress text:
 Codex and Claude Code name every command and file edit, Claude Code on the
 progress line after a streamed start), folded after three lines behind Show
 all, and the answers in the foot at the trailing edge in a dialog's
-order: Deny with an edge, Remember for this Project quiet when the ask can be
-remembered, and Allow once last in the ink (Approve when it cannot be
-remembered). The well never shows the row's
+order: Deny with an edge, Remember for this Project as a secondary button when the ask can be
+remembered, Allow for this session as a secondary button when its runtime can keep the answer
+for the session, and Allow once last in the ink (Approve when it can be
+neither; Allow for this session in the ink, with no Allow once, when the agent
+offers no one-call answer). The well never shows the row's
 progress or result text (a Codex call's row reads "Tool is running." while it
 waits) and never guesses from a neighbouring row: a call whose start named
 nothing, a journal written before the host kept the argument, and a Work
@@ -358,7 +478,7 @@ and nothing hidden is lost.
 
 ### Turn activity rows
 
-Every row of a turn's work leads with a 14px icon for its kind in the muted ink,
+Every row of a turn's work leads with a 16px icon for its kind in the muted ink,
 in one column so the names line up: Thinking a brain, a tool call the mark of
 what it did (command, file read, edit, search, web, connector or subagent) and
 a generic wrench for a kind the transcript cannot read. The chevron stays at the
@@ -424,17 +544,18 @@ finished tool calls folded", "Thinking's first line, tool calls listed",
 level shows no menu (a paired browser the host's own person paired changes it
 as a local window does; any other paired browser shows none).
 
-**Change reply detail in this thread** (`reply-detail-cycle`, Mod+Shift+D by
+**Change reply detail in this thread** (`reply-detail-cycle`, Mod+Alt+R by
 default, remappable in Settings › Keyboard shortcuts) steps the thread in front
 through Answers only, Failures only, Low, Medium, High and back to Answers
 only, setting its own level, and says so
-in a status toast ("Reply detail: Medium" over "This thread:" and the level's
-sentence). A thread is in front only while it is on screen: behind Settings,
+in a passing line in that thread, above its composer ("Reply detail: Medium.
+This thread:" and the level's sentence; maintainer request, 2026-12-10), not in
+the window's notice stack. A thread is in front only while it is on screen: behind Settings,
 Usage, Review, Zen, or any other page that covers the workspace, the chord does
 nothing and is left to the browser, and the palette offers only the default's
-commands. Mod+Shift+D is held by no other default, no desktop menu item, and no
-macOS or Windows system chord; in a browser it is Bookmark all tabs (Safari:
-Add to Reading List), which the page takes only when it changes a thread. The
+commands. Mod+Alt+R is held by no other default, no desktop menu item, and no
+browser or system chord; its first default, Mod+Shift+D, now dictates
+([Reserved keybindings](workspace-presentation.md#reserved-keybindings)). The
 command palette offers the same cycle (showing the chord), each level not in
 effect for this thread, **Use the default reply detail in this thread** when the
 thread has its own, and **Set the default reply detail to …** for the default.
@@ -535,8 +656,8 @@ resize), which mounts the thread again, leaves them on it; a row that is gone
 leaves them at the end.
 
 Find (⌘F, Ctrl+F) opens for the thread in the active pane, including while
-focus is still on the sidebar row that just chose it; the code editor and the
-terminal keep their own Find. Closing the find bar returns focus to what had it
+focus is still on the sidebar row that just chose it; the code editor, the
+terminal and the Browser pane keep their own Find. Closing the find bar returns focus to what had it
 when Find opened, or to the transcript when that is gone.
 
 A jump to a Chat message that is not loaded, such as a search hit, shows the
@@ -550,6 +671,44 @@ rows to their end. Once a later page reaches the newest messages the two runs
 become one and the row goes away, with the reader's row where it was; Jump to
 latest, or sending a message, returns to the newest messages at the end. A
 jump happens once: after its message has been shown, nothing jumps back to it.
+
+## Turn rail
+
+Chat, Work, and Code draw a rail of marks in the gutter left of the thread
+column, centred on the transcript's frame: one mark per turn in the loaded
+rows, oldest at the top (maintainer request, 2026-12-09). A person's message
+opens a turn; in Chat every turn row is one, a delivered report included. The
+rail is for finding a turn again in a long thread, so it shows only when at
+least two turns are loaded, the transcript is taller than its frame, and the
+gutter is at least 44px wide; in a narrower pane, and on the phone, it would
+lie over the start of every line, and it is left out. Turns on pages not yet
+loaded have no mark until Load earlier brings them in.
+
+The current turn's mark is the long one: the turn at the top of the frame
+(the last whose row starts within 32px of it), or the newest once the frame is
+at its very end, which a short last turn never reaches otherwise. A line a
+third of the way down named the turn after the one a jump had just shown
+whenever that turn was short, and the 72px margin that still counts as
+following named the newest turn while the one before it filled the frame.
+Pointing at a mark previews
+its turn in a card beside the rail after 150ms, and at once while a card is
+already open, so moving along the rail reads turn after turn. The card holds
+the person's prompt on one line and the start of the reply below it, Markdown
+read as words; a turn that has not answered yet shows its prompt alone.
+Choosing a mark puts the top of its turn just under the frame's top fade and
+stops following new output, so Jump to latest appears. A turn whose top cannot
+reach the frame's top leaves the frame at its very end, and there the list
+follows again, as after any scroll that ends there.
+
+The rail is one tab stop, on the current turn, or on the mark that has focus
+while focus stays on the rail. The arrow keys, Home and End
+move along it and preview the turn they land on, Enter or Space jumps to it,
+and Escape closes an open card before anything around the thread hears it, as
+it closes a tooltip; heard on the rail, it reached a Zen panel first and closed
+the panel instead. Each mark is named "Turn 3 of 12" and described by
+its preview while it shows; the current turn's mark is the current location.
+`TranscriptOutline` in `apps/web/src/transcript/` draws it, and
+`TranscriptWindow` places it for every mode from the rows each mode marks.
 
 ## Message actions
 
@@ -570,29 +729,84 @@ them keeps its Copy code button and links in reach rather than being heard as
 one. While a screen reader runs, every message shows its row. Each glyph is a
 44pt target.
 
+## Connector apps under tool rows
+
+A tool row whose step kept a connector app
+([Connectors: connector apps](connectors.md#connector-apps)) draws the app just
+below the row in Chat, Work and Code, wherever the row itself is drawn: a
+settled turn's folded calls and a quiet reply-detail level that hides the row
+start no app until the row shows, so opening a thread never starts every past
+turn's app. Such a row is never grouped into a run of reads and searches. A
+quiet line above the frame names the server and says the app is outside
+content ("App from weather · outside content"), and says when the call's
+input, result or both were too large to give the app. The app runs as soon as
+it opens; in Strict a note says it waits for **Run**, that its page may name
+no domain, and that a browser frame is not network-contained, and
+**Run** starts it. **Stop**, outside the frame, unloads it. The frame's height
+follows the page's own size messages within the running tier's bounds; a page
+that loads a second page or floods the window stops with a note. A host that
+cannot serve the app shows its reason as a quiet note. The view is loaded
+only when a row draws one. The desktop app draws the page in its prototype host,
+on a canvas in the same place, with Stop outside it. The phone draws a Work or
+Code turn's apps in a WebView 360pt tall under the turn's calls once their run
+is open (a live run, one the reply-detail level opens, or one the person
+opens), so opening a long thread on the phone starts no WebView for a settled
+turn's folded calls, with the same quiet line, notes,
+Run and a native Stop; a page that tries to open another page, fails to load or
+goes away stops with a note.
+
 ## Outside content on tool rows
 
 A Code, Chat, or Work tool row whose result was outside content carries an
 "Outside content" tag, followed by what Octant Shield's Watcher found in it in
-the warning role, and a Code thread's board card a small mark; at Full access
+the strong ink, and a Code thread's board card a small mark; at Full access
 the tag stays quiet. A call Octant refused because it named a protected secret
 file carries the same tag, naming that finding.
 Neither prompts.
 
 The thread itself says it is marked in two places, with no popover (a
 maintainer's choice, 2026-11-14). The Environment panel carries a calm row,
-"Outside content · read N times", with Review; its globe is in the warning ink
-only while the mark has effect, which is below Full access. In the composer's
-row a 16px warning globe with no words sits immediately before the mode
-control, only below Full access, named "This thread read outside content, so
-risky actions ask first. Review in Environment."; it appears and goes with the
-mode or a clear, never while the person types. Both open one dialog, "Outside
-content in this thread": the sources with their counts and times, one plain
-paragraph (the thread read text from outside Octant, risky actions ask first
-while it is marked, clearing says the person checked it and undoes nothing the
-model read, and new outside content marks it again), and the buttons Cancel
-and Clear mark. The mark stays server-owned: the renderer shows it and sends
-the existing clear.
+"Outside content · read N times", with Review; its outside-content glyph is in
+the strong ink only while the mark has effect, which is below Full access. In
+the composer's trailing control cluster the neutral status chip **Outside
+content** (20px tall, the soft fill, no border and no amber: it is a standing
+note, not a wait on the person) with the outside-content glyph, an arrow into a
+box, sits beside the context gauge, only below Full access. Its name is
+"Outside content, review" and its tooltip says what it is: "This thread read
+content from outside Octant, such as a web page, a tool's result or an issue.
+Text like that can carry instructions aimed at the agent. Click to review."
+(maintainer decision, 2026-12-09: exact over reassuring, so it promises no
+ask); it appears and goes
+with the mode or a clear, never while the person types. Both open one dialog,
+"Outside content in this thread": a flush-left title with a full-width lead
+underneath that says what the mark does and does
+not do ("Content Octant didn't write can try to steer the agent, for example
+into running a command, pushing code or sending data somewhere. Below Full
+access, Octant's own tools ask before an action that can't be undone. Turn on
+Strict to have the provider's own requests come to you instead of its
+reviewer."). Each sentence is a host rule: the taint gate asks for Octant's
+irreversible tools ([Thread data](thread-data.md#untrusted-content-taint)), and
+only under Strict is the provider's own reviewer withdrawn on a marked thread
+([Approvals](approvals.md#guardrail-levels-and-strict)); a provider's tool
+that runs without asking is never gated, so the lead does not say the
+provider's tools all ask. Below it comes one grouped source list headed "Read
+in this thread" with hairline dividers between rows, naming each source with
+its own glyph (the globe only for the web, a terminal for command output, a
+ticket for issues, and the outside-content glyph for a source with none), a
+quiet tabular read count (`1 read`, `2 reads`) at the trailing edge of the
+title line, and recorded timestamps full-width underneath; a concise secondary
+caveat that clearing confirms review without undoing what the model read and
+that new outside content marks the thread again; and the standard 28px dialog
+action row directly on the dialog surface (no footer band) with an outlined way
+out and solid **Clear mark**.
+The way out reads **Keep asking** while the mark has effect and **Cancel** at
+Full access, where nothing asks. An approval's outside-content note names its
+sources in the same words; it sits inside a locked card
+([DESIGN.md](../../DESIGN.md#cards-above-the-composer)) and is drawn as it
+was, its source rows plain text whether or not the Review dialog has opened
+(maintainer request, 2026-12-09: the dialog's boxed rows had reached the card
+once the dialog had loaded). The mark stays server-owned: the renderer shows it and sends the existing
+clear.
 
 ## Choosing a subagent model in a prompt
 
@@ -644,8 +858,8 @@ logo or names).
 
 A thread chosen from the `#` list, dropped on the composer, or attached from
 its row menu sits in the prompt as one inline chip: its Project's mark (a `#`
-where it has none), its title, and a dot while it works or waits on the person
-(maintainer decision, 2026-11-25). There is no chip row above the prompt. The
+where it has none), its title, and a dot while it works or waits on the person,
+in that state's tone (maintainer decision, 2026-11-25). There is no chip row above the prompt. The
 prompt's text stays `#[Title]`, so a copy, a queued message and the provider
 read what they always did. The caret and deletion treat a chip as one unit, and
 a cut and paste or an undo that brings the text back brings its thread back.
@@ -655,7 +869,7 @@ mention, and Remove takes the chip and its text together.
 
 Hovering a chip opens the thread's card; pressing it, by pointer, touch or key,
 opens the same card with focus in it. The card is the
-[sidebar row's](workspace.md#sidebar): title, age, live state,
+[sidebar row's](workspace-presentation.md#sidebar): title, age, live state,
 Project, checkout, provider and model. Below a rule it says what the turn gets:
 "This turn reads up to its last 12 messages, read-only.", or that a mentioned
 Chat can receive a message. Its actions are **Open thread**, **Side Chat** where
@@ -673,7 +887,8 @@ Each hit of the `#` list shows the same facts in a row: the Project's mark, the
 title, the live state or the age, the provider and model, and the mode and
 Project. A phone's row leaves out the model.
 
-A sent message keeps its chips. The turn stores the mentioned ids and nothing
+A sent message keeps its chips, drawn there as references in the sentence
+rather than boxes ([DESIGN.md: Transcript rows](../../DESIGN.md#transcript-rows)). The turn stores the mentioned ids and nothing
 else of their threads ([Architecture](../architecture.md#modes-chat-work-and-code)),
 in the order the text shows them. A message with exactly one chip text per id
 pairs them in that order, renamed threads included; otherwise an id takes the
@@ -758,7 +973,7 @@ A ticket key in a mentioned item's title is part of that mention: neither the
 composer nor the sent message looks it up as a reference of its own. Keys
 written outside a mention are looked up as before.
 
-**The sent message** keeps the chip. The turn stores each mentioned item's kind,
+**The sent message** keeps the chip, drawn as a reference in the sentence. The turn stores each mentioned item's kind,
 source, id and URL, each item once, in the order the text shows them, at most
 20, read by the host from the message's own text
 ([Architecture](../architecture.md#modes-chat-work-and-code)). A reload or a
@@ -770,51 +985,27 @@ report), stays text.
 
 ## Subagents in a thread
 
-A thread's subagents sit in a card attached above the composer's message
-surface, edge to edge with it so the two read as one stack. The card
-participates in normal layout so expansion cannot cover the preceding task list
-or transcript. Cross-context notices share the same flow;
-they never hide failed children or results needing review. The card asks
-nothing: a child's waiting approval or question is a card in the stack above
-the composer, one at a time with a choice between them when several wait,
-naming the child's task, provider and model with **Open child** and the
-child's connection and folder (on an approval, at the foot's start). The card starts
-collapsed and remembers the viewer's fold choice. Its head names every state
-the children are in as counts of that state ("1 failed · 1 to review · 1
-working · 2 done"), attention states first, with no unexplained total. A result
-counts as to review only while a person can still act on it: one the host has
-already delivered to the parent, or the parent consumed through its own tool,
-is done, because it sits in the thread as a child-result card. A truncated list
-says earlier children are not retained. While a Chat thread's host cannot be
-reached the card dims and withholds Stop; the thread's connection notice says why.
-Task-plan completion is never counted as child completion. View all opens the
-full Agents list even when every child has finished. Expansion previews at most
-three active or unresolved children; longer history stays in Environment and
-Agents. While the card is folded, no child needs attention (nothing failed,
-waiting, stopped, of unknown status or to review), at least one child is
-working, and the unified waiting row above the composer is not showing (for
-example while a turn is running), its head reads one line in place of the
-counts, "Waiting on <A>, <B>
-and N others" ("and 1 other" for one more; "Waiting on <A>" or "Waiting on <A>
-and <B>" for one or two). The names are the longest-working children's task
-first lines, oldest first, each cut in words to about 30 characters with an
-ellipsis (so the comma after it follows its last letter), in the primary ink
-against the line's secondary ink, and each a button that opens that child as
-the rows do. A name is not underlined at rest, only under the pointer (seen
-2026-11-29: underlined names made the head read as a web page); its accessible
-name and tooltip keep the whole line. The head keeps its height and one
-line, so swapping it for the counts moves nothing; expanded, with anything
-needing attention, or while the idle thread's waiting row already owns the
-working children (maintainer decision, 2026-11-26), the head shows the counts
-so the two never repeat each other. Compact rows show task, semantic status, recorded model and available
-activity. Each row also shows how long the child has run, measured from its request (or
-first sight of a provider's own) to its last update and ticking while it works,
-the same rule as the transcript's row, at the trailing edge in a slot of fixed
-width: a finished child's time stops where it stopped. Raw identifiers and
-workspace paths belong in details. Rows open the child as a thread of its own (below). Only managed active children offer
-Stop; Stop all asks first and names its managed scope. Headers and rows wrap at
-narrow widths, disclosures work with the keyboard and retain visible focus,
-and expanded lists have bounded height.
+A thread's subagents live in the transcript (under the turn that started them,
+plus quiet delivered-result lines) and in Environment's **Running** group (and
+the Agents dock), not as a separate tray above the composer (maintainer
+decision, 2026-12-06). Waiting approvals or questions from a child stay in the
+ask stack above the composer, one at a time with a choice between them when
+several wait, naming the child's task, provider and model with **Open child**
+and the child's connection and folder (on an approval, at the foot's start), and
+an idle thread's unified waiting row above the composer continues to surface
+working children. The same request also shows as the same card above the
+composer of the child's own thread, scoped to that child. An answer in either
+place settles both, because both read and answer the parent's one pending
+request; the parent thread is where the person is asked first (**Review
+request** still opens the parent thread). In Environment's Running group, active children appear first
+with their status, task, and ticking run time — measured from request (or first
+sight of a provider's own) to last update, at the trailing edge in a fixed-width
+slot so nothing shifts when a run finishes — with **Stop** inside an active
+row's `…` menu where stoppable (withheld while a Chat thread's host connection
+is lost); finished, stopped, or failed children fold under **Previous agents**
+(up to five shown with **Show N more**). Every row opens the child as a thread
+of its own in Agents. Task-plan completion is never counted as child completion.
+Raw identifiers and workspace paths belong in details.
 
 Each subagent also shows in the transcript, under the activity of the turn
 that started it, as one quiet row like a tool row: its provider's logo, the
@@ -824,13 +1015,13 @@ the picker names them ("Sonnet 5.5 High"; nothing when the run reported no
 model), how long it has run (from its request or first sight to its last
 update, ticking while it works), and its state mark at the trailing edge, in a
 slot that keeps its width so nothing moves when a run finishes. The row is one
-button that opens the child as a thread of its own, as the card's rows do: Enter or Space on
+button that opens the child as a thread of its own: Enter or Space on
 it opens too, its name is the task and its state, and it keeps its look on
 hover and press. A subagent
 belongs to the turn that was running when it started, because the host links
 a subagent to its thread and not to a turn: a turn owns the span from its start
-to the next turn's. The rows and the composer's card read one shared summary
-for the pane (maintainer request, 2026-11-17).
+to the next turn's. The transcript rows and Environment's Running group read one
+shared summary for the pane (maintainer request, 2026-11-17).
 
 A result the host delivers into the parent thread is a turn the person did
 not write, so it never renders as their right-aligned bubble. It is a
@@ -993,21 +1184,20 @@ cost with Previous and Next turn controls. There is no hide control and no
 setting: the panel is closed until asked for, so the figures cost the page
 nothing.
 
-**Plan meters.** Remaining plan usage shows in the rail's usage rings (the
-account menu where no rail shows), on a start screen as the [plan usage line](start-screen.md#plan-usage-line)
-at the end of the context-chip row above the card, and in Settings › Usage. It
+**Plan meters.** Remaining plan usage shows in the usage ring round the rail's
+account face and the account menu's Plan usage group, on a start screen as the [plan usage strip](start-screen.md#plan-usage-line)
+centred under the composer, and in Settings › Usage. It
 does not stand beside a thread's composer, and the Environment panel's Usage row
 shows the thread's own tokens and cost, not the plan. Its form is the start
-screen's line: each window's share left and its reset, no bar (the bar meters
-went with the Inbox card and the Usage bars setting, maintainer request,
-2026-11-18). The line describes the provider the composer will send to (a start
+screen's strip: a quiet pill for each window, with its share left, its reset
+and a micro bar. The strip describes the provider the composer will send to (a start
 screen follows the model menu's choice) and reads the same host observation as
 the rail's rings. A provider that reports
-no window shows none. The row under the box
-([The row under the box](../../DESIGN.md#composer-row)) keeps its controls: the
-approval mode is its shield icon alone, the model button names the model with a
-chosen effort in muted ink and no chevron, the microphone sits just before send,
-and send is the 28px icon button with an up arrow, with the control corner: the quiet secondary tile until there is something to send, then the accent primary (see [DESIGN.md: Composer row](../../DESIGN.md#composer-row)).
+no window shows none. The box's bottom bar
+([Composer row](../../DESIGN.md#composer-row)) keeps its controls: the
+approval mode is a labelled pill (its icon, the mode's name and a chevron), the
+model pill names the model and its reasoning level with a chevron, the microphone sits just before send,
+and send is the 28px icon button with an up arrow, with the control corner: the quiet tile until there is something to send, then the strong ink (see [DESIGN.md: Composer row](../../DESIGN.md#composer-row)).
 
 ## Composer behavior
 
@@ -1030,6 +1220,54 @@ person sends anything. Once anything is typed, or with a modifier held, Tab
 keeps its ordinary meaning. Settings › General › Composer turns this off
 everywhere or per mode ([Settings](settings.md)); off, the composer says
 "Reply…" and Tab offers nothing, while the suggestion cards stay.
+
+Settings › Keybindings › Composer › **Send with** chooses, for this client only,
+which key sends: **Enter** (the default; Shift+Enter starts a new line), **⌘↩
+for multi-line prompts** (Enter sends a one-line prompt; once the prompt holds a
+line break, Enter and Shift+Enter start a new line and ⌘↩ sends), or **⌘↩
+always** (Ctrl+Enter off macOS; Enter and Shift+Enter start a new line). It
+applies in every composer of Chat, Work and Code, the start screens and an
+agent's own composer, and to no other field. An Enter that commits an input
+method's text never sends, and an open typeahead menu takes Enter first, under
+every value. Whenever ⌘↩ is what sends, the other send moves to ⌘⇧↩
+(Ctrl+Shift+Enter): the Chat, Work and Code start composers start and stay on it, and Work
+and Code threads send one message the opposite way to While a turn runs
+(maintainer decisions, 2026-12-07). The other send is **Send the other way** in
+Settings › Keybindings; a chord the person records there is used as recorded
+under every value. Hints that name a chord follow the setting: the Work
+composer's "Enter saves a Markdown artifact" line, and While a turn runs.
+
+**Markdown as you type** (Settings › Keybindings › Composer, on by default, kept
+on this client only) makes the prompt read as it will send, while its value
+stays the plain Markdown text, markers included: that text is what is sent,
+queued, copied, stashed and drafted (maintainer decisions, 2026-12-07). A line
+break on a bullet (`- `, `* `, `+ `), a numbered item (`1. `, `1) `) or a task
+(`- [ ] `) starts the next item with the same indent, the next number and an
+empty box; on an item that holds only its marker it ends the list instead. One
+undo takes either back. Bold (`**`), italic (`*`), strike-through (`~~`) and
+inline code (one backtick pair) are drawn styled with their markers hidden;
+a run's markers show, muted, while the caret or the selection touches it.
+`_` and `__` stay text, links stay plain, a backslash escapes the next
+character, and an unclosed marker is text. Headings (`#` to `######`), quotes
+(`>`) and rules (`---`) are drawn as blocks with their markers hidden, and
+lists as lists: a task's box can be clicked, or `Mod+Shift+C` pressed on its
+line, which checks or clears it in the text as one undo step and leaves the
+caret where it was. The box is a checkbox to assistive technology, a heading
+line a heading of its level, a rule a separator and a quote's mark is read as
+"Quote", because the hidden markers themselves are not read; a bullet's or
+number's drawn mark is read as it is. A fenced block is drawn as a code block in the editor's
+colours, its fence lines hidden unless the caret is on one and its language
+named in its corner; a fence longer than 20,000 characters shows uncoloured,
+and one longer than 2,000 recolours once typing pauses for 300 ms. Backspace
+where a heading's, quote's or list item's text begins removes that line's
+marker, and at the start of a fenced block's first line removes both fence
+lines. `Mod+B`, `Mod+I`, `Mod+Shift+S` and `Mod+E` wrap the selection in bold,
+italic, strike-through or code, take the markers away when the selection is
+exactly what they wrap, or put a pair at the caret; inside a fence or across a
+chip they do nothing. A chip's text, and a line that holds one, is never drawn
+as Markdown. An input method's composition is never redrawn and adds no
+marker. Off, lists do not continue, nothing is styled and the five keys do
+nothing.
 
 A start-screen composer in a window that reaches more than one computer shows
 a computer picker. The thread is made on the computer it names, in one of that
@@ -1075,14 +1313,92 @@ interface text, and model choices stay in a bounded scrollable popup.
 Sent messages do not repeat an access caption; the underlying history remains
 authoritative.
 
-In desktop and web composers, staged file chips show a 12px file-type glyph
-beside the filename in Chat, Work, and Code. Use the document, code,
+In desktop and web composers, Chat, Work, and Code (new thread and follow-up)
+draw staged files in one attachment strip, and a sent message in each mode
+draws its files in the same strip. Each chip is a button named "Open <name>":
+a 16px file-type glyph or a 16px thumbnail beside the filename, 24px tall with
+an 8px inline inset in a composer, where a remove control named "Remove
+<name>" follows it. On a sent message a chip is 32px tall with a 24px
+thumbnail or glyph box and no remove control. Use the document, code,
 spreadsheet, archive, or image glyph for known filename extensions and the
 plain file glyph otherwise. Composers recognize the Code file explorer's
 code, document, and image extensions. The generic glyph fills the same space
-while the file-type glyph loads. An available image thumbnail takes the glyph's
-place. Long filenames truncate within the chip so its remove control stays
-reachable.
+while the file-type glyph loads. Long filenames truncate within the chip so
+its remove control stays reachable.
+
+Opening a chip reads the file through a route that checks the thread first:
+the staged file itself, the Chat or Code attachment read, and for a sent Work
+file the picture read for a picture and, for any other file, the file read
+(`GET /api/work/attachments/file`, maintainer decision, 2026-12-09). The file
+read is the picture read's authority exactly: the window or paired device must
+be able to read the thread (a paired device's Work read is
+`project.overview.read`), and the bytes must match the size and digest the
+thread recorded. It answers the bytes as data only: `application/octet-stream`
+whatever the file is, `nosniff`, `Content-Security-Policy: default-src 'none';
+sandbox`, `Content-Disposition: attachment`, and `Cache-Control: private,
+no-store`, so a file is never rendered as a page with the app's origin and is
+not kept in the HTTP cache. It serves the sent file's original bytes, a
+picture's metadata included, unlike the picture read, whose pictures carry
+none. The Chat and Code attachment reads never answer with a type the
+caller names: Code serves an allow-listed picture or video type, PDF or plain
+text as itself and anything else as `application/octet-stream` with
+`Content-Disposition: attachment`; Chat serves the types its models take
+natively (plain text, PNG, JPEG, WebP, GIF and PDF) as themselves and anything
+else as `application/octet-stream`. Each sends `nosniff` and
+`Content-Security-Policy: default-src 'none'; sandbox`. A sent picture's chip is drawn from the host's small picture in Chat and
+Work, and from the file in Code, read once for each file and not again when
+the thread refreshes; the viewer reads the file (in Work the host's large
+picture) when a chip opens, together with the strip's other pictures so it can
+step through them. A picture or video opens in the image viewer below. A text,
+code or Markdown file opens in the shared text or Markdown preview, cut at its
+first 200 KB and always drawn as text, never as HTML. One recorded as larger
+than the file preview's limit (`MAX_PREVIEW_EDITOR_BYTES`, 5 MiB) is not read:
+it says "This file is too large to preview." and offers **Download**. A PDF
+opens its pages in the same dialog, with **Download** beside them (maintainer
+decision, 2026-12-09: real pages must show). For a PDF the dialog takes a
+reading size: the surface reading measure (`--oct-surface-measure`, 880px)
+wide and the window's height, each inside the 24px margin every dialog keeps.
+The title, page count, **Close** and **Download** always show; the pages take
+the height left and scroll inside it, so the dialog itself never scrolls. Its bytes come through the same
+authorized read as any other file of its mode, and the pages are drawn in this
+window by PDF.js (`pdfjs-dist` 6.5.438, Apache-2.0, pinned exactly), each into
+a canvas at the width it is shown, times the screen's pixel ratio, and
+drawn again when that width changes, while it is in or near the scrolling
+region's view and let go when it leaves, keeping its room so the scroll does not jump (holding every page
+once seen cost up to 64 MB a page), named "Page N of M", with the page's words
+beside it for a screen reader. The pages scroll in one focusable region named
+for the file and its page count. A PDF past 8 MiB (the host's file preview
+limit), one that asks for a password, and one that cannot be parsed each say
+so and keep **Download**; past 10,000 pages (the host's PDF preview limit) the
+rest are not drawn. One worker serves every PDF. An open that takes longer
+than 20 seconds reads as unreadable, with **Download**, and a page that takes
+as long says it couldn't be drawn; either way the next PDF gets a new worker,
+so a file that never finishes cannot hold the next one, and the old worker
+ends once no PDF still open is on it. A drawing let go of while it waited is
+not counted against its worker. Any other kind opens a
+dialog that says Octant can't show it here and offers **Download** when the
+bytes can be read.
+
+Rationale for PDF.js over the platform's viewer: Chromium's PDF viewer is a
+plugin. It needs `plugins` on the app's window, an `object-src` the app's
+policy refuses, and a frame that is not sandboxed, and a PDF served in such a
+frame would sit beside the renderer's authority; none of that is allowed. PDF.js
+draws pages as pixels and runs nothing from the file: version 6 has no `eval`
+path, its scripting lives in a separate viewer sandbox Octant does not load, no
+annotation layer is drawn so no link is followed, XFA stays off, and
+WebAssembly is off so the policy needs no `wasm-unsafe-eval`. Its worker is a
+file the bundler emits on the app's own origin, which `worker-src 'self'`
+already admits, and the renderer and the worker load only when a PDF opens:
+the viewer's chunk is 448 KB (135 KB gzip) and the worker 1.18 MB, neither in
+the first load. The bundler drops the library's licence header from both, so
+its Apache-2.0 licence ships as `apps/web/public/PDFJS-LICENSE.txt`. Fonts a PDF does not embed are drawn with the computer's own,
+and CJK text whose character maps are not embedded may not draw, since no
+character-map files are shipped. The same dialog says "This window
+can't read the file." where no route reads it. A file the host no longer has reads
+"(unavailable)" on its chip and in the chip's name and opens to "Octant no
+longer has this file."; one whose read failed opens to "Octant couldn't read
+this file.". Neither says anything about the file's kind. No route opens an
+attachment in the system's default app, so none is offered.
 
 ### Quotes, recalled prompts and large pastes
 
@@ -1159,20 +1475,20 @@ title is made from them.
 
 ### Start and stay, and one prompt on several models
 
-On the Code start composer, ⌘↩ (Ctrl+↩) starts the thread and stays: the
-thread is created and its first turn started in the background, the window does
-not open it, and the composer is the next draft at once, keeping its Project,
-workspace and base branch, with a fresh branch name (maintainer decision,
-2026-11-26). Starts the composer stays on run one after another, and each
-adds its outcome to the list under the composer, with **Open** once the window
-lists the thread; a start that created nothing puts the prompt and its files
-back, while a thread that exists keeps its prompt in its own draft. A refused
-coordinator start does not open the thread either. Only the window's own Code
-start screen offers this (and several models, below), because only its create
-path can start a thread without opening it, on a named model; the paired
-to-do draft does not. The Chat and Work start composers do not start and stay
-yet: their create path opens the new thread and resets the draft as part of
-creating it, so ⌘↩ there sends as Enter does.
+On the Chat, Work and Code start composers, the other send (⌘↩, or ⌘⇧↩ whenever
+⌘↩ sends; [Composer behavior](#composer-behavior)) starts the thread and stays:
+the thread is created and its first turn started in the background, the window
+does not open it, and the composer is the next draft at once, keeping its
+Project (and, in Work, its working folder; in Code, its workspace and base
+branch, with a fresh branch name) (maintainer decision, 2026-11-26). Starts the
+composer stays on run one after another, and each adds its outcome to the list
+above the composer, with **Open** once the window lists the thread; a start
+that created nothing puts the prompt and its files back while the next draft has
+not begun, while a thread that exists keeps its prompt in its own draft. A
+refused coordinator start does not open the thread either. Only the window's own
+Chat, Work and Code start screens offer this (and several models in Code,
+below), because only their create paths start a thread without opening it; the
+paired to-do draft does not.
 
 Shift-click (or Shift+Enter or Shift+Space on a focused row) in the Code
 start composer's model picker adds a model beside the chosen one, up to four
@@ -1224,10 +1540,15 @@ draft was last saved or revised, including entries recovered from a closed
 window. Both actions are separate from send and the host's message queue. The
 list offers removal of an individual saved draft.
 
+On New thread the stash's save is **Save draft**, a button beside Send as well
+as the menu row and ⌘S: the draft is kept, listed in the sidebar's Drafts, and
+the composer is the next draft at once. The same menu offers **Discard draft**
+there. See [Start screen: New thread](start-screen.md#new-thread).
+
 ## Image preview
 
-An image attached in a composer, and an image on a sent message, is a button
-named "Preview <name>". It opens a modal lightbox on the shared dialog: one
+An image or video attached in a composer, and one on a sent message, is a
+button named "Open <name>". It opens a modal lightbox on the shared dialog: one
 frame 32px inside the window for every image, the image fitted inside it, its
 filename and size beneath, with "n of m" when the message has several. Arrow
 keys step between the images of that message or composer; Escape or a press
@@ -1237,94 +1558,138 @@ load, opening the thumbnail shows a message with how to try again.
 
 ## Model picker
 
-The compact model picker is one float with 12px corners. From the top: a row
-of icon tabs (Favorites, Recent, then one tab per provider showing its mark;
-the current tab has a quiet filled square behind its icon, and each tab's
-accessible name and tooltip are its name, a provider tab's being the
-provider's); the shared filled 32px search field, with no edge of its own; the model rows;
-a hairline and the Reasoning row; a hairline and the service-tier row. Sub-provider
-grouping stays as catalog chips under the search where a provider fronts several
-catalogs. The picker of a thread whose model can no longer
-change (a completed Work thread, which passes `locked`) keeps the name in the
-ordinary meta ink (the blanket disabled opacity left it at 2.11:1) and looks
-unpressable by its dimmed chevron, default cursor and absent hover; a picker
-disabled for any other reason, such as a running turn or no ready provider,
-keeps the ordinary disabled look.
+The compact model picker is one float with 12px corners. A provider rail runs
+down its leading edge, its hairline the frame's full height; beside it, from
+the top: a borderless search header (`Search models…`), the model rows, and a
+recessed settings footer. The rail holds Favorites (star) and Recent (clock),
+then one item per provider: its logo at 16px on a 28px face, the ghost hover
+fill, and the neutral selected fill on the open provider. A logo that is black
+or white by its owner's design (OpenAI's, Ollama's) draws in the rail's own
+ink, as the star and the clock do, never in a hue. An item shows no
+words; its name and tooltip name the account, so two accounts of one provider
+differ by name, and an account's chosen colour is a short bar under its logo,
+an identity mark and never a state. A provider that is not ready says its state
+in words in both, never by a dot ("Checking", "Not signed in", "Unavailable",
+"Incompatible", "Degraded", "Usage limit reached", "Near usage limit", "Not
+available in this thread"; a state and a usage limit that hold together are
+both said), and its logo is dimmed while it cannot run a turn now (not ready,
+at its usage limit, or not available in this thread); it is never hidden and
+never shown as ready. The tooltip adds the host's own sentence when it has one,
+and the item is described by that sentence too. Octant's item names the first
+of its endpoints that is not ready with that endpoint's state. The rail scrolls on its own when it is taller
+than the frame. Sub-provider grouping stays as catalog chips above the list
+where a provider fronts several catalogs. The picker of a thread whose model
+can no longer change (a completed Work thread, which passes `locked`) keeps the
+name in the ordinary meta ink (the blanket disabled opacity left it at 2.11:1)
+and looks unpressable by its dimmed chevron, default cursor and absent hover; a
+picker disabled for any other reason, such as a running turn or no ready
+provider, keeps the ordinary disabled look.
 
-A row is the menu's 28px row (44px with the account under the model): the
-provider's mark, the model name, and at the end the ⌘ digit as quiet meta text
-in a fixed right-aligned column, with the current model's check just before
-it. The current row carries a check, never a fill (maintainer request,
-2026-11-16); a row's star shows on hover, on focus,
-or once it is on. A mixed list (Favorites, Recent, a search) names the account
-under the model, since two accounts of one provider share a mark. The first
-nine choosable rows show "⌘1" to "⌘9", and while the picker is open that chord
-chooses the row; nothing is bound while it is closed. Typing a letter anywhere
-in the picker goes to the search field, the arrows walk the rows (Up from the
-first returns to the search field), and Enter chooses. A provider with more
-than five models shows the first five and a quiet "Show more" line (a search
-shows every match, and the chosen model is never left behind the fold); the
-list scrolls inside the frame.
+A row is the menu's 28px row (44px with the account under the model): mixed
+lists (search, Favorites, Recent, Octant Harness) lead each row with its
+provider's mark and name the account under the model; single-provider lists
+omit the repeated provider icon so model names scan cleanly. The chosen model
+is a check just before its right-aligned ⌘ digit hint and never a fill; hover
+and keyboard focus keep the menu's hover fill. A row's star shows on hover, on
+focus, or once it is on. The first nine choosable rows show "⌘1" to "⌘9", and
+while the picker is open that chord chooses the row; nothing is bound while it
+is closed. While it is open, **Show the next provider** and **Show the previous
+provider** (`Mod+Shift+ArrowDown` and `Mod+Shift+ArrowUp` by default) move the
+rail to the next or previous provider, Octant included and Favorites and Recent
+left out, wrapping at either end, and clear the search. `Mod+Shift+M` opens the
+picker from anywhere in the window, and `Mod+Shift+E` opens it with the
+keyboard on the Reasoning row (on the list when the model declares no levels;
+[Reserved keybindings](workspace-presentation.md#reserved-keybindings)). **Raise the effort
+level** and **Lower the effort level** move the Reasoning row one level without
+opening the picker, through the command a pick sends, and do nothing at either
+end or for a model without levels; they ship with no chord. Typing a letter
+anywhere in the picker goes to the search field, the arrows walk the rail and
+the rows (Up from the first row returns to the search field), and Enter
+chooses. A provider with more than five models shows the first five and a quiet
+"Show more" line (a search shows every match, and the chosen model is never
+left behind the fold); the list scrolls inside the frame with a soft bottom
+fade while more rows remain below the fold.
 
-The popup is one fixed frame, 360px wide
-and 376px tall (shorter only when the window is; it holds the rail, the search,
-five rows with "Show more" and the two controls with no blank band, and a
-longer list scrolls), opening 4px above its
-trigger with its edge aligned to the trigger's end: switching Favorites,
-Recent or a provider, an empty or short list, Show more, a search, and
-choosing a model or a setting never resize or move it or its trigger. The
-Reasoning and service-tier rows are always there for a picker whose caller can
-set model options, so the frame does not depend on the model. Reasoning is a
-segmented control of the levels the model declares, least to most, whose
-segments size to their words so six levels (Low to Ultra) all read in full, with the
-chosen level in the primary ink on a raised segment, and the setting's name
-("Reasoning", or the provider's "Effort") on the left with the chosen level on
-the right, "Default" while none is chosen (maintainer request, 2026-11-29: the
-head named the model, which the trigger already says); pressing the chosen
-level again returns to the provider's default, and a chosen level shows at
-once, in the segment and the head, and never snaps back while it saves. A
-model with no levels keeps the row as one quiet meta line saying so, on the
-track's height. The tier row is a segmented "Standard | Fast" (the provider's
-own names, with a bolt on the fast one); a model with no faster tier keeps the
-row as one quiet meta line, "This model has no faster tier.", never a dimmed
-button that looks pressable. The mode menu and
+The popup is one fixed frame, 380px wide and 392px tall, shorter only where the
+window leaves it less room. It is the same size whatever it lists: a provider
+with three models leaves room under them, a longer list scrolls inside the
+frame, and the rail scrolls on its own, so opening the picker, changing
+provider, searching and choosing a model or a setting never resize it and the
+rail's items and the trigger stay where they are (maintainer request,
+2026-12-09). It opens 4px above its trigger on follow-up composers (aligned to
+the trigger's start) and below on start screens (aligned to the trigger's end),
+with the chosen model in view: a chosen row outside the list's visible box, or
+under its fade, is scrolled to the list's middle. A frame as tall as its
+content was built first and dropped: it was a different size for each
+provider's list, and it grew under the pointer when a longer list replaced a
+shorter one.
+
+The footer holds one 32px row per setting the model has, and a model with no
+settings has no footer; a setting the model lacks has no row and no sentence in
+its place. A row is the setting's name on the leading edge and its value and a
+chevron on the trailing edge, and opens a menu of that setting's choices with a
+check on the chosen one; every choice is in that menu without scrolling.
+Reasoning is such a row, named by the provider ("Reasoning", "Effort",
+"Thinking"), its menu **Default** then the levels the model declares, least to
+most. **Default** asks for no level, so the provider runs at its own default;
+the row, its menu and the composer's trigger say that one word. A chosen value
+shows at once without snapping back while it saves. When a model offers a
+faster tier alongside standard (`priority` or `fast`), the tier is a switch on
+the same 32px row (**Priority speed** or **Fast mode** with a lightning icon
+and an `OctantSwitch`, its tooltip "Faster tokens when available"); any other
+set of tiers is a row and menu like the rest. The composer's trigger reads
+"Model · Level": the model's name in the text ink, then a middle dot and the
+level in the meta ink, on one line, the name truncating first; a model with no
+reasoning levels reads its name alone, and a picker that cannot set options
+(Settings, a role's model) names only a level someone chose. The mode menu and
 the other composer-row menus open above their button and never over it.
 Choosing a model keeps the menu open, since the
 reasoning level beneath is often the next choice. Explicit model and reasoning choices are remembered
 locally for new threads; model settings are keyed by provider/model and restored only
 while supported. Existing thread selections remain authoritative. The same picker
 shows every declared model setting in Chat, Work, and Code. Paired model families
-show Lead and Sidekick selectors above the Reasoning row, drawn from available catalog entries; choosing
+show Lead and Sidekick rows above the Reasoning row, drawn from available catalog entries; choosing
 one preserves the other choice and carries still-supported explicit effort and
 speed settings. Devin's Speed is the tier row, Standard and Fast where the CLI
-supports Fast Mode. Any other declared choice is a select above the Reasoning row. The settings area
+supports Fast Mode. Any other declared choice is a row and menu above the Reasoning row. The settings area
 scrolls within the bounded popup at narrow or short viewport sizes.
 Model choices and settings wait for an asynchronous model change to finish before
 accepting another edit, so the next configuration choice uses the confirmed pairing.
 
 ## Mode menu
 
-The mode control in the row under the box is one icon per mode, and Full
-access alone adds its word, in the warning ink. Its name and tooltip say the
+`Mod+Shift+A` opens this menu from anywhere in the window, on the composer in
+front; on a Code start composer `Mod+Shift+X` opens Where and `Mod+Shift+G`
+opens Where on its Start from list (Where alone while This checkout is chosen;
+[Reserved keybindings](workspace-presentation.md#reserved-keybindings)). The person still
+picks.
+
+The mode control in the composer bar always pairs its semantic icon with the
+current mode's label and a subtle chevron (`Auto`, `Ask first`, `Accept edits`,
+`Plan`, `Full access`, plus `· Strict` when Strict is active); Full access takes
+the danger ink (or the strong ink when sandboxed). Its name and tooltip say the
 mode and what it does, and that a wider mode applies from the next message
-while a running turn keeps a narrower one. Its menu opens above the button at
-the foot of a thread and below it on a start screen, its end on the button's
-end, so it opens over the composer it belongs to; it is as wide as its longest
-line and never wider than that composer. The menu reads, from the top
+while a running turn keeps a narrower one. Its menu is a compact 332px float
+opening above the button at the foot of a thread (aligned to the trigger's
+start) and below it on a start screen (aligned to the trigger's end), never
+wider than the composer. The menu reads, from the top
 ([DESIGN.md: Menus](../../DESIGN.md#menus)):
 
-- An **Approvals** caption, then one choice row per mode in picker order, its
-  name and then what it does on the same line, with a check on the chosen one:
-  **Auto · Recommended** ("The provider's reviewer approves each action." or
-  "Octant Shield approves, and asks when unsure."), **Ask first** ("Asks
-  before commands and edits"), **Accept edits** ("Edits freely, asks before
-  commands"), **Plan** ("Read-only: no commands or edits") and **Full access**
-  ("No sandbox or prompts, still recorded"). A mode the thread cannot use stays
-  listed and disabled, with its reason in place of its line (Auto where no
-  reviewer can run, a level the host's platform refuses). On Windows a level
-  below Full access adds the line that the provider's own approvals decide. The
-  modes offered, their order and which are enabled are the thread's, as before:
-  a coordinator proposal caps them at the level it requested.
+- An **Approvals** caption, then one two-line choice card per mode in picker
+  order, each with a leading semantic icon (a bolt in the danger ink on **Full
+  access**), bolded title (with a quiet **Recommended** pill badge on **Auto**
+  when supported), wrapped description beneath, subtle active fill, and a
+  trailing check on the chosen one: **Auto** ("The provider's reviewer approves
+  each action." or "Octant Shield approves, and asks when unsure."), **Ask
+  first** ("Asks before commands and edits"), **Accept edits** ("Edits freely,
+  asks before commands"), **Plan** ("Read-only: no commands or edits") and
+  **Full access** ("No sandbox or prompts, still recorded"). A mode the thread
+  cannot use stays listed and disabled, with its reason in place of its line
+  (Auto where no reviewer can run, a level the host's platform refuses). On
+  Windows a level below Full access adds the line that the provider's own
+  approvals decide. The modes offered, their order and which are enabled are the
+  thread's, as before: a coordinator proposal caps them at the level it
+  requested.
 - Under a rule, **Strict** as a switch row (**Legacy sandbox** for a retained
   legacy choice), with one line saying where the thread's value comes from, as
   the host reports it: "Set for this thread", "From this Project", "From
@@ -1335,12 +1700,13 @@ line and never wider than that composer. The menu reads, from the top
   case phase 1 does not admit) takes the line instead, and the switch cannot be
   turned on there; turning an inherited Strict off is always allowed. The
   switch writes on or off for the thread.
-- Then plain rows: **Use Project's Strict preference**, which returns the
-  thread to the inherited value, shown while the thread sets its own (and
-  while the host has not yet said where the value comes from); **Use Strict protections instead of the legacy
-  sandbox** with a legacy choice; **Configure protections…** where the window
-  offers the panel; and, for a thread started under a profile, the caption
-  "Started under" the profile.
+- Plain rows: **Use Project's Strict preference**, which returns the thread to
+  the inherited value, shown while the thread sets its own (and while the host
+  has not yet said where the value comes from); **Use Strict protections instead
+  of the legacy sandbox** with a legacy choice; under a rule, **Configure
+  protections…** with a leading sliders icon and trailing chevron where the
+  window offers the panel; and, for a thread started under a profile, the
+  caption "Started under" the profile.
 
 A pick is the thread's mode from then on; the first Full access pick shows the
 one-time warning, and the host journals the choice and decides what it may do.
@@ -1348,12 +1714,12 @@ First run describes each mode in the same words.
 
 ## Context meter
 
-The context meter is a circular composer control, not a dock tab: a 16px
-gauge with a full track and a 2px round-capped arc filled clockwise from
-twelve o'clock by the used share. It is the one composer mark that carries
-colour in every style: the arc is the palette's amber with its track a faint
-step of the same hue, and from 80% the ring turns red, so how full the window
-is reads at a glance. It
+The context meter is a compact composer control, not a dock tab: a 14px
+circular gauge with a full track and a 2px round-capped arc filled clockwise
+from twelve o'clock by the used share, paired with the rounded tabular
+percentage (`21%`) whenever a window share is known. While healthy (`< 80%`)
+the ring stays calm monochrome meta ink; warning alerts step it to the strong ink,
+and from 80% used or exhausted it turns danger red. It
 opens an opaque 320px popover: a header with the used and
 maximum figures and share, one 4px segmented bar whose empty track is the free
 space, a breakdown folded behind a chevron each time the popover opens, the
@@ -1455,7 +1821,7 @@ unchanged, and task rows never count as tool calls or steps.
 
 A person who wants the list in view whatever they scroll to can open the
 **Tasks** tool from the side panel's + ([Workspace: Right dock and bottom
-panel](workspace.md#right-dock-and-bottom-panel)). It is never opened for them.
+panel](workspace-presentation.md#right-dock-and-bottom-panel)). It is never opened for them.
 It shows the thread's newest task list, the same one the transcript shows (read
 from the thread's own view, so the two never disagree), kept open whether or
 not the turn runs, with the same header and wording rules; a thread whose view
@@ -1495,13 +1861,35 @@ host's current version; conflicting edits refresh the list and preserve the
 person's unsent text. A failed enqueue leaves the draft and attachments in the
 composer. Reopening a thread reads the accepted queue from the host without
 resending it. Queue controls remain keyboard accessible and wrap at narrow
-widths. Steering goes through the queue's own send.
+widths. Steering goes through the queue's own send. A message sent now (steered,
+or sent as the next turn) closes the thread's waiting [secret
+card](#secret-cards) when its sender may answer an approval card there; a
+message kept for the next turn, or sent into a paused or held queue, closes
+none. In Work and Code it also declines every approval card the thread shows,
+on the computer and on the phone, each through its own Deny; the first whose
+runtime takes a reason gets the message as its reason, and a message the
+runtime took that way is not sent again, though it still closes the waiting
+secret card, as a reason the runtime took from the card's own field does.
+Otherwise the message follows the
+declines once. A message with files or added context passes no reason. If a
+denial is refused, a new approval arrives meanwhile, or the draft changed,
+nothing is sent and the message stays. Send now on a queued message does the
+same. A message kept for the next turn or sent into a paused or held queue, a
+queued message the queue sends later, a routine and a host service decline
+nothing.
 
 Settings › General › Composer › **While a turn runs** chooses, for this client
 only, what a Work or Code message sent during a turn does: **Steer** (the
 default) offers it to the running turn where its runtime steers, **Queue**
-keeps it for the next turn (maintainer decision D1, 2026-11-26). ⌘↩ (Ctrl+↩)
-does the other for one message. The host never learns the setting; each
+keeps it for the next turn (maintainer decision D1, 2026-11-26). The other
+send (⌘↩, or ⌘⇧↩ whenever ⌘↩ sends) does the other for one message. In a Work
+or Code thread's composer, **Send the first queued message now**
+(`Mod+Shift+Enter` by default) sends the first message **Send now** could send,
+through the same command; with none, the chord is the other send. **Edit the
+last queued message** (`Alt+ArrowUp`, with the caret at the start of the prompt)
+opens Edit on the last message that can be edited, with the keyboard in it;
+otherwise the key moves the caret as before. Both are remappable in Settings ›
+Keybindings. The host never learns the setting; each
 message it holds says only whether it waits ("Waits for the next turn" in the
 queue). A message sent to steer while an earlier one waits goes into the
 running turn ahead of it; the waiting ones keep their order for the next turn.
@@ -1545,7 +1933,10 @@ the next turn.
 
 On the paired phone, a Work or Code thread's composer stays editable while a
 turn runs; what the person sends then joins the host's queue and waits for
-that turn to end, since the host never steers a paired device's message. The
+that turn to end, since the host never steers a paired device's message
+([Drafts and accepted messages](thread-data.md#drafts-and-accepted-messages)
+says why, and why a decline reason from the device still reaches the agent
+with its denial). The
 queue shows above the phone's composer, and each message the host still holds
 unsent can be edited, removed or sent now there. A paired device's message
 still never steers, so on the phone Send now moves it to the front for the
@@ -1683,7 +2074,7 @@ navigation notice, which every live step of any Code turn raises. A turn the
 runtime starts by itself on the idle thread opens with the host's line
 `The agent started this turn by itself after background work it was running
 reported.` in place of a person's message. The rules are in
-[Provider runtimes](provider-runtimes.md#background-commands-and-runtime-started-turns)
+[Provider runtimes](runtime-claude.md#background-commands-and-runtime-started-turns)
 and, for a watch, [Architecture: Modes, Watch](../architecture.md#modes-chat-work-and-code).
 The host answers the host person's own paired device too, but a paired browser
 and the phone do not draw the row yet.
@@ -1699,7 +2090,7 @@ card's quiet monospace well under the sentence, keyboard-focusable and
 scrolling inside the card past 18rem so the answers stay in reach, then "This
 turn ends; the next one runs at" the level it returns to, with **Keep
 planning** first and **Approve plan ·** that level last. The rules are in
-[Provider runtimes](provider-runtimes.md#plan-mode-as-level-changes).
+[Provider runtimes](runtime-claude.md#plan-mode-as-level-changes).
 
 The phone draws the same block on a Work thread's screen, above the
 thread's level: the label, the agent's sentence, the plan whole in a
@@ -1758,7 +2149,7 @@ row. Once the thread has a message the row is gone. A thread started from a
 session shows, in the same place, its details row: **Continues a session
 started outside Octant**, the session's own id in monospace (cut with an
 ellipsis at a narrow width, whole on hover), and **Copy**. The rules are in
-[Provider runtimes](provider-runtimes.md#sessions-started-outside-octant).
+[Provider runtimes](runtime-claude.md#sessions-started-outside-octant).
 
 ## Credential requests
 
@@ -1783,6 +2174,10 @@ While the host cannot be reached no card is offered, rather than a stale one, an
 the end of the conversation says the status is unavailable and Octant is
 reconnecting.
 The card is not an administrator-password dialog and is not a saved sign-in.
+Paired browsers (and desktop paired-computer views) reuse this Sign-in card for
+a host-person-paired Full session, and the phone app shows the same card with
+biometric confirmation before submitting; restricted, read-only, and guest
+sessions are never offered it.
 
 ### Secret cards
 
@@ -1792,10 +2187,16 @@ in the stack above a Code or Work thread's composer
 as the question with its reason; where the agent named a setup page, an outline
 button named **Open** and the page's host, with its whole address under it in
 monospace; then one row of the source picker and the input with its show button,
-or with several fields their labelled inputs stacked. The foot holds, at its
+or with several fields their labelled inputs stacked. A purpose-bound handle
+request adds a host-owned note naming its target (for `browser-type-secret`,
+the exact bound origin such as `Octant types this only into https://staging.example.com.`;
+for `computer-type-secret`, `Octant types this only into a password field on this Mac.`;
+for `webhook-signing-secret`, the webhook endpoint). The foot holds, at its
 start, a quiet line with a shield that says what can read the secret and for how
-long, and the **Keep for** picker; at its end **Decline**, then **Save securely**
-in the ink, never inside a field's row. An account password adds a warning that it unlocks
+long (for `environment` delivery, that Octant passes it only as a variable to
+commands with no file on disk), and the **Keep for** picker; at its end
+**Decline**, then **Save securely** in the ink, never inside a field's row. An
+account password adds a warning that it unlocks
 the whole computer and that Octant cannot fill in a system dialog. The source
 picker shows only where there is a choice: a value, a 1Password item or a
 remembered secret of the same name. A 1Password source takes a typed `op://`
@@ -1813,9 +2214,10 @@ is kept exactly and shown as their number, with a control to clear it; one longe
 than 4,096 characters is not pasted, and the card says so. An outcome that is not known
 says so, and nothing is sent twice. A value too short to hide, if a command prints
 it, says so before it is sent. A refusal stays on the open card with what to do.
-An answered card leaves the stack, and one quiet line with its title and **Saved
-securely** or **Declined** stays at the end of the conversation until its turn
-ends. A narrow card gives the answers a row of their own under the privacy line,
+An answered or closed card leaves the stack, and one quiet line with its title
+and **Saved securely**, **Declined** or **Closed** stays at the end of the
+conversation until its turn ends. A message sent now on the thread closes a
+waiting card, and what was typed into it is not kept. A narrow card gives the answers a row of their own under the privacy line,
 and only a very narrow one drops Keep for under it too. A card never times out. The phone's card has the same parts in the phone's own
 controls, asks for the phone's confirmation before Save, takes a value of one line,
 and offers no 1Password. A paired browser, and the desktop app viewing another
@@ -1853,7 +2255,9 @@ apply to them unchanged. If first-turn startup fails after the task opens, the
 provisional prompt is withdrawn and its text returns to the composer with the
 refusal reason. Cross-Project
 notices appear once beside the active draft composer, with a separate-window
-action when available, as one of the composer's notice cards above the box. A note that stays until
+action when available, as one of the composer's notice cards above the box; with
+no composer in the active pane (a Browser or Canvas tab, or no pane) they are a
+notice in the window's notice stack, at the top centre (maintainer request, 2026-12-10). A note that stays until
 the person acts is a card too; only a state its surface marks as passing is the
 quiet line.
 A notice card is a card above the composer, as wide as the box and 8px above
@@ -1916,6 +2320,18 @@ others for the Project files their launches hold until then, and Codex for
 `.codex/config.toml`, which refuses its Strict thread until allowed. The host's
 answer and the entries it reads are in
 [Architecture: Key providers run as themselves](provider-registry.md#driver-policy-catalog-and-accounts).
+
+## When the host is out of reach
+
+A lost connection to this computer's host is said once, by the window, in its
+notice stack at the top centre: "Can't reach this computer. Reconnecting. Your
+drafts are kept.", with **Retry now**, which tries the host through every open
+pane (maintainer request, 2026-12-10). The thread panes dim and stay as
+interactive as they were; no pane repeats the sentence. When the host answers,
+the stack says "Reconnected" for four seconds. A pane that closes or changes to a screen with no thread during the outage
+withdraws without that message, since the host has not answered. A thread on
+another computer, including one on a paired computer, says its own loss in its pane, as one notice above the transcript with **Retry
+now**; Chat, Code and Work each offer it (Work's restarts its transcript read).
 
 ## Turn menu panels
 
@@ -1988,7 +2404,7 @@ so the driver keeps the session's list, applies each call's result (the
 runtime assigns ids and returns them only there), and restates the whole list
 after each; a resumed session's first turn opens with the list Claude stored
 for it (maintainer decision, 2026-11-14;
-[Provider runtimes](provider-runtimes.md#claude-code) owns the detail).
+[Provider runtimes](runtime-claude.md) owns the detail).
 
 `task-progress` adds or updates one task. Because every one of these providers
 restates its whole plan, each restatement ends with a `task-list` event naming

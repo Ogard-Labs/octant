@@ -1,8 +1,22 @@
-/* The rail's usage rings and their cards, loaded with them after the window. The
-   arc is the meta ink, so a healthy plan is as quiet as the rail's icons. */
+/* The rail's one usage ring, round the person's face, and its card, loaded
+   after the window. The arc takes the provider's hue, set on the frame as
+   `--rail-usage-hue`; a provider with none keeps the meta ink, so its healthy
+   plan is as quiet as the rail's icons. Only a reached limit takes the warning
+   ink, on the track, whatever the provider. The ring is
+   32px in the 36px face: its 2px stroke ends 2px inside the face and stands
+   2px clear of the 24px avatar, which keeps its own size. */
+.rail-usage-ring__frame {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  pointer-events: none;
+}
+
 .rail-usage-ring {
-  width: 26px;
-  height: 26px;
+  width: 32px;
+  height: 32px;
   fill: none;
   stroke-width: 2;
   transform: rotate(-90deg);
@@ -13,17 +27,22 @@
 }
 
 .rail-usage-ring__arc {
-  stroke: color-mix(in oklab, var(--oct-fg) 50%, transparent);
+  stroke: var(--rail-usage-hue, color-mix(in oklab, var(--oct-fg) 50%, transparent));
   stroke-linecap: round;
 }
 
 .rail-usage-ring[data-level="near"] .rail-usage-ring__arc {
-  stroke: var(--oct-warn-fg);
+  stroke: var(--rail-usage-hue, var(--oct-fg-strong));
+}
+
+/* Mono keeps the glyphs but not the hues: the ring goes back to the inks. */
+:root[data-octant-style="mono"] .rail-usage-ring {
+  --rail-usage-hue: initial;
 }
 
 /* Held back, so an empty ring cannot read as a full one. */
 .rail-usage-ring[data-level="spent"] .rail-usage-ring__track {
-  stroke: color-mix(in oklab, var(--oct-danger-fg) 55%, transparent);
+  stroke: color-mix(in oklab, var(--octant-warning-text) 55%, transparent);
 }
 
 .rail-usage-card {
@@ -34,6 +53,26 @@
   max-height: calc(var(--available-height, 100vh) - 2 * var(--oct-space-3));
   overflow-y: auto;
   gap: var(--oct-space-3);
+}
+
+/* The Usage button's card: every account's card in one column, a hairline
+   between them. The column scrolls as one, so each card gives up its own
+   height cap and scroll. */
+.rail-usage-cards {
+  display: grid;
+  max-height: calc(var(--available-height, 100vh) - 2 * var(--oct-space-3));
+  overflow-y: auto;
+  gap: var(--oct-space-3);
+}
+
+.rail-usage-cards > .rail-usage-card {
+  max-height: none;
+  overflow: visible;
+}
+
+.rail-usage-cards > .rail-usage-card + .rail-usage-card {
+  padding-top: var(--oct-space-3);
+  border-top: 1px solid var(--oct-hairline);
 }
 
 .rail-usage-card__title {
@@ -48,11 +87,11 @@
 }
 
 .rail-usage-card__window[data-level="near"] {
-  --rail-usage-level: var(--oct-warn-fg);
+  --rail-usage-level: var(--oct-fg-strong);
 }
 
 .rail-usage-card__window[data-level="spent"] {
-  --rail-usage-level: var(--oct-danger-fg);
+  --rail-usage-level: var(--octant-warning-text);
 }
 
 .rail-usage-card__head {

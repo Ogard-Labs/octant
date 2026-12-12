@@ -41,6 +41,17 @@ import {
   type ConnectorAccessRequest,
   type ConnectorAccessView,
 } from "@octant/contracts/extension-rpc";
+import {
+  CONNECTOR_APP_CALL_PAYLOAD_MAX_BYTES,
+  decodeConnectorAppHostRequest,
+  decodeConnectorAppToolCallRequest,
+  type ConnectorAppHostOutcome,
+  type ConnectorAppHostRequest,
+  type ConnectorAppToolCallOutcome,
+  type ConnectorAppToolCallRequest,
+} from "@octant/contracts/connector-apps";
+import type { ConnectorAppRequests } from "./extensions/connectorAppRequests";
+import type { ConnectorAppToolCalls } from "./extensions/connectorAppToolCalls";
 import type { McpSignInDeviceBinding } from "./extensions/mcpServerSignIn";
 import type { ThreadMcpSignInRequest } from "./extensions/threadMcpSignIn";
 import { isAbsolute } from "node:path";
@@ -59,6 +70,7 @@ import type { LocalPluginImportReceiptStore } from "./extensions/localPluginImpo
 import type { ExtensionToolApprovalAnswerer } from "./extensions/extensionToolApprovalService";
 import type { DiscoveredServerRefusal } from "./extensions/agentToolingDiscovery";
 import { UserAddedMcpServerError } from "./extensions/userAddedMcpServers";
+import { REMOTE_DEFAULT_RESPONSE_MAX_BYTES } from "./remoteRoutePolicy";
 
 export interface ExtensionRouteService {
   snapshot(): ExtensionSnapshot;
@@ -182,6 +194,11 @@ export function createExtensionRouteHandler(options: {
   /** The Project of a Code or Work thread; undefined for any other thread, such as a Chat thread. */
   readonly codeOrWorkThreadProjectId?: (threadId: string) => string | undefined;
   /**
+   * Records that someone other than a local window answered a prompt in this
+   * thread's running turn, so the turn's finish-wait keeps its card.
+   */
+  readonly answeredElsewhere?: (threadId: string) => void;
+  /**
    * Remembered tool approvals, for a local window to read and take away.
    * There is deliberately no way to add one here: a grant is recorded only
    * by answering a prompt through `toolApprovals`.
@@ -194,6 +211,10 @@ export function createExtensionRouteHandler(options: {
     request: ConnectorAccessRequest,
     actor: EventActor,
   ) => Promise<ConnectorAccessView>;
+  /** A connector app's page asking for one of its server's tools, through approvals. */
+  readonly appToolCalls?: ConnectorAppToolCalls;
+  /** A connector app's page reading its server, writing a note, sending a message or saving. */
+  readonly appRequests?: ConnectorAppRequests;
 }): (request: Request) => Promise<Response | undefined> {
   const now = options.now ?? Date.now;
   const maximumBodySize = options.maxRequestBodySize ?? 1_048_576;
@@ -331,6 +352,74 @@ export function createExtensionRouteHandler(options: {
         return response(failure("failed", "Connection access could not be updated."), 500, origin);
       }
     }
+    if (url.pathname === "/api/extensions/app-tool-calls") {
+      if (options.appToolCalls === undefined) {
+        return response(
+          failure("unauthorized", "Connector app calls are unavailable."),
+          401,
+          origin,
+        );
+      }
+      // The input is JSON text inside the JSON body, so escaping may double it.
+      const body = await readBody(request, 3 * CONNECTOR_APP_CALL_PAYLOAD_MAX_BYTES);
+      if (body.kind === "too-large") {
+        return response(failure("invalid", "Extension request is too large."), 413, origin);
+      }
+      let call: ConnectorAppToolCallRequest;
+      try {
+        if (body.kind !== "ok") throw new Error("invalid");
+        call = decodeConnectorAppToolCallRequest(body.value);
+      } catch {
+        return response(failure("invalid", "The app's call is invalid."), 400, origin);
+      }
+      // The request stays open while an approval waits; the view going away
+      // aborts it, which withdraws the ask.
+      const outcome = await options.appToolCalls(
+        {
+          scopeId: principalContext.scopeId,
+          actsAsHostPerson: principalActsAsHostPerson(principalContext.principal),
+        },
+        call,
+        request.signal,
+      );
+      return response(outcome, 200, origin);
+    }
+    if (url.pathname === "/api/extensions/app-requests") {
+      if (options.appRequests === undefined) {
+        return response(
+          failure("unauthorized", "Connector app requests are unavailable."),
+          401,
+          origin,
+        );
+      }
+      // Embedded file bytes and text come inside the JSON body, so escaping may double them.
+      const body = await readBody(request, 3 * CONNECTOR_APP_CALL_PAYLOAD_MAX_BYTES);
+      if (body.kind === "too-large") {
+        return response(failure("invalid", "Extension request is too large."), 413, origin);
+      }
+      let asked: ConnectorAppHostRequest;
+      try {
+        if (body.kind !== "ok") throw new Error("invalid");
+        asked = decodeConnectorAppHostRequest(body.value);
+      } catch {
+        return response(failure("invalid", "The app's request is invalid."), 400, origin);
+      }
+      // A message or a save stays open while its ask waits; the view going
+      // away aborts it, which withdraws the ask. Anything but a local window
+      // is answered through the gateway, so a save is held to its bound.
+      const outcome = await options.appRequests(
+        {
+          scopeId: principalContext.scopeId,
+          actsAsHostPerson: principalActsAsHostPerson(principalContext.principal),
+          ...(principalContext.principal.kind === "local-window"
+            ? {}
+            : { answerMaxBytes: REMOTE_DEFAULT_RESPONSE_MAX_BYTES }),
+        },
+        asked,
+        request.signal,
+      );
+      return response(outcome, 200, origin);
+    }
     if (url.pathname === "/api/extensions/tool-approvals") {
       if (options.toolApprovals === undefined) {
         return response(
@@ -375,10 +464,10 @@ export function createExtensionRouteHandler(options: {
         // prompt only in a Project the member's Act item names, read at this
         // answer. A prompt it may not answer is refused by the service anyway,
         // and Chat is not held to the Act item.
+        const prompt = options.toolApprovals
+          .list(answerer)
+          .find((listed) => String(listed.approvalId) === String(decision.approvalId));
         if (principalIsHubIntroduced(principalContext.principal)) {
-          const prompt = options.toolApprovals
-            .list(answerer)
-            .find((listed) => String(listed.approvalId) === String(decision.approvalId));
           const projectId =
             prompt === undefined
               ? undefined
@@ -390,6 +479,9 @@ export function createExtensionRouteHandler(options: {
           if (refusal !== undefined) {
             return response(failure("unauthorized", refusal), 403, origin);
           }
+        }
+        if (prompt !== undefined && answerer.kind !== "local-window") {
+          options.answeredElsewhere?.(String(prompt.threadId));
         }
         const accepted = options.toolApprovals.decide(answerer, decision);
         return response({ accepted }, accepted ? 200 : 409, origin);
@@ -1219,7 +1311,9 @@ function response(
     | ConnectorAccessView
     | McpServerConnectionListing
     | McpServerReconnectResult
-    | ExtensionProjectPinListing,
+    | ExtensionProjectPinListing
+    | ConnectorAppToolCallOutcome
+    | ConnectorAppHostOutcome,
   status: number,
   origin: string | null,
 ) {

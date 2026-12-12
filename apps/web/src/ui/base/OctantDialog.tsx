@@ -9,6 +9,7 @@ import {
 } from "../shadcn/dialog";
 import { cn } from "../shadcn/utils";
 import { DialogPresenceContext } from "./OctantDialogPresence";
+import { useDocumentOverlayFlag } from "./documentOverlayAttributes";
 import { useLeavingFocus } from "./useLeavingFocus";
 
 export interface OctantDialogProps {
@@ -22,6 +23,8 @@ export interface OctantDialogProps {
   readonly onClose: () => void;
   readonly open: boolean;
   readonly popupId?: string;
+  /** Mounts the dialog here instead of in `body`; an element outside the page's own tree. */
+  readonly portalContainer?: HTMLElement | null;
   readonly restoreFocus?: RefObject<HTMLElement | null>;
 }
 
@@ -33,6 +36,7 @@ export function OctantDialog(props: OctantDialogProps) {
   // what is leaving is still there to be seen.
   const presence = useContext(DialogPresenceContext);
   const open = props.open && presence.open;
+  useDocumentOverlayFlag("octantDialogOpen", open);
   const release = useRef<(() => void) | undefined>(undefined);
   useLayoutEffect(() => {
     if (open) release.current ??= presence.hold();
@@ -71,7 +75,9 @@ export function OctantDialog(props: OctantDialogProps) {
       }}
       open={open}
     >
-      <DialogPortal>
+      <DialogPortal
+        {...(props.portalContainer == null ? {} : { container: props.portalContainer })}
+      >
         {/* A dialog that is leaving is only there to be seen. Its scrim and its
             controls take no press and no key, so the page under it answers at
             once and a second press cannot repeat what the first one did. */}

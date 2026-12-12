@@ -1018,6 +1018,7 @@ export function useShellController(options: ShellControllerOptions) {
     surface: WorkspaceSurfaceKind,
     targetPaneId: PaneId,
     browserContextId?: BrowserContextId,
+    browserThreadId?: BrowserThreadId,
   ): Promise<boolean> {
     const latest = committedShell.current;
     if (latest === undefined) return false;
@@ -1027,7 +1028,9 @@ export function useShellController(options: ShellControllerOptions) {
     const tab = surfaceTab(
       surface,
       mode,
-      boundThreadId(pane.surface),
+      surface === "browser"
+        ? (browserThreadId ?? boundThreadId(pane.surface))
+        : boundThreadId(pane.surface),
       sideChatSource(pane.surface),
       browserContextId,
     );
@@ -2707,6 +2710,7 @@ function boundThreadId(surface: WorkspaceTab): BrowserThreadId | undefined {
   ) {
     return undefined;
   }
+  if (surface.threadId === undefined) return undefined;
   return surface.threadId as unknown as BrowserThreadId;
 }
 
@@ -2729,6 +2733,7 @@ function sideChatSource(surface: WorkspaceTab): SideChatSource | undefined {
   ) {
     return undefined;
   }
+  if (surface.threadId === undefined) return undefined;
   let threadId: MentionableThreadId;
   try {
     threadId = decodeMentionableThreadId(String(surface.threadId));

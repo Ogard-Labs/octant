@@ -21,7 +21,15 @@ import {
   decodeSiblingThreadReference,
 } from "@octant/contracts";
 import { HubMemberId as HubMemberIdSchema } from "@octant/contracts";
+import type {
+  ProjectCrossProjectThreadReads,
+  ProjectProviderPolicy,
+  ProviderExecutionPolicy,
+  WorkAccess,
+} from "@octant/contracts";
 import { Schema } from "effect";
+import { clampWorkAccess, workAccessWithin } from "./guardrailPolicy";
+import { effectiveProjectProviderPolicy } from "./projectProviderPolicy";
 
 const decodeHubMemberId = Schema.decodeUnknownSync(HubMemberIdSchema);
 
@@ -41,6 +49,15 @@ const decodeHubMemberId = Schema.decodeUnknownSync(HubMemberIdSchema);
  */
 export const SIBLING_THREAD_UNREACHABLE = "That thread cannot be read from this thread.";
 
+/**
+ * The one sentence every thread action refuses with when its target is
+ * outside what the caller may act on: an unknown reference, a Chat thread, a
+ * Project the window cannot reach, one whose provider rule does not admit the
+ * caller, and one whose person turned agents from other Projects off all read
+ * the same, so a refusal never confirms that a thread exists.
+ */
+export const SIBLING_THREAD_UNACTIONABLE = "That thread cannot be changed from this thread.";
+
 /** Whether the caller asks for status (`list`, `wait`) or transcript text (`read`). */
 export type SiblingThreadReadDepth = "status" | "text";
 
@@ -51,9 +68,9 @@ export interface SiblingThreadCaller {
   readonly projectId: ProjectId | undefined;
   readonly mode: OctantMode;
   /**
-   * True only for turns started by a person (local window or person-paired
-   * device) and a coordinator's own turns. Absent or false holds the caller to
-   * its own Project (routines, message wakes, delegated work, outside agents).
+   * True for every running Work and Code turn on this host: a person's, a
+   * routine's, a message wake's, a launched thread's. Absent or false holds
+   * the caller to its own Project (outside agents).
    */
   readonly widerView?: boolean;
   /**
@@ -86,10 +103,28 @@ export interface SiblingThreadFacts {
    */
   readonly providerRuleAdmitsCaller?: boolean;
   /**
-   * Whether the person enabled "Agents in other Projects may read threads here"
-   * on the target Project. Off (false/undefined) by default.
+   * Whether "Agents in other Projects may read and work with threads here" is
+   * on for the target Project, as {@link crossProjectThreadsOpen} reads it.
    */
   readonly crossProjectThreadReadsEnabled?: boolean;
+}
+
+/**
+ * Whether agents in other Projects on this host may read and act on the
+ * threads of a Project. The person's explicit choice wins. Never set, it is on,
+ * except on a Project that carries a provider rule: that Project stays closed
+ * until its person turns the switch on, because of the hard line that nothing
+ * leaves unless the person sent it or chose where it goes, and a caller from
+ * another Project is a destination the rule's person never chose.
+ */
+export function crossProjectThreadsOpen(project: {
+  readonly crossProjectThreadReads?: ProjectCrossProjectThreadReads | undefined;
+  readonly providerPolicy?: ProjectProviderPolicy | undefined;
+}): boolean {
+  if (project.crossProjectThreadReads !== undefined) {
+    return project.crossProjectThreadReads === "enabled";
+  }
+  return effectiveProjectProviderPolicy(project).mode === "all";
 }
 
 /**
@@ -98,8 +133,9 @@ export interface SiblingThreadFacts {
  * - Same Project: allowed when the Project's provider rule does not refuse.
  * - Another Project: allowed only when the caller has the wider view, its
  *   window can reach the target Project, the target Project's provider rule
- *   admits the caller's model, and — for `text` (`read`) — the target Project's
- *   person explicitly enabled cross-Project thread reads.
+ *   admits the caller's model, and that Project's switch is on
+ *   ({@link crossProjectThreadsOpen}), at both depths: a Project its person
+ *   turned off shows agents in other Projects nothing.
  * - Navigator's conversation: every thread its window can reach whose Project's
  *   provider rule admits its model, text included. The per-Project switch
  *   answers for agents working in another Project; Navigator works in none, so
@@ -108,7 +144,8 @@ export interface SiblingThreadFacts {
 export function siblingThreadAccessible(
   caller: SiblingThreadCaller,
   target: SiblingThreadFacts,
-  depth: SiblingThreadReadDepth,
+  // Both depths decide alike now; callers still name the depth they read at.
+  _depth: SiblingThreadReadDepth,
 ): boolean {
   if (target.mode !== "work" && target.mode !== "code") return false;
   if (target.projectId === undefined || target.closed) return false;
@@ -133,8 +170,157 @@ export function siblingThreadAccessible(
   if (caller.widerView !== true) return false;
   if (target.windowCanReachProject !== true) return false;
   if (target.providerRuleAdmitsCaller !== true) return false;
-  if (depth === "text") return target.crossProjectThreadReadsEnabled === true;
-  return true;
+  return target.crossProjectThreadReadsEnabled === true;
+}
+
+/**
+ * Whether a running Work or Code turn may take a thread action on the target,
+ * or launch a thread in the target's Project. In its own
+ * Project and mode the caller acts as built. Elsewhere on this host it acts
+ * only where it reads, as {@link siblingThreadAccessible} decides: it has the
+ * wider view, its window reaches that Project, that Project's provider rule
+ * admits the caller's model, and its person left agents from other Projects on
+ * ({@link crossProjectThreadsOpen}). A closed thread stays actionable, so an
+ * agent can reopen or unarchive it; Chat threads and Navigator never are.
+ */
+export function siblingThreadActionable(
+  caller: SiblingThreadCaller,
+  target: Pick<
+    SiblingThreadFacts,
+    | "projectId"
+    | "mode"
+    | "windowCanReachProject"
+    | "providerRuleAdmitsCaller"
+    | "crossProjectThreadReadsEnabled"
+  >,
+): boolean {
+  if (caller.hostConversation === true) return false;
+  if (caller.mode !== "work" && caller.mode !== "code") return false;
+  if (target.mode !== "work" && target.mode !== "code") return false;
+  if (caller.projectId === undefined || target.projectId === undefined) return false;
+  if (String(caller.projectId) === String(target.projectId) && target.mode === caller.mode) {
+    return target.providerRuleAdmitsCaller !== false;
+  }
+  if (caller.widerView !== true) return false;
+  return (
+    target.windowCanReachProject === true &&
+    target.providerRuleAdmitsCaller === true &&
+    target.crossProjectThreadReadsEnabled === true
+  );
+}
+
+/** A provider instance, whether it is ready to run now, and the models it lists, in its own order. */
+export interface OfferedProviderModels {
+  readonly providerInstanceId: string;
+  readonly ready: boolean;
+  readonly modelIds: ReadonlyArray<string>;
+}
+
+/**
+ * The provider and model a thread an agent launches runs on, when the launch
+ * names one half of the pair. Filling the other half from a default of another
+ * provider would create a thread whose first turn fails after it exists and
+ * after any card was approved. A named provider takes the launch's own model
+ * (`fallback`: the caller's in its own Project, Settings' default in another)
+ * when that model is the provider's, and otherwise the first model the
+ * provider lists: an agent provider records no default model of its own. A
+ * named model takes the one ready provider that lists it, or, when no ready
+ * one does, the one unready provider that lists it, so the person hears that
+ * provider's own reason at start instead of a refusal that hides it. A
+ * provider that lists no model, and a model that none or several providers
+ * list, refuse with words that name the choice. A pair named whole is
+ * refused only where the host knows it cannot run: no such provider, or one
+ * whose listed models leave the model out. A provider merely not ready keeps
+ * its pair. A launch naming neither is left as it is.
+ */
+export function launchModelPair(input: {
+  readonly providerInstanceId?: string | undefined;
+  readonly modelId?: string | undefined;
+  readonly fallback: { readonly providerInstanceId: string; readonly modelId: string } | undefined;
+  readonly offered: ReadonlyArray<OfferedProviderModels>;
+}):
+  | { readonly status: "unnamed" }
+  | { readonly status: "named"; readonly providerInstanceId: string; readonly modelId: string }
+  | { readonly status: "refused"; readonly message: string } {
+  const { providerInstanceId, modelId, fallback, offered } = input;
+  if (providerInstanceId !== undefined && modelId !== undefined) {
+    const listed = offered.find((entry) => entry.providerInstanceId === providerInstanceId);
+    if (listed === undefined) {
+      return {
+        status: "refused",
+        message: `No provider "${providerInstanceId}" is set up on this host; name one it lists.`,
+      };
+    }
+    // A provider still listing nothing (its models not yet read) says nothing against the pair.
+    if (listed.modelIds.length > 0 && !listed.modelIds.includes(modelId)) {
+      return {
+        status: "refused",
+        message: `Provider "${providerInstanceId}" does not list model "${modelId}"; name a model it lists, or the provider that lists yours.`,
+      };
+    }
+    return { status: "named", providerInstanceId, modelId };
+  }
+  if (providerInstanceId !== undefined) {
+    const listed = offered.find((entry) => entry.providerInstanceId === providerInstanceId);
+    const own =
+      fallback !== undefined &&
+      fallback.providerInstanceId === providerInstanceId &&
+      (listed === undefined || listed.modelIds.includes(fallback.modelId))
+        ? fallback.modelId
+        : listed?.modelIds[0];
+    return own === undefined
+      ? {
+          status: "refused",
+          message: `Provider "${providerInstanceId}" lists no model to start a thread on; name providerInstanceId and modelId together.`,
+        }
+      : { status: "named", providerInstanceId, modelId: own };
+  }
+  if (modelId === undefined) return { status: "unnamed" };
+  const named = modelId;
+  const listing = offered.filter((entry) => entry.modelIds.includes(named));
+  const ready = listing.filter((entry) => entry.ready);
+  const offering = ready.length > 0 ? ready : listing;
+  const only = offering.length === 1 ? offering[0] : undefined;
+  if (only !== undefined) {
+    return { status: "named", providerInstanceId: only.providerInstanceId, modelId: named };
+  }
+  return {
+    status: "refused",
+    message:
+      offering.length === 0
+        ? `No provider lists model "${named}"; name a model a provider offers, with its providerInstanceId.`
+        : `Model "${named}" is offered by ${offering
+            .map((entry) => entry.providerInstanceId)
+            .join(" and ")}; name providerInstanceId too.`,
+  };
+}
+
+/**
+ * A bare Code posture in the Work vocabulary the launch rules compare in.
+ * Approval-gated reads as Ask first, the lower of the two levels it can stand
+ * for; a caller that knows its thread's Auto passes that instead.
+ */
+export function workAccessOfPosture(posture: ProviderExecutionPolicy): WorkAccess {
+  return posture === "approval-gated" ? "ask-first" : posture;
+}
+
+/**
+ * The level a thread an agent launches in another Project starts at, and
+ * whether that launch asks first. A named level above the caller's asks, as
+ * in the caller's own Project: a thread above its caller is a lowered
+ * guardrail the journal records with who allowed it. With none named, the
+ * thread gets the lower of the caller's level and New thread's level there,
+ * so a launch never starts a thread above either.
+ */
+export function crossProjectLaunchLevel(input: {
+  readonly named?: WorkAccess | undefined;
+  readonly caller: WorkAccess;
+  readonly newThread: WorkAccess;
+}): { readonly level: WorkAccess; readonly asks: boolean } {
+  if (input.named !== undefined) {
+    return { level: input.named, asks: !workAccessWithin(input.named, input.caller) };
+  }
+  return { level: clampWorkAccess(input.newThread, input.caller), asks: false };
 }
 
 /**
@@ -384,10 +570,21 @@ export function threadsToolOperations(input: {
    */
   readonly worktreeMoveOffered?: boolean;
   /**
+   * Whether this host is in a hub and the turn may ask the person to move its
+   * own thread to another of their computers. The person is asked every time,
+   * at every level, so Plan keeps it.
+   */
+  readonly threadMoveOffered?: boolean;
+  /**
    * Whether the host exposes extended thread lifecycle, queue, search,
    * pending-request, transfer, attachment, and worktree inspection operations.
    */
   readonly extendedLifecycleOffered?: boolean;
+  /**
+   * Whether the host searches and pages threads for this turn without the
+   * extended lifecycle: `search` alone, which reads only what `read` admits.
+   */
+  readonly searchOffered?: boolean;
   /**
    * Whether the turn is Navigator's own conversation, the one Chat thread the
    * tool reaches. It reads and waits; it messages, starts, and moves nothing.
@@ -400,9 +597,14 @@ export function threadsToolOperations(input: {
   if (input.mode !== "work" && input.mode !== "code") return [];
   const operations: ThreadsToolOperation[] = [];
   if (input.profileAllowsRead) operations.push("list", "read", "wait");
-  if (input.profileAllowsRead && input.extendedLifecycleOffered === true) {
+  if (
+    input.profileAllowsRead &&
+    (input.extendedLifecycleOffered === true || input.searchOffered === true)
+  ) {
     operations.push("search");
-    if (input.mode === "code") operations.push("worktree-status", "worktree-list");
+  }
+  if (input.profileAllowsRead && input.extendedLifecycleOffered === true && input.mode === "code") {
+    operations.push("worktree-status", "worktree-list");
   }
   const writingLevel = input.coordinatorLevel ?? input.posture;
   if (input.messagingCarried && input.profileAllowsSend && writingLevel !== "plan") {
@@ -412,7 +614,7 @@ export function threadsToolOperations(input: {
     operations.push("board");
   }
   if (
-    input.mode === "code" &&
+    (input.mode === "code" || input.mode === "work") &&
     input.coordinatorLevel !== undefined &&
     input.coordinatorLevel !== "plan" &&
     input.profileAllowsStart === true
@@ -445,6 +647,13 @@ export function threadsToolOperations(input: {
     input.profileAllowsRead
   ) {
     operations.push("move-to-worktree");
+  }
+  if (
+    (input.mode === "code" || input.mode === "work") &&
+    input.threadMoveOffered === true &&
+    input.profileAllowsRead
+  ) {
+    operations.push("move");
   }
   return operations.length === 0 ? [] : ["help", ...operations];
 }

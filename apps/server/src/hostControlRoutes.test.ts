@@ -895,6 +895,55 @@ describe("host control from a paired device", () => {
   });
 });
 
+describe("a purge a step stopped", () => {
+  const purgeBody = {
+    scope: { kind: "thread", mode: "chat", threadId: "c1000000-0000-4000-8000-000000000010" },
+    confirm: true,
+  };
+  const stopped =
+    "Octant cannot read its delegation state at /Users/ada/Octant/hub/delegations.json, so it left the file as it is. Repair or restore that file, or move it aside to forget the remote helpers it records, then try again.";
+
+  it("tells the local person what stopped it, naming the file, and tells a paired device where to look without the path", async () => {
+    const purge = vi.fn(async () => {
+      throw new Error(stopped);
+    });
+    const { handler } = setup({
+      threadRetention: { purge, setWindow: vi.fn(), readState: vi.fn() } as never,
+    });
+    const local = await handler(
+      makeRequest("/api/host-control/thread-purge", { capability, body: purgeBody }),
+    );
+    expect(local?.status).toBe(500);
+    expect(await local?.json()).toEqual({ error: stopped });
+
+    const { bindPrincipalRouteContext } = await import("./principalRouteContext");
+    const { createRemoteDevicePrincipal } = await import("./clientPrincipal");
+    const deviceId = "00000000-0000-4000-8000-00000000c101";
+    const fromDevice = makeRequest("/api/host-control/thread-purge", {
+      body: purgeBody,
+      origin: "http://127.0.0.1",
+    });
+    bindPrincipalRouteContext(fromDevice, {
+      principal: createRemoteDevicePrincipal({
+        hostId: "00000000-0000-4000-8000-00000000c102" as never,
+        deviceId: deviceId as never,
+        credentialGeneration: 1,
+        origin: "https://octant.example",
+        protocolVersion: 1,
+        capabilityDigest: "b".repeat(64),
+        sessionId: "00000000-0000-4000-8000-00000000c103" as never,
+        admittedBy: "host-person",
+      }),
+      scopeId: decodeWindowId(deviceId),
+    });
+    const device = await handler(fromDevice);
+    expect(device?.status).toBe(500);
+    const said = ((await device?.json()) as { error: string }).error;
+    expect(said).toMatch(/Run it again on that computer to see why/);
+    expect(said).not.toContain("/Users/ada");
+  });
+});
+
 describe("web search settings route", () => {
   const path = "/api/host-control/web-search";
   const settings = {

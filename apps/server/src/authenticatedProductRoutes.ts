@@ -7,6 +7,7 @@ import { authorizePrincipalAction } from "@octant/domain";
 import { ACTIVE_WORK_PATH } from "./activeWork/activeWorkRoutes";
 import { removeImageMetadata } from "./attachments/imageMetadataRemoval";
 import { NEW_DEVICE_ALERTS_PATH } from "./hub/newDeviceAlertRoutes";
+import { THREAD_MOVE_REQUEST_ROUTES } from "./hub/threadMoveRequestRoutes";
 import {
   principalAccessLevel,
   principalActsAsHostPerson,
@@ -106,11 +107,13 @@ export function classifyProductAction(request: Request): string | undefined {
   const method = request.method.toUpperCase();
   const path = url.pathname;
 
-  // Private credential entry is host-local and is never a forwarded product action.
-  // A thread secret's own forwarded path answers only a device that acts as the
-  // host's person, which never reaches this catalogue.
+  // Private credential entry and saved-command runs are never catalogued
+  // actions for restricted, read-only, or hub-introduced devices: a device the
+  // host's person paired at Full bypasses this catalogue, and each route
+  // re-checks its own principal and session standing.
   if (
     path === "/api/credential-requests" ||
+    path === "/api/secret-stores/command-bindings" ||
     path === THREAD_SECRETS_PATH ||
     path === PAIRED_THREAD_SECRETS_PATH
   )
@@ -123,6 +126,12 @@ export function classifyProductAction(request: Request): string | undefined {
       return method === "GET" ? "project.overview.read" : undefined;
     return method === "POST" ? "agent-run.request.answer-once" : undefined;
   }
+  // A thread's move card is answered by whoever may answer the thread's
+  // approvals; the route itself keeps adopting a limited thread to the person.
+  if (path === THREAD_MOVE_REQUEST_ROUTES.read)
+    return method === "GET" ? "project.overview.read" : undefined;
+  if (path === THREAD_MOVE_REQUEST_ROUTES.commands)
+    return method === "POST" ? "agent-run.request.answer-once" : undefined;
   if (path.startsWith("/api/chat/")) {
     if (method === "POST" && (path.endsWith("/commands") || path === "/api/chat/attachments")) {
       return "chat.send-turn";
@@ -138,6 +147,13 @@ export function classifyProductAction(request: Request): string | undefined {
     return method === "GET" || method === "HEAD" ? "project.overview.read" : undefined;
   }
   if (path.startsWith("/api/work/")) {
+    if (
+      method === "POST" &&
+      (path === "/api/work/coordinator/commands" ||
+        path === "/api/work/coordinator/proposals/commands")
+    ) {
+      return undefined;
+    }
     if (method === "POST" && path === "/api/work/board") return "project.overview.read";
     // Staging a picture is the first half of sending the thread a turn.
     if (method === "PUT" && path === "/api/work/attachments") return "work.update-document";
@@ -210,6 +226,9 @@ export function classifyProductAction(request: Request): string | undefined {
     return undefined;
   }
   if (path.startsWith("/api/projects/")) {
+    // Project memory confirmation cards belong to the host's person at Full;
+    // restricted, read-only, and hub-introduced devices never list or decide them.
+    if (path === "/api/projects/memory/proposals") return undefined;
     return method === "GET" || method === "HEAD" ? "project.overview.read" : undefined;
   }
   // Load figures are a read of this host, the same authority as reading its
@@ -286,6 +305,11 @@ export function classifyProductAction(request: Request): string | undefined {
     // A published page's snapshot is a read of a thread the device can open:
     // the route runs that thread's read check before it issues a ticket.
     if (method === "POST" && path === "/api/canvas/published-snapshot-run") {
+      return "project.overview.read";
+    }
+    // A connector call's kept app is a read of a thread the device can open:
+    // the route runs that thread's read check before it answers or tickets.
+    if (method === "POST" && path === "/api/canvas/connector-app-run") {
       return "project.overview.read";
     }
     // The HTML file is a read of the Canvas the device can already open: the
@@ -445,6 +469,20 @@ export function classifyProductAction(request: Request): string | undefined {
     // answer, so the action is approve once or deny.
     if (method === "POST" && path === "/api/extensions/tool-approvals") {
       return "extension.tool-call.answer-once";
+    }
+    // A connector app's tool call is not a read: it can change things through
+    // its connector. The route admits only the host's own person, so it
+    // carries no catalogued action, and only a local window or a device that
+    // person paired at Full reaches it; Approve and steer, Read only, a
+    // hub-introduced device and an agent grant are refused here first.
+    if (method === "POST" && path === "/api/extensions/app-tool-calls") {
+      return undefined;
+    }
+    // An app's other requests are held the same way: a message or a save
+    // changes the thread or the host, and the route admits only the host's
+    // own person, so no narrower device reaches it.
+    if (method === "POST" && path === "/api/extensions/app-requests") {
+      return undefined;
     }
     // The Extension API is POST-only — it answers 405 to any other method — so
     // a GET/HEAD-only classification denied every extension request the remote

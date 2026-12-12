@@ -1,4 +1,7 @@
 import { createProductFeedbackThreadScope } from "../browser/productFeedbackThreadScope";
+import type { ThreadPlanAggregate } from "@octant/domain";
+import { PlanService } from "../plan/planService";
+import { PROPOSE_PLAN_TOOL_NAME } from "../plan/planProposalTools";
 import { HOST_DRAINING_REFUSAL, HostDrain } from "../hostDrain";
 import { WorkTurnFileObserver } from "../work/workTurnFileObserver";
 import { createAuthenticatedProductDispatch } from "../authenticatedProductRoutes";
@@ -47,7 +50,6 @@ import {
   CODE_LANGUAGE_TOOL_NAME,
   decodeCodeFileId,
   decodeCodeRelativePath,
-  CodeOperationEventFrame,
   CodeRuntimeWorkUpdated,
   CodeReviewFindingUpdated,
   ProductFeedbackCaptured,
@@ -59,7 +61,6 @@ import {
   decodeCodeRepositoryTestDefinition,
   decodeCodeCheckoutIdentity,
   decodeCodeEvidenceReference,
-  decodeCodeOperationEvent,
   decodeCodeOperationId,
   decodeCodeOperationApprovalRequest,
   decodeCodeOperationCommand,
@@ -92,6 +93,10 @@ import {
   NATIVE_SESSION_HISTORY_IMPORTED_EVENT,
   NativeSessionHistoryImported,
 } from "@octant/contracts";
+import {
+  CodeOperationEventFrame,
+  decodeCodeOperationEvent,
+} from "@octant/contracts/code-operation-events";
 import { Deferred, Effect, Queue, Schema, Stream } from "effect";
 import type {
   ProviderConnection,
@@ -180,7 +185,7 @@ import { LOCAL_HOST_ID } from "@octant/contracts/host";
 import { DeviceId, RemoteSessionId, StableHostId } from "@octant/contracts/remote-access";
 import type { PrincipalRouteContext } from "../principalRouteContext";
 import { eventActorForPrincipal } from "../principalEventActor";
-import { CODE_TERMINAL_TOOL_NAME } from "./codeAppManagedTools";
+import { CODE_PULL_REQUEST_TOOL_NAME, CODE_TERMINAL_TOOL_NAME } from "./codeAppManagedTools";
 import { GhPullRequestPort, type GhCommandPort } from "./ghPullRequestPort";
 import { createCanvasAgentTools } from "../canvas/canvasAgentTools";
 import { createCodeLanguageAgentTools } from "./codeLanguageAgentTools";
@@ -196,6 +201,8 @@ import {
   type CodeActiveTurns,
   codeSessionTerms,
   createCodeOperationRuntime,
+  importedThreadTitle,
+  activeTurnLevel,
   threadWithActiveTurnPosture,
 } from "./codeOperationRuntime";
 import { CODE_RUNTIME_WORK_UPDATED, pullRequestCommentDigest } from "./codeRuntimeWorkRecorder";
@@ -1960,6 +1967,88 @@ describe("CodeOperationRuntime", () => {
     // The host's wake reached the turn, and no person asked for it.
     expect(onProviderTurnRequested).toHaveBeenCalledTimes(1);
     expect(onPersonTurnRequested).not.toHaveBeenCalled();
+    fixture.close();
+  });
+
+  it("leaves the parent's Done mark and snooze alone when the host delivers a remote helper's result", async () => {
+    const queue = Effect.runSync(Queue.unbounded<ProviderRuntimeEvent>());
+    const connection = providerConnection(queue);
+    const onProviderTurnRequested = vi.fn();
+    const claimed: string[] = [];
+    const fixture = runtimeFixture({
+      provider: providerDriver(connection),
+      approvalValidator: false,
+      onProviderTurnRequested,
+      delegationResults: {
+        owed: () => true,
+        claim: (_threadId, requestIds) => {
+          claimed.push(...requestIds);
+          return true;
+        },
+        delivered: () => undefined,
+      },
+    });
+    const requestId = "77777777-7777-4777-8777-777777777771";
+
+    await fixture.runtime.execute(ROUTINE_HOST_SCOPE_ID, {
+      kind: "start-provider-turn",
+      operationId: operationId(14),
+      threadId,
+      checkoutId,
+      sessionId,
+      prompt: fixture.prompt,
+      delivery: { kind: "delegation-result", requestIds: [requestId] },
+    } as never);
+
+    // The turn was admitted, and the host's delivery is not the person asking.
+    expect(claimed).toEqual([requestId]);
+    expect(onProviderTurnRequested).not.toHaveBeenCalled();
+    fixture.close();
+  });
+
+  it("keeps the parent's snooze and marks it just before journaling when the host wakes it for a helper's question", async () => {
+    const queue = Effect.runSync(Queue.unbounded<ProviderRuntimeEvent>());
+    const connection = providerConnection(queue);
+    const onProviderTurnRequested = vi.fn();
+    const onSideTaskReportAdmitted = vi.fn();
+    let marks = false;
+    const markRead = vi.fn(() => marks);
+    const fixture = runtimeFixture({
+      provider: providerDriver(connection),
+      approvalValidator: false,
+      onProviderTurnRequested,
+      onSideTaskReportAdmitted,
+      helperQuestions: { pending: () => true, markRead },
+    });
+    const requests = [
+      {
+        runId: "77777777-7777-4777-8777-777777777772",
+        requestId: "77777777-7777-4777-8777-777777777773",
+      },
+    ];
+    const wake = (operation: number) =>
+      fixture.runtime.execute(ROUTINE_HOST_SCOPE_ID, {
+        kind: "start-provider-turn",
+        operationId: operationId(operation),
+        threadId,
+        checkoutId,
+        sessionId,
+        prompt: fixture.prompt,
+        delivery: { kind: "helper-question", requests },
+      } as never);
+
+    // A mark that cannot be recorded refuses the wake before it journals.
+    await expect(wake(15)).resolves.toMatchObject({ kind: "operation-failed" });
+    expect(onSideTaskReportAdmitted).not.toHaveBeenCalled();
+
+    marks = true;
+    await expect(wake(16)).resolves.toMatchObject({
+      kind: "provider-turn-state",
+      delivery: { kind: "helper-question" },
+    });
+    expect(markRead).toHaveBeenLastCalledWith(String(threadId), requests);
+    expect(onProviderTurnRequested).not.toHaveBeenCalled();
+    expect(onSideTaskReportAdmitted).toHaveBeenCalledTimes(1);
     fixture.close();
   });
 
@@ -4896,11 +4985,12 @@ describe("CodeOperationRuntime", () => {
       requestId: "question-1",
       answer: "A",
     });
+    // A plain allow covers the one call, whatever the thread keeps.
     expect(connection.answerApproval).toHaveBeenCalledWith({
       sessionId,
       requestId: "provider-approval-1",
       approved: true,
-      persistence: "current-session",
+      scope: "once",
     });
     expect(connection.interrupt).toHaveBeenCalledWith(sessionId);
     await fixture.runtime.close();
@@ -5002,6 +5092,267 @@ describe("CodeOperationRuntime", () => {
     for (const file of readdirSync(fixture.directory))
       if (statSync(join(fixture.directory, file)).isFile())
         expect(readFileSync(join(fixture.directory, file)).includes(sentinel)).toBe(false);
+    fixture.close();
+  });
+
+  it("records that a provider's question was answered, and that one its turn left was not", async () => {
+    const queue = Effect.runSync(Queue.unbounded<ProviderRuntimeEvent>());
+    const connection = providerConnection(queue);
+    const fixture = runtimeFixture({ provider: providerDriver(connection) });
+    const startOperation = operationId(40);
+    await fixture.runtime.execute(windowId, {
+      kind: "start-provider-turn",
+      operationId: startOperation,
+      threadId,
+      checkoutId,
+      sessionId,
+      prompt: fixture.prompt,
+    });
+    await vi.waitFor(() => expect(connection.send).toHaveBeenCalledOnce());
+    for (const requestId of ["answered-question", "left-question"])
+      await Effect.runPromise(
+        Queue.offer(
+          queue,
+          providerEvent({
+            kind: "user-input-request",
+            requestId,
+            prompt: "Which host?",
+            options: [],
+          }),
+        ),
+      );
+    const settled = async () =>
+      (await fixture.runtime.subscribe(windowId, threadId, startOperation, 0, 50)).flatMap(
+        (frame) => (frame.event.kind === "input-settled" ? [frame.event] : []),
+      );
+    await vi.waitFor(async () => {
+      const frames = await fixture.runtime.subscribe(windowId, threadId, startOperation, 0, 50);
+      expect(frames.filter((frame) => frame.event.kind === "input-requested")).toHaveLength(2);
+    });
+
+    await fixture.runtime.execute(
+      windowId,
+      {
+        kind: "answer-provider-input",
+        operationId: operationId(41),
+        threadId,
+        checkoutId,
+        requestId: "answered-question",
+        response: fixture.response,
+      } as never,
+      { initiator: "user" },
+    );
+    expect(await settled()).toEqual([
+      {
+        kind: "input-settled",
+        ask: "question",
+        requestId: "answered-question",
+        resolution: "answered",
+      },
+    ]);
+
+    await fixture.runtime.execute(windowId, {
+      kind: "cancel-provider-turn",
+      operationId: operationId(42),
+      threadId,
+      checkoutId,
+    });
+    await vi.waitFor(async () =>
+      expect(await settled()).toEqual([
+        {
+          kind: "input-settled",
+          ask: "question",
+          requestId: "answered-question",
+          resolution: "answered",
+        },
+        {
+          kind: "input-settled",
+          ask: "question",
+          requestId: "left-question",
+          resolution: "interrupted",
+        },
+      ]),
+    );
+    await fixture.runtime.close();
+    fixture.close();
+  });
+
+  it("records an approval a completed turn left open as unanswered, and a question and an approval whose answers could not be sent as undelivered", async () => {
+    const queue = Effect.runSync(Queue.unbounded<ProviderRuntimeEvent>());
+    const connection = providerConnection(queue);
+    const fixture = runtimeFixture({ provider: providerDriver(connection) });
+    const startOperation = operationId(43);
+    await fixture.runtime.execute(windowId, {
+      kind: "start-provider-turn",
+      operationId: startOperation,
+      threadId,
+      checkoutId,
+      sessionId,
+      prompt: fixture.prompt,
+    });
+    await vi.waitFor(() => expect(connection.send).toHaveBeenCalledOnce());
+    await Effect.runPromise(
+      Queue.offer(
+        queue,
+        providerEvent({
+          kind: "approval-request",
+          requestId: "provider-approval-1",
+          action: "write",
+          description: "Modify src/a.ts",
+        }),
+      ),
+    );
+    await Effect.runPromise(
+      Queue.offer(
+        queue,
+        providerEvent({
+          kind: "approval-request",
+          requestId: "provider-approval-2",
+          action: "write",
+          description: "Modify src/b.ts",
+        }),
+      ),
+    );
+    await Effect.runPromise(
+      Queue.offer(
+        queue,
+        providerEvent({
+          kind: "user-input-request",
+          requestId: "unsent-question",
+          prompt: "Which host?",
+          options: [],
+        }),
+      ),
+    );
+    const frames = () => fixture.runtime.subscribe(windowId, threadId, startOperation, 0, 100);
+    let approvals: ReadonlyArray<CodeApprovalId> = [];
+    await vi.waitFor(async () => {
+      const current = await frames();
+      approvals = current.flatMap((frame) =>
+        frame.event.kind === "approval-requested" ? [frame.event.approvalId] : [],
+      );
+      expect(current.some((frame) => frame.event.kind === "input-requested")).toBe(true);
+      expect(approvals).toHaveLength(2);
+    });
+    const [approvalId, unsentApprovalId] = approvals;
+    if (approvalId === undefined || unsentApprovalId === undefined)
+      throw new Error("The turn never asked for both approvals.");
+    vi.mocked(connection.answerApproval).mockReturnValueOnce(
+      Effect.fail(new Error("The session closed.")) as never,
+    );
+    await fixture.runtime
+      .execute(windowId, {
+        kind: "answer-provider-approval",
+        operationId: operationId(45),
+        threadId,
+        checkoutId,
+        approvalId: unsentApprovalId,
+        decision: "approved",
+      })
+      .catch(() => undefined);
+    vi.mocked(connection.answerUserInput).mockReturnValueOnce(
+      Effect.fail(new Error("The session closed.")) as never,
+    );
+    await fixture.runtime
+      .execute(
+        windowId,
+        {
+          kind: "answer-provider-input",
+          operationId: operationId(44),
+          threadId,
+          checkoutId,
+          requestId: "unsent-question",
+          response: fixture.response,
+        } as never,
+        { initiator: "user" },
+      )
+      .catch(() => undefined);
+    await Effect.runPromise(Queue.offer(queue, providerEvent({ kind: "completed" })));
+
+    await vi.waitFor(async () =>
+      expect(
+        (await frames()).flatMap((frame) =>
+          frame.event.kind === "input-settled" ? [frame.event] : [],
+        ),
+      ).toEqual([
+        {
+          kind: "input-settled",
+          ask: "approval",
+          requestId: String(unsentApprovalId),
+          resolution: "undelivered",
+        },
+        {
+          kind: "input-settled",
+          ask: "question",
+          requestId: "unsent-question",
+          resolution: "undelivered",
+        },
+        {
+          kind: "input-settled",
+          ask: "approval",
+          requestId: String(approvalId),
+          resolution: "unanswered",
+        },
+      ]),
+    );
+    await fixture.runtime.close();
+    fixture.close();
+  });
+
+  it("ends a turn and settles its open question from memory when the journal can no longer be read", async () => {
+    const queue = Effect.runSync(Queue.unbounded<ProviderRuntimeEvent>());
+    const connection = providerConnection(queue);
+    const settled = vi.fn(() => Promise.resolve());
+    const fixture = runtimeFixture({
+      provider: providerDriver(connection),
+      onProjectHookTurnSettled: settled,
+    });
+    const startOperation = operationId(46);
+    await fixture.runtime.execute(windowId, {
+      kind: "start-provider-turn",
+      operationId: startOperation,
+      threadId,
+      checkoutId,
+      sessionId,
+      prompt: fixture.prompt,
+    });
+    await vi.waitFor(() => expect(connection.send).toHaveBeenCalledOnce());
+    await Effect.runPromise(
+      Queue.offer(
+        queue,
+        providerEvent({
+          kind: "user-input-request",
+          requestId: "open-question",
+          prompt: "Which host?",
+          options: [],
+        }),
+      ),
+    );
+    const frames = () => fixture.runtime.subscribe(windowId, threadId, startOperation, 0, 100);
+    await vi.waitFor(async () =>
+      expect((await frames()).some((frame) => frame.event.kind === "input-requested")).toBe(true),
+    );
+    // As at shutdown: the journal has closed under the turn.
+    const replay = fixture.spyJournalReplay().mockImplementation(() => {
+      throw new Error("The database connection is not open");
+    });
+    await Effect.runPromise(Queue.offer(queue, providerEvent({ kind: "completed" })));
+
+    await vi.waitFor(() => expect(settled).toHaveBeenCalledOnce());
+    replay.mockRestore();
+    expect(
+      (await frames()).flatMap((frame) =>
+        frame.event.kind === "input-settled" ? [frame.event] : [],
+      ),
+    ).toEqual([
+      {
+        kind: "input-settled",
+        ask: "question",
+        requestId: "open-question",
+        resolution: "unanswered",
+      },
+    ]);
+    await fixture.runtime.close();
     fixture.close();
   });
 
@@ -5384,14 +5735,30 @@ describe("CodeOperationRuntime", () => {
 
   it.each([
     [
-      "keeps the allow for the session when the host's own person answers",
+      "keeps an answer for the session only when the person chose it",
       "user",
+      "offered",
+      true,
       { persistence: "current-session" },
     ],
-    ["keeps anyone else's allow to this one call", "agent", { scope: "once" }],
+    ["holds a plain allow to one call", "user", "offered", false, { scope: "once" }],
+    [
+      "keeps a session answer from a device paired at Approve and steer and from a hub-introduced device within its Act item",
+      "agent",
+      "only",
+      true,
+      { persistence: "current-session" },
+    ],
+    [
+      "holds an allow to one call where the ask offered no session answer",
+      "user",
+      undefined,
+      true,
+      { scope: "once" },
+    ],
   ] as const)(
     "answers an approval requested by a narrowed turn on a broader thread: %s",
-    async (_name, initiator, kept) => {
+    async (_name, initiator, sessionAnswer, keepForSession, kept) => {
       const queue = Effect.runSync(Queue.unbounded<ProviderRuntimeEvent>());
       const connection = providerConnection(queue);
       const fixture = runtimeFixture({
@@ -5421,6 +5788,7 @@ describe("CodeOperationRuntime", () => {
             requestId: "provider-approval-narrowed",
             action: "write",
             description: "Modify src/a.ts",
+            ...(sessionAnswer === undefined ? {} : { sessionAnswer }),
           }),
         ),
       );
@@ -5439,6 +5807,14 @@ describe("CodeOperationRuntime", () => {
       );
       expect(approval).toBeDefined();
       if (approval === undefined) return;
+      // The thread keeps answers for its session, so the ask says what the
+      // driver can keep.
+      expect(approval.event).toMatchObject({
+        answers: {
+          reason: true,
+          ...(sessionAnswer === undefined ? {} : { session: sessionAnswer }),
+        },
+      });
 
       await expect(
         fixture.runtime.execute(
@@ -5450,6 +5826,7 @@ describe("CodeOperationRuntime", () => {
             checkoutId,
             approvalId: approval.event.approvalId,
             decision: "approved",
+            ...(keepForSession ? { keepForSession: true } : {}),
           },
           { initiator },
         ),
@@ -5460,9 +5837,136 @@ describe("CodeOperationRuntime", () => {
         approved: true,
         ...kept,
       });
+      const answered = (
+        await fixture.runtime.subscribe(windowId, threadId, startOperation, 0, 40)
+      ).find((frame) => frame.event.kind === "approval-answered");
+      expect(answered?.event).toMatchObject({ kind: "approval-answered", decision: "approved" });
+      expect(answered === undefined ? undefined : Reflect.get(answered.event, "kept")).toBe(
+        "persistence" in kept ? "session" : undefined,
+      );
       fixture.close();
     },
   );
+
+  describe("a decline reason", () => {
+    const startAndAsk = async (
+      answered: (input: { readonly approved: boolean; readonly reason?: string }) => unknown,
+    ) => {
+      const queue = Effect.runSync(Queue.unbounded<ProviderRuntimeEvent>());
+      const connection = {
+        ...providerConnection(queue),
+        answerApproval: vi.fn((input: { readonly approved: boolean; readonly reason?: string }) =>
+          Effect.succeed(answered(input) as void),
+        ),
+      };
+      const recorded: Array<Record<string, unknown>> = [];
+      const fixture = runtimeFixture({
+        provider: providerDriver(connection),
+        approvalValidator: false,
+        recordDeclineReason: (input) => recorded.push({ ...input }),
+      });
+      const startOperation = operationId(61);
+      await expect(
+        fixture.runtime.execute(windowId, {
+          kind: "start-provider-turn",
+          operationId: startOperation,
+          threadId,
+          checkoutId,
+          sessionId,
+          prompt: fixture.prompt,
+        }),
+      ).resolves.toMatchObject({ state: "running" });
+      await vi.waitFor(() => expect(connection.send).toHaveBeenCalledOnce());
+      await Effect.runPromise(
+        Queue.offer(
+          queue,
+          providerEvent({
+            kind: "approval-request",
+            requestId: "provider-approval-reason",
+            action: "write",
+            description: "Modify src/a.ts",
+          }),
+        ),
+      );
+      let approval: Extract<OperationFrame["event"], { kind: "approval-requested" }> | undefined;
+      await vi.waitFor(async () => {
+        const frames = await fixture.runtime.subscribe(windowId, threadId, startOperation, 0, 40);
+        approval = frames
+          .map((frame) => frame.event)
+          .find((event) => event.kind === "approval-requested");
+        expect(approval).toBeDefined();
+      });
+      if (approval === undefined) throw new Error("Expected a provider approval");
+      const deny = (reason?: string) =>
+        fixture.runtime.execute(
+          windowId,
+          {
+            kind: "answer-provider-approval",
+            operationId: operationId(62),
+            threadId,
+            checkoutId,
+            approvalId: approval!.approvalId,
+            decision: "denied",
+            ...(reason === undefined ? {} : { reason }),
+          },
+          { initiator: "user" },
+        );
+      return { fixture, connection, approval, deny, recorded };
+    };
+
+    it("marks only a provider runtime's tool-call ask", async () => {
+      const { fixture, approval } = await startAndAsk(() => undefined);
+      expect(approval).toMatchObject({ action: "provider-tool", answers: { reason: true } });
+      fixture.close();
+    });
+
+    it("records a delivered reason as the answerer's message on the asking turn", async () => {
+      const { fixture, connection, deny, recorded } = await startAndAsk(({ reason }) =>
+        reason === undefined ? undefined : { reasonDelivered: true },
+      );
+      await expect(deny("Keep the old file; add a new one.")).resolves.toMatchObject({
+        kind: "provider-turn-state",
+        state: "running",
+        declineReason: "delivered",
+      });
+      expect(connection.answerApproval).toHaveBeenCalledWith({
+        sessionId,
+        requestId: "provider-approval-reason",
+        approved: false,
+        reason: "Keep the old file; add a new one.",
+      });
+      expect(recorded).toEqual([
+        {
+          threadId: String(threadId),
+          turnKey: String(operationId(61)),
+          messageId: expect.any(String),
+          body: "Keep the old file; add a new one.",
+        },
+      ]);
+      fixture.close();
+    });
+
+    it("delivers a denial whether or not its reason can be, and says a reason was not delivered when the runtime takes none", async () => {
+      const { fixture, connection, deny, recorded } = await startAndAsk(() => undefined);
+      await expect(deny("Use the staging bucket.")).resolves.toMatchObject({
+        state: "running",
+        declineReason: "not-delivered",
+      });
+      expect(connection.answerApproval).toHaveBeenCalledWith(
+        expect.objectContaining({ approved: false, reason: "Use the staging bucket." }),
+      );
+      expect(recorded).toEqual([]);
+      fixture.close();
+    });
+
+    it("says nothing about a reason on a plain denial", async () => {
+      const { fixture, deny } = await startAndAsk(() => undefined);
+      const answered = await deny();
+      expect(answered).toMatchObject({ state: "running" });
+      expect(answered).not.toHaveProperty("declineReason");
+      fixture.close();
+    });
+  });
 
   it("refuses an allow answered after the thread's posture changed, asks again, and still delivers a denial", async () => {
     const queue = Effect.runSync(Queue.unbounded<ProviderRuntimeEvent>());
@@ -5544,7 +6048,7 @@ describe("CodeOperationRuntime", () => {
       sessionId,
       requestId: "provider-approval-before-auto",
       approved: true,
-      persistence: "current-session",
+      scope: "once",
     });
 
     // Narrowed to Plan while asked: the allow is refused, the denial is delivered.
@@ -5825,6 +6329,69 @@ describe("CodeOperationRuntime", () => {
     });
     expect(connection.answerApproval).toHaveBeenCalledTimes(1);
     fixture.close();
+  });
+
+  it("keeps a routine's turn at the level it was given while the person lowers its thread, and narrows any other turn", () => {
+    const fullAccess = decodeCodeThread({ ...thread(), executionPolicy: "full-access" });
+    const askFirst = decodeCodeThread({ ...thread(), executionPolicy: "approval-gated" });
+    expect(activeTurnLevel({ thread: fullAccess, routineLevel: true }, "approval-gated")).toBe(
+      "full-access",
+    );
+    expect(activeTurnLevel({ thread: fullAccess }, "approval-gated")).toBe("approval-gated");
+    expect(
+      threadWithActiveTurnPosture(
+        askFirst,
+        new Map([[String(askFirst.id), { thread: fullAccess, routineLevel: true as const }]]),
+      ).executionPolicy,
+    ).toBe("full-access");
+  });
+
+  it("keeps a routine's turn at Auto or Ask first as it was given while the person changes its thread's level", () => {
+    const at = (autoApprove: boolean, executionPolicy = "approval-gated" as const) =>
+      decodeCodeThread({ ...thread(), executionPolicy, autoApprove });
+    const held = (routineAt: CodeThread, threadNow: CodeThread) =>
+      threadWithActiveTurnPosture(
+        threadNow,
+        new Map([[String(threadNow.id), { thread: routineAt, routineLevel: true as const }]]),
+      );
+    // An Ask first routine in an Auto thread asks; an Auto one in an Ask first thread does not.
+    expect(held(at(false), at(true))).toMatchObject({
+      executionPolicy: "approval-gated",
+      autoApprove: false,
+    });
+    expect(held(at(true), at(false))).toMatchObject({
+      executionPolicy: "approval-gated",
+      autoApprove: true,
+    });
+    // The person raising the thread to Full access mid-run leaves the run at Auto.
+    expect(
+      held(at(true), decodeCodeThread({ ...thread(), executionPolicy: "full-access" })),
+    ).toMatchObject({ executionPolicy: "approval-gated", autoApprove: true });
+    // Plan still wins.
+    expect(
+      held(at(true), decodeCodeThread({ ...thread(), executionPolicy: "plan" })).executionPolicy,
+    ).toBe("plan");
+    // Any other turn follows the thread's Auto as before.
+    expect(
+      threadWithActiveTurnPosture(at(true), new Map([[String(thread().id), { thread: at(false) }]]))
+        .autoApprove,
+    ).toBe(true);
+  });
+
+  it("keeps a turn held without its thread's Auto without it while it runs", () => {
+    const at = (autoApprove: boolean) =>
+      decodeCodeThread({ ...thread(), executionPolicy: "approval-gated", autoApprove });
+    expect(
+      threadWithActiveTurnPosture(
+        at(true),
+        new Map([[String(thread().id), { thread: at(false), withoutAuto: true as const }]]),
+      ).autoApprove,
+    ).toBe(false);
+  });
+
+  it("narrows a routine's running turn to Plan when the person switches its thread to Plan", () => {
+    const fullAccess = decodeCodeThread({ ...thread(), executionPolicy: "full-access" });
+    expect(activeTurnLevel({ thread: fullAccess, routineLevel: true }, "plan")).toBe("plan");
   });
 
   it("keeps a running turn where the host reads its posture, and lets it go when the turn is cancelled", async () => {
@@ -6120,7 +6687,7 @@ describe("CodeOperationRuntime", () => {
       sessionId,
       requestId: "provider-approval-listed",
       approved: true,
-      persistence: "current-session",
+      scope: "once",
     });
     expect((await fixture.runtime.pendingRequests?.(windowId))?.map((r) => r.kind)).toEqual([
       "question",
@@ -7931,7 +8498,11 @@ describe("CodeOperationRuntime", () => {
     const provider: ProviderDriver = {
       ...providerDriver(connection),
       nativeSessions: {
-        list: () => Effect.succeed([{ nativeSessionId: outside, lastModified: 5, title: "Login" }]),
+        list: () =>
+          Effect.succeed({
+            sessions: [{ nativeSessionId: outside, lastModified: 5, title: "Login" }],
+            more: false,
+          }),
         adopt,
       },
     };
@@ -7944,6 +8515,7 @@ describe("CodeOperationRuntime", () => {
       const sessions = fixture.runtime.nativeSessions!;
       expect(await sessions.list(windowId, threadId)).toEqual({
         threadId,
+        more: false,
         sessions: [{ nativeSessionId: outside, lastModified: 5, title: "Login" }],
       });
       expect(await sessions.adopt(windowId, threadId, outside)).toEqual({
@@ -8001,7 +8573,7 @@ describe("CodeOperationRuntime", () => {
       const provider: ProviderDriver = {
         ...providerDriver(providerConnection(queue)),
         nativeSessions: {
-          list: () => Effect.succeed([]),
+          list: () => Effect.succeed({ sessions: [], more: false }),
           adopt: () => Effect.succeed<ProviderResumeCursor>({ driverKind: "codex", value: "x" }),
           history: () =>
             Effect.succeed({
@@ -8052,7 +8624,7 @@ describe("CodeOperationRuntime", () => {
     const provider: ProviderDriver = {
       ...providerDriver(connection),
       nativeSessions: {
-        list: () => Effect.succeed([]),
+        list: () => Effect.succeed({ sessions: [], more: false }),
         adopt: () => Effect.succeed<ProviderResumeCursor>({ driverKind: "codex", value: outside }),
         history,
       },
@@ -8107,7 +8679,7 @@ describe("CodeOperationRuntime", () => {
     const provider: ProviderDriver = {
       ...providerDriver(providerConnection(queue)),
       nativeSessions: {
-        list: () => Effect.succeed([]),
+        list: () => Effect.succeed({ sessions: [], more: false }),
         adopt: () => Effect.succeed<ProviderResumeCursor>({ driverKind: "codex", value: outside }),
       },
     };
@@ -8139,7 +8711,7 @@ describe("CodeOperationRuntime", () => {
     const release = vi.fn((_input: { readonly sessionId: ProviderSessionId }) => Effect.void);
     const provider: ProviderDriver = {
       ...providerDriver(providerConnection(queue)),
-      nativeSessions: { list: () => Effect.succeed([]), adopt, release },
+      nativeSessions: { list: () => Effect.succeed({ sessions: [], more: false }), adopt, release },
     };
     const fixture = runtimeFixture({
       provider,
@@ -8182,7 +8754,7 @@ describe("CodeOperationRuntime", () => {
     const release = vi.fn((_input: { readonly sessionId: ProviderSessionId }) => Effect.void);
     const provider: ProviderDriver = {
       ...providerDriver(providerConnection(queue)),
-      nativeSessions: { list: () => Effect.succeed([]), adopt, release },
+      nativeSessions: { list: () => Effect.succeed({ sessions: [], more: false }), adopt, release },
     };
     // The thread cannot be marked as carrying outside content, so nothing is journaled.
     const fixture = runtimeFixture({
@@ -8207,6 +8779,327 @@ describe("CodeOperationRuntime", () => {
     }
   });
 
+  describe("importing a Project's outside sessions", () => {
+    const importFixture = (input: {
+      readonly listed: ReadonlyArray<{
+        readonly nativeSessionId: string;
+        readonly lastModified: number;
+        readonly title?: string;
+      }>;
+      readonly adopt?: NonNullable<ProviderDriver["nativeSessions"]>["adopt"];
+      readonly held?: Set<string>;
+      /** A driver whose own pages these are, in place of paging `listed`. */
+      readonly page?: NonNullable<ProviderDriver["nativeSessions"]>["list"];
+      readonly archiveFails?: true;
+    }) => {
+      const queue = Effect.runSync(Queue.unbounded<ProviderRuntimeEvent>());
+      const held = input.held ?? new Set<string>();
+      const list = vi.fn(
+        (request: {
+          readonly instanceId: CodeThread["providerInstanceId"];
+          readonly projectRoot: string;
+          readonly before?: { lastModified: number; nativeSessionId: string };
+        }) => {
+          if (input.page !== undefined) return input.page(request);
+          const after = input.listed
+            .filter((session) => !held.has(session.nativeSessionId))
+            .filter(
+              (session) =>
+                request.before === undefined ||
+                session.lastModified < request.before.lastModified ||
+                (session.lastModified === request.before.lastModified &&
+                  session.nativeSessionId > request.before.nativeSessionId),
+            );
+          return Effect.succeed({ sessions: after.slice(0, 50), more: after.length > 50 });
+        },
+      );
+      const adopt =
+        input.adopt ??
+        vi.fn((request: { readonly nativeSessionId: string }) => {
+          held.add(request.nativeSessionId);
+          return Effect.succeed<ProviderResumeCursor>({
+            driverKind: "codex",
+            value: `resumed-${request.nativeSessionId}`,
+          });
+        });
+      const provider: ProviderDriver = {
+        ...providerDriver(providerConnection(queue)),
+        nativeSessions: { list, adopt },
+      };
+      const recordExternalContentIngestion = vi.fn(() => ({
+        kind: "recorded" as const,
+        taint: { externalContentIngested: true, ingestedSources: [] },
+      }));
+      const created: CodeThread[] = [];
+      const archived: string[] = [];
+      let addThread: (next: CodeThread) => void = () => undefined;
+      const startProjectThread = vi.fn(
+        async (
+          _window: WindowId,
+          request: {
+            readonly title: string;
+            readonly model: {
+              readonly providerInstanceId: CodeThread["providerInstanceId"];
+              readonly modelId: CodeThread["modelId"];
+            };
+          },
+        ) => {
+          const next = decodeCodeThread({
+            ...thread(),
+            id: `95100000-0000-4000-8000-${String(created.length).padStart(12, "0")}`,
+            title: request.title,
+            ...request.model,
+          });
+          created.push(next);
+          addThread(next);
+          return { status: "started" as const, thread: next };
+        },
+      );
+      const fixture = runtimeFixture({
+        provider,
+        recordExternalContentIngestion,
+        startProjectThread,
+        archiveThread: async (_window, next) => {
+          archived.push(String(next.id));
+          if (input.archiveFails === true) throw new Error("The journal refused the archive.");
+        },
+      });
+      addThread = (next) => fixture.setOtherThread(next);
+      return {
+        fixture,
+        created,
+        archived,
+        startProjectThread,
+        recordExternalContentIngestion,
+        list,
+      };
+    };
+
+    it("imports a session into a new thread at the Project's own access level, marked as outside content", async () => {
+      const outside = decodeCodeNativeSessionId("outside-session-1");
+      const imported = importFixture({
+        listed: [{ nativeSessionId: outside, lastModified: 5, title: "Login" }],
+      });
+      try {
+        const answer = await imported.fixture.runtime.nativeSessions!.import(
+          windowId,
+          threadId,
+          outside,
+        );
+        const made = imported.created[0];
+        expect(answer).toEqual({
+          kind: "code-native-session-imported",
+          threadId: made?.id,
+          nativeSessionId: outside,
+        });
+        // Started as New thread starts one: the level is the Project's, not a caller's.
+        expect(imported.startProjectThread).toHaveBeenCalledWith(windowId, {
+          projectId: thread().projectId,
+          title: "Login",
+          model: { providerInstanceId: thread().providerInstanceId, modelId: thread().modelId },
+        });
+        expect(imported.recordExternalContentIngestion).toHaveBeenCalledWith(
+          expect.objectContaining({
+            threadId: String(made?.id),
+            provenance: { origin: "external-content", sourceLabel: "adopted-provider-session" },
+          }),
+        );
+        expect(imported.archived).toEqual([]);
+        // The thread it was asked from stays empty and can import again.
+        expect(
+          await imported.fixture.runtime.nativeSessions!.list(windowId, threadId),
+        ).toMatchObject({ sessions: [] });
+      } finally {
+        imported.fixture.close();
+      }
+    });
+
+    it("names an imported thread after the session's own title, or a host-made one when it has none", async () => {
+      expect(importedThreadTitle("  Fix the login flow  ", "abc")).toBe("Fix the login flow");
+      expect(importedThreadTitle("x".repeat(300), "abc")).toHaveLength(200);
+      expect(importedThreadTitle(undefined, "0123456789abcdef")).toBe("Imported session 01234567");
+      expect(importedThreadTitle("   ", "0123456789abcdef")).toBe("Imported session 01234567");
+      const imported = importFixture({
+        listed: [{ nativeSessionId: "0123456789abcdef", lastModified: 5 }],
+      });
+      try {
+        await imported.fixture.runtime.nativeSessions!.import(
+          windowId,
+          threadId,
+          decodeCodeNativeSessionId("0123456789abcdef"),
+        );
+        expect(imported.created[0]?.title).toBe("Imported session 01234567");
+      } finally {
+        imported.fixture.close();
+      }
+    });
+
+    it("leaves no active thread behind when the provider refuses the session", async () => {
+      const outside = decodeCodeNativeSessionId("outside-session-1");
+      const imported = importFixture({
+        listed: [{ nativeSessionId: outside, lastModified: 5 }],
+        adopt: () =>
+          Effect.fail({ category: "unavailable", message: "This session cannot be resumed." }),
+      });
+      try {
+        expect(
+          await imported.fixture.runtime.nativeSessions!.import(windowId, threadId, outside),
+        ).toEqual({
+          kind: "code-native-session-refused",
+          message: "This session cannot be resumed.",
+        });
+        expect(imported.archived).toEqual([String(imported.created[0]?.id)]);
+      } finally {
+        imported.fixture.close();
+      }
+    });
+
+    it("still answers the provider's refusal when the failed import's thread cannot be archived", async () => {
+      const outside = decodeCodeNativeSessionId("outside-session-1");
+      const imported = importFixture({
+        listed: [{ nativeSessionId: outside, lastModified: 5 }],
+        adopt: () =>
+          Effect.fail({ category: "unavailable", message: "This session cannot be resumed." }),
+        archiveFails: true,
+      });
+      try {
+        expect(
+          await imported.fixture.runtime.nativeSessions!.import(windowId, threadId, outside),
+        ).toEqual({
+          kind: "code-native-session-refused",
+          message: "This session cannot be resumed.",
+        });
+        expect(imported.archived).toEqual([String(imported.created[0]?.id)]);
+      } finally {
+        imported.fixture.close();
+      }
+    });
+
+    it("skips a session another thread already holds and leaves no thread behind", async () => {
+      const outside = decodeCodeNativeSessionId("outside-session-1");
+      const held = new Set<string>();
+      const imported = importFixture({
+        listed: [{ nativeSessionId: outside, lastModified: 5 }],
+        held,
+        // Another thread takes the session between the listing and the adoption.
+        adopt: (request) => {
+          held.add(request.nativeSessionId);
+          return Effect.fail({ category: "unavailable", message: "Another thread holds it." });
+        },
+      });
+      try {
+        expect(
+          await imported.fixture.runtime.nativeSessions!.import(windowId, threadId, outside),
+        ).toEqual({ kind: "code-native-session-skipped", nativeSessionId: outside });
+        expect(imported.archived).toEqual([String(imported.created[0]?.id)]);
+        // Held before the import is asked: skipped before any thread is made.
+        expect(
+          await imported.fixture.runtime.nativeSessions!.import(windowId, threadId, outside),
+        ).toEqual({ kind: "code-native-session-skipped", nativeSessionId: outside });
+        expect(imported.created).toHaveLength(1);
+      } finally {
+        imported.fixture.close();
+      }
+    });
+
+    it("imports a session listed after the first 50", async () => {
+      const listed = Array.from({ length: 120 }, (_, index) => ({
+        nativeSessionId: `outside-session-${String(index).padStart(3, "0")}`,
+        lastModified: 1_000 - index,
+      }));
+      const imported = importFixture({ listed });
+      try {
+        const sessions = imported.fixture.runtime.nativeSessions!;
+        const first = await sessions.list(windowId, threadId);
+        expect(first.sessions).toHaveLength(50);
+        expect(first.more).toBe(true);
+        const last = first.sessions.at(-1)!;
+        const second = await sessions.list(windowId, threadId, {
+          lastModified: last.lastModified,
+          nativeSessionId: last.nativeSessionId,
+        });
+        expect(second.sessions[0]?.nativeSessionId).toBe("outside-session-050");
+        const deep = decodeCodeNativeSessionId("outside-session-117");
+        expect(await sessions.import(windowId, threadId, deep)).toMatchObject({
+          kind: "code-native-session-imported",
+          nativeSessionId: deep,
+        });
+      } finally {
+        imported.fixture.close();
+      }
+    });
+
+    it("reads one page per import when told the session listed just before it", async () => {
+      const listed = Array.from({ length: 120 }, (_, index) => ({
+        nativeSessionId: `outside-session-${String(index).padStart(3, "0")}`,
+        lastModified: 1_000 - index,
+      }));
+      const imported = importFixture({ listed });
+      try {
+        const sessions = imported.fixture.runtime.nativeSessions!;
+        const deep = decodeCodeNativeSessionId("outside-session-117");
+        const before = {
+          lastModified: 1_000 - 116,
+          nativeSessionId: decodeCodeNativeSessionId("outside-session-116"),
+        };
+        imported.list.mockClear();
+        expect(await sessions.import(windowId, threadId, deep, undefined, before)).toMatchObject({
+          kind: "code-native-session-imported",
+        });
+        // One look before the thread is made; none after, since the adoption held.
+        expect(imported.list).toHaveBeenCalledTimes(1);
+        // A stale hint costs a longer look, never a wrong answer.
+        const stale = decodeCodeNativeSessionId("outside-session-010");
+        imported.list.mockClear();
+        expect(await sessions.import(windowId, threadId, stale, undefined, before)).toMatchObject({
+          kind: "code-native-session-imported",
+          nativeSessionId: stale,
+        });
+        expect(imported.list).toHaveBeenCalledTimes(2);
+      } finally {
+        imported.fixture.close();
+      }
+    });
+
+    it("refuses, rather than skips, a session the provider's list could not be followed to", async () => {
+      const first = Array.from({ length: 50 }, (_, index) => ({
+        nativeSessionId: `outside-session-${String(index).padStart(3, "0")}`,
+        lastModified: 1_000 - index,
+      }));
+      // A driver that promises more but answers its first page to every bound.
+      const imported = importFixture({
+        listed: [],
+        page: () => Effect.succeed({ sessions: first, more: true }),
+      });
+      try {
+        const answer = await imported.fixture.runtime.nativeSessions!.import(
+          windowId,
+          threadId,
+          decodeCodeNativeSessionId("outside-session-077"),
+        );
+        expect(answer).toMatchObject({ kind: "code-native-session-refused" });
+        expect(imported.created).toEqual([]);
+      } finally {
+        imported.fixture.close();
+      }
+    });
+
+    it("says why when a provider promises more sessions on a page with none", async () => {
+      const imported = importFixture({
+        listed: [],
+        page: () => Effect.succeed({ sessions: [], more: true }),
+      });
+      try {
+        const page = await imported.fixture.runtime.nativeSessions!.list(windowId, threadId);
+        expect(page.sessions).toEqual([]);
+        expect(page.more).toBeUndefined();
+        expect(page.unavailable).toMatch(/stopped reading/u);
+      } finally {
+        imported.fixture.close();
+      }
+    });
+  });
+
   it("refuses to start a thread from a session for a window that cannot open its Project", async () => {
     const adopt = vi.fn(() =>
       Effect.succeed<ProviderResumeCursor>({ driverKind: "codex", value: "x" }),
@@ -8214,7 +9107,7 @@ describe("CodeOperationRuntime", () => {
     const queue = Effect.runSync(Queue.unbounded<ProviderRuntimeEvent>());
     const provider: ProviderDriver = {
       ...providerDriver(providerConnection(queue)),
-      nativeSessions: { list: () => Effect.succeed([]), adopt },
+      nativeSessions: { list: () => Effect.succeed({ sessions: [], more: false }), adopt },
     };
     const fixture = runtimeFixture({ provider, projectAccess: false });
     try {
@@ -8249,7 +9142,7 @@ describe("CodeOperationRuntime", () => {
     );
     const provider: ProviderDriver = {
       ...providerDriver(connection),
-      nativeSessions: { list: () => Effect.succeed([]), adopt },
+      nativeSessions: { list: () => Effect.succeed({ sessions: [], more: false }), adopt },
     };
     const fixture = runtimeFixture({
       provider,
@@ -8315,7 +9208,7 @@ describe("CodeOperationRuntime", () => {
     );
     const provider: ProviderDriver = {
       ...providerDriver(connection),
-      nativeSessions: { list: () => Effect.succeed([]), adopt },
+      nativeSessions: { list: () => Effect.succeed({ sessions: [], more: false }), adopt },
     };
     const fixture = runtimeFixture({ provider });
     try {
@@ -8399,6 +9292,8 @@ describe("CodeOperationRuntime", () => {
         );
         expect(asked).toMatchObject({ action: "level-change", levelChange: { to: "plan" } });
       });
+      // A level change is the person's alone: it takes no reason and is never kept.
+      expect(asked).not.toHaveProperty("answers");
       // Listed as a level change, so a list opens the thread instead of
       // allowing it as one tool call.
       expect(await fixture.runtime.pendingRequests?.(windowId)).toMatchObject([
@@ -8624,6 +9519,8 @@ describe("CodeOperationRuntime", () => {
     });
     try {
       expect(declined.answered).toMatchObject({ state: "running" });
+      // A declined level change is an answered ask, never one left open.
+      expect(declined.answeredEvent).toMatchObject({ decision: "denied" });
       await Effect.runPromise(
         Queue.offer(declined.queue, providerEvent({ kind: "interrupted", message: "Stopped." })),
       );
@@ -8633,6 +9530,11 @@ describe("CodeOperationRuntime", () => {
         ).toEqual(["interrupted"]),
       );
       expect(declined.onPlanApproved).not.toHaveBeenCalled();
+      expect(
+        (await operationEvents(declined.fixture.runtime, declined.turn)).filter(
+          (event) => event.kind === "input-settled",
+        ),
+      ).toEqual([]);
     } finally {
       declined.fixture.close();
     }
@@ -8880,6 +9782,364 @@ describe("CodeOperationRuntime", () => {
       expect(changeLevelInPlace).not.toHaveBeenCalled();
       expect(base.interrupt).toHaveBeenCalled();
       expect(answeredEvent).toMatchObject({ levelChangeApplied: "next-turn" });
+    } finally {
+      fixture.close();
+    }
+  });
+
+  it("proposes a structured ThreadPlan via octant_propose_plan in Plan, handles Request changes feedback, and enforces person-only approval to leave Plan", async () => {
+    const planRows = new Map<string, ThreadPlanAggregate>();
+    let planTick = 0;
+    const planService = new PlanService({
+      store: {
+        read: (id) => planRows.get(id) ?? { plan: null, history: [] },
+        write: (id, aggregate) => {
+          planRows.set(id, aggregate);
+        },
+      },
+      clock: () => `2026-12-11T14:00:${String(planTick++).padStart(2, "0")}.000Z`,
+    });
+    const queue = Effect.runSync(Queue.unbounded<ProviderRuntimeEvent>());
+    const connection = providerConnection(queue);
+    const changeThreadLevel = vi.fn(async () => true);
+    const onPlanApproved = vi.fn(async () => undefined);
+    const recordDeclineReason = vi.fn();
+    let allowWindow = false;
+    const fixture = runtimeFixture({
+      provider: providerDriver(connection),
+      planService,
+      supportsAppManagedTools: true,
+      changeThreadLevel,
+      onPlanApproved,
+      recordDeclineReason,
+      resolveStrict: () => false,
+      actsAsPerson: () => allowWindow,
+    });
+    // Even if planReturnPolicy was somehow Full access, leaving Plan must clamp to approval-gated.
+    fixture.setThread(
+      decodeCodeThread({
+        ...thread(),
+        executionPolicy: "plan",
+        planReturnPolicy: "auto-accept-edits",
+      }),
+    );
+    const turn = operationId(1421);
+    try {
+      await fixture.runtime.execute(windowId, {
+        kind: "start-provider-turn",
+        operationId: turn,
+        threadId,
+        checkoutId,
+        sessionId,
+        prompt: fixture.prompt,
+      });
+      await vi.waitFor(() => expect(connection.send).toHaveBeenCalledOnce());
+      const offeredTools =
+        vi.mocked(connection.send).mock.calls[0]?.[0]?.tools?.map((tool) => tool.name) ?? [];
+      expect(offeredTools).toContain(PROPOSE_PLAN_TOOL_NAME);
+
+      await Effect.runPromise(
+        Queue.offer(
+          queue,
+          providerEvent({
+            kind: "tool-request",
+            requestId: "propose-1",
+            toolName: PROPOSE_PLAN_TOOL_NAME,
+            inputJson: JSON.stringify({
+              title: "Ship passkey cleanup",
+              summary: "Confines passkey removal to the deleted Browser profile.",
+              steps: [
+                {
+                  title: "Strip partition WebAuthn secret",
+                  rationale: "Keeps sibling profiles intact.",
+                },
+              ],
+            }),
+          }),
+        ),
+      );
+      let firstApprovalId: CodeApprovalId | undefined;
+      await vi.waitFor(async () => {
+        const asked = (await operationEvents(fixture.runtime, turn)).find(
+          (event) => event.kind === "approval-requested",
+        );
+        expect(asked).toMatchObject({
+          kind: "approval-requested",
+          action: "level-change",
+          levelChange: { to: "auto-accept-edits" },
+          answers: { reason: true },
+        });
+        if (asked?.kind === "approval-requested") firstApprovalId = asked.approvalId;
+      });
+      // Plan mode stays read-only and ThreadPlan stays proposed while waiting on the card.
+      expect(planService.read(String(threadId)).plan?.status).toBe("proposed");
+      expect(changeThreadLevel).not.toHaveBeenCalled();
+
+      // Requesting changes delivers feedback to the tool and keeps the thread in Plan.
+      const requestedChanges = await fixture.runtime.execute(windowId, {
+        kind: "answer-provider-approval",
+        operationId: operationId(1422),
+        threadId,
+        checkoutId,
+        approvalId: firstApprovalId as CodeApprovalId,
+        decision: "denied",
+        reason: "Add a test for partial failure reporting.",
+      });
+      expect(requestedChanges).toMatchObject({
+        kind: "provider-turn-state",
+        declineReason: "delivered",
+      });
+      expect(recordDeclineReason).toHaveBeenCalledWith(
+        expect.objectContaining({ body: "Add a test for partial failure reporting." }),
+      );
+      await vi.waitFor(() =>
+        expect(connection.answerTool).toHaveBeenCalledWith(
+          expect.objectContaining({
+            requestId: "propose-1",
+            isError: false,
+            resultJson: expect.stringContaining("changes-requested"),
+          }),
+        ),
+      );
+      expect(changeThreadLevel).not.toHaveBeenCalled();
+      expect(planService.read(String(threadId)).plan?.status).toBe("proposed");
+
+      // Agent revises and re-proposes the plan.
+      await Effect.runPromise(
+        Queue.offer(
+          queue,
+          providerEvent({
+            kind: "tool-request",
+            requestId: "propose-2",
+            toolName: PROPOSE_PLAN_TOOL_NAME,
+            inputJson: JSON.stringify({
+              title: "Ship passkey cleanup (v2)",
+              steps: [
+                { title: "Strip partition WebAuthn secret" },
+                { title: "Report partial failure honestly in tests" },
+              ],
+            }),
+          }),
+        ),
+      );
+      let secondApprovalId: CodeApprovalId | undefined;
+      await vi.waitFor(async () => {
+        const asks = (await operationEvents(fixture.runtime, turn)).filter(
+          (event) => event.kind === "approval-requested",
+        );
+        expect(asks).toHaveLength(2);
+        const latest = asks[1];
+        if (latest?.kind === "approval-requested") secondApprovalId = latest.approvalId;
+      });
+
+      // A window that does not act as the host's person cannot approve leaving Plan.
+      const refusedNonPerson = await fixture.runtime.execute(windowId, {
+        kind: "answer-provider-approval",
+        operationId: operationId(1423),
+        threadId,
+        checkoutId,
+        approvalId: secondApprovalId as CodeApprovalId,
+        decision: "approved",
+      });
+      expect(refusedNonPerson).toMatchObject({ state: "failed" });
+      expect(changeThreadLevel).not.toHaveBeenCalled();
+      expect(planService.read(String(threadId)).plan?.status).toBe("proposed");
+
+      // Once the person approves, ThreadPlan is approved and the thread leaves Plan.
+      allowWindow = true;
+      const approved = await fixture.runtime.execute(windowId, {
+        kind: "answer-provider-approval",
+        operationId: operationId(1424),
+        threadId,
+        checkoutId,
+        approvalId: secondApprovalId as CodeApprovalId,
+        decision: "approved",
+      });
+      expect(approved).toMatchObject({ state: "interrupted" });
+      expect(changeThreadLevel).toHaveBeenCalledWith(
+        expect.objectContaining({
+          threadId,
+          executionPolicy: "auto-accept-edits",
+        }),
+      );
+      expect(planService.read(String(threadId)).plan?.status).toBe("approved");
+      expect(planService.read(String(threadId)).plan?.steps).toHaveLength(2);
+      await Effect.runPromise(
+        Queue.offer(queue, providerEvent({ kind: "interrupted", message: "Stopped." })),
+      );
+      await vi.waitFor(() => expect(onPlanApproved).toHaveBeenCalledWith(threadId));
+    } finally {
+      fixture.close();
+    }
+  });
+
+  it("records and approves structuredPlan on a driver exit-plan approval and withholds octant_propose_plan from providers without app-managed tools", async () => {
+    const planRows = new Map<string, ThreadPlanAggregate>();
+    let planTick = 0;
+    const planService = new PlanService({
+      store: {
+        read: (id) => planRows.get(id) ?? { plan: null, history: [] },
+        write: (id, aggregate) => {
+          planRows.set(id, aggregate);
+        },
+      },
+      clock: () => `2026-12-11T15:00:${String(planTick++).padStart(2, "0")}.000Z`,
+    });
+    const queue = Effect.runSync(Queue.unbounded<ProviderRuntimeEvent>());
+    const connection = providerConnection(queue);
+    const changeThreadLevel = vi.fn(async () => true);
+    const fixture = runtimeFixture({
+      provider: providerDriver(connection),
+      planService,
+      changeThreadLevel,
+      supportsAppManagedTools: false,
+    });
+    fixture.setThread(
+      decodeCodeThread({
+        ...thread(),
+        executionPolicy: "plan",
+        planReturnPolicy: "full-access",
+      }),
+    );
+    const turn = operationId(1425);
+    try {
+      await fixture.runtime.execute(windowId, {
+        kind: "start-provider-turn",
+        operationId: turn,
+        threadId,
+        checkoutId,
+        sessionId,
+        prompt: fixture.prompt,
+      });
+      await vi.waitFor(() => expect(connection.send).toHaveBeenCalledOnce());
+      const offeredTools =
+        vi.mocked(connection.send).mock.calls[0]?.[0]?.tools?.map((tool) => tool.name) ?? [];
+      expect(offeredTools).not.toContain(PROPOSE_PLAN_TOOL_NAME);
+
+      await Effect.runPromise(
+        Queue.offer(
+          queue,
+          providerEvent({
+            kind: "approval-request",
+            requestId: "structured-exit",
+            action: "ExitPlanMode",
+            description: "Review structured plan.",
+            levelChange: {
+              kind: "exit-plan",
+              structuredPlan: {
+                title: "Refactor endpoint checks",
+                steps: [{ title: "Add unit test" }, { title: "Verify typecheck" }],
+              },
+            },
+          }),
+        ),
+      );
+      let approvalId: CodeApprovalId | undefined;
+      await vi.waitFor(async () => {
+        const asked = (await operationEvents(fixture.runtime, turn)).find(
+          (event) => event.kind === "approval-requested",
+        );
+        expect(asked).toMatchObject({
+          kind: "approval-requested",
+          action: "level-change",
+          levelChange: { to: "approval-gated" },
+          answers: { reason: true },
+        });
+        if (asked?.kind === "approval-requested") approvalId = asked.approvalId;
+      });
+      expect(planService.read(String(threadId)).plan?.status).toBe("proposed");
+
+      const approved = await fixture.runtime.execute(windowId, {
+        kind: "answer-provider-approval",
+        operationId: operationId(1426),
+        threadId,
+        checkoutId,
+        approvalId: approvalId as CodeApprovalId,
+        decision: "approved",
+      });
+      expect(approved).toMatchObject({ state: "interrupted" });
+      // Never returns to Full access — clamps to approval-gated.
+      expect(changeThreadLevel).toHaveBeenCalledWith(
+        expect.objectContaining({ executionPolicy: "approval-gated" }),
+      );
+      expect(planService.read(String(threadId)).plan?.status).toBe("approved");
+      await Effect.runPromise(
+        Queue.offer(queue, providerEvent({ kind: "interrupted", message: "Stopped." })),
+      );
+    } finally {
+      fixture.close();
+    }
+  });
+
+  it("declines a driver structured exit-plan request instead of opening an untracked card when recording the ThreadPlan fails", async () => {
+    const planService = new PlanService({
+      store: {
+        read: () => ({ plan: null, history: [] }),
+        write: () => {
+          throw new Error("disk full");
+        },
+      },
+      clock: () => "2026-12-11T15:05:00.000Z",
+    });
+    const queue = Effect.runSync(Queue.unbounded<ProviderRuntimeEvent>());
+    const connection = providerConnection(queue);
+    const fixture = runtimeFixture({
+      provider: providerDriver(connection),
+      planService,
+      supportsAppManagedTools: false,
+    });
+    fixture.setThread(
+      decodeCodeThread({
+        ...thread(),
+        executionPolicy: "plan",
+        planReturnPolicy: "approval-gated",
+      }),
+    );
+    const turn = operationId(1427);
+    try {
+      await fixture.runtime.execute(windowId, {
+        kind: "start-provider-turn",
+        operationId: turn,
+        threadId,
+        checkoutId,
+        sessionId,
+        prompt: fixture.prompt,
+      });
+      await vi.waitFor(() => expect(connection.send).toHaveBeenCalledOnce());
+
+      await Effect.runPromise(
+        Queue.offer(
+          queue,
+          providerEvent({
+            kind: "approval-request",
+            requestId: "structured-exit-fail",
+            action: "ExitPlanMode",
+            description: "Review structured plan.",
+            levelChange: {
+              kind: "exit-plan",
+              structuredPlan: {
+                title: "Cannot persist plan",
+                steps: [{ title: "Step one" }],
+              },
+            },
+          }),
+        ),
+      );
+      await vi.waitFor(() =>
+        expect(connection.answerApproval).toHaveBeenCalledWith(
+          expect.objectContaining({
+            requestId: "structured-exit-fail",
+            approved: false,
+            scope: "once",
+            reason: expect.any(String),
+          }),
+        ),
+      );
+      const events = await operationEvents(fixture.runtime, turn);
+      expect(events.some((event) => event.kind === "approval-requested")).toBe(false);
+      await Effect.runPromise(
+        Queue.offer(queue, providerEvent({ kind: "interrupted", message: "Stopped." })),
+      );
     } finally {
       fixture.close();
     }
@@ -10333,6 +11593,7 @@ describe("CodeOperationRuntime", () => {
         command: { run },
         resolveTarget: async () => ({
           authorization: "confirmed-delivery-target" as const,
+          host: "github.com",
           baseRepository: "octant/octant",
           baseBranch: "development",
           head: "octant:feature/runtime",
@@ -10383,6 +11644,8 @@ describe("CodeOperationRuntime", () => {
         readonly nativeApproval?: boolean;
         /** Whether the thread has read outside content; absent, the host cannot tell. */
         readonly readOutsideContent?: boolean;
+        /** Whether the thread runs under Strict; absent, the host cannot tell. */
+        readonly strict?: boolean;
         readonly resolvePullRequestTarget?: Parameters<
           typeof createCodeOperationRuntime
         >[0]["resolvePullRequestTarget"];
@@ -10424,6 +11687,9 @@ describe("CodeOperationRuntime", () => {
           ? {}
           : { resolvePullRequestTarget: overrides.resolvePullRequestTarget }),
         approvalValidator: overrides.nativeApproval ? false : () => overrides.approved ?? true,
+        ...(overrides.strict === undefined
+          ? {}
+          : { resolveStrict: () => overrides.strict === true }),
         ...(overrides.standing === undefined ? {} : { standingMergeAllowance: overrides.standing }),
         ...(overrides.projectForgeChoices === undefined
           ? {}
@@ -10477,12 +11743,62 @@ describe("CodeOperationRuntime", () => {
         authorization: approved(141),
       });
       expect(approvedFixture.actions.editLabels).toHaveBeenCalledWith(
-        { owner: "octant", name: "octant", number: 7, add: ["bug"], remove: ["wip"] },
+        {
+          host: "github.com",
+          owner: "octant",
+          name: "octant",
+          number: 7,
+          add: ["bug"],
+          remove: ["wip"],
+        },
         expect.any(AbortSignal),
       );
       expect(changed).toMatchObject({ kind: "pull-request-state", state: "existing", number: 7 });
       fixture.close();
       approvedFixture.fixture.close();
+    });
+
+    it("closes, reopens and relabels the thread's own pull request with no approval below Full access when Strict is off, and waits for one under Strict", async () => {
+      for (const executionPolicy of ["approval-gated", "auto-accept-edits"] as const) {
+        const off = actionFixture({ approved: false, strict: false });
+        off.fixture.setThread(decodeCodeThread({ ...thread(), executionPolicy }));
+        for (const [index, change] of [
+          { state: "closed" as const },
+          { state: "open" as const },
+          { addLabels: ["bug"] },
+        ].entries()) {
+          expect(
+            await off.fixture.runtime.execute(windowId, {
+              kind: "update-pull-request",
+              ...scope(150 + index),
+              ...change,
+              authorization: { kind: "full-access" },
+            }),
+          ).toMatchObject({ kind: "pull-request-state", number: 7 });
+        }
+        expect(off.actions.setState).toHaveBeenCalledTimes(2);
+        expect(off.actions.editLabels).toHaveBeenCalledTimes(1);
+        off.fixture.close();
+
+        // Under Strict, and where Strict cannot be read, the claim is not enough.
+        for (const strict of [true, undefined]) {
+          const held = actionFixture({
+            approved: false,
+            ...(strict === undefined ? {} : { strict }),
+          });
+          held.fixture.setThread(decodeCodeThread({ ...thread(), executionPolicy }));
+          expect(
+            await held.fixture.runtime.execute(windowId, {
+              kind: "update-pull-request",
+              ...scope(160),
+              state: "closed",
+              authorization: { kind: "full-access" },
+            }),
+          ).toMatchObject({ failure: { category: "waiting" } });
+          expect(held.actions.setState).not.toHaveBeenCalled();
+          held.fixture.close();
+        }
+      }
     });
 
     it("refuses a label the repository does not have rather than creating it", async () => {
@@ -10731,7 +12047,7 @@ describe("CodeOperationRuntime", () => {
         authorization: approved(154),
       });
       expect(actions.comment).toHaveBeenCalledWith(
-        { owner: "octant", name: "octant", number: 7, body: "Looks right." },
+        { host: "github.com", owner: "octant", name: "octant", number: 7, body: "Looks right." },
         expect.any(AbortSignal),
       );
       expect(actions.replyToReviewThread).toHaveBeenCalledWith(
@@ -10800,7 +12116,7 @@ describe("CodeOperationRuntime", () => {
 
           expect(retried).toMatchObject({ kind: "pull-request-state", state: "existing" });
           expect(actions.ownComments).toHaveBeenCalledWith(
-            { owner: "octant", name: "octant", number: 7 },
+            { host: "github.com", owner: "octant", name: "octant", number: 7 },
             expect.any(AbortSignal),
           );
           expect(actions.comment).toHaveBeenCalledTimes(posts);
@@ -10903,7 +12219,13 @@ describe("CodeOperationRuntime", () => {
             maxDiffBytes: 1_024,
           });
           expect(actions.ownComments).toHaveBeenCalledWith(
-            { owner: "octant", name: "octant", number: 7, threadNodeId: "PRRT_abc" },
+            {
+              host: "github.com",
+              owner: "octant",
+              name: "octant",
+              number: 7,
+              threadNodeId: "PRRT_abc",
+            },
             expect.any(AbortSignal),
           );
           expect(
@@ -10997,7 +12319,7 @@ describe("CodeOperationRuntime", () => {
           { signal: new AbortController().signal },
         );
         expect(actions.ownComments).toHaveBeenCalledWith(
-          { owner: "octant", name: "octant", number: 5 },
+          { host: "github.com", owner: "octant", name: "octant", number: 5 },
           expect.any(AbortSignal),
         );
         expect(locate).not.toHaveBeenCalled();
@@ -11170,7 +12492,14 @@ describe("CodeOperationRuntime", () => {
         authorization: approved(168),
       });
       expect(merged.actions.merge).toHaveBeenCalledWith(
-        { owner: "octant", name: "octant", number: 7, method: "squash", headSha: head },
+        {
+          host: "github.com",
+          owner: "octant",
+          name: "octant",
+          number: 7,
+          method: "squash",
+          headSha: head,
+        },
         expect.any(AbortSignal),
       );
       expect(result).toMatchObject({ kind: "pull-request-state", state: "merged", number: 7 });
@@ -11189,6 +12518,7 @@ describe("CodeOperationRuntime", () => {
           nativeApproval: true,
           resolvePullRequestTarget: async () => ({
             authorization: "confirmed-delivery-target",
+            host: "github.com",
             baseRepository: repository,
             baseBranch: "development",
             head: "octant:feature/runtime",
@@ -14909,6 +16239,7 @@ function runtimeFixture(options: {
   provider?: ProviderDriver | undefined;
   browserAutomation?: Parameters<typeof createCodeOperationRuntime>[0]["browserAutomation"];
   browserProfiles?: Parameters<typeof createCodeOperationRuntime>[0]["browserProfiles"];
+  browserSignIn?: Parameters<typeof createCodeOperationRuntime>[0]["browserSignIn"];
   resolveSideChatReturns?: Parameters<
     typeof createCodeOperationRuntime
   >[0]["resolveSideChatReturns"];
@@ -14930,6 +16261,8 @@ function runtimeFixture(options: {
   >[0]["readThreadExternalContentTaint"];
   readProviderInstance?: Parameters<typeof createCodeOperationRuntime>[0]["readProviderInstance"];
   threads?: Parameters<typeof createCodeOperationRuntime>[0]["threads"];
+  startProjectThread?: Parameters<typeof createCodeOperationRuntime>[0]["startProjectThread"];
+  archiveThread?: Parameters<typeof createCodeOperationRuntime>[0]["archiveThread"];
   /** A second checkout the thread can be moved onto. */
   movedCheckout?: ReturnType<typeof decodeCodeCheckoutIdentity>;
   readThreadMove?: Parameters<typeof createCodeOperationRuntime>[0]["readThreadMove"];
@@ -14942,6 +16275,8 @@ function runtimeFixture(options: {
   canvas?: Parameters<typeof createCodeOperationRuntime>[0]["canvas"];
   carryAgentMessages?: Parameters<typeof createCodeOperationRuntime>[0]["carryAgentMessages"];
   projectMemoryEntries?: Parameters<typeof createCodeOperationRuntime>[0]["projectMemoryEntries"];
+  restartCutOffNotes?: Parameters<typeof createCodeOperationRuntime>[0]["restartCutOffNotes"];
+  recordDeclineReason?: Parameters<typeof createCodeOperationRuntime>[0]["recordDeclineReason"];
   octantInstructionBlocks?: Parameters<
     typeof createCodeOperationRuntime
   >[0]["octantInstructionBlocks"];
@@ -14955,6 +16290,8 @@ function runtimeFixture(options: {
   supportsAppManagedTools?: boolean;
   moveThreadToWorktree?: Parameters<typeof createCodeOperationRuntime>[0]["moveThreadToWorktree"];
   actsAsPerson?: Parameters<typeof createCodeOperationRuntime>[0]["actsAsPerson"];
+  planService?: Parameters<typeof createCodeOperationRuntime>[0]["planService"];
+  pullRequestExtended?: Parameters<typeof createCodeOperationRuntime>[0]["pullRequestExtended"];
   /** Whether the provider natively serves ACP client capabilities. */
   supportsAcpClientCapabilities?: boolean;
   /** The checkout root a turn resolves (default a path that does not exist). */
@@ -14986,6 +16323,21 @@ function runtimeFixture(options: {
   credentialResolver?: Parameters<typeof createCodeOperationRuntime>[0]["credentialResolver"];
   credentialReferences?: readonly { environmentName: string; reference: string }[];
   gitObservation?: GitObservationResult;
+  /** What another worktree of the repository holds; left out, every root reads `gitObservation`. */
+  gitObservationAt?: (root: string) => GitObservationResult | undefined;
+  /** Where a local branch is checked out, for a pull request from a named head. */
+  gitBranchWorktree?: (
+    root: string,
+    branch: string,
+  ) => Promise<
+    | {
+        readonly status: "checked-out";
+        readonly oid: string;
+        readonly worktreeRoot: string;
+        readonly defaultBranch: "yes" | "no" | "unknown";
+      }
+    | { readonly status: "absent" | "not-checked-out" | "unavailable" }
+  >;
   checkoutIdentity?: ReturnType<typeof decodeCodeCheckoutIdentity>;
   resolveCheckoutRoot?: Parameters<typeof createCodeOperationRuntime>[0]["resolveCheckoutRoot"];
   hunkCurrent?: () => boolean;
@@ -15042,6 +16394,11 @@ function runtimeFixture(options: {
   throwRuntimeWorkReporter?: boolean;
   onProviderTurnRequested?: (threadId: CodeThreadId) => void;
   onPersonTurnRequested?: (threadId: CodeThreadId) => void;
+  delegationResults?: Parameters<typeof createCodeOperationRuntime>[0]["delegationResults"];
+  helperQuestions?: Parameters<typeof createCodeOperationRuntime>[0]["helperQuestions"];
+  onSideTaskReportAdmitted?: Parameters<
+    typeof createCodeOperationRuntime
+  >[0]["onSideTaskReportAdmitted"];
   probeProvider?: Parameters<typeof createCodeOperationRuntime>[0]["probeProvider"];
   isRuntimeStartedTurn?: Parameters<typeof createCodeOperationRuntime>[0]["isRuntimeStartedTurn"];
   changeThreadLevel?: Parameters<typeof createCodeOperationRuntime>[0]["changeThreadLevel"];
@@ -15415,6 +16772,10 @@ function runtimeFixture(options: {
       ? {}
       : { readThreadExternalContentTaint: options.readThreadExternalContentTaint }),
     ...(options.threads === undefined ? {} : { threads: options.threads }),
+    ...(options.startProjectThread === undefined
+      ? {}
+      : { startProjectThread: options.startProjectThread }),
+    ...(options.archiveThread === undefined ? {} : { archiveThread: options.archiveThread }),
     ...(options.readThreadMove === undefined ? {} : { readThreadMove: options.readThreadMove }),
     ...(options.continueImportedThread === undefined
       ? {}
@@ -15423,6 +16784,10 @@ function runtimeFixture(options: {
       ? {}
       : { moveThreadToWorktree: options.moveThreadToWorktree }),
     ...(options.actsAsPerson === undefined ? {} : { actsAsPerson: options.actsAsPerson }),
+    ...(options.planService === undefined ? {} : { planService: options.planService }),
+    ...(options.pullRequestExtended === undefined
+      ? {}
+      : { pullRequestExtended: options.pullRequestExtended }),
     ...(options.serverCodeTurn === undefined ? {} : { serverCodeTurn: options.serverCodeTurn }),
     ...(options.holdsServerThread === undefined
       ? {}
@@ -15443,6 +16808,12 @@ function runtimeFixture(options: {
     ...(options.octantInstructionBlocks === undefined
       ? {}
       : { octantInstructionBlocks: options.octantInstructionBlocks }),
+    ...(options.recordDeclineReason === undefined
+      ? {}
+      : { recordDeclineReason: options.recordDeclineReason }),
+    ...(options.restartCutOffNotes === undefined
+      ? {}
+      : { restartCutOffNotes: options.restartCutOffNotes }),
     ...(options.personMemoryBlock === undefined
       ? {}
       : { personMemoryBlock: options.personMemoryBlock }),
@@ -15473,6 +16844,7 @@ function runtimeFixture(options: {
               }),
         }),
     ...(options.browserProfiles === undefined ? {} : { browserProfiles: options.browserProfiles }),
+    ...(options.browserSignIn === undefined ? {} : { browserSignIn: options.browserSignIn }),
     ...(options.appleToolchain === undefined ? {} : { appleToolchain: options.appleToolchain }),
     ...(options.planner === undefined ? {} : { planner: options.planner }),
     ...(options.supportsModelSwitch === undefined
@@ -15533,6 +16905,7 @@ function runtimeFixture(options: {
         options.pullRequestTarget === true
           ? {
               authorization: "confirmed-delivery-target" as const,
+              host: "github.com",
               baseRepository: "octant/octant",
               baseBranch: "development",
               head: "octant:feature/runtime",
@@ -15572,6 +16945,13 @@ function runtimeFixture(options: {
     ...(options.onProviderTurnRequested === undefined
       ? {}
       : { onProviderTurnRequested: options.onProviderTurnRequested }),
+    ...(options.delegationResults === undefined
+      ? {}
+      : { delegationResults: options.delegationResults }),
+    ...(options.helperQuestions === undefined ? {} : { helperQuestions: options.helperQuestions }),
+    ...(options.onSideTaskReportAdmitted === undefined
+      ? {}
+      : { onSideTaskReportAdmitted: options.onSideTaskReportAdmitted }),
     ...(options.readProjectExtraFolders === undefined
       ? {}
       : { readProjectExtraFolders: options.readProjectExtraFolders }),
@@ -15628,11 +17008,15 @@ function runtimeFixture(options: {
     },
     ...(options.pullRequestPort === undefined ? {} : { pullRequestPort: options.pullRequestPort }),
     gitObservationPort: options.liveGit?.observation ?? {
-      observe: async () =>
-        gitObservationReadHook === undefined
+      observe: async (root: string) =>
+        options.gitObservationAt?.(root) ??
+        (gitObservationReadHook === undefined
           ? (options.gitObservation ?? { status: "unavailable" as const })
-          : await gitObservationReadHook(),
+          : await gitObservationReadHook()),
       observeRemotes: async () => options.gitRemotes ?? [],
+      ...(options.gitBranchWorktree === undefined
+        ? {}
+        : { branchWorktree: options.gitBranchWorktree }),
       ...(options.gitReadDiff === undefined ? {} : { readDiff: options.gitReadDiff }),
       ...(options.gitTreeDiff === undefined ? {} : { readTreeDiff: options.gitTreeDiff }),
       ...(options.gitTreeChanges === undefined
@@ -16176,10 +17560,16 @@ it("settles an answer to an approval a host exit left waiting as interrupted", a
     });
     expect(replay.status).toBe("ok");
     if (replay.status !== "ok") return;
-    expect(replay.frames.at(-1)?.event).toMatchObject({
-      kind: "operation-state",
-      state: "interrupted",
-    });
+    // The approval the ended turn still asked is settled too, so it never reads as waiting.
+    expect(replay.frames.slice(-2).map((frame) => frame.event)).toMatchObject([
+      { kind: "operation-state", state: "interrupted" },
+      {
+        kind: "input-settled",
+        ask: "approval",
+        requestId: "90000000-0000-4000-8000-000000000094",
+        resolution: "interrupted",
+      },
+    ]);
   } finally {
     fixture.close();
   }
@@ -16295,10 +17685,77 @@ it("settles an answer to a provider question a host exit left waiting as interru
     });
     expect(replay.status).toBe("ok");
     if (replay.status !== "ok") return;
-    expect(replay.frames.at(-1)?.event).toMatchObject({
-      kind: "operation-state",
-      state: "interrupted",
+    // The question the ended turn asked is settled too, so it never reads as waiting.
+    expect(replay.frames.slice(-2).map((frame) => frame.event)).toMatchObject([
+      { kind: "operation-state", state: "interrupted" },
+      {
+        kind: "input-settled",
+        ask: "question",
+        requestId: "provider-question-1",
+        resolution: "interrupted",
+      },
+    ]);
+    expect(
+      fixture.conversation().turns.find((turn) => turn.operationId === operationId(96)),
+    ).toMatchObject({ status: "interrupted" });
+  } finally {
+    fixture.close();
+  }
+});
+
+it("settles the question and the approval a restart left waiting on a thread too long to read whole", async () => {
+  const fixture = runtimeFixture({});
+  try {
+    const turn = operationId(98);
+    const approvalId = "00000000-0000-4000-8000-000000000981";
+    const events = [
+      {
+        kind: "conversation-turn-started",
+        providerInstanceId: thread().providerInstanceId,
+        modelId: thread().modelId,
+        sessionId,
+        prompt: fixture.prompt,
+      },
+      { kind: "input-requested", requestId: "provider-question-2", prompt: "Which?", options: [] },
+      {
+        kind: "approval-requested",
+        approvalId,
+        action: "provider-tool",
+        summary: "Modify src/a.ts",
+      },
+      { kind: "operation-state", state: "waiting" },
+    ];
+    events.forEach((event, index) =>
+      fixture.operationEvents.append({
+        threadId,
+        operationId: turn,
+        expectedCursor: index,
+        event: decodeCodeOperationEvent(event),
+      }),
+    );
+    vi.spyOn(fixture.operationEvents, "historyForThread").mockReturnValue({
+      status: "rebuild-required",
     });
+
+    fixture.runtime.settleCutOffTurns?.(String(threadId));
+
+    const replay = fixture.operationEvents.replay({
+      threadId,
+      operationId: turn,
+      afterCursor: 0,
+      limit: 10,
+    });
+    if (replay.status !== "ok") throw new Error("Expected the turn's rows");
+    expect(replay.frames.slice(-3).map((frame) => frame.event)).toMatchObject([
+      { kind: "operation-state", state: "interrupted" },
+      {
+        kind: "input-settled",
+        ask: "question",
+        requestId: "provider-question-2",
+        resolution: "interrupted",
+      },
+      { kind: "input-settled", ask: "approval", requestId: approvalId, resolution: "interrupted" },
+    ]);
   } finally {
     fixture.close();
   }
@@ -16705,16 +18162,26 @@ describe("the threads tool on Code turns", () => {
     }
   });
 
-  it("asks the person before an agent moves its thread into a worktree, even at Full access, and moves only after the turn ends", async () => {
+  /** A turn whose agent can call the threads tool's move-to-worktree. */
+  async function worktreeMoveTurn(options: {
+    readonly executionPolicy: CodeThread["executionPolicy"];
+    readonly strict: () => boolean;
+    readonly turnWindow?: WindowId;
+    readonly actsAsPerson?: (windowId: WindowId) => boolean;
+    readonly operation: number;
+    /** The level the turn asks for, below the thread's. */
+    readonly turnLevel?: CodeThread["executionPolicy"];
+    readonly routineRun?: true;
+  }) {
     const queue = Effect.runSync(Queue.unbounded<ProviderRuntimeEvent>());
     const connection = providerConnection(queue);
     const moveThreadToWorktree = vi.fn(async () => undefined);
-    const hubWindow = "10000000-0000-4000-8000-0000000000aa" as WindowId;
     const fixture = runtimeFixture({
       provider: providerDriver(connection),
       supportsAppManagedTools: true,
       moveThreadToWorktree,
-      actsAsPerson: (candidate) => String(candidate) !== String(hubWindow),
+      resolveStrict: options.strict,
+      actsAsPerson: options.actsAsPerson ?? (() => true),
       threads: ({ windowId: turnWindowId, thread: caller, readPosture, worktreeMove }) =>
         createThreadsTools({
           mode: "code",
@@ -16728,8 +18195,452 @@ describe("the threads tool on Code turns", () => {
           ...(worktreeMove === undefined ? {} : { worktreeMove }),
         }),
     });
-    fixture.setThread(decodeCodeThread({ ...thread(), executionPolicy: "full-access" }));
-    const startOperation = operationId(1301);
+    fixture.setThread(decodeCodeThread({ ...thread(), executionPolicy: options.executionPolicy }));
+    const startOperation = operationId(options.operation);
+    await fixture.runtime.execute(
+      options.turnWindow ?? windowId,
+      {
+        kind: "start-provider-turn",
+        operationId: startOperation,
+        threadId,
+        checkoutId,
+        sessionId,
+        prompt: fixture.prompt,
+        ...(options.turnLevel === undefined ? {} : { executionPolicy: options.turnLevel }),
+      },
+      options.routineRun === undefined
+        ? {}
+        : {
+            routineRun: {
+              automationId: "00000000-0000-4000-8000-000000000a01",
+              runId: "00000000-0000-4000-8000-000000000a02",
+            } as never,
+          },
+    );
+    await vi.waitFor(() => expect(connection.send).toHaveBeenCalledOnce());
+    const callMove = (requestId: string, fields: Record<string, unknown> = {}) =>
+      Effect.runPromise(
+        Queue.offer(
+          queue,
+          providerEvent({
+            kind: "tool-request",
+            requestId,
+            toolName: SIBLING_THREADS_TOOL_NAME,
+            inputJson: JSON.stringify({ operation: "move-to-worktree", ...fields }),
+          }),
+        ),
+      );
+    const frames = () =>
+      fixture.runtime.subscribe(options.turnWindow ?? windowId, threadId, startOperation, 0, 50);
+    const complete = () =>
+      Effect.runPromise(Queue.offer(queue, providerEvent({ kind: "completed" })));
+    return { fixture, connection, moveThreadToWorktree, callMove, frames, complete };
+  }
+
+  it("moves an agent's thread into a worktree with no card at Full access and outside Strict, only after the turn ends", async () => {
+    const cases = [
+      { executionPolicy: "full-access", strict: true },
+      { executionPolicy: "full-access", strict: false },
+      { executionPolicy: "approval-gated", strict: false },
+    ] as const;
+    for (const [index, { executionPolicy, strict }] of cases.entries()) {
+      const turn = await worktreeMoveTurn({
+        executionPolicy,
+        strict: () => strict,
+        operation: 1301 + index,
+      });
+      try {
+        await turn.callMove("move-1");
+        await vi.waitFor(() =>
+          expect(turn.connection.answerTool).toHaveBeenCalledWith(
+            expect.objectContaining({
+              requestId: "move-1",
+              isError: false,
+              resultJson: expect.stringContaining("The move is scheduled"),
+            }),
+          ),
+        );
+        expect(
+          (await turn.frames()).some((frame) => frame.event.kind === "approval-requested"),
+        ).toBe(false);
+        expect(turn.moveThreadToWorktree).not.toHaveBeenCalled();
+        await turn.complete();
+        await vi.waitFor(() =>
+          expect(turn.moveThreadToWorktree).toHaveBeenCalledWith({
+            windowId,
+            threadId,
+            turnCompleted: true,
+          }),
+        );
+      } finally {
+        await turn.fixture.runtime.close();
+        turn.fixture.close();
+      }
+    }
+  });
+
+  it("schedules a continuation longer than the card can show outside Strict, and refuses one longer than a turn's prompt", async () => {
+    const turn = await worktreeMoveTurn({
+      executionPolicy: "approval-gated",
+      strict: () => false,
+      operation: 1306,
+    });
+    const continuation = "x".repeat(3_000);
+    try {
+      await turn.callMove("move-oversized", {
+        continuationPrompt: "x".repeat(MAX_CODE_OPERATION_TEXT_BYTES + 1),
+      });
+      await vi.waitFor(() =>
+        expect(turn.connection.answerTool).toHaveBeenCalledWith(
+          expect.objectContaining({
+            requestId: "move-oversized",
+            isError: true,
+            resultJson: expect.stringContaining("too long"),
+          }),
+        ),
+      );
+      await turn.callMove("move-long", { continuationPrompt: continuation });
+      await vi.waitFor(() =>
+        expect(turn.connection.answerTool).toHaveBeenCalledWith(
+          expect.objectContaining({
+            requestId: "move-long",
+            isError: false,
+            resultJson: expect.stringContaining("The move is scheduled"),
+          }),
+        ),
+      );
+      expect((await turn.frames()).some((frame) => frame.event.kind === "approval-requested")).toBe(
+        false,
+      );
+      await turn.complete();
+      await vi.waitFor(() =>
+        expect(turn.moveThreadToWorktree).toHaveBeenCalledWith({
+          windowId,
+          threadId,
+          continuationPrompt: continuation,
+          continuationLevel: "approval-gated",
+          turnCompleted: true,
+        }),
+      );
+    } finally {
+      await turn.fixture.runtime.close();
+      turn.fixture.close();
+    }
+  });
+
+  it("continues a moved thread at the level of the turn that scheduled the move, not its thread's higher one", async () => {
+    const turn = await worktreeMoveTurn({
+      executionPolicy: "full-access",
+      turnLevel: "approval-gated",
+      strict: () => false,
+      operation: 1307,
+    });
+    try {
+      await turn.callMove("move-1", { continuationPrompt: "Run the tests there." });
+      await vi.waitFor(() =>
+        expect(turn.connection.answerTool).toHaveBeenCalledWith(
+          expect.objectContaining({ requestId: "move-1", isError: false }),
+        ),
+      );
+      expect((await turn.frames()).some((frame) => frame.event.kind === "approval-requested")).toBe(
+        false,
+      );
+      await turn.complete();
+      await vi.waitFor(() =>
+        expect(turn.moveThreadToWorktree).toHaveBeenCalledWith({
+          windowId,
+          threadId,
+          continuationPrompt: "Run the tests there.",
+          continuationLevel: "approval-gated",
+          turnCompleted: true,
+        }),
+      );
+    } finally {
+      await turn.fixture.runtime.close();
+      turn.fixture.close();
+    }
+  });
+
+  it("moves an automation run's thread without starting its continuation, and tells the agent so", async () => {
+    const turn = await worktreeMoveTurn({
+      executionPolicy: "full-access",
+      turnLevel: "approval-gated",
+      routineRun: true,
+      strict: () => false,
+      turnWindow: ROUTINE_HOST_SCOPE_ID,
+      actsAsPerson: () => false,
+      operation: 1308,
+    });
+    try {
+      await turn.callMove("move-1", { continuationPrompt: "Run the tests there." });
+      await vi.waitFor(() =>
+        expect(turn.connection.answerTool).toHaveBeenCalledWith(
+          expect.objectContaining({
+            requestId: "move-1",
+            isError: false,
+            resultJson: expect.stringContaining("without its continuation"),
+          }),
+        ),
+      );
+      await turn.complete();
+      await vi.waitFor(() =>
+        expect(turn.moveThreadToWorktree).toHaveBeenCalledWith({
+          windowId: ROUTINE_HOST_SCOPE_ID,
+          threadId,
+          continuationWithheld: "automation-run",
+          turnCompleted: true,
+        }),
+      );
+    } finally {
+      await turn.fixture.runtime.close();
+      turn.fixture.close();
+    }
+  });
+
+  it("asks the person before an agent moves its thread into a worktree under Strict below Full access, and only the person may allow it", async () => {
+    const hubWindow = "10000000-0000-4000-8000-0000000000aa" as WindowId;
+    const turn = await worktreeMoveTurn({
+      executionPolicy: "approval-gated",
+      strict: () => true,
+      actsAsPerson: (candidate) => String(candidate) !== String(hubWindow),
+      operation: 1310,
+    });
+    try {
+      await turn.callMove("move-1");
+      let frames: readonly OperationFrame[] = [];
+      await vi.waitFor(async () => {
+        frames = await turn.frames();
+        expect(frames.some((frame) => frame.event.kind === "approval-requested")).toBe(true);
+      });
+      const approval = frames.find(
+        (
+          frame,
+        ): frame is OperationFrame & {
+          event: { kind: "approval-requested"; approvalId: string; summary: string };
+        } => frame.event.kind === "approval-requested",
+      );
+      if (approval === undefined) throw new Error("expected an approval");
+      expect(approval.event.summary).toContain("new worktree");
+      // A device the hub introduced cannot allow it in the person's place.
+      expect(
+        JSON.stringify(
+          await turn.fixture.runtime.execute(hubWindow, {
+            kind: "answer-provider-approval",
+            operationId: operationId(1313),
+            threadId,
+            checkoutId,
+            approvalId: approval.event.approvalId,
+            decision: "approved",
+          }),
+        ),
+      ).toContain("Only you");
+      expect(turn.connection.answerTool).not.toHaveBeenCalled();
+      await turn.fixture.runtime.execute(windowId, {
+        kind: "answer-provider-approval",
+        operationId: operationId(1312),
+        threadId,
+        checkoutId,
+        approvalId: approval.event.approvalId,
+        decision: "approved",
+      });
+      await vi.waitFor(() =>
+        expect(turn.connection.answerTool).toHaveBeenCalledWith(
+          expect.objectContaining({
+            requestId: "move-1",
+            resultJson: expect.stringContaining("The person allowed the move"),
+          }),
+        ),
+      );
+      expect(turn.moveThreadToWorktree).not.toHaveBeenCalled();
+      await turn.complete();
+      await vi.waitFor(() =>
+        expect(turn.moveThreadToWorktree).toHaveBeenCalledWith({
+          windowId,
+          threadId,
+          turnCompleted: true,
+        }),
+      );
+    } finally {
+      await turn.fixture.runtime.close();
+      turn.fixture.close();
+    }
+  });
+
+  it("keeps a worktree move card waiting for the person's answer when Strict turns off, and moves nothing they decline", async () => {
+    let strict = true;
+    const turn = await worktreeMoveTurn({
+      executionPolicy: "approval-gated",
+      strict: () => strict,
+      operation: 1315,
+    });
+    try {
+      await turn.callMove("move-1");
+      let frames: readonly OperationFrame[] = [];
+      await vi.waitFor(async () => {
+        frames = await turn.frames();
+        expect(frames.some((frame) => frame.event.kind === "approval-requested")).toBe(true);
+      });
+      const approval = frames.find(
+        (
+          frame,
+        ): frame is OperationFrame & {
+          event: { kind: "approval-requested"; approvalId: string };
+        } => frame.event.kind === "approval-requested",
+      );
+      if (approval === undefined) throw new Error("expected an approval");
+      strict = false;
+      await turn.fixture.runtime.execute(windowId, {
+        kind: "answer-provider-approval",
+        operationId: operationId(1316),
+        threadId,
+        checkoutId,
+        approvalId: approval.event.approvalId,
+        decision: "denied",
+      });
+      await vi.waitFor(() =>
+        expect(turn.connection.answerTool).toHaveBeenCalledWith(
+          expect.objectContaining({
+            requestId: "move-1",
+            isError: true,
+            resultJson: expect.stringContaining("declined"),
+          }),
+        ),
+      );
+      await turn.complete();
+      await vi.waitFor(async () =>
+        expect(
+          (await turn.frames()).some(
+            (frame) => frame.event.kind === "operation-state" && frame.event.state === "completed",
+          ),
+        ).toBe(true),
+      );
+      expect(turn.moveThreadToWorktree).not.toHaveBeenCalled();
+    } finally {
+      await turn.fixture.runtime.close();
+      turn.fixture.close();
+    }
+  });
+
+  it("lets a turn the host started move its thread with no card outside Strict, and refuses it under Strict below Full access", async () => {
+    for (const strict of [false, true]) {
+      const turn = await worktreeMoveTurn({
+        executionPolicy: "approval-gated",
+        strict: () => strict,
+        turnWindow: ROUTINE_HOST_SCOPE_ID,
+        actsAsPerson: () => false,
+        operation: strict ? 1318 : 1317,
+      });
+      try {
+        await turn.callMove("move-1");
+        await vi.waitFor(() =>
+          expect(turn.connection.answerTool).toHaveBeenCalledWith(
+            expect.objectContaining({
+              requestId: "move-1",
+              isError: strict,
+              resultJson: expect.stringContaining(
+                strict ? "nobody attends this turn" : "The move is scheduled",
+              ),
+            }),
+          ),
+        );
+        expect(
+          (await turn.frames()).some((frame) => frame.event.kind === "approval-requested"),
+        ).toBe(false);
+        await turn.complete();
+        if (strict) {
+          await vi.waitFor(async () =>
+            expect(
+              (await turn.frames()).some(
+                (frame) =>
+                  frame.event.kind === "operation-state" && frame.event.state === "completed",
+              ),
+            ).toBe(true),
+          );
+          expect(turn.moveThreadToWorktree).not.toHaveBeenCalled();
+        } else {
+          await vi.waitFor(() =>
+            expect(turn.moveThreadToWorktree).toHaveBeenCalledWith({
+              windowId: ROUTINE_HOST_SCOPE_ID,
+              threadId,
+              turnCompleted: true,
+            }),
+          );
+        }
+      } finally {
+        await turn.fixture.runtime.close();
+        turn.fixture.close();
+      }
+    }
+  });
+
+  it("hands the thread tools a routine turn's own Ask first, not its thread's Auto", async () => {
+    for (const routine of [true, false]) {
+      const queue = Effect.runSync(Queue.unbounded<ProviderRuntimeEvent>());
+      const connection = providerConnection(queue);
+      let readAutoApprove: (() => boolean) | undefined;
+      const fixture = runtimeFixture({
+        provider: providerDriver(connection),
+        supportsAppManagedTools: true,
+        threads: (input) => {
+          readAutoApprove = input.readAutoApprove;
+          return undefined;
+        },
+      });
+      fixture.setThread(
+        decodeCodeThread({ ...thread(), executionPolicy: "approval-gated", autoApprove: true }),
+      );
+      try {
+        await fixture.runtime.execute(
+          windowId,
+          {
+            kind: "start-provider-turn",
+            operationId: operationId(routine ? 1321 : 1322),
+            threadId,
+            checkoutId,
+            sessionId,
+            prompt: fixture.prompt,
+            executionPolicy: "approval-gated",
+          },
+          routine
+            ? {
+                routineRun: {
+                  automationId: "00000000-0000-4000-8000-000000000a01",
+                  runId: "00000000-0000-4000-8000-000000000a02",
+                } as never,
+              }
+            : {},
+        );
+        await vi.waitFor(() => expect(connection.send).toHaveBeenCalledOnce());
+        // A routine given Ask first stays Ask first in an Auto thread; any
+        // other turn of that thread runs as Auto.
+        expect(readAutoApprove?.()).toBe(!routine);
+      } finally {
+        await fixture.runtime.close();
+        fixture.close();
+      }
+    }
+  });
+
+  it("holds a contributed tool's person-only ask to the person, refusing a device paired below Full", async () => {
+    const queue = Effect.runSync(Queue.unbounded<ProviderRuntimeEvent>());
+    const connection = providerConnection(queue);
+    const narrowerDevice = "10000000-0000-4000-8000-0000000000ab" as WindowId;
+    const fixture = runtimeFixture({
+      provider: providerDriver(connection),
+      supportsAppManagedTools: true,
+      actsAsPerson: (candidate) => String(candidate) !== String(narrowerDevice),
+      contributedTools: ({ askPerson }) => ({
+        definitions: [{ name: "octant_routines", inputSchema: { type: "object" } }],
+        execute: async ({ signal }) => ({
+          result: {
+            answer: await askPerson("Run the nightly automation at Full access?", signal, {
+              personOnly: true,
+            }),
+          },
+        }),
+      }),
+    });
+    const startOperation = operationId(1311);
     try {
       await fixture.runtime.execute(windowId, {
         kind: "start-provider-turn",
@@ -16745,9 +18656,9 @@ describe("the threads tool on Code turns", () => {
           queue,
           providerEvent({
             kind: "tool-request",
-            requestId: "move-1",
-            toolName: SIBLING_THREADS_TOOL_NAME,
-            inputJson: JSON.stringify({ operation: "move-to-worktree" }),
+            requestId: "routine-1",
+            toolName: "octant_routines",
+            inputJson: "{}",
           }),
         ),
       );
@@ -16760,42 +18671,38 @@ describe("the threads tool on Code turns", () => {
         (
           frame,
         ): frame is OperationFrame & {
-          event: { kind: "approval-requested"; approvalId: string; summary: string };
+          event: { kind: "approval-requested"; approvalId: string };
         } => frame.event.kind === "approval-requested",
       );
       if (approval === undefined) throw new Error("expected an approval");
-      expect(approval.event.summary).toContain("new worktree");
-      // A device the hub introduced cannot allow it in the person's place.
       expect(
         JSON.stringify(
-          await fixture.runtime.execute(hubWindow, {
+          await fixture.runtime.execute(narrowerDevice, {
             kind: "answer-provider-approval",
-            operationId: operationId(1303),
+            operationId: operationId(1313),
             threadId,
             checkoutId,
             approvalId: approval.event.approvalId,
             decision: "approved",
           }),
         ),
-      ).toContain("Only you");
+      ).toContain("a device you paired at Full access");
       expect(connection.answerTool).not.toHaveBeenCalled();
       await fixture.runtime.execute(windowId, {
         kind: "answer-provider-approval",
-        operationId: operationId(1302),
+        operationId: operationId(1312),
         threadId,
         checkoutId,
         approvalId: approval.event.approvalId,
         decision: "approved",
       });
-      await vi.waitFor(() => expect(connection.answerTool).toHaveBeenCalled());
-      expect(moveThreadToWorktree).not.toHaveBeenCalled();
-      await Effect.runPromise(Queue.offer(queue, providerEvent({ kind: "completed" })));
       await vi.waitFor(() =>
-        expect(moveThreadToWorktree).toHaveBeenCalledWith({
-          windowId,
-          threadId,
-          turnCompleted: true,
-        }),
+        expect(connection.answerTool).toHaveBeenCalledWith(
+          expect.objectContaining({
+            requestId: "routine-1",
+            resultJson: expect.stringContaining("approved"),
+          }),
+        ),
       );
     } finally {
       await fixture.runtime.close();
@@ -16803,7 +18710,357 @@ describe("the threads tool on Code turns", () => {
     }
   });
 
-  it("includes continuationPrompt and automatic restart in the worktree move approval and refuses oversized prompts", async () => {
+  async function createTurn(input: {
+    readonly strict?: () => boolean;
+    readonly operation: number;
+    /** A local branch to open from instead of the thread's own. */
+    readonly head?: string;
+  }) {
+    const queue = Effect.runSync(Queue.unbounded<ProviderRuntimeEvent>());
+    const connection = providerConnection(queue);
+    const gitPush = vi.fn(async () => ({ status: "applied" as const }));
+    const remotes = [
+      {
+        name: "origin",
+        fetchUrl: "https://github.com/octant/octant.git",
+        pushUrl: "https://github.com/octant/octant.git",
+      },
+    ];
+    const ensure = vi.fn(async () => ({
+      status: "created" as const,
+      pullRequest: {
+        number: 11,
+        url: "https://github.com/octant/octant/pull/11",
+        baseRepository: "octant/octant",
+        baseBranch: "development",
+        headOwner: "octant",
+        headBranch: "feature/runtime",
+      },
+    }));
+    const fixture = runtimeFixture({
+      provider: providerDriver(connection),
+      supportsAppManagedTools: true,
+      approvalValidator: false,
+      ...(input.strict === undefined ? {} : { resolveStrict: input.strict }),
+      pullRequestTarget: true,
+      gitObservation: readyGitObservation(remotes),
+      gitRemotes: remotes,
+      gitPush,
+      remoteHead: async () => ({ status: "absent" as const }),
+      pullRequestPort: {
+        ensure,
+        observeReview: async () => ({ status: "unavailable" }),
+        // GitHub names the base as the repository's default branch.
+        actions: { defaultBranch: async () => "development" } as never,
+      },
+      // `stack-two` is checked out in a second worktree of the repository.
+      // `trunk`, the repository's default branch, is checked out in a third.
+      gitBranchWorktree: async (_root, branch) =>
+        branch === "stack-two" || branch === "trunk"
+          ? {
+              status: "checked-out",
+              oid: "c".repeat(40),
+              worktreeRoot: `/private/${branch}`,
+              defaultBranch: branch === "trunk" ? "yes" : "no",
+            }
+          : { status: "not-checked-out" },
+      gitObservationAt: (root) => {
+        if (root !== "/private/stack-two" && root !== "/private/trunk") return undefined;
+        const observation = readyGitObservation(remotes);
+        return observation.status === "ready"
+          ? {
+              ...observation,
+              checkoutRoot: root,
+              head: { kind: "branch", name: root.slice("/private/".length), oid: "c".repeat(40) },
+            }
+          : observation;
+      },
+    });
+    fixture.setThread(decodeCodeThread({ ...thread(), executionPolicy: "approval-gated" }));
+    const start = operationId(input.operation);
+    await fixture.runtime.execute(windowId, {
+      kind: "start-provider-turn",
+      operationId: start,
+      threadId,
+      checkoutId,
+      sessionId,
+      prompt: fixture.prompt,
+    });
+    await vi.waitFor(() => expect(connection.send).toHaveBeenCalledOnce());
+    await Effect.runPromise(
+      Queue.offer(
+        queue,
+        providerEvent({
+          kind: "tool-request",
+          requestId: "create-1",
+          toolName: CODE_PULL_REQUEST_TOOL_NAME,
+          inputJson: JSON.stringify({
+            operation: "create",
+            title: "Add the parser",
+            body: "Parser.",
+            ...(input.head === undefined ? {} : { head: input.head }),
+          }),
+        }),
+      ),
+    );
+    const card = async () => {
+      let found: Extract<OperationFrame["event"], { kind: "approval-requested" }> | undefined;
+      await vi.waitFor(async () => {
+        const frames = await fixture.runtime.subscribe(windowId, threadId, start, 0, 100);
+        found = frames
+          .map((frame) => frame.event)
+          .find((event) => event.kind === "approval-requested");
+        expect(found).toBeDefined();
+      });
+      if (found === undefined) throw new Error("expected a card");
+      return found;
+    };
+    const cards = async () =>
+      (await fixture.runtime.subscribe(windowId, threadId, start, 0, 100)).filter(
+        (frame) => frame.event.kind === "approval-requested",
+      ).length;
+    const answer = (approvalId: string, decision: "approved" | "denied") =>
+      fixture.runtime.execute(windowId, {
+        kind: "answer-provider-approval",
+        operationId: operationId(input.operation + 1),
+        threadId,
+        checkoutId,
+        approvalId,
+        decision,
+      });
+    return { fixture, connection, gitPush, ensure, card, cards, answer };
+  }
+
+  it("outside Strict, create pushes and opens without a card below Full access", async () => {
+    const turn = await createTurn({ strict: () => false, operation: 1_400 });
+    try {
+      await vi.waitFor(() => expect(turn.ensure).toHaveBeenCalledOnce());
+      expect(turn.gitPush).toHaveBeenCalledOnce();
+      await vi.waitFor(() =>
+        expect(turn.connection.answerTool).toHaveBeenCalledWith(
+          expect.objectContaining({
+            requestId: "create-1",
+            isError: false,
+            resultJson: expect.stringContaining('"pushed":"pushed"'),
+          }),
+        ),
+      );
+      expect(await turn.cards()).toBe(0);
+    } finally {
+      await turn.fixture.runtime.close();
+      turn.fixture.close();
+    }
+  });
+
+  it("under Strict below Full access, create shows one card naming the push and the pull request, then does both", async () => {
+    const turn = await createTurn({ strict: () => true, operation: 1_410 });
+    try {
+      const card = await turn.card();
+      expect(card.summary).toContain("Push this branch and open a pull request?");
+      expect(card.summary).toContain(
+        "origin: refs/heads/feature/runtime → refs/heads/feature/runtime",
+      );
+      expect(card.summary).toContain("Title: Add the parser");
+      expect(turn.gitPush).not.toHaveBeenCalled();
+      await turn.answer(card.approvalId, "approved");
+      await vi.waitFor(() => expect(turn.ensure).toHaveBeenCalledOnce());
+      expect(turn.gitPush).toHaveBeenCalledOnce();
+      expect(await turn.cards()).toBe(1);
+    } finally {
+      await turn.fixture.runtime.close();
+      turn.fixture.close();
+    }
+  });
+
+  it("outside Strict, create from a branch checked out in another worktree pushes that branch and opens from it", async () => {
+    const turn = await createTurn({ strict: () => false, operation: 1_440, head: "stack-two" });
+    try {
+      await vi.waitFor(() => expect(turn.ensure).toHaveBeenCalledOnce());
+      expect(turn.gitPush).toHaveBeenCalledWith(
+        expect.objectContaining({
+          checkoutRoot: "/private/exact",
+          localRef: "refs/heads/stack-two",
+          remoteRef: "refs/heads/stack-two",
+        }),
+        undefined,
+      );
+      expect(turn.gitPush).toHaveBeenCalledWith(
+        expect.not.objectContaining({ force: expect.anything() }),
+        undefined,
+      );
+      expect(turn.ensure).toHaveBeenCalledWith(
+        expect.objectContaining({ headBranch: "stack-two" }),
+        expect.anything(),
+      );
+      expect(await turn.cards()).toBe(0);
+    } finally {
+      await turn.fixture.runtime.close();
+      turn.fixture.close();
+    }
+  });
+
+  it("under Strict below Full access, create from a named branch asks once, naming the branch and its worktree", async () => {
+    const turn = await createTurn({ strict: () => true, operation: 1_450, head: "stack-two" });
+    try {
+      const card = await turn.card();
+      expect(card.summary).toContain("Branch stack-two, checked out at /private/stack-two");
+      expect(card.summary).toContain("origin: refs/heads/stack-two → refs/heads/stack-two");
+      expect(turn.gitPush).not.toHaveBeenCalled();
+      await turn.answer(card.approvalId, "approved");
+      await vi.waitFor(() => expect(turn.ensure).toHaveBeenCalledOnce());
+      expect(turn.gitPush).toHaveBeenCalledOnce();
+      expect(await turn.cards()).toBe(1);
+    } finally {
+      await turn.fixture.runtime.close();
+      turn.fixture.close();
+    }
+  });
+
+  it("outside Strict, create from the default branch asks for that one push, and a decline pushes nothing", async () => {
+    const turn = await createTurn({ strict: () => false, operation: 1_455, head: "trunk" });
+    try {
+      const card = await turn.card();
+      expect(card.summary).toContain(
+        "Branch trunk, checked out at /private/trunk, is the repository's default branch",
+      );
+      await turn.answer(card.approvalId, "denied");
+      await vi.waitFor(() =>
+        expect(turn.connection.answerTool).toHaveBeenCalledWith(
+          expect.objectContaining({ requestId: "create-1", isError: true }),
+        ),
+      );
+      expect(turn.gitPush).not.toHaveBeenCalled();
+      expect(turn.ensure).not.toHaveBeenCalled();
+    } finally {
+      await turn.fixture.runtime.close();
+      turn.fixture.close();
+    }
+  });
+
+  it.each([
+    ["the base branch", "development", "is the base branch"],
+    ["a branch no worktree holds", "parked", "is not checked out in a worktree"],
+  ])("create from %s pushes and opens nothing", async (_case, head, reason) => {
+    const turn = await createTurn({ strict: () => false, operation: 1_460, head });
+    try {
+      await vi.waitFor(() =>
+        expect(turn.connection.answerTool).toHaveBeenCalledWith(
+          expect.objectContaining({
+            requestId: "create-1",
+            isError: true,
+            resultJson: expect.stringContaining(reason),
+          }),
+        ),
+      );
+      expect(turn.gitPush).not.toHaveBeenCalled();
+      expect(turn.ensure).not.toHaveBeenCalled();
+      expect(await turn.cards()).toBe(0);
+    } finally {
+      await turn.fixture.runtime.close();
+      turn.fixture.close();
+    }
+  });
+
+  it("a declined Strict card pushes and opens nothing", async () => {
+    const turn = await createTurn({ strict: () => true, operation: 1_420 });
+    try {
+      const card = await turn.card();
+      await turn.answer(card.approvalId, "denied");
+      await vi.waitFor(() =>
+        expect(turn.connection.answerTool).toHaveBeenCalledWith(
+          expect.objectContaining({
+            requestId: "create-1",
+            isError: true,
+            resultJson: expect.stringContaining("pull-request-approval-denied"),
+          }),
+        ),
+      );
+      expect(turn.gitPush).not.toHaveBeenCalled();
+      expect(turn.ensure).not.toHaveBeenCalled();
+    } finally {
+      await turn.fixture.runtime.close();
+      turn.fixture.close();
+    }
+  });
+
+  it("a host that cannot tell whether the thread is Strict asks before create", async () => {
+    const turn = await createTurn({ operation: 1_430 });
+    try {
+      await turn.card();
+      expect(turn.gitPush).not.toHaveBeenCalled();
+      expect(turn.ensure).not.toHaveBeenCalled();
+    } finally {
+      await turn.fixture.runtime.close();
+      turn.fixture.close();
+    }
+  });
+
+  it("posts an agent's approving review at Ask first with no card when the thread's Strict is off", async () => {
+    const queue = Effect.runSync(Queue.unbounded<ProviderRuntimeEvent>());
+    const connection = providerConnection(queue);
+    const review = vi.fn(async () => ({
+      result: { status: "reviewed", number: 42, verdict: "approve" },
+      isError: false,
+    }));
+    const unused = vi.fn(async () => {
+      throw new Error("not used by this test");
+    });
+    const fixture = runtimeFixture({
+      provider: providerDriver(connection),
+      supportsAppManagedTools: true,
+      resolveStrict: () => false,
+      pullRequestExtended: {
+        read: unused,
+        list: unused,
+        review,
+        respondThread: unused,
+        updateExtended: unused,
+        mergeExtended: unused,
+        watchExtended: unused,
+        link: unused,
+        unlink: unused,
+        listLinked: unused,
+        writeGuides: unused,
+      },
+    });
+    fixture.setThread(decodeCodeThread({ ...thread(), executionPolicy: "approval-gated" }));
+    const startOperation = operationId(1311);
+    try {
+      await fixture.runtime.execute(windowId, {
+        kind: "start-provider-turn",
+        operationId: startOperation,
+        threadId,
+        checkoutId,
+        sessionId,
+        prompt: fixture.prompt,
+      });
+      await vi.waitFor(() => expect(connection.send).toHaveBeenCalledOnce());
+      await Effect.runPromise(
+        Queue.offer(
+          queue,
+          providerEvent({
+            kind: "tool-request",
+            requestId: "approve-1",
+            toolName: CODE_PULL_REQUEST_TOOL_NAME,
+            inputJson: JSON.stringify({
+              operation: "review",
+              number: 42,
+              verdict: "approve",
+              expectedHeadSha: "a".repeat(40),
+            }),
+          }),
+        ),
+      );
+      await vi.waitFor(() => expect(review).toHaveBeenCalledOnce());
+      const frames = await fixture.runtime.subscribe(windowId, threadId, startOperation, 0, 50);
+      expect(frames.some((frame) => frame.event.kind === "approval-requested")).toBe(false);
+    } finally {
+      await fixture.runtime.close();
+      fixture.close();
+    }
+  });
+
+  it("includes continuationPrompt and automatic restart in the worktree move approval under Strict and refuses oversized prompts", async () => {
     const queue = Effect.runSync(Queue.unbounded<ProviderRuntimeEvent>());
     const connection = providerConnection(queue);
     const moveThreadToWorktree = vi.fn(async () => undefined);
@@ -16825,7 +19082,7 @@ describe("the threads tool on Code turns", () => {
           ...(worktreeMove === undefined ? {} : { worktreeMove }),
         }),
     });
-    fixture.setThread(decodeCodeThread({ ...thread(), executionPolicy: "full-access" }));
+    fixture.setThread(decodeCodeThread({ ...thread(), executionPolicy: "approval-gated" }));
     const startOperation = operationId(1304);
     try {
       await fixture.runtime.execute(windowId, {
@@ -16858,7 +19115,7 @@ describe("the threads tool on Code turns", () => {
         expect.objectContaining({
           requestId: "move-too-large",
           isError: true,
-          resultJson: expect.stringContaining("too long to show whole"),
+          resultJson: expect.stringContaining("fit on the person's card"),
         }),
       );
       const framesAfterOversized = await fixture.runtime.subscribe(
@@ -16921,6 +19178,8 @@ describe("the threads tool on Code turns", () => {
           threadId,
           branchName: "feat/migrate",
           continuationPrompt: continuation,
+          // A turn at its thread's own level continues at that level, as before.
+          continuationLevel: "approval-gated",
           turnCompleted: true,
         }),
       );
@@ -17621,6 +19880,111 @@ it("gives a Code session your and its Project's instructions after Octant's own,
   }
 });
 
+it("lists the tasks a restart cut off in the next Code turn's instructions, once", async () => {
+  const queue = Effect.runSync(Queue.unbounded<ProviderRuntimeEvent>());
+  const connection = providerConnection(queue);
+  const note =
+    'Octant restarted. These background tasks were running when it stopped and may no longer be running: "bun run dev". This is a report, not a request: start one again only if still needed.';
+  let pending: string | undefined = note;
+  const delivered = vi.fn((thread: string) => {
+    expect(thread).toBe(String(threadId));
+    pending = undefined;
+  });
+  const fixture = runtimeFixture({
+    provider: providerDriver(connection),
+    restartCutOffNotes: { note: () => pending, delivered },
+  });
+  const turn = async (operation: number, prompt: string) => {
+    const reference = storedEvidence(operation + 100, prompt);
+    fixture.evidenceValues.set(reference.contentId, prompt);
+    const sends = vi.mocked(connection.send).mock.calls.length;
+    await fixture.runtime.execute(windowId, {
+      kind: "start-provider-turn",
+      operationId: operationId(operation),
+      threadId,
+      checkoutId,
+      sessionId,
+      prompt: reference,
+    });
+    await vi.waitFor(() => expect(connection.send).toHaveBeenCalledTimes(sends + 1));
+    await Effect.runPromise(Queue.offer(queue, providerEvent({ kind: "completed" })));
+    await vi.waitFor(() => expect(connection.stop).toHaveBeenCalledTimes(sends + 1));
+    return vi.mocked(connection.send).mock.calls[sends]?.[0].context ?? [];
+  };
+  try {
+    expect(await turn(160, "first")).toContainEqual({ kind: "turn-instructions", text: note });
+    expect((await turn(161, "second")).some((block) => block.text === note)).toBe(false);
+    expect(delivered).toHaveBeenCalledOnce();
+  } finally {
+    await fixture.runtime.close();
+    fixture.close();
+  }
+});
+
+it("leaves the restart note to the next turn the person sends when the runtime starts a turn of its own", async () => {
+  const queue = Effect.runSync(Queue.unbounded<ProviderRuntimeEvent>());
+  const connection = {
+    ...providerConnection(queue),
+    attachRuntimeTurn: vi.fn(() => Effect.void),
+  };
+  const note =
+    'Octant restarted. These background tasks were running when it stopped and may no longer be running: "bun run dev". This is a report, not a request: start one again only if still needed.';
+  let pending: string | undefined;
+  const read = vi.fn((_thread: string) => pending);
+  const delivered = vi.fn((_thread: string) => {
+    pending = undefined;
+  });
+  const runtimeOperation = operationId(171);
+  const fixture = runtimeFixture({
+    provider: providerDriver(connection),
+    restartCutOffNotes: { note: read, delivered },
+    isRuntimeStartedTurn: (operation) => operation === String(runtimeOperation),
+  });
+  const start = (operation: ReturnType<typeof operationId>) =>
+    fixture.runtime.execute(windowId, {
+      kind: "start-provider-turn",
+      operationId: operation,
+      threadId,
+      checkoutId,
+      sessionId,
+      prompt: fixture.prompt,
+    });
+  const idle = () =>
+    vi.waitFor(() => expect(fixture.runtime.turnInProgress?.(String(threadId))).toBe(false));
+  try {
+    // The person's turn opens the session the runtime's own turn attaches to.
+    await start(operationId(170));
+    await vi.waitFor(() => expect(connection.send).toHaveBeenCalledOnce());
+    await Effect.runPromise(Queue.offer(queue, providerEvent({ kind: "completed" })));
+    await idle();
+    read.mockClear();
+    pending = note;
+
+    await start(runtimeOperation);
+    await vi.waitFor(() => expect(connection.attachRuntimeTurn).toHaveBeenCalledWith(sessionId));
+    await Effect.runPromise(
+      Queue.offerAll(queue, [
+        providerEvent({ kind: "runtime-turn-started", trigger: "background-task" }),
+        providerEvent({ kind: "completed" }),
+      ]),
+    );
+    await idle();
+    expect(read).not.toHaveBeenCalled();
+    expect(delivered).not.toHaveBeenCalled();
+
+    await start(operationId(172));
+    await vi.waitFor(() => expect(connection.send).toHaveBeenCalledTimes(2));
+    expect(vi.mocked(connection.send).mock.calls[1]?.[0].context ?? []).toContainEqual({
+      kind: "turn-instructions",
+      text: note,
+    });
+    expect(delivered).toHaveBeenCalledExactlyOnceWith(String(threadId));
+  } finally {
+    await fixture.runtime.close();
+    fixture.close();
+  }
+});
+
 it("gives a coordinator the orchestration text after your and its Project's instructions, and an ordinary thread none", async () => {
   for (const coordinator of [true, false]) {
     const queue = Effect.runSync(Queue.unbounded<ProviderRuntimeEvent>());
@@ -17830,6 +20194,72 @@ it("binds the Computer tool to the desktop the send named and asks its approvals
   fixture.close();
 });
 
+it("routes computer input only to the chosen lease among two simultaneous leases and refuses visibly once released", async () => {
+  const queue = Effect.runSync(Queue.unbounded<ProviderRuntimeEvent>());
+  const connection = providerConnection(queue);
+  const leaseA = decodeDesktopLeaseId("95000000-0000-4000-8000-000000000011");
+  const leaseB = decodeDesktopLeaseId("95000000-0000-4000-8000-000000000012");
+  const activeLeases = new Set<string>([String(leaseA), String(leaseB)]);
+  const routed: Array<string> = [];
+  const fixture = runtimeFixture({
+    provider: providerDriver(connection),
+    supportsAppManagedTools: true,
+    computerUseTools: (input) => {
+      if (input.destination === undefined) return undefined;
+      if (!activeLeases.has(String(input.destination.leaseId))) return undefined;
+      routed.push(String(input.destination.leaseId));
+      return {
+        definitions: [{ name: "octant_computer", inputSchema: { type: "object" } }],
+        execute: async () => ({ result: { kind: "apps", apps: [] } }),
+      };
+    },
+  });
+
+  const started = await fixture.runtime.execute(windowId, {
+    kind: "start-provider-turn",
+    operationId: operationId(90),
+    threadId,
+    checkoutId,
+    sessionId,
+    prompt: fixture.prompt,
+    computerUseDestination: { kind: "desktop-lease", leaseId: leaseB },
+  });
+  expect(started.kind).toBe("provider-turn-state");
+  await vi.waitFor(() => expect(connection.send).toHaveBeenCalledOnce());
+  expect(routed).toEqual([String(leaseB), String(leaseB)]);
+
+  // Finish the first turn cleanly, release leaseB, then try sending with the stale leaseB selection.
+  await Effect.runPromise(Queue.offer(queue, providerEvent({ kind: "completed" })));
+  await vi.waitFor(async () => {
+    const frames = await fixture.runtime.subscribe(windowId, threadId, operationId(90), 0, 20);
+    expect(
+      frames.some(
+        (frame) => frame.event.kind === "operation-state" && frame.event.state === "completed",
+      ),
+    ).toBe(true);
+  });
+
+  activeLeases.delete(String(leaseB));
+  const refused = await fixture.runtime.execute(windowId, {
+    kind: "start-provider-turn",
+    operationId: operationId(91),
+    threadId,
+    checkoutId,
+    sessionId: decodeProviderSessionId("96000000-0000-4000-8000-000000000091"),
+    prompt: fixture.prompt,
+    computerUseDestination: { kind: "desktop-lease", leaseId: leaseB },
+  });
+  expect(refused).toMatchObject({
+    kind: "provider-turn-state",
+    state: "failed",
+    failure: {
+      message: expect.stringContaining("The selected desktop is not this thread's running desktop"),
+    },
+  });
+  await fixture.runtime.close();
+  fixture.close();
+});
+
 it("carries a person's Remember for this Project answer only on an ask that offered it", async () => {
   const queue = Effect.runSync(Queue.unbounded<ProviderRuntimeEvent>());
   const connection = providerConnection(queue);
@@ -17897,6 +20327,9 @@ it("carries a person's Remember for this Project answer only on an ask that offe
     const offered = ask("Send dist/app?", undefined, { canRememberForProject: true });
     const offeredAsk = await askedAt("Send dist/app?");
     expect(offeredAsk.canRememberForProject).toBe(true);
+    // Octant's own tool asks: no reason reaches the agent and nothing is kept
+    // for the session.
+    expect(offeredAsk).not.toHaveProperty("answers");
     await answerRemembering(offeredAsk.approvalId, 93, "user");
     await expect(offered).resolves.toEqual({
       kind: "remembered-for-project",
@@ -19035,8 +21468,11 @@ it("keeps real Git previews on the original start tree through other writers, th
     expect(prepared.prepared.text).toContain("original boundary");
     expect(prepared.prepared.text).not.toContain("agent edit 7");
     await Effect.runPromise(Queue.offer(queue, providerEvent({ kind: "completed" })));
-    await vi.waitFor(() =>
-      expect(f.conversation().turns[0]?.reviewPreview?.capture?.final).toBe(true),
+    // The final capture runs real git child processes, which take longer than
+    // the default one-second wait on a loaded machine.
+    await vi.waitFor(
+      () => expect(f.conversation().turns[0]?.reviewPreview?.capture?.final).toBe(true),
+      { timeout: 5_000 },
     );
     f.setThread(decodeCodeThread({ ...thread(), executionPolicy: "plan" }));
     const prompt = storedEvidence(1723, prepared.prepared.text);
@@ -22123,6 +24559,206 @@ describe("pull request line notes runtime admission", () => {
       await host.runtime.close();
       host.close();
     }
+  });
+});
+
+describe("coordinator host-turn admission", () => {
+  it("admits coordinator host-turn browser profiles, sign-in, and contributed secret tools only for explicitly opted-in non-routine turns", async () => {
+    const coordinator = decodeCodeThread({
+      ...thread(),
+      executionPolicy: "full-access",
+      coordinator: true,
+    });
+    const authority = decodeToolActionAuthority({
+      hostId: "90000000-0000-4000-8000-000000000001",
+      mode: "code",
+      projectId: coordinator.projectId,
+      rootId: "90000000-0000-4000-8000-000000000009",
+      worktreeId: checkoutId,
+      providerInstanceId: coordinator.providerInstanceId,
+      extension: { kind: "core" },
+    });
+    const page = decodeBrowserAutomationSnapshot({
+      status: "running",
+      threadId,
+      evidence: [],
+      context: {
+        contextId: "90000000-0000-4000-8000-000000000011",
+        threadId,
+        actionId: "90000000-0000-4000-8000-000000000012",
+        correlationId: "90000000-0000-4000-8000-000000000013",
+        authority,
+        presentation: "native-live",
+        policy: {
+          profileMode: "isolated",
+          profile: { kind: "personal" },
+          allowedOrigins: ["https://staging.example.com"],
+          credentialFieldProtection: true,
+          maxConcurrentTabs: 1,
+          sessionTimeoutMs: 600000,
+        },
+        state: "active",
+        createdAt: now,
+      },
+    });
+    const contributed: Array<{
+      readonly coordinatorHostTurn?: true;
+      readonly routineRun: boolean;
+    }> = [];
+    const openSignIn = vi.fn(async () => "approved" as const);
+    const approveProfile = vi.fn(async () => "approved" as const);
+    const runOne = async (
+      opNumber: number,
+      expectError: boolean,
+      executeOptions?: Parameters<ReturnType<typeof runtimeFixture>["runtime"]["execute"]>[2],
+    ) => {
+      const queue = Effect.runSync(Queue.unbounded<ProviderRuntimeEvent>());
+      const provider = providerConnection(queue);
+      let opened = false;
+      const create = vi.fn(async () => {
+        opened = true;
+        return page;
+      });
+      const fixture = runtimeFixture({
+        provider: providerDriver(provider),
+        approvalValidator: false,
+        browserAutomation: {
+          resolveAuthority: () => authority,
+          inspectThread: () =>
+            opened ? page : { status: "ready", threadId: threadId as never, evidence: [] },
+          create,
+          act: vi.fn(async () => page),
+          releaseThread: vi.fn(async () => page),
+        },
+        browserProfiles: {
+          approvals: {
+            request: approveProfile,
+            isRemembered: () => false,
+            isUnattendedScope: () => true,
+          },
+          readBinding: () => undefined,
+          rememberBinding: () => undefined,
+          forgetBinding: () => undefined,
+        },
+        browserSignIn: {
+          refusal: () => "Sign-in needs a live window.",
+          request: openSignIn,
+        },
+        contributedTools: (input) => {
+          contributed.push({
+            ...(input.coordinatorHostTurn === undefined
+              ? {}
+              : { coordinatorHostTurn: input.coordinatorHostTurn }),
+            routineRun: input.routineRun !== undefined,
+          });
+          return undefined;
+        },
+      });
+      fixture.setThread(coordinator);
+      try {
+        await fixture.runtime.execute(
+          ROUTINE_HOST_SCOPE_ID,
+          {
+            kind: "start-provider-turn",
+            operationId: operationId(opNumber),
+            threadId,
+            checkoutId,
+            sessionId,
+            prompt: fixture.prompt,
+          },
+          executeOptions,
+        );
+        await vi.waitFor(() => expect(provider.send).toHaveBeenCalledOnce(), { timeout: 5000 });
+        const unattendedDuringTurn = fixture.runtime.hasUnattendedHostTurn?.(String(threadId));
+        await Effect.runPromise(
+          Queue.offer(
+            queue,
+            providerEvent({
+              kind: "tool-request",
+              requestId: `open-profile-${String(opNumber)}`,
+              toolName: "octant_browser",
+              inputJson: JSON.stringify({
+                operation: "navigate",
+                url: "https://staging.example.com/login",
+                profile: "personal",
+              }),
+            }),
+          ),
+        );
+        await vi.waitFor(
+          () =>
+            expect(provider.answerTool).toHaveBeenCalledWith(
+              expect.objectContaining({
+                requestId: `open-profile-${String(opNumber)}`,
+                isError: expectError,
+              }),
+            ),
+          { timeout: 5000 },
+        );
+        await Effect.runPromise(
+          Queue.offer(
+            queue,
+            providerEvent({
+              kind: "tool-request",
+              requestId: `sign-in-${String(opNumber)}`,
+              toolName: "octant_browser",
+              inputJson: JSON.stringify({
+                operation: "sign-in",
+                reason: "Sign in to staging",
+              }),
+            }),
+          ),
+        );
+        await vi.waitFor(
+          () =>
+            expect(provider.answerTool).toHaveBeenCalledWith(
+              expect.objectContaining({
+                requestId: `sign-in-${String(opNumber)}`,
+                isError: expectError,
+              }),
+            ),
+          { timeout: 5000 },
+        );
+        await Effect.runPromise(
+          Queue.offer(queue, providerEvent({ kind: "completed", sequence: 3 })),
+        );
+        await vi.waitFor(
+          () => expect(fixture.runtime.turnInProgress?.(String(threadId))).toBe(false),
+          { timeout: 5000 },
+        );
+        return { unattendedDuringTurn, created: create.mock.calls.length };
+      } finally {
+        await fixture.runtime.close();
+        fixture.close();
+      }
+    };
+
+    // 1. Unflagged host-scope turn (e.g. peer-member thread action): refused at both layers.
+    const unflagged = await runOne(81, true);
+    expect(unflagged.unattendedDuringTurn).toBe(true);
+    expect(unflagged.created).toBe(0);
+    expect(openSignIn).not.toHaveBeenCalled();
+    expect(contributed.at(-1)).toEqual({ routineRun: false });
+
+    // 2. Explicitly flagged local coordinator host turn: admitted.
+    const flagged = await runOne(82, false, { coordinatorHostTurn: true });
+    expect(flagged.unattendedDuringTurn).toBe(false);
+    expect(flagged.created).toBe(1);
+    expect(openSignIn).toHaveBeenCalledTimes(1);
+    expect(contributed.at(-1)).toEqual({ coordinatorHostTurn: true, routineRun: false });
+
+    // 3. Routine run on the coordinator thread stays refused even if flagged.
+    const routine = await runOne(83, true, {
+      coordinatorHostTurn: true,
+      routineRun: {
+        automationId: "90000000-0000-4000-8000-0000000000c1" as never,
+        runId: "90000000-0000-4000-8000-0000000000c2" as never,
+      },
+    });
+    expect(routine.unattendedDuringTurn).toBe(true);
+    expect(routine.created).toBe(0);
+    expect(openSignIn).toHaveBeenCalledTimes(1);
+    expect(contributed.at(-1)).toEqual({ routineRun: true });
   });
 });
 

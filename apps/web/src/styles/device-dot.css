@@ -24,7 +24,7 @@
 }
 
 .device-dot[data-dot="busy"] {
-  background: var(--oct-warn);
+  background: var(--oct-in-progress);
 }
 
 .device-dot[data-dot="lost"] {

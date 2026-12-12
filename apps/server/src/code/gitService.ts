@@ -54,6 +54,8 @@ interface ObservationPort {
     input: Parameters<GitObservationPort["readTreeDiff"]>[0],
     signal?: AbortSignal,
   ) => Promise<GitScopedDiffResult>;
+  /** Optional: an observation fake without it refuses a named head as unavailable. */
+  branchWorktree?: GitObservationPort["branchWorktree"];
 }
 
 export type GitCapturedChangesResult = GitTreeChangesResult & {
@@ -109,6 +111,10 @@ interface MutationPort {
   ): Promise<void>;
   /** Optional: a mutation fake without it cannot settle a push the host lost. */
   remoteHead?: GitMutationPort["remoteHead"];
+  /** Optional: a mutation fake without it refuses a pull as unavailable. */
+  fastForward?: GitMutationPort["fastForward"];
+  /** Optional: a mutation fake without it leaves the background fetch off. */
+  fetchRemote?: GitMutationPort["fetchRemote"];
   /** Optional: a mutation fake without it refuses to bring a run home. */
   mergeBranch?: (
     input: Parameters<GitMutationPort["mergeBranch"]>[0],
@@ -156,6 +162,14 @@ export class GitService {
   readonly #observation: ObservationPort;
   readonly #mutation: MutationPort;
   readonly #queues = new Map<string, Promise<void>>();
+  readonly #inFlightObservations = new Map<
+    string,
+    {
+      readonly controller: AbortController;
+      readonly promise: Promise<GitObservationResult>;
+      participants: number;
+    }
+  >();
 
   constructor(
     observation: ObservationPort | GitObservationPort,
@@ -170,7 +184,58 @@ export class GitService {
     signal?: AbortSignal,
     options?: GitDiffOptions & { readonly untrackedFiles?: "all" },
   ): Promise<GitObservationResult> {
-    return this.#observation.observe(root, signal, options);
+    if (signal?.aborted === true) {
+      return Promise.reject(signal.reason ?? new DOMException("Aborted", "AbortError"));
+    }
+    const key = [
+      root,
+      options?.untrackedFiles ?? "",
+      options?.ignoreWhitespace === true ? "w" : "",
+    ].join("\0");
+    let shared = this.#inFlightObservations.get(key);
+    if (shared === undefined) {
+      const controller = new AbortController();
+      const promise = this.#observation.observe(root, controller.signal, options);
+      shared = { controller, promise, participants: 0 };
+      this.#inFlightObservations.set(key, shared);
+      void promise
+        .finally(() => {
+          if (this.#inFlightObservations.get(key) === shared) {
+            this.#inFlightObservations.delete(key);
+          }
+        })
+        .catch(() => undefined);
+    }
+    const entry = shared;
+    entry.participants += 1;
+    const leave = () => {
+      entry.participants -= 1;
+      if (entry.participants === 0 && this.#inFlightObservations.get(key) === entry) {
+        this.#inFlightObservations.delete(key);
+        entry.controller.abort();
+      }
+    };
+    if (signal === undefined) {
+      return entry.promise.finally(leave);
+    }
+    return new Promise<GitObservationResult>((resolve, reject) => {
+      let settled = false;
+      const finish = (outcome: () => void) => {
+        if (settled) return;
+        settled = true;
+        signal.removeEventListener("abort", onAbort);
+        leave();
+        outcome();
+      };
+      const onAbort = () => {
+        finish(() => reject(signal.reason ?? new DOMException("Aborted", "AbortError")));
+      };
+      signal.addEventListener("abort", onAbort, { once: true });
+      entry.promise.then(
+        (result) => finish(() => resolve(result)),
+        (error) => finish(() => reject(error)),
+      );
+    });
   }
 
   observeRemotes(
@@ -283,6 +348,20 @@ export class GitService {
     if (after === undefined || before.stateToken !== after.stateToken || !current())
       return { status: "unavailable" };
     return prepareGitHunks(input.scope, after, diff);
+  }
+
+  /** Where a local branch is checked out. Read-only, so unqueued. */
+  async branchWorktree(
+    root: string,
+    branch: string,
+    signal?: AbortSignal,
+    remote?: string,
+  ): ReturnType<GitObservationPort["branchWorktree"]> {
+    return (
+      (await this.#observation.branchWorktree?.(root, branch, signal, remote)) ?? {
+        status: "unavailable",
+      }
+    );
   }
 
   /** Measure one branch against another. Read-only, so unqueued. */
@@ -769,6 +848,85 @@ export class GitService {
     return this.#mutation.remoteHead(input, signal);
   }
 
+  /**
+   * Fetch a remote into its remote-tracking refs without touching the
+   * checkout. It is not queued behind the checkout's mutations: it writes no
+   * branch, index or file a mutation reads.
+   */
+  async fetchRemote(
+    input: Parameters<GitMutationPort["fetchRemote"]>[0],
+    signal?: AbortSignal,
+  ): ReturnType<GitMutationPort["fetchRemote"]> {
+    if (this.#mutation.fetchRemote === undefined) return { status: "failed", reason: "failed" };
+    return this.#mutation.fetchRemote(input, signal);
+  }
+
+  /**
+   * Fast-forward the checked-out branch to the remote's branch of the same
+   * name, against the checkout as it was read when the pull was sent: a
+   * changed state token or head refuses it as stale, before the fetch and
+   * again after it, and a branch that diverged is left as it was.
+   */
+  pull(
+    input: {
+      readonly checkoutId: string;
+      readonly checkoutRoot: string;
+      readonly remote: string;
+      readonly expectedHeadOid: string;
+      readonly expectedStateToken: string;
+      readonly git: "host" | "confined";
+      readonly timeoutMs: number;
+      readonly executionPolicy?: ProviderExecutionPolicy;
+      /** The request's live admission, asked again once the queue reaches it. */
+      readonly current?: () => boolean;
+      /** The remote branch was fetched just now; the pull does not fetch it again. */
+      readonly fetched?: true;
+    },
+    signal?: AbortSignal,
+  ): Promise<GitServiceResult> {
+    return this.#serialized(input.checkoutId, async () => {
+      if (input.current?.() === false) return { status: "rejected", reason: "stale-state" };
+      const current = await this.#ready(input.checkoutRoot, signal);
+      if (!current) return { status: "unavailable" };
+      if (current.stateToken !== input.expectedStateToken)
+        return { status: "rejected", reason: "stale-state" };
+      if (current.head.kind === "unborn") return { status: "rejected", reason: "unborn-head" };
+      if (current.head.oid !== input.expectedHeadOid)
+        return { status: "rejected", reason: "stale-state" };
+      if (current.head.kind === "detached") return { status: "rejected", reason: "detached-head" };
+      if (!current.remotes.some((remote) => remote.name === input.remote))
+        return { status: "rejected", reason: "remote-unavailable" };
+      if (this.#mutation.fastForward === undefined) return { status: "unavailable" };
+      const branch = current.head.name;
+      return this.#mutation.fastForward(
+        {
+          checkoutRoot: current.checkoutRoot,
+          remote: input.remote,
+          branch,
+          expectedHeadOid: input.expectedHeadOid,
+          git: input.git,
+          timeoutMs: input.timeoutMs,
+          ...(input.fetched === true ? { fetched: true as const } : {}),
+          // Read again after the fetch: the token covers the index and the
+          // files as well as the branch and head.
+          stillCurrent: async () => {
+            if (input.current?.() === false) return false;
+            const after = await this.#ready(input.checkoutRoot, signal);
+            return (
+              after !== undefined &&
+              after.stateToken === input.expectedStateToken &&
+              after.head.kind === "branch" &&
+              after.head.name === branch &&
+              after.head.oid === input.expectedHeadOid
+            );
+          },
+          ...mutationPolicy(input.executionPolicy),
+        },
+        signal,
+      );
+    });
+  }
+
   push(
     input: {
       readonly checkoutId: string;
@@ -785,6 +943,13 @@ export class GitService {
       readonly force?: Parameters<GitMutationPort["push"]>[0]["force"];
       readonly authority: "plan" | "approval-gated" | "approved" | "full-access";
       readonly executionPolicy?: ProviderExecutionPolicy;
+      /**
+       * A verified named head, checked out in another worktree of this
+       * repository: its own worktree's head is the one that must still be
+       * the expected commit, and the push runs from this checkout, which
+       * shares its refs.
+       */
+      readonly namedHead?: { readonly branch: string; readonly worktreeRoot: string };
     },
     signal?: AbortSignal,
   ): Promise<GitServiceResult> {
@@ -795,6 +960,31 @@ export class GitService {
       if (!current) return { status: "unavailable" };
       if (current.stateToken !== input.expectedStateToken)
         return { status: "rejected", reason: "stale-state" };
+      if (input.namedHead !== undefined) {
+        if (input.localRef !== `refs/heads/${input.namedHead.branch}` || input.force !== undefined)
+          return { status: "rejected", reason: "branch-mismatch" };
+        const holder = await this.#observation.observe(input.namedHead.worktreeRoot, signal);
+        if (holder.status !== "ready") return { status: "unavailable" };
+        if (
+          holder.head.kind !== "branch" ||
+          holder.head.name !== input.namedHead.branch ||
+          holder.head.oid !== input.expectedHeadOid
+        )
+          return { status: "rejected", reason: "stale-state" };
+        if (!current.remotes.some((remote) => remote.name === input.remote))
+          return { status: "rejected", reason: "remote-unavailable" };
+        return this.#mutation.push(
+          {
+            checkoutRoot: current.checkoutRoot,
+            remote: input.remote,
+            localRef: input.localRef,
+            remoteRef: input.remoteRef,
+            confirmation: input.confirmation,
+            ...mutationPolicy(input.executionPolicy),
+          },
+          signal,
+        );
+      }
       // An unborn branch has nothing to push, so it is refused before the head
       // comparison rather than reported as a stale observation.
       if (current.head.kind === "unborn") return { status: "rejected", reason: "unborn-head" };

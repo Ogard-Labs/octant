@@ -21,10 +21,10 @@ export function SelectTrigger({
     <SelectPrimitive.Trigger
       className={cn(
         variant === "bare"
-          ? "inline-flex min-h-[round(1.714rem,2px)] items-center gap-1 rounded-md bg-transparent px-1 text-xs text-muted-foreground hover:text-foreground focus-visible:bg-(--oct-fill-4) focus-visible:text-foreground whitespace-nowrap outline-none disabled:pointer-events-none disabled:cursor-default disabled:opacity-(--oct-disabled-opacity) [&_svg]:pointer-events-none [&_svg]:shrink-0 [&_svg:not([class*='size-'])]:size-(--oct-icon-xs)"
+          ? "inline-flex min-h-[round(1.714rem,2px)] items-center gap-1 rounded-md bg-transparent px-1 text-xs text-muted-foreground hover:text-foreground focus-visible:bg-(--oct-fill-4) focus-visible:text-foreground whitespace-nowrap outline-none disabled:pointer-events-none disabled:cursor-default disabled:opacity-(--oct-disabled-opacity) [&_svg]:pointer-events-none [&_svg]:shrink-0 [&_svg:not([width]):not([class*='size-'])]:size-(--oct-icon-xs)"
           : [
               fieldPaint,
-              "flex h-[round(2rem,2px)] w-full items-center justify-between gap-2 px-2 py-1 text-sm text-foreground whitespace-nowrap outline-none disabled:pointer-events-none disabled:cursor-default disabled:opacity-(--oct-disabled-opacity) aria-invalid:border-destructive aria-invalid:ring-destructive/20 [&_svg]:pointer-events-none [&_svg]:shrink-0 [&_svg:not([class*='size-'])]:size-(--oct-icon-md) [&_svg:not([class*='text-'])]:text-muted-foreground",
+              "flex h-[round(2rem,2px)] w-full items-center justify-between gap-2 px-2 py-1 text-sm text-foreground whitespace-nowrap outline-none disabled:pointer-events-none disabled:cursor-default disabled:opacity-(--oct-disabled-opacity) aria-invalid:border-destructive aria-invalid:ring-destructive/20 [&_svg]:pointer-events-none [&_svg]:shrink-0 [&_svg:not([width]):not([class*='size-'])]:size-(--oct-icon-md) [&_svg:not([class*='text-'])]:text-muted-foreground",
             ],
         className,
       )}
@@ -33,7 +33,7 @@ export function SelectTrigger({
     >
       {children ?? <SelectPrimitive.Value />}
       <SelectPrimitive.Icon className="shrink-0 text-muted-foreground">
-        <ChevronDown aria-hidden="true" className="size-(--oct-icon-xs)" data-icon="inline-end" />
+        <ChevronDown aria-hidden="true" data-icon="inline-end" size={12} />
       </SelectPrimitive.Icon>
     </SelectPrimitive.Trigger>
   );
@@ -85,7 +85,7 @@ export function SelectItem({
           wraps inside the popup instead of widening it. */}
       <SelectPrimitive.ItemText className="min-w-0 flex-1">{children}</SelectPrimitive.ItemText>
       <SelectPrimitive.ItemIndicator className="absolute right-(--oct-menu-row-inset) flex size-(--oct-icon-md) items-center justify-center">
-        <Check aria-hidden="true" className="size-(--oct-icon-sm)" />
+        <Check aria-hidden="true" size={16} />
       </SelectPrimitive.ItemIndicator>
     </SelectPrimitive.Item>
   );

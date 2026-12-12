@@ -14,6 +14,8 @@ export interface AccountUsageWindow extends ComposerLimitWindow {
   readonly standing: string;
   /** "Resets in 2h 52m", when the provider said. */
   readonly reset: string | undefined;
+  /** Fraction of the window's time remaining (0 to 1), when duration and reset are known. */
+  readonly paceRemaining: number | undefined;
 }
 
 /** One provider's plan reading, with the account it belongs to. */
@@ -28,12 +30,6 @@ export interface AccountUsageLine {
 }
 
 /**
- * How many accounts the rail rings. Past this many the foot would push the
- * places out of a short window, so the rest wait in the account menu.
- */
-export const RAIL_USAGE_LIMIT = 3;
-
-/**
  * What stops work first: the windows at their limit, then the least left. A
  * provider can call every window exhausted when one ran out, so among spent
  * windows the fullest is the one that did.
@@ -43,14 +39,24 @@ export function byRoom(a: ComposerLimitWindow, b: ComposerLimitWindow): number {
 }
 
 /**
- * The accounts the rail rings: those with the least left, kept in account order
- * so a ring never changes places as the figures move.
+ * The account the rail's one ring shows: the one whose window stops work
+ * first, across every account. Of two that stand the same, the first in the
+ * person's own order, so the ring does not flip between them.
  */
-export function railUsageLines(
+export function tightestUsageLine(
   lines: ReadonlyArray<AccountUsageLine>,
-): ReadonlyArray<AccountUsageLine> {
-  const tightest = [...lines].sort((a, b) => byRoom(a.lowest, b.lowest)).slice(0, RAIL_USAGE_LIMIT);
-  return lines.filter((line) => tightest.includes(line));
+): AccountUsageLine | undefined {
+  return lines.reduce<AccountUsageLine | undefined>(
+    (tightest, line) =>
+      tightest === undefined || byRoom(line.lowest, tightest.lowest) < 0 ? line : tightest,
+    undefined,
+  );
+}
+
+/** One account's standing in words: "Claude Max, 5h 60% left, Week 80% left". */
+export function usageStandingWords(line: AccountUsageLine): string {
+  const windows = line.windows.map((window) => `${window.short} ${window.standing}`).join(", ");
+  return `${line.instance.displayName}, ${windows}`;
 }
 
 /**
@@ -67,11 +73,22 @@ export function useAccountUsage(): ReadonlyArray<AccountUsageLine> {
     return instances.flatMap((instance): ReadonlyArray<AccountUsageLine> => {
       const reading = readings.find((entry) => entry.providerInstanceId === String(instance.id));
       const windows = (reading?.windows ?? [])
-        .map((window) => ({
-          ...window,
-          standing: window.level === "spent" ? "limit reached" : `${String(window.percent)}% left`,
-          reset: resetPhrase(reading?.resetsAt.get(window.window), now),
-        }))
+        .map((window) => {
+          const resetsAt = reading?.resetsAt.get(window.window);
+          const resetMs = resetsAt === undefined ? Number.NaN : Date.parse(resetsAt);
+          const spanMs = windowHours(window.window) * 60 * 60_000;
+          const paceRemaining =
+            Number.isFinite(resetMs) && spanMs > 0
+              ? Math.min(1, Math.max(0, (resetMs - now) / spanMs))
+              : undefined;
+          return {
+            ...window,
+            standing:
+              window.level === "spent" ? "limit reached" : `${String(window.percent)}% left`,
+            reset: resetPhrase(resetsAt, now),
+            paceRemaining,
+          };
+        })
         .sort((a, b) => windowHours(a.window) - windowHours(b.window));
       const lowest = [...windows].sort(byRoom)[0];
       return reading === undefined || lowest === undefined

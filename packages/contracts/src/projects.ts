@@ -24,6 +24,7 @@ import {
 import { AutoReviewer } from "./shield";
 import { IntegrationAccountRef } from "./integration";
 import { LinearNodeId } from "./linearIssues";
+import { GithubRepositoryHost } from "./githubOnboarding";
 
 const brandedUuid = <B extends string>(brand: Parameters<typeof Schema.brand<B>>[0]) =>
   Schema.String.pipe(Schema.check(Schema.isGUID()), Schema.brand<B>(brand));
@@ -76,10 +77,11 @@ export type CodeAccessPersistence = typeof CodeAccessPersistence.Type;
  *
  * This is deliberately narrower than a remote URL: no scheme, username,
  * token, host alias, or path is ever sent to the renderer. Only an exact
- * github.com owner/repository pair may be projected here.
+ * owner/repository pair on github.com, a recognised GitHub host, or an
+ * Enterprise host the person's `gh` is signed in to may be projected here.
  */
 export const ConnectedGitHubRepository = Schema.Struct({
-  host: Schema.Literal("github.com"),
+  host: GithubRepositoryHost,
   owner: Schema.Trimmed.check(
     Schema.isNonEmpty(),
     Schema.isPattern(/^[A-Za-z0-9](?:[A-Za-z0-9]|-(?=[A-Za-z0-9])){0,38}$/),
@@ -193,8 +195,8 @@ export type ProjectColor = typeof ProjectColor.Type;
 
 /**
  * Whether an agent below Full access may write this Project's memory without
- * the person confirming each change. Absent means disabled: each write waits
- * for the person. Full access never asks and Plan never writes, whatever this
+ * the person confirming each change. Absent means enabled; a stored
+ * `"disabled"` makes each write wait for the person. Full access never asks and Plan never writes, whatever this
  * says. Only a window on the host sets it.
  */
 export const ProjectAgentMemoryWrites = Schema.Literals(["enabled", "disabled"]);
@@ -254,8 +256,11 @@ const ProjectFields = {
  * from a folder they picked. `default-folder` marks the Project the host
  * provisioned itself under the default folder so a thread could start without
  * one being chosen; it is an ordinary Project in every other respect.
+ * `scratch` marks a Work Project the host made in a new folder of its own
+ * (a scratch folder) for one thread started with No project. Lists group
+ * these under No Project; turning one into a Project drops the mark.
  */
-export const ProjectOrigin = Schema.Literal("default-folder");
+export const ProjectOrigin = Schema.Literals(["default-folder", "scratch"]);
 export type ProjectOrigin = typeof ProjectOrigin.Type;
 
 export const MAX_PROJECT_EXTRA_FOLDERS = 16;
@@ -380,8 +385,9 @@ const BoundProjectFields = {
   /** Absent on older Projects and interpreted as allow-all. */
   providerPolicy: Schema.optional(ProjectProviderPolicy),
   /**
-   * Whether agents in other Projects on this host may read thread transcripts
-   * here. Absent reads as disabled (off by default); set only by the person.
+   * Whether agents in other Projects on this host may read and work with the
+   * threads here. Set only by the person. Absent reads as on, except on a
+   * Project with a provider rule, where it reads as off.
    */
   crossProjectThreadReads: Schema.optional(ProjectCrossProjectThreadReads),
   /**
@@ -427,11 +433,11 @@ export type CodeProjectPullRequestBackgroundRefresh =
   typeof CodeProjectPullRequestBackgroundRefresh.Type;
 
 /**
- * Whether a Code agent may merge the pull request its thread owns without the
- * per-merge approval a request in the turn needs. Absent means disabled: the
- * agent merges only on the person's request, with that act's approval. Only a
- * window on the host sets it, and every merge it allows is journaled as
- * allowed by the Project.
+ * Whether a Code agent may merge the pull request its thread owns. Absent
+ * means enabled: an agent merges the pull request its thread owns with no
+ * card. The person turns it off to make each merge ask. Only a window on the
+ * host or a device the host's person paired sets it, and every merge it allows
+ * is journaled as allowed by the Project.
  */
 export const CodeProjectAgentMerge = Schema.Literals(["enabled", "disabled"]);
 export type CodeProjectAgentMerge = typeof CodeProjectAgentMerge.Type;
@@ -462,7 +468,7 @@ export const decodeCodeProjectDelegatedCode = Schema.decodeUnknownSync(
 /**
  * Whether a Code agent below Full access may post a comment or a review reply
  * on the pull request its thread owns without the per-post approval. Absent
- * means disabled: each post asks. Full access never asks, whatever this says.
+ * means enabled; a stored `"disabled"` makes each post ask. Full access never asks, whatever this says.
  * Only a window on the host sets it.
  */
 export const CodeProjectAgentPullRequestComments = Schema.Literals(["enabled", "disabled"]);
@@ -592,6 +598,11 @@ export const WorkProject = Schema.Struct({
    * Settings. Absent follows Settings.
    */
   autoReviewer: Schema.optional(AutoReviewer),
+  /**
+   * The disposable desktop this Project's threads lease from. Absent means no
+   * recipe, so every lease command refuses `no-provider-configured`.
+   */
+  desktopRecipe: Schema.optional(DesktopRecipe),
   /** Named commands for the Project terminal. Absent means none were defined. */
   actions: Schema.optional(ProjectActions),
   hooks: Schema.optional(ProjectHooks),
@@ -623,7 +634,8 @@ export const CodeProject = Schema.Struct({
   keepLinkedIssuesCurrent: Schema.optional(Schema.Boolean),
   /**
    * Agents below Full access change the state of, or comment on, their
-   * thread's linked issues without asking for each act. Absent is off.
+   * thread's linked issues without asking for each act. Absent is on; a
+   * stored `false` makes each act ask.
    */
   agentsMayUpdateIssues: Schema.optional(Schema.Boolean),
   /**
@@ -679,6 +691,7 @@ const WorkProjectSummary = Schema.Struct({
   /** Strict for threads here that did not choose; absent follows Settings. */
   defaultStrict: Schema.optional(Schema.Boolean),
   autoReviewer: Schema.optional(AutoReviewer),
+  desktopRecipe: Schema.optional(DesktopRecipe),
   actions: Schema.optional(ProjectActions),
   hooks: Schema.optional(ProjectHooks),
   designSystem: Schema.optional(DesignSystemChoice),
@@ -707,7 +720,8 @@ const CodeProjectSummary = Schema.Struct({
   keepLinkedIssuesCurrent: Schema.optional(Schema.Boolean),
   /**
    * Agents below Full access change the state of, or comment on, their
-   * thread's linked issues without asking for each act. Absent is off.
+   * thread's linked issues without asking for each act. Absent is on; a
+   * stored `false` makes each act ask.
    */
   agentsMayUpdateIssues: Schema.optional(Schema.Boolean),
   defaultPermissionMode: Schema.optional(PermissionMode),
@@ -720,6 +734,13 @@ const CodeProjectSummary = Schema.Struct({
   actions: Schema.optional(ProjectActions),
   hooks: Schema.optional(ProjectHooks),
   connectedRepository: Schema.optional(ConnectedGitHubRepository),
+  /**
+   * The GitHub host every remote names when they name no single repository,
+   * as a fork's `origin` and `upstream` do; absent when `connectedRepository`
+   * is present, and when the remotes name no GitHub host or could not be read.
+   * A pull request's address is built on this host, never guessed.
+   */
+  repositoryHost: Schema.optional(GithubRepositoryHost),
   providerPolicy: Schema.optional(ProjectProviderPolicy),
   crossProjectThreadReads: Schema.optional(ProjectCrossProjectThreadReads),
   nativeProviders: Schema.optional(KeyProviderDriverKinds),
@@ -892,6 +913,29 @@ export const ProjectCommand = Schema.Union([
     ...ProjectCommandFields,
     projectType: Schema.Literals(["work", "code"]),
     hostId: HostId,
+  }),
+  /**
+   * Makes a new scratch folder on this host and a Work Project bound to it,
+   * for one thread started with No project. `title` names the folder and the
+   * Project; the host turns it into a safe folder name.
+   */
+  Schema.Struct({
+    kind: Schema.Literal("create-scratch-project"),
+    ...ProjectCommandFields,
+    hostId: HostId,
+    title: Schema.Trimmed.check(Schema.isNonEmpty(), Schema.isMaxLength(200)),
+  }),
+  /**
+   * Turns a scratch Project into an ordinary Work Project in place: the folder,
+   * its binding and its threads stay; the scratch mark goes and the Project
+   * takes `name`. With `initializeGit`, the folder becomes a Git repository
+   * first, and nothing is journaled if that fails.
+   */
+  Schema.Struct({
+    kind: Schema.Literal("promote-scratch-project"),
+    ...ProjectCommandFields,
+    name: NonEmptyTrimmedString,
+    initializeGit: Schema.optional(Schema.Literal(true)),
   }),
   Schema.Struct({
     kind: Schema.Literal("rename-project"),
@@ -1104,6 +1148,18 @@ export const ProjectCommand = Schema.Union([
      */
     key: Schema.optional(DesktopRecipeKeyChange),
   }),
+  Schema.Struct({
+    kind: Schema.Literal("change-work-project-desktop-recipe"),
+    ...ProjectCommandFields,
+    /** `null` removes the recipe. */
+    recipe: Schema.NullOr(DesktopRecipe),
+    /**
+     * The key a cloud recipe's provider reads, entered or removed with this
+     * save. The host stores an entered key in its credential store and
+     * journals only the reference.
+     */
+    key: Schema.optional(DesktopRecipeKeyChange),
+  }),
 ]);
 export type ProjectCommand = typeof ProjectCommand.Type;
 
@@ -1119,6 +1175,16 @@ export const ProjectCommandResult = Schema.Union([
     project: BoundProject,
     created: Schema.Boolean,
   }),
+  Schema.Struct({
+    kind: Schema.Literal("scratch-project-created"),
+    project: WorkProject,
+    /**
+     * Said when the scratch folders sit inside a Git repository and Strict is
+     * off, so New thread can say the folder is inside that repository.
+     */
+    warning: Schema.optional(Schema.Trimmed.check(Schema.isNonEmpty(), Schema.isMaxLength(1_000))),
+  }),
+  Schema.Struct({ kind: Schema.Literal("scratch-project-promoted"), project: WorkProject }),
   Schema.Struct({ kind: Schema.Literal("project-renamed"), project: Project }),
   Schema.Struct({ kind: Schema.Literal("project-color-changed"), project: Project }),
   Schema.Struct({ kind: Schema.Literal("project-moved"), project: Project }),
@@ -1233,6 +1299,10 @@ export const ProjectCommandResult = Schema.Union([
   Schema.Struct({
     kind: Schema.Literal("code-project-desktop-recipe-changed"),
     project: CodeProject,
+  }),
+  Schema.Struct({
+    kind: Schema.Literal("work-project-desktop-recipe-changed"),
+    project: WorkProject,
   }),
   Schema.Struct({
     kind: Schema.Literal("project-design-system-changed"),
@@ -1497,6 +1567,15 @@ export const WorkProjectStatusFileChanged = Schema.Struct({
   project: WorkProject,
 });
 export type WorkProjectStatusFileChanged = typeof WorkProjectStatusFileChanged.Type;
+/**
+ * A person turned a scratch Project into an ordinary Work Project in place.
+ * The payload is the whole Project after the change: no `origin`, the new
+ * name, and the same binding, revision, trust, hooks and access as before.
+ */
+export const ScratchProjectPromoted = Schema.Struct({
+  project: WorkProject,
+});
+export type ScratchProjectPromoted = typeof ScratchProjectPromoted.Type;
 /** Journaled with who turned the switch and when, on the Project's own stream. */
 export const WorkProjectDeveloperToolsChanged = Schema.Struct({
   project: WorkProject,
@@ -1533,6 +1612,11 @@ export const CodeProjectDesktopRecipeChanged = Schema.Struct({
   project: CodeProject,
 });
 export type CodeProjectDesktopRecipeChanged = typeof CodeProjectDesktopRecipeChanged.Type;
+/** Journaled once per person's save or removal; the lease service reads the Work Project it leaves. */
+export const WorkProjectDesktopRecipeChanged = Schema.Struct({
+  project: WorkProject,
+});
+export type WorkProjectDesktopRecipeChanged = typeof WorkProjectDesktopRecipeChanged.Type;
 
 export const MemoryEntryCreated = Schema.Struct({ entry: ActiveMemoryEntry });
 export type MemoryEntryCreated = typeof MemoryEntryCreated.Type;
@@ -1717,6 +1801,10 @@ export const decodeWorkProjectStatusFileChanged = Schema.decodeUnknownSync(
   WorkProjectStatusFileChanged,
   STRICT_DECODE_OPTIONS,
 );
+export const decodeScratchProjectPromoted = Schema.decodeUnknownSync(
+  ScratchProjectPromoted,
+  STRICT_DECODE_OPTIONS,
+);
 export const decodeWorkProjectDeveloperToolsChanged = Schema.decodeUnknownSync(
   WorkProjectDeveloperToolsChanged,
   STRICT_DECODE_OPTIONS,
@@ -1759,6 +1847,10 @@ export const decodeProjectLinearTargetChanged = Schema.decodeUnknownSync(
 );
 export const decodeCodeProjectDesktopRecipeChanged = Schema.decodeUnknownSync(
   CodeProjectDesktopRecipeChanged,
+  STRICT_DECODE_OPTIONS,
+);
+export const decodeWorkProjectDesktopRecipeChanged = Schema.decodeUnknownSync(
+  WorkProjectDesktopRecipeChanged,
   STRICT_DECODE_OPTIONS,
 );
 export const decodeMemoryEntryCreated = Schema.decodeUnknownSync(

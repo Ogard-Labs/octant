@@ -46,7 +46,7 @@ export function ComposerQuoteChip(props: ComposerQuoteChipProps) {
       title="Quote"
       trigger={
         <>
-          <Quote aria-hidden="true" size={12} />
+          <Quote aria-hidden="true" size={16} />
           <span className="composer-chip__text">{preview}</span>
           {quote.comment === "" ? null : (
             <>

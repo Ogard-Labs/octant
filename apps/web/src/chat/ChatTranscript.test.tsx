@@ -8,6 +8,7 @@ import { decodeThreadCheckpoint } from "@octant/contracts/thread-checkpoints";
 import type { PickerGroup } from "@octant/domain";
 import { describe, expect, it, vi } from "vitest";
 import { ChatPendingQuestions, ChatTranscript } from "./ChatTranscript";
+import { HostProviderAccountsContext } from "../providers/hostProviderAccounts";
 import { ReplyDetailContext } from "../transcript/replyDetail";
 import { SideTaskProvider } from "../followUps/SideTaskCards";
 
@@ -549,6 +550,70 @@ describe("ChatTranscript", () => {
     expect(screen.getByText("verified output").tagName).toBe("STRONG");
     expect(document.querySelector("script")).not.toBeInTheDocument();
     expect(screen.getByText(/<script>alert\('unsafe'\)<\/script>/)).toBeVisible();
+  });
+
+  it("opens a sent message's picture in the viewer and its text file in the text preview", async () => {
+    const user = userEvent.setup();
+    vi.spyOn(URL, "createObjectURL").mockReturnValue("blob:diagram");
+    vi.spyOn(URL, "revokeObjectURL").mockImplementation(() => undefined);
+    const base = viewFixture();
+    const textId = "00000000-0000-4000-8000-000000000808";
+    const view = decodeChatThreadView({
+      ...base,
+      turns: base.turns.map((turn, index) =>
+        index === 0 ? { ...turn, attachmentIds: [...turn.attachmentIds, textId] } : turn,
+      ),
+      attachments: [
+        ...base.attachments,
+        { ...base.attachments[0], id: textId, displayName: "notes.txt", mediaType: "text/plain" },
+      ],
+    });
+    const readAttachment = vi.fn(async (attachment: { readonly displayName: string }) =>
+      attachment.displayName === "notes.txt"
+        ? new Blob(["sent words"], { type: "text/plain" })
+        : new Blob([new Uint8Array(4)], { type: "image/png" }),
+    );
+    const readAttachmentThumbnail = vi.fn(
+      async () => new Blob([new Uint8Array(1)], { type: "image/png" }),
+    );
+    const { rerender } = render(
+      <ChatTranscript
+        readAttachment={readAttachment}
+        readAttachmentThumbnail={readAttachmentThumbnail}
+        view={view}
+      />,
+    );
+
+    const picture = screen.getByRole("button", { name: "Open diagram.png" });
+    await waitFor(() =>
+      expect(picture.querySelector("img")).toHaveAttribute("src", "blob:diagram"),
+    );
+    // The chip is drawn from the host's small picture, never from the file.
+    expect(readAttachmentThumbnail).toHaveBeenCalledOnce();
+    expect(readAttachment).not.toHaveBeenCalled();
+    // A refresh hands over the same thread decoded again: nothing is read twice.
+    rerender(
+      <ChatTranscript
+        readAttachment={readAttachment}
+        readAttachmentThumbnail={readAttachmentThumbnail}
+        view={decodeChatThreadView(JSON.parse(JSON.stringify(view)))}
+      />,
+    );
+    expect(picture.querySelector("img")).toHaveAttribute("src", "blob:diagram");
+    expect(readAttachmentThumbnail).toHaveBeenCalledOnce();
+
+    await user.click(picture);
+    expect(await screen.findByRole("dialog", { name: "Preview diagram.png" })).toBeVisible();
+    expect(readAttachment).toHaveBeenCalledOnce();
+    await user.keyboard("{Escape}");
+    await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
+
+    await user.click(screen.getByRole("button", { name: "Open notes.txt" }));
+    const preview = await screen.findByRole("dialog", { name: "notes.txt" }, { timeout: 10_000 });
+    expect(await within(preview).findByTestId("preview-viewer-text")).toHaveTextContent(
+      "sent words",
+    );
+    vi.restoreAllMocks();
   });
 
   it("renders the durable historical attachment handoff warning without a managed path", () => {
@@ -1771,6 +1836,40 @@ describe("ChatTranscript", () => {
       );
     });
 
+    it("names the account a switch came from in its sentence after that account is signed out", () => {
+      // The picker no longer lists the account, so the sentence read its raw
+      // id under a route that named it.
+      render(
+        <HostProviderAccountsContext.Provider
+          value={[
+            {
+              id: "10000000-0000-4000-8000-000000000001",
+              driverKind: "codex",
+              displayName: "Codex Personal",
+            } as never,
+          ]}
+        >
+          <ChatTranscript
+            providerGroups={[providerGroup("10000000-0000-4000-8000-000000000002", "native")]}
+            view={withHandoff({
+              reason: "provider-switch",
+              previousProviderInstanceId: "10000000-0000-4000-8000-000000000001",
+              previousModelId: "model-a",
+              messages: 6,
+              omissions,
+              externalContentIngested: false,
+              nativeSessionTransferred: false,
+              hiddenReasoningTransferred: false,
+            })}
+          />
+        </HostProviderAccountsContext.Provider>,
+      );
+
+      const note = screen.getByRole("note");
+      expect(note).toHaveTextContent("Handed over 6 recent messages from Codex Personal");
+      expect(note).not.toHaveTextContent("10000000-0000-4000-8000-000000000001");
+    });
+
     it("says a branch started its session from the original conversation's messages", () => {
       render(
         <ChatTranscript
@@ -2397,5 +2496,25 @@ describe("what a turn made, in the Chat transcript", () => {
     expect(canvas.compareDocumentPosition(reply) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
     // Two attempts, one Canvas: only the last reply receives it.
     expect(screen.getAllByRole("region", { name: "Canvas: Summary" })).toHaveLength(1);
+  });
+
+  it("opens a file cited in a Chat reply through onOpenCitedFile", async () => {
+    const user = userEvent.setup();
+    const onOpenCitedFile = vi.fn();
+    const base = viewFixture();
+    const citedContents = base.contents.map((item) =>
+      item.body === "Here is the summary."
+        ? { ...item, body: "Read [the notes](/Users/me/notes.md:14) for context." }
+        : item,
+    );
+    render(
+      <ChatTranscript
+        onOpenCitedFile={onOpenCitedFile}
+        view={{ ...base, contents: citedContents }}
+      />,
+    );
+
+    await user.click(screen.getByRole("button", { name: "the notes" }));
+    expect(onOpenCitedFile).toHaveBeenCalledWith({ path: "/Users/me/notes.md", line: 14 });
   });
 });

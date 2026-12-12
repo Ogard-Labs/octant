@@ -35,6 +35,7 @@ import {
   decodeProjectDesignSystemChanged,
   decodeProjectLinearTargetChanged,
   decodeWorkProjectDeveloperToolsChanged,
+  decodeScratchProjectPromoted,
   decodeWorkProjectActionsChanged,
   decodeWorkProjectPermissionModeChanged,
   decodeWorkProjectAutoReviewerChanged,
@@ -42,6 +43,7 @@ import {
   decodeProjectExtraFolderAdded,
   decodeProjectExtraFolderRemoved,
   decodeCodeProjectDesktopRecipeChanged,
+  decodeWorkProjectDesktopRecipeChanged,
   type EventEnvelope,
   type MemoryEntry,
   type MemoryEntryId,
@@ -219,6 +221,7 @@ const projectDecoders = {
     decodeWorkProjectStatusFileChanged(payload).project,
   "project.work-developer-tools-changed@1": (payload: unknown) =>
     decodeWorkProjectDeveloperToolsChanged(payload).project,
+  "project.scratch-promoted@1": (payload: unknown) => decodeScratchProjectPromoted(payload).project,
   "project.work-permission-mode-changed@1": (payload: unknown) =>
     decodeWorkProjectPermissionModeChanged(payload).project,
   "project.work-auto-reviewer-changed@1": (payload: unknown) =>
@@ -245,6 +248,8 @@ const projectDecoders = {
     decodeCodeProjectActionsChanged(payload).project,
   "project.code-desktop-recipe-changed@1": (payload: unknown) =>
     decodeCodeProjectDesktopRecipeChanged(payload).project,
+  "project.work-desktop-recipe-changed@1": (payload: unknown) =>
+    decodeWorkProjectDesktopRecipeChanged(payload).project,
 } as const;
 
 const memoryDecoders = {

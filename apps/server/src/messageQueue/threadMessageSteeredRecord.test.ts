@@ -59,6 +59,62 @@ describe("steered messages of a thread", () => {
     expect(
       readNewestThreadMessagesSteered(journal, threadId, 1).map((record) => record.body),
     ).toEqual(["message 1099"]);
+    // A whole-thread read keeps the newest 1,000, not the first.
+    const all = readThreadMessagesSteered(journal, threadId).map((record) => record.body);
+    expect(all).toHaveLength(1_000);
+    expect(all[0]).toBe("message 100");
+    expect(all.at(-1)).toBe("message 1099");
+  });
+
+  it("records a follow-up the delegating agent steered in as that agent's, and the person's own message as theirs", () => {
+    const directory = mkdtempSync(join(tmpdir(), "octant-steered-"));
+    directories.push(directory);
+    const connection = openSqlite(join(directory, "events.sqlite3"));
+    connections.push(connection);
+    const now = "2026-11-01T10:00:00.000Z";
+    applyMigrations(connection, MIGRATIONS, () => now);
+    const runtime = createPhase1RuntimeRegistries();
+    const journal = new Journal({
+      connection,
+      registry: runtime.events,
+      projections: runtime.projections,
+      clock: () => now,
+    });
+    const threadId = randomUUID();
+    const turnKey = randomUUID();
+    const steer = (
+      body: string,
+      actor: Parameters<typeof journalThreadMessageSteered>[1]["actor"],
+    ) =>
+      journalThreadMessageSteered(journal, {
+        mode: "work",
+        threadId,
+        turnKey,
+        messageId: randomUUID(),
+        body,
+        steeredAt: now,
+        uuid: randomUUID,
+        actor,
+      });
+    steer("Skip the drafts.", {
+      kind: "peer-agent",
+      actorId: "00000000-0000-4000-8000-000000000002" as never,
+      memberId: randomUUID() as never,
+      threadId: randomUUID() as never,
+    });
+    steer("Use staging.", {
+      kind: "local-user",
+      actorId: "00000000-0000-4000-8000-000000000001" as never,
+    });
+
+    expect(
+      threadMessagesSteeredInto(readThreadMessagesSteered(journal, threadId), turnKey).map(
+        ({ body, sentBy }) => ({ body, sentBy }),
+      ),
+    ).toEqual([
+      { body: "Skip the drafts.", sentBy: "peer-agent" },
+      { body: "Use staging.", sentBy: undefined },
+    ]);
   });
 
   it("keeps the pull requests and issues a steered message mentioned on the turn it entered", () => {

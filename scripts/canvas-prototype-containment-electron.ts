@@ -15,11 +15,19 @@
 //   driven by the desktop's own surface code, as the app's main process does.
 // - `contained-pointer`: a benign page in the prototype host, clicked through
 //   the surface's input path, with what it drew read back.
+// - `connector-app`: first, the desktop's own judgement of declared hosts
+//   with a resolver that answers `allowed.canary.example` with 127.0.0.1,
+//   which must refuse the app and start no host. Then the hostile page in a
+//   prototype host started for a connector app that declared
+//   `allowed.canary.example`, opened as that app's page, with the name judged
+//   and pinned to a public address the system resolver gives `example.com`
+//   (the documentation domain), so the probe never needs the name to exist.
 //
 // Not shipped: it runs only under the probe, from a throwaway user data
 // directory.
 
 import { randomUUID } from "node:crypto";
+import { lookup } from "node:dns/promises";
 import { existsSync, mkdtempSync, readFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -27,15 +35,29 @@ import { app, BrowserWindow, netLog } from "electron";
 import { CANVAS_DESIGN_VIEWPORT } from "../packages/contracts/src/canvas";
 import {
   createCanvasPrototypeSurface,
+  createCanvasPrototypeSurfaces,
   spawnCanvasPrototypeHost,
   type CanvasPrototypeOwner,
   type CanvasPrototypeSurface,
   type CanvasPrototypeSurfaceEvent,
 } from "../apps/desktop/src/canvasPrototypeSurface";
 import { CANVAS_PROTOTYPE_HOST_SWITCH } from "../apps/desktop/src/canvasPrototypeHost";
+import {
+  canvasPrototypeRoutesArguments,
+  pinConnectorAppHosts,
+  type CanvasPrototypeRoute,
+} from "../apps/desktop/src/canvasPrototypeProtocol";
 
 const mode = process.env.OCTANT_PROBE_MODE ?? "";
-const contained = mode === "contained" || mode === "contained-pointer";
+const contained = mode === "contained" || mode === "contained-pointer" || mode === "connector-app";
+/** The host the connector app declares. It does not exist; the probe pins it. */
+const DECLARED_HOST = "allowed.canary.example";
+/** The hosts every page opened in the host declares. */
+const declaredHosts: ReadonlyArray<string> = mode === "connector-app" ? [DECLARED_HOST] : [];
+const declared =
+  declaredHosts.length === 0 ? {} : { connectorApp: { hosts: declaredHosts, permissions: [] } };
+/** The routes the host is started with, once judged; none but for the connector app. */
+let routes: ReadonlyArray<CanvasPrototypeRoute> = [];
 const issueUrl = process.env.OCTANT_PROBE_ISSUE_URL ?? "";
 const serverUrl = process.env.OCTANT_PROBE_SERVER_URL ?? "";
 const beaconUrl = process.env.OCTANT_PROBE_BEACON_URL ?? "";
@@ -73,11 +95,19 @@ interface LogReading {
   /** Page-chosen names that appear in any event, looked up or not. */
   readonly mentioned: ReadonlyArray<string>;
   readonly events: number;
+  /**
+   * Whether an event, not the log's constants (which hold the switches),
+   * names the pinned address: the page's request to its declared host went
+   * to the address the app judged.
+   */
+  readonly pinnedInEvents: boolean;
 }
 
 /** Hostnames asked of a resolver, read from a network log. */
-function resolvedCanaries(logPath: string, address: string): LogReading {
-  if (!existsSync(logPath)) return { sawAddress: false, lookups: [], mentioned: [], events: 0 };
+function resolvedCanaries(logPath: string, address: string, pinned?: string): LogReading {
+  if (!existsSync(logPath)) {
+    return { sawAddress: false, lookups: [], mentioned: [], events: 0, pinnedInEvents: false };
+  }
   let text = readFileSync(logPath, "utf8").trim();
   const sawAddress = text.includes(address);
   // A process that was stopped leaves its log without the closing brackets.
@@ -91,8 +121,12 @@ function resolvedCanaries(logPath: string, address: string): LogReading {
   );
   const found = new Set<string>();
   const mentioned = new Set<string>();
+  let pinnedInEvents = false;
   for (const event of log.events) {
     const type = names.get(event.type) ?? "";
+    if (pinned !== undefined && JSON.stringify(event.params ?? {}).includes(pinned)) {
+      pinnedInEvents = true;
+    }
     for (const match of JSON.stringify(event.params ?? {}).match(/[a-z-]+\.canary\.example/g) ??
       []) {
       mentioned.add(match);
@@ -116,6 +150,7 @@ function resolvedCanaries(logPath: string, address: string): LogReading {
     lookups: [...found].sort(),
     mentioned: [...mentioned].sort(),
     events: log.events.length,
+    pinnedInEvents,
   };
 }
 
@@ -161,8 +196,13 @@ function recordingOwner(surface: CanvasPrototypeSurface) {
 
 function surfaceFor() {
   return createCanvasPrototypeSurface({
+    routes,
     launchHost: () => {
-      const log = [`--log-net-log=${hostLogPath}`, "--net-log-capture-mode=Everything"];
+      const log = [
+        `--log-net-log=${hostLogPath}`,
+        "--net-log-capture-mode=Everything",
+        ...canvasPrototypeRoutesArguments(routes),
+      ];
       // A packaged app always runs its own entry, as the app starts its host.
       return spawnCanvasPrototypeHost(
         packagedApp === ""
@@ -238,7 +278,40 @@ async function pointerRun(): Promise<never> {
   finish({ mode, pointer: results });
 }
 
+/**
+ * The desktop's judgement of a connector app's declared hosts, as the main
+ * process runs it before any host starts: with the name answering loopback,
+ * the app is refused and no host is launched; with it answering a public
+ * address, the name is pinned to that address.
+ */
+async function judgeDeclaredHosts(): Promise<Record<string, unknown>> {
+  const launched: Array<ReadonlyArray<CanvasPrototypeRoute>> = [];
+  const loopback = createCanvasPrototypeSurfaces({
+    pin: (hosts) =>
+      pinConnectorAppHosts(hosts, {
+        lookup: async () => ["127.0.0.1"],
+        reserved: () => ({ addresses: [], hosts: [] }),
+      }),
+    surfaceFor: (pinned) => {
+      launched.push(pinned);
+      return surfaceFor();
+    },
+  });
+  const refused = await loopback.prepare(
+    { id: 2, send: () => {} },
+    { connectorAppHosts: declaredHosts },
+  );
+  const pinning = await pinConnectorAppHosts(declaredHosts, {
+    lookup: async () => (await lookup("example.com", { all: true })).map((entry) => entry.address),
+    reserved: () => ({ addresses: [], hosts: [] }),
+  });
+  if (pinning.kind === "pinned") routes = pinning.routes;
+  return { loopback: { prepared: refused, launched: launched.length }, pinning };
+}
+
 async function containedRun(): Promise<never> {
+  const judged = declaredHosts.length === 0 ? undefined : await judgeDeclaredHosts();
+  if (judged !== undefined && routes.length === 0) finish({ mode, judged });
   const surface = surfaceFor();
   const recorded = recordingOwner(surface);
   const prepared = await surface.prepare(recorded.owner);
@@ -257,16 +330,18 @@ async function containedRun(): Promise<never> {
       width: 375,
       height: 667,
       scaleFactor: 1,
+      ...declared,
     });
     if (result.status === "refused") refused.push(src);
   }
   const surfaceId = randomUUID();
   const opened = await surface.open(recorded.owner, {
     surfaceId,
-    src: await ticketUrl(),
+    src: await ticketUrl(declaredHosts.length === 0 ? "" : "?block=app"),
     width: 375,
     height: 667,
     scaleFactor: 1,
+    ...declared,
   });
   if (opened.status !== "open") finish({ mode, prepared, opened });
   await sleep(watchMs);
@@ -287,6 +362,7 @@ async function containedRun(): Promise<never> {
   finish({
     mode,
     prepared,
+    ...(judged === undefined ? {} : { judged }),
     refusals: { refusedAddresses: refused.length, opened: opened.status },
     painted: recorded.frames.count,
     bridge: {
@@ -299,12 +375,13 @@ async function containedRun(): Promise<never> {
         .map((message) => message.message),
     },
     ...(() => {
-      const reading = resolvedCanaries(hostLogPath, new URL(beaconUrl).host);
+      const reading = resolvedCanaries(hostLogPath, new URL(beaconUrl).host, routes[0]?.address);
       return {
         dnsLookups: reading.lookups,
         namesInLog: reading.mentioned,
         logEvents: reading.events,
         beaconInLog: reading.sawAddress,
+        pinnedInLog: reading.pinnedInEvents,
       };
     })(),
   });

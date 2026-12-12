@@ -788,7 +788,7 @@ describe("ComposerContextMeter", () => {
     );
     const meter = screen.getByRole("meter", { name: "5-hour limit left" });
     expect(meter).toHaveAttribute("aria-valuetext", "9% left, running low");
-    expect((meter.firstElementChild as HTMLElement).style.width).toBe("9%");
+    expect((meter.firstElementChild as HTMLElement).style.transform).toBe("scaleX(0.09)");
     // Near its cap is a fact on the row, not only the warning ink on the bar.
     expect(meter.closest(".context-window-popover__limit")).toHaveAttribute("data-level", "near");
   });

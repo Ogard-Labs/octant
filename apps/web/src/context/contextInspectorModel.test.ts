@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 import { contextFixture } from "./contextFixtures";
 import {
   autoCompactRoom,
+  compactTokenCount,
   contextCompositionEntries,
   contextCategoryTone,
   contextEntryControls,
@@ -590,5 +591,12 @@ describe("category colours", () => {
         expect(segment.tone).toBeDefined();
       }
     }
+  });
+
+  it("formats billion-scale token counts with a B suffix instead of thousands of millions", () => {
+    expect(compactTokenCount(950_000)).toBe("950K");
+    expect(compactTokenCount(1_250_000)).toBe("1.3M");
+    expect(compactTokenCount(13_461_100_000)).toBe("13.5B");
+    expect(compactTokenCount(120_000_000_000)).toBe("120B");
   });
 });

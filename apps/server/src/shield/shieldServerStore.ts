@@ -320,16 +320,17 @@ export class ShieldServerStore {
   }
 
   register(input: {
+    readonly serverId?: AggregateId;
     readonly server: ShieldServerFields;
     readonly principal: ShieldServerPrincipal;
   }): ShieldServersChange {
     const person = this.#person(input.principal);
     if (person === undefined) return refused("needs-local-window");
     if (this.#servers.size >= MAX_SHIELD_SERVERS) return refused("too-many-servers");
-    return this.#set(
-      { serverId: decodeAggregateId(this.#options.uuid()), ...input.server },
-      person,
-    );
+    const serverId =
+      input.serverId === undefined ? decodeAggregateId(this.#options.uuid()) : input.serverId;
+    if (this.#servers.has(String(serverId))) return refused("unavailable");
+    return this.#set({ serverId, ...input.server }, person);
   }
 
   change(input: {

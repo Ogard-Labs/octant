@@ -577,6 +577,36 @@ export function codexAppServerArgs(
   ];
 }
 
+function hostOptedOutOfTelemetry(hostEnvironment: NodeJS.ProcessEnv | undefined): boolean {
+  if (hostEnvironment === undefined) return false;
+  for (const name of ["DO_NOT_TRACK", "DISABLE_TELEMETRY"] as const) {
+    const raw = hostEnvironment[name]?.trim().toLowerCase();
+    if (raw === "1" || raw === "true") return true;
+  }
+  return false;
+}
+
+/**
+ * Per-launch configuration overrides for an interactive `codex` terminal.
+ *
+ * Strictly CLI arguments — Octant never writes `~/.codex/config.toml` or any
+ * file in the person's home directory. Verified against codex-cli 0.175.0:
+ * both `analytics.enabled` and `check_for_update_on_startup` are parsed as
+ * boolean config keys from `-c`. Leaving an override out lets the person's own
+ * configuration decide; a host-exported telemetry opt-out (`DO_NOT_TRACK` or
+ * `DISABLE_TELEMETRY`) keeps analytics off either way.
+ */
+export function codexInteractiveTerminalArgs(
+  channels: { readonly telemetry: boolean; readonly selfUpdate: boolean },
+  hostEnvironment?: NodeJS.ProcessEnv,
+): ReadonlyArray<string> {
+  const telemetryAllowed = channels.telemetry && !hostOptedOutOfTelemetry(hostEnvironment);
+  return [
+    ...(telemetryAllowed ? [] : ["-c", "analytics.enabled=false"]),
+    ...(channels.selfUpdate ? [] : ["-c", "check_for_update_on_startup=false"]),
+  ];
+}
+
 export function sanitizeCodexEnvironment(
   environment: NodeJS.ProcessEnv,
   platform: NodeJS.Platform = process.platform,
@@ -1890,12 +1920,12 @@ export function makeCodexProcessLive(options: CodexProcessOptions = {}): CodexPr
                     executionPolicy: keepsSandbox ? "auto-accept-edits" : runtimePolicy,
                     environment: appServerEnvironment,
                   });
-            // Outside Octant's profile the person's own SSH setup is in reach,
-            // as in Codex on its own, so a native-sandbox launch needs no
-            // server folder.
+            // Below Full access a native-sandbox launch uses the person's own
+            // SSH setup; at Full access, registered aliases still route through
+            // Octant's scoped signer while unregistered hosts keep ~/.ssh/config.
             const servers =
               authority.kind === "thread" &&
-              !threadRunsNativeSandbox(authority) &&
+              (!threadRunsNativeSandbox(authority) || runtimePolicy === "full-access") &&
               windowsLaunch === undefined
                 ? yield* acquireProviderServerAccess(
                     authority.kind === "thread" &&

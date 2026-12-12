@@ -3,16 +3,25 @@
  * plugins over the public `@octant/plugin-api/platform-tools` port.
  *
  * Every built-in platform tool (`octant_projects`, `octant_environment`,
- * `octant_theme`, `octant_html`, `octant_submit_output`, `octant_send_to_user`)
+ * `octant_theme`, `octant_html`, `octant_submit_output`, `octant_send_to_user`,
+ * `octant_playbooks`, `octant_propose_plan`)
  * and any third-party platform tool plugin composes its tool definitions and
  * execution strictly through `PlatformToolHostPort`. Window/thread authority,
  * persistence, filesystem confinement, git cloning, secret redaction,
  * confirmation prompts, and journaled conversation delivery remain host-owned.
  */
-import type { OctantMode, ProviderToolDefinition } from "@octant/contracts";
+import {
+  decodeProviderProposedPlan,
+  MAX_THREAD_PLAN_STEPS,
+  type OctantMode,
+  type ProviderToolDefinition,
+} from "@octant/contracts";
 import {
   PLATFORM_TOOL_CONTRIBUTION_KIND,
+  type PlatformEnvironmentLinkLevel,
   type PlatformEnvironmentPreferencesPatch,
+  type PlatformPlanProposalInput,
+  type PlatformPlaybookOutcome,
   type PlatformThemeOverrideInput,
   type PlatformToolHostPort,
   type PlatformToolPluginDefinition,
@@ -26,6 +35,8 @@ export const THEME_TOOL_NAME = "octant_theme" as const;
 export const HTML_VISUAL_TOOL_NAME = "octant_html" as const;
 export const SUBMIT_OUTPUT_TOOL_NAME = "octant_submit_output" as const;
 export const SEND_TO_USER_TOOL_NAME = "octant_send_to_user" as const;
+export const PLAYBOOKS_TOOL_NAME = "octant_playbooks" as const;
+export const PROPOSE_PLAN_TOOL_NAME = "octant_propose_plan" as const;
 
 export const BUILTIN_PLATFORM_TOOL_NAMES = [
   PROJECTS_TOOL_NAME,
@@ -34,10 +45,13 @@ export const BUILTIN_PLATFORM_TOOL_NAMES = [
   HTML_VISUAL_TOOL_NAME,
   SUBMIT_OUTPUT_TOOL_NAME,
   SEND_TO_USER_TOOL_NAME,
+  PLAYBOOKS_TOOL_NAME,
+  PROPOSE_PLAN_TOOL_NAME,
 ] as const;
 
 const ALL_MODES: ReadonlyArray<OctantMode> = ["chat", "work", "code"];
-const MAX_HTML_BYTES = 128 * 1024;
+const MAX_PLAN_SUMMARY_CHARACTERS = 2_048;
+const MAX_HTML_BYTES = 256 * 1024;
 const MIN_HTML_WIDTH = 240;
 const MAX_HTML_WIDTH = 1_600;
 const DEFAULT_HTML_WIDTH = 728;
@@ -51,7 +65,7 @@ const textEncoder = new TextEncoder();
 export const PROJECTS_TOOL_DEFINITION: ProviderToolDefinition = {
   name: PROJECTS_TOOL_NAME,
   description:
-    "List, read, create, update, archive/delete, or clone Octant Projects. list and read are Plan-safe reads; create, update, delete, and clone are refused in Plan and ask below Full access. Call operation help for usage.",
+    "List, read, create, update, archive/delete, or clone Octant Projects. list and read are Plan-safe reads; create, update, delete, and clone are refused in Plan and ask only under Strict below Full access. Call operation help for usage.",
   inputSchema: {
     type: "object",
     properties: {
@@ -106,10 +120,10 @@ export const PROJECTS_READ_ONLY_TOOL_HELP = [
 export const PROJECTS_TOOL_HELP = [
   "list { cursor?, limit? }: list Projects visible in this window (Plan-safe).",
   "read { projectId }: read one Project's workspace root, settings, and actions (Plan-safe).",
-  "create { title, type?, workspaceRoot?, createWorkspaceRootIfMissing? }: register a Project folder (creates folder if requested). Refused in Plan; asks below Full access.",
-  "update { projectId, title?, archived?, defaultThreadEnvMode? }: update Project settings (omitted fields stay unchanged). Refused in Plan; asks below Full access.",
-  "delete { projectId, force? }: archive/remove a Project from Octant (folder on disk stays; force true required when nonempty). Refused in Plan; asks below Full access.",
-  "clone { repository or remoteUrl, destinationPath }: clone a git repository into a new or empty destinationPath, then register with create. Refused in Plan; asks below Full access.",
+  "create { title, type?, workspaceRoot?, createWorkspaceRootIfMissing? }: register a Project folder (creates folder if requested). Refused in Plan; asks only under Strict below Full access.",
+  "update { projectId, title?, archived?, defaultThreadEnvMode? }: update Project settings (omitted fields stay unchanged). Refused in Plan; asks only under Strict below Full access.",
+  "delete { projectId, force? }: archive/remove a Project from Octant (folder on disk stays; force true required when nonempty). Refused in Plan; asks only under Strict below Full access.",
+  "clone { repository or remoteUrl, destinationPath }: clone a git repository into a new or empty destinationPath, then register with create. Refused in Plan; asks only under Strict below Full access.",
 ].join("\n");
 
 export const ENVIRONMENT_READ_ONLY_TOOL_DEFINITION: ProviderToolDefinition = {
@@ -132,10 +146,33 @@ export const ENVIRONMENT_READ_ONLY_TOOL_DEFINITION: ProviderToolDefinition = {
 export const ENVIRONMENT_READ_ONLY_TOOL_HELP =
   "read: returns this host's identity, active modes, environment-wide preferences, and linked hub computers (read-only).";
 
-export const ENVIRONMENT_TOOL_DEFINITION: ProviderToolDefinition = {
+const ENVIRONMENT_PREFERENCE_PROPERTIES = {
+  defaultThreadEnvMode: { type: "string", enum: ["local", "worktree"] },
+  newWorktreesStartFromOrigin: { type: "boolean" },
+  enableProviderUpdateChecks: { type: "boolean" },
+  backgroundActivityProfile: {
+    type: "string",
+    enum: ["balanced", "performance", "battery-saver"],
+  },
+  sourceControlWritingStyle: {
+    type: "object",
+    properties: {
+      mode: {
+        type: "string",
+        enum: ["repo_conventions", "conventional_commits", "custom"],
+      },
+      customInstructions: { type: "string", maxLength: 4_096 },
+      followChangeRequestTemplates: { type: "boolean" },
+    },
+    additionalProperties: false,
+  },
+} as const;
+
+/** For a host that offers no `link` or `forget`. */
+const ENVIRONMENT_PREFERENCES_TOOL_DEFINITION: ProviderToolDefinition = {
   name: ENVIRONMENT_TOOL_NAME,
   description:
-    "Read this host's identity, linked hub environments, and environment-wide preferences, or update environment preferences. read is Plan-safe; update-preferences is refused in Plan and asks below Full access. Call operation help for usage.",
+    "Read this host's identity, linked hub environments, and environment-wide preferences, or update environment preferences. read is Plan-safe; update-preferences is refused in Plan and asks only under Strict below Full access. Call operation help for usage.",
   inputSchema: {
     type: "object",
     properties: {
@@ -143,24 +180,32 @@ export const ENVIRONMENT_TOOL_DEFINITION: ProviderToolDefinition = {
         type: "string",
         enum: ["help", "read", "update-preferences"],
       },
-      defaultThreadEnvMode: { type: "string", enum: ["local", "worktree"] },
-      newWorktreesStartFromOrigin: { type: "boolean" },
-      enableProviderUpdateChecks: { type: "boolean" },
-      backgroundActivityProfile: {
+      ...ENVIRONMENT_PREFERENCE_PROPERTIES,
+    },
+    required: ["operation"],
+    additionalProperties: false,
+  },
+};
+
+export const ENVIRONMENT_TOOL_DEFINITION: ProviderToolDefinition = {
+  name: ENVIRONMENT_TOOL_NAME,
+  description:
+    "Read this host's identity, linked computers, and environment-wide preferences, update preferences, ask the person to link a computer, or forget one. read is Plan-safe and the rest are refused in Plan; update-preferences and forget ask only under Strict below Full access, and link always asks the person with a card. Call operation help for usage.",
+  inputSchema: {
+    type: "object",
+    properties: {
+      operation: {
         type: "string",
-        enum: ["balanced", "performance", "battery-saver"],
+        enum: ["help", "read", "update-preferences", "link", "forget"],
       },
-      sourceControlWritingStyle: {
-        type: "object",
-        properties: {
-          mode: {
-            type: "string",
-            enum: ["repo_conventions", "conventional_commits", "custom"],
-          },
-          customInstructions: { type: "string", maxLength: 4_096 },
-          followChangeRequestTemplates: { type: "boolean" },
-        },
-        additionalProperties: false,
+      ...ENVIRONMENT_PREFERENCE_PROPERTIES,
+      memberId: { type: "string", maxLength: 128 },
+      address: { type: "string", maxLength: 256 },
+      name: { type: "string", maxLength: 256 },
+      reason: { type: "string", maxLength: 500 },
+      level: {
+        type: "string",
+        enum: ["plan", "ask-first", "auto-accept-edits", "auto", "full-access"],
       },
     },
     required: ["operation"],
@@ -168,9 +213,28 @@ export const ENVIRONMENT_TOOL_DEFINITION: ProviderToolDefinition = {
   },
 };
 
+const ENVIRONMENT_LINK_LEVELS: ReadonlyArray<PlatformEnvironmentLinkLevel> = [
+  "plan",
+  "ask-first",
+  "auto-accept-edits",
+  "auto",
+  "full-access",
+];
+
+const ENVIRONMENT_READ_HELP =
+  "read: returns this host's identity, active modes, environment-wide preferences, and linked hub computers (Plan-safe).";
+const ENVIRONMENT_UPDATE_HELP =
+  'update-preferences { defaultThreadEnvMode?, newWorktreesStartFromOrigin?, enableProviderUpdateChecks?, backgroundActivityProfile?, sourceControlWritingStyle? }: updates only the given environment preferences (pass customInstructions: "" to clear). Refused in Plan; asks only under Strict below Full access.';
+
+const ENVIRONMENT_PREFERENCES_TOOL_HELP = [ENVIRONMENT_READ_HELP, ENVIRONMENT_UPDATE_HELP].join(
+  "\n",
+);
+
 export const ENVIRONMENT_TOOL_HELP = [
-  "read: returns this host's identity, active modes, environment-wide preferences, and linked hub computers (Plan-safe).",
-  'update-preferences { defaultThreadEnvMode?, newWorktreesStartFromOrigin?, enableProviderUpdateChecks?, backgroundActivityProfile?, sourceControlWritingStyle? }: updates only the given environment preferences (pass customInstructions: "" to clear). Refused in Plan; asks below Full access.',
+  ENVIRONMENT_READ_HELP,
+  ENVIRONMENT_UPDATE_HELP,
+  "link { name, reason, memberId?, address?, level? }: asks the person, with a card in this thread, to link a computer; name is the person's own words for it, address only one the person gave, level a suggestion. Answers pending at once; the person's answer (linked, with the computer and level they chose, declined, cancelled or failed) arrives in this thread later. Refused in Plan.",
+  "forget { memberId }: forgets a computer from octant_agents capabilities as the person's own Remove (on the hub) or Leave (for the hub) would, or ends what this computer gives it; no card. Refused in Plan; asks only under Strict below Full access.",
 ].join("\n");
 
 export const THEME_READ_ONLY_TOOL_DEFINITION: ProviderToolDefinition = {
@@ -193,7 +257,7 @@ export const THEME_READ_ONLY_TOOL_HELP =
 export const THEME_TOOL_DEFINITION: ProviderToolDefinition = {
   name: THEME_TOOL_NAME,
   description:
-    "Read Octant's current theme, available built-in/plugin themes, and color token roles, or restyle Octant (only when the person asks) by switching themeId, appearance (light/dark/system), or validated semantic color overrides. read is Plan-safe; set is refused in Plan and asks below Full access.",
+    "Read Octant's current theme, available built-in/plugin themes, and color token roles, or restyle Octant (only when the person asks) by switching themeId, appearance (light/dark/system), or validated semantic color overrides. read is Plan-safe; set is refused in Plan and asks only under Strict below Full access.",
   inputSchema: {
     type: "object",
     properties: {
@@ -222,13 +286,13 @@ export const THEME_TOOL_DEFINITION: ProviderToolDefinition = {
 
 export const THEME_TOOL_HELP = [
   "read: returns active theme settings, version, built-in and plugin theme IDs, and semantic color role names (Plan-safe). Always call read before set.",
-  "set { themeId?, appearance?, semanticOverrides?, clearOverrides? }: switch Octant's theme or appearance (light/dark/system) or apply contrast-validated semantic color overrides. Use only when the person asks to restyle Octant. Refused in Plan; asks below Full access.",
+  "set { themeId?, appearance?, semanticOverrides?, clearOverrides? }: switch Octant's theme or appearance (light/dark/system) or apply contrast-validated semantic color overrides. Use only when the person asks to restyle Octant. Refused in Plan; asks only under Strict below Full access.",
 ].join("\n");
 
 export const HTML_VISUAL_TOOL_DEFINITION: ProviderToolDefinition = {
   name: HTML_VISUAL_TOOL_NAME,
   description:
-    "Preview and render self-contained HTML visuals (charts, diagrams, interactive mockups) inline in this thread. Call preview first to verify layout (returns PNG image, measured contentHeight, and console output; Plan-safe), then render to display it inline above your final reply.",
+    "Preview and render interactive self-contained HTML visuals (charts, comparisons with tabs/toggles, mockups) inline above your reply. Call preview first (PNG, contentHeight, warnings; Plan-safe), then render. Call help for theme CSS variables and layout rules.",
   inputSchema: {
     type: "object",
     properties: {
@@ -246,8 +310,10 @@ export const HTML_VISUAL_TOOL_DEFINITION: ProviderToolDefinition = {
 };
 
 export const HTML_VISUAL_TOOL_HELP = [
-  "preview { html or path, width? (240-1600, default 728), appearance? (dark|light, default dark) }: renders a self-contained HTML document in Octant's sandboxed previewer and returns a PNG screenshot, measured contentHeight, and console output (Plan-safe).",
-  "render { title, height (80-2000), html or path }: displays the finished HTML visual inline in this thread above your final reply via Octant's inline Canvas design frame. Avoid vh units or height:100% on html/body; use fluid widths and theme CSS variables.",
+  "preview { html or path, width? (240-1600, default 728; ~390 for mobile), appearance? (dark|light, default dark) }: renders self-contained HTML offline in Octant's themed headless previewer and returns PNG, measured contentHeight, console output, and overflow/layout warnings (Plan-safe). Inline <style> and <script>; in Work and Code, local workspace image paths are resolved offline.",
+  "render { title, height (80-2000; pass contentHeight from preview), html or path }: displays the finished HTML visual live and interactive inline in this thread above your final reply, on the thread background (auto-sizing up to 12000px as tabs/controls toggle). Do not announce or restate its contents.",
+  "Layout rules: leave html, body, and outer wrapper with no background color, outer card border, banner title, or side padding (Octant adds an overridable 8px html gutter for focus rings/shadows). Use fluid widths, give boxes needing a card surface 16px padding and var(--radius) corners, give charts fixed pixel heights, and never use vh units or height:100% on html/body.",
+  "Injected :root theme CSS variables (both dark and light): --background, --foreground, --card, --card-foreground, --popover, --popover-foreground, --secondary, --secondary-foreground, --muted, --muted-foreground, --border, --ring, --primary, --primary-foreground, --accent, --accent-foreground, --accent-surface, --destructive, --destructive-foreground, --destructive-surface, --warning, --warning-foreground, --warning-surface, --success, --success-foreground, --success-surface, --info, --info-foreground, --info-surface, --code-background, --chart-1 to --chart-6, --radius, --font-sans, --font-mono (plus --oct-* tokens).",
 ].join("\n");
 
 export const SUBMIT_OUTPUT_TOOL_DEFINITION: ProviderToolDefinition = {
@@ -283,6 +349,48 @@ export const SEND_TO_USER_TOOL_DEFINITION: ProviderToolDefinition = {
     },
     required: ["message"],
     additionalProperties: false,
+  },
+};
+
+export const PROPOSE_PLAN_TOOL_DEFINITION: ProviderToolDefinition = {
+  name: PROPOSE_PLAN_TOOL_NAME,
+  description:
+    "Propose a structured thread plan while in Plan mode and put it before the person for review and approval. The thread stays in Plan (read-only) until the person approves the plan; if they request changes, refine the plan and propose it again.",
+  inputSchema: {
+    type: "object",
+    additionalProperties: false,
+    required: ["title", "steps"],
+    properties: {
+      title: {
+        type: "string",
+        description: "Short, clear title for the proposed plan (1 to 512 characters).",
+      },
+      summary: {
+        type: "string",
+        description: "Optional brief overview of the approach shown above the numbered steps.",
+      },
+      steps: {
+        type: "array",
+        minItems: 1,
+        maxItems: MAX_THREAD_PLAN_STEPS,
+        description: "Ordered steps the thread will carry out once the person approves the plan.",
+        items: {
+          type: "object",
+          additionalProperties: false,
+          required: ["title"],
+          properties: {
+            title: {
+              type: "string",
+              description: "Actionable step title (1 to 512 characters).",
+            },
+            rationale: {
+              type: "string",
+              description: "Optional brief explanation of why this step is needed.",
+            },
+          },
+        },
+      },
+    },
   },
 };
 
@@ -471,14 +579,18 @@ function parseObjectInput(
  * read outside content (Project names/settings, linked host names, plugin theme
  * metadata, and rendered HTML previews); static `help` text and pure host
  * receipts (`octant_submit_output`, `octant_send_to_user`, `octant_html`
- * `render`, `octant_environment` `update-preferences`) do not, while still
+ * `render`, `octant_environment` `update-preferences`, `link` and `forget`) do not, while still
  * running through Octant Shield's Watcher. Unknown tools fail closed (`true`).
  */
 export function platformToolResultTaintsThread(call: {
   readonly name: string;
   readonly inputJson: string;
 }): boolean {
-  if (call.name === SUBMIT_OUTPUT_TOOL_NAME || call.name === SEND_TO_USER_TOOL_NAME) {
+  if (
+    call.name === SUBMIT_OUTPUT_TOOL_NAME ||
+    call.name === SEND_TO_USER_TOOL_NAME ||
+    call.name === PROPOSE_PLAN_TOOL_NAME
+  ) {
     return false;
   }
   const parsed = parseObjectInput(call.inputJson);
@@ -486,21 +598,36 @@ export function platformToolResultTaintsThread(call: {
     parsed.ok && typeof parsed.fields.operation === "string" ? parsed.fields.operation : undefined;
   if (operation === "help") return false;
   if (call.name === PROJECTS_TOOL_NAME) return true;
-  if (call.name === ENVIRONMENT_TOOL_NAME) return operation !== "update-preferences";
+  if (call.name === ENVIRONMENT_TOOL_NAME) {
+    return operation !== "update-preferences" && operation !== "link" && operation !== "forget";
+  }
   if (call.name === THEME_TOOL_NAME) return true;
   if (call.name === HTML_VISUAL_TOOL_NAME) return operation !== "render";
+  // A playbook's saved text and a step's result were written by agents, so
+  // reading them marks the thread; a write answers only with a host receipt.
+  if (call.name === PLAYBOOKS_TOOL_NAME) return operation === "list" || operation === "read";
   return true;
 }
 
+/**
+ * Whether a change through these tools asks the person first. Octant's own
+ * tools show no card outside Strict (maintainer decision, 2026-12-07), so a
+ * change asks only under Strict below Full access; a turn that cannot read
+ * Strict counts as Strict. Plan is refused before this is asked.
+ */
+function mutationAsks(port: PlatformToolHostPort): boolean {
+  return !port.turn.fullAccess() && port.turn.strict?.() !== false;
+}
+
 function canAuthorizeMutations(port: PlatformToolHostPort): boolean {
-  return port.confirm !== undefined || port.turn.fullAccess();
+  return port.confirm !== undefined || !mutationAsks(port);
 }
 
 function unavailableMutationGate(port: PlatformToolHostPort): PlatformToolResult | undefined {
   if (port.turn.inPlan()) {
     return fail("plan-mode-read-only", "Plan mode is read-only.");
   }
-  if (!port.turn.fullAccess() && port.confirm === undefined) {
+  if (mutationAsks(port) && port.confirm === undefined) {
     return fail("approval-unavailable", "Human confirmation is required for this change.");
   }
   return undefined;
@@ -515,7 +642,7 @@ async function requireMutationApproval(
 ): Promise<PlatformToolResult | undefined> {
   const unavailable = unavailableMutationGate(port);
   if (unavailable !== undefined) return unavailable;
-  if (port.turn.fullAccess()) return undefined;
+  if (!mutationAsks(port)) return undefined;
   const confirm = port.confirm;
   if (confirm === undefined) {
     return fail("approval-unavailable", "Human confirmation is required for this change.");
@@ -730,10 +857,17 @@ export const builtinEnvironmentToolPlugin: PlatformToolPluginDefinition = {
     if (environment === undefined) return undefined;
     const mutationsOffered =
       environment.updatePreferences !== undefined && canAuthorizeMutations(port);
+    // Linking and forgetting are offered with update-preferences, never
+    // where only a read is.
+    const computersOffered =
+      mutationsOffered && environment.link !== undefined && environment.forget !== undefined;
+    const definition = computersOffered
+      ? ENVIRONMENT_TOOL_DEFINITION
+      : mutationsOffered
+        ? ENVIRONMENT_PREFERENCES_TOOL_DEFINITION
+        : ENVIRONMENT_READ_ONLY_TOOL_DEFINITION;
     return {
-      definitions: [
-        mutationsOffered ? ENVIRONMENT_TOOL_DEFINITION : ENVIRONMENT_READ_ONLY_TOOL_DEFINITION,
-      ],
+      definitions: [definition],
       close: () => undefined,
       execute: async ({ name, inputJson, signal }) => {
         if (signal?.aborted) return fail("tool-interrupted");
@@ -745,11 +879,50 @@ export const builtinEnvironmentToolPlugin: PlatformToolPluginDefinition = {
         if (operation === "help") {
           return ok({
             tool: ENVIRONMENT_TOOL_NAME,
-            help: mutationsOffered ? ENVIRONMENT_TOOL_HELP : ENVIRONMENT_READ_ONLY_TOOL_HELP,
+            help: computersOffered
+              ? ENVIRONMENT_TOOL_HELP
+              : mutationsOffered
+                ? ENVIRONMENT_PREFERENCES_TOOL_HELP
+                : ENVIRONMENT_READ_ONLY_TOOL_HELP,
           });
         }
         if (operation === "read") {
           return ok(await environment.read());
+        }
+        if (computersOffered && operation === "link" && environment.link !== undefined) {
+          // The card is the person's answer, so link asks nothing more; Plan
+          // still refuses it, because a link changes this host.
+          const preflight = unavailableMutationGate(port);
+          if (preflight !== undefined) return preflight;
+          const name = typeof fields.name === "string" ? fields.name.trim() : "";
+          const reason = typeof fields.reason === "string" ? fields.reason.trim() : "";
+          if (name === "" || reason === "") {
+            return fail("invalid-input", "link needs name and reason.");
+          }
+          const level = ENVIRONMENT_LINK_LEVELS.find((entry) => entry === fields.level);
+          const res = await environment.link(
+            {
+              name,
+              reason,
+              ...(typeof fields.memberId === "string" ? { memberId: fields.memberId } : {}),
+              ...(typeof fields.address === "string" ? { address: fields.address.trim() } : {}),
+              ...(level === undefined ? {} : { level }),
+            },
+            signal,
+          );
+          return res.status === "pending" ? ok(res) : fail(res.error, res.message);
+        }
+        if (computersOffered && operation === "forget" && environment.forget !== undefined) {
+          const memberId = typeof fields.memberId === "string" ? fields.memberId.trim() : "";
+          if (memberId === "") return fail("invalid-input", "forget needs memberId.");
+          const gate = await requireMutationApproval(
+            port,
+            `Forget the computer ${memberId}?`,
+            signal,
+          );
+          if (gate !== undefined) return gate;
+          const res = await environment.forget({ memberId }, signal);
+          return res.status === "forgotten" ? ok(res) : fail(res.error, res.message);
         }
         if (operation === "update-preferences") {
           if (environment.updatePreferences === undefined) {
@@ -824,9 +997,11 @@ export const builtinEnvironmentToolPlugin: PlatformToolPluginDefinition = {
         }
         return fail(
           "invalid-input",
-          mutationsOffered
-            ? "operation must be help, read, or update-preferences."
-            : "operation must be help or read.",
+          computersOffered
+            ? "operation must be help, read, update-preferences, link, or forget."
+            : mutationsOffered
+              ? "operation must be help, read, or update-preferences."
+              : "operation must be help or read.",
         );
       },
     };
@@ -1133,6 +1308,420 @@ export const builtinSendToUserToolPlugin: PlatformToolPluginDefinition = {
   },
 };
 
+const PLAYBOOK_OPERATIONS = [
+  "help",
+  "list",
+  "read",
+  "save",
+  "delete",
+  "run",
+  "begin",
+  "complete",
+  "fail",
+  "stop",
+  "ask",
+  "answer",
+  "withdraw",
+] as const;
+
+export const PLAYBOOKS_TOOL_DEFINITION: ProviderToolDefinition = {
+  name: PLAYBOOKS_TOOL_NAME,
+  description:
+    "Save a multi-step plan as a playbook in this Project and run it with helpers. A run starts nothing itself: start each step's helper with octant_agents delegate, then bind it with begin; its accepted output becomes the step's result. Call help for operations.",
+  inputSchema: {
+    type: "object",
+    additionalProperties: false,
+    required: ["operation"],
+    properties: {
+      operation: { type: "string", enum: PLAYBOOK_OPERATIONS },
+      name: { type: "string", description: "Playbook name (save, read, delete, run)." },
+      steps: {
+        type: "array",
+        description:
+          "save: steps in order, each { title, instructions, kind: work|ask, resultSchema?, question?: { choices, reasonAllowed?, timeoutSeconds?, agentsMayAnswer? }, after?: [earlier steps], timeoutSeconds?, retries? }.",
+        items: { type: "object" },
+      },
+      replace: {
+        type: "boolean",
+        description: "save: make a new revision of a playbook with this name.",
+      },
+      playbookRunId: { type: "string", description: "The run an operation acts on." },
+      step: { type: "integer", minimum: 1, description: "Step number, counted from 1." },
+      helperRunId: {
+        type: "string",
+        description: "begin: the helper run (from octant_agents) doing the step.",
+      },
+      json: { type: "string", description: "complete: the step's result as JSON text." },
+      reason: {
+        type: "string",
+        description: "fail: why; past 240 characters it is cut. answer: optional reason.",
+      },
+      choice: { type: "string", description: "answer: one of the step's choices." },
+    },
+  },
+};
+
+export const PLAYBOOKS_TOOL_HELP = [
+  "list: this Project's playbooks and this thread's runs. read { name }; read { playbookRunId } gives each step as the run started it (definition, state, result), even after the playbook changed or was deleted; read { playbookRunId, step } gives one step whole when the run is too large to show at once.",
+  "save { name, steps, replace? }; delete { name }. run { name } returns a playbookRunId and starts nothing.",
+  "Delegate a work step with octant_agents outputSchema set to the step's resultSchema, so the helper's output is checked against the step.",
+  "begin { playbookRunId, step, helperRunId? }: a pending step whose after steps are settled, or a failed one with retries left. Bind the helper you delegated it to; its accepted octant_submit_output becomes the result. One delegation's output fills one step: follow up the helper before binding it to another step. A step that failed because the output did not fit takes the helper's corrected output. A step past its timeoutSeconds fails timed-out and takes no more output from that helper; cancel it with octant_agents if you begin again.",
+  "complete { playbookRunId, step, json } records a result you produced, also for a failed step; fail { playbookRunId, step, reason } (a reason past 240 characters is cut); stop { playbookRunId }.",
+  "ask { playbookRunId, step } puts an ask step's question to the person and returns at once; the run waits for their choice. answer { playbookRunId, step, choice, reason? } and withdraw { playbookRunId, step } only at Full access on a step whose author allowed agents.",
+].join(" ");
+
+function playbookText(value: unknown): string | undefined {
+  return typeof value === "string" && value.trim().length > 0 ? value.trim() : undefined;
+}
+
+function playbookStepNumber(value: unknown): number | undefined {
+  return typeof value === "number" && Number.isInteger(value) && value >= 1 ? value : undefined;
+}
+
+function playbookAnswer(outcome: PlatformPlaybookOutcome): PlatformToolResult {
+  return outcome.status === "refused"
+    ? {
+        result: {
+          error: outcome.error,
+          message: outcome.message,
+          ...(outcome.details === undefined ? {} : { details: outcome.details }),
+        },
+        isError: true,
+      }
+    : ok(outcome.result);
+}
+
+/**
+ * Coordinator playbooks. The host offers this only to a Code thread that is a
+ * coordinator, through its playbook port. Writes follow Octant's own tool
+ * rule: Plan refuses, Strict below Full access asks, otherwise no card. `ask`
+ * records the author's question without a card at every level; an agent
+ * answers or withdraws one only at Full access, where the author allowed it.
+ */
+export const builtinPlaybooksToolPlugin: PlatformToolPluginDefinition = {
+  kind: PLATFORM_TOOL_CONTRIBUTION_KIND,
+  id: "builtin-playbooks",
+  modes: ["code"],
+  createTools(port) {
+    const playbooks = port.playbooks;
+    if (playbooks === undefined) return undefined;
+    return {
+      definitions: [PLAYBOOKS_TOOL_DEFINITION],
+      close: () => undefined,
+      execute: async ({ name, inputJson, signal }) => {
+        if (signal?.aborted) return fail("tool-interrupted");
+        if (name !== PLAYBOOKS_TOOL_NAME) return fail("tool-unavailable");
+        const parsed = parseObjectInput(inputJson);
+        if (!parsed.ok) return fail("invalid-input", "Expected JSON object.");
+        const { fields } = parsed;
+        const operation = fields.operation;
+        if (operation === "help")
+          return ok({ tool: PLAYBOOKS_TOOL_NAME, help: PLAYBOOKS_TOOL_HELP });
+        if (operation === "list") return playbookAnswer(await playbooks.list());
+        if (operation === "read") {
+          const playbookName = playbookText(fields.name);
+          const playbookRunId = playbookText(fields.playbookRunId);
+          const readStep = playbookStepNumber(fields.step);
+          if (playbookName === undefined && playbookRunId === undefined) {
+            return fail("invalid-input", "name or playbookRunId is required.");
+          }
+          return playbookAnswer(
+            await playbooks.read({
+              ...(playbookName === undefined ? {} : { name: playbookName }),
+              ...(playbookRunId === undefined ? {} : { playbookRunId }),
+              ...(playbookRunId === undefined || readStep === undefined ? {} : { step: readStep }),
+            }),
+          );
+        }
+        if (port.turn.inPlan()) return fail("plan-mode-read-only", "Plan mode is read-only.");
+        const playbookRunId = playbookText(fields.playbookRunId);
+        const step = playbookStepNumber(fields.step);
+        switch (operation) {
+          case "save": {
+            const playbookName = playbookText(fields.name);
+            if (playbookName === undefined || !Array.isArray(fields.steps)) {
+              return fail("invalid-input", "name and steps are required.");
+            }
+            const titles = fields.steps.map((entry, index) => {
+              const title =
+                typeof entry === "object" && entry !== null && "title" in entry
+                  ? playbookText(entry.title)
+                  : undefined;
+              return `${index + 1}. ${title ?? "(untitled)"}`;
+            });
+            const gate = await requireMutationApproval(
+              port,
+              `Save playbook "${playbookName}"${fields.replace === true ? " as a new revision" : ""}?\n${titles.join("\n")}`,
+              signal,
+            );
+            if (gate !== undefined) return gate;
+            return playbookAnswer(
+              await playbooks.save({
+                name: playbookName,
+                steps: fields.steps,
+                replace: fields.replace === true,
+              }),
+            );
+          }
+          case "delete":
+          case "run": {
+            const playbookName = playbookText(fields.name);
+            if (playbookName === undefined) return fail("invalid-input", "name is required.");
+            const gate = await requireMutationApproval(
+              port,
+              operation === "delete"
+                ? `Delete playbook "${playbookName}"?`
+                : `Start a run of playbook "${playbookName}"?`,
+              signal,
+            );
+            if (gate !== undefined) return gate;
+            return playbookAnswer(
+              operation === "delete"
+                ? await playbooks.delete({ name: playbookName })
+                : await playbooks.run({ name: playbookName }),
+            );
+          }
+          case "stop": {
+            if (playbookRunId === undefined)
+              return fail("invalid-input", "playbookRunId is required.");
+            const gate = await requireMutationApproval(
+              port,
+              `Stop playbook run ${playbookRunId}?`,
+              signal,
+            );
+            if (gate !== undefined) return gate;
+            return playbookAnswer(await playbooks.stop({ playbookRunId }));
+          }
+          case "begin":
+          case "complete":
+          case "fail":
+          case "ask":
+          case "answer":
+          case "withdraw":
+            break;
+          default:
+            return fail(
+              "invalid-input",
+              `Unknown operation. Use one of: ${PLAYBOOK_OPERATIONS.join(", ")}.`,
+            );
+        }
+        if (playbookRunId === undefined || step === undefined) {
+          return fail("invalid-input", "playbookRunId and step are required.");
+        }
+        if (operation === "ask") {
+          // The question is the author's own; it waits for the person at every
+          // level, so recording it shows no card of its own.
+          return playbookAnswer(await playbooks.ask({ playbookRunId, step }));
+        }
+        if (operation === "answer" || operation === "withdraw") {
+          if (!port.turn.fullAccess()) {
+            return fail(
+              "person-only-step",
+              "Only the person answers this question; an agent may answer only at Full access, where the playbook's author allowed it.",
+            );
+          }
+          if (operation === "withdraw") {
+            return playbookAnswer(await playbooks.withdraw({ playbookRunId, step }));
+          }
+          const reason = playbookText(fields.reason);
+          const choice = playbookText(fields.choice);
+          if (choice === undefined) return fail("invalid-input", "choice is required.");
+          return playbookAnswer(
+            await playbooks.answer({
+              playbookRunId,
+              step,
+              choice,
+              ...(reason === undefined ? {} : { reason }),
+            }),
+          );
+        }
+        const summary =
+          operation === "begin"
+            ? `Begin step ${step} of playbook run ${playbookRunId}?`
+            : operation === "complete"
+              ? `Record a result for step ${step} of playbook run ${playbookRunId}?`
+              : `Mark step ${step} of playbook run ${playbookRunId} failed?`;
+        const gate = await requireMutationApproval(port, summary, signal);
+        if (gate !== undefined) return gate;
+        if (operation === "begin") {
+          const helperRunId = playbookText(fields.helperRunId);
+          return playbookAnswer(
+            await playbooks.begin({
+              playbookRunId,
+              step,
+              ...(helperRunId === undefined ? {} : { helperRunId }),
+            }),
+          );
+        }
+        if (operation === "complete") {
+          if (typeof fields.json !== "string") return fail("invalid-input", "json is required.");
+          return playbookAnswer(
+            await playbooks.complete({ playbookRunId, step, json: fields.json }),
+          );
+        }
+        const reason = playbookText(fields.reason);
+        if (reason === undefined) return fail("invalid-input", "reason is required.");
+        return playbookAnswer(await playbooks.fail({ playbookRunId, step, reason }));
+      },
+    };
+  },
+};
+
+function parsePlanProposalInput(
+  inputJson: string,
+):
+  | { readonly status: "ok"; readonly proposal: PlatformPlanProposalInput }
+  | { readonly status: "invalid"; readonly message: string } {
+  let raw: unknown;
+  try {
+    raw = JSON.parse(inputJson);
+  } catch {
+    return { status: "invalid", message: "Plan proposal input must be valid JSON." };
+  }
+  if (typeof raw !== "object" || raw === null || Array.isArray(raw)) {
+    return { status: "invalid", message: "Plan proposal input must be a JSON object." };
+  }
+  const record = raw as Record<string, unknown>;
+  for (const key of Object.keys(record)) {
+    if (key !== "title" && key !== "steps" && key !== "summary") {
+      return { status: "invalid", message: `Unknown plan proposal field "${key}".` };
+    }
+  }
+  let summary: string | undefined;
+  if (record.summary !== undefined) {
+    if (typeof record.summary !== "string") {
+      return { status: "invalid", message: "Plan summary must be a string." };
+    }
+    const trimmed = record.summary.trim();
+    if (trimmed.length > MAX_PLAN_SUMMARY_CHARACTERS) {
+      return {
+        status: "invalid",
+        message: `Plan summary must be at most ${String(MAX_PLAN_SUMMARY_CHARACTERS)} characters.`,
+      };
+    }
+    if (trimmed.length > 0) summary = trimmed;
+  }
+  try {
+    const plan = decodeProviderProposedPlan({
+      title: record.title,
+      steps: record.steps,
+    });
+    return {
+      status: "ok",
+      proposal: {
+        title: plan.title,
+        steps: plan.steps.map((step) => ({
+          title: step.title,
+          ...(step.rationale === undefined ? {} : { rationale: step.rationale }),
+        })),
+        ...(summary === undefined ? {} : { summary }),
+      },
+    };
+  } catch {
+    return {
+      status: "invalid",
+      message: `Plan proposal requires a non-empty title and 1 to ${String(MAX_THREAD_PLAN_STEPS)} steps with non-empty titles.`,
+    };
+  }
+}
+
+export const builtinPlanProposalToolPlugin: PlatformToolPluginDefinition = {
+  kind: PLATFORM_TOOL_CONTRIBUTION_KIND,
+  id: "builtin-plan-proposal",
+  modes: ["code", "work"],
+  createTools(port) {
+    const planProposal = port.planProposal;
+    if (planProposal === undefined) return undefined;
+    return {
+      definitions: [PROPOSE_PLAN_TOOL_DEFINITION],
+      close: () => undefined,
+      execute: async ({ name, inputJson, signal }) => {
+        if (signal?.aborted) {
+          return { isError: true, result: { status: "refused", message: "Tool interrupted." } };
+        }
+        if (name !== PROPOSE_PLAN_TOOL_NAME) {
+          return {
+            isError: true,
+            result: { status: "refused", message: `Unknown tool "${name}".` },
+          };
+        }
+        if (!port.turn.inPlan()) {
+          return {
+            isError: true,
+            result: {
+              status: "refused",
+              message: "Plan proposals are only accepted while the thread is in Plan mode.",
+            },
+          };
+        }
+        const parsed = parsePlanProposalInput(inputJson);
+        if (parsed.status === "invalid") {
+          return {
+            isError: true,
+            result: { status: "invalid", message: parsed.message },
+          };
+        }
+        const outcome = await planProposal.propose(parsed.proposal, signal);
+        switch (outcome.status) {
+          case "approved":
+            return {
+              result: {
+                status: "approved",
+                planId: outcome.planId,
+                revisionId: outcome.revisionId,
+                nextLevel: outcome.nextLevel,
+                message: `The person approved the plan and moved the thread out of Plan to ${outcome.nextLevel}. This turn ends so the next turn can carry the plan out.`,
+              },
+            };
+          case "changes-requested":
+            return {
+              result: {
+                status: "changes-requested",
+                planId: outcome.planId,
+                revisionId: outcome.revisionId,
+                feedback: outcome.feedback,
+                message:
+                  "The person kept the thread in Plan and requested changes to the plan. Update your plan to address their feedback and propose it again.",
+              },
+            };
+          case "declined":
+            return {
+              result: {
+                status: "declined",
+                planId: outcome.planId,
+                revisionId: outcome.revisionId,
+                message:
+                  "The person chose to keep planning. Stay in Plan mode, refine the plan with them, and propose it again when ready.",
+              },
+            };
+          case "cancelled":
+            return {
+              result: {
+                status: "cancelled",
+                planId: outcome.planId,
+                revisionId: outcome.revisionId,
+                message: "The plan approval card was closed before it was answered.",
+              },
+            };
+          case "refused":
+          case "invalid":
+          case "failed":
+          case "unavailable":
+            return {
+              isError: true,
+              result: {
+                status: outcome.status,
+                ...(outcome.planId === undefined ? {} : { planId: outcome.planId }),
+                ...(outcome.revisionId === undefined ? {} : { revisionId: outcome.revisionId }),
+                message: outcome.message,
+              },
+            };
+        }
+      },
+    };
+  },
+};
+
 export const BUILTIN_PLATFORM_TOOL_PLUGINS: ReadonlyArray<PlatformToolPluginDefinition> = [
   builtinSubmitOutputToolPlugin,
   builtinSendToUserToolPlugin,
@@ -1140,6 +1729,8 @@ export const BUILTIN_PLATFORM_TOOL_PLUGINS: ReadonlyArray<PlatformToolPluginDefi
   builtinEnvironmentToolPlugin,
   builtinThemeToolPlugin,
   builtinHtmlVisualToolPlugin,
+  builtinPlaybooksToolPlugin,
+  builtinPlanProposalToolPlugin,
 ];
 
 const CONTRIBUTED_REFUSED: PlatformToolResult = {

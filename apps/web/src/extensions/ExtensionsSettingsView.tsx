@@ -37,6 +37,11 @@ import { AddMcpServerDialog } from "./AddMcpServerDialog";
 import { DiscoveredToolingSection } from "./DiscoveredToolingSection";
 import { McpServerSignInControl } from "./McpServerSignInControl";
 import { ConnectorsView } from "./ConnectorsView";
+import {
+  HomeWidgetReview,
+  HomeWidgetTrustList,
+  type HomeWidgetTrustEntry,
+} from "./homeWidgetReview";
 import { ServerConnections } from "./ServerConnections";
 import { LibraryView, type LibraryInspection } from "./LibraryView";
 import { buildLibrary, type LibraryItem } from "./libraryModel";
@@ -302,14 +307,46 @@ function DebugAdapterReview(props: { readonly review: ExtensionPackageReviewDebu
               : "Not debugged"}
           </dd>
         </div>
+        <div>
+          <dt>Attach to process</dt>
+          <dd>
+            {review.attach === undefined
+              ? "Not supported"
+              : review.attach.processArguments !== undefined &&
+                  review.attach.portArguments !== undefined
+                ? "By process ID or loopback port (Full access only, outside the sandbox)"
+                : review.attach.portArguments !== undefined
+                  ? "By loopback port (Full access only, outside the sandbox)"
+                  : "By process ID (Full access only, outside the sandbox)"}
+          </dd>
+        </div>
       </dl>
       <p className="extensions-settings__preview-heading">Launch request</p>
       <pre>{JSON.stringify(review.launchArguments, null, 2)}</pre>
+      {review.attach?.processArguments === undefined ? null : (
+        <>
+          <p className="extensions-settings__preview-heading">Attach by process ID request</p>
+          <pre>{JSON.stringify(review.attach.processArguments, null, 2)}</pre>
+        </>
+      )}
+      {review.attach?.portArguments === undefined ? null : (
+        <>
+          <p className="extensions-settings__preview-heading">Attach by loopback port request</p>
+          <pre>{JSON.stringify(review.attach.portArguments, null, 2)}</pre>
+        </>
+      )}
       <p className="extensions-settings__effective">
         It runs programs from the checkout and can write the checkout. It reaches only the hosts the
         thread&apos;s network rules allow, and runs only a configuration you confirm and start
         yourself. It never runs in Plan, for a paired device, or for an agent.
       </p>
+      {review.attach === undefined ? null : (
+        <p className="extensions-settings__effective">
+          When attaching to a running process in the checkout, the adapter runs outside the sandbox
+          at Full access only and never attaches to Octant&apos;s own processes, another user&apos;s
+          process, or a program outside the checkout.
+        </p>
+      )}
     </div>
   );
 }
@@ -524,6 +561,14 @@ export function ExtensionsSettingsView(props: ExtensionsSettingsViewProps) {
     readonly extensionId: ExtensionSnapshot["packages"][number]["extensionId"];
     readonly packageId: ExtensionSnapshot["packages"][number]["packageId"];
     readonly name: string;
+  }>();
+  const [trustingPackage, setTrustingPackage] = useState<{
+    readonly extensionId: ExtensionSnapshot["packages"][number]["extensionId"];
+    readonly packageId: ExtensionSnapshot["packages"][number]["packageId"];
+    readonly stateVersion: ExtensionSnapshot["packages"][number]["stateVersion"];
+    readonly name: string;
+    readonly homeWidgets: ReadonlyArray<HomeWidgetTrustEntry>;
+    readonly hasOtherComponents: boolean;
   }>();
   const [discoveredRevision, setDiscoveredRevision] = useState(0);
   const [projectPins, setProjectPins] = useState<ExtensionProjectPinListing>();
@@ -1361,8 +1406,37 @@ export function ExtensionsSettingsView(props: ExtensionsSettingsViewProps) {
                                 );
                               },
                             })}
-                        onTrust={(trusted) =>
-                          runLifecycle(
+                        onTrust={(trusted) => {
+                          if (trusted) {
+                            const homeWidgets: ReadonlyArray<HomeWidgetTrustEntry> =
+                              pkg.components.flatMap((entry) =>
+                                entry.component.kind === "home-widget" &&
+                                entry.component.homeWidget !== undefined
+                                  ? [
+                                      {
+                                        id: String(entry.component.id),
+                                        displayName: entry.component.displayName,
+                                        read: entry.component.homeWidget.read,
+                                      },
+                                    ]
+                                  : [],
+                              );
+                            if (homeWidgets.length > 0) {
+                              const hasOtherComponents = pkg.components.some(
+                                (entry) => entry.component.kind !== "home-widget",
+                              );
+                              setTrustingPackage({
+                                extensionId: pkg.extensionId,
+                                packageId: pkg.packageId,
+                                stateVersion: pkg.stateVersion,
+                                name: installedPackageName(pkg),
+                                homeWidgets,
+                                hasOtherComponents,
+                              });
+                              return Promise.resolve(false);
+                            }
+                          }
+                          return runLifecycle(
                             {
                               kind: "set-source-trust",
                               commandVersion: COMMAND_VERSION,
@@ -1371,8 +1445,8 @@ export function ExtensionsSettingsView(props: ExtensionsSettingsViewProps) {
                               trusted,
                             },
                             `${pkg.extensionId}:${pkg.packageId}`,
-                          )
-                        }
+                          );
+                        }}
                         onPluginDesired={(desired) =>
                           runLifecycle(
                             {
@@ -1448,6 +1522,35 @@ export function ExtensionsSettingsView(props: ExtensionsSettingsViewProps) {
                   )}
                 </ul>
               )}
+              <OctantDialogPresence>
+                {trustingPackage !== undefined ? (
+                  <OctantConfirmDialog
+                    cancelLabel="Cancel"
+                    confirmLabel="Trust source"
+                    details={<HomeWidgetTrustList widgets={trustingPackage.homeWidgets} />}
+                    onCancel={() => setTrustingPackage(undefined)}
+                    onConfirm={() => {
+                      const pending = trustingPackage;
+                      setTrustingPackage(undefined);
+                      void runLifecycle(
+                        {
+                          kind: "set-source-trust",
+                          commandVersion: COMMAND_VERSION,
+                          extensionId: pending.extensionId,
+                          expectedStateVersion: pending.stateVersion,
+                          trusted: true,
+                        },
+                        `${pending.extensionId}:${pending.packageId}`,
+                      );
+                    }}
+                    title={`Trust ${trustingPackage.name}?`}
+                  >
+                    {trustingPackage.hasOtherComponents
+                      ? "This plugin's Home widgets read the data listed below and run no code or requests of their own. Trusting this source also trusts the plugin's other components."
+                      : "This plugin's Home widgets read the data listed below. They run no code and add no requests or polling of their own."}
+                  </OctantConfirmDialog>
+                ) : null}
+              </OctantDialogPresence>
               <OctantDialogPresence>
                 {uninstallingPackage !== undefined ? (
                   <OctantConfirmDialog
@@ -1528,7 +1631,7 @@ export function ExtensionsSettingsView(props: ExtensionsSettingsViewProps) {
               ) : (
                 <>
                   <div className="extensions-settings__installed-filter">
-                    <Search aria-hidden="true" size={14} />
+                    <Search aria-hidden="true" size={16} />
                     <OctantInput
                       aria-label="Filter installed skills"
                       onChange={(event) => {
@@ -1551,7 +1654,7 @@ export function ExtensionsSettingsView(props: ExtensionsSettingsViewProps) {
                         }}
                         type="button"
                       >
-                        <X aria-hidden="true" size={14} />
+                        <X aria-hidden="true" size={16} />
                       </OctantIconButton>
                     )}
                   </div>
@@ -1961,6 +2064,9 @@ export function ExtensionsSettingsView(props: ExtensionsSettingsViewProps) {
                                   {component.debugAdapter === undefined ? null : (
                                     <DebugAdapterReview review={component.debugAdapter} />
                                   )}
+                                  {component.homeWidget === undefined ? null : (
+                                    <HomeWidgetReview declaration={component.homeWidget} />
+                                  )}
                                 </li>
                               ))}
                             </ul>
@@ -2096,6 +2202,9 @@ export function ExtensionsSettingsView(props: ExtensionsSettingsViewProps) {
                           )}
                           {component.debugAdapter === undefined ? null : (
                             <DebugAdapterReview review={component.debugAdapter} />
+                          )}
+                          {component.homeWidget === undefined ? null : (
+                            <HomeWidgetReview declaration={component.homeWidget} />
                           )}
                         </li>
                       ))}
@@ -2452,9 +2561,9 @@ function StandaloneSkillCard(props: StandaloneSkillCardProps) {
           type="button"
         >
           {detailsOpen ? (
-            <ChevronUp aria-hidden="true" size={14} />
+            <ChevronUp aria-hidden="true" size={16} />
           ) : (
-            <ChevronDown aria-hidden="true" size={14} />
+            <ChevronDown aria-hidden="true" size={16} />
           )}
         </OctantIconButton>
       </span>
@@ -2914,6 +3023,10 @@ function InstalledPackageCard(props: InstalledPackageCardProps) {
                 >
                   {effectiveLabel(componentState.effectiveState)}
                 </p>
+                {componentState.component.kind === "home-widget" &&
+                componentState.component.homeWidget !== undefined ? (
+                  <HomeWidgetReview declaration={componentState.component.homeWidget} />
+                ) : null}
                 <OctantButton
                   size="sm"
                   variant="secondary"

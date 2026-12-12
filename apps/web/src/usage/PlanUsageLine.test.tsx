@@ -16,9 +16,13 @@ describe("the plan usage line", () => {
         ]}
       />,
     );
-    expect(screen.getByRole("group", { name: "Plan usage left" })).toHaveTextContent(
-      "5h: 60% left, resets in 2h 30m · Week: limit reached",
-    );
+    const pills = screen.getAllByRole("img");
+    expect(pills.map((pill) => pill.textContent)).toEqual([
+      "5h · 60% left · resets in 2h 30m",
+      "Week · limit reached",
+    ]);
+    expect(pills[0]).toHaveAttribute("data-level", "ok");
+    expect(pills[1]).toHaveAttribute("data-level", "spent");
   });
 
   it("tells two windows of the same length apart by their full names", () => {
@@ -38,8 +42,9 @@ describe("the plan usage line", () => {
         ]}
       />,
     );
-    expect(screen.getByRole("group", { name: "Plan usage left" })).toHaveTextContent(
-      "7-day window: 80% left · 7-day window, opus: 40% left",
-    );
+    expect(screen.getAllByRole("img").map((pill) => pill.textContent)).toEqual([
+      "7-day window · 80% left",
+      "7-day window, opus · 40% left",
+    ]);
   });
 });

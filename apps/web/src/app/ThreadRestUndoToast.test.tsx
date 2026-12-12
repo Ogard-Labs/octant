@@ -147,7 +147,7 @@ describe("the sidebar Undo notice", () => {
     );
     const actions = threadRestRowActions({
       threadRestRow: () => ({ title: "Plan" }),
-      setThreadExportNotice: vi.fn(),
+      setWindowNotice: vi.fn(),
       completeCodeThread,
     } as never);
     const view = render(<ThreadRestUndoHost hostKey="http://127.0.0.1:4000" />);

@@ -1,7 +1,7 @@
 /* ── Colour style ───────────────────────────────────────────────────────
    Settings › Appearance › Style. Colour is the default: the places that name
-   something carry colour: the sidebar's count tiles, board column marks, a
-   Project's accent, and a thread's Canvases. Mono keeps them grey.
+   something carry colour: board column marks, a Project's accent, and a
+   thread's Canvases. Mono keeps them grey. Counts are neutral in both.
    Status marks that warn or fail keep their own roles in both styles.
 
    Every hue comes from the preset's palette roles, so a tinted preset or a
@@ -11,13 +11,18 @@
 
 :root[data-octant-style="colour"] {
   --oct-colour-accent: var(--octant-palette-purple, currentColor);
-  --oct-colour-inbox: var(--octant-palette-blue, currentColor);
-  --oct-colour-running: var(--octant-palette-orange, currentColor);
-  --oct-colour-review: var(--octant-palette-purple, currentColor);
-  --oct-colour-done: var(--octant-palette-green, currentColor);
   /* Provider state dots in Settings: ready is green, setup or sign-in orange. */
   --oct-provider-ready: var(--octant-palette-green, currentColor);
   --oct-provider-setup: var(--octant-palette-orange, currentColor);
+}
+
+/* Mono keeps a Project's mark grey: the initials in the primary ink on a
+   neutral fill, in light and dark. The mark's hue was not tied to the style,
+   so it kept its colour under Mono although this sheet says it does not. The
+   secondary ink measured 4.49:1 in dark and 4.42:1 in light on that fill. */
+:root[data-octant-style="mono"] .project-mark:not([data-neutral="true"]) {
+  --project-mark-fill: var(--oct-fill-2);
+  --project-mark-ink: var(--oct-fg);
 }
 
 /* Canvases in a thread take the hue of what they hold: a plan purple, a

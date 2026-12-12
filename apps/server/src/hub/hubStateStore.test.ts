@@ -1,4 +1,4 @@
-import { mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
@@ -122,6 +122,40 @@ describe("the stored hub state", () => {
     expect(loaded.hub?.provision?.offers[0]?.mirrorFeed?.release.product).toBe("octant");
   });
 
+  it("keeps a spoke's hub link and every peer grant when a newer build saved a peer grant item this build does not know", () => {
+    const base = spokeStateWithGrantItems(["roster"]);
+    const memberId = "33333333-3333-4333-8333-333333333333";
+    const raw = {
+      ...base,
+      link: {
+        ...base.link,
+        peerGrants: [
+          {
+            memberId,
+            readStatus: true,
+            futureItem: { on: true },
+            threadActions: {
+              projects: "all",
+              identityKeyFingerprint: "d".repeat(64),
+              futureField: 1,
+            },
+          },
+        ],
+      },
+    };
+
+    const loaded = storeHolding(raw).load();
+
+    expect(loaded.link?.hubName).toBe("Home hub");
+    expect(loaded.link?.peerGrants).toEqual([
+      {
+        memberId,
+        readStatus: true,
+        threadActions: { projects: "all", identityKeyFingerprint: "d".repeat(64) },
+      },
+    ]);
+  });
+
   it("keeps a spoke's hub link and known grant items on the file store when a newer build saved an unknown grant item", () => {
     const raw = spokeStateWithGrantItems(["roster", "future-capability", "status"]);
     const dataDirectory = mkdtempSync(join(tmpdir(), "octant-hub-state-"));
@@ -235,3 +269,24 @@ it("round-trips native revocations and erases each owned encoded transfer", () =
   expect(store.load()).toEqual(state);
   expect(transfers.every((bytes) => bytes.every((byte) => byte === 0))).toBe(true);
 });
+
+it.skipIf(process.platform === "win32")(
+  "fails a call on a delegation state file it cannot decode, and leaves the file as it is",
+  () => {
+    const directory = mkdtempSync(join(tmpdir(), "octant-delegations-"));
+    directories.push(directory);
+    mkdirSync(join(directory, "hub"));
+    // A file this build cannot decode, such as one a newer build wrote. It may
+    // name children still running elsewhere and cancels still owed.
+    const unreadable = '{"received":[],"sent":[],"fromANewerBuild":true}';
+    writeFileSync(join(directory, "hub", "delegations.json"), unreadable);
+    const store = createDelegationStateStore(directory);
+
+    expect(() => store.load()).toThrow(/cannot read its delegation state/);
+    expect(() => store.save({ received: [], sent: [] })).toThrow(
+      /cannot read its delegation state/,
+    );
+    expect(readdirSync(join(directory, "hub"))).toEqual(["delegations.json"]);
+    expect(readFileSync(join(directory, "hub", "delegations.json"), "utf8")).toBe(unreadable);
+  },
+);

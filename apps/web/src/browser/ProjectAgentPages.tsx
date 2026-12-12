@@ -5,7 +5,7 @@ import type { ProjectAgentPage, ProjectBrowserMode } from "@octant/contracts/pro
 import type { ProjectId } from "@octant/contracts/projects";
 import { ExternalLink } from "../ui/icons";
 import { useEffect, useState } from "react";
-import { OctantBadge } from "../ui/base/OctantBadge";
+import { OctantStatusChip } from "../ui/base/OctantStatusChip";
 import { OctantButton } from "../ui/base/OctantButton";
 import { OctantTabs, OctantTabsList, OctantTabsTab } from "../ui/base/OctantTabs";
 
@@ -103,9 +103,9 @@ export function ProjectAgentPageStrip(props: ProjectAgentPageStripProps) {
             <span className="project-agent-pages__owner">
               <span className="project-agent-pages__thread">{page.threadTitle}</span>
               {page.agentActive ? (
-                <OctantBadge className="project-agent-pages__active" variant="success">
+                <OctantStatusChip className="project-agent-pages__active" tone="progress">
                   Agent active
-                </OctantBadge>
+                </OctantStatusChip>
               ) : null}
             </span>
           </OctantTabsTab>
@@ -159,9 +159,9 @@ export function ProjectAgentPageView(props: ProjectAgentPageViewProps) {
           {page.threadTitle}
         </span>
         {page.agentActive ? (
-          <OctantBadge className="project-agent-pages__active" variant="success">
+          <OctantStatusChip className="project-agent-pages__active" tone="progress">
             Agent active
-          </OctantBadge>
+          </OctantStatusChip>
         ) : null}
         {props.onOpenThread === undefined ? null : (
           <OctantButton
@@ -170,7 +170,7 @@ export function ProjectAgentPageView(props: ProjectAgentPageViewProps) {
             type="button"
             variant="secondary"
           >
-            <ExternalLink aria-hidden="true" size={14} />
+            <ExternalLink aria-hidden="true" size={16} />
             Open thread
           </OctantButton>
         )}

@@ -86,21 +86,16 @@
   margin: var(--oct-space-2) auto 0;
 }
 
-.chat-workspace__error {
-  width: min(100% - var(--oct-thread-gutter), 720px);
-  margin: var(--oct-space-2) auto 0;
-  padding: 8px var(--oct-space-3);
-  color: var(--oct-danger-fg);
-  background: color-mix(in srgb, var(--oct-danger-fg) 10%, var(--oct-bg));
-  border: 1px solid color-mix(in srgb, var(--oct-danger-fg) 32%, var(--oct-border));
-  border-radius: var(--oct-radius-sm);
-  font-size: var(--oct-text-detail);
-  line-height: 1.4;
-}
-
 /* Placement only: the recipe is the system's card above the composer, the
    measure the shared `.thread-column`. It sits 8px above the composer, as
    every card in that family does. */
+/* This computer's host is out of reach and the window says so once, in its notice
+   stack: the panes dim rather than repeat it. They stay as interactive as they
+   were, so a draft can still be written. */
+[data-connection-lost="true"] {
+  opacity: var(--oct-disabled-opacity);
+}
+
 .chat-workspace__tool-approval {
   flex: 0 0 auto;
   margin: 0 auto 8px;
@@ -275,7 +270,6 @@
   text-align: end;
 }
 
-.chat-transcript__attachments,
 .chat-transcript__citations,
 .thread-work-shelf ol {
   padding: 0;
@@ -414,19 +408,15 @@
   line-height: 1;
 }
 
-.chat-rich-text a {
-  color: var(--oct-fg);
-  text-decoration-color: var(--oct-border);
-  text-underline-offset: 2px;
-}
-
-/* A file the reply cites: it reads as the link or code it was written as,
-   and opens the file in Files beside the thread. The button's recipe is a
-   block-level control (inline-flex, no wrapping, its own type size), so a
-   long path in a sentence would have pushed the line apart. A cited path in
-   code keeps its chip; the underline under it is what says it opens. */
+/* A file the reply cites: it reads as a link (`.reading-link`), and opens the
+   file in Files beside the thread. The button's recipe is a block-level
+   control (inline-flex, no wrapping, its own type size), so a long path in a
+   sentence would have pushed the line apart. A cited path in code keeps its
+   chip, its text in the link colour, which is what says it opens. */
 .markdown-cited-file {
   display: inline;
+  height: auto;
+  padding: 0;
   border: 0;
   font: inherit;
   white-space: normal;
@@ -434,15 +424,8 @@
   cursor: pointer;
 }
 
-.markdown-cited-file,
 .markdown-cited-file > code {
-  text-decoration: underline var(--oct-border);
-  text-underline-offset: 2px;
-}
-
-.markdown-cited-file:hover,
-.markdown-cited-file:hover > code {
-  text-decoration-color: currentColor;
+  color: inherit;
 }
 
 /* A fenced block: a header strip naming the language, with a ghost copy
@@ -505,24 +488,6 @@
   white-space: pre;
 }
 
-.chat-transcript__attachments {
-  display: flex;
-  flex-wrap: wrap;
-  gap: var(--oct-space-1);
-  padding-top: var(--oct-space-2);
-  margin-top: var(--oct-space-2);
-  border-top: 1px solid var(--oct-border-soft);
-}
-
-.chat-transcript__attachments li {
-  max-width: 100%;
-  overflow: hidden;
-  color: var(--oct-muted);
-  font-size: var(--oct-text-xs);
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-
 .chat-transcript__quoteable {
   position: relative;
 }
@@ -539,6 +504,26 @@
   display: flex;
   justify-content: flex-end;
   margin-top: var(--oct-space-2);
+}
+
+.chat-transcript__support-correlation {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--oct-space-2);
+  margin-top: var(--oct-space-1);
+  color: var(--oct-meta);
+  font-size: var(--oct-text-xs);
+}
+
+.chat-transcript__support-correlation p {
+  margin: 0;
+}
+
+.chat-transcript__support-correlation code {
+  font-family: var(--oct-font-mono);
+  font-size: var(--oct-text-xs);
+  color: var(--oct-muted);
 }
 
 .chat-transcript__citations {
@@ -616,7 +601,7 @@
   padding: var(--oct-space-1) var(--oct-space-2);
   margin: 0;
   overflow: hidden;
-  color: var(--oct-warn-fg);
+  color: var(--oct-meta);
   font-size: var(--oct-text-xs);
   text-overflow: ellipsis;
   white-space: nowrap;
@@ -651,7 +636,7 @@
 }
 
 .thread-work-shelf__current-items li[data-status="blocked"] .thread-work-shelf__item-copy > span {
-  color: var(--oct-warn-fg);
+  color: var(--octant-warning-text);
 }
 
 .thread-work-shelf__item-copy strong {
@@ -1046,49 +1031,44 @@ html[data-octant-increased-contrast="true"] .thread-work-shelf form button {
   margin: 0;
 }
 
-/* Read-only tracker-tag chips. The raw token stays visible so the transcript
-   matches the journal text; title and status live on the tooltip / meta. */
+/* Read-only tracker tags, drawn as a reference (ui/inline-reference.css). The
+   raw token stays visible so the transcript matches the journal text; title
+   and status live on the tooltip and the word beside it. */
 .tracker-reference-text {
   white-space: pre-wrap;
 }
 
-.tracker-reference-chip {
-  display: inline-flex;
-  align-items: baseline;
-  gap: var(--oct-space-1);
-  max-width: 100%;
-  margin: 0 1px;
-  padding: 0 var(--oct-space-2);
-  color: var(--oct-fg);
-  background: color-mix(in oklab, var(--oct-selection) 55%, transparent);
-  border: 1px solid var(--oct-border);
+/* Inline prompt tokens (/command, @file, $skill) in a person's sent message:
+   soft semantic-tinted spans so structured prompts scan immediately without
+   turning plain text into clickable chrome. Mono stays monochrome. */
+.prompt-token {
+  display: inline;
+  padding: 1px var(--oct-space-1);
   border-radius: var(--oct-radius-sm);
-  font-size: inherit;
+  font-family: var(--oct-font-mono);
+  font-size: var(--oct-text-detail);
   font-weight: var(--oct-weight-medium);
-  line-height: 1.35;
-  text-decoration: none;
-  vertical-align: baseline;
+  -webkit-box-decoration-break: clone;
+  box-decoration-break: clone;
 }
 
-.tracker-reference-chip:hover {
-  border-color: var(--octant-border-strong, var(--oct-border));
-  background: var(--oct-selection);
-}
-.tracker-reference-chip:active {
-  background: var(--oct-wash-pressed);
-}
-
-.tracker-reference-chip__raw {
-  min-width: 0;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
+.prompt-token--command,
+.prompt-token--file {
+  background: var(--oct-accent-tint);
+  color: var(--oct-accent-fg);
+  box-shadow: inset 0 0 0 1px color-mix(in oklab, var(--oct-accent) 22%, transparent);
 }
 
-.tracker-reference-chip__meta {
-  color: var(--oct-muted);
-  font-size: var(--oct-text-xs);
-  font-weight: var(--oct-weight-medium);
+.prompt-token--skill {
+  background: var(--oct-skill-tint);
+  color: var(--octant-palette-purple);
+  box-shadow: inset 0 0 0 1px color-mix(in oklab, var(--octant-palette-purple) 26%, transparent);
+}
+
+:root[data-octant-style="mono"] .prompt-token {
+  background: var(--oct-fill-2);
+  color: var(--oct-fg-strong);
+  box-shadow: inset 0 0 0 1px var(--oct-hairline);
 }
 
 .tracker-reference-chip__tooltip {
@@ -1143,7 +1123,7 @@ html[data-octant-increased-contrast="true"] .thread-work-shelf form button {
 }
 
 .composer-voice__button[data-recording="true"] {
-  animation: chat-composer-live var(--oct-motion-pulse) ease-in-out infinite;
+  animation: oct-pulse var(--oct-motion-pulse) ease-in-out infinite;
 }
 
 .composer-voice__timer {
@@ -1274,6 +1254,126 @@ html[data-octant-reduced-motion="true"] .composer-voice__button[data-recording="
   bottom: var(--oct-space-3);
   left: 50%;
   transform: translateX(-50%);
+}
+
+/* The turn rail stands in the gutter left of the thread column, centred on
+   the frame. Its anchor is sticky at half the frame's height and has no height
+   itself, so it moves no row and leaves the virtualizer's margin alone. */
+.transcript-outline-anchor {
+  position: sticky;
+  top: 50%;
+  z-index: 3;
+  height: 0;
+}
+
+.transcript-outline {
+  position: absolute;
+  left: var(--oct-space-3);
+  transform: translateY(-50%);
+}
+
+.transcript-outline__marks {
+  display: flex;
+  flex-direction: column;
+  max-height: 40vh;
+  margin: 0;
+  padding: 0;
+  overflow-y: auto;
+  list-style: none;
+  /* A bar would cover the 24px of marks; the rail scrolls to the current one. */
+  scrollbar-width: none;
+  /* Wheeling past either end would otherwise scroll the transcript behind it. */
+  overscroll-behavior-y: contain;
+}
+
+/* A mark is a whole 8px step of the rail, so the pointer never falls between
+   two; a thread with more turns than fit shrinks the steps before it scrolls. */
+.transcript-outline__item {
+  display: flex;
+  flex: 0 1 8px;
+  min-height: 4px;
+}
+
+/* The button recipe is 26px tall and centres its content; a mark is its step's
+   height, or each one overlapped the next and took its pointer, and its line
+   grows from the rail's left edge. */
+.transcript-outline__mark {
+  display: flex;
+  align-items: center;
+  justify-content: flex-start;
+  width: 24px;
+  height: auto;
+  min-height: 4px;
+  padding: 0;
+  border: 0;
+  background: none;
+}
+
+.transcript-outline__mark::before {
+  content: "";
+  width: 24px;
+  height: 1px;
+  background: var(--oct-meta);
+  opacity: 0.6;
+  transform: scaleX(0.333333);
+  transform-origin: left center;
+  transition:
+    transform var(--oct-motion-fast) ease,
+    opacity var(--oct-motion-fast) ease;
+}
+
+.transcript-outline__mark:hover::before,
+.transcript-outline__mark:focus-visible::before {
+  transform: scaleX(0.666667);
+  opacity: 1;
+}
+
+.transcript-outline__mark[aria-current]::before {
+  height: 2px;
+  background: var(--oct-fg);
+  transform: scaleX(1);
+  opacity: 1;
+}
+
+/* The preview card stands 8px right of the rail, centred on its mark. */
+.transcript-outline__card {
+  position: absolute;
+  left: calc(100% + var(--oct-space-2));
+  width: max-content;
+  max-width: 320px;
+  padding: var(--oct-space-3);
+  transform: translateY(-50%);
+  pointer-events: none;
+}
+
+.transcript-outline__prompt,
+.transcript-outline__reply {
+  margin: 0;
+  overflow: hidden;
+}
+
+.transcript-outline__prompt {
+  color: var(--oct-fg);
+  font-size: var(--oct-text-sm);
+  font-weight: 500;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+
+.transcript-outline__reply {
+  display: -webkit-box;
+  margin-top: var(--oct-space-2);
+  color: var(--oct-meta);
+  font-size: var(--oct-text-sm);
+  line-height: 20px;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 3;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .transcript-outline__mark::before {
+    transition: none;
+  }
 }
 
 .transcript-find__status {

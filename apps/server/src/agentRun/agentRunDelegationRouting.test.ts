@@ -15,6 +15,7 @@ import {
   type AgentRunCommand,
   type AgentRunCommandResult,
   type NativeHarnessRouteDecision,
+  type ProviderExecutionPolicy,
 } from "@octant/contracts";
 import { boundedToolResultJson } from "../providers/toolResultJson";
 import { evaluateAgentRunCommand } from "@octant/domain";
@@ -82,6 +83,7 @@ function delegationPair(
   } = {},
 ) {
   const commands: AgentRunCommand[] = [];
+  const unavailableJudgedAt: Array<ProviderExecutionPolicy | undefined> = [];
   let currentParent: NativeHarnessSlotCandidate = routeLead;
   const resumes: Parameters<AgentRunOrchestrationService["resume"]>[] = [];
   const accepted: unknown[] = [];
@@ -275,8 +277,9 @@ function delegationPair(
       reasoningByModel: { [String(candidate.modelId)]: ["high", "low"] },
     }));
   // What `agentRunTargetAvailability` lists for a provider that refuses helper runs.
-  const listUnavailableTargets = () =>
-    options.antigravityChild
+  const listUnavailableTargets = (executionPolicy?: ProviderExecutionPolicy) => {
+    unavailableJudgedAt.push(executionPolicy);
+    return options.antigravityChild
       ? [
           {
             providerInstanceId: String(routeChild.providerInstanceId),
@@ -287,6 +290,7 @@ function delegationPair(
           },
         ]
       : [];
+  };
   const common = {
     admission,
     orchestration: {
@@ -343,6 +347,7 @@ function delegationPair(
   });
   return {
     commands,
+    unavailableJudgedAt,
     decisions,
     setParentTarget: (candidate: NativeHarnessSlotCandidate) => {
       currentParent = candidate;
@@ -578,21 +583,25 @@ describe("octant_agents delegation routing", () => {
       expect(pair.commands).toEqual([]);
     }
   });
-  it("refuses a helper on Google Antigravity and says why, starting nothing", async () => {
+  it("refuses a helper on Google Antigravity and says why, starting nothing, judged at the level asked for", async () => {
     const pair = delegationPair({ antigravityChild: true });
-    expect(
-      await pair.start({
-        role: "research",
-        task: "Look",
-        providerInstanceId: String(routeChild.providerInstanceId),
-        modelId: String(routeChild.modelId),
-      }),
-    ).toEqual({
-      status: "error",
-      error: "delegate-target-unavailable",
-      message: ANTIGRAVITY_HELPER_REFUSAL,
-    });
+    for (const level of [undefined, "plan"] as const) {
+      expect(
+        await pair.start({
+          role: "research",
+          task: "Look",
+          providerInstanceId: String(routeChild.providerInstanceId),
+          modelId: String(routeChild.modelId),
+          ...(level === undefined ? {} : { level }),
+        }),
+      ).toEqual({
+        status: "error",
+        error: "delegate-target-unavailable",
+        message: ANTIGRAVITY_HELPER_REFUSAL,
+      });
+    }
     expect(pair.commands).toEqual([]);
+    expect(pair.unavailableJudgedAt).toEqual([undefined, "plan"]);
   });
   it("starts no helper, on any provider, from a thread running on Google Antigravity", async () => {
     const pair = delegationPair({ parentHelperRunRefusal: ANTIGRAVITY_HELPER_REFUSAL });

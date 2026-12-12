@@ -2,7 +2,7 @@ import {
   Hand,
   MessageSquarePlus,
   MousePointer2,
-  Pen,
+  PenLine,
   SquareDashed,
   Type,
   type IconComponent,
@@ -25,7 +25,7 @@ const TOOLS: ReadonlyArray<RailTool> = [
   { id: "hand", label: "Hand: drag to move the page", icon: Hand },
   { id: "comment", label: "Comment: click a part", icon: MessageSquarePlus, startsGroup: true },
   { id: "area", label: "Comment on an area: drag a box", icon: SquareDashed },
-  { id: "pen", label: "Pen: draw on a block, then comment", icon: Pen },
+  { id: "pen", label: "Pen: draw on a block, then comment", icon: PenLine },
   { id: "text", label: "Text: click a spot to pin a note", icon: Type },
 ];
 

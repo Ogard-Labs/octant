@@ -125,6 +125,10 @@ describe("Home widgets", () => {
       ["automations", "Automations"],
       ["open-issues", "Open issues"],
       ["ci-failures", "CI failures"],
+      ["your-repositories", "Your repositories"],
+      ["branches-to-push", "Branches with work to push"],
+      ["routines-due-today", "Routines due today"],
+      ["pinned-threads", "Pinned threads"],
     ]);
     // The start screen's cards stored these ids; a widget that replaces a
     // card keeps its id, so a stored choice still names it.

@@ -55,10 +55,12 @@ export function createProjectMemoryAccess(input: {
   /** The host acting on its own (a routine's run, a resumed turn): nobody is there to confirm. */
   readonly isHostScope: (windowId: WindowId) => boolean;
   /**
-   * A paired device's turn. Its proposal would wait on a device that has no
-   * card for it, so writes are confirmed only from a window on this computer.
+   * Whether this turn's scope can render and decide a confirmation card right
+   * now: a live local window or a device the host's person paired at Full.
+   * Routine/host scopes, restricted/read-only devices, hub-introduced guests,
+   * agent grants, and revoked or expired devices fail closed.
    */
-  readonly isPairedDeviceScope: (windowId: WindowId) => boolean;
+  readonly canConfirmScope: (windowId: WindowId) => boolean;
   readonly outsideContent: (threadId: string) => ApprovalOutsideContent | undefined;
   readonly uuid: () => string;
   readonly now: () => number;
@@ -87,9 +89,9 @@ export function createProjectMemoryAccess(input: {
         thread: { id: scope.threadId, mode: scope.mode, projectId },
         readMemory: () => input.readMemory(projectId),
         proposals,
-        nobodyToConfirm:
+        nobodyToConfirm: () =>
           input.isHostScope(scope.windowId) ||
-          input.isPairedDeviceScope(scope.windowId) ||
+          !input.canConfirmScope(scope.windowId) ||
           scope.nobodyToConfirm?.() === true,
         ...(scope.writeRefusal === undefined ? {} : { writeRefusal: scope.writeRefusal }),
         fullAccess: () => scope.fullAccess?.() === true,

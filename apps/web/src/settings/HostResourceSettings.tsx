@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import {
   DEFAULT_HOST_RESOURCE_POLICY,
   type AgentRunPolicySettings,
@@ -11,6 +11,7 @@ import {
   AgentRunSettingsClientFailure,
   type AgentRunSettingsClient,
 } from "@octant/client-runtime/agent-run-settings-client";
+import { readHostResourceBudget } from "@octant/client-runtime/host-resource-budget-client";
 import type { KeepAwakeStatus, OctantHostBridge } from "../shell/hostBridge";
 import { SettingRow, SettingsSection } from "./primitives";
 import { OctantButton } from "../ui/base/OctantButton";
@@ -56,8 +57,11 @@ export function HostResourceSettings({
   client,
   focusedSetting,
   hostBridge,
+  readResources,
 }: {
   readonly client: AgentRunSettingsClient;
+  /** Reads the resource figures; by default through the settings client's host. */
+  readonly readResources?: () => Promise<HostResourceBudgetSnapshot>;
   readonly focusedSetting?: string;
   readonly hostBridge?: Pick<
     OctantHostBridge,
@@ -88,14 +92,19 @@ export function HostResourceSettings({
       if (mounted.current) setKeepAwakeStatus(next);
     });
   }, [subscribeKeepAwake]);
+  const host = client.playbookHost;
+  const read = useMemo(
+    () => readResources ?? (host === undefined ? undefined : () => readHostResourceBudget(host)),
+    [readResources, host],
+  );
   const refresh = useCallback(async () => {
     try {
-      const result = await client.resources?.();
+      const result = await read?.();
       if (mounted.current) setSnapshot(result);
     } catch {
       if (mounted.current) setSnapshot(undefined);
     }
-  }, [client]);
+  }, [read]);
   const load = useCallback(async () => {
     setLoading(true);
     setError(undefined);
@@ -396,9 +405,14 @@ export function HostResourceSettings({
           </OctantButton>
         </SettingRow>
       </fieldset>
-      {subscribeKeepAwake === undefined ? null : (
+      {subscribeKeepAwake !== undefined ? (
         <p className="settings-section-line host-resources__keep-awake-status" role="status">
           {keepAwakeStatusLine(keepAwakeStatus)}
+        </p>
+      ) : snapshot?.keepAwake === undefined ? null : (
+        // No desktop app here: the host holds its own, as of the last load or Refresh load.
+        <p className="settings-section-line host-resources__keep-awake-status" role="status">
+          {keepAwakeStatusLine(snapshot.keepAwake)}
         </p>
       )}
       <p className="settings-section-line">

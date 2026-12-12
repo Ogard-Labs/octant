@@ -1,4 +1,5 @@
 import { postWithTypedClaim } from "./typedClaim";
+import type { decodeOperationEvidenceLine } from "./operationEvidenceLine";
 import {
   decodeCodeDeliveryTarget,
   decodeCodeThread,
@@ -9,12 +10,12 @@ import {
   type CodeNewThreadWorkspace,
   CodeOperationResult,
   type CodeThread,
+  type ProjectAction,
   type ProjectSummary,
   type ProviderModelOptionValues,
   CodeBootstrap,
   CodeCommandResult,
   CodeEvidenceReference,
-  CodeOperationEventFrame,
   CodeThreadView,
   ProjectBootstrap,
   decodeProjectId,
@@ -36,6 +37,8 @@ export interface MobileCodeProjectOption {
   readonly projectId: string;
   readonly name: string;
   readonly root: string;
+  readonly version?: number;
+  readonly actions?: ReadonlyArray<ProjectAction>;
   /**
    * The Project's remembered habit. Absent means the owner never chose;
    * readers apply the current-checkout default rather than inventing a worktree.
@@ -130,6 +133,10 @@ export function listMobileCodeProjects(
       projectId: String(project.id),
       name: project.name,
       root: project.binding.canonicalRoot,
+      version: project.version,
+      ...(project.actions === undefined || project.actions.length === 0
+        ? {}
+        : { actions: project.actions }),
       ...(project.newThreadWorkspace === undefined
         ? {}
         : { newThreadWorkspace: project.newThreadWorkspace }),
@@ -257,6 +264,10 @@ async function findCodeOperationResultForRetry(input: {
     );
   }
   const body = await response.text();
+  // Loaded here, so the operation event schemas stay out of a bundle that
+  // never reconciles a retry.
+  const decodeLine: typeof decodeOperationEvidenceLine = (await import("./operationEvidenceLine"))
+    .decodeOperationEvidenceLine;
   let started = false;
   let result: CodeOperationResult | undefined;
   for (const line of body.split("\n")) {
@@ -264,13 +275,14 @@ async function findCodeOperationResultForRetry(input: {
     if (trimmed.length === 0) continue;
     let frame;
     try {
-      frame = decodeHostAnswer(CodeOperationEventFrame)(JSON.parse(trimmed));
+      frame = decodeLine(JSON.parse(trimmed));
     } catch {
       throw new MobileInboxFailure(
         "unavailable",
         "The host returned invalid Code operation evidence.",
       );
     }
+    if (frame === undefined) continue;
     if (frame.threadId !== input.threadId || frame.operationId !== input.operationId) {
       throw new MobileInboxFailure(
         "unavailable",

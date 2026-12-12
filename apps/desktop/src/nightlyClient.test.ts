@@ -370,7 +370,7 @@ it("claims its own link scheme and routes a link that arrived before the client 
   f.window.webContents.emit("did-finish-load");
   f.window.webContents.emit("did-finish-load");
   expect(delivered()).toEqual([
-    [DESKTOP_IPC_CHANNELS.codeDeepLink, { kind: "thread", threadId: thread }],
+    [DESKTOP_IPC_CHANNELS.codeDeepLink, { kind: "thread", mode: "code", threadId: thread }],
   ]);
   launchLinks.receive(`octant-nightly://code/project/${thread}`);
   expect(delivered()).toHaveLength(2);

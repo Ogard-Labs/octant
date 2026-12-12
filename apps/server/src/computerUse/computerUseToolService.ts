@@ -45,6 +45,7 @@ const APPROVAL_SUMMARY_LIMIT = 512;
 export const COMPUTER_USE_SECRET_CONSUMER = {
   id: "octant.computer-use",
   label: "Computer use",
+  purpose: "computer-type-secret",
 } as const;
 
 const SECRET_FAILURE_MESSAGES: Readonly<Record<ThreadSecretFailure, string>> = {
@@ -59,6 +60,8 @@ const SECRET_FAILURE_MESSAGES: Readonly<Record<ThreadSecretFailure, string>> = {
   "refused-by-strict": "Strict does not allow that secret's lifetime here.",
   "lifetime-not-offered": "That secret's lifetime is not allowed here.",
   "unsupported-mode": "Chat threads do not hold thread secrets.",
+  "other-purpose": "That secret was asked for another use. Ask for it again.",
+  "origin-mismatch": "That secret is bound to another site.",
 };
 
 function sanitizeOneLine(value: string): string {
@@ -1192,6 +1195,7 @@ export function createComputerUseToolService(options: {
         markedAtStart,
         projectAtStart !== undefined &&
           options.projectFileTransferRemembered?.(projectAtStart) === true,
+        options.strict?.(owner) === false,
       );
     } finally {
       // Again once the send settles: an approval answered while the bytes were
@@ -1226,10 +1230,22 @@ export function createComputerUseToolService(options: {
         "unavailable",
         "Computer use is unavailable for this task's current authority.",
       );
-    return options.leases.extend(owner, minutes, async (request) => {
-      const summary = `Keep ${DESKTOP_LABEL} on ${request.provider.displayName.slice(0, 128)} running ${request.byMinutes} more minutes, until ${request.expiresAt}, for "${options.threadTitle(owner).slice(0, 100)}"?`;
-      return (await ask(summary, signal)) === "approved" ? "approved" : "declined";
-    });
+    // Strict that cannot be read counts as Strict, so the extension asks.
+    let outsideStrict = false;
+    try {
+      outsideStrict = options.strict?.(owner) === false;
+    } catch {
+      outsideStrict = false;
+    }
+    return options.leases.extend(
+      owner,
+      minutes,
+      async (request) => {
+        const summary = `Keep ${DESKTOP_LABEL} on ${request.provider.displayName.slice(0, 128)} running ${request.byMinutes} more minutes, until ${request.expiresAt}, for "${options.threadTitle(owner).slice(0, 100)}"?`;
+        return (await ask(summary, signal)) === "approved" ? "approved" : "declined";
+      },
+      outsideStrict,
+    );
   }
 
   /**
@@ -1363,6 +1379,7 @@ export function createComputerUseToolService(options: {
             mode: owner.mode,
             strict: options.strict?.(owner) ?? true,
             commandsConfined: false,
+            fullAccess: options.fullAccess(owner),
           };
         },
         signal: lifetime.signal,

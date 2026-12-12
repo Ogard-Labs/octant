@@ -19,7 +19,10 @@ const LISTING_RULE =
 export function CodeProjectCoordinatorWorkerListing(props: {
   readonly controller: Pick<CodeController, "bootstrap" | "status" | "updateSettings">;
   readonly projectId: ProjectId;
+  /** Under the Project page's Planner and workers row, a level 4. */
+  readonly headingLevel?: 4;
 }) {
+  const Heading = props.headingLevel === 4 ? "h4" : "h2";
   const [saving, setSaving] = useState(false);
   const [refused, setRefused] = useState(false);
   const settings = props.controller.bootstrap?.settings;
@@ -60,7 +63,7 @@ export function CodeProjectCoordinatorWorkerListing(props: {
   return (
     <section aria-label="Show workers" className="code-project-planner">
       <header className="code-project-overview__section-header">
-        <h2>Show workers</h2>
+        <Heading>Show workers</Heading>
       </header>
       {/* One line, with the full rule as its tooltip and description, like the
           cards beside it; a refusal takes the line's place. */}

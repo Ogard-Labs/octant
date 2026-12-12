@@ -175,12 +175,14 @@ describe("answering a child beside its parent", () => {
     const card = await screen.findByRole("group", { name: "Approval requested" });
     expect(card).toHaveTextContent(/^Permission/);
     expect(within(card).getByText("Inspect parser · Worker · large")).toBeVisible();
-    expect(within(card).getByText("Connection: worker-account · /checkout/child")).toBeVisible();
+    // The connection is named as its account reads in Settings; its id is a UUID on a real host.
+    expect(within(card).getByText("Connection: Worker · /checkout/child")).toBeVisible();
+    expect(within(card).queryByText(/worker-account/)).toBeNull();
     expect(
       within(card)
         .getAllByRole("button")
         .map((button) => button.textContent),
-    ).toEqual(["Deny", "Allow"]);
+    ).toEqual(["Copy", "Deny", "Allow"]);
   });
 
   it("disables a retained request on disconnect and clears it immediately on thread change", async () => {
@@ -188,7 +190,7 @@ describe("answering a child beside its parent", () => {
     const ui = render(
       <ChildRunRequests client={api} threadId={threadId} entries={entries} disconnected={false} />,
     );
-    expect(await screen.findByText("Connection: worker-account · /checkout/child")).toBeVisible();
+    expect(await screen.findByText("Connection: Worker · /checkout/child")).toBeVisible();
     ui.rerender(
       <ChildRunRequests client={api} threadId={threadId} entries={entries} disconnected />,
     );
@@ -224,5 +226,61 @@ describe("a thread's children's requests above its composer", () => {
     expect(onOpenSubagent).toHaveBeenCalledWith(runId);
     rendered.rerender(pane("22222222-2222-4222-8222-222222222222"));
     expect(screen.queryByRole("button", { name: "Open child" })).not.toBeInTheDocument();
+  });
+});
+
+describe("a helper's request in its own thread", () => {
+  it("drops the card from the parent's stack once the question was answered in the helper's thread", async () => {
+    // One host: both cards read the parent thread's same pending question.
+    let questions = [question];
+    const api: ChildRunInteractionsClient = {
+      session: vi.fn(async () => ({ session: { status: "running" }, questions }) as never),
+      decideApproval: vi.fn(),
+      answerQuestion: vi.fn(async () => {
+        questions = [];
+        return {
+          kind: "question-answered",
+          question: { ...question, status: "answered" },
+        } as never;
+      }),
+    };
+    render(
+      <>
+        <div aria-label="Parent thread" role="group">
+          <ChildRunRequests
+            client={api}
+            threadId={threadId}
+            entries={entries}
+            disconnected={false}
+          />
+        </div>
+        <div aria-label="Helper thread" role="group">
+          <ChildRunRequests
+            client={api}
+            threadId={threadId}
+            entries={entries}
+            disconnected={false}
+          />
+        </div>
+      </>,
+    );
+    const parent = screen.getByRole("group", { name: "Parent thread" });
+    const helper = screen.getByRole("group", { name: "Helper thread" });
+    expect(await within(parent).findByText("Which parser?")).toBeVisible();
+
+    await userEvent.click(await within(helper).findByRole("radio", { name: "Strict" }));
+    await userEvent.click(within(helper).getByRole("button", { name: "Submit" }));
+
+    expect(api.answerQuestion).toHaveBeenCalledExactlyOnceWith(threadId, {
+      questionId: "question-1",
+      answer: "Strict",
+    });
+    await waitFor(
+      () =>
+        expect(
+          within(parent).queryByRole("region", { name: "Child requests" }),
+        ).not.toBeInTheDocument(),
+      { timeout: 4_000 },
+    );
   });
 });

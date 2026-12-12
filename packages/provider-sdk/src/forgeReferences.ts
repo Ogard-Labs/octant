@@ -61,12 +61,14 @@ const GH_ISSUE_WRITES: Readonly<Record<string, ThreadForgeAction>> = {
 
 const OWNER = String.raw`[A-Za-z0-9](?:[A-Za-z0-9]|-(?=[A-Za-z0-9])){0,38}`;
 const REPOSITORY = String.raw`[A-Za-z0-9_.-]{1,100}`;
+/** A GitHub or GitHub Enterprise web host, with an HTTPS port when it names one. */
+const HOST = String.raw`[A-Za-z0-9](?:[A-Za-z0-9-]{0,61}[A-Za-z0-9])?(?:\.[A-Za-z0-9](?:[A-Za-z0-9-]{0,61}[A-Za-z0-9])?)+(?::[0-9]{1,5})?`;
 const GITHUB_URL = new RegExp(
-  String.raw`https://github\.com/(${OWNER})/(${REPOSITORY})/(pull|issues)/([1-9][0-9]{0,8})(?![0-9])`,
+  String.raw`https://(${HOST})/(${OWNER})/(${REPOSITORY})/(pull|issues)/([1-9][0-9]{0,8})(?![0-9])`,
   "g",
 );
 const GITHUB_URL_ALONE = new RegExp(
-  String.raw`^https://github\.com/${OWNER}/${REPOSITORY}/(pull|issues)/[1-9][0-9]{0,8}/?$`,
+  String.raw`^https://${HOST}/${OWNER}/${REPOSITORY}/(pull|issues)/[1-9][0-9]{0,8}/?$`,
 );
 const isThreadForgeReference = Schema.is(ThreadForgeReference);
 
@@ -100,6 +102,8 @@ const LINEAR_URL = /https:\/\/linear\.app\/[^/\s]+\/issue\/([A-Z][A-Z0-9]{0,9}-[
 
 interface GithubIdentity {
   readonly kind: Kind;
+  /** The host the call or its output named; absent when gh chose it. */
+  readonly host?: string;
   readonly owner: string;
   readonly repository: string;
   readonly number: number;
@@ -121,10 +125,18 @@ function identityKey(identity: {
 function githubUrlsIn(text: string): ReadonlyArray<GithubIdentity> {
   const found: GithubIdentity[] = [];
   for (const match of text.matchAll(GITHUB_URL)) {
-    const [, owner, repository, segment, number] = match;
-    if (owner === undefined || repository === undefined || number === undefined) continue;
+    const [, host, owner, repository, segment, number] = match;
+    if (
+      host === undefined ||
+      owner === undefined ||
+      repository === undefined ||
+      number === undefined
+    ) {
+      continue;
+    }
     found.push({
       kind: segment === "pull" ? "pull-request" : "issue",
+      host: host.toLowerCase(),
       owner,
       repository,
       number: Number(number),
@@ -352,12 +364,15 @@ interface GhInvocation {
   readonly starts: boolean;
   /** Whether it ran if the call succeeded. */
   readonly ranIfSucceeded: boolean;
+  /** The host it names, by `--repo HOST/OWNER/REPO`, `GH_REPO` or `GH_HOST`. */
+  readonly host: string | undefined;
   /**
-   * Whether it names a repository this host cannot place: one on another
-   * GitHub host, by `--repo`, `GH_REPO` or `GH_HOST`. Its number then belongs
-   * to no repository Octant knows.
+   * Whether it names a host other than github.com. A bare number there names
+   * no repository Octant can place, so it records nothing.
    */
   readonly elsewhere: boolean;
+  /** Whether its `--repo` or `GH_REPO` is no repository at all. */
+  readonly unplaceable: boolean;
 }
 
 /**
@@ -462,21 +477,26 @@ function runsTheNextWord(word: string): boolean {
   );
 }
 
-/** `[HOST/]OWNER/REPO` as gh takes it; only a github.com repository is exact here. */
+/** `[HOST/]OWNER/REPO` as gh takes it. */
 function githubRepository(
   value: string,
-): { readonly owner: string; readonly repository: string } | undefined {
+): { readonly host?: string; readonly owner: string; readonly repository: string } | undefined {
   const parts = value.split("/");
   const owner = parts.at(-2);
   const name = parts.at(-1);
+  const host = parts.length === 3 ? parts[0] : undefined;
   if (
     owner !== undefined &&
     name !== undefined &&
-    (parts.length === 2 || (parts.length === 3 && parts[0] === "github.com")) &&
+    (parts.length === 2 || (host !== undefined && new RegExp(`^${HOST}$`).test(host))) &&
     new RegExp(`^${OWNER}$`).test(owner) &&
     new RegExp(`^${REPOSITORY}$`).test(name)
   ) {
-    return { owner, repository: name };
+    return {
+      ...(host === undefined ? {} : { host: host.toLowerCase() }),
+      owner,
+      repository: name,
+    };
   }
   return undefined;
 }
@@ -494,7 +514,7 @@ function ghInvocation({
       .slice(0, at)
       .findLast((word) => word.startsWith(`${name}=`))
       ?.slice(name.length + 1);
-  const host = assigned("GH_HOST");
+  const hostVariable = assigned("GH_HOST")?.toLowerCase();
   const noun = words[at + 1];
   const verb = words[at + 2];
   if ((noun !== "pr" && noun !== "issue") || verb === undefined) return undefined;
@@ -544,14 +564,10 @@ function ghInvocation({
     }
   }
   const repository = repositoryValue === undefined ? undefined : githubRepository(repositoryValue);
-  // `GH_HOST` places a repository named without its host.
-  const otherHost = host !== undefined && host !== "github.com";
-  const elsewhere =
-    repositoryValue === undefined
-      ? otherHost
-      : repository === undefined || (otherHost && repositoryValue.split("/").length === 2);
+  // `GH_HOST` places a repository named without its host, as in gh.
+  const host = repository?.host ?? hostVariable;
   if (named === undefined && repository !== undefined && number !== undefined) {
-    named = { kind, ...repository, number };
+    named = { kind, ...repository, ...(host === undefined ? {} : { host }), number };
   }
   const reads = noun === "pr" && action === undefined && GH_PR_READS.has(verb);
   return {
@@ -565,7 +581,9 @@ function ghInvocation({
     exitSpeaks,
     starts,
     ranIfSucceeded,
-    elsewhere,
+    host,
+    elsewhere: host !== undefined && host !== "github.com",
+    unplaceable: repositoryValue !== undefined && repository === undefined,
   };
 }
 
@@ -590,8 +608,7 @@ function fromShell(
   const failed = exitCode !== undefined && exitCode !== 0;
   for (const invocation of invocations) {
     if (invocation.action === undefined && !invocation.reads) continue;
-    // A number on another GitHub host names no pull request Octant can place.
-    if (invocation.elsewhere) continue;
+    if (invocation.unplaceable) continue;
     // A failed call wrote nothing and read nothing it can be credited with,
     // except a `gh pr checks` at the head of the list whose status 8 the call
     // ended with. It ran, so it read its pull request: the 8 is its own
@@ -649,15 +666,19 @@ function fromShell(
       // diff name no repository, so such a read is recorded by number alone
       // for the host to place in the thread's own repository.
       if (identity !== undefined) {
+        const host = identity.host ?? invocation.host;
         references.push({
           forge: "github",
           kind: "pull-request",
           action: "viewed",
+          ...(host === undefined ? {} : { host }),
           owner: identity.owner,
           repository: identity.repository,
           number: identity.number,
         });
-      } else if (invocation.number !== undefined) {
+      } else if (invocation.number !== undefined && !invocation.elsewhere) {
+        // A bare number on another GitHub host names no pull request
+        // Octant can place.
         references.push({
           forge: "github",
           kind: "pull-request-number",
@@ -682,10 +703,13 @@ function fromShell(
         : identity.kind === "issue" && action === "reopened"
           ? "open"
           : undefined;
+    // gh's success line names no host; the command's own names it then.
+    const host = identity.host ?? invocation.host;
     references.push({
       forge: "github",
       kind: identity.kind,
       action,
+      ...(host === undefined ? {} : { host }),
       owner: identity.owner,
       repository: identity.repository,
       number: identity.number,

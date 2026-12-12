@@ -8,6 +8,7 @@ import type {
 } from "@octant/client-runtime";
 import type { AgentRunClient } from "@octant/client-runtime/agent-run-client";
 import type { GoalClient } from "@octant/client-runtime/goal-client";
+import type { ShipClient } from "@octant/client-runtime/ship-client";
 import type { CodeClient } from "@octant/client-runtime/code-client";
 import type {
   CodeCheckoutIdentity,
@@ -16,6 +17,7 @@ import type {
   CodeDeliveryOutcomeKind,
   CodeOperationId,
   CodeProjectPullRequestRow,
+  CodeThreadId,
   CodeWorktreeRef,
   LocalServerOpenTarget,
   ProjectSummary,
@@ -31,37 +33,40 @@ import type { ProviderExecutionPolicy } from "@octant/contracts/providers";
 import { deriveCodeEnvironmentProjection } from "@octant/domain/shell-policy";
 import { Suspense, lazy, useCallback, useEffect, useRef, useState, type ReactNode } from "react";
 import {
-  ChevronRight,
   Eye,
   FolderOpen,
   GitBranch,
-  GitCommitHorizontal,
-  GitFork,
   GitPullRequest,
-  Link2,
-  MoreHorizontal,
+  Link,
+  Download,
+  Ellipsis,
   Paperclip,
   Plus,
-  Server,
+  RefreshCw,
+  HostTower,
   Target,
+  Truck,
+  Upload,
+  Worktree,
 } from "../ui/icons";
 import { CodeAttachmentGallery, type CodeAttachmentReader } from "../code/CodeAttachmentGallery";
-import type { CodeAttachmentReference } from "@octant/contracts";
+import type { CodeAttachmentReference, CodeProjectPullRequestView } from "@octant/contracts";
+import { projectFreshnessFor } from "../code/CodeProjectPullRequests";
 import { CodeCheckoutProvider } from "./CodeCheckoutContext";
 import { EnvironmentGitGroup } from "./EnvironmentGitGroup";
 import {
   EnvironmentCard,
   EnvironmentGroup,
+  EnvironmentMenuMark,
   EnvironmentRow,
   EnvironmentTile,
 } from "./EnvironmentGroup";
-import { EnvironmentRunningReport } from "./environmentSections";
 import { EnvironmentExtraFolders } from "./EnvironmentExtraFolders";
-import { EnvironmentPullRequests } from "./EnvironmentPullRequests";
 import {
   EnvironmentThreadPullRequests,
   threadPullRequestCount,
 } from "./EnvironmentThreadPullRequests";
+import { projectRepositoryHost } from "../threadBoard/githubPullRequestUrl";
 import { EnvironmentThreadIssues } from "./EnvironmentThreadIssues";
 import { countGroupedLocalServerListenersByScope } from "./localServerGroups";
 import { LocalServersGroup } from "./LocalServersGroup";
@@ -73,13 +78,15 @@ import {
 import { useCodeEnvironmentController } from "./useCodeEnvironmentController";
 import { useLocalServersController } from "./useLocalServersController";
 import { ChangeWorkingFolder, workingFolderLabel } from "./WorkingDirectoryControl";
-import { OpenInMenu } from "./OpenInMenu";
+import { OpenInMenu, useOpenIn } from "./OpenInMenu";
 import type { OctantHostBridge } from "../shell/hostBridge";
 import { EnvironmentGoal } from "./EnvironmentGoal";
 import { EnvironmentSubagents } from "./EnvironmentSubagents";
 import { EnvironmentRoutines } from "./EnvironmentRoutines";
 import { ThreadUsagePanel } from "../usage/ThreadUsagePanel";
 import { ThreadPullRequestReviewerSection } from "../code/PullRequestReviewerSettings";
+import { OctantButton } from "../ui/base/OctantButton";
+import { OctantDialog } from "../ui/base/OctantDialog";
 import { OctantMenu } from "../ui/base/OctantMenu";
 import { SwitchBranchDialog } from "./SwitchBranchDialog";
 import type { MoveToWorktreeAnswer } from "./MoveToWorktreeDialog";
@@ -92,10 +99,17 @@ const MoveToWorktreeDialog = lazy(() =>
 const LinkedIssuesDialog = lazy(() =>
   import("./LinkedIssuesDialog").then((module) => ({ default: module.LinkedIssuesDialog })),
 );
+// Configuring user-owned delivery destinations loads only when opened.
+const ShipPanel = lazy(() =>
+  import("../ship/ShipPanel").then((module) => ({ default: module.ShipPanel })),
+);
+import type { PullCodeBranchOutcome } from "../code/pullCodeBranch";
 import type { CodeBranchPreviewOutcome, SwitchCodeBranchOutcome } from "../code/switchCodeBranch";
 import { CODE_DELIVERY_OUTCOME_OPTIONS } from "../code/composer/CodeDeliveryOutcomeSelector";
 
-type CodeThreadWorkspaceTab = Extract<WorkspaceTab, { readonly mode: "code" }>;
+type CodeThreadWorkspaceTab = Extract<WorkspaceTab, { readonly mode: "code" }> & {
+  readonly threadId: CodeThreadId;
+};
 
 export interface CodeThreadEnvironmentProps {
   /** Where the thread runs and how it moves to another computer; absent, no Computer card. */
@@ -132,6 +146,8 @@ export interface CodeThreadEnvironmentProps {
   readonly latestSettledTurn?: CodeOperationId | undefined;
   readonly serverUrl?: string;
   readonly windowCapability?: string;
+  /** True while this thread coordinates, which is when an automation may start a playbook. */
+  readonly coordinator?: boolean;
   readonly children: ReactNode;
   /** Opens Review beside this thread. Absent hides the control. */
   readonly onOpenChanges?: () => void;
@@ -162,6 +178,11 @@ export interface CodeThreadEnvironmentProps {
     readonly dirty: "refuse" | "stash";
     readonly expectedStateToken: string;
   }) => Promise<SwitchCodeBranchOutcome>;
+  /**
+   * Fast-forwards this thread's branch to its remote. Absent hides Pull on
+   * the commits-behind row; the host refuses a branch that diverged.
+   */
+  readonly onPull?: () => Promise<PullCodeBranchOutcome>;
   /** Opens the existing Move to Project dialog for this thread. */
   readonly onMoveToProject?: () => void;
   /**
@@ -227,6 +248,8 @@ export interface CodeThreadEnvironmentProps {
   readonly agentRunClient?: AgentRunClient;
   /** Reads the thread's goal; absent leaves the Goal row out. */
   readonly goalClient?: GoalClient;
+  /** Configures and runs delivery to a user-owned Git branch destination. */
+  readonly shipClient?: ShipClient;
   /**
    * What this thread has to produce before it may be called Done. Absent when
    * the caller has no thread record to read it from.
@@ -253,6 +276,8 @@ export interface CodeThreadEnvironmentProps {
   readonly workerProviderInstanceId?: import("@octant/contracts").ProviderInstanceId;
   readonly onOpenUsageDashboard?: (filter: UsageQueryFilter) => void;
 }
+
+const NO_OPEN_IN_APPLICATIONS: ReadonlyArray<OpenInApplicationId> = [];
 
 /**
  * Compact Code Environment: a truthful header summary and a transient
@@ -301,10 +326,101 @@ export function CodeThreadEnvironment(props: CodeThreadEnvironmentProps) {
     props.onOpenGit !== undefined &&
     readyObservation !== undefined &&
     (readyObservation.changes === "dirty" || readyObservation.branch.kind === "named");
+  const commitsAhead =
+    readyObservation?.commitsAhead !== undefined && readyObservation.commitsAhead > 0
+      ? readyObservation.commitsAhead
+      : undefined;
+  // Counted against the remote-tracking branch the host's background fetch
+  // keeps current; nothing is fetched to draw it.
+  const commitsBehind =
+    readyObservation?.commitsBehind !== undefined && readyObservation.commitsBehind > 0
+      ? readyObservation.commitsBehind
+      : undefined;
+  const backgroundFetchStopped = readyObservation?.backgroundFetchStopped;
+  const [pulling, setPulling] = useState(false);
+  const [pullMessage, setPullMessage] = useState<string | undefined>(undefined);
+  const onPull = props.onPull;
+  const pull = useCallback(async () => {
+    if (onPull === undefined) return;
+    setPulling(true);
+    setPullMessage(undefined);
+    try {
+      const outcome = await onPull();
+      if (outcome.status === "refused") setPullMessage(outcome.message);
+      void controller.refresh();
+    } catch {
+      // The pull is loaded on first use; a failed load sent nothing.
+      setPullMessage("Pull could not load. Check the connection and try again.");
+    } finally {
+      setPulling(false);
+    }
+  }, [onPull, controller]);
+  const [prReviewSettingsOpen, setPrReviewSettingsOpen] = useState(false);
+  const [prSnapshot, setPrSnapshot] = useState<CodeProjectPullRequestView | undefined>(undefined);
+  const [prRefreshing, setPrRefreshing] = useState(false);
+  const pullRequestClientRef = useRef(pullRequestClient);
+  pullRequestClientRef.current = pullRequestClient;
+  useEffect(() => {
+    if (!environmentOpen || pullRequestClientRef.current === undefined || project === undefined) {
+      return;
+    }
+    let active = true;
+    void pullRequestClientRef.current
+      .queryProjectPullRequests({ version: 1 })
+      .then((view) => {
+        if (active) setPrSnapshot(view);
+      })
+      .catch(() => undefined);
+    return () => {
+      active = false;
+    };
+  }, [environmentOpen, project]);
+  // Suppress Create pull request only when the cached Project snapshot shows an
+  // open/draft pull request for this checkout's own named branch — never merely
+  // because the thread read or reviewed some other branch's pull request.
+  const currentBranchName =
+    readyObservation?.branch.kind === "named" ? readyObservation.branch.name : undefined;
+  const hasOpenBranchPullRequest =
+    currentBranchName !== undefined &&
+    project !== undefined &&
+    (prSnapshot?.rows ?? []).some(
+      (row) =>
+        String(row.projectId) === String(project.id) &&
+        row.state === "open" &&
+        row.crossRepository !== true &&
+        row.headBranch === currentBranchName,
+    );
   const offersPullRequest =
     props.onCreatePullRequest !== undefined &&
-    readyObservation !== undefined &&
-    readyObservation.branch.kind === "named";
+    currentBranchName !== undefined &&
+    !hasOpenBranchPullRequest;
+  const refreshProjectPullRequests = useCallback(async () => {
+    if (pullRequestClientRef.current === undefined || project === undefined) return;
+    setPrRefreshing(true);
+    try {
+      const view = await pullRequestClientRef.current.refreshProjectPullRequests({
+        kind: "refresh-project",
+        projectId: project.id,
+      });
+      setPrSnapshot(view);
+    } catch {
+      // Keep the last snapshot when a refresh fails.
+    } finally {
+      setPrRefreshing(false);
+    }
+  }, [project]);
+  const prConnection =
+    project === undefined
+      ? undefined
+      : prSnapshot?.projects.find((entry) => String(entry.projectId) === String(project.id));
+  const projectConnectedToGithub =
+    prConnection?.kind === "connected" ||
+    (project?.type === "code" && project.connectedRepository !== undefined);
+  const prFreshness =
+    prSnapshot === undefined || project === undefined
+      ? undefined
+      : projectFreshnessFor(prSnapshot, project.id);
+  const prAgeLabel = compactRefreshAge(prFreshness?.lastSuccessfulRefreshAt);
   const [switchBranchOpen, setSwitchBranchOpen] = useState(false);
   // The move held while its dialog is open: a successful move makes the
   // checkout managed, which withdraws `onMoveToWorktree`, and the dialog must
@@ -318,6 +434,7 @@ export function CodeThreadEnvironment(props: CodeThreadEnvironmentProps) {
   const latestMoveToWorktree = useRef(props.onMoveToWorktree);
   latestMoveToWorktree.current = props.onMoveToWorktree;
   const [linkedIssuesOpen, setLinkedIssuesOpen] = useState(false);
+  const [deliveryOpen, setDeliveryOpen] = useState(false);
   const onExecute = props.onExecute;
   const fetchLocalRefs = useCallback(async (): Promise<ReadonlyArray<CodeWorktreeRef>> => {
     if (onExecute === undefined || project === undefined) return [];
@@ -334,7 +451,11 @@ export function CodeThreadEnvironment(props: CodeThreadEnvironmentProps) {
       if (onSwitchBranch === undefined) {
         return { status: "refused" as const, message: "Branch switching is unavailable." };
       }
-      const outcome = await onSwitchBranch(request);
+      // The switch is loaded on first use; a failed load sent nothing.
+      const outcome = await onSwitchBranch(request).catch(() => ({
+        status: "refused" as const,
+        message: "Branch switching could not load. Check the connection and try again.",
+      }));
       // A completed switch moved the head this panel reports; the host already
       // journaled it and this read only follows what was recorded.
       if (outcome.status === "ok") void controller.refresh();
@@ -347,7 +468,10 @@ export function CodeThreadEnvironment(props: CodeThreadEnvironmentProps) {
     if (onObserveBranchState === undefined) {
       return { status: "refused", message: "The checkout could not be read." };
     }
-    return onObserveBranchState();
+    return onObserveBranchState().catch(() => ({
+      status: "refused" as const,
+      message: "The checkout could not be read.",
+    }));
   }, [onObserveBranchState]);
   // Only a local checkout has a HEAD the switch can move: a remote root and a
   // plain folder are reported as themselves, and "New task in this Project" is
@@ -375,7 +499,7 @@ export function CodeThreadEnvironment(props: CodeThreadEnvironmentProps) {
           {
             value: "switch-branch",
             label: "Switch branch…",
-            icon: <GitFork aria-hidden="true" size={16} />,
+            icon: <GitBranch aria-hidden="true" size={16} />,
             // A switch while a turn runs would move the ground under the
             // provider; the host refuses too, and the greyed row says why.
             // Under Plan the checkout is read-only, so the row stays off.
@@ -402,7 +526,7 @@ export function CodeThreadEnvironment(props: CodeThreadEnvironmentProps) {
           {
             value: "move-to-worktree",
             label: "Move to a new worktree…",
-            icon: <GitFork aria-hidden="true" size={16} />,
+            icon: <Worktree aria-hidden="true" size={16} />,
             ...(props.threadBusy === true || props.threadPolicy === "plan"
               ? {
                   disabled: true,
@@ -431,7 +555,7 @@ export function CodeThreadEnvironment(props: CodeThreadEnvironmentProps) {
           {
             value: "worktrees",
             label: "Worktrees",
-            icon: <GitFork aria-hidden="true" size={16} />,
+            icon: <Worktree aria-hidden="true" size={16} />,
             run: props.onOpenWorktrees,
           },
         ]),
@@ -449,15 +573,34 @@ export function CodeThreadEnvironment(props: CodeThreadEnvironmentProps) {
         candidate.lifecycle === "active" &&
         String(candidate.id) !== String(project.id),
     );
-  // A checkout that cannot be read already shows "New task in this Project" as
-  // its way out, so the menu offers it for every other state.
+  // Changes' label More menu holds Link an issue and New thread in this Project.
   const changesMenu: ReadonlyArray<{
     readonly value: string;
     readonly label: string;
     readonly icon: ReactNode;
     readonly run: () => void;
-  }> =
-    project === undefined || onNewThreadInProject === undefined || checkoutUnusable
+  }> = [
+    ...(props.onLinkIssue === undefined
+      ? []
+      : [
+          {
+            value: "link-issue",
+            label: "Link an issue…",
+            icon: <Link aria-hidden="true" size={16} />,
+            run: () => setLinkedIssuesOpen(true),
+          },
+        ]),
+    ...(props.shipClient === undefined || !localCheckout || checkoutUnusable
+      ? []
+      : [
+          {
+            value: "delivery-destinations",
+            label: "Delivery destinations…",
+            icon: <Truck aria-hidden="true" size={16} />,
+            run: () => setDeliveryOpen(true),
+          },
+        ]),
+    ...(project === undefined || onNewThreadInProject === undefined || checkoutUnusable
       ? []
       : [
           {
@@ -466,7 +609,40 @@ export function CodeThreadEnvironment(props: CodeThreadEnvironmentProps) {
             icon: <Plus aria-hidden="true" size={16} />,
             run: () => onNewThreadInProject(project.id),
           },
-        ];
+        ]),
+  ];
+  const pullRequestsMenu: ReadonlyArray<{
+    readonly value: string;
+    readonly label: string;
+    readonly icon: ReactNode;
+    readonly run: () => void;
+  }> = [
+    ...(props.onOpenPullRequests === undefined || !projectConnectedToGithub
+      ? []
+      : [
+          {
+            value: "all-prs",
+            label: "All pull requests in this Project",
+            icon: <GitPullRequest aria-hidden="true" size={16} />,
+            run: props.onOpenPullRequests,
+          },
+        ]),
+    ...(props.pullRequestReviewClient === undefined
+      ? []
+      : [
+          {
+            value: "review-settings",
+            label: "Pull request review settings",
+            icon: <Eye aria-hidden="true" size={16} />,
+            run: () => setPrReviewSettingsOpen(true),
+          },
+        ]),
+  ];
+  const prCount = threadPullRequestCount(props.threadPullRequests);
+  const showPullRequestsGroup =
+    prCount > 0 ||
+    pullRequestsMenu.length > 0 ||
+    (projectConnectedToGithub && pullRequestClient !== undefined);
   const localServersAvailable = localServersSection?.available === true;
   const localServers = useLocalServersController({
     enabled: localServersAvailable,
@@ -516,16 +692,18 @@ export function CodeThreadEnvironment(props: CodeThreadEnvironmentProps) {
     workingFolderRow.current?.focus();
   }, [controller.status, workingDirectory]);
 
+  const openIn = useOpenIn({
+    ...(props.active === undefined ? {} : { active: props.active }),
+    applications: props.openInApplications ?? NO_OPEN_IN_APPLICATIONS,
+    ...(props.hostBridge === undefined ? {} : { hostBridge: props.hostBridge }),
+    threadId: String(props.tab.threadId),
+  });
+
   return (
     <div className="code-thread-environment">
-      <OpenInMenu
-        {...(props.active === undefined ? {} : { active: props.active })}
-        applications={props.openInApplications ?? []}
-        {...(props.hostBridge === undefined ? {} : { hostBridge: props.hostBridge })}
-        threadId={String(props.tab.threadId)}
-      />
       <ThreadEnvironmentPanel
         {...(props.active === undefined ? {} : { active: props.active })}
+        openIn={<OpenInMenu choices={openIn.choices} />}
         {...(props.threadMove === undefined
           ? {}
           : {
@@ -568,16 +746,14 @@ export function CodeThreadEnvironment(props: CodeThreadEnvironmentProps) {
                         <span className="environment-row__detail">Shared folder</span>
                       ) : (
                         <span className="environment-row__detail">
+                          {/* The checkout the branch is on: "Main folder" here
+                              read the same as the Working folder row above it. */}
                           {readyObservation.worktreeRoot === readyObservation.repositoryRoot
-                            ? "Main folder"
+                            ? "Main checkout"
                             : "Worktree"}
                         </span>
                       )}
-                      <ChevronRight
-                        aria-hidden="true"
-                        className="environment-row__trailing"
-                        size={14}
-                      />
+                      <EnvironmentMenuMark />
                     </>
                   }
                   triggerClassName="environment-row environment-link"
@@ -591,271 +767,8 @@ export function CodeThreadEnvironment(props: CodeThreadEnvironmentProps) {
               ),
             })}
         open={environmentOpen}
-        headerContent={
-          <EnvironmentCard
-            caption="Changes"
-            className="environment-checkout"
-            foldId="changes"
-            summary={changesSummary(
-              controller.status,
-              controller.observation,
-              threadPullRequestCount(props.threadPullRequests),
-            )}
-            {...(changesMenu.length === 0
-              ? {}
-              : {
-                  titleAction: (
-                    <OctantMenu
-                      items={changesMenu.map(({ value, label, icon }) => ({ value, label, icon }))}
-                      onValueChange={(value) =>
-                        changesMenu.find((entry) => entry.value === value)?.run()
-                      }
-                      selectionMode="action"
-                      trigger={<MoreHorizontal aria-hidden="true" size={16} />}
-                      triggerClassName="environment-menu-trigger"
-                      triggerLabel="More for changes"
-                      value=""
-                    />
-                  ),
-                })}
-          >
-            <EnvironmentGitGroup
-              {...(freshThreadAction === undefined ? {} : { action: freshThreadAction })}
-              {...(controller.errorMessage === undefined
-                ? {}
-                : { errorMessage: controller.errorMessage })}
-              {...(controller.observation === undefined
-                ? {}
-                : { observation: controller.observation })}
-              {...(props.onOpenChanges === undefined ? {} : { onOpenChanges: props.onOpenChanges })}
-              failureRef={failure}
-              status={controller.status}
-            />
-            {/* The connected repository is a credential-free owner/name the
-                host already sanitized; it routes to this Project's pull
-                requests, never to a remote URL the renderer would compose. */}
-            {project?.type === "code" &&
-            project.connectedRepository !== undefined &&
-            props.onOpenPullRequests !== undefined ? (
-              <EnvironmentRow
-                icon={GitPullRequest}
-                label={`${project.connectedRepository.owner}/${project.connectedRepository.repository}`}
-                onClick={props.onOpenPullRequests}
-              />
-            ) : null}
-            {offersCommitOrPush ? (
-              <EnvironmentRow
-                icon={GitCommitHorizontal}
-                label="Commit or push"
-                onClick={props.onOpenGit}
-              />
-            ) : null}
-            {offersPullRequest ? (
-              <EnvironmentRow
-                icon={GitPullRequest}
-                label="Create pull request"
-                onClick={props.onCreatePullRequest}
-              />
-            ) : null}
-            {/* Last in the card: the thread's pull requests arrive with the
-                host's snapshot, and a row that appears there pushes nothing the
-                pointer may be on. */}
-            <EnvironmentThreadPullRequests
-              onOpen={props.onOpenThreadPullRequest}
-              onOpenExternal={props.onOpenThreadPage}
-              onOpenOnGithub={props.onOpenThreadPullRequestOnGithub}
-              summaries={props.threadPullRequests}
-            />
-            <EnvironmentThreadIssues issues={props.threadIssues} onOpen={props.onOpenThreadPage} />
-            {props.onLinkIssue === undefined ? null : (
-              <EnvironmentRow
-                icon={Link2}
-                label={
-                  (props.linkedIssues?.length ?? 0) === 0
-                    ? "Link an issue…"
-                    : `Linked issues (${String(props.linkedIssues?.length ?? 0)})`
-                }
-                onClick={() => setLinkedIssuesOpen(true)}
-              />
-            )}
-          </EnvironmentCard>
-        }
-        mode="code"
-        summary={{
-          identity: projection.identity,
-          ...(readyObservation === undefined
-            ? {}
-            : {
-                branch:
-                  readyObservation.branch.kind === "named"
-                    ? readyObservation.branch.name
-                    : `Detached ${readyObservation.branch.oid.slice(0, 7)}`,
-                changes: readyObservation.changes,
-                // The folder the thread works in: a separate worktree's own
-                // path, not the repository it was cut from.
-                path: readyObservation.worktreeRoot,
-                checkout:
-                  readyObservation.workingFolder?.kind === "extra"
-                    ? "Shared folder"
-                    : readyObservation.worktreeRoot === readyObservation.repositoryRoot
-                      ? "Main folder"
-                      : "Worktree",
-              }),
-          ...(workingDirectory === undefined ? {} : { workingLocation: String(workingDirectory) }),
-          ...(runningServerCounts === undefined ? {} : { runningServerCounts }),
-        }}
-      >
-        {/* Two captioned cards, one row grammar: what is live on this checkout
-            first, then what the thread delivers and what it has cost. */}
-        <div className="environment-list">
-          <EnvironmentCard caption="Running" foldId="running">
-            {/* Servers serving this checkout count as running; the section's
-                folded line adds the subagents and a live computer-use session. */}
-            <EnvironmentRunningReport
-              count={
-                !localServersAvailable
-                  ? 0
-                  : runningServerCounts === undefined
-                    ? undefined
-                    : runningServerCounts.currentCheckout
-              }
-            />
-            {props.agentRunClient === undefined ? null : (
-              <EnvironmentSubagents
-                client={props.agentRunClient}
-                {...(props.onOpenAgents === undefined ? {} : { onOpenAgents: props.onOpenAgents })}
-                threadId={String(props.tab.threadId)}
-              />
-            )}
-            {props.automationClient === undefined || props.project === undefined ? null : (
-              <EnvironmentRoutines
-                client={props.automationClient}
-                mode="code"
-                {...(props.onOpenRoutine === undefined
-                  ? {}
-                  : { onOpenRoutine: props.onOpenRoutine })}
-                projectId={String(props.project.id)}
-                threadId={String(props.tab.threadId)}
-              />
-            )}
-            <ThreadActivityEnvironment />
-            {/* Last in its section: a server that starts while the strip is open
-                adds a row at the end, never above one the pointer may be on. It
-                is absent when nothing runs on this computer, which the
-                section's summary says. */}
-            {serversShown ? (
-              <EnvironmentGroup
-                icon={Server}
-                onOpenChange={setServersOpen}
-                open={
-                  serversOpen ?? (serversFailed || (runningServerCounts?.currentCheckout ?? 0) > 0)
-                }
-                {...(localServers.snapshot === undefined
-                  ? {}
-                  : {
-                      summary: serverSummary(runningServerCounts),
-                    })}
-                title="Local servers"
-              >
-                <LocalServersGroup
-                  controller={localServers}
-                  {...(props.onOpenLocalServer === undefined
-                    ? {}
-                    : { onOpenTarget: props.onOpenLocalServer })}
-                  {...(props.onCopyLocalServerUrl === undefined
-                    ? {}
-                    : { onCopyUrl: props.onCopyLocalServerUrl })}
-                />
-              </EnvironmentGroup>
-            ) : null}
-          </EnvironmentCard>
-          <EnvironmentCard caption="Delivery" foldId="delivery">
-            {pullRequestClient === undefined || props.project === undefined ? null : (
-              <EnvironmentPullRequests
-                enabled={environmentOpen}
-                load={(query) => pullRequestClient.queryProjectPullRequests(query)}
-                projectId={props.project.id}
-                refresh={(command) => pullRequestClient.refreshProjectPullRequests(command)}
-                {...(props.onOpenPullRequests === undefined
-                  ? {}
-                  : { onOpenAll: props.onOpenPullRequests })}
-                {...(props.onSelectPullRequest === undefined
-                  ? {}
-                  : { onSelectRow: props.onSelectPullRequest })}
-                threadId={String(props.tab.threadId)}
-              />
-            )}
-            {props.goalClient === undefined ? null : (
-              <EnvironmentGoal
-                client={props.goalClient}
-                refreshKey={
-                  props.latestSettledTurn === undefined
-                    ? undefined
-                    : String(props.latestSettledTurn)
-                }
-                threadId={String(props.tab.threadId)}
-              />
-            )}
-            {(props.sources?.length ?? 0) === 0 ? null : (
-              <EnvironmentGroup
-                icon={Paperclip}
-                title="Sources"
-                summary={String(props.sources?.length ?? 0)}
-                defaultOpen
-              >
-                <CodeAttachmentGallery
-                  attachments={props.sources ?? []}
-                  threadId={props.tab.threadId}
-                  {...(props.sourceClient === undefined ? {} : { client: props.sourceClient })}
-                />
-              </EnvironmentGroup>
-            )}
-            {props.deliveryOutcome === undefined ||
-            threadVersion === undefined ||
-            props.onExecute === undefined ? null : (
-              /* One row, "Delivers" and the current outcome, that opens the same
-                 four choices as a menu: a whole group had stood here for one
-                 decision. The outcome is the reader's to confirm, and the host
-                 has accepted a confirmation all along; picking one sends it
-                 (maintainer request 2026-11-17: quieter Environment panel). */
-              <OctantMenu
-                items={CODE_DELIVERY_OUTCOME_OPTIONS.map((option) => ({
-                  value: option.id,
-                  label: option.label,
-                  description: option.detail,
-                  icon: <option.icon aria-hidden="true" size={14} />,
-                }))}
-                onValueChange={(value) => {
-                  const outcomeKind = CODE_DELIVERY_OUTCOME_OPTIONS.find(
-                    (option) => option.id === value,
-                  )?.id;
-                  if (outcomeKind === undefined) return;
-                  void props.onExecute?.({
-                    kind: "confirm-code-delivery-outcome",
-                    threadId: props.tab.threadId,
-                    expectedVersion: threadVersion,
-                    outcomeKind,
-                  });
-                }}
-                trigger={
-                  <>
-                    <EnvironmentTile icon={Target} />
-                    <span className="environment-row__title">Delivers</span>
-                    <span className="environment-row__detail">
-                      {deliveryOutcomeLabel(props.deliveryOutcome)}
-                    </span>
-                    <ChevronRight
-                      aria-hidden="true"
-                      className="environment-row__trailing"
-                      size={14}
-                    />
-                  </>
-                }
-                triggerClassName="environment-row environment-link"
-                triggerLabel={`Delivers, ${deliveryOutcomeLabel(props.deliveryOutcome)}`}
-                value={props.deliveryOutcome}
-              />
-            )}
+        whereExtras={
+          <>
             {workingDirectory === undefined ||
             threadVersion === undefined ||
             props.onExecute === undefined ? null : (
@@ -870,9 +783,6 @@ export function CodeThreadEnvironment(props: CodeThreadEnvironmentProps) {
                 title="Working folder"
                 {...(readyObservation?.workingFolder?.kind === "extra"
                   ? {
-                      // The caveat that used to open the body; the body is now one
-                      // line, so the tooltip keeps what it said (maintainer
-                      // request 2026-11-17).
                       hint: "Shared folder, outside this thread's worktree. Git, changed files, Review and pull requests cover the Code checkout only.",
                     }
                   : {})}
@@ -912,13 +822,281 @@ export function CodeThreadEnvironment(props: CodeThreadEnvironmentProps) {
             <EnvironmentExtraFolders
               folders={props.project?.type === "code" ? props.project.extraFolders : undefined}
             />
-            {props.pullRequestReviewClient === undefined ? null : (
-              <EnvironmentGroup icon={Eye} title="Pull request review">
-                <ThreadPullRequestReviewerSection
-                  client={props.pullRequestReviewClient}
-                  providerSnapshot={props.providerSnapshot}
+          </>
+        }
+        changes={
+          <EnvironmentCard
+            caption="Changes"
+            className="environment-checkout"
+            groupId="changes"
+            {...(changesMenu.length === 0
+              ? {}
+              : {
+                  titleAction: (
+                    <OctantMenu
+                      items={changesMenu.map(({ value, label, icon }) => ({ value, label, icon }))}
+                      onValueChange={(value) =>
+                        changesMenu.find((entry) => entry.value === value)?.run()
+                      }
+                      selectionMode="action"
+                      trigger={<Ellipsis aria-hidden="true" size={16} />}
+                      triggerClassName="environment-menu-trigger"
+                      triggerLabel="More for changes"
+                      value=""
+                    />
+                  ),
+                })}
+          >
+            <EnvironmentGitGroup
+              {...(freshThreadAction === undefined ? {} : { action: freshThreadAction })}
+              {...(controller.errorMessage === undefined
+                ? {}
+                : { errorMessage: controller.errorMessage })}
+              {...(controller.observation === undefined
+                ? {}
+                : { observation: controller.observation })}
+              {...(props.onOpenChanges === undefined ? {} : { onOpenChanges: props.onOpenChanges })}
+              failureRef={failure}
+              status={controller.status}
+            />
+            {/* The row is its action, as every row that opens a tool is: a
+                text button at its end was the one row action not drawn as the
+                rows' ghost icon control. */}
+            {commitsAhead !== undefined && props.onOpenGit !== undefined ? (
+              <EnvironmentRow
+                icon={Upload}
+                label={`${String(commitsAhead)} ${commitsAhead === 1 ? "commit" : "commits"} to push`}
+                onClick={props.onOpenGit}
+              />
+            ) : offersCommitOrPush ? (
+              <EnvironmentRow icon={Upload} label="Commit or push" onClick={props.onOpenGit} />
+            ) : null}
+            {commitsBehind !== undefined ? (
+              <div className="environment-row environment-row--with-action">
+                <EnvironmentTile icon={Download} />
+                <span className="environment-row__title">
+                  {`${String(commitsBehind)} ${commitsBehind === 1 ? "commit" : "commits"} behind`}
+                </span>
+                {onPull === undefined ? null : (
+                  <OctantButton
+                    className="environment-row__inline-action window-no-drag"
+                    disabled={pulling || props.threadPolicy === "plan"}
+                    onClick={() => void pull()}
+                    size="xs"
+                    type="button"
+                    variant="outline"
+                  >
+                    Pull
+                  </OctantButton>
+                )}
+              </div>
+            ) : null}
+            {pullMessage === undefined ? null : (
+              <p className="environment-row__note" role="status">
+                {pullMessage}
+              </p>
+            )}
+            {backgroundFetchStopped === "auth-failed" ||
+            backgroundFetchStopped === "timeout" ||
+            backgroundFetchStopped === "no-remote-branch" ? (
+              <p className="environment-row__note">
+                {backgroundFetchStopped === "auth-failed"
+                  ? "Background fetch paused: the remote refused Git's credentials."
+                  : backgroundFetchStopped === "timeout"
+                    ? "Background fetch paused: the last fetch took too long."
+                    : "Background fetch paused: the remote could not be found."}
+              </p>
+            ) : null}
+            <EnvironmentThreadIssues issues={props.threadIssues} onOpen={props.onOpenThreadPage} />
+            {(props.linkedIssues?.length ?? 0) > 0 && props.onLinkIssue !== undefined ? (
+              <EnvironmentRow
+                icon={Link}
+                label={`Linked issues (${String(props.linkedIssues?.length ?? 0)})`}
+                onClick={() => setLinkedIssuesOpen(true)}
+              />
+            ) : null}
+            {props.goalClient === undefined ? null : (
+              <EnvironmentGoal
+                client={props.goalClient}
+                refreshKey={
+                  props.latestSettledTurn === undefined
+                    ? undefined
+                    : String(props.latestSettledTurn)
+                }
+                threadId={String(props.tab.threadId)}
+              />
+            )}
+            {props.deliveryOutcome === undefined ||
+            threadVersion === undefined ||
+            props.onExecute === undefined ? null : (
+              <OctantMenu
+                items={CODE_DELIVERY_OUTCOME_OPTIONS.map((option) => ({
+                  value: option.id,
+                  label: option.label,
+                  description: option.detail,
+                  icon: <option.icon aria-hidden="true" size={16} />,
+                }))}
+                onValueChange={(value) => {
+                  const outcomeKind = CODE_DELIVERY_OUTCOME_OPTIONS.find(
+                    (option) => option.id === value,
+                  )?.id;
+                  if (outcomeKind === undefined) return;
+                  void props.onExecute?.({
+                    kind: "confirm-code-delivery-outcome",
+                    threadId: props.tab.threadId,
+                    expectedVersion: threadVersion,
+                    outcomeKind,
+                  });
+                }}
+                trigger={
+                  <>
+                    <EnvironmentTile icon={Target} />
+                    <span className="environment-row__title">Delivers</span>
+                    <span className="environment-row__detail">
+                      {deliveryOutcomeLabel(props.deliveryOutcome)}
+                    </span>
+                    <EnvironmentMenuMark />
+                  </>
+                }
+                triggerClassName="environment-row environment-link"
+                triggerLabel={`Delivers, ${deliveryOutcomeLabel(props.deliveryOutcome)}`}
+                value={props.deliveryOutcome}
+              />
+            )}
+            {offersPullRequest ? (
+              <EnvironmentRow
+                icon={GitPullRequest}
+                label="Create pull request"
+                onClick={props.onCreatePullRequest}
+              />
+            ) : null}
+          </EnvironmentCard>
+        }
+        pullRequests={
+          !showPullRequestsGroup ? null : (
+            <EnvironmentCard
+              caption="Pull requests"
+              {...(prCount > 0 ? { count: prCount } : {})}
+              groupId="pull-requests"
+              {...(prAgeLabel === undefined ? {} : { headerMeta: prAgeLabel })}
+              titleAction={
+                <>
+                  {projectConnectedToGithub && pullRequestClient !== undefined ? (
+                    <OctantButton
+                      aria-label="Refresh pull requests"
+                      className="environment-menu-trigger"
+                      disabled={prRefreshing}
+                      onClick={() => void refreshProjectPullRequests()}
+                      size="icon"
+                      title="Refresh this Project's pull requests"
+                      type="button"
+                      variant="bare"
+                    >
+                      <RefreshCw aria-hidden="true" size={16} />
+                    </OctantButton>
+                  ) : null}
+                  {pullRequestsMenu.length === 0 ? null : (
+                    <OctantMenu
+                      items={pullRequestsMenu.map(({ value, label, icon }) => ({
+                        value,
+                        label,
+                        icon,
+                      }))}
+                      onValueChange={(value) =>
+                        pullRequestsMenu.find((entry) => entry.value === value)?.run()
+                      }
+                      selectionMode="action"
+                      trigger={<Ellipsis aria-hidden="true" size={16} />}
+                      triggerClassName="environment-menu-trigger"
+                      triggerLabel="More for pull requests"
+                      value=""
+                    />
+                  )}
+                </>
+              }
+            >
+              {prCount === 0 ? (
+                <p className="environment-pull-requests__empty">None</p>
+              ) : (
+                <EnvironmentThreadPullRequests
+                  hideCaption
+                  onOpen={props.onOpenThreadPullRequest}
+                  onOpenExternal={props.onOpenThreadPage}
+                  onOpenOnGithub={props.onOpenThreadPullRequestOnGithub}
+                  repositoryHost={
+                    props.project === undefined
+                      ? undefined
+                      : projectRepositoryHost([props.project], String(props.project.id))
+                  }
+                  summaries={props.threadPullRequests}
                   threadId={props.tab.threadId}
-                  workerProviderInstanceId={props.workerProviderInstanceId}
+                />
+              )}
+            </EnvironmentCard>
+          )
+        }
+        running={
+          <>
+            {props.agentRunClient === undefined ? null : (
+              <EnvironmentSubagents
+                client={props.agentRunClient}
+                {...(props.onOpenAgents === undefined ? {} : { onOpenAgents: props.onOpenAgents })}
+                threadId={String(props.tab.threadId)}
+              />
+            )}
+            {props.automationClient === undefined || props.project === undefined ? null : (
+              <EnvironmentRoutines
+                client={props.automationClient}
+                mode="code"
+                {...(props.onOpenRoutine === undefined
+                  ? {}
+                  : { onOpenRoutine: props.onOpenRoutine })}
+                {...(props.coordinator === true ? { coordinator: true } : {})}
+                projectId={String(props.project.id)}
+                threadId={String(props.tab.threadId)}
+              />
+            )}
+            {serversShown ? (
+              <EnvironmentGroup
+                icon={HostTower}
+                onOpenChange={setServersOpen}
+                open={
+                  serversOpen ?? (serversFailed || (runningServerCounts?.currentCheckout ?? 0) > 0)
+                }
+                {...(localServers.snapshot === undefined
+                  ? {}
+                  : {
+                      summary: serverSummary(runningServerCounts),
+                    })}
+                title="Local servers"
+              >
+                <LocalServersGroup
+                  controller={localServers}
+                  {...(props.onOpenLocalServer === undefined
+                    ? {}
+                    : { onOpenTarget: props.onOpenLocalServer })}
+                  {...(props.onCopyLocalServerUrl === undefined
+                    ? {}
+                    : { onCopyUrl: props.onCopyLocalServerUrl })}
+                />
+              </EnvironmentGroup>
+            ) : null}
+            <ThreadActivityEnvironment />
+          </>
+        }
+        context={
+          <>
+            {(props.sources?.length ?? 0) === 0 ? null : (
+              <EnvironmentGroup
+                icon={Paperclip}
+                title="Sources"
+                summary={String(props.sources?.length ?? 0)}
+                defaultOpen
+              >
+                <CodeAttachmentGallery
+                  attachments={props.sources ?? []}
+                  threadId={props.tab.threadId}
+                  {...(props.sourceClient === undefined ? {} : { client: props.sourceClient })}
                 />
               </EnvironmentGroup>
             )}
@@ -938,9 +1116,31 @@ export function CodeThreadEnvironment(props: CodeThreadEnvironmentProps) {
                   : { onOpenUsageDashboard: props.onOpenUsageDashboard })}
               />
             )}
-          </EnvironmentCard>
-        </div>
-      </ThreadEnvironmentPanel>
+          </>
+        }
+        mode="code"
+        summary={{
+          identity: projection.identity,
+          ...(readyObservation === undefined
+            ? {}
+            : {
+                branch:
+                  readyObservation.branch.kind === "named"
+                    ? readyObservation.branch.name
+                    : `Detached ${readyObservation.branch.oid.slice(0, 7)}`,
+                changes: readyObservation.changes,
+                path: readyObservation.worktreeRoot,
+                checkout:
+                  readyObservation.workingFolder?.kind === "extra"
+                    ? "Shared folder"
+                    : readyObservation.worktreeRoot === readyObservation.repositoryRoot
+                      ? "Main checkout"
+                      : "Worktree",
+              }),
+          ...(workingDirectory === undefined ? {} : { workingLocation: String(workingDirectory) }),
+          ...(runningServerCounts === undefined ? {} : { runningServerCounts }),
+        }}
+      />
       <div className="code-thread-environment__content">
         <CodeCheckoutProvider
           {...(observed === undefined ? {} : { observation: observed })}
@@ -984,6 +1184,31 @@ export function CodeThreadEnvironment(props: CodeThreadEnvironmentProps) {
           onSwitch={switchBranchRequest}
         />
       ) : null}
+      {prReviewSettingsOpen && props.pullRequestReviewClient !== undefined ? (
+        <OctantDialog
+          label="Pull request review settings"
+          onClose={() => setPrReviewSettingsOpen(false)}
+          open
+        >
+          <ThreadPullRequestReviewerSection
+            client={props.pullRequestReviewClient}
+            providerSnapshot={props.providerSnapshot}
+            threadId={props.tab.threadId}
+            workerProviderInstanceId={props.workerProviderInstanceId}
+          />
+        </OctantDialog>
+      ) : null}
+      {deliveryOpen && props.shipClient !== undefined ? (
+        <OctantDialog label="Delivery destinations" onClose={() => setDeliveryOpen(false)} open>
+          <Suspense fallback={null}>
+            <ShipPanel
+              allowConfiguration
+              client={props.shipClient}
+              threadId={String(props.tab.threadId)}
+            />
+          </Suspense>
+        </OctantDialog>
+      ) : null}
     </div>
   );
 }
@@ -995,33 +1220,16 @@ function deliveryOutcomeLabel(outcome: CodeDeliveryOutcomeKind): string {
   );
 }
 
-/**
- * What the Changes section says when folded: the counts its head already
- * shows, "Clean", or a word for a repository that cannot be read. Nothing
- * while the first read is out.
- */
-function changesSummary(
-  status: ReturnType<typeof useCodeEnvironmentController>["status"],
-  observation: ReturnType<typeof useCodeEnvironmentController>["observation"],
-  pullRequests: number,
-): string | undefined {
-  const changes = changesFigure(status, observation);
-  if (changes === undefined || pullRequests === 0) return changes;
-  return `${changes} \u00b7 ${String(pullRequests)} ${pullRequests === 1 ? "PR" : "PRs"}`;
-}
-
-function changesFigure(
-  status: ReturnType<typeof useCodeEnvironmentController>["status"],
-  observation: ReturnType<typeof useCodeEnvironmentController>["observation"],
-): string | undefined {
-  if (status === "error") return "Unavailable";
-  if (observation === undefined) return undefined;
-  if (observation.status !== "ready") return "Unavailable";
-  if (observation.changes === "clean") return "Clean";
-  if (observation.insertions === undefined || observation.deletions === undefined) {
-    return "Uncommitted";
-  }
-  return `+${observation.insertions.toLocaleString("en")} \u2212${observation.deletions.toLocaleString("en")}`;
+function compactRefreshAge(refreshedAt: string | undefined): string | undefined {
+  if (refreshedAt === undefined) return undefined;
+  const parsed = Date.parse(refreshedAt);
+  if (!Number.isFinite(parsed)) return undefined;
+  const minutes = Math.max(0, Math.floor((Date.now() - parsed) / 60_000));
+  if (minutes < 1) return "now";
+  if (minutes < 60) return `${String(minutes)}m`;
+  const hours = Math.floor(minutes / 60);
+  if (hours < 24) return `${String(hours)}h`;
+  return `${String(Math.floor(hours / 24))}d`;
 }
 
 function serverSummary(

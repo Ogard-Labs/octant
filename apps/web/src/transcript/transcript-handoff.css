@@ -75,6 +75,12 @@
   white-space: nowrap;
 }
 
+/* An end that names its account beside the model needs room for both: at the
+   model's own 24ch, "Claude Code (Work) · Claude Opus 4" lost its model. */
+.transcript-handoff__model--account {
+  max-width: 48ch;
+}
+
 .transcript-handoff__note {
   margin: 0;
   max-width: 64ch;

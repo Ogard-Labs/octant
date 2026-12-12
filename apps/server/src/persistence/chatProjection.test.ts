@@ -15,6 +15,7 @@ import {
   AGENT_RESULT_STEERED,
   AGENT_RESULT_STEERING_AGGREGATE_TYPE,
 } from "../agentRun/agentResultSteeredRecord";
+import { journalHelperQuestionSteered } from "../agentRun/helperQuestionSteeredRecord";
 import { Journal } from "./journal";
 import { applyMigrations, MIGRATIONS } from "./migrations";
 import { rebuildProjection } from "./projection";
@@ -638,6 +639,106 @@ describe("ChatProjection", () => {
 
     expect(
       readChatThreadView(connection, decodeChatThreadId(ids.thread))?.turns[0]?.steeredResults,
+    ).toEqual(expected);
+    connection.close();
+  });
+
+  it("shows a helper's question steered into a running turn, journaled through the host's own event registry", () => {
+    const connection = openConnection();
+    const store = journal(connection);
+    const { projection } = chatRuntime();
+    const runId = "82000000-0000-4000-8000-000000000060";
+    const requestId = "82000000-0000-4000-8000-000000000061";
+    let next = 0;
+    const steer = () =>
+      journalHelperQuestionSteered(store, {
+        threadId: ids.thread as never,
+        turnKey: ids.turn,
+        runId: runId as never,
+        requestId,
+        steeredAt: now,
+        uuid: () => `82000000-0000-4000-8000-0000000001${String(next++).padStart(2, "0")}`,
+        actorId: ids.actor,
+      });
+    store.append({
+      aggregate: { aggregateType: "chat-thread", aggregateId: ids.thread },
+      expectedVersion: 0,
+      events: [pending("chat.thread-created@1", { kind: "thread-created", thread: thread() })],
+    });
+    const attempt = {
+      id: ids.attempt,
+      turnId: ids.turn,
+      threadId: ids.thread,
+      providerInstanceId: ids.provider,
+      providerSessionId: ids.session,
+      modelId: "model-a",
+      contextManifestId: ids.manifest,
+      outcome: "streaming",
+      responseRefs: [],
+      citationIds: [],
+      createdAt: now,
+      updatedAt: now,
+    };
+    store.append(
+      {
+        aggregate: { aggregateType: "chat-thread", aggregateId: ids.thread },
+        expectedVersion: 1,
+        events: [
+          pending("chat.turn-created@1", {
+            kind: "turn-created",
+            turn: {
+              id: ids.turn,
+              threadId: ids.thread,
+              sequence: 1,
+              userMessageRef: {
+                contentId: ids.content,
+                digest: digest("delegate it"),
+                byteLength: "delegate it".length,
+              },
+              attachmentIds: [],
+              attempts: [attempt],
+              createdAt: now,
+            },
+          }),
+        ],
+      },
+      {
+        beforeEvents(inner) {
+          writeChatContent(inner, {
+            contentId: ids.content,
+            threadId: ids.thread,
+            role: "user",
+            body: "delegate it",
+            digest: digest("delegate it"),
+            byteLength: "delegate it".length,
+          });
+        },
+      },
+    );
+    steer();
+    // The turn ends after the result entered it; the card stays.
+    store.append({
+      aggregate: { aggregateType: "chat-thread", aggregateId: ids.thread },
+      expectedVersion: 2,
+      events: [
+        pending("chat.attempt-updated@1", {
+          kind: "attempt-updated",
+          attempt: { ...attempt, outcome: "completed" },
+        }),
+      ],
+    });
+    // The same delivery read again shows once.
+    steer();
+
+    const expected = [{ runId, requestId, steeredAt: now }];
+    expect(
+      readChatThreadView(connection, decodeChatThreadId(ids.thread))?.turns[0]?.steeredQuestions,
+    ).toEqual(expected);
+
+    rebuildProjection({ connection, journal: store, projection, clock: () => now });
+
+    expect(
+      readChatThreadView(connection, decodeChatThreadId(ids.thread))?.turns[0]?.steeredQuestions,
     ).toEqual(expected);
     connection.close();
   });
@@ -1941,6 +2042,8 @@ describe("ChatProjection", () => {
         readonly supersedes?: ReadonlyMap<number, number>;
         /** Turns whose attempt stopped waiting on a spent usage limit. */
         readonly limitedAt?: ReadonlySet<number>;
+        /** Turns whose attempt ended in another outcome than completed. */
+        readonly outcomeAt?: ReadonlyMap<number, "failed" | "interrupted" | "cancelled">;
         readonly bodyOf?: (index: number) => string;
         readonly replyOf?: (index: number) => string;
       } = {},
@@ -1985,7 +2088,7 @@ describe("ChatProjection", () => {
                       contextManifestId: ids.manifest,
                       ...(options.limitedAt?.has(index) === true
                         ? { outcome: "waiting", usageLimit: { kind: "exhausted" } }
-                        : { outcome: "completed" }),
+                        : { outcome: options.outcomeAt?.get(index) ?? "completed" }),
                       responseRefs: [
                         {
                           contentId: contentId(index, "assistant"),
@@ -2061,6 +2164,9 @@ describe("ChatProjection", () => {
       const connection = seedThread(3, { limitedAt: new Set([2]) });
 
       expect(limitedRead(connection).limited).toEqual({});
+      expect(readChatNavigation(connection)[0]?.stoppedAttemptId).toBe(
+        "85000000-0000-4000-8000-000000000002",
+      );
       connection.close();
     });
 
@@ -2089,6 +2195,124 @@ describe("ChatProjection", () => {
 
       expect(limitedRead(connection).limited).toEqual({});
       connection.close();
+    });
+
+    const latestTurnFailed = (connection: SqliteConnection) =>
+      readChatNavigation(connection)[0]?.latestTurnFailed;
+
+    it("says a thread's latest turn failed, and which attempt, until a retry or a later turn replaces it", () => {
+      const failedLast = seedThread(3, { outcomeAt: new Map([[2, "failed"]]) });
+      expect(readChatNavigation(failedLast)[0]).toMatchObject({
+        latestTurnFailed: true,
+        stoppedAttemptId: "85000000-0000-4000-8000-000000000002",
+      });
+      // A retry appends a newer attempt to the same turn.
+      const retryWith = (id: string, outcome: string) => {
+        const turn = JSON.parse(
+          (
+            failedLast
+              .prepare("SELECT turn_json FROM chat_turn_projection WHERE turn_id = ?")
+              .get(turnId(2)) as { readonly turn_json: string }
+          ).turn_json,
+        ) as { attempts: Array<Record<string, unknown>> };
+        const retry = { ...turn.attempts[0], id, outcome };
+        failedLast
+          .prepare(
+            "UPDATE chat_turn_projection SET turn_json = json_insert(turn_json, '$.attempts[#]', json(?)) WHERE turn_id = ?",
+          )
+          .run(JSON.stringify(retry), turnId(2));
+        failedLast
+          .prepare(
+            `INSERT INTO chat_attempt_projection
+               (attempt_id, turn_id, thread_id, schema_version, attempt_json, aggregate_version, last_sequence)
+             SELECT ?, turn_id, thread_id, schema_version, json(?), aggregate_version, last_sequence
+             FROM chat_attempt_projection WHERE attempt_id = ?`,
+          )
+          .run(id, JSON.stringify(retry), "85000000-0000-4000-8000-000000000002");
+      };
+      // A retry that fails again is a new stop, named by its own attempt.
+      retryWith("85000000-0000-4000-8000-000000000098", "failed");
+      expect(readChatNavigation(failedLast)[0]).toMatchObject({
+        latestTurnFailed: true,
+        stoppedAttemptId: "85000000-0000-4000-8000-000000000098",
+      });
+      retryWith("85000000-0000-4000-8000-000000000099", "completed");
+      expect(latestTurnFailed(failedLast)).toBeUndefined();
+      expect(readChatNavigation(failedLast)[0]).not.toHaveProperty("stoppedAttemptId");
+      failedLast.close();
+
+      const passed = seedThread(3, { outcomeAt: new Map([[1, "failed"]]) });
+      expect(latestTurnFailed(passed)).toBeUndefined();
+      passed.close();
+
+      // The failed turn 1 was edited (turn 2) and the edit rewound: turn 0 is
+      // the newest active turn, and the failure is no longer in the thread.
+      const editedAway = seedThread(3, {
+        outcomeAt: new Map([[1, "failed"]]),
+        supersedes: new Map([[2, 1]]),
+      });
+      editedAway
+        .prepare(
+          "UPDATE chat_turn_projection SET turn_json = json_set(turn_json, '$.rewound', json(?)) WHERE turn_id = ?",
+        )
+        .run(
+          JSON.stringify({ rewindId: "86000000-0000-4000-8000-000000000002", rewoundAt: now }),
+          turnId(2),
+        );
+      expect(latestTurnFailed(editedAway)).toBeUndefined();
+      editedAway.close();
+
+      // A rewound edit after two failed turns leaves neither passed; the
+      // newest failure is the current stop.
+      const twoFailed = seedThread(4, {
+        outcomeAt: new Map([
+          [1, "failed"],
+          [2, "failed"],
+        ]),
+        supersedes: new Map([[3, 0]]),
+      });
+      twoFailed
+        .prepare(
+          "UPDATE chat_turn_projection SET turn_json = json_set(turn_json, '$.rewound', json(?)) WHERE turn_id = ?",
+        )
+        .run(
+          JSON.stringify({ rewindId: "86000000-0000-4000-8000-000000000003", rewoundAt: now }),
+          turnId(3),
+        );
+      expect(readChatNavigation(twoFailed)[0]?.stoppedAttemptId).toBe(
+        "85000000-0000-4000-8000-000000000002",
+      );
+      twoFailed.close();
+    });
+
+    it("says nothing of failure for an interrupted, cancelled, completed or copied latest turn", () => {
+      for (const outcome of ["interrupted", "cancelled"] as const) {
+        const connection = seedThread(2, { outcomeAt: new Map([[1, outcome]]) });
+        expect(latestTurnFailed(connection)).toBeUndefined();
+        connection.close();
+      }
+      const completed = seedThread(2);
+      expect(latestTurnFailed(completed)).toBeUndefined();
+      completed.close();
+
+      // A branch carries its source's turns; one that failed there is a copy.
+      const branch = seedThread(2, { outcomeAt: new Map([[1, "failed"]]) });
+      branch
+        .prepare(
+          "UPDATE chat_thread_projection SET thread_json = json_set(thread_json, '$.branchedFrom', json(?))",
+        )
+        .run(
+          JSON.stringify({
+            threadId: "87000000-0000-4000-8000-000000000001",
+            turnId: "87000000-0000-4000-8000-000000000002",
+            sourceVersion: 4,
+            carriedTurnCount: 2,
+            omittedAttachmentCount: 0,
+            branchedAt: now,
+          }),
+        );
+      expect(latestTurnFailed(branch)).toBeUndefined();
+      branch.close();
     });
 
     it("opens on the newest active turns without reading earlier message bodies", () => {

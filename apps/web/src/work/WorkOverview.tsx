@@ -21,7 +21,7 @@ import type {
 } from "@octant/contracts";
 import type { WorkProjectStatus, WorkStatusDatedItem } from "@octant/contracts/work-project-status";
 import type { CreateHostViewScope, PickerGroup, ModelPickerSelection } from "@octant/domain";
-import { CalendarClock, FolderOpen, ShieldCheck } from "../ui/icons";
+import { CalendarClock, Folder, ShieldCheck } from "../ui/icons";
 import {
   useContext,
   useRef,
@@ -76,6 +76,8 @@ export interface WorkOverviewModel {
 }
 
 export interface WorkOverviewProps {
+  /** Work Project coordinator designation, workers, and pending proposals. */
+  readonly coordinator?: ReactNode;
   /** Authoritative research provenance surface, composed by the workspace. */
   readonly research?: ReactNode;
   readonly createStarterArtifactAvailable?: boolean;
@@ -263,19 +265,19 @@ export function WorkOverview(props: WorkOverviewProps) {
           {props.projectName === undefined ? null : (
             <span className="work-overview__context-item">
               {props.projectId === undefined ? (
-                <FolderOpen aria-hidden="true" size={12} />
+                <Folder aria-hidden="true" size={16} />
               ) : (
                 <ProjectIcon
-                  fallback={<FolderOpen aria-hidden="true" size={12} />}
+                  fallback={<Folder aria-hidden="true" size={16} />}
                   projectId={String(props.projectId)}
-                  size={12}
+                  size={16}
                 />
               )}
               <span>{props.projectName}</span>
             </span>
           )}
           <span className="work-overview__context-item">
-            <ShieldCheck aria-hidden="true" size={12} />
+            <ShieldCheck aria-hidden="true" size={16} />
             <span>Confined to this Project</span>
           </span>
           {props.onSelectProvider === undefined ? null : (
@@ -384,6 +386,8 @@ export function WorkOverview(props: WorkOverviewProps) {
         })}
       </div>
 
+      {props.coordinator}
+
       {props.research}
 
       {createStarterArtifactAvailable ? (
@@ -467,7 +471,7 @@ function WorkStatusCard({ status }: { readonly status: WorkProjectStatus }) {
       {due.length === 0 ? null : (
         <div className="work-status__due" role="status">
           <h3>
-            <CalendarClock aria-hidden="true" size={14} />
+            <CalendarClock aria-hidden="true" size={16} />
             Follow-ups due
           </h3>
           <ul className="surface-list work-overview__items">

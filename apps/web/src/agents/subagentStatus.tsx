@@ -1,9 +1,6 @@
-import { AlertTriangle, CircleCheck, PauseCircle } from "../ui/icons";
+import { TriangleAlert, CircleCheck, CirclePause } from "../ui/icons";
 import { OctantSpinner } from "../ui/base/OctantSpinner";
-import {
-  isActiveAgentHierarchyStatus,
-  type AgentHierarchyInputEntry,
-} from "./buildAgentHierarchyModel";
+import { isActiveAgentHierarchyStatus } from "./buildAgentHierarchyModel";
 
 /**
  * The four shapes a subagent's state takes on screen. Every one of them is
@@ -47,11 +44,6 @@ export function subagentRoleWord(role: string): string {
   return ROLE_WORDS[role] ?? role;
 }
 
-/** The model the host actually ran, when it reported a route. */
-export function subagentModel(entry: AgentHierarchyInputEntry): string | undefined {
-  return entry.route?.executionModelId;
-}
-
 /**
  * How long a subagent has been in its current state, compactly: "12s",
  * "4m", "2h". The summary carries no start time, only `updatedAt`, which the
@@ -70,8 +62,8 @@ export function subagentElapsedLabel(since: string, now: number): string {
 export function SubagentStatusIcon(props: { readonly lifecycleStatus: string }) {
   const phase = subagentPhase(props.lifecycleStatus);
   if (phase === "working") {
-    return <OctantSpinner className="subagent-status-icon" size={14} />;
+    return <OctantSpinner className="subagent-status-icon" size={16} />;
   }
-  const Icon = phase === "waiting" ? PauseCircle : phase === "done" ? CircleCheck : AlertTriangle;
-  return <Icon aria-hidden="true" className="subagent-status-icon" size={14} />;
+  const Icon = phase === "waiting" ? CirclePause : phase === "done" ? CircleCheck : TriangleAlert;
+  return <Icon aria-hidden="true" className="subagent-status-icon" size={16} />;
 }

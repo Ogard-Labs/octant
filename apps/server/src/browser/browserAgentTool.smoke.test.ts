@@ -5,8 +5,9 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { createServer, type Server } from "node:http";
 import type { AddressInfo } from "node:net";
-import { inflateSync } from "node:zlib";
 import { decodeBrowserFlow } from "@octant/contracts";
+import { decodePairedBrowserLeaseId } from "@octant/contracts/paired-browser-control";
+import { isBrowserRecordingPoster } from "@octant/domain";
 import type {
   BrowserAccessibilityAudit,
   BrowserContextId,
@@ -21,7 +22,11 @@ import { createBrowserAppManagedTools } from "./browserAppManagedTools";
 import { BrowserFlowRecorder, type BrowserFlowToolPort } from "./browserFlows";
 import { BrowserAutomationService, type BrowserFlowCustody } from "./browserAutomationService";
 import { BrowserFlowRuns } from "./browserFlowRuns";
-import { createPlaywrightBrowserRuntime, headlessBrowserLaunch } from "./playwrightBrowserRuntime";
+import {
+  createPlaywrightBrowserRuntime,
+  headlessBrowserLaunch,
+  type PlaywrightPagePort,
+} from "./playwrightBrowserRuntime";
 
 /**
  * The agent's Browser tool, end to end: the tool executor, the server's
@@ -85,6 +90,31 @@ const pages: Record<string, string> = {
       <button type="submit">Continue</button>
     </form>
     <script>document.getElementById("f").addEventListener("submit", (e) => { e.preventDefault(); document.title = "Submitted"; });</script>`,
+  "/held": `<!doctype html><title>Held</title>
+    <style>body{margin:0}</style>
+    <input id="field" style="position:absolute;left:0;top:0;width:100%;height:100px;font-size:40px"
+      oninput="document.title='typed:'+this.value">
+    <a id="next" href="/held-next" style="position:absolute;left:0;top:300px;width:100%;height:100px;display:block">Next</a>`,
+  "/held-opener": `<!doctype html><title>Held opener</title>
+    <style>body{margin:0}</style>
+    <a id="open" href="/held" target="_blank" style="position:absolute;left:0;top:0;width:100%;height:200px;display:block">Open</a>`,
+  "/held-next": `<!doctype html><title>Held next</title>
+    <style>body{margin:0;height:5000px}</style>
+    <script>
+      // The title carries what reached the page, so a failed scroll's message
+      // says which events arrived and from which browser.
+      const seen = { touchstart: 0, touchmove: 0, wheel: 0, scroll: 0 };
+      const browser = (navigator.userAgent.match(/(Headless)?Chrome\\/[\\d.]+/) ?? ["unknown"])[0];
+      const report = () =>
+        JSON.stringify({ ...seen, scrollY, browser, maxTouchPoints: navigator.maxTouchPoints });
+      document.title = "Held next " + report();
+      for (const kind of Object.keys(seen))
+        addEventListener(kind, () => {
+          seen[kind] += 1;
+          document.title = seen.scroll > 0 ? "scrolled:" + (scrollY > 0) : "Held next " + report();
+        }, { passive: true });
+    </script>
+    <p>Next page</p>`,
   "/form": `<!doctype html><title>Form</title>
     <h1>Order</h1>
     <p>Pick a size and press Save.</p>
@@ -174,7 +204,8 @@ const pages: Record<string, string> = {
     <a id="elf" href="/dl/notes.txt">Notes</a>
     <a id="pe" href="/dl/readme.txt">Readme</a>
     <a id="big" href="/dl/big.bin">Big</a>
-    <a id="again" href="/dl/report.pdf?again">Again</a>`,
+    <a id="again" href="/dl/report.pdf?again">Again</a>
+    <a id="tab" href="/dl/report.pdf?tab" target="_blank">Report in a new tab</a>`,
   "/inner": `<!doctype html><title>Inner</title>
     <label for="q">Query</label><input id="q">
     <button onclick="top.document.title = 'Found ' + document.getElementById('q').value">Find</button>`,
@@ -186,6 +217,8 @@ const pages: Record<string, string> = {
   "/pub-b": `<!doctype html><title>Public B</title><p>Public page B</p>`,
   "/pub-link-red": `<!doctype html><title>Public link</title><p>Public linked page</p>
     <a id="go" href="/red-local">Go local</a>`,
+  "/pub-link-tab": `<!doctype html><title>Public tab link</title><p>Public page with a new-tab link</p>
+    <a id="tab" href="/pub-b" target="_blank">Page B in a new tab</a>`,
   "/local-next": `<!doctype html><title>Local next</title><p>Local next page</p>
     <a id="deeper" href="/local-redir">Deeper</a>`,
   "/local-deep": `<!doctype html><title>Local deep</title><p>Local deep page</p>
@@ -239,6 +272,159 @@ const localRuntime = createPlaywrightBrowserRuntime({
   launch: headlessBrowserLaunch([
     "--host-resolver-rules=MAP *.octant.test 127.0.0.1,MAP *.elsewhere.test 127.0.0.1",
   ]),
+});
+/**
+ * The local runtime with an action's wait for its navigation far longer than
+ * a test may run: an action that finishes at all was released by its
+ * navigation's own outcome, not by the bound.
+ */
+const patientLocalRuntime = createPlaywrightBrowserRuntime({
+  launch: headlessBrowserLaunch([
+    "--host-resolver-rules=MAP *.octant.test 127.0.0.1,MAP *.elsewhere.test 127.0.0.1",
+  ]),
+  downloadNavigationWaitMs: 120_000,
+});
+/**
+ * A runtime whose browser reports each download late, as a busy machine does:
+ * the link's navigation has ended and the page has gone quiet before the
+ * download is reported. The delay is longer than the page's quiet window and
+ * shorter than an action's wait for its navigation. Each page's own `on` is
+ * wrapped in place, so the runtime still sees the same page and frame objects.
+ */
+const LATE_DOWNLOAD_MS = 400;
+const lateDownloadRuntime = createPlaywrightBrowserRuntime({
+  launch: async (executablePath, onProcessStarted) => {
+    // A new tab to this computer is refused, so the new-tab case opens its
+    // page under a public-looking name that resolves here.
+    const browser = await headlessBrowserLaunch([
+      "--host-resolver-rules=MAP *.octant.test 127.0.0.1",
+    ])(executablePath, onProcessStarted);
+    // The context reports a page before `newPage` resolves, so both paths
+    // see it; each page is wrapped once.
+    const wrapped = new WeakSet<PlaywrightPagePort>();
+    const reportLate = (page: PlaywrightPagePort): PlaywrightPagePort => {
+      const on = page.on?.bind(page);
+      if (on === undefined || wrapped.has(page)) return page;
+      wrapped.add(page);
+      page.on = ((event: string, listener: (...args: ReadonlyArray<unknown>) => void) =>
+        on(
+          event as "download",
+          event === "download"
+            ? (...args: ReadonlyArray<unknown>) =>
+                void setTimeout(() => listener(...args), LATE_DOWNLOAD_MS)
+            : (listener as never),
+        )) as NonNullable<PlaywrightPagePort["on"]>;
+      return page;
+    };
+    const newContext = browser.newContext.bind(browser);
+    browser.newContext = async (options) => {
+      const context = await newContext(options);
+      context.on("page", reportLate);
+      const newPage = context.newPage.bind(context);
+      context.newPage = async () => reportLate(await newPage());
+      return context;
+    };
+    return browser;
+  },
+});
+/**
+ * A runtime whose browser answers a question about a tab slowly, as a busy
+ * machine's does: a new tab's first request is judged, and noted for the
+ * download it may become, only after the page that opened it went quiet.
+ */
+const SLOW_TARGET_INFO_MS = 400;
+const slowJudgingRuntime = createPlaywrightBrowserRuntime({
+  launch: async (executablePath, onProcessStarted) => {
+    const browser = await headlessBrowserLaunch([
+      "--host-resolver-rules=MAP *.octant.test 127.0.0.1",
+    ])(executablePath, onProcessStarted);
+    const newBrowserSession = browser.newBrowserCDPSession?.bind(browser);
+    if (newBrowserSession !== undefined) {
+      browser.newBrowserCDPSession = async () => {
+        const session = await newBrowserSession();
+        const send = session.send.bind(session);
+        session.send = async (method, parameters) => {
+          if (method === "Target.getTargetInfo") {
+            await new Promise((resolve) => setTimeout(resolve, SLOW_TARGET_INFO_MS));
+          }
+          return send(method, parameters);
+        };
+        return session;
+      };
+    }
+    return browser;
+  },
+});
+/**
+ * A runtime whose recording encoder page has a video encoder that does not
+ * take VP9, as some Browsers' does not: the recording must fall back to VP8.
+ * Only the encoder's own context (the one opened with no network) is changed.
+ */
+const vp8OnlyRuntime = createPlaywrightBrowserRuntime({
+  launch: async (executablePath, onProcessStarted) => {
+    const browser = await headlessBrowserLaunch([])(executablePath, onProcessStarted);
+    const newContext = browser.newContext.bind(browser);
+    browser.newContext = async (options) => {
+      const context = await newContext(options);
+      const addInitScript: unknown = Reflect.get(context, "addInitScript");
+      if (options?.offline === true && typeof addInitScript === "function") {
+        await Reflect.apply(addInitScript, context, [
+          `{
+            const supported = VideoEncoder.isConfigSupported.bind(VideoEncoder);
+            VideoEncoder.isConfigSupported = (config) =>
+              config.codec.startsWith("vp09")
+                ? Promise.resolve({ supported: false, config })
+                : supported(config);
+          }`,
+        ]);
+      }
+      return context;
+    };
+    return browser;
+  },
+});
+/**
+ * The top-left pixel of every frame the recording encoder takes, in order: a
+ * runtime whose encoder page reports each frame's corner before encoding it,
+ * so a test can tell which page each kept frame showed. Only the encoder's own
+ * context (the one opened with no network) is changed.
+ */
+const encodedCorners: Array<readonly [number, number, number]> = [];
+const cornerRuntime = createPlaywrightBrowserRuntime({
+  launch: async (executablePath, onProcessStarted) => {
+    const browser = await headlessBrowserLaunch([])(executablePath, onProcessStarted);
+    const newContext = browser.newContext.bind(browser);
+    browser.newContext = async (options) => {
+      const context = await newContext(options);
+      const exposeFunction: unknown = Reflect.get(context, "exposeFunction");
+      const addInitScript: unknown = Reflect.get(context, "addInitScript");
+      if (
+        options?.offline === true &&
+        typeof exposeFunction === "function" &&
+        typeof addInitScript === "function"
+      ) {
+        await Reflect.apply(exposeFunction, context, [
+          "octantEncodedCorner",
+          (corner: readonly [number, number, number]) => void encodedCorners.push(corner),
+        ]);
+        await Reflect.apply(addInitScript, context, [
+          `{
+            const encode = VideoEncoder.prototype.encode;
+            VideoEncoder.prototype.encode = function (frame, options) {
+              const canvas = new OffscreenCanvas(1, 1);
+              const drawing = canvas.getContext("2d");
+              drawing.drawImage(frame, 0, 0, 1, 1, 0, 0, 1, 1);
+              const [red, green, blue] = drawing.getImageData(0, 0, 1, 1).data;
+              void globalThis.octantEncodedCorner([red, green, blue]);
+              return encode.call(this, frame, options);
+            };
+          }`,
+        ]);
+      }
+      return context;
+    };
+    return browser;
+  },
 });
 const available = await runtime.available();
 let server: Server;
@@ -507,33 +693,17 @@ beforeAll(async () => {
 }, 120_000);
 
 afterAll(async () => {
-  await Promise.all([runtime.closeAll(), localRuntime.closeAll()]);
+  await Promise.all([
+    runtime.closeAll(),
+    localRuntime.closeAll(),
+    lateDownloadRuntime.closeAll(),
+    slowJudgingRuntime.closeAll(),
+    vp8OnlyRuntime.closeAll(),
+    cornerRuntime.closeAll(),
+    patientLocalRuntime.closeAll(),
+  ]);
   await new Promise((resolve) => server.close(resolve));
 });
-
-/**
- * The colour of each animation frame's top-left pixel. Whatever filter a row
- * uses, the first pixel of the first row is stored as it is, so inflating a
- * frame's data is enough to read it.
- */
-function apngCorners(dataUrl: string): ReadonlyArray<readonly [number, number, number]> {
-  const bytes = Buffer.from(dataUrl.slice(dataUrl.indexOf(",") + 1), "base64");
-  const frames: Buffer[][] = [];
-  let offset = 8;
-  while (offset + 12 <= bytes.length) {
-    const length = bytes.readUInt32BE(offset);
-    const type = bytes.toString("ascii", offset + 4, offset + 8);
-    const data = bytes.subarray(offset + 8, offset + 8 + length);
-    if (type === "fcTL") frames.push([]);
-    if (type === "IDAT") frames.at(-1)?.push(data);
-    if (type === "fdAT") frames.at(-1)?.push(data.subarray(4));
-    offset += 12 + length;
-  }
-  return frames.map((parts) => {
-    const pixels = inflateSync(Buffer.concat(parts));
-    return [pixels[1] ?? 0, pixels[2] ?? 0, pixels[3] ?? 0] as const;
-  });
-}
 
 function agentTool(
   options: {
@@ -1518,14 +1688,19 @@ describe.skipIf(!available)("the agent's Browser tool on a real page", () => {
     await tool.stop();
   });
 
-  it("records a batch as an animated PNG the thread keeps, and never a page with a credential field", async () => {
-    const kept: Array<{ readonly dataUrl: string; readonly recording?: unknown }> = [];
+  it("records a batch as a WebM video the thread keeps, and under Strict never a page with a credential field", async () => {
+    const kept: Array<{
+      readonly dataUrl: string;
+      readonly recording?: unknown;
+      readonly poster?: string;
+    }> = [];
     const tool = agentTool({
       captures: {
         keep: async (input) => {
           kept.push({
             dataUrl: input.dataUrl,
             ...(input.recording === undefined ? {} : { recording: input.recording }),
+            ...(input.poster === undefined ? {} : { poster: input.poster }),
           });
           return {
             status: "kept",
@@ -1553,14 +1728,16 @@ describe.skipIf(!available)("the agent's Browser tool on a real page", () => {
     expect(recording).toMatchObject({ captureId: expect.any(String) });
     expect(Number(recording?.frames)).toBeGreaterThanOrEqual(2);
     expect(Number(recording?.durationMs)).toBeGreaterThan(0);
-    // The file is an animated PNG with as many frames as the answer says,
-    // each no wider or taller than a recording's edge.
+    // The file is a WebM video the Browser's own encoder made, VP9 or VP8.
     const bytes = Buffer.from(kept[0]?.dataUrl.split(",")[1] ?? "", "base64");
-    expect(kept[0]?.dataUrl.startsWith("data:image/png;base64,")).toBe(true);
-    const actl = bytes.indexOf("acTL");
-    expect(actl).toBeGreaterThan(0);
-    expect(bytes.readUInt32BE(actl + 4)).toBe(recording?.frames);
-    expect(Math.max(bytes.readUInt32BE(16), bytes.readUInt32BE(20))).toBeLessThanOrEqual(1_280);
+    expect(kept[0]?.dataUrl.startsWith("data:video/webm;base64,")).toBe(true);
+    expect([...bytes.subarray(0, 4)]).toEqual([0x1a, 0x45, 0xdf, 0xa3]);
+    expect(bytes.subarray(0, 64).includes(Buffer.from("webm"))).toBe(true);
+    expect(bytes.includes(Buffer.from("V_VP9")) || bytes.includes(Buffer.from("V_VP8"))).toBe(true);
+    // Its poster is a small JPEG the Browser drew from the first kept frame.
+    const poster = Buffer.from(kept[0]?.poster?.split(",")[1] ?? "", "base64");
+    expect(kept[0]?.poster?.startsWith("data:image/jpeg;base64,")).toBe(true);
+    expect(isBrowserRecordingPoster(poster)).toBe(true);
     // The revision the batch answered with is still current after the stop.
     const after = await tool.call({
       operation: "click",
@@ -1620,7 +1797,9 @@ describe.skipIf(!available)("the agent's Browser tool on a real page", () => {
 
   it("keeps no frame of a page off the approved origin, or of one whose origin cannot be told", async () => {
     const kept: string[] = [];
+    encodedCorners.length = 0;
     const tool = agentTool({
+      runtime: cornerRuntime,
       holdSite: true,
       captures: {
         keep: async (input) => {
@@ -1649,7 +1828,8 @@ describe.skipIf(!available)("the agent's Browser tool on a real page", () => {
     const recording = (recorded.result as { readonly recording?: Record<string, unknown> })
       .recording;
     expect(recording?.captureId).toEqual(expect.any(String));
-    const corners = apngCorners(kept[0] ?? "");
+    expect(kept[0]?.startsWith("data:video/webm;base64,")).toBe(true);
+    const corners = [...encodedCorners];
     expect(corners.length).toBe(recording?.frames);
     expect(corners.length).toBeGreaterThan(0);
     // Every kept frame is the approved red page.
@@ -1659,27 +1839,49 @@ describe.skipIf(!available)("the agent's Browser tool on a real page", () => {
     await tool.stop();
   });
 
-  it("refuses to record in Plan, or before a page is open", async () => {
-    const planned = agentTool({ plan: true });
-    const refused = await planned.call({
+  it("records with VP8 where the Browser's encoder does not take VP9", async () => {
+    const kept: string[] = [];
+    const tool = agentTool({
+      runtime: vp8OnlyRuntime,
+      captures: {
+        keep: async (input) => {
+          kept.push(input.dataUrl);
+          return {
+            status: "kept",
+            captureId: randomUUID() as never,
+            ...(input.recording === undefined ? {} : { recording: input.recording }),
+          };
+        },
+      },
+    });
+    await tool.call({ operation: "navigate", url: `${origin}/panel` });
+    const recorded = await tool.call({
       operation: "steps",
       record: true,
-      steps: [{ operation: "snapshot" }],
+      steps: [
+        { operation: "click", selector: "#paint" },
+        { operation: "wait", conditions: [{ text: "Done", present: true }], timeoutMs: 5_000 },
+      ],
     });
-    expect(refused.result).toEqual({
-      error: "recording-refused",
-      answer: { error: "plan-mode-read-only" },
-    });
-    const fresh = agentTool();
-    const unopened = await fresh.call({
-      operation: "steps",
-      record: true,
-      steps: [{ operation: "snapshot" }],
-    });
-    expect(unopened.result).toEqual({
-      error: "recording-refused",
-      answer: { error: "browser-navigation-required" },
-    });
+    expect(recorded.isError).toBe(false);
+    const bytes = Buffer.from(kept[0]?.split(",")[1] ?? "", "base64");
+    expect(bytes.includes(Buffer.from("V_VP8"))).toBe(true);
+    expect(bytes.includes(Buffer.from("V_VP9"))).toBe(false);
+    await tool.stop();
+  });
+
+  it("refuses to record before a page is open, in Plan as outside it", async () => {
+    for (const tool of [agentTool({ plan: true }), agentTool()]) {
+      const unopened = await tool.call({
+        operation: "steps",
+        record: true,
+        steps: [{ operation: "snapshot" }],
+      });
+      expect(unopened.result).toEqual({
+        error: "recording-refused",
+        answer: { error: "browser-navigation-required" },
+      });
+    }
   });
 
   it("resizes the agent's page within bounds and restores it", async () => {
@@ -1867,6 +2069,155 @@ describe.skipIf(!available)("the agent's Browser tool on a real page", () => {
     });
     expect(after.isError).toBe(false);
     expect(after.result.note).toBeUndefined();
+    await tool.stop();
+  });
+
+  it("a device's tap, scroll and typing reach a headless page, and a tap aimed at an old frame is refused", async () => {
+    const tool = agentTool();
+    await tool.call({ operation: "navigate", url: `${origin}/held` });
+    const host = tool.service.pairedBrowserHost();
+    const inspected = await host.inspectThread(threadId);
+    if (inspected === undefined) throw new Error("Expected the headless page to be holdable");
+    const leaseId = decodePairedBrowserLeaseId(randomUUID());
+    expect(
+      await host.claim({
+        target: inspected.target,
+        nativeTarget: inspected.nativeTarget,
+        leaseId,
+        deviceId: "device-1",
+        deviceName: "Paired phone",
+        expiresAt: new Date(Date.now() + 30_000).toISOString() as never,
+      }),
+    ).toBe(true);
+    const { height } = inspected.nativeTarget.viewport;
+    const frame = async () => {
+      const answered = await host.frame(inspected.target, leaseId);
+      if (answered.status !== "frame") {
+        throw new Error(
+          `Expected a frame, got ${answered.status}${"reason" in answered ? ` (${answered.reason})` : ""}`,
+        );
+      }
+      return answered.frame;
+    };
+    const first = await frame();
+    expect(first.jpegBase64.startsWith("/9j/")).toBe(true);
+    const context = tool.service.inspectThread(windowId, threadId).context;
+    if (context === undefined) throw new Error("no page");
+    const title = async () =>
+      (await runtime.peek(context.contextId, new AbortController().signal)).title;
+
+    expect(
+      await host.input(inspected.target, leaseId, [
+        { kind: "tap", frameId: first.frameId, x: 0.5, y: 50 / height },
+        { kind: "text", text: "hello" },
+      ]),
+    ).toMatchObject({ status: "input" });
+    await vi.waitFor(async () => expect(await title()).toBe("typed:hello"));
+    expect(
+      await host.input(inspected.target, leaseId, [
+        { kind: "key", phase: "down", key: "Backspace", code: "Backspace" },
+        { kind: "key", phase: "up", key: "Backspace", code: "Backspace" },
+        { kind: "composition", phase: "start", text: "x" },
+        { kind: "composition", phase: "commit", text: "x" },
+      ]),
+    ).toMatchObject({ status: "input", effect: "completed" });
+    await vi.waitFor(async () => expect(await title()).toBe("typed:hellx"));
+    expect(
+      await host.input(inspected.target, leaseId, [
+        { kind: "long-press", frameId: first.frameId, x: 0.5, y: 50 / height, durationMs: 300 },
+        {
+          kind: "drag",
+          frameId: first.frameId,
+          // Up the page, not across it: a sideways touch drag on a page that
+          // cannot scroll sideways can be taken as the Browser's swipe back,
+          // to the blank page before this one, outside the held document.
+          points: [
+            { x: 0.5, y: 600 / height },
+            { x: 0.5, y: 500 / height },
+          ],
+        },
+      ]),
+    ).toMatchObject({ status: "input", effect: "completed" });
+    expect(await title()).toBe("typed:hellx");
+
+    const second = await frame();
+    expect(
+      await host.input(inspected.target, leaseId, [
+        { kind: "tap", frameId: second.frameId, x: 0.5, y: 350 / height },
+      ]),
+    ).toMatchObject({ status: "input" });
+    await vi.waitFor(async () => expect(await title()).toMatch(/^Held next /));
+
+    // The tap's own frame showed the page before it moved on.
+    expect(
+      await host.input(inspected.target, leaseId, [
+        { kind: "tap", frameId: second.frameId, x: 0.5, y: 0.5 },
+      ]),
+    ).toMatchObject({ status: "refused", reason: "stale-frame" });
+
+    const third = await frame();
+    const scrolled = await host.input(inspected.target, leaseId, [
+      { kind: "scroll", frameId: third.frameId, x: 0.5, y: 0.5, deltaX: 0, deltaY: 600 },
+    ]);
+    expect(scrolled).toMatchObject({ status: "input" });
+    // The gesture is answered once it has run, and a page that scrolls fires
+    // its scroll events while it runs, so the page has scrolled by now or
+    // never will; 5 s covers one frame of a heavily loaded runner. Should it
+    // not, the message says what reached the page and from which browser.
+    const answered = JSON.stringify(scrolled);
+    await vi.waitFor(
+      async () =>
+        expect(
+          await title(),
+          `The device's scroll (answered ${answered}) did not scroll the page, launched under Playwright's --headless (new headless); the page saw`,
+        ).toBe("scrolled:true"),
+      { timeout: 5_000 },
+    );
+
+    expect(await host.release(inspected.target, leaseId, "hand-back")).toEqual({
+      status: "released",
+    });
+    await tool.stop();
+  });
+
+  it("withholds a held headless page's frames while a tab it opened is in front, even one the browser could not load", async () => {
+    const tool = agentTool();
+    await tool.call({ operation: "navigate", url: `${origin}/held-opener` });
+    const host = tool.service.pairedBrowserHost();
+    const inspected = await host.inspectThread(threadId);
+    if (inspected === undefined) throw new Error("Expected the headless page to be holdable");
+    const leaseId = decodePairedBrowserLeaseId(randomUUID());
+    expect(
+      await host.claim({
+        target: inspected.target,
+        nativeTarget: inspected.nativeTarget,
+        leaseId,
+        deviceId: "device-1",
+        deviceName: "Paired phone",
+        expiresAt: new Date(Date.now() + 30_000).toISOString() as never,
+      }),
+    ).toBe(true);
+    const first = await host.frame(inspected.target, leaseId);
+    if (first.status !== "frame") throw new Error(`Expected a frame, got ${first.status}`);
+    expect(
+      await host.input(inspected.target, leaseId, [
+        {
+          kind: "tap",
+          frameId: first.frame.frameId,
+          x: 0.5,
+          y: 50 / inspected.nativeTarget.viewport.height,
+        },
+      ]),
+    ).toMatchObject({ status: "input" });
+    await vi.waitFor(async () =>
+      expect(await host.frame(inspected.target, leaseId)).toEqual({
+        status: "withheld",
+        reason: "outside-document",
+      }),
+    );
+    expect(await host.release(inspected.target, leaseId, "hand-back")).toEqual({
+      status: "released",
+    });
     await tool.stop();
   });
 
@@ -2138,8 +2489,8 @@ describe.skipIf(!available)("the agent's Browser tool on a real page", () => {
     const downloadsOf = (answer: Awaited<ReturnType<ReturnType<typeof agentTool>["call"]>>) =>
       answer.result.page?.downloads as ReadonlyArray<Download> | undefined;
 
-    async function openDownloadsPage(tool: ReturnType<typeof agentTool>) {
-      await tool.call({ operation: "navigate", url: `${origin}/downloads` });
+    async function openDownloadsPage(tool: ReturnType<typeof agentTool>, at = origin) {
+      await tool.call({ operation: "navigate", url: `${at}/downloads` });
       const outline = (await tool.call({ operation: "snapshot" })).result.page?.snapshot;
       return (name: RegExp) => refFor(outline, name);
     }
@@ -2296,6 +2647,79 @@ describe.skipIf(!available)("the agent's Browser tool on a real page", () => {
           rm(firstRoot, { recursive: true, force: true }),
           rm(secondRoot, { recursive: true, force: true }),
         ]);
+      }
+    });
+
+    it("holds and reports a clicked download the browser reports after the page went quiet", async () => {
+      const workspace = await mkdtemp(join(tmpdir(), "octant-download-"));
+      const tool = agentTool({
+        uploadRoot: workspace,
+        downloads: true,
+        runtime: lateDownloadRuntime,
+      });
+      try {
+        const ref = await openDownloadsPage(tool);
+        const clicked = await tool.call({ operation: "click", ref: ref(/"Report"/) });
+        expect(downloadsOf(clicked)).toMatchObject([
+          { state: "held", downloadId: "d1", name: "report.pdf" },
+        ]);
+        const saved = await tool.call({ operation: "download-save", downloadId: "d1" });
+        expect(saved.result).toMatchObject({ saved: "downloads/report.pdf" });
+        expect(readFileSync(join(workspace, "downloads", "report.pdf"))).toEqual(PDF_BYTES);
+      } finally {
+        await tool.stop();
+        await lateDownloadRuntime.closeAll();
+        await rm(workspace, { recursive: true, force: true });
+      }
+    });
+
+    it("holds and reports a file a link opens in a new tab when the browser reports it late", async () => {
+      // The new tab closes itself and the download is reported on the page
+      // that opened it, after the page went quiet.
+      const workspace = await mkdtemp(join(tmpdir(), "octant-download-"));
+      const tool = agentTool({
+        uploadRoot: workspace,
+        downloads: true,
+        runtime: lateDownloadRuntime,
+      });
+      try {
+        const port = (server.address() as AddressInfo).port;
+        const ref = await openDownloadsPage(tool, `http://a.octant.test:${String(port)}`);
+        const clicked = await tool.call({ operation: "click", ref: ref(/"Report in a new tab"/) });
+        expect(downloadsOf(clicked)).toMatchObject([
+          { state: "held", downloadId: "d1", name: "report.pdf" },
+        ]);
+        const saved = await tool.call({ operation: "download-save", downloadId: "d1" });
+        expect(saved.result).toMatchObject({ saved: "downloads/report.pdf" });
+      } finally {
+        await tool.stop();
+        await lateDownloadRuntime.closeAll();
+        await rm(workspace, { recursive: true, force: true });
+      }
+    });
+
+    it("holds and reports a file a link opens in a new tab while the tab's first request is still being judged", async () => {
+      // The opener goes quiet before the new tab's request has been judged and
+      // noted, so the action must not answer until that judging is over.
+      const workspace = await mkdtemp(join(tmpdir(), "octant-download-"));
+      const tool = agentTool({
+        uploadRoot: workspace,
+        downloads: true,
+        runtime: slowJudgingRuntime,
+      });
+      try {
+        const port = (server.address() as AddressInfo).port;
+        const ref = await openDownloadsPage(tool, `http://a.octant.test:${String(port)}`);
+        const clicked = await tool.call({ operation: "click", ref: ref(/"Report in a new tab"/) });
+        expect(downloadsOf(clicked)).toMatchObject([
+          { state: "held", downloadId: "d1", name: "report.pdf" },
+        ]);
+        const saved = await tool.call({ operation: "download-save", downloadId: "d1" });
+        expect(saved.result).toMatchObject({ saved: "downloads/report.pdf" });
+      } finally {
+        await tool.stop();
+        await slowJudgingRuntime.closeAll();
+        await rm(workspace, { recursive: true, force: true });
       }
     });
 
@@ -2843,6 +3267,58 @@ describe.skipIf(!available)("the headless Browser's page-started local-navigatio
     const page = (await tool.call({ operation: "snapshot" })).result.page;
     expect(page?.snapshot ?? "").not.toContain("Local intranet panel");
     await tool.stop();
+  });
+
+  it("ends a click's wait for its download when its redirect is refused", async () => {
+    // A regression guard: it passes without the wait too. With the wait, the
+    // refused hop's No Content answer is what lets the click finish, since
+    // this runtime's bound outlasts the test.
+    const workspace = await mkdtemp(join(tmpdir(), "octant-download-"));
+    const tool = agentTool({
+      runtime: patientLocalRuntime,
+      uploadRoot: workspace,
+      downloads: true,
+    });
+    try {
+      const before = hitCount("/local-red");
+      await tool.call({ operation: "navigate", url: named("a.octant.test", "/pub-link-red") });
+      const outline = (await tool.call({ operation: "snapshot" })).result.page?.snapshot ?? "";
+      const clicked = await tool.call({
+        operation: "click",
+        ref: refFor(outline, /link "Go local"/),
+      });
+      expect(clicked.isError).toBe(false);
+      expect(hitCount("/local-red")).toBe(before);
+    } finally {
+      await tool.stop();
+      await patientLocalRuntime.closeAll();
+      await rm(workspace, { recursive: true, force: true });
+    }
+  });
+
+  it("ends a click's wait for its download when the new tab it opened shows a page", async () => {
+    // This runtime's bound outlasts the test, so only the new tab's page can
+    // let the click finish.
+    const workspace = await mkdtemp(join(tmpdir(), "octant-download-"));
+    const tool = agentTool({
+      runtime: patientLocalRuntime,
+      uploadRoot: workspace,
+      downloads: true,
+    });
+    try {
+      await tool.call({ operation: "navigate", url: named("a.octant.test", "/pub-link-tab") });
+      const outline = (await tool.call({ operation: "snapshot" })).result.page?.snapshot ?? "";
+      const clicked = await tool.call({
+        operation: "click",
+        ref: refFor(outline, /link "Page B in a new tab"/),
+      });
+      expect(clicked.isError).toBe(false);
+      expect(clicked.result.page?.url).toBe(named("a.octant.test", "/pub-b"));
+    } finally {
+      await tool.stop();
+      await patientLocalRuntime.closeAll();
+      await rm(workspace, { recursive: true, force: true });
+    }
   });
 
   it("refuses a public page's frame onto this computer", async () => {

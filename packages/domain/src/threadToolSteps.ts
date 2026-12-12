@@ -5,6 +5,7 @@ import {
   type ShieldDecision,
   type ThreadCallTiming,
   type ThreadCanvasPreviewReceipt,
+  type ThreadConnectorAppReceipt,
   type ThreadRoutineReceipt,
   type ToolOutsideContentMark,
   type ThreadToolStep,
@@ -150,6 +151,7 @@ export function recordThreadToolStep(
           : { outsideContent: previous.outsideContent }),
         ...(previous?.routine === undefined ? {} : { routine: previous.routine }),
         ...(previous?.canvasPreview === undefined ? {} : { canvasPreview: previous.canvasPreview }),
+        ...(previous?.connectorApp === undefined ? {} : { connectorApp: previous.connectorApp }),
       };
       break;
     }
@@ -170,6 +172,7 @@ export function recordThreadToolStep(
           : { outsideContent: previous.outsideContent }),
         ...(previous?.routine === undefined ? {} : { routine: previous.routine }),
         ...(previous?.canvasPreview === undefined ? {} : { canvasPreview: previous.canvasPreview }),
+        ...(previous?.connectorApp === undefined ? {} : { connectorApp: previous.connectorApp }),
       };
       break;
     }
@@ -275,13 +278,37 @@ export function markThreadToolStepCanvasPreview(
   );
 }
 
+/**
+ * Puts the connector app a call's tool named on that call's step, by the same
+ * rule as a Canvas preview. Only the page digest is kept: the address, page,
+ * input and result stay in the host's store, never in the journal.
+ */
+export function markThreadToolStepConnectorApp(
+  current: ThreadToolSteps | undefined,
+  call: {
+    readonly toolCallId: string;
+    readonly toolName: string;
+    readonly connectorApp: ThreadConnectorAppReceipt;
+  },
+  limit: number | undefined,
+): ThreadToolSteps | undefined {
+  return markThreadToolStepReceipt(
+    current,
+    call,
+    limit,
+    { connectorApp: { pageDigest: call.connectorApp.pageDigest } },
+    (previous) => previous.connectorApp?.pageDigest === call.connectorApp.pageDigest,
+  );
+}
+
 function markThreadToolStepReceipt(
   current: ThreadToolSteps | undefined,
   call: { readonly toolCallId: string; readonly toolName: string },
   limit: number | undefined,
   receipt:
     | { readonly routine: ThreadRoutineReceipt }
-    | { readonly canvasPreview: ThreadCanvasPreviewReceipt },
+    | { readonly canvasPreview: ThreadCanvasPreviewReceipt }
+    | { readonly connectorApp: ThreadConnectorAppReceipt },
   alreadyCarries: (previous: ThreadToolStep) => boolean,
 ): ThreadToolSteps | undefined {
   const steps = current?.steps ?? [];

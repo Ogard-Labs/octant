@@ -4,7 +4,7 @@ import {
   safeCanvasActionDenialReason,
   type CanvasActionAvailability,
 } from "@octant/domain/canvas-action-availability-policy";
-import { Ban, Check, Eye, LockKeyhole, Pencil, ShieldAlert } from "../ui/icons";
+import { Ban, Check, Eye, Lock, Pencil, ShieldAlert } from "../ui/icons";
 import { useRef, useState } from "react";
 import { OctantButton } from "../ui/base/OctantButton";
 import { OctantSpinner } from "../ui/base/OctantSpinner";
@@ -180,15 +180,15 @@ function CanvasActionItem(props: {
         </OctantButton>
         <span className="canvas-action__effect">
           {availability.capability.effect === "mutate" ? (
-            <Pencil aria-hidden="true" size={14} />
+            <Pencil aria-hidden="true" size={16} />
           ) : (
-            <Eye aria-hidden="true" size={14} />
+            <Eye aria-hidden="true" size={16} />
           )}
           <span>{effectLabel}</span>
         </span>
         {availability.requiresApproval ? (
           <span className="canvas-action__approval">
-            <ShieldAlert aria-hidden="true" size={14} />
+            <ShieldAlert aria-hidden="true" size={16} />
             <span>Needs approval</span>
           </span>
         ) : null}
@@ -208,9 +208,9 @@ function CanvasActionItem(props: {
       {disabled ? (
         <p className="canvas-action__reason" id={reasonId} role="note">
           {availability.state === "unauthorized" ? (
-            <LockKeyhole aria-hidden="true" size={14} />
+            <Lock aria-hidden="true" size={16} />
           ) : (
-            <Ban aria-hidden="true" size={14} />
+            <Ban aria-hidden="true" size={16} />
           )}
           <span>{availability.reason}</span>
         </p>
@@ -226,18 +226,18 @@ function ActionEffectIcon(props: {
   readonly running: boolean;
 }) {
   if (props.running) {
-    return <OctantSpinner size={14} />;
+    return <OctantSpinner size={16} />;
   }
   if (props.availability.state === "unauthorized") {
-    return <LockKeyhole aria-hidden="true" size={14} />;
+    return <Lock aria-hidden="true" size={16} />;
   }
   if (props.availability.state === "unavailable") {
-    return <Ban aria-hidden="true" size={14} />;
+    return <Ban aria-hidden="true" size={16} />;
   }
   return props.availability.capability.effect === "mutate" ? (
-    <Pencil aria-hidden="true" size={14} />
+    <Pencil aria-hidden="true" size={16} />
   ) : (
-    <Eye aria-hidden="true" size={14} />
+    <Eye aria-hidden="true" size={16} />
   );
 }
 
@@ -268,9 +268,9 @@ function ActionStatus(props: { readonly run: ActionRun; readonly statusId: strin
       data-run={run.kind}
     >
       {run.kind === "completed" ? (
-        <Check aria-hidden="true" size={14} />
+        <Check aria-hidden="true" size={16} />
       ) : isError ? (
-        <Ban aria-hidden="true" size={14} />
+        <Ban aria-hidden="true" size={16} />
       ) : null}
       <span>{text}</span>
     </p>

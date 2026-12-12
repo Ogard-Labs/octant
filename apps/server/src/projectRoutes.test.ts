@@ -4,8 +4,10 @@ import {
   decodeProjectId,
   decodeWindowId,
 } from "@octant/contracts";
+import { DeviceId, RemoteSessionId, StableHostId } from "@octant/contracts/remote-access";
+import { Schema } from "effect";
 import { describe, expect, it, vi } from "vitest";
-import { createRemoteDevicePrincipal } from "./clientPrincipal";
+import { AGENT_ACCESS_ORIGIN, createRemoteDevicePrincipal } from "./clientPrincipal";
 import { hubActScopeFromSpokeLink } from "./hub/hubActScope";
 import { bindPrincipalRouteContext } from "./principalRouteContext";
 import { WindowAuthorityStore } from "./windowAuthorityStore";
@@ -458,6 +460,8 @@ describe("Project routes", () => {
         modelId: "gpt-image-2",
       },
     },
+    { kind: "change-project-image-generation-choice", media: "image" },
+    { kind: "change-project-image-generation-choice", media: "video" },
   ] as const)(
     "admits a person-paired device and local window on $kind while refusing hub-introduced and restricted devices",
     async (setting) => {
@@ -654,6 +658,40 @@ describe("Project routes", () => {
       expect.objectContaining({ kind: "change-code-project-desktop-recipe" }),
       { kind: "remote-device", actorId: pairedDeviceId, deviceId: pairedDeviceId },
     );
+
+    const workCommand = JSON.stringify({
+      kind: "change-work-project-desktop-recipe",
+      projectId,
+      expectedVersion: 1,
+      recipe,
+    });
+    const restrictedWork = new Request("http://127.0.0.1/api/projects/commands", {
+      method: "POST",
+      headers,
+      body: workCommand,
+    });
+    bindPrincipalRouteContext(restrictedWork, {
+      principal: {
+        kind: "remote-device",
+        hostId: "11111111-1111-4111-8111-111111111111",
+        deviceId: pairedDeviceId,
+        credentialGeneration: 1,
+        origin: "https://remote.example",
+        protocolVersion: 1,
+        capabilityDigest: "a".repeat(64),
+        sessionId: "55000000-0000-4000-8000-0000000000bc",
+        admittedBy: "hub",
+      } as never,
+      scopeId: windowId,
+    });
+    expect((await route(restrictedWork))?.status).toBe(403);
+    const localWork = new Request("http://127.0.0.1/api/projects/commands", {
+      method: "POST",
+      headers,
+      body: workCommand,
+    });
+    executeProject.mockReturnValueOnce({ kind: "work-project-desktop-recipe-changed" } as never);
+    expect((await route(localWork))?.status).toBe(200);
   });
 
   it("refuses a paired device setting a Work Project's Developer tools or actions while a local window keeps both", async () => {
@@ -690,6 +728,90 @@ describe("Project routes", () => {
       expect((await route(local))?.status).toBe(200);
     }
     expect(executeProject).toHaveBeenCalledTimes(2);
+  });
+
+  it("admits scratch folder create and promote for a local window and a host-person paired device, while refusing restricted, hub-introduced, and agent-grant callers", async () => {
+    const executeProject = vi.fn(() => ({ kind: "scratch-project-created" }));
+    const route = routeFixture({ executeProject });
+    const headers = {
+      "content-type": "application/json",
+      "x-octant-window-capability": capability,
+    };
+    const commands = [
+      {
+        kind: "create-scratch-project",
+        projectId,
+        expectedVersion: 0,
+        hostId: "local",
+        title: "Plan the trip",
+      },
+      { kind: "promote-scratch-project", projectId, expectedVersion: 1, name: "Trip" },
+    ];
+    const remotePrincipal = (overrides: {
+      readonly admittedBy?: "host-person" | "hub-roster";
+      readonly accessLevel?: "full" | "approve-and-steer" | "read-only";
+      readonly origin?: string;
+    }) =>
+      createRemoteDevicePrincipal({
+        hostId: "11111111-1111-4111-8111-111111111111" as never,
+        deviceId: pairedDeviceId as never,
+        credentialGeneration: 1,
+        origin: overrides.origin ?? "https://phone.example",
+        protocolVersion: 1,
+        capabilityDigest: "b".repeat(64),
+        sessionId: "22222222-2222-4222-8222-222222222222" as never,
+        ...(overrides.admittedBy === undefined ? {} : { admittedBy: overrides.admittedBy }),
+        ...(overrides.accessLevel === undefined ? {} : { accessLevel: overrides.accessLevel }),
+      });
+
+    const refusedPrincipals = [
+      remotePrincipal({ admittedBy: "host-person", accessLevel: "read-only" }),
+      remotePrincipal({ admittedBy: "host-person", accessLevel: "approve-and-steer" }),
+      remotePrincipal({ admittedBy: "hub-roster" }),
+      remotePrincipal({}),
+      remotePrincipal({ admittedBy: "host-person", origin: AGENT_ACCESS_ORIGIN }),
+    ];
+    for (const command of commands) {
+      for (const principal of refusedPrincipals) {
+        const remote = new Request("http://127.0.0.1/api/projects/commands", {
+          method: "POST",
+          headers,
+          body: JSON.stringify(command),
+        });
+        bindPrincipalRouteContext(remote, { principal, scopeId: windowId });
+        expect((await route(remote))?.status).toBe(403);
+      }
+    }
+    expect(executeProject).not.toHaveBeenCalled();
+
+    for (const command of commands) {
+      const paired = new Request("http://127.0.0.1/api/projects/commands", {
+        method: "POST",
+        headers,
+        body: JSON.stringify(command),
+      });
+      bindPrincipalRouteContext(paired, {
+        principal: remotePrincipal({ admittedBy: "host-person", accessLevel: "full" }),
+        scopeId: windowId,
+      });
+      expect((await route(paired))?.status).toBe(200);
+      expect(executeProject).toHaveBeenLastCalledWith(
+        windowId,
+        command,
+        { kind: "remote-device", actorId: pairedDeviceId, deviceId: pairedDeviceId },
+        { actsAsHostPerson: true },
+      );
+    }
+
+    for (const command of commands) {
+      const local = new Request("http://127.0.0.1/api/projects/commands", {
+        method: "POST",
+        headers,
+        body: JSON.stringify(command),
+      });
+      expect((await route(local))?.status).toBe(200);
+    }
+    expect(executeProject).toHaveBeenCalledTimes(4);
   });
 
   it("rejects missing, forged, and expired capabilities", async () => {
@@ -970,6 +1092,93 @@ describe("Project memory proposal routes", () => {
     ).toBe(400);
     expect(decide).not.toHaveBeenCalled();
   });
+
+  it("admits a host-person-paired Full device with device actor attribution and refuses restricted, guest, and agent-grant principals", async () => {
+    const list = vi.fn(() => []);
+    const decide = vi.fn(async () => ({ kind: "project-memory-proposal-declined" }));
+    const { route } = routeFixtureWithClock({}, undefined, {}, { list, decide });
+    const deviceScope = decodeWindowId(pairedDeviceId);
+
+    const makeRemote = (
+      path: string,
+      principal: ReturnType<typeof createRemoteDevicePrincipal>,
+      body?: unknown,
+    ) => {
+      const req = new Request(`http://127.0.0.1${path}`, {
+        method: body === undefined ? "GET" : "POST",
+        ...(body === undefined
+          ? {}
+          : { headers: { "content-type": "application/json" }, body: JSON.stringify(body) }),
+      });
+      bindPrincipalRouteContext(req, { principal, scopeId: deviceScope });
+      return req;
+    };
+
+    const fullPrincipal = createRemoteDevicePrincipal({
+      deviceId: Schema.decodeUnknownSync(DeviceId)(pairedDeviceId),
+      hostId: Schema.decodeUnknownSync(StableHostId)("00000000-0000-4000-8000-000000000799"),
+      sessionId: Schema.decodeUnknownSync(RemoteSessionId)("00000000-0000-4000-8000-000000000798"),
+      credentialGeneration: 1,
+      origin: "https://paired.example",
+      protocolVersion: 1,
+      capabilityDigest: "a".repeat(64),
+      admittedBy: "host-person",
+    });
+    const listed = await route(makeRemote("/api/projects/memory/proposals", fullPrincipal));
+    expect(listed?.status).toBe(200);
+    expect(list).toHaveBeenCalledWith(deviceScope);
+
+    const decided = await route(
+      makeRemote("/api/projects/memory/proposals/decide", fullPrincipal, {
+        proposalId,
+        decision: "confirm",
+      }),
+    );
+    expect(decided?.status).toBe(200);
+    expect(decide).toHaveBeenCalledWith(
+      deviceScope,
+      { proposalId, decision: "confirm" },
+      { kind: "remote-device", actorId: pairedDeviceId, deviceId: pairedDeviceId },
+    );
+
+    const refusedPrincipals = [
+      createRemoteDevicePrincipal({
+        ...fullPrincipal,
+        accessLevel: "read-only",
+      }),
+      createRemoteDevicePrincipal({
+        ...fullPrincipal,
+        accessLevel: "approve-and-steer",
+      }),
+      createRemoteDevicePrincipal({
+        ...fullPrincipal,
+        admittedBy: "hub-roster",
+      }),
+      createRemoteDevicePrincipal({
+        ...fullPrincipal,
+        origin: AGENT_ACCESS_ORIGIN,
+      }),
+    ];
+    list.mockClear();
+    decide.mockClear();
+    for (const principal of refusedPrincipals) {
+      expect((await route(makeRemote("/api/projects/memory/proposals", principal)))?.status).toBe(
+        403,
+      );
+      expect(
+        (
+          await route(
+            makeRemote("/api/projects/memory/proposals/decide", principal, {
+              proposalId,
+              decision: "confirm",
+            }),
+          )
+        )?.status,
+      ).toBe(403);
+    }
+    expect(list).not.toHaveBeenCalled();
+    expect(decide).not.toHaveBeenCalled();
+  });
 });
 
 describe("Project icon route", () => {
@@ -1008,7 +1217,24 @@ describe("Project icon route", () => {
     expect(response?.headers.get("content-security-policy")).toContain("default-src 'none'");
     expect(response?.headers.get("etag")).toBe('"2a-1f"');
     expect(new Uint8Array(await (response as Response).arrayBuffer())).toEqual(bytes);
-    expect(read).toHaveBeenCalledWith(windowId, projectId);
+    expect(response?.headers.get("vary")).toContain("accept");
+    expect(read).toHaveBeenCalledWith(
+      windowId,
+      projectId,
+      new Set(["image/svg+xml", "image/png", "image/x-icon"]),
+    );
+  });
+
+  it("asks only for the types the request says it draws", async () => {
+    const { route, read } = iconRoute({ status: "none" });
+
+    const response = await route(
+      new Request(iconUrl, { headers: { ...headers, accept: "image/png, image/x-icon" } }),
+    );
+
+    expect(response?.status).toBe(404);
+    expect(response?.headers.get("vary")).toContain("accept");
+    expect(read).toHaveBeenCalledWith(windowId, projectId, new Set(["image/png", "image/x-icon"]));
   });
 
   it("answers not modified when the person's copy is current", async () => {

@@ -9,6 +9,13 @@ import type {
   RightUtilityDockSurfaceId,
 } from "./rightUtilityDockModel";
 import { DockToolStrip } from "./DockToolStrip";
+import { dockTerminalTabKey } from "../dockModules/workspaceDockTab";
+import {
+  DockTerminalProgramKeyContext,
+  runningProgramMarkLabel,
+  terminalTabLabel,
+  useRunningPrograms,
+} from "../code/terminalRunningPrograms";
 import { DockBarRow, useFoldedControls } from "./DockBarRow";
 import { DockBarContext, FocusedDockToolContext, useDockBarSlot } from "./dockBarControls";
 
@@ -32,6 +39,25 @@ export interface BottomUtilityPanelProps {
  * not require another panel model.
  */
 export function BottomUtilityPanel(props: BottomUtilityPanelProps) {
+  // The bottom panel's Terminal is the thread's own shell; its tab names the
+  // program running there, as every Terminal tab does.
+  const runningPrograms = useRunningPrograms();
+  const programKey = useContext(DockTerminalProgramKeyContext);
+  const terminalProgram = runningPrograms.get(
+    programKey?.("terminal") ?? dockTerminalTabKey("terminal", undefined),
+  );
+  const tabs =
+    terminalProgram === undefined
+      ? props.tabs
+      : props.tabs.map((tab) =>
+          tab.id === "terminal"
+            ? { ...tab, label: terminalTabLabel(tab.label, terminalProgram) }
+            : tab,
+        );
+  const busy =
+    terminalProgram === undefined
+      ? undefined
+      : new Map([["terminal", runningProgramMarkLabel(terminalProgram)]]);
   // The shown tool's controls stand in this bar, between the tabs and Hide,
   // under the rules a tile's bar follows: 24px controls with 14px glyphs, 4px
   // apart, folded into one menu before anything is cut. The bar itself stays
@@ -115,7 +141,8 @@ export function BottomUtilityPanel(props: BottomUtilityPanelProps) {
               const surface = props.tabs.find((tab) => tab.id === tabId);
               if (surface !== undefined) props.onOpenTool(surface.id);
             }}
-            tabs={props.tabs}
+            {...(busy === undefined ? {} : { busy })}
+            tabs={tabs}
           />
           <DockUtilityLauncher
             onOpen={props.onOpenTool}

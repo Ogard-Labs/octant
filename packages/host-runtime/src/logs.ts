@@ -1,6 +1,7 @@
 import type { WindowsAuthorityStateFile } from "./windowsAuthorityState";
 import { readPrivateFileText, replacePrivateFileText } from "./privateFileText";
-import { chmod, lstat, mkdir, readFile, rename, writeFile } from "node:fs/promises";
+import { constants } from "node:fs";
+import { chmod, lstat, mkdir, open, readFile, rename, writeFile } from "node:fs/promises";
 import { dirname, isAbsolute, join } from "node:path";
 import { randomUUID } from "node:crypto";
 import { redactHostRuntimeValue, redactHostRuntimeText } from "./redaction";
@@ -49,11 +50,22 @@ interface StoredHostLogEntry extends HostLogEntry {
   readonly sequence: number;
 }
 
+interface CachedHostLogState {
+  readonly fileIdentity: string;
+  /** True only when the on-disk file is under cap and ends at a newline boundary. */
+  readonly appendSafe: boolean;
+  readonly entries: StoredHostLogEntry[];
+  readonly lines: string[];
+  readonly lineBytes: number[];
+  totalBytes: number;
+}
+
 export class BoundedHostLogStore {
   readonly #path: string;
   readonly #uid: number | undefined;
   readonly #privateFile: WindowsAuthorityStateFile | undefined;
   #writeChain: Promise<void> = Promise.resolve();
+  #cache: CachedHostLogState | undefined;
 
   constructor(options: BoundedHostLogStoreOptions) {
     if (!isAbsolute(options.path) || options.path.trim() !== options.path) {
@@ -79,22 +91,55 @@ export class BoundedHostLogStore {
   async #append(
     input: Omit<HostLogEntry, "message"> & { readonly message: string },
   ): Promise<void> {
-    const existing = await this.#readEntries();
-    const entry = normalizeEntry(input, (existing.at(-1)?.sequence ?? -1) + 1);
-    const entries = [...existing, entry].slice(-MAX_LOG_ENTRIES);
-    const lines = entries.map((item) => JSON.stringify(item)).join("\n");
-    const bounded = Buffer.byteLength(lines) > MAX_LOG_BYTES ? trimBytes(entries) : lines;
+    const state = await this.#loadState();
+    const entry = normalizeEntry(input, (state.entries.at(-1)?.sequence ?? -1) + 1);
+    const encoded = JSON.stringify(entry);
+    const encodedBytes = Buffer.byteLength(encoded);
+    const entries = [...state.entries, entry];
+    const lines = [...state.lines, encoded];
+    const lineBytes = [...state.lineBytes, encodedBytes];
+    let totalBytes = state.totalBytes + (state.lines.length > 0 ? 1 : 0) + encodedBytes;
+    let trimmed = false;
+    while (entries.length > MAX_LOG_ENTRIES || (entries.length > 1 && totalBytes > MAX_LOG_BYTES)) {
+      entries.shift();
+      lines.shift();
+      const dropped = lineBytes.shift() ?? 0;
+      totalBytes -= dropped + (lines.length > 0 ? 1 : 0);
+      trimmed = true;
+    }
+    const overByteLimit = totalBytes > MAX_LOG_BYTES;
     if (this.#privateFile !== undefined) {
+      const bounded = overByteLimit ? trimBytes(entries) : lines.join("\n");
       if (
         replacePrivateFileText(this.#privateFile, bounded === "" ? "" : `${bounded}\n`).status !==
         "committed"
-      )
+      ) {
+        this.#cache = undefined;
         throw new HostLogStoreError("Service log could not be written.");
+      }
       return;
     }
     const directory = dirname(this.#path);
     await mkdir(directory, { recursive: true, mode: 0o700 });
     await assertOwnerOnlyDirectory(directory, this.#uid);
+    // Incremental append fast-path when the existing log is still under its
+    // entry/byte caps, ends on a clean newline boundary, and is untouched
+    // since #loadState(), avoiding a full rewrite + temp file + rename.
+    if (!trimmed && !overByteLimit && state.fileIdentity !== "" && state.appendSafe) {
+      const appendedIdentity = await this.#tryAppendLine(encoded, state.fileIdentity);
+      if (appendedIdentity !== undefined) {
+        this.#cache = {
+          fileIdentity: appendedIdentity,
+          appendSafe: true,
+          entries,
+          lines,
+          lineBytes,
+          totalBytes,
+        };
+        return;
+      }
+    }
+    const bounded = overByteLimit ? trimBytes(entries) : lines.join("\n");
     await assertExistingLogSafe(this.#path, this.#uid);
     const temporary = join(directory, `.service-log-${randomUUID()}.tmp`);
     await writeFile(temporary, bounded === "" ? "" : `${bounded}\n`, {
@@ -103,6 +148,61 @@ export class BoundedHostLogStore {
     });
     await chmod(temporary, 0o600);
     await rename(temporary, this.#path);
+    const metadata = await lstat(this.#path).catch(() => undefined);
+    if (
+      metadata !== undefined &&
+      metadata.isFile() &&
+      metadata.uid === this.#uid &&
+      (metadata.mode & 0o077) === 0 &&
+      !overByteLimit
+    ) {
+      this.#cache = {
+        fileIdentity: fileIdentityOf(metadata),
+        appendSafe: true,
+        entries,
+        lines,
+        lineBytes,
+        totalBytes,
+      };
+    } else {
+      this.#cache = undefined;
+    }
+  }
+
+  async #tryAppendLine(encoded: string, expectedIdentity: string): Promise<string | undefined> {
+    let handle;
+    try {
+      handle = await open(
+        this.#path,
+        constants.O_WRONLY | constants.O_APPEND | constants.O_NOFOLLOW,
+        0o600,
+      );
+    } catch (error) {
+      if (isMissing(error)) return undefined;
+      const code = (error as NodeJS.ErrnoException).code;
+      if (code === "ELOOP") {
+        this.#cache = undefined;
+        throw new HostLogStoreError("Service log is not an owner-only file.");
+      }
+      return undefined;
+    }
+    try {
+      const before = await handle.stat();
+      if (!before.isFile() || before.uid !== this.#uid || (before.mode & 0o077) !== 0) {
+        this.#cache = undefined;
+        throw new HostLogStoreError("Service log is not an owner-only file.");
+      }
+      if (fileIdentityOf(before) !== expectedIdentity) return undefined;
+      await handle.writeFile(`${encoded}\n`, "utf8");
+      const after = await handle.stat();
+      if (!after.isFile() || after.uid !== this.#uid || (after.mode & 0o077) !== 0) {
+        this.#cache = undefined;
+        return undefined;
+      }
+      return fileIdentityOf(after);
+    } finally {
+      await handle.close().catch(() => undefined);
+    }
   }
 
   async read(options: HostLogReadOptions = {}): Promise<HostLogReadResult> {
@@ -121,28 +221,44 @@ export class BoundedHostLogStore {
   }
 
   async #readEntries(): Promise<StoredHostLogEntry[]> {
+    return (await this.#loadState()).entries;
+  }
+
+  async #loadState(): Promise<CachedHostLogState> {
     let raw: string;
+    let fileIdentity = "";
     try {
       if (this.#privateFile !== undefined) {
         const result = readPrivateFileText(this.#privateFile, MAX_LOG_BYTES + 1);
-        if (result.status === "missing") return [];
+        if (result.status === "missing") return emptyLogState();
         if (result.status !== "ready")
           throw new HostLogStoreError("Service log is unavailable or unsafe.");
         raw = result.text;
       } else {
         const metadata = await lstat(this.#path);
         if (!metadata.isFile() || metadata.uid !== this.#uid || (metadata.mode & 0o077) !== 0) {
+          this.#cache = undefined;
           throw new HostLogStoreError("Service log is not an owner-only file.");
+        }
+        fileIdentity = fileIdentityOf(metadata);
+        if (this.#cache !== undefined && this.#cache.fileIdentity === fileIdentity) {
+          return this.#cache;
         }
         raw = await readFile(this.#path, "utf8");
       }
     } catch (error) {
-      if (isMissing(error)) return [];
+      this.#cache = undefined;
+      if (isMissing(error)) return emptyLogState();
       if (error instanceof HostLogStoreError) throw error;
       throw new HostLogStoreError("Service log could not be read.");
     }
-    if (Buffer.byteLength(raw) > MAX_LOG_BYTES) raw = raw.slice(-MAX_LOG_BYTES);
+    const wasOversized = Buffer.byteLength(raw) > MAX_LOG_BYTES;
+    const appendSafe = !wasOversized && (raw.length === 0 || raw.endsWith("\n"));
+    if (wasOversized) raw = raw.slice(-MAX_LOG_BYTES);
     const entries: StoredHostLogEntry[] = [];
+    const lines: string[] = [];
+    const lineBytes: number[] = [];
+    let totalBytes = 0;
     let nextSequence = 0;
     for (const line of raw.split("\n").slice(-MAX_LOG_ENTRIES)) {
       if (line.trim() === "") continue;
@@ -151,7 +267,13 @@ export class BoundedHostLogStore {
         const entry = decodeEntry(value, nextSequence);
         if (entry !== undefined) {
           const sequence = Math.max(nextSequence, entry.sequence);
-          entries.push({ ...entry, sequence });
+          const stored = { ...entry, sequence };
+          const serialized = JSON.stringify(stored);
+          const bytes = Buffer.byteLength(serialized);
+          entries.push(stored);
+          lines.push(serialized);
+          lineBytes.push(bytes);
+          totalBytes += (lines.length > 1 ? 1 : 0) + bytes;
           nextSequence = sequence + 1;
         }
       } catch {
@@ -159,8 +281,39 @@ export class BoundedHostLogStore {
         // expose unbounded/raw service output to a caller.
       }
     }
-    return entries;
+    const state: CachedHostLogState = {
+      fileIdentity,
+      appendSafe,
+      entries,
+      lines,
+      lineBytes,
+      totalBytes,
+    };
+    if (this.#privateFile === undefined) {
+      this.#cache = state;
+    }
+    return state;
   }
+}
+
+function emptyLogState(): CachedHostLogState {
+  return {
+    fileIdentity: "",
+    appendSafe: true,
+    entries: [],
+    lines: [],
+    lineBytes: [],
+    totalBytes: 0,
+  };
+}
+
+function fileIdentityOf(metadata: {
+  readonly dev: number;
+  readonly ino: number;
+  readonly mtimeMs: number;
+  readonly size: number;
+}): string {
+  return `${metadata.dev}:${metadata.ino}:${metadata.mtimeMs}:${metadata.size}`;
 }
 
 function normalizeEntry(

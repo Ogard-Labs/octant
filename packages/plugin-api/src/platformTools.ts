@@ -28,6 +28,11 @@ export interface PlatformToolTurnContext {
   readonly inPlan: () => boolean;
   /** Live check for whether this turn is currently at Full access. */
   readonly fullAccess: () => boolean;
+  /**
+   * Live check for whether this turn's thread runs under Strict. Absent reads
+   * as Strict, so a host that cannot tell keeps every ask.
+   */
+  readonly strict?: () => boolean;
   /** Live check for whether the turn's window/thread still holds authority. */
   readonly allowed: () => boolean;
 }
@@ -131,6 +136,31 @@ export interface PlatformEnvironmentPreferencesPatch {
   };
 }
 
+/** A level a thread can run at, as a computer's grant to another computer names it. */
+export type PlatformEnvironmentLinkLevel =
+  | "plan"
+  | "ask-first"
+  | "auto-accept-edits"
+  | "auto"
+  | "full-access";
+
+/**
+ * An agent's request that the person link another computer. It links
+ * nothing: the host shows the person a card, and the person picks the
+ * computer and the level.
+ */
+export interface PlatformEnvironmentLinkRequest {
+  /** A computer the hub already lists, when the agent means one. */
+  readonly memberId?: string;
+  /** An address the person gave (Tailscale, LAN or loopback), never a guessed one. */
+  readonly address?: string;
+  /** The person's own words for the computer. */
+  readonly name: string;
+  /** One sentence on why the agent asks. */
+  readonly reason: string;
+  readonly level?: PlatformEnvironmentLinkLevel;
+}
+
 /** Capability-scoped host port for reading host identity/settings and updating environment preferences. */
 export interface PlatformEnvironmentHostPort {
   readonly read: () => Promise<Readonly<Record<string, unknown>>>;
@@ -139,6 +169,25 @@ export interface PlatformEnvironmentHostPort {
     signal?: AbortSignal,
   ) => Promise<
     | { readonly status: "updated"; readonly preferences: Readonly<Record<string, unknown>> }
+    | { readonly status: "refused"; readonly error: string; readonly message?: string }
+  >;
+  /**
+   * Shows the person a card asking to link a computer and answers at once;
+   * the person's answer reaches the thread later.
+   */
+  readonly link?: (
+    request: PlatformEnvironmentLinkRequest,
+    signal?: AbortSignal,
+  ) => Promise<
+    | { readonly status: "pending"; readonly requestId: string }
+    | { readonly status: "refused"; readonly error: string; readonly message?: string }
+  >;
+  /** Does what the person's own action for that computer does here: Remove, or forgetting its grants. */
+  readonly forget?: (
+    input: { readonly memberId: string },
+    signal?: AbortSignal,
+  ) => Promise<
+    | { readonly status: "forgotten"; readonly memberId: string }
     | { readonly status: "refused"; readonly error: string; readonly message?: string }
   >;
 }
@@ -235,6 +284,128 @@ export interface PlatformMidTurnMessageHostPort {
   >;
 }
 
+/** What a playbook operation answers: a host receipt, or a refusal naming why. */
+export type PlatformPlaybookOutcome =
+  | { readonly status: "ok"; readonly result: Readonly<Record<string, unknown>> }
+  | {
+      readonly status: "refused";
+      readonly error: string;
+      readonly message: string;
+      readonly details?: ReadonlyArray<string>;
+    };
+
+/**
+ * Capability-scoped host port for a coordinator's playbooks. The host binds it
+ * to the calling coordinator and its Project, so no input names a thread,
+ * Project, level or model, and a run starts no helper or turn.
+ */
+export interface PlatformPlaybooksHostPort {
+  readonly list: () => Promise<PlatformPlaybookOutcome>;
+  readonly read: (input: {
+    readonly name?: string;
+    readonly playbookRunId?: string;
+    /** With `playbookRunId`: that one step's definition, state and result. */
+    readonly step?: number;
+  }) => Promise<PlatformPlaybookOutcome>;
+  readonly save: (input: {
+    readonly name: string;
+    readonly steps: ReadonlyArray<unknown>;
+    readonly replace: boolean;
+  }) => Promise<PlatformPlaybookOutcome>;
+  readonly delete: (input: { readonly name: string }) => Promise<PlatformPlaybookOutcome>;
+  readonly run: (input: { readonly name: string }) => Promise<PlatformPlaybookOutcome>;
+  readonly begin: (input: {
+    readonly playbookRunId: string;
+    readonly step: number;
+    readonly helperRunId?: string;
+  }) => Promise<PlatformPlaybookOutcome>;
+  readonly complete: (input: {
+    readonly playbookRunId: string;
+    readonly step: number;
+    readonly json: string;
+  }) => Promise<PlatformPlaybookOutcome>;
+  readonly fail: (input: {
+    readonly playbookRunId: string;
+    readonly step: number;
+    readonly reason: string;
+  }) => Promise<PlatformPlaybookOutcome>;
+  readonly stop: (input: { readonly playbookRunId: string }) => Promise<PlatformPlaybookOutcome>;
+  readonly ask: (input: {
+    readonly playbookRunId: string;
+    readonly step: number;
+  }) => Promise<PlatformPlaybookOutcome>;
+  readonly answer: (input: {
+    readonly playbookRunId: string;
+    readonly step: number;
+    readonly choice: string;
+    readonly reason?: string;
+  }) => Promise<PlatformPlaybookOutcome>;
+  readonly withdraw: (input: {
+    readonly playbookRunId: string;
+    readonly step: number;
+  }) => Promise<PlatformPlaybookOutcome>;
+}
+
+/** One ordered step inside a proposed ThreadPlan. */
+export interface PlatformPlanProposalStepInput {
+  readonly title: string;
+  readonly rationale?: string;
+}
+
+/** Structured plan submitted by a built-in or contributed platform tool while in Plan mode. */
+export interface PlatformPlanProposalInput {
+  readonly title: string;
+  readonly summary?: string;
+  readonly steps: ReadonlyArray<PlatformPlanProposalStepInput>;
+}
+
+/**
+ * Host outcome after validating, durably recording, and putting a proposed
+ * ThreadPlan before the person on the Approve plan card.
+ */
+export type PlatformPlanProposalOutcome =
+  | {
+      readonly status: "approved";
+      readonly planId: string;
+      readonly revisionId: string;
+      readonly nextLevel: string;
+    }
+  | {
+      readonly status: "changes-requested";
+      readonly planId: string;
+      readonly revisionId: string;
+      readonly feedback: string;
+    }
+  | {
+      readonly status: "declined";
+      readonly planId: string;
+      readonly revisionId: string;
+    }
+  | {
+      readonly status: "cancelled";
+      readonly planId: string;
+      readonly revisionId: string;
+    }
+  | {
+      readonly status: "refused" | "invalid" | "failed" | "unavailable";
+      readonly message: string;
+      readonly planId?: string;
+      readonly revisionId?: string;
+    };
+
+/**
+ * Capability-scoped host port for proposing a structured ThreadPlan while in
+ * Plan mode and waiting on the person's Approve plan card. The host retains
+ * ThreadPlan persistence, secret redaction, review-size bounds, authority
+ * checks, and level transitions.
+ */
+export interface PlatformPlanProposalHostPort {
+  readonly propose: (
+    input: PlatformPlanProposalInput,
+    signal?: AbortSignal,
+  ) => Promise<PlatformPlanProposalOutcome>;
+}
+
 /**
  * Capability-scoped turn port handed to built-in and contributed platform tool plugins.
  * Exposes no window id, thread id, filesystem handle, persistence handle, or raw host service.
@@ -248,6 +419,10 @@ export interface PlatformToolHostPort {
   readonly html?: PlatformHtmlVisualHostPort;
   readonly structuredOutput?: PlatformStructuredOutputHostPort;
   readonly midTurnMessage?: PlatformMidTurnMessageHostPort;
+  /** Present only on a coordinator's Code turn. */
+  readonly playbooks?: PlatformPlaybooksHostPort;
+  /** Present only on interactive Code and Work turns that may propose a ThreadPlan in Plan mode. */
+  readonly planProposal?: PlatformPlanProposalHostPort;
 }
 
 export interface PlatformToolPluginDefinition {

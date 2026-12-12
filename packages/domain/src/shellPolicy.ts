@@ -9,11 +9,17 @@ import {
 } from "@octant/contracts";
 import {
   DEFAULT_BROWSER_TRANSFER_FILE_LIMIT_MEGABYTES,
+  DEFAULT_BROWSER_RECORDING_FRAME_RATE,
+  DEFAULT_BROWSER_RECORDING_SIZE_LIMIT_MEGABYTES,
   DEFAULT_BROWSER_WAIT_LIMIT_MINUTES,
   MAX_BROWSER_HELD_DOWNLOADS,
   MAX_BROWSER_UPLOAD_FILES,
 } from "@octant/contracts/browser-automation";
 import { DEFAULT_PAIRED_DEVICE_LIFETIME } from "@octant/contracts/remote-access";
+import {
+  DEFAULT_PICK_COMPONENT_DEPTH,
+  DEFAULT_PICK_COMPONENT_PROPERTY_READS,
+} from "@octant/contracts/product-feedback";
 import {
   DEFAULT_AUTO_COMPACT_OCTANT_WINDOW_PERCENT,
   DEFAULT_COMPLETED_THREAD_ARCHIVE_AFTER_DAYS,
@@ -216,6 +222,7 @@ export function defaultShellSettings(): ShellSettings {
     sidebarCountTiles: true,
     spendCeilingShown: false,
     sidebarSearchPresentation: "icon",
+    sidebarUsagePresentation: "ring",
     sidebarCollapsedPresentation: "always",
     environmentPresentationByMode: defaultEnvironmentPresentationByMode(),
     firstRunOnboarding: "pending",
@@ -249,12 +256,17 @@ export function defaultShellSettings(): ShellSettings {
     siblingThreadReadsPerTurn: DEFAULT_SIBLING_THREAD_READS_PER_TURN,
     siblingThreadWaitsPerTurn: DEFAULT_SIBLING_THREAD_WAITS_PER_TURN,
     browserWaitLimitMinutes: DEFAULT_BROWSER_WAIT_LIMIT_MINUTES,
+    browserRecordingFrameRate: DEFAULT_BROWSER_RECORDING_FRAME_RATE,
+    browserRecordingSizeLimitMegabytes: DEFAULT_BROWSER_RECORDING_SIZE_LIMIT_MEGABYTES,
+    pickComponentPropertyReads: DEFAULT_PICK_COMPONENT_PROPERTY_READS,
+    pickComponentDepth: DEFAULT_PICK_COMPONENT_DEPTH,
     childRunWaitLimitSeconds: DEFAULT_CHILD_RUN_WAIT_LIMIT_SECONDS,
     shieldDenialsInARow: DEFAULT_SHIELD_DENIALS_IN_A_ROW,
     shieldDenialsPerThread: DEFAULT_SHIELD_DENIALS_PER_THREAD,
     followUpLatenessLimitHours: DEFAULT_FOLLOW_UP_LATENESS_LIMIT_HOURS,
     toolingCommandConfirmMinutes: DEFAULT_TOOLING_COMMAND_CONFIRM_MINUTES,
     agentRoutinesStartActiveAtFullAccess: true,
+    agentInThreadRoutinesWaitForCard: false,
     openInApplications: [...DEFAULT_OPEN_IN_APPLICATIONS],
     transcriptTextSize: "medium",
     transcriptWidth: "medium",
@@ -784,6 +796,9 @@ export function replaceShellSettings(
     ...(replacement.sidebarRowLayouts === undefined && current.sidebarRowLayouts !== undefined
       ? { sidebarRowLayouts: current.sidebarRowLayouts }
       : {}),
+    ...(replacement.sidebarListHeadings === undefined && current.sidebarListHeadings !== undefined
+      ? { sidebarListHeadings: current.sidebarListHeadings }
+      : {}),
     // An older client replacing the whole document writes order and
     // visibility but no activity section; dropping the stored choices would
     // silently reset pins the person made on a newer client.
@@ -797,6 +812,10 @@ export function replaceShellSettings(
       ...(replacement.homeCards.board !== undefined || current.homeCards.board === undefined
         ? {}
         : { board: current.homeCards.board }),
+      ...(replacement.homeCards.customWidgets !== undefined ||
+      current.homeCards.customWidgets === undefined
+        ? {}
+        : { customWidgets: current.homeCards.customWidgets }),
     },
     firstRunOnboarding: resolveFirstRunOnboarding(
       current.firstRunOnboarding,
@@ -1927,10 +1946,11 @@ export function sameWorkspaceSurface(a: WorkspaceTab, b: WorkspaceTab): boolean 
     case "code-local-review":
       return "threadId" in b && String(a.threadId) === String(b.threadId);
     case "code-pr":
-      // One tab per pull request: the thread's own, and each it worked on.
+      // One tab per pull request: the thread's own, each it worked on, or a
+      // standalone pull request tab opened without a thread in view.
       return (
         b.kind === "code-pr" &&
-        String(a.threadId) === String(b.threadId) &&
+        sameOptionalId(a.threadId, b.threadId) &&
         samePullRequestIdentity(a.pullRequest, b.pullRequest)
       );
     case "code-file":

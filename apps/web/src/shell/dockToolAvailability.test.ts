@@ -183,4 +183,45 @@ describe("which live tools the dock may offer", () => {
       expect(isDockToolStillOpenable(surface as never, capabilities)).toBe(false);
     }
   });
+
+  it("offers Navigator as a thread dock tab only when the host serves Navigator", () => {
+    const base = {
+      hasPlanArtifact: false,
+      hasDelivery: false,
+      hasCanvasDocument: false,
+      hasWrittenDocument: false,
+      hasAppleSimulator: false,
+      hasChildRuns: false,
+      addAgentInvoked: false,
+      hasExistingThread: true,
+    } as const;
+    expect(isDockToolLaunchable("navigator", base)).toBe(false);
+    expect(isDockToolStillOpenable("navigator", base)).toBe(false);
+    expect(isDockToolLaunchable("navigator", { ...base, hasNavigator: true })).toBe(true);
+    expect(isDockToolStillOpenable("navigator", { ...base, hasNavigator: true })).toBe(true);
+    expect(
+      isDockToolLaunchable("navigator", { ...base, hasNavigator: true, serverCheckout: true }),
+    ).toBe(true);
+    expect(
+      isDockToolLaunchable("navigator", { ...base, hasNavigator: true, serverWork: true }),
+    ).toBe(true);
+  });
+
+  it("never lists Files in a Chat launcher and keeps it open only while a cited file was opened", () => {
+    const chatBase = {
+      hasPlanArtifact: false,
+      hasDelivery: false,
+      hasCanvasDocument: false,
+      hasWrittenDocument: false,
+      hasAppleSimulator: false,
+      hasChildRuns: false,
+      addAgentInvoked: false,
+      hasExistingThread: true,
+      chatMode: true,
+    } as const;
+    expect(isDockToolLaunchable("files", chatBase)).toBe(false);
+    expect(isDockToolLaunchable("files", { ...chatBase, hasCitedFile: true })).toBe(false);
+    expect(isDockToolStillOpenable("files", chatBase)).toBe(false);
+    expect(isDockToolStillOpenable("files", { ...chatBase, hasCitedFile: true })).toBe(true);
+  });
 });

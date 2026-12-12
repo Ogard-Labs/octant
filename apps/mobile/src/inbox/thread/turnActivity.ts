@@ -14,9 +14,17 @@ export interface ChangedFile {
   readonly deletions?: number;
 }
 
+/** A call whose connector's tool named an app, which the host kept with the call. */
+export interface TurnConnectorApp {
+  readonly toolCallId: string;
+  readonly toolName: string;
+}
+
 /** What a turn did besides writing its reply, as its computer reports it. */
 export interface TurnActivity {
   readonly calls: ReadonlyArray<ToolCall>;
+  /** The calls whose apps are drawn under the turn's calls, oldest first. */
+  readonly apps: ReadonlyArray<TurnConnectorApp>;
   /** The computer kept the first calls and stopped. */
   readonly callsTruncated: boolean;
   readonly reasoningMs?: number;
@@ -32,6 +40,20 @@ export interface TurnActivity {
 type StepState = "started" | "running" | "completed" | "failed";
 
 /** A call its turn left unfinished did not finish; it is not still running. */
+function keptApps(
+  steps: ReadonlyArray<{
+    readonly toolCallId: string;
+    readonly toolName: string;
+    readonly connectorApp?: unknown;
+  }>,
+): ReadonlyArray<TurnConnectorApp> {
+  return steps.flatMap((step) =>
+    step.connectorApp === undefined
+      ? []
+      : [{ toolCallId: step.toolCallId, toolName: step.toolName }],
+  );
+}
+
 function callStatus(state: StepState, live: boolean): ToolCallStatus {
   if (state === "completed") return "done";
   if (state === "failed") return "failed";
@@ -50,6 +72,7 @@ export function workTurnActivity(turn: WorkTurnState): TurnActivity {
       status: callStatus(step.state, live),
       summary: step.summary ?? "",
     })),
+    apps: keptApps(turn.toolSteps ?? []),
     callsTruncated: turn.toolStepsTruncated === true,
     ...(turn.reasoningMs === undefined ? {} : { reasoningMs: turn.reasoningMs }),
     plan: (turn.tasks ?? []).map((task) => ({
@@ -82,6 +105,7 @@ export function codeTurnActivity(turn: MobileCodeConversationTurn): TurnActivity
           }
         : { name: step.summary, status: "done", summary: "" },
     ),
+    apps: keptApps(turn.steps.flatMap((step) => (step.kind === "tool" ? [step] : []))),
     callsTruncated: turn.stepsTruncated,
     ...(turn.reasoningMs === undefined ? {} : { reasoningMs: turn.reasoningMs }),
     plan: [],

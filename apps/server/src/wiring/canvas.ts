@@ -220,6 +220,10 @@ export type CanvasDependencies = Pick<ServerStart, "options" | "persistence"> &
     readonly findPublishedSnapshot?: NonNullable<
       Parameters<typeof createCanvasRouteHandler>[0]["findPublishedSnapshot"]
     >;
+    /** Wired after Chat, Work and Code exist; read only when a window asks for an app. */
+    readonly findConnectorApp?: NonNullable<
+      Parameters<typeof createCanvasRouteHandler>[0]["findConnectorApp"]
+    >;
     /** Wired after Chat, Work and Code exist; read only when a paired device asks. */
     readonly threadReadAuthority?: NonNullable<
       Parameters<typeof createCanvasRouteHandler>[0]["threadReadAuthority"]
@@ -476,6 +480,12 @@ export function wireCanvas(deps: CanvasDependencies) {
     browserCapture: async ({ captureId, threadId, maximumBytes }) => {
       // The service lists only the captures this thread kept, so another
       // thread's capture id is simply not found, and so is one already dropped.
+      // A recording's video is no picture a design can draw; it is answered
+      // as such without reading its bytes (capabilities reported honestly).
+      const listed = browserCaptures
+        .list(decodeBrowserThreadId(threadId))
+        .find((capture) => capture.captureId === captureId);
+      if (listed?.mime === "video/webm") return { status: "unavailable", reason: "not-an-image" };
       const kept = await browserCaptures
         .read(decodeBrowserThreadId(threadId), captureId)
         .catch(() => undefined);
@@ -1416,6 +1426,9 @@ export function wireCanvas(deps: CanvasDependencies) {
         name: project.name,
         type: project.type,
         lifecycle: project.lifecycle,
+        ...(project.type === "work" && project.origin !== undefined
+          ? { origin: project.origin }
+          : {}),
       })),
     liveShares: () => canvasShareService.liveShareCanvasIds(),
     tags: (canvasId) => canvasTagService.tags(canvasId),
@@ -1612,6 +1625,7 @@ export function wireCanvas(deps: CanvasDependencies) {
     ...(deps.findPublishedSnapshot === undefined
       ? {}
       : { findPublishedSnapshot: deps.findPublishedSnapshot }),
+    ...(deps.findConnectorApp === undefined ? {} : { findConnectorApp: deps.findConnectorApp }),
     ...(deps.threadReadAuthority === undefined
       ? {}
       : { threadReadAuthority: deps.threadReadAuthority }),

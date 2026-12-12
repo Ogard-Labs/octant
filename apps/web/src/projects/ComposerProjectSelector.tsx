@@ -7,10 +7,9 @@ import {
   Check,
   ChevronDown,
   Folder,
-  FolderGit2,
   FolderOpen,
   FolderPlus,
-  Network,
+  HostTower,
   Search,
 } from "../ui/icons";
 import {
@@ -57,6 +56,7 @@ export type ComposerProjectEntry =
       readonly rootPath: string;
     }
   | { readonly kind: "unfiled" }
+  | { readonly kind: "scratch-folder" }
   | { readonly kind: "add-folder" }
   /** A Code Project bound to a folder on one of the person's servers, listed with where it is. */
   | {
@@ -129,7 +129,7 @@ export function ComposerProjectSelector(props: ComposerProjectSelectorProps) {
   const [open, setOpen] = useState(false);
   const selectionLabel =
     props.selection?.displayName ??
-    (props.entries.some((entry) => entry.kind === "unfiled")
+    (props.entries.some((entry) => entry.kind === "unfiled" || entry.kind === "scratch-folder")
       ? UNFILED_THREAD_LABEL
       : "Choose a Project");
 
@@ -150,7 +150,7 @@ export function ComposerProjectSelector(props: ComposerProjectSelectorProps) {
           // chevron. Without a chevron the Project read as a label, not a
           // control, and stood out bolder than its neighbour.
           <>
-            <Folder aria-hidden="true" size={14} />
+            <Folder aria-hidden="true" size={16} />
             <span className="composer-folder-selector__label">{selectionLabel}</span>
             <ChevronDown
               aria-hidden="true"
@@ -219,7 +219,10 @@ function ProjectMenu(props: ComposerProjectSelectorProps & { readonly close: () 
   const actionEntries = useMemo((): ReadonlyArray<MenuEntry> => {
     const actions: MenuEntry[] = props.entries.filter(
       (entry) =>
-        entry.kind === "unfiled" || entry.kind === "default-folder" || entry.kind === "add-folder",
+        entry.kind === "unfiled" ||
+        entry.kind === "scratch-folder" ||
+        entry.kind === "default-folder" ||
+        entry.kind === "add-folder",
     );
     if (github !== undefined) actions.push({ kind: "add-github" });
     return actions;
@@ -234,7 +237,10 @@ function ProjectMenu(props: ComposerProjectSelectorProps & { readonly close: () 
       if (entry.kind === "saved-project" || entry.kind === "server-project") {
         return String(entry.projectId) === String(props.selection?.projectId);
       }
-      return entry.kind === "unfiled" && props.selection === undefined;
+      return (
+        (entry.kind === "unfiled" || entry.kind === "scratch-folder") &&
+        props.selection === undefined
+      );
     },
     [props.selection],
   );
@@ -323,7 +329,7 @@ function ProjectMenu(props: ComposerProjectSelectorProps & { readonly close: () 
     id: `${listboxId}-option-${index}`,
   });
   const check = (chosen: boolean): ReactNode =>
-    chosen ? <Check aria-hidden="true" className="octant-popover-option__check" size={14} /> : null;
+    chosen ? <Check aria-hidden="true" className="octant-popover-option__check" size={16} /> : null;
 
   const activeDescendant = activeIndex < 0 ? undefined : `${listboxId}-option-${activeIndex}`;
   const nothingToList = savedEntries.length === 0 && serverEntries.length === 0;
@@ -349,7 +355,7 @@ function ProjectMenu(props: ComposerProjectSelectorProps & { readonly close: () 
               type="button"
               variant="ghost"
             >
-              <ArrowLeft aria-hidden="true" size={14} />
+              <ArrowLeft aria-hidden="true" size={16} />
             </OctantButton>
             <span className="composer-folder-selector__head-title">
               New Project from GitHub repository
@@ -378,7 +384,7 @@ function ProjectMenu(props: ComposerProjectSelectorProps & { readonly close: () 
         <>
           {searchShown ? (
             <label className="octant-popover-search">
-              <Search aria-hidden="true" size={14} />
+              <Search aria-hidden="true" size={16} />
               <OctantListboxInput
                 activeDescendantId={activeDescendant}
                 aria-label="Search Projects"
@@ -431,9 +437,9 @@ function ProjectMenu(props: ComposerProjectSelectorProps & { readonly close: () 
                           {...optionProps(index)}
                         >
                           <ProjectIcon
-                            fallback={<FolderOpen aria-hidden="true" size={14} />}
+                            fallback={<FolderOpen aria-hidden="true" size={16} />}
                             projectId={String(entry.projectId)}
-                            size={14}
+                            size={16}
                           />
                           <span className="composer-folder-selector__option-copy">
                             <span className="composer-folder-selector__option-name">
@@ -472,7 +478,7 @@ function ProjectMenu(props: ComposerProjectSelectorProps & { readonly close: () 
                           title={entry.location}
                           {...optionProps(index)}
                         >
-                          <Network aria-hidden="true" size={14} />
+                          <HostTower aria-hidden="true" size={16} />
                           <span className="composer-folder-selector__option-copy">
                             <span className="composer-folder-selector__option-name">
                               {entry.displayName}
@@ -497,7 +503,7 @@ function ProjectMenu(props: ComposerProjectSelectorProps & { readonly close: () 
                   const label =
                     entry.kind === "add-github"
                       ? NEW_PROJECT_FROM_GITHUB_LABEL
-                      : entry.kind === "unfiled"
+                      : entry.kind === "unfiled" || entry.kind === "scratch-folder"
                         ? UNFILED_THREAD_LABEL
                         : entry.kind === "default-folder"
                           ? START_IN_DEFAULT_FOLDER_LABEL
@@ -547,11 +553,13 @@ function ProjectMenu(props: ComposerProjectSelectorProps & { readonly close: () 
                             })}
                       >
                         {entry.kind === "add-github" ? (
-                          <FolderGit2 aria-hidden="true" size={14} />
-                        ) : entry.kind === "default-folder" || entry.kind === "unfiled" ? (
-                          <FolderOpen aria-hidden="true" size={14} />
+                          <Folder aria-hidden="true" size={16} />
+                        ) : entry.kind === "default-folder" ||
+                          entry.kind === "unfiled" ||
+                          entry.kind === "scratch-folder" ? (
+                          <FolderOpen aria-hidden="true" size={16} />
                         ) : (
-                          <FolderPlus aria-hidden="true" size={14} />
+                          <FolderPlus aria-hidden="true" size={16} />
                         )}
                         <span className="composer-folder-selector__option-copy">
                           <span className="composer-folder-selector__option-name" id={nameId}>
@@ -569,6 +577,10 @@ function ProjectMenu(props: ComposerProjectSelectorProps & { readonly close: () 
                           ) : entry.kind === "unfiled" ? (
                             <span className="composer-folder-selector__option-path">
                               Start an unfiled thread
+                            </span>
+                          ) : entry.kind === "scratch-folder" ? (
+                            <span className="composer-folder-selector__option-path">
+                              Start in a new folder for this thread
                             </span>
                           ) : entry.kind === "default-folder" ? (
                             <span className="composer-folder-selector__option-path">

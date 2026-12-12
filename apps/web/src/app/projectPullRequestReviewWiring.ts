@@ -49,6 +49,9 @@ export function projectPullRequestReviewActions(input: {
     ...(codeClient.mergeProjectPullRequestStack === undefined
       ? {}
       : { mergeStack: codeClient.mergeProjectPullRequestStack.bind(codeClient) }),
+    ...(codeClient.rebaseProjectPullRequestStack === undefined
+      ? {}
+      : { rebaseStack: codeClient.rebaseProjectPullRequestStack.bind(codeClient) }),
     onSendLineNotes: input.onSendLineNotes,
     ...(input.pullRequestReviewClient === undefined
       ? {}

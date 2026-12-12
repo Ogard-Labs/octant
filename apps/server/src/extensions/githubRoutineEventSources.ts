@@ -1,36 +1,348 @@
 import { createHash } from "node:crypto";
-import type { IntegrationEventSourceProvider } from "@octant/plugin-api/integration";
-import type { AutomationIntegrationEvent, UtcTimestamp } from "@octant/contracts";
-import type { McpServerSignIn } from "./mcpServerSignIn";
+import type {
+  IntegrationEventSource,
+  IntegrationEventSourceProvider,
+} from "@octant/plugin-api/integration";
+import {
+  AUTOMATION_EVENT_DATA_MAX_CHARS,
+  type AutomationIntegrationEvent,
+  type AutomationIntegrationEventTrigger,
+  type UtcTimestamp,
+} from "@octant/contracts";
+import {
+  GITHUB_OPENED_ITEMS_PAGE_SIZE,
+  type GithubOpenedItem,
+  type GithubOpenedItemKind,
+} from "@octant/host-runtime";
+import type { GithubActionsSource, McpServerSignIn } from "./mcpServerSignIn";
+
+type GithubSignIns = Pick<McpServerSignIn, "githubActionsConnections" | "bindGithubActionsSource">;
+
+/**
+ * A connection's second source: no component id holds a `.`, so this suffix
+ * never names a real component.
+ */
+const OPENED_SOURCE_SUFFIX = ".opened";
+/** Two choices per connection; the combined choice list is cut at 64. */
+const MAX_CONNECTIONS = 32;
+const OPENED_FILTERS = [
+  "owner",
+  "repository",
+  "kind",
+  "labels",
+  "title",
+  "hold-own-pull-requests",
+  "opened-by",
+] as const;
+const LOGIN = /^[A-Za-z0-9](?:[A-Za-z0-9-]{0,38})(?:\[bot\])?$/;
+
+/** What an opened-items routine selects, read from its filters; undefined refuses them. */
+interface OpenedSelection {
+  readonly owner: string;
+  readonly name: string;
+  readonly kind: GithubOpenedItemKind;
+  /** Lower-cased and sorted: the item must carry every one. */
+  readonly labels: ReadonlyArray<string>;
+  /** Lower-cased text the title must contain; empty matches every title. */
+  readonly title: string;
+  readonly holdOwnPullRequests: boolean;
+  /** Lower-cased and sorted logins; empty matches every author. */
+  readonly openedBy: ReadonlyArray<string>;
+}
+
+const commaList = (value: string | undefined) =>
+  [
+    ...new Set(
+      (value ?? "")
+        .split(",")
+        .map((part) => part.trim().toLowerCase())
+        .filter(Boolean),
+    ),
+  ].sort();
+
+function openedSelection(filters: Readonly<Record<string, string>>): OpenedSelection | undefined {
+  if (Object.keys(filters).some((key) => !(OPENED_FILTERS as ReadonlyArray<string>).includes(key)))
+    return undefined;
+  const kind = filters.kind?.trim();
+  if (kind !== "issues" && kind !== "pull-requests") return undefined;
+  const hold = filters["hold-own-pull-requests"]?.trim() ?? "";
+  if (hold !== "" && hold !== "yes") return undefined;
+  const openedBy = commaList(filters["opened-by"]);
+  if (openedBy.some((login) => !LOGIN.test(login))) return undefined;
+  return {
+    owner: filters.owner?.trim() ?? "",
+    name: filters.repository?.trim() ?? "",
+    kind,
+    labels: commaList(filters.labels),
+    title: filters.title?.trim().toLowerCase() ?? "",
+    holdOwnPullRequests: hold === "yes",
+    openedBy,
+  };
+}
+
+function matches(item: GithubOpenedItem, selection: OpenedSelection): boolean {
+  if (selection.kind === "issues" && item.pullRequest) return false;
+  const carried = new Set(item.labels.map((label) => label.toLowerCase()));
+  return (
+    selection.labels.every((label) => carried.has(label)) &&
+    item.title.toLowerCase().includes(selection.title) &&
+    (selection.openedBy.length === 0 || selection.openedBy.includes(item.author.toLowerCase()))
+  );
+}
+
+/** The longest prefix of `value` (by binary search) whose data still fits the bound. */
+function longestFitting(value: string, render: (prefix: string) => string): string | undefined {
+  let low = 0;
+  let high = value.length;
+  if (render("").length > AUTOMATION_EVENT_DATA_MAX_CHARS) return undefined;
+  while (low < high) {
+    const middle = Math.ceil((low + high) / 2);
+    if (render(value.slice(0, middle)).length <= AUTOMATION_EVENT_DATA_MAX_CHARS) low = middle;
+    else high = middle - 1;
+  }
+  const prefix = value.slice(0, low);
+  const last = prefix.charCodeAt(prefix.length - 1);
+  return last >= 0xd800 && last <= 0xdbff ? prefix.slice(0, -1) : prefix;
+}
+
+/**
+ * The event data a run reads, inside the outside-content frame: within the
+ * contract's bound, cutting the body first, then dropping labels from the end.
+ */
+function openedItemData(repository: string, item: GithubOpenedItem): string {
+  const render = (body: string, labels: number, title = item.title) =>
+    JSON.stringify({
+      repository,
+      kind: item.pullRequest ? "pull-request" : "issue",
+      number: item.number,
+      title,
+      author: item.author,
+      labels: item.labels.slice(0, labels),
+      ...(labels < item.labels.length ? { omittedLabels: item.labels.length - labels } : {}),
+      body,
+      bodyTruncated: item.bodyTruncated || body.length < item.body.length,
+      ...(item.pullRequest ? { draft: item.draft === true, baseBranch: item.baseBranch } : {}),
+    });
+  const whole = render(item.body, item.labels.length);
+  if (whole.length <= AUTOMATION_EVENT_DATA_MAX_CHARS) return whole;
+  // The body goes first, then labels from the end, then the title: the
+  // title, author and first labels are what a filter matched on.
+  const body = longestFitting(item.body, (prefix) => render(prefix, item.labels.length));
+  if (body !== undefined) return render(body, item.labels.length);
+  for (let labels = item.labels.length - 1; labels >= 0; labels -= 1) {
+    const fitting = render("", labels);
+    if (fitting.length <= AUTOMATION_EVENT_DATA_MAX_CHARS) return fitting;
+  }
+  const title = longestFitting(item.title, (prefix) => render("", 0, prefix)) ?? "";
+  return render("", 0, title);
+}
+
+function openedItemEvent(
+  source: Pick<GithubActionsSource, "repository">,
+  item: GithubOpenedItem,
+  holdOwnPullRequests: boolean,
+): AutomationIntegrationEvent {
+  const repository = `${source.repository.owner}/${source.repository.name}`;
+  return {
+    id: `${source.repository.id}:${item.number}`,
+    label: `${item.pullRequest ? "Pull request" : "Issue"} #${item.number} opened: ${item.title}`
+      .slice(0, 256)
+      .trim(),
+    occurredAt: new Date(item.createdAt).toISOString() as UtcTimestamp,
+    url: item.url,
+    data: openedItemData(repository, item),
+    // Off by default: with the switch on, a pull request this routine's own
+    // Code run opened in the watched repository is held for review instead
+    // of starting the routine again.
+    routineOutput:
+      holdOwnPullRequests &&
+      item.pullRequest &&
+      item.headInRepository === true &&
+      item.headBranch?.startsWith("automation/") === true,
+  };
+}
+
+async function bindOpenedItems(
+  host: GithubSignIns | undefined,
+  signIns: () => GithubSignIns | undefined,
+  selection: AutomationIntegrationEventTrigger,
+  signal: AbortSignal,
+): Promise<IntegrationEventSource | undefined> {
+  const selected = openedSelection(selection.filters);
+  if (selected === undefined) return undefined;
+  const source = await host?.bindGithubActionsSource(
+    selection.integrationId,
+    selection.sourceId.slice(0, -OPENED_SOURCE_SUFFIX.length),
+    { owner: selected.owner, name: selected.name },
+  );
+  if (source === undefined || signal.aborted || !source.current()) return undefined;
+  const identity = createHash("sha256")
+    .update(
+      JSON.stringify([
+        selection.integrationId,
+        selection.sourceId,
+        source.accountId,
+        source.repository,
+        selected.kind,
+        selected.labels,
+        selected.title,
+        selected.holdOwnPullRequests,
+        selected.openedBy,
+      ]),
+    )
+    .digest("hex");
+  if (selection.sourceIdentity !== undefined && selection.sourceIdentity !== identity)
+    return undefined;
+  return {
+    identity,
+    label: `Newly opened ${selected.kind === "issues" ? "issues" : "pull requests"} in ${source.repository.owner}/${source.repository.name}`,
+    semantics: "append",
+    readsBack: true,
+    current: () => signIns() === host && source.current(),
+    read: async (pollSignal, context) => {
+      const id = (item: GithubOpenedItem) => `${source.repository.id}:${item.number}`;
+      const previousWindow =
+        context?.previousWindow === undefined ? undefined : new Set(context.previousWindow);
+      // The window the next look compares against holds at most 256 ids, the
+      // contract's bound: two pages of issues or five of pull requests.
+      const lastPage = Math.floor(256 / GITHUB_OPENED_ITEMS_PAGE_SIZE[selected.kind]);
+      const items: GithubOpenedItem[] = [];
+      let atLimit = false;
+      for (let page = 1; page <= lastPage; page += 1) {
+        if (pollSignal.aborted || !source.current())
+          return { kind: "unavailable", reason: "source-unavailable" };
+        const result = await source.openedItems({ items: selected.kind, page });
+        // A failed later page fails the look, so the previous window stays
+        // and the next look starts over from page 1.
+        if (result.kind !== "opened-items")
+          return {
+            kind: "unavailable",
+            reason: "source-unavailable",
+            ...(result.kind === "refused" && result.retryAfterSeconds !== undefined
+              ? { retryAfterSeconds: result.retryAfterSeconds }
+              : {}),
+          };
+        // An item opened while the pages were read pushes older ones down a
+        // page, so one may show twice.
+        const known = new Set(items.map((item) => item.number));
+        items.push(...result.items.filter((item) => !known.has(item.number)));
+        atLimit = result.atLimit;
+        // The first look reads one page: it is a quiet baseline.
+        if (previousWindow === undefined || !result.atLimit) break;
+        if (result.items.some((item) => previousWindow.has(id(item)))) {
+          atLimit = false;
+          break;
+        }
+      }
+      // GitHub numbers a repository's items in order, so a row older than the
+      // whole previous window is not new: a deleted, transferred or hidden
+      // newer item pulled it back into view. It is left out, so it never
+      // starts a second run.
+      const oldestBefore =
+        previousWindow === undefined
+          ? undefined
+          : Math.min(
+              ...[...previousWindow].flatMap((key) => {
+                const number = Number(key.slice(`${source.repository.id}:`.length));
+                return key.startsWith(`${source.repository.id}:`) && Number.isInteger(number)
+                  ? [number]
+                  : [];
+              }),
+            );
+      const listed = items.filter(
+        (item) =>
+          oldestBefore === undefined ||
+          !Number.isFinite(oldestBefore) ||
+          item.number >= oldestBefore ||
+          previousWindow?.has(id(item)) === true,
+      );
+      // Open or closed alike: an item opened and closed between two looks
+      // still starts a run the first time it is seen.
+      const events = listed
+        .filter((item) => matches(item, selected))
+        .map((item) => openedItemEvent(source, item, selected.holdOwnPullRequests));
+      return {
+        kind: "complete",
+        events,
+        // Still at the limit only when the last page read did not reach the
+        // previous window: more new items arrived than the window holds.
+        window: { ids: listed.map(id), atLimit },
+      };
+    },
+  };
+}
 
 /** The integration adapter alone knows the broker's repository/run metadata vocabulary. */
 export function githubRoutineEventSources(
-  signIns: () =>
-    | Pick<McpServerSignIn, "githubActionsConnections" | "bindGithubActionsSource">
-    | undefined,
+  signIns: () => GithubSignIns | undefined,
 ): IntegrationEventSourceProvider {
   return {
     choices: async () =>
-      ((await signIns()?.githubActionsConnections()) ?? []).map((connection) => ({
-        integrationId: connection.extensionId,
-        sourceId: connection.componentId,
-        label: connection.label,
-        fields: [
-          { id: "owner", label: "Repository owner", required: true },
-          { id: "repository", label: "Repository name", required: true },
-          { id: "workflow", label: "Workflow number (optional)", required: false },
-          { id: "branch", label: "Branch (optional)", required: false },
+      ((await signIns()?.githubActionsConnections()) ?? [])
+        .slice(0, MAX_CONNECTIONS)
+        .flatMap((connection) => [
           {
-            id: "conclusions",
-            label: "Conclusions (comma separated, optional)",
-            required: false,
-            placeholder: "failure, timed_out",
+            integrationId: connection.extensionId,
+            sourceId: connection.componentId,
+            label: connection.label,
+            fields: [
+              { id: "owner", label: "Repository owner", required: true },
+              { id: "repository", label: "Repository name", required: true },
+              { id: "workflow", label: "Workflow number (optional)", required: false },
+              { id: "branch", label: "Branch (optional)", required: false },
+              {
+                id: "conclusions",
+                label: "Conclusions (comma separated, optional)",
+                required: false,
+                placeholder: "failure, timed_out",
+              },
+            ],
           },
-        ],
-      })),
+          {
+            integrationId: connection.extensionId,
+            sourceId: `${connection.componentId}${OPENED_SOURCE_SUFFIX}`,
+            label: `GitHub newly opened issues and pull requests (account ${connection.account})`,
+            readsBack: true as const,
+            agentSettable: true as const,
+            fields: [
+              { id: "owner", label: "Repository owner", required: true },
+              { id: "repository", label: "Repository name", required: true },
+              {
+                id: "kind",
+                label: "Watch issues or pull-requests",
+                required: true,
+                placeholder: "issues",
+                options: [
+                  { value: "issues", label: "Issues" },
+                  { value: "pull-requests", label: "Pull requests" },
+                ],
+              },
+              {
+                id: "labels",
+                label: "Labels the item must all carry (comma separated, optional)",
+                required: false,
+                placeholder: "bug, triage",
+              },
+              { id: "title", label: "Title contains (optional)", required: false },
+              {
+                id: "opened-by",
+                label: "Opened by (GitHub logins, comma separated, optional)",
+                required: false,
+              },
+              {
+                id: "hold-own-pull-requests",
+                label: "Hold this routine's own pull requests for review (yes to turn on)",
+                required: false,
+                options: [{ value: "yes", label: "Hold them" }],
+              },
+            ],
+          },
+        ]),
     bind: async (selection, signal) => {
+      if (signal.aborted) return undefined;
+      if (selection.sourceId.endsWith(OPENED_SOURCE_SUFFIX))
+        return bindOpenedItems(signIns(), signIns, selection, signal);
       if (
-        signal.aborted ||
         Object.keys(selection.filters).some(
           (key) => !["owner", "repository", "workflow", "branch", "conclusions"].includes(key),
         )
@@ -114,7 +426,8 @@ export function githubRoutineEventSources(
             events.push({
               id: `${source.repository.id}:${run.id}:${run.attempt}`,
               label: `CI ${run.id}, attempt ${run.attempt}: ${run.conclusion}`,
-              occurredAt: run.updatedAt as UtcTimestamp,
+              // GitHub gives times to the second; the routine contract wants milliseconds.
+              occurredAt: new Date(run.updatedAt).toISOString() as UtcTimestamp,
               url: run.url,
               data: JSON.stringify({
                 repository: `${source.repository.owner}/${source.repository.name}`,

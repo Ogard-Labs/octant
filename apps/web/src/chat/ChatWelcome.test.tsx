@@ -3,10 +3,12 @@ import {
   decodeProviderInstanceId,
   decodeProviderModelId,
 } from "@octant/contracts";
-import { render, screen, waitFor, within } from "@testing-library/react";
+import { act, render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { fitAttachmentImage } from "../composer/attachmentImageFit";
+import { writeComposerSendKey } from "../composer/composerSendKey";
+import type { DraftStartStay } from "../composer/draftStartStay";
 import { OctantCommandProvider } from "../palette/CommandRegistry";
 import {
   createNewTaskDrafts,
@@ -30,6 +32,7 @@ function picture(name: string, mebibytes = 1): File {
 describe("ChatWelcome", () => {
   afterEach(() => {
     vi.mocked(fitAttachmentImage).mockImplementation(async (file) => file);
+    writeComposerSendKey("enter");
   });
 
   it("submits the reasoning level chosen before the first message", async () => {
@@ -93,12 +96,9 @@ describe("ChatWelcome", () => {
       />,
     );
     await user.click(screen.getByRole("button", { name: "Provider and model" }));
-    const effort = screen.getByRole("group", { name: "Effort level" });
-    await user.click(within(effort).getByRole("button", { name: "High" }));
-    expect(within(effort).getByRole("button", { name: "High" })).toHaveAttribute(
-      "aria-pressed",
-      "true",
-    );
+    await user.click(screen.getByRole("button", { name: /^Effort: / }));
+    await user.click(await screen.findByRole("menuitemradio", { name: "High" }));
+    expect(screen.getByRole("button", { name: "Effort: High" })).toBeVisible();
     await user.keyboard("{Escape}");
     await user.type(screen.getByRole("textbox", { name: "First message" }), "Hello");
     await user.click(screen.getByRole("button", { name: "Start chat" }));
@@ -189,12 +189,13 @@ describe("ChatWelcome", () => {
       "welcome__heading",
       "composer-stack",
       "start-suggestions",
+      "composer-start",
       "new-thread-foot",
     ]);
     expect(children[0]).toHaveTextContent(/^What are we building today\?$/);
     expect(children[1]).toContainElement(screen.getByRole("textbox", { name: "First message" }));
     expect(children[2]).toBe(screen.getByRole("group", { name: "Starter ideas" }));
-    expect(children[3]).toHaveTextContent(/^2 threads need you · Home$/);
+    expect(children[4]).toHaveTextContent(/^2 threads need you · Home$/);
     await new Promise((resolve) => requestAnimationFrame(resolve));
     expect(screen.queryByRole("region", { name: "Home cards" })).toBeNull();
   });
@@ -412,7 +413,7 @@ describe("ChatWelcome", () => {
     const file = new File(["notes"], "notes.txt", { type: "text/plain" });
 
     await user.upload(screen.getByLabelText("Choose attachment file"), file);
-    await user.click(screen.getByRole("button", { name: "Remove notes.txt attachment" }));
+    await user.click(screen.getByRole("button", { name: "Remove notes.txt" }));
     await user.type(screen.getByRole("textbox", { name: "First message" }), "Hello{Enter}");
 
     expect(onCreateChat).toHaveBeenCalledWith("Hello");
@@ -436,5 +437,137 @@ describe("ChatWelcome", () => {
     await user.click(screen.getByRole("button", { name: "Retry Chat" }));
     expect(onRetry).toHaveBeenCalledOnce();
     expect(onCreateChat).not.toHaveBeenCalled();
+  });
+
+  it("⌘↩ on Chat welcome starts the thread in the background and leaves a fresh draft", async () => {
+    const user = userEvent.setup();
+    const onCreateChat = vi.fn(
+      (
+        _prompt: string,
+        _options: unknown,
+        _extensions: unknown,
+        _attachments: unknown,
+        stay?: DraftStartStay,
+      ) => {
+        stay?.report({
+          status: "started",
+          threadId: `chat-${String(onCreateChat.mock.calls.length)}`,
+        });
+        return true;
+      },
+    );
+    render(<ChatWelcome onCreateChat={onCreateChat} startsInBackground />);
+
+    const file = new File(["# Notes"], "notes.md", { type: "text/markdown" });
+    await user.upload(screen.getByLabelText("Choose attachment file"), file);
+    const prompt = screen.getByRole("textbox", { name: "First message" });
+    await user.type(prompt, "Draft first topic");
+    await user.keyboard("{Meta>}{Enter}{/Meta}");
+
+    await waitFor(() => expect(onCreateChat).toHaveBeenCalledTimes(1));
+    expect(onCreateChat.mock.calls[0]?.[0]).toBe("Draft first topic");
+    expect(onCreateChat.mock.calls[0]?.[3]).toEqual([file]);
+    expect(onCreateChat.mock.calls[0]?.[4]).toMatchObject({ report: expect.any(Function) });
+    expect(prompt).toHaveValue("");
+    expect(screen.queryByRole("list", { name: "Attachments" })).toBeNull();
+    expect(await screen.findByText(/started\./)).toBeInTheDocument();
+
+    // A second start right away gets listed beside the first.
+    await user.type(prompt, "Draft second topic");
+    await user.keyboard("{Meta>}{Enter}{/Meta}");
+    await waitFor(() => expect(onCreateChat).toHaveBeenCalledTimes(2));
+    expect(onCreateChat.mock.calls[1]?.[0]).toBe("Draft second topic");
+    expect(onCreateChat.mock.calls[1]?.[3]).toBeUndefined();
+    await waitFor(() => expect(screen.getAllByText(/started\./)).toHaveLength(2));
+
+    await user.click(screen.getByRole("button", { name: "Dismiss" }));
+    expect(screen.queryByText(/started\./)).toBeNull();
+  });
+
+  it("with ⌘↩ always, ⌘⇧↩ starts a Chat thread and stays while Enter breaks the line", async () => {
+    writeComposerSendKey("mod-enter");
+    const user = userEvent.setup();
+    const onCreateChat = vi.fn(
+      (
+        _prompt: string,
+        _options: unknown,
+        _extensions: unknown,
+        _attachments: unknown,
+        stay?: DraftStartStay,
+      ) => {
+        stay?.report({ status: "started", threadId: "chat-1" });
+        return true;
+      },
+    );
+    render(<ChatWelcome onCreateChat={onCreateChat} startsInBackground />);
+
+    const prompt = screen.getByRole("textbox", { name: "First message" });
+    await user.type(prompt, "Keep composing");
+    await user.keyboard("{Enter}");
+    expect(onCreateChat).not.toHaveBeenCalled();
+
+    await user.keyboard("{Meta>}{Shift>}{Enter}{/Shift}{/Meta}");
+    await waitFor(() => expect(onCreateChat).toHaveBeenCalledTimes(1));
+    expect(onCreateChat.mock.calls[0]?.[4]).toMatchObject({ report: expect.any(Function) });
+    expect(prompt).toHaveValue("");
+  });
+
+  it("restores the prompt and staged files when a Chat start-and-stay creates nothing, unless the next draft began", async () => {
+    const user = userEvent.setup();
+    let refuse: () => void = () => undefined;
+    const onCreateChat = vi.fn(
+      (
+        _prompt: string,
+        _options: unknown,
+        _extensions: unknown,
+        _attachments: unknown,
+        stay?: DraftStartStay,
+      ) =>
+        new Promise<boolean>((resolve) => {
+          refuse = () => {
+            stay?.report({ status: "refused", reason: "The provider is not signed in." });
+            resolve(false);
+          };
+        }),
+    );
+    render(<ChatWelcome onCreateChat={onCreateChat} startsInBackground />);
+
+    const file = new File(["notes"], "notes.txt", { type: "text/plain" });
+    await user.upload(screen.getByLabelText("Choose attachment file"), file);
+    const prompt = screen.getByRole("textbox", { name: "First message" });
+    await user.type(prompt, "First draft");
+    await user.keyboard("{Meta>}{Enter}{/Meta}");
+    await waitFor(() => expect(onCreateChat).toHaveBeenCalledTimes(1));
+    expect(prompt).toHaveValue("");
+    expect(screen.queryByRole("list", { name: "Attachments" })).toBeNull();
+
+    await act(async () => refuse());
+    await waitFor(() => expect(prompt).toHaveValue("First draft"));
+    expect(screen.getByRole("list", { name: "Attachments" })).toHaveTextContent("notes.txt");
+    expect(await screen.findByText(/The provider is not signed in\./)).toBeInTheDocument();
+
+    // Once the next draft has started, a late refusal leaves it untouched.
+    await user.clear(prompt);
+    await user.type(prompt, "Retry draft");
+    await user.keyboard("{Meta>}{Enter}{/Meta}");
+    await waitFor(() => expect(onCreateChat).toHaveBeenCalledTimes(2));
+    await user.type(prompt, "Next topic");
+    await act(async () => refuse());
+    await waitFor(() =>
+      expect(screen.getAllByText(/The provider is not signed in\./)).toHaveLength(2),
+    );
+    expect(prompt).toHaveValue("Next topic");
+    expect(screen.queryByRole("list", { name: "Attachments" })).toBeNull();
+  });
+
+  it("does not start and stay on Chat welcome when the create path cannot carry it", async () => {
+    const user = userEvent.setup();
+    const onCreateChat = vi.fn();
+    render(<ChatWelcome onCreateChat={onCreateChat} />);
+
+    const prompt = screen.getByRole("textbox", { name: "First message" });
+    await user.type(prompt, "Normal send");
+    await user.keyboard("{Meta>}{Enter}{/Meta}");
+    expect(onCreateChat).toHaveBeenCalledExactlyOnceWith("Normal send");
   });
 });

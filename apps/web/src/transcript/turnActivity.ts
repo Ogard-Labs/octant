@@ -3,6 +3,7 @@ import type {
   HarnessRetryNotice,
   ThreadPublishedPage,
   ThreadCanvasPreviewReceipt,
+  ThreadConnectorAppReceipt,
   ThreadRoutineReceipt,
   ThreadToolStep,
 } from "@octant/contracts";
@@ -41,6 +42,8 @@ export type TurnActivityRow =
       readonly routine?: ThreadRoutineReceipt;
       /** The Canvas version the call previewed, drawn inside the opened row. */
       readonly canvasPreview?: ThreadCanvasPreviewReceipt | undefined;
+      /** The connector app the call's tool named, drawn under the row. */
+      readonly connectorApp?: ThreadConnectorAppReceipt | undefined;
       /** How long the call ran, when the host recorded its start and end. */
       readonly durationMs?: number;
       /** The person-facing approval wait subtracted from `durationMs`, when any. */
@@ -132,6 +135,7 @@ export function toolStepsActivity(
             ...(step.outsideContent === undefined ? {} : { outsideContent: step.outsideContent }),
             ...(step.routine === undefined ? {} : { routine: step.routine }),
             canvasPreview: step.canvasPreview,
+            connectorApp: step.connectorApp,
             ...callTimingRowFields(step.timing),
           },
     ),
@@ -304,12 +308,16 @@ export function exploreKind(toolName: string): ExploreKind | undefined {
 
 export type ToolActivityRow = Extract<TurnActivityRow, { readonly kind: "tool" }>;
 
-/** A tool row that may fold into a run of looks: one that carries no card, route or outside-content tag. */
+/**
+ * A tool row that may fold into a run of looks: one that carries no card,
+ * route, outside-content tag or app.
+ */
 function isExploreRow(row: TurnActivityRow): row is ToolActivityRow {
   return (
     row.kind === "tool" &&
     exploreKind(row.toolName) !== undefined &&
     row.published === undefined &&
+    row.connectorApp === undefined &&
     row.routine === undefined &&
     row.outsideContent === undefined
   );

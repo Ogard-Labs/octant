@@ -18,8 +18,6 @@ const CORE = [
   "A request may end with a note from Octant saying how full the window is; without one, call context-remaining before long work. Checkpoint through todo-write while the window is still comfortable.",
   "Keep todo-write short and current; the user sees it.",
   "Ask second-opinion when you are about to commit to a plan or a diff you are unsure of. Its answer is advice, and the call is refused when no advisor model is chosen.",
-  "When octant_agents is listed for this session and a task is separable and bounded, delegate it: call it with operation delegate and a standalone brief (objective, output format, boundaries), continue your own work, then call operation wait for its reply. Children run on the model configured for their role.",
-  "With octant_agents, for a larger job, plan a small graph: delegate independent children in parallel, delegate a task that needs their output with after so it waits and receives their replies, then wait for each. Keep it to a few children at a time.",
   "When the thread has a goal, work toward its criteria, run goal-check on each one you believe holds, and stop when the goal completes or its budget is spent. Saying the goal is done does not complete it; only passing checks do.",
 ].join("\n");
 
@@ -39,7 +37,7 @@ const ABOUT_OCTANT = [
   "- The access level decides which actions the person approves first. Plan mode is read-only: investigate and propose, change nothing.",
   "- Project memory is the Project's curated notes; they reach every thread in the Project. When a memory tool is offered, keep durable facts and decisions there; below Full access the person approves each change unless the Project lets agents write it.",
   "- Skills the person turned on arrive as instructions. When a skill tool is offered, load a skill whose description fits the task before you start it.",
-  "- When octant_canvas is offered, put substantial deliverables (reports, plans, designs) in a Canvas document, and lead findings that carry numbers or screenshots in an inline Canvas summary above your reply. When octant_agents is offered, helper agents can take delegated parts of a task.",
+  "- When octant_canvas is offered, put substantial deliverables (reports, plans, designs) in a Canvas document, and lead findings that carry numbers or screenshots in an inline Canvas summary above your reply.",
 ].join("\n");
 
 const MODE: Readonly<Record<OctantMode, string>> = {

@@ -31,6 +31,8 @@ import {
   MAX_AGENT_RUN_CENTER_QUERY_LIMIT,
   MAX_AGENT_RUN_COORDINATOR_GRAPH_RUNS,
   type AgentRunConversationResponse,
+  type AgentRunAuthority,
+  type AgentRunCommandResult,
   type AgentRunCoordinatorGraph,
   type AgentRunGraphFact,
   type AgentRunConversationStreamFrame,
@@ -59,6 +61,7 @@ import {
   AGENT_RUN_CAPACITY_WAITING_REASON,
   AGENT_RUN_DEPENDENCY_WAITING_REASON,
   agentRunForestCanvasTitle,
+  agentRunHelperCeiling,
   buildAgentRunForest,
   buildAgentRunForestCanvasBlocks,
   effectiveAgentRunExecutionTarget,
@@ -66,7 +69,12 @@ import {
 import { authenticateRouteWindowId } from "../principalRouteContext";
 import { isAllowedRendererOrigin, isLoopbackHostname, loopbackCorsHeaders } from "../shellRoutes";
 import { WindowAuthorityError, type WindowAuthorityStore } from "../windowAuthorityStore";
-import { isAgentRunTargetEligible, type AgentsToolTarget } from "./agentRunDelegation";
+import {
+  agentRunReviewerUnavailable,
+  isAgentRunTargetEligible,
+  REVIEWER_UNAVAILABLE_MESSAGE,
+  type AgentsToolTarget,
+} from "./agentRunDelegation";
 import type { AgentRunControlParentFacts } from "./agentRunControlService";
 import type { AgentRunControlAdmissionDependencies } from "./agentRunControlAdmission";
 import type { AgentRunOrchestrationService } from "./agentRunOrchestrationService";
@@ -94,10 +102,22 @@ export interface AgentRunRouteDependencies {
   /** The connection of the thread's running turn, which stops one observed child. */
   readonly liveTurnConnection?: (threadId: string) => LiveTurnConnection | undefined;
 
-  readonly listTargets: (parent: AgentRunControlParentFacts) => ReadonlyArray<AgentsToolTarget>;
+  /**
+   * The targets a helper may run on under this parent, judged at
+   * `executionPolicy` when given (never above the parent's live level).
+   */
+  readonly listTargets: (
+    parent: AgentRunControlParentFacts,
+    executionPolicy?: AgentRunAuthority["executionPolicy"],
+  ) => ReadonlyArray<AgentsToolTarget>;
   readonly onExecutionAccepted?: AgentRunControlAdmissionDependencies["onExecutionAccepted"];
   /** Returns the update-drain refusal while this host is draining; absent admits. */
   readonly drainRefusal?: () => string | undefined;
+  /** Whether Shield would review a helper of this parent on its runtime now. */
+  readonly shieldReviewsHelper?: (
+    parentThreadId: AgentRunParentThreadId,
+    target: ReturnType<typeof effectiveAgentRunExecutionTarget>,
+  ) => boolean;
   readonly windowAuthorityStore: WindowAuthorityStore;
   readonly persistence: AgentRunPersistenceService;
   readonly liveConversations: AgentRunLiveConversationStore;
@@ -1182,7 +1202,26 @@ async function mutateLiveRun(
       origin,
     );
   }
-  if (action === "resume" && !isAgentRunTargetEligible(run, dependencies.listTargets(parent))) {
+  if (
+    agentRunReviewerUnavailable(
+      run,
+      (target) => dependencies.shieldReviewsHelper?.(run.parentThreadId, target) === true,
+    )
+  ) {
+    return json(
+      {
+        kind: "run-command-failed",
+        reason: "reviewer-unavailable",
+        message: REVIEWER_UNAVAILABLE_MESSAGE,
+      },
+      409,
+      origin,
+    );
+  }
+  if (
+    action === "resume" &&
+    !isAgentRunTargetEligible(run, dependencies.listTargets(parent, run.authority.executionPolicy))
+  ) {
     return json(
       {
         kind: "run-command-failed",
@@ -1194,12 +1233,21 @@ async function mutateLiveRun(
       origin,
     );
   }
-  const result =
+  // The run is held to its parent's grant narrowed to its own level, so a
+  // helper at Accept edits under an Auto parent, or at Auto with its reviewer,
+  // still passes while the parent ranks there.
+  const ceilingFor = (facts: AgentRunControlParentFacts) =>
+    agentRunHelperCeiling({
+      grant: facts.liveAuthority,
+      parentReviewed: facts.parentReviewed === true,
+      helper: run.authority,
+    });
+  const result: AgentRunCommandResult =
     action === "retry"
-      ? dependencies.orchestration.retry(runId, expectedVersion, parent.liveAuthority, {
+      ? dependencies.orchestration.retry(runId, expectedVersion, ceilingFor(parent), {
           ownerWindowId: windowId,
         })
-      : await dependencies.orchestration.resume(runId, expectedVersion, parent.liveAuthority, {
+      : await dependencies.orchestration.resume(runId, expectedVersion, ceilingFor(parent), {
           ...(message === undefined ? {} : { message }),
           ownerWindowId: windowId,
           resolveLiveAuthority: () => {
@@ -1211,10 +1259,13 @@ async function mutateLiveRun(
               currentParent === undefined ||
               currentParent.parentMode !== run.routingReceipt.mode ||
               currentParent.parentRoute.projectId !== run.routingReceipt.projectId ||
-              !isAgentRunTargetEligible(run, dependencies.listTargets(currentParent))
+              !isAgentRunTargetEligible(
+                run,
+                dependencies.listTargets(currentParent, run.authority.executionPolicy),
+              )
             )
               return undefined;
-            return currentParent.liveAuthority;
+            return ceilingFor(currentParent);
           },
           onExecutionAccepted: (accepted) =>
             dependencies.onExecutionAccepted?.({ run: accepted, windowId, operation: "resume" }),

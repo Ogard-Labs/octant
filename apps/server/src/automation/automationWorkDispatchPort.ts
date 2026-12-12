@@ -1,4 +1,9 @@
-import { automationFileContext, automationDispatchPromptText } from "./automationFileContext";
+import {
+  automationDispatchPromptText,
+  automationFileContext,
+  automationTurnExternalData,
+  automationTurnTask,
+} from "./automationFileContext";
 import { automationPromptDigest } from "./automationAuthorityRevalidation";
 import { createHash } from "node:crypto";
 import {
@@ -51,7 +56,7 @@ export interface AutomationWorkTurnService {
     command: unknown,
     options?: Pick<
       WorkTurnStartOptions,
-      "accessCeiling" | "externalData" | "admissionCurrent" | "routineRun"
+      "accessCeiling" | "runLevel" | "externalData" | "admissionCurrent" | "routineRun"
     >,
   ) => Promise<{
     readonly kind: string;
@@ -191,6 +196,7 @@ async function startOrRecover(
     readonly firstTurnRequestId: string;
     readonly promptDigest: string;
     readonly scopeId: WindowId;
+    readonly threadProfile?: { readonly providerInstanceId: string; readonly modelId: string };
   },
 ): Promise<AutomationFirstTurnLaunchOutcome> {
   const snapshot = input.run.definitionSnapshot;
@@ -199,9 +205,13 @@ async function startOrRecover(
       kind: "failed",
       reason: "provider-launch-failed",
       message: "Work Automation binding is missing for the first turn.",
+      sentNothing: true,
     };
   }
+  // The outside content the thread records reading, and what of it the turn
+  // carries beside its task (none when a webhook task's placeholders took it).
   const fileContext = automationFileContext(input.run);
+  const externalData = automationTurnExternalData(input.run);
   // A follow-up goes back into a thread a person made, which may work in a
   // subfolder of the Project; its turn names that folder, as the person's own
   // next turn would.
@@ -212,40 +222,56 @@ async function startOrRecover(
   const turnId = decodeWorkTurnId(
     deterministicUuid(`automation-work-turn:${String(input.run.occurrenceKey)}`),
   );
-  const command = decodeStartWorkThreadTurnCommand({
-    kind: "start-work-thread-turn",
-    requestId: decodeWorkTurnRequestId(String(input.firstTurnRequestId)),
-    threadId: input.threadId,
-    turnId,
-    prompt:
-      input.run.occurrence.kind === "thread-finished"
-        ? automationThreadFinishedTurnPrompt(
-            snapshot.taskPrompt,
-            automationThreadFinishedTargetReference(input.run.occurrence),
-          )
-        : followUp
-          ? automationFollowUpTurnPrompt(snapshot.taskPrompt)
-          : snapshot.taskPrompt,
-    authority: {
-      hostId: LOCAL_HOST_ID,
-      projectId: snapshot.projectId,
-      bindingRevisionId: snapshot.binding.bindingRevisionId,
-      workingDirectory,
-      confinementPosture: "project-root-confined" as const,
-      providerInstanceId: snapshot.executionProfile.providerInstanceId,
-      modelId: snapshot.executionProfile.modelId,
-    },
-  });
+  // A prompt the turn would refuse fails the run here, rather than throwing
+  // past this port's failure path; nothing has been sent yet.
+  let command: ReturnType<typeof decodeStartWorkThreadTurnCommand>;
+  try {
+    command = decodeStartWorkThreadTurnCommand({
+      kind: "start-work-thread-turn",
+      requestId: decodeWorkTurnRequestId(String(input.firstTurnRequestId)),
+      threadId: input.threadId,
+      turnId,
+      prompt:
+        input.run.occurrence.kind === "thread-finished"
+          ? automationThreadFinishedTurnPrompt(
+              snapshot.taskPrompt,
+              automationThreadFinishedTargetReference(input.run.occurrence),
+            )
+          : followUp
+            ? automationFollowUpTurnPrompt(automationTurnTask(input.run))
+            : automationTurnTask(input.run),
+      // A routine that starts each run fresh asks for a clean session in its
+      // thread, with none of the thread's earlier conversation.
+      ...(snapshot.sessionPolicy === "fresh-each-run" ? { freshContext: true } : {}),
+      authority: {
+        hostId: LOCAL_HOST_ID,
+        projectId: snapshot.projectId,
+        bindingRevisionId: snapshot.binding.bindingRevisionId,
+        workingDirectory,
+        confinementPosture: "project-root-confined" as const,
+        providerInstanceId:
+          input.threadProfile?.providerInstanceId ?? snapshot.executionProfile.providerInstanceId,
+        modelId: input.threadProfile?.modelId ?? snapshot.executionProfile.modelId,
+      },
+    });
+  } catch {
+    return {
+      kind: "failed",
+      reason: "provider-launch-failed",
+      message: "The automation's first turn could not be built. No task was sent.",
+      sentNothing: true,
+    };
+  }
 
   try {
     const expectedInput =
-      fileContext === undefined ? undefined : workExternalInputReceipt(fileContext);
+      externalData === undefined ? undefined : workExternalInputReceipt(externalData);
     if (fileContext !== undefined) {
       if (
         options.readTurn === undefined ||
         input.promptDigest !== automationPromptDigest(automationDispatchPromptText(input.run))
       )
-        return unconfirmedFileInput();
+        return { ...unconfirmedFileInput(), sentNothing: true };
       const retained = options.readTurn(command.requestId);
       if (retained !== undefined) {
         if (!matchesFileAcceptance(retained, command, expectedInput)) return unconfirmedFileInput();
@@ -267,13 +293,8 @@ async function startOrRecover(
         kind: "failed",
         reason: "provider-launch-failed",
         message: "File input delivery is unavailable or its retained admission changed.",
+        sentNothing: true,
       };
-    // A routine thread takes its access from the host's Work default, the
-    // level a Work Project's new threads start at. Nobody is present for this
-    // turn, so it runs ask-first unless the routine's captured authority
-    // itself is auto-accept-edits, or the person opted this routine into the
-    // Project's level, Full access included, or picked a level on the routine,
-    // which is the ceiling; the ceiling only narrows.
     if (
       fileContext !== undefined &&
       options.markFileInput?.({
@@ -286,6 +307,7 @@ async function startOrRecover(
         kind: "failed",
         reason: "provider-launch-failed",
         message: "The observed file context could not be recorded. No task was sent.",
+        sentNothing: true,
       };
     const result = await options.turns.startFirstTurn(input.scopeId, command, {
       // The run this turn is for, handed over here and nowhere else, so only
@@ -294,20 +316,25 @@ async function startOrRecover(
       ...(fileContext === undefined
         ? {}
         : {
-            externalData: fileContext,
+            ...(externalData === undefined ? {} : { externalData }),
             admissionCurrent: () => fileCurrent?.() === true,
           }),
-      ...(input.run.occurrence.kind === "thread-finished"
-        ? { accessCeiling: "ask-first" as const }
-        : snapshot.projectLevel === "opted-in"
-          ? {}
-          : {
-              accessCeiling:
-                snapshot.runLevel ??
-                (input.run.authoritySnapshot.effective.executionPolicy === "auto-accept-edits"
-                  ? "auto-accept-edits"
-                  : "ask-first"),
-            }),
+      // A routine runs at the level it was given, above its thread's own
+      // included. With none, a run in an existing thread takes that thread's
+      // level, which the person set themselves, and a new thread asks first
+      // unless the routine's captured authority itself accepts edits.
+      ...(snapshot.projectLevel === "opted-in"
+        ? {}
+        : snapshot.runLevel !== undefined
+          ? { runLevel: snapshot.runLevel }
+          : snapshot.targetPolicy === "same-thread"
+            ? {}
+            : {
+                accessCeiling:
+                  input.run.authoritySnapshot.effective.executionPolicy === "auto-accept-edits"
+                    ? ("auto-accept-edits" as const)
+                    : ("ask-first" as const),
+              }),
     });
     if (
       fileContext !== undefined &&
@@ -385,7 +412,7 @@ function matchesFileAcceptance(
   );
 }
 
-function unconfirmedFileInput(): AutomationFirstTurnLaunchOutcome {
+function unconfirmedFileInput(): Extract<AutomationFirstTurnLaunchOutcome, { kind: "failed" }> {
   return {
     kind: "failed",
     reason: "recovery-failed",

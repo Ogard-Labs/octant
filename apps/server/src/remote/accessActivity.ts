@@ -55,6 +55,7 @@ export function readAccessActivity(
     .prepare(
       `SELECT ${JOURNAL_COLUMNS} FROM event_journal
        WHERE aggregate_type IN ('remote-device', 'remote-host')
+         AND aggregate_version > 0
          AND (event_name IN (?, ?, ?)
            OR (event_name = ? AND json_extract(payload_json, '$.record.eventKind') = 'device-approved'))
        ORDER BY global_sequence DESC LIMIT ?`,

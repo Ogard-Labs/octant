@@ -77,6 +77,7 @@ function fixture(
   });
   const settings: {
     allowed: boolean;
+    strict: boolean | undefined;
     posture: NarrationPosture;
     ready: boolean;
     voice: SpeechSynthesisVoice | undefined;
@@ -85,6 +86,7 @@ function fixture(
     model: string;
   } = {
     allowed: true,
+    strict: undefined,
     posture: options.posture ?? "allow",
     ready: true,
     voice: "alloy",
@@ -110,6 +112,7 @@ function fixture(
       scopeId: thread,
       ...(kind === "code-thread" ? { toolConstraints: () => toolConstraints } : {}),
       posture: () => settings.posture,
+      ...(settings.strict === undefined ? {} : { strict: () => settings.strict === true }),
       offers,
       gates,
       allowed: () => settings.allowed,
@@ -485,6 +488,23 @@ it("withholds narration when synthesis is unconfigured, lacks a voice, is in Pla
   expect(f.fetch).not.toHaveBeenCalled();
 });
 
+it("narrates into a new file with no card at Ask first when Strict is off, and asks under Strict", async () => {
+  const f = fixture("work-thread", { posture: "ask" });
+  f.settings.strict = false;
+  expect(await f.call({ relativePath: "free.mp3" })).toEqual({
+    result: { status: "saved", relativePath: "free.mp3", bytes: mp3Bytes.byteLength },
+  });
+  expect(f.offers.listForWindow(f.windowId)).toEqual([]);
+
+  f.settings.strict = true;
+  const asked = f.call({ relativePath: "strict.mp3" });
+  expect(await f.waiting()).toMatchObject({ kind: "narrate", relativePath: "strict.mp3" });
+  await f.answer(true);
+  expect(await asked).toEqual({
+    result: { status: "saved", relativePath: "strict.mp3", bytes: mp3Bytes.byteLength },
+  });
+});
+
 it("skips the card for a remembered thread at Accept edits or Full access, but always asks at Ask first", async () => {
   const f = fixture("work-thread", { posture: "allow" });
   const first = f.call({ relativePath: "part1.mp3" });
@@ -669,6 +689,24 @@ it("writes nothing when access or posture is lost while synthesis is in flight",
     result: { status: "refused" },
   });
   expect(existsSync(join(folder, "downgraded.mp3"))).toBe(false);
+});
+
+it("writes nothing when the turn enters Plan while synthesis runs with no card outside Strict", async () => {
+  const f = fixture("work-thread", { posture: "ask" });
+  f.settings.strict = false;
+  f.fetch.mockImplementationOnce(async () => {
+    f.settings.posture = "refuse";
+    return new Response(Uint8Array.from(mp3Bytes), {
+      status: 200,
+      headers: { "content-type": "audio/mpeg" },
+    });
+  });
+  expect(await f.call({ relativePath: "planned.mp3" })).toMatchObject({
+    isError: true,
+    result: { status: "refused" },
+  });
+  expect(existsSync(join(folder, "planned.mp3"))).toBe(false);
+  expect(f.offers.listForWindow(f.windowId)).toEqual([]);
 });
 
 it("shares the synthesis concurrency gate, leaves a slot for local read-aloud, and reports provider failures", async () => {

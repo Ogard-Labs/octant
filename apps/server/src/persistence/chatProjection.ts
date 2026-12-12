@@ -71,11 +71,18 @@ import {
   agentResultSteeredFrom,
   withAgentResultSteered,
 } from "../agentRun/agentResultSteeredRecord";
+import {
+  HELPER_QUESTION_STEERED,
+  HELPER_QUESTION_STEERING_AGGREGATE_TYPE,
+  helperQuestionSteeredFrom,
+  withHelperQuestionSteered,
+} from "../agentRun/helperQuestionSteeredRecord";
 import { purgeAgentRunSubjectContent } from "./agentRunContentStore";
 import { purgeThreadToolCallRecords } from "./threadToolCallRecordStore";
+import { purgeThreadConnectorApps } from "./threadConnectorAppStore";
 import { purgeContextSubjectContent } from "./contextProjection";
 import type { SqliteConnection, SqliteStatement } from "./sqlitePort";
-import { readUsageResumeState } from "./usageResumeProjection";
+import { decodeUsageResumeRow, readUsageResumeState } from "./usageResumeProjection";
 import {
   clipTranscriptSearchSnippet,
   escapeLikePattern,
@@ -120,6 +127,7 @@ const chatEventNames = new Set([
   "chat.deletion-requested@1",
   "chat.deleted@1",
   AGENT_RESULT_STEERED,
+  HELPER_QUESTION_STEERED,
 ]);
 
 export class ChatProjection implements Projection {
@@ -206,6 +214,9 @@ export class ChatProjection implements Projection {
       case AGENT_RESULT_STEERED:
         this.#applyAgentResultSteered(connection, event);
         return;
+      case HELPER_QUESTION_STEERED:
+        this.#applyHelperQuestionSteered(connection, event);
+        return;
     }
   }
 
@@ -232,6 +243,30 @@ export class ChatProjection implements Projection {
       )
       .run(
         JSON.stringify({ ...turn, steeredResults }),
+        event.globalSequence,
+        record.turnKey,
+        String(record.threadId),
+      );
+  }
+
+  /** A helper's question steered into a running Chat turn, kept as a steered result is. */
+  #applyHelperQuestionSteered(connection: SqliteConnection, event: EventEnvelope): void {
+    assertEnvelope(event.aggregateType === HELPER_QUESTION_STEERING_AGGREGATE_TYPE);
+    const record = helperQuestionSteeredFrom(event);
+    if (record === undefined) return;
+    const row = connection
+      .prepare("SELECT turn_json FROM chat_turn_projection WHERE turn_id = ? AND thread_id = ?")
+      .get(record.turnKey, String(record.threadId)) as { readonly turn_json: string } | undefined;
+    if (row === undefined) return;
+    const turn = decodeChatTurn(JSON.parse(row.turn_json));
+    const steeredQuestions = withHelperQuestionSteered(turn.steeredQuestions, record);
+    if (steeredQuestions === turn.steeredQuestions) return;
+    connection
+      .prepare(
+        "UPDATE chat_turn_projection SET turn_json = ?, last_sequence = ? WHERE turn_id = ? AND thread_id = ?",
+      )
+      .run(
+        JSON.stringify({ ...turn, steeredQuestions }),
         event.globalSequence,
         record.turnKey,
         String(record.threadId),
@@ -812,6 +847,8 @@ export function purgeThreadContent(connection: SqliteConnection, threadId: strin
   purgeAgentRunSubjectContent(connection, subject);
   // And what the thread's tool calls were given and returned.
   purgeThreadToolCallRecords(connection, "chat", threadId);
+  // And the apps its connector calls named, with their pages.
+  purgeThreadConnectorApps(connection, "chat", threadId);
   connection.prepare("DELETE FROM chat_attachment_projection WHERE thread_id = ?").run(threadId);
   connection.prepare("DELETE FROM chat_citation_projection WHERE thread_id = ?").run(threadId);
   connection
@@ -860,15 +897,31 @@ export function readChatThread(
 export function readChatThreads(connection: SqliteConnection): ReadonlyArray<ChatThread> {
   const rows = connection
     .prepare(`
-      SELECT schema_version, thread_json
-      FROM chat_thread_projection
-      WHERE lifecycle != 'deleted'
-      ORDER BY updated_at DESC, thread_id ASC
+      SELECT t.schema_version, t.thread_json,
+             r.resume_json AS ur_resume_json, r.status AS ur_status, r.detail AS ur_detail
+      FROM chat_thread_projection AS t
+      LEFT JOIN usage_resume_projection AS r
+        ON r.aggregate_type = 'chat-thread' AND r.aggregate_id = t.thread_id
+      WHERE t.lifecycle != 'deleted'
+      ORDER BY t.updated_at DESC, t.thread_id ASC
     `)
-    .all() as ReadonlyArray<{ readonly schema_version: number; readonly thread_json: string }>;
-  return rows.map(({ schema_version, thread_json }) => {
-    assertChatProjectionSchema(schema_version);
-    return hydrateThreadUsageResume(connection, decodeChatThread(JSON.parse(thread_json)));
+    .all() as ReadonlyArray<{
+    readonly schema_version: number;
+    readonly thread_json: string;
+    readonly ur_resume_json: string | null;
+    readonly ur_status: string | null;
+    readonly ur_detail: string | null;
+  }>;
+  return rows.map((row) => {
+    assertChatProjectionSchema(row.schema_version);
+    const thread = decodeChatThread(JSON.parse(row.thread_json));
+    const usageResume = decodeUsageResumeRow({
+      resume_json: row.ur_resume_json,
+      status: row.ur_status,
+      detail: row.ur_detail,
+    });
+    const { usageResume: _embedded, ...rest } = thread;
+    return usageResume === undefined ? rest : { ...rest, usageResume };
   });
 }
 
@@ -940,7 +993,48 @@ export function readChatNavigation(
                          AND json_type(edit.turn_json, '$.supersedes') IS NOT NULL
                      )
                  )
-             ) AS limit_waiting
+             ) AS limit_waiting,
+             (
+               SELECT attempt.attempt_id FROM chat_attempt_projection AS attempt
+               INNER JOIN chat_turn_projection AS stopped
+                 ON stopped.turn_id = attempt.turn_id
+               WHERE attempt.thread_id = thread.thread_id
+                 AND json_extract(attempt.attempt_json, '$.outcome') = 'failed'
+                 AND json_type(stopped.turn_json, '$.rewound') IS NULL
+                 -- A branch's copies of its source's turns failed there, not here.
+                 AND stopped.sequence > coalesce(
+                   json_extract(thread.thread_json, '$.branchedFrom.carriedTurnCount'), 0
+                 )
+                 -- An edit that revised this turn replaced it, even when the
+                 -- edit was rewound afterwards: the conversation no longer
+                 -- holds the failed turn.
+                 AND NOT EXISTS (
+                   SELECT 1 FROM chat_turn_projection AS edit
+                   WHERE edit.thread_id = thread.thread_id
+                     AND edit.sequence > stopped.sequence
+                     AND json_extract(edit.turn_json, '$.supersedes') = stopped.turn_id
+                 )
+                 -- The same conditions as limit_waiting: no retry has replaced
+                 -- this attempt and no later turn has passed it.
+                 AND json_extract(stopped.turn_json, '$.attempts[#-1].id') = attempt.attempt_id
+                 AND NOT EXISTS (
+                   SELECT 1 FROM chat_turn_projection AS later
+                   WHERE later.thread_id = thread.thread_id
+                     AND later.sequence > stopped.sequence
+                     AND json_type(later.turn_json, '$.rewound') IS NULL
+                     AND NOT EXISTS (
+                       SELECT 1 FROM chat_turn_projection AS edit
+                       WHERE edit.thread_id = thread.thread_id
+                         AND edit.sequence > later.sequence
+                         AND json_type(edit.turn_json, '$.rewound') IS NOT NULL
+                         AND json_type(edit.turn_json, '$.supersedes') IS NOT NULL
+                     )
+                 )
+               -- A rewound edit can leave two failed turns unpassed; the
+               -- newest one is the current stop.
+               ORDER BY stopped.sequence DESC
+               LIMIT 1
+             ) AS latest_failed_attempt
       FROM chat_thread_projection AS thread
       LEFT JOIN thread_follow_up_projection AS follow_up
         ON follow_up.thread_id = thread.thread_id
@@ -954,6 +1048,7 @@ export function readChatNavigation(
     readonly follow_up_open: number;
     readonly executing: number;
     readonly limit_waiting: number;
+    readonly latest_failed_attempt: string | null;
   }>;
   return rows.map((row) => {
     assertChatProjectionSchema(row.schema_version);
@@ -961,6 +1056,9 @@ export function readChatNavigation(
     // Only a thread whose stop may still be current reads its turn order: a
     // retried or passed stop leaves its waiting attempt in history for good.
     const limited = row.limit_waiting === 1 ? readChatLimitedFact(connection, thread) : undefined;
+    // Names the stopped attempt, so a client tells a retry that stopped again
+    // from the stop it already announced.
+    const stoppedAttemptId = limited?.attemptId ?? row.latest_failed_attempt ?? undefined;
     return decodeChatNavigationThread({
       id: thread.id,
       ...(thread.projectId === undefined ? {} : { projectId: thread.projectId }),
@@ -970,18 +1068,20 @@ export function readChatNavigation(
       lastSequence: row.last_sequence,
       followUpOpen: row.follow_up_open === 1,
       executing: row.executing === 1,
-      ...(limited === undefined ? {} : { limited }),
+      ...(limited === undefined ? {} : { limited: limited.limited }),
+      ...(row.latest_failed_attempt === null ? {} : { latestTurnFailed: true }),
+      ...(stoppedAttemptId === undefined ? {} : { stoppedAttemptId }),
       ...(thread.completedAt === undefined ? {} : { completedAt: thread.completedAt }),
       ...(thread.snooze === undefined ? {} : { snooze: thread.snooze }),
     });
   });
 }
 
-/** The current usage-limit stop on a thread's latest active turn, if any. */
+/** The current usage-limit stop on a thread's latest active turn, if any, and its attempt. */
 function readChatLimitedFact(
   connection: SqliteConnection,
   thread: ChatThread,
-): ThreadUsageLimited | undefined {
+): { readonly limited: ThreadUsageLimited; readonly attemptId: string } | undefined {
   const turnId = readTurnIds(connection, thread.id).active.at(-1);
   if (turnId === undefined) return undefined;
   const row = connection
@@ -1001,7 +1101,9 @@ function readChatLimitedFact(
     turnId,
     attemptId: String(attempt.id),
   });
-  return stop === undefined ? undefined : limitedThreadFact(stop.limit);
+  return stop === undefined
+    ? undefined
+    : { limited: limitedThreadFact(stop.limit), attemptId: String(attempt.id) };
 }
 
 export function readChatThreadView(

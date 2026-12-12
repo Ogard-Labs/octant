@@ -21,6 +21,12 @@ import { FirstRunModeStep } from "./FirstRunModeStep";
 import { FirstRunModelStep } from "./FirstRunModelStep";
 import { FirstRunProjectStep, type FirstRunProviderFolderScan } from "./FirstRunProjectStep";
 import { FirstRunProviderStep } from "./FirstRunProviderStep";
+import type { ProviderClient } from "@octant/client-runtime/provider-client";
+import type { ProviderCliInstallDriverKind } from "@octant/contracts";
+import {
+  installProviderCli,
+  stopProviderCliInstall,
+} from "../providers/providerCliInstallRequests";
 import { FirstRunReadinessStep } from "./FirstRunReadinessStep";
 import type { FirstRunDiscoveryNotice, FirstRunReadinessSummary } from "./firstRunReadinessModel";
 import {
@@ -39,7 +45,6 @@ import type { FirstRunOnboardingController } from "./useFirstRunOnboardingContro
 // nothing else pays for the import.
 import "../styles/settings.css";
 import "./first-run.css";
-import { MARK_TICK_STROKE_WIDTH } from "../ui/IconDefaults";
 
 export interface FirstRunModelChoice {
   readonly providerInstanceId: ProviderInstanceId;
@@ -57,7 +62,8 @@ export interface FirstRunOnboardingProps {
   readonly readiness: FirstRunReadinessSummary;
   readonly discoveryNotice?: FirstRunDiscoveryNotice;
   readonly onOpenProviderSettings: () => void;
-  readonly onRescan: () => void;
+  /** Resolves once the scan has answered. */
+  readonly onRescan: () => Promise<unknown>;
   readonly scanning: boolean;
   /**
    * Turn a discovered provider on or off without leaving the wizard.
@@ -69,6 +75,8 @@ export interface FirstRunOnboardingProps {
     instanceId: ProviderInstanceId,
     enabled: boolean,
   ) => Promise<boolean>;
+  /** Lets a missing Claude Code or Codex be installed from its row. */
+  readonly providerClient?: ProviderClient | undefined;
 
   /** Whether Work is offered. Code is always available. */
   readonly workEnabled: boolean;
@@ -124,6 +132,7 @@ export interface FirstRunOnboardingProps {
  * recording skip would hide first run from someone who simply backed out.
  */
 export function FirstRunOnboarding(props: FirstRunOnboardingProps) {
+  const providerClient = props.providerClient;
   const titleId = useId();
   const [capabilitiesDismissed, setCapabilitiesDismissed] = useState(false);
   const hostPlatform = useHostPlatform();
@@ -390,7 +399,7 @@ export function FirstRunOnboarding(props: FirstRunOnboardingProps) {
                 >
                   <span className="first-run__rail-marker" aria-hidden>
                     {descriptor.progress === "completed" ? (
-                      <Check size={12} strokeWidth={MARK_TICK_STROKE_WIDTH} />
+                      <Check size={12} weight="fill" />
                     ) : (
                       String(index + 1)
                     )}
@@ -493,6 +502,14 @@ export function FirstRunOnboarding(props: FirstRunOnboardingProps) {
               {...(props.discoveryNotice === undefined
                 ? {}
                 : { discoveryNotice: props.discoveryNotice })}
+              {...(providerClient === undefined
+                ? {}
+                : {
+                    onInstallProviderCli: (driverKind: ProviderCliInstallDriverKind) =>
+                      installProviderCli(providerClient, driverKind),
+                    onStopProviderCliInstall: (driverKind: ProviderCliInstallDriverKind) =>
+                      stopProviderCliInstall(providerClient, driverKind),
+                  })}
             />
           )}
 

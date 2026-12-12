@@ -56,6 +56,7 @@ function setup(options: {
   readonly terminalClient?: ProjectTerminalClient;
   readonly codeProjectId?: ProjectId;
   readonly workProjectId?: ProjectId;
+  readonly workStrict?: boolean;
   readonly onOpenServerProject?: (project: ServerProject) => void;
 }) {
   const initial = options.initial ?? { projects: [SITE] };
@@ -78,6 +79,7 @@ function setup(options: {
       {...(options.terminalClient === undefined ? {} : { terminalClient: options.terminalClient })}
       {...(options.codeProjectId === undefined ? {} : { codeProjectId: options.codeProjectId })}
       {...(options.workProjectId === undefined ? {} : { workProjectId: options.workProjectId })}
+      {...(options.workStrict === undefined ? {} : { workStrict: options.workStrict })}
       {...(options.onOpenServerProject === undefined
         ? {}
         : { onOpenServerProject: options.onOpenServerProject })}
@@ -88,12 +90,14 @@ function setup(options: {
 
 describe("ServerProjectsSettings", () => {
   it.each([
-    { enabled: false, bound: true },
-    { enabled: true, bound: false },
-    { enabled: true, bound: true },
+    { enabled: false, bound: true, strict: false, shown: true },
+    { enabled: false, bound: true, strict: true, shown: false },
+    { enabled: true, bound: true, strict: true, shown: true },
+    { enabled: false, bound: false, strict: false, shown: false },
+    { enabled: true, bound: false, strict: true, shown: false },
   ])(
-    "shows a Work terminal only for the current bound Project with tools enabled (%j)",
-    async ({ enabled, bound }) => {
+    "a server Work Project's terminal is offered with Developer tools off, and under Strict only with it on (%j)",
+    async ({ enabled, bound, strict, shown }) => {
       const work = Schema.decodeUnknownSync(ServerProjectSchema)({
         ...SITE,
         mode: "work",
@@ -109,12 +113,11 @@ describe("ServerProjectsSettings", () => {
       setup({
         initial: { projects: [work] },
         ...(bound ? { workProjectId: work.id } : {}),
+        workStrict: strict,
         terminalClient: { execute },
       });
       await screen.findByText("Website");
-      expect(screen.queryByRole("button", { name: "Open terminal" }) !== null).toBe(
-        enabled && bound,
-      );
+      expect(screen.queryByRole("button", { name: "Open terminal" }) !== null).toBe(shown);
       expect(execute).not.toHaveBeenCalled();
     },
   );
@@ -275,7 +278,9 @@ describe("ServerProjectsSettings", () => {
       enabled: true,
     });
     expect(await screen.findByRole("button", { name: "Actions" })).toBeVisible();
-    expect(screen.getByText(/Show saved actions and your Project terminal/)).toBeVisible();
+    expect(
+      screen.getByText(/Show saved actions, and under Strict your Project terminal/),
+    ).toBeVisible();
   });
   it("retains a refused action draft until the person reloads the current saved list", async () => {
     let current: ServerProjectsView = { projects: [SITE] };
@@ -589,6 +594,44 @@ describe("machines in the person's cloud account", () => {
         "The cloud account's credential is not available from the credential broker.",
       ),
     ).toBeTruthy();
+  });
+
+  it("stores a pasted cloud account API key through the broker before creating the machine", async () => {
+    const storedRef = "0b7e5c1a-4c1e-4f3a-9d2b-7a6c5e4d3c2c" as CloudMachine["credentialReference"];
+    const { cloudMachinesCommand, user } = cloudSetup({
+      cloud: { targets: [TARGET], machines: [] },
+      answer: (sent) =>
+        sent.kind === "store-cloud-machine-credential"
+          ? { kind: "cloud-machine-credential-stored", credentialReference: storedRef }
+          : { kind: "cloud-machines-updated", view: { targets: [TARGET], machines: [MACHINE] } },
+    });
+    const form = await screen.findByRole("form", { name: "Create a cloud machine" });
+    await user.type(within(form).getByLabelText("Machine and Project name"), "Build box");
+    await user.type(within(form).getByLabelText("Folder on the machine"), "/home/user");
+    await user.type(within(form).getByLabelText("Image"), "ubuntu-24.04");
+    await user.type(within(form).getByLabelText("Size"), "default");
+    await user.type(within(form).getByLabelText("Region"), "auto");
+    await user.type(within(form).getByLabelText("Cloud account API key"), "cloud_api_key_value");
+    await user.click(within(form).getByRole("button", { name: "Create machine" }));
+
+    expect(cloudMachinesCommand).toHaveBeenNthCalledWith(1, {
+      kind: "store-cloud-machine-credential",
+      credential: "cloud_api_key_value",
+    });
+    expect(cloudMachinesCommand).toHaveBeenNthCalledWith(2, {
+      kind: "create-cloud-machine",
+      targetId: TARGET.targetId,
+      name: "Build box",
+      folder: "/home/user",
+      credentialReference: storedRef,
+      recipe: { image: "ubuntu-24.04", size: "default", region: "auto" },
+    });
+    expect((within(form).getByLabelText("Cloud account API key") as HTMLInputElement).value).toBe(
+      "",
+    );
+    expect(
+      (within(form).getByLabelText("Cloud account credential reference") as HTMLInputElement).value,
+    ).toBe(storedRef);
   });
 
   it("names a suspended machine on its Project and resumes it from there", async () => {

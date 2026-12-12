@@ -1,5 +1,5 @@
-import type { PersonSentTurns } from "../usage/usageLimitDefaults";
 import type { HubActScopeSlot } from "../hub/hubActScope";
+import { connectorAppNotesContext } from "../persistence/threadConnectorAppNoteStore";
 import { decodeComputerUseOwner } from "@octant/contracts/computer-use-plugin";
 import type { ThreadMoveHolds } from "../hub/threadMoveHolds";
 import { randomUUID } from "node:crypto";
@@ -28,6 +28,7 @@ import { ExtensionProviderFamily } from "@octant/contracts/extensions";
 import { Effect, Schema } from "effect";
 import { ChatService } from "../chat/chatService";
 import { createChatRouteHandler } from "../chatRoutes";
+import { CitedHostContentStore } from "../fileImagePreview";
 import { createScaffoldRouteHandler } from "../scaffoldRoutes";
 import { filterSkillCatalogForScope } from "@octant/plugin-host";
 import { createWorkspacePresetRouteHandler } from "../workspacePresetRoutes";
@@ -131,8 +132,6 @@ const SIDE_CHAT_WORK_READ_MAX_BYTES = 2 * 1024 * 1024;
 export type ChatDependencies = Pick<ServerStart, "options" | "persistence"> & {
   /** Sees images; absent on a host started without one. */
   readonly imageDescriber?: ImageDescriber;
-  /** Where the route records a turn the person sent, for the usage-limit defaults. */
-  readonly personSentTurns: PersonSentTurns;
   readonly hubActScopeSlot: HubActScopeSlot;
 } & Pick<
     AuthorityWiring,
@@ -142,6 +141,7 @@ export type ChatDependencies = Pick<ServerStart, "options" | "persistence"> & {
     | "videoOffers"
     | "liveTurns"
     | "machineChangeFeed"
+    | "onWindowRevoked"
     | "windowAuthorityStore"
     | "personMemoryAccess"
     | "octantInstructions"
@@ -154,6 +154,7 @@ export type ChatDependencies = Pick<ServerStart, "options" | "persistence"> & {
     | "runtimeOutsideContentMarks"
     | "sideTasks"
     | "sideTaskReportAdmission"
+    | "helperQuestions"
     | "threadUnfinishedWork"
     | "spendCeiling"
     | "threadAwaitsHarnessApproval"
@@ -162,6 +163,7 @@ export type ChatDependencies = Pick<ServerStart, "options" | "persistence"> & {
     IntegrationsWiring,
     | "agentMessageProjection"
     | "agentMessageService"
+    | "githubAdmittedHosts"
     | "githubIssueContextService"
     | "linearIssueContextService"
     | "threadOutsideContentMarks"
@@ -187,6 +189,7 @@ export type ChatDependencies = Pick<ServerStart, "options" | "persistence"> & {
     ProvidersWiring,
     | "agentPluginMcpSessionManager"
     | "connectorHistory"
+    | "connectorAppNoteOff"
     | "chatAttachmentStore"
     | "chatDataDirectory"
     | "configuredDriverOptions"
@@ -229,6 +232,7 @@ export function wireChat(deps: ChatDependencies) {
     gitObservationPort,
     projectService,
     trackerMentionTrackers,
+    githubAdmittedHosts,
     threadAwaitsHarnessApproval,
     agentMessageProjection,
     agentMessageService,
@@ -275,6 +279,7 @@ export function wireChat(deps: ChatDependencies) {
     shellService,
     sideTasks,
     sideTaskReportAdmission,
+    helperQuestions,
     threadUnfinishedWork,
     skillDiscoveryService,
     spendCeiling,
@@ -501,6 +506,13 @@ export function wireChat(deps: ChatDependencies) {
     });
     const chatService = new ChatService({
       connectorHistory: deps.connectorHistory,
+      connectorAppNotes: (threadId) =>
+        connectorAppNotesContext(
+          persistence.connection,
+          "chat",
+          threadId,
+          deps.connectorAppNoteOff,
+        ),
       stalledTurnLimitMs: (turn) =>
         stalledTurnLimitMs(
           persistence.readShellSettings()?.settings ?? defaultShellSettings(),
@@ -557,6 +569,7 @@ export function wireChat(deps: ChatDependencies) {
       },
       agentRuns: agentRunPersistence,
       sideTaskReports: sideTaskReportAdmission,
+      helperQuestions,
       // A routine's or a follow-up's turn runs as the host with no window, so
       // it takes the Canvas, bound to the thread's own Chat Project, the
       // scope a window showing that Project would give, and the video tool a
@@ -882,6 +895,7 @@ export function wireChat(deps: ChatDependencies) {
                 agentsManagedToolsFor({
                   windowId,
                   parentThreadId: String(thread.id),
+                  ...(turnId === undefined ? {} : { parentTurnId: String(turnId) }),
                   mode: "chat",
                   ...(thread.projectId === undefined ? {} : { projectId: thread.projectId }),
                   // A Side Chat is offered no helpers at all (withheld above).
@@ -1096,6 +1110,7 @@ export function wireChat(deps: ChatDependencies) {
       windowProject: createTrackerMentionProjects({
         projects: projectService,
         remotes: (root) => gitObservationPort.observeRemotes(root),
+        admittedHosts: () => githubAdmittedHosts.current(),
       }),
     });
     const threadMentionRoutes = createThreadMentionRouteHandler({
@@ -1151,16 +1166,18 @@ export function wireChat(deps: ChatDependencies) {
       windowAuthorityStore,
       maxJsonBodySize: MAX_JSON_REQUEST_BODY_SIZE,
     });
+    const chatCitedHostContent = new CitedHostContentStore();
+    deps.onWindowRevoked((windowId) => chatCitedHostContent.revokeWindow(windowId));
     const chatRoutes = createChatRouteHandler({
       service: chatService,
       attachmentPictures: hostAttachmentPicturesUnder(persistence.dataDirectory),
-      notePersonSentTurn: (turnId, attemptId) =>
-        deps.personSentTurns.note("chat", `${turnId}:${attemptId}`),
       windowAuthorityStore,
       maxJsonBodySize: MAX_JSON_REQUEST_BODY_SIZE,
       maxAttachmentBodySize: MAX_CHAT_ATTACHMENT_BYTES,
       waitForThreadChange: (signal) => machineChangeFeed.waitForOutcome("chat-navigation", signal),
       hubActScope: deps.hubActScopeSlot.current,
+      resolveStrict: deps.resolveThreadStrict,
+      citedHostContent: chatCitedHostContent,
     });
     // Checkpoints span Chat and Code, so the service owns only the marker and
     // delegates every thread it produces to the mode that owns the authority

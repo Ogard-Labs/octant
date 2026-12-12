@@ -38,12 +38,22 @@ import {
   workTurnCapabilityFacts,
   workLevelChangeTarget,
   workThreadAccessOfMode,
+  workProjectNewThreadAccess,
 } from "./guardrailPolicy";
 
 const claudeOrCodex = { providerReview: true, providerSandbox: true } as const;
 const wrappedRuntime = { providerReview: false, providerSandbox: false } as const;
 
 describe("guardrail levels", () => {
+  it("starts a Work Project's new threads at its own mode, else the saved Work default, else Ask first", () => {
+    expect(workProjectNewThreadAccess({ defaultPermissionMode: "full-access" }, "auto")).toBe(
+      "full-access",
+    );
+    expect(workProjectNewThreadAccess({}, "auto")).toBe("auto");
+    // Settings › Chat & Work never saved: new Work threads start at Ask first.
+    expect(workProjectNewThreadAccess({}, undefined)).toBe("ask-first");
+  });
+
   it("maps every stored posture onto one level, so old journals replay onto the same level", () => {
     const table = [
       [{ executionPolicy: "approval-gated" }, "guarded", "ask-first"],

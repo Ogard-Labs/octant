@@ -1,6 +1,7 @@
 import { Schema } from "effect";
 import { NonEmptyTrimmedString, NonNegativeInt, STRICT_DECODE_OPTIONS } from "./schemaPrimitives";
 import { GithubRepositoryName, GithubRepositoryOwner } from "./githubCatalogue";
+import { GithubRepositoryHost } from "./githubOnboarding";
 import { LinearIssueIdentifier, LinearIssueUrl } from "./linearIssues";
 
 const encoder = new TextEncoder();
@@ -30,6 +31,8 @@ const TouchedIssueFacts = {
 export const ThreadTouchedIssue = Schema.Union([
   Schema.Struct({
     forge: Schema.Literal("github"),
+    /** The issue's GitHub Enterprise host; absent means github.com. */
+    host: Schema.optional(GithubRepositoryHost),
     owner: GithubRepositoryOwner,
     repository: GithubRepositoryName,
     number: Schema.Int.check(Schema.isBetween({ minimum: 1, maximum: 999_999_999 })),

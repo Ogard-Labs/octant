@@ -4,7 +4,7 @@ import { OctantButton } from "../ui/base/OctantButton";
 export interface NewThreadFootProps {
   /** Threads waiting on the person: the rail Inbox's own count of them. */
   readonly needYou: number;
-  /** Threads working now: the count on the sidebar's Running tile. */
+  /** Every working thread that is not snoozed or settled, wherever the sidebar lists it. */
   readonly working: number;
   /** Opens Home, as the rail's Home does. */
   readonly onOpenHome: () => void;
@@ -13,24 +13,34 @@ export interface NewThreadFootProps {
 /**
  * One line at the foot of New thread: how many threads need the person, how
  * many are working, and the way to Home, where those threads are listed. A
- * part whose count is none is left out. The line keeps its one height
- * whatever it says, so nothing above it moves when a count comes or goes, and
- * Home keeps its one place in it, with the counts growing leftward from it.
+ * part whose count is none is left out. The line keeps its one height whatever
+ * it says so nothing above it moves, centres the whole run symmetrically under
+ * the composer, and sets count figures in strong ink so they scan at a glance.
  * The counts repeat the rail's own numbers; nothing is read for them here.
  */
 export function NewThreadFoot(props: NewThreadFootProps) {
-  const parts = [
+  const parts: ReadonlyArray<{
+    readonly key: string;
+    readonly count: number;
+    readonly label: string;
+  }> = [
     ...(props.needYou === 0
       ? []
-      : [`${String(props.needYou)} ${props.needYou === 1 ? "thread needs" : "threads need"} you`]),
-    ...(props.working === 0 ? [] : [`${String(props.working)} working`]),
+      : [
+          {
+            key: "need-you",
+            count: props.needYou,
+            label: props.needYou === 1 ? "thread needs you" : "threads need you",
+          },
+        ]),
+    ...(props.working === 0 ? [] : [{ key: "working", count: props.working, label: "working" }]),
   ];
   return (
     <p className="new-thread-foot">
       <span className="new-thread-foot__counts">
         {parts.map((part) => (
-          <Fragment key={part}>
-            {part}
+          <Fragment key={part.key}>
+            <span className="new-thread-foot__count">{part.count}</span> {part.label}
             <span aria-hidden="true"> · </span>
           </Fragment>
         ))}

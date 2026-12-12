@@ -39,6 +39,7 @@ import {
   CODE_APPROVAL_PRELOAD_FILENAME,
   DESKTOP_PRELOAD_FILENAME,
   BROWSER_EDITABLE_PRELOAD_FILENAME,
+  BROWSER_PASSKEY_BRIDGE_PRELOAD_FILENAME,
   CANVAS_PROTOTYPE_HOST_RUNTIME_FILENAME,
   NIGHTLY_CLIENT_RUNTIME_FILENAME,
   TERMINAL_LAUNCHER_RUNTIME_FILENAME,
@@ -68,10 +69,13 @@ import { buildDesktopDiskImage, diskImageFileName } from "./desktop-disk-image";
 import { prepareComputerUseDriver } from "./prepare-computer-use-driver";
 import { prepareManagedTools } from "./prepare-managed-tools";
 import {
+  passkeysOffMessage,
   requireSigned,
+  resolvePasskeySigning,
   resolveSigningCredentials,
   signAndNotarizeDesktop,
   SIGNING_ENVIRONMENT_VARIABLES,
+  type PasskeySigning,
 } from "./sign-desktop";
 
 import {
@@ -284,6 +288,7 @@ export const REQUIRED_STAGED_PACKAGED_FILES = [
   `apps/desktop/dist/${TERMINAL_LAUNCHER_RUNTIME_FILENAME}`,
   `apps/desktop/dist/${DESKTOP_PRELOAD_FILENAME}`,
   `apps/desktop/dist/${BROWSER_EDITABLE_PRELOAD_FILENAME}`,
+  `apps/desktop/dist/${BROWSER_PASSKEY_BRIDGE_PRELOAD_FILENAME}`,
   `apps/desktop/dist/${CODE_APPROVAL_PRELOAD_FILENAME}`,
   `apps/desktop/dist/${CANVAS_PROTOTYPE_PRELOAD_FILENAME}`,
   `apps/desktop/dist/${EXTENSION_BRIDGE_PRELOAD_FILENAME}`,
@@ -296,6 +301,7 @@ export const REQUIRED_STAGED_PACKAGED_FILES = [
   "apps/server/dist/main.mjs",
   "apps/server/dist/server.mjs",
   "apps/server/dist/canvasExportWorker.mjs",
+  "apps/server/dist/cloudMachineWorker.mjs",
   "apps/server/dist/dbMaintenance.mjs",
   "apps/web/dist/index.html",
   "apps/web/dist/canvas-preview/canvas-preview.html",
@@ -433,6 +439,7 @@ export const REQUIRED_DARWIN_HELPER_FILES = [
   "Octant.app/Contents/Resources/native/cua-driver",
   "Octant.app/Contents/Resources/app/apps/desktop/node_modules/@trycua/cua-driver-darwin-arm64/libcua_driver_sdk.dylib",
   "Octant.app/Contents/Resources/app/apps/desktop/node_modules/@trycua/cua-driver-darwin-arm64/cua_driver_node_runtime.node",
+  "Octant.app/Contents/Resources/app/apps/desktop/node_modules/objc-js/prebuilds/darwin-arm64/node.napi.armv8.node",
 ] as const;
 
 /** Managed tools vendored under Resources; JavaScript trees plus their licenses. */
@@ -605,6 +612,7 @@ export const PACKAGED_ARM64_FILES = [
   "native/cua-driver",
   "app/apps/desktop/node_modules/@trycua/cua-driver-darwin-arm64/libcua_driver_sdk.dylib",
   "app/apps/desktop/node_modules/@trycua/cua-driver-darwin-arm64/cua_driver_node_runtime.node",
+  "app/apps/desktop/node_modules/objc-js/prebuilds/darwin-arm64/node.napi.armv8.node",
   "app/apps/server/node_modules/node-pty/build/Release/pty.node",
   "app/apps/server/node_modules/node-pty/build/Release/spawn-helper",
   DARWIN_LANGUAGE_SERVER_BINARY,
@@ -658,6 +666,8 @@ const ALLOWED_DARWIN_NATIVE_PAYLOADS = new Set([
   "Octant.app/Contents/Resources/native/cua-driver",
   "Octant.app/Contents/Resources/app/apps/desktop/node_modules/@trycua/cua-driver-darwin-arm64/libcua_driver_sdk.dylib",
   "Octant.app/Contents/Resources/app/apps/desktop/node_modules/@trycua/cua-driver-darwin-arm64/cua_driver_node_runtime.node",
+  // The system passkey sheet's Objective-C bridge (objc-js, MIT), Apple Silicon only.
+  "Octant.app/Contents/Resources/app/apps/desktop/node_modules/objc-js/prebuilds/darwin-arm64/node.napi.armv8.node",
   "Octant.app/Contents/Resources/native/octant-keychain-helper",
   "Octant.app/Contents/Resources/native/octant-code-file-helper",
   "Octant.app/Contents/Resources/native/octant-sandbox-scope",
@@ -783,6 +793,10 @@ export async function pruneUnusedNativePayloads(
     "apps/server/node_modules/node-pty/build/gyp-mac-tool",
     "apps/server/node_modules/node-pty/build/pty.target.mk",
     "apps/server/node_modules/node-pty/build/spawn-helper.target.mk",
+    // The passkey bridge's Intel build and sources; only its Apple Silicon
+    // prebuild is loaded.
+    "apps/desktop/node_modules/objc-js/prebuilds/darwin-x64",
+    "apps/desktop/node_modules/objc-js/src",
   ]) {
     await remove(resolve(stageRoot, path), { recursive: true, force: true });
   }
@@ -1220,6 +1234,7 @@ const SANDBOXED_PRELOAD_PATHS = new Set(
   [
     DESKTOP_PRELOAD_FILENAME,
     BROWSER_EDITABLE_PRELOAD_FILENAME,
+    BROWSER_PASSKEY_BRIDGE_PRELOAD_FILENAME,
     CODE_APPROVAL_PRELOAD_FILENAME,
     CANVAS_PROTOTYPE_PRELOAD_FILENAME,
     EXTENSION_BRIDGE_PRELOAD_FILENAME,
@@ -1248,8 +1263,12 @@ export function validateSandboxedPreloads(entries: ReadonlyArray<PackagedPayload
 export function createDesktopRuntimeManifest(
   version: string,
   identity: DesktopIdentity = desktopIdentity("stable"),
+  /** Present only when a Stable build is signed with a profile that authorizes the group. */
+  passkeys?: Pick<PasskeySigning, "keychainGroup" | "systemPasskeys">,
 ) {
   resolveDesktopPackageFlavor({ OCTANT_PACKAGE_FLAVOR: identity.flavor }, version);
+  if (passkeys !== undefined && identity.flavor !== "stable")
+    throw new Error("Only Stable keeps passkeys.");
   return {
     name: "@octant/desktop-runtime",
     private: true,
@@ -1257,6 +1276,11 @@ export function createDesktopRuntimeManifest(
     version,
     productName: identity.productName,
     octantDesktopFlavor: identity.flavor,
+    // The desktop main process configures Touch ID with this group, and
+    // serves no passkey without it.
+    ...(passkeys === undefined ? {} : { octantPasskeyKeychainGroup: passkeys.keychainGroup }),
+    // Top pages in Stable windows then send passkey requests to the system sheet.
+    ...(passkeys?.systemPasskeys === true ? { octantSystemPasskeys: true } : {}),
     main: "apps/desktop/dist/entry.mjs",
   };
 }
@@ -1267,6 +1291,7 @@ export async function stageDesktopRuntime(
   target: DesktopPackageTarget = DESKTOP_PACKAGE_TARGETS["darwin-arm64"],
   version: string = resolveReleaseVersion(process.env),
   identity: DesktopIdentity = desktopIdentity(resolveDesktopPackageFlavor(process.env, version)),
+  passkeys?: PasskeySigning,
 ): Promise<void> {
   await rm(stageRoot, { recursive: true, force: true });
   await mkdir(stageRoot, { recursive: true });
@@ -1296,7 +1321,10 @@ export async function stageDesktopRuntime(
   await copyBuiltDirectory(repositoryRoot, stageRoot, "apps/server/dist");
   await copyBuiltDirectory(repositoryRoot, stageRoot, "apps/web/dist");
 
-  await writeJson(join(stageRoot, "package.json"), createDesktopRuntimeManifest(version, identity));
+  await writeJson(
+    join(stageRoot, "package.json"),
+    createDesktopRuntimeManifest(version, identity, passkeys),
+  );
   await writeJson(join(stageRoot, "apps/server/package.json"), createServerRuntimeManifest());
   if (target.platform === "win32") {
     await cp(join(repositoryRoot, "LICENSE"), join(stageRoot, "LICENSE"));
@@ -1316,6 +1344,15 @@ export async function stageDesktopRuntime(
       ["@trycua/cua-driver", "@trycua/cua-driver-darwin-arm64"],
       "desktop",
     );
+  // System passkeys: the native sheet module, loaded by dynamic import only
+  // for a ceremony, and the public-suffix list its relying party check uses.
+  if (target.platform === "darwin")
+    await stageExternalRuntimePackages(
+      repositoryRoot,
+      stageRoot,
+      SYSTEM_PASSKEY_PACKAGES,
+      "desktop",
+    );
   await rebuildNativeModules(stageRoot, target);
   await pruneUnusedNativePayloads(stageRoot);
   if (target.platform !== "win32") {
@@ -1329,7 +1366,12 @@ export async function stageDesktopRuntime(
   validatePackagedPayload(await collectPayloadEntries(stageRoot), target, identity);
   await validatePackagedRuntimeImports(stageRoot);
   await validatePackagedRuntimeImports(stageRoot, ["effect"], "apps/desktop");
+  if (target.platform === "darwin")
+    await validatePackagedRuntimeImports(stageRoot, SYSTEM_PASSKEY_PACKAGES, "apps/desktop");
 }
+
+/** Desktop dependencies the system passkey ceremony loads at run time. */
+export const SYSTEM_PASSKEY_PACKAGES = ["electron-webauthn", "tldts"] as const;
 
 export async function validatePackagedRuntimeImports(
   stageRoot: string,
@@ -1455,12 +1497,14 @@ async function packageDesktop(repositoryRoot: string): Promise<{
   readonly target: DesktopPackageTarget;
   readonly artifactPath: string;
   readonly portableDirectoryPath?: string;
+  /** The passkey signing the staged manifest was written for. */
+  readonly passkeys?: PasskeySigning;
 }> {
   await buildPackagedApps(repositoryRoot);
   const target = resolveDesktopPackageTarget(process.env);
   if (target.platform === "darwin") {
-    const artifactPath = await packageDarwinDesktop(repositoryRoot, target);
-    return { target, artifactPath };
+    const { artifactPath, passkeys } = await packageDarwinDesktop(repositoryRoot, target);
+    return { target, artifactPath, ...(passkeys === undefined ? {} : { passkeys }) };
   }
   if (target.platform === "win32") return packageWindowsDesktop(repositoryRoot, target);
   return await packageLinuxDesktop(repositoryRoot, target);
@@ -1528,7 +1572,7 @@ async function packageWindowsDesktop(
 async function packageDarwinDesktop(
   repositoryRoot: string,
   target: DesktopPackageTarget,
-): Promise<string> {
+): Promise<{ readonly artifactPath: string; readonly passkeys: PasskeySigning | undefined }> {
   const download = electronDownloadForTarget(repositoryRoot, target);
   const version = resolveReleaseVersion(process.env);
   const identity = desktopIdentity(resolveDesktopPackageFlavor(process.env, version));
@@ -1536,9 +1580,17 @@ async function packageDarwinDesktop(
   const stageRoot = join(outRoot, STAGE_DIRECTORY);
   const packagerRoot = join(outRoot, PACKAGER_DIRECTORY);
   const finalApp = join(outRoot, `${identity.productName}.app`);
+  // Decided before staging: the manifest names the Keychain group only when
+  // the signing step will give the app that group.
+  const passkeys = await resolvePackagePasskeys({
+    environment: process.env,
+    identity,
+    run: (argv) => runCommand(argv),
+    runForOutput: (argv) => runCommandForOutput(argv),
+  });
 
   await mkdir(outRoot, { recursive: true });
-  await stageDesktopRuntime(repositoryRoot, stageRoot, target, version, identity);
+  await stageDesktopRuntime(repositoryRoot, stageRoot, target, version, identity, passkeys);
   await rm(packagerRoot, { recursive: true, force: true });
   await rm(finalApp, { recursive: true, force: true });
 
@@ -1690,7 +1742,7 @@ async function packageDarwinDesktop(
   await validateNodeRuntimeFuses(join(finalApp, DESKTOP_NODE_RUNTIME_APP));
   await validateBundleIdentity(finalApp, identity);
   await stampBundleBuildDate(finalApp);
-  return finalApp;
+  return { artifactPath: finalApp, passkeys };
 }
 
 /**
@@ -2077,6 +2129,11 @@ export async function signPackagedDesktop(input: {
     readonly stdout: string;
     readonly stderr: string;
   }>;
+  /**
+   * The passkey signing the staged manifest was written for. Signing never
+   * reads the profile again, so the manifest and the signature cannot differ.
+   */
+  readonly passkeys?: PasskeySigning;
 }): Promise<DesktopSigningOutcome> {
   const resolution = resolveSigningCredentials(input.environment);
   if (resolution.kind === "absent") {
@@ -2090,18 +2147,49 @@ export async function signPackagedDesktop(input: {
     return { kind: "unsigned", missing: resolution.missing };
   }
   const archivePath = `${input.appPath.replace(/\.app$/, "")}-${resolveReleaseVersion(input.environment)}-darwin-arm64.zip`;
+  const identity = desktopIdentity(
+    resolveDesktopPackageFlavor(input.environment, resolveReleaseVersion(input.environment)),
+  );
   await signAndNotarizeDesktop({
     repositoryRoot: input.repositoryRoot,
     appPath: input.appPath,
     archivePath,
     credentials: resolution.credentials,
-    identity: desktopIdentity(
-      resolveDesktopPackageFlavor(input.environment, resolveReleaseVersion(input.environment)),
-    ),
+    identity,
+    ...(input.passkeys === undefined ? {} : { passkeys: input.passkeys }),
     run: input.run,
     runForOutput: input.runForOutput,
   });
   return { kind: "signed", archivePath };
+}
+
+/**
+ * The passkey signing a macOS package will get, read once before staging.
+ * The same result writes the manifest and is handed to `signPackagedDesktop`.
+ */
+export async function resolvePackagePasskeys(input: {
+  readonly environment: Record<string, string | undefined>;
+  readonly identity: DesktopIdentity;
+  readonly run: (argv: ReadonlyArray<string>) => Promise<void>;
+  readonly runForOutput: (argv: ReadonlyArray<string>) => Promise<{
+    readonly exitCode: number;
+    readonly stdout: string;
+    readonly stderr: string;
+  }>;
+  readonly now?: Date;
+}): Promise<PasskeySigning | undefined> {
+  const resolution = resolveSigningCredentials(input.environment);
+  if (resolution.kind === "absent") return undefined;
+  const passkeys = await resolvePasskeySigning({
+    credentials: resolution.credentials,
+    identity: input.identity,
+    run: input.run,
+    runForOutput: input.runForOutput,
+    ...(input.now === undefined ? {} : { now: input.now }),
+  });
+  const off = passkeysOffMessage(passkeys);
+  if (off !== undefined) console.log(off);
+  return passkeys.kind === "on" ? passkeys.signing : undefined;
 }
 
 async function validatePackagedArm64(path: string): Promise<void> {
@@ -2432,6 +2520,7 @@ if (import.meta.main) {
       environment: process.env,
       run: (argv) => runCommand(argv),
       runForOutput: (argv) => runCommandForOutput(argv),
+      ...(packaged.passkeys === undefined ? {} : { passkeys: packaged.passkeys }),
     });
     if (outcome.kind === "signed") {
       console.log(`Packaged, signed, and notarized Apple Silicon app: ${packaged.artifactPath}`);

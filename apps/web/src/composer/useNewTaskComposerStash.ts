@@ -1,4 +1,4 @@
-import { useContext, type RefObject } from "react";
+import { useContext, useEffect, useRef, type RefObject } from "react";
 import type { ComposerInputElement } from "./ComposerInput";
 import type { ComposerExtensionSelection } from "./composerExtensionSelection";
 import {
@@ -8,9 +8,11 @@ import {
   type ComposerStashTodo,
 } from "./composerStashDraft";
 import { applyComposerCaret, type ComposerDraftMode } from "./composerThreadDraftStore";
+import { loadNewThreadDraftStore, NewThreadDraftContext } from "./newThreadDrafts";
 import {
   NewTaskDraftsContext,
   NewTaskDraftScopeContext,
+  newThreadDraftScope,
   useNewTaskTypedScope,
   type NewTaskCreateFromSelection,
 } from "./useNewTaskPrompt";
@@ -54,12 +56,27 @@ export function useNewTaskComposerStash(options: {
     | undefined;
   readonly source?: ComposerStashSource | undefined;
   readonly todo?: ComposerStashTodoSource | undefined;
+  readonly link?: ComposerStashBinding["link"];
 }): ComposerStashBinding {
   const draftScope = useContext(NewTaskDraftScopeContext);
   // The scope the prompt's composer notes its typing under, so a stash and a
   // restore of the draft carry that note.
   const typedScope = useNewTaskTypedScope();
   const windowId = useContext(NewTaskDraftsContext)?.windowId;
+  // New thread's own draft, as opposed to a Project page's or a welcome's
+  // composer: it is the one Save draft keeps and the sidebar's Drafts list.
+  const newThread = useContext(NewThreadDraftContext);
+  const save = useRef<(() => void) | undefined>(undefined);
+  const newThreadDraft =
+    newThread !== undefined && draftScope === newThreadDraftScope(options.mode)
+      ? { ...newThread, save }
+      : undefined;
+  // Loaded with the window's draft, the store lets keeping the draft run in
+  // the turn of the press that asks for it (see loadNewThreadDraftStore).
+  const keepsWindowDraft = newThreadDraft !== undefined;
+  useEffect(() => {
+    if (keepsWindowDraft) void loadNewThreadDraftStore().catch(() => undefined);
+  }, [keepsWindowDraft]);
   const parts: ComposerStashContext[] = [
     ...(options.source?.current === undefined
       ? []
@@ -72,6 +89,7 @@ export function useNewTaskComposerStash(options: {
   ];
   return {
     typedScope,
+    link: options.link,
     target: {
       location: {
         host: options.host ?? "local",
@@ -100,6 +118,7 @@ export function useNewTaskComposerStash(options: {
       context: parts,
     },
     readCaret: () => options.textarea.current?.selectionStart ?? undefined,
+    ...(newThreadDraft === undefined ? {} : { newThreadDraft }),
     unavailable: options.busy
       ? "Wait for the current composer action before moving the draft."
       : undefined,
@@ -120,9 +139,15 @@ export function useNewTaskComposerStash(options: {
           options.source?.change(composerStashContextValues(draft, "create-from")[0]);
           if (todo !== options.todo?.current) options.todo?.change(todo);
           options.setPrompt(draft.text);
-          window.requestAnimationFrame(() =>
-            applyComposerCaret(options.textarea.current, draft.caret, draft.text.length),
-          );
+          window.requestAnimationFrame(() => {
+            const composer = options.textarea.current;
+            // Keys typed before this frame have placed the caret themselves.
+            // Put back at the draft's caret, a key typed as soon as Save draft
+            // emptied the composer ended up behind the rest: "idy the READMET",
+            // in Chromium as well as in the tests.
+            if (composer?.value !== draft.text) return;
+            applyComposerCaret(composer, draft.caret, draft.text.length);
+          });
         },
       };
     },

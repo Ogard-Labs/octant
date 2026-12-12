@@ -10,6 +10,8 @@ import type { ThreadRowMenuProps } from "./ThreadRowMenu";
 import { threadRowActions, type ThreadRowAction } from "./threadRowActions";
 import { useThreadRowAction } from "./useThreadRowAction";
 
+const PROMOTE_SCRATCH_ACTION = "promote-scratch";
+
 function item(action: ThreadRowAction): MenuAction {
   return {
     id: action.id,
@@ -51,11 +53,23 @@ export function ThreadRowMenu(props: ThreadRowMenuProps) {
               title: offer.label,
             };
           }),
+          ...(props.onPromoteScratch === undefined
+            ? []
+            : [
+                {
+                  id: PROMOTE_SCRATCH_ACTION,
+                  title: MOBILE_COPY.promoteScratchAction,
+                } satisfies MenuAction,
+              ]),
         ]}
         colorScheme={scheme}
         onPressAction={({ nativeEvent }) => {
           if (nativeEvent.event === OPEN_BESIDE_ACTION) {
             openBeside?.();
+            return;
+          }
+          if (nativeEvent.event === PROMOTE_SCRATCH_ACTION) {
+            props.onPromoteScratch?.();
             return;
           }
           const refused = offers.find(
@@ -85,6 +99,7 @@ export function ThreadRowMenu(props: ThreadRowMenuProps) {
         <ThreadRowActionsSheet
           onChanged={props.onChanged}
           onClose={() => setOpen(false)}
+          onPromoteScratch={props.onPromoteScratch}
           row={props.row}
           transport={props.transport}
         />

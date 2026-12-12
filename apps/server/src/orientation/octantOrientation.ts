@@ -25,6 +25,9 @@ const MODE: Readonly<Record<OctantMode, string>> = {
 const TOOLS_AND_REFUSALS =
   "Octant's tools describe themselves; where a tool offers a help operation, it returns the full usage. Octant asks the person before an action that has effects. When Octant refuses a call, tell the person what was refused and why rather than working around it.";
 
+const PROACTIVE_EXECUTION =
+  "Carry the work through end to end instead of handing manual setup, environment switches, or verification back to the person when your tools can safely do it; if a reversible automation or setup step needs their approval first, propose concrete options with the safest reversible path marked recommended.";
+
 const REPLY_BLOCKS: Readonly<Record<OctantMode, string>> = {
   chat: "A follow-up block at the end of a reply appears to the person as suggestions they can pick; its format is given below.",
   work: "A decision or follow-up block at the end of a reply appears to the person as choices they can pick; their formats are given below.",
@@ -34,6 +37,12 @@ const REPLY_BLOCKS: Readonly<Record<OctantMode, string>> = {
 export function octantOrientation(mode: OctantMode): ProviderContextBlock {
   return {
     kind: "instructions",
-    text: [RUNNING_IN_OCTANT, MODE[mode], TOOLS_AND_REFUSALS, REPLY_BLOCKS[mode]].join(" "),
+    text: [
+      RUNNING_IN_OCTANT,
+      MODE[mode],
+      TOOLS_AND_REFUSALS,
+      ...(mode === "chat" ? [] : [PROACTIVE_EXECUTION]),
+      REPLY_BLOCKS[mode],
+    ].join(" "),
   };
 }

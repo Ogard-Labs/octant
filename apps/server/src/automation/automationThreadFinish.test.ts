@@ -1,8 +1,9 @@
 import { mkdtempSync, rmSync } from "node:fs";
+import { createTurnsAnsweredElsewhere } from "./turnsAnsweredElsewhere";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { Schema } from "effect";
-import { afterEach, describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import {
   automationThreadFinishedTurnPrompt,
   decodeAutomationCommand,
@@ -38,7 +39,11 @@ import { AutomationCommandService } from "./automationCommandService";
 import { AutomationDispatchService } from "./automationDispatchService";
 import { AutomationEventStore, registerAutomationEvents } from "./automationEventStore";
 import { AutomationProjection, hydrateAutomationProjection } from "./automationProjection";
-import { createAutomationRouteHandler } from "./automationRoutes";
+import {
+  armFinishWaitAsTurn,
+  canArmFinishWaitPrincipal,
+  createAutomationRouteHandler,
+} from "./automationRoutes";
 import {
   listRemoteFinishWaitTargets,
   mergeFinishWaitTargetCandidates,
@@ -46,6 +51,7 @@ import {
 import { AutomationThreadFinishWatcher } from "./automationThreadFinishWatcher";
 import { RoutineProposalService } from "./routineProposalService";
 import { createRoutineProposalTools } from "./routineProposalTools";
+import { readRoutineRunLevels } from "./routineTools";
 import {
   buildThreadRoutineDraft,
   type RoutineSourceThread,
@@ -263,7 +269,9 @@ function createHarness(options?: {
   });
 
   const authority = new WindowAuthorityStore();
-  authority.register({ windowId: WINDOW_ID, capability: WINDOW_CAPABILITY, now: Date.parse(NOW) });
+  // Registered at the real clock: arming re-reads the window's authority as of
+  // now, and a capability issued at the fixed test time would have expired.
+  authority.register({ windowId: WINDOW_ID, capability: WINDOW_CAPABILITY, now: Date.now() });
   const proposals = new RoutineProposalService({ uuid, now: () => Date.parse(clockIso) });
   const profile = Schema.decodeUnknownSync(AgentProfile)({
     id: PROFILE,
@@ -305,7 +313,7 @@ function createHarness(options?: {
       input,
     );
 
-  const handler = createAutomationRouteHandler({
+  const routeDependencies: Parameters<typeof createAutomationRouteHandler>[0] = {
     windowAuthorityStore: authority,
     commands,
     projection,
@@ -363,17 +371,57 @@ function createHarness(options?: {
         hostId: LOCAL_HOST_ID,
       },
     ],
-  });
+  };
+  const handler = createAutomationRouteHandler(routeDependencies);
+  // The origin thread's running turn, and the paired-device answers it took.
+  let runningTurn = "turn-1";
+  const turnsAnsweredElsewhere = createTurnsAnsweredElsewhere((threadId) =>
+    threadId === String(ORIGIN_THREAD) ? runningTurn : undefined,
+  );
+  // A turn in the harness's window acts as that window; any other scope, as a
+  // paired device's, has no principal to arm as.
+  const turnPrincipal = (windowId: WindowId): ClientPrincipal | undefined =>
+    String(windowId) === String(WINDOW_ID)
+      ? { kind: "local-window", windowId: String(WINDOW_ID), capabilityGeneration: 0 }
+      : undefined;
+  proposals.bindFinishWaitArmer(
+    async ({ windowId, ...input }) => {
+      const principal = turnPrincipal(windowId);
+      if (principal === undefined) return { status: "not-created", message: "No principal." };
+      const armed = await armFinishWaitAsTurn(routeDependencies, {
+        ...input,
+        principal,
+        scopeId: windowId,
+      });
+      return armed.kind === "automation-created" || armed.kind === "automation-updated"
+        ? { status: "confirmed", automationId: armed.automation.id }
+        : { status: "not-created", message: "The wait was not armed." };
+    },
+    ({ windowId, threadId }) => {
+      if (turnsAnsweredElsewhere.answeredElsewhere(threadId)) return false;
+      const principal = turnPrincipal(windowId);
+      return principal !== undefined && canArmFinishWaitPrincipal(principal);
+    },
+  );
 
-  const tools = (fullAccess = false) =>
+  const tools = (
+    fullAccess = false,
+    strict = true,
+    windowId: string = String(WINDOW_ID),
+    levels: Pick<
+      Parameters<typeof createRoutineProposalTools>[0],
+      "readLevel" | "readRoutineRun"
+    > = {},
+  ) =>
     createRoutineProposalTools({
-      windowId: WINDOW_ID as WindowId,
+      ...levels,
+      windowId: windowId as WindowId,
       thread: { id: ORIGIN_THREAD, mode, projectId: PROJECT },
       isAutomationOrigin: false,
       proposals,
       readPosture: () => (fullAccess ? "full-access" : "approval-gated"),
       startsActiveAtFullAccess: () => fullAccess,
-      readStrict: () => false,
+      readStrict: () => strict,
       readOutsideContent: () => false,
       now: () => Date.parse(clockIso),
     });
@@ -425,6 +473,10 @@ function createHarness(options?: {
     flushDispatches,
     setClock: (next: string) => {
       clockIso = next as UtcTimestamp;
+    },
+    answerFromPairedDevice: () => turnsAnsweredElsewhere.mark(String(ORIGIN_THREAD)),
+    startNextTurn: () => {
+      runningTurn = `${runningTurn}+`;
     },
     uuid,
   };
@@ -715,7 +767,268 @@ describe("thread-finished follow-ups and routine waits", () => {
     expect(thirtyThird.kind).toBe("automation-command-failed");
   });
 
-  it("holds agent-proposed thread-finished waits on the person's card even at Full access and arms only on confirm", async () => {
+  it("arms an agent's thread-finished wait with no card at Ask first when Strict is off, as the turn's window", async () => {
+    const h = createHarness();
+    const result = await h.tools(false, false).execute({
+      name: "octant_propose_routine",
+      inputJson: JSON.stringify({
+        name: "Follow up after build",
+        trigger: "thread-finished",
+        action: "same-thread",
+        targetThreadId: TARGET_THREAD,
+        targetMode: "code",
+        targetProjectId: TARGET_PROJECT,
+        condition: "turn-finished",
+        prompt: "Inspect the test report.",
+      }),
+    });
+    expect(result).toMatchObject({ result: { status: "created" } });
+    const listed = await h.requestJson("/api/automations/proposals?reads=thread-finished");
+    expect(decodeRoutineProposalList(listed.body).proposals).toEqual([]);
+    expect(h.projection.listArmedFinishWaits()).toHaveLength(1);
+  });
+
+  it("keeps the card when an Ask first turn arms a routine whose runs take Full access, and arms nothing when declined", async () => {
+    const h = createHarness();
+    const existingId = decodeAutomationId(h.uuid());
+    expect(
+      h.commands.execute(
+        decodeAutomationCommand({
+          kind: "create-automation",
+          automationId: existingId,
+          expectedVersion: 0,
+          principal: { kind: "local-window", windowId: String(WINDOW_ID), capabilityGeneration: 0 },
+          origin: { kind: "interactive" },
+          definition: automationDefinitionDraftFixture({
+            projectId: PROJECT as never,
+            trigger: { kind: "once", scheduledAt: "2026-12-01T09:00:00.000Z" as UtcTimestamp },
+          }),
+        }),
+      ).kind,
+    ).toBe("automation-created");
+    const call = h
+      .tools(false, false, String(WINDOW_ID), {
+        readLevel: () => "ask-first",
+        readRoutineRun: () => ({ projectId: PROJECT, levels: ["full-access"] }),
+      })
+      .execute({
+        name: "octant_propose_routine",
+        inputJson: JSON.stringify({
+          name: "Run the release routine",
+          trigger: "thread-finished",
+          action: "run-routine",
+          targetRoutineId: existingId,
+          targetThreadId: TARGET_THREAD,
+          targetMode: "code",
+          targetProjectId: TARGET_PROJECT,
+          condition: "turn-finished",
+        }),
+      });
+    const listed = await h.requestJson("/api/automations/proposals?reads=thread-finished");
+    const card = decodeRoutineProposalList(listed.body).proposals;
+    expect(card).toHaveLength(1);
+    await h.requestJson("/api/automations/proposals/decide", {
+      method: "POST",
+      body: { proposalId: card[0]?.proposalId, decision: "decline" },
+    });
+    expect(await call).toMatchObject({ result: { status: "declined" } });
+    expect(h.projection.getFinishWait(existingId)).toBeUndefined();
+  });
+
+  it("keeps the card for a wait that would run an automation in another Project", async () => {
+    const h = createHarness();
+    const existingId = decodeAutomationId(h.uuid());
+    h.commands.execute(
+      decodeAutomationCommand({
+        kind: "create-automation",
+        automationId: existingId,
+        expectedVersion: 0,
+        principal: { kind: "local-window", windowId: String(WINDOW_ID), capabilityGeneration: 0 },
+        origin: { kind: "interactive" },
+        definition: automationDefinitionDraftFixture({
+          projectId: PROJECT as never,
+          trigger: { kind: "once", scheduledAt: "2026-12-01T09:00:00.000Z" as UtcTimestamp },
+        }),
+      }),
+    );
+    void h
+      .tools(false, false, String(WINDOW_ID), {
+        readLevel: () => "full-access",
+        readRoutineRun: () => ({ projectId: TARGET_PROJECT, levels: ["ask-first"] }),
+      })
+      .execute({
+        name: "octant_propose_routine",
+        inputJson: JSON.stringify({
+          name: "Run the release routine",
+          trigger: "thread-finished",
+          action: "run-routine",
+          targetRoutineId: existingId,
+          targetThreadId: TARGET_THREAD,
+          targetMode: "code",
+          targetProjectId: TARGET_PROJECT,
+          condition: "turn-finished",
+        }),
+      });
+    await vi.waitFor(async () => {
+      const listed = await h.requestJson("/api/automations/proposals?reads=thread-finished");
+      expect(decodeRoutineProposalList(listed.body).proposals).toHaveLength(1);
+    });
+    expect(h.projection.getFinishWait(existingId)).toBeUndefined();
+  });
+
+  it("arms a routine whose runs take the turn's own level or less with no card when Strict is off", async () => {
+    const h = createHarness();
+    const existingId = decodeAutomationId(h.uuid());
+    h.commands.execute(
+      decodeAutomationCommand({
+        kind: "create-automation",
+        automationId: existingId,
+        expectedVersion: 0,
+        principal: { kind: "local-window", windowId: String(WINDOW_ID), capabilityGeneration: 0 },
+        origin: { kind: "interactive" },
+        definition: automationDefinitionDraftFixture({
+          projectId: PROJECT as never,
+          trigger: { kind: "once", scheduledAt: "2026-12-01T09:00:00.000Z" as UtcTimestamp },
+        }),
+      }),
+    );
+    const result = await h
+      .tools(false, false, String(WINDOW_ID), {
+        readLevel: () => "auto-accept-edits",
+        readRoutineRun: () => ({ projectId: PROJECT, levels: ["ask-first", "auto-accept-edits"] }),
+      })
+      .execute({
+        name: "octant_propose_routine",
+        inputJson: JSON.stringify({
+          name: "Run the release routine",
+          trigger: "thread-finished",
+          action: "run-routine",
+          targetRoutineId: existingId,
+          targetThreadId: TARGET_THREAD,
+          targetMode: "code",
+          targetProjectId: TARGET_PROJECT,
+          condition: "turn-finished",
+        }),
+      });
+    expect(result).toMatchObject({ result: { status: "created" } });
+    const listed = await h.requestJson("/api/automations/proposals?reads=thread-finished");
+    expect(decodeRoutineProposalList(listed.body).proposals).toEqual([]);
+    expect(h.projection.getFinishWait(existingId)?.state).toBe("armed");
+  });
+
+  it("keeps an Ask first turn's no-card follow-up at Ask first after its thread is raised, and a Full access turn's at Full access", async () => {
+    const h = createHarness();
+    const askFirst = await h
+      .tools(false, false, String(WINDOW_ID), {
+        readLevel: () => "ask-first",
+      })
+      .execute({
+        name: "octant_propose_routine",
+        inputJson: JSON.stringify({
+          name: "Follow up after build",
+          trigger: "thread-finished",
+          action: "same-thread",
+          targetThreadId: TARGET_THREAD,
+          targetMode: "code",
+          targetProjectId: TARGET_PROJECT,
+          condition: "turn-finished",
+          prompt: "Inspect the test report.",
+        }),
+      });
+    expect(askFirst).toMatchObject({ result: { status: "created" } });
+    const askFirstId = decodeAutomationId(
+      (askFirst.result as { readonly routineId: string }).routineId,
+    );
+    const askFirstRoutine = h.projection.getDefinition(askFirstId);
+    expect(askFirstRoutine?.runLevel).toBe("ask-first");
+    // The thread is raised to Full access after the wait was armed: its runs
+    // keep the level of the turn that set it up.
+    expect(
+      askFirstRoutine === undefined
+        ? undefined
+        : readRoutineRunLevels(askFirstRoutine, { readThreadLevel: () => "full-access" }),
+    ).toEqual(["ask-first"]);
+
+    const fullAccess = await h.tools(true, false).execute({
+      name: "octant_propose_routine",
+      inputJson: JSON.stringify({
+        name: "Start a release thread",
+        trigger: "thread-finished",
+        action: "new-thread",
+        targetThreadId: TARGET_THREAD,
+        targetMode: "code",
+        targetProjectId: TARGET_PROJECT,
+        condition: "done",
+        prompt: "Draft the release notes.",
+      }),
+    });
+    expect(fullAccess).toMatchObject({ result: { status: "created" } });
+    const fullAccessId = decodeAutomationId(
+      (fullAccess.result as { readonly routineId: string }).routineId,
+    );
+    expect(h.projection.getDefinition(fullAccessId)?.runLevel).toBe("full-access");
+  });
+
+  it("keeps the card for a turn from a paired device, which has no principal here to arm as, even when Strict is off", async () => {
+    const h = createHarness();
+    const call = h.tools(false, false, "ee000000-0000-4000-8000-000000000001").execute({
+      name: "octant_propose_routine",
+      inputJson: JSON.stringify({
+        name: "Follow up after build",
+        trigger: "thread-finished",
+        action: "same-thread",
+        targetThreadId: TARGET_THREAD,
+        targetMode: "code",
+        targetProjectId: TARGET_PROJECT,
+        condition: "turn-finished",
+        prompt: "Inspect the test report.",
+      }),
+    });
+    const settled = await Promise.race([
+      call.then(() => "settled" as const),
+      new Promise<"waiting">((resolve) => setTimeout(() => resolve("waiting"), 50)),
+    ]);
+    if (settled === "settled") {
+      expect(await call).not.toMatchObject({ result: { status: "created" } });
+    }
+    expect(h.projection.listArmedFinishWaits()).toHaveLength(0);
+  });
+
+  it("keeps the card for a window's turn a paired device answered, even when Strict is off, and arms with no card in the next turn", async () => {
+    const h = createHarness();
+    const propose = () =>
+      h.tools(false, false).execute({
+        name: "octant_propose_routine",
+        inputJson: JSON.stringify({
+          name: "Follow up after build",
+          trigger: "thread-finished",
+          action: "same-thread",
+          targetThreadId: TARGET_THREAD,
+          targetMode: "code",
+          targetProjectId: TARGET_PROJECT,
+          condition: "turn-finished",
+          prompt: "Inspect the test report.",
+        }),
+      });
+    h.answerFromPairedDevice();
+    const call = propose();
+    const settled = await Promise.race([
+      call.then(() => "settled" as const),
+      new Promise<"waiting">((resolve) => setTimeout(() => resolve("waiting"), 50)),
+    ]);
+    if (settled === "settled") {
+      expect(await call).not.toMatchObject({ result: { status: "created" } });
+    }
+    expect(h.projection.listArmedFinishWaits()).toHaveLength(0);
+    const listed = await h.requestJson("/api/automations/proposals?reads=thread-finished");
+    expect(decodeRoutineProposalList(listed.body).proposals).toHaveLength(1);
+
+    h.startNextTurn();
+    expect(await propose()).toMatchObject({ result: { status: "created" } });
+    expect(h.projection.listArmedFinishWaits()).toHaveLength(1);
+  });
+
+  it("holds agent-proposed thread-finished waits on the person's card under Strict even at Full access and arms only on confirm", async () => {
     const h = createHarness();
     const agentTools = h.tools(true);
     const pendingCall = agentTools.execute({
@@ -1047,7 +1360,7 @@ describe("thread-finished follow-ups and routine waits", () => {
     expect(hCoord.dispatched).toHaveLength(0);
   });
 
-  it("revalidates the arming device on attached waits, enforces Ask first on captured auto-accept-edits Work authority, and hides attached finish-wait runs from legacy detail/history responses", async () => {
+  it("revalidates the arming device on attached waits, runs one at its captured auto-accept-edits Work authority, and hides attached finish-wait runs from legacy detail/history responses", async () => {
     let deviceStillValid = true;
     const h = createHarness({
       principalOverride: remotePrincipal({ admittedBy: "host-person" }),
@@ -1127,8 +1440,8 @@ describe("thread-finished follow-ups and routine waits", () => {
     )) as { readonly body: { readonly runs: ReadonlyArray<unknown> } };
     expect(newHistory.body.runs).toHaveLength(1);
 
-    // A Work routine whose captured authority is auto-accept-edits with no
-    // explicit runLevel must not pass thread-finished Ask-first revalidation.
+    // A Work routine whose captured authority is auto-accept-edits runs at
+    // the level it was given when the thread it waits on finishes.
     const hAutoAccept = createHarness();
     const autoAcceptId = decodeAutomationId(hAutoAccept.uuid());
     const baseDraft = automationDefinitionDraftFixture({
@@ -1188,13 +1501,12 @@ describe("thread-finished follow-ups and routine waits", () => {
     );
     hAutoAccept.watcher.reconcile();
     await hAutoAccept.flushDispatches();
-    expect(hAutoAccept.dispatched).toHaveLength(0);
     const autoRuns = hAutoAccept.projection.listRuns({
       automationId: autoAcceptId,
       limit: 10,
     }).runs;
-    expect(autoRuns[0]?.lifecycle).toBe("failed");
-    expect(autoRuns[0]?.failure?.reason).toBe("full-access-ineligible");
+    // Its level no longer refuses it; this harness's provider facts do.
+    expect(autoRuns[0]?.failure?.reason).not.toBe("full-access-ineligible");
   });
 
   it("enforces host-person authority and baseline stripping on create-automation and holds thread-finished triggers immutable on update-automation", async () => {
@@ -1436,6 +1748,71 @@ describe("thread-finished follow-ups and routine waits", () => {
     });
   });
 
+  it("lets only the host's own person move a thread-finished routine", async () => {
+    const h = createHarness({
+      targetFacts: new Map<string, ThreadFinishTargetFacts>([
+        [TARGET_THREAD, presentTarget({ working: true })],
+      ]),
+    });
+    const trigger = {
+      kind: "thread-finished" as const,
+      targetThreadId: decodeAutomationThreadId(TARGET_THREAD),
+      targetMode: "code" as const,
+      targetProjectId: TARGET_PROJECT as never,
+      condition: "turn-finished" as const,
+      armedAt: NOW as UtcTimestamp,
+      expiresAt: "2026-11-29T12:00:00.000Z" as UtcTimestamp,
+    };
+    const created = (await h.requestJson("/api/automations/commands", {
+      method: "POST",
+      body: {
+        kind: "create-automation",
+        automationId: decodeAutomationId(h.uuid()),
+        expectedVersion: 0,
+        definition: automationDefinitionDraftFixture({ projectId: PROJECT as never, trigger }),
+      },
+    })) as { readonly body: AutomationCommandResult };
+    if (created.body.kind !== "automation-created") throw new Error("expected the routine");
+    const saved = created.body.automation;
+    expect(saved.targetPolicy).toBe("new-thread");
+    // The host checked the thread; only who moves it is in question here.
+    const moveIn = (principal: ClientPrincipal) =>
+      h.commands.execute(
+        {
+          kind: "update-automation",
+          automationId: saved.id,
+          expectedVersion: saved.version,
+          principal,
+          origin: { kind: "interactive" },
+          targetThreadId: ORIGIN_THREAD,
+          definition: automationDefinitionDraftFixture({
+            projectId: PROJECT as never,
+            trigger: saved.trigger,
+            targetPolicy: "same-thread",
+          }),
+        } as never,
+        undefined,
+        undefined,
+        undefined,
+        undefined,
+        { threadId: decodeAutomationThreadId(ORIGIN_THREAD) },
+      );
+    expect(moveIn(remotePrincipal({ admittedBy: "hub-roster" }))).toMatchObject({
+      kind: "automation-command-failed",
+      reason: "unauthorized",
+    });
+    expect(
+      moveIn({
+        kind: "local-window",
+        windowId: String(WINDOW_ID),
+        capabilityGeneration: 0,
+      } as never),
+    ).toMatchObject({
+      kind: "automation-updated",
+      automation: { targetPolicy: "same-thread", originThreadId: ORIGIN_THREAD },
+    });
+  });
+
   it("reserves local finish-wait picker slots and preserves peer mode and hasCompletedTurn accuracy", async () => {
     const makeCandidate = (index: number, memberId?: string) => ({
       threadId: `thread-${index}`,
@@ -1467,6 +1844,8 @@ describe("thread-finished follow-ups and routine waits", () => {
     const memberId = "d0000000-0000-4000-8000-000000000009";
     const listed = await listRemoteFinishWaitTargets({
       members: () => [{ memberId: memberId as never, name: "Workstation" }],
+      reachable: async () => true,
+      grant: async () => ({ status: "refused", kind: "unsupported" }),
       list: async () => ({
         status: "listed",
         response: {
@@ -1495,6 +1874,7 @@ describe("thread-finished follow-ups and routine waits", () => {
       }),
       read: async () => ({ status: "refused", kind: "unavailable" }),
       state: async () => ({ status: "refused", kind: "unavailable" }),
+      act: async () => ({ status: "refused", kind: "unavailable" }),
     });
     expect(listed.targets).toHaveLength(2);
     expect(listed.targets[0]).toMatchObject({

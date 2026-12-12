@@ -40,7 +40,7 @@ export function CellState(props: { readonly state: BenchmarkCellState }) {
   const Icon = CELL_STATE_ICONS[props.state];
   return (
     <span className="benchmark-cell__state" data-state={props.state}>
-      <Icon aria-hidden="true" size={14} />
+      <Icon aria-hidden="true" size={16} />
       {CELL_STATE_WORDS[props.state]}
     </span>
   );

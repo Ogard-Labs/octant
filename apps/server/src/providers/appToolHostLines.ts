@@ -31,7 +31,7 @@ export interface OfferedAppTool {
  */
 const GUIDE_LINES: Readonly<Record<string, string>> = {
   octant_agents:
-    "Delegate part of the task to a child run with octant_agents, on another provider or model when that suits it better; its capabilities operation lists the targets.",
+    "Unless asked to work alone, proactively delegate independent work in parallel for speed or quality when allowed. Prefer octant_agents for separate Code worktrees or another provider or model.",
   octant_android:
     "Boot and drive Android emulators with octant_android, which shows them in Octant's pane; never start an emulator window yourself.",
   octant_apple:
@@ -51,11 +51,11 @@ const GUIDE_LINES: Readonly<Record<string, string>> = {
   octant_debug:
     "When you need breakpoints, stepping, or a stopped program's stack and variables, run the checkout's program under octant_debug.",
   octant_environment:
-    "Read host identity, linked hosts, and environment preferences, or update preferences when asked, with octant_environment.",
+    "Read host identity, linked hosts, and environment preferences, update preferences when asked, ask the person to link a computer, or forget one, with octant_environment.",
   octant_github:
     "Read, create, comment, close, or link the repository's GitHub issues with octant_github.",
   octant_html:
-    "Preview and render self-contained HTML visuals inline in the thread with octant_html.",
+    "Preview and render interactive HTML visuals inline above your reply with octant_html.",
   octant_linear:
     "Read, create, update, comment, or link this Project's Linear issues with octant_linear.",
   octant_look: LOOK_TOOL_HOST_LINE,
@@ -70,20 +70,24 @@ const GUIDE_LINES: Readonly<Record<string, string>> = {
     "When the person refers to earlier work, search what Octant remembers of their earlier threads with octant_past_threads.",
   octant_projects:
     "List, read, create, update, archive, or clone Octant Projects with octant_projects.",
+  octant_propose_plan:
+    "In Plan mode, submit your finished step-by-step plan with octant_propose_plan so the person can review and approve it before leaving Plan.",
   octant_propose_routine:
     "When something should run on a schedule or webhook, set up a routine with octant_propose_routine rather than a cron job or a loop.",
   octant_pull_request:
-    "Use octant_pull_request to read, list, create, review, comment, update, merge, link, watch, inspect CI, or write review guides for pull requests.",
+    "Use octant_pull_request to manage or watch PRs, resume after merge, inspect CI, and write review guides.",
   octant_remember_person:
     "When the person asks you to remember something about themself or how they work, save their exact words with octant_remember_person.",
   octant_report_finished:
     "When this thread's task is finished, use octant_report_finished to give Octant a summary and checks to verify; this does not mark the thread Done.",
+  octant_playbooks:
+    "As a coordinator, save a multi-step plan as a playbook and run it step by step with octant_playbooks; start each step's helper with octant_agents.",
   octant_request_secret:
-    "For a login, token, PIN, pairing code, or sudo password only the person can give (including to sign in and test for them), open octant_request_secret instead of asking in chat or handing off; not for access you have.",
+    "For a login, token, OTP, PIN, pairing code, or sudo password only the person can give (including to sign in and test for them), open octant_request_secret instead of asking in chat or handing off; not for access you have.",
   octant_routines:
-    "Use octant_routines to list, inspect, pause, resume, update, delete, run now, or report results for Project routines.",
+    "Use octant_routines to manage Project routines and runs, or in Work to resume after a PR merges.",
   octant_send_to_user:
-    "Show a verbatim Markdown message mid-turn (draft, code, or question context) with octant_send_to_user; do not repeat it later.",
+    "Show a verbatim Markdown message mid-turn (draft, code, question context, or heads-up before an external prompt) with octant_send_to_user; do not repeat it later.",
   octant_side_chat_list_files:
     "List the files of the thread this side chat is about with octant_side_chat_list_files.",
   octant_side_chat_read_file:

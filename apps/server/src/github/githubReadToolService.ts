@@ -1,4 +1,5 @@
 import { randomUUID } from "node:crypto";
+import { type ProjectForgeHost, signedOutRemediation } from "./projectForgeHost";
 import type {
   CodeThread,
   GithubAuthenticationSnapshot,
@@ -109,6 +110,7 @@ interface CatalogueReadPort {
   read(
     request: GithubCatalogueReadRequest,
     signal: AbortSignal,
+    options?: { readonly host?: string },
   ): Promise<GithubCatalogueReadResponse>;
 }
 
@@ -179,6 +181,7 @@ export class GithubReadToolService {
   readonly #snapshot: (signal: AbortSignal) => Promise<GithubAuthenticationSnapshot>;
   readonly #ingestion: Pick<ExternalContentIngestionStore, "record">;
   readonly #uuid: () => string;
+  #projectHost: ((projectId: CodeThread["projectId"]) => Promise<ProjectForgeHost>) | undefined;
 
   constructor(options: {
     readonly catalogue: CatalogueReadPort;
@@ -190,6 +193,17 @@ export class GithubReadToolService {
     this.#snapshot = options.snapshot;
     this.#ingestion = options.ingestion;
     this.#uuid = options.uuid ?? randomUUID;
+  }
+
+  /**
+   * The GitHub host of a Project's repository, bound once the Project pull
+   * request service exists. Until then, and for a Project with no GitHub
+   * remote, reads go to github.com.
+   */
+  bindProjectHost(
+    resolve: (projectId: CodeThread["projectId"]) => Promise<ProjectForgeHost>,
+  ): void {
+    this.#projectHost = resolve;
   }
 
   createToolSet(context: GithubReadToolContext): AppManagedToolSet {
@@ -224,6 +238,16 @@ export class GithubReadToolService {
         if (profileConstraint.status === "refused") {
           return failure("profile-tool-refused", profileConstraint.reason);
         }
+        const forgeHost = (await this.#projectHost?.((current ?? context.thread).projectId)) ?? {
+          status: "host",
+          host: "github.com",
+        };
+        // A Project on a host nobody is signed in to reads and writes nothing,
+        // and never a same-named github.com repository in its place.
+        if (forgeHost.status === "signed-out") {
+          return failure("unauthorized", signedOutRemediation(forgeHost.host));
+        }
+        const repositoryHost = forgeHost.host;
         const management =
           context.issueUpdates === undefined ? undefined : parseGithubManagementInput(inputJson);
         if (management !== undefined && context.issueUpdates !== undefined) {
@@ -234,12 +258,17 @@ export class GithubReadToolService {
                 (entry): entry is Extract<LinkedIssueRef, { readonly forge: "github" }> =>
                   entry.forge === "github",
               )
-              .map((entry) => ({
-                owner: entry.owner,
-                repository: entry.repository,
-                number: entry.number,
-                label: `${entry.owner}/${entry.repository}#${entry.number}`,
-              }));
+              .map((entry) => {
+                // A stored link without a host is on github.com.
+                const host = entry.host ?? "github.com";
+                return {
+                  host,
+                  owner: entry.owner,
+                  repository: entry.repository,
+                  number: entry.number,
+                  label: `${host === "github.com" ? "" : `${host}/`}${entry.owner}/${entry.repository}#${entry.number}`,
+                };
+              });
             return { result: { operation: "linked", issues: items }, isError: false };
           }
           const writeDecision = decideGithubAgentRead({
@@ -251,6 +280,7 @@ export class GithubReadToolService {
             snapshot: await this.#snapshot(signal ?? new AbortController().signal),
             snapshotFreshness: "fresh",
             providerToolPolicy: "allowed",
+            repositoryHost,
           });
           if (writeDecision.decision === "deny") {
             return failure(writeDecision.code, writeDecision.remediation);
@@ -317,14 +347,17 @@ export class GithubReadToolService {
           snapshot,
           snapshotFreshness: "fresh",
           providerToolPolicy: "allowed",
+          repositoryHost,
         });
         if (decision.decision === "deny") {
           return failure(decision.code, decision.remediation);
         }
-        const response = await this.#catalogue.read(
-          catalogueRequest(input, decision.repository),
-          signal ?? new AbortController().signal,
-        );
+        const request = catalogueRequest(input, decision.repository);
+        const readSignal = signal ?? new AbortController().signal;
+        const response =
+          repositoryHost === "github.com"
+            ? await this.#catalogue.read(request, readSignal)
+            : await this.#catalogue.read(request, readSignal, { host: repositoryHost });
         if (response.kind === "unavailable") {
           return {
             result: {

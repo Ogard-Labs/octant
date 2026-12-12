@@ -1,7 +1,7 @@
 import { createContext, useContext, useEffect, useReducer, useState, type ReactNode } from "react";
 
 /** The sizes apps/web draws icons at; a Project's own icon follows the same scale. */
-export type ProjectIconSize = 12 | 14 | 16 | 20 | 24;
+export type ProjectIconSize = 12 | 16 | 20;
 
 /**
  * Where a Project's icon comes from. `peek` answers at once from what this

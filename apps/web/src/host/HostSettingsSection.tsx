@@ -13,6 +13,8 @@ import type {
   RetentionScope,
   RetentionWindow,
   SetThreadRetentionOutcome,
+  ThreadPurgeReport,
+  ThreadPurgeTombstone,
   ThreadRetentionState,
 } from "@octant/contracts/thread-retention";
 import { ProviderDriverKind } from "@octant/contracts/providers";
@@ -721,10 +723,26 @@ function ThreadRetentionPanel({
   const [confirmPurge, setConfirmPurge] = useState(false);
   const [busy, setBusy] = useState(false);
   const [outcome, setOutcome] = useState<SetThreadRetentionOutcome | PurgeThreadsOutcome>();
+  const [purgeFailure, setPurgeFailure] = useState<string>();
 
   const load = useCallback(async () => {
     setState(await client.readThreadRetention());
   }, [client]);
+
+  /** Removes this client's drafts and breakpoints for threads the host erased. */
+  const forgetHere = async (
+    purged: ReadonlyArray<Pick<ThreadPurgeTombstone, "mode"> & { readonly threadId: string }>,
+  ) => {
+    purgeComposerThreadDrafts(purged.map((thread) => String(thread.threadId)));
+    await import("../composer/composerStashStore")
+      .then(({ removePurgedComposerDrafts }) => removePurgedComposerDrafts(LOCAL_HOST_ID, purged))
+      .catch(() => undefined);
+    const failedIds = purged
+      .filter((thread) => thread.mode === "code")
+      .map((thread) => String(thread.threadId))
+      .filter((id) => !breakpointStore.purgeThread(id));
+    setBreakpointCleanup({ store: breakpointStore, threadIds: failedIds });
+  };
 
   useEffect(() => {
     void load().catch(() => undefined);
@@ -865,6 +883,7 @@ function ThreadRetentionPanel({
                 .setThreadRetention({ scope: next, window: selectedWindow })
                 .then((result) => {
                   setOutcome(result);
+                  setPurgeFailure(undefined);
                   // Success is the state snapshot; only a refusal carries `kind`.
                   if (!("kind" in result)) setState(result);
                 })
@@ -894,27 +913,44 @@ function ThreadRetentionPanel({
             onClick={() => {
               const next = scope();
               if (next === undefined) return;
+              const known = state;
               setBusy(true);
+              setPurgeFailure(undefined);
               void client
                 .purgeThreads({ scope: next, confirm: true })
-                .then(async (result) => {
-                  setOutcome(result);
-                  if (!("kind" in result)) {
-                    const purged = [...result.purged, ...result.alreadyPurged];
-                    purgeComposerThreadDrafts(purged.map((thread) => String(thread.threadId)));
-                    await import("../composer/composerStashStore")
-                      .then(({ removePurgedComposerDrafts }) =>
-                        removePurgedComposerDrafts(LOCAL_HOST_ID, purged),
-                      )
-                      .catch(() => undefined);
-                    const failedIds = purged
-                      .filter((thread) => thread.mode === "code")
-                      .map((thread) => String(thread.threadId))
-                      .filter((id) => !breakpointStore.purgeThread(id));
-                    setBreakpointCleanup({ store: breakpointStore, threadIds: failedIds });
-                  }
-                  await load();
-                })
+                .then(
+                  async (result) => {
+                    setOutcome(result);
+                    if (!("kind" in result)) {
+                      await forgetHere([...result.purged, ...result.alreadyPurged]);
+                    }
+                    // A reload that fails leaves the purge's own report standing.
+                    await load().catch(() => undefined);
+                  },
+                  async (error: unknown) => {
+                    // Only the purge's own failure: the host's words, what
+                    // stopped it and what to do.
+                    setOutcome(undefined);
+                    setPurgeFailure(
+                      error instanceof Error ? error.message : "The purge could not be completed.",
+                    );
+                    // A purge stopped part way has erased the threads before
+                    // the stop: the tombstones new since the last read name
+                    // them, so their drafts here go now rather than at the
+                    // next purge. An older tombstone may name a thread that
+                    // moved away and back, live again under the same id.
+                    const retention = await client.readThreadRetention().catch(() => undefined);
+                    if (retention === undefined) return;
+                    setState(retention);
+                    if (known === undefined) return;
+                    const before = new Set(known.tombstones.map(tombstoneKey));
+                    await forgetHere(
+                      retention.tombstones.filter(
+                        (tombstone) => !before.has(tombstoneKey(tombstone)),
+                      ),
+                    );
+                  },
+                )
                 .finally(() => {
                   setBusy(false);
                   setConfirmPurge(false);
@@ -944,6 +980,9 @@ function ThreadRetentionPanel({
             </OctantButton>
           </SettingsState>
         ) : null}
+        {purgeFailure === undefined ? null : (
+          <SettingsState kind="error">{purgeFailure}</SettingsState>
+        )}
         {outcome === undefined ? null : "kind" in outcome ? (
           <SettingsState kind="error">{outcome.guidance}</SettingsState>
         ) : "operation" in outcome ? (
@@ -953,7 +992,7 @@ function ThreadRetentionPanel({
               ? ""
               : `, ${outcome.alreadyPurged.length} already purged`}
             . Deleted {outcome.deleted.join(", ") || "nothing"}. Retained{" "}
-            {outcome.retained.join(", ")}.
+            {outcome.retained.join(", ")}.{keptFilesSentence(outcome)}
           </SettingsState>
         ) : (
           <SettingsState kind="success">Retention window saved.</SettingsState>
@@ -961,6 +1000,35 @@ function ThreadRetentionPanel({
       </div>
     </SettingsPanel>
   );
+}
+
+function tombstoneKey(tombstone: Pick<ThreadPurgeTombstone, "mode" | "threadId">): string {
+  return `${tombstone.mode}:${String(tombstone.threadId)}`;
+}
+
+/**
+ * Names the files a purge did not delete because their folder now opens
+ * through a link. Such a folder may lead into a folder of the person's that
+ * holds the same names, so a file found there may be theirs and not the
+ * mirror's: the sentence says it may still be there and asks them to check
+ * before deleting anything, rather than telling them to delete it. A paired
+ * device is sent the count without the paths.
+ */
+function keptFilesSentence(report: ThreadPurgeReport): string {
+  const listed = report.keptFiles ?? [];
+  const total = Math.max(report.keptFileCount ?? 0, listed.length);
+  if (total === 0) return "";
+  const one = total === 1;
+  const names = listed.map((file) => `${file.folder}/${file.path}`);
+  const more = total - listed.length;
+  if (listed.length > 0 && more > 0) names.push(`and ${more} more`);
+  const where = one
+    ? `A file mirrored from a purged thread may still be ${names.length === 0 ? "on disk" : `at ${names.join(", ")}`}.`
+    : `${total} files mirrored from purged threads may still be on disk${names.length === 0 ? "" : `: ${names.join(", ")}`}.`;
+  const why = one
+    ? "The folder it was mirrored to now opens through a link, so the purge did not delete through it. Check it before deleting anything: it may be a file of yours with the same name."
+    : "The folder they were mirrored to now opens through a link, so the purge did not delete through it. Check them before deleting anything: they may be files of yours with the same names.";
+  return ` ${where} ${why}`;
 }
 
 /** An id or version: the mono identifier role at the row's control edge. */

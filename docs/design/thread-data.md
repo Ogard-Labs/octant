@@ -164,16 +164,18 @@
   - On replay a clear deletes the thread's ingestion rows and zeroes its taint
     row, and the projection ignores an event at or below the last one it
     applied for that thread. A journal without the event replays unchanged.
-  - The surface is two places for the thread a local window or, not built yet,
-    a paired device has open, drawn only while the thread is marked (a
-    maintainer's choice, 2026-11-14). In the thread's Environment panel, of
-    every kind that has one, an "Outside content · read N times" row with a
-    Review action; its globe takes the warning ink only while the mark has
-    effect, that is below Full access. In the composer's row, a 16px globe in
-    the warning ink with no words immediately before the mode control, only
-    below Full access, named "This thread read outside content, so risky
-    actions ask first. See Environment." Neither opens a popover: both
-    open the one Review dialog. The mark is read when the thread opens and
+  - The surface is two places for the thread a local window or a paired browser
+    acting as the host's person has open, drawn only while the thread is marked
+    (a maintainer's choice, 2026-11-14). In the thread's Environment panel, of
+    every kind that has one (and at the top of an open thread in the paired
+    browser), an "Outside content · read N times" row with a Review action; its
+    outside-content glyph takes the strong ink only while the mark has effect,
+    that is below Full access. In the composer's bottom bar, the neutral
+    **Outside content** status chip among the trailing
+    controls, only below Full access, named "Outside content, review", with
+    a tooltip that says what outside content is and that it can carry
+    instructions aimed at the agent ([Thread view](thread-view.md#outside-content-on-tool-rows)
+    has the words). Neither opens a popover: both open the one Review dialog. The mark is read when the thread opens and
     again when a turn starts or settles. Review ("Outside content in this
     thread") lists the sources in plain words with their counts and times (a
     row projected before the host recorded times shows none), says that
@@ -181,8 +183,9 @@
     that new outside content marks the thread again, and holds Clear mark back
     while a turn is running or messages are queued. Every refusal
     is shown as its own sentence, and a `stale` one reloads the list. A client
-    that is not on a loopback host (`externalContentAvailable`) neither
-    reads nor draws it. An approval on a marked thread says that the mark is
+    without `externalContentAvailable` (any non-loopback client, or a paired
+    browser session that does not act as the host's person) neither reads nor
+    draws it. An approval on a marked thread says that the mark is
     why it asks, as **Untrusted-content taint** above describes.
 
 ## Data lifecycle
@@ -241,7 +244,34 @@
   which Project scopes were deleted.
   The tombstone, other threads, Projects, credentials, external
   repositories, and SQLite free pages are named retained scopes rather
-  than hidden leftovers. The effective window is the most specific one set
+  than hidden leftovers. A mirrored file is deleted only from a folder that
+  still resolves to exactly the real path its receipt stored. A folder that
+  now opens through a link may lead into a folder of the person's holding
+  the same names, so nothing in it is deleted; receipts from before mirror
+  folders were stored by their real path can name such a folder, and a
+  mirrored folder inside a root can be swapped for a link, which refuses
+  the removal. Once every removal of the purge has run and its worktree
+  receipts are released, the report names each such file still on disk in
+  `keptFiles`: the folder and path as the receipt holds them, with the
+  reason `mirror-folder-through-link`, at most 50 of them, each counted
+  once by its real location, and `keptFileCount` counting them all, so a
+  cut list is not taken for the whole. A file is named only when a link
+  lies on the way to it, so a removal that failed for another reason, such
+  as a permission, is not named as behind a link; a path that is not plain
+  names is not named either. The check only reads, and stops after about two seconds,
+  naming what it could not check as possibly still there. A folder that no
+  longer exists is not reported: it would name files for everyone who
+  deleted their mirror folder. The paths go to a local window only: a
+  paired device gets the count, since they name folders on this computer it
+  was not otherwise shown. Host settings says these files may still be
+  there, that the purge did not delete through the link, and that a file
+  there may be the person's own, so they check before deleting anything.
+  A step that cannot finish (an unreadable delegation state file, queued
+  attachments that would not go) stops the purge before that thread's
+  removal, and Host settings shows the step's own words: what stopped it,
+  naming the file, and what to do. A paired device is told to run the purge
+  on that computer to see why, without the path, for the reason above.
+  The effective window is the most specific one set
   (thread, then Project, then host, else forever). A thread-scoped purge
   erases the named thread; a Project- or host-scoped purge erases only threads
   whose last update is older than their effective window; purging an
@@ -282,10 +312,9 @@
   Chat thread owns outside every Project names no Project), a
   non-secret settings summary, usage export rows, and retention windows
   with purge tombstones. That call is a host-control read on the loopback
-  route chain. A paired device takes the export as a local window does
-  (maintainer decision, 2026-11-12; not built yet: today a paired device is
-  refused and the remote forward list does not carry the path); a hub, a
-  peer host, and an agent grant are refused. The same forbidden-key walk
+  route chain and intentionally stays local-host only (maintainer decision,
+  2026-12-11): bulk unbounded host export is not forwarded over the remote
+  listener, and paired devices, hubs, peer hosts, and agent grants are refused. The same forbidden-key walk
   runs over the assembled cut. Large stores are read and written in bounded
   pages, so a transcript, usage row, or tombstone table is not loaded all
   at once; each page is walked before it is written. The cut names what it
@@ -441,7 +470,13 @@
   person's own window at this host. A paired device's message keeps the
   limits of a turn the device sends itself, which a turn a window admitted
   does not carry, and the host's own scope speaks for no one, so neither is
-  steered; Chat is never steered. A message the runtime takes settles in the
+  steered; Chat is never steered. A decline reason is not a queue message: it
+  travels with the denial of a provider runtime's tool-call ask, so the host
+  hands it to the agent from anyone who may answer that ask, a paired device
+  included. Where the runtime takes it with the denial, the host journals it
+  the same way, as the answerer's message on the asking turn, never marked as
+  typed. Where the runtime takes no reason, the answering client sends it as
+  its next queue message, which keeps the queue's rules above. A message the runtime takes settles in the
   queue as `steered` and is journaled as `thread.message-steered@1` on its
   own aggregate (the mode, the thread, the running turn's key: a Work request
   id or a Code operation id, the queue message id and the text), which the
@@ -478,7 +513,14 @@
   list says the thread is settled, as for a turn that started and finished
   between two reads of the list, the view looks at the newest turn alone and
   reads the conversation only for a turn it does not show or one that runs; a
-  host without the window read gets no such look. This costs one light read
+  host without the window read gets no such look. A look that finds the
+  newest turn on screen in the state the host holds records the moved
+  activity as read: what moved it was not a turn (a terminal's output, a Git
+  or review read, all journaled on the thread), and left unread it would send
+  the open thread's row back to Ready for review for work the person did
+  themselves. A turn on screen in an older state keeps its mark. Asking for a
+  thread's shell before one was started moves no activity at all, because the
+  host journals nothing for that lookup. This costs one light read
   in each open view of the thread whenever its activity moves while settled,
   including once after each turn the view itself followed or sent. A queued
   turn that becomes the newest as the followed one ends is read once by the
@@ -564,7 +606,7 @@
   that took it, and the still-queued message then follows the ordinary
   restart rules rather than being lost. Which runtimes steer is the provider
   connection's own answer
-  ([Provider runtimes](provider-runtimes.md#approvals-kept-for-the-session-and-steering)).
+  ([Provider runtimes](runtime-acp.md#approvals-kept-for-the-session-and-steering)).
 
 ## Taint inheritance
 
@@ -728,8 +770,8 @@ an agent ran and got back (maintainer request, 2026-11-12).
   them. Claude reports its own tools this way (a file edit or write keeps the
   path alone, not what was written, and a tool disabled in Plan reports
   nothing); Octant's own tools reach Claude as `mcp__octant__` calls and are
-  left to the host's record. Not built yet: Codex, ACP, OpenCode and Pi send
-  no `tool-call-content`, so their own tools keep no record.
+  left to the host's record. Upstream limit: Codex, ACP, OpenCode, and Pi send
+  no `tool-call-content`, so their own built-in tools keep no payload record.
 - **Secrets.** Runtime events pass the shared driver boundary's redaction and
   the store redacts again before it writes, so a known key format or a value
   the credential broker issued is kept only as the redaction mark. A call
@@ -757,14 +799,75 @@ an agent ran and got back (maintainer request, 2026-11-12).
   already kept.
 - **Reading.** The tool row opens to show the call's input and output, read
   from the host when the row is opened (`POST /api/threads/tool-call-records`,
-  which checks the caller may read the thread). A local window or a paired
-  device reads and exports them (maintainer decision, 2026-11-12). Not built
-  yet: today only a local window may read or export them; a paired device is
-  refused and its export leaves them out, because what a tool was given and
-  returned is wider than the step a transcript shows it. An Octant Harness
+  which checks the caller may read the thread). A local window or a Full
+  host-person paired device reads them (maintainer decisions, 2026-11-12 and
+  2026-12-11; built for local windows and Full host-person paired browsers,
+  bounded and redacted as sent by the host; restricted, read-only,
+  approve-and-steer, hub-introduced devices, and agent grants are refused and
+  show summaries alone). An Octant Harness
   turn's runtime announces no tool call of its own, so the host gives each of
   its calls a row when it takes the request: started while the tool runs,
   then completed or failed, keyed by the request id its record is kept under,
   so the row opens the record like any other (maintainer decision,
   2026-11-13). A runtime that announces its own calls gets no second row for
   a tool Octant ran for it.
+
+### Connector apps
+
+The interactive app a connector's tool named
+([Connector apps](connectors.md#connector-apps)) is kept beside the call
+under the same setting, because it holds the call's input and result.
+
+- **Where.** In the host database, never the journal. The tool step carries
+  only `connectorApp: { pageDigest }`, the page's SHA-256, on Chat, Work and
+  Code steps alike; older journals decode unchanged and no event is added.
+  `thread_connector_app_store` holds one row per call, keyed by mode, thread,
+  turn (a Chat attempt id, a Work turn's request id, or a Code operation id)
+  and tool call id, with the input and result, which parts were left out, the
+  extension, component, version, server and tool names, the `ui://` address,
+  and the declared domains and permissions.
+  `thread_connector_app_page_store` keeps each page once per thread by its
+  digest, however many calls draw it. A rebuild touches neither.
+- **When kept.** The call succeeded and its result is not marked as an error, its tool names an app, the page was read
+  inside the call's timeout, its ingestion was recorded, and
+  `keepToolCallRecords` is on, read at each write. Input and result are
+  redacted as records are. When the call's whole input names a protected
+  secret file, or cannot be judged, the result is left out as a record's
+  output is withheld, whatever redaction would have found.
+- **Bounds.** A page over 5 MiB keeps no app and the step no receipt. An input
+  over 512 KiB or a result over 2 MiB keeps the app and leaves out only that
+  part, stored as null and marked left out (maintainer decision, 2026-12-07). So
+  page, adapter, input and result fit the page size the remote gateway carries
+  to a paired device. A thread's apps hold at most 64 MiB together, counting
+  each page once and every kept input and result; past that the thread's
+  oldest calls lose their apps, and a page goes with the last call that draws
+  it, so the newest apps stay drawn. The call being kept is never dropped for
+  itself. Rationale: distinct pages and results would otherwise grow one
+  thread's store without limit, and 64 MiB holds eight of the largest apps.
+  Like the records' 16 MiB total, it protects no hard line and refuses
+  nothing a person or agent does: it is fixed because it sizes stored data.
+- **Data rights.** Deleting a Chat thread and purging any thread remove its
+  apps and the pages they use. Host import copies them with the thread. A
+  Chat branch carries each carried attempt's app rows under the branch's new
+  attempt ids, with the tool rows that draw an app; a Code fork carries the
+  rows of the source's turns through the fork point under the same operation
+  ids (maintainer decision, 2026-12-07). Export carries the step's receipt
+  only.
+- **Notes.** A note an app leaves for the model
+  ([Connector apps](connectors.md#connector-apps)) is kept in
+  `thread_connector_app_note_store`, one row per call keyed as the app rows
+  are, with the server name, the connection it came from (extension and
+  component), the text (at most 16 KiB) and when it was written; never in the journal, and a rebuild does not touch it. The next
+  note from the same call replaces it and an empty one deletes it. A note is
+  kept whatever `keepToolCallRecords` says, because the model reads it on
+  every later turn; a purged or deleting thread keeps none. A turn sends the
+  newest notes first, at most 64 KiB together, and none from a connection
+  whose agent access is Off or whose connector is disabled or uninstalled; the oldest past the total stay kept but unsent.
+  The total keeps what every turn sends unseen small, under "a spend ceiling
+  the person set holds at every level", and holds four of the largest notes. Delete and purge
+  remove the notes with the apps, and a Chat branch or Code fork carries them
+  under the same turn mapping as the app rows. Host import copies them with
+  the thread; on a later import a thread that comes over takes Octant's notes
+  whole, replacing and removing Nightly's rows, because a note is revised in
+  place and add-only copying would keep stale text. A held-back thread keeps
+  its own.

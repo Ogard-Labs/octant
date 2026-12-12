@@ -8,7 +8,7 @@ import {
   composerTextWasTyped,
   noteTypedComposerText,
 } from "@octant/client-runtime/typed-composer-text";
-import { useEffect, useRef, useState, type RefObject } from "react";
+import { useEffect, useRef, useState, type MutableRefObject, type RefObject } from "react";
 import {
   composerStashLocationKey,
   composerStashRecoveryKey,
@@ -25,6 +25,7 @@ import {
   type ComposerStashStore,
   type SavedComposerDraft,
 } from "./composerStashStore";
+import type { NewThreadDraftBinding } from "./newThreadDrafts";
 
 export type PreparedComposerStash =
   | {
@@ -43,9 +44,20 @@ export interface ComposerStashBinding {
   readonly typedScope?: string | undefined;
   readonly target: ComposerStashTarget;
   readonly draft: ComposerStashDraft;
+  /** The composer's provider and model, for Copy prompt link with Project and model. */
+  readonly link?:
+    | { readonly providerInstanceId?: string | undefined; readonly modelId?: string | undefined }
+    | undefined;
   readonly readCaret?: () => number | undefined;
   readonly unavailable?: string | undefined;
   readonly submission?: RefObject<ComposerStashSubmission | undefined>;
+  /**
+   * New thread's draft. Its words are followed from the first one, so they
+   * outlive a restart, and `save` (set by the stash's controls) is Save draft.
+   */
+  readonly newThreadDraft?:
+    | (NewThreadDraftBinding & { readonly save: MutableRefObject<(() => void) | undefined> })
+    | undefined;
   readonly prepare: (
     draft: ComposerStashDraft,
     current: ComposerStashDraft,
@@ -136,6 +148,39 @@ export function useComposerStash(
     let observing = true;
     if (store === undefined) return;
     if (hydrated.current && recoveryApplied.current) {
+      const current = latest.current;
+      const existing = recovery.current;
+      if (
+        current.newThreadDraft !== undefined &&
+        (existing === undefined || !sameScope(existing.location, current.target.location))
+      ) {
+        // Choosing another Project from the draft's heading moves the draft in
+        // place: rebind the recovery record's location so Save draft stays valid.
+        write.current = write.current
+          .then(async () => {
+            const previous = recovery.current;
+            const live = latest.current;
+            if (
+              previous === undefined ||
+              moving.current ||
+              sameScope(previous.location, live.target.location)
+            ) {
+              return;
+            }
+            const next =
+              previous.draft.typed === true && sameDraft(previous.draft, live.draft)
+                ? { ...live.draft, typed: true as const }
+                : withTypedNote(live.draft, live.typedScope);
+            const rebound = await store.revise(
+              previous,
+              next,
+              previous.beforeText,
+              live.target.location,
+            );
+            if (rebound !== undefined) recovery.current = rebound;
+          })
+          .catch(() => report("Changes to the restored draft could not be saved on this client."));
+      }
       return () => {
         mounted.current = false;
       };
@@ -155,6 +200,33 @@ export function useComposerStash(
         !hasComposerStashContent(record.draft) &&
         (record.beforeText === "" || initial.draft.text !== record.beforeText)
       ) {
+        recoveryApplied.current = true;
+        return;
+      }
+      // A composer mounted again over the draft its record holds has nothing
+      // to bring back. Planned as a restore, a New thread draft the window had
+      // moved to another Project was refused for the thread or Create from it
+      // named, and its later edits were no longer kept. Rebind its recovery
+      // location when the draft moved to another Project so Save draft stays valid.
+      if (sameDraft(record.draft, current.draft)) {
+        if (record.draft.typed === true) restoreTypedNote(record.draft, current.typedScope);
+        if (
+          current.newThreadDraft !== undefined &&
+          !sameScope(record.location, current.target.location)
+        ) {
+          const next =
+            record.draft.typed === true
+              ? { ...current.draft, typed: true as const }
+              : withTypedNote(current.draft, current.typedScope);
+          const rebound = await store.revise(
+            record,
+            next,
+            record.beforeText,
+            current.target.location,
+          );
+          if (!observing) return;
+          if (rebound !== undefined) recovery.current = rebound;
+        }
         recoveryApplied.current = true;
         return;
       }
@@ -212,21 +284,29 @@ export function useComposerStash(
     };
   }, [extensionScope, locationKey, scopeKey, store]);
 
+  const followsFromFirstWord = binding.newThreadDraft !== undefined;
   useEffect(() => {
-    if (store === undefined || busy || !recoveryApplied.current || recovery.current === undefined) {
-      return;
-    }
+    if (store === undefined || busy || !recoveryApplied.current) return;
     const followEdits = async () => {
       const previous = recovery.current;
       if (previous === undefined || moving.current) return;
-      const { draft, target } = latest.current;
-      const tracked = hasComposerStashContent(previous.draft);
-      const compatible = canRecoverContext(previous, target);
+      const { draft, target, typedScope } = latest.current;
+      // A New thread draft cleared or saved leaves an empty record behind;
+      // the next words typed or pasted are the next draft, followed the same way.
+      const tracked =
+        hasComposerStashContent(previous.draft) ||
+        (followsFromFirstWord && hasComposerStashContent(draft));
+      const compatible = followsFromFirstWord || canRecoverContext(previous, target);
       const location = compatible ? target.location : previous.location;
-      const next = compatible ? draft : { ...draft, context: previous.draft.context };
+      const next = withTypedNote(
+        compatible ? draft : { ...draft, context: previous.draft.context },
+        typedScope,
+      );
       if (
         tracked
-          ? sameDraft(previous.draft, next) && sameScope(previous.location, location)
+          ? sameDraft(previous.draft, next) &&
+            previous.draft.typed === next.typed &&
+            sameScope(previous.location, location)
           : previous.beforeText === ""
       )
         return;
@@ -239,10 +319,28 @@ export function useComposerStash(
       );
       if (updated !== undefined) recovery.current = updated;
     };
+    if (recovery.current === undefined) {
+      if (!followsFromFirstWord || !hasComposerStashContent(binding.draft)) return;
+      write.current = write.current
+        .then(async () => {
+          if (moving.current) return;
+          // A key typed while the first write was out queued this one; it
+          // carries the newer words into the record that write made.
+          if (recovery.current !== undefined) return followEdits();
+          const { draft, target, typedScope } = latest.current;
+          if (!hasComposerStashContent(draft)) return;
+          recovery.current = await store.track(target.location, withTypedNote(draft, typedScope));
+          // Reconcile edits — including emptying the draft — that landed while
+          // the first write was in flight and never queued a follow-up write.
+          return followEdits();
+        })
+        .catch(() => report("This draft could not be kept on this client."));
+      return;
+    }
     write.current = write.current.then(followEdits).catch(() => {
       report("Changes to the restored draft could not be saved on this client.");
     });
-  }, [binding.draft, busy, store]);
+  }, [binding.draft, busy, followsFromFirstWord, store]);
 
   useEffect(() => {
     const submission = binding.submission;
@@ -278,6 +376,7 @@ export function useComposerStash(
 
   async function move(entry?: SavedComposerDraft): Promise<void> {
     await hydration.current;
+    if (latest.current.newThreadDraft !== undefined) await write.current;
     if (!mounted.current || moving.current) return;
     if (store === undefined) {
       report("Saved drafts are unavailable in this browser profile.");
@@ -388,6 +487,19 @@ export function useComposerStash(
       if (mounted.current) setBusy(false);
     }
   }
+
+  // A Draft row in the sidebar opens New thread with that draft to take in.
+  // The window kept what the composer held before it opened, so the draft is
+  // taken into an empty composer, once even when effects run twice.
+  const restoreRequest = binding.newThreadDraft?.restore;
+  const restoredEntries = useRef(new Set<string>());
+  useEffect(() => {
+    if (restoreRequest === undefined || restoredEntries.current.has(restoreRequest.entry.id)) {
+      return;
+    }
+    restoredEntries.current.add(restoreRequest.entry.id);
+    void move(restoreRequest.entry).finally(restoreRequest.onSettled);
+  }, [restoreRequest]);
 
   async function open(restoreSingle: boolean): Promise<void> {
     await hydration.current;

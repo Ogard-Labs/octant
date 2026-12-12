@@ -1,13 +1,20 @@
+import { githubPullRequestUrl } from "../threadBoard/githubPullRequestUrl";
 import {
+  AutomationSummary,
+  decodeCodeBranchesToPushView,
+  decodeCodeProjectPullRequestDetailView,
   decodeCodeProjectPullRequestView,
   decodeFinishedReceiptId,
+  decodeHostAnswer,
   decodeProjectId,
   decodeThreadMessageQueueSnapshot,
   decodeTurnMetricsRecord,
   decodeUtcTimestamp,
+  type GithubRepositoryRow,
   type ThreadFinishedReceipt,
   type TurnDiagnosticsReport,
 } from "@octant/contracts";
+import { LOCAL_HOST_ID } from "@octant/contracts/host";
 import type { CodeRelativePath } from "@octant/contracts/code";
 import { buildTurnDiagnosticsReport } from "@octant/domain";
 import type { HomeBoardPlacements } from "@octant/contracts/shell";
@@ -19,11 +26,19 @@ import {
   type ActivityView,
 } from "@octant/contracts/code-home-activity";
 import type { CodeTurnChangedFiles } from "@octant/contracts/code-operations";
-import type { ReactNode } from "react";
+import { useState, type ReactNode } from "react";
+import { BrowserCaptureList } from "../browser/BrowserCaptureList";
 import { BrowserWorkspace } from "../browser/BrowserWorkspace";
 import { CodeDiffPane } from "../code/CodeDiffPane";
+import { CodeProjectPullRequests } from "../code/CodeProjectPullRequests";
 import { CodeFilesViewer } from "../code/CodeFilesViewer";
 import { CodeTerminalPane } from "../code/CodeTerminalPane";
+import { ProjectPullRequestReviewPane } from "../code/ProjectPullRequestReviewPane";
+import { PullRequestActionsContext, type PullRequestActions } from "../code/PullRequestActionsMenu";
+import {
+  PullRequestCatalogContext,
+  type PullRequestCatalog,
+} from "../code/PullRequestReferenceCatalog";
 import { CodeTurnChangedFilesCard } from "../code/CodeTurnChangedFilesCard";
 import { ComposerInput } from "../composer/ComposerInput";
 import { ThreadComposer } from "../composer/ThreadComposer";
@@ -37,6 +52,16 @@ import { HomePage } from "../home/HomePage";
 import { PluginHomeWidgetsContext } from "../theme/pluginGrounds";
 import type { WorkingNowThread } from "../home/workingNow";
 import { SurfaceLoading } from "../surface/SurfaceLoading";
+import { OctantAlert } from "../ui/base/OctantAlert";
+import { OctantButton } from "../ui/base/OctantButton";
+import {
+  OctantCard,
+  OctantCardContent,
+  OctantCardHeader,
+  OctantCardTitle,
+} from "../ui/base/OctantCard";
+import { OctantStatusChip } from "../ui/base/OctantStatusChip";
+import { OctantTooltip } from "../ui/base/OctantTooltip";
 import { ThreadMessageQueue } from "../messageQueue/ThreadMessageQueue";
 import type { ThreadMessageQueue as QueueState } from "../messageQueue/useThreadMessageQueue";
 import { AssistantMessageBody } from "../transcript/AssistantMessageBody";
@@ -46,10 +71,21 @@ import { TurnActivityRows } from "../transcript/TurnActivityRows";
 import { TurnHeader, TurnLiveLine, TurnTime } from "../transcript/TurnHeader";
 import type { TurnActivity } from "../transcript/turnActivity";
 import { PlanUsageProvider } from "../usage/PlanUsageContext";
+import { MarkdownFileActionsContext } from "../markdown/markdownLinkActions";
+import {
+  ThreadReferencesContext,
+  type ThreadReferenceLists,
+} from "../threadReferences/ThreadReferences";
+import { TrackerReferenceProvider } from "../tracker/TrackerReferenceContext";
+import type { TrackerReferenceResolvePorts } from "../tracker/trackerReferenceResolve";
 import { planUsageClient, RAIL_ACCOUNTS, VISUAL_NOW } from "./fixtures";
 import {
+  BROWSER_CAPTURES,
   BROWSER_TAB,
+  browserCapturesClient,
   browserClient,
+  browserFindHostBridge,
+  browserLivePageClient,
   FILES_VIEW,
   filesController,
   filesListingClient,
@@ -264,6 +300,116 @@ function CodeTranscriptScene() {
   );
 }
 
+const REFERENCES_PROJECT_ID = decodeProjectId("00000000-0000-4000-8000-000000000101");
+
+/** A thread the window lists, named in the person's message. */
+const REFERENCED_THREAD_LISTS: ThreadReferenceLists = {
+  chat: [],
+  work: [],
+  code: [
+    {
+      threadId: "33333333-3333-4333-8333-333333333331",
+      title: "Composer focus",
+      projectId: String(REFERENCES_PROJECT_ID),
+      activity: "working",
+      turnStartedAt: beforeNow(840),
+    },
+  ],
+  withProviderMark: (thread) => thread,
+  projects: [{ id: String(REFERENCES_PROJECT_ID), name: "Octant" }],
+  onOpen: noop,
+};
+
+const REFERENCED_PULL_REQUEST = {
+  identity: {
+    projectId: REFERENCES_PROJECT_ID,
+    repositoryOwner: "octant",
+    repositoryName: "octant",
+    number: 42,
+  },
+  title: "Keep the composer focused after send",
+  state: "merged" as const,
+};
+
+const REFERENCE_CATALOG: PullRequestCatalog = {
+  connectedRepositories: new Map([["octant/octant", REFERENCES_PROJECT_ID]]),
+  entriesByKey: new Map([["octant/octant#42", REFERENCED_PULL_REQUEST]]),
+  entriesByProjectNumber: new Map([
+    [`${String(REFERENCES_PROJECT_ID)}:42`, REFERENCED_PULL_REQUEST],
+  ]),
+};
+
+const REFERENCE_TRACKERS: TrackerReferenceResolvePorts = {
+  github: {
+    available: true,
+    readIssue: async () => ({
+      kind: "resolved",
+      title: "Caret jumps to the start after send",
+      url: "https://github.com/octant/octant/issues/12",
+      state: "open",
+    }),
+  },
+  linear: {
+    available: true,
+    getIssue: async () => ({
+      kind: "resolved",
+      title: "Focus returns to the composer",
+      url: "https://linear.app/example/issue/TEAM-99",
+      state: "open",
+    }),
+  },
+};
+
+const REFERENCES_REPLY = `The fix is in the [composer guide](https://example.com/guide) and follows the [focus rules](https://example.com/focus) for every input.
+
+It landed in https://github.com/octant/octant/pull/42, closes octant/octant#12 and finishes #TEAM-99. The change is in \`apps/web/src/composer/ThreadComposer.tsx\`.
+
+| Check | Result |
+| --- | --- |
+| Composer tests | 14 passed |
+| Focus after send | Kept |`;
+
+/**
+ * How links and references read in a thread: the person's message naming a
+ * thread, and a reply with two links, a pull request, a GitHub issue, a Linear
+ * issue, a file path and a small table, each kind drawn by the one recipe.
+ */
+function ReadingReferencesScene() {
+  return (
+    <TrackerReferenceProvider ports={REFERENCE_TRACKERS}>
+      <ThreadReferencesContext value={REFERENCED_THREAD_LISTS}>
+        <PullRequestCatalogContext value={REFERENCE_CATALOG}>
+          <MarkdownFileActionsContext value={{ openCitedFile: noop }}>
+            <section aria-label="Code thread" className="code-thread-workspace">
+              <div className="code-thread-workspace__conversation transcript-scroll">
+                <div className="code-thread-workspace__transcript thread-column">
+                  <article
+                    aria-label="Your message"
+                    className="code-thread-workspace__message turn-user"
+                  >
+                    <div className="bubble">
+                      <SentMessageText
+                        text="Pick up where #[Composer focus] left off and tell me where it landed."
+                        threadMentionIds={["33333333-3333-4333-8333-333333333331"]}
+                      />
+                    </div>
+                  </article>
+                  <article
+                    aria-label="Assistant message"
+                    className="code-thread-workspace__message turn-agent"
+                  >
+                    <AssistantMessageBody body={REFERENCES_REPLY} />
+                  </article>
+                </div>
+              </div>
+            </section>
+          </MarkdownFileActionsContext>
+        </PullRequestCatalogContext>
+      </ThreadReferencesContext>
+    </TrackerReferenceProvider>
+  );
+}
+
 /** A queue the host holds: three messages wait, one of them long, and nothing sends. */
 const HELD_QUEUE: QueueState = {
   snapshot: decodeThreadMessageQueueSnapshot({
@@ -299,6 +445,70 @@ const HELD_QUEUE: QueueState = {
  * reason, then the composer with the queue above its prompt. The scene opens
  * the queue, so its rows and their controls are drawn.
  */
+/**
+ * The recipes a page's controls share, side by side: the solid primary beside
+ * the outlined way out, a status chip in each tone, a notice and a card in the
+ * one in-page card recipe, and a tooltip whose words wrap. No other scene
+ * draws a notice or a wrapped tooltip, so their look had no picture.
+ */
+function ControlRecipesScene() {
+  return (
+    <section
+      aria-label="Control recipes"
+      className="flex max-w-[640px] flex-col gap-4 p-6 text-(--oct-fg)"
+    >
+      <div className="flex items-center gap-2">
+        <OctantButton type="button">Save changes</OctantButton>
+        <OctantButton type="button" variant="outline">
+          Cancel
+        </OctantButton>
+        <OctantButton type="button" variant="ghost">
+          More
+        </OctantButton>
+      </div>
+      <div className="flex flex-wrap items-center gap-2">
+        <OctantStatusChip glyph="check" tone="positive">
+          Passed
+        </OctantStatusChip>
+        <OctantStatusChip glyph="cross" tone="negative">
+          Failing
+        </OctantStatusChip>
+        <OctantStatusChip glyph="clock" tone="progress">
+          Running
+        </OctantStatusChip>
+        <OctantStatusChip tone="held">Needs you</OctantStatusChip>
+        <OctantStatusChip tone="neutral">Draft</OctantStatusChip>
+      </div>
+      <OctantAlert title="This folder is not a repository" tone="warning">
+        Code threads need a Git repository. Choose another folder, or start one here.
+      </OctantAlert>
+      <OctantAlert tone="danger">The provider signed out. Sign in again to continue.</OctantAlert>
+      <OctantCard>
+        <OctantCardHeader>
+          <OctantCardTitle>Review settings</OctantCardTitle>
+        </OctantCardHeader>
+        <OctantCardContent>
+          A card in the page wears the composer's surface, edge and corner.
+        </OctantCardContent>
+      </OctantCard>
+      {/* Last, in a row of its own and opening downward: beside the buttons
+          above, the open tooltip wrapped down over the fifth status chip, so the
+          picture hid a chip behind the recipe it was meant to show. */}
+      <div className="flex items-center gap-2">
+        <OctantTooltip
+          label="Moves the thread, its checkout and its uncommitted work to the other computer, and keeps a copy here until the move is confirmed."
+          align="start"
+          side="bottom"
+        >
+          <OctantButton data-recipe="wrapped-tooltip" type="button" variant="secondary">
+            Move thread
+          </OctantButton>
+        </OctantTooltip>
+      </div>
+    </section>
+  );
+}
+
 function MessageQueueScene() {
   return (
     <section aria-label="Code thread" className="code-thread-workspace">
@@ -605,6 +815,26 @@ function homeBoardSources(): HomeBoardSources {
       now,
       onStartFix: noop,
     },
+    repositories: {
+      availability: { status: "unavailable", sentence: "GitHub is off." },
+      client: undefined,
+      localRepositoryKeys: new Set(),
+      onClone: noop,
+    },
+    branchesToPush: {
+      availability: {
+        status: "unavailable",
+        sentence: "Branches with work to push are only checked on this computer.",
+      },
+      read: undefined,
+      onPush: noop,
+    },
+    pinnedThreads: {
+      threads: [],
+      projectNames: HOME_PROJECT_NAMES,
+      onOpenThread: noop,
+      onOpenList: noop,
+    },
     turns: { client: { diagnostics: homeTurnsRead } },
     activity: {
       read: homeActivityRead,
@@ -805,6 +1035,189 @@ export function HomeGalleryBoard() {
   );
 }
 
+const MORE_WIDGET_PLACEMENTS: HomeBoardPlacements = [
+  { id: "your-repositories", size: "wide" },
+  { id: "branches-to-push", size: "wide" },
+  { id: "routines-due-today", size: "small" },
+  { id: "pinned-threads", size: "small" },
+];
+
+const HOME_REPOSITORIES: ReadonlyArray<GithubRepositoryRow> = [
+  {
+    nodeId: "R_octant_site",
+    owner: "octant",
+    name: "octant-site",
+    visibility: "public",
+    defaultBranch: "main",
+    viewerPermission: "admin",
+    capabilities: [],
+    pushedAt: decodeUtcTimestamp(beforeNow(25 * 60)),
+  },
+  {
+    nodeId: "R_octant_cli",
+    owner: "octant",
+    name: "octant-cli",
+    visibility: "private",
+    defaultBranch: "main",
+    viewerPermission: "admin",
+    capabilities: [],
+    pushedAt: decodeUtcTimestamp(beforeNow(4 * 3_600)),
+  },
+  {
+    nodeId: "R_acme_kit",
+    owner: "acme",
+    name: "design-kit",
+    visibility: "internal",
+    defaultBranch: "main",
+    viewerPermission: "write",
+    capabilities: [],
+    host: "ghe.acme.internal",
+    accountLogin: "ada",
+    pushedAt: decodeUtcTimestamp(beforeNow(18 * 3_600)),
+  },
+];
+
+const HOME_BRANCHES_TO_PUSH = decodeCodeBranchesToPushView({
+  observedAt: VISUAL_NOW,
+  branches: [
+    {
+      checkoutId: "11111111-1111-4111-8111-111111111101",
+      projectId: CI_PROJECT,
+      projectName: "Octant",
+      branch: "feature/home-widgets",
+      upstream: "origin/feature/home-widgets",
+      commitsAhead: 2,
+      threadId: "22222222-2222-4222-8222-222222222201",
+      threadTitle: "Add Home widgets",
+      observedAt: VISUAL_NOW,
+    },
+    {
+      checkoutId: "11111111-1111-4111-8111-111111111102",
+      projectId: CI_PROJECT,
+      projectName: "Octant",
+      branch: "main",
+      upstream: "origin/main",
+      commitsAhead: 1,
+      observedAt: VISUAL_NOW,
+    },
+  ],
+});
+
+const decodeRoutineSummary = decodeHostAnswer(AutomationSummary);
+
+const HOME_ROUTINES_DUE_TODAY: ReadonlyArray<AutomationSummary> = [
+  decodeRoutineSummary({
+    id: "33333333-3333-4333-8333-333333333301",
+    displayName: "Morning PR triage",
+    hostId: LOCAL_HOST_ID,
+    mode: "code",
+    projectId: CI_PROJECT,
+    lifecycle: "enabled",
+    definitionRevision: 1,
+    trigger: {
+      kind: "weekly-local",
+      weekdays: [1, 2, 3, 4, 5],
+      localTime: "10:30",
+      timeZone: "UTC",
+    },
+    nextDueAt: "2026-08-18T10:30:00.000Z",
+    latestRunLifecycle: "completed",
+    version: 1,
+    updatedAt: VISUAL_NOW,
+  }),
+  decodeRoutineSummary({
+    id: "33333333-3333-4333-8333-333333333302",
+    displayName: "Dependency audit",
+    hostId: LOCAL_HOST_ID,
+    mode: "code",
+    projectId: CI_PROJECT,
+    lifecycle: "enabled",
+    definitionRevision: 1,
+    trigger: { kind: "weekly-local", weekdays: [2], localTime: "15:00", timeZone: "UTC" },
+    nextDueAt: "2026-08-18T15:00:00.000Z",
+    version: 1,
+    updatedAt: VISUAL_NOW,
+  }),
+];
+
+/**
+ * Home's board holding the four additional gallery widgets: Your repositories,
+ * Branches with work to push, Routines due today, and Pinned threads.
+ */
+function HomeMoreWidgetsScene() {
+  const base = homeBoardSources();
+  const sources: HomeBoardSources = {
+    ...base,
+    repositories: {
+      availability: { status: "available" },
+      client: {
+        readCatalogue: async () => ({
+          kind: "repositories" as const,
+          page: {
+            rows: HOME_REPOSITORIES,
+            hasNextPage: false,
+            freshness: { status: "fresh" as const },
+          },
+        }),
+      } as never,
+      localRepositoryKeys: new Set(),
+      onClone: noop,
+      onOpenAll: noop,
+    },
+    branchesToPush: {
+      availability: { status: "available" },
+      read: async () => HOME_BRANCHES_TO_PUSH,
+      onPush: noop,
+    },
+    automations: {
+      client: { list: async () => ({ items: HOME_ROUTINES_DUE_TODAY }) } as never,
+      projectNames: HOME_PROJECT_NAMES,
+      timeZone: "UTC",
+      onOpen: noop,
+      onOpenAll: noop,
+    },
+    pinnedThreads: {
+      threads: [
+        {
+          threadId: "pinned-1",
+          title: "Ship Home widgets",
+          projectId: String(CI_PROJECT),
+          pinned: true,
+          lifecycle: "active",
+          executing: true,
+          branch: "feature/home-widgets",
+          updatedAt: beforeNow(5 * 60),
+        },
+        {
+          threadId: "pinned-2",
+          title: "Release checklist",
+          projectId: String(CI_PROJECT),
+          pinned: true,
+          lifecycle: "active",
+          awaitingInput: true,
+          awaitingKind: "approval",
+          branch: "release/1.2",
+          updatedAt: beforeNow(18 * 60),
+        },
+      ],
+      projectNames: HOME_PROJECT_NAMES,
+      onOpenThread: noop,
+      onOpenList: noop,
+    },
+  };
+  return (
+    <div className="visual-check__pane">
+      <HomeBoard
+        counts={{ needYou: 1, working: 2 }}
+        generation={0}
+        placements={MORE_WIDGET_PLACEMENTS}
+        pullRequestsPart
+        sources={sources}
+      />
+    </div>
+  );
+}
+
 const HANDOVER_PROJECT = { projectId: "44444444-4444-4444-8444-444444444444", title: "octant" };
 
 /**
@@ -915,6 +1328,221 @@ function ReviewScene() {
   );
 }
 
+const SCENE_PULL_REQUEST_DETAIL_VIEW = decodeCodeProjectPullRequestDetailView({
+  version: 1,
+  query: {
+    projectId: decodeProjectId("00000000-0000-4000-8000-000000000901"),
+    repositoryOwner: "Ogard-Labs",
+    repositoryName: "octant",
+    number: 42,
+  },
+  detail: {
+    state: "observed",
+    freshness: "fresh",
+    ambiguous: false,
+    staleSections: [],
+    number: 42,
+    url: "https://github.com/Ogard-Labs/octant/pull/42",
+    title: "Group Environment in work order and open pull requests beside the thread",
+    pullRequestState: "open",
+    baseRepository: "Ogard-Labs/octant",
+    baseBranch: "main",
+    headRepository: "Ogard-Labs/octant",
+    headBranch: "feature/environment-work-order",
+    headSha: "a".repeat(40),
+    author: "ada",
+    mergeability: "mergeable",
+    matchesDeliveryBranch: false,
+    description: [
+      "Regroups Environment into five plain sections and gives each pull request its own `#42` side-panel tab.",
+      "",
+      "| Surface | Change | Scope |",
+      "| --- | --- | --- |",
+      "| Environment | Five plain groups in work order | Code, Work, Chat |",
+      "| Side panel | Dedicated `#N` pull request tab | Local `Review` stays untouched |",
+      "| Mentions | Quiet chips with local hover cards | Zero network reads |",
+      "",
+      "> Held header facts paint on the first frame while detail refreshes in the background.",
+      "",
+      "- Parse `changedFileCount` and `commitsAhead` from the existing `git status --branch` call",
+      "- Wire one shared `PullRequestActionsMenu` across every pull request surface",
+      "- [x] Update design specifications and visual scenes",
+      "- [ ] Complete live packaged-app smoke",
+    ].join("\n"),
+    diff: "diff --git a/apps/web/src/environment/CodeThreadEnvironment.tsx b/apps/web/src/environment/CodeThreadEnvironment.tsx\n--- a/apps/web/src/environment/CodeThreadEnvironment.tsx\n+++ b/apps/web/src/environment/CodeThreadEnvironment.tsx\n@@ -1,3 +1,3 @@\n-export const legacy = true;\n+export const workOrder = true;\n",
+    diffTruncated: false,
+    commits: [
+      {
+        oid: "a".repeat(40),
+        messageHeadline: "Group Environment in work order",
+        author: "ada",
+      },
+    ],
+    files: [
+      {
+        path: "apps/web/src/environment/CodeThreadEnvironment.tsx",
+        additions: 42,
+        deletions: 18,
+      },
+      {
+        path: "apps/web/src/code/PullRequestActionsMenu.tsx",
+        additions: 112,
+        deletions: 0,
+      },
+    ],
+    checks: [
+      { name: "Typecheck", state: "success" },
+      { name: "Web tests", state: "success" },
+    ],
+    reviews: [{ author: "grace", state: "approved", body: "Looks clean." }],
+    comments: [],
+  },
+  freshness: { status: "fresh", lastSuccessfulRefreshAt: "2026-08-18T08:55:00.000Z" },
+  linkedThreads: [
+    {
+      threadId: SURFACE_IDS.thread,
+      title: "Group Environment in work order",
+    },
+  ],
+  generatedAt: VISUAL_NOW,
+});
+
+const SCENE_PULL_REQUEST_ACTIONS: PullRequestActions = {
+  activeMode: "code",
+  openInSidePanel: noop,
+  openAsTab: noop,
+  openInBrowser: noop,
+  openInSystemBrowser: noop,
+  copyLink: noop,
+  addressOf: (identity) => githubPullRequestUrl(identity, "github.com"),
+  unlinkFromThread: async () => ({ status: "ok" }),
+};
+
+/**
+ * A pull request opened beside a thread in its own `#42` side-panel tab,
+ * showing the styled GFM prose (table, blockquote, inline code, task list).
+ */
+function PullRequestSidePanelScene() {
+  const detail = SCENE_PULL_REQUEST_DETAIL_VIEW.detail;
+  if (detail.state !== "observed") return null;
+  return (
+    <PullRequestActionsContext.Provider value={SCENE_PULL_REQUEST_ACTIONS}>
+      <ToolPane label="#42">
+        <ProjectPullRequestReviewPane
+          detail={detail}
+          freshness={SCENE_PULL_REQUEST_DETAIL_VIEW.freshness}
+          layout="side-panel"
+          linkedThreads={SCENE_PULL_REQUEST_DETAIL_VIEW.linkedThreads}
+          onMerge={async () => ({
+            status: "refused",
+            reason: "not-open",
+          })}
+          onOpenLinkedThread={noop}
+          onRefresh={noop}
+          onUnlinkFromThread={async () => ({ status: "ok" })}
+          pullRequestTarget={SCENE_PULL_REQUEST_DETAIL_VIEW.query}
+          updatedAt="2026-08-18T08:52:00.000Z"
+        />
+      </ToolPane>
+    </PullRequestActionsContext.Provider>
+  );
+}
+
+/**
+ * The wide pull request page with its shared More actions menu opened,
+ * exercising the full six-item menu and wide prose layout together.
+ */
+function PullRequestMenuScene() {
+  const detail = SCENE_PULL_REQUEST_DETAIL_VIEW.detail;
+  if (detail.state !== "observed") return null;
+  return (
+    <PullRequestActionsContext.Provider value={SCENE_PULL_REQUEST_ACTIONS}>
+      <div className="visual-check__pane">
+        <ProjectPullRequestReviewPane
+          detail={detail}
+          freshness={SCENE_PULL_REQUEST_DETAIL_VIEW.freshness}
+          layout="page"
+          linkedThreads={SCENE_PULL_REQUEST_DETAIL_VIEW.linkedThreads}
+          onMerge={async () => ({
+            status: "refused",
+            reason: "not-open",
+          })}
+          onOpenLinkedThread={noop}
+          onRefresh={noop}
+          onUnlinkFromThread={async () => ({ status: "ok" })}
+          pullRequestTarget={SCENE_PULL_REQUEST_DETAIL_VIEW.query}
+          updatedAt="2026-08-18T08:52:00.000Z"
+        />
+      </div>
+    </PullRequestActionsContext.Provider>
+  );
+}
+
+const ENTERPRISE_HOST = "github.acme.example";
+
+/**
+ * A pull request on the Project's Enterprise host, as its page shows it where
+ * no window actions are bound: the header's Open on GitHub is a plain link.
+ * The scene settles only once that link points at the Enterprise host, so
+ * the picture stands for a link that opens there.
+ */
+function EnterprisePullRequestScene() {
+  const detail = SCENE_PULL_REQUEST_DETAIL_VIEW.detail;
+  if (detail.state !== "observed") return null;
+  return (
+    <div className="visual-check__pane">
+      <ProjectPullRequestReviewPane
+        detail={{ ...detail, url: `https://${ENTERPRISE_HOST}/Ogard-Labs/octant/pull/42` }}
+        freshness={SCENE_PULL_REQUEST_DETAIL_VIEW.freshness}
+        layout="page"
+        linkedThreads={SCENE_PULL_REQUEST_DETAIL_VIEW.linkedThreads}
+        onMerge={async () => ({ status: "refused", reason: "not-open" })}
+        onOpenLinkedThread={noop}
+        onRefresh={noop}
+        onUnlinkFromThread={async () => ({ status: "ok" })}
+        pullRequestTarget={SCENE_PULL_REQUEST_DETAIL_VIEW.query}
+        updatedAt="2026-08-18T08:52:00.000Z"
+      />
+    </div>
+  );
+}
+
+const SIGNED_OUT_HOST_VIEW = decodeCodeProjectPullRequestView({
+  version: 1,
+  query: { version: 1 },
+  projects: [
+    {
+      kind: "connected",
+      projectId: CI_PROJECT,
+      projectName: "Octant",
+      repositoryOwner: "octant-dev",
+      repositoryName: "octant",
+      host: ENTERPRISE_HOST,
+    },
+  ],
+  rows: [],
+  repositoriesTruncated: false,
+  pullRequestsTruncated: false,
+  freshness: { status: "stale", staleReason: "disconnected" },
+  generatedAt: VISUAL_NOW,
+});
+
+/**
+ * The pull requests of a Project on a recognised GitHub host where gh holds
+ * no sign-in: connected and signed out, with the command that signs in.
+ */
+function SignedOutHostPullRequestsScene() {
+  return (
+    <div className="visual-check__pane">
+      <CodeProjectPullRequests
+        load={async () => SIGNED_OUT_HOST_VIEW}
+        refresh={async () => SIGNED_OUT_HOST_VIEW}
+        storage={{ getItem: () => null, setItem: noop }}
+      />
+    </div>
+  );
+}
+
 /**
  * The Browser pane's chrome over its start page. No page is open, so nothing
  * from the web is drawn; without a desktop host the pane is the headless one a
@@ -925,6 +1553,45 @@ function BrowserScene() {
     <ToolPane label="Browser">
       <BrowserWorkspace client={browserClient()} tab={BROWSER_TAB} />
     </ToolPane>
+  );
+}
+
+/**
+ * The Browser pane over a live desktop page with its find row open between
+ * the toolbar and the page. The page is a native view, so the picture shows
+ * the pane's own rows over an empty page area.
+ */
+function BrowserFindScene() {
+  return (
+    <ToolPane label="Browser">
+      <BrowserWorkspace
+        client={browserLivePageClient()}
+        hostBridge={browserFindHostBridge()}
+        tab={BROWSER_TAB}
+      />
+    </ToolPane>
+  );
+}
+
+/**
+ * A thread's Browser captures: a recording's tile shows its poster, an older
+ * recording kept before posters shows the play mark alone, and a screenshot
+ * shows its picture.
+ */
+function BrowserCapturesScene() {
+  const [client] = useState(browserCapturesClient);
+  return (
+    <section aria-label="Code thread" className="code-thread-workspace">
+      <div className="code-thread-workspace__conversation transcript-scroll">
+        <div className="code-thread-workspace__transcript thread-column">
+          <BrowserCaptureList
+            className="thread-column"
+            client={client}
+            threadId={BROWSER_CAPTURES.threadId}
+          />
+        </div>
+      </div>
+    </section>
   );
 }
 
@@ -950,9 +1617,26 @@ export const SURFACE_RENDERERS: ReadonlyArray<SurfaceRenderer> = [
   { id: "code-transcript-end", render: () => <CodeTranscriptScene /> },
   { id: "message-queue", render: () => <MessageQueueScene /> },
   {
+    id: "reading-references",
+    render: () => <ReadingReferencesScene />,
+    // The thread's chip loads with its own chunk and the issues resolve after
+    // a debounce, so the picture waits for all three.
+    settled: drawn(
+      '.code-thread-workspace:has(.turn-user .inline-reference):has(a.inline-reference[href*="linear.app"]):has(a.inline-reference[href*="/issues/12"])',
+    ),
+  },
+  { id: "control-recipes", render: () => <ControlRecipesScene /> },
+  {
     id: "home-cards",
     render: () => <HomeGalleryBoard />,
     settled: drawn('.home-tile[data-widget="ci-failures"][data-state="ready"]'),
+  },
+  {
+    id: "home-more-widgets",
+    render: () => <HomeMoreWidgetsScene />,
+    settled: drawn(
+      '.home-board:has(.home-tile[data-widget="your-repositories"][data-state="ready"]):has(.home-tile[data-widget="branches-to-push"][data-state="ready"]):has(.home-tile[data-widget="routines-due-today"][data-state="ready"])',
+    ),
   },
   {
     id: "home-page",
@@ -985,8 +1669,42 @@ export const SURFACE_RENDERERS: ReadonlyArray<SurfaceRenderer> = [
   { id: "files-pane", render: () => <FilesScene /> },
   { id: "review-pane", render: () => <ReviewScene />, settled: drawn(".unified-diff") },
   {
+    id: "pull-request-side-panel",
+    render: () => <PullRequestSidePanelScene />,
+    settled: drawn(".pr-detail__prose table"),
+  },
+  {
+    id: "pull-request-menu",
+    render: () => <PullRequestMenuScene />,
+    settled: drawn(".pr-detail__prose table"),
+  },
+  {
+    id: "pull-request-enterprise",
+    render: () => <EnterprisePullRequestScene />,
+    settled: drawn(`a[aria-label="Open on GitHub"][href^="https://${ENTERPRISE_HOST}/"]`),
+  },
+  {
+    id: "pull-requests-signed-out-host",
+    render: () => <SignedOutHostPullRequestsScene />,
+    // The foot note is drawn once the stale view has loaded; a stale list
+    // draws no empty line of its own, so it cannot be waited on.
+    settled: drawn(".pr-page__soft-note"),
+  },
+  {
     id: "browser-pane",
     render: () => <BrowserScene />,
     settled: drawn(".browser-workspace__chrome"),
+  },
+  {
+    id: "browser-find",
+    render: () => <BrowserFindScene />,
+    settled: drawn(".browser-find"),
+  },
+  {
+    id: "browser-captures",
+    render: () => <BrowserCapturesScene />,
+    settled: drawn(
+      '.browser-captures__list:has(img[alt="Recording of Checkout"]):has(img[alt="Capture of Order placed"])',
+    ),
   },
 ];

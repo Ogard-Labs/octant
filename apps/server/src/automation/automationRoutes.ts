@@ -6,7 +6,11 @@ import {
 import { randomUUID } from "node:crypto";
 import {
   AUTOMATION_THREAD_FINISHED_READS_FLAG,
+  AUTOMATION_WEBHOOK_DELIVERY_SHOWN_BYTES,
+  AUTOMATION_WEBHOOK_ENDPOINT_FILTER,
+  AUTOMATION_WEBHOOK_INTEGRATION_ID,
   AutomationEventSourceChoices,
+  decodeAutomationWebhookDeliveryQueryResponse,
   type AutomationEventSourceChoice,
   decodeAutomationCommandResult,
   decodeAutomationCommand,
@@ -22,20 +26,27 @@ import {
   decodeRoutineProposalDecisionResult,
   decodeRoutineProposalList,
   decodeAutomationId,
+  decodeAutomationRunId,
   decodeAutomationQueryResponse,
   decodeProjectId,
+  decodeWindowId,
   MAX_AUTOMATION_HISTORY_ENTRIES,
   MAX_AUTOMATION_QUERY_CURSOR_LENGTH,
   MAX_AUTOMATION_QUERY_LIMIT,
   type AutomationCommand,
+  type AutomationDefinitionDraft,
   type AutomationCommandFailure,
   type AutomationCommandResult,
   type AutomationDefinition,
+  type WorkAccess,
   type AutomationFinishWaitRemoteMember,
   type AutomationFinishWaitTargetCandidate,
   type AutomationId,
+  type AutomationTrigger,
   type AutomationMode,
   type AutomationRun,
+  type AutomationRunLevel,
+  type AutomationThreadId,
   type HostId,
   type ProjectId,
   type RoutineChangeRequest,
@@ -46,9 +57,16 @@ import {
 import { Schema } from "effect";
 import type { WindowId } from "@octant/contracts";
 import type { AutomationEventSourcePreparation } from "./automationEventSources";
+import { automationDispatchPromptText, automationRunEventSource } from "./automationFileContext";
+import { checkpointWithoutPendingData, runWithoutEventData } from "./automationEventSourceState";
+import { cutUtf8 } from "../hub/webhookBodyFiles";
 import {
+  AUTOMATION_THREAD_FOLDER_UNREACHABLE,
   defaultThreadFinishWaitExpiry,
   resolveNextAutomationOccurrence,
+  routineRunLevels,
+  triggerWithoutWebhookEndpoint,
+  type AutomationFollowUpThreadFacts,
   type ThreadFinishTargetFacts,
 } from "@octant/domain";
 import { ClientPrincipalError, WINDOW_CAPABILITY_HEADER } from "../clientPrincipal";
@@ -56,9 +74,10 @@ import { resolvePrincipalRouteContext, type PrincipalRouteContext } from "../pri
 import type { ProjectService } from "../projectService";
 import { isLoopbackHostname } from "../shellRoutes";
 import { WindowAuthorityError, type WindowAuthorityStore } from "../windowAuthorityStore";
-import type { AutomationCommandService } from "./automationCommandService";
+import type { AutomationCommandService, AutomationThreadTarget } from "./automationCommandService";
 import type { AutomationProjection } from "./automationProjection";
 import type { RoutineProposalService } from "./routineProposalService";
+import { webhookRoutineSaveRefusal } from "./webhookRoutineInputs";
 import type { ThreadRoutineDraftInput, ThreadRoutineDraftResult } from "./threadRoutineDraft";
 import type {
   AutomationFileSourcePreparation,
@@ -78,6 +97,30 @@ const DETAIL_RUNS_LIMIT = 50;
 
 export interface AutomationRouteDependencies {
   readonly eventSourceChoices?: () => Promise<ReadonlyArray<AutomationEventSourceChoice>>;
+  /** The spoke's log of a webhook endpoint's latest deliveries and the requests it kept. */
+  readonly webhookDeliveries?: {
+    readonly log: (endpointId: string) => ReadonlyArray<{
+      readonly at: number;
+      readonly outcome: string;
+      readonly deliveryId?: string;
+    }>;
+    readonly detail: (
+      endpointId: string,
+      deliveryId: string,
+    ) =>
+      | {
+          readonly eventId: string;
+          readonly request: {
+            readonly method?: string;
+            readonly contentType?: string;
+            readonly headers: Readonly<Record<string, string>>;
+            readonly query: Readonly<Record<string, string>>;
+            readonly body?: string;
+            readonly bodyCut: boolean;
+          };
+        }
+      | undefined;
+  };
   readonly prepareEventSource?: (input: {
     readonly command: Extract<
       AutomationCommand,
@@ -118,6 +161,33 @@ export interface AutomationRouteDependencies {
     readonly service: Pick<RoutineProposalService, "list" | "claim">;
     readonly draft: (proposal: ThreadRoutineDraftInput) => ThreadRoutineDraftResult;
   };
+  /**
+   * What the host knows now of a thread a person picked for a routine to run
+   * in, read in the routine's mode. Absent, no routine can be moved into a
+   * thread here.
+   */
+  readonly readRoutineThread?: (input: {
+    readonly mode: AutomationMode;
+    readonly threadId: AutomationThreadId;
+  }) => AutomationFollowUpThreadFacts;
+  /** Looks now at a thread's unreachable folder, so one put back counts before a refusal. */
+  readonly recheckRoutineThreadFolder?: (input: {
+    readonly mode: AutomationMode;
+    readonly threadId: AutomationThreadId;
+  }) => Promise<void>;
+  /**
+   * The level a thread runs at now, Auto included; absent where it cannot be
+   * read, which a device below Full is refused on.
+   */
+  readonly readThreadLevel?: (input: {
+    readonly mode: AutomationMode;
+    readonly threadId: string;
+  }) => WorkAccess | undefined;
+  /** The level a Project's new threads start at now; absent where it is not read. */
+  readonly readProjectLevel?: (input: {
+    readonly mode: AutomationMode;
+    readonly projectId: string;
+  }) => WorkAccess | undefined;
   /**
    * Reads a local target thread's current finish state (including baseline
    * completed turn id) when arming a `thread-finished` trigger or one-shot wait.
@@ -274,6 +344,9 @@ export function createAutomationRouteHandler(dependencies: AutomationRouteDepend
       if (route === "get" && request.method === "GET") {
         return await handleGet(dependencies, context, url, origin);
       }
+      if (route === "webhook-deliveries" && request.method === "GET") {
+        return await handleWebhookDeliveries(dependencies, context, url, origin);
+      }
       if (route === "history" && request.method === "GET") {
         return await handleHistory(dependencies, context, url, origin);
       }
@@ -425,7 +498,10 @@ async function handleList(
     ...(cursor === undefined ? {} : { cursor }),
     includeThreadFinished,
   });
-  const items = page.items.filter((item) => accessible.get(String(item.projectId)) === item.mode);
+  const shown = shownToPrincipal(dependencies, context.principal);
+  const items = page.items
+    .filter((item) => accessible.get(String(item.projectId)) === item.mode)
+    .map((item) => ({ ...item, trigger: shown.summaryTrigger(item) }));
   const totals = dependencies.projection.totals({
     hostId: dependencies.hostId as HostId,
     mode,
@@ -484,17 +560,123 @@ async function handleGet(
   });
   const fileSource = dependencies.projection.getFileSourceSummary(automationId);
   const eventSource = dependencies.projection.getEventSource(automationId);
+  const eventSourceNotRun = dependencies.projection.getEventSourceNotRun(automationId);
   const finishWait = includeThreadFinished
     ? dependencies.projection.getFinishWait(automationId)
     : undefined;
+  const shown = shownToPrincipal(dependencies, context.principal);
   return jsonResponse(
     decodeAutomationQueryResponse({
       kind: "automation-detail",
       ...(fileSource === undefined ? {} : { fileSource }),
-      ...(eventSource === undefined ? {} : { eventSource }),
+      ...(eventSource === undefined
+        ? {}
+        : { eventSource: checkpointWithoutPendingData(eventSource) }),
+      ...(eventSource === undefined || eventSourceNotRun === undefined
+        ? {}
+        : { eventSourceNotRun }),
       ...(finishWait === undefined ? {} : { finishWait }),
-      automation: definition,
-      runs: runs.runs,
+      automation: { ...definition, trigger: shown.trigger(definition, definition.trigger) },
+      runs: runs.runs.map((run) => runWithoutEventData(shown.run(definition, run))),
+    }),
+    200,
+    origin,
+  );
+}
+
+/**
+ * A webhook routine's endpoint log, or one delivery from it: the request the
+ * spoke kept, with credentials and signatures already gone, and the prompt the
+ * routine's run received when that delivery started one. Shown only to the
+ * host's own person, as the routine's source is configured only by them.
+ */
+async function handleWebhookDeliveries(
+  dependencies: AutomationRouteDependencies,
+  context: PrincipalRouteContext,
+  url: URL,
+  origin: string | null,
+): Promise<Response> {
+  if (!principalActsAsHostPerson(context.principal))
+    return failureResponse(
+      "Open webhook deliveries from a window on this host or a device you paired there.",
+      403,
+      origin,
+    );
+  const allowed = new Set(["automationId", "deliveryId"]);
+  if (![...url.searchParams.keys()].every((key) => allowed.has(key))) {
+    return failureResponse("Webhook delivery request is invalid.", 400, origin);
+  }
+  const automationId = parseAutomationId(url.searchParams.get("automationId"));
+  if (automationId === undefined) {
+    return failureResponse("Automation ID is invalid.", 400, origin);
+  }
+  const definition = dependencies.projection.getDefinition(automationId);
+  const accessible = await accessibleProjects(dependencies, context);
+  const trigger = definition?.trigger;
+  const endpointId =
+    trigger?.kind === "integration-event" &&
+    trigger.integrationId === AUTOMATION_WEBHOOK_INTEGRATION_ID
+      ? trigger.filters[AUTOMATION_WEBHOOK_ENDPOINT_FILTER]
+      : undefined;
+  if (
+    definition === undefined ||
+    !isDefinitionAccessible(definition, accessible) ||
+    endpointId === undefined ||
+    dependencies.webhookDeliveries === undefined
+  ) {
+    return failureResponse("Automation is unavailable.", 404, origin);
+  }
+  const deliveryId = url.searchParams.get("deliveryId");
+  if (deliveryId === null) {
+    return jsonResponse(
+      decodeAutomationWebhookDeliveryQueryResponse({
+        kind: "automation-webhook-deliveries",
+        automationId,
+        // The spoke's rows carry more than the contract names (the endpoint
+        // id among them), and the strict decode refuses an extra key.
+        deliveries: dependencies.webhookDeliveries
+          .log(endpointId)
+          .slice(0, 50)
+          .map((entry) => ({
+            at: entry.at,
+            outcome: entry.outcome,
+            ...(entry.deliveryId === undefined ? {} : { deliveryId: entry.deliveryId }),
+          })),
+      }),
+      200,
+      origin,
+    );
+  }
+  if (deliveryId === "" || deliveryId.length > 256) {
+    return failureResponse("Webhook delivery request is invalid.", 400, origin);
+  }
+  const detail = dependencies.webhookDeliveries.detail(endpointId, deliveryId);
+  if (detail === undefined) {
+    return failureResponse("This delivery is no longer kept.", 404, origin);
+  }
+  const run = dependencies.projection
+    .listRuns({ automationId, limit: MAX_AUTOMATION_HISTORY_ENTRIES })
+    .runs.find((candidate) => automationRunEventSource(candidate)?.event.id === detail.eventId);
+  const prompt =
+    run === undefined
+      ? undefined
+      : cutUtf8(automationDispatchPromptText(run), AUTOMATION_WEBHOOK_DELIVERY_SHOWN_BYTES);
+  return jsonResponse(
+    decodeAutomationWebhookDeliveryQueryResponse({
+      kind: "automation-webhook-delivery",
+      automationId,
+      deliveryId,
+      request: {
+        ...(detail.request.method === undefined ? {} : { method: detail.request.method }),
+        ...(detail.request.contentType === undefined
+          ? {}
+          : { contentType: detail.request.contentType }),
+        headers: detail.request.headers,
+        query: detail.request.query,
+        ...(detail.request.body === undefined ? {} : { body: detail.request.body }),
+        bodyCut: detail.request.bodyCut,
+      },
+      ...(prompt === undefined ? {} : { prompt: prompt.text, promptCut: prompt.cut }),
     }),
     200,
     origin,
@@ -546,7 +728,9 @@ async function handleHistory(
     decodeAutomationQueryResponse({
       kind: "automation-history",
       automationId,
-      runs: page.runs,
+      runs: page.runs.map((run) =>
+        runWithoutEventData(shownToPrincipal(dependencies, context.principal).run(definition, run)),
+      ),
       ...(page.nextCursor === undefined ? {} : { nextCursor: page.nextCursor }),
     }),
     200,
@@ -619,7 +803,7 @@ async function handleCommand(
       decodeAutomationCommandResult({
         kind: "automation-command-failed",
         reason: "unauthorized",
-        message: "A routine's level is chosen in the Octant window on this host.",
+        message: "An automation's level is chosen in the Octant window on this host.",
       }),
       200,
       origin,
@@ -638,7 +822,7 @@ async function handleCommand(
         kind: "automation-command-failed",
         reason: "unauthorized",
         message:
-          "Letting a routine merge its pull requests is chosen in the Octant window on this host.",
+          "Letting an automation merge its pull requests is chosen in the Octant window on this host.",
       }),
       200,
       origin,
@@ -653,17 +837,34 @@ async function handleCommand(
     return jsonResponse(
       commandFailure(
         "unauthorized",
-        "Change a file routine's activity history from an Octant window on this host or a device you paired there.",
+        "Change a file automation's activity history from an Octant window on this host or a device you paired there.",
       ),
       200,
       origin,
     );
   }
-  const accessible = await accessibleProjects(dependencies, context);
-  const denial = authorizeCommandProject(dependencies, body, accessible);
-  if (denial !== undefined) {
-    return jsonResponse(decodeAutomationCommandResult(denial), 200, origin);
+  // A device the host's person did not pair at Full may lower a thread but
+  // never raise one to Full access, which is chosen at a window on this host
+  // or on a device they paired there. A routine's runs are held to the same
+  // line: such a device neither sets up or moves a routine where its runs
+  // would take Full access nor changes, resumes, runs or confirms a held run
+  // of one whose runs take it. Pausing and archiving stay open to it.
+  const gate = await gateRoutineChange(dependencies, context, body, (accessible) => ({
+    kind: "prepared",
+    value: accessible,
+    aboveGrant:
+      body.kind === "create-automation" ||
+      body.kind === "update-automation" ||
+      body.kind === "resume-automation" ||
+      body.kind === "run-now-automation" ||
+      body.kind === "confirm-automation-run"
+        ? routineCommandRunsAboveDeviceGrant(dependencies, context.principal, body, accessible)
+        : undefined,
+  }));
+  if (gate.kind === "refused") {
+    return jsonResponse(decodeAutomationCommandResult(gate.failure), 200, origin);
   }
+  const accessible = gate.value;
 
   let command = {
     ...body,
@@ -685,14 +886,26 @@ async function handleCommand(
       return jsonResponse(
         commandFailure(
           "unauthorized",
-          "Configure an event routine from a window on this host or a device you paired there.",
+          "Configure an event automation from a window on this host or a device you paired there.",
         ),
         200,
         origin,
       );
     const checked = decodeAutomationCommand(command);
     if (checked.kind !== "create-automation" && checked.kind !== "update-automation")
-      return jsonResponse(commandFailure("invalid", "The event routine is invalid."), 200, origin);
+      return jsonResponse(
+        commandFailure("invalid", "The event automation is invalid."),
+        200,
+        origin,
+      );
+    // Named by what the person typed, so they can see which value no delivery carries.
+    const keysRefusal =
+      checked.definition.trigger.kind === "integration-event" &&
+      checked.definition.trigger.integrationId === AUTOMATION_WEBHOOK_INTEGRATION_ID
+        ? webhookRoutineSaveRefusal(checked.definition.trigger.filters)
+        : undefined;
+    if (keysRefusal !== undefined)
+      return jsonResponse(commandFailure("invalid", keysRefusal), 200, origin);
     const current = () =>
       !signal.aborted &&
       context.abortSignal?.aborted !== true &&
@@ -734,7 +947,7 @@ async function handleCommand(
       return jsonResponse(
         commandFailure(
           "unauthorized",
-          "Re-arm this file routine from an Octant window on this host or a device you paired there.",
+          "Re-arm this file automation from an Octant window on this host or a device you paired there.",
         ),
         200,
         origin,
@@ -801,7 +1014,7 @@ async function handleCommand(
       return jsonResponse(
         commandFailure(
           "unauthorized",
-          "Configure a file routine from an Octant window on this host or a device you paired there.",
+          "Configure a file automation from an Octant window on this host or a device you paired there.",
         ),
         200,
         origin,
@@ -814,7 +1027,7 @@ async function handleCommand(
       return jsonResponse(
         commandFailure(
           "blocked",
-          "A file routine watches a folder on this computer, so it cannot run in a Project on a server.",
+          "A file automation watches a folder on this computer, so it cannot run in a Project on a server.",
         ),
         200,
         origin,
@@ -823,10 +1036,18 @@ async function handleCommand(
     try {
       checked = decodeAutomationCommand(command);
     } catch {
-      return jsonResponse(commandFailure("invalid", "The file routine is invalid."), 200, origin);
+      return jsonResponse(
+        commandFailure("invalid", "The file automation is invalid."),
+        200,
+        origin,
+      );
     }
     if (checked.kind !== "create-automation" && checked.kind !== "update-automation")
-      return jsonResponse(commandFailure("invalid", "The file routine is invalid."), 200, origin);
+      return jsonResponse(
+        commandFailure("invalid", "The file automation is invalid."),
+        200,
+        origin,
+      );
     const current = () =>
       !signal.aborted &&
       context.abortSignal?.aborted !== true &&
@@ -855,7 +1076,7 @@ async function handleCommand(
         return jsonResponse(
           commandFailure(
             "unauthorized",
-            "The file routine's Project or window authority changed. Review it and try again.",
+            "The file automation's Project or window authority changed. Review it and try again.",
           ),
           200,
           origin,
@@ -893,7 +1114,7 @@ async function handleCommand(
       checked = decodeAutomationCommand(command);
     } catch {
       return jsonResponse(
-        commandFailure("invalid", "The thread-finished routine is invalid."),
+        commandFailure("invalid", "The thread-finished automation is invalid."),
         200,
         origin,
       );
@@ -903,7 +1124,7 @@ async function handleCommand(
       checked.definition.trigger.kind !== "thread-finished"
     ) {
       return jsonResponse(
-        commandFailure("invalid", "The thread-finished routine is invalid."),
+        commandFailure("invalid", "The thread-finished automation is invalid."),
         200,
         origin,
       );
@@ -943,12 +1164,17 @@ async function handleCommand(
         },
       };
     } else {
-      const remote = await verifyRemoteFinishWaitTarget(dependencies, context, request, {
-        memberId: String(trigger.targetMemberId),
-        threadId: String(trigger.targetThreadId),
-        mode: trigger.targetMode,
-        projectId: String(trigger.targetProjectId),
-      });
+      const remote = await verifyRemoteFinishWaitTarget(
+        dependencies,
+        context,
+        () => isFinishWaitArmerStillCurrent(dependencies, context, request),
+        {
+          memberId: String(trigger.targetMemberId),
+          threadId: String(trigger.targetThreadId),
+          mode: trigger.targetMode,
+          projectId: String(trigger.targetProjectId),
+        },
+      );
       if (remote.kind === "failed") {
         return jsonResponse(decodeAutomationCommandResult(remote.failure), 200, origin);
       }
@@ -1021,12 +1247,17 @@ async function handleCommand(
     if (checked.kind !== "arm-finish-wait" || checked.wait.targetMemberId === undefined) {
       return jsonResponse(commandFailure("invalid", "The finish wait is invalid."), 200, origin);
     }
-    const remote = await verifyRemoteFinishWaitTarget(dependencies, context, request, {
-      memberId: String(checked.wait.targetMemberId),
-      threadId: String(checked.wait.targetThreadId),
-      mode: checked.wait.targetMode,
-      projectId: String(checked.wait.targetProjectId),
-    });
+    const remote = await verifyRemoteFinishWaitTarget(
+      dependencies,
+      context,
+      () => isFinishWaitArmerStillCurrent(dependencies, context, request),
+      {
+        memberId: String(checked.wait.targetMemberId),
+        threadId: String(checked.wait.targetThreadId),
+        mode: checked.wait.targetMode,
+        projectId: String(checked.wait.targetProjectId),
+      },
+    );
     if (remote.kind === "failed") {
       return jsonResponse(decodeAutomationCommandResult(remote.failure), 200, origin);
     }
@@ -1049,12 +1280,23 @@ async function handleCommand(
       }),
     };
   }
+  let threadTarget: AutomationThreadTarget | undefined;
+  if (
+    (command.kind === "create-automation" || command.kind === "update-automation") &&
+    body.targetThreadId !== undefined
+  ) {
+    const checked = await checkRoutineThreadTarget(dependencies, accessible, command);
+    if (checked.kind === "refused")
+      return jsonResponse(decodeAutomationCommandResult(checked.failure), 200, origin);
+    threadTarget = checked.target;
+  }
   const result = dependencies.commands.execute(
     command,
     undefined,
     preparation,
     eventPreparation,
     remoteFinishTarget,
+    threadTarget,
   );
   if (
     result.kind === "automation-run-confirmed" ||
@@ -1070,7 +1312,11 @@ async function handleCommand(
       });
     }
   }
-  return jsonResponse(decodeAutomationCommandResult(result), 200, origin);
+  return jsonResponse(
+    decodeAutomationCommandResult(resultShownTo(dependencies, context.principal, result)),
+    200,
+    origin,
+  );
 }
 
 /**
@@ -1092,7 +1338,7 @@ async function handleProposalDecision(
   try {
     decision = decodeRoutineProposalDecision(body);
   } catch {
-    return failureResponse("Routine proposal decision is invalid.", 400, origin);
+    return failureResponse("Automation proposal decision is invalid.", 400, origin);
   }
   const claimed = proposals?.service.claim(context.scopeId, decision.proposalId);
   if (proposals === undefined || claimed === undefined) {
@@ -1129,11 +1375,8 @@ async function handleProposalDecision(
   try {
     if ("kind" in claimed.proposal) {
       if (claimed.proposal.kind === "routine-finish-wait-proposal") {
-        const armed = await confirmFinishWaitProposal(
-          dependencies,
-          context,
-          claimed.proposal,
-          request,
+        const armed = await confirmFinishWaitProposal(dependencies, context, claimed.proposal, () =>
+          isFinishWaitArmerStillCurrent(dependencies, context, request),
         );
         if (armed.kind !== "automation-created" && armed.kind !== "automation-updated") {
           return refuse(
@@ -1157,14 +1400,16 @@ async function handleProposalDecision(
         return refuse(
           changed.kind === "automation-command-failed"
             ? changed
-            : commandFailure("invalid", "The routine was not changed."),
+            : commandFailure("invalid", "The automation was not changed."),
         );
       }
       claimed.settle({ status: "confirmed", automationId: changed.automation.id });
       return jsonResponse(
         decodeRoutineProposalDecisionResult({
           kind: "routine-proposal-confirmed",
-          automation: changed.automation,
+          automation: shownToPrincipal(dependencies, context.principal).definition(
+            changed.automation,
+          ),
         }),
         200,
         origin,
@@ -1175,14 +1420,14 @@ async function handleProposalDecision(
       return refuse(
         result.kind === "automation-command-failed"
           ? result
-          : commandFailure("invalid", "The routine was not created."),
+          : commandFailure("invalid", "The automation was not created."),
       );
     }
     claimed.settle({ status: "confirmed", automationId: result.automation.id });
     return jsonResponse(
       decodeRoutineProposalDecisionResult({
         kind: "routine-proposal-confirmed",
-        automation: result.automation,
+        automation: shownToPrincipal(dependencies, context.principal).definition(result.automation),
       }),
       200,
       origin,
@@ -1191,7 +1436,7 @@ async function handleProposalDecision(
     // A claimed request is off the waiting list and has no expiry, so a
     // command that threw would leave its tool call waiting for good. Settling
     // twice is a no-op, so this only acts when nothing above settled it.
-    claimed.settle({ status: "not-created", message: "The routine was not changed." });
+    claimed.settle({ status: "not-created", message: "The automation was not changed." });
   }
 }
 
@@ -1206,6 +1451,8 @@ async function createThreadRoutine(
   context: PrincipalRouteContext,
   proposal: ThreadRoutineDraftInput,
   remoteFinishTarget?: VerifiedRemoteFinishWaitTarget,
+  /** For a finish wait: whether the arming principal still holds authority, read after the Project check. */
+  armerCurrent?: () => boolean,
 ): Promise<AutomationCommandResult> {
   if (dependencies.historyAvailable?.() === false) {
     return commandFailure(
@@ -1214,19 +1461,42 @@ async function createThreadRoutine(
     );
   }
   if (dependencies.proposals === undefined) {
-    return commandFailure("unsupported", "Routines from a thread are unavailable on this host.");
+    return commandFailure("unsupported", "Automations from a thread are unavailable on this host.");
   }
-  const built = dependencies.proposals.draft(proposal);
-  if (built.status === "refused") return commandFailure("invalid", built.message);
+  const proposals = dependencies.proposals;
+  // The draft reads the thread, so it is built only once the Project the
+  // request names has passed the Project check; the draft keeps that Project.
+  const gate = await gateRoutineChange(
+    dependencies,
+    context,
+    {
+      kind: "create-automation",
+      definition: { projectId: String(proposal.projectId), mode: proposal.mode },
+    },
+    () => {
+      const built = proposals.draft(proposal);
+      if (built.status === "refused")
+        return { kind: "refused", failure: commandFailure("invalid", built.message) };
+      return {
+        kind: "prepared",
+        value: built.draft,
+        aboveGrant: routineRunsAboveDeviceGrant(
+          dependencies,
+          context.principal,
+          built.draft,
+          built.draft.targetPolicy === "same-thread" ? String(proposal.threadId) : undefined,
+        ),
+      };
+    },
+  );
+  if (gate.kind === "refused") return gate.failure;
+  if (armerCurrent?.() === false) return armerChanged();
   const create = {
     kind: "create-automation",
     automationId: decodeAutomationId((dependencies.uuid ?? randomUUID)()),
     expectedVersion: 0,
-    definition: built.draft,
+    definition: gate.value,
   };
-  const accessible = await accessibleProjects(dependencies, context);
-  const denial = authorizeCommandProject(dependencies, create, accessible);
-  if (denial !== undefined) return denial;
   return dependencies.commands.execute(
     {
       ...create,
@@ -1287,7 +1557,17 @@ async function handleThreadRoutine(
   try {
     request = decodeAutomationThreadRoutineRequest(body);
   } catch {
-    return failureResponse("Routine request is invalid.", 400, origin);
+    return failureResponse("Automation request is invalid.", 400, origin);
+  }
+  // A one-time turn in the thread is a follow-up, which has its own way in.
+  if (request.targetPolicy === "same-thread" && request.trigger.kind === "once") {
+    return jsonResponse(
+      decodeAutomationCommandResult(
+        commandFailure("invalid", "Use Follow up later for a one-time turn in this thread."),
+      ),
+      200,
+      origin,
+    );
   }
   const now = new Date((dependencies.now ?? Date.now)()).toISOString() as UtcTimestamp;
   const firstRunAt = resolveNextAutomationOccurrence({
@@ -1312,8 +1592,102 @@ async function handleThreadRoutine(
     taskPrompt: request.taskPrompt,
     trigger: request.trigger,
     missedRunPolicy: request.missedRunPolicy,
+    targetPolicy: request.targetPolicy,
+    ...(request.sessionPolicy === undefined ? {} : { sessionPolicy: request.sessionPolicy }),
+    ...(request.playbookName === undefined ? {} : { playbookName: request.playbookName }),
   });
-  return jsonResponse(decodeAutomationCommandResult(result), 200, origin);
+  return jsonResponse(
+    decodeAutomationCommandResult(resultShownTo(dependencies, context.principal, result)),
+    200,
+    origin,
+  );
+}
+
+/**
+ * The thread a person picked for a routine to run in, used only once the host
+ * finds it live (not archived, done, or gone) in the routine's own Project and
+ * mode, a Project the person may open.
+ */
+async function checkRoutineThreadTarget(
+  dependencies: AutomationRouteDependencies,
+  accessible: ReadonlyMap<string, "chat" | "work" | "code">,
+  command: AutomationCommand,
+): Promise<
+  | { readonly kind: "verified"; readonly target: AutomationThreadTarget }
+  | { readonly kind: "refused"; readonly failure: AutomationCommandResult }
+> {
+  let checked: AutomationCommand;
+  try {
+    checked = decodeAutomationCommand(command);
+  } catch {
+    return { kind: "refused", failure: commandFailure("invalid", "The automation is invalid.") };
+  }
+  if (
+    (checked.kind !== "create-automation" && checked.kind !== "update-automation") ||
+    checked.targetThreadId === undefined
+  )
+    return { kind: "refused", failure: commandFailure("invalid", "The automation is invalid.") };
+  const definition = checked.definition;
+  // A thread is named only for a routine that runs in one, so the route and
+  // the command service read where it lands the same way.
+  if (definition.targetPolicy !== "same-thread")
+    return {
+      kind: "refused",
+      failure: commandFailure(
+        "invalid",
+        "A thread is picked only for an automation that runs in a thread.",
+      ),
+    };
+  if (dependencies.readRoutineThread === undefined)
+    return {
+      kind: "refused",
+      failure: commandFailure(
+        "unsupported",
+        "Automations cannot run in a thread on this computer.",
+      ),
+    };
+  if (accessible.get(String(definition.projectId)) !== definition.mode)
+    return {
+      kind: "refused",
+      failure: commandFailure(
+        "unauthorized",
+        "You can only pick a thread in a Project you can open.",
+      ),
+    };
+  const target = { mode: definition.mode, threadId: checked.targetThreadId };
+  const thread = dependencies.readRoutineThread(target);
+  if (
+    thread.kind !== "present" ||
+    thread.archived ||
+    thread.done ||
+    thread.projectId !== String(definition.projectId)
+  )
+    return {
+      kind: "refused",
+      failure: commandFailure(
+        "invalid",
+        "Pick an open thread of this automation's mode in its own Project.",
+      ),
+    };
+  // Saved there, its first run would pause it for the same reason. The folder
+  // is looked at again only now, once the thread is known to be this
+  // routine's own: looking journals what it sees, which no request may cause
+  // in a Project it cannot open.
+  let unreachable = thread.checkoutUnavailable === true;
+  if (unreachable) {
+    await dependencies.recheckRoutineThreadFolder?.(target).catch(() => undefined);
+    const again = dependencies.readRoutineThread(target);
+    unreachable = again.kind !== "present" || again.checkoutUnavailable === true;
+  }
+  if (unreachable)
+    return {
+      kind: "refused",
+      failure: commandFailure(
+        "invalid",
+        `${AUTOMATION_THREAD_FOLDER_UNREACHABLE}, so an automation cannot run in it.`,
+      ),
+    };
+  return { kind: "verified", target: { threadId: checked.targetThreadId } };
 }
 
 /** The plain name a follow-up a person set up from the thread goes by. */
@@ -1340,18 +1714,24 @@ async function handleFollowUp(
   }
   const nowMs = (dependencies.now ?? Date.now)();
   if (request.kind === "arm-thread-finish-follow-up") {
-    const result = await armThreadFinishFollowUp(
-      dependencies,
-      context,
-      request,
-      nowMs,
-      httpRequest,
+    const result = await armThreadFinishFollowUp(dependencies, context, request, nowMs, () =>
+      isFinishWaitArmerStillCurrent(dependencies, context, httpRequest),
     );
-    return jsonResponse(decodeAutomationCommandResult(result), 200, origin);
+    return jsonResponse(
+      decodeAutomationCommandResult(resultShownTo(dependencies, context.principal, result)),
+      200,
+      origin,
+    );
   }
   if (request.kind === "arm-routine-finish-wait") {
-    const result = await armRoutineFinishWait(dependencies, context, request, nowMs, httpRequest);
-    return jsonResponse(decodeAutomationCommandResult(result), 200, origin);
+    const result = await armRoutineFinishWait(dependencies, context, request, nowMs, () =>
+      isFinishWaitArmerStillCurrent(dependencies, context, httpRequest),
+    );
+    return jsonResponse(
+      decodeAutomationCommandResult(resultShownTo(dependencies, context.principal, result)),
+      200,
+      origin,
+    );
   }
   if (Date.parse(request.scheduledAt) <= nowMs) {
     return jsonResponse(
@@ -1375,7 +1755,11 @@ async function handleFollowUp(
       missedRunPolicy: "run-once",
       targetPolicy: "same-thread",
     });
-    return jsonResponse(decodeAutomationCommandResult(result), 200, origin);
+    return jsonResponse(
+      decodeAutomationCommandResult(resultShownTo(dependencies, context.principal, result)),
+      200,
+      origin,
+    );
   }
   if (dependencies.historyAvailable?.() === false) {
     return jsonResponse(
@@ -1389,14 +1773,39 @@ async function handleFollowUp(
       origin,
     );
   }
-  const current = dependencies.projection.getDefinition(request.automationId);
-  if (current === undefined || current.targetPolicy !== "same-thread") {
-    return jsonResponse(
-      decodeAutomationCommandResult(commandFailure("not-found", "That follow-up is gone.")),
-      200,
-      origin,
-    );
-  }
+  // What the routine is, and its thread's level, are read only once the
+  // Project check has passed, so the answer says nothing of a routine in a
+  // Project the device cannot open.
+  const gate = await gateRoutineChange(
+    dependencies,
+    context,
+    { kind: "update-automation", automationId: request.automationId },
+    () => {
+      const current = dependencies.projection.getDefinition(request.automationId);
+      // Only a one-time follow-up has a time to change; an in-thread routine
+      // keeps its schedule, which Automation Center edits.
+      if (
+        current === undefined ||
+        current.targetPolicy !== "same-thread" ||
+        current.trigger.kind !== "once"
+      )
+        return { kind: "refused", failure: commandFailure("not-found", "That follow-up is gone.") };
+      return {
+        kind: "prepared",
+        value: current,
+        // A new time is a change to the run, held to the same line as any other.
+        aboveGrant: routineRunsAboveDeviceGrant(
+          dependencies,
+          context.principal,
+          current,
+          current.originThreadId?.toString(),
+        ),
+      };
+    },
+  );
+  if (gate.kind === "refused")
+    return jsonResponse(decodeAutomationCommandResult(gate.failure), 200, origin);
+  const current = gate.value;
   const update = {
     kind: "update-automation",
     automationId: current.id,
@@ -1415,19 +1824,23 @@ async function handleFollowUp(
       trigger,
       missedRunPolicy: current.missedRunPolicy,
       targetPolicy: current.targetPolicy,
+      // A new time is the only change: the level it was given stays.
+      ...(current.projectLevel === undefined ? {} : { projectLevel: current.projectLevel }),
+      ...(current.runLevel === undefined ? {} : { runLevel: current.runLevel }),
+      ...(current.agentMerge === undefined ? {} : { agentMerge: current.agentMerge }),
+      ...(current.playbookName === undefined ? {} : { playbookName: current.playbookName }),
     },
   };
-  const accessible = await accessibleProjects(dependencies, context);
-  const denial = authorizeCommandProject(dependencies, update, accessible);
-  if (denial !== undefined) {
-    return jsonResponse(decodeAutomationCommandResult(denial), 200, origin);
-  }
   const result = dependencies.commands.execute({
     ...update,
     principal: context.principal,
     origin: { kind: "interactive" },
   } as AutomationCommand);
-  return jsonResponse(decodeAutomationCommandResult(result), 200, origin);
+  return jsonResponse(
+    decodeAutomationCommandResult(resultShownTo(dependencies, context.principal, result)),
+    200,
+    origin,
+  );
 }
 
 async function armThreadFinishFollowUp(
@@ -1438,7 +1851,8 @@ async function armThreadFinishFollowUp(
     { readonly kind: "arm-thread-finish-follow-up" }
   >,
   nowMs: number,
-  httpRequest: Request,
+  armerCurrent: () => boolean,
+  runLevel?: AutomationRunLevel,
 ): Promise<AutomationCommandResult> {
   if (!canArmFinishWaitPrincipal(context.principal)) {
     return commandFailure(
@@ -1455,6 +1869,7 @@ async function armThreadFinishFollowUp(
   let verifiedRemote: VerifiedRemoteFinishWaitTarget | undefined;
   if (request.targetMemberId === undefined) {
     const accessible = await accessibleProjects(dependencies, context);
+    if (!armerCurrent()) return armerChanged();
     if (accessible.get(String(request.targetProjectId)) !== request.targetMode) {
       return commandFailure(
         "unauthorized",
@@ -1467,7 +1882,7 @@ async function armThreadFinishFollowUp(
       projectId: String(request.targetProjectId),
     });
   } else {
-    const remote = await verifyRemoteFinishWaitTarget(dependencies, context, httpRequest, {
+    const remote = await verifyRemoteFinishWaitTarget(dependencies, context, armerCurrent, {
       memberId: String(request.targetMemberId),
       threadId: String(request.targetThreadId),
       mode: request.targetMode,
@@ -1511,8 +1926,10 @@ async function armThreadFinishFollowUp(
       trigger,
       missedRunPolicy: "run-once",
       targetPolicy: request.action,
+      ...(runLevel === undefined ? {} : { runLevel }),
     },
     verifiedRemote,
+    armerCurrent,
   );
 }
 
@@ -1524,7 +1941,7 @@ async function armRoutineFinishWait(
     { readonly kind: "arm-routine-finish-wait" }
   >,
   nowMs: number,
-  httpRequest: Request,
+  armerCurrent: () => boolean,
 ): Promise<AutomationCommandResult> {
   if (!canArmFinishWaitPrincipal(context.principal)) {
     return commandFailure(
@@ -1547,6 +1964,7 @@ async function armRoutineFinishWait(
   let verifiedRemote: VerifiedRemoteFinishWaitTarget | undefined;
   if (request.targetMemberId === undefined) {
     const accessible = await accessibleProjects(dependencies, context);
+    if (!armerCurrent()) return armerChanged();
     if (accessible.get(String(request.targetProjectId)) !== request.targetMode) {
       return commandFailure(
         "unauthorized",
@@ -1559,7 +1977,7 @@ async function armRoutineFinishWait(
       projectId: String(request.targetProjectId),
     });
   } else {
-    const remote = await verifyRemoteFinishWaitTarget(dependencies, context, httpRequest, {
+    const remote = await verifyRemoteFinishWaitTarget(dependencies, context, armerCurrent, {
       memberId: String(request.targetMemberId),
       threadId: String(request.targetThreadId),
       mode: request.targetMode,
@@ -1598,6 +2016,7 @@ async function armRoutineFinishWait(
     wait,
   };
   const accessible = await accessibleProjects(dependencies, context);
+  if (!armerCurrent()) return armerChanged();
   const denial = authorizeCommandProject(dependencies, command, accessible);
   if (denial !== undefined) return denial;
   return dependencies.commands.execute(
@@ -1617,16 +2036,20 @@ async function confirmFinishWaitProposal(
   dependencies: AutomationRouteDependencies,
   context: PrincipalRouteContext,
   proposal: RoutineFinishWaitProposal,
-  httpRequest: Request,
+  armerCurrent: () => boolean,
+  runLevel?: AutomationRunLevel,
 ): Promise<AutomationCommandResult> {
   const nowMs = (dependencies.now ?? Date.now)();
   if (proposal.action === "run-routine") {
     if (proposal.targetRoutineId === undefined) {
-      return commandFailure("invalid", "Routine finish-wait proposal is missing targetRoutineId.");
+      return commandFailure(
+        "invalid",
+        "Automation finish-wait proposal is missing targetRoutineId.",
+      );
     }
     const existing = dependencies.projection.getDefinition(proposal.targetRoutineId);
     if (existing === undefined) {
-      return commandFailure("not-found", "The target routine no longer exists.");
+      return commandFailure("not-found", "The target automation no longer exists.");
     }
     return armRoutineFinishWait(
       dependencies,
@@ -1645,7 +2068,7 @@ async function confirmFinishWaitProposal(
         expiresAt: proposal.expiresAt,
       },
       nowMs,
-      httpRequest,
+      armerCurrent,
     );
   }
   if (proposal.taskPrompt === undefined) {
@@ -1670,14 +2093,72 @@ async function confirmFinishWaitProposal(
       expiresAt: proposal.expiresAt,
     },
     nowMs,
-    httpRequest,
+    armerCurrent,
+    runLevel,
+  );
+}
+
+/**
+ * Arm a wait-on-thread follow-up or routine run that a thread's agent set up
+ * with no card: Octant's own tools show no card outside Strict (maintainer
+ * decision, 2026-12-07). It acts as the turn's own principal, through the same
+ * principal check, Project check and command a confirmed card takes, and stops
+ * when that principal no longer holds authority or the turn ended.
+ */
+export function armFinishWaitAsTurn(
+  dependencies: AutomationRouteDependencies,
+  input: {
+    readonly principal: ClientPrincipal;
+    readonly scopeId: WindowId;
+    readonly proposal: RoutineFinishWaitProposal;
+    readonly runLevel?: AutomationRunLevel;
+    readonly signal?: AbortSignal;
+  },
+): Promise<AutomationCommandResult> {
+  const context: PrincipalRouteContext = {
+    principal: input.principal,
+    scopeId: input.scopeId,
+    ...(input.signal === undefined ? {} : { abortSignal: input.signal }),
+  };
+  return confirmFinishWaitProposal(
+    dependencies,
+    context,
+    input.proposal,
+    () => input.signal?.aborted !== true && turnPrincipalCurrent(dependencies, context),
+    input.runLevel,
+  );
+}
+
+function turnPrincipalCurrent(
+  dependencies: AutomationRouteDependencies,
+  context: PrincipalRouteContext,
+): boolean {
+  const { principal } = context;
+  if (principal.kind === "local-window") {
+    const authority = dependencies.windowAuthorityStore.currentAuthority(
+      decodeWindowId(principal.windowId),
+    );
+    return (
+      authority !== undefined && (authority.generation ?? 0) === principal.capabilityGeneration
+    );
+  }
+  return (
+    canArmFinishWaitPrincipal(principal) &&
+    dependencies.personPairedDeviceCurrent?.(context.scopeId) === true
+  );
+}
+
+function armerChanged(): AutomationCommandFailure {
+  return commandFailure(
+    "unauthorized",
+    "The window or paired device authority changed while arming this wait.",
   );
 }
 
 async function verifyRemoteFinishWaitTarget(
   dependencies: AutomationRouteDependencies,
   context: PrincipalRouteContext,
-  httpRequest: Request,
+  armerCurrent: () => boolean,
   target: {
     readonly memberId: string;
     readonly threadId: string;
@@ -1705,15 +2186,7 @@ async function verifyRemoteFinishWaitTarget(
     };
   }
   const remote = await dependencies.readRemoteFinishWaitTarget(target);
-  if (!isFinishWaitArmerStillCurrent(dependencies, context, httpRequest)) {
-    return {
-      kind: "failed",
-      failure: commandFailure(
-        "unauthorized",
-        "The window or paired device authority changed while arming this wait.",
-      ),
-    };
-  }
+  if (!armerCurrent()) return { kind: "failed", failure: armerChanged() };
   if (remote.kind === "unsupported") {
     return { kind: "failed", failure: commandFailure("unsupported", remote.message) };
   }
@@ -1737,7 +2210,7 @@ async function verifyRemoteFinishWaitTarget(
   };
 }
 
-function canArmFinishWaitPrincipal(principal: ClientPrincipal): boolean {
+export function canArmFinishWaitPrincipal(principal: ClientPrincipal): boolean {
   return principalActsAsHostPerson(principal) && !isAgentGrantSession(principal);
 }
 
@@ -1789,6 +2262,42 @@ function readsThreadFinished(url: URL): boolean {
     .includes(AUTOMATION_THREAD_FINISHED_READS_FLAG);
 }
 
+type DeviceGrantExcess = "full-access" | "unknown" | undefined;
+
+/**
+ * The one order every routine change a request makes goes through: the
+ * Project check first, then `prepare`, which may read the routine and its
+ * thread, then a device's level check on what `prepare` found. A device's
+ * answer therefore says nothing about a routine or thread in a Project it
+ * cannot open: whatever that thread's level, it gets the Project refusal.
+ * `project` is the command, or the part of it, the Project check reads.
+ */
+async function gateRoutineChange<T>(
+  dependencies: AutomationRouteDependencies,
+  context: PrincipalRouteContext,
+  project: Record<string, unknown>,
+  prepare: (
+    accessible: AccessibleProjects,
+  ) =>
+    | { readonly kind: "prepared"; readonly value: T; readonly aboveGrant: DeviceGrantExcess }
+    | { readonly kind: "refused"; readonly failure: AutomationCommandResult },
+): Promise<
+  | { readonly kind: "passed"; readonly value: T }
+  | { readonly kind: "refused"; readonly failure: AutomationCommandResult }
+> {
+  const accessible = await accessibleProjects(dependencies, context);
+  const denial = authorizeCommandProject(dependencies, project, accessible);
+  if (denial !== undefined) return { kind: "refused", failure: denial };
+  const prepared = prepare(accessible);
+  if (prepared.kind === "refused") return prepared;
+  if (prepared.aboveGrant !== undefined)
+    return {
+      kind: "refused",
+      failure: commandFailure("unauthorized", aboveDeviceGrant(prepared.aboveGrant)),
+    };
+  return { kind: "passed", value: prepared.value };
+}
+
 /**
  * Exact-Project authorization for mutations: create must target an accessible
  * Project of the matching mode, and every other command must address an
@@ -1831,7 +2340,250 @@ function authorizeCommandProject(
       definition.id,
     );
   }
+  // An update may move the routine to another Project, which must be one this
+  // principal can open too, or a device could write a routine into a Project
+  // it cannot open and read that Project's level from the answer.
+  // A body with no draft is refused by the command decoder.
+  const draft = body["kind"] === "update-automation" ? body["definition"] : undefined;
+  if (isRecord(draft)) {
+    if (
+      typeof draft["projectId"] !== "string" ||
+      typeof draft["mode"] !== "string" ||
+      accessible.get(draft["projectId"]) !== draft["mode"]
+    )
+      return commandFailure(
+        "unauthorized",
+        "Automation mutations require access to the owning Project.",
+        definition.id,
+      );
+  }
   return undefined;
+}
+
+/**
+ * What of a routine this principal is shown. A webhook routine's endpoint
+ * names its public URL, which a device below Full is not shown for a routine
+ * whose runs take Full access (maintainer decision, 2026-12-08); the signing
+ * secret never leaves the host's own window at all.
+ */
+function shownToPrincipal(dependencies: AutomationRouteDependencies, principal: ClientPrincipal) {
+  const trigger = (routine: AutomationDefinition, shown: AutomationTrigger): AutomationTrigger => {
+    const withheld = triggerWithoutWebhookEndpoint(shown);
+    if (withheld === shown) return shown;
+    return routineRunsAboveDeviceGrant(
+      dependencies,
+      principal,
+      routine,
+      routine.targetPolicy === "same-thread" ? routine.originThreadId?.toString() : undefined,
+    ) === undefined
+      ? shown
+      : withheld;
+  };
+  return {
+    trigger,
+    definition: (routine: AutomationDefinition): AutomationDefinition => ({
+      ...routine,
+      trigger: trigger(routine, routine.trigger),
+    }),
+    summaryTrigger: (summary: {
+      readonly id: AutomationId;
+      readonly trigger: AutomationTrigger;
+    }) => {
+      if (triggerWithoutWebhookEndpoint(summary.trigger) === summary.trigger)
+        return summary.trigger;
+      const routine = dependencies.projection.getDefinition(summary.id);
+      return routine === undefined
+        ? triggerWithoutWebhookEndpoint(summary.trigger)
+        : trigger(routine, summary.trigger);
+    },
+    run: <Run extends { readonly definitionSnapshot: { readonly trigger: AutomationTrigger } }>(
+      routine: AutomationDefinition,
+      run: Run,
+    ): Run => ({
+      ...run,
+      definitionSnapshot: {
+        ...run.definitionSnapshot,
+        trigger: trigger(routine, run.definitionSnapshot.trigger),
+      },
+    }),
+  };
+}
+
+/**
+ * A command's result as this principal may see it: the routine or run it
+ * hands back passes the same filter as a read, so pausing a routine never
+ * shows a device what reading it would not.
+ */
+function resultShownTo(
+  dependencies: AutomationRouteDependencies,
+  principal: ClientPrincipal,
+  result: AutomationCommandResult,
+): AutomationCommandResult {
+  if (principalActsAsHostPerson(principal)) return result;
+  const shown = shownToPrincipal(dependencies, principal);
+  if ("automation" in result && result.automation !== undefined)
+    return { ...result, automation: shown.definition(result.automation) };
+  if ("run" in result && result.run !== undefined) {
+    const routine = dependencies.projection.getDefinition(result.run.automationId);
+    return {
+      ...result,
+      run:
+        routine === undefined
+          ? {
+              ...result.run,
+              definitionSnapshot: {
+                ...result.run.definitionSnapshot,
+                trigger: triggerWithoutWebhookEndpoint(result.run.definitionSnapshot.trigger),
+              },
+            }
+          : shown.run(routine, result.run),
+    };
+  }
+  return result;
+}
+
+/** The refusal a device below Full gets, naming the level its runs execute at. */
+function aboveDeviceGrant(level: "full-access" | "unknown"): string {
+  return level === "full-access"
+    ? "An automation that runs at Full access is changed in the Octant window on this computer."
+    : "An automation whose mode this computer cannot read now is changed in the Octant window on this computer.";
+}
+
+/**
+ * Whether a principal that is not the host's person would set a routine
+ * running at Full access, or at a level the host cannot read now, and which.
+ * It judges the level a run executes at: the routine's own when it has one,
+ * else its thread's or its Project's (maintainer decision, 2026-12-08). A
+ * Chat routine's runs take no level.
+ */
+function routineRunsAboveDeviceGrant(
+  dependencies: AutomationRouteDependencies,
+  principal: ClientPrincipal,
+  routine: Pick<
+    AutomationDefinition,
+    "mode" | "projectId" | "targetPolicy" | "runLevel" | "projectLevel" | "authorityProfile"
+  >,
+  threadId: string | undefined,
+): DeviceGrantExcess {
+  if (principalActsAsHostPerson(principal) || routine.mode === "chat") return undefined;
+  const levels = routineRunLevels({
+    routine: {
+      mode: routine.mode,
+      targetPolicy: routine.targetPolicy,
+      ...(routine.runLevel === undefined ? {} : { runLevel: routine.runLevel }),
+      ...(routine.projectLevel === undefined ? {} : { projectLevel: routine.projectLevel }),
+      capturedExecutionPolicy: routine.authorityProfile.effective.executionPolicy,
+    },
+    threadLevel:
+      threadId === undefined
+        ? undefined
+        : dependencies.readThreadLevel?.({ mode: routine.mode, threadId }),
+    projectLevel: dependencies.readProjectLevel?.({
+      mode: routine.mode,
+      projectId: String(routine.projectId),
+    }),
+  });
+  if (levels.includes("full-access")) return "full-access";
+  return levels.includes("unknown") ? "unknown" : undefined;
+}
+
+/**
+ * A command from such a principal that would set runs going at Full access:
+ * one on a routine whose runs take it now, a held run made at it, or a
+ * create or update that lands one where its runs would take it. A change is
+ * judged at the higher of the level before and after it, so it can never
+ * lower the bar for itself. Where it lands is read as the command service
+ * reads it: a checked thread makes it run in that thread.
+ */
+function routineCommandRunsAboveDeviceGrant(
+  dependencies: AutomationRouteDependencies,
+  principal: ClientPrincipal,
+  body: Readonly<Record<string, unknown>>,
+  accessible: AccessibleProjects,
+): DeviceGrantExcess {
+  if (principalActsAsHostPerson(principal)) return undefined;
+  const runsIn = (routine: Pick<AutomationDefinition, "targetPolicy">, threadId: unknown) =>
+    routine.targetPolicy === "same-thread" && typeof threadId === "string" ? threadId : undefined;
+  const higher = (a: DeviceGrantExcess, b: DeviceGrantExcess) =>
+    a === "full-access" || b === "full-access" ? "full-access" : (a ?? b);
+  let placed: { readonly draft: AutomationDefinitionDraft; readonly threadId: unknown } | undefined;
+  if (body.kind === "create-automation" || body.kind === "update-automation") {
+    let command: AutomationCommand;
+    try {
+      // Decoded as the command service will receive it; one it cannot
+      // decode is refused there.
+      command = decodeAutomationCommand({ ...body, principal, origin: { kind: "interactive" } });
+    } catch {
+      return undefined;
+    }
+    if (command.kind === "create-automation" || command.kind === "update-automation") {
+      const draft =
+        command.targetThreadId === undefined
+          ? command.definition
+          : { ...command.definition, targetPolicy: "same-thread" as const };
+      // A named thread is read for its level only when it is a thread of the
+      // draft's own Project the device can open. Any other is refused by the
+      // thread check that follows, with the same answer whatever its level.
+      const named = command.targetThreadId;
+      const thread =
+        named === undefined || accessible.get(String(draft.projectId)) !== draft.mode
+          ? undefined
+          : dependencies.readRoutineThread?.({ mode: draft.mode, threadId: named });
+      if (
+        named === undefined ||
+        (thread?.kind === "present" && thread.projectId === String(draft.projectId))
+      )
+        placed = { draft, threadId: named };
+    }
+  }
+  let current: AutomationDefinition | undefined;
+  try {
+    current =
+      body.kind === "create-automation"
+        ? undefined
+        : dependencies.projection.getDefinition(decodeAutomationId(body.automationId));
+  } catch {
+    return undefined;
+  }
+  const now =
+    current === undefined
+      ? undefined
+      : routineRunsAboveDeviceGrant(
+          dependencies,
+          principal,
+          current,
+          runsIn(current, current.originThreadId),
+        );
+  if (body.kind === "confirm-automation-run" && current !== undefined) {
+    // A held run starts with the levels saved when it was made, in the
+    // routine's thread now, so a narrower pick since then does not lower it.
+    let run: AutomationRun | undefined;
+    try {
+      run = dependencies.projection.getRun(decodeAutomationRunId(body.runId));
+    } catch {
+      return now;
+    }
+    if (run === undefined || String(run.automationId) !== String(current.id)) return now;
+    return higher(
+      now,
+      routineRunsAboveDeviceGrant(
+        dependencies,
+        principal,
+        run.definitionSnapshot,
+        runsIn(run.definitionSnapshot, current.originThreadId),
+      ),
+    );
+  }
+  if (placed === undefined) return now;
+  return higher(
+    now,
+    routineRunsAboveDeviceGrant(
+      dependencies,
+      principal,
+      placed.draft,
+      runsIn(placed.draft, placed.threadId ?? current?.originThreadId),
+    ),
+  );
 }
 
 function commandFailure(

@@ -109,6 +109,7 @@ import {
   removeProvider,
   renameProvider,
   setClaudeArtifactDelivery,
+  setClaudeCodeMode,
   setProviderNativeSetup,
   setProviderOwnMemory,
   isKeyProviderDriverKind,
@@ -176,6 +177,7 @@ import {
   type ProviderCliUpdateInput,
   type ProviderCliUpdateOutput,
 } from "./providerCliUpdate";
+import type { ProviderCliInstaller } from "./providerCliInstall";
 
 const decodeActorId = Schema.decodeUnknownSync(ActorId);
 const decodeCorrelationId = Schema.decodeUnknownSync(CorrelationId);
@@ -303,6 +305,8 @@ export interface ProviderServiceOptions {
    */
   readonly ensureAccountDirectory?: (directory: string) => Promise<void>;
   readonly runCliUpdate?: (input: ProviderCliUpdateInput) => Promise<ProviderCliUpdateOutput>;
+  /** Installs a missing Claude Code or Codex; absent, nothing installs. */
+  readonly cliInstaller?: ProviderCliInstaller;
   /** Newest published release of an npm-distributed CLI; undefined when unknown. */
   readonly latestNpmVersion?: (packageName: string) => Promise<string | undefined>;
   /** Read-only host fact used to refuse enabling a missing local CLI. */
@@ -372,6 +376,7 @@ export class ProviderService implements ProviderServiceApi {
   readonly #ensureAccountDirectory: (directory: string) => Promise<void>;
   readonly #clearProviderCredential: ProviderServiceOptions["clearProviderCredential"];
   readonly #runCliUpdate: (input: ProviderCliUpdateInput) => Promise<ProviderCliUpdateOutput>;
+  readonly #cliInstaller: ProviderCliInstaller | undefined;
   readonly #latestNpmVersion: (packageName: string) => Promise<string | undefined>;
   readonly #isProviderExecutableAvailable: (instance: ProviderInstance) => boolean;
   readonly #acpAgentInstall: ProviderServiceOptions["acpAgentInstall"];
@@ -419,6 +424,7 @@ export class ProviderService implements ProviderServiceApi {
       });
     this.#clearProviderCredential = options.clearProviderCredential;
     this.#runCliUpdate = options.runCliUpdate ?? runProviderCliUpdate;
+    this.#cliInstaller = options.cliInstaller;
     this.#latestNpmVersion = options.latestNpmVersion ?? (async () => undefined);
     this.#isProviderExecutableAvailable = options.isProviderExecutableAvailable ?? (() => true);
     this.#acpAgentInstall = options.acpAgentInstall;
@@ -892,6 +898,24 @@ export class ProviderService implements ProviderServiceApi {
         kind: "provider-latest-version",
         instanceId: command.instanceId,
         ...(latestVersion === undefined ? {} : { latestVersion }),
+      });
+    }
+    if (command.kind === "install-provider-cli") {
+      this.#assertReady();
+      if (this.#cliInstaller === undefined)
+        throw this.#unsupported("This host cannot install runtimes.");
+      return decodeProviderRegistryCommandResult(
+        await this.#cliInstaller.install(
+          command.driverKind,
+          command.waiting === true ? { waiting: true } : undefined,
+        ),
+      );
+    }
+    if (command.kind === "stop-provider-cli-install") {
+      return decodeProviderRegistryCommandResult({
+        kind: "provider-cli-install-stopping",
+        driverKind: command.driverKind,
+        stopping: this.#cliInstaller?.stop(command.driverKind) ?? false,
       });
     }
     if (command.kind === "update-provider-cli") {
@@ -1473,6 +1497,16 @@ export class ProviderService implements ProviderServiceApi {
             // driver reads this setting at each launch (one per turn) and
             // again at every Artifact call, so turning it off refuses a
             // publish at once and the next turn launches with every guard.
+            keepsRuntime = true;
+            eventName = "provider.instance-configuration-changed@1";
+          } else if (command.kind === "set-claude-code-mode") {
+            if (current.driverKind !== "claude") {
+              throw this.#unsupported("Only a Claude account supports Code Mode.");
+            }
+            instance = setClaudeCodeMode(current, { enabled: command.enabled, updatedAt });
+            // The process, its sign-in, and its models stay as they are: the
+            // driver reads this switch on each launch, so the next turn opens
+            // with the updated Code Mode setting.
             keepsRuntime = true;
             eventName = "provider.instance-configuration-changed@1";
           } else if (command.kind === "set-provider-native-setup") {

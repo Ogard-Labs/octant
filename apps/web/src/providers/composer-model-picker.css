@@ -1,0 +1,121 @@
+/* Redesign styles loaded alongside ComposerModelPicker rather than on startup. */
+.composer-model-picker__trigger-glyph {
+  flex: none;
+  width: 14px;
+  height: 14px;
+}
+
+.composer-model-picker__trigger-level {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--oct-space-1);
+}
+
+.composer-effort-bars {
+  display: inline-flex;
+  align-items: flex-end;
+  gap: 2px;
+  height: 12px;
+  flex: none;
+}
+
+.composer-effort-bars > span {
+  display: block;
+  width: 2px;
+  border-radius: 1px;
+  background: color-mix(in oklab, var(--oct-fg) 22%, transparent);
+}
+
+.composer-effort-bars > span:nth-child(1) {
+  height: 4px;
+}
+
+.composer-effort-bars > span:nth-child(2) {
+  height: 7px;
+}
+
+.composer-effort-bars > span:nth-child(3) {
+  height: 9px;
+}
+
+.composer-effort-bars > span:nth-child(4) {
+  height: 12px;
+}
+
+.composer-effort-bars[data-bars="1"] > span:nth-child(1),
+.composer-effort-bars[data-bars="2"] > span:nth-child(-n + 2),
+.composer-effort-bars[data-bars="3"] > span:nth-child(-n + 3),
+.composer-effort-bars[data-bars="4"] > span {
+  background: var(--oct-fg);
+}
+
+.composer-model-picker__trigger--locked .composer-model-picker__chevron {
+  opacity: 0.35;
+}
+
+/* Borderless top search row flush with the popover's top edge. */
+.composer-model-picker__search {
+  display: flex;
+  align-items: center;
+  gap: var(--oct-space-2);
+  min-height: 36px;
+  padding: var(--oct-space-1) var(--oct-space-3);
+  border-bottom: 1px solid var(--octant-border);
+  color: var(--oct-meta);
+  cursor: text;
+}
+
+.composer-model-picker__search:focus-within {
+  color: var(--octant-text-primary);
+}
+
+.composer-model-picker__search input {
+  flex: 1 1 auto;
+  min-width: 0;
+  height: 28px;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  color: var(--octant-text-primary);
+  font: inherit;
+  font-size: var(--oct-text-detail);
+  outline: none;
+}
+
+.composer-model-picker__search input::placeholder {
+  color: var(--oct-meta);
+}
+
+/* The faster tier's switch stands on the settings' 32px row, its name on the
+   same leading edge as theirs. */
+.composer-model-picker__tier-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--oct-space-3);
+  min-width: 0;
+  height: 32px;
+  padding: 0 var(--oct-menu-row-inset);
+}
+
+.composer-model-picker__tier-title {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--oct-space-1);
+  color: var(--octant-text-primary);
+  font-size: var(--oct-text-xs);
+}
+
+.composer-model-picker__tier-icon {
+  flex: none;
+  color: var(--oct-meta);
+}
+
+.composer-model-picker__models[data-fade-bottom="true"] {
+  mask-image: linear-gradient(to bottom, black 84%, transparent 100%);
+  -webkit-mask-image: linear-gradient(to bottom, black 84%, transparent 100%);
+}
+
+.composer-model-picker__models--single .composer-model-picker__more {
+  padding-inline: var(--oct-menu-row-inset);
+}

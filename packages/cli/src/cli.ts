@@ -1090,7 +1090,8 @@ const USAGE: ReadonlyArray<{ readonly octant: string; readonly nightly?: string 
   },
   { octant: "hub public fronts <tailscale-address>... | fronts --clear" },
   {
-    octant: "hub webhook create [--scheme standard-webhooks|github|stripe] [--label <name>] | list",
+    octant:
+      "hub webhook create [--scheme standard-webhooks|github|stripe|hmac-sha256] [--label <name>] [--signature-header <name> [--signature-encoding hex|base64] [--signature-prefix <text>]] | list",
   },
   { octant: "hub webhook rotate|remove|secret <endpoint-id>" },
   { octant: "hub visitor on|off|list" },

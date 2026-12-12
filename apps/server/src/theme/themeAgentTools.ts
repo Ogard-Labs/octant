@@ -42,6 +42,8 @@ const COLOR_ROLE_GUIDE = [
 
 export interface ThemeAgentToolDeps {
   readonly readPosture?: () => ProviderExecutionPolicy | undefined;
+  /** Whether the turn's thread runs under Strict; absent reads as Strict. */
+  readonly readStrict?: () => boolean;
   readonly bootstrap: () => ThemeBootstrap;
   readonly execute: (command: ThemeCommand) => ThemeCommandResult;
   readonly contributedThemes?: () => ReadonlyArray<ThemePreset>;
@@ -177,6 +179,7 @@ export function createThemeAgentTools(deps: ThemeAgentToolDeps): AppManagedToolS
       mode: "code",
       inPlan: () => deps.readPosture?.() === "plan",
       fullAccess: () => deps.readPosture?.() === "full-access",
+      ...(deps.readStrict === undefined ? {} : { strict: deps.readStrict }),
       allowed: () => true,
     },
     ...(deps.askConfirm === undefined ? {} : { confirm: deps.askConfirm }),

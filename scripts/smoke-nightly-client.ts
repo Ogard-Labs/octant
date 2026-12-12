@@ -10,7 +10,7 @@
 // needs no secret.
 //
 // Scenarios, in order, each timed:
-//  1. the renderer loads with the Nightly label;
+//  1. the renderer loads as Octant Nightly;
 //  2. a Chat thread is created and a turn completes against a local fixture
 //     provider;
 //  3. brokered native-main flows: a Project folder pick through the stubbed
@@ -444,10 +444,10 @@ async function launchNightly(input: {
   return { app, events, pid };
 }
 
-/** The Nightly window that shows the Nightly label. */
+/** The Nightly window, once its shell is drawn as Octant Nightly. */
 async function settledWindow(nightly: NightlyHarness): Promise<Page> {
   const page = await currentWindow(nightly);
-  await nightlyLabel(page);
+  await nightlyRenderer(page);
   return page;
 }
 
@@ -457,14 +457,30 @@ async function currentWindow(nightly: NightlyHarness): Promise<Page> {
   );
 }
 
-async function nightlyLabel(page: Page): Promise<void> {
+/**
+ * Waits for the shell and reads the app's name the window was given. The
+ * sidebar's last row once named the app and this waited for that label; the
+ * name now stands in Settings, so the main window draws no label to wait for
+ * and the first scenario timed out on a window that had loaded.
+ */
+async function nightlyRenderer(page: Page): Promise<void> {
   try {
     // Attached rather than visible: a first-run dialog may cover the chrome
-    // and take it out of the accessibility tree while the label is drawn.
+    // and take it out of the accessibility tree while the shell is drawn.
     await page
-      .locator('.application-identity[aria-label^="Octant Nightly"]')
+      .locator('[aria-label="Octant sidebar"]')
       .first()
       .waitFor({ state: "attached", timeout: 30_000 });
+    const productName = await page.evaluate(() => {
+      const host: unknown = Reflect.get(globalThis, "octantHost");
+      if (typeof host !== "object" || host === null) return null;
+      const identity: unknown = Reflect.get(host, "applicationIdentity");
+      if (typeof identity !== "object" || identity === null) return null;
+      const name: unknown = Reflect.get(identity, "productName");
+      return typeof name === "string" ? name : null;
+    });
+    if (productName !== "Octant Nightly")
+      throw new Error(`The window's app name is ${JSON.stringify(productName)}.`);
   } catch (error) {
     const state = await within("Reading the window", 3_000, () =>
       page.evaluate(() => ({
@@ -476,7 +492,9 @@ async function nightlyLabel(page: Page): Promise<void> {
     // A failed run keeps what the window showed, outside the throwaway folder.
     const keep = process.env.OCTANT_NIGHTLY_SMOKE_ARTIFACTS;
     if (keep !== undefined && !page.isClosed())
-      await page.screenshot({ path: join(keep, `label-${Date.now()}.png`) }).catch(() => undefined);
+      await page
+        .screenshot({ path: join(keep, `renderer-${Date.now()}.png`) })
+        .catch(() => undefined);
     throw new Error(
       `${error instanceof Error ? error.message : String(error)} Window: ${JSON.stringify(state)}`,
     );
@@ -745,12 +763,12 @@ try {
   const providerInstanceId = randomUUID();
   const steps: Array<readonly [string, () => Promise<string | void>]> = [
     [
-      "1. Renderer loads with the Nightly label",
+      "1. Renderer loads as Octant Nightly",
       async () => {
         page = await settledWindow(nightly);
         const client = await nightly.events.next((event) => event.event === "client", 0, 30_000);
         if (client.result !== "started") throw new Error(`The client reported ${client.result}.`);
-        return "Octant Nightly label rendered";
+        return "Shell drawn; the window names Octant Nightly";
       },
     ],
     [

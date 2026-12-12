@@ -1,6 +1,6 @@
 import { spawn, type ChildProcess } from "node:child_process";
 import { accessSync, constants, statSync } from "node:fs";
-import { delimiter, dirname, isAbsolute, join, resolve } from "node:path";
+import { delimiter, dirname, isAbsolute, resolve } from "node:path";
 import type { ProviderFailure } from "@octant/contracts";
 import { Effect, type Scope } from "effect";
 import {
@@ -412,8 +412,4 @@ export function makeOhMyPiProcessLive(options: OhMyPiProcessOptions = {}): OhMyP
           }),
       ).pipe(Effect.map(({ connection }) => connection)),
   };
-}
-
-export function ohMyPiManagedHome(dataDirectory: string, instanceId: string): string {
-  return join(dataDirectory, "providers", "oh-my-pi", instanceId);
 }

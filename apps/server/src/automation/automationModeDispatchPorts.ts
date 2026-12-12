@@ -38,8 +38,14 @@ export type AutomationFirstTurnLaunchOutcome =
     }
   | {
       readonly kind: "failed";
-      readonly reason: "provider-launch-failed" | "recovery-failed" | "cancelled";
+      readonly reason:
+        | "provider-launch-failed"
+        | "recovery-failed"
+        | "playbook-not-started"
+        | "cancelled";
       readonly message: string;
+      /** The port refused before it sent anything to the provider. */
+      readonly sentNothing?: true;
     };
 
 /**
@@ -86,6 +92,11 @@ export interface AutomationWorkDispatchPort {
     readonly promptDigest: AutomationDigest;
     /** The routine host scope; a routine never acts through a window. */
     readonly scopeId: WindowId;
+    /**
+     * An in-thread run's thread's provider and model now. The run follows
+     * them, since the person changed them; absent, the routine's own.
+     */
+    readonly threadProfile?: { readonly providerInstanceId: string; readonly modelId: string };
   }) => Promise<AutomationFirstTurnLaunchOutcome>;
 }
 
@@ -117,6 +128,16 @@ export interface AutomationCapacityAdmissionPort {
     readonly modelId: string;
     readonly subjectThreadId: string;
   }) =>
-    | { readonly kind: "admitted"; readonly release: () => void }
+    | {
+        readonly kind: "admitted";
+        /**
+         * Returns the admission when the launch ends. `reachedProvider` is
+         * false only when nothing was sent: no launch claim was taken, the
+         * run was cancelled first, the launch threw while preparing, the port
+         * refused before sending, or the turn path itself answered that the
+         * provider is full.
+         */
+        readonly release: (launch: { readonly reachedProvider: boolean }) => void;
+      }
     | { readonly kind: "waiting"; readonly message: string };
 }

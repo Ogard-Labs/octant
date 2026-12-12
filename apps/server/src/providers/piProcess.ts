@@ -1413,17 +1413,18 @@ export function makePiProcessLive(options: PiProcessOptions = {}): PiProcessPort
                   loopbackPorts: loopbackPortOf(input.toolBridge),
                   environment: baseEnvironment,
                 });
-          const servers = !unwalled
-            ? yield* acquireProviderServerAccess(
-                input.sandboxPolicy?.policy.hostServices === "blocked"
-                  ? undefined
-                  : options.serverAccess,
-                {
-                  root: input.root,
-                  executionPolicy: wall,
-                },
-              )
-            : undefined;
+          const servers =
+            windows === undefined && (!unwalled || wall === "full-access")
+              ? yield* acquireProviderServerAccess(
+                  input.sandboxPolicy?.policy.hostServices === "blocked"
+                    ? undefined
+                    : options.serverAccess,
+                  {
+                    root: input.root,
+                    executionPolicy: wall,
+                  },
+                )
+              : undefined;
           const versionProbe = prepareConfinedVersionProbe({
             binaryPath: input.binaryPath,
             displayName: "Pi",

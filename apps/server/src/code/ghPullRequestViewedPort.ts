@@ -1,48 +1,29 @@
 import { MAX_PULL_REQUEST_VIEWED_FILES } from "@octant/contracts/pull-request-guide";
 import {
+  ghHostnameArguments,
+  ghRepositoryArguments,
   sanitizeGhEnvironment,
   validRepository,
   type GhCommandPort,
   type GhCommandResult,
 } from "./ghPullRequestPort";
+import type {
+  ForgePullRequestViewedPort,
+  ForgeViewedPullRequest,
+  ForgeViewedRead,
+  ForgeViewedState,
+  ForgeViewedWrite,
+} from "./forgePullRequestPorts";
 
 const FILES_PAGE = 100;
 const MAX_FILE_PAGES = Math.ceil(MAX_PULL_REQUEST_VIEWED_FILES / FILES_PAGE);
 const FILES_QUERY = `query($owner:String!,$name:String!,$number:Int!,$after:String){repository(owner:$owner,name:$name){pullRequest(number:$number){id files(first:${FILES_PAGE},after:$after){pageInfo{hasNextPage endCursor} nodes{path viewerViewedState}}}}}`;
 const NODE_ID_QUERY =
   "query($owner:String!,$name:String!,$number:Int!){repository(owner:$owner,name:$name){pullRequest(number:$number){id headRefOid}}}";
-/**
- * Every call names github.com: a `GH_HOST` set for an Enterprise login
- * would otherwise send a github.com pull request's query, and its Viewed
- * mark, to a pull request of the same name there.
- */
-const GITHUB_HOST = ["--hostname", "github.com"] as const;
 const MARK_MUTATION =
   "mutation($id:ID!,$path:String!){markFileAsViewed(input:{pullRequestId:$id,path:$path}){clientMutationId}}";
 const UNMARK_MUTATION =
   "mutation($id:ID!,$path:String!){unmarkFileAsViewed(input:{pullRequestId:$id,path:$path}){clientMutationId}}";
-
-export interface GhPullRequestIdentity {
-  readonly owner: string;
-  readonly name: string;
-  readonly number: number;
-}
-
-/** GitHub's own per-person state; DISMISSED (the file changed after it was viewed) reads as `changed`. */
-export type GhViewedState = "viewed" | "unviewed" | "changed";
-
-export type GhViewedRead =
-  | {
-      readonly status: "read";
-      readonly files: ReadonlyArray<{ readonly path: string; readonly state: GhViewedState }>;
-    }
-  | { readonly status: "unavailable" };
-
-export type GhViewedWrite =
-  | { readonly status: "done" }
-  /** The pull request's head is no longer the one the person reviewed. */
-  | { readonly status: "head-moved" }
-  | { readonly status: "unavailable" };
 
 function record(value: unknown): Readonly<Record<string, unknown>> | undefined {
   return typeof value === "object" && value !== null && !Array.isArray(value)
@@ -50,7 +31,7 @@ function record(value: unknown): Readonly<Record<string, unknown>> | undefined {
     : undefined;
 }
 
-function viewedState(value: unknown): GhViewedState {
+function viewedState(value: unknown): ForgeViewedState {
   if (value === "VIEWED") return "viewed";
   if (value === "DISMISSED") return "changed";
   return "unviewed";
@@ -62,7 +43,7 @@ function viewedState(value: unknown): GhViewedState {
  * and back; Octant keeps no copy and journals nothing for it. A write acts
  * under the person's GitHub name.
  */
-export class GhPullRequestViewedPort {
+export class GhPullRequestViewedPort implements ForgePullRequestViewedPort {
   readonly #command: GhCommandPort;
   readonly #environment: NodeJS.ProcessEnv;
 
@@ -74,9 +55,10 @@ export class GhPullRequestViewedPort {
     this.#environment = sanitizeGhEnvironment(options.inheritedEnvironment ?? process.env);
   }
 
-  async read(request: GhPullRequestIdentity, signal: AbortSignal): Promise<GhViewedRead> {
+  async read(request: ForgeViewedPullRequest, signal: AbortSignal): Promise<ForgeViewedRead> {
+    const { host } = request;
     if (!validRepository(`${request.owner}/${request.name}`)) return { status: "unavailable" };
-    const files: Array<{ readonly path: string; readonly state: GhViewedState }> = [];
+    const files: Array<{ readonly path: string; readonly state: ForgeViewedState }> = [];
     let found = false;
     let after: string | undefined;
     for (let page = 0; page < MAX_FILE_PAGES; page += 1) {
@@ -84,7 +66,6 @@ export class GhPullRequestViewedPort {
         [
           "api",
           "graphql",
-          ...GITHUB_HOST,
           "-f",
           `owner=${request.owner}`,
           "-f",
@@ -94,6 +75,7 @@ export class GhPullRequestViewedPort {
           ...(after === undefined ? [] : ["-f", `after=${after}`]),
           "-f",
           `query=${FILES_QUERY}`,
+          ...ghHostnameArguments(host),
         ],
         signal,
       );
@@ -128,19 +110,19 @@ export class GhPullRequestViewedPort {
    * number now, and only while its head is the one the person reviewed.
    */
   async write(
-    request: GhPullRequestIdentity & {
+    request: ForgeViewedPullRequest & {
       readonly path: string;
       readonly viewed: boolean;
       readonly headSha?: string;
     },
     signal: AbortSignal,
-  ): Promise<GhViewedWrite> {
+  ): Promise<ForgeViewedWrite> {
+    const { host } = request;
     if (!validRepository(`${request.owner}/${request.name}`)) return { status: "unavailable" };
     const lookup = await this.#run(
       [
         "api",
         "graphql",
-        ...GITHUB_HOST,
         "-f",
         `owner=${request.owner}`,
         "-f",
@@ -151,6 +133,7 @@ export class GhPullRequestViewedPort {
         `query=${NODE_ID_QUERY}`,
         "--jq",
         '.data.repository.pullRequest | "\\(.id) \\(.headRefOid)"',
+        ...ghHostnameArguments(host),
       ],
       signal,
     );
@@ -164,13 +147,13 @@ export class GhPullRequestViewedPort {
       [
         "api",
         "graphql",
-        ...GITHUB_HOST,
         "-f",
         `id=${nodeId}`,
         "-f",
         `path=${request.path}`,
         "-f",
         `query=${request.viewed ? MARK_MUTATION : UNMARK_MUTATION}`,
+        ...ghHostnameArguments(host),
       ],
       signal,
     );

@@ -24,6 +24,7 @@ export interface OctantCommandSources {
   readonly activeMode: OctantMode;
   readonly modes: ReadonlyArray<OctantMode>;
   readonly onSelectMode: (mode: OctantMode) => void;
+  readonly onNewCoordinator?: () => void;
   readonly onNewThread: () => void;
   readonly onOpenSearch: () => void;
   readonly onOpenSettings: () => void;
@@ -212,7 +213,6 @@ export function buildOctantCommands(sources: OctantCommandSources): ReadonlyArra
       action: { kind: "run", run: () => sources.onSelectMode(mode) },
     });
   }
-
   for (const destination of sources.destinations ?? []) {
     commands.push({
       id: `destination:${destination.id}`,
@@ -241,6 +241,16 @@ export function buildOctantCommands(sources: OctantCommandSources): ReadonlyArra
     keywords: ["create", "draft", "start"],
     action: { kind: "run", run: sources.onNewThread },
   });
+  if (sources.activeMode === "code" && sources.onNewCoordinator !== undefined) {
+    commands.push({
+      id: "thread:new:coordinator",
+      title: "New coordinator",
+      group: "Threads",
+      detail: "Start a separate effort with its own workers",
+      keywords: ["start", "workers", "create"],
+      action: { kind: "run", run: sources.onNewCoordinator },
+    });
+  }
   commands.push({
     id: "thread:search",
     title: `Search ${MODE_LABEL[sources.activeMode]} threads`,

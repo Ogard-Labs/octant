@@ -271,9 +271,16 @@ export interface ProviderSettingsViewProps {
   readonly onProviderOAuth?: (
     command: import("./ProviderOAuthSignIn").ProviderOAuthCommand,
   ) => Promise<import("./ProviderOAuthSignIn").ProviderOAuthCommandResult | undefined>;
+  /** Starts and polls device-code organization sign-in (Bedrock or opted-in Azure AI Foundry). */
+  readonly onProviderDeviceSignIn?: import("../shell/hostBridge").ProviderDeviceSignInBridge["providerDeviceSignIn"];
   readonly onSetEnabled: (instanceId: ProviderInstanceId, enabled: boolean) => Promise<boolean>;
   /** Turns delivering documents as Claude artifacts on or off for one Claude account. */
   readonly onSetClaudeArtifactDelivery?: (
+    instanceId: ProviderInstanceId,
+    enabled: boolean,
+  ) => Promise<boolean>;
+  /** Turns Claude Code's experimental Code Mode on or off for one Claude account. */
+  readonly onSetClaudeCodeMode?: (
     instanceId: ProviderInstanceId,
     enabled: boolean,
   ) => Promise<boolean>;
@@ -546,6 +553,9 @@ export function ProviderSettingsView(props: ProviderSettingsViewProps) {
         {...(props.onSetClaudeArtifactDelivery === undefined
           ? {}
           : { onSetClaudeArtifactDelivery: props.onSetClaudeArtifactDelivery })}
+        {...(props.onSetClaudeCodeMode === undefined
+          ? {}
+          : { onSetClaudeCodeMode: props.onSetClaudeCodeMode })}
         {...(props.onSetProviderNativeSetup === undefined
           ? {}
           : { onSetProviderNativeSetup: props.onSetProviderNativeSetup })}
@@ -571,7 +581,10 @@ export function ProviderSettingsView(props: ProviderSettingsViewProps) {
           <div className="setrow">
             <span className="setrow-label">Permission persistence</span>
             <p className="setrow-hint">
-              <span>How long a granted provider approval lasts.</span>
+              <span>
+                With Current session only, an approval card offers Allow for this session where the
+                agent can keep it. Allow once covers one call.
+              </span>
             </p>
             <div className="setrow-control">
               <OctantSelectField

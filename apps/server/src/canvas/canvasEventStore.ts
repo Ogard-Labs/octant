@@ -10,7 +10,6 @@ import {
   CorrelationId,
   EventActor,
   EventId,
-  ReplayCursor,
   decodeCanvasCreated,
   decodeCanvasId,
   decodeCanvasVersion,
@@ -61,10 +60,9 @@ const decodeAggregateId = Schema.decodeUnknownSync(AggregateId);
 const decodeAggregateVersion = Schema.decodeUnknownSync(AggregateVersion);
 const decodeCorrelationId = Schema.decodeUnknownSync(CorrelationId);
 const decodeEventId = Schema.decodeUnknownSync(EventId);
-const decodeReplayCursor = Schema.decodeUnknownSync(ReplayCursor);
 
-type JournalPort = Pick<Journal, "append" | "replay" | "replayAggregateType"> &
-  Partial<Pick<Journal, "transaction" | "replayAggregate">>;
+type JournalPort = Pick<Journal, "append" | "replayAggregate" | "replayAggregateType"> &
+  Partial<Pick<Journal, "transaction">>;
 
 export class CanvasEventStoreError extends Error {
   override readonly name = "CanvasEventStoreError";
@@ -436,28 +434,26 @@ export class CanvasEventStore {
     }
 
     const events: EventEnvelope[] = [];
-    let expectedVersion = 1;
-    let afterSequence = 0;
+    let expectedVersion = input.afterVersion + 1;
+    let afterVersion = input.afterVersion;
     let scannedEvents = 0;
     let sawCreate = input.afterVersion > 0;
 
     while (events.length < input.limit) {
-      const batch = this.#journal.replay(
-        decodeReplayCursor({ afterSequence, limit: JOURNAL_REPLAY_BATCH_SIZE }),
-      );
+      const batchSize = Math.min(JOURNAL_REPLAY_BATCH_SIZE, input.limit - events.length);
+      const batch = this.#journal.replayAggregate({
+        aggregateType: CANVAS_AGGREGATE_TYPE,
+        aggregateId: String(canvasId),
+        afterVersion,
+        limit: batchSize,
+      });
       if (batch.length === 0) break;
       for (const envelope of batch) {
         scannedEvents += 1;
         if (scannedEvents > MAX_JOURNAL_SCAN_EVENTS) {
           return { status: "snapshot-required", reason: "scan-limit" };
         }
-        afterSequence = envelope.globalSequence;
-        if (!isCanvasAggregate(envelope, canvasId)) continue;
-        if (envelope.aggregateVersion <= input.afterVersion) {
-          sawCreate = true;
-          expectedVersion = envelope.aggregateVersion + 1;
-          continue;
-        }
+        afterVersion = envelope.aggregateVersion;
         if (envelope.eventName === CANVAS_CREATED) {
           if (envelope.aggregateVersion !== 1) {
             return { status: "snapshot-required", reason: "gap" };
@@ -474,15 +470,8 @@ export class CanvasEventStore {
         if (!sawCreate) {
           return { status: "snapshot-required", reason: "gap" };
         }
-        if (envelope.aggregateVersion < expectedVersion) {
-          continue;
-        }
-        if (envelope.aggregateVersion > expectedVersion) {
-          if (expectedVersion === 1 && input.afterVersion + 1 === envelope.aggregateVersion) {
-            expectedVersion = envelope.aggregateVersion;
-          } else {
-            return { status: "snapshot-required", reason: "gap" };
-          }
+        if (envelope.aggregateVersion !== expectedVersion) {
+          return { status: "snapshot-required", reason: "gap" };
         }
         if (!this.#decodePayloadSafe(envelope)) {
           return { status: "snapshot-required", reason: "invalid-frame" };
@@ -491,7 +480,7 @@ export class CanvasEventStore {
         expectedVersion = envelope.aggregateVersion + 1;
         if (events.length >= input.limit) break;
       }
-      if (batch.length < JOURNAL_REPLAY_BATCH_SIZE) break;
+      if (batch.length < batchSize) break;
     }
 
     const lastEvent = events.at(-1);
@@ -680,13 +669,6 @@ export class CanvasEventStore {
     }
     return envelope;
   }
-}
-
-function isCanvasAggregate(envelope: EventEnvelope, canvasId: CanvasId): boolean {
-  return (
-    envelope.aggregateType === CANVAS_AGGREGATE_TYPE &&
-    String(envelope.aggregateId) === String(canvasId)
-  );
 }
 
 /**

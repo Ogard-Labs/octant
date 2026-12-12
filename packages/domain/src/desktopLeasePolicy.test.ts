@@ -257,7 +257,24 @@ describe("desktop lease policy", () => {
         asks: "in-thread",
         expiresAt: 60 * minute,
       });
+      // Outside Strict it extends with no card, as at Full access.
+      expect(
+        decideDesktopLeaseExtension({ ...hostLocal, executionPolicy, outsideStrict: true }),
+      ).toEqual({ kind: "allowed", expiresAt: 60 * minute });
     }
+    // Outside Strict, Plan still refuses and a billed or off-machine lease still cannot be extended.
+    expect(
+      decideDesktopLeaseExtension({ ...hostLocal, executionPolicy: "plan", outsideStrict: true }),
+    ).toEqual({ kind: "refused", reason: "plan-mode" });
+    expect(
+      decideDesktopLeaseExtension({
+        ...lease,
+        billed: true,
+        locality: "cloud",
+        executionPolicy: "approval-gated",
+        outsideStrict: true,
+      }),
+    ).toEqual({ kind: "refused", reason: "agent-cannot-extend" });
     expect(decideDesktopLeaseExtension({ ...hostLocal, executionPolicy: "plan" })).toEqual({
       kind: "refused",
       reason: "plan-mode",
@@ -384,6 +401,49 @@ describe("desktop lease policy", () => {
         }),
       ).toEqual({ kind: "ask", asks: "off-machine" });
     }
+  });
+
+  it("sends a file into a desktop on this computer with no card at Ask first when Strict is off, and still confirms one leaving the machine while that setting is on", () => {
+    const outsideStrict = {
+      locality: "host-local",
+      initiator: "agent",
+      confirmBilledDesktops: true,
+      answeredForThread: false,
+      answeredForProject: false,
+      outsideStrict: true,
+    } as const;
+    for (const executionPolicy of ["approval-gated", "auto-accept-edits"] as const) {
+      expect(decideDesktopArtifactTransfer({ ...outsideStrict, executionPolicy })).toEqual({
+        kind: "proceed",
+      });
+    }
+    expect(decideDesktopArtifactTransfer({ ...outsideStrict, executionPolicy: "plan" })).toEqual({
+      kind: "refused",
+      reason: "plan-mode",
+    });
+    expect(
+      decideDesktopArtifactTransfer({
+        ...outsideStrict,
+        executionPolicy: "approval-gated",
+        locality: "cloud",
+      }),
+    ).toEqual({ kind: "ask", asks: "off-machine" });
+    expect(
+      decideDesktopArtifactTransfer({
+        ...outsideStrict,
+        executionPolicy: "approval-gated",
+        locality: "cloud",
+        confirmBilledDesktops: false,
+      }),
+    ).toEqual({ kind: "proceed" });
+    // Under Strict, or where Strict is not known, it asks.
+    expect(
+      decideDesktopArtifactTransfer({
+        ...outsideStrict,
+        executionPolicy: "approval-gated",
+        outsideStrict: false,
+      }),
+    ).toEqual({ kind: "ask", asks: "in-thread" });
   });
 
   it("lets an agent's transfer through below Full access once the person answered for the thread, and never in Plan or off the machine", () => {

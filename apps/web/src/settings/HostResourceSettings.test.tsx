@@ -26,23 +26,20 @@ describe("computer resource settings", () => {
       );
       const view = render(
         <HostResourceSettings
-          client={{
-            current: async () => settings,
-            update,
-            resources: async () => ({
-              policy: DEFAULT_HOST_RESOURCE_POLICY,
-              cores: 8,
-              cpuPercent: 20,
-              totalMemoryBytes: 16 * 2 ** 30,
-              ...memory,
-              commands: 2,
-              workers: 2,
-              agents: 2,
-              activeCommands: 1,
-              queuedCommands: 1,
-              reason: "ready",
-            }),
-          }}
+          client={{ current: async () => settings, update }}
+          readResources={async () => ({
+            policy: DEFAULT_HOST_RESOURCE_POLICY,
+            cores: 8,
+            cpuPercent: 20,
+            totalMemoryBytes: 16 * 2 ** 30,
+            ...memory,
+            commands: 2,
+            workers: 2,
+            agents: 2,
+            activeCommands: 1,
+            queuedCommands: 1,
+            reason: "ready",
+          })}
         />,
       );
       expect(await screen.findByText(/8 cores/)).toBeTruthy();
@@ -103,7 +100,7 @@ describe("computer resource settings", () => {
     await waitFor(() => expect(current).toHaveBeenCalledTimes(2));
   });
 
-  it("offers While on power, Always, and Never for keeping the computer awake, saves changes immediately, and shows live held, idle, and unavailable statuses", async () => {
+  it("offers Always, While on power, and Never for keeping the computer awake, saves changes immediately, and shows live held, idle, and unavailable statuses", async () => {
     const user = userEvent.setup();
     let stored = decodeAgentRunPolicySettings({
       creationPosture: "automatic",
@@ -146,7 +143,7 @@ describe("computer resource settings", () => {
       name: "Keep the computer awake while agents work",
     });
     await waitFor(() => expect(select).toBeEnabled());
-    expect(select).toHaveTextContent("While on power");
+    expect(select).toHaveTextContent("Always");
     expect(screen.getByText("Idle — no agent work running.")).toBeVisible();
 
     await user.click(select);
@@ -154,13 +151,13 @@ describe("computer resource settings", () => {
     expect(screen.getByRole("option", { name: "Always" })).toBeVisible();
     expect(screen.getByRole("option", { name: "Never" })).toBeVisible();
 
-    await user.click(screen.getByRole("option", { name: "Always" }));
+    await user.click(screen.getByRole("option", { name: "While on power" }));
     await waitFor(() =>
       expect(update).toHaveBeenCalledWith(
         expect.objectContaining({
           creationPosture: "automatic",
           expectedVersion: 1,
-          resourcePolicy: expect.objectContaining({ keepAwake: "always" }),
+          resourcePolicy: expect.objectContaining({ keepAwake: "on-power" }),
         }),
       ),
     );
@@ -185,9 +182,58 @@ describe("computer resource settings", () => {
       expect(update).toHaveBeenLastCalledWith(
         expect.objectContaining({
           expectedVersion: 2,
-          resourcePolicy: expect.objectContaining({ keepAwake: "always" }),
+          resourcePolicy: expect.objectContaining({ keepAwake: "on-power" }),
         }),
       ),
     );
+  });
+
+  it("shows the host's own keep-awake line in a window with no desktop bridge", async () => {
+    const settings = decodeAgentRunPolicySettings({
+      creationPosture: "automatic",
+      version: 1,
+      updatedAt: "2026-12-08T12:00:00.000Z",
+    });
+    const reading = {
+      policy: DEFAULT_HOST_RESOURCE_POLICY,
+      cores: 8,
+      cpuPercent: 20,
+      totalMemoryBytes: 16 * 2 ** 30,
+      availableMemoryBytes: 8 * 2 ** 30,
+      commands: 2,
+      workers: 2,
+      agents: 2,
+      activeCommands: 0,
+      queuedCommands: 0,
+      reason: "ready" as const,
+    };
+    let keepAwake: KeepAwakeStatus | undefined = {
+      state: "active",
+      summary: "Kept awake: 1 turn running",
+    };
+    const resources = vi.fn(async () =>
+      keepAwake === undefined ? reading : { ...reading, keepAwake },
+    );
+    const view = render(
+      <HostResourceSettings
+        client={{ current: async () => settings, update: vi.fn() }}
+        readResources={resources}
+      />,
+    );
+    expect(await screen.findByText("Kept awake: 1 turn running")).toBeVisible();
+
+    // Refresh load reads the host's hold again.
+    keepAwake = { state: "idle", reason: "no-work" };
+    fireEvent.click(screen.getByRole("button", { name: "Refresh load" }));
+    expect(await screen.findByText("Idle — no agent work running.")).toBeVisible();
+
+    // A host the desktop app owns sends no status, and the window shows no line.
+    keepAwake = undefined;
+    fireEvent.click(screen.getByRole("button", { name: "Refresh load" }));
+    await waitFor(() =>
+      expect(screen.queryByText("Idle — no agent work running.")).not.toBeInTheDocument(),
+    );
+    expect(screen.queryByText("Checking sleep-prevention status…")).not.toBeInTheDocument();
+    view.unmount();
   });
 });

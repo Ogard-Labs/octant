@@ -15,6 +15,7 @@ import {
   type BackgroundHostState,
 } from "./backgroundHost";
 import { decodeKeepAwakeStatus, type KeepAwakeStatus } from "./keepAwakeStatus";
+import { decodePrivateListenerAddresses } from "./privateListenerAddresses";
 import {
   validateExtensionPopupRequest,
   type ExtensionPopupRequest,
@@ -35,16 +36,25 @@ import {
   MAX_PROVIDER_CREDENTIAL_BYTES,
   OPEN_IN_APPLICATION_IDS,
   PROVIDER_INSTANCE_ID_PATTERN,
+  decodeBrowserSurfaceFindRequest,
+  decodeBrowserSurfaceZoomRequest,
   decodeCodeCheckoutOpenRequest,
+  decodeTerminalPathOpenOutcome,
+  decodeTerminalPathOpenRequest,
   decodeCodeExternalEditorRequest,
   decodeFilesCloseRequest,
+  decodeWindowAskRequest,
+  type BrowserSurfaceFindIpcRequest,
+  type BrowserSurfaceZoomIpcRequest,
   type FilesCloseRequestPayload,
+  type WindowAskRequestPayload,
 } from "./ipcChannels";
 import type {
   AppUpdateInstallOutcome,
   AttentionNotificationRequest,
   BoundProjectType,
   BrowserSurfaceRequest,
+  BrowserSurfaceFindEvent,
   BrowserSurfaceState,
   BrowserSurfaceTabCommand,
   BrowserSurfaceTabIcon,
@@ -55,10 +65,13 @@ import type {
   CanvasPrototypeOpenRequest,
   CanvasPrototypeOpenResult,
   CanvasPrototypeSurfacePreparation,
+  CanvasPrototypeSurfaceRequest,
   CaptureWindowList,
   CaptureWindowPermissionOutcome,
   CaptureWindowResult,
   CodeCheckoutOpenRequest,
+  TerminalPathOpenOutcome,
+  TerminalPathOpenRequest,
   CodeExternalEditorRequest,
   CodeOperationApprovalAnchor,
   ForgetPairedComputerOutcome,
@@ -66,6 +79,8 @@ import type {
   OpenInApplicationDescriptor,
   PairedComputer,
   PairedComputerAnswer,
+  PairedComputerFailure,
+  PairedComputerRouteFailure,
   PairedComputerOutcome,
   PairedComputerRequest,
   PairedComputerRelaySignature,
@@ -271,9 +286,12 @@ export interface OctantHostBridge {
   /**
    * Asks the main process to close the network of the surface a running Canvas
    * prototype is drawn in. A prototype is only drawn once this is ready, and is
-   * never drawn anywhere else.
+   * never drawn anywhere else. A connector app's page with declared hosts
+   * names them, and runs in a host that routes those alone.
    */
-  readonly prepareCanvasPrototypeSurface: () => Promise<CanvasPrototypeSurfacePreparation>;
+  readonly prepareCanvasPrototypeSurface: (
+    request?: CanvasPrototypeSurfaceRequest,
+  ) => Promise<CanvasPrototypeSurfacePreparation>;
   /**
    * Opens a running Canvas prototype in the prototype host, under an id the
    * window chose. Only a ticketed design page on this host opens.
@@ -291,6 +309,11 @@ export interface OctantHostBridge {
   readonly closeCanvasPrototype: (surfaceId: string) => Promise<void>;
   /** Says the window drew a prototype's last frame, so the host sends the next. */
   readonly acknowledgeCanvasPrototypeFrame: (surfaceId: string) => Promise<void>;
+  readonly answerCanvasPrototypeAppCall: (
+    surfaceId: string,
+    id: number,
+    payload: string,
+  ) => Promise<void>;
   /**
    * What the prototypes this window opened report: painted pixels, bridge
    * messages, cursor, and a page that went away. Each is a claim the renderer
@@ -323,10 +346,21 @@ export interface OctantHostBridge {
       readonly command: BrowserSurfaceTabCommand;
     },
   ) => Promise<BrowserSurfaceState>;
+  /**
+   * Find on this window's own Browser page. The text and the counts that come
+   * back cross only this window's IPC; they are never an observation.
+   */
+  readonly findInBrowserSurface: (request: BrowserSurfaceFindIpcRequest) => Promise<void>;
+  readonly subscribeBrowserSurfaceFind: (
+    listener: (event: BrowserSurfaceFindEvent) => void,
+  ) => () => void;
+  /** Zoom this window's own Browser page one step; the level comes back in its state. */
+  readonly zoomBrowserSurface: (request: BrowserSurfaceZoomIpcRequest) => Promise<void>;
   readonly selectBrowserSurfacePoint: (
     request: Omit<BrowserSurfaceRequest, "bounds"> & {
       readonly enabled: boolean;
       readonly requestId: string;
+      readonly forPick?: boolean;
     },
   ) => Promise<BrowserSurfaceState>;
   /** Shows an extension's popup or options page beside the Browser toolbar's extensions button. */
@@ -396,6 +430,9 @@ export interface OctantHostBridge {
   readonly openCodeExternalEditor: (request: CodeExternalEditorRequest) => Promise<void>;
   readonly listOpenInApplications: () => Promise<ReadonlyArray<OpenInApplicationDescriptor>>;
   readonly openCodeCheckoutInApplication: (request: CodeCheckoutOpenRequest) => Promise<void>;
+  readonly openTerminalPathInApplication: (
+    request: TerminalPathOpenRequest,
+  ) => Promise<TerminalPathOpenOutcome>;
   readonly openInNewWindow: (target: ProjectWindowTarget) => Promise<void>;
   readonly previewHandoff: (request: PreviewHandoffRequest) => Promise<void>;
   readonly requestCodeOperationApproval: (
@@ -442,6 +479,13 @@ export interface OctantHostBridge {
   readonly listCaptureWindows?: () => Promise<CaptureWindowList>;
   readonly requestCaptureWindowPermission?: () => Promise<CaptureWindowPermissionOutcome>;
   readonly captureWindow?: (windowId: string) => Promise<CaptureWindowResult>;
+  /**
+   * Optional macOS helpers for the Safari cookie import setup flow: opens
+   * System Settings at Full Disk Access and reveals the Octant `.app` bundle
+   * in Finder so the person can add it if macOS has not listed it yet.
+   */
+  readonly openFullDiskAccessSettings?: () => Promise<void>;
+  readonly revealAppInFinder?: () => Promise<void>;
   readonly setProviderCredential: (providerInstanceId: string, credential: string) => Promise<void>;
   /** Labels only. A secret is never returned to the renderer. */
   readonly listProviderApiKeys: (
@@ -507,14 +551,31 @@ export interface OctantHostBridge {
     requestId: number,
     answer: "checking" | "prompting" | "allow" | "cancel",
   ) => Promise<boolean>;
+  /**
+   * The desktop asking this window to show a dialog it would otherwise show
+   * natively: a `dialog` carries its finished copy, a `dismiss` takes it
+   * back. The window acknowledges with `shown` and later reports the chosen
+   * button through `replyWindowAsk`.
+   */
+  readonly subscribeWindowAskRequest?: (
+    listener: (request: WindowAskRequestPayload) => void,
+  ) => () => void;
+  /** Resolves whether the desktop accepted the reply for its own question. */
+  readonly replyWindowAsk?: (
+    requestId: number,
+    answer: { readonly kind: "shown" } | { readonly kind: "choice"; readonly index: number },
+  ) => Promise<boolean>;
   /** Reports the person's setting: whether the quit shortcut needs a second press. */
   readonly setQuitShortcutSecondPress: (needed: boolean) => void;
   /** View › Show or hide the sidebar, the terminal or Environment, chosen in the native menu. */
   readonly subscribeViewMenuCommand: (
     listener: (command: "toggle-sidebar" | "toggle-terminal" | "toggle-environment") => void,
   ) => () => void;
-  /** Reports the sidebar's chord, so the View menu shows the one the person set. */
-  readonly setViewMenuShortcuts: (shortcuts: { readonly "toggle-sidebar"?: string }) => void;
+  /** Reports the sidebar's and the terminal's chords, so the View menu shows the person's. */
+  readonly setViewMenuShortcuts: (shortcuts: {
+    readonly "toggle-sidebar"?: string;
+    readonly "toggle-terminal"?: string;
+  }) => void;
   /** Prepare to shut down… from the menu, or Move threads first… from the quit confirmation. */
   readonly subscribePrepareToShutDown?: (
     listener: (request: { readonly fromQuit: boolean }) => void,
@@ -589,6 +650,7 @@ export interface OctantHostBridge {
    */
   readonly openRemoteServerPage?: (request: unknown) => Promise<RemoteServerPageBridgeOutcome>;
   readonly openRemotePortForward?: (request: unknown) => Promise<RemotePortForwardBridgeOutcome>;
+  readonly closeRemotePortForward?: (forwardId: string) => Promise<boolean>;
   readonly forgetRemoteServerPages?: (
     hostId: string,
   ) => Promise<{ readonly status: "forgotten" | "incomplete"; readonly message?: string }>;
@@ -746,9 +808,11 @@ export function createHostBridge(
       }
       return invoke(IPC_CHANNELS.attentionBadge, count);
     },
-    prepareCanvasPrototypeSurface: async () =>
+    prepareCanvasPrototypeSurface: async (request?: CanvasPrototypeSurfaceRequest) =>
       decodeCanvasPrototypeSurfacePreparation(
-        await ipc.invoke(IPC_CHANNELS.canvasPrototypeSurface),
+        await (request === undefined
+          ? ipc.invoke(IPC_CHANNELS.canvasPrototypeSurface)
+          : ipc.invoke(IPC_CHANNELS.canvasPrototypeSurface, request)),
       ),
     openCanvasPrototype: async (request: CanvasPrototypeOpenRequest) =>
       decodeCanvasPrototypeOpenResult(await ipc.invoke(IPC_CHANNELS.canvasPrototypeOpen, request)),
@@ -763,6 +827,9 @@ export function createHostBridge(
     },
     acknowledgeCanvasPrototypeFrame: async (surfaceId: string) => {
       await ipc.invoke(IPC_CHANNELS.canvasPrototypeDrawn, surfaceId);
+    },
+    answerCanvasPrototypeAppCall: async (surfaceId: string, id: number, payload: string) => {
+      await ipc.invoke(IPC_CHANNELS.canvasPrototypeAppResult, surfaceId, id, payload);
     },
     presentBrowser: async (request: HumanBrowserRequest) =>
       decodeHumanBrowserIpcResult(
@@ -858,16 +925,26 @@ export function createHostBridge(
       request: Omit<BrowserSurfaceRequest, "bounds"> & {
         readonly enabled: boolean;
         readonly requestId: string;
+        readonly forPick?: boolean;
       },
     ) => {
       validateBrowserSurfaceIdentity(request);
       if (
         typeof request.enabled !== "boolean" ||
         typeof request.requestId !== "string" ||
-        !PROVIDER_INSTANCE_ID_PATTERN.test(request.requestId)
+        !PROVIDER_INSTANCE_ID_PATTERN.test(request.requestId) ||
+        (request.forPick !== undefined && typeof request.forPick !== "boolean")
       )
         throw new TypeError("Invalid Browser selection request.");
-      return decodeBrowserSurfaceState(await ipc.invoke(IPC_CHANNELS.browserSurfacePoint, request));
+      return decodeBrowserSurfaceState(
+        await ipc.invoke(IPC_CHANNELS.browserSurfacePoint, {
+          contextId: request.contextId,
+          threadId: request.threadId,
+          enabled: request.enabled,
+          requestId: request.requestId,
+          ...(request.forPick === true ? { forPick: true } : {}),
+        }),
+      );
     },
     tabBrowserSurface: async (
       request: Omit<BrowserSurfaceRequest, "bounds"> & {
@@ -887,6 +964,20 @@ export function createHostBridge(
         return Promise.reject(new TypeError("Invalid Browser tab command."));
       }
       return decodeBrowserSurfaceState(await ipc.invoke(IPC_CHANNELS.browserSurfaceTab, request));
+    },
+    findInBrowserSurface: async (request: BrowserSurfaceFindIpcRequest) => {
+      await ipc.invoke(IPC_CHANNELS.browserSurfaceFind, decodeBrowserSurfaceFindRequest(request));
+    },
+    zoomBrowserSurface: async (request: BrowserSurfaceZoomIpcRequest) => {
+      await ipc.invoke(IPC_CHANNELS.browserSurfaceZoom, decodeBrowserSurfaceZoomRequest(request));
+    },
+    subscribeBrowserSurfaceFind: (listener: (event: BrowserSurfaceFindEvent) => void) => {
+      const receive: MaterialListener = (_event, value) => {
+        const decoded = decodeBrowserSurfaceFindEvent(value);
+        if (decoded !== undefined) listener(decoded);
+      };
+      ipc.on(IPC_CHANNELS.browserSurfaceFindEvent, receive);
+      return () => ipc.removeListener(IPC_CHANNELS.browserSurfaceFindEvent, receive);
     },
     openBrowserExtensionPopup: async (request: ExtensionPopupRequest) => {
       const checked = validateExtensionPopupRequest(request);
@@ -1027,6 +1118,12 @@ export function createHostBridge(
         IPC_CHANNELS.openCodeCheckoutInApplication,
         decodeCodeCheckoutOpenRequest(request),
       ).then(() => undefined);
+    },
+    openTerminalPathInApplication: (request: TerminalPathOpenRequest) => {
+      return invokeBrokered(
+        IPC_CHANNELS.openTerminalPathInApplication,
+        decodeTerminalPathOpenRequest(request),
+      ).then(decodeTerminalPathOpenOutcome);
     },
     openInNewWindow: async (target: ProjectWindowTarget) => {
       validateProjectWindowTarget(target);
@@ -1247,7 +1344,27 @@ export function createHostBridge(
     ) => {
       let answer: unknown;
       try {
-        answer = await ipc.invoke(IPC_CHANNELS.saveBrowserProofScreenshots, pictures);
+        // The folder is chosen for the files' places and types alone, then
+        // each file goes in a call of its own: one message carrying every
+        // recording of a thread could hold gigabytes.
+        const chosen: unknown = await ipc.invoke(
+          IPC_CHANNELS.saveBrowserProofScreenshots,
+          pictures.map((picture) => ({
+            fileNumber: picture.fileNumber,
+            mime: /^data:([^;,]*)/.exec(picture.dataUrl)?.[1] ?? "",
+          })),
+        );
+        if (!isRecord(chosen) || chosen.kind !== "chosen" || typeof chosen.saveId !== "string") {
+          answer = chosen;
+        } else {
+          for (const picture of pictures) {
+            answer = await ipc.invoke(IPC_CHANNELS.writeBrowserProofScreenshot, {
+              saveId: chosen.saveId,
+              fileNumber: picture.fileNumber,
+              dataUrl: picture.dataUrl,
+            });
+          }
+        }
       } catch (error) {
         // The main process's sentence names a file or says what to do; any
         // other text could carry a path, so only these fixed ones pass.
@@ -1274,6 +1391,12 @@ export function createHostBridge(
             return decodeCaptureWindowResult(
               await ipc.invoke(IPC_CHANNELS.windowCaptureTake, windowId),
             );
+          },
+          openFullDiskAccessSettings: async () => {
+            await ipc.invoke(IPC_CHANNELS.openFullDiskAccessSettings);
+          },
+          revealAppInFinder: async () => {
+            await ipc.invoke(IPC_CHANNELS.revealAppInFinder);
           },
         }
       : {}),
@@ -1482,13 +1605,17 @@ export function createHostBridge(
       ipc.on(IPC_CHANNELS.viewMenuCommand, receive);
       return () => ipc.removeListener(IPC_CHANNELS.viewMenuCommand, receive);
     },
-    setViewMenuShortcuts: (shortcuts: { readonly "toggle-sidebar"?: string }) => {
+    setViewMenuShortcuts: (shortcuts: {
+      readonly "toggle-sidebar"?: string;
+      readonly "toggle-terminal"?: string;
+    }) => {
       const sidebar = shortcuts["toggle-sidebar"];
+      const terminal = shortcuts["toggle-terminal"];
       void ipc
-        .invoke(
-          IPC_CHANNELS.viewMenuShortcuts,
-          typeof sidebar === "string" ? { "toggle-sidebar": sidebar } : {},
-        )
+        .invoke(IPC_CHANNELS.viewMenuShortcuts, {
+          ...(typeof sidebar === "string" ? { "toggle-sidebar": sidebar } : {}),
+          ...(typeof terminal === "string" ? { "toggle-terminal": terminal } : {}),
+        })
         .catch(() => undefined);
     },
     subscribeStartNewAgent: (listener: () => void) => {
@@ -1502,6 +1629,40 @@ export function createHostBridge(
       ? { managedInOctant: true as const }
       : {
           testComputerUse: () => ipc.invoke(IPC_CHANNELS.computerUseTest),
+          subscribeWindowAskRequest: (listener: (request: WindowAskRequestPayload) => void) => {
+            const receive: MaterialListener = (_event, value) => {
+              const request = decodeWindowAskRequest(value);
+              if (request !== undefined) listener(request);
+            };
+            ipc.on(IPC_CHANNELS.windowAskRequest, receive);
+            return () => ipc.removeListener(IPC_CHANNELS.windowAskRequest, receive);
+          },
+          replyWindowAsk: async (
+            requestId: number,
+            answer:
+              | { readonly kind: "shown" }
+              | { readonly kind: "choice"; readonly index: number },
+          ) => {
+            if (
+              !Number.isSafeInteger(requestId) ||
+              requestId < 1 ||
+              (answer.kind !== "shown" &&
+                !(
+                  answer.kind === "choice" &&
+                  Number.isSafeInteger(answer.index) &&
+                  answer.index >= 0
+                ))
+            )
+              throw new TypeError("Invalid window question reply.");
+            return (
+              (await ipc.invoke(
+                IPC_CHANNELS.windowAskReply,
+                answer.kind === "shown"
+                  ? { requestId, answer: "shown" }
+                  : { requestId, answer: "choice", index: answer.index },
+              )) === true
+            );
+          },
           openRemoteServerPage: async (
             request: unknown,
           ): Promise<RemoteServerPageBridgeOutcome> => {
@@ -1522,6 +1683,13 @@ export function createHostBridge(
               );
             } catch {
               return { kind: "refused", message: "Octant could not forward this port." };
+            }
+          },
+          closeRemotePortForward: async (forwardId: string): Promise<boolean> => {
+            try {
+              return (await ipc.invoke(IPC_CHANNELS.remotePortForwardClose, forwardId)) === true;
+            } catch {
+              return false;
             }
           },
           forgetRemoteServerPages: async (hostId: string) => {
@@ -1877,6 +2045,8 @@ export function createHostBridge(
  */
 export const OCTANT_ONLY_BRIDGE_MEMBERS: ReadonlySet<string> = new Set([
   "testComputerUse",
+  "subscribeWindowAskRequest",
+  "replyWindowAsk",
   "readNightlyInstall",
   "installNightly",
   "readBackgroundHost",
@@ -1893,6 +2063,7 @@ export const OCTANT_ONLY_BRIDGE_MEMBERS: ReadonlySet<string> = new Set([
   "introduceWindowToHub",
   "openRemoteServerPage",
   "openRemotePortForward",
+  "closeRemotePortForward",
   "forgetRemoteServerPages",
   "subscribeRemoteServerPageSigning",
   "hubAdministrationRequest",
@@ -2072,13 +2243,79 @@ function decodeHubWindowIntroductionOutcome(value: unknown): HubWindowIntroducti
   throw new Error("Octant returned an invalid hub answer.");
 }
 
+const PAIRED_COMPUTER_FAILURE_STAGES: ReadonlySet<string> = new Set([
+  "address",
+  "reach",
+  "relay",
+  "certificate",
+  "identity",
+  "session",
+]);
+
+/** A stage and a short outcome code; anything else is dropped, never passed on. */
+function decodePairedComputerFailure(value: unknown): PairedComputerFailure | undefined {
+  if (typeof value !== "object" || value === null) return undefined;
+  const failure = value as Record<string, unknown>;
+  if (
+    typeof failure.stage !== "string" ||
+    !PAIRED_COMPUTER_FAILURE_STAGES.has(failure.stage) ||
+    typeof failure.reason !== "string" ||
+    !/^[a-z][a-z-]{0,39}$/.test(failure.reason)
+  ) {
+    return undefined;
+  }
+  return Object.freeze({
+    stage: failure.stage as PairedComputerFailure["stage"],
+    reason: failure.reason,
+  });
+}
+
+const PAIRED_COMPUTER_ADDRESS_CLASSES: ReadonlySet<string> = new Set([
+  "lan-private",
+  "tailscale",
+  "name",
+  "other",
+  "unknown",
+]);
+
+/** Each route's kind, address class and stop; a list that does not read is dropped. */
+function decodePairedComputerRoutes(value: unknown): {
+  readonly routes?: ReadonlyArray<PairedComputerRouteFailure>;
+} {
+  if (!Array.isArray(value) || value.length < 2 || value.length > 32) return {};
+  const routes: Array<PairedComputerRouteFailure> = [];
+  for (const entry of value) {
+    if (typeof entry !== "object" || entry === null) return {};
+    const { route, addressClass, failure } = entry as Record<string, unknown>;
+    if (route !== "direct" && route !== "relay") return {};
+    if (typeof addressClass !== "string" || !PAIRED_COMPUTER_ADDRESS_CLASSES.has(addressClass))
+      return {};
+    const decoded = decodePairedComputerFailure(failure);
+    routes.push(
+      Object.freeze({
+        route,
+        addressClass: addressClass as PairedComputerRouteFailure["addressClass"],
+        ...(decoded === undefined ? {} : { failure: decoded }),
+      }),
+    );
+  }
+  return { routes: Object.freeze(routes) };
+}
+
 function decodePairedComputerAnswer(value: unknown): PairedComputerAnswer {
   if (typeof value === "object" && value !== null) {
     const answer = value as Record<string, unknown>;
-    if (
-      (answer.status === "refused" || answer.status === "unreachable") &&
-      typeof answer.message === "string"
-    ) {
+    if (answer.status === "unreachable" && typeof answer.message === "string") {
+      const failure = decodePairedComputerFailure(answer.failure);
+      return Object.freeze({
+        status: "unreachable",
+        message: answer.message,
+        ...(failure === undefined ? {} : { failure }),
+        ...(answer.relayed === true ? { relayed: true as const } : {}),
+        ...decodePairedComputerRoutes(answer.routes),
+      });
+    }
+    if (answer.status === "refused" && typeof answer.message === "string") {
       return Object.freeze({ status: answer.status, message: answer.message });
     }
     if (
@@ -2108,6 +2345,11 @@ function decodePairedComputerAnswer(value: unknown): PairedComputerAnswer {
         httpStatus: answer.httpStatus,
         headers: Object.freeze(headers),
         body: answer.body,
+        ...(answer.relayed === true ? { relayed: true as const } : {}),
+        ...(typeof answer.dialledOrigin === "string" &&
+        /^https:\/\/[^/?#\s]{1,253}$/.test(answer.dialledOrigin)
+          ? { dialledOrigin: answer.dialledOrigin }
+          : {}),
       });
     }
   }
@@ -2735,10 +2977,13 @@ function validateAttentionNotificationRequest(value: unknown): void {
     (value.reason !== "turn-finished" &&
       value.reason !== "approval-required" &&
       value.reason !== "question-asked" &&
-      value.reason !== "follow-up-due") ||
+      value.reason !== "follow-up-due" &&
+      value.reason !== "turn-failed" &&
+      value.reason !== "usage-limited") ||
     typeof value.threadTitle !== "string" ||
     value.threadTitle.trim() === "" ||
-    (value.detail !== undefined && typeof value.detail !== "string")
+    (value.detail !== undefined && typeof value.detail !== "string") ||
+    (value.silent !== undefined && value.silent !== true)
   ) {
     throw new TypeError("Invalid attention notification request.");
   }
@@ -2871,6 +3116,38 @@ function decodeCanvasPrototypeSurfacePreparation(
   };
 }
 
+/** A find event with exactly its fields, or nothing: no other field reaches the window. */
+function decodeBrowserSurfaceFindEvent(value: unknown): BrowserSurfaceFindEvent | undefined {
+  if (
+    !isRecord(value) ||
+    typeof value.contextId !== "string" ||
+    !PROVIDER_INSTANCE_ID_PATTERN.test(value.contextId)
+  )
+    return undefined;
+  const keys = Object.keys(value).sort().join("\0");
+  if (value.kind === "open" && keys === ["contextId", "kind"].join("\0"))
+    return { contextId: value.contextId, kind: "open" };
+  if (value.kind === "ended" && keys === ["contextId", "kind"].join("\0"))
+    return { contextId: value.contextId, kind: "ended" };
+  if (
+    value.kind === "matches" &&
+    keys === ["active", "contextId", "kind", "total"].join("\0") &&
+    typeof value.active === "number" &&
+    typeof value.total === "number" &&
+    Number.isSafeInteger(value.active) &&
+    Number.isSafeInteger(value.total) &&
+    value.active >= 0 &&
+    value.active <= value.total
+  )
+    return {
+      contextId: value.contextId,
+      kind: "matches",
+      active: value.active,
+      total: value.total,
+    };
+  return undefined;
+}
+
 function decodeBrowserSurfaceState(value: unknown): BrowserSurfaceState {
   if (!isRecord(value)) throw new TypeError("Invalid Browser surface state.");
   if (
@@ -2906,6 +3183,13 @@ function decodeBrowserSurfaceState(value: unknown): BrowserSurfaceState {
     control: value.control,
     tabs: Object.freeze(value.tabs.map(decodeBrowserSurfaceTabState)),
     activeTabId: value.activeTabId,
+    // Chromium draws a page from 25% to 500%; anything else is dropped.
+    ...(typeof value.zoomFactor === "number" &&
+    Number.isFinite(value.zoomFactor) &&
+    value.zoomFactor >= 0.249 &&
+    value.zoomFactor <= 5.001
+      ? { zoomFactor: value.zoomFactor }
+      : {}),
   });
 }
 
@@ -3496,6 +3780,7 @@ function decodePrivateListenerStatus(value: unknown): PrivateListenerPublicStatu
   if (!isRecord(value)) throw new TypeError("Invalid private listener status.");
   const keys = Object.keys(value).sort();
   const allowed = new Set([
+    "addresses",
     "certificateFingerprint",
     "certificateReady",
     "certificateSource",
@@ -3509,6 +3794,11 @@ function decodePrivateListenerStatus(value: unknown): PrivateListenerPublicStatu
     "tlsPin",
   ]);
   if (keys.some((key) => !allowed.has(key))) {
+    throw new TypeError("Invalid private listener status.");
+  }
+  const addresses =
+    value.addresses === undefined ? undefined : decodePrivateListenerAddresses(value.addresses);
+  if (value.addresses !== undefined && addresses === undefined) {
     throw new TypeError("Invalid private listener status.");
   }
   if (
@@ -3571,6 +3861,7 @@ function decodePrivateListenerStatus(value: unknown): PrivateListenerPublicStatu
     ...(value.errorCode === undefined
       ? {}
       : { errorCode: value.errorCode as PrivateListenerControlFailureCode }),
+    ...(addresses === undefined ? {} : { addresses }),
   });
 }
 

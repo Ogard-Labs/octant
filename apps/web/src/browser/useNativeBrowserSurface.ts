@@ -1,4 +1,4 @@
-import { EmbeddedBrowserSurface } from "./EmbeddedBrowserSurface";
+import { EmbeddedBrowserSurfaceOnFirstUse } from "./EmbeddedBrowserSurfaceOnFirstUse";
 import { hasRendererOverlayOver } from "./rendererOverlaySelector";
 import { createElement, useEffect, useRef, useState, type ReactNode } from "react";
 import type { BrowserSurfaceState, OctantHostBridge } from "../shell/hostBridge";
@@ -196,6 +196,18 @@ export interface NativeBrowserSurface {
  * Attaching can also finish after the element is gone, so an attach that lands
  * late detaches instead of leaving a page floating over the shell.
  */
+/**
+ * Whether a maximized side panel covers the element: the thread column and the
+ * bottom panel are only hidden, so their native pages keep a rectangle and
+ * would stay painted over the panel. The side panel's own pages stand.
+ */
+export function coveredByMaximizedSidePanel(element: Element): boolean {
+  return (
+    element.closest('[data-side-panel-maximized="true"]') !== null &&
+    element.closest(".right-utility-dock") === null
+  );
+}
+
 export function useNativeBrowserSurface(input: NativeBrowserSurfaceInput): NativeBrowserSurface {
   const mount = useRef<HTMLDivElement>(null);
   const [state, setState] = useState<BrowserSurfaceState>();
@@ -285,10 +297,15 @@ export function useNativeBrowserSurface(input: NativeBrowserSurfaceInput): Nativ
     // The bounds last sent, and "" while no page stands, so the next rectangle
     // the layout gives always reaches the host.
     let sentBounds = "";
+    // Whether the last pass left no page standing. Coverage can change with the
+    // bounds unchanged (a maximized side panel hides the column but keeps its
+    // rectangle), so the bounds alone cannot say a pass is due.
+    let standing = false;
     const sentFor = (rect: Rect | undefined) =>
       rect === undefined ? "" : JSON.stringify(request(rect).bounds);
     const shouldDetach = () =>
       element.getClientRects().length === 0 ||
+      coveredByMaximizedSidePanel(element) ||
       hasRendererOverlayOver(input.overlaySelector, element) ||
       pageRect() === undefined;
     // One pass at a time, and one more when something asked during it. Passes
@@ -317,6 +334,7 @@ export function useNativeBrowserSurface(input: NativeBrowserSurfaceInput): Nativ
     const pass = async () => {
       if (disposed) return;
       const rect = shouldDetach() ? undefined : pageRect();
+      standing = rect !== undefined;
       if (rect === undefined) {
         sentBounds = "";
         const overlay = coveredByOverlay();
@@ -330,14 +348,16 @@ export function useNativeBrowserSurface(input: NativeBrowserSurfaceInput): Nativ
         return;
       }
       try {
-        sentBounds = sentFor(rect);
+        const nextBounds = sentFor(rect);
         if (!attached) {
           const attachedState = await attach(request(rect));
           if (disposed || shouldDetach()) {
+            sentBounds = "";
             await detach({ contextId, threadId }).catch(() => undefined);
             if (!disposed) setCovered(coveredByOverlay());
             return;
           }
+          sentBounds = nextBounds;
           attached = true;
           setState(attachedState);
           setCovered(false);
@@ -345,8 +365,10 @@ export function useNativeBrowserSurface(input: NativeBrowserSurfaceInput): Nativ
           // one to show instead of an empty pane while the capture runs.
           if (prefetch === undefined) prefetch = setTimeout(takePicture, PICTURE_PREFETCH_MS);
         } else {
+          if (nextBounds === sentBounds) return;
           try {
             await update(request(rect));
+            sentBounds = nextBounds;
           } catch {
             // The host refused these bounds (a rectangle caught mid-layout, a
             // beat outside the window). The page is still where it was, so it
@@ -357,19 +379,49 @@ export function useNativeBrowserSurface(input: NativeBrowserSurfaceInput): Nativ
         }
         if (!disposed) setFailed(false);
       } catch {
+        sentBounds = "";
         attached = false;
         if (!disposed) setFailed(true);
       }
     };
-    const resize = new ResizeObserver(() => void sync());
-    const visibility = new IntersectionObserver(() => void sync());
+    let layoutFrame: number | undefined;
+    const scheduleLayoutCheck = () => {
+      if (layoutFrame !== undefined) return;
+      layoutFrame = requestAnimationFrame(() => {
+        layoutFrame = undefined;
+        onLayoutChange();
+      });
+    };
+    const resize = new ResizeObserver(scheduleLayoutCheck);
+    const visibility = new IntersectionObserver(scheduleLayoutCheck);
     // Every DOM insertion anywhere in the document reached here, streamed
-    // transcript text included, and each one cost a bridge call. Coalesce to
-    // one check per frame and sync only when an overlay opened or closed.
+    // transcript text included, and each one cost a bridge call. Skip pure
+    // transcript mutations, coalesce to one check per frame, and sync only
+    // when an overlay opened or closed.
     let overlayOpen = hasRendererOverlayOver(input.overlaySelector, element);
     let overlayFrame: number | undefined;
-    const overlays = new MutationObserver(() => {
+    const overlays = new MutationObserver((records) => {
       if (overlayFrame !== undefined) return;
+      const relevant = records.some((record) => {
+        if (!(record.target instanceof Element)) return true;
+        if (
+          record.target.closest(
+            "[data-transcript-window], .xterm, .monaco-editor, .composer-input",
+          ) !== null &&
+          !record.target.matches(input.overlaySelector)
+        ) {
+          if (record.type !== "childList") return false;
+          for (const node of record.addedNodes) {
+            if (node instanceof Element && node.matches(input.overlaySelector)) return true;
+          }
+          for (const node of record.removedNodes) {
+            if (node instanceof Element && node.matches(input.overlaySelector)) return true;
+          }
+          return false;
+        }
+        return true;
+      });
+      if (!relevant) return;
       overlayFrame = requestAnimationFrame(() => {
         overlayFrame = undefined;
         const open = hasRendererOverlayOver(input.overlaySelector, element);
@@ -378,7 +430,7 @@ export function useNativeBrowserSurface(input: NativeBrowserSurfaceInput): Nativ
         void sync();
       });
     });
-    const layout = new MutationObserver(() => void sync());
+    const layout = new MutationObserver(scheduleLayoutCheck);
     resize.observe(element);
     visibility.observe(element);
     // Some overlays open by toggling `hidden` rather than by insertion, and
@@ -396,15 +448,37 @@ export function useNativeBrowserSurface(input: NativeBrowserSurfaceInput): Nativ
       attributeFilter: ["class", "style"],
       subtree: true,
     });
-    window.addEventListener("resize", sync);
-    // A signal costs a bridge call only when this surface's rectangle moved.
-    const onLayoutChange = () => {
-      if (sentFor(pageRect()) !== sentBounds) void sync();
-    };
+    const shellFrame = element.closest(".shell-frame");
+    if (shellFrame !== null) {
+      // Shell column shifts (such as opening Navigator beside the workspace)
+      // toggle classes on .shell-frame and can translate the Browser viewport
+      // without changing its width or height.
+      layout.observe(shellFrame, {
+        attributes: true,
+        attributeFilter: ["class", "style"],
+      });
+    }
+    // The side panel maximizing sets this attribute on the workspace layer,
+    // above the subtree watched for class and style changes.
+    const workspaceLayer = element.closest(".workspace-layer");
+    const maximized = new MutationObserver(() => onLayoutChange());
+    if (workspaceLayer !== null) {
+      maximized.observe(workspaceLayer, {
+        attributes: true,
+        attributeFilter: ["data-side-panel-maximized"],
+      });
+    }
+    window.addEventListener("resize", scheduleLayoutCheck);
+    // A signal costs a bridge call only when this surface's rectangle moved or
+    // it should now stand where it did not, or the reverse.
+    function onLayoutChange() {
+      if (shouldDetach() === standing || sentFor(pageRect()) !== sentBounds) void sync();
+    }
     layoutListeners.add(onLayoutChange);
     void sync();
     return () => {
       disposed = true;
+      if (layoutFrame !== undefined) cancelAnimationFrame(layoutFrame);
       if (retryTimer !== undefined) clearTimeout(retryTimer);
       if (prefetch !== undefined) clearTimeout(prefetch);
       setCovered(false);
@@ -414,7 +488,8 @@ export function useNativeBrowserSurface(input: NativeBrowserSurfaceInput): Nativ
       overlays.disconnect();
       if (overlayFrame !== undefined) cancelAnimationFrame(overlayFrame);
       layout.disconnect();
-      window.removeEventListener("resize", sync);
+      maximized.disconnect();
+      window.removeEventListener("resize", scheduleLayoutCheck);
       if (attached) void detach({ contextId, threadId }).catch(() => undefined);
     };
   }, [attempt, bridge, contextId, input.enabled, input.overlaySelector, embedded, threadId]);
@@ -437,7 +512,7 @@ export function useNativeBrowserSurface(input: NativeBrowserSurfaceInput): Nativ
     contextId !== undefined &&
     threadId !== undefined
       ? {
-          embedded: createElement(EmbeddedBrowserSurface, {
+          embedded: createElement(EmbeddedBrowserSurfaceOnFirstUse, {
             bridge,
             contextId,
             threadId,

@@ -22,12 +22,14 @@ import { ServerConnection, type ServerAddress } from "../serverProjects/serverCo
 import { ServerProjectStore } from "../serverProjects/serverProjectStore";
 import { serverProjectOf } from "../serverProjects/serverProjectThreads";
 import { serverWorkProjectOf } from "../serverProjects/serverWorkThreads";
+import { keptKeyServerConnection } from "../shield/keptKeyServerConnection";
 import { resolvePersonSshAgent } from "../shield/sshHostDiscovery";
+import { makeServerSshKeysBrokerClient } from "../shield/sshKeyBrokerClient";
 import type { ServerStart } from "./serverShape";
 import type { AuthorityWiring } from "./authority";
 import type { FoundationsWiring } from "./foundations";
 
-export type HarnessStateDependencies = Pick<ServerStart, "persistence"> & {
+export type HarnessStateDependencies = Pick<ServerStart, "options" | "persistence"> & {
   readonly resolveThreadStrict: (threadId: string) => boolean;
 } & Pick<
     AuthorityWiring,
@@ -48,6 +50,7 @@ export function wireHarnessState(deps: HarnessStateDependencies) {
     agentRunPersistence,
     agentRunRequestOwner,
     onThreadArchived,
+    options,
     persistence,
     resolveThreadStrict,
     workThreadProjection,
@@ -187,10 +190,26 @@ export function wireHarnessState(deps: HarnessStateDependencies) {
     pinnedHostKeys?: (server: ServerAddress) => ReadonlyArray<string> | undefined;
     suspendedRefusal?: (server: ServerAddress) => string | undefined;
   } = {};
-  const serverConnection = new ServerConnection({
+  // The keys Octant keeps for servers that sign in with one, in the broker.
+  const serverSshKeys =
+    options.credentialBrokerUrl === undefined || options.credentialBrokerToken === undefined
+      ? undefined
+      : makeServerSshKeysBrokerClient({
+          url: options.credentialBrokerUrl,
+          token: options.credentialBrokerToken,
+        });
+  const rawServerConnection = new ServerConnection({
     agentSocket: () => resolvePersonSshAgent().socket,
     pinnedHostKeys: (server) => cloudMachineServers.pinnedHostKeys?.(server),
     refuses: (server) => cloudMachineServers.suspendedRefusal?.(server),
+  });
+  // Servers registered with `octant-key` (including cloud machines with minted
+  // per-machine keys) authenticate through a short-lived scoped `IdentityAgent`
+  // socket backed by the credential broker rather than the person's SSH agent.
+  const serverConnection = keptKeyServerConnection({
+    connection: rawServerConnection,
+    servers: () => serverRegistry.servers?.() ?? [],
+    keys: serverSshKeys,
   });
   const serverProjectStore = new ServerProjectStore({
     journal: persistence.journal,
@@ -199,6 +218,7 @@ export function wireHarnessState(deps: HarnessStateDependencies) {
     clock: () => new Date().toISOString(),
     servers: () => serverRegistry.servers?.() ?? [],
     connection: serverConnection,
+    supportsKeptKey: serverSshKeys !== undefined,
   });
   serverProjectStore.load();
   // No forward outlives the run that opened it.
@@ -245,6 +265,7 @@ export function wireHarnessState(deps: HarnessStateDependencies) {
     serverConnection,
     serverProjectStore,
     serverRegistry,
+    serverSshKeys,
     shieldHolder,
     nativeHarnessApprovals,
     nativeHarnessQuestions,

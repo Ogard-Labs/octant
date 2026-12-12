@@ -4,7 +4,6 @@ import { NATIVE_HIDDEN_INSET_TITLEBAR_HEIGHT } from "../packages/contracts/src/s
 
 const packagedBundle = resolve("out/Octant.app");
 const REQUIRED_CONTROL_LABELS = [
-  "Open checkout in an application.",
   "Toggle environment",
   "Open bottom panel",
   "Open Right sidebar",
@@ -33,12 +32,7 @@ export interface NativeWindowSnapshot {
   readonly screenshot_scale?: number;
 }
 
-export type NativeTitlebarAction =
-  | "open-in"
-  | "environment"
-  | "bottom-panel"
-  | "right-dock"
-  | "sidebar";
+export type NativeTitlebarAction = "environment" | "bottom-panel" | "right-dock" | "sidebar";
 
 export function assertNativeWindowMoved(
   before: NativeWindowSnapshot,
@@ -67,11 +61,9 @@ export function assertNativeTitlebarActionResult(
         ? labels.includes("Close Right sidebar")
         : action === "sidebar"
           ? labels.includes("Hide sidebar")
-          : action === "open-in"
-            ? after.elements.some((element) => element.role === "AXMenuItem")
-            : after.elements.some(
-                (element) => element.role === "AXDialog" && element.label === "Environment",
-              );
+          : after.elements.some(
+              (element) => element.role === "AXDialog" && element.label === "Environment",
+            );
   if (!transitioned || before === after) {
     throw new Error(`Packaged titlebar action ${action} did not change its native UI state.`);
   }
@@ -127,7 +119,7 @@ export function assertNativeTitlebarTargetsInRail(
  * 2. Open a Code thread with Environment, bottom panel, and dock actions
  *    visible, then capture `get_window_state` as JSON.
  * 3. Pass that JSON here. The script fails before any click if a target sits
- *    outside the compact native title rail; then perform the five CuaDriver
+ *    outside the compact native title rail; then perform the four CuaDriver
  *    pixel clicks and inspect each post-action snapshot for the state change.
  *    The click pass is the part that catches a covered control — geometry
  *    alone cannot see renderer stacking.
@@ -160,20 +152,14 @@ async function main(): Promise<void> {
     snapshot,
     await readSnapshot(resolve(evidenceDirectory, "after-drag.json")),
   );
-  for (const action of [
-    "open-in",
-    "environment",
-    "bottom-panel",
-    "right-dock",
-    "sidebar",
-  ] as const) {
+  for (const action of ["environment", "bottom-panel", "right-dock", "sidebar"] as const) {
     assertNativeTitlebarActionResult(
       snapshot,
       await readSnapshot(resolve(evidenceDirectory, `after-${action}.json`)),
       action,
     );
   }
-  console.log("Packaged titlebar interactions passed: drag and five native actions changed state.");
+  console.log("Packaged titlebar interactions passed: drag and four native actions changed state.");
 }
 
 async function readSnapshot(path: string): Promise<NativeWindowSnapshot> {

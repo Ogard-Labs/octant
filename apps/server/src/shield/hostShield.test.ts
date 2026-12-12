@@ -1,4 +1,9 @@
-import type { CodeThread, ProviderModelId, WorkThread } from "@octant/contracts";
+import type {
+  CodeThread,
+  ProviderInstanceId,
+  ProviderModelId,
+  WorkThread,
+} from "@octant/contracts";
 import type { ProviderDriver } from "@octant/provider-sdk/driver";
 import type { ShieldCall } from "@octant/domain/shield-judge-policy";
 import { describe, expect, it, vi } from "vitest";
@@ -100,6 +105,80 @@ describe("Octant Shield as the host wires it", () => {
     }
   });
 
+  it("reviews a helper that recorded Shield as it would the Full access parent at Auto", async () => {
+    const atFull = thread({ executionPolicy: "full-access", autoApprove: false });
+    const shield = hostShieldWith(atFull);
+    const request = { threadId, call: command("git status"), boundRoot: "/Users/dev/app" };
+    expect(await shield.review({ ...request, asAuto: true })).toMatchObject({ verdict: "allow" });
+    expect(await shield.review(request)).toBeUndefined();
+    expect(shield.reviewsAsAuto(threadId)).toBe(true);
+    // A helper's runtime carries no reviewer of the provider's own, so the
+    // person's "provider's own" choice means Shield for it, as on a provider
+    // without one.
+    for (const chosen of [undefined, "provider", "octant-shield"] as const) {
+      const providerOwn = hostShieldWith(atFull, {
+        providerCapabilities: () => ({ harnessAutoReview: "supported" }),
+        chosenReviewer: () => chosen,
+      });
+      expect(providerOwn.reviewsAsAuto(threadId)).toBe(true);
+      expect(await providerOwn.review({ ...request, asAuto: true })).toMatchObject({
+        verdict: "allow",
+      });
+    }
+    // Where Shield cannot run, no helper keeps it.
+    const unreachable = hostShieldWith(atFull, { routesApprovals: () => false });
+    expect(unreachable.reviewsAsAuto(threadId)).toBe(false);
+  });
+
+  it("judges a helper's reviewer on the helper's own runtime, not the parent's", async () => {
+    const atFull = thread({ executionPolicy: "full-access", autoApprove: false });
+    const helperRuntime = {
+      providerInstanceId: "00000000-0000-4000-8000-0000000000e7" as ProviderInstanceId,
+      modelId: "small-model" as ProviderModelId,
+    };
+    const request = {
+      threadId,
+      call: command("git status"),
+      boundRoot: "/Users/dev/app",
+      asAuto: true as const,
+      runtime: helperRuntime,
+    };
+    // Shield can run on the helper's runtime only: the parent's would refuse.
+    const onHelperOnly = hostShieldWith(atFull, {
+      routesApprovals: (id) => String(id) === helperRuntime.providerInstanceId,
+    });
+    expect(onHelperOnly.reviewsAsAuto(threadId)).toBe(false);
+    expect(onHelperOnly.reviewsAsAuto(threadId, helperRuntime)).toBe(true);
+    expect(await onHelperOnly.review(request)).toMatchObject({ verdict: "allow" });
+    // Shield can run on the parent's runtime only: the helper's cannot be reviewed.
+    const onParentOnly = hostShieldWith(atFull, {
+      routesApprovals: (id) => String(id) !== helperRuntime.providerInstanceId,
+    });
+    expect(onParentOnly.reviewsAsAuto(threadId)).toBe(true);
+    expect(onParentOnly.reviewsAsAuto(threadId, helperRuntime)).toBe(false);
+    expect(await onParentOnly.review(request)).toBeUndefined();
+  });
+
+  it("answers a helper of an Auto parent whose reviewer is the provider's own, which the helper's session lacks", async () => {
+    const shield = hostShieldWith(thread(), {
+      providerCapabilities: () => ({ harnessAutoReview: "supported" }),
+      chosenReviewer: () => "provider",
+    });
+    const request = { threadId, call: command("git status"), boundRoot: "/Users/dev/app" };
+    // The parent's own prompts stay with the provider's reviewer.
+    expect(await shield.review(request)).toBeUndefined();
+    // Its helper's prompts reach Shield rather than the person.
+    expect(
+      await shield.review({
+        ...request,
+        runtime: {
+          providerInstanceId: providerInstanceId as ProviderInstanceId,
+          modelId: "big-model" as ProviderModelId,
+        },
+      }),
+    ).toMatchObject({ verdict: "allow" });
+  });
+
   it("leaves a provider's own reviewer in place by default", async () => {
     const shield = hostShieldWith(thread(), {
       providerCapabilities: () => ({ harnessAutoReview: "supported" }),
@@ -111,6 +190,13 @@ describe("Octant Shield as the host wires it", () => {
 
   it("follows the running turn's narrowed posture, not only the stored one", async () => {
     const shield = hostShieldWith(thread(), { readTurnExecutionPolicy: () => "plan" });
+    expect(
+      await shield.review({ threadId, call: command("git status"), boundRoot: "/Users/dev/app" }),
+    ).toBeUndefined();
+  });
+
+  it("follows a routine turn's own Ask first, not its thread's Auto", async () => {
+    const shield = hostShieldWith(thread(), { readTurnAutoApprove: () => false });
     expect(
       await shield.review({ threadId, call: command("git status"), boundRoot: "/Users/dev/app" }),
     ).toBeUndefined();

@@ -1,7 +1,8 @@
 import type { WhatsNewController } from "../settings/useWhatsNewAfterUpdate";
+import { couldNotDo } from "../shell/windowNotice";
 import type { ContextHealth } from "@octant/contracts/context";
 import type { OctantMode } from "@octant/contracts/modes";
-import type { ProjectId } from "@octant/contracts/projects";
+import { decodeProjectId, type ProjectId } from "@octant/contracts/projects";
 import { decodeChatThreadId, type ChatThreadId } from "@octant/contracts/chat";
 import { decodeCodeThreadId, type CodeThreadId } from "@octant/contracts/code";
 import { decodeWorkThreadId } from "@octant/contracts";
@@ -9,7 +10,7 @@ import { decodePersonMemoryCommand } from "@octant/contracts/person-memory";
 import type { EnvironmentSelection } from "@octant/client-runtime/environment-selection";
 import type { PersonMemoryClient } from "@octant/client-runtime/person-memory-client";
 import { LOCAL_HOST_ID } from "@octant/contracts/host";
-import { memo, useCallback, useMemo, useState } from "react";
+import { memo, useCallback, useMemo, useRef, useState, type ReactNode } from "react";
 import type {
   ChatController,
   ChatThreadRestOutcome,
@@ -31,6 +32,8 @@ import {
   SidebarRowPropertiesContext,
 } from "../shell/sidebarRowProperties";
 import { ProjectSidebarSection } from "../projects/ProjectSidebarSection";
+import { isScratchProject } from "../projects/scratchProject";
+import { coordinatorThreads } from "../code/coordinatorWorkerListing";
 import { useServerCodeProjects } from "../projects/serverProjectEntries";
 import { ServerProjectsSidebarGroup } from "../projects/ServerProjectsSidebarGroup";
 import { PairedComputersSidebarGroup } from "../projects/PairedComputersSidebarGroup";
@@ -38,10 +41,7 @@ import type { FederatedReadItem } from "@octant/client-runtime/host-federation-m
 import type { PairedComputerThreadPayload } from "@octant/client-runtime/paired-computer-reads";
 import type { ThreadRowActions } from "../projects/ThreadRowMenu";
 import type { useProjectController } from "../projects/useProjectController";
-import {
-  isThreadBoardAvailable,
-  resolveSidebarDestinationContributions,
-} from "../shell/contributionRegistry";
+import { resolveSidebarDestinationContributions } from "../shell/contributionRegistry";
 import { describeChord } from "@octant/domain";
 import { isApplePlatform } from "../platform";
 import { useFirstPartyPluginsEffective } from "../shell/firstPartyPluginsEffective";
@@ -63,8 +63,7 @@ import type { projectThreadsAccessForMode } from "../shell/shellModeRouting";
 import { ShellSidebar, type ShellSidebarProps } from "../shell/ShellSidebar";
 import { resolveRailPins } from "../shell/SidebarRail";
 import { useRailPinSetter } from "../shell/useRailPinSetter";
-import type { countSidebarTiles } from "../shell/sidebarTileCounts";
-import { githubPullRequestUrl } from "../threadBoard/githubPullRequestUrl";
+import { githubPullRequestUrl, projectRepositoryHost } from "../threadBoard/githubPullRequestUrl";
 import { exportThreadBundle, type resolveThreadExportClient } from "../thread/threadExport";
 import { ThreadVideoArchiveConfirmation } from "../thread/ThreadVideoArchiveConfirmation";
 import type { ThreadVideoArchiveDownload } from "@octant/contracts/thread-export";
@@ -82,6 +81,8 @@ import type { ShellNavigationModel } from "./shellNavigationModel";
 type ProjectController = ReturnType<typeof useProjectController>;
 
 export interface SidebarContainerProps {
+  /** New thread's kept drafts, for the sidebar to list. */
+  readonly drafts?: ReactNode;
   /** False when the Zen plugin is off: the profile menu offers no Zen row. */
   readonly zenEnabled: boolean;
   readonly actions: Pick<
@@ -91,10 +92,11 @@ export interface SidebarContainerProps {
     | "completeChatThread"
     | "completeCodeFollowUp"
     | "completeCodeThread"
-    | "createChat"
     | "editCodeThreadCoordinatorBounds"
     | "enterZen"
     | "handleSelectVisibleMode"
+    | "setCoordinatorFilter"
+    | "startNewCoordinator"
     | "markChatThreadRead"
     | "markCodeFollowUp"
     | "markCodeThreadDone"
@@ -106,7 +108,8 @@ export interface SidebarContainerProps {
     | "openArtifactLibrary"
     | "openAutomationCenter"
     | "openCoordinatorDraftInProject"
-    | "openDraftInActiveProject"
+    | "startNewThread"
+    | "startNewThreadDraft"
     | "openDraftInProject"
     | "openGithubIssues"
     | "openHome"
@@ -118,14 +121,11 @@ export interface SidebarContainerProps {
     | "openProjectCreate"
     | "openProjects"
     | "openPullRequests"
-    | "openReview"
     | "openSelectedProject"
     | "openSearchResult"
     | "openSettings"
-    | "openSidebarList"
     | "openSkillsSettings"
     | "openThreadBoard"
-    | "openThreadSearch"
     | "openTodos"
     | "pinChatThreadInPane"
     | "pinCodeThreadInPane"
@@ -134,6 +134,7 @@ export interface SidebarContainerProps {
     | "reopenChatThread"
     | "reopenCodeThread"
     | "requestMoveToProject"
+    | "requestPromoteScratchProject"
     | "retryActiveModeThreads"
     | "retryChat"
     | "retryProjects"
@@ -153,7 +154,7 @@ export interface SidebarContainerProps {
     | "setProjectArchived"
     | "setProjectColor"
     | "setCodeThreadPin"
-    | "setThreadExportNotice"
+    | "setWindowNotice"
     | "snoozeChatThread"
     | "snoozeCodeThread"
     | "threadRestRow"
@@ -165,6 +166,7 @@ export interface SidebarContainerProps {
   readonly activeChatThreadId?: ChatThreadId;
   readonly activeCodeThreadId?: CodeThreadId;
   readonly activeMode: OctantMode;
+  readonly coordinatorFilter: boolean;
   readonly activeProjectId?: ProjectId;
   readonly activeSidebarDestination?: SidebarNavigationDescriptorId;
   /** Whether Home's page is open over the workspace. */
@@ -219,7 +221,6 @@ export interface SidebarContainerProps {
   readonly sidebarRailBeside: boolean;
   /** The update card at the sidebar's foot; the rail never draws it. */
   readonly whatsNew: WhatsNewController;
-  readonly sidebarTileCounts: ReturnType<typeof countSidebarTiles>;
   readonly threadErrorMessage?: string;
   readonly threadExportClient: ReturnType<typeof resolveThreadExportClient>;
   readonly threadHandOffClient: ReturnType<typeof resolveThreadHandOffClient>;
@@ -231,7 +232,7 @@ export interface SidebarContainerProps {
 }
 
 /**
- * The left sidebar: mode buttons, count tiles, destinations, the Project tree
+ * The left sidebar: its two-row head, destinations, the Project tree
  * with its thread rows, and the profile row. It reads the shell's navigation
  * model and primitives, never a controller, so a streaming turn that moves
  * only a transcript leaves it alone; a row's menu acts through the shell's
@@ -289,7 +290,6 @@ export const SidebarContainer = memo(function SidebarContainer(props: SidebarCon
     sidebarRailBeside,
     homeActive,
     whatsNew,
-    sidebarTileCounts,
     threadErrorMessage,
     threadExportClient,
     threadHandOffClient,
@@ -299,16 +299,14 @@ export const SidebarContainer = memo(function SidebarContainer(props: SidebarCon
     workspace,
   } = props;
   const {
-    createChat,
     enterZen,
-    handleSelectVisibleMode,
     openAgentsCenter,
     openArchive,
     openArtifactLibrary,
     openAutomationCenter,
-    openDraftInActiveProject,
     openDraftInProject,
     openImageLibrary,
+    startNewThreadDraft,
     openHome,
     openInbox,
     openTodos,
@@ -316,12 +314,9 @@ export const SidebarContainer = memo(function SidebarContainer(props: SidebarCon
     openProjectContextHealth,
     openProjectCreate,
     openProjects,
-    openReview,
     openSelectedProject,
     openSettings,
-    openSidebarList,
     openSkillsSettings,
-    openThreadSearch,
     renameCodeThread,
     retryActiveModeThreads,
     retryChat,
@@ -371,6 +366,9 @@ export const SidebarContainer = memo(function SidebarContainer(props: SidebarCon
   // the chat thread-actions menu applies. A rest command runs from a row,
   // which has nowhere of its own to report a refusal, so the host's answer
   // reads where thread notices already appear.
+  const allProjectsRef = useRef(allProjects);
+  allProjectsRef.current = allProjects;
+
   const rowActions = useMemo(() => {
     const exportThreadFromRow = (
       mode: OctantMode,
@@ -378,11 +376,15 @@ export const SidebarContainer = memo(function SidebarContainer(props: SidebarCon
       const client = threadExportClient;
       if (client === undefined) return undefined;
       return (threadId, title) => {
-        actions.setThreadExportNotice(`Exporting ${title}…`);
+        actions.setWindowNotice({
+          title: "Exporting thread",
+          detail: `Exporting ${title}…`,
+        });
         void exportThreadBundle(client, { mode, threadId, title }).then((result) => {
-          if (typeof result === "string") actions.setThreadExportNotice(result);
+          if (typeof result === "string")
+            actions.setWindowNotice({ title: "Thread export", detail: result });
           else {
-            actions.setThreadExportNotice(undefined);
+            actions.setWindowNotice(undefined);
             setArchive(result);
           }
         });
@@ -394,9 +396,16 @@ export const SidebarContainer = memo(function SidebarContainer(props: SidebarCon
       const client = threadHandOffClient;
       if (client === undefined) return undefined;
       return (threadId, title) => {
-        actions.setThreadExportNotice(`Writing the hand-off document for ${title}…`);
+        actions.setWindowNotice({
+          title: "Hand-off document",
+          detail: `Writing the hand-off document for ${title}…`,
+        });
         void handOffThread(client, { mode, threadId }).then((outcome) => {
-          actions.setThreadExportNotice(threadHandOffMessage(outcome));
+          actions.setWindowNotice({
+            title: "Hand-off document",
+            detail: threadHandOffMessage(outcome),
+            tone: outcome.kind === "handed-off" ? "success" : "warning",
+          });
           if (outcome.kind === "handed-off") {
             actions.noteHandedOffDocument(mode, threadId, outcome.canvasId);
           }
@@ -407,7 +416,7 @@ export const SidebarContainer = memo(function SidebarContainer(props: SidebarCon
     // command palette and with rows dragged within the sidebar.
     const rest = threadRestRowActions(actions);
     const noteChatThreadRest = (outcome: ChatThreadRestOutcome): void => {
-      if (outcome.status === "refused") actions.setThreadExportNotice(outcome.message);
+      if (outcome.status === "refused") actions.setWindowNotice(couldNotDo(outcome.message));
     };
     const leaveNoTraceFromRow = (mode: OctantMode): Pick<ThreadRowActions, "onLeaveNoTrace"> => {
       const client = personMemoryClient;
@@ -428,12 +437,16 @@ export const SidebarContainer = memo(function SidebarContainer(props: SidebarCon
           }
           void client.change(command).then(
             (result) =>
-              actions.setThreadExportNotice(
+              actions.setWindowNotice(
                 result.kind === "person-memory"
-                  ? `${title} leaves no trace in memory. Undo it in Settings › Memory.`
-                  : result.message,
+                  ? {
+                      title: "Leaves no trace",
+                      detail: `${title} leaves no trace in memory. Undo it in Settings › Memory.`,
+                      tone: "success",
+                    }
+                  : couldNotDo(result.message),
               ),
-            () => actions.setThreadExportNotice("Memory could not be changed."),
+            () => actions.setWindowNotice(couldNotDo("Memory could not be changed.")),
           );
         },
       };
@@ -462,7 +475,10 @@ export const SidebarContainer = memo(function SidebarContainer(props: SidebarCon
       ...codeThreadCoordinatorActions(actions),
       onOpenPullRequest: actions.selectProjectPullRequestIdentity,
       onOpenPullRequestOnGithub: (identity) => {
-        const url = githubPullRequestUrl(identity);
+        const url = githubPullRequestUrl(
+          identity,
+          projectRepositoryHost(allProjectsRef.current, identity.projectId),
+        );
         if (url !== undefined) openExternalUrl(hostBridge, url);
       },
       onMoveToProject: (threadId, title, projectId) => {
@@ -508,6 +524,13 @@ export const SidebarContainer = memo(function SidebarContainer(props: SidebarCon
           expectedVersion,
           wake,
         })),
+      onSetCoordinatorWake: (threadId, wake) =>
+        void actions.runWorkRestCommand(threadId, (expectedVersion) => ({
+          kind: "set-work-thread-coordinator-wake",
+          threadId: decodeWorkThreadId(threadId),
+          expectedVersion,
+          wake,
+        })),
       onPinInPane: actions.pinWorkThreadInPane,
       onAttachAsContext: (threadId) => {
         void deliverComposerThreadDrop({ threadId });
@@ -515,6 +538,23 @@ export const SidebarContainer = memo(function SidebarContainer(props: SidebarCon
       onMoveToProject: (threadId, title, projectId) => {
         if (projectId !== undefined) setMoveRequest({ mode: "work", threadId, title, projectId });
       },
+      onTurnIntoProject: (_threadId, title, projectId) => {
+        if (projectId === undefined) return;
+        const project = allProjectsRef.current.find(
+          (candidate) => String(candidate.id) === projectId && isScratchProject(candidate),
+        );
+        if (project !== undefined) {
+          actions.requestPromoteScratchProject({
+            projectId: decodeProjectId(projectId),
+            threadTitle: title,
+          });
+        }
+      },
+      canTurnIntoProject: (_threadId, projectId) =>
+        projectId !== undefined &&
+        allProjectsRef.current.some(
+          (candidate) => String(candidate.id) === projectId && isScratchProject(candidate),
+        ),
     };
     return { chat, code, work };
   }, [
@@ -535,7 +575,9 @@ export const SidebarContainer = memo(function SidebarContainer(props: SidebarCon
     () =>
       allProjects.filter(
         (project) =>
-          (project.type === "chat" || project.type === "work") && project.lifecycle === "active",
+          (project.type === "chat" || project.type === "work") &&
+          project.lifecycle === "active" &&
+          !isScratchProject(project),
       ),
     [allProjects],
   );
@@ -548,7 +590,7 @@ export const SidebarContainer = memo(function SidebarContainer(props: SidebarCon
   const railPinnedProjects = useMemo(() => {
     return resolveRailPins(
       railPinnedSetting,
-      allProjects.filter((project) => project.lifecycle === "active"),
+      allProjects.filter((project) => project.lifecycle === "active" && !isScratchProject(project)),
     );
   }, [allProjects, railPinnedSetting]);
   // The Project list starts empty and is replaced wholesale on each load, so
@@ -557,7 +599,11 @@ export const SidebarContainer = memo(function SidebarContainer(props: SidebarCon
   const completeProjectIds = useMemo(
     () =>
       projectStatus === "ready"
-        ? new Set<string>(allProjects.map((project) => project.id))
+        ? new Set<string>(
+            allProjects
+              .filter((project) => !isScratchProject(project))
+              .map((project) => project.id),
+          )
         : undefined,
     [projectStatus, allProjects],
   );
@@ -570,7 +616,9 @@ export const SidebarContainer = memo(function SidebarContainer(props: SidebarCon
     () =>
       allProjects.filter(
         (project) =>
-          (project.type === "chat" || project.type === "work") && project.lifecycle !== "active",
+          (project.type === "chat" || project.type === "work") &&
+          project.lifecycle !== "active" &&
+          !isScratchProject(project),
       ),
     [allProjects],
   );
@@ -670,7 +718,10 @@ export const SidebarContainer = memo(function SidebarContainer(props: SidebarCon
     minLength: 2,
   });
   const searchProjects = useMemo(
-    () => allProjects.map((project) => ({ id: String(project.id), name: project.name })),
+    () =>
+      allProjects
+        .filter((project) => !isScratchProject(project))
+        .map((project) => ({ id: String(project.id), name: project.name })),
     [allProjects],
   );
   const buildSearchResults = useSidebarSearchBuilder(sidebarFilterQuery.trim() !== "");
@@ -776,13 +827,17 @@ export const SidebarContainer = memo(function SidebarContainer(props: SidebarCon
         onClose={() => setArchive(undefined)}
         onDownload={() => {
           setArchive(undefined);
-          actions.setThreadExportNotice("Started the thread archive download.");
+          actions.setWindowNotice({
+            title: "Download started",
+            detail: "Started the thread archive download.",
+            tone: "success",
+          });
         }}
       />
       <ShellSidebar
-        {...(hostBridge?.applicationIdentity === undefined
-          ? {}
-          : { applicationIdentity: hostBridge.applicationIdentity })}
+        drafts={props.drafts}
+        onSelectMode={actions.handleSelectVisibleMode}
+        onNewCoordinator={actions.startNewCoordinator}
         {...(activeSidebarDestination === undefined
           ? {}
           : { activeDestination: activeSidebarDestination })}
@@ -807,7 +862,7 @@ export const SidebarContainer = memo(function SidebarContainer(props: SidebarCon
           ? {
               chatNavigation: {
                 actions: {
-                  "new-chat": createChat,
+                  "new-chat": () => startNewThreadDraft("chat"),
                   inbox: openInbox,
                   todos: openTodos,
                   agents: openAgentsCenter,
@@ -823,7 +878,7 @@ export const SidebarContainer = memo(function SidebarContainer(props: SidebarCon
           ? {
               codeNavigation: {
                 actions: {
-                  "new-code-thread": () => openDraftInActiveProject("code"),
+                  "new-code-thread": actions.startNewThread,
                   inbox: openInbox,
                   todos: openTodos,
                   agents: openAgentsCenter,
@@ -841,7 +896,7 @@ export const SidebarContainer = memo(function SidebarContainer(props: SidebarCon
           ? {
               workNavigation: {
                 actions: {
-                  "new-work-thread": () => openDraftInActiveProject("work"),
+                  "new-work-thread": () => startNewThreadDraft("work"),
                   inbox: openInbox,
                   todos: openTodos,
                   agents: openAgentsCenter,
@@ -860,26 +915,13 @@ export const SidebarContainer = memo(function SidebarContainer(props: SidebarCon
         onOpenArchive={openArchive}
         navigatorAvailable={navigatorAvailable}
         navigatorRail={navigatorRail}
-        onOpenSearch={openThreadSearch}
         onOpenNavigator={openNavigator}
         onOpenSettings={(deepLink) => void openSettings(deepLink)}
         {...(props.zenEnabled ? { onOpenZen: () => void enterZen() } : {})}
         onRetryChat={() => void retryChat()}
-        onSelectMode={handleSelectVisibleMode}
         {...(githubIssuesReadAvailable ? { githubIssuesReadAvailable: true } : {})}
         inboxCount={inboxCount}
         todosCount={todosCount}
-        countTiles={{
-          ...sidebarTileCounts,
-          // Chat has no board (and a switched-off Board plugin has none), so its Running tile opens the Activity feed,
-          // where running threads lead.
-          ...(activeMode === "chat" ||
-          !isThreadBoardAvailable(activeMode, firstPartyPluginsEffective)
-            ? { onOpenRunning: () => openSidebarList("activity") }
-            : {}),
-          onOpenReview: openReview,
-          onOpenDone: () => openSidebarList("completed"),
-        }}
         {...(sidebarRail || sidebarRailBeside
           ? {
               railPins: {
@@ -948,6 +990,15 @@ export const SidebarContainer = memo(function SidebarContainer(props: SidebarCon
                 >
                   <ProjectSidebarSection
                     projectViewsEnabled
+                    coordinatorFilter={
+                      activeMode === "code"
+                        ? {
+                            active: props.coordinatorFilter,
+                            onChange: actions.setCoordinatorFilter,
+                          }
+                        : undefined
+                    }
+                    statusHeadings={settings.sidebarListHeadings === true}
                     projectViewsMode={activeMode === "code" ? "code" : "work"}
                     projectViewSwitcherPresentation={settings.projectViewSwitcherPresentation}
                     onProjectViewSwitcherPresentationChange={(presentation) =>
@@ -1139,7 +1190,10 @@ export const SidebarContainer = memo(function SidebarContainer(props: SidebarCon
                       onOpenProject={(projectId) => void openDraftInProject(projectId)}
                       onSelectThread={selectCodeThread}
                       projects={serverCodeProjects}
-                      threads={codeSidebarThreads.map(withProviderMark)}
+                      threads={(props.coordinatorFilter
+                        ? coordinatorThreads(codeSidebarThreads)
+                        : codeSidebarThreads
+                      ).map(withProviderMark)}
                     />
                   ) : null}
                   {activeMode === "code" &&

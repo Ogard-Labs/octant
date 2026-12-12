@@ -2,11 +2,12 @@ import { nativeFolderTransfer } from "../../composer/folderDrop.test-fixture";
 import { decodeProviderInstance, decodeProviderModelId } from "@octant/contracts";
 import { decodeExtensionSelection } from "@octant/contracts/extensions";
 import type { PickerGroup } from "@octant/domain";
-import { fireEvent, render, screen, waitFor, within } from "@testing-library/react";
+import { fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { act, useState } from "react";
 import type { NewTaskCreateFromSelection } from "../../composer/useNewTaskPrompt";
 import userEvent from "@testing-library/user-event";
-import { describe, expect, it, vi } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
+import { writeComposerSendKey } from "../../composer/composerSendKey";
 import { renderToStaticMarkup } from "react-dom/server";
 import { CodeComposerAdapter, type CodeComposerSubmitInput } from "./CodeComposerAdapter";
 import type { ProjectId } from "@octant/contracts/projects";
@@ -102,6 +103,8 @@ function twoModelGroup(): PickerGroup {
 }
 
 describe("CodeComposerAdapter", () => {
+  afterEach(() => writeComposerSendKey("enter"));
+
   it("attaches a 40 KiB paste on the Code start screen as a text file", async () => {
     render(<CodeComposerAdapter {...defaultProps} />);
     const prompt = screen.getByRole("textbox", { name: "First message" });
@@ -156,8 +159,34 @@ describe("CodeComposerAdapter", () => {
     });
     expect(first?.deliveryTarget.proposedBaseBranch).toBe("development");
     expect(second?.deliveryTarget.branchIntent).not.toBe(first?.deliveryTarget.branchIntent);
-    // Both starts are listed, not just the last.
-    expect(await screen.findAllByText(/started\./)).toHaveLength(2);
+    // Both starts are listed, not just the last. The second notice can
+    // render a beat after the first is found, so wait for both.
+    await waitFor(() => expect(screen.getAllByText(/started\./)).toHaveLength(2));
+  });
+
+  it("with ⌘↩ always, ⌘⇧↩ starts the thread and stays", async () => {
+    writeComposerSendKey("mod-enter");
+    const user = userEvent.setup();
+    const onCreateThread = vi.fn((input: CodeComposerSubmitInput) => {
+      input.stay?.report({ status: "started", threadId: "thread-1" });
+      return true;
+    });
+    render(
+      <CodeComposerAdapter {...defaultProps} onCreateThread={onCreateThread} startsInBackground />,
+    );
+    const prompt = screen.getByRole("textbox", { name: "First message" });
+    await user.type(prompt, "Fix the login bug");
+    // Enter only breaks the line.
+    await user.keyboard("{Enter}");
+    expect(onCreateThread).not.toHaveBeenCalled();
+    await user.keyboard("{Meta>}{Shift>}{Enter}{/Shift}{/Meta}");
+
+    await waitFor(() => expect(onCreateThread).toHaveBeenCalledTimes(1));
+    expect(onCreateThread.mock.calls[0]?.[0]).toMatchObject({
+      prompt: "Fix the login bug",
+      stay: expect.anything(),
+    });
+    expect(prompt).toHaveValue("");
   });
 
   it("resolves semantic model branch names for ⌘↩ background starts and multi-model fan-out", async () => {
@@ -465,6 +494,36 @@ describe("CodeComposerAdapter", () => {
     expect(onSelectProvider).not.toHaveBeenCalled();
   });
 
+  it("keeps the models added beside the chosen one when the draft's composer mounts again", async () => {
+    const user = userEvent.setup();
+    const drafts = createNewTaskDrafts();
+    const group = twoModelGroup();
+    const composer = (projectId: ProjectId) => (
+      <NewTaskDraftsContext.Provider value={drafts}>
+        <NewTaskDraftScopeContext.Provider value="code:new-thread">
+          <CodeComposerAdapter
+            {...defaultProps}
+            projectId={projectId}
+            providerGroups={[group]}
+            selectedProviderInstanceId={group.instance.id}
+            selectedModelId={decodeProviderModelId("model-one")}
+            startsInBackground
+          />
+        </NewTaskDraftScopeContext.Provider>
+      </NewTaskDraftsContext.Provider>
+    );
+    const first = render(composer(defaultProps.projectId));
+    await user.click(screen.getByRole("button", { name: "Provider and model" }));
+    screen.getByRole("option", { name: "Model Two" }).focus();
+    await user.keyboard("{Shift>}{Enter}{/Shift}{Escape}");
+    expect(await screen.findByText(/Starts 2 threads/)).toBeInTheDocument();
+    first.unmount();
+
+    // The window moves the draft to another Project and its composer mounts again.
+    render(composer("00000000-0000-0000-0000-000000000002" as ProjectId));
+    expect(await screen.findByText(/Starts 2 threads/)).toBeInTheDocument();
+  });
+
   it("brings the prompt and its files back when no start created anything", async () => {
     const user = userEvent.setup();
     const onCreateThread = vi.fn((input: CodeComposerSubmitInput) => {
@@ -631,12 +690,9 @@ describe("CodeComposerAdapter", () => {
       />,
     );
     await user.click(screen.getByRole("button", { name: "Provider and model" }));
-    const effort = screen.getByRole("group", { name: "Effort level" });
-    await user.click(within(effort).getByRole("button", { name: "High" }));
-    expect(within(effort).getByRole("button", { name: "High" })).toHaveAttribute(
-      "aria-pressed",
-      "true",
-    );
+    await user.click(screen.getByRole("button", { name: /^Effort: / }));
+    await user.click(await screen.findByRole("menuitemradio", { name: "High" }));
+    expect(screen.getByRole("button", { name: "Effort: High" })).toBeVisible();
     await user.keyboard("{Escape}");
     await user.type(screen.getByRole("textbox", { name: "First message" }), "Fix search");
     await user.click(screen.getByRole("button", { name: "Create thread" }));
@@ -684,8 +740,8 @@ describe("CodeComposerAdapter", () => {
 
   it("renders composer with project and branch context", () => {
     const html = renderToStaticMarkup(<CodeComposerAdapter {...defaultProps} />);
-    expect(html).toContain("What should we work on in ");
-    expect(html).not.toContain("What should we build");
+    expect(html).toContain("What should we build in ");
+    expect(html).not.toContain("What are we building today?");
     expect(html).toContain("My Repo");
     expect(html).toContain("development");
   });
@@ -743,6 +799,35 @@ describe("CodeComposerAdapter", () => {
     });
   });
 
+  it("starts on a Project's own branch when the draft's composer remounts in another Project", async () => {
+    const drafts = createNewTaskDrafts();
+    const secondProject = "00000000-0000-0000-0000-000000000002" as ProjectId;
+    const composer = (projectId: ProjectId, baseBranch: string) => (
+      <NewTaskDraftsContext.Provider value={drafts}>
+        <NewTaskDraftScopeContext.Provider value="code:new-thread">
+          <CodeComposerAdapter {...defaultProps} baseBranch={baseBranch} projectId={projectId} />
+        </NewTaskDraftScopeContext.Provider>
+      </NewTaskDraftsContext.Provider>
+    );
+    const first = render(composer(defaultProps.projectId, "development"));
+    await waitFor(() => expect(drafts.readCodeCheckout("code:new-thread")).toBeDefined());
+    // The person picks a branch of the first Project.
+    const written = drafts.readCodeCheckout("code:new-thread");
+    if (written === undefined) throw new Error("The composer kept no checkout");
+    drafts.writeCodeCheckout("code:new-thread", {
+      ...written,
+      baseBranch: "fix/parser",
+      baseBranchChosen: true,
+      workspaceOverride: "managed-worktree",
+    });
+    first.unmount();
+
+    // The window's draft moves to another Project and its composer mounts again.
+    render(composer(secondProject, "main"));
+    expect(whereChip()).toHaveTextContent("main");
+    expect(whereChip()).not.toHaveTextContent("fix/parser");
+  });
+
   it("gives multiple draft panes distinct native anchor identities", async () => {
     vi.stubGlobal(
       "ResizeObserver",
@@ -775,13 +860,11 @@ describe("CodeComposerAdapter", () => {
 
   it("shows a caller's decision heading in place of the start screen's question", () => {
     const { rerender } = render(<CodeComposerAdapter {...defaultProps} />);
-    expect(
-      screen.getByRole("heading", { name: "What should we work on in My Repo?" }),
-    ).toBeVisible();
+    expect(screen.getByRole("heading", { name: "What should we build in My Repo?" })).toBeVisible();
     rerender(<CodeComposerAdapter {...defaultProps} heading={<h2>Review the proposal</h2>} />);
     expect(screen.getByRole("heading", { name: "Review the proposal" })).toBeVisible();
     expect(
-      screen.queryByRole("heading", { name: "What should we work on in My Repo?" }),
+      screen.queryByRole("heading", { name: "What should we build in My Repo?" }),
     ).not.toBeInTheDocument();
     expect(screen.queryByText(/just start typing/)).not.toBeInTheDocument();
   });
@@ -794,29 +877,37 @@ describe("CodeComposerAdapter", () => {
     );
   });
 
-  it("puts Project, branch, and Environment at the start of the row under the composer card", () => {
+  it("puts Project, branch, and Environment in the integrated top context strip inside the composer card", () => {
     const { container } = render(<CodeComposerAdapter {...defaultProps} hosts={twoHosts} />);
     const frame = container.querySelector(".composer");
+    const surface = container.querySelector(".thread-composer__surface");
+    const topContext = container.querySelector(".composer-top-context");
     const dock = container.querySelector(".composer-tray");
     const row = container.querySelector(".composer-row");
-    expect(
-      screen.getByRole("heading", { name: "What should we work on in My Repo?" }),
-    ).toBeVisible();
+    const actions = row?.querySelector(".composer-actions") ?? null;
+    expect(screen.getByRole("heading", { name: "What should we build in My Repo?" })).toBeVisible();
     expect(frame).not.toBeNull();
     expect(dock).not.toBeNull();
-    if (frame === null || dock === null || row === null) {
+    if (
+      frame === null ||
+      surface === null ||
+      topContext === null ||
+      dock === null ||
+      row === null ||
+      actions === null
+    ) {
       throw new Error("Composer stack is incomplete.");
     }
-    // The card holds the prompt; where the thread runs leads the row under
-    // it, before the model and the mode.
-    expect(container.querySelector(".composer-under")?.firstElementChild).toBe(dock);
-    expect(container.querySelector(".thread-composer__surface")?.contains(dock)).toBe(false);
+    // The card holds the start context strip above the prompt and the control
+    // bar below it, separating destination controls from model and approvals.
+    expect(surface.contains(dock)).toBe(true);
+    expect(topContext.contains(dock)).toBe(true);
     expect(
       dock.compareDocumentPosition(screen.getByRole("textbox", { name: "First message" })) &
-        Node.DOCUMENT_POSITION_PRECEDING,
+        Node.DOCUMENT_POSITION_FOLLOWING,
     ).toBeTruthy();
-    expect(dock.compareDocumentPosition(row) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
-    expect(row.querySelector(".host-selector")).toBeNull();
+    expect(dock.compareDocumentPosition(actions) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    expect(actions.querySelector(".host-selector")).toBeNull();
     expect(dock?.textContent).toContain("My Repo");
     expect(dock?.querySelector(".host-selector")).not.toBeNull();
     expect(dock?.querySelector(".host-selector--environment")).not.toBeNull();
@@ -1461,14 +1552,14 @@ describe("CodeComposerAdapter", () => {
     });
   });
 
-  it("keeps repository context on the context row above the composer", () => {
+  it("keeps repository context in the composer card's bottom control row", () => {
     const { container } = render(<CodeComposerAdapter {...defaultProps} />);
     const frame = container.querySelector(".composer");
     const dock = container.querySelector(".composer-tray");
     expect(frame).not.toBeNull();
     expect(dock).not.toBeNull();
     expect(frame?.contains(dock)).toBe(true);
-    expect(container.querySelector(".thread-composer__surface")?.contains(dock)).toBe(false);
+    expect(container.querySelector(".thread-composer__surface")?.contains(dock)).toBe(true);
     expect(dock?.closest(".composer-stack")).toBe(frame?.closest(".composer-stack"));
     expect(dock?.textContent).toContain("development");
     expect(container.querySelector('[class*="context-strip"]')).toBeNull();
@@ -2163,6 +2254,7 @@ describe("CodeComposerAdapter interactions", () => {
     const user = userEvent.setup();
     const drafts = createNewTaskDrafts();
     drafts.writeCodeCheckout("code:pane", {
+      projectId: String(defaultProps.projectId),
       baseBranch: "fix/login",
       baseBranchChosen: true,
       workspaceOverride: "managed-worktree",
@@ -2373,7 +2465,10 @@ describe("CodeComposerAdapter interactions", () => {
         "Runs on this computer's files; a Project on a server runs on the Octant Harness, or on a runtime that runs on the server itself.",
       );
       await user.click(screen.getByRole("button", { name: "Provider and model" }));
-      await user.click(screen.getByRole("option", { name: "Local Codex" }));
+      // The rail names why it cannot be chosen here, in words.
+      await user.click(
+        screen.getByRole("option", { name: "Local Codex: Not available in this thread" }),
+      );
       expect(screen.getByRole("option", { name: "Cli Model" })).toBeDisabled();
       expect(onCreateThread).not.toHaveBeenCalled();
     });

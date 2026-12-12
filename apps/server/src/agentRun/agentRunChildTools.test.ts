@@ -16,6 +16,7 @@ const deps = (
   carriesTools: () => true,
   parent: () => ({ toolConstraints: [], inPlan: false, carriesTools: true }),
   window: () => CHILD_WINDOW as never,
+  parentReadsHub: () => false,
   windowCanAnswer: () => true,
   approvals: () => ({ askTool: async () => "approved" }),
   toolAllowed: isToolAllowedByAllowlist,
@@ -50,6 +51,20 @@ describe("a child run's inherited tools", () => {
     });
     expect(resolve({ parent })).toBeDefined();
     expect(resolve({ parent }, childRun(), "octant_github")).toBeUndefined();
+  });
+
+  it("reads hub members only where the parent's turn does on the child's own window", () => {
+    const asked: string[] = [];
+    const host = resolve({
+      parentReadsHub: (_run, windowId) => {
+        asked.push(String(windowId));
+        return true;
+      },
+    });
+    expect(host?.parentReadsHub()).toBe(true);
+    expect(asked).toEqual([CHILD_WINDOW]);
+    expect(resolve({ window: () => undefined })?.parentReadsHub()).toBe(false);
+    expect(resolve()?.parentReadsHub()).toBe(false);
   });
 
   it("works in the child's own folder under the child's own identity", () => {

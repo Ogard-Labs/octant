@@ -130,6 +130,55 @@ async function compare(
   );
 }
 
+/**
+ * The page's requests still on their way, and a wait for none to be. A part
+ * that loads after the window (the rail's usage ring, the composer's Add menu)
+ * is asked for once its scene has drawn, and the scene's own settling waits a
+ * few frames, not for that answer. On a busy runner the answer came after the
+ * picture: one run drew the face with its ring and the Add menu's button, the
+ * next drew neither, 930 pixels apart, on code nothing had changed.
+ */
+function trackLoading(page: Page): { readonly quiet: (shotName: string) => Promise<void> } {
+  const pending = new Set<string>();
+  let serial = 0;
+  const keys = new WeakMap<object, string>();
+  page.on("request", (request) => {
+    const key = `${String((serial += 1))} ${request.url()}`;
+    keys.set(request, key);
+    pending.add(key);
+  });
+  const ended = (request: object) => {
+    const key = keys.get(request);
+    if (key !== undefined) pending.delete(key);
+  };
+  page.on("requestfinished", ended);
+  page.on("requestfailed", ended);
+  // Two frames: what an answer that just arrived needs to be drawn, and to ask
+  // for the next part if it has one.
+  const frames = () =>
+    page.evaluate(
+      () =>
+        new Promise<void>((done) =>
+          requestAnimationFrame(() => requestAnimationFrame(() => done())),
+        ),
+    );
+  return {
+    quiet: async (shotName) => {
+      const deadline = Date.now() + 30_000;
+      let calm = 0;
+      while (calm < 2) {
+        await frames();
+        calm = pending.size === 0 ? calm + 1 : 0;
+        if (calm < 2 && Date.now() > deadline) {
+          throw new Error(
+            `${shotName} was still loading ${[...pending].map((key) => key.replace(/^\d+ /, "")).join(", ")}`,
+          );
+        }
+      }
+    },
+  };
+}
+
 it.runIf(process.env.OCTANT_VISUAL_CHECK === "1")(
   "draws the key screens the way their baselines say",
   { timeout: 610_000 },
@@ -204,7 +253,9 @@ it.runIf(process.env.OCTANT_VISUAL_CHECK === "1")(
           new URL(route.request().url()).origin === origin ? route.continue() : route.abort(),
         );
         const warmPage = await warm.newPage();
-        await warmPage.goto(`${origin}/visual-check.html?scene=new-thread&scheme=dark`);
+        await warmPage.goto(`${origin}/visual-check.html?scene=new-thread&scheme=dark`, {
+          timeout: 60_000,
+        });
         await warmPage.waitForSelector("html[data-visual-ready='true']", { timeout: 60_000 });
         await verifyPairedDraftPurge(warmPage);
       } finally {
@@ -249,8 +300,12 @@ it.runIf(process.env.OCTANT_VISUAL_CHECK === "1")(
               );
               const page = await context.newPage();
               page.on("pageerror", (error) => shotFailures.push(`${shot.name}: ${error.message}`));
+              const loading = trackLoading(page);
+              // Four workers share one Vite dev server on CI; a cold chunk transform can push
+              // load past Playwright's 30 s default (observed on home-empty in shard 4/4).
               await page.goto(
                 `${origin}/visual-check.html?scene=${shot.scene}&scheme=${shot.scheme}`,
+                { timeout: 60_000 },
               );
               // The bare timeout named neither the picture nor why its scene never
               // settled, and a scene step that throws while finishing shows only
@@ -266,6 +321,7 @@ it.runIf(process.env.OCTANT_VISUAL_CHECK === "1")(
                     { cause: error },
                   );
                 });
+              await loading.quiet(shot.name);
               const actual = await page.screenshot({ animations: "disabled", caret: "hide" });
               const baselinePath = resolve(baselineDir, `${shot.name}.png`);
               const actualPath = resolve(artifacts, `${shot.name}.actual.png`);

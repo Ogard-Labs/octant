@@ -1,0 +1,48 @@
+import { CodeOverview } from "../code/CodeOverview";
+import { ProjectOverview } from "../projects/ProjectOverview";
+import { CODE_PROJECT, codeProjectClient } from "./fixtures";
+import { PROJECT_PAGE_AVAILABILITY, PROJECT_PAGE_CONTROLLER } from "./projectPageFixtures";
+
+/**
+ * A Code Project's own page as the window draws it: the Project named in the
+ * pane's header with the switch between its views, then the page under it.
+ */
+
+const noop = (): void => undefined;
+const accepted = async (): Promise<boolean> => true;
+
+const PROJECT_CLIENT = codeProjectClient();
+
+export function ProjectPageScene() {
+  if (CODE_PROJECT.type !== "code") return null;
+  return (
+    <ProjectOverview
+      availability={PROJECT_PAGE_AVAILABILITY}
+      codeOverview={
+        <CodeOverview
+          controller={PROJECT_PAGE_CONTROLLER}
+          onNewThread={noop}
+          onOpenThread={noop}
+          projectId={CODE_PROJECT.id}
+          projectName={CODE_PROJECT.name}
+          projectRoot={CODE_PROJECT.binding.canonicalRoot}
+          showQuickStart={false}
+        />
+      }
+      onActionsChange={accepted}
+      onAgentMemoryWritesChange={accepted}
+      onArchive={noop}
+      onAutoReviewerChange={accepted}
+      onBrandKitChange={accepted}
+      onColorChange={accepted}
+      onCrossProjectThreadReadsChange={accepted}
+      onNewThread={noop}
+      onPermissionModeChange={accepted}
+      onProviderPolicyChange={accepted}
+      onRelink={accepted}
+      onRename={accepted}
+      project={CODE_PROJECT}
+      projectClient={PROJECT_CLIENT}
+    />
+  );
+}

@@ -1,0 +1,39 @@
+/* Loaded with the terminal view, so a window that shows no terminal does not
+   carry it. */
+
+/* Says in one line why a clicked path opened nothing. */
+.terminal-link-notice {
+  flex: none;
+  margin: 0;
+  padding: 0 var(--oct-space-4) var(--oct-space-1);
+  background: var(--octant-terminal-well);
+  color: var(--oct-muted);
+  font-size: var(--oct-text-xs);
+}
+
+/* Under Glass, the same lifted plate as the terminal's cells and leave hint. */
+html:not([data-octant-reduced-transparency="true"])
+  .shell--material-translucent
+  .terminal-link-notice {
+  background: color-mix(in srgb, var(--octant-terminal-well), var(--octant-text-strong) 12%);
+}
+
+/* The terminal's find bar floats over the output's top right corner, above
+   the cells and the floating actions menu, which it sits beside. It keeps
+   clear of the engine's scrollbar lane (the engine's default 14px, at the end
+   of the terminal's padding): the engine stacks a showing scrollbar above
+   everything near it, and over the lane the bar's Close button took no
+   clicks until the scrollbar faded. */
+.transcript-find.terminal-find {
+  --terminal-scrollbar-lane: 14px;
+  z-index: 4;
+  top: var(--oct-space-1);
+  right: calc(var(--oct-space-4) + var(--terminal-scrollbar-lane));
+}
+
+.code-terminal-pane:has(> .code-terminal-pane__actions-menu) .transcript-find.terminal-find {
+  right: calc(
+    var(--oct-rail-button-h) + var(--oct-space-2) + var(--oct-space-1) +
+      var(--terminal-scrollbar-lane)
+  );
+}

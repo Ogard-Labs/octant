@@ -1,5 +1,6 @@
 import { Schema } from "effect";
-import { STRICT_DECODE_OPTIONS } from "./schemaPrimitives";
+import { PositiveInt, STRICT_DECODE_OPTIONS } from "./schemaPrimitives";
+import { GithubPullRequestNodeId } from "./pullRequestIdentity";
 import { UtcTimestamp } from "./events";
 
 /**
@@ -29,10 +30,19 @@ export const MAX_THREAD_WAKEUP_CRON_CHARACTERS = 128;
 /**
  * When a wake-up fires. `delay` is a single fire a number of seconds after
  * it was asked for; `cron` follows a five-field cron expression in the
- * host's local time, once or on every match until it expires.
+ * host's local time, once or on every match until it expires. A merge watch
+ * resumes once the bound pull request merges into the selected branch.
  */
 export const ThreadWakeupSchedule = Schema.Union([
   Schema.Struct({ kind: Schema.Literal("delay") }),
+  Schema.Struct({
+    kind: Schema.Literal("pull-request-merged"),
+    repository: Schema.Trimmed.check(Schema.isNonEmpty(), Schema.isMaxLength(256)),
+    number: PositiveInt,
+    baseBranch: Schema.optional(Schema.Trimmed.check(Schema.isNonEmpty(), Schema.isMaxLength(255))),
+    pullRequestId: GithubPullRequestNodeId,
+    bindingKey: Schema.NonEmptyString,
+  }),
   Schema.Struct({
     kind: Schema.Literal("cron"),
     cron: Schema.Trimmed.check(
@@ -76,7 +86,7 @@ export const ThreadWakeup = Schema.Struct({
   /** The schedule in words, as the person and the agent read it. */
   humanSchedule: Schema.Trimmed.check(Schema.isNonEmpty(), Schema.isMaxLength(256)),
   createdAt: UtcTimestamp,
-  /** The next due time while pending; the time it came due while missed. */
+  /** Scheduled due time (first observation time for a merge watch), or the time it was missed. */
   nextFireAt: UtcTimestamp,
   /** When a recurring wake-up stops on its own. */
   expiresAt: Schema.optional(UtcTimestamp),

@@ -140,6 +140,7 @@ export class SandboxRestrictionsService implements SandboxRestrictionsAuthority 
   readonly #denials = new Map<string, SandboxPolicyDenial>();
   #version = 0;
   #journalVersion = 0;
+  #cachedMachineIdentity: string | undefined;
   readonly #audit: Array<Readonly<Record<string, string | number>>> = [];
 
   constructor(dependencies: SandboxRestrictionsDependencies) {
@@ -168,18 +169,20 @@ export class SandboxRestrictionsService implements SandboxRestrictionsAuthority 
     return { path: canonical, identity: `${stat.dev}:${stat.ino}` };
   }
   #machineIdentity(): string {
+    if (this.#cachedMachineIdentity !== undefined) return this.#cachedMachineIdentity;
     const platform = this.#dependencies.platform ?? process.platform;
     const value =
       platform === "linux"
         ? readFileSync("/etc/machine-id", "utf8").trim()
         : platform === "darwin"
-          ? execFileSync("/usr/sbin/sysctl", ["-n", "kern.hostuuid"], {
-              encoding: "utf8",
-              timeout: 2000,
-            }).trim()
+          ? readCachedDarwinHostUuid()
           : this.#dependencies.hostId;
     if (value.length === 0) throw new Error("This machine's sandbox identity is unavailable.");
-    return createHash("sha256").update(`${this.#dependencies.hostId}:${value}`).digest("hex");
+    const identity = createHash("sha256")
+      .update(`${this.#dependencies.hostId}:${value}`)
+      .digest("hex");
+    this.#cachedMachineIdentity = identity;
+    return identity;
   }
   storageDirectory(): string | undefined {
     return this.#dependencies.dataDirectory;
@@ -1177,4 +1180,16 @@ export class SandboxRestrictionsService implements SandboxRestrictionsAuthority 
   revokeSession(threadId: string): void {
     this.#sessions.delete(`session:${threadId}`);
   }
+}
+
+let cachedDarwinHostUuid: string | undefined;
+
+function readCachedDarwinHostUuid(): string {
+  if (cachedDarwinHostUuid !== undefined) return cachedDarwinHostUuid;
+  const value = execFileSync("/usr/sbin/sysctl", ["-n", "kern.hostuuid"], {
+    encoding: "utf8",
+    timeout: 2000,
+  }).trim();
+  if (value.length > 0) cachedDarwinHostUuid = value;
+  return value;
 }

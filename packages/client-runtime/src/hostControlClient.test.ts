@@ -232,6 +232,27 @@ describe("createHostControlClient", () => {
     await expect(client.status()).rejects.toBeInstanceOf(HostControlClientError);
   });
 
+  it("throws the host's own words when a failure says what stopped it", async () => {
+    const said =
+      "Octant cannot read its delegation state at /Users/ada/Octant/hub/delegations.json, so it left the file as it is.";
+    const client = createHostControlClient({
+      baseUrl: "http://127.0.0.1:4100",
+      fetch: fetchReturning(500, { error: said }),
+      windowCapability: capability,
+    });
+
+    await expect(client.purgeThreads({ scope: { kind: "host" }, confirm: true })).rejects.toThrow(
+      new HostControlClientError(said),
+    );
+    await expect(
+      createHostControlClient({
+        baseUrl: "http://127.0.0.1:4100",
+        fetch: fetchReturning(500, { unexpected: true }),
+        windowCapability: capability,
+      }).status(),
+    ).rejects.toThrow("Host control request failed with status 500.");
+  });
+
   it("throws a client error when the host is still starting", async () => {
     const fetchImpl = fetchReturning(503, {
       error: "Host control is unavailable while the owner is starting.",

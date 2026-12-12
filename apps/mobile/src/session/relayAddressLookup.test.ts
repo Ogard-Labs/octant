@@ -112,3 +112,37 @@ describe("learning where a computer's hub relays", () => {
     expect(computer.asked()).toBe(2);
   });
 });
+
+describe("learning a computer's routes", () => {
+  it("keeps the addresses a connected computer says it serves", async () => {
+    const lan = "https://192.168.1.20:8443";
+    const remembered: Array<readonly [string, ReadonlyArray<string>]> = [];
+    const lookup = createRelayAddressLookup({
+      hub: {
+        slots: () => [
+          {
+            registration: { origin: ORIGIN },
+            state: { kind: "ready" },
+            bridge: {
+              connection: () => ({
+                authenticatedFetch: async (request: { readonly path: string }) =>
+                  request.path === "/api/remote/routes"
+                    ? Response.json({ origins: [ORIGIN, lan] })
+                    : Response.json({ status: "unavailable" }),
+              }),
+            },
+          },
+        ],
+        subscribe: () => () => undefined,
+      },
+      choices: createRelayChoiceStore(createInMemoryMobileHostRegistryStorage()),
+      rememberRoutes: async (origin, routes) => {
+        remembered.push([origin, routes]);
+      },
+    });
+    const stop = lookup.start();
+    await settle();
+    expect(remembered).toEqual([[ORIGIN, [ORIGIN, lan]]]);
+    stop();
+  });
+});

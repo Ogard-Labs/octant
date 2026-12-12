@@ -547,6 +547,53 @@ describe("TerminalService", () => {
     expect(bounded.mock.calls[0]?.[0].text.length).toBe(5_000);
   });
 
+  it("a window that reattaches is replayed up to its scrollback setting, not a 64 KiB tail", async () => {
+    const process = fakeProcess();
+    const service = new TerminalService({
+      port: { start: () => process },
+      inheritedEnvironment: {},
+      credentials: { resolve: async () => "private-token" },
+    });
+    await service.launch({
+      terminalId: "terminal-1",
+      shell: "/bin/zsh",
+      cwd: "/repo",
+      stateScope: "repo_test",
+      columns: 80,
+      rows: 24,
+      credentialReferences: [],
+    });
+    // 5,000 lines of 79 characters: about 390 KiB, six 64 KiB tails.
+    const lines = Array.from(
+      { length: 5_000 },
+      (_, index) => `line ${String(index).padStart(5, "0")} ${"x".repeat(68)}\n`,
+    );
+    process.emitData(lines.join(""));
+    const end = lines.join("").length;
+
+    const tail = service.readSince("terminal-1", Number.MAX_SAFE_INTEGER);
+    expect(tail.replace).toBe(true);
+    expect(tail.text.length).toBeLessThanOrEqual(64 * 1024);
+
+    const replayed = service.readSince("terminal-1", Number.MAX_SAFE_INTEGER, {
+      replayLines: 3_000,
+    });
+    expect(replayed).toMatchObject({ replace: true, characters: end });
+    expect(replayed.text).toBe(lines.slice(-3_000).join(""));
+
+    // More lines than the transcript holds replays all of it.
+    const whole = service.readSince("terminal-1", 0, { replayLines: 10_000 });
+    expect(whole.text).toBe(lines.join(""));
+
+    // A window still within its lines continues with only what it missed.
+    const near = end - lines.slice(-10).join("").length;
+    const resumed = service.readSince("terminal-1", near, { replayLines: 3_000 });
+    expect(resumed).toMatchObject({ replace: false, text: lines.slice(-10).join("") });
+    // One further back than its lines is replayed them as a replace.
+    const behind = service.readSince("terminal-1", 100, { replayLines: 3_000 });
+    expect(behind).toMatchObject({ replace: true, text: lines.slice(-3_000).join("") });
+  });
+
   it("publishes debounced redacted snapshots to terminal output observers", async () => {
     vi.useFakeTimers();
     try {

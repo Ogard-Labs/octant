@@ -17,8 +17,8 @@ export interface VideoGenerationSettingsViewProps {
 }
 
 /**
- * Video settings: the video providers, and which one a thread at Full access
- * uses when several are on, exactly as for images. Clips are billed by the
+ * Video settings: the video providers, and which one a thread uses without
+ * asking when several are on, exactly as for images. Clips are billed by the
  * provider; the price shows on each card before anything is made.
  */
 export function VideoGenerationSettingsView(props: VideoGenerationSettingsViewProps) {
@@ -42,21 +42,21 @@ export function VideoGenerationSettingsView(props: VideoGenerationSettingsViewPr
           createForm={<VideoProviderCreateForm controller={props.providerController} />}
           heading="Video providers"
           includes={isVideoProfileDriverKind}
-          note="Connect a video API and choose its models. An agent asks on a card, with the price, before it makes a clip."
+          note="Connect a video API and choose its models. Under Strict, an agent asks on a card, with the price, before it makes a clip."
         />
       )}
       {ready.length < 2 ? null : (
-        <SettingsSection title="At Full access">
+        <SettingsSection title="Used without asking">
           <div className="setgroup">
             <SettingRow
-              description="A thread at Full access whose Project keeps no choice makes clips with this profile without asking."
-              more={`It uses this profile's first model. First ready profile is ${firstReady ?? "the first one listed"} now. Below Full access the thread still asks.`}
-              label="Video profile at Full access"
+              description="A thread at Full access, or outside Strict, whose Project keeps no choice makes clips with this profile without asking."
+              more={`It uses this profile's first model. First ready profile is ${firstReady ?? "the first one listed"} now. With First ready profile, a thread outside Strict uses a ready profile the agent names before that one. A choice the Project keeps comes first, and a clip made from images always asks. Under Strict below Full access the thread asks.`}
+              label="Video profile used without asking"
               scope="host"
               settingId="video-profile-full-access"
             >
               <OctantSelectField
-                aria-label="Video profile at Full access"
+                aria-label="Video profile used without asking"
                 className="settings-view__select window-no-drag"
                 onValueChange={(value) => {
                   const { defaultProfileInstanceId: _previous, ...rest } = props.settings;

@@ -459,7 +459,7 @@
 
 .run-debug__console-lines [data-kind="stderr"],
 .run-debug__console-lines [data-kind="notice"] {
-  color: var(--oct-warn-fg);
+  color: var(--oct-fg);
 }
 
 .run-debug__console-lines [data-kind="input"],
@@ -491,7 +491,7 @@
   background: var(--oct-danger);
 }
 .code-debug-breakpoint-unresolved::before {
-  border: 1px solid var(--oct-warn);
+  border: 1px solid var(--oct-meta);
 }
 
 .code-debug-stopped::after {
@@ -499,13 +499,14 @@
   height: 0;
   border-top: 5px solid transparent;
   border-bottom: 5px solid transparent;
-  border-left: 8px solid var(--oct-warn);
+  border-left: 8px solid var(--octant-warning-text);
 }
 
-/* Monaco draws its dark theme in both app themes, so the band is the warning
-   colour over whatever the editor paints rather than a light-theme wash. */
+/* Monaco draws its dark theme in both app themes, so the band is the held
+   wash over whatever the editor paints rather than a light-theme wash: a
+   stopped program waits on the person. */
 .code-debug-stopped-line {
-  background: color-mix(in oklab, var(--oct-warn) 24%, transparent);
+  background: var(--oct-held-wash);
 }
 
 /* A deep stack is virtualized, so it scrolls in its own box rather than

@@ -88,8 +88,8 @@
 .code-file-explorer__search input {
   height: 28px;
   padding: 0 32px 0 var(--oct-space-8);
-  border-color: var(--input);
-  background: var(--oct-surface);
+  border-color: var(--oct-hairline);
+  background: var(--oct-fill-4);
 }
 
 .code-file-explorer__search-clear {
@@ -249,7 +249,20 @@
   height: 12px;
 }
 
-.code-file-explorer__entry > svg[data-file-kind="code"] {
+/* Source and config glyphs keep the muted ink, which is all of them under Mono
+   and Increased contrast; the Colour style gives each kind its hue at the end
+   of this file. */
+.code-file-explorer__entry
+  > svg:is(
+    [data-file-kind="code"],
+    [data-file-kind="typescript"],
+    [data-file-kind="javascript"],
+    [data-file-kind="data"],
+    [data-file-kind="style"],
+    [data-file-kind="shell"],
+    [data-file-kind="package"],
+    [data-file-kind="git"]
+  ) {
   color: var(--oct-muted);
 }
 
@@ -261,7 +274,7 @@
   height: 6px;
   margin-inline-start: auto;
   border-radius: var(--oct-radius-pill);
-  background: var(--oct-warn);
+  background: var(--oct-meta);
 }
 
 .code-file-explorer__mark[data-change="added"] {
@@ -449,20 +462,19 @@
 }
 
 /* Where no pane bar hosts the tabs (the bottom panel), the viewer draws the
-   same 36px row itself. */
+   same row itself: the pane header's height, no fill, its hairline inside. */
 .code-files-viewer__strip {
   display: flex;
-  height: 36px;
+  height: var(--oct-pane-header-h);
   flex: none;
   align-items: center;
   gap: var(--oct-space-1);
   padding: 0 var(--oct-space-2) 0 0;
-  background: var(--octant-sidebar-fill);
   box-shadow: inset 0 -1px 0 var(--octant-pane-line, var(--octant-border-soft));
 }
 
-/* The strip row draws the bar's background and hairline itself; the tab list
-   inside it is only the scrolling run of tabs. */
+/* The strip row draws the bar's hairline itself; the tab list inside it is
+   only the scrolling run of tabs. */
 .code-files-viewer__strip > .panel-tabs {
   min-width: 0;
   flex: 1 1 auto;
@@ -577,4 +589,32 @@
   padding-inline: var(--oct-file-inset);
   color: var(--oct-meta);
   font-size: var(--oct-text-xs);
+}
+
+/* The Files tree's glyphs take a hue by file kind, each hue paired with the
+   kind's own glyph, so colour never carries the kind alone. Under Mono, and so
+   under Increased contrast, they keep the muted ink. They load with the tree,
+   not with the Colour style's rules in colour.css, which every window loads. */
+:root[data-octant-style="colour"] .code-file-explorer svg[data-file-kind="typescript"],
+:root[data-octant-style="colour"] .code-file-explorer svg[data-file-kind="document"] {
+  color: var(--octant-palette-blue, currentColor);
+}
+:root[data-octant-style="colour"] .code-file-explorer svg[data-file-kind="javascript"] {
+  color: var(--octant-palette-yellow, currentColor);
+}
+:root[data-octant-style="colour"] .code-file-explorer svg[data-file-kind="data"],
+:root[data-octant-style="colour"] .code-file-explorer svg[data-file-kind="git"] {
+  color: var(--octant-palette-orange, currentColor);
+}
+:root[data-octant-style="colour"] .code-file-explorer svg[data-file-kind="style"] {
+  color: var(--octant-palette-purple, currentColor);
+}
+:root[data-octant-style="colour"] .code-file-explorer svg[data-file-kind="image"] {
+  color: var(--octant-palette-pink, currentColor);
+}
+:root[data-octant-style="colour"] .code-file-explorer svg[data-file-kind="shell"] {
+  color: var(--octant-palette-green, currentColor);
+}
+:root[data-octant-style="colour"] .code-file-explorer svg[data-file-kind="package"] {
+  color: var(--octant-palette-red, currentColor);
 }

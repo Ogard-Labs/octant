@@ -19,13 +19,30 @@ export function projectMarkInitials(name: string): string {
   return letters.join("").toLocaleUpperCase();
 }
 
-/** A stable hue in degrees for a Project: the same Project is the same colour on every row. */
+/**
+ * The amber and yellow band of the mark's hue circle (oklch degrees), which
+ * the mark never takes: amber means a thread is held and nothing else, and
+ * every row carries a mark. An "Octant" Project landed at an olive yellow on
+ * every row of the default list.
+ */
+export const PROJECT_MARK_EXCLUDED_HUES = { from: 50, to: 120 } as const;
+
+/**
+ * A stable hue in degrees for a Project: the same Project is the same colour
+ * on every row and across launches. A hue that falls in the amber band moves
+ * to the neighbour on its side, the warmer half to the reds and the cooler
+ * half to the greens, by the same arithmetic every time.
+ */
 export function projectMarkHue(key: string): number {
   let hash = 2166136261;
   for (const char of key) {
     hash = Math.imul(hash ^ (char.codePointAt(0) ?? 0), 16777619);
   }
-  return (hash >>> 0) % 360;
+  const hue = (hash >>> 0) % 360;
+  const { from, to } = PROJECT_MARK_EXCLUDED_HUES;
+  if (hue < from || hue >= to) return hue;
+  const half = (to - from) / 2;
+  return hue < from + half ? hue - half : hue + half;
 }
 
 /**
@@ -39,7 +56,7 @@ export function ProjectMark(props: { readonly name: string; readonly projectId?:
   const initials = projectMarkInitials(props.name);
   const neutral = (
     <span aria-hidden="true" className="project-mark" data-neutral="true">
-      <Folder aria-hidden="true" size={12} />
+      <Folder aria-hidden="true" size={16} />
     </span>
   );
   if (props.projectId === undefined || initials === "") return neutral;

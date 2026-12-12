@@ -6,7 +6,14 @@ import {
   createRemoteServerProxyClient,
   type RemoteServerProxyClient,
 } from "@octant/client-runtime/remote-server-proxy-client";
-import type { RemoteForwardOutcome, RemoteOpenMode, RemoteOpenOutcome } from "./runningServices";
+import type {
+  ActivePortForward,
+  RemoteForwardCloseOutcome,
+  RemoteForwardListOutcome,
+  RemoteForwardOutcome,
+  RemoteOpenMode,
+  RemoteOpenOutcome,
+} from "./runningServices";
 
 /** The desktop's half: it shows a granted page, and asks this window to sign its requests. */
 export interface RemoteServerLiveBridge {
@@ -26,6 +33,8 @@ export interface RemoteServerLiveBridge {
     | { readonly kind: "listening"; readonly port: number }
     | { readonly kind: "refused"; readonly message: string }
   >;
+  /** Stops a loopback port-forward listener owned by this window. */
+  readonly closeRemotePortForward?: (forwardId: string) => Promise<boolean>;
 }
 
 /** A paired computer this window reads, with what it takes to prove this device to it. */
@@ -77,6 +86,13 @@ export interface RemoteServerLiveOpener {
     host: RemoteServerLiveHost,
     target: number | RemoteServerGrantSource,
   ) => Promise<RemoteForwardOutcome>;
+  /** Lists active port forwards opened by this window on that paired computer. */
+  readonly listForwards?: (host: RemoteServerLiveHost) => Promise<RemoteForwardListOutcome>;
+  /** Stops one active port forward on that paired computer and its local listener. */
+  readonly closeForward?: (
+    host: RemoteServerLiveHost,
+    forwardId: string,
+  ) => Promise<RemoteForwardCloseOutcome>;
   /**
    * Opens a relayed server Project preview through the desktop's isolated
    * forwarder, minting a proxy session and signing every request for its grant.
@@ -116,7 +132,6 @@ export function createRemoteServerLiveOpener(
     if (held !== undefined && held.credentialKeyId === host.credentialKeyId) return held.client;
     held?.client.forget();
     const client = createRemoteServerProxyClient({
-      origin: host.origin,
       hostName: host.hostName,
       fetch: host.fetch ?? fetch,
       issueSession: host.issueSession,
@@ -126,6 +141,8 @@ export function createRemoteServerLiveOpener(
     return client;
   };
   const openRemotePortForward = bridge.openRemotePortForward;
+  const closeRemotePortForward = bridge.closeRemotePortForward;
+  const localPortsByForwardId = new Map<string, number>();
   return {
     ...(openRemotePortForward === undefined
       ? {}
@@ -141,9 +158,39 @@ export function createRemoteServerLiveOpener(
               listenerOrigin: host.origin,
               forward: opening.forward,
             });
-            return listening.kind === "refused"
-              ? listening
-              : { kind: "forwarded", localPort: listening.port };
+            if (listening.kind === "refused") {
+              await clientFor(host).closeForward(String(opening.forward.forwardId));
+              return listening;
+            }
+            localPortsByForwardId.set(String(opening.forward.forwardId), listening.port);
+            return { kind: "forwarded", localPort: listening.port };
+          },
+          listForwards: async (host: RemoteServerLiveHost): Promise<RemoteForwardListOutcome> => {
+            const listed = await clientFor(host).listForwards();
+            if (listed.status === "refused") return { kind: "refused", message: listed.message };
+            const forwards: ActivePortForward[] = listed.forwards.map((item) => {
+              const id = String(item.forwardId);
+              const localPort = localPortsByForwardId.get(id);
+              return {
+                forwardId: id,
+                remotePort: item.port,
+                ...(localPort === undefined ? {} : { localPort }),
+                expiresAt: item.expiresAt,
+                connections: item.connections,
+                ...(item.threadId === undefined ? {} : { threadId: String(item.threadId) }),
+              };
+            });
+            return { kind: "listed", forwards };
+          },
+          closeForward: async (
+            host: RemoteServerLiveHost,
+            forwardId: string,
+          ): Promise<RemoteForwardCloseOutcome> => {
+            const closed = await clientFor(host).closeForward(forwardId);
+            localPortsByForwardId.delete(forwardId);
+            await closeRemotePortForward?.(forwardId);
+            if (closed.status === "refused") return { kind: "refused", message: closed.message };
+            return { kind: "closed", forwardId };
           },
         }),
     openLive: async (host, source, mode) => {
@@ -184,6 +231,7 @@ export function createRemoteServerLiveOpener(
     },
     dispose: () => {
       unsubscribe();
+      localPortsByForwardId.clear();
       for (const held of clients.values()) held.client.forget();
       clients.clear();
     },
@@ -224,19 +272,21 @@ export function useRemoteServerLiveOpener(
   const openPage = bridge?.openRemoteServerPage;
   const subscribe = bridge?.subscribeRemoteServerPageSigning;
   const openForward = bridge?.openRemotePortForward;
+  const closeForward = bridge?.closeRemotePortForward;
   useEffect(() => {
     if (openPage === undefined || subscribe === undefined) return undefined;
     const created = createRemoteServerLiveOpener({
       openRemoteServerPage: openPage,
       subscribeRemoteServerPageSigning: subscribe,
       ...(openForward === undefined ? {} : { openRemotePortForward: openForward }),
+      ...(closeForward === undefined ? {} : { closeRemotePortForward: closeForward }),
     });
     setOpener(created);
     return () => {
       created.dispose();
       setOpener(undefined);
     };
-  }, [openPage, subscribe, openForward]);
+  }, [openPage, subscribe, openForward, closeForward]);
   return opener;
 }
 

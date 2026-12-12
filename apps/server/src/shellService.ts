@@ -1428,6 +1428,19 @@ function resolveTabContext(
       boundRoot: project.binding.canonicalRoot,
     };
   }
+  if (tab.kind === "code-pr" && tab.threadId === undefined) {
+    if (tab.pullRequest === undefined) return undefined;
+    const project = persistence.readProject(tab.pullRequest.projectId);
+    if (project === undefined || project.lifecycle !== "active" || project.type !== "code") {
+      return undefined;
+    }
+    return {
+      host: LOCAL_HOST_ID,
+      mode: "code",
+      projectId: project.id,
+      boundRoot: project.binding.canonicalRoot,
+    };
+  }
   if ("threadId" in tab && tab.threadId !== undefined && tab.mode === "code") {
     // Browser tabs carry the provider-neutral BrowserThreadId brand while the
     // persisted owner keeps its mode-specific brand. The UUID is the same

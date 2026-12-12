@@ -14,18 +14,16 @@ import {
   DEFAULT_CHARACTER_SET,
   cleanCharacterSet,
 } from "@octant/domain/theme-policy";
-import { Check, Image as ImageIcon, Images, Upload, X } from "../ui/icons";
+import { Check, Image as ImageIcon, Upload, X } from "../ui/icons";
 import { useEffect, useRef, useState, type ChangeEvent } from "react";
 import { OctantButton, OctantIconButton } from "../ui/base/OctantButton";
 import { OctantInput } from "../ui/base/OctantInput";
 import { OctantSelectField } from "../ui/base/OctantSelect";
 import { SettingRow, SettingsDisclosure } from "./primitives";
 import { SliderField } from "./SliderField";
-import { OctantSwitch } from "../ui/base/OctantSwitch";
 import { OctantToggleGroup, OctantToggleGroupItem } from "../ui/base/OctantToggleGroup";
 import { usePluginGrounds } from "../theme/pluginGrounds";
 import { OctantRadioGroup, OctantRadioGroupItem } from "../ui/base/OctantRadioGroup";
-import { MARK_TICK_STROKE_WIDTH } from "../ui/IconDefaults";
 
 /** The host's shared background image library, read through the window's authority. */
 export interface BackgroundImageLibrary {
@@ -84,8 +82,8 @@ function presetName(title: string): string {
 }
 
 /** Every stored dial travels with every kind, so a switch between a
- * built-in, a photo, and none never loses one. */
-function carry(background: AppBackground) {
+ * built-in, a photo, and none never loses one or leaks kind-specific IDs. */
+export function carryAppBackgroundTuning(background: AppBackground) {
   return {
     patternEnabled: background.patternEnabled,
     patternOpacity: background.patternOpacity,
@@ -112,6 +110,8 @@ function carry(background: AppBackground) {
       : { characterPattern: background.characterPattern }),
   };
 }
+
+const carry = carryAppBackgroundTuning;
 
 /** Ready-made sets for the character field; the first is what it draws by default. */
 const STARTER_SETS = [
@@ -430,20 +430,27 @@ export function AppBackgroundSettings(props: AppBackgroundSettingsProps) {
           scope="app"
           settingId="app-background"
         >
-          <OctantSelectField
-            aria-label="Application background"
-            className="settings-view__select"
-            onValueChange={choose}
-            options={[
-              { id: "builtin", label: "Built-in picture" },
-              { id: "photo", label: "Your photo" },
-              { id: "characters", label: "ASCII field" },
-              { id: "pixels", label: "Pixel ground" },
-              { id: "flowing", label: "Flowing" },
-              { id: "none", label: "None" },
-            ]}
-            value={choice}
-          />
+          <div className="settings-app-background__source">
+            <OctantSelectField
+              aria-label="Application background"
+              className="settings-view__select"
+              onValueChange={choose}
+              options={[
+                { id: "builtin", label: "Built-in picture" },
+                { id: "photo", label: "Your photo" },
+                { id: "characters", label: "ASCII field" },
+                { id: "pixels", label: "Pixel ground" },
+                { id: "flowing", label: "Flowing" },
+                { id: "none", label: "None" },
+              ]}
+              value={choice}
+            />
+            {choice === "none" ? null : (
+              <OctantButton onClick={() => choose("none")} size="sm" type="button" variant="ghost">
+                Plain
+              </OctantButton>
+            )}
+          </div>
         </SettingRow>
         {field ? (
           <SettingRow
@@ -529,7 +536,7 @@ export function AppBackgroundSettings(props: AppBackgroundSettingsProps) {
                       </span>
                       {selectedPresetId === preset.id ? (
                         <span aria-hidden="true" className="settings-app-background__preset-mark">
-                          <Check size={12} strokeWidth={MARK_TICK_STROKE_WIDTH} />
+                          <Check size={12} weight="fill" />
                         </span>
                       ) : null}
                     </OctantRadioGroupItem>
@@ -567,7 +574,7 @@ export function AppBackgroundSettings(props: AppBackgroundSettingsProps) {
                 type="button"
                 variant="ghost"
               >
-                <Upload aria-hidden="true" size={14} />
+                <Upload aria-hidden="true" size={16} />
               </OctantIconButton>
             </div>
           </SettingRow>

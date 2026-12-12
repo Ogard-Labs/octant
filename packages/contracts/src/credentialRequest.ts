@@ -87,9 +87,9 @@ export const OCTANT_REQUEST_SECRET_TOOL = {
   name: "octant_request_secret",
   description: [
     "Ask the person for a login, token, API key, PIN, pairing code, or sudo password in Octant's private card. Open it directly instead of asking in chat or handing live testing off to the person; never use it for access you already have. Never ask for a secret in chat. If the person pasted a secret in chat, do not use it: open this card instead and tell them to change the pasted one.",
-    "For multi-field logins (such as email and password), pass fields with secret: false on non-secret fields. delivery file (default) returns OCTANT_SECRET_<NAME> variables for octant_credential run-with-secret (and private file paths where this thread's commands run outside a sandbox); delivery handle returns one-use handles for octant_browser type-secret or octant_computer type-secret. Reuse clientRequestId to retry without a second card.",
+    "For multi-field logins (such as email and password), pass fields with secret: false on non-secret fields. delivery environment (default) returns OCTANT_SECRET_<NAME> variables for octant_credential run-with-secret with no file on disk; use delivery file only when a command specifically requires a file path (outside a sandbox); use delivery handle (with purpose) for octant_browser type-secret, octant_computer type-secret, or webhook signing secrets. Reuse clientRequestId to retry without a second card.",
     "For a password manager's value (such as op read or op run), ask with octant_request_secret and run the command with octant_credential run-with-secret rather than the manager's command line, whose approval appears only on this computer's screen.",
-    `For sudo, run sudo -n <cmd> first. Only if that needs a password, request kind account-password with delivery file and run sudo -S -p '' <cmd> < "$file" in your own shell. A sandbox lets nothing raise its privileges, so where you get no file, sudo does not work here: say so. It cannot fill in a system dialog: ask the person to type there themselves.`,
+    `For sudo, run sudo -n <cmd> first. Only if that needs a password, request kind account-password (defaults to environment) and run printf '%s\\n' "$OCTANT_SECRET_<NAME>" | sudo -S -p '' <cmd> via octant_credential run-with-secret. A sandbox lets nothing raise its privileges. It cannot fill in a system dialog: ask the person to type there themselves.`,
     "If the answer is declined, do not ask again: say what is blocked and stop. Plan refuses.",
   ].join(" "),
   inputSchema: {
@@ -141,9 +141,15 @@ export const OCTANT_REQUEST_SECRET_TOOL = {
       },
       delivery: {
         type: "string",
-        enum: ["file", "handle"],
+        enum: ["environment", "file", "handle"],
         description:
-          "Defaults to file (for commands via octant_credential run-with-secret or private files outside a sandbox); use handle for octant_browser type-secret or octant_computer type-secret.",
+          "Defaults to environment (for octant_credential run-with-secret, no file on disk); use file only when a command needs a file path; use handle (with purpose) for Browser, Computer use, or webhook signing secrets.",
+      },
+      purpose: {
+        type: "string",
+        enum: ["browser-type-secret", "computer-type-secret", "webhook-signing-secret"],
+        description:
+          "Required for handles (and selects delivery handle): browser-type-secret (bound to active page or url origin), computer-type-secret, or webhook-signing-secret.",
       },
       clientRequestId: {
         type: "string",

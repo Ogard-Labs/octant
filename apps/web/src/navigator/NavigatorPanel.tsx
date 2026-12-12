@@ -69,6 +69,13 @@ export interface NavigatorConversationActivity {
 }
 
 export interface NavigatorPanelProps {
+  /**
+   * Where Navigator is mounted:
+   * - `workspace`: full-width primary thread surface in the main workspace.
+   * - `dock`: tab inside a thread's side dock, bound to that thread's context.
+   * - `default`: Zen or standalone sheet presentation.
+   */
+  readonly variant?: "default" | "workspace" | "dock";
   /** The shared Navigator reader. Both fronts are handed the same controller. */
   readonly controller: NavigatorAssistantController;
   /**
@@ -211,12 +218,22 @@ export function NavigatorPanel(props: NavigatorPanelProps) {
       : (modelName(conversation?.modelGroups ?? [], configured) ?? String(configured.modelId));
   const detail = state.kind === "ready" ? model : describe(state);
   const answering = state.kind === "ready" && replying;
+  const variant = props.variant ?? "default";
   const chooseModel = props.onChooseModel;
   const canChooseHere =
     chooseModel !== undefined && conversation !== undefined && conversation.modelGroups.length > 0;
 
+  // The dock tile already wraps this view in <section aria-label="Navigator">,
+  // so the dock variant renders a plain container to avoid nested duplicate
+  // region landmarks.
+  const Container = variant === "dock" ? "div" : "section";
   return (
-    <section aria-label="Navigator" className="navigator-panel">
+    <Container
+      {...(variant === "dock" ? {} : { "aria-label": "Navigator" })}
+      className={
+        variant === "default" ? "navigator-panel" : `navigator-panel navigator-panel--${variant}`
+      }
+    >
       <header className="navigator-panel__header">
         <div className="navigator-panel__identity">
           {/* Navigator's face: the first bot's own mark, round as a person's
@@ -248,6 +265,7 @@ export function NavigatorPanel(props: NavigatorPanelProps) {
           {state.kind === "ready" && readAloud.voice !== "none" ? (
             <OctantIconButton
               aria-pressed={readAloudOn}
+              className="window-no-drag"
               label={
                 readAloud.voice === "provider"
                   ? "Read replies aloud"
@@ -261,23 +279,29 @@ export function NavigatorPanel(props: NavigatorPanelProps) {
               }}
               type="button"
             >
-              <Volume2 aria-hidden="true" />
+              <Volume2 aria-hidden="true" size={16} />
             </OctantIconButton>
           ) : null}
           {state.kind === "ready" ? (
             <OctantIconButton
+              className="window-no-drag"
               label="Change model"
               onClick={() =>
                 props.onOpenSettings(navigatorSettingsTarget(state.snapshot.settingsTarget))
               }
               type="button"
             >
-              <Settings aria-hidden="true" />
+              <Settings aria-hidden="true" size={16} />
             </OctantIconButton>
           ) : null}
           {props.onClose === undefined ? null : (
-            <OctantIconButton label="Close" onClick={props.onClose} type="button">
-              <X aria-hidden="true" />
+            <OctantIconButton
+              className="window-no-drag"
+              label="Close"
+              onClick={props.onClose}
+              type="button"
+            >
+              <X aria-hidden="true" size={16} />
             </OctantIconButton>
           )}
         </div>
@@ -317,32 +341,41 @@ export function NavigatorPanel(props: NavigatorPanelProps) {
       ) : null}
 
       {state.kind === "unconfigured" ? (
-        <div className="navigator-panel__notice" role="status">
-          <strong>Choose a model for Navigator</strong>
-          <p>Navigator answers on the model you choose. It never picks one for you.</p>
-          {canChooseHere ? (
-            <ComposerModelPicker
-              ariaLabel="Navigator default model"
-              groups={conversation.modelGroups}
-              menuSide="bottom"
-              onSelect={(selection) =>
-                chooseModel({
-                  providerInstanceId: selection.providerInstanceId,
-                  modelId: selection.modelId,
-                })
-              }
-              rememberChoice={false}
-              unselectedLabel="Choose model"
-            />
-          ) : (
-            <OctantButton
-              onClick={() => props.onOpenSettings(navigatorSettingsTarget(state.settingsTarget))}
-              type="button"
-              variant="secondary"
-            >
-              Open Navigator settings
-            </OctantButton>
-          )}
+        <div className="navigator-panel__setup" role="status">
+          <div className="navigator-panel__setup-card">
+            <span aria-hidden="true" className="navigator-panel__setup-face">
+              <Compass size={20} />
+            </span>
+            <strong>Choose a model for Navigator</strong>
+            <p>Navigator answers on the model you choose. It never picks one for you.</p>
+            <div className="navigator-panel__setup-action">
+              {canChooseHere ? (
+                <ComposerModelPicker
+                  ariaLabel="Navigator default model"
+                  groups={conversation.modelGroups}
+                  menuSide="bottom"
+                  onSelect={(selection) =>
+                    chooseModel({
+                      providerInstanceId: selection.providerInstanceId,
+                      modelId: selection.modelId,
+                    })
+                  }
+                  rememberChoice={false}
+                  unselectedLabel="Choose model"
+                />
+              ) : (
+                <OctantButton
+                  onClick={() =>
+                    props.onOpenSettings(navigatorSettingsTarget(state.settingsTarget))
+                  }
+                  type="button"
+                  variant="secondary"
+                >
+                  Open Navigator settings
+                </OctantButton>
+              )}
+            </div>
+          </div>
         </div>
       ) : null}
 
@@ -379,6 +412,7 @@ export function NavigatorPanel(props: NavigatorPanelProps) {
       ) : (
         <NavigatorConversation
           clients={conversation}
+          narrow={variant !== "workspace"}
           onActivity={reportActivity}
           takeFocus={props.takeFocus === true}
           onTurnSettled={turnSettled}
@@ -386,7 +420,7 @@ export function NavigatorPanel(props: NavigatorPanelProps) {
           threadId={state.snapshot.threadId}
         />
       )}
-    </section>
+    </Container>
   );
 }
 
@@ -398,6 +432,7 @@ export function NavigatorPanel(props: NavigatorPanelProps) {
  */
 function NavigatorConversation(props: {
   readonly clients: NavigatorConversationClients;
+  readonly narrow: boolean;
   readonly onActivity: (activity: NavigatorConversationActivity | undefined) => void;
   readonly takeFocus: boolean;
   readonly onTurnSettled: { readonly current: () => void };
@@ -493,7 +528,7 @@ function NavigatorConversation(props: {
               />
             </>
           )}
-          narrow
+          {...(props.narrow ? { narrow: true } : {})}
           providerGroups={ownModelGroups}
           {...(props.clients.threadMentionClient === undefined
             ? {}

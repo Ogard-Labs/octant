@@ -20,7 +20,7 @@ const appStyles = [
 ].join("\n");
 
 describe("ThemeTypographyProvider", () => {
-  it("projects the platform face at 14px by default", () => {
+  it("projects the platform face at 13px by default", () => {
     const rendered = render(
       <ThemeTypographyProvider>
         <div />
@@ -30,7 +30,7 @@ describe("ThemeTypographyProvider", () => {
     expect(document.documentElement.style.getPropertyValue("--octant-ui-font-family")).toBe(
       "system-ui, -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif",
     );
-    expect(document.documentElement.style.getPropertyValue("--octant-ui-font-size")).toBe("14px");
+    expect(document.documentElement.style.getPropertyValue("--octant-ui-font-size")).toBe("13px");
     expect(document.documentElement.style.getPropertyValue("--octant-editor-font-size")).toBe(
       "13px",
     );
@@ -79,7 +79,7 @@ describe("ThemeTypographyProvider", () => {
       /\.sidebar-item\s*\{[^}]*font-family:\s*var\(--oct-font-display\);[^}]*font-size:\s*var\(--octant-ui-font-size\);/s,
     );
     expect(shellStyles).toMatch(
-      /\.sidebar-navigation__thread\s*\{[^}]*font-size:\s*var\(--oct-text-detail\);/s,
+      /\.sidebar-navigation__thread\s*\{[^}]*font-size:\s*var\(--oct-type-row-label\);/s,
     );
     expect(systemStyles).toMatch(
       /\.setnav-item\s*\{[^}]*font-family:\s*var\(--oct-font-display\);[^}]*font-size:\s*var\(--octant-ui-font-size\);/s,
@@ -88,13 +88,13 @@ describe("ThemeTypographyProvider", () => {
     // the interface size through `--oct-text-step`, and the rail sets no size
     // of its own.
     expect(surfaceStyles).toMatch(
-      /\.oct-nav-name\s*\{[^}]*font-size:\s*var\(--oct-text-detail\);/s,
+      /\.oct-nav-name\s*\{[^}]*font-size:\s*var\(--oct-type-row-label\);/s,
     );
     expect(settingsStyles).not.toMatch(
       /\.settings-navigation \.setnav-item,[^{]*\{[^}]*font-size/s,
     );
     expect(shellStyles).toMatch(
-      /\.sidebar-navigation__thread\s*\{[^}]*font-family:\s*var\(--oct-font-display\);[^}]*font-size:\s*var\(--oct-text-detail\);/s,
+      /\.sidebar-navigation__thread\s*\{[^}]*font-family:\s*var\(--oct-font-display\);[^}]*font-size:\s*var\(--oct-type-row-label\);/s,
     );
     expect(appStyles).toMatch(
       /\.project-row__copy > span\s*\{[^}]*font-family:\s*var\(--oct-font-display\);[^}]*font-size:\s*var\(--octant-ui-font-size\);/s,
@@ -108,10 +108,10 @@ describe("ThemeTypographyProvider", () => {
     expect(systemStyles).toMatch(
       /\.board-card-title\s*\{[^}]*font-size:\s*var\(--octant-ui-font-size\);/s,
     );
-    // A sidebar section label is a navigation group label: the 12px step of
-    // the same scale, which still follows the selected interface size.
+    // A sidebar section label is the section head role: a step of the same
+    // scale, which still follows the selected interface size.
     expect(appStyles).toMatch(
-      /\.project-section > \.sidebar-section\s*\{[^}]*font-size:\s*var\(--oct-text-xs\);/s,
+      /\.project-section > \.sidebar-section\s*\{[^}]*font-size:\s*var\(--oct-type-section-head\);/s,
     );
     expect(appStyles).toMatch(
       /\.workspace-pane__grip\s*\{[^}]*font-family:\s*var\(--oct-font-display\);[^}]*font-size:\s*var\(--oct-text-xs\);/s,

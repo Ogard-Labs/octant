@@ -351,6 +351,27 @@ export function buildSidebarStatusView(input: {
   return { groups, working };
 }
 
+/**
+ * The Status list without its headings, the default (maintainer decision,
+ * 2026-12-07): one run of rows a person scans top to bottom. What waits on the
+ * person leads, then the pinned threads and coordinators, which keep the place
+ * a pin promises, then every other thread newest first. Working threads stay
+ * at the foot of the sidebar, as they do with headings.
+ */
+export function flattenSidebarStatusView(view: SidebarActivityView): SidebarActivityView {
+  const waiting = view.groups.find((group) => group.id === "needs-input")?.threads ?? [];
+  const pinned = view.groups.find((group) => group.id === "pinned")?.threads ?? [];
+  const rest = view.groups
+    .filter((group) => group.id !== "needs-input" && group.id !== "pinned")
+    .flatMap((group) => group.threads)
+    .sort(compareActivityThreads);
+  const threads = [...waiting, ...pinned, ...rest];
+  return {
+    groups: threads.length === 0 ? [] : [{ id: "threads", label: "Threads", threads }],
+    working: view.working,
+  };
+}
+
 function toActivityThread(
   thread: ChatThreadNavigationItem,
   projectNames: ReadonlyMap<string, string>,

@@ -29,10 +29,6 @@
   text-underline-offset: 4px;
 }
 
-.environment-move__row[aria-expanded="true"] .environment-group__chevron {
-  transform: rotate(90deg);
-}
-
 .environment-move__member {
   min-height: 36px;
   padding: var(--oct-space-1) var(--oct-space-2);
@@ -156,7 +152,8 @@
 
 .thread-move-sheet__title {
   margin: 0;
-  font-size: var(--oct-text-base);
+  color: var(--oct-fg-strong);
+  font-size: var(--oct-text-lg);
   font-weight: var(--oct-weight-strong);
 }
 

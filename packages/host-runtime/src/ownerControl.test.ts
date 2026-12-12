@@ -1,4 +1,5 @@
 import { mkdtemp, readFile, rm } from "node:fs/promises";
+import { createConnection } from "node:net";
 import { join } from "node:path";
 import { tmpdir } from "node:os";
 import { afterEach, describe, expect, it, vi } from "vitest";
@@ -186,5 +187,72 @@ describe("owner lifecycle control protocol", () => {
     await expect(
       requestHostRuntimeControl(paths, { type: "restore", principal: "local" }),
     ).resolves.toEqual({ ok: false, error: "restore-unavailable" });
+  });
+
+  it("ignores peer disconnect errors while an async control reply is in flight", async () => {
+    const root = await mkdtemp(join(tmpdir(), "octant-owner-control-"));
+    roots.push(root);
+    const paths = resolveHostRuntimePaths({
+      env: { OCTANT_DATA_DIR: join(root, "data") },
+      platform: process.platform === "darwin" ? "darwin" : "linux",
+      home: join(root, "home"),
+      temporaryDirectory: tmpdir(),
+      uid: process.getuid?.() ?? 0,
+    });
+    await prepareHostRuntimePaths(paths);
+    let finishDiagnostics: (() => void) | undefined;
+    const diagnosticsStarted = new Promise<void>((resolve) => {
+      const start = resolve;
+      finishDiagnostics = start;
+    });
+    let releaseDiagnostics: (() => void) | undefined;
+    const diagnosticsReady = new Promise<void>((resolve) => {
+      releaseDiagnostics = resolve;
+    });
+    const owner = await acquireHostRuntimeOwner({
+      paths,
+      hostId: "11111111-1111-4111-8111-111111111111",
+      instanceId: "44444444-4444-4444-8444-444444444444",
+      serverVersion: "1.0.0",
+      wireVersion: "1",
+      serviceMode: "service",
+      processStart: "fixture-start",
+      onStopRequested: async () => {
+        throw new Error("stop callback failed");
+      },
+      onControlRequest: async (request) => {
+        if (request.type === "diagnostics") {
+          finishDiagnostics?.();
+          await diagnosticsReady;
+        }
+        return undefined;
+      },
+    });
+    expect(owner.kind).toBe("owner");
+    if (owner.kind !== "owner") throw new Error("expected owner");
+    owners.push(owner);
+
+    const secret = (await readFile(paths.controlSecretPath, "utf8")).trim();
+    const peer = createConnection(paths.socketPath);
+    await new Promise<void>((resolve, reject) => {
+      peer.once("connect", () => resolve());
+      peer.once("error", reject);
+    });
+    peer.write(
+      `${JSON.stringify({ version: 1, secret, principal: "local", type: "diagnostics" })}\n`,
+    );
+    await diagnosticsStarted;
+    peer.destroy();
+    releaseDiagnostics?.();
+    await new Promise((resolve) => setTimeout(resolve, 25));
+
+    // A failing stop callback must not reject unhandled either, and the owner
+    // stays responsive to control traffic after a peer vanishes mid-reply.
+    await expect(
+      requestHostRuntimeControl(paths, { type: "status", principal: "local" }),
+    ).resolves.toMatchObject({ ok: true });
+    await expect(
+      requestHostRuntimeControl(paths, { type: "stop", principal: "local" }),
+    ).resolves.toEqual({ ok: true });
   });
 });

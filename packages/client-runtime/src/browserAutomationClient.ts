@@ -4,6 +4,11 @@ import {
   type BrowserDownloadPermissionsCommand,
 } from "@octant/contracts/browser-download-permissions";
 import {
+  BrowserDownloadsResponse,
+  decodeBrowserDownloadsCommand,
+  type BrowserDownloadsCommand,
+} from "@octant/contracts/browser-download";
+import {
   BrowserUploadPermissionsResult,
   decodeBrowserUploadPermissionsCommand,
   type BrowserUploadPermissionsCommand,
@@ -84,9 +89,9 @@ import {
   type BrowserFlowsCommand,
 } from "@octant/contracts/browser-flows";
 import { decodeHostAnswer } from "@octant/contracts";
-import {
-  createPairedBrowserControlClient,
-  type PairedBrowserControlClient,
+import type {
+  PairedBrowserControlClient,
+  PairedBrowserTransport,
 } from "./pairedBrowserControlClient";
 
 export interface BrowserAutomationClientOptions {
@@ -180,6 +185,11 @@ export interface BrowserAutomationClient {
   ): Promise<BrowserCapturesResponse>;
   /** The agent's recorded Browser steps for the thread, oldest first. */
   listSteps?(input: BrowserStepsCommand, signal?: AbortSignal): Promise<BrowserStepsResponse>;
+  /** The thread's journaled agent download receipts (saved or refused), newest first. */
+  listDownloads?(
+    input: BrowserDownloadsCommand,
+    signal?: AbortSignal,
+  ): Promise<BrowserDownloadsResponse>;
   readCapture?(
     input: BrowserCaptureImageCommand,
     signal?: AbortSignal,
@@ -225,10 +235,39 @@ export class BrowserAutomationClientFailure extends Error {
   }
 }
 
+/**
+ * The paired-device control client loads on its first call, not with the
+ * window: every window builds this client at startup, and only a page a
+ * device holds or watches ever uses it. A failed load is retried on the next
+ * call rather than remembered.
+ */
+function pairedBrowserControlOnFirstUse(
+  transport: PairedBrowserTransport,
+): PairedBrowserControlClient {
+  let loading: Promise<PairedBrowserControlClient> | undefined;
+  const loaded = () =>
+    (loading ??= import("./pairedBrowserControlClient").then(
+      (module) => module.createPairedBrowserControlClient(transport),
+      (error: unknown) => {
+        loading = undefined;
+        throw error;
+      },
+    ));
+  return {
+    send: async (...input) => (await loaded()).send(...input),
+    sendInput: async (...input) => (await loaded()).sendInput(...input),
+    release: async (...input) => (await loaded()).release(...input),
+    handBack: async (...input) => (await loaded()).handBack(...input),
+    uploadFile: async (input) => (await loaded()).uploadFile(input),
+    stream: async (input) => (await loaded()).stream(input),
+    watch: async (input) => (await loaded()).watch(input),
+  };
+}
+
 export function createBrowserAutomationClient(
   options: BrowserAutomationClientOptions,
 ): BrowserAutomationClient {
-  const pairedControl = createPairedBrowserControlClient({
+  const pairedControl = pairedBrowserControlOnFirstUse({
     fetch: (path, init) => {
       const headers = new Headers(init.headers);
       if (options.windowCapability.length > 0) {
@@ -384,6 +423,14 @@ export function createBrowserAutomationClient(
         "/api/browser/steps",
         decodeBrowserStepsCommand(input),
         decodeHostAnswer(BrowserStepsResponse),
+        signal,
+      ),
+    listDownloads: (input, signal) =>
+      post(
+        options,
+        "/api/browser/downloads",
+        decodeBrowserDownloadsCommand(input),
+        decodeHostAnswer(BrowserDownloadsResponse),
         signal,
       ),
     readCapture: (input, signal) =>

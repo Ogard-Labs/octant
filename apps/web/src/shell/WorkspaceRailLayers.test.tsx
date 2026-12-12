@@ -51,6 +51,13 @@ afterEach(() => {
   vi.unstubAllGlobals();
 });
 
+/** The Board place, a row in the list or a face on the rail beside it. */
+async function boardButton(): Promise<HTMLElement> {
+  const [board] = await screen.findAllByRole("button", { name: "Board" });
+  if (board === undefined) throw new Error("No Board place is offered.");
+  return board;
+}
+
 describe("WorkspaceRailLayers", () => {
   it("keeps Automations hidden when that host capability is absent", async () => {
     render(
@@ -128,8 +135,12 @@ describe("WorkspaceRailLayers", () => {
     expect(document.querySelector(".workspace")).toHaveAttribute("hidden");
 
     await user.click(screen.getAllByRole("button", { name: "New thread" })[0] as HTMLElement);
-    // The new-thread draft loads on demand, and on a loaded CI runner that cold
-    // import outlasted findBy's one-second wait. Wait for the import itself.
+    // The list of Projects and the new-thread draft load on demand, and on a
+    // loaded CI runner that cold import outlasted findBy's one-second wait.
+    // Wait for the import itself.
+    await act(() => vi.dynamicImportSettled());
+    const list = await screen.findByRole("dialog", { name: "Start a thread in" });
+    await user.click(within(list).getByRole("option", { name: /Octant/ }));
     await act(() => vi.dynamicImportSettled());
 
     expect(await screen.findByRole("region", { name: "New Code thread" })).toBeVisible();
@@ -398,9 +409,8 @@ describe("WorkspaceRailLayers", () => {
       />,
     );
 
-    // With the count tiles on (the default), the Running tile is the way to the board.
-    expect(await screen.findByRole("button", { name: /^Running, \d+$/ })).toBeVisible();
-    await user.click(screen.getByRole("button", { name: /^Running, \d+$/ }));
+    // The sidebar's Board row is the way to the board.
+    await user.click(await boardButton());
     expect(await screen.findByRole("region", { name: "Thread board" })).toBeVisible();
     await waitFor(() => expect(queryBoard).toHaveBeenCalled());
     expect(document.querySelector(".workspace")).toHaveAttribute("hidden");
@@ -415,7 +425,7 @@ describe("WorkspaceRailLayers", () => {
     ).toBeVisible();
   });
 
-  it("closes the Work Thread Board when the Board plugin is switched off and leaves the Running tile on Activity", async () => {
+  it("closes the Work Thread Board when the Board plugin is switched off and stops offering it", async () => {
     const user = userEvent.setup();
     const effective = FIRST_PARTY_PLUGINS_EFFECTIVE as Map<string, boolean>;
     const queryBoard = vi.fn(async () => ({
@@ -443,7 +453,7 @@ describe("WorkspaceRailLayers", () => {
     );
     const { rerender } = render(app);
     try {
-      await user.click(await screen.findByRole("button", { name: /^Running, \d+$/ }));
+      await user.click(await boardButton());
       expect(await screen.findByRole("region", { name: "Thread board" })).toBeVisible();
 
       effective.set("board", false);
@@ -451,10 +461,7 @@ describe("WorkspaceRailLayers", () => {
       await waitFor(() =>
         expect(screen.queryByRole("region", { name: "Thread board" })).not.toBeInTheDocument(),
       );
-      queryBoard.mockClear();
-      await user.click(screen.getByRole("button", { name: /^Running, \d+$/ }));
-      expect(screen.queryByRole("region", { name: "Thread board" })).not.toBeInTheDocument();
-      expect(queryBoard).not.toHaveBeenCalled();
+      expect(screen.queryByRole("button", { name: "Board" })).not.toBeInTheDocument();
     } finally {
       effective.set("board", true);
     }

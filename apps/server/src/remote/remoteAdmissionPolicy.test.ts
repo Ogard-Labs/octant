@@ -806,6 +806,41 @@ describe("createRemoteBoundaryFetch pairing status", () => {
     }
   });
 
+  it("caps a source's open status reads across every address that shares one budget", async () => {
+    vi.useFakeTimers();
+    try {
+      const admission = createRemoteAdmissionPolicy();
+      const boundaryOn = () =>
+        createRemoteBoundaryFetch({
+          fetch: () => Response.json({ status: "failed" }),
+          admission,
+          pairingTicketIsLive: () => false,
+        });
+      const lan = boundaryOn();
+      const tailnet = boundaryOn();
+      const stalled = () =>
+        new Request("https://h:9443/api/remote/pairing/status", {
+          method: "POST",
+          headers: { "content-type": "application/json" },
+          body: new ReadableStream<Uint8Array>({ start() {} }),
+          duplex: "half",
+        } as RequestInit);
+      const settled: number[] = [];
+      const pending = [lan, lan, tailnet, tailnet, tailnet].map((boundary) =>
+        boundary(stalled(), lanFacts()).then((response) => {
+          settled.push(response.status);
+          return response;
+        }),
+      );
+      await vi.advanceTimersByTimeAsync(0);
+      expect(settled).toEqual([429]);
+      await vi.advanceTimersByTimeAsync(1_000);
+      await Promise.all(pending);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
   it("refuses a source past its ticket-bucket allowance before reading any body", async () => {
     const ticketCheck = vi.fn(() => true);
     const boundary = createRemoteBoundaryFetch({

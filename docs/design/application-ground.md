@@ -1,6 +1,6 @@
 # Application ground
 
-The picture or drawn field behind the start screens, or behind every page, and how text is kept readable over it. It is chosen in Settings › Background. The material rules it sits under are in [DESIGN.md: Depth and material](../../DESIGN.md#depth-and-material).
+The picture or drawn field behind the start screens, or behind every page, and how text is kept readable over it. It is chosen in Settings › Background. The material rules it sits under are in [DESIGN.md: Depth](../../DESIGN.md#depth).
 
 ## The ground
 
@@ -77,14 +77,13 @@ ground on the bare glass, where it was barely there (maintainer report).
 Reduced transparency and increased contrast keep the opaque page.
 
 **The ground and the sheet.** In a window wider than 680px a ground belongs to the
-sheet, whichever scope it has. It has the sheet's own box and 12px corners, and the
-same notch where the sheet steps aside for the window's controls
+sheet, whichever scope it has. It has the sheet's own box and 12px corners
 ([DESIGN.md: Window frame](../../DESIGN.md#window-frame)), so it shows nowhere round
 the sheet, and the rail and the list stay plain unless it also runs under them
 (below). With the window opaque it lies on the
 sheet's colour: on the window's ground, where a picture is dark or has faded out, the
 sheet was told from the list by its outline alone. The sheet's top row holds the
-headers and the window's controls, so the picture comes in from the top edge as it
+headers, and over an open sidebar the window's controls too, so the picture comes in from the top edge as it
 goes out at the foot: 6% at the edge, a fifth of its strength 36px down, and whole
 three header rows down. Held at the faint share for the row's whole height, a photo
 in a light window drew the row as a white band across itself.
@@ -95,7 +94,7 @@ stage and continues to the left, so no seam and no second composition shows at t
 sidebar's edge. There it has no frame. The rail and the list stand on the window's
 bare ground, so a picture that started at the rail, or 4px inside the window, drew
 that edge through the rows; it runs from every edge of the window, and the window's
-ground lies over it at 94% everywhere but in the sheet, so it is a whisper behind the
+ground lies over it at 90% everywhere but in the sheet, so it is a whisper behind the
 names. A drawn
 ground dims itself to a third there first. It runs under the sidebar only where the
 list can be read over it: not on a phone, not with the sidebar hidden, not under
@@ -140,7 +139,7 @@ its density (it moves both patch edges by 0.004 per point from the default 50: 1
 one frame, as Motion Still does). Edits preview in the running ground at once and are saved when you let go of a slider or leave the field. Readability holds for any
 set and density: the average ink is no heavier than the default field at the default density, and the peak ink is never above 15%. The field measures each glyph's mean alpha in one 7 × 13 cell and scales the peak by min(1, coverage of the default letters and digits ÷ coverage of the chosen set), and by min(1, the default field's mean patch strength ÷ the mean for the chosen pattern and density), so a block character or a dense field draws fainter; a set that inks less is not boosted. Increased
 contrast and reduced motion behave as before, and a row without these values draws the default field.
-Installed, trusted and enabled plugins can offer character grounds as data (a set and optionally density, speed and pattern; never colours, images or code). They appear in the starter menu under "From plugins" with the plugin's name; picking one copies its values into the person's ground and saves once, replacing the density, speed and pattern with the plugin's (or the defaults it omits). The copy belongs to the person: Reset still returns to the defaults, and switching the plugin off removes its grounds from the menu but leaves the copy. Detail: [Custom grounds](custom-grounds.md).
+Installed, trusted and enabled plugins can offer character grounds as data (a set and optionally density, speed and pattern; never colours, images or code). They appear in the starter menu under "From plugins" with the plugin's name; picking one copies its values into the person's ground and saves once, replacing the density, speed and pattern with the plugin's (or the defaults it omits). The copy belongs to the person: Reset still returns to the defaults, and switching the plugin off removes its grounds from the menu but leaves the copy.
 A photo ground comes from the host's background image library (at most 8 MiB and 4096 × 4096, PNG, JPEG or WebP). The host refuses to delete a photo while it is showing, and the ground's settings are kept when the person switches between kinds. Settings › Background shows the library as one row of thumbnails that holds its height from the first paint: the photo in use wears a ring and has no Remove, a hovered tile offers Remove, confirmed over the same tile, and adding says "Photo added.". While a ground shown everywhere covers the sidebar, the sidebar's own background is not drawn and its controls are disabled with a note; the saved sidebar values are kept.
 A theme file carries the whole ground. Importing one on a computer whose photo library lacks the photo it
 names never leaves a broken ground: a photo ground becomes the plain page with the same tuning, a pixel
@@ -174,20 +173,15 @@ in the dark (the page colour under the mask is what the ground fades into), and
 the dim behind the content column stays beside it, because the greeting and the
 lists sit in that column. A person
 may instead put the ground behind every page, on the sheet,
-and under the sidebar too when they ask for it (see [Depth](../../DESIGN.md#depth)). Under the sidebar it is as faint as a start screen's there. With the window opaque it runs unframed from the window's edges with the window's ground over it at 94%. Under Glass that wash would be a second coat on the rail and the list, so the picture itself steps down to 6% left of the sheet's edge and eases in over 24px past it; it keeps the sheet's other three edges ([Translucency](../../DESIGN.md#translucency)). Every
-surface that shows text or information softens it beneath one continuous
-reading veil, the sheet colour at 94% (`--octant-reading-surface-keep`, also the
-share of the window's ground that lies over a picture under the sidebar; at 80% and 82% a photo still ran through the letters, maintainer
-request 2026-11-15), so the ground is a whisper and agent replies remain bare prose: a thread, every other pane
+and under the sidebar too when they ask for it (see [Depth](../../DESIGN.md#depth)). Under the sidebar it is as faint as a start screen's there. With the window opaque it runs unframed from the window's edges with the window's ground over it at 90% (`--octant-sidebar-keep`). Under Glass that wash would be a second coat on the rail and the list, so the picture itself steps down to 6% left of the sheet's edge and eases in over 24px past it; it keeps the sheet's other three edges ([Translucency](../../DESIGN.md#translucency)). Every
+surface that shows text or information softens it beneath one uniform
+edge-to-edge reading veil, the sheet colour at 82% (`--octant-reading-surface-keep`), with no vertical center-column reading plate or gradient seam so backgrounds flow cleanly behind threads and shine softly through the translucent composer field (maintainer request, 2026-12-07): a thread, every other pane
 (a Project's page, Settings, a file, a preview), and every destination page
 (Inbox, Board, Archive, Review, Projects, Agents, Automations, Artifacts, Image
-generator). A thread's veil is a plate behind its text column only: the column
-and 24px past it, easing out over 48px, so the ground shows at its own strength
-in the gutters beside the conversation, with Glass on or off (v7, maintainer
-decision 2026-11-28; [Thread view](thread-view.md)). A pane's veil is the colour of what it lies on at 94%: the sheet's with the window
+generator). A pane's veil is the colour of what it lies on at 82%: the sheet's with the window
 opaque, the window coat's own under Glass. It starts at the sheet's top edge, under
 the pane's header, because a veil that started below the header drew it as a band; a destination page under Glass
-takes the window's own see-through ground (coat and veil together, [Translucency](../../DESIGN.md#translucency)) at 94%, and the application ground steps down to an eighth while a page is
+takes the window's own see-through ground (coat and veil together, [Translucency](../../DESIGN.md#translucency)) at 82%, and the application ground steps down to an eighth while a page is
 up. A veil of the coat alone would leave 12% of a white picture and desktop behind a page's rows in dark Strong, where the window's ground leaves 7%. A start screen (a welcome or a new thread) is the one exception and
 stays open on the ground, but only its stage, with the ground behind start
 screens or behind everything: behind everything never shows less than behind

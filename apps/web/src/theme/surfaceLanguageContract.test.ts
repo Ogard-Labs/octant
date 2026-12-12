@@ -96,15 +96,15 @@ describe("surface language", () => {
     expect(surface).not.toMatch(/font-size:\s*1[12]\.5px/);
   });
 
-  it("sets the start screen's question in the primary ink at regular weight and a window title's size, in every style", () => {
+  it("sets the start screen's question in the strong ink at display title weight and size, in every style", () => {
     const question = read("composer/welcome-heading.css");
     const rule = question.match(/\.welcome__question \{[^}]*\}/)?.[0] ?? "";
-    expect(rule).toContain("color: var(--oct-fg);");
-    expect(rule).toContain("font-weight: var(--oct-weight-regular);");
-    expect(rule).toContain("font-size: var(--oct-text-xl);");
+    expect(rule).toContain("color: var(--oct-fg-strong);");
+    expect(rule).toContain("font-weight: var(--oct-weight-strong);");
+    expect(rule).toContain("font-size: var(--oct-text-title);");
     // One size at every width: no narrower step to swap to.
     expect(question).not.toMatch(/@media/);
-    expect(rule).toContain("letter-spacing: -0.012em;");
+    expect(rule).toContain("letter-spacing: var(--oct-tracking-tight);");
     // No style recolours the question with its accent.
     expect(read("styles/colour.css")).not.toMatch(/oct-title--hero/);
   });
@@ -176,12 +176,12 @@ describe("surface language", () => {
     }
   });
 
-  it("gives destinations and Settings one page title", () => {
+  it("gives destinations and Settings one native-scale page title", () => {
     const surface = read("styles/surface.css");
     const title = surface.match(/\.oct-page-title \{[^}]*\}/)?.[0] ?? "";
-    expect(title).toContain("font-size: var(--oct-text-2xl);");
+    expect(title).toContain("font-size: var(--oct-text-xl);");
     expect(title).toContain("font-weight: var(--oct-weight-strong);");
-    expect(title).not.toContain("letter-spacing");
+    expect(title).toContain("letter-spacing: var(--oct-tracking-snug);");
     expect(read("surface/SurfaceHeader.tsx")).toContain('className="oct-page-title"');
     expect(read("shell/SettingsView.tsx")).toContain('<h1 className="oct-page-title"');
   });
@@ -198,18 +198,19 @@ describe("surface language", () => {
     // A name in navigation: the interface size at regular weight (medium is
     // the strong ink's alone, quiet ink decision), no tracking.
     const name = role("oct-nav-name");
-    expect(name).toContain("font-size: var(--oct-text-detail);");
+    expect(name).toContain("font-size: var(--oct-type-row-label);");
     expect(name).toContain("font-weight: var(--oct-weight-regular);");
     expect(name).not.toContain("--oct-tracking-");
-    // A group label: a quiet 12px caption, not a Section label.
+    // A group label is the section head role: a 12px caption at medium
+    // weight in the meta ink, not a Section label.
     const group = role("oct-nav-group");
-    expect(group).toContain("font-size: var(--oct-text-xs);");
-    expect(group).toContain("font-weight: var(--oct-weight-regular);");
+    expect(group).toContain("font-size: var(--oct-type-section-head);");
+    expect(group).toContain("font-weight: var(--oct-weight-medium);");
     expect(group).toContain("color: var(--oct-meta);");
     // A thread's activity line is Meta: a step under the text it sits
     // between, in the muted ink.
     const activity = role("oct-activity-line");
-    expect(activity).toContain("font-size: var(--oct-text-xs);");
+    expect(activity).toContain("font-size: var(--oct-type-meta);");
     expect(activity).toContain("color: var(--oct-meta);");
     // A menu option: the interface size at medium weight.
     const option = role("oct-menu-option");

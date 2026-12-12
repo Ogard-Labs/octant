@@ -10,6 +10,7 @@ import {
   normalizeRepositoryRemote,
   peerGrantAllowsMoveIn,
   recoverSourceMove,
+  remoteWithoutCredentials,
   SHUTDOWN_RECENT_WINDOW_MS,
   shutdownListing,
   startingShutdownChoice,
@@ -34,6 +35,17 @@ const member = (n: number, role: RosterMember["role"]): RosterMember => ({
 });
 
 describe("repository remotes", () => {
+  it("sends a remote to another computer without the token a clone's URL holds", () => {
+    const sent = remoteWithoutCredentials("https://x-access-token:s3cr3t@github.com/o/r.git?a=1#b");
+    expect(sent).toBe("https://github.com/o/r.git");
+    expect(normalizeRepositoryRemote(sent ?? "")).toBe(
+      normalizeRepositoryRemote("git@github.com:o/r.git"),
+    );
+    expect(remoteWithoutCredentials("git@github.com:o/r.git")).toBe("git@github.com:o/r.git");
+    expect(remoteWithoutCredentials("/srv/git/r.git")).toBe("/srv/git/r.git");
+    expect(remoteWithoutCredentials("https://[bad")).toBeUndefined();
+  });
+
   it("treats an SSH clone and an HTTPS clone of one repository as the same repository", () => {
     expect(normalizeRepositoryRemote("git@github.com:Ogard-Labs/octant.git")).toBe(
       normalizeRepositoryRemote("https://github.com/ogard-labs/octant/"),

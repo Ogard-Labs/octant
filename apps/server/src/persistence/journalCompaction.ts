@@ -58,23 +58,29 @@ export function compactSupersededCheckoutObservations(
     }>;
     if (candidates.length === 0) return { checkoutsCompacted: 0, eventsRemoved: 0 };
 
-    // An event named as another event's cause is evidence some consumer tied
-    // work to that exact observation; doubt retains it. One scan covers every
-    // aggregate because causation may cross aggregates.
-    const referencedAsCause = new Set(
-      (
-        connection
-          .prepare(
-            "SELECT DISTINCT causation_id AS cause FROM event_journal WHERE causation_id IS NOT NULL",
-          )
-          .all() as ReadonlyArray<{ readonly cause: string }>
-      ).map((row) => row.cause),
-    );
+    // Only scan event_journal for causation_id references if at least one
+    // checkout stream actually contains an adjacent identical observation pair;
+    // on ordinary boots after legacy cleanup this avoids scanning the full journal.
+    let referencedAsCause: ReadonlySet<string> | undefined;
+    const isReferencedAsCause = (eventId: string): boolean => {
+      if (referencedAsCause === undefined) {
+        referencedAsCause = new Set(
+          (
+            connection
+              .prepare(
+                "SELECT DISTINCT causation_id AS cause FROM event_journal WHERE causation_id IS NOT NULL",
+              )
+              .all() as ReadonlyArray<{ readonly cause: string }>
+          ).map((row) => row.cause),
+        );
+      }
+      return referencedAsCause.has(eventId);
+    };
 
     let checkoutsCompacted = 0;
     let eventsRemoved = 0;
     for (const candidate of candidates) {
-      const removed = compactAggregate(connection, candidate.aggregate_id, referencedAsCause);
+      const removed = compactAggregate(connection, candidate.aggregate_id, isReferencedAsCause);
       if (removed > 0) {
         checkoutsCompacted += 1;
         eventsRemoved += removed;
@@ -87,7 +93,7 @@ export function compactSupersededCheckoutObservations(
 function compactAggregate(
   connection: SqliteConnection,
   aggregateId: string,
-  referencedAsCause: ReadonlySet<string>,
+  isReferencedAsCause: (eventId: string) => boolean,
 ): number {
   const rows = connection
     .prepare(`
@@ -111,13 +117,36 @@ function compactAggregate(
   const projectionVersion = checkoutProjectionVersion(connection, aggregateId);
   if (projectionVersion !== undefined && projectionVersion !== tail.aggregate_version) return 0;
 
+  // Parse each observation payload once rather than twice across adjacent pairs.
+  const parsedPayloads = new Array<unknown>(rows.length);
+  const parsedFlags = new Uint8Array(rows.length);
+  const normalizedPayload = (index: number, row: CheckoutEventRow): unknown => {
+    if (parsedFlags[index] === 0) {
+      parsedFlags[index] = 1;
+      parsedPayloads[index] =
+        row.event_name === OBSERVED_EVENT && row.event_version === 1
+          ? observationWithoutTimestamp(row.payload_json)
+          : undefined;
+    }
+    return parsedPayloads[index];
+  };
+
   const redundant: Array<CheckoutEventRow> = [];
   for (let index = 0; index < rows.length - 1; index += 1) {
     const event = rows[index];
     const successor = rows[index + 1];
     if (event === undefined || successor === undefined) continue;
-    if (referencedAsCause.has(event.event_id)) continue;
-    if (observesIdenticalState(event, successor)) redundant.push(event);
+    if (
+      observesIdenticalState(
+        event,
+        successor,
+        () => normalizedPayload(index, event),
+        () => normalizedPayload(index + 1, successor),
+      ) &&
+      !isReferencedAsCause(event.event_id)
+    ) {
+      redundant.push(event);
+    }
   }
   if (redundant.length === 0) return 0;
 
@@ -207,15 +236,20 @@ function checkoutProjectionVersion(
   return row?.aggregate_version;
 }
 
-function observesIdenticalState(event: CheckoutEventRow, successor: CheckoutEventRow): boolean {
+function observesIdenticalState(
+  event: CheckoutEventRow,
+  successor: CheckoutEventRow,
+  readEventPayload: () => unknown,
+  readSuccessorPayload: () => unknown,
+): boolean {
   if (event.event_name !== OBSERVED_EVENT || successor.event_name !== OBSERVED_EVENT) return false;
   if (event.event_version !== 1 || successor.event_version !== 1) return false;
   if (event.host_id !== successor.host_id) return false;
   if (event.actor_kind !== successor.actor_kind) return false;
   if (event.actor_id !== successor.actor_id) return false;
   if (!actorJsonEqual(event.actor_json, successor.actor_json)) return false;
-  const payload = observationWithoutTimestamp(event.payload_json);
-  const successorPayload = observationWithoutTimestamp(successor.payload_json);
+  const payload = readEventPayload();
+  const successorPayload = readSuccessorPayload();
   if (payload === undefined || successorPayload === undefined) return false;
   return jsonValueEqual(payload, successorPayload);
 }

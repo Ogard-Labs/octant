@@ -33,6 +33,9 @@ import { WorkRequestEventStore } from "./workRequestEventStore";
 import {
   WorkRequestService,
   type WorkApprovalNotDeliverable,
+  type WorkApprovalReasonDelivered,
+  type WorkApprovalKeptForSession,
+  type WorkRequestDeclineReasonPort,
   type WorkRequestLevelChangePort,
   type WorkRequestProjectPort,
 } from "./workRequestService";
@@ -73,7 +76,11 @@ function createService(
         readonly sessionId: string;
         readonly requestId: string;
         readonly approved: boolean;
-      }) => Promise<void | WorkApprovalNotDeliverable>;
+        readonly reason?: string;
+        readonly keepForSession?: true;
+      }) => Promise<
+        void | WorkApprovalNotDeliverable | WorkApprovalReasonDelivered | WorkApprovalKeptForSession
+      >;
       answerUserInput: (input: {
         readonly sessionId: string;
         readonly requestId: string;
@@ -89,6 +96,8 @@ function createService(
       }) => Promise<{ readonly status: "applied" | "refused" | "failed" }>;
     }>;
     levelChanges?: WorkRequestLevelChangePort;
+    declineReasons?: WorkRequestDeclineReasonPort;
+    answeredElsewhere?: (threadId: string) => void;
     eventStore?: {
       append(input: {
         readonly requestId: WorkRequestId;
@@ -147,6 +156,10 @@ function createService(
       ? {}
       : { providerSessions: options.providerSessions }),
     ...(options.levelChanges === undefined ? {} : { levelChanges: options.levelChanges }),
+    ...(options.declineReasons === undefined ? {} : { declineReasons: options.declineReasons }),
+    ...(options.answeredElsewhere === undefined
+      ? {}
+      : { answeredElsewhere: options.answeredElsewhere }),
   } as never);
   return { service, projection, clock };
 }
@@ -709,6 +722,45 @@ describe("WorkRequestService.resolve", () => {
       expect(arrival?.kind).toBe("system");
       expect(answered.length).toBeGreaterThan(0);
       expect(answered).toEqual(answered.map(() => device));
+    }
+  });
+
+  it("marks the thread's turn as answered elsewhere when a paired device answers or dismisses, and not when a window does", async () => {
+    const device = {
+      kind: "remote-device",
+      actorId: "00000000-0000-4000-8000-0000000000d2",
+      deviceId: "00000000-0000-4000-8000-0000000000d2",
+    } as never;
+    const markedBy = async (act: "resolve" | "cancel", answeredBy?: never) => {
+      const marked: Array<string> = [];
+      const { service } = createService({ answeredElsewhere: (threadId) => marked.push(threadId) });
+      const request = recordOne(service);
+      if (act === "resolve") {
+        await service.resolve(
+          {
+            kind: "resolve-work-request",
+            requestId: request.requestId,
+            expectedVersion: request.version,
+            resolution: { kind: "approval", approved: true },
+          },
+          undefined,
+          answeredBy,
+        );
+      } else {
+        await service.cancel(
+          {
+            kind: "cancel-work-request",
+            requestId: request.requestId,
+            expectedVersion: request.version,
+          },
+          answeredBy,
+        );
+      }
+      return marked;
+    };
+    for (const act of ["resolve", "cancel"] as const) {
+      expect(await markedBy(act, device)).toEqual([String(ids.thread)]);
+      expect(await markedBy(act)).toEqual([]);
     }
   });
 
@@ -1303,6 +1355,190 @@ describe("WorkRequestService.resolve", () => {
     expect((await resolve()).status).toBe("failure");
     expect((await resolve()).status).toBe("ok");
     expect(answers).toEqual([true]);
+  });
+});
+
+describe("Allow for this session on a Work approval", () => {
+  const offered = { ...approvalDetail, answers: { reason: true, session: "offered" } } as const;
+  const record = (
+    service: WorkRequestService,
+    detail: Parameters<WorkRequestService["record"]>[0]["detail"] = offered,
+  ) => {
+    const result = service.record({
+      requestId: ids.request,
+      projectId: ids.project,
+      threadId: ids.thread,
+      providerInstanceId: ids.provider,
+      providerSessionId: ids.session,
+      providerCallbackId: "provider-req-1",
+      detail,
+    });
+    if (result.status !== "ok") throw new Error("setup failed");
+    return result.request;
+  };
+  const allow = (request: WorkRequest, keepForSession: boolean) => ({
+    kind: "resolve-work-request" as const,
+    requestId: request.requestId,
+    expectedVersion: request.version,
+    resolution: { kind: "approval" as const, approved: true },
+    ...(keepForSession ? { keepForSession: true as const } : {}),
+  });
+
+  it("keeps an answer for the session only when the person chose it", async () => {
+    for (const keepForSession of [true, false]) {
+      const answerApproval = vi.fn(async (input: { readonly keepForSession?: true }) =>
+        input.keepForSession === true ? ({ status: "kept-for-session" } as const) : undefined,
+      );
+      const { service } = createService({ providerSessions: { answerApproval } });
+      const result = await service.resolve(allow(record(service), keepForSession));
+      expect(answerApproval.mock.lastCall?.[0].keepForSession).toBe(
+        keepForSession ? true : undefined,
+      );
+      expect(result).toMatchObject({ status: "ok", request: { status: "resolved" } });
+      // The mark is the host's, on the settled request; the resolution and
+      // its delivery intent keep their shape.
+      if (result.status === "ok") {
+        expect(result.request.kept).toBe(keepForSession ? "session" : undefined);
+        expect(result.request.resolution).toEqual({ kind: "approval", approved: true });
+      }
+    }
+  });
+
+  it("holds a plain allow to one call", async () => {
+    // Allow once on an ask that offered a session answer keeps nothing.
+    const answerApproval = vi.fn(async (_input: { readonly keepForSession?: true }) => undefined);
+    const { service } = createService({ providerSessions: { answerApproval } });
+    const result = await service.resolve(allow(record(service), false));
+    expect(answerApproval).toHaveBeenCalledOnce();
+    expect(answerApproval.mock.lastCall?.[0]).not.toHaveProperty("keepForSession");
+    expect(result).toMatchObject({ status: "ok", request: { status: "resolved" } });
+    if (result.status === "ok") expect(result.request).not.toHaveProperty("kept");
+  });
+
+  it("keeps nothing on an ask that offered no session answer", async () => {
+    const answerApproval = vi.fn(async (_input: { readonly keepForSession?: true }) => undefined);
+    const { service } = createService({ providerSessions: { answerApproval } });
+    await service.resolve(allow(record(service, approvalDetail), true));
+    expect(answerApproval.mock.lastCall?.[0]).not.toHaveProperty("keepForSession");
+  });
+
+  it("keeps a session answer from a device paired at Approve and steer and from a hub-introduced device within its Act item", async () => {
+    // Who may answer is the route's rule; every answer it admitted may keep one.
+    for (const answeredBy of [
+      { kind: "remote-device", actorId: "steer", deviceId: "steer" },
+      { kind: "remote-device", actorId: "hub", deviceId: "hub" },
+    ] as never[]) {
+      const answerApproval = vi.fn(async () => ({ status: "kept-for-session" }) as const);
+      const { service } = createService({ providerSessions: { answerApproval } });
+      const result = await service.resolve(allow(record(service), true), undefined, answeredBy);
+      expect(answerApproval).toHaveBeenCalledWith(
+        expect.objectContaining({ approved: true, keepForSession: true }),
+      );
+      if (result.status === "ok") expect(result.request.kept).toBe("session");
+    }
+  });
+});
+
+describe("a decline reason on a Work approval", () => {
+  const record = (service: WorkRequestService, detail = approvalDetail) => {
+    const result = service.record({
+      requestId: ids.request,
+      projectId: ids.project,
+      threadId: ids.thread,
+      providerInstanceId: ids.provider,
+      providerSessionId: ids.session,
+      providerCallbackId: "provider-req-1",
+      detail,
+    });
+    if (result.status !== "ok") throw new Error("setup failed");
+    return result.request;
+  };
+  const deny = (request: WorkRequest, declineReason?: string) => ({
+    kind: "resolve-work-request" as const,
+    requestId: request.requestId,
+    expectedVersion: request.version,
+    resolution: { kind: "approval" as const, approved: false },
+    ...(declineReason === undefined ? {} : { declineReason }),
+  });
+
+  it("records a delivered reason as the answerer's message on the asking turn", async () => {
+    const recorded: Array<Record<string, unknown>> = [];
+    const answerApproval = vi.fn(async (input: { readonly reason?: string }) =>
+      input.reason === undefined ? undefined : ({ status: "reason-delivered" } as const),
+    );
+    const { service } = createService({
+      providerSessions: { answerApproval },
+      declineReasons: { record: (input) => recorded.push({ ...input }) },
+    });
+    const device = { kind: "remote-device", actorId: "device", deviceId: "device" } as never;
+    const result = await service.resolve(
+      deny(record(service), "Use the staging bucket."),
+      undefined,
+      device,
+    );
+    expect(result).toMatchObject({ status: "ok", declineReason: "delivered" });
+    expect(answerApproval).toHaveBeenCalledWith(
+      expect.objectContaining({ approved: false, reason: "Use the staging bucket." }),
+    );
+    expect(recorded).toEqual([
+      { threadId: ids.thread, body: "Use the staging bucket.", actor: device },
+    ]);
+    // The request, its resolution and its delivery intent never hold the text.
+    if (result.status === "ok") expect(JSON.stringify(result.request)).not.toContain("staging");
+  });
+
+  it("delivers a denial whether or not its reason can be, and says a reason was not delivered when the runtime takes none", async () => {
+    const recorded: unknown[] = [];
+    const answerApproval = vi.fn(async () => undefined);
+    const { service } = createService({
+      providerSessions: { answerApproval },
+      declineReasons: { record: (input) => recorded.push(input) },
+    });
+    const result = await service.resolve(deny(record(service), "Use the staging bucket."));
+    expect(result).toMatchObject({
+      status: "ok",
+      declineReason: "not-delivered",
+      request: { status: "resolved", resolution: { kind: "approval", approved: false } },
+    });
+    expect(recorded).toEqual([]);
+  });
+
+  it("hands on a reason from a device paired at Approve and steer, and from a hub-introduced device within its Act item", async () => {
+    // Who may answer is the route's rule; every answer it admitted carries its reason.
+    for (const answeredBy of [
+      { kind: "remote-device", actorId: "steer", deviceId: "steer" },
+      { kind: "remote-device", actorId: "hub", deviceId: "hub" },
+    ] as never[]) {
+      const answerApproval = vi.fn(async () => ({ status: "reason-delivered" }) as const);
+      const { service } = createService({ providerSessions: { answerApproval } });
+      await expect(
+        service.resolve(deny(record(service), "Not that folder."), undefined, answeredBy),
+      ).resolves.toMatchObject({ declineReason: "delivered" });
+      expect(answerApproval).toHaveBeenCalledWith(
+        expect.objectContaining({ reason: "Not that folder." }),
+      );
+    }
+  });
+
+  it("takes no reason on a level change", async () => {
+    const answerApproval = vi.fn(async () => undefined);
+    const { service } = createService({ providerSessions: { answerApproval } });
+    const result = await service.resolve(
+      deny(
+        record(service, {
+          kind: "approval",
+          action: "Plan first",
+          description: "The agent asks to plan first.",
+          levelChange: { to: "plan" },
+        } as never),
+        "Just do it.",
+      ),
+    );
+    expect(result).toMatchObject({ status: "ok" });
+    expect(result).not.toHaveProperty("declineReason");
+    expect(answerApproval).toHaveBeenCalledWith(
+      expect.not.objectContaining({ reason: expect.anything() }),
+    );
   });
 });
 

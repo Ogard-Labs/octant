@@ -9,7 +9,12 @@ import {
 } from "./clientPrincipal";
 import { hubActRefusal, type HubActScopePort } from "./hub/hubActScope";
 import { eventActorForPrincipal } from "./principalEventActor";
-import { boundPrincipalIsRestricted } from "./principalRouteContext";
+import {
+  authenticateRoutePrincipal,
+  boundPrincipalIsRestricted,
+  retainRouteAdmissionCurrent,
+  type PrincipalRouteContext,
+} from "./principalRouteContext";
 import {
   MAX_PAIRED_BROWSER_FILE_BYTES,
   decodePairedBrowserChooserId,
@@ -17,6 +22,7 @@ import {
   decodePairedBrowserRequest,
   decodePairedBrowserResponse,
   decodePairedBrowserStreamRequest,
+  decodePairedBrowserWatchRequest,
   type PairedBrowserResponse,
 } from "@octant/contracts/paired-browser-control";
 import type {
@@ -27,6 +33,11 @@ import {
   decodeBrowserDownloadPermissionsCommand,
   decodeBrowserDownloadPermissionsResult,
 } from "@octant/contracts/browser-download-permissions";
+import {
+  decodeBrowserDownloadsCommand,
+  decodeBrowserDownloadsResponse,
+  type BrowserDownloadEntry,
+} from "@octant/contracts/browser-download";
 import type { BrowserDownloadPermissions } from "./browser/browserDownloadPermissions";
 import {
   decodeBrowserUploadPermissionsCommand,
@@ -106,7 +117,6 @@ import {
   decodeBrowserProfilesResult,
 } from "@octant/contracts/browser-profiles";
 import { storedBrowserProfile } from "@octant/domain";
-import { authenticateRoutePrincipal } from "./principalRouteContext";
 import { isAllowedRendererOrigin, isLoopbackHostname } from "./shellRoutes";
 import {
   decodeBrowserCredentialCommand,
@@ -139,7 +149,12 @@ export interface BrowserAutomationRouteDependencies {
     BrowserAutomationService,
     "create" | "act" | "cancel" | "stop" | "inspect" | "inspectThread" | "releaseThread"
   > &
-    Partial<Pick<BrowserAutomationService, "takeOver" | "handBack" | "switchTaskProfile">> &
+    Partial<
+      Pick<
+        BrowserAutomationService,
+        "takeOver" | "handBack" | "switchTaskProfile" | "watchHeadlessPage"
+      >
+    > &
     Partial<
       Pick<
         BrowserAutomationService,
@@ -161,7 +176,9 @@ export interface BrowserAutomationRouteDependencies {
     "read" | "claim" | "dismiss" | "release" | "holdForOpen"
   >;
   /** The thread's kept screenshots; absent on a host that keeps none. */
-  readonly captures?: Pick<BrowserCaptureService, "list" | "read" | "listSteps">;
+  readonly captures?: Pick<BrowserCaptureService, "list" | "read" | "readPoster" | "listSteps">;
+  /** The thread's journaled agent download receipts; absent on a host that keeps none. */
+  readonly listDownloads?: (threadId: BrowserThreadId) => ReadonlyArray<BrowserDownloadEntry>;
   /**
    * Whether this window can open the thread, archived or not. Reading what a
    * thread kept asks this rather than live Browser authority, which an archived
@@ -217,6 +234,11 @@ export interface BrowserAutomationRouteDependencies {
   readonly hubActScope?: () => HubActScopePort | undefined;
   /** The Project of a Code or Work thread; undefined for a thread this host does not hold. */
   readonly codeOrWorkThreadProjectId?: (threadId: string) => string | undefined;
+  /**
+   * Records that someone other than a local window answered a prompt in this
+   * thread's running turn, so the turn's finish-wait keeps its card.
+   */
+  readonly answeredElsewhere?: (threadId: string) => void;
 }
 
 export function createBrowserAutomationRouteHandler(
@@ -293,6 +315,7 @@ export function createBrowserAutomationRouteHandler(
     // device asked.
     let actor: EventActor;
     let sessionNow: (() => number) | undefined;
+    let routeContext: PrincipalRouteContext;
     try {
       const principal = authenticateRoutePrincipal({
         request,
@@ -307,10 +330,12 @@ export function createBrowserAutomationRouteHandler(
       hubIntroduced = principalIsHubIntroduced(principal.principal);
       actor = eventActorForPrincipal(principal.principal);
       sessionNow = principal.sessionNow;
+      routeContext = principal;
     } catch {
       if (
         url.pathname === "/api/browser/remote-control/input" ||
         url.pathname === "/api/browser/remote-control/stream" ||
+        url.pathname === "/api/browser/remote-control/watch" ||
         url.pathname === "/api/browser/remote-control/file"
       ) {
         return pairedControlJson(
@@ -492,6 +517,63 @@ export function createBrowserAutomationRouteHandler(
         return pairedControlResponse(opened, origin);
       }
       return new Response(opened.stream, {
+        status: 200,
+        headers: {
+          "content-type": "application/x-ndjson",
+          "cache-control": "no-store",
+          ...corsHeaders(origin),
+        },
+      });
+    }
+
+    // A view-only live picture of the thread's headless page, for the
+    // person: a local window that may see the thread or a device they paired.
+    // Hub-introduced, restricted and agent-grant callers are refused like
+    // every other remote-control route. Frames pass straight through.
+    if (url.pathname === "/api/browser/remote-control/watch") {
+      const remote = pairedActor();
+      const person =
+        callerKind === "local-window" ||
+        (remote !== undefined &&
+          remote.principalKind === "person-paired-device" &&
+          remote.isAgentGrant !== true);
+      if (!person) {
+        return pairedControlJson(
+          { status: "refused", reason: "remote-control-not-person" },
+          403,
+          origin,
+        );
+      }
+      let watchCommand;
+      try {
+        watchCommand = decodePairedBrowserWatchRequest(decoded.value);
+      } catch {
+        return failure(
+          { category: "invalid", message: "Browser watch request is invalid." },
+          400,
+          origin,
+        );
+      }
+      // A revoke or an ended session stops the frames at once, as it ends a
+      // device's hold, rather than when the connection next drops.
+      const admitted = retainRouteAdmissionCurrent({
+        request,
+        context: routeContext,
+        store: dependencies.windowAuthorityStore,
+        now: Date.now,
+      });
+      const watched = dependencies.service.watchHeadlessPage?.(
+        watchCommand.threadId,
+        (mode) => dependencies.authority.canAccessWindow(windowId, watchCommand.threadId, mode),
+        routeContext.abortSignal === undefined
+          ? request.signal
+          : AbortSignal.any([request.signal, routeContext.abortSignal]),
+        () => admitted() && (remote === undefined || remote.current()),
+      );
+      if (watched === undefined || watched.status === "refused") {
+        return pairedControlJson({ status: "refused", reason: "page-not-here" }, 404, origin);
+      }
+      return new Response(watched.stream, {
         status: 200,
         headers: {
           "content-type": "application/x-ndjson",
@@ -948,10 +1030,10 @@ export function createBrowserAutomationRouteHandler(
         // prompt only in a Project the member's Act item names, read at this
         // answer. A prompt it may not answer is refused by the service anyway,
         // and Chat is not held to the Act item.
+        const prompt = dependencies.approvals
+          .list(windowId)
+          .find((listed) => String(listed.approvalId) === String(decision.approvalId));
         if (hubIntroduced) {
-          const prompt = dependencies.approvals
-            .list(windowId)
-            .find((listed) => String(listed.approvalId) === String(decision.approvalId));
           const refusal =
             prompt === undefined || prompt.mode === "chat"
               ? undefined
@@ -963,6 +1045,9 @@ export function createBrowserAutomationRouteHandler(
           if (refusal !== undefined) {
             return failure({ category: "unauthorized", message: refusal }, 403, origin);
           }
+        }
+        if (prompt !== undefined && callerKind !== "local-window") {
+          dependencies.answeredElsewhere?.(String(prompt.threadId));
         }
         const accepted = dependencies.approvals.decide(windowId, decision, actor);
         return success({ accepted }, origin, accepted ? 200 : 409);
@@ -1163,16 +1248,55 @@ export function createBrowserAutomationRouteHandler(
           origin,
         );
       }
+      if (url.pathname === "/api/browser/downloads") {
+        // The thread's agent download receipts belong to the host's own person,
+        // beside its captures and steps: local window or Full person-paired device.
+        const input = decodeBrowserDownloadsCommand(decoded.value);
+        const refusal = await captureReadRefusal(
+          windowId,
+          authenticatedPrincipal,
+          input.threadId,
+          origin,
+        );
+        if (refusal !== undefined) return refusal;
+        return success(
+          decodeBrowserDownloadsResponse({
+            downloads: dependencies.listDownloads?.(input.threadId) ?? [],
+          }),
+          origin,
+        );
+      }
       if (url.pathname === "/api/browser/captures/take") {
-        // The person's Screenshot control. The ordinary action route keeps
-        // nothing, and a model cannot reach this path through tool input.
+        // The person's Screenshot, Record and Stop recording controls. The
+        // ordinary action route keeps nothing, and a model cannot reach this
+        // path through tool input.
         const input = decodeBrowserCaptureTakeCommand(decoded.value);
         const refusal = captureTakeRefusal(windowId, actsAsHostPerson, input.threadId, origin);
         if (refusal !== undefined) return refusal;
-        if (input.request.kind !== "screenshot") {
+        if (
+          input.request.kind !== "screenshot" &&
+          input.request.kind !== "record-start" &&
+          input.request.kind !== "record-stop"
+        ) {
           return failure(
-            { category: "invalid", message: "Only a screenshot can be taken as a capture." },
+            {
+              category: "invalid",
+              message: "Only a screenshot or a recording can be taken as a capture.",
+            },
             400,
+            origin,
+          );
+        }
+        // A recording is journaled as the person's, so an agent's grant on a
+        // device, which is not the person, does not make one.
+        if (
+          input.request.kind !== "screenshot" &&
+          authenticatedPrincipal.kind === "remote-device" &&
+          isAgentGrantSession(authenticatedPrincipal)
+        ) {
+          return failure(
+            { category: "unauthorized", message: "Only the person records the page." },
+            403,
             origin,
           );
         }
@@ -1206,6 +1330,23 @@ export function createBrowserAutomationRouteHandler(
           origin,
         );
         if (refusal !== undefined) return refusal;
+        if (input.poster === true) {
+          const poster = await dependencies.captures?.readPoster(input.threadId, input.captureId);
+          if (poster === undefined) {
+            return failure(
+              { category: "unavailable", message: "The recording has no poster." },
+              404,
+              origin,
+            );
+          }
+          return success(
+            decodeBrowserCaptureImage({
+              captureId: input.captureId,
+              dataUrl: `data:image/jpeg;base64,${Buffer.from(poster).toString("base64")}`,
+            }),
+            origin,
+          );
+        }
         const found = await dependencies.captures?.read(input.threadId, input.captureId);
         if (found === undefined) {
           return failure(
@@ -1371,6 +1512,16 @@ export function createBrowserAutomationRouteHandler(
                 windowId,
                 request: pictured,
                 actor,
+                // Only a device that is the host's person may take a held
+                // page over by acting on it; the service refuses any other.
+                relayedBy:
+                  authenticatedPrincipal.kind === "remote-device"
+                    ? {
+                        kind: "device",
+                        deviceId: String(authenticatedPrincipal.deviceId),
+                        asPerson: actsAsHostPerson,
+                      }
+                    : { kind: "local-window" },
                 // The person's own typed address: a window of this computer,
                 // or a device the host's own person paired at Full, which is
                 // that person (maintainer decision, 2026-11-26). Its redirects

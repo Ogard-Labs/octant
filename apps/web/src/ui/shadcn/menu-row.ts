@@ -20,11 +20,11 @@
  * 2026-11-16).
  */
 export const menuRow =
-  "relative flex min-h-(--oct-menu-row-h) has-[.oct-menu-detail]:min-h-(--oct-menu-row-two-h) cursor-default items-center gap-(--oct-menu-row-gap) rounded-md px-(--oct-menu-row-inset) py-1 oct-menu-option outline-none select-none data-disabled:pointer-events-none data-disabled:opacity-(--oct-disabled-opacity) data-highlighted:bg-accent data-highlighted:text-accent-foreground active:bg-(--octant-float-pressed) [&>svg]:shrink-0 [&>svg:not([class*='size-'])]:size-(--oct-icon-md) data-destructive:text-destructive data-destructive:data-highlighted:text-destructive data-destructive:[&_svg]:text-destructive";
+  "relative flex min-h-(--oct-menu-row-h) has-[.oct-menu-detail]:min-h-(--oct-menu-row-two-h) cursor-default items-center gap-(--oct-menu-row-gap) rounded-md px-(--oct-menu-row-inset) py-1 oct-menu-option outline-none select-none data-disabled:pointer-events-none data-disabled:opacity-(--oct-disabled-opacity) data-highlighted:bg-accent data-highlighted:text-accent-foreground active:bg-(--octant-float-pressed) [&>svg]:shrink-0 [&>svg:not([width]):not([class*='size-'])]:size-(--oct-icon-md) data-destructive:text-destructive data-destructive:data-highlighted:text-destructive data-destructive:[&_svg]:text-destructive";
 
 /** The 16px box an icon stands in, so labels without one can reserve it. */
 export const menuIconColumn =
-  "flex size-(--oct-icon-md) shrink-0 items-center justify-center [&_svg]:size-(--oct-icon-md)";
+  "flex size-(--oct-icon-md) shrink-0 items-center justify-center [&_svg:not([width])]:size-(--oct-icon-md)";
 
 /** A group's heading is the navigation group label, on the rows' inset so its words line up with theirs, and 24px tall so the heading is a whole pixel at any type size. */
 export const menuGroupLabel =
@@ -34,20 +34,15 @@ export const menuGroupLabel =
 export const menuSeparator = "my-1 h-px bg-border";
 
 /*
- * A list of choices read at a glance: each row is the choice's name, then its
- * description on the same line, then the check on the chosen one. The list
- * lays its rows on three shared columns (the widest name, the descriptions,
- * the check), so every description starts on one edge whatever the names'
- * lengths. A caption inside the list spans the columns.
+ * A list of two-line choice cards: each row leads with an optional semantic
+ * icon, stacks the choice's name (+ optional pill badge) above its description,
+ * and aligns the check on the chosen row's trailing edge.
  */
-export const menuChoiceList =
-  "grid grid-cols-[auto_1fr_auto] gap-x-(--oct-menu-row-gap) *:col-span-full";
+export const menuChoiceList = "flex flex-col gap-px";
 
 /*
- * Added to `menuRow` for a row of `menuChoiceList`. The description is a menu
- * detail beside the name, not under it, so the row keeps the one-line height
- * a detail would otherwise grow it to; a description too long for the menu
- * wraps under itself. Name and description stand on one baseline.
+ * Added to `menuRow` for a row of `menuChoiceList`: top-aligned so leading
+ * icons and the trailing check sit on the title line while the description
+ * wraps comfortably within a compact popup width.
  */
-export const menuChoiceRow =
-  "grid grid-cols-subgrid content-center items-baseline has-[.oct-menu-detail]:min-h-(--oct-menu-row-h)";
+export const menuChoiceRow = "group items-start gap-2 py-2 data-[checked]:bg-accent/55";

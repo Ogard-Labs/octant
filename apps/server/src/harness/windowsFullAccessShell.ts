@@ -292,18 +292,18 @@ function run(
         finish(result(null));
       }, options.stopWaitMs);
     };
-    const result = (exitCode: number | null): RepositoryTestProcessResult =>
-      ending === "unowned"
-        ? { ...unavailable(), cleanupUncertain }
-        : {
-            termination: ending ?? "exited",
-            exitCode: ending === undefined ? exitCode : null,
-            stdout: Buffer.concat(stdout),
-            stderr: Buffer.concat(stderr),
-            parserFailed: false,
-            cleanupUncertain,
-            ...(truncated ? { outputTruncated: true } : {}),
-          };
+    // A command stopped for want of a receipt keeps what it printed, as one
+    // that ended does, so a failed check can say why.
+    const result = (exitCode: number | null): RepositoryTestProcessResult => ({
+      termination: ending === "unowned" ? "unavailable" : (ending ?? "exited"),
+      exitCode: ending === undefined ? exitCode : null,
+      stdout: Buffer.concat(stdout),
+      stderr: Buffer.concat(stderr),
+      parserFailed: false,
+      cleanupUncertain,
+      ...(truncated ? { outputTruncated: true } : {}),
+      ...(ending === "unowned" ? { launched: true as const } : {}),
+    });
     const timer = setTimeout(() => end("timed-out"), input.timeoutMs);
     const abort = () => end("cancelled");
     signal?.addEventListener("abort", abort, { once: true });

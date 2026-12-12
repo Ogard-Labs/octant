@@ -27,7 +27,7 @@ import { ToolCallAuthorityService } from "../toolCallAuthorityService";
 import { createNativeHarnessAuthority } from "./nativeHarnessAuthority";
 import { RepositoryTestProcessPort } from "../code/repositoryTestProcessPort";
 import { createNativeHarnessShell } from "./nativeHarnessShell";
-import type { NativeHarnessShellPort } from "./nativeHarnessTools";
+import type { NativeHarnessShellPort, NativeHarnessShellRun } from "./nativeHarnessTools";
 import { createNativeHarnessComposition } from "./nativeHarnessComposition";
 import { MemoryNativeHarnessTranscriptStore } from "./nativeHarnessTranscriptStore";
 import { harnessWebSearch } from "./nativeHarnessWebSearch";
@@ -1353,9 +1353,13 @@ describe("native harness composition", () => {
       readonly withoutEgressRules?: boolean;
       /** How each push or pull-request change's record goes. */
       readonly forgeRecord?: "recorded" | "unavailable";
+      /** What the Full access shell answers; it otherwise runs and exits 0. */
+      readonly fullAccessRun?: NativeHarnessShellRun;
       readonly shell?: NativeHarnessShellPort;
       readonly checkoutRoot?: string;
       readonly branchesUnavailable?: boolean;
+      /** Whether the thread's Project lets agents merge; left out, the host cannot tell. */
+      readonly agentsMayMerge?: boolean;
       /** A host whose shell runs with no Octant sandbox, refusing what it names. */
       readonly hostCommandRefusal?: (input: {
         readonly threadId: string;
@@ -1406,7 +1410,13 @@ describe("native harness composition", () => {
               forgeChanges: {
                 branches: () => {
                   if (input.branchesUnavailable) throw new Error("Repository unavailable");
-                  return { ownBranch: "feature/mine", otherThreadBranches: ["feature/theirs"] };
+                  return {
+                    ownBranch: "feature/mine",
+                    otherThreadBranches: ["feature/theirs"],
+                    ...(input.agentsMayMerge === undefined
+                      ? {}
+                      : { agentsMayMerge: input.agentsMayMerge }),
+                  };
                 },
                 record: forgeRecorded,
               },
@@ -1422,7 +1432,14 @@ describe("native harness composition", () => {
                 fullAccessShell: {
                   run: async (call) => {
                     ran.push(`full:${call.command}`);
-                    return { status: "ran", exitCode: 0, output: "sent", truncated: false };
+                    return (
+                      input.fullAccessRun ?? {
+                        status: "ran",
+                        exitCode: 0,
+                        output: "sent",
+                        truncated: false,
+                      }
+                    );
                   },
                 },
                 readCodeExecutionPolicy: () => "full-access",
@@ -1465,8 +1482,12 @@ describe("native harness composition", () => {
       };
     };
 
-    it("refuses a Full access merge or a push to another thread's branch before it runs, and journals it", async () => {
-      const harness = setup({ fullAccessTag: "not-tagged", forgeRecord: "recorded" });
+    it("refuses a Full access merge where Agents may merge is off, or a push to another thread's branch, before it runs, and journals it", async () => {
+      const harness = setup({
+        fullAccessTag: "not-tagged",
+        forgeRecord: "recorded",
+        agentsMayMerge: false,
+      });
       expect(await harness.bash("gh pr merge 7 --squash")).toMatchObject({
         isError: true,
         result: { error: "forge-merge-not-asked" },
@@ -1486,6 +1507,34 @@ describe("native harness composition", () => {
           command: "gh pr merge 7 --squash",
         }),
       );
+    });
+
+    it("runs and journals a Full access merge where the Project lets agents merge, and still refuses a force-push", async () => {
+      const harness = setup({
+        fullAccessTag: "not-tagged",
+        forgeRecord: "recorded",
+        agentsMayMerge: true,
+      });
+      expect(await harness.bash("gh pr merge 7 --squash")).toMatchObject({
+        result: { output: "sent" },
+      });
+      expect(harness.ran).toEqual(["full:gh pr merge 7 --squash"]);
+      expect(harness.forgeRecorded).toHaveBeenCalledWith(
+        expect.objectContaining({ outcome: "ran", command: "gh pr merge 7 --squash" }),
+      );
+      expect(await harness.bash("git push --force")).toMatchObject({
+        result: { error: "forge-force-push-not-asked" },
+      });
+      expect(harness.ran).toHaveLength(1);
+    });
+
+    it("refuses a Full access merge when the host cannot tell whether the Project lets agents merge", async () => {
+      const harness = setup({ fullAccessTag: "not-tagged", forgeRecord: "recorded" });
+      expect(await harness.bash("gh pr merge 7 --squash")).toMatchObject({
+        isError: true,
+        result: { error: "forge-merge-not-asked" },
+      });
+      expect(harness.ran).toEqual([]);
     });
 
     it("refuses a push when the other threads' branch authority cannot be read", async () => {
@@ -1556,6 +1605,37 @@ describe("native harness composition", () => {
       );
       const failing = setup({ fullAccessTag: "not-tagged", forgeRecord: "unavailable" });
       expect(JSON.stringify(await failing.bash("git push"))).not.toContain("sent");
+    });
+
+    it("journals a push whose exit status was not read, and none that never started", async () => {
+      const unread = setup({
+        fullAccessTag: "not-tagged",
+        forgeRecord: "recorded",
+        fullAccessRun: { status: "unavailable", output: "", truncated: false },
+      });
+      await unread.bash("git push -u origin feature/mine");
+      expect(unread.forgeRecorded).toHaveBeenCalledWith(
+        expect.objectContaining({ outcome: "ran", command: "git push -u origin feature/mine" }),
+      );
+      expect(unread.forgeRecorded.mock.calls[0]?.[0]).not.toHaveProperty("exitCode");
+
+      const unstarted = setup({
+        fullAccessTag: "not-tagged",
+        forgeRecord: "recorded",
+        fullAccessRun: { status: "unavailable", output: "", truncated: false, launched: false },
+      });
+      await unstarted.bash("git push -u origin feature/mine");
+      expect(unstarted.forgeRecorded).not.toHaveBeenCalled();
+
+      const unrecorded = setup({
+        fullAccessTag: "not-tagged",
+        forgeRecord: "unavailable",
+        fullAccessRun: { status: "unavailable", output: "pushed", truncated: false },
+      });
+      expect(JSON.stringify(await unrecorded.bash("git push"))).not.toContain("pushed");
+      expect(unrecorded.forgeRecorded).toHaveBeenCalledWith(
+        expect.objectContaining({ outcome: "ran", command: "git push" }),
+      );
     });
 
     it.each([

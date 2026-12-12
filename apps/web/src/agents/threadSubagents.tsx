@@ -192,7 +192,7 @@ export function TurnSubagentRows(props: {
               <SubagentProviderMark
                 driverKind={row.driverKind}
                 providerName={row.providerName}
-                size={14}
+                size={16}
               />
             </span>
             <span aria-hidden="true" className="turn-subagents__name" title={row.task}>

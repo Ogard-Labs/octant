@@ -1,7 +1,12 @@
-import { CircleAlert, CircleCheck, CircleDashed, Loader, Unplug } from "../ui/icons";
-import type { ProviderInstanceId } from "@octant/contracts";
+import { CircleCheck, CircleDashed, LoaderCircle, TriangleAlert, Unplug } from "../ui/icons";
+import type { ProviderCliInstallDriverKind, ProviderInstanceId } from "@octant/contracts";
 import { forwardRef, useState } from "react";
 import { ProviderGlyph } from "../providers/ProviderGlyph";
+import {
+  installableDriverKind,
+  providerCliInstallSentence,
+} from "../providers/providerCliInstallCopy";
+import type { ProviderCliInstallOutcome } from "../providers/providerCliInstallRequests";
 import { thisComputerName, useHostPlatform } from "../platform";
 import { OctantButton } from "../ui/base/OctantButton";
 import { OctantAlert } from "../ui/base/OctantAlert";
@@ -33,7 +38,8 @@ export interface FirstRunProviderStepProps {
   readonly readiness: FirstRunReadinessSummary;
   readonly discoveryNotice?: FirstRunDiscoveryNotice;
   readonly onOpenProviderSettings: () => void;
-  readonly onRescan: () => void;
+  /** Resolves once the scan has answered. */
+  readonly onRescan: () => Promise<unknown>;
   readonly scanning: boolean;
   /**
    * Turn a configured provider on or off from this step. First run may enable
@@ -41,6 +47,66 @@ export interface FirstRunProviderStepProps {
    * arrives switched off, so this switch is how those get turned on here.
    */
   readonly onSetProviderEnabled?: (instanceId: ProviderInstanceId, enabled: boolean) => void;
+  /**
+   * Installs a missing Claude Code or Codex on the host. On success the row
+   * switches it on and looks again, so its state comes from the host.
+   */
+  readonly onInstallProviderCli?: (
+    driverKind: ProviderCliInstallDriverKind,
+  ) => Promise<ProviderCliInstallOutcome>;
+  readonly onStopProviderCliInstall?: (driverKind: ProviderCliInstallDriverKind) => Promise<void>;
+}
+
+/** Install on a "Not installed" Claude Code or Codex row, with Stop while it runs. */
+function InstallRuntime(props: {
+  readonly provider: FirstRunProviderReadiness;
+  readonly driverKind: ProviderCliInstallDriverKind;
+  readonly onInstall: (
+    driverKind: ProviderCliInstallDriverKind,
+  ) => Promise<ProviderCliInstallOutcome>;
+  readonly onStop: ((driverKind: ProviderCliInstallDriverKind) => Promise<void>) | undefined;
+  readonly onInstalled: () => Promise<void>;
+}) {
+  const { provider, driverKind } = props;
+  const [installing, setInstalling] = useState(false);
+  const [failure, setFailure] = useState<string>();
+  const install = async () => {
+    setInstalling(true);
+    setFailure(undefined);
+    try {
+      const outcome = await props.onInstall(driverKind);
+      if (outcome.status === "failed") setFailure(outcome.message);
+      else await props.onInstalled();
+    } finally {
+      setInstalling(false);
+    }
+  };
+  return (
+    <div className="first-run__install">
+      <p className="setrow-hint">{providerCliInstallSentence(driverKind, provider.displayName)}</p>
+      {installing ? (
+        <OctantButton
+          onClick={() => void props.onStop?.(driverKind)}
+          size="sm"
+          type="button"
+          variant="secondary"
+        >
+          Stop
+        </OctantButton>
+      ) : (
+        <OctantButton onClick={() => void install()} size="sm" type="button" variant="secondary">
+          {failure === undefined ? `Install ${provider.displayName}` : "Try again"}
+        </OctantButton>
+      )}
+      <div aria-live="polite">
+        {installing ? (
+          <p className="setrow-hint">Installing {provider.displayName}…</p>
+        ) : failure === undefined ? null : (
+          <OctantAlert tone="warning">{failure}</OctantAlert>
+        )}
+      </div>
+    </div>
+  );
 }
 
 /** How many providers show before the rest wait behind "Show N more". */
@@ -48,10 +114,10 @@ const PROVIDERS_SHOWN = 5;
 
 const SUMMARY_ICONS = {
   ready: CircleCheck,
-  checking: Loader,
+  checking: LoaderCircle,
   "authority-unavailable": Unplug,
   "none-configured": CircleDashed,
-  "action-required": CircleAlert,
+  "action-required": TriangleAlert,
 } as const;
 
 /**
@@ -146,6 +212,10 @@ export const FirstRunProviderStep = forwardRef<HTMLButtonElement, FirstRunProvid
               <ul className="setgroup first-run__providers" role="list">
                 {shown.map((provider) => {
                   const tone = providerStateTone(provider.state);
+                  const installable =
+                    provider.installation === "not-installed"
+                      ? installableDriverKind(provider.driverKind)
+                      : undefined;
                   return (
                     <li
                       className="setrow first-run__provider first-run__provider--with-glyph"
@@ -168,6 +238,23 @@ export const FirstRunProviderStep = forwardRef<HTMLButtonElement, FirstRunProvid
                           {provider.label}
                         </span>
                       </p>
+                      {installable === undefined ||
+                      props.onInstallProviderCli === undefined ? null : (
+                        <InstallRuntime
+                          driverKind={installable}
+                          onInstall={props.onInstallProviderCli}
+                          onInstalled={async () => {
+                            setHeldOrder(ordered.map((row) => String(row.instanceId)));
+                            // Look first: the scan points a provider whose saved
+                            // runtime is gone at the one just installed, and the
+                            // switch is refused while its saved runtime is missing.
+                            await props.onRescan();
+                            props.onSetProviderEnabled?.(provider.instanceId, true);
+                          }}
+                          onStop={props.onStopProviderCliInstall}
+                          provider={provider}
+                        />
+                      )}
                       {props.onSetProviderEnabled === undefined ? null : (
                         <div className="setrow-control">
                           <OctantSwitch

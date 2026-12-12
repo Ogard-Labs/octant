@@ -12,6 +12,8 @@ export interface DelegationParentFacts {
     "subagents" | "executionPolicy"
   >;
   readonly helperRunRefusal?: AgentRunControlParentFacts["helperRunRefusal"];
+  /** The parent runs at Auto: asking first, with its reviewer answering. */
+  readonly parentReviewed?: boolean;
 }
 
 export interface DelegationParentRules {
@@ -94,9 +96,15 @@ export function checkDelegationParent(
   if (harnessSessionHoldsHelpers(rules.sessionStatus(input.threadId))) {
     return { status: "refused", kind: "session-paused" };
   }
+  // The parent's own level, as a helper on this host is held to it: Auto is
+  // asking first with the parent's reviewer answering.
   return {
     status: "allowed",
     ceiling:
-      policy === "full-access" ? "full-access" : policy === "plan" ? "plan" : "approval-gated",
+      policy === "full-access" || rules.runsAtFullAccess(input.threadId)
+        ? "full-access"
+        : policy === "approval-gated" && parent.parentReviewed === true
+          ? "auto"
+          : policy,
   };
 }

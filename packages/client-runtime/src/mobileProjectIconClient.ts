@@ -20,11 +20,16 @@ export type MobileProjectIcon =
 /**
  * A Project's own icon as its computer finds it in the Project's folder
  * (`GET /api/projects/:id/icon`, the read a window's sidebar makes). The
- * caller decides which types it can draw; nothing here interprets the bytes.
+ * caller names the types it draws, and the computer answers with the first
+ * icon of one of them: a Project whose first icon is an SVG then comes as the
+ * PNG beside it. A computer that does not yet read the list answers with its
+ * first icon of any type, so the caller still checks what it was given.
+ * Nothing here interprets the bytes.
  */
 export async function readMobileProjectIcon(
   transport: MobileRemoteTransport,
   projectId: string,
+  draws: ReadonlyArray<MobileProjectIconMediaType>,
   signal?: AbortSignal,
 ): Promise<MobileProjectIcon> {
   let response: Response;
@@ -32,6 +37,7 @@ export async function readMobileProjectIcon(
     response = await transport.authenticatedFetch({
       method: "GET",
       path: `/api/projects/${encodeURIComponent(projectId)}/icon`,
+      headers: { accept: draws.join(", ") },
       ...(signal === undefined ? {} : { signal }),
     });
   } catch {

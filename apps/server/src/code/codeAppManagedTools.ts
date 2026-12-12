@@ -3,6 +3,7 @@ import { browserAgentAvailability, browserProfileFromChoice } from "@octant/doma
 import { browserProfileKey, storedBrowserProfile } from "@octant/domain";
 import {
   MAX_CODE_OPERATION_SUMMARY_BYTES,
+  MAX_THREAD_WAKEUP_PROMPT_CHARACTERS,
   type ProviderExecutionPolicy,
   type StoredBrowserProfile,
   type BrowserDownloadSource,
@@ -64,6 +65,7 @@ import type {
   BrowserAutomationSnapshot,
   BrowserThreadId,
   CodeApprovalId,
+  CodeGitOperationId,
   CodeMergeStandingSource,
   CodeOperationCommand,
   CodeOperationResult,
@@ -107,6 +109,7 @@ import {
   decidesCodeEffectsByApproval,
   isAndroidEmulatorInputKind,
   isAppleSimulatorInputKind,
+  isDeviceLifecycleKind,
   isToolAllowedByAllowlist,
 } from "@octant/domain";
 import type { AppleDiscoveryResult } from "../apple/appleToolchainService";
@@ -143,7 +146,7 @@ import type {
   PullRequestReviewVerdict,
   PullRequestWatchUntil,
 } from "./pullRequestExtendedPort";
-import type { GhCiMissingLogReason } from "./ghPullRequestSwitchPort";
+import type { ForgeCiMissingLogReason } from "./forgePullRequestPorts";
 
 const MAX_TOOL_INPUT_BYTES = 16 * 1024;
 // A pull-request body is often longer than any other tool input.
@@ -171,7 +174,7 @@ const MAX_APPLE_RESULT_DIAGNOSTICS = 16;
 export const pullRequestDefinition = {
   name: CODE_PULL_REQUEST_TOOL_NAME,
   description:
-    "Read, list, open, review, comment, update, merge, watch, link, inspect CI, or write review guides for pull requests in this Code Project's repository. read/list/list-linked/ci-logs/guide/unwatch are read-only (Plan-safe). create/update/comment/review/merge/ci-rerun/guide-write/link/unlink/watch act on the branch PR or named number; write operations follow thread access and approval policy. Call operation help for full usage.",
+    "Read, list, open, review, comment, update, merge, watch, link, inspect CI, or write review guides for pull requests in this Project's repository. read/list/list-linked/ci-logs/guide/unwatch are Plan-safe. create/update/comment/review/merge/ci-rerun/guide-write/link/unlink/watch act on the branch PR or named number; writes follow thread access and approval policy. Call operation help for full usage.",
   inputSchema: {
     type: "object",
     properties: {
@@ -213,6 +216,7 @@ export const pullRequestDefinition = {
       body: { type: "string" },
       draft: { type: "boolean" },
       base: { type: "string" },
+      head: { type: "string" },
       addLabels: { type: "array", items: { type: "string" } },
       removeLabels: { type: "array", items: { type: "string" } },
       requestReviewers: { type: "array", items: { type: "string" } },
@@ -242,6 +246,12 @@ export const pullRequestDefinition = {
       auto: { type: "boolean" },
       stack: { type: "boolean" },
       until: { type: "string", enum: ["checks", "merged"] },
+      prompt: {
+        type: "string",
+        minLength: 1,
+        maxLength: MAX_THREAD_WAKEUP_PROMPT_CHARACTERS,
+        description: "Instruction to run once after merge.",
+      },
       check: { type: "string" },
       tailLines: { type: "integer", minimum: 1, maximum: MAX_CI_LOG_LINES },
     },
@@ -266,7 +276,7 @@ export const terminalDefinition = {
 export const appleDefinition = {
   name: CODE_APPLE_TOOL_NAME,
   description:
-    "Build, test, run, and drive Apple apps through Octant's in-app iOS Simulator pane and Apple workbench. Begin with discover or status and reuse the returned identifiers. Show a Simulator only in that pane: never launch Simulator.app, run open -a Simulator, or start serve-sim. discover, status, screenshot, logs, and open of a running Simulator are reads under any posture; every other operation is an effect that Plan mode refuses and an approval-gated thread runs only after the person allows it. Inspect returned evidence before claiming success. Call operation help for full usage.",
+    "Build, test, run, and drive Apple apps through Octant's in-app iOS Simulator pane and Apple workbench. Begin with discover or status and reuse the returned identifiers. Show a Simulator only in that pane: never launch Simulator.app, run open -a Simulator, or start serve-sim. discover, status, screenshot, describe-ui, logs, and open of a running Simulator are reads under any posture; every other operation is an effect that Plan mode refuses and an approval-gated thread runs only after the person allows it. Inspect returned evidence before claiming success. Call operation help for full usage.",
   inputSchema: {
     type: "object",
     properties: {
@@ -282,6 +292,7 @@ export const appleDefinition = {
           "open",
           "shutdown",
           "screenshot",
+          "describe-ui",
           "logs",
           "tap",
           "swipe",
@@ -376,11 +387,11 @@ export const androidDefinition = {
 const CODE_TOOL_HELP: Readonly<Record<string, string>> = {
   ...BROWSER_TOOL_HELP,
   [CODE_PULL_REQUEST_TOOL_NAME]:
-    "Manage pull requests in this Code Project's repository. read takes optional number (default: branch PR), include (body, checks, threads, comments, diff), and includeResolved; Plan-safe. list takes optional state (open, closed, merged, all), involvement (all, reviewing, authored), query, and limit (1-50); Plan-safe. create needs title and takes body, draft, and base (another branch with an open PR to stack on). Push the branch before create. update takes optional number, title, body, draft, addLabels, removeLabels, requestReviewers, removeReviewers (logins or org/team), or state (open/closed, standing alone). comment takes optional number, body, reviewThreadId (to reply in a review thread), and resolved (true/false with reviewThreadId to resolve or reopen). review takes optional number, verdict (approve, request-changes, comment), body, comments ([{path, line, startLine?, side?, body}]), and expectedHeadSha (required for approve; refuses if head moved). merge takes optional number, method (merge, squash, rebase, fast-forward), headSha, auto (enable auto-merge when checks pass), and stack (merge the open stack bottom-to-top). watch takes optional number and until (checks or merged) to wake this thread on PR changes instead of polling; unwatch stops it. link takes numbers or urls to attach PRs to this thread; unlink takes number, url, or states (open/closed/merged); list-linked lists linked PRs in stack order (Plan-safe). ci-logs reads failed check logs (optional check, tailLines 1-2000); ci-rerun reruns failed checks (optional check, headSha). guide reads a PR's review guide (optional number, Plan-safe); guide-write writes a guide for the branch PR or up to 20 numbers. Plan allows only read, list, list-linked, guide, ci-logs, unwatch, and help.",
+    "Manage pull requests in this Code Project's repository. read takes optional number (default: branch PR), include (body, checks, threads, comments, diff), and includeResolved; Plan-safe. list takes optional state (open, closed, merged, all), involvement (all, reviewing, authored), query, and limit (1-50); Plan-safe. create needs title and takes body, draft, base (another branch with an open PR to stack on), head (a local branch checked out in a worktree of this repo, to open from instead of the thread's branch), and addLabels (existing labels only); it pushes the head branch first, never forced and never to the base branch, then opens the PR (a head that is the default branch asks before its push unless the Project lets agents push there, and then still asks below Full access), and reports pushed (pushed, up-to-date, or skipped with the reason). A missing label is reported beside the opened PR. update takes optional number, title, body, draft, addLabels, removeLabels, requestReviewers, removeReviewers (logins or org/team), or state (open/closed, standing alone). comment takes optional number, body, reviewThreadId (to reply in a review thread), and resolved (true/false with reviewThreadId to resolve or reopen). review takes optional number, verdict (approve, request-changes, comment), body, comments ([{path, line, startLine?, side?, body}]), and expectedHeadSha (refuses if head moved); approve needs expectedHeadSha; under Strict below Full access it also needs number, and every review asks there. merge takes optional number, method (merge, squash, rebase, fast-forward), headSha, auto (enable auto-merge when checks pass), and stack (merge the open stack bottom-to-top). watch takes optional number and until (checks or merged) to wake this thread on PR changes instead of polling; unwatch stops a change watch. To resume a specific task once after merge, use watch with until=merged, prompt (the instructions to continue), optional base (required merge destination), and optional number; this one-shot wait has its own Stop in the thread. link takes numbers or urls to attach PRs to this thread; unlink takes number, url, or states (open/closed/merged); list-linked lists linked PRs in stack order (Plan-safe). ci-logs reads failed check logs (optional check, tailLines 1-2000); ci-rerun reruns failed checks (optional check, headSha). guide reads a PR's review guide (optional number, Plan-safe); guide-write writes a guide for the branch PR or up to 20 numbers. Below Full access, merge asks unless the Project lets agents merge; comment asks only if the Project turned agent comments off; nothing else asks unless Strict is on, where every write asks. Plan allows only read, list, list-linked, guide, ci-logs, unwatch, and help.",
   [CODE_TERMINAL_TOOL_NAME]:
     "Use Octant's terminal for this Code task: run starts a command and waits up to 30 seconds for it to finish; a command still running then, such as a dev server, keeps running and run returns its output so far with commandCompleted false; then use read to follow it and get its exit code, write to send it input, or stop to end it, since a new run is refused while it runs. write supplies input to the running terminal, read checks its output, and stop terminates it. command is required for run or write. Check commandCompleted and commandExitCode; a running terminal is not proof that its command succeeded. For document artifacts, create files within the bound checkout and report their real relative paths. Octant's Files and Document tools provide host-authorized previews; never invent an artifact URL or claim a preview opened based on a write alone. Ordinary terminal permissions still apply.",
   [CODE_APPLE_TOOL_NAME]:
-    "Build, test, run, and inspect Apple apps through Octant's in-app Simulator pane and Apple workbench. Begin with discover or status and use the returned project, scheme, and destination identifiers for later operations. discover, build, test, and run take projectPath: an .xcodeproj or .xcworkspace inside this thread's checkout, either relative to the checkout root (App/App.xcodeproj) or absolute under it; a path outside the checkout is refused. boot, run, and open show the selected Simulator in Octant's iOS Simulator pane — never launch Simulator.app, never run open -a Simulator, and never start serve-sim or another out-of-app simulator. open boots the destination if it is shut down, otherwise only opens the pane. shutdown stops it; screenshot returns its current screen as an image when it fits the provider image limit. tap takes a point (x, y) in the pixels of the latest screenshot; swipe goes from (x, y) to (toX, toY) in the same pixels, over durationMs when given — a short one flings a list, a long one drags. Tapping an element by name (target) and describing the UI are Android-only for now: on a Simulator, read the screen from a screenshot and tap a point. repair-input takes simulatorId; use it only after an input fails with input-disconnected. It restarts the Simulator's home screen, which closes the running apps, so run the app again afterwards. It is input like a tap: a live Allow input grant covers it, and without one an approval-gated thread asks the person first. logs takes simulatorId and bundleIdentifier and returns the app's unified-log lines as text in the result, the newest 500 lines or 32 KiB, with truncated set when cut; sinceSeconds (at most 600, rounded up to whole minutes) sets how far back, five minutes by default, and includeCrashes adds the start of the app's newest three crash reports. open-url takes simulatorId and url, a credential-free http or https address, and opens it on the Simulator; an approval-gated thread shows the person the whole address. rotate takes simulatorId and turns the Simulator, to orientation (portrait or landscape) when given and the other way otherwise. start-recording starts a screen recording of at most 60 seconds and stop-recording ends it and keeps the video as a recording artifact; stopping never asks. Use only supported operations and inspect returned build, test, or runtime evidence before claiming success. discover, status, screenshot, logs, and open of a destination that is already running are reads; every other operation is an effect, which Plan mode refuses and an approval-gated thread runs only after the person allows it. An unavailable operation is not a successful action or permission to bypass the host's validation and approval policy.",
+    "Build, test, run, and inspect Apple apps through Octant's in-app Simulator pane and Apple workbench. Begin with discover or status and use the returned project, scheme, and destination identifiers for later operations. discover, build, test, and run take projectPath: an .xcodeproj or .xcworkspace inside this thread's checkout, either relative to the checkout root (App/App.xcodeproj) or absolute under it; a path outside the checkout is refused. boot, run, and open show the selected Simulator in Octant's iOS Simulator pane — never launch Simulator.app, never run open -a Simulator, and never start serve-sim or another out-of-app simulator. open boots the destination if it is shut down, otherwise only opens the pane. shutdown stops it; screenshot returns its current screen as an image when it fits the provider image limit. describe-ui lists the labelled elements on screen as text in the result, one line each with its role, id (accessibilityIdentifier), label (accessibilityLabel), title, value, center, and frame, in the pixels tap takes; at most 300 elements, with truncated set when cut. tap takes either a point (x, y) in the pixels of the live screen or a target: an element's accessibility identifier, label, title, or value, matched exactly in that order, and it taps that element's center; a target that no element or several elements carry is refused with the count. swipe goes from (x, y) to (toX, toY) in the same pixels, over durationMs when given — a short one flings a list, a long one drags. repair-input takes simulatorId; use it only after an input fails with input-disconnected. It restarts the Simulator's home screen, which closes the running apps, so run the app again afterwards. It is input like a tap: a live Allow input grant covers it, and without one an approval-gated thread asks the person first. logs takes simulatorId and bundleIdentifier and returns the app's unified-log lines as text in the result, the newest 500 lines or 32 KiB, with truncated set when cut; sinceSeconds (at most 600, rounded up to whole minutes) sets how far back, five minutes by default, and includeCrashes adds the start of the app's newest three crash reports. open-url takes simulatorId and url, a credential-free http or https address, and opens it on the Simulator; an approval-gated thread shows the person the whole address. rotate takes simulatorId and turns the Simulator, to orientation (portrait or landscape) when given and the other way otherwise. start-recording starts a screen recording of at most 60 seconds and stop-recording ends it and keeps the video as a recording artifact; stopping never asks. Use only supported operations and inspect returned build, test, or runtime evidence before claiming success. discover, status, screenshot, describe-ui, logs, and open of a destination that is already running are reads; every other operation is an effect, which Plan mode refuses and an approval-gated thread runs only after the person allows it. An unavailable operation is not a successful action or permission to bypass the host's validation and approval policy.",
   [CODE_ANDROID_TOOL_NAME]:
     "Boot, inspect, and drive Android emulators through Octant's in-app Android emulator pane. Begin with discover or status and use the returned AVD names for later operations. boot, open, install, and launch show the selected emulator in Octant's Android emulator pane — never start an external emulator window as the place to look. open boots the destination if it is shut down, otherwise only opens the pane. shutdown stops it; screenshot returns its current screen as an image when it fits the provider image limit. describe-ui lists the labelled elements on screen as text in the result, one line each with its class, text, desc (content-desc), id (resource-id), center, and bounds, in the pixels tap takes; at most 300 elements, with truncated set when cut. tap takes either a point (x, y) in the pixels of the live screen or a target: an element's resource-id, content-desc, or text, matched exactly in that order, and it taps that element's center; a target that no element or several elements carry is refused with the count. swipe goes from (x, y) to (toX, toY) over durationMs when given. install takes a checkout-relative APK; launch takes a package name. logs takes packageName and returns that running app's log lines as text in the result, the newest 500 lines or 32 KiB, with truncated set when cut; sinceSeconds (at most 600) sets how far back, and includeCrashes adds the device's crash buffer, which also answers for an app that is no longer running. open-url takes url, a credential-free http or https address, and opens it on the emulator; an approval-gated thread shows the person the whole address. rotate takes orientation (portrait or landscape). start-recording starts a screen recording of at most 60 seconds and stop-recording ends it and keeps the video as a recording artifact; stopping never asks. Use only supported operations and inspect returned evidence before claiming success. discover, status, screenshot, describe-ui, logs, and open of a destination that is already running are reads; every other operation is an effect, which Plan mode refuses and an approval-gated thread runs only after the person allows it. An unavailable operation is not a successful action or permission to bypass the host's validation and approval policy.",
 };
@@ -509,6 +520,8 @@ export interface CodeAppManagedToolsOptions {
   readonly uuid: () => string;
   readonly browserProfiles?: {
     readonly approvals: NonNullable<BrowserAppManagedToolsOptions["approvals"]>;
+    /** True for non-routine coordinator/worker host turns, which may open stored profiles while keeping page scripts refused. */
+    readonly allowUnattendedProfiles?: boolean;
     readonly readBinding: (contextId: string) => BrowserModelBinding | undefined;
     readonly rememberBinding: (contextId: string, binding: BrowserModelBinding) => void;
     readonly forgetBinding: (contextId: string) => void;
@@ -565,12 +578,75 @@ export interface CodeAppManagedToolsOptions {
           readonly status: "denied" | "cancelled" | "expired" | "unavailable" | "too-large";
         }
     >;
+    /**
+     * Answers one agent `create` below Full access: the push it leads with,
+     * the pull request, and under Strict the labels it adds. Octant's own
+     * tools show no card outside Strict, so the host shows none there and
+     * returns a one-use approval for the push and the pull request; under
+     * Strict one card names every act, and the person's answer covers all of
+     * them. Each approval is bound to its own command, as `request` binds one.
+     * Absent on a host that cannot ask, where `create` below Full access is
+     * refused.
+     */
+    readonly requestCreate?: (
+      commands: PullRequestCreateCommands,
+      signal?: AbortSignal,
+    ) => Promise<
+      | {
+          readonly status: "approved";
+          readonly push?: CodeApprovalId;
+          readonly create: CodeApprovalId;
+          readonly labels?: CodeApprovalId;
+        }
+      | {
+          readonly status: "denied" | "cancelled" | "expired" | "unavailable" | "too-large";
+        }
+    >;
   };
+  /**
+   * Where a branch stands on the thread's remote, read before `create`
+   * pushes so a branch already there is not pushed again. The tool cannot use
+   * the checkout's upstream: Octant's own push never records one. Absent on a
+   * host that cannot read it; `create` then pushes, and Git answers a push
+   * with nothing new as up to date.
+   */
+  readonly remoteBranchHead?: (
+    input: { readonly remote: string; readonly remoteRef: string },
+    signal?: AbortSignal,
+  ) => Promise<
+    | { readonly status: "found"; readonly oid: string }
+    | { readonly status: "absent" }
+    | { readonly status: "unavailable" }
+  >;
+  /**
+   * Where a local branch of the thread's repository is checked out, for a
+   * `create` from a named head, and whether it is the repository's default
+   * branch (true too when the host could not tell). Absent on a host that
+   * cannot read it, where a named head is not built and fails closed.
+   */
+  readonly branchWorktree?: (
+    branch: string,
+    signal?: AbortSignal,
+  ) => Promise<
+    | {
+        readonly status: "checked-out";
+        readonly oid: string;
+        readonly worktreeRoot: string;
+        readonly defaultBranch: boolean;
+      }
+    | { readonly status: "absent" | "not-checked-out" | "unavailable" }
+  >;
   /**
    * The stored choice, if any, that lets this thread merge without asking for
    * each act. The tool only names it; the host checks it again before merging.
    */
   readonly standingMerge?: () => CodeMergeStandingSource | undefined;
+  /**
+   * Whether this thread runs under Strict. A review, an update, a CI rerun,
+   * a guide run and a watch's resume prompt ask only there. Absent reads as
+   * Strict, so a host that cannot tell asks.
+   */
+  readonly strict?: () => boolean;
   /**
    * Whether this thread's Project lets agents comment on pull requests without
    * asking for each post. It matters only below Full access, and like a merge
@@ -579,6 +655,12 @@ export interface CodeAppManagedToolsOptions {
   readonly projectAllowsComments?: () => boolean;
   /** The issues linked to this thread, which a pull request it opens names as fixed. */
   readonly linkedIssues?: () => ReadonlyArray<LinkedIssueRef>;
+  /**
+   * The host the thread's pull request opens on; undefined when the Project's
+   * host does not resolve. A linked GitHub issue on another host is never
+   * named as fixed: the same reference there is a different issue.
+   */
+  readonly pullRequestHost?: () => Promise<string | undefined>;
   /** The thread opened its pull request: the host moves its linked issues to In Review. */
   readonly onPullRequestCreated?: () => void;
   /**
@@ -626,7 +708,7 @@ export interface CodeAppManagedToolsOptions {
       signal?: AbortSignal,
     ) => ReturnType<PullRequestGuidePort["write"]>;
   };
-  /** Asks the person to allow one billed guide run; absent, guide-write runs only at Full access. */
+  /** Asks the person to allow one billed guide run; absent, a guide run that would ask is refused. */
   readonly pullRequestGuideApproval?: {
     readonly request: (
       pullRequest: { readonly number: number },
@@ -635,7 +717,11 @@ export interface CodeAppManagedToolsOptions {
   };
   /** Extended PR operations (read, list, review, resolve thread, reviewers, auto/stack/ff merge, link/unlink, batch guides). */
   readonly pullRequestExtended?: CodePullRequestExtendedPort;
-  /** Generic one-use confirmation card for extended PR mutations below Full access (or merges without standing allowance). */
+  /**
+   * Generic one-use confirmation card for merges without a standing
+   * allowance and, under Strict below Full access, every other extended PR
+   * change.
+   */
   readonly pullRequestExtendedApproval?: {
     readonly request: (
       summary: string,
@@ -645,7 +731,7 @@ export interface CodeAppManagedToolsOptions {
   /**
    * Asks the person, in the thread, to allow one CI rerun, naming the pull
    * request, its head, and the checks. Absent on a host that cannot ask, where
-   * a rerun below Full access is refused.
+   * a rerun that would ask is refused.
    */
   readonly pullRequestCiApproval?: {
     readonly request: (
@@ -656,6 +742,8 @@ export interface CodeAppManagedToolsOptions {
   readonly executeOperation: (
     windowId: WindowId,
     command: CodeOperationCommand,
+    /** `pushesNamedHead` marks the push of a `create` from a named head. */
+    scope?: { readonly pushesNamedHead: true },
   ) => Promise<CodeOperationResult>;
   readonly terminal: {
     readonly read: (
@@ -743,8 +831,6 @@ export interface CodeAppManagedToolsOptions {
       readonly threadId?: BrowserThreadId;
       readonly request: BrowserActionRequest;
       readonly capturedBy?: "agent";
-      /** On a `record-stop`: end the recording and keep nothing; see the service. */
-      readonly discardRecording?: true;
       readonly uploadFiles?: ReadonlyArray<string>;
       readonly releaseUpload?: () => Promise<void>;
       readonly refuseStaleRevision?: boolean;
@@ -1013,6 +1099,13 @@ export type PullRequestToolCommand = Extract<
   }
 >;
 
+/** The commands one agent `create` sends, each approved together before any runs. */
+export interface PullRequestCreateCommands {
+  readonly push?: Extract<CodeOperationCommand, { readonly kind: "push-git" }>;
+  readonly create: Extract<CodeOperationCommand, { readonly kind: "create-pull-request" }>;
+  readonly labels?: Extract<CodeOperationCommand, { readonly kind: "update-pull-request" }>;
+}
+
 type PullRequestToolInput =
   | {
       readonly operation: "read";
@@ -1033,6 +1126,9 @@ type PullRequestToolInput =
       readonly body: string;
       readonly draft?: boolean;
       readonly base?: string;
+      /** A local branch other than the thread's own, checked out in a worktree of this repository. */
+      readonly head?: string;
+      readonly addLabels?: ReadonlyArray<string>;
     }
   | {
       readonly operation: "update";
@@ -1073,6 +1169,8 @@ type PullRequestToolInput =
       readonly operation: "watch";
       readonly number?: number;
       readonly until?: PullRequestWatchUntil;
+      readonly prompt?: string;
+      readonly base?: string;
     }
   | { readonly operation: "unwatch"; readonly number?: number }
   | { readonly operation: "ci-logs"; readonly check?: string; readonly tailLines: number }
@@ -1151,12 +1249,34 @@ async function pullRequestTool(
           "A turn Octant started on its own, such as a watch wake or a routine's run, cannot start a watch.",
         );
       }
+      if (input.prompt !== undefined && asksUnderStrict(options, posture)) {
+        const target =
+          input.number === undefined
+            ? "this thread’s pull request"
+            : `pull request #${input.number}`;
+        const base = input.base === undefined ? "" : ` into ${input.base}`;
+        const gate = await askExtendedPullRequestApproval(
+          options,
+          `Resume this thread when ${target} merges${base}?\n${input.prompt}`,
+          signal,
+        );
+        if (!gate.approved) return gate.response;
+      }
       return options.pullRequestExtended.watchExtended(
         {
           windowId: options.windowId,
           threadId: options.thread.id,
           ...(input.number === undefined ? {} : { number: input.number }),
           ...(input.until === undefined ? {} : { until: input.until }),
+          ...(input.prompt === undefined
+            ? {}
+            : {
+                prompt: input.prompt,
+                current: () =>
+                  currentThreadIdentityFailure(options) === undefined &&
+                  currentPosture(options) === posture,
+              }),
+          ...(input.base === undefined ? {} : { base: input.base }),
         },
         signal,
       );
@@ -1173,6 +1293,7 @@ async function pullRequestTool(
   if (input.operation === "link") return pullRequestExtendedLinkTool(options, input, signal);
   if (input.operation === "unlink") return pullRequestExtendedUnlinkTool(options, input, signal);
   if (input.operation === "review") return pullRequestExtendedReviewTool(options, input, signal);
+  if (input.operation === "create") return pullRequestCreateTool(options, input, posture, signal);
   if (
     input.operation === "comment" &&
     (input.resolved !== undefined || input.number !== undefined)
@@ -1214,49 +1335,33 @@ async function pullRequestTool(
   // The approval binds the command without its authorization (see
   // `approvalEffectDigest`), so the stand-in below is replaced, never sent.
   const unauthorized: PullRequestToolCommand =
-    input.operation === "create"
+    input.operation === "comment"
       ? {
-          kind: "create-pull-request",
+          kind: "comment-pull-request",
           ...scope,
-          title: input.title,
-          // The issues the thread is linked to close with the merge; the
-          // person approves the body with those lines already in it.
-          body: withLinkedIssueReferences({
-            body: input.body,
-            issues: options.linkedIssues?.() ?? [],
-            baseRepository: options.thread.deliveryTarget.proposedBaseRepository,
-          }),
-          ...(input.draft === undefined ? {} : { draft: input.draft }),
-          ...(input.base === undefined ? {} : { baseBranch: input.base }),
+          body: input.body ?? "",
+          ...(input.reviewThreadId === undefined ? {} : { reviewThreadId: input.reviewThreadId }),
           authorization: { kind: "full-access" },
         }
-      : input.operation === "comment"
+      : input.operation === "merge"
         ? {
-            kind: "comment-pull-request",
+            kind: "merge-pull-request",
             ...scope,
-            body: input.body ?? "",
-            ...(input.reviewThreadId === undefined ? {} : { reviewThreadId: input.reviewThreadId }),
+            method: input.method === "fast-forward" ? "rebase" : input.method,
+            headSha: input.headSha,
             authorization: { kind: "full-access" },
           }
-        : input.operation === "merge"
-          ? {
-              kind: "merge-pull-request",
-              ...scope,
-              method: input.method === "fast-forward" ? "rebase" : input.method,
-              headSha: input.headSha,
-              authorization: { kind: "full-access" },
-            }
-          : {
-              kind: "update-pull-request",
-              ...scope,
-              ...(input.title === undefined ? {} : { title: input.title }),
-              ...(input.body === undefined ? {} : { body: input.body }),
-              ...(input.draft === undefined ? {} : { draft: input.draft }),
-              ...(input.addLabels === undefined ? {} : { addLabels: input.addLabels }),
-              ...(input.removeLabels === undefined ? {} : { removeLabels: input.removeLabels }),
-              ...(input.state === undefined ? {} : { state: input.state }),
-              authorization: { kind: "full-access" },
-            };
+        : {
+            kind: "update-pull-request",
+            ...scope,
+            ...(input.title === undefined ? {} : { title: input.title }),
+            ...(input.body === undefined ? {} : { body: input.body }),
+            ...(input.draft === undefined ? {} : { draft: input.draft }),
+            ...(input.addLabels === undefined ? {} : { addLabels: input.addLabels }),
+            ...(input.removeLabels === undefined ? {} : { removeLabels: input.removeLabels }),
+            ...(input.state === undefined ? {} : { state: input.state }),
+            authorization: { kind: "full-access" },
+          };
   let command = unauthorized;
   // A merge the person stored a choice for (the Project's setting, or the
   // routine that started this thread) goes ahead without asking; everything
@@ -1271,11 +1376,15 @@ async function pullRequestTool(
   }
   // A merge cannot be taken back, so it asks for this one act even at Full
   // access. A comment at Full access posts as the person's standing choice.
+  // An update asks only under Strict below Full access, as the extended
+  // update does; the host's gate reads Strict itself (see `#authorize`).
   else if (
-    comment === undefined
-      ? decidesCodeEffectsByApproval(posture) ||
-        pullRequestChangeNeedsPerActApproval(input.operation === "merge" ? "merge" : "labels")
-      : comment === "ask"
+    comment !== undefined
+      ? comment === "ask"
+      : input.operation === "update"
+        ? asksUnderStrict(options, posture)
+        : decidesCodeEffectsByApproval(posture) ||
+          pullRequestChangeNeedsPerActApproval(input.operation === "merge" ? "merge" : "labels")
   ) {
     const outcome = await options.pullRequestApproval.request(unauthorized, signal);
     if (outcome.status !== "approved") {
@@ -1312,7 +1421,6 @@ async function pullRequestTool(
       pullRequestRefusal(result.failureCode),
     );
   }
-  if (input.operation === "create" && result.state === "created") options.onPullRequestCreated?.();
   return {
     result: {
       status:
@@ -1320,23 +1428,459 @@ async function pullRequestTool(
           ? "updated"
           : input.operation === "comment"
             ? "commented"
-            : input.operation === "merge"
-              ? "merged"
-              : result.state === "created"
-                ? "created"
-                : "already-open",
+            : "merged",
       number: result.number,
       url: result.url,
       baseBranch: result.baseBranch,
       headBranch: result.headBranch,
       ...(result.draft === undefined ? {} : { draft: result.draft }),
-      ...(input.operation === "create" && result.state !== "created"
-        ? { note: "This branch already had an open pull request; nothing new was created." }
-        : {}),
     },
     isError: false,
   };
 }
+
+/**
+ * An agent's `create`: push the thread's branch, then open its pull request,
+ * then add its labels. Octant's own tools show no card outside Strict
+ * (maintainer decision, 2026-12-07), so below Full access the host mints the
+ * one-use approvals the push and the pull request need without a card, and
+ * under Strict one card names every act. The push is never forced and never
+ * reaches the base branch; a push that does not complete opens nothing.
+ */
+async function pullRequestCreateTool(
+  options: CodeAppManagedToolsOptions,
+  input: Extract<PullRequestToolInput, { operation: "create" }>,
+  posture: ProviderExecutionPolicy,
+  signal?: AbortSignal,
+) {
+  const target = options.thread.deliveryTarget;
+  const scope = { threadId: options.thread.id, checkoutId: options.thread.checkoutId };
+  // Naming the thread's own branch is the ordinary create.
+  const named =
+    input.head === undefined || input.head === target.branchIntent ? undefined : input.head;
+  const create: PullRequestCreateCommands["create"] = {
+    kind: "create-pull-request",
+    operationId: operationId(options),
+    ...scope,
+    title: input.title,
+    // The issues the thread is linked to close with the merge; the person
+    // approves the body with those lines already in it.
+    body: withLinkedIssueReferences({
+      body: input.body,
+      issues: options.linkedIssues?.() ?? [],
+      baseRepository: target.proposedBaseRepository,
+      baseHost:
+        options.pullRequestHost === undefined ? "github.com" : await options.pullRequestHost(),
+    }),
+    ...(input.draft === undefined ? {} : { draft: input.draft }),
+    ...(input.base === undefined ? {} : { baseBranch: input.base }),
+    ...(named === undefined ? {} : { headBranch: named }),
+    authorization: { kind: "full-access" },
+  };
+  const labels: PullRequestCreateCommands["labels"] =
+    input.addLabels === undefined
+      ? undefined
+      : {
+          kind: "update-pull-request",
+          operationId: operationId(options),
+          ...scope,
+          addLabels: input.addLabels,
+          authorization: { kind: "full-access" },
+        };
+  // A function, not a narrowed read: the signal can abort across each await.
+  const interrupted = () => signal?.aborted === true;
+  const planned =
+    named === undefined
+      ? await plannedCreatePush(options, input.base, signal)
+      : await plannedNamedHeadPush(options, named, input.base, signal);
+  if (interrupted()) return failure("tool-interrupted");
+  if (planned.kind === "refused") return failure("named-head-refused", planned.reason);
+  const push = planned.kind === "push" ? planned.command : undefined;
+
+  let approvals:
+    | {
+        readonly push?: CodeApprovalId;
+        readonly create: CodeApprovalId;
+        readonly labels?: CodeApprovalId;
+      }
+    | undefined;
+  // A push to the default branch asks as the default-branch rule says, at
+  // Full access too; the host decides whether a card shows.
+  if (
+    decidesCodeEffectsByApproval(posture) ||
+    (planned.kind === "push" && "defaultBranch" in planned && planned.defaultBranch)
+  ) {
+    const requestCreate = options.pullRequestApproval?.requestCreate;
+    if (requestCreate === undefined) return failure("pull-request-approval-unavailable");
+    const outcome = await requestCreate(
+      {
+        ...(push === undefined ? {} : { push }),
+        create,
+        ...(labels === undefined ? {} : { labels }),
+      },
+      signal,
+    );
+    if (outcome.status !== "approved") {
+      return failure(
+        `pull-request-approval-${outcome.status}`,
+        outcome.status === "denied"
+          ? "The person declined this push and pull request. Nothing was pushed and nothing reached GitHub."
+          : outcome.status === "too-large"
+            ? "The title and body are too long to show whole in the approval, and an approval never covers text the person cannot read. Shorten them (about 1.5 KB together) and ask again. Nothing was pushed."
+            : undefined,
+      );
+    }
+    // The person may have answered while the thread moved on.
+    const changed =
+      currentThreadIdentityFailure(options) ??
+      (currentPosture(options) === "plan" ? "plan-mode-read-only" : undefined);
+    if (changed !== undefined) return failure(changed);
+    if (interrupted()) return failure("tool-interrupted");
+    approvals = outcome;
+  }
+  const authorized = (
+    approvalId: CodeApprovalId | undefined,
+  ):
+    | { readonly kind: "full-access" }
+    | { readonly kind: "approved"; readonly approvalId: CodeApprovalId } =>
+    approvalId === undefined ? { kind: "full-access" } : { kind: "approved", approvalId };
+
+  let pushed: "pushed" | "up-to-date" | "skipped" =
+    planned.kind === "up-to-date" ? "up-to-date" : "skipped";
+  if (push !== undefined) {
+    const pushResult = await options.executeOperation(
+      options.windowId,
+      { ...push, authorization: authorized(approvals?.push) },
+      ...(named === undefined ? [] : [{ pushesNamedHead: true } as const]),
+    );
+    if (pushResult.kind === "operation-failed") {
+      return failure("push-failed", `${pushResult.failure.message} Nothing was opened on GitHub.`);
+    }
+    if (pushResult.kind !== "git-mutation-state" || pushResult.state !== "completed") {
+      return failure("push-failed", `${pushFailureText(pushResult)} Nothing was opened on GitHub.`);
+    }
+    pushed = "pushed";
+  }
+
+  const result = await options.executeOperation(options.windowId, {
+    ...create,
+    authorization: authorized(approvals?.create),
+  });
+  // A retry finds the branch up to date and does not push it again; the
+  // agent is told the push already landed so it does not go looking for why.
+  const afterPush = (message: string | undefined) =>
+    pushed === "pushed"
+      ? `${message === undefined ? "" : `${message} `}The branch was pushed; nothing was opened on GitHub.`
+      : message;
+  if (result.kind === "operation-failed") {
+    return failure(result.failure.category, afterPush(result.failure.message));
+  }
+  if (result.kind !== "pull-request-state") {
+    return failure("pull-request-unavailable", afterPush(undefined));
+  }
+  if (!("number" in result)) {
+    return failure(
+      result.failureCode === undefined
+        ? "pull-request-unavailable"
+        : `pull-request-${result.failureCode}`,
+      afterPush(pullRequestRefusal(result.failureCode)),
+    );
+  }
+  if (result.state === "created") options.onPullRequestCreated?.();
+  // The thread's own update finds the pull request from the thread's branch,
+  // so a pull request opened from a named head is labelled by its number.
+  const labelOutcome =
+    labels === undefined
+      ? undefined
+      : named === undefined
+        ? await addCreatedPullRequestLabels(options, {
+            ...labels,
+            authorization: authorized(approvals?.labels),
+          })
+        : await addNamedHeadPullRequestLabels(options, result.number, labels.addLabels ?? []);
+  const notes = [
+    ...(result.state === "created"
+      ? []
+      : ["This branch already had an open pull request; nothing new was created."]),
+    ...(planned.kind === "skipped" ? [planned.reason] : []),
+  ];
+  return {
+    result: {
+      status: result.state === "created" ? "created" : "already-open",
+      number: result.number,
+      url: result.url,
+      baseBranch: result.baseBranch,
+      headBranch: result.headBranch,
+      ...(result.draft === undefined ? {} : { draft: result.draft }),
+      pushed,
+      ...(labelOutcome === undefined ? {} : { labels: labelOutcome }),
+      ...(notes.length === 0 ? {} : { note: notes.join(" ") }),
+    },
+    isError: false,
+  };
+}
+
+/**
+ * What `create` pushes first: the thread's own delivery branch when the
+ * checkout is on it and it is not the base, unless the remote already holds
+ * exactly that commit. Anything else pushes nothing and says why.
+ */
+async function plannedCreatePush(
+  options: CodeAppManagedToolsOptions,
+  base: string | undefined,
+  signal?: AbortSignal,
+): Promise<
+  | { readonly kind: "push"; readonly command: NonNullable<PullRequestCreateCommands["push"]> }
+  | { readonly kind: "up-to-date" }
+  | { readonly kind: "skipped"; readonly reason: string }
+> {
+  const target = options.thread.deliveryTarget;
+  const branch = target.branchIntent;
+  if (branch === target.proposedBaseBranch || branch === base) {
+    return {
+      kind: "skipped",
+      reason: `Nothing was pushed: ${branch} is the base branch, and a pull request merges another branch into its base.`,
+    };
+  }
+  const observed = await options.executeOperation(options.windowId, {
+    kind: "observe-git",
+    operationId: operationId(options),
+    threadId: options.thread.id,
+    checkoutId: options.thread.checkoutId,
+    gitOperationId: options.uuid() as CodeGitOperationId,
+    maxDiffBytes: 1,
+  });
+  if (observed.kind !== "git-observed") {
+    return {
+      kind: "skipped",
+      reason: "Nothing was pushed: the checkout's Git state could not be read.",
+    };
+  }
+  if (observed.head.kind !== "branch" || observed.head.name !== branch) {
+    return {
+      kind: "skipped",
+      reason: `Nothing was pushed: the checkout is not on this thread's branch ${branch}.`,
+    };
+  }
+  const ref = `refs/heads/${branch}`;
+  const remote = await options.remoteBranchHead?.(
+    { remote: target.remoteName, remoteRef: ref },
+    signal,
+  );
+  if (remote?.status === "found" && remote.oid === observed.head.oid) return { kind: "up-to-date" };
+  return {
+    kind: "push",
+    command: {
+      kind: "push-git",
+      operationId: operationId(options),
+      threadId: options.thread.id,
+      checkoutId: options.thread.checkoutId,
+      gitOperationId: options.uuid() as CodeGitOperationId,
+      remote: target.remoteName,
+      localRef: ref,
+      remoteRef: ref,
+      expectedHeadOid: observed.head.oid,
+      expectedStateToken: observed.stateToken,
+      confirmation: { remote: target.remoteName, refspec: `${ref}:${ref}` },
+      authorization: { kind: "full-access" },
+    } as NonNullable<PullRequestCreateCommands["push"]>,
+  };
+}
+
+/**
+ * What `create` from a named head pushes first: that branch, when the host
+ * finds it checked out in a worktree of this repository and it is not the
+ * base, pushed to the same name and never forced, unless the remote already
+ * holds its commit. Anything else opens nothing.
+ */
+async function plannedNamedHeadPush(
+  options: CodeAppManagedToolsOptions,
+  branch: string,
+  base: string | undefined,
+  signal?: AbortSignal,
+): Promise<
+  | {
+      readonly kind: "push";
+      readonly command: NonNullable<PullRequestCreateCommands["push"]>;
+      readonly defaultBranch: boolean;
+    }
+  | { readonly kind: "up-to-date" }
+  | { readonly kind: "refused"; readonly reason: string }
+> {
+  const target = options.thread.deliveryTarget;
+  // A pull request merges its head into a different base, so the base is
+  // never its head: this is what a pull request is, not a refusal.
+  if (branch === target.proposedBaseBranch || branch === base) {
+    return {
+      kind: "refused",
+      reason: `${branch} is the base branch, and a pull request merges another branch into its base. Nothing was pushed.`,
+    };
+  }
+  const held = await options.branchWorktree?.(branch, signal);
+  if (held?.status !== "checked-out") {
+    return {
+      kind: "refused",
+      reason:
+        held?.status === "absent"
+          ? `This repository has no local branch ${branch}. Nothing was pushed.`
+          : held?.status === "not-checked-out"
+            ? `${branch} is not checked out in a worktree of this repository; create opens only from a branch a worktree holds. Nothing was pushed.`
+            : `Where ${branch} is checked out could not be read. Nothing was pushed.`,
+    };
+  }
+  // The push runs from this thread's checkout, which shares the repository's
+  // refs; its state token is still the one the host checks.
+  const observed = await options.executeOperation(options.windowId, {
+    kind: "observe-git",
+    operationId: operationId(options),
+    threadId: options.thread.id,
+    checkoutId: options.thread.checkoutId,
+    gitOperationId: options.uuid() as CodeGitOperationId,
+    maxDiffBytes: 1,
+  });
+  if (observed.kind !== "git-observed") {
+    return {
+      kind: "refused",
+      reason: "The checkout's Git state could not be read. Nothing was pushed.",
+    };
+  }
+  const ref = `refs/heads/${branch}`;
+  const remote = await options.remoteBranchHead?.(
+    { remote: target.remoteName, remoteRef: ref },
+    signal,
+  );
+  if (remote?.status === "found" && remote.oid === held.oid) return { kind: "up-to-date" };
+  return {
+    kind: "push",
+    command: {
+      kind: "push-git",
+      operationId: operationId(options),
+      threadId: options.thread.id,
+      checkoutId: options.thread.checkoutId,
+      gitOperationId: options.uuid() as CodeGitOperationId,
+      remote: target.remoteName,
+      localRef: ref,
+      remoteRef: ref,
+      expectedHeadOid: held.oid,
+      expectedStateToken: observed.stateToken,
+      confirmation: { remote: target.remoteName, refspec: `${ref}:${ref}` },
+      authorization: { kind: "full-access" },
+    } as NonNullable<PullRequestCreateCommands["push"]>,
+    defaultBranch: held.defaultBranch,
+  };
+}
+
+/**
+ * Labels for a pull request opened from a named head, added by the number
+ * `create` answered with. Under Strict the one card before the push named
+ * them, so nothing asks again here.
+ */
+async function addNamedHeadPullRequestLabels(
+  options: CodeAppManagedToolsOptions,
+  number: number,
+  addLabels: ReadonlyArray<string>,
+): Promise<
+  | { readonly status: "added"; readonly labels: ReadonlyArray<string> }
+  | { readonly status: "failed"; readonly error: string; readonly message: string }
+> {
+  const port = options.pullRequestExtended;
+  if (port === undefined)
+    return {
+      status: "failed",
+      error: "pull-request-unavailable",
+      message: pullRequestRefusal(undefined),
+    };
+  const outcome = await port.updateExtended({
+    windowId: options.windowId,
+    threadId: options.thread.id,
+    number,
+    addLabels,
+  });
+  if (!outcome.isError) return { status: "added", labels: addLabels };
+  const result =
+    typeof outcome.result === "object" && outcome.result !== null ? outcome.result : {};
+  const error = "error" in result && typeof result.error === "string" ? result.error : undefined;
+  const message =
+    "message" in result && typeof result.message === "string" ? result.message : undefined;
+  return {
+    status: "failed",
+    error: error ?? "pull-request-unavailable",
+    message: message ?? pullRequestRefusal(undefined),
+  };
+}
+
+/** A label that cannot be added is reported beside the opened pull request, never as a failed create. */
+async function addCreatedPullRequestLabels(
+  options: CodeAppManagedToolsOptions,
+  command: NonNullable<PullRequestCreateCommands["labels"]>,
+): Promise<
+  | { readonly status: "added"; readonly labels: ReadonlyArray<string> }
+  | { readonly status: "failed"; readonly error: string; readonly message: string }
+> {
+  const result = await options.executeOperation(options.windowId, command);
+  if (result.kind === "pull-request-state" && "number" in result) {
+    return { status: "added", labels: command.addLabels ?? [] };
+  }
+  if (result.kind === "operation-failed") {
+    return { status: "failed", error: result.failure.category, message: result.failure.message };
+  }
+  const code = result.kind === "pull-request-state" ? result.failureCode : undefined;
+  return {
+    status: "failed",
+    error: code === undefined ? "pull-request-unavailable" : `pull-request-${code}`,
+    message: pullRequestRefusal(code),
+  };
+}
+
+/**
+ * Why a push failed, as the host can tell it from Git's exit and porcelain
+ * output. Git's stderr carries `remote:` lines a pre-receive hook or the forge
+ * wrote, which are a stranger's words, so none of it reaches the thread here;
+ * the agent can run the push in the shell to read them.
+ */
+function pushFailureText(result: CodeOperationResult): string {
+  if (result.kind !== "git-mutation-state") return "The push did not complete.";
+  const inShell = "Run the push in the shell to read Git's and the remote's own words.";
+  if (result.state === "failed") {
+    // Lines the remote wrote (`remote: …`) never choose the category.
+    const detail = (result.detail ?? "")
+      .split("\n")
+      .filter((line) => !/^remote:/i.test(line))
+      .join("\n");
+    if (result.unconfirmed === true) {
+      return NETWORK_FAILURE.test(detail)
+        ? `The push may not have reached the remote: the network failed before Git confirmed it. ${inShell}`
+        : `The push may have reached the remote: the connection ended or the time limit ran out before Git confirmed it. ${inShell}`;
+    }
+    // The first line is the host's own category when Git reported a ref
+    // status (see `failedPush`); the rest is Git's stderr, which carries the
+    // remote's words, so only Git's own transport messages are read from it.
+    const why = /^push status: not a fast-forward$/m.test(detail.split("\n")[0] ?? "")
+      ? "the remote branch has commits this checkout does not, so it is not a fast-forward"
+      : /^push status: (?:refused by the remote|rejected)$/.test(detail.split("\n")[0] ?? "")
+        ? "the remote refused it"
+        : /Authentication failed|Permission denied|could not read (?:Username|Password)|returned error: 40[13]/i.test(
+              detail,
+            )
+          ? "the remote refused the sign-in"
+          : /Repository not found|does not appear to be a git repository|returned error: 404/i.test(
+                detail,
+              )
+            ? "the remote repository could not be found with this sign-in"
+            : NETWORK_FAILURE.test(detail)
+              ? "the network failed"
+              : undefined;
+    return why === undefined
+      ? `The push failed. ${inShell}`
+      : `The push failed: ${why}. ${inShell}`;
+  }
+  return result.reason === undefined
+    ? `The push was ${result.state}.`
+    : `The push was refused (${result.reason}).`;
+}
+
+const NETWORK_FAILURE =
+  /Could not resolve host|Connection (?:refused|reset|timed out)|Network is unreachable|Operation timed out|unable to access|early EOF|unexpected disconnect/i;
 
 async function pullRequestExtendedReadTool(
   options: CodeAppManagedToolsOptions,
@@ -1478,6 +2022,19 @@ async function askExtendedPullRequestApproval(
   return { approved: true };
 }
 
+/**
+ * Whether one of Octant's own pull-request changes asks the person first.
+ * Octant's own tools show no card outside Strict (maintainer decision,
+ * 2026-12-07), so it asks only under Strict below Full access; a Strict that
+ * cannot be read counts as Strict. Plan is refused before this is reached.
+ */
+function asksUnderStrict(
+  options: Pick<CodeAppManagedToolsOptions, "strict">,
+  posture: ProviderExecutionPolicy,
+): boolean {
+  return options.strict?.() !== false && decidesCodeEffectsByApproval(posture);
+}
+
 async function pullRequestExtendedReviewTool(
   options: CodeAppManagedToolsOptions,
   input: Extract<PullRequestToolInput, { operation: "review" }>,
@@ -1486,13 +2043,24 @@ async function pullRequestExtendedReviewTool(
   const port = options.pullRequestExtended;
   if (port === undefined) return failure("pull-request-unavailable");
   const posture = currentPosture(options);
-  if (decidesCodeEffectsByApproval(posture)) {
+  // Octant's own tools show no card outside Strict (maintainer decision,
+  // 2026-12-07), so a review, approving included, asks only under Strict
+  // below Full access. The number is required only where a card shows,
+  // because the card must name what it approves: without one the forge target
+  // is resolved after the ask, and the person could allow an approval of a
+  // pull request the card never named.
+  const asks = asksUnderStrict(options, posture);
+  if (asks) {
+    if (input.verdict === "approve" && input.number === undefined) {
+      return failure(
+        "invalid-pull-request-input",
+        "Under Strict, approving a pull request requires number, so the ask can name it.",
+      );
+    }
     const label = input.number === undefined ? "this pull request" : `PR #${input.number}`;
-    const lines: string[] = [
-      `Submit ${input.verdict} review on ${label}${
-        input.expectedHeadSha === undefined ? "" : ` at head ${input.expectedHeadSha.slice(0, 12)}`
-      }?`,
-    ];
+    const head =
+      input.expectedHeadSha === undefined ? "" : ` at head ${input.expectedHeadSha.slice(0, 12)}`;
+    const lines: string[] = [`Submit ${input.verdict} review on ${label}${head}?`];
     if (input.body !== undefined && input.body.length > 0) {
       lines.push("Body:", input.body);
     }
@@ -1574,8 +2142,7 @@ async function pullRequestExtendedUpdateTool(
 ) {
   const port = options.pullRequestExtended;
   if (port === undefined) return failure("pull-request-unavailable");
-  const posture = currentPosture(options);
-  if (decidesCodeEffectsByApproval(posture)) {
+  if (asksUnderStrict(options, currentPosture(options))) {
     const label = input.number === undefined ? "this pull request" : `PR #${input.number}`;
     const lines: string[] = [`Allow pull request change on ${label}?`];
     if (input.draft !== undefined) {
@@ -1662,7 +2229,7 @@ async function pullRequestGuideBatchWriteTool(
 ) {
   const port = options.pullRequestExtended;
   if (port?.writeGuides === undefined) return failure("pull-request-guide-unavailable");
-  const asks = decidesCodeEffectsByApproval(currentPosture(options));
+  const asks = asksUnderStrict(options, currentPosture(options));
   const confirm = asks
     ? async (batch: ReadonlyArray<number>) => {
         const gate = await askExtendedPullRequestApproval(
@@ -1762,9 +2329,9 @@ async function pullRequestCiLogsTool(
 
 /**
  * Reruns failed CI on this thread's own pull request's current head. Plan
- * refuses before this is reached; below Full access the person is asked
- * about exactly the checks the host planned, and the forge refuses the rerun
- * if a push moved the head while they answered.
+ * refuses before this is reached; under Strict below Full access the person
+ * is asked about exactly the checks the host planned, and the forge refuses
+ * the rerun if a push moved the head while they answered.
  */
 async function pullRequestCiRerunTool(
   options: CodeAppManagedToolsOptions,
@@ -1773,7 +2340,7 @@ async function pullRequestCiRerunTool(
 ) {
   const port = options.pullRequestCi;
   if (port === undefined) return failure("pull-request-ci-unavailable");
-  const asks = decidesCodeEffectsByApproval(currentPosture(options));
+  const asks = asksUnderStrict(options, currentPosture(options));
   const approval = options.pullRequestCiApproval;
   if (asks && approval === undefined) return failure("pull-request-ci-rerun-unavailable");
   const confirm =
@@ -1866,8 +2433,10 @@ async function pullRequestGuideReadTool(options: CodeAppManagedToolsOptions, sig
 
 /**
  * Asks for a guide on this thread's own pull request. The run is billed on
- * the person's guide model, so below Full access the person is asked first;
- * Plan refuses before this is reached.
+ * the person's guide model; under Strict below Full access the person is
+ * asked first, and outside Strict it runs with no card (maintainer decision,
+ * 2026-12-08: billed tools follow Octant's own tools). Plan refuses before
+ * this is reached.
  */
 async function pullRequestGuideWriteTool(
   options: CodeAppManagedToolsOptions,
@@ -1875,7 +2444,7 @@ async function pullRequestGuideWriteTool(
 ) {
   const port = options.pullRequestGuide;
   if (port === undefined) return failure("pull-request-guide-unavailable");
-  const asks = decidesCodeEffectsByApproval(currentPosture(options));
+  const asks = asksUnderStrict(options, currentPosture(options));
   const approval = options.pullRequestGuideApproval;
   if (asks && approval === undefined) return failure("pull-request-guide-write-unavailable");
   // Set by the ask; read after the port settles, which TypeScript cannot follow into a closure.
@@ -1959,7 +2528,7 @@ function pullRequestCiUnavailable() {
   );
 }
 
-function missingCiLogReason(reason: GhCiMissingLogReason): string {
+function missingCiLogReason(reason: ForgeCiMissingLogReason): string {
   switch (reason) {
     case "running":
       return "This check is still running. Read again after it finishes, or watch the pull request.";
@@ -2486,15 +3055,12 @@ async function browserTool(
 ): Promise<BrowserToolAnswer> {
   if (input === undefined || options.browser === undefined) return failure("invalid-browser-input");
   // The stop runs without the turn's signal, so a turn that ends mid-call
-  // still ends its recording and keeps what was recorded; see Work's tool. A
-  // thread that moved into Plan while the call ran (a read in flight finishes
-  // there) still stops it, keeping nothing.
-  const record = async (operation: BrowserToolRecordingOperation) => {
-    if (operation === "record-start") return browserToolOne(options, { operation }, signal);
-    if (currentPosture(options) !== "plan") return browserToolOne(options, { operation });
-    const stopped = await browserToolOne(options, { operation, discard: true });
-    return stopped.isError ? stopped : failure("plan-mode-read-only");
-  };
+  // still ends its recording and keeps what was recorded, in Plan too; see
+  // Work's tool.
+  const record = (operation: BrowserToolRecordingOperation) =>
+    operation === "record-start"
+      ? browserToolOne(options, { operation }, signal)
+      : browserToolOne(options, { operation });
   if (input.operation === "steps") {
     const batch = () =>
       runBrowserToolSteps(input.steps, (step) => browserTool(options, step, signal, replaying));
@@ -2572,9 +3138,11 @@ async function browserToolOne(
   const browser = options.browser;
   // The agent takes back a page the person took over; see Work's tool.
   // A flow's replayed step waits for the person's Hand back instead.
-  const reclaims = replaying ? {} : browser;
+  // A recording's stop neither takes the page back nor is held; see Work's tool.
+  const stopsRecording = input.operation === "record-stop";
+  const reclaims = replaying || stopsRecording ? {} : browser;
   // Only a port that may take the page back asks the service to.
-  const takesBack = !replaying && browser.takeBack !== undefined;
+  const takesBack = !replaying && !stopsRecording && browser.takeBack !== undefined;
   let snapshot =
     input.operation === "status"
       ? browser.inspectThread(options.windowId, threadId)
@@ -2587,7 +3155,7 @@ async function browserToolOne(
   // Every question about the open page is withdrawn when that page ends.
   const pageHold = () => browser.holdForAsk?.(options.windowId, threadId);
   // While the person signs in, the page is theirs; see Work's tool.
-  if (snapshot.waitingForPerson !== undefined && input.operation !== "status") {
+  if (snapshot.waitingForPerson !== undefined && input.operation !== "status" && !stopsRecording) {
     return heldForPersonAnswer(snapshot.waitingForPerson);
   }
   if (input.operation === "run-script") {
@@ -2622,7 +3190,7 @@ async function browserToolOne(
       return (
         currentThreadIdentityFailure(options) === undefined &&
         currentPosture(options) === posture &&
-        (posture === "full-access" || scriptBindingIsCurrent()) &&
+        (posture === "full-access" || options.strict?.() === false || scriptBindingIsCurrent()) &&
         options.browserSignIn?.refusal(options.windowId) === undefined &&
         String(latest?.context?.contextId) === String(context.contextId) &&
         JSON.stringify(latest?.context?.policy.profile ?? null) === profileKey &&
@@ -2630,8 +3198,12 @@ async function browserToolOne(
       );
     };
     let scriptPermissionIsCurrent: (() => boolean) | undefined;
-    if (posture !== "full-access") {
-      if (posture === "plan") return failure("plan-mode-read-only");
+    if (posture === "plan") return failure("plan-mode-read-only");
+    if (posture !== "full-access" && options.strict?.() === false) {
+      // Outside Strict the level stands in for the one-use answer, and it
+      // lapses the moment Strict turns on.
+      scriptPermissionIsCurrent = () => callerIsCurrent() && options.strict?.() === false;
+    } else if (posture !== "full-access") {
       const permission = await askOneUsePageScriptPermission({
         approvals: options.browserProfiles?.approvals,
         windowId: options.windowId,
@@ -2776,7 +3348,9 @@ async function browserToolOne(
     existing === undefined ? requested : storedBrowserProfile(existing.policy.profile);
   if (
     profile !== undefined &&
-    (profiles === undefined || profiles.approvals.isUnattendedScope?.(options.windowId) === true)
+    (profiles === undefined ||
+      (profiles.allowUnattendedProfiles !== true &&
+        profiles.approvals.isUnattendedScope?.(options.windowId) === true))
   )
     return failure("profile-needs-a-person");
   if (
@@ -2964,12 +3538,11 @@ async function browserToolOne(
       caller: browserSecret.caller,
       handle: input.handle,
       origin: secretOrigin,
-      requiresApproval: () =>
-        currentAuthorityFailure(options) !== undefined || browserSecret.strict(),
+      requiresApproval: () => !browserAsksNothing(options) || browserSecret.strict(),
       ...(inspectSecretTarget === undefined
         ? {}
         : {
-            preflight: (secretSignal: AbortSignal) =>
+            preflight: (secretSignal: AbortSignal, requireCredentialField: boolean) =>
               inspectSecretTarget({
                 windowId: options.windowId,
                 threadId,
@@ -2977,6 +3550,7 @@ async function browserToolOne(
                 ...(input.ref === undefined ? {} : { ref: input.ref }),
                 ...(input.selector === undefined ? {} : { selector: input.selector }),
                 expectedOrigin: secretOrigin,
+                requireCredentialField,
                 ...(input.expectedObservationRevision === undefined
                   ? {}
                   : { expectedObservationRevision: input.expectedObservationRevision }),
@@ -2995,7 +3569,7 @@ async function browserToolOne(
             ...(askSignal === undefined ? {} : { signal: askSignal }),
           }),
         ),
-      type: (value, secretSignal, admit) =>
+      type: (value, secretSignal, admit, requireCredentialField) =>
         typeSecret({
           windowId: options.windowId,
           threadId,
@@ -3005,6 +3579,7 @@ async function browserToolOne(
           value,
           ...(input.clear === undefined ? {} : { clear: input.clear }),
           expectedOrigin: secretOrigin,
+          requireCredentialField,
           ...(input.expectedObservationRevision === undefined
             ? {}
             : { expectedObservationRevision: input.expectedObservationRevision }),
@@ -3023,16 +3598,16 @@ async function browserToolOne(
     }
     const refusal = download.refusal?.(options.windowId);
     if (refusal !== undefined) return failure(refusal);
-    // At Full access the save is not asked; the checks, the destination
-    // rules and the journal record still apply.
-    const savesUnasked = currentAuthorityFailure(options) === undefined;
+    // At Full access, and outside Strict, the save is not asked; the checks,
+    // the destination rules and the journal record still apply.
+    const savesUnasked = browserAsksNothing(options);
     const saved = await browser.saveDownload({
       windowId: options.windowId,
       threadId,
       downloadId: input.downloadId,
       workspaceRoot: download.root,
       ...(signal === undefined ? {} : { signal }),
-      ...(savesUnasked ? { fullAccess: true as const } : {}),
+      ...(currentAuthorityFailure(options) === undefined ? { fullAccess: true as const } : {}),
       ask: (facts, pageOrigin, pageSignal) =>
         savesUnasked
           ? Promise.resolve("approved" as const)
@@ -3058,7 +3633,8 @@ async function browserToolOne(
     let readRefusal: string | undefined;
     const admitted = await admitBrowserPageToolCall({
       call: input.call,
-      fullAccess: currentAuthorityFailure(options) === undefined,
+      // Paying, buying or sending as the person still asks at every level.
+      fullAccess: browserAsksNothing(options),
       readDeclared: async () => {
         const read = await guardedBrowserEffect(options, threadId, "page-tools", signal, () =>
           browser.act({
@@ -3106,8 +3682,9 @@ async function browserToolOne(
   let releaseUpload: (() => Promise<void>) | undefined;
   if (input.operation === "upload") {
     const upload = options.browserUpload;
-    // At Full access an upload is not asked; the path checks hold at every level.
-    const uploadsUnasked = currentAuthorityFailure(options) === undefined;
+    // At Full access, and outside Strict, an upload is not asked; the path
+    // checks hold at every level.
+    const uploadsUnasked = browserAsksNothing(options);
     const admitted = await admitBrowserUpload({
       workspaceRoot: upload?.root,
       files: input.files,
@@ -3151,7 +3728,7 @@ async function browserToolOne(
     threadId,
     options.browser.inspectThread(options.windowId, threadId),
   ).waitingForPerson;
-  if (heldNow !== undefined) {
+  if (heldNow !== undefined && !stopsRecording) {
     await releaseUpload?.();
     return heldForPersonAnswer(heldNow);
   }
@@ -3164,9 +3741,6 @@ async function browserToolOne(
       request,
       capturedBy: "agent",
       ...(takesBack ? { takesBack: true as const } : {}),
-      ...(input.operation === "record-stop" && input.discard === true
-        ? { discardRecording: true }
-        : {}),
       refuseStaleRevision: true,
       // Held only where the question about saving one can be answered.
       ...(options.browserDownload === undefined ||
@@ -3378,7 +3952,10 @@ async function appleTool(
   const evidence = await apple.execute(options.windowId, request);
   if (evidence === undefined) return failure("apple-unavailable");
   const result = appleEvidenceResult(evidence, opensPane && apple.requestPaneOpen !== undefined);
-  if (input.operation === "logs" && evidence.outcome === "succeeded") {
+  if (
+    (input.operation === "describe-ui" || input.operation === "logs") &&
+    evidence.outcome === "succeeded"
+  ) {
     if (signal?.aborted) return failure("tool-interrupted");
     const reference = evidence.artifacts.find((artifact) => artifact.kind === "log")?.reference;
     const text =
@@ -3844,7 +4421,8 @@ function appleActionRequest(
     }
     case "boot":
     case "shutdown":
-    case "screenshot": {
+    case "screenshot":
+    case "describe-ui": {
       if (input.simulatorId === undefined) return undefined;
       return {
         ...base,
@@ -3911,18 +4489,26 @@ function appleActionRequest(
         } as AppleActionRequest;
       }
       if (input.operation === "tap") {
-        if (input.target === undefined && (input.x === undefined || input.y === undefined)) {
-          return undefined;
+        // A named element or a point, never both: the host would not know
+        // which one the agent meant.
+        if (input.target !== undefined) {
+          if (input.x !== undefined || input.y !== undefined) return undefined;
+          return {
+            ...base,
+            kind: "tap",
+            simulatorId: input.simulatorId as never,
+            requestedBy,
+            target: input.target,
+            timeoutMs: APPLE_SIMULATOR_TIMEOUT_MS,
+          } as AppleActionRequest;
         }
+        if (input.x === undefined || input.y === undefined) return undefined;
         return {
           ...base,
           kind: "tap",
           simulatorId: input.simulatorId as never,
           requestedBy,
-          ...(input.target === undefined ? {} : { target: input.target }),
-          ...(input.x === undefined || input.y === undefined
-            ? {}
-            : { point: { x: input.x, y: input.y } }),
+          point: { x: input.x, y: input.y },
           timeoutMs: APPLE_SIMULATOR_TIMEOUT_MS,
         } as AppleActionRequest;
       }
@@ -4123,6 +4709,7 @@ interface AppleToolInput {
     | "open"
     | "shutdown"
     | "screenshot"
+    | "describe-ui"
     | "logs"
     | "tap"
     | "swipe"
@@ -4207,6 +4794,7 @@ function parsePullRequestInput(value: string): PullRequestToolInput | undefined 
       "body",
       "draft",
       "base",
+      "head",
       "addLabels",
       "removeLabels",
       "requestReviewers",
@@ -4223,6 +4811,7 @@ function parsePullRequestInput(value: string): PullRequestToolInput | undefined 
       "auto",
       "stack",
       "until",
+      "prompt",
       "check",
       "tailLines",
     ]),
@@ -4244,6 +4833,7 @@ function parsePullRequestInput(value: string): PullRequestToolInput | undefined 
     body,
     draft,
     base,
+    head,
     addLabels,
     removeLabels,
     requestReviewers,
@@ -4260,6 +4850,7 @@ function parsePullRequestInput(value: string): PullRequestToolInput | undefined 
     auto,
     stack,
     until,
+    prompt,
     check,
     tailLines,
   } = parsed;
@@ -4532,14 +5123,29 @@ function parsePullRequestInput(value: string): PullRequestToolInput | undefined 
   }
 
   if (operation === "watch") {
-    if (!onlyAllowedKeys(["number", "until"])) return undefined;
+    if (!onlyAllowedKeys(["number", "until", "prompt", "base"])) return undefined;
+    if (
+      prompt !== undefined &&
+      (until !== "merged" ||
+        typeof prompt !== "string" ||
+        prompt.trim().length === 0 ||
+        prompt.length > MAX_THREAD_WAKEUP_PROMPT_CHARACTERS)
+    )
+      return undefined;
+    if (
+      base !== undefined &&
+      (prompt === undefined || typeof base !== "string" || base.trim().length === 0)
+    )
+      return undefined;
     const prNumber = number === undefined ? undefined : positiveInt(number);
     if (number !== undefined && prNumber === undefined) return undefined;
     if (until !== undefined && until !== "checks" && until !== "merged") return undefined;
     return {
       operation,
       ...(prNumber === undefined ? {} : { number: prNumber }),
-      ...(until === undefined ? {} : { until: until as PullRequestWatchUntil }),
+      ...(until === undefined ? {} : { until }),
+      ...(typeof prompt === "string" ? { prompt: prompt.trim() } : {}),
+      ...(typeof base === "string" ? { base: base.trim() } : {}),
     };
   }
 
@@ -4570,14 +5176,19 @@ function parsePullRequestInput(value: string): PullRequestToolInput | undefined 
   if (state !== undefined && state !== "closed" && state !== "open") return undefined;
 
   if (operation === "create") {
-    if (!onlyAllowedKeys(["title", "body", "draft", "base"])) return undefined;
+    if (!onlyAllowedKeys(["title", "body", "draft", "base", "head", "addLabels"])) return undefined;
     if (typeof title !== "string") return undefined;
+    if (add !== undefined && add.length === 0) return undefined;
+    if (head !== undefined && (typeof head !== "string" || head.trim().length === 0))
+      return undefined;
     return {
       operation,
       title,
       body: typeof body === "string" ? body : "",
       ...(typeof draft === "boolean" ? { draft } : {}),
       ...(typeof base === "string" ? { base } : {}),
+      ...(typeof head === "string" ? { head } : {}),
+      ...(add === undefined ? {} : { addLabels: add }),
     };
   }
 
@@ -4732,6 +5343,7 @@ function parseAppleInput(value: string): AppleToolInput | undefined {
     operation !== "open" &&
     operation !== "shutdown" &&
     operation !== "screenshot" &&
+    operation !== "describe-ui" &&
     operation !== "logs" &&
     operation !== "tap" &&
     operation !== "swipe" &&
@@ -4769,6 +5381,14 @@ function parseAppleInput(value: string): AppleToolInput | undefined {
   if (
     typeof parsed.text === "string" &&
     Buffer.byteLength(parsed.text, "utf8") > MAX_TOOL_INPUT_BYTES
+  ) {
+    return undefined;
+  }
+  // The contract's own bound on the element name; past it the host would
+  // refuse the request as unreachable rather than say why.
+  if (
+    typeof parsed.target === "string" &&
+    (parsed.target.trim() === "" || parsed.target.length > 512)
   ) {
     return undefined;
   }
@@ -4951,6 +5571,18 @@ function currentAuthorityFailure(options: CodeAppManagedToolsOptions): string | 
   return currentPosture(options) === "full-access" ? undefined : "full-access-required";
 }
 
+/**
+ * Where the Browser asks nothing: Full access, or any level but Plan outside
+ * Strict. Octant's own tools show no card outside Strict (maintainer
+ * decision, 2026-12-07); a signed-in profile's site and paying, buying or
+ * sending as the person still ask at every level.
+ */
+function browserAsksNothing(options: CodeAppManagedToolsOptions): boolean {
+  if (currentThreadIdentityFailure(options) !== undefined) return false;
+  const posture = currentPosture(options);
+  return posture === "full-access" || (posture !== "plan" && options.strict?.() === false);
+}
+
 function currentPosture(options: CodeAppManagedToolsOptions) {
   const current = options.readThread(options.windowId, options.thread.id);
   return clampTurnAccessPosture({
@@ -4989,7 +5621,13 @@ async function deviceEffectApproval(
   if (posture === "plan") {
     return { kind: "refused", reason: "plan-mode-read-only", message: postureRefusal("plan") };
   }
-  if (!decidesCodeEffectsByApproval(posture) || coveredByInputGrant()) {
+  // Outside Strict booting, shutting down, recording and rotating a device
+  // show no card; the host reads Strict again before the effect.
+  if (
+    !decidesCodeEffectsByApproval(posture) ||
+    coveredByInputGrant() ||
+    (options.strict?.() === false && isDeviceLifecycleKind(effect.request.kind))
+  ) {
     return { kind: "allowed", approval: NOT_REQUIRED };
   }
   return await askPersonForDevice(options, effect, true, signal);

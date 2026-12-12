@@ -6,7 +6,7 @@ import { cleanup, render, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { chooseSelectFieldOption } from "../test/chooseSelectFieldOption.test-support";
-import { RemoteAccessDefaults } from "./RemoteAccessDefaults";
+import { RemoteAccessDefaults, RemoteChatGenerationDefaults } from "./RemoteAccessDefaults";
 
 const settings = {
   defaultExecutionPolicy: "approval-gated",
@@ -208,22 +208,28 @@ describe("default modes on a browser the host's own person paired", () => {
       />,
     );
 
-    await user.click(await screen.findByRole("switch", { name: "Agents may merge" }));
+    // A Project that never set the switch lets agents merge, so it starts on.
+    const merge = await screen.findByRole("switch", { name: "Agents may merge" });
+    expect(merge).toBeChecked();
+    await user.click(merge);
     await waitFor(() =>
       expect(executeProject).toHaveBeenCalledWith({
         kind: "change-code-project-agent-merge",
         projectId: project.id,
         expectedVersion: 3,
-        agentMerge: "enabled",
+        agentMerge: "disabled",
       }),
     );
+    // The memory and comment switches read as on until the person turns them off.
     for (const name of [
       "Agents may write Project memory without asking",
       "Agents may comment on pull requests",
-      "Use the Project's own toolchain",
     ]) {
-      expect(screen.getByRole("switch", { name })).toBeInTheDocument();
+      expect(screen.getByRole("switch", { name })).toBeChecked();
     }
+    expect(
+      screen.getByRole("switch", { name: "Use the Project's own toolchain" }),
+    ).toBeInTheDocument();
     expect(screen.queryByRole("switch", { name: /default branch/i })).toBeNull();
   });
 
@@ -296,6 +302,155 @@ describe("default modes on a browser the host's own person paired", () => {
           externalEditor: { kind: "cursor" },
         }),
       ),
+    );
+  });
+
+  it("offers direct Ask again for retained image and video generation choices and clears them on click", async () => {
+    const projectWithChoices = decodeProjectSummary({
+      ...project,
+      imageGenerationChoice: {
+        profileInstanceId: "a3000000-0000-4000-8000-000000000001",
+        modelId: "gpt-image-2",
+      },
+      videoGenerationChoice: {
+        profileInstanceId: "a3000000-0000-4000-8000-000000000002",
+        modelId: "veo-3",
+      },
+    });
+    const base = clients();
+    let current = projectWithChoices;
+    const executeProject = vi.fn(async (command: { readonly media?: "image" | "video" }) => {
+      const { imageGenerationChoice: _img, videoGenerationChoice: _vid, ...rest } = current;
+      current = decodeProjectSummary({
+        ...rest,
+        ...(command.media !== "video"
+          ? current.videoGenerationChoice === undefined
+            ? {}
+            : { videoGenerationChoice: current.videoGenerationChoice }
+          : current.imageGenerationChoice === undefined
+            ? {}
+            : { imageGenerationChoice: current.imageGenerationChoice }),
+        version: current.version + 1,
+      });
+      return { kind: "project-updated", project: current };
+    });
+    const projectClient = {
+      bootstrap: async () => ({ active: [current], archived: [], availability: [], memory: [] }),
+      executeProject,
+    } as unknown as ProjectClient;
+    const user = userEvent.setup();
+
+    render(
+      <RemoteAccessDefaults
+        codeClient={base.codeClient}
+        connected
+        mode="code"
+        projectClient={projectClient}
+        workThreadClient={base.workThreadClient}
+      />,
+    );
+
+    const imageSection = await screen.findByRole("region", { name: "Image generation" });
+    expect(imageSection).toHaveTextContent("gpt-image-2");
+    const videoSection = screen.getByRole("region", { name: "Video generation" });
+    expect(videoSection).toHaveTextContent("veo-3");
+
+    // Direct action with no extra confirmation dialog.
+    await user.click(imageSection.querySelector("button") as HTMLButtonElement);
+    expect(screen.queryByRole("dialog")).toBeNull();
+    expect(executeProject).toHaveBeenCalledWith({
+      kind: "change-project-image-generation-choice",
+      projectId: project.id,
+      expectedVersion: 3,
+    });
+    await waitFor(() =>
+      expect(screen.queryByRole("region", { name: "Image generation" })).toBeNull(),
+    );
+
+    await user.click(videoSection.querySelector("button") as HTMLButtonElement);
+    expect(executeProject).toHaveBeenCalledWith({
+      kind: "change-project-image-generation-choice",
+      projectId: project.id,
+      expectedVersion: 4,
+      media: "video",
+    });
+    await waitFor(() =>
+      expect(screen.queryByRole("region", { name: "Video generation" })).toBeNull(),
+    );
+  });
+
+  it("disables Ask again while the session is stale", async () => {
+    const projectWithImage = decodeProjectSummary({
+      ...project,
+      imageGenerationChoice: {
+        profileInstanceId: "a3000000-0000-4000-8000-000000000001",
+        modelId: "gpt-image-2",
+      },
+    });
+    const base = clients();
+    const projectClient = {
+      bootstrap: async () => ({
+        active: [projectWithImage],
+        archived: [],
+        availability: [],
+        memory: [],
+      }),
+      executeProject: vi.fn(),
+    } as unknown as ProjectClient;
+
+    render(
+      <RemoteAccessDefaults
+        codeClient={base.codeClient}
+        connected={false}
+        mode="code"
+        projectClient={projectClient}
+        workThreadClient={base.workThreadClient}
+      />,
+    );
+
+    const button = await screen.findByRole("button", { name: "Ask again" });
+    expect(button).toBeDisabled();
+  });
+
+  it("shows Ask again for a Chat Project holding a retained image generation choice and hides when none is kept", async () => {
+    const chatProject = decodeProjectSummary({
+      id: "80000000-0000-4000-8000-000000000099",
+      type: "chat",
+      name: "Research",
+      lifecycle: "active",
+      pinned: false,
+      rank: "0/1",
+      version: 2,
+      createdAt: "2026-10-27T10:00:00.000Z",
+      updatedAt: "2026-10-27T10:00:00.000Z",
+      imageGenerationChoice: {
+        profileInstanceId: "a3000000-0000-4000-8000-000000000001",
+        modelId: "gpt-image-2",
+      },
+    });
+    let current = chatProject;
+    const executeProject = vi.fn(async () => {
+      const { imageGenerationChoice: _removed, ...rest } = current;
+      current = decodeProjectSummary({ ...rest, version: current.version + 1 });
+      return { kind: "project-updated", project: current };
+    });
+    const projectClient = {
+      bootstrap: async () => ({ active: [current], archived: [], availability: [], memory: [] }),
+      executeProject,
+    } as unknown as ProjectClient;
+    const user = userEvent.setup();
+
+    render(<RemoteChatGenerationDefaults connected projectClient={projectClient} />);
+
+    const button = await screen.findByRole("button", { name: "Ask again" });
+    await user.click(button);
+    expect(executeProject).toHaveBeenCalledWith({
+      kind: "change-project-image-generation-choice",
+      projectId: chatProject.id,
+      expectedVersion: 2,
+    });
+    await waitFor(() =>
+      expect(screen.queryByRole("region", { name: "Generation choices" })).toBeNull(),
     );
   });
 });

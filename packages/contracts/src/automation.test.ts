@@ -1,6 +1,17 @@
 import { Schema } from "effect";
-import { AutomationEventSourceWindow } from "./automationEvents";
+import {
+  AUTOMATION_EVENT_DATA_MAX_CHARS,
+  AUTOMATION_WEBHOOK_MAX_AGE_MINUTES_MAX,
+  AUTOMATION_WEBHOOK_FOLD_SECONDS_MAX,
+  AutomationEventSourceWindow,
+  AutomationIntegrationEvent,
+  AutomationIntegrationEventTrigger,
+} from "./automationEvents";
+import { WEBHOOK_DEDUPE_RETENTION_MS } from "./hubPublic";
+import { AutomationEventSourceChoice } from "./automationEventSourceChoices";
+import { decodeAutomationQueryResponse } from "./automationQueryResponses";
 import { describe, expect, it } from "vitest";
+import { decodeHostAnswer } from "./hostAnswer";
 import {
   AutomationDefinition,
   AutomationQuery,
@@ -9,9 +20,9 @@ import {
   decodeAutomationDefinition,
   decodeAutomationEvent,
   decodeAutomationQuery,
-  decodeAutomationQueryResponse,
   decodeAutomationRun,
   decodeAutomationRunReportedResult,
+  decodeAutomationThreadRoutineRequest,
   decodeAutomationTrigger,
   decodeRoutineChangeRequest,
   decodeRoutineProposalList,
@@ -235,6 +246,264 @@ describe("automation contracts", () => {
     ).toMatchObject({ eventName: "automation-definition-created@1" });
   });
 
+  const fileTrigger = {
+    kind: "file-arrival" as const,
+    directory: "Inbox",
+    includeExtensions: ["pdf"],
+    excludeDirectories: [],
+    settleSeconds: 5,
+    automaticStartLimit: 8,
+  };
+  const eventTrigger = {
+    kind: "integration-event" as const,
+    integrationId: "octant.webhooks",
+    sourceId: "endpoint",
+    filters: { endpoint: "AAAAAAAAAAAAAAAAAAAAAA" },
+    sourceIdentity: "a".repeat(64),
+    sourceLabel: "Webhook",
+    pollMinutes: 1,
+    automaticStartLimit: 8,
+  };
+
+  it("accepts an interval, weekly, file or event routine in its origin thread, with either missed-run policy", () => {
+    const inThread = {
+      ...definition,
+      targetPolicy: "same-thread" as const,
+      originThreadId: ids.run,
+    };
+    const interval = {
+      ...inThread,
+      trigger: { kind: "interval" as const, anchorAt: at, intervalMinutes: 15 },
+      nextDueAt: at,
+      nextDueResolution: undefined,
+    };
+    for (const missedRunPolicy of ["skip", "run-once"] as const) {
+      for (const mode of ["work", "code"] as const) {
+        const code =
+          mode === "code"
+            ? {
+                binding: {
+                  kind: "code" as const,
+                  hostId: "local",
+                  projectId: ids.project,
+                  projectVersion: 4,
+                  bindingRevisionId: ids.binding,
+                  repositoryId: `repo_${"b".repeat(64)}`,
+                  checkoutId: "00000000-0000-4000-8000-000000000811",
+                  worktreeReceiptId: "00000000-0000-4000-8000-000000000812",
+                },
+                executionProfile: { ...definition.executionProfile, mode: "code" as const },
+                deliveryTarget: { ...target, mode: "code" as const },
+              }
+            : {};
+        const withMode = { mode, ...code };
+        expect(persists({ ...inThread, ...withMode, missedRunPolicy })).toBeDefined();
+        expect(persists({ ...interval, ...withMode, missedRunPolicy })).toBeDefined();
+        for (const event of [fileTrigger, eventTrigger]) {
+          expect(
+            persists({
+              ...inThread,
+              ...withMode,
+              missedRunPolicy,
+              trigger: event,
+              nextDueAt: null,
+              nextDueResolution: undefined,
+            }),
+          ).toBeDefined();
+        }
+      }
+    }
+    // A one-time routine in its thread is a follow-up, which still runs late
+    // rather than never.
+    expect(() =>
+      persists({
+        ...inThread,
+        trigger: { kind: "once", scheduledAt: weeklyDueAt },
+        missedRunPolicy: "skip",
+        nextDueAt: weeklyDueAt,
+        nextDueResolution: undefined,
+      }),
+    ).toThrow();
+    // The host sets the thread; a routine in a thread always names it.
+    expect(() => persists({ ...interval, originThreadId: undefined })).toThrow();
+  });
+
+  it("a routine names a playbook only with a same-thread target", () => {
+    const code = {
+      ...definition,
+      mode: "code" as const,
+      binding: {
+        kind: "code" as const,
+        hostId: "local",
+        projectId: ids.project,
+        projectVersion: 4,
+        bindingRevisionId: ids.binding,
+        repositoryId: `repo_${"b".repeat(64)}`,
+        checkoutId: "00000000-0000-4000-8000-000000000811",
+        worktreeReceiptId: "00000000-0000-4000-8000-000000000812",
+      },
+      executionProfile: { ...definition.executionProfile, mode: "code" as const },
+      deliveryTarget: { ...target, mode: "code" as const },
+      playbookName: "Nightly triage",
+    };
+    expect(
+      persists({ ...code, targetPolicy: "same-thread", originThreadId: ids.run }),
+    ).toBeDefined();
+    expect(() => persists(code)).toThrow();
+    // A Work thread is never a coordinator, so it keeps no playbooks.
+    expect(() =>
+      persists({
+        ...definition,
+        playbookName: "Nightly triage",
+        targetPolicy: "same-thread",
+        originThreadId: ids.run,
+      }),
+    ).toThrow();
+  });
+
+  it("refuses a fresh session on a new-thread routine and a follow-up", () => {
+    const code = {
+      ...definition,
+      mode: "code" as const,
+      binding: {
+        kind: "code" as const,
+        hostId: "local",
+        projectId: ids.project,
+        projectVersion: 4,
+        bindingRevisionId: ids.binding,
+        repositoryId: `repo_${"b".repeat(64)}`,
+        checkoutId: "00000000-0000-4000-8000-000000000811",
+        worktreeReceiptId: "00000000-0000-4000-8000-000000000812",
+      },
+      executionProfile: { ...definition.executionProfile, mode: "code" as const },
+      deliveryTarget: { ...target, mode: "code" as const },
+      sessionPolicy: "fresh-each-run" as const,
+    };
+    expect(
+      persists({ ...code, targetPolicy: "same-thread", originThreadId: ids.run }),
+    ).toBeDefined();
+    // Work and Chat turns start a clean session too.
+    expect(
+      persists({
+        ...definition,
+        sessionPolicy: "fresh-each-run",
+        targetPolicy: "same-thread",
+        originThreadId: ids.run,
+      }),
+    ).toBeDefined();
+    expect(() => persists(code)).toThrow();
+    expect(() =>
+      persists({
+        ...code,
+        targetPolicy: "same-thread",
+        originThreadId: ids.run,
+        trigger: { kind: "once", scheduledAt: weeklyDueAt },
+        missedRunPolicy: "run-once",
+        nextDueAt: weeklyDueAt,
+        nextDueResolution: undefined,
+      }),
+    ).toThrow();
+  });
+
+  it("still refuses a file or event routine in Chat", () => {
+    const chatAuthority = {
+      ...approvalAuthority,
+      filesystem: false,
+      shell: false,
+      git: false,
+      subagents: false,
+    };
+    const chat = {
+      ...definition,
+      mode: "chat" as const,
+      binding: {
+        kind: "chat" as const,
+        hostId: "local",
+        projectId: ids.project,
+        projectVersion: 4,
+      },
+      executionProfile: { ...definition.executionProfile, mode: "chat" as const },
+      authorityProfile: {
+        ...definition.authorityProfile,
+        requested: chatAuthority,
+        effective: chatAuthority,
+      },
+      deliveryTarget: { ...target, mode: "chat" as const },
+      nextDueAt: null,
+      nextDueResolution: undefined,
+    };
+    for (const event of [fileTrigger, eventTrigger]) {
+      for (const targetPolicy of ["new-thread", "same-thread"] as const) {
+        expect(() =>
+          persists({ ...chat, trigger: event, targetPolicy, originThreadId: ids.run }),
+        ).toThrow();
+      }
+    }
+  });
+
+  it("accepts and runs a recurring routine in a Chat thread", () => {
+    const chatAuthority = {
+      ...approvalAuthority,
+      filesystem: false,
+      shell: false,
+      git: false,
+      subagents: false,
+    };
+    const chat = {
+      ...definition,
+      mode: "chat" as const,
+      binding: {
+        kind: "chat" as const,
+        hostId: "local",
+        projectId: ids.project,
+        projectVersion: 4,
+      },
+      executionProfile: { ...definition.executionProfile, mode: "chat" as const },
+      authorityProfile: {
+        ...definition.authorityProfile,
+        requested: chatAuthority,
+        effective: chatAuthority,
+      },
+      deliveryTarget: { ...target, mode: "chat" as const },
+      targetPolicy: "same-thread" as const,
+      originThreadId: ids.run,
+    };
+    for (const missedRunPolicy of ["skip", "run-once"] as const) {
+      expect(persists({ ...chat, missedRunPolicy })).toMatchObject({
+        eventName: "automation-definition-created@1",
+      });
+      expect(
+        persists({
+          ...chat,
+          missedRunPolicy,
+          trigger: { kind: "interval", intervalMinutes: 30, anchorAt: at },
+          nextDueAt: at,
+          nextDueResolution: undefined,
+        }),
+      ).toMatchObject({ eventName: "automation-definition-created@1" });
+    }
+    // Still no level in Chat, in a thread or not.
+    expect(() => persists({ ...chat, runLevel: "ask-first" })).toThrow();
+    // A person sets one up from the Chat thread, and only to run there.
+    const request = {
+      kind: "create-thread-routine",
+      threadId: ids.run,
+      mode: "chat",
+      projectId: ids.project,
+      displayName: "Morning notes",
+      taskPrompt: "Summarise what changed overnight.",
+      trigger,
+      missedRunPolicy: "skip",
+    };
+    expect(
+      decodeAutomationThreadRoutineRequest({ ...request, targetPolicy: "same-thread" }),
+    ).toMatchObject({ mode: "chat", targetPolicy: "same-thread" });
+    expect(() => decodeAutomationThreadRoutineRequest(request)).toThrow();
+    expect(() =>
+      decodeAutomationThreadRoutineRequest({ ...request, targetPolicy: "new-thread" }),
+    ).toThrow();
+  });
+
   it("takes one level choice on a Work or Code routine: the Project's, or a named one", () => {
     expect(persists({ ...definition, runLevel: "full-access" })).toBeDefined();
     expect(persists({ ...definition, projectLevel: "opted-in" })).toBeDefined();
@@ -244,7 +513,7 @@ describe("automation contracts", () => {
     expect(() => persists({ ...definition, runLevel: "plan" })).toThrow();
   });
 
-  it("a payload never changes the routine's authority: a webhook routine stays at Ask first at most", () => {
+  it("a payload never changes the routine's authority: a webhook routine runs at the level it was given", () => {
     const webhook = {
       ...definition,
       trigger: {
@@ -262,9 +531,52 @@ describe("automation contracts", () => {
     };
     expect(persists(webhook)).toMatchObject({ eventName: "automation-definition-created@1" });
     expect(persists({ ...webhook, runLevel: "ask-first" })).toBeDefined();
-    expect(() => persists({ ...webhook, runLevel: "full-access" })).toThrow();
-    expect(() => persists({ ...webhook, runLevel: "auto" })).toThrow();
-    expect(() => persists({ ...webhook, projectLevel: "opted-in" })).toThrow();
+    expect(persists({ ...webhook, runLevel: "full-access" })).toBeDefined();
+    expect(persists({ ...webhook, projectLevel: "opted-in" })).toBeDefined();
+    expect(persists({ ...webhook, runLevel: "auto" })).toBeDefined();
+  });
+
+  it("lets a GitHub opened-item routine follow its Project's level or name Full access", () => {
+    const opened = {
+      ...definition,
+      trigger: {
+        kind: "integration-event" as const,
+        integrationId: "44000000-0000-4000-8000-000000000002",
+        sourceId: "github-repositories.opened",
+        filters: { owner: "example", repository: "project", kind: "issues", labels: "bug" },
+        sourceIdentity: "c".repeat(64),
+        sourceLabel: "Newly opened issues in example/project",
+        pollMinutes: 1,
+        automaticStartLimit: 8,
+      },
+      nextDueAt: null,
+      nextDueResolution: undefined,
+    };
+    expect(persists({ ...opened, projectLevel: "opted-in" })).toBeDefined();
+    expect(persists({ ...opened, runLevel: "full-access" })).toBeDefined();
+    expect(persists({ ...opened, runLevel: "ask-first" })).toBeDefined();
+  });
+
+  it("accepts an event trigger with no allowance or one above thirty-two", () => {
+    const decode = Schema.decodeUnknownSync(AutomationIntegrationEventTrigger);
+    const base = {
+      kind: "integration-event",
+      integrationId: "repo-connector",
+      sourceId: "repository.opened",
+      filters: { owner: "example", repository: "project", kind: "issues" },
+      pollMinutes: 1,
+    };
+    expect(decode(base)).toEqual(base);
+    expect(decode({ ...base, automaticStartLimit: 500, pendingLimit: 1_000 })).toMatchObject({
+      automaticStartLimit: 500,
+      pendingLimit: 1_000,
+    });
+    for (const refused of [
+      { ...base, automaticStartLimit: 0 },
+      { ...base, automaticStartLimit: 2.5 },
+      { ...base, pendingLimit: 0 },
+    ])
+      expect(() => decode(refused)).toThrow();
   });
 
   it("validates definitions embedded in every persisted definition event", () => {
@@ -803,7 +1115,8 @@ describe("automation contracts", () => {
         },
       }),
     ).toThrow();
-    expect(() =>
+    // A Full access profile is a level a routine may be given.
+    expect(
       decodeAutomationRun({
         ...run,
         definitionSnapshot: {
@@ -813,8 +1126,8 @@ describe("automation contracts", () => {
             executionPolicy: "full-access",
           },
         },
-      }),
-    ).toThrow();
+      }).definitionSnapshot.executionProfile.executionPolicy,
+    ).toBe("full-access");
     expect(() =>
       decodeAutomationRun({
         ...run,
@@ -1419,6 +1732,66 @@ describe("integration source coverage receipts", () => {
       { ids: Array.from({ length: 257 }, (_, index) => `run-${index}`), atLimit: false },
     ])
       expect(() => decode(window)).toThrow();
+  });
+
+  it("accepts a trigger with thirty-seven filter keys and a source with thirty-seven fields, and refuses thirty-eight", () => {
+    const trigger = (count: number) => ({
+      kind: "integration-event",
+      integrationId: "octant.webhooks",
+      sourceId: "endpoint",
+      filters: Object.fromEntries(
+        Array.from({ length: count }, (_, index) => [`key-${index}`, "x"]),
+      ),
+      pollMinutes: 1,
+      automaticStartLimit: 8,
+    });
+    const choice = (count: number) => ({
+      integrationId: "octant.webhooks",
+      sourceId: "endpoint",
+      label: "Webhook",
+      fields: Array.from({ length: count }, (_, index) => ({
+        id: `key-${index}`,
+        label: "Key",
+        required: false,
+      })),
+    });
+    const decodeTrigger = Schema.decodeUnknownSync(AutomationIntegrationEventTrigger);
+    const decodeChoice = Schema.decodeUnknownSync(AutomationEventSourceChoice);
+    expect(Object.keys(decodeTrigger(trigger(37)).filters)).toHaveLength(37);
+    expect(decodeChoice(choice(37)).fields).toHaveLength(37);
+    expect(() => decodeTrigger(trigger(38))).toThrow();
+    expect(() => decodeChoice(choice(38))).toThrow();
+  });
+
+  it("lets a webhook routine fold and age deliveries over the seven days a spoke keeps one", () => {
+    expect(AUTOMATION_WEBHOOK_FOLD_SECONDS_MAX * 1_000).toBe(WEBHOOK_DEDUPE_RETENTION_MS);
+    expect(AUTOMATION_WEBHOOK_MAX_AGE_MINUTES_MAX * 60_000).toBe(WEBHOOK_DEDUPE_RETENTION_MS);
+  });
+
+  it("lets a client that predates a field option's note read the choices without it", () => {
+    // An older client's own option shape, as it decodes a host's answer.
+    const olderOption = Schema.Struct({ value: Schema.String, label: Schema.String });
+    const decode = decodeHostAnswer(Schema.Array(olderOption));
+    expect(
+      decode([{ value: "github", label: "GitHub", note: { text: "Set a replay key." } }]),
+    ).toEqual([{ value: "github", label: "GitHub" }]);
+  });
+
+  it("refuses event data longer than 120,000 characters", () => {
+    const decode = Schema.decodeUnknownSync(AutomationIntegrationEvent);
+    const event = (data: string) => ({
+      id: "endpoint:delivery",
+      label: "Webhook delivery",
+      occurredAt: "2026-12-08T10:00:00.000Z",
+      data,
+      routineOutput: false,
+    });
+    expect(AUTOMATION_EVENT_DATA_MAX_CHARS).toBe(120_000);
+    expect(decode(event("x".repeat(120_000))).data).toHaveLength(120_000);
+    expect(() => decode(event("x".repeat(120_001)))).toThrow();
+    // A look after the first journals the data's digest in its place.
+    expect(decode({ ...event(""), dataDigest: "a".repeat(64) }).dataDigest).toBe("a".repeat(64));
+    expect(() => decode({ ...event(""), dataDigest: "not-a-digest" })).toThrow();
   });
 });
 

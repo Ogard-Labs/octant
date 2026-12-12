@@ -23,12 +23,12 @@ Slice 3 (wire protocol and host proxy) is built: the protocol schemas in
 the ceiling clamp, and closed reasons (see
 [Wire protocol rules](#wire-protocol-rules)). Slice 4 (confined driver
 process) is built: one supervised process per instance under the driver
-profile from the shared confinement builder, a fixed environment, the
-process's stdio as the proxy's channel, the crash limit with its journaled
-hold, and, on Linux, the same launch without confinement, labelled
-(see [Driver process rules](#driver-process-rules)); its acceptance,
-the escape tests on macOS, runs in the `macos-15` CI job and passed there on
-2026-10-27 ([job][macos-escape-2026-10-27]). Slice 5 (admission end
+profile from the shared confinement builder (macOS Seatbelt and Linux
+Bubblewrap + Landlock + process-deny seccomp), a fixed environment, the
+process's stdio as the proxy's channel, and the crash limit with its journaled
+hold (see [Driver process rules](#driver-process-rules)); its acceptance,
+the escape tests on macOS and Linux, runs in CI (`macos-15` and
+`Desktop Linux client trust`). Slice 5 (admission end
 to end) is built: trusting the source admits the selected digest, a provider
 is added from an effective driver (off, at a local window), its first check
 starts the driver's process, the host runs Verify tools through the proxy,
@@ -37,8 +37,7 @@ keep the provider blocked, and the provider catalog lists effective outside
 drivers in their own group (see [Admission rules](#admission-rules)). Its
 product acceptance, the live loopback smoke on macOS with a local model
 server, is the maintainer's to run; on Linux an outside driver is admitted
-under the same steps and runs without confinement, which its provider row
-says. Slice 6 (provenance) is built: an instance moves to a
+under the same steps and runs confined under Bubblewrap. Slice 6 (provenance) is built: an instance moves to a
 newly trusted digest of its driver, and only then, with its records cleared
 (see [Rebind rules](#rebind-rules)); and publisher signatures are verified at
 inspection, the publisher key is pinned at first trust and journaled, a
@@ -388,10 +387,12 @@ with `trust` and `enable`. The host runs install, `set-source-trust`,
 through the same lifecycle methods the separate actions use, so each is
 journaled and refused exactly as it is alone. A refused step ends the flow
 with the earlier steps standing, and the result names the step (`stoppedAt`:
-`trust` or `enable`) so the window says what is and is not done. The host
-refuses `enable` for a package that holds no provider driver before it
-installs anything, and without `trust`; **Confirm install** remains step 2 on
-its own.
+`trust` or `enable`) so the window says what is and is not done. The host intentionally refuses `enable` on this provider-driver admission path
+for a package that holds no provider driver before it installs anything, and
+without `trust` — a separate non-driver package admission flow here is retired
+(maintainer decision, 2026-12-11; regular plugins and connectors use the
+standard extension install/trust/enable flow). **Confirm install** remains step
+2 on its own.
 
 1. **Inspect** a source with an expected digest (`inspect-package`). The review
    shows the package identity, digest, publisher and signature state, protocol
@@ -437,11 +438,12 @@ confirmation.
   temporary folder, and for Electron only the switch that makes it run as
   Node). No inherited variables, no provider or cloud keys, no broker
   coordinates, no Project or checkout path.
-- **Platforms.** Extension processes have no Linux confinement, so a Linux host
-  starts an outside driver without one, under the same fixed environment and
-  its own temporary folder, and says so on its provider row (maintainer
-  decision, 2026-11-16). Windows is out of scope with Windows Work/Code: the
-  component reports `host-prohibited` there.
+- **Platforms.** Both macOS (Seatbelt) and Linux (Bubblewrap + process-deny
+  seccomp) confine outside provider drivers under the shared confinement
+  builder, with the same fixed environment, read-only package root, private
+  temporary folder, no network, no exec beyond the runtime, and no fork.
+  Windows has no extension-process confinement yet, so the component reports
+  `host-prohibited` there.
 - **Bounds.** The supervisor's ready handshake, startup deadline, bounded
   stderr, crash limit (two restarts per minute, then `quarantined`), and a
   per-message size cap. The host owns every request deadline.
@@ -590,26 +592,22 @@ the fail-closed option.
   argument, in the package root, under the `outside-driver` sandbox bound to
   that root, for an entry the receipt records as not executable.
 - **Platforms.** `outsideDriverHostLaunch` (`@octant/plugin-host/activation`)
-  decides it once: macOS `confined`, Linux `unconfined`, any other host
-  `prohibited`. On a prohibited host the component is `host-prohibited` on
-  the activation ladder, which the ladder reports before quarantine or trust,
+  decides it once: macOS `confined`, Linux `confined`, any other host
+  `prohibited`. On a prohibited host (Windows) the component is `host-prohibited`
+  on the activation ladder, which the ladder reports before quarantine or trust,
   and both the process owner and the process port refuse before a folder or
   process exists. On Linux the ladder admits the driver under the same
-  installation, trust and enablement steps, and the process port starts the
-  runtime directly from the package root with the driver's fixed environment
-  and its own private temporary folder, checked as on macOS; the provider
-  catalog listing carries `hostConfinement: "unconfined"`, so its row reads
-  "Outside driver · Runs without confinement" and its package facts say what
-  that means (maintainer decision, 2026-11-16; built). No Bubblewrap launch is
-  made for a driver: that would be a Linux confinement design of its own. A
-  Canvas export target, which shares the launch, stays macOS only. Under the
-  host's Strict (the Code or Work default in Settings, since an instance
-  serves every mode and no one thread) a Linux driver is `host-prohibited`:
-  `resolveOutsideDriverActivation` takes the value, and the admission reads
-  it at each listing and use, so a driver already running is refused at its
-  next use (built). A start decides admission once more after the host
-  verifies the driver's files and just before the process starts, so Strict
-  turning on or trust withdrawn during that read starts nothing (built).
+  installation, trust, enablement, and Strict rules as macOS, and the process
+  port confines it through the shared Bubblewrap builder (`--unshare-all`,
+  Landlock `LANDLOCK_ACCESS_FS_EXECUTE` restricting `execve` to the admitted
+  runtime binary, process-deny seccomp denying fork/vfork/non-thread
+  clone/execveat, read-only package root and runtime folder, private temporary
+  folder with shared `/tmp` remounted read-only, fixed minimal environment,
+  `/etc/hosts` and `/etc/ssl` masked). Canvas export and
+  cloud-machine target workers share the same Linux Bubblewrap launch class.
+  A start decides admission once more after the host verifies the driver's
+  files and just before the process starts, so trust withdrawn during that
+  read starts nothing (built).
 - **One process per instance.** The supervisor keys a driver's runtime by its
   instance, so two instances of one driver never share a process. A second
   start for an instance whose process is running is refused as
@@ -827,7 +825,7 @@ implementation; each takes the fail-closed option.
   provider that sends no key unless its address is on loopback. The key goes
   to the credential broker through the existing per-instance key routes. The
   driver reference is fixed when it is added; the rest changes under
-  [Reconfiguring](#reconfiguring).
+  [Reconfiguring](#admission-rules).
 - **Reconfiguring.** `change-outside-harness-endpoint-configuration` carries
   the instance, its expected version, and the whole configuration the person
   now wants: address, key placement, and listed model IDs under the rules for

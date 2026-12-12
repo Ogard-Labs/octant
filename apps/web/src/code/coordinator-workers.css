@@ -137,7 +137,7 @@
 }
 
 .coordinator-workers-panel__row[data-state="needs-you"] .coordinator-workers-panel__state {
-  color: var(--oct-warn-fg);
+  color: var(--octant-warning-text);
 }
 
 .coordinator-workers-panel__model {
@@ -183,5 +183,5 @@
 }
 
 .coordinator-worker-card[data-state="needs-you"] .coordinator-worker-card__state {
-  color: var(--oct-warn-fg);
+  color: var(--octant-warning-text);
 }

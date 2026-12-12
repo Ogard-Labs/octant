@@ -32,7 +32,7 @@ const decodeAggregateVersion = Schema.decodeUnknownSync(AggregateVersion);
 const decodeEventId = Schema.decodeUnknownSync(EventId);
 const decodeCorrelationId = Schema.decodeUnknownSync(CorrelationId);
 
-/** Journal reads stop here; a thread steered into this often lists no more. */
+/** Journal reads keep a thread's newest this many; older ones are not listed. */
 const MAX_STEERED_RECORDS_PER_THREAD = 1_000;
 
 /** Journals the person's message as steered into the turn named by `turnKey`. */
@@ -72,6 +72,7 @@ export function journalThreadMessageSteered(
     body: input.body,
     steeredAt: input.steeredAt,
     ...recordedTrackerMentions(input.body),
+    ...(input.actor.kind === "peer-agent" ? { sentBy: "peer-agent" } : {}),
   });
   journal.append({
     aggregate: {
@@ -109,28 +110,16 @@ export function threadMessageSteeredFrom(envelope: {
   }
 }
 
-/** Every steered message journaled for one thread, in journal order. */
+/**
+ * A thread's steered messages, its newest 1,000 oldest first. A thread
+ * steered into more often than that loses its oldest lines, never the ones of
+ * its newest turns: reading from the start kept the first 1,000 instead.
+ */
 export function readThreadMessagesSteered(
-  journal: Pick<Journal, "replayAggregateTypeForThread">,
+  journal: Pick<Journal, "latestAggregateTypeForThread">,
   threadId: string,
 ): ReadonlyArray<ThreadMessageSteered> {
-  const records: ThreadMessageSteered[] = [];
-  let afterSequence = 0;
-  while (records.length < MAX_STEERED_RECORDS_PER_THREAD) {
-    const batch = journal.replayAggregateTypeForThread({
-      aggregateType: THREAD_MESSAGE_STEERING_AGGREGATE_TYPE,
-      threadId,
-      afterSequence,
-      limit: 200,
-    });
-    for (const envelope of batch) {
-      afterSequence = envelope.globalSequence;
-      const record = threadMessageSteeredFrom(envelope);
-      if (record !== undefined) records.push(record);
-    }
-    if (batch.length < 200) break;
-  }
-  return records;
+  return readNewestThreadMessagesSteered(journal, threadId, MAX_STEERED_RECORDS_PER_THREAD);
 }
 
 /** A thread's newest `limit` steered messages, oldest first among them. */
@@ -164,10 +153,16 @@ export function withThreadMessageSteered(
   const current = existing ?? [];
   if (current.some((entry) => entry.messageId === record.messageId)) return current;
   if (current.length >= MAX_THREAD_MESSAGES_STEERED_PER_TURN) return current;
-  const { messageId, body, steeredAt, trackerMentions } = record;
+  const { messageId, body, steeredAt, trackerMentions, sentBy } = record;
   return [
     ...current,
-    { messageId, body, steeredAt, ...(trackerMentions === undefined ? {} : { trackerMentions }) },
+    {
+      messageId,
+      body,
+      steeredAt,
+      ...(trackerMentions === undefined ? {} : { trackerMentions }),
+      ...(sentBy === undefined ? {} : { sentBy }),
+    },
   ];
 }
 

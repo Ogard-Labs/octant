@@ -35,6 +35,7 @@ describe("PairedBrowserHoldStage", () => {
       release: vi.fn(async () => ({ status: "released" as const })),
       handBack: vi.fn(async () => ({ status: "released" as const })),
       uploadFile: vi.fn(async () => ({ status: "released" as const })),
+      watch: vi.fn(async () => ({ status: "ended" as const })),
       stream: vi.fn(async ({ onEvent }) => {
         emit = onEvent;
         return new Promise<{ readonly status: "ended" }>(() => undefined);
@@ -105,6 +106,7 @@ describe("PairedBrowserHoldStage", () => {
       release: vi.fn(async () => ({ status: "released" as const })),
       handBack: vi.fn(async () => ({ status: "released" as const })),
       uploadFile: vi.fn(async () => ({ status: "released" as const })),
+      watch: vi.fn(async () => ({ status: "ended" as const })),
       stream: vi.fn(async () => new Promise<{ readonly status: "ended" }>(() => undefined)),
     };
     render(

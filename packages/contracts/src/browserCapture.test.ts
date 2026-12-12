@@ -1,10 +1,5 @@
 import { describe, expect, it } from "vitest";
-import {
-  decodeBrowserObservation,
-  MAX_BROWSER_RECORDING_BYTES,
-  MAX_BROWSER_RECORDING_FRAMES,
-  MAX_BROWSER_RECORDING_MS,
-} from "./browserAutomation";
+import { decodeBrowserObservation, MAX_BROWSER_RECORDING_BYTES } from "./browserAutomation";
 import {
   decodeBrowserCapture,
   decodeBrowserCaptureImage,
@@ -46,25 +41,31 @@ describe("BrowserCapture", () => {
     );
   });
 
-  it("lets only a recording, always an animated PNG, pass the screenshot envelope", () => {
+  it("accepts a video only as a recording, and still reads an older animated PNG", () => {
     const recording = { frames: 24, durationMs: 6_000 };
+    const video = { ...capture, mime: "video/webm", size: MAX_BROWSER_RECORDING_BYTES, recording };
+    expect(decodeBrowserCapture(video).mime).toBe("video/webm");
     expect(
       decodeBrowserCapture({ ...capture, size: MAX_BROWSER_RECORDING_BYTES, recording }).recording,
     ).toEqual(recording);
     expect(() =>
-      decodeBrowserCapture({ ...capture, size: MAX_BROWSER_RECORDING_BYTES + 1, recording }),
+      decodeBrowserCapture({ ...video, size: MAX_BROWSER_RECORDING_BYTES + 1 }),
     ).toThrow();
+    // A screenshot is never a video, and a recording is never a still type.
+    expect(() => decodeBrowserCapture({ ...capture, mime: "video/webm" })).toThrow();
     expect(() => decodeBrowserCapture({ ...capture, mime: "image/jpeg", recording })).toThrow();
+  });
+
+  it("keeps a recording's length and frame count without an upper bound", () => {
+    const recording = { frames: 100_000, durationMs: 3_600_000 };
+    expect(
+      decodeBrowserCapture({ ...capture, mime: "video/webm", size: 50_000, recording }).recording,
+    ).toEqual(recording);
     expect(() =>
       decodeBrowserCapture({
         ...capture,
-        recording: { frames: MAX_BROWSER_RECORDING_FRAMES + 1, durationMs: 1_000 },
-      }),
-    ).toThrow();
-    expect(() =>
-      decodeBrowserCapture({
-        ...capture,
-        recording: { frames: 2, durationMs: MAX_BROWSER_RECORDING_MS + 1 },
+        mime: "video/webm",
+        recording: { frames: 0, durationMs: 1 },
       }),
     ).toThrow();
   });
@@ -74,11 +75,17 @@ describe("BrowserCapture", () => {
     expect(() => decodeBrowserCapturesResponse({ captures: many })).toThrow();
   });
 
-  it("serves the picture only as an image data URL", () => {
+  it("serves the capture only as an image or a WebM video data URL", () => {
     expect(
       decodeBrowserCaptureImage({
         captureId: capture.captureId,
         dataUrl: "data:image/png;base64,AAAA",
+      }).captureId,
+    ).toBe(capture.captureId);
+    expect(
+      decodeBrowserCaptureImage({
+        captureId: capture.captureId,
+        dataUrl: "data:video/webm;base64,AAAA",
       }).captureId,
     ).toBe(capture.captureId);
     expect(() =>

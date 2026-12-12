@@ -8,9 +8,11 @@
       "scripts"
     ],
     "catalog": {
-      "@anthropic-ai/claude-agent-sdk": "0.3.211",
+      "@anthropic-ai/claude-agent-sdk": "0.3.341",
       "@opencode-ai/sdk": "1.18.0",
       "@xterm/addon-fit": "0.11.0",
+      "@xterm/addon-search": "0.16.0",
+      "@xterm/addon-unicode-graphemes": "0.4.0",
       "@xterm/addon-webgl": "0.19.0",
       "@xterm/xterm": "6.0.0",
       "@types/bun": "1.4.4",
@@ -46,7 +48,7 @@
     "connectors:probe": "bun run --cwd scripts test check-connector-catalog && bun scripts/check-connector-catalog.ts",
     "shield:eval": "bun scripts/shield-false-allow-rate.ts",
     "prompt-size:check": "bun scripts/check-agent-prompt-size.ts",
-    "decisions:check": "bun test scripts/check-decisions.test.ts scripts/check-decision-history.test.ts scripts/check-decisions-register.test.ts && bun scripts/check-decisions.ts && bun scripts/check-decision-history.ts && bun scripts/check-decisions-register.ts",
+    "decisions:check": "bun test scripts/check-decisions.test.ts scripts/check-decision-history.test.ts && bun scripts/check-decisions.ts && bun scripts/check-decision-history.ts",
     "fmt": "oxfmt",
     "fmt:check": "oxfmt --check",
     "lint": "oxlint --report-unused-disable-directives",
@@ -78,6 +80,7 @@
     "docs:theme": "bun scripts/export-docs-theme.ts",
     "smoke:browser-download-manifest-ui": "bun scripts/smoke-browser-download-manifest-ui.ts",
     "smoke:browser-download-source": "bun scripts/smoke-browser-download-source.ts",
+    "smoke:browser-find-zoom": "bun scripts/smoke-browser-find-zoom.ts",
     "smoke:browser-local-navigation": "bun scripts/smoke-browser-local-navigation.ts"
   },
   "devDependencies": {
@@ -96,6 +99,7 @@
   },
   "packageManager": "bun@1.4.4",
   "patchedDependencies": {
-    "@trycua/cua-driver@0.62.1": "patches/cua-driver-0.62.1.patch"
+    "@trycua/cua-driver@0.62.1": "patches/cua-driver-0.62.1.patch",
+    "@electron-webauthn/macos@1.4.0": "patches/electron-webauthn-macos-1.4.0.patch"
   }
 }

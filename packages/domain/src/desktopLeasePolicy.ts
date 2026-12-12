@@ -18,18 +18,19 @@ import type {
 
 /**
  * Whether a recipe on these terms may give its desktop network. A host-local
- * desktop gets network only by sharing the host's namespace, which reaches
- * the Octant server. No placement offers network yet: every placement offered
- * is a VM whose user networking can reach the loopback of the machine it runs
- * on, which on this computer holds the Octant server and on another of the
- * person's machines holds their own services there. So only a provider with
- * no placements, running off this computer, may allow it.
+ * Linux desktop gets outbound network through a filtered egress proxy that
+ * refuses loopback, private, and host addresses while keeping its own network
+ * namespace. No placement offers network yet: every placement offered is a VM
+ * whose user networking can reach the loopback of the machine it runs on,
+ * which on this computer holds the Octant server and on another of the
+ * person's machines holds their own services there. So any provider with no
+ * placements may allow network, and any placement still refuses it.
  */
 export function desktopNetworkAllowed(input: {
   readonly locality: DesktopProviderLocality;
   readonly placed: boolean;
 }): boolean {
-  return input.locality === "cloud" && !input.placed;
+  return !input.placed;
 }
 
 /**
@@ -178,11 +179,13 @@ export type DesktopLeaseExtensionDecision =
 
 /**
  * Nobody extends past the recipe maximum. A person extends any lease. An
- * agent extends only a host-local one, under the rules acquiring one
- * follows: Plan refuses, Full access proceeds, and anything below asks in
- * the thread. It never extends a lease that bills or runs off this machine:
- * more time there is more of the person's money, or more time somewhere the
- * host may not be able to end.
+ * agent extends only a host-local one: Plan refuses, Full access proceeds,
+ * and outside Strict any other level proceeds too, as at Full access, since
+ * Octant's own tools show no card outside Strict (maintainer decision,
+ * 2026-12-07); under Strict anything below Full access asks in the thread.
+ * It never extends a lease that bills or runs off this machine: more time
+ * there is more of the person's money, or more time somewhere the host may
+ * not be able to end.
  */
 export function decideDesktopLeaseExtension(input: {
   readonly actor: EventActor["kind"];
@@ -192,6 +195,8 @@ export function decideDesktopLeaseExtension(input: {
   readonly expiresAt: number;
   readonly maximumExpiresAt: number;
   readonly byMinutes: number;
+  /** The agent's thread runs outside Strict; absent reads as Strict. */
+  readonly outsideStrict?: boolean;
 }): DesktopLeaseExtensionDecision {
   const person = input.actor === "local-user" || input.actor === "remote-device";
   if (!person) {
@@ -205,7 +210,8 @@ export function decideDesktopLeaseExtension(input: {
   }
   const expiresAt = input.expiresAt + input.byMinutes * 60_000;
   if (expiresAt > input.maximumExpiresAt) return { kind: "refused", reason: "beyond-maximum" };
-  if (person || input.executionPolicy === "full-access") return { kind: "allowed", expiresAt };
+  if (person || input.executionPolicy === "full-access" || input.outsideStrict === true)
+    return { kind: "allowed", expiresAt };
   return { kind: "ask", asks: "in-thread", expiresAt };
 }
 
@@ -402,6 +408,10 @@ export type DesktopArtifactTransferGate =
  * desktop would otherwise take checkout files off the machine on it without
  * the thread ever being asked. Auto-accept-edits covers edits to the
  * checkout, not sending a file out of it, so it asks as approval-gated does.
+ * Outside Strict a transfer asks nothing at any level but Plan, as at Full
+ * access, unless the billed confirmation above asks for a cloud desktop: Octant's own tools show no card outside
+ * Strict (maintainer decision, 2026-12-07). The thread's and Project's
+ * answers then stay for Strict.
  */
 export function decideDesktopArtifactTransfer(input: {
   readonly executionPolicy: ProviderExecutionPolicy;
@@ -412,6 +422,8 @@ export function decideDesktopArtifactTransfer(input: {
   /** A person's "Remember for this Project" answer covers the thread now. */
   readonly answeredForProject: boolean;
   readonly confirmBilledDesktops: boolean;
+  /** The agent's thread runs outside Strict; absent reads as Strict. */
+  readonly outsideStrict?: boolean;
 }): DesktopArtifactTransferGate {
   if (input.executionPolicy === "plan") return { kind: "refused", reason: "plan-mode" };
   if (input.confirmBilledDesktops && input.locality !== "host-local") {
@@ -422,6 +434,7 @@ export function decideDesktopArtifactTransfer(input: {
   }
   if (
     input.executionPolicy === "full-access" ||
+    input.outsideStrict === true ||
     input.answeredForThread ||
     (input.answeredForProject && input.locality === "host-local")
   ) {

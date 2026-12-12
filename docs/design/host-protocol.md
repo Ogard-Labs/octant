@@ -26,7 +26,9 @@
   host), managed
   device-tool update checks against the npm registry, server marketplace
   fetches when the person searches, inspects, previews, or installs from the
-  catalog, calls to the public Canvas share service when the person
+  catalog (including the maker's installer script for Claude Code or Codex
+  when the person clicks Install, from claude.ai or chatgpt.com, which then
+  downloads its release from its maker), calls to the public Canvas share service when the person
   publishes, updates, or revokes a public link (and the host retries a revoke
   it could not complete). Each has a Settings off switch. The switches: Public links starts
   off and off means no share-service request except finishing a revoke; marketplace off means no catalog
@@ -49,6 +51,17 @@
   host is contacted, no redirect is followed, ten seconds at most, and every
   free-text field passes the host-side secret check before leaving
   ([Phase C: host-originated push](mobile-maturity.md#phase-c-host-originated-push)).
+  Git traffic is the last kind: the host fetches each active local Code
+  Project's delivery remotes in the background (on by default, every 30
+  seconds; Settings › Worktrees › Fetch in the background, 0 for off). It
+  reaches only the remotes the repository already names, with the person's
+  own Git setup and credentials, or confined Git under Strict, and Octant adds
+  no credential of its own
+  ([Background fetch and pull](code-worktrees.md#background-fetch-and-pull)).
+  A stack rebase the person confirmed also fetches the stack's base and heads
+  and pushes the rebased heads, to the Project's remotes or a fork's address
+  on the same forge host, the same way
+  ([Rebase a stack](pull-requests.md#git-and-pull-requests)).
 
 ## Request and response decoding
 
@@ -73,7 +86,14 @@
   still fails. Asks a person decides on (approvals, questions, and proposals,
   marked `personDecides` in the contracts) stay strict inside an answer: an
   unknown field there refuses the whole answer, so a person is never shown less
-  than the ask authorizes. A thread's service offers are the one list read in
+  than the ask authorizes. So an ask gains a field only for a reader that asks
+  for it: a reader that sends the query word `reads=approval-answers` on a
+  Code operation stream, conversation or conversation-window read, or on the
+  Work request list or command, is sent what an approval can be answered with
+  (`answers`); an agent's grant never is, and every other reader gets the ask
+  as before. A query word and not a header, because a paired device's
+  forwarding refuses a header it does not list. A client that sends the word
+  to an older host, which refuses it, reads again without it. A thread's service offers are the one list read in
   two steps: the list decodes each offer's envelope only (its id, kind, thread
   and request time), and the kind's card decodes that whole offer with its
   strict schema before it shows or answers anything. An offer that decode

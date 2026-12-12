@@ -2,7 +2,7 @@ import "../styles/work-overview.css";
 import { OctantEmpty } from "../ui/base/OctantEmpty";
 import { useState } from "react";
 import type { WorkResearchBriefView } from "@octant/client-runtime/work-research-client";
-import { AlertTriangle, BookOpen, FileText, Quote } from "../ui/icons";
+import { TriangleAlert, BookOpen, FileText, Quote } from "../ui/icons";
 import type { WorkResearchMutationOutcome, WorkResearchStatus } from "./useWorkResearchController";
 import { SurfaceSection } from "../surface/SurfaceHeader";
 import { OctantButton } from "../ui/base/OctantButton";
@@ -227,7 +227,7 @@ function BriefCard(props: {
   return (
     <article className="work-research__brief" data-status={brief.status}>
       <header className="work-research__brief-header">
-        <BookOpen aria-hidden="true" size={14} />
+        <BookOpen aria-hidden="true" size={16} />
         <span className="work-research__brief-status">{brief.status}</span>
         <span className="work-research__brief-meta">
           {sources.length} source{sources.length === 1 ? "" : "s"} · {evidence.length} evidence ·{" "}
@@ -247,7 +247,7 @@ function BriefCard(props: {
           <ul>
             {sources.map((source) => (
               <li key={String(source.sourceId)} data-availability={source.availability}>
-                <FileText aria-hidden="true" size={14} />
+                <FileText aria-hidden="true" size={16} />
                 <span className="work-research__source-name">{source.displayName}</span>
                 <span className="work-research__source-ref">{source.sourceRef}</span>
                 <span className="work-research__source-availability">
@@ -304,9 +304,9 @@ function BriefCard(props: {
             {claims.map((claim) => (
               <li key={String(claim.claimId)} data-unsupported={claim.unsupported}>
                 {claim.unsupported ? (
-                  <AlertTriangle aria-hidden="true" size={14} />
+                  <TriangleAlert aria-hidden="true" size={16} />
                 ) : (
-                  <Quote aria-hidden="true" size={14} />
+                  <Quote aria-hidden="true" size={16} />
                 )}
                 <span className="work-research__claim-text">{claim.text}</span>
                 <span className="work-research__claim-support">

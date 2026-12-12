@@ -1,0 +1,49 @@
+# Notification sound license notices
+
+Octant ships two short notification sounds of its own in `sounds/`. Both were
+made for Octant by Ogard Labs on 2026-12-08: synthesized from plain sine waves
+by a short Python script (standard library only, 48 kHz mono, 16-bit), then
+encoded to Opus with macOS `afconvert -f caff -d opus -b 32000` and rewrapped,
+packet for packet, into an Ogg Opus stream (RFC 7845). No recording, sample
+or sound from any other product or library was used. Each note has an 8 ms
+linear attack and an exponential decay; the last 10 ms fade to silence.
+
+## sounds/turn-finished.ogg
+
+A turn finished. Two soft rising sine notes: E5 (659.25 Hz, peak 0.22,
+decay 9/s, 0.40 s) at 0 s, then A5 (880 Hz, peak 0.20, decay 8/s, 0.45 s) at
+0.11 s. Length 0.6 s.
+
+## sounds/needs-you.ogg
+
+A thread needs you (an approval, a question, a due follow-up, a failed turn or
+a usage limit). Brighter bell-like notes, each a sine with quiet second (0.18)
+and third (0.05) partials: G5 (783.99 Hz, peak 0.20, decay 11/s, 0.30 s) at
+0 s, C6 (1046.50 Hz, peak 0.18, decay 11/s, 0.30 s) at 0.12 s, and C6 again
+(peak 0.16, decay 8/s, 0.45 s) at 0.30 s. Length 0.8 s.
+
+## License — MIT
+
+Both sounds are released under the repository's MIT License:
+
+MIT License
+
+Copyright (c) 2026 Ogard Labs
+
+Permission is hereby granted, free of charge, to any person obtaining a copy
+of this software and associated documentation files (the "Software"), to deal
+in the Software without restriction, including without limitation the rights
+to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+copies of the Software, and to permit persons to whom the Software is
+furnished to do so, subject to the following conditions:
+
+The above copyright notice and this permission notice shall be included in all
+copies or substantial portions of the Software.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
+SOFTWARE.

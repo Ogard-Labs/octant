@@ -139,7 +139,7 @@ export function WizardConnectStep(
               type="button"
               variant="secondary"
             >
-              {copied === "sign-in" ? <Check size={14} /> : <Copy size={14} />}
+              {copied === "sign-in" ? <Check size={16} /> : <Copy size={16} />}
               {copied === "sign-in" ? "Copied" : "Copy"}
             </OctantButton>
           </div>

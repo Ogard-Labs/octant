@@ -95,7 +95,7 @@
    ran and on what), its status, when it started, how long it ran, and what
    it used. This sheet names the columns and draws the cells. */
 .agents-table {
-  --surface-table-columns: minmax(0, 1fr) 7rem 5.5rem 5rem 6rem 12rem;
+  --surface-table-columns: minmax(0, 1fr) 7.5rem 5.5rem 5rem 6rem 12rem;
 }
 
 /* The open button spans every column but the actions, so a click anywhere on
@@ -119,13 +119,9 @@
   gap: var(--oct-space-1);
 }
 
+/* The state is the shared status chip; the cell only keeps it to its words. */
 .agents-center-row__state {
-  display: inline-flex;
-  align-items: center;
-  gap: var(--oct-space-2);
-  color: var(--oct-fg);
-  font-size: var(--oct-text-detail);
-  white-space: nowrap;
+  width: fit-content;
 }
 
 .agents-center-row__figure {
@@ -179,7 +175,7 @@
    (seen 2026-11-25). */
 @container (max-width: 840px) {
   .agents-table {
-    --surface-table-columns: minmax(0, 1fr) 6.5rem 5rem 11rem;
+    --surface-table-columns: minmax(0, 1fr) 7.25rem 5rem 11rem;
   }
 
   .agents-table__head > :nth-child(4),
@@ -196,7 +192,7 @@
 
 @container (max-width: 560px) {
   .agents-table {
-    --surface-table-columns: minmax(0, 1fr) 6rem auto;
+    --surface-table-columns: minmax(0, 1fr) 6.75rem auto;
   }
 
   .agents-table__head > :nth-child(3),

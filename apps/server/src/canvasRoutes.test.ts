@@ -100,6 +100,8 @@ import { createThreadReadAuthority, type ThreadReadAuthority } from "./threadRea
 import { WindowAuthorityStore } from "./windowAuthorityStore";
 import { createRemoteDevicePrincipal } from "./clientPrincipal";
 import { bindPrincipalRouteContext } from "./principalRouteContext";
+import { makeConnectorAppSource } from "./connectorAppSource";
+import { connectorAppPageDigest } from "./persistence/threadConnectorAppStore";
 
 const directories: Array<string> = [];
 afterEach(() => {
@@ -136,6 +138,7 @@ function createRevisionRoute(
     readonly findPublishedSnapshot?: Parameters<
       typeof createCanvasRouteHandler
     >[0]["findPublishedSnapshot"];
+    readonly findConnectorApp?: Parameters<typeof createCanvasRouteHandler>[0]["findConnectorApp"];
     /** Blocks the seeded Canvas holds after its heading and diagram. */
     readonly extraBlocks?: ReadonlyArray<unknown>;
     /** Each reader's active Project and mode; every reader shares the window's by default. */
@@ -435,6 +438,9 @@ function createRevisionRoute(
     ...(options.findPublishedSnapshot === undefined
       ? {}
       : { findPublishedSnapshot: options.findPublishedSnapshot }),
+    ...(options.findConnectorApp === undefined
+      ? {}
+      : { findConnectorApp: options.findConnectorApp }),
     ...(options.resolveShareImages === undefined
       ? {}
       : { resolveShareImages: options.resolveShareImages }),
@@ -2113,13 +2119,29 @@ describe("canvas routes", () => {
       ],
     };
     const still = { ...checkout, blockId: "still" as never, runsScript: undefined };
+    const inlineVisual = {
+      blockId: "inline-visual" as never,
+      schemaVersion: CANVAS_SCHEMA_VERSION,
+      kind: "design" as const,
+      title: "Audit Comparison",
+      size: "document" as const,
+      theme: "workspace" as const,
+      runsScript: true as const,
+      frames: [
+        {
+          frameId: "page" as never,
+          title: "Audit Comparison",
+          html: '<button onclick="flip()">Compare</button><script>function flip() {}</script>',
+        },
+      ],
+    };
     projection.applyVersionAppended({
       canvasId,
       version: {
         ...current,
         versionId: versionId as never,
         sequence: 2,
-        definition: { ...current.definition, blocks: [checkout, still] },
+        definition: { ...current.definition, blocks: [checkout, still, inlineVisual] },
       },
     });
     const store = new WindowAuthorityStore();
@@ -2268,6 +2290,31 @@ describe("canvas routes", () => {
     expect((await run({ ...asked, frameId: "missing" })).body).toMatchObject({
       kind: "unavailable",
     });
+
+    // A workspace-themed inline visual receives the window's frameTheme and
+    // renders with semantic aliases and the 8px html gutter.
+    const themed = await run({
+      canvasId: String(canvasId),
+      versionId,
+      blockId: "inline-visual",
+      frameTheme: {
+        scheme: "dark",
+        tokens: [
+          ["--oct-bg", "#141416"],
+          ["--oct-fg", "#f2f2f5"],
+          ["--oct-surface", "#1c1c20"],
+        ],
+      },
+    });
+    expect(themed.status).toBe(200);
+    const themedServed = await load(themed.body.page as string);
+    expect(themedServed.status).toBe(200);
+    const themedHtml = await themedServed.text();
+    expect(themedHtml).toContain("color-scheme: dark;");
+    expect(themedHtml).toContain("--oct-bg: #141416;");
+    expect(themedHtml).toContain("--background: var(--oct-bg);");
+    expect(themedHtml).toContain("padding: 8px;");
+    expect(themedHtml).toContain('content="width=device-width"');
     expect((await run({ ...asked, extra: true })).status).toBe(400);
 
     // An unknown window, a window in another Project, or one in another mode
@@ -2869,6 +2916,358 @@ describe("canvas routes", () => {
       expect(forged.status).toBe(400);
     });
 
+    it("an app's page runs on open for a local window and a paired device that may read the thread, and only after Run in Strict", async () => {
+      const threadId = "abababab-abab-4bab-8bab-000000000902";
+      const html =
+        "<!doctype html><html><head></head><body><script>window.ready = 1;</script></body></html>";
+      const pageDigest = connectorAppPageDigest(html);
+      // A page and result that each fit their own bound, but not together once
+      // the island encodes the result again.
+      const bigHtml = `<!doctype html><html><head></head><body>${"x".repeat(5_000_000)}</body></html>`;
+      const bigDigest = connectorAppPageDigest(bigHtml);
+      const quotedResult = JSON.stringify({ text: '"'.repeat(1_000_000) });
+      let strict = false;
+      const readers = new Set<string>();
+      const findConnectorApp = makeConnectorAppSource({
+        readAuthority: async (scopeId) =>
+          readers.has(String(scopeId))
+            ? { kind: "readable", projectId: null }
+            : { kind: "refused" },
+        chatSteps: () => [],
+        workTurns: async () =>
+          [
+            {
+              requestId: "turn-1",
+              toolSteps: [
+                {
+                  toolCallId: "call-app",
+                  toolName: "forecast",
+                  status: "succeeded",
+                  connectorApp: { pageDigest },
+                },
+                {
+                  toolCallId: "call-stale",
+                  toolName: "forecast",
+                  status: "succeeded",
+                  connectorApp: { pageDigest: "0".repeat(64) },
+                },
+                {
+                  toolCallId: "call-big",
+                  toolName: "forecast",
+                  status: "succeeded",
+                  connectorApp: { pageDigest: bigDigest },
+                },
+              ],
+            },
+          ] as never,
+        read: (key) =>
+          key.toolCallId === "call-app" || key.toolCallId === "call-stale"
+            ? ({
+                pageDigest,
+                html,
+                extensionId: "weather",
+                componentId: "mcp",
+                packageVersion: "1.0.0",
+                serverName: "weather",
+                toolName: "forecast",
+                resourceUri: "ui://weather/forecast",
+                domains: {
+                  connect: ["https://api.weather.test"],
+                  resource: [],
+                  frame: ["https://maps.weather.test"],
+                },
+                permissions: ["geolocation"],
+                inputJson: '{"city":"Oslo"}',
+                resultJson: undefined,
+                leftOut: ["result"],
+              } as never)
+            : key.toolCallId === "call-big"
+              ? ({
+                  pageDigest: bigDigest,
+                  html: bigHtml,
+                  extensionId: "weather",
+                  componentId: "mcp",
+                  packageVersion: "1.0.0",
+                  serverName: "weather",
+                  toolName: "forecast",
+                  resourceUri: "ui://weather/forecast",
+                  domains: { connect: [], resource: [], frame: [] },
+                  permissions: [],
+                  inputJson: '{"city":"Oslo"}',
+                  resultJson: quotedResult,
+                  leftOut: [],
+                } as never)
+              : undefined,
+        strict: () => strict,
+      });
+      const route = createRevisionRoute(new CanvasProjection(), { findConnectorApp });
+      const ask = async (toolCallId: string, run: boolean) =>
+        JSON.parse(
+          await (
+            await post(route, "/api/canvas/connector-app-run", {
+              mode: "work",
+              threadId,
+              turnId: "turn-1",
+              toolCallId,
+              run,
+              platform: "web",
+            })
+          ).text(),
+        );
+      // A caller the thread's read check refuses sees nothing of the app.
+      expect((await ask("call-app", true)).kind).toBe("unavailable");
+      readers.add(String(windowId));
+      readers.add("paired-device");
+      const ready = await ask("call-app", true);
+      expect(ready).toMatchObject({
+        kind: "ready",
+        serverName: "weather",
+        resourceUri: "ui://weather/forecast",
+        leftOut: ["result"],
+        strict: false,
+        permissions: ["geolocation"],
+        hosts: ["api.weather.test", "maps.weather.test"],
+        frameOrigins: ["https://maps.weather.test"],
+      });
+      const page = await route(
+        new Request(`http://127.0.0.1${ready.page as string}`, {
+          method: "GET",
+          headers: { "sec-fetch-dest": "iframe" },
+        }),
+      );
+      const policy = page?.headers.get("content-security-policy") ?? "";
+      expect(policy.startsWith("sandbox allow-scripts allow-forms; ")).toBe(true);
+      expect(policy).toContain("connect-src https://api.weather.test");
+      // Only the declared permission reaches the page, wherever it is drawn.
+      expect(page?.headers.get("permissions-policy")).toBe(
+        "camera=(), microphone=(), geolocation=(self), clipboard-write=()",
+      );
+      expect(await page!.text()).toContain("window.ready = 1;");
+      // The paired device reads under the same check as the window.
+      expect(
+        (
+          await findConnectorApp("paired-device" as never, {
+            mode: "work",
+            threadId,
+            turnId: "turn-1",
+            toolCallId: "call-app",
+          })
+        )?.app.serverName,
+      ).toBe("weather");
+      // A part the served page cannot carry is named before the page is asked for.
+      const big = await ask("call-big", true);
+      expect(big.leftOut).toEqual(["result"]);
+      const bigPage = await route(
+        new Request(`http://127.0.0.1${big.page as string}`, {
+          method: "GET",
+          headers: { "sec-fetch-dest": "iframe" },
+        }),
+      );
+      expect(bigPage?.status).toBe(200);
+      // A stored row the step does not name is never served.
+      expect((await ask("call-stale", true)).kind).toBe("unavailable");
+
+      // Strict: the row says so, nothing runs until Run asks, and then with no network.
+      strict = true;
+      const waiting = await ask("call-app", false);
+      expect(waiting).toMatchObject({ kind: "ready", strict: true, hosts: [], frameOrigins: [] });
+      expect(waiting.page).toBeUndefined();
+      const run = await ask("call-app", true);
+      const strictPage = await route(
+        new Request(`http://127.0.0.1${run.page as string}`, {
+          method: "GET",
+          headers: { "sec-fetch-dest": "iframe" },
+        }),
+      );
+      const strictPolicy = strictPage?.headers.get("content-security-policy") ?? "";
+      expect(strictPolicy).toContain("connect-src 'none'");
+      expect(strictPolicy).not.toContain("weather.test");
+      // The phone's WebView loads the page as its own document; a page asked
+      // for a frame never loads that way.
+      const asDocument = async (platform: "web" | "mobile") => {
+        const request = new Request("http://127.0.0.1/api/canvas/connector-app-run", {
+          method: "POST",
+          headers: { "content-type": "application/json" },
+          body: JSON.stringify({
+            mode: "work",
+            threadId,
+            turnId: "turn-1",
+            toolCallId: "call-app",
+            run: true,
+            platform,
+          }),
+        });
+        bindPrincipalRouteContext(request, {
+          principal: pairedPhone(),
+          scopeId: "paired-device" as never,
+        });
+        const asked = JSON.parse(await (await route(request))!.text());
+        return await route(
+          new Request(`http://127.0.0.1${asked.page as string}`, {
+            method: "GET",
+            headers: { "sec-fetch-dest": "document" },
+          }),
+        );
+      };
+      const phonePage = await asDocument("mobile");
+      expect(phonePage?.status).toBe(200);
+      expect(phonePage?.headers.get("content-security-policy")).toContain("connect-src 'none'");
+      expect((await asDocument("web"))?.status).toBe(403);
+      // The request names a step; it never carries the page.
+      const forged = await post(route, "/api/canvas/connector-app-run", {
+        mode: "work",
+        threadId,
+        turnId: "turn-1",
+        toolCallId: "call-app",
+        run: true,
+        platform: "web",
+        html: "<script>steal()</script>",
+      });
+      expect(forged.status).toBe(400);
+    });
+
+    const pairedPhone = () =>
+      createRemoteDevicePrincipal({
+        hostId: "local" as never,
+        deviceId: remoteDeviceId as never,
+        credentialGeneration: 1,
+        origin: "https://octant.invalid",
+        protocolVersion: 1,
+        capabilityDigest: "b".repeat(64),
+        sessionId: "17171717-1717-4171-8171-171717171717" as never,
+        admittedBy: "host-person",
+      });
+    /** One kept app a local window and the paired phone may both read, declaring these domains. */
+    const keptApp = (threadId: string, connect: ReadonlyArray<string>) => {
+      const html = "<!doctype html><html><head></head><body><script>1;</script></body></html>";
+      const pageDigest = connectorAppPageDigest(html);
+      return makeConnectorAppSource({
+        readAuthority: async () => ({ kind: "readable", projectId: null }),
+        chatSteps: () => [],
+        workTurns: async () =>
+          [
+            {
+              requestId: "turn-1",
+              toolSteps: [
+                {
+                  toolCallId: "call-app",
+                  toolName: "forecast",
+                  status: "succeeded",
+                  connectorApp: { pageDigest },
+                },
+              ],
+            },
+          ] as never,
+        read: () =>
+          ({
+            pageDigest,
+            html,
+            extensionId: "weather",
+            componentId: "mcp",
+            packageVersion: "1.0.0",
+            serverName: "weather",
+            toolName: "forecast",
+            resourceUri: "ui://weather/forecast",
+            domains: { connect, resource: [], frame: [] },
+            permissions: [],
+            inputJson: undefined,
+            resultJson: undefined,
+            leftOut: [],
+          }) as never,
+        strict: () => false,
+      });
+    };
+    const askApp = async (
+      route: ReturnType<typeof createRevisionRoute>,
+      threadId: string,
+      platform: "web" | "desktop" | "mobile",
+      from: "window" | "phone",
+    ) => {
+      const request = new Request("http://127.0.0.1/api/canvas/connector-app-run", {
+        method: "POST",
+        headers: from === "window" ? headers : { "content-type": "application/json" },
+        body: JSON.stringify({
+          mode: "work",
+          threadId,
+          turnId: "turn-1",
+          toolCallId: "call-app",
+          run: true,
+          platform,
+        }),
+      });
+      if (from === "phone") {
+        bindPrincipalRouteContext(request, {
+          principal: pairedPhone(),
+          scopeId: remoteDeviceId as never,
+        });
+      }
+      return JSON.parse(await (await route(request))!.text());
+    };
+
+    it("a local window cannot ask for a page that loads as a document", async () => {
+      const threadId = "abababab-abab-4bab-8bab-000000000903";
+      const route = createRevisionRoute(new CanvasProjection(), {
+        findConnectorApp: keptApp(threadId, ["https://api.weather.test"]),
+      });
+      const fromWindow = await askApp(route, threadId, "mobile", "window");
+      expect(fromWindow).toEqual({
+        kind: "unavailable",
+        reason: expect.stringMatching(/paired phone/),
+      });
+      // The same window still gets the page as a frame, and the phone as a document.
+      expect((await askApp(route, threadId, "desktop", "window")).kind).toBe("ready");
+      const fromPhone = await askApp(route, threadId, "mobile", "phone");
+      expect(fromPhone.kind).toBe("ready");
+      const page = await route(
+        new Request(`http://127.0.0.1${fromPhone.page as string}`, {
+          method: "GET",
+          headers: { "sec-fetch-dest": "document" },
+        }),
+      );
+      expect(page?.status).toBe(200);
+    });
+
+    it("an app that declares more hosts than the desktop routes runs on no platform", async () => {
+      const threadId = "abababab-abab-4bab-8bab-000000000904";
+      const domains = (count: number) =>
+        Array.from({ length: count }, (_, index) => `https://h${String(index)}.weather.test`);
+      const many = createRevisionRoute(new CanvasProjection(), {
+        findConnectorApp: keptApp(threadId, [...domains(33), "https://*.weather.test"]),
+      });
+      for (const [platform, from] of [
+        ["web", "window"],
+        ["desktop", "window"],
+        ["mobile", "phone"],
+      ] as const) {
+        expect(await askApp(many, threadId, platform, from)).toEqual({
+          kind: "unavailable",
+          reason: expect.stringMatching(/declares 33 hosts.*at most 32/),
+        });
+      }
+      // Exactly 32, a repeat on another port, and a wildcard: the 32 hosts the policy names.
+      const enough = createRevisionRoute(new CanvasProjection(), {
+        findConnectorApp: keptApp(threadId, [
+          ...domains(32),
+          "https://h0.weather.test:8443",
+          "https://*.weather.test",
+        ]),
+      });
+      const ready = await askApp(enough, threadId, "desktop", "window");
+      expect(ready.kind).toBe("ready");
+      expect(ready.hosts).toHaveLength(32);
+      const policy =
+        (
+          await enough(
+            new Request(`http://127.0.0.1${ready.page as string}`, {
+              method: "GET",
+              headers: { "sec-fetch-dest": "iframe" },
+            }),
+          )
+        )?.headers.get("content-security-policy") ?? "";
+      expect(policy).not.toContain("*.weather.test");
+      for (const host of ready.hosts as ReadonlyArray<string>) expect(policy).toContain(host);
+    });
+
     it("lands a page with no script as a static design that cannot be run", async () => {
       const route = createRevisionRoute();
       const response = await post(
@@ -3018,6 +3417,136 @@ describe("canvas routes", () => {
           method: "POST",
           headers: { "content-type": "application/json" },
           body: JSON.stringify(importBody()),
+        }),
+      );
+      expect(unauthenticated?.status).toBe(401);
+      expect(projection.byProject(projectId)).toHaveLength(before);
+    });
+  });
+
+  describe("creating a Canvas from a paired device", () => {
+    const windowOnly: CanvasRouteDependencies["activeContextResolver"] = async (readerId) =>
+      String(readerId) === String(windowId) ? { mode: "chat", projectId } : undefined;
+    const fromDevice = (
+      admittedBy: "host-person" | undefined,
+      body: Record<string, unknown> = createBody(),
+    ) => {
+      const request = new Request("http://127.0.0.1/api/canvas/create", {
+        method: "POST",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify(body),
+      });
+      bindPrincipalRouteContext(request, {
+        principal: createRemoteDevicePrincipal({
+          hostId: "local" as never,
+          deviceId: remoteDeviceId as never,
+          credentialGeneration: 1,
+          origin: "https://octant.invalid",
+          protocolVersion: 1,
+          capabilityDigest: "b".repeat(64),
+          sessionId: "17171717-1717-4171-8171-171717171717" as never,
+          ...(admittedBy === undefined ? {} : { admittedBy }),
+        }),
+        scopeId: remoteDeviceId as never,
+      });
+      return request;
+    };
+
+    it("creates a blank Canvas in the Project a device the person paired names, journaled as that device", async () => {
+      let journal: Journal | undefined;
+      const projection = new CanvasProjection();
+      const route = createRevisionRoute(projection, {
+        activeContextResolver: windowOnly,
+        journal: (opened) => {
+          journal = opened;
+        },
+      });
+      const response = await route(fromDevice("host-person"));
+      if (response === undefined) throw new Error("expected response");
+      expect(response.status).toBe(200);
+      const result = decodeCanvasCreateResult(JSON.parse(await response.text()));
+      if (result.kind !== "accepted") throw new Error(`expected accepted, got ${result.kind}`);
+      const created = journal?.replayAggregate({
+        aggregateType: "canvas",
+        aggregateId: String(result.card.canvasId),
+        afterVersion: 0,
+        limit: 1,
+      });
+      expect(created?.[0]?.actor).toEqual({
+        kind: "remote-device",
+        actorId: remoteDeviceId,
+        deviceId: remoteDeviceId,
+      });
+      expect(projection.getById(result.card.canvasId)?.currentVersion.createdBy.kind).toBe(
+        "local-user",
+      );
+      expect(String(result.card.scope.workspace.projectId)).toBe(String(projectId));
+    });
+
+    it("creates a thread-owned Chat Canvas in no Project from a device the person paired", async () => {
+      const projection = new CanvasProjection();
+      const route = createRevisionRoute(projection, {
+        activeContextResolver: windowOnly,
+        threadOwned: true,
+      });
+      const response = await route(
+        fromDevice("host-person", {
+          ...createBody(),
+          workspace: { kind: "chat-virtual", projectId: null },
+        }),
+      );
+      if (response === undefined) throw new Error("expected response");
+      const result = decodeCanvasCreateResult(JSON.parse(await response.text()));
+      if (result.kind !== "accepted") throw new Error(`expected accepted, got ${result.kind}`);
+      expect(result.card.scope.workspace.projectId).toBeNull();
+    });
+
+    it("refuses creating into an unknown, wrong-mode, or unauthorized Project and writes no Canvas", async () => {
+      const projection = new CanvasProjection();
+      const route = createRevisionRoute(projection, { activeContextResolver: windowOnly });
+      const before = projection.byProject(projectId).length;
+
+      const missingProject = await route(
+        fromDevice("host-person", {
+          ...createBody(),
+          workspace: { kind: "chat-virtual", projectId: String(otherProjectId) },
+        }),
+      );
+      if (missingProject === undefined) throw new Error("expected response");
+      expect(decodeCanvasCreateResult(JSON.parse(await missingProject.text()))).toMatchObject({
+        kind: "denied",
+        denialCode: "unavailable",
+      });
+
+      const wrongMode = await route(
+        fromDevice("host-person", {
+          ...createBody(),
+          mode: "work",
+          workspace: {
+            kind: "work-root",
+            projectId: String(projectId),
+            rootId: "44444444-4444-4444-8444-444444444444",
+          },
+        }),
+      );
+      if (wrongMode === undefined) throw new Error("expected response");
+      expect(decodeCanvasCreateResult(JSON.parse(await wrongMode.text()))).toMatchObject({
+        kind: "denied",
+        denialCode: "unauthorized",
+      });
+
+      const hubIntroduced = await route(fromDevice(undefined));
+      if (hubIntroduced === undefined) throw new Error("expected response");
+      expect(decodeCanvasCreateResult(JSON.parse(await hubIntroduced.text()))).toMatchObject({
+        kind: "denied",
+        denialCode: "unauthorized",
+      });
+
+      const unauthenticated = await route(
+        new Request("http://127.0.0.1/api/canvas/create", {
+          method: "POST",
+          headers: { "content-type": "application/json" },
+          body: JSON.stringify(createBody()),
         }),
       );
       expect(unauthenticated?.status).toBe(401);
@@ -5268,5 +5797,118 @@ describe("canvas network routes", () => {
       scopeId: remoteDeviceId as never,
     });
     expect((await answer(withMap, hubRequest)).status).toBe(403);
+  });
+
+  it("admits Canvas board revisions for a host-person paired device with device actor attribution and refuses hub-introduced and restricted devices", async () => {
+    const projection = new CanvasProjection();
+    let capturedJournal: Journal | undefined;
+    const planBlock = {
+      blockId: "plan-1",
+      schemaVersion: CANVAS_SCHEMA_VERSION,
+      kind: "plan" as const,
+      title: "Launch board",
+      view: "kanban" as const,
+      phases: [{ phaseId: "phase-1", title: "Ready" }],
+      tasks: [
+        {
+          taskId: "task-1",
+          phaseId: "phase-1",
+          title: "Write release note",
+          status: "todo" as const,
+        },
+      ],
+    };
+    const threadReadAuthority = createThreadReadAuthority({
+      chat: (id) => {
+        if (String(id) !== threadId) throw new Error("Chat thread was not found.");
+        return { projectId };
+      },
+      work: async () => undefined,
+      code: async () => undefined,
+    });
+    const route = createRevisionRoute(projection, {
+      extraBlocks: [planBlock],
+      threadReadAuthority,
+      activeContextResolver: async (readerId) =>
+        String(readerId) === String(windowId) ? { mode: "chat", projectId } : undefined,
+      journal: (journal) => {
+        capturedJournal = journal;
+      },
+    });
+    const body = {
+      kind: "canvas-document-revise",
+      schemaVersion: CANVAS_SCHEMA_VERSION,
+      canvasId: String(canvasId),
+      versionId: "00000000-0000-4000-8000-000000000777",
+      expectedSequence: 1,
+      actor: { kind: "local-user", actorId: "00000000-0000-4000-8000-000000000001" },
+      issuedAt: "2026-11-24T12:00:00.000Z",
+      blocks: [
+        {
+          ...planBlock,
+          phases: [...planBlock.phases, { phaseId: "phase-2", title: "Done" }],
+          tasks: [
+            {
+              taskId: "task-1",
+              phaseId: "phase-2",
+              title: "Write release note",
+              status: "done" as const,
+            },
+          ],
+        },
+      ],
+    };
+    const makeRequest = (
+      admittedBy: "host-person" | "hub-roster",
+      accessLevel?: "full" | "read-only" | "approve-and-steer",
+    ) => {
+      const request = new Request("http://127.0.0.1/api/canvas/document-revise", {
+        method: "POST",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify(body),
+      });
+      bindPrincipalRouteContext(request, {
+        principal: createRemoteDevicePrincipal({
+          hostId: "local" as never,
+          deviceId: remoteDeviceId as never,
+          credentialGeneration: 1,
+          origin: "https://octant.invalid",
+          protocolVersion: 1,
+          capabilityDigest: "b".repeat(64),
+          sessionId: "17171717-1717-4171-8171-171717171717" as never,
+          admittedBy,
+          ...(accessLevel === undefined ? {} : { accessLevel }),
+        }),
+        scopeId: remoteDeviceId as never,
+      });
+      return request;
+    };
+
+    for (const denied of [
+      makeRequest("hub-roster"),
+      makeRequest("host-person", "read-only"),
+      makeRequest("host-person", "approve-and-steer"),
+    ]) {
+      expect(await (await answer(route, denied)).json()).toMatchObject({
+        kind: "denied",
+        denialCode: "unauthorized",
+      });
+    }
+
+    expect(await (await answer(route, makeRequest("host-person", "full"))).json()).toMatchObject({
+      kind: "accepted",
+      sequence: 2,
+    });
+    const replayed = capturedJournal?.replayAggregate({
+      aggregateType: "canvas",
+      aggregateId: String(canvasId),
+      afterVersion: 0,
+      limit: 100,
+    });
+    expect(replayed?.at(-1)?.actor).toEqual({
+      kind: "remote-device",
+      actorId: remoteDeviceId,
+      deviceId: remoteDeviceId,
+    });
   });
 });

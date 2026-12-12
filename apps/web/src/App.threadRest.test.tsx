@@ -126,7 +126,16 @@ describe("thread rest from the sidebar", () => {
       within(sidebar).queryByRole("button", { name: /Fix updater retries/ }),
     ).not.toBeInTheDocument();
     await openSidebarProject(user, "Octant");
-    const report = await screen.findByRole("region", { name: "Project report" });
+    // Nothing earlier in this file opens a Project, so the report arrives
+    // only after on-demand loads that start one after another ("Opening page",
+    // then the Project pane's "Loading workspace"). Measured cold, that took
+    // 2.9 to 4.2 seconds after the click, past the one-second default wait, on
+    // every run.
+    const report = await screen.findByRole(
+      "region",
+      { name: "Project report" },
+      { timeout: 10_000 },
+    );
     await user.click(
       within(report).getByRole("button", { name: "Open Fix updater retries beside the Project" }),
     );
@@ -151,6 +160,12 @@ describe("thread rest from the sidebar", () => {
 
     await screen.findByRole("navigation", { name: "Projects" });
     await userEvent.keyboard("{Control>}n{/Control}");
+    // New thread asks for a Project first.
+    await act(() => vi.dynamicImportSettled());
+    const list = await screen.findByRole("dialog", { name: "Start a thread in" });
+    await userEvent.click(within(list).getAllByRole("option")[0] as HTMLElement);
+    await act(() => vi.dynamicImportSettled());
+    await screen.findByRole("region", { name: "New Code thread" });
     await userEvent.keyboard("{Control>}k{/Control}");
     await screen.findByRole("combobox", { name: "Search commands" });
 

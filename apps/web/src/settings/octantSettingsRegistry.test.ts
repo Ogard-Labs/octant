@@ -220,6 +220,7 @@ describe("octantSettingsRegistry", () => {
       "glass-tint",
       "appearance.scheme.light-preset",
       "appearance.scheme.dark-preset",
+      "appearance.scheme.contrast",
       "appearance.custom",
       "appearance.density",
       "appearance.scheme.style",
@@ -227,6 +228,7 @@ describe("octantSettingsRegistry", () => {
       "appearance.theme-import-export",
       "reset-appearance",
       "appearance.scheme.accent",
+      "appearance.scheme.backdrop",
       "appearance.accessibility.reduced-motion",
       "appearance.accessibility.reduced-transparency",
     ]);
@@ -236,8 +238,10 @@ describe("octantSettingsRegistry", () => {
       "transcript-text-size",
       "transcript-width",
       "reply-detail",
+      "terminal-scrollback",
+      "terminal-confirm-stop",
     ]);
-    expect(ids("text")).toHaveLength(14);
+    expect(ids("text")).toHaveLength(16);
   });
 
   it("registers Integrations as a host-scoped page of web search and the rows each plugin contributes", () => {
@@ -319,10 +323,11 @@ describe("octantSettingsRegistry", () => {
     ]);
     expect(section("host")?.keywords).toMatch(/lifecycle/);
     expect(section("host")?.keywords).toMatch(/diagnostics/);
-    expect(ids("general")?.slice(-5)).toEqual([
+    expect(ids("general")?.slice(-6)).toEqual([
       "user-profile",
       "your-instructions",
       "orchestration-instructions",
+      "desktop-notifications",
       "host-phone-notifications",
       "host-automation-notifications",
     ]);
@@ -377,12 +382,17 @@ describe("octantSettingsRegistry", () => {
       "pull-request-watch-days",
       "auto-fix-attempts",
       "browser-wait-limit",
+      "browser-recording-frame-rate",
+      "browser-recording-size-limit",
+      "pick-component-property-reads",
+      "pick-component-depth",
       "child-run-wait-limit",
       "shield-denials-in-a-row",
       "shield-denials-per-thread",
       "follow-up-lateness-limit",
       "tooling-command-confirm",
       "agent-routines-start-active",
+      "agent-in-thread-routines-card",
     ]);
     expect(section("secret-stores")?.label).toBe("Secret stores");
     expect(section("secret-stores")?.scope).toBe("host");
@@ -486,7 +496,32 @@ describe("octantSettingsRegistry", () => {
       label: "Keybindings",
       scope: "app",
     });
-    expect(keybindings?.settings.map((setting) => setting.id)).toEqual(["keybindings"]);
+    expect(keybindings?.settings.map((setting) => setting.id)).toEqual([
+      "keybindings",
+      "send-key",
+      "markdown-as-you-type",
+    ]);
+  });
+
+  it("search finds Markdown as you type under Composer", () => {
+    const keybindings = octantSettingsRegistry.sections.find((s) => s.id === "keybindings");
+    expect(
+      keybindings?.settings.find((setting) => setting.id === "markdown-as-you-type"),
+    ).toMatchObject({ label: "Markdown as you type", scope: "app" });
+  });
+
+  it("search finds Send with beside the composer's shortcuts", () => {
+    const keybindings = octantSettingsRegistry.sections.find((s) => s.id === "keybindings");
+    expect(keybindings?.settings.find((setting) => setting.id === "send-key")).toMatchObject({
+      label: "Send with",
+      scope: "app",
+    });
+    expect(
+      octantSettingsRegistry.sections
+        .filter((section) => section.id !== "keybindings")
+        .flatMap((section) => section.settings)
+        .some((setting) => setting.id === "send-key"),
+    ).toBe(false);
   });
 
   it("registers the Skills & Extensions section with marketplace/installed keywords", () => {
@@ -553,6 +588,7 @@ describe("octantSettingsRegistry", () => {
       "provider-deployment-ids",
       "provider-claude-account",
       "provider-claude-artifacts",
+      "provider-claude-code-mode",
       "provider-web-tools",
       "provider-native-setup",
       "provider-own-memory",
@@ -583,6 +619,8 @@ describe("octantSettingsRegistry", () => {
       "code-worktree-scope",
       "code-worktree-location",
       "code-worktree-start-from-origin",
+      "code-background-fetch",
+      "code-auto-pull-default-branch",
       "code-worktree-branch-prefix",
       "code-worktree-branch-naming",
       "code-worktree-cleanup-archive",
@@ -642,9 +680,19 @@ describe("octantSettingsRegistry", () => {
       "subagent-working-minutes",
       "subagent-no-limit-full-access",
       "subagent-provider-wait-minutes",
+      "playbook-steps",
+      "playbook-count",
+      "playbook-result-bytes",
       "default-model",
     ]);
     expect(harness?.keywords).toMatch(/posture/);
+    expect(
+      searchSettings(
+        listAvailableSections(octantSettingsRegistry, capabilities),
+        capabilities,
+        "playbook steps",
+      ),
+    ).toContainEqual(expect.objectContaining({ settingId: "playbook-steps" }));
     expect(
       searchSettings(
         listAvailableSections(octantSettingsRegistry, capabilities),
@@ -774,6 +822,8 @@ const UNLISTED_SETTING_ROWS = new Set([
   "host-push-development",
   "host-push-apple",
   "host-push-google",
+  // The in-app notice switch inside Desktop notifications.
+  "desktop-notifications-in-app",
 ]);
 
 /**
@@ -808,6 +858,7 @@ const COMPUTED_SETTING_ROWS: Readonly<Record<string, string>> = {
   "provider-*-default-model": "default-model",
   "provider-*-deployment-ids": "provider-deployment-ids",
   "provider-*-claude-artifacts": "provider-claude-artifacts",
+  "provider-*-claude-code-mode": "provider-claude-code-mode",
   "provider-*-native-setup": "provider-native-setup",
   "provider-*-web-tools": "provider-web-tools",
   "provider-*-own-memory": "provider-own-memory",

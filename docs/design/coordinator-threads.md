@@ -93,14 +93,23 @@ unanswered request until the person answers it.
   arrives** switch. The planner's `board` read and board offers keep working;
   since the board leaves coordinators out, that read no longer lists the
   planner's own card.
-- **Code only.** A Work thread may message a sibling (maintainer request,
-  2026-11-12), a Work turn carries the messages left for it, and a message
-  wakes an idle Work thread whose **Wake when a message arrives** switch is
-  on, under the same bounds as Code (maintainer decision, 2026-11-13;
-  [Architecture: modes](../architecture.md#modes-chat-work-and-code)). That
-  removes what kept a Work coordinator from hearing back while idle. The
-  role itself (`start`, the roster, Strict's read-only gate, state notices) is
-  still Code's: Work coordinators are not built.
+- **Code and Work.** Both Code Projects and Work Projects support coordinator
+  threads while preserving strict mode and Project boundaries
+  ([Architecture: modes](../architecture.md#modes-chat-work-and-code)). A Code
+  Project allows multiple coordinators (up to Settings › Limits › Coordinators
+  per Project) with Code worktree/checkout and model-role options. A Work
+  Project allows one designated coordinator thread at a time (person-designated
+  or cleared on the Project overview), coordinating sibling Work threads only
+  inside that Work Project's confined folder(s) — never converting thread kinds
+  (`Work` ↔ `Code`) and never acquiring Code Git/worktree or pull-request
+  authority. A Work coordinator below Full access always creates pending worker
+  proposals that have no side effects until a person approves them (with
+  idempotent creation identity); at Full access it follows the same
+  server-enforced start setting (`start-without-asking` vs
+  `propose-for-approval`), access ceiling, open-worker and hourly bounds,
+  outside-content taint cap, Strict read-only coordinator turn gate, roster
+  context, state notices, and worker wake policy (`Wake for coordinator`) as
+  Code.
 
 Rationale: a role on an existing thread, rather than a fourth thread kind, keeps
 the mode's authority and the thread's posture exactly as they were, which
@@ -153,7 +162,16 @@ make changes itself.
   2026-11-15; [Workspace: Coordinators](workspace.md#coordinators)). A worker is
   still an ordinary Code thread on its own worktree, with its own delivery
   target, review, and Done, and a person can open, stop, or archive it from the
-  panel or from the worker itself.
+  panel or from the worker itself. On local host-started turns of a
+  coordinator or worker thread (worker starts, coordinator/worker wakes, child
+  and side-task deliveries, plan/worktree/restart continuations, and
+  usage-limit resumes — never scheduled or webhook routine runs, peer-member
+  thread actions, automated PR review/auto-merge wakes, or benchmarks), the
+  thread may open `octant_request_secret` cards (answered from any local window
+  for that Project, Needs you, the coordinator's Worker requests stack, or a
+  person-paired Full device) and use signed-in `octant_browser` (`sign-in`,
+  `type-secret`, and stored profiles; page scripts, saved-flow custody, and
+  recorded sessions stay refused on host-scope turns).
 
 Rationale: a thread that may start other threads without asking, whose context
 keeps growing and keeps reading what its workers wrote, is the worst place to
@@ -531,6 +549,9 @@ capped ([Starting workers](#starting-workers)).
   the rounds from 1 to 100 ([Bounds](#bounds)). A coordinator's bounds apply
   to its own wakes and to its workers' while it holds the role; every other
   thread, a worker whose coordinator stopped included, takes the defaults. A
+  playbook run's own wakes take the hourly count and the switch but not the
+  rounds, and the turn one starts counts rounds from zero, as a person's turn
+  does ([Playbooks](#playbooks)). A
   state notice
   takes the hop count of the worker turn that caused it, so a coordinator and a
   worker answering each other stop waking each other after the round bound and
@@ -591,10 +612,183 @@ workers itself.
   carrying only closed-set host facts for the unmet items (never PR titles,
   comments, check logs, or agent-written thread titles, so checking does not
   mark the coordinator). The host never starts or proposes workers itself.
-- **Controls.** A running coordinator's pane header offers **Done when**
-  (showing the configured count) beside **Workers**, opening **Coordinator
-  limits** where the person views, adds, removes, or clears done-when items
+- **Controls.** A running Code coordinator keeps **Workers** in its pane
+  header. **Coordinator → Limits and Done when…** shows the configured count where
+  available and opens **Coordinator limits** where the person views, adds, removes, or clears done-when items
   alongside the coordinator's bounds.
+
+## Playbooks
+
+A person may ask a coordinator to save a multi-step plan as a playbook and run it
+later with helpers (maintainer decisions, 2026-12-07; built). A playbook
+is a list of steps, each with its instructions, an optional result schema and
+the earlier steps it comes `after`. The coordinator's agent runs it: it starts
+each step's helper through `octant_agents` and drives the run with
+`octant_playbooks`. There is no host-run script engine.
+
+- **Journaled per Project.** A playbook is journaled on the `project-playbooks`
+  aggregate of its Project (`playbook.saved@1`, `playbook.deleted@1`); each save
+  mints a revision. A run is its own `playbook-run` aggregate
+  (`playbook.run-started@1`, `playbook.run-step-changed@1`,
+  `playbook.run-settled@1`) and copies the playbook's steps, so saving the
+  playbook again leaves a live run as it started. Run events name their thread,
+  so a thread purge takes its runs; a Project purge takes its playbooks. Saved
+  text and every result are redacted before they are journaled.
+- **Who may do what.** Only a Code thread that is a coordinator at that call
+  gets `octant_playbooks`, and it re-reads the role on every call; helpers and
+  workers never get it. A profile with a tool allowlist must name the tool;
+  every other profile gets it. `list` and `read` mark the thread; a write answers with host facts only (run id, step numbers, states, attempts and helper run ids), never a result, failure text or title, so it marks nothing. `list`
+  gives a settled run as one line (id, name, state, reason and when); `read` by
+  run id gives any run's steps as the run started them (each definition, state
+  and result), also after the playbook was replaced or deleted, so a
+  coordinator that lost its context can carry on. A run too large for one tool
+  result (64 KiB) gives its states and says to read each step, and `read` by
+  run id and step gives that step whole. A refused result names its step and
+  how many fields misfit but never quotes the schema, which only a read
+  returns. Every write is refused in Plan
+  (hard line: Plan is read-only). `save`, `delete`, `run`, `begin`,
+  `complete`, `fail` and `stop` ask under Strict below Full access, and show
+  no card otherwise, Strict at Full access included, as Octant's other tool
+  writes do. `ask` records the question and shows no card.
+- **No higher level.** A run starts no thread and no turn, and the tool takes no
+  level, model or authority. Each helper starts through `octant_agents`, clamped
+  to the coordinator's live grant. `begin` binds a step only to a helper that is
+  this thread's own child run, and to one step at a time. One delegation's
+  output fills at most one step: `begin` takes an output the helper already
+  gave only when no step was bound to that delegation before, so an output an
+  earlier step already recorded, or one that arrived after the coordinator
+  failed its step, is never used again. To reuse a helper, the coordinator
+  follows it up for the new step; its tool help says to delegate with the
+  step's result schema as the helper's output schema.
+- **Typed results, journaled at once.** A step's result must match its schema
+  and fit the person's result-size setting. A schema keyword the host cannot
+  check, or a keyword whose value the check would not apply as written (a
+  `required` that is not a list of names, a `minimum` that is not a number),
+  is refused by name when the playbook is saved. A helper bound to a step
+  completes it itself: the moment the host accepts the helper's output, the step
+  is journaled `done` with it, so a restart loses no accepted output. An output
+  that does not fit records the step `failed` with its field errors, and the
+  helper's corrected output, after a follow-up, still completes it while the
+  helper is bound to no other step; a second misfit replaces the first one's
+  errors. Such a helper is free to be bound again. The
+  coordinator may also `complete` or `fail` a step itself; a failed step may be
+  completed, or begun again within its retries (below), so a run is never
+  stuck on one. A `fail` reason
+  past 240 characters is cut, and the tool help says so. A step may start only
+  once every step it comes `after` is settled (done or unanswered).
+- **An ask step.** A step written as an ask pauses the run until it is answered
+  with one of its choices and, where the author allows, a reason. It asks at
+  every level, Full access included: it is the playbook author's own question to
+  the person, not a host ask, so it is not on the
+  [Full access rule's](approvals.md#guardrail-levels-and-strict) list. The
+  question lives in the run's journal, not in a turn, so it survives a restart
+  with its deadline. The person answers or withdraws it. An agent may too, only
+  at Full access and only on a step whose author allowed agents; Octant Shield
+  and a provider's reviewer never answer one. A withdrawn question, or one past
+  its author's timeout, is recorded unanswered, and the coordinator decides what
+  follows.
+- **Several runs, each named.** A coordinator may have several runs live at
+  once; every run operation names its run and acts only on that run of this
+  thread.
+- **Host facts in every turn.** Each coordinator turn lists every live run by its
+  id with each step's number, kind, state and helper run id, then the Project's
+  playbook count. It never carries a title, an instruction or a result, so it
+  does not mark the coordinator.
+- **Waking.** After a host restart, and whenever a step of a live run changes
+  while the coordinator is idle, the host wakes the coordinator through its
+  ordinary wake path, under its hourly bound and the thread's wake switch; each
+  wake is journaled as other coordinator wakes are. A change while the
+  coordinator works waits until it is idle, and a change the hourly bound or
+  the switch holds back stays queued and wakes the coordinator once it is
+  allowed. A change is settled when its wake is decided, so one that lands
+  while the turn starts waits for the next wake. A run's own wakes do not count
+  against the rounds. Rationale: the rounds stop agents waking each other
+  without end, while a run is finite (its steps times one plus their retries);
+  counting its wakes would stop a playbook of the default 16 steps under the
+  default 10 rounds with no word to the person, a limit with Strict off that
+  protects no hard line.
+- **Bounds are settings.** Steps per playbook (16), playbooks per Project (32)
+  and bytes per step result (32,768) are settings with those defaults and no
+  ceiling. They are a host-wide settings document of their own, journaled as
+  `playbook.limits-set@1` on the `playbook-limits` aggregate and absent until
+  the person sets them, not part of the agent run settings: the window decodes
+  those when it starts, and nothing there needs these. The server reads the
+  stored value on every save and result, never one sent with a call; lowering
+  one keeps what is stored. A helper's result still cannot pass the most a
+  helper may submit.
+- **Fixed sizes and their reasons.** Each protects stored data or the turn's
+  context, not a hard line: a name and a step title are at most 60 characters
+  and a choice 256, because they are shown in a card and a panel row; step
+  instructions are at most 4,000 characters, a result schema 8 KiB, a step's
+  choices `MAX_QUESTION_OPTIONS` (20), an answer's reason 1,000 characters, and
+  a failure's detail 240 with at most 16 field errors of 512, because each is
+  journaled with every save or step change. An ask's timeout and a work
+  step's `timeoutSeconds` are each at most a hundred years, so a deadline stays
+  a timestamp the journal can hold.
+
+Rationale: a coordinator already starts typed helpers; what a person lacked was
+a way to keep a plan and see it resume. Journaling the plan and its results, and
+leaving the running to the coordinator, keeps authority where it was: the host
+never starts work the coordinator's agent did not start.
+
+- **The person's side.** **Coordinator → Playbooks** in the
+  pane header ([Workspace: Coordinators](workspace.md#coordinators))
+  shows each live run and the Project's playbooks, and the person stops a
+  run, answers or withdraws a waiting step, and deletes a playbook there; the
+  three limits sit in Settings › Octant Harness. Its routes (`/api/playbooks`)
+  take only a session acting as the person: a local window, which reads only
+  the runs of a thread in a Project it holds, or a device the host's person
+  paired, which reaches every active coordinator thread as it does the rest of
+  the host
+  ([Remote client authority](remote-client-authority.md#remote-client-authority-and-pairing)).
+  An agent's grant session, a device another person paired, and any other
+  session that does not act as the person are refused. Every command is
+  journaled with the principal that sent it: the local person for a window,
+  the device for a paired device. Opening the routes to a person-paired
+  device is a ruling reported to the maintainer for veto (2026-12-09). The
+  paired browser and the phone do not show Playbooks yet; the client takes
+  either the paired browser's session port or the phone's authenticated
+  transport.
+- **Timeouts and retries** (maintainer decision, 2026-12-07). A work step may
+  have `timeoutSeconds` and `retries` (default 0, no ceiling). `begin` journals
+  the step's deadline; past it, the host records the step `failed`,
+  `timed-out`, and the helper no longer completes it: only a running step,
+  or one that failed because the output did not fit, takes a helper's output. The change wakes the coordinator, which may cancel
+  the helper with `octant_agents` and begin the step again. The host cancels no
+  helper itself. A failed step may be begun again until its attempts reach one
+  plus its retries; past that `begin` is refused (`retries-used`) until the
+  person grants one more attempt with **Retry step** in the Playbooks dialog.
+- **An automation that starts a run** (maintainer decision, 2026-12-07). A Code
+  automation that continues in its coordinator thread may name one of the
+  Project's playbooks (`playbookName`). The host accepts the name only while
+  the thread coordinates and the Project keeps the playbook, whichever way the
+  automation is saved or edited: the thread's own form (which takes the
+  playbook's name as text, on a coordinator thread only), a coordinator
+  agent's proposal (`playbookName`, under that tool's Plan and Strict rules),
+  or Automation Center, where an edit keeps the name and the automation's
+  detail shows it. An edit is checked when it names a playbook or moves the
+  automation, so an automation whose playbook was deleted later can still be
+  renamed or re-armed while its runs fail with their reason. At each run, after
+  the automation's own checks, the dispatcher starts the run (journaled with
+  `startedBy`, once per automation run, so a recovered dispatch starts no
+  second run) and sends the automation's turn into the coordinator, naming the
+  run by its id and step count, never by the playbook's name. If the thread
+  no longer coordinates, the playbook is gone, or the thread or the turn is in
+  Plan (hard line: Plan is read-only; Plan on the thread wins over the
+  automation's own level), it sends nothing and the automation run
+  fails as `playbook-not-started`. If the provider does not accept the turn
+  after the run started, the host stops that run, journaled as the host's
+  with the reason `stopped-automation-turn-not-accepted`, so no run is left
+  that nothing drives; the automation's next run starts a fresh playbook run
+  (a ruling reported to the maintainer for veto, 2026-12-09). A recovered turn
+  that completed, or that the person interrupted, was accepted and may have
+  begun steps, so its run stays as it is. A dispatch the host recovers after
+  its playbook run started is recovered, not checked again: its turn is
+  recovered and its run stays as it is, even if the thread has since entered
+  Plan or stopped coordinating, so the refusals above apply only before
+  anything started. The turn counts in the coordinator's hourly wake bound as any
+  automation turn into a coordinator does, and every automation rule stays as
+  it is ([Routines and the Automation Center](routines.md#routines-and-the-automation-center), "Follow-ups in the same thread").
 
 ## Questions and approvals
 
@@ -691,8 +885,8 @@ a worker whose model cannot read one
 
 - A coordinator cannot stop, steer mid-turn, complete, settle, archive, or
   delete a worker; it has `send`, and the person has the ordinary controls.
-- Coordinators in Work, coordinators across a hub's members, and phone or CLI
-  surfaces for the role or the start setting.
+- Coordinators across a hub's members, and phone or CLI surfaces for the role
+  or the start setting.
 - A Canvas that collects a person's choice and returns it to the thread; inline
   questionnaires through `ask-user` cover choices in the thread.
 
@@ -855,13 +1049,16 @@ limit or an outage continues on its role's next model under the role's
 (maintainer decision, 2026-11-15). The rules are in
 [Coordinator threads]().
 
-**The Project planner thread proposes work for a person to review.** A Code Project may
-designate one of its own Code threads as its planner, whose agent surveys the
-Project's board and proposes new Code threads for a person to accept. The
+**A board survey is a coordinator designation.** A person can designate
+one Code thread of the Project to survey its board and propose work. Every
+start needs approval, whatever the ordinary worker start setting. The designation
+is independent of the Project conversation and the Planner model role.
+The existing planner identifiers remain in storage and on the wire. The
 server, contracts, domain policy (`@octant/domain/code-planner-policy`), and
-client-runtime transport implement it. The Code Project overview's **Project
-planner** section lets a person designate an existing same-Project thread,
-inspect proposals, remove the designation and approve or decline. A paired
+client-runtime transport implement it. On the Code Project overview, the
+**Board survey** part of the **Coordinator and workers** row lets a person designate an
+existing same-Project thread, inspect proposals, remove the designation and
+approve or decline. A paired
 browser and phone approve or decline a coordinator's proposed worker as it was
 asked for (a new managed worktree from the coordinator's base branch, on the
 named provider and model, at the requested level), journaled as the device;

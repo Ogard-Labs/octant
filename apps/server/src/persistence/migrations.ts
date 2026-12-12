@@ -3011,6 +3011,131 @@ CREATE INDEX validation_evidence_authority_idx
         ON chat_citation_projection(thread_id, turn_id);
     `,
   },
+  {
+    version: 120,
+    name: "create_thread_background_task_store",
+    // The background tasks each Work or Code thread's kept session runs, so
+    // the thread's next turn after a restart hears which ones it cut off.
+    // Host-local, not a journaled fact: a crash must leave it as it was, and
+    // a lost row only loses the note.
+    sql: `
+      CREATE TABLE thread_background_task_store (
+        mode TEXT NOT NULL CHECK(mode IN ('work', 'code')),
+        thread_id TEXT NOT NULL CHECK(length(trim(thread_id)) > 0),
+        tasks_json TEXT NOT NULL CHECK(json_valid(tasks_json)),
+        recorded_at TEXT NOT NULL CHECK(length(trim(recorded_at)) > 0),
+        cut_off INTEGER NOT NULL CHECK(cut_off IN (0, 1)),
+        PRIMARY KEY (mode, thread_id)
+      ) STRICT;
+    `,
+  },
+  {
+    version: 121,
+    name: "create_usage_limit_default_store",
+    // The stops the usage-limit defaults already armed, so a default the
+    // person cancelled stays cancelled across a restart. Ids only, host-local,
+    // not journaled; a lost row only means a stop may be armed once more.
+    sql: `
+      CREATE TABLE usage_limit_default_store (
+        key TEXT PRIMARY KEY CHECK(length(trim(key)) > 0),
+        thread_id TEXT CHECK(thread_id IS NULL OR length(trim(thread_id)) > 0),
+        recorded_at TEXT NOT NULL CHECK(length(trim(recorded_at)) > 0)
+      ) STRICT;
+    `,
+  },
+  {
+    version: 122,
+    name: "accept_recurring_routines_in_their_thread",
+    // Changes no table. Routines may now run every occurrence in their
+    // origin thread, which an older build's decoder refuses; advancing the
+    // version makes that build refuse the store instead of failing to read
+    // the journal.
+    sql: "SELECT 1;",
+  },
+  {
+    version: 123,
+    name: "create_thread_connector_app_store",
+    // The interactive app a connector's tool named, kept beside its call. A
+    // store, not a projection: the journal carries only the page digest, so
+    // nothing rebuilds these rows and a thread purge removes them for good.
+    // A page is kept once per thread however many calls draw it. Both tables
+    // carry `thread_id`, which puts them in the purge's sweep.
+    sql: `
+      CREATE TABLE thread_connector_app_page_store (
+        mode TEXT NOT NULL CHECK(mode IN ('chat', 'work', 'code')),
+        thread_id TEXT NOT NULL CHECK(length(trim(thread_id)) > 0),
+        page_digest TEXT NOT NULL CHECK(length(page_digest) = 64),
+        page_html TEXT NOT NULL,
+        page_bytes INTEGER NOT NULL CHECK(page_bytes >= 0),
+        PRIMARY KEY (mode, thread_id, page_digest)
+      ) STRICT;
+      CREATE TABLE thread_connector_app_store (
+        mode TEXT NOT NULL CHECK(mode IN ('chat', 'work', 'code')),
+        thread_id TEXT NOT NULL CHECK(length(trim(thread_id)) > 0),
+        turn_id TEXT NOT NULL CHECK(length(trim(turn_id)) > 0),
+        tool_call_id TEXT NOT NULL CHECK(length(trim(tool_call_id)) > 0),
+        page_digest TEXT NOT NULL CHECK(length(page_digest) = 64),
+        input_json TEXT,
+        result_json TEXT,
+        left_out_json TEXT NOT NULL,
+        extension_id TEXT NOT NULL,
+        component_id TEXT NOT NULL,
+        package_version TEXT NOT NULL,
+        server_name TEXT NOT NULL,
+        tool_name TEXT NOT NULL,
+        resource_uri TEXT NOT NULL,
+        domains_json TEXT NOT NULL,
+        permissions_json TEXT NOT NULL,
+        stored_bytes INTEGER NOT NULL CHECK(stored_bytes >= 0),
+        recorded_at TEXT NOT NULL CHECK(length(trim(recorded_at)) > 0),
+        PRIMARY KEY (mode, thread_id, turn_id, tool_call_id)
+      ) STRICT;
+    `,
+  },
+  {
+    version: 124,
+    name: "add_thread_connector_app_package_digest",
+    // The package digest a connector call ran under, so an app's own tool
+    // calls reach only a session of that exact package. An app kept before
+    // this has none and asks for no call.
+    sql: "ALTER TABLE thread_connector_app_store ADD COLUMN package_digest TEXT;",
+  },
+  {
+    version: 125,
+    name: "create_thread_connector_app_note_store",
+    // The note a connector app left for the model, one per app call. A store,
+    // not a projection: the journal never carries the note, so nothing
+    // rebuilds these rows and a thread purge removes them for good. The
+    // table carries `thread_id`, which puts it in the purge's sweep. Each
+    // note names the connection its app came from, so a connection turned
+    // Off, disabled or uninstalled sends the model none of its apps' notes.
+    sql: `
+      CREATE TABLE thread_connector_app_note_store (
+        mode TEXT NOT NULL CHECK(mode IN ('chat', 'work', 'code')),
+        thread_id TEXT NOT NULL CHECK(length(trim(thread_id)) > 0),
+        turn_id TEXT NOT NULL CHECK(length(trim(turn_id)) > 0),
+        tool_call_id TEXT NOT NULL CHECK(length(trim(tool_call_id)) > 0),
+        server_name TEXT NOT NULL,
+        note_text TEXT NOT NULL,
+        recorded_at TEXT NOT NULL CHECK(length(trim(recorded_at)) > 0),
+        extension_id TEXT NOT NULL,
+        component_id TEXT NOT NULL,
+        PRIMARY KEY (mode, thread_id, turn_id, tool_call_id)
+      ) STRICT;
+    `,
+  },
+  {
+    version: 126,
+    name: "index_context_summary_and_search_hot_paths",
+    sql: `
+      CREATE INDEX IF NOT EXISTS context_summary_provider_model_seq_idx
+        ON context_summary_projection (provider_instance_id, model_id, last_sequence DESC, summary_id DESC);
+      CREATE INDEX IF NOT EXISTS thread_search_document_mode_field_turn_idx
+        ON thread_search_document (mode, field, turn_key);
+      CREATE INDEX IF NOT EXISTS thread_search_document_field_turn_idx
+        ON thread_search_document (field, turn_key);
+    `,
+  },
 ];
 
 interface AppliedMigrationRow {

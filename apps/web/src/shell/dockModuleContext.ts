@@ -8,6 +8,7 @@ import type { AgentRunClient } from "@octant/client-runtime/agent-run-client";
 import type { AgentRunSettingsClient } from "@octant/client-runtime/agent-run-settings-client";
 import type { CodeClient } from "@octant/client-runtime/code-client";
 import type { CodeProjectPullRequestRow } from "@octant/contracts";
+import type { NavigatorAssistantModelRef, SettingsDeepLink } from "@octant/contracts";
 import type { NativeHarnessClient } from "@octant/client-runtime/native-harness-client";
 import type { BrowserAutomationClient } from "@octant/client-runtime/browser-automation-client";
 import type { AppleToolchainClient } from "@octant/client-runtime/apple-toolchain-client";
@@ -25,6 +26,7 @@ import type {
   CodeThreadView,
 } from "@octant/contracts/code";
 import type { ProjectSummary } from "@octant/contracts";
+import type { ProjectTerminalClient } from "@octant/client-runtime/project-terminal-client";
 import type { ProjectClient } from "@octant/client-runtime/project-client";
 import type { ChatThreadId } from "@octant/contracts/chat";
 import type { OctantMode } from "@octant/contracts/modes";
@@ -36,6 +38,19 @@ import type { ProviderController } from "../providers/useProviderController";
 import type { OctantHostBridge } from "./hostBridge";
 import type { RightUtilityDockSurfaceId } from "./rightUtilityDockModel";
 import type { SideChatSidecar } from "@octant/contracts";
+import type {
+  NavigatorConversationActivity,
+  NavigatorConversationClients,
+} from "../navigator/NavigatorPanel";
+import type { NavigatorAssistantController } from "../navigator/useNavigatorAssistant";
+
+export interface NavigatorDockContext {
+  readonly controller: NavigatorAssistantController;
+  readonly conversation?: NavigatorConversationClients;
+  readonly onChooseModel?: (model: NavigatorAssistantModelRef) => void;
+  readonly onOpenSettings: (target: SettingsDeepLink) => void;
+  readonly onActivity?: (activity: NavigatorConversationActivity | undefined) => void;
+}
 
 export interface ThreadUtilityDockSubject {
   readonly checkoutId?: CodeCheckoutId;
@@ -44,6 +59,8 @@ export interface ThreadUtilityDockSubject {
   readonly mode: OctantMode;
   readonly projectId?: ProjectId;
   readonly threadId: string;
+  /** Live title of the thread, handed to thread-scoped bots such as Navigator. */
+  readonly threadTitle?: string;
 }
 
 export interface ThreadUtilityDockContentProps {
@@ -92,6 +109,8 @@ export interface ThreadUtilityDockContentProps {
   readonly codeDiffLayout?: CodeBootstrap["settings"]["defaultDiffLayout"];
   readonly codeProviderGroups?: ReadonlyArray<PickerGroup>;
   readonly hostBridge?: OctantHostBridge;
+  /** Navigator context when the host serves Navigator, for the thread dock tab. */
+  readonly navigator?: NavigatorDockContext;
   readonly onOpenFile: (relativePath: CodeRelativePath) => void;
   readonly onBrowserContextCreated?: (contextId: string) => void;
   /** Selects one of the active Project's pull requests for the dock's Review pane. */
@@ -113,6 +132,8 @@ export interface ThreadUtilityDockContentProps {
   // module against the thread's own Project, never assumed to be the active one.
   readonly projects?: ReadonlyArray<ProjectSummary>;
   readonly projectClient?: ProjectClient;
+  /** Opens a Work Project's own terminal, for a Work window's Terminal tool. */
+  readonly projectTerminalClient?: ProjectTerminalClient;
   readonly subject: ThreadUtilityDockSubject;
   readonly surface: RightUtilityDockSurfaceId;
   readonly utilityTabId?: string;

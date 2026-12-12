@@ -285,7 +285,7 @@ export function TurnDiagnosticsWorkspace(props: TurnDiagnosticsWorkspaceProps) {
         type="button"
         variant="ghost"
       >
-        <Copy aria-hidden="true" size={14} />
+        <Copy aria-hidden="true" size={16} />
       </OctantButton>
       <OctantButton
         aria-label="Refresh diagnostics"
@@ -294,7 +294,7 @@ export function TurnDiagnosticsWorkspace(props: TurnDiagnosticsWorkspaceProps) {
         type="button"
         variant="ghost"
       >
-        <RefreshCw aria-hidden="true" size={14} />
+        <RefreshCw aria-hidden="true" size={16} />
       </OctantButton>
     </>
   );

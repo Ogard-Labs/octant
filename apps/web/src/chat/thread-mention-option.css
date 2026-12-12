@@ -31,7 +31,7 @@
    pointed-at row of a dark float (2026-11-28). Attention keeps the warning
    ink, which reads on every lit row. */
 .thread-mention__state[data-status="attention"] {
-  color: var(--oct-warn-fg);
+  color: var(--octant-warning-text);
 }
 
 @media (max-width: 680px) {

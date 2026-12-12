@@ -294,6 +294,238 @@ describe("PlaywrightDownloadHold", () => {
     }
   });
 
+  describe("an action's navigation that may become a download", () => {
+    const page = { name: "clicked page" };
+    const other = { name: "another tab" };
+    const report = "https://example.com/dl/report.pdf";
+    /** Whether `finish` is still waiting after `ms` of fake time. */
+    async function stillWaitingAfter(finishing: Promise<void>, ms: number) {
+      let finished = false;
+      void finishing.then(() => {
+        finished = true;
+      });
+      await vi.advanceTimersByTimeAsync(ms);
+      return !finished;
+    }
+    afterEach(() => {
+      vi.useRealTimers();
+    });
+
+    it("holds the download a clicked link becomes even when the browser reports it after the action", async () => {
+      const hold = new PlaywrightDownloadHold();
+      hold.begin();
+      hold.navigationStarted(page, report, true);
+      const finishing = hold.finish();
+      const download = await fakeDownload("report.pdf", "%PDF-1.4");
+      await new Promise((resolve) => setTimeout(resolve, 50));
+      hold.onDownload(download, page);
+      await finishing;
+      expect(download.cancel).not.toHaveBeenCalled();
+      expect(hold.takeReports()).toMatchObject([{ state: "held", downloadId: "d1" }]);
+      expect(hold.claim("d1")).toBeDefined();
+    });
+
+    it("keeps waiting for the clicked link's download when another tab's download arrives first", async () => {
+      vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
+      const hold = new PlaywrightDownloadHold();
+      hold.begin();
+      hold.navigationStarted(page, report, true);
+      const finishing = hold.finish();
+      hold.onDownload(await fakeDownload("other.txt", "x"), other);
+      expect(await stillWaitingAfter(finishing, 300)).toBe(true);
+      hold.onDownload(await fakeDownload("report.pdf", "%PDF-1.4"), page);
+      await vi.advanceTimersByTimeAsync(0);
+      await finishing;
+      // Reports arrive in the order the files finish settling, not the order they began.
+      expect(
+        hold
+          .takeReports()
+          .map((held) => held.name)
+          .toSorted(),
+      ).toEqual(["other.txt", "report.pdf"]);
+    });
+
+    it("holds the file a link opens in a new tab, reported late on the page that opened it", async () => {
+      vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
+      const hold = new PlaywrightDownloadHold();
+      hold.begin();
+      hold.newTabNavigationStarted("target-1", report, page);
+      const finishing = hold.finish();
+      // The new tab closes itself before the download is reported.
+      hold.pageClosed({ name: "new tab" });
+      hold.onDownload(await fakeDownload("other.txt", "x"), other);
+      expect(await stillWaitingAfter(finishing, 300)).toBe(true);
+      hold.onDownload(await fakeDownload("report.pdf", "%PDF-1.4"), page);
+      await vi.advanceTimersByTimeAsync(0);
+      await finishing;
+      // Reports arrive in the order the files finish settling, not the order they began.
+      expect(
+        hold
+          .takeReports()
+          .map((held) => held.name)
+          .toSorted(),
+      ).toEqual(["other.txt", "report.pdf"]);
+    });
+
+    it("ends a new tab's wait when that tab opens its page", async () => {
+      const hold = new PlaywrightDownloadHold();
+      hold.begin();
+      hold.newTabNavigationStarted("target-1", "https://example.com/next", page);
+      hold.navigationCommitted({ name: "new tab" }, "https://example.com/next#top");
+      const started = Date.now();
+      await hold.finish();
+      expect(Date.now() - started).toBeLessThan(500);
+    });
+
+    it.each([
+      ["opened its page", (hold: PlaywrightDownloadHold) => hold.navigationCommitted(page, report)],
+      [
+        "ended with No Content or a failure",
+        (hold: PlaywrightDownloadHold) => hold.navigationEnded(page),
+      ],
+      ["closed its page", (hold: PlaywrightDownloadHold) => hold.pageClosed(page)],
+    ])("does not wait once the navigation %s", async (_case, end) => {
+      const hold = new PlaywrightDownloadHold();
+      hold.begin();
+      hold.navigationStarted(page, report, true);
+      end(hold);
+      const started = Date.now();
+      await hold.finish();
+      expect(Date.now() - started).toBeLessThan(500);
+      const late = await fakeDownload("late.txt", "x");
+      hold.onDownload(late, page);
+      expect(late.cancel).toHaveBeenCalledOnce();
+    });
+
+    it("waits for both when the click navigates its tab and opens another", async () => {
+      vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
+      const hold = new PlaywrightDownloadHold();
+      hold.begin();
+      hold.navigationStarted(page, "https://example.com/next", true);
+      hold.newTabNavigationStarted("target-1", "https://example.com/popup", page);
+      const finishing = hold.finish();
+      // The new tab is the front page now; the clicked tab's commit still counts.
+      hold.navigationCommitted(page, "https://example.com/next");
+      expect(await stillWaitingAfter(finishing, 300)).toBe(true);
+      hold.navigationCommitted({ name: "new tab" }, "https://example.com/popup");
+      await vi.advanceTimersByTimeAsync(0);
+      await finishing;
+    });
+
+    it("starts no wait for a background tab's navigation, but follows an awaited page's next hop", async () => {
+      const hold = new PlaywrightDownloadHold();
+      hold.begin();
+      hold.navigationStarted(other, "https://example.com/elsewhere", false);
+      hold.navigationStarted(page, "https://example.com/redirect", true);
+      hold.navigationStarted(page, "https://example.com/final", false);
+      hold.navigationCommitted(page, "https://example.com/final");
+      const started = Date.now();
+      await hold.finish();
+      expect(Date.now() - started).toBeLessThan(500);
+    });
+
+    it("keeps waiting when the page only changes its own address meanwhile", async () => {
+      vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
+      const hold = new PlaywrightDownloadHold();
+      hold.begin();
+      hold.navigationStarted(page, report, true);
+      // A script's own history entry is a commit at another address.
+      hold.navigationCommitted(page, "https://example.com/files?tab=2");
+      const finishing = hold.finish();
+      expect(await stillWaitingAfter(finishing, 1_000)).toBe(true);
+      hold.onDownload(await fakeDownload("report.pdf", "%PDF-1.4"), page);
+      await vi.advanceTimersByTimeAsync(0);
+      await finishing;
+      expect(hold.takeReports()).toMatchObject([{ state: "held", downloadId: "d1" }]);
+    });
+
+    it("stops waiting at the bound it was given for a navigation that never settles", async () => {
+      vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
+      const hold = new PlaywrightDownloadHold(undefined, 2_000);
+      hold.begin();
+      hold.navigationStarted(page, "https://example.com/hangs", true);
+      const finishing = hold.finish();
+      expect(await stillWaitingAfter(finishing, 1_999)).toBe(true);
+      await vi.advanceTimersByTimeAsync(1);
+      await finishing;
+      expect(hold.takeReports()).toEqual([]);
+    });
+
+    it("waits for a hop still being judged, and holds the new tab's download it turns out to carry", async () => {
+      vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
+      const hold = new PlaywrightDownloadHold();
+      hold.begin();
+      const judged = hold.hopBeingJudged();
+      const finishing = hold.finish();
+      expect(await stillWaitingAfter(finishing, 500)).toBe(true);
+      // Judged to be a new tab's hop only now, after the action began to end.
+      hold.newTabNavigationStarted("target-1", report, page);
+      judged();
+      expect(await stillWaitingAfter(finishing, 100)).toBe(true);
+      hold.onDownload(await fakeDownload("report.pdf", "%PDF-1.4"), page);
+      await vi.advanceTimersByTimeAsync(0);
+      await finishing;
+      expect(hold.takeReports()).toMatchObject([{ state: "held", name: "report.pdf" }]);
+    });
+
+    it("stops waiting at the bound for a hop that is never judged, and does not wait for one judged already", async () => {
+      vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
+      const stuck = new PlaywrightDownloadHold(undefined, 2_000);
+      stuck.begin();
+      stuck.hopBeingJudged();
+      const finishing = stuck.finish();
+      expect(await stillWaitingAfter(finishing, 1_999)).toBe(true);
+      await vi.advanceTimersByTimeAsync(1);
+      await finishing;
+
+      const hold = new PlaywrightDownloadHold(undefined, 60_000);
+      hold.begin();
+      const judged = hold.hopBeingJudged();
+      judged();
+      judged();
+      await hold.finish();
+    });
+
+    it("waits one bound in all for a hop judged late and the navigation it turns out to start", async () => {
+      vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
+      const hold = new PlaywrightDownloadHold(undefined, 2_000);
+      hold.begin();
+      const judged = hold.hopBeingJudged();
+      const finishing = hold.finish();
+      expect(await stillWaitingAfter(finishing, 1_500)).toBe(true);
+      // A new tab's hop after all, whose navigation never settles.
+      hold.newTabNavigationStarted("target-1", report, page);
+      judged();
+      expect(await stillWaitingAfter(finishing, 499)).toBe(true);
+      await vi.advanceTimersByTimeAsync(1);
+      await finishing;
+    });
+
+    it("does not wait for a cancelled action, before or during the wait", async () => {
+      vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
+      const cancelled = new AbortController();
+      cancelled.abort();
+      const before = new PlaywrightDownloadHold(undefined, 60_000);
+      before.begin();
+      before.navigationStarted(page, report, true);
+      await before.finish(cancelled.signal);
+
+      const during = new AbortController();
+      const hold = new PlaywrightDownloadHold(undefined, 60_000);
+      hold.begin();
+      hold.navigationStarted(page, report, true);
+      const finishing = hold.finish(during.signal);
+      expect(await stillWaitingAfter(finishing, 100)).toBe(true);
+      during.abort();
+      await vi.advanceTimersByTimeAsync(0);
+      await finishing;
+      // A download reported afterwards is cancelled as any other.
+      const late = await fakeDownload("report.pdf", "%PDF-1.4");
+      hold.onDownload(late, page);
+      expect(late.cancel).toHaveBeenCalledOnce();
+    });
+  });
+
   it("stops accepting downloads once it starts waiting, so none slips past the bounded wait", async () => {
     const hold = new PlaywrightDownloadHold();
     hold.begin();

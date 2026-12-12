@@ -2,13 +2,23 @@ import type { BotActivity } from "../bots/botStatus";
 import type { EnvironmentSelection } from "@octant/client-runtime/environment-selection";
 import type { FederatedHostState } from "@octant/client-runtime";
 import { EnvironmentFilter } from "./EnvironmentFilter";
-import { enabledModes } from "@octant/domain/mode-policy";
 import type { SettingsDeepLink } from "@octant/contracts";
 import type { ShellSettings, WindowWorkspace } from "@octant/contracts/shell";
+import { enabledModes } from "@octant/domain/mode-policy";
 import { defaultShellSettings } from "@octant/domain/shell-policy";
 import type { ResolvedSidebarBackground } from "@octant/theme/backgrounds";
-import { House, Search, SquarePen } from "../ui/icons";
-import { lazy, Suspense, useLayoutEffect, useRef, type ReactNode } from "react";
+import { NewThreadButton } from "./NewThreadButton";
+import { House, Search } from "../ui/icons";
+import {
+  lazy,
+  Suspense,
+  useEffect,
+  useLayoutEffect,
+  useRef,
+  useState,
+  type MouseEvent,
+  type ReactNode,
+} from "react";
 import { AUTOMATION_CENTER_NAVIGATION_ENABLED } from "../automation/automationCenterGate";
 import { AGENTS_CENTER_NAVIGATION_ENABLED } from "../agents/agentsCenterGate";
 import { OctantButton } from "../ui/base/OctantButton";
@@ -20,21 +30,17 @@ import {
 } from "./contributionRegistry";
 import { useFirstPartyPluginsEffective } from "./firstPartyPluginsEffective";
 import { IconButton } from "./IconButton";
-import { ApplicationIdentity } from "./ApplicationIdentity";
-import type { OctantHostBridge } from "./hostBridge";
 import { ModeSwitcher } from "./ModeSwitcher";
-import { visibleModes } from "./workKind";
+import { visibleModes, type VisibleMode } from "./workKind";
 import { SidebarBackgroundLayer, type BackgroundFetcher } from "./SidebarBackgroundLayer";
-import { SidebarCountTiles, type SidebarTile } from "./SidebarCountTiles";
 import {
   SidebarSearchField,
   useSidebarSearchCursor,
   type SidebarThreadSearchModel,
 } from "./SidebarThreadSearch";
 import { SidebarRail, type SidebarRailProject } from "./SidebarRail";
-import type { VisibleMode } from "./workKind";
+import { useListPeek } from "./useListPeek";
 import { SidebarMore } from "./SidebarMore";
-import { RailUsage } from "../usage/RailUsage";
 import { RailAccount, SidebarProfile } from "./SidebarProfile";
 import { SidebarWhatsNew, type SidebarWhatsNewProps } from "./SidebarWhatsNew";
 import { SidebarNavigation, type SidebarNavigationProps } from "./SidebarNavigation";
@@ -54,7 +60,8 @@ const SidebarSearchResultsList = lazy(() =>
 );
 
 export interface ShellSidebarProps {
-  readonly applicationIdentity?: NonNullable<OctantHostBridge["applicationIdentity"]>;
+  /** New thread's kept drafts, listed above the navigation until each is sent or discarded. */
+  readonly drafts?: ReactNode;
   readonly backgroundCoveredByWorkspace?: boolean;
   readonly activeDestination?: SidebarNavigationProps["activeDestination"];
   /**
@@ -103,15 +110,17 @@ export interface ShellSidebarProps {
     readonly onToggle: () => void;
   };
   readonly onOpenSettings: (deepLink?: SettingsDeepLink) => void;
-  /** Opens the App-level thread Search overlay. */
-  readonly onOpenSearch?: () => void;
   /** Absent on a window that cannot enter Zen, which keeps the row off the menu. */
   readonly onOpenZen?: () => void;
   readonly onRetryChat?: () => void;
-  /** Chat and Work show as one Work mode; App resolves which kind it opens. */
-  readonly onSelectMode: (mode: VisibleMode) => void;
   readonly settings: ShellSettings;
   readonly workspace: WindowWorkspace;
+  /**
+   * Chooses Work or Code from the switch that heads the sidebar, above search.
+   * Absent, or with one choice to offer, the head draws no switch.
+   */
+  readonly onSelectMode?: (mode: VisibleMode) => void;
+  readonly onNewCoordinator?: () => void;
   readonly projectSection: ReactNode;
   /** The all-Projects collection shown as a second left sidebar. */
   readonly projectsDirectory?: ReactNode;
@@ -126,20 +135,8 @@ export interface ShellSidebarProps {
   /** Open to-dos not yet started, for the To-dos row's badge. */
   readonly todosCount?: number;
   /**
-   * The current mode's counts for the Running, To review, and Done today
-   * tiles, with where each one goes. Absent leaves those tiles out.
-   */
-  readonly countTiles?: {
-    readonly running: number;
-    readonly toReview: number;
-    readonly doneToday: number;
-    readonly onOpenRunning?: () => void;
-    readonly onOpenReview?: () => void;
-    readonly onOpenDone?: () => void;
-  };
-  /**
    * The search at the list's head, whose results stand in for the list while
-   * it holds text. Absent keeps a Search icon that opens the full search.
+   * it holds text. The app always passes one; absent draws no search.
    */
   readonly threadSearch?: SidebarThreadSearchModel;
   /**
@@ -180,16 +177,41 @@ export interface ShellSidebarProps {
 const NEW_THREAD_DESTINATIONS = new Set(["new-chat", "new-code-thread", "new-work-thread"]);
 
 export function ShellSidebar(props: ShellSidebarProps) {
-  const newThreadShortcut = useActionShortcut("new-thread");
-  const threadSearchShortcut = useActionShortcut("thread-search");
+  const searchShortcut = useActionShortcut("thread-search");
   const hostFirstPartyPluginsEffective = useFirstPartyPluginsEffective();
-  const modes = enabledModes(props.settings);
-  // The search field is always shown at the list's head. The stored
-  // `sidebarSearchPresentation` chose between an icon and a field; it has
-  // nothing left to choose and is no longer read.
   const search = props.threadSearch;
   const searching = search !== undefined && search.query.trim() !== "";
   const searchCursor = useSidebarSearchCursor(search?.query ?? "");
+  // Search stays tucked behind its header icon at rest so the sidebar head
+  // stays compact, and expands inline on click, shortcut (`focusRequest`), or
+  // while it holds a query; leaving or pressing Escape on an empty field
+  // collapses it back into the head.
+  const [searchExpanded, setSearchExpanded] = useState(false);
+  const [searchInUse, setSearchInUse] = useState(false);
+  const [localFocusRequest, setLocalFocusRequest] = useState(0);
+  const consumedFocusRequest = useRef(0);
+  const handledFocusRequest = useRef(search?.focusRequest);
+  // Hidden, the sidebar is the rail alone, and resting on Home shows the list
+  // floating beside it.
+  const peek = useListPeek(props.rail !== undefined && props.home !== undefined);
+  useEffect(() => {
+    if (search === undefined || search.focusRequest === handledFocusRequest.current) return;
+    handledFocusRequest.current = search.focusRequest;
+    setSearchExpanded(true);
+    setSearchInUse(true);
+    if (props.rail === undefined || peek.open) {
+      setLocalFocusRequest((current) => current + 1);
+    }
+  }, [search?.focusRequest, search, props.rail, peek.open]);
+  const searchVisible =
+    search !== undefined && (searchExpanded || searchInUse || search.query !== "");
+  const searchOpen = searchVisible;
+  const handleSearchOpenChange = (open: boolean) => {
+    setSearchInUse(open);
+    if (!open && (search?.query ?? "") === "") {
+      setSearchExpanded(false);
+    }
+  };
   // The results take the list's place and its scroll: the list is kept where
   // the person left it, and the results start at their top.
   const contentRef = useRef<HTMLDivElement>(null);
@@ -207,6 +229,7 @@ export function ShellSidebar(props: ShellSidebarProps) {
     }
   }, [searching]);
   const activeMode = props.workspace.activeMode;
+  const modes = enabledModes(props.settings);
   const chatReady = activeMode === "chat" && props.chatNavigation !== undefined;
   const codeReady = activeMode === "code" && props.codeNavigation !== undefined;
   const workReady = activeMode === "work" && props.workNavigation !== undefined;
@@ -287,54 +310,15 @@ export function ShellSidebar(props: ShellSidebarProps) {
   });
   // New thread is the button in the sidebar's head and nowhere else in the
   // list: a row under it said the same thing with the same icon (maintainer,
-  // 2026-12-03). With the tiles on, Inbox and Board each have a tile that goes
-  // where their row went.
+  // 2026-12-03). Inbox and Board are rows, or rail places, with a neutral
+  // count; the stored switch for the tiles that once stood above the list is
+  // not read (maintainer decision, 2026-12-07).
   const newThreadId = destinationLayout.rows.find((id) => NEW_THREAD_DESTINATIONS.has(id));
   const newThread = newThreadId === undefined ? undefined : navigationActions[newThreadId];
   const newThreadLabel =
     newThreadId === undefined ? undefined : sidebarNavigationDescriptor(newThreadId).label;
-  const tilesShown = props.settings.sidebarCountTiles && props.countTiles !== undefined;
-  const destinationRows = destinationLayout.rows.filter(
-    (id) =>
-      !NEW_THREAD_DESTINATIONS.has(id) &&
-      !(tilesShown && (id === "inbox" || id === "thread-board")),
-  );
-  const boardAction = navigationActions["thread-board"];
-  const tiles: ReadonlyArray<SidebarTile> =
-    !tilesShown || props.countTiles === undefined
-      ? []
-      : [
-          {
-            id: "inbox",
-            count: props.inboxCount ?? 0,
-            ...(navigationActions.inbox === undefined ? {} : { onSelect: navigationActions.inbox }),
-            active: props.activeDestination === "inbox",
-          },
-          {
-            id: "running",
-            count: props.countTiles.running,
-            ...((props.countTiles.onOpenRunning ?? boardAction) === undefined
-              ? {}
-              : { onSelect: props.countTiles.onOpenRunning ?? boardAction }),
-            // Never active: the tile opens the whole Board, which shows every
-            // status column. Lit on the Board, it claimed a Running filter
-            // that was not applied.
-          },
-          {
-            id: "review",
-            count: props.countTiles.toReview,
-            ...(props.countTiles.onOpenReview === undefined
-              ? {}
-              : { onSelect: props.countTiles.onOpenReview }),
-          },
-          {
-            id: "done",
-            count: props.countTiles.doneToday,
-            ...(props.countTiles.onOpenDone === undefined
-              ? {}
-              : { onSelect: props.countTiles.onOpenDone }),
-          },
-        ];
+  const switchChoiceCount = visibleModes(modes).length;
+  const destinationRows = destinationLayout.rows.filter((id) => !NEW_THREAD_DESTINATIONS.has(id));
   const secondaryActions = destinationLayout.menu.flatMap((descriptor) => {
     const action = navigationActions[descriptor.id];
     return action === undefined ? [] : [{ ...descriptor, onSelect: action }];
@@ -343,15 +327,9 @@ export function ShellSidebar(props: ShellSidebarProps) {
     const action = navigationActions[descriptor.id];
     return action === undefined ? [] : [{ ...descriptor, onSelect: action }];
   });
-  // The rail lists places only. Running, To review and Done today are views of
-  // the Board, and three look-alike count icons made the rail the busiest
-  // column in the window, so the rail keeps the Inbox tile and draws the Board
-  // as the one place those statuses live. The open sidebar keeps all four.
-  const railTiles = tiles.filter((tile) => tile.id === "inbox");
-  const railRows = destinationLayout.rows.filter(
-    (id) => !NEW_THREAD_DESTINATIONS.has(id) && !(tilesShown && id === "inbox"),
-  );
-  const railDestinations = railRows.flatMap((id) => {
+  // The rail lists places only: the Board is the one place Running, To review
+  // and Done today live.
+  const railDestinations = destinationRows.flatMap((id) => {
     const action = navigationActions[id];
     return id === "projects" || action === undefined
       ? []
@@ -399,9 +377,9 @@ export function ShellSidebar(props: ShellSidebarProps) {
     ...(props.settingsShortcut === undefined ? {} : { settingsShortcut: props.settingsShortcut }),
     secondaryActions,
   };
-  const railAccount = <RailAccount {...accountProps} />;
-  // Above the face, the way the foot reads: what is left, then who it is.
-  const railUsage = <RailUsage onOpenUsage={() => props.onOpenSettings({ section: "usage" })} />;
+  const railAccount = (
+    <RailAccount {...accountProps} usagePresentation={props.settings.sidebarUsagePresentation} />
+  );
   const railNavigator =
     props.navigatorAvailable === true && props.navigatorRail !== undefined
       ? {
@@ -415,11 +393,22 @@ export function ShellSidebar(props: ShellSidebarProps) {
   // One rail, whichever way the sidebar is: only what follows More differs.
   const rail = (
     <SidebarRail
-      activeMode={activeMode}
       {...railNavigator}
       destinations={railDestinations}
-      {...(props.home === undefined ? {} : { home: props.home })}
-      modes={modes}
+      {...(props.home === undefined
+        ? {}
+        : {
+            home:
+              props.rail === undefined
+                ? props.home
+                : {
+                    ...props.home,
+                    peek: {
+                      onPointerEnter: peek.onPointerEnter,
+                      onPointerLeave: peek.onPointerLeave,
+                    },
+                  },
+          })}
       {...(projectsShown && navigationActions.projects !== undefined
         ? {
             onOpenProjects: navigationActions.projects,
@@ -429,196 +418,239 @@ export function ShellSidebar(props: ShellSidebarProps) {
       {...(railMore === undefined ? {} : { more: railMore })}
       onOpenSettings={() => props.onOpenSettings()}
       account={railAccount}
-      usage={railUsage}
-      onSelectMode={props.onSelectMode}
       placement={props.rail === undefined ? "beside" : "collapsed"}
       projects={props.rail?.projects ?? []}
       {...railPinProps}
-      tiles={railTiles}
     />
   );
-  if (props.rail !== undefined) return rail;
-  const besideRail = props.railBeside === true ? rail : null;
+  // Peeking, the list stands beside the rail as it does beside an open one:
+  // the rail keeps Home, the places, More and the person's face.
+  const besideRail = props.railBeside === true || peek.open ? rail : null;
   // Beside the rail the sidebar would repeat what the rail already shows:
   // the places, Projects, and More all live in the rail, and the sidebar keeps
   // the threads and the Project list (which rides on the Projects entry).
-  const sidebarTiles = besideRail === null ? tiles : [];
   const sidebarRows =
     besideRail === null ? destinationRows : destinationRows.filter((id) => id === "projects");
-  return (
-    <>
-      {besideRail}
-      <aside
-        aria-label="Octant sidebar"
-        className={`sidebar${props.projectsDirectory === undefined ? "" : " sidebar--projects"}`}
-        data-octant-sidebar
-      >
-        {props.backgroundCoveredByWorkspace !== true &&
-        props.resolvedSidebarBackground !== undefined &&
-        props.backgroundFetcher !== undefined ? (
-          <SidebarBackgroundLayer
-            resolved={props.resolvedSidebarBackground}
-            fetcher={props.backgroundFetcher}
-          />
-        ) : null}
-        <div className="sidebar__primary">
-          <div className="sidebar__content" data-octant-sidebar-content ref={contentRef}>
-            {props.environments === undefined || props.environments.hostStates.length < 2 ? null : (
-              <EnvironmentFilter
-                hostStates={props.environments.hostStates}
-                {...(props.environments.localHostId === undefined
-                  ? {}
-                  : { localHostId: props.environments.localHostId })}
-                onSelectionChange={props.environments.onSelectionChange}
-                selection={props.environments.selection}
-              />
-            )}
-            {/* The list's head is two rows. The first finds and starts: the
-                thread search, always shown, then New thread. The second says
-                what the list shows: the Project scope and the view control,
-                which the list hands up into the slot, and the mode switch at
-                the row's end. Home is on the rail; a sidebar with no rail
-                beside it keeps Home here, because the start screen has no
-                row of its own. */}
-            <div className="sidebar__head">
-              <div className="sidebar__head-row">
-                {search === undefined ? (
-                  <OctantTooltip label="Search" shortcut={threadSearchShortcut}>
+  const list = (
+    <aside
+      aria-label="Octant sidebar"
+      className={`sidebar${props.projectsDirectory === undefined ? "" : " sidebar--projects"}`}
+      data-octant-sidebar
+      {...(peek.open
+        ? {
+            "data-octant-sidebar-peek": "true",
+            onClickCapture: (event: MouseEvent<HTMLElement>) => {
+              // Choosing a thread, or starting one, is what the peek was for.
+              if (
+                event.target instanceof Element &&
+                event.target.closest("[data-thread-id], .sidebar__new-thread") !== null
+              )
+                peek.close();
+            },
+            onPointerEnter: peek.onPointerEnter,
+            onPointerLeave: peek.onPointerLeave,
+            ref: peek.listRef,
+          }
+        : {})}
+    >
+      {props.backgroundCoveredByWorkspace !== true &&
+      props.resolvedSidebarBackground !== undefined &&
+      props.backgroundFetcher !== undefined ? (
+        <SidebarBackgroundLayer
+          resolved={props.resolvedSidebarBackground}
+          fetcher={props.backgroundFetcher}
+        />
+      ) : null}
+      <div className="sidebar__primary">
+        <div className="sidebar__content" data-octant-sidebar-content ref={contentRef}>
+          {props.environments === undefined || props.environments.hostStates.length < 2 ? null : (
+            <EnvironmentFilter
+              hostStates={props.environments.hostStates}
+              {...(props.environments.localHostId === undefined
+                ? {}
+                : { localHostId: props.environments.localHostId })}
+              onSelectionChange={props.environments.onSelectionChange}
+              selection={props.environments.selection}
+            />
+          )}
+          {/* The list's head: Row 1 pairs the mode switch on the left with
+                primary actions (Search toggle, Home without rail, New thread)
+                on the right. Expanding Search reveals the inline search row
+                directly underneath; the scope slot holds Project view pills
+                and filter controls handed up by the list. */}
+          {(() => {
+            const showModeRow = props.onSelectMode !== undefined && switchChoiceCount >= 2;
+            const primaryActions = (
+              <span className="sidebar__primary-actions">
+                {search === undefined ? null : (
+                  <OctantTooltip label="Search threads" shortcut={searchShortcut}>
                     <IconButton
-                      data-navigation-id="search"
+                      aria-expanded={searchVisible}
+                      aria-pressed={searchVisible}
+                      className="sidebar__search-toggle"
                       icon={Search}
-                      label="Search"
-                      onClick={props.onOpenSearch}
+                      label="Search threads"
+                      onClick={() => {
+                        if (searchVisible && search.query === "") {
+                          setSearchExpanded(false);
+                          setSearchInUse(false);
+                        } else {
+                          setSearchExpanded(true);
+                          setSearchInUse(true);
+                          setLocalFocusRequest((current) => current + 1);
+                        }
+                      }}
+                      onMouseDown={(event) => {
+                        if (searchVisible && search.query === "") event.preventDefault();
+                      }}
+                      onPointerDown={(event) => {
+                        if (searchVisible && search.query === "") event.preventDefault();
+                      }}
                       title=""
                     />
                   </OctantTooltip>
-                ) : (
-                  <SidebarSearchField cursor={searchCursor} search={search} />
                 )}
-                <span className="sidebar__primary-actions">
-                  {props.home === undefined || besideRail !== null ? null : (
-                    <IconButton
-                      aria-current={props.home.active ? "page" : undefined}
-                      data-navigation-id="home"
-                      icon={House}
-                      label="Home"
-                      onClick={props.home.onOpen}
-                    />
-                  )}
-                  {newThread === undefined || newThreadLabel === undefined ? null : (
-                    <OctantTooltip label={newThreadLabel} shortcut={newThreadShortcut}>
-                      <IconButton
-                        className="sidebar__new-thread"
-                        data-navigation-id={newThreadId}
-                        icon={SquarePen}
-                        label={newThreadLabel}
-                        onClick={() => newThread()}
-                        // The tooltip names the button; a native title would say it twice.
-                        title=""
-                      />
-                    </OctantTooltip>
-                  )}
-                </span>
-              </div>
-              <div className="sidebar__head-row sidebar__head-scope">
-                <div className="sidebar__head-scope-slot" data-octant-sidebar-scope />
-                {visibleModes(modes).length > 1 ? (
-                  <ModeSwitcher
-                    activeMode={props.workspace.activeMode}
-                    modes={modes}
-                    onSelectMode={(mode) => {
-                      if (mode !== "chat") props.onSelectMode(mode);
-                    }}
-                    presentation={props.settings.modeSwitcherPresentation}
+                {props.home === undefined || besideRail !== null ? null : (
+                  <IconButton
+                    aria-current={props.home.active ? "page" : undefined}
+                    data-navigation-id="home"
+                    icon={House}
+                    label="Home"
+                    onClick={props.home.onOpen}
                   />
-                ) : null}
-              </div>
-            </div>
-            {searching && search?.results !== undefined ? (
-              <Suspense fallback={null}>
-                <SidebarSearchResultsList
-                  cursor={searchCursor}
-                  results={search.results}
-                  search={search}
-                />
-              </Suspense>
-            ) : null}
-            {/* Kept while the results show, so each Project's fold, the
-                scroll, and the view the list reports to the search stay. */}
-            <div className="sidebar__browse" hidden={searching}>
-              {sidebarTiles.length === 0 ? null : <SidebarCountTiles tiles={sidebarTiles} />}
-              <SidebarNavigation
-                {...(props.activeDestination === undefined
-                  ? {}
-                  : { activeDestination: props.activeDestination })}
-                actions={navigationActions}
-                {...(navigationCounts === undefined ? {} : { counts: navigationCounts })}
-                input={navigationInput}
-                {...(moreActions.length === 0 || besideRail !== null
-                  ? {}
-                  : {
-                      more: (
-                        <SidebarMore
-                          {...(props.activeDestination === undefined
-                            ? {}
-                            : { activeDestination: props.activeDestination })}
-                          items={moreActions}
-                          onCustomizeSidebar={customizeSidebar}
-                        />
-                      ),
-                    })}
-                projectSection={
-                  props.projectsDirectory === undefined ? props.projectSection : undefined
-                }
-                projectsRowInRail={besideRail !== null}
-                rows={sidebarRows}
-              />
-            </div>
-            {chatStatusMessage === undefined ? null : (
-              <div
-                className="project-nav__status sidebar__chat-status"
-                role={
-                  props.chatErrorMessage !== undefined || props.chatStatus === "disconnected"
-                    ? "alert"
-                    : "status"
-                }
-              >
-                <span>{chatStatusMessage}</span>
-                {props.chatStatus === "disconnected" ? (
-                  <OctantButton onClick={props.onRetryChat} type="button" variant="ghost">
-                    Retry Chat
-                  </OctantButton>
-                ) : null}
-                {props.chatErrorMessage === undefined ? null : (
-                  <OctantButton
-                    onClick={() => props.onOpenSettings({ section: "chat-work" })}
-                    type="button"
-                    variant="ghost"
-                  >
-                    Open Chat settings
-                  </OctantButton>
                 )}
+                {newThread === undefined || newThreadLabel === undefined ? null : (
+                  <NewThreadButton
+                    label={newThreadLabel}
+                    navigationId={newThreadId}
+                    onNewThread={() => newThread()}
+                    onNewCoordinator={codeReady ? props.onNewCoordinator : undefined}
+                  />
+                )}
+              </span>
+            );
+            return (
+              <div className="sidebar__head">
+                {showModeRow ? (
+                  <div className="sidebar__head-mode">
+                    <ModeSwitcher
+                      activeMode={activeMode}
+                      modes={modes}
+                      onSelectMode={(mode) => {
+                        if (mode !== "chat") props.onSelectMode?.(mode);
+                      }}
+                      presentation={props.settings.modeSwitcherPresentation}
+                    />
+                    {primaryActions}
+                  </div>
+                ) : (
+                  <div className="sidebar__head-mode">{primaryActions}</div>
+                )}
+                {searchVisible && search !== undefined ? (
+                  <div className="sidebar__head-row" data-search-open={String(searchOpen)}>
+                    <SidebarSearchField
+                      autoFocus={localFocusRequest > consumedFocusRequest.current}
+                      cursor={searchCursor}
+                      focusTick={localFocusRequest}
+                      onAutoFocusConsumed={() => {
+                        consumedFocusRequest.current = localFocusRequest;
+                      }}
+                      onOpenChange={handleSearchOpenChange}
+                      search={search}
+                    />
+                  </div>
+                ) : null}
+                <div className="sidebar__head-row sidebar__head-scope">
+                  <div className="sidebar__head-scope-slot" data-octant-sidebar-scope />
+                </div>
               </div>
-            )}
-            {props.whatsNew === undefined ? null : <SidebarWhatsNew {...props.whatsNew} />}
-            {/* Beside the rail the person's face is the rail's foot; a second
-                one here said the same thing twice. */}
-            {besideRail === null ? <SidebarProfile {...accountProps} /> : null}
+            );
+          })()}
+          {searching && search?.results !== undefined ? (
+            <Suspense fallback={null}>
+              <SidebarSearchResultsList
+                cursor={searchCursor}
+                results={search.results}
+                search={search}
+              />
+            </Suspense>
+          ) : null}
+          {/* Kept while the results show, so each Project's fold, the
+                scroll, and the view the list reports to the search stay. */}
+          <div className="sidebar__browse" hidden={searching}>
+            {props.drafts}
+            <SidebarNavigation
+              {...(props.activeDestination === undefined
+                ? {}
+                : { activeDestination: props.activeDestination })}
+              actions={navigationActions}
+              {...(navigationCounts === undefined ? {} : { counts: navigationCounts })}
+              input={navigationInput}
+              {...(moreActions.length === 0 || besideRail !== null
+                ? {}
+                : {
+                    more: (
+                      <SidebarMore
+                        {...(props.activeDestination === undefined
+                          ? {}
+                          : { activeDestination: props.activeDestination })}
+                        items={moreActions}
+                        onCustomizeSidebar={customizeSidebar}
+                      />
+                    ),
+                  })}
+              projectSection={
+                props.projectsDirectory === undefined ? props.projectSection : undefined
+              }
+              projectsRowInRail={besideRail !== null}
+              rows={sidebarRows}
+            />
           </div>
-          {/* The list's last row, and outside the part that scrolls: which app
-              this is never moves, and heads nothing. */}
-          {props.applicationIdentity === undefined ? null : (
-            <div className="sidebar__application-identity">
-              <ApplicationIdentity productName={props.applicationIdentity.productName} />
+          {chatStatusMessage === undefined ? null : (
+            <div
+              className="project-nav__status sidebar__chat-status"
+              role={
+                props.chatErrorMessage !== undefined || props.chatStatus === "disconnected"
+                  ? "alert"
+                  : "status"
+              }
+            >
+              <span>{chatStatusMessage}</span>
+              {props.chatStatus === "disconnected" ? (
+                <OctantButton onClick={props.onRetryChat} type="button" variant="ghost">
+                  Retry Chat
+                </OctantButton>
+              ) : null}
+              {props.chatErrorMessage === undefined ? null : (
+                <OctantButton
+                  onClick={() => props.onOpenSettings({ section: "chat-work" })}
+                  type="button"
+                  variant="ghost"
+                >
+                  Open Chat settings
+                </OctantButton>
+              )}
             </div>
           )}
+          {props.whatsNew === undefined ? null : <SidebarWhatsNew {...props.whatsNew} />}
+          {/* Beside the rail the person's face is the rail's foot; a second
+                one here said the same thing twice. */}
+          {besideRail === null ? <SidebarProfile {...accountProps} /> : null}
         </div>
-        {props.projectsDirectory === undefined ? null : (
-          <section aria-label="Projects sidebar" className="sidebar__projects-pane">
-            {props.projectsDirectory}
-          </section>
-        )}
-      </aside>
+      </div>
+      {props.projectsDirectory === undefined ? null : (
+        <section aria-label="Projects sidebar" className="sidebar__projects-pane">
+          {props.projectsDirectory}
+        </section>
+      )}
+    </aside>
+  );
+  // One shape in both states, so the rail is the same element whether the list
+  // beside it peeks or not, and the pointer resting on Home stays on it.
+  return (
+    <>
+      {props.rail === undefined ? besideRail : rail}
+      {props.rail === undefined || peek.open ? list : null}
     </>
   );
 }

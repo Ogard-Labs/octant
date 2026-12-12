@@ -150,7 +150,7 @@ export function ImageGenerationContent(
           type="button"
           variant="ghost"
         >
-          <ImageIcon aria-hidden="true" size={iconOnly ? 16 : 14} />
+          <ImageIcon aria-hidden="true" size={16} />
           {iconOnly ? null : <span>Create image…</span>}
         </OctantButton>
       ) : iconOnly ? null : (
@@ -166,7 +166,7 @@ export function ImageGenerationContent(
           type="button"
           variant="ghost"
         >
-          <ImageIcon aria-hidden="true" size={iconOnly ? 16 : 14} />
+          <ImageIcon aria-hidden="true" size={16} />
           {iconOnly ? null : <span>Create image…</span>}
         </OctantButton>
       )}

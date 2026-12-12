@@ -281,6 +281,41 @@ describe("GhHomeActivityPort", () => {
     });
   });
 
+  it("reads Home activity for an Enterprise repository on its own host", async () => {
+    const host = "github.acme.example";
+    const tag = (at: string) => `https://${at}/octant-dev/octant/releases/tag/v1.2.3`;
+    const { command, port } = fixture(
+      [
+        releasesPage([
+          releaseNode({ databaseId: 77, url: tag(host) }),
+          releaseNode({ databaseId: 78 }),
+        ]),
+      ],
+      { GH_CONFIG_DIR: "/config" },
+    );
+
+    const result = await port.observe({
+      owner: "octant-dev",
+      name: "octant",
+      card: "releases-published",
+      since: undefined,
+      until: undefined,
+      signal,
+      profile: { host, login: "mona", active: true },
+    });
+
+    const argv = vi.mocked(command.run).mock.calls[0]?.[0] ?? [];
+    expect(argv.slice(argv.indexOf("--hostname"), argv.indexOf("--hostname") + 2)).toEqual([
+      "--hostname",
+      host,
+    ]);
+    expect(vi.mocked(command.run).mock.calls[0]?.[1].environment.GH_HOST).toBe(host);
+    // Only the release linked on the repository's own host is trusted; the
+    // same tag on github.com is another repository's.
+    expect(result).toMatchObject({ status: "ready", rows: [{ releaseId: 77, url: tag(host) }] });
+    if (result.status === "ready") expect(result.rows).toHaveLength(1);
+  });
+
   it("names the release's author as publisher and skips drafts", async () => {
     const { port } = fixture([
       releasesPage([

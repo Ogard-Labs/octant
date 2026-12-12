@@ -24,6 +24,7 @@ import { useTranscriptFindIndex } from "./useTranscriptFindIndex";
 import { TranscriptFindBar } from "./TranscriptFindBar";
 import { RevealHiddenStepsContext } from "./revealHiddenSteps";
 import { TranscriptFindSeedContext } from "./transcriptFindSeed";
+import { TranscriptOutline, type TranscriptOutlinePreview } from "./TranscriptOutline";
 import { ArrowDown } from "../ui/icons";
 import { OctantButton } from "../ui/base/OctantButton";
 import { scrollMemory, type TranscriptScrollMemory } from "./transcriptScrollMemory";
@@ -106,6 +107,14 @@ export interface TranscriptWindowProps<T> {
   readonly style?: CSSProperties;
   /** Accessible name for a newly appended row, announced only on append. */
   readonly announceItem?: (item: T, index: number) => string;
+  /**
+   * Whether a row opens a turn. With `outlinePreview`, it draws the turn rail
+   * beside the transcript: one mark per such row, which previews the turn and
+   * jumps to it. Keep it stable; every row is asked again when it changes.
+   */
+  readonly outlineMarks?: (item: T) => boolean;
+  /** What the mark on the row at `index` previews; read only while it shows. */
+  readonly outlinePreview?: (items: ReadonlyArray<T>, index: number) => TranscriptOutlinePreview;
 }
 
 /** Frames a restored offset is applied for while the rows lay out before it can hold. */
@@ -115,6 +124,14 @@ const RESTORE_ATTEMPT_FRAMES = 30;
 const FOLLOW_THRESHOLD_PX = 72;
 
 const DEFAULT_ESTIMATE_SIZE = 96;
+/**
+ * The gutter beside the thread column the turn rail needs: its inset, its
+ * widest mark and a clear space before the text. In a narrower gutter the rail
+ * would lie over the first letters of every line, so it is left out.
+ */
+const OUTLINE_GUTTER_PX = 44;
+/** How far below the frame's top a turn may start and still be the one being read. */
+const OUTLINE_CURRENT_SLACK_PX = 32;
 const DEFAULT_OVERSCAN = 8;
 /** Visiting many threads must not retain every snapshot for the session. */
 const MAX_SCROLL_MEMORY = 16;
@@ -189,6 +206,23 @@ export function TranscriptWindow<T>(props: TranscriptWindowProps<T>) {
   const findReturnFocusRef = useRef<HTMLElement | null>(null);
   const items = props.items;
   const itemKey = props.itemKey;
+  const { outlineMarks, outlinePreview } = props;
+  // The rows that open a turn, oldest first: the turn rail's marks.
+  const outlineRows = useMemo(() => {
+    if (outlineMarks === undefined || outlinePreview === undefined) return [];
+    const rows: number[] = [];
+    items.forEach((item, index) => {
+      if (outlineMarks(item)) rows.push(index);
+    });
+    return rows;
+  }, [items, outlineMarks, outlinePreview]);
+  const outlineRowsRef = useRef(outlineRows);
+  outlineRowsRef.current = outlineRows;
+  const [outlineCurrent, setOutlineCurrent] = useState(0);
+  // Whether the rail has a gutter to stand in and a thread longer than the
+  // frame to move through; a thread that fits on screen needs no rail.
+  const [outlineFits, setOutlineFits] = useState(false);
+  const outlineSettleRef = useRef<RevealSettling | undefined>(undefined);
   const find = useTranscriptFindIndex(
     items,
     itemKey,
@@ -329,6 +363,31 @@ export function TranscriptWindow<T>(props: TranscriptWindowProps<T>) {
 
   useLayoutEffect(() => clearProgrammaticScroll, []);
 
+  const gutterFitsRef = useRef<boolean | undefined>(undefined);
+
+  // Reads refs alone, so the resize observer set up once still sees the
+  // latest rows and measurements. Gutter width only changes when the viewport
+  // or list resizes, so scroll and streaming height ticks reuse the cached
+  // width check instead of forcing a synchronous `list.offsetWidth` layout.
+  function refreshOutline(remeasureGutter = false): void {
+    if (remeasureGutter) gutterFitsRef.current = undefined;
+    const scroll = scrollElementRef.current;
+    const rows = outlineRowsRef.current;
+    if (scroll === null || rows.length < 2) {
+      setOutlineFits(false);
+      return;
+    }
+    if (gutterFitsRef.current === undefined) {
+      const list = listRef.current;
+      const gutter = list === null ? 0 : (scroll.clientWidth - list.offsetWidth) / 2;
+      gutterFitsRef.current = gutter >= OUTLINE_GUTTER_PX;
+    }
+    setOutlineFits(gutterFitsRef.current && scroll.scrollHeight > scroll.clientHeight + 1);
+    setOutlineCurrent(currentOutlineMark(scroll, rows, virtualizerRef.current.measurementsCache));
+  }
+
+  useLayoutEffect(() => () => outlineSettleRef.current?.stop("keep"), []);
+
   const scrollEnd = (scroll: HTMLElement): void => {
     const beforeTop = scroll.scrollTop;
     scrollToContentEnd(scroll);
@@ -356,6 +415,7 @@ export function TranscriptWindow<T>(props: TranscriptWindowProps<T>) {
     if (list === null || scroll === null) return;
     const updateChrome = () => {
       setScrollMargin(computeScrollMargin(scroll, leadRef.current));
+      refreshOutline(true);
       const trail = trailRef.current;
       setTrailSize(trail === null ? 0 : trail.offsetHeight);
       // The frame itself can shrink under a following list, as when the
@@ -377,8 +437,9 @@ export function TranscriptWindow<T>(props: TranscriptWindowProps<T>) {
       }
       if (chromeResized) {
         updateChrome();
-      } else if (followingRef.current && align === "end") {
-        scrollEnd(scroll);
+      } else {
+        if (followingRef.current && align === "end") scrollEnd(scroll);
+        refreshOutline(false);
       }
     });
     observer.observe(list);
@@ -492,6 +553,8 @@ export function TranscriptWindow<T>(props: TranscriptWindowProps<T>) {
     scrollEnd(scroll);
   }, [align, items.length, restoreKey, trailSize, scrollMargin, totalSize, virtualizer]);
 
+  useLayoutEffect(refreshOutline, [outlineRows, totalSize, scrollMargin]);
+
   // The key-to-index map of the latest render, for the reveal settling below,
   // which outlives the render that started it.
   const keyIndexRef = useRef(keyIndex);
@@ -557,7 +620,7 @@ export function TranscriptWindow<T>(props: TranscriptWindowProps<T>) {
               settleRevealRef.current = undefined;
               onRevealedRef.current?.(key);
             },
-            key === resultRevealKey,
+            key === resultRevealKey ? "result" : "center",
           );
     if (settleRevealRef.current === undefined) onRevealedRef.current?.(key);
   }, [itemKey, items, resultRevealKey, revealKey, virtualizer]);
@@ -593,8 +656,8 @@ export function TranscriptWindow<T>(props: TranscriptWindowProps<T>) {
       if (root === null || root.closest("[hidden], [inert]") !== null) return;
       const target = event.target;
       if (target instanceof Element) {
-        // The code editor and terminal have their own find.
-        if (target.closest(".monaco-editor, .xterm") !== null) return;
+        // The code editor, terminal and Browser pane have their own find.
+        if (target.closest(".monaco-editor, .xterm, .browser-workspace") !== null) return;
         // Only the thread the person is in: its transcript and composer sit in
         // the same workspace section (the transcript's parent can be a column
         // that leaves the composer outside).
@@ -695,6 +758,39 @@ export function TranscriptWindow<T>(props: TranscriptWindowProps<T>) {
     setAwayFromEnd(false);
     if (items.length > 0) virtualizer.scrollToIndex(items.length - 1, { align: "end" });
     scrollEnd(scroll);
+  }
+
+  // A turn's mark puts the top of its row under the frame's top fade. The
+  // reader has left the end on purpose, so the list stops following, unless
+  // the turn's top cannot reach the frame's top and the jump ends at the very
+  // end: that is the latest output, and the list follows it as it would after
+  // any scroll that ends there. Without this, the same mark left following on
+  // or off depending on where the reader started.
+  function jumpToOutlineMark(mark: number): void {
+    const index = outlineRows[mark];
+    const scroll = scrollElementRef.current;
+    const key = index === undefined ? undefined : keyAt(index);
+    if (index === undefined || key === undefined || scroll === null) return;
+    clearProgrammaticScroll();
+    userDetachedRef.current = true;
+    followingRef.current = false;
+    setAwayFromEnd(follows);
+    setOutlineCurrent(mark);
+    virtualizer.scrollToIndex(index, { align: "start" });
+    outlineSettleRef.current?.stop("keep");
+    outlineSettleRef.current = settleReveal(
+      scroll,
+      () => keyIndexRef.current.get(key),
+      (offset) => virtualizer.scrollToOffset(offset, { align: "start" }),
+      () => {
+        outlineSettleRef.current = undefined;
+        if (!isAtTrueEnd(scroll)) return;
+        userDetachedRef.current = false;
+        followingRef.current = follows;
+        setAwayFromEnd(false);
+      },
+      "start",
+    );
   }
 
   function stepFind(direction: 1 | -1): void {
@@ -902,6 +998,7 @@ export function TranscriptWindow<T>(props: TranscriptWindowProps<T>) {
   function onScroll(): void {
     const scroll = scrollElementRef.current;
     if (scroll === null) return;
+    refreshOutline();
     const programmaticTarget = programmaticScrollTargetRef.current;
     if (programmaticTarget !== null && Math.abs(scroll.scrollTop - programmaticTarget) <= 2) {
       clearProgrammaticScroll();
@@ -955,6 +1052,7 @@ export function TranscriptWindow<T>(props: TranscriptWindowProps<T>) {
             key={virtualItem.key}
             ref={measureRow}
             style={{
+              contain: "layout style",
               left: 0,
               position: "absolute",
               top: 0,
@@ -1007,6 +1105,19 @@ export function TranscriptWindow<T>(props: TranscriptWindowProps<T>) {
               onStep={stepFind}
               ref={findInputRef}
               query={findQuery}
+            />
+          </div>
+        ) : null}
+        {outlineFits && outlineRows.length > 1 && outlinePreview !== undefined ? (
+          <div className="transcript-outline-anchor">
+            <TranscriptOutline
+              count={outlineRows.length}
+              current={Math.min(outlineCurrent, outlineRows.length - 1)}
+              onJump={jumpToOutlineMark}
+              preview={(mark) => {
+                const index = outlineRows[mark];
+                return index === undefined ? { prompt: "" } : outlinePreview(items, index);
+              }}
             />
           </div>
         ) : null}
@@ -1068,7 +1179,7 @@ const REVEAL_MIN_SETTLE_MS = 250;
 
 /**
  * Centres a revealed row against the rendered rows, frame by frame, until it
- * stays put. The virtualizer scrolls to the row from estimated heights; rows
+ * stays put (or, for `start`, puts its top under the frame's top fade). The virtualizer scrolls to the row from estimated heights; rows
  * then measure taller as they mount, and its own correction can stop short,
  * which left a search hit far back in a jumped-to run a thousand pixels below
  * the view. It reports the reveal done once the row holds still, once the row
@@ -1082,7 +1193,7 @@ function settleReveal(
   indexOfTarget: () => number | undefined,
   scrollTo: (offset: number) => void,
   done: () => void,
-  revealResult: boolean,
+  place: "center" | "start" | "result",
 ): RevealSettling | undefined {
   if (typeof requestAnimationFrame !== "function") return undefined;
   const startedAt = performance.now();
@@ -1116,10 +1227,13 @@ function settleReveal(
     const row = scroll.querySelector(`[data-transcript-row][data-index="${String(index)}"]`);
     if (row instanceof HTMLElement) {
       const frameRect = scroll.getBoundingClientRect();
-      const result = revealResult ? row.querySelector("[data-result-quote-target]") : null;
+      const result = place === "result" ? row.querySelector("[data-result-quote-target]") : null;
       const rect = (result ?? row).getBoundingClientRect();
+      // A row placed at the start stands 16px down, clear of the frame's top fade.
       const offset =
-        rect.top - frameRect.top + (result === null ? (rect.height - frameRect.height) / 2 : -16);
+        rect.top -
+        frameRect.top +
+        (result === null && place === "center" ? (rect.height - frameRect.height) / 2 : -16);
       const height = scroll.scrollHeight;
       const max = height - scroll.clientHeight;
       const target = Math.max(0, Math.min(max, scroll.scrollTop + offset));
@@ -1140,6 +1254,31 @@ function settleReveal(
   };
   handle = requestAnimationFrame(step);
   return { stop };
+}
+
+/**
+ * The turn the reader is on: the last whose row starts at the top of the
+ * frame, within the 16px a jump leaves under the top fade and a little more,
+ * or the newest once the frame is at its very end (a short last turn never
+ * reaches the top). A line a third of the way down named the turn after the
+ * one a jump had just shown whenever that turn was short, and the 72px follow
+ * margin as the end named the newest turn while the one before it filled the
+ * frame.
+ */
+function currentOutlineMark(
+  scroll: HTMLElement,
+  rows: ReadonlyArray<number>,
+  measurements: ReadonlyArray<{ readonly start: number } | undefined>,
+): number {
+  if (isAtTrueEnd(scroll)) return Math.max(0, rows.length - 1);
+  const line = scroll.scrollTop + OUTLINE_CURRENT_SLACK_PX;
+  let current = 0;
+  for (const [mark, row] of rows.entries()) {
+    const start = measurements[row]?.start;
+    if (start === undefined || start > line) break;
+    current = mark;
+  }
+  return current;
 }
 
 function lastKeyOf<T>(
@@ -1172,6 +1311,11 @@ function scrollTranscriptTo(
 
 function scrollToContentEnd(element: HTMLElement): void {
   element.scrollTop = Math.max(0, element.scrollHeight - element.clientHeight);
+}
+
+/** At the very end, as a scroll that ends there resumes following. */
+function isAtTrueEnd(element: HTMLElement): boolean {
+  return element.scrollHeight - element.scrollTop - element.clientHeight <= 4;
 }
 
 function isAtContentEnd(element: HTMLElement): boolean {

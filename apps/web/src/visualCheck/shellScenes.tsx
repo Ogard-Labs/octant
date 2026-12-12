@@ -1,9 +1,11 @@
-import { decodeMentionableThreadId } from "@octant/contracts";
 import type { SidebarCollapsedPresentation } from "@octant/contracts/shell";
 import type { ThemeSettings } from "@octant/contracts/theme";
 import { defaultShellSettings } from "@octant/domain/shell-policy";
 import { resolveSidebarRowLayouts } from "@octant/domain";
 import { useMemo, type ReactNode } from "react";
+import { HostConnectionNotice } from "../host/HostConnectionNotice";
+import { QuitHint } from "../shell/windowNotice";
+import { OctantToast } from "../ui/base/OctantToast";
 import { WindowChromeContainer } from "../app/WindowChromeContainer";
 import { WindowControlsContainer } from "../app/WindowControlsContainer";
 import { CodeDiffPane } from "../code/CodeDiffPane";
@@ -14,7 +16,13 @@ import { InboxView } from "../inbox/InboxView";
 import { NavigatorSidePanel } from "../navigator/NavigatorSidePanel";
 import { ProjectActionButtons } from "../projects/ProjectActionButtons";
 import { ProjectSidebarSection } from "../projects/ProjectSidebarSection";
+import { ProjectViewsSwitch } from "../projects/ProjectViewsSwitch";
+import {
+  ServerCodeProjectsContext,
+  type ServerCodeProjects,
+} from "../projects/serverProjectEntries";
 import { createFocusedDockTool, FocusedDockToolContext } from "../shell/dockBarControls";
+import { BrowserWorkspace } from "../browser/BrowserWorkspace";
 import { environmentApart, splitEnvironmentCard } from "../shell/dockEnvironmentCard";
 import { isDockToolLaunchable } from "../shell/dockToolAvailability";
 import { buildDockToolButtons } from "../shell/dockToolButtonsModel";
@@ -67,9 +75,12 @@ import {
   SHELL_THREADS,
   SHELL_WINDOW_CONTROLS,
   SHELL_WORKSPACE,
+  STOREFRONT,
 } from "./shellFixtures";
 import { desktopBehindGlass } from "./groundScenes";
 import {
+  BROWSER_TAB,
+  browserClient,
   NARROW_TERMINAL_OUTPUT,
   REVIEW_PROJECTION,
   reviewClient,
@@ -77,6 +88,8 @@ import {
   TERMINAL_RESULT,
   terminalClient,
 } from "./surfaceFixtures";
+import { PROJECT_PAGE_LAYOUT } from "./projectPageFixtures";
+import { ProjectPageScene } from "./projectPageScene";
 import { drawn } from "./surfaceScenes";
 
 /**
@@ -120,6 +133,20 @@ interface ShellWindow {
   readonly panelHidden?: boolean;
   /** The thread's side panel toggle asked for the panel beside Environment's card alone. */
   readonly panelAsked?: boolean;
+  /** The pane shows the open Project's own page instead of the thread. */
+  readonly projectPage?: boolean;
+  /**
+   * The other Project lives on a server, so its row names that computer on
+   * its third line; with `headings` the Status list is grouped under its
+   * headings, as the Sidebar setting does.
+   */
+  readonly sidebarRows?: "flat" | "headings";
+  /**
+   * What the window says over itself: its notice stack holding two notices, or
+   * the centred ⌘Q hint. Both are the app's own components, drawn as `App.tsx`
+   * draws them, with nothing left to fire a timer.
+   */
+  readonly notices?: "stack" | "quit";
 }
 
 /*
@@ -183,7 +210,8 @@ const WINDOWS: ReadonlyArray<ShellWindow> = [
     reader: true,
   },
   {
-    // At 1600 wide the stage holds the thread and Environment beside Navigator.
+    // Navigator opened as a primary workspace thread, with Home leading the rail
+    // and Navigator anchored in the lower rail above the usage rings.
     id: "shell-navigator",
     iconRail: "always",
     sidebarHidden: false,
@@ -209,7 +237,8 @@ const WINDOWS: ReadonlyArray<ShellWindow> = [
   {
     // A page scrolled under its header, which stands over the scroller and
     // paints nothing: the rows are cut where it ends. Under Glass with the
-    // sidebar hidden, where a fill to hide them was a dark bar under the notch.
+    // sidebar hidden, where a fill to hide them was a dark bar under the
+    // window's controls.
     id: "shell-reader-scrolled",
     iconRail: "always",
     sidebarHidden: true,
@@ -262,6 +291,53 @@ const WINDOWS: ReadonlyArray<ShellWindow> = [
     panelHidden: true,
   },
   {
+    // The Project's own page in the pane a thread takes: its header names the
+    // Project where a thread's does, with the switch between the Project's
+    // views in the title's place, and the page starts under it.
+    id: "shell-project-page",
+    iconRail: "always",
+    sidebarHidden: false,
+    desktop: true,
+    dock: "environment",
+    projectAction: false,
+    projectPage: true,
+  },
+  {
+    // The default three-line rows in the one flat Status list: the row that
+    // waits on the person first, then the rest by activity, a row with its
+    // pull requests, a row on another computer, and the working row in the
+    // foot. The mode switch stands after Forward in the window's own row.
+    id: "shell-sidebar-rows",
+    iconRail: "always",
+    sidebarHidden: false,
+    desktop: true,
+    dock: "environment",
+    projectAction: false,
+    sidebarRows: "flat",
+  },
+  {
+    // The same list with Settings › Sidebar › Headings in the thread list on.
+    id: "shell-sidebar-headings",
+    iconRail: "always",
+    sidebarHidden: false,
+    desktop: true,
+    dock: "environment",
+    projectAction: false,
+    sidebarRows: "headings",
+  },
+  {
+    // The thread, Environment's card and a Browser in the side panel: the
+    // pane bars of the three share one rule, and the panel's leading line
+    // runs from the sheet's top to its bottom. Drawn at 1600, where the
+    // Browser keeps its floor beside the thread and the card.
+    id: "shell-environment-browser",
+    iconRail: "always",
+    sidebarHidden: false,
+    desktop: true,
+    dock: "browser",
+    projectAction: false,
+  },
+  {
     // Only Environment's card is open and the thread's toggle asked for the
     // side panel: the panel stands beside the card with its bar and its +,
     // over the overview, and the toggle reads "Hide side panel".
@@ -273,12 +349,35 @@ const WINDOWS: ReadonlyArray<ShellWindow> = [
     projectAction: false,
     panelAsked: true,
   },
+  {
+    // The window's one notice stack under the window row: an update that is
+    // ready and the lost connection to this computer with its Retry, over the
+    // thread with Environment's card open.
+    id: "shell-notices-stack",
+    iconRail: "always",
+    sidebarHidden: false,
+    desktop: true,
+    dock: "environment",
+    projectAction: false,
+    notices: "stack",
+  },
+  {
+    // The ⌘Q hint at the window's centre, over the same window.
+    id: "shell-notices-quit",
+    iconRail: "always",
+    sidebarHidden: false,
+    desktop: true,
+    dock: "environment",
+    projectAction: false,
+    notices: "quit",
+  },
 ];
 
 // One client each for the life of the page: a new one on every render would
 // read its fixture again.
 const CLIENTS = {
   automations: threadRoutinesClient(),
+  browser: browserClient(),
   planUsage: planUsageClient(),
   project: codeProjectClient(),
   review: reviewClient(),
@@ -306,11 +405,13 @@ const DESTINATIONS = {
 };
 
 const CHROME_ACTIONS = {
+  handleSelectVisibleMode: noop,
   openThreadSearch: noop,
   recoverZen: async () => undefined,
+  startNewCoordinator: noop,
+  startNewThread: noop,
   startNewThreadDraft: noop,
 };
-
 const SEARCH_NOW = Date.parse(VISUAL_NOW);
 const SEARCH_THREADS: ReadonlyArray<ThreadSearchThread> = SHELL_THREADS.map((thread) => ({
   mode: "code",
@@ -385,7 +486,22 @@ const THREAD_TOOLS = RIGHT_UTILITY_DOCK_SURFACES.filter(
 ).map((surface) => ({ id: surface.id, label: surface.label }));
 
 /** The thread list as `SidebarContainer` fills it for Code. */
-function ThreadList(props: { readonly reader: boolean }) {
+/** The storefront Project as one bound to a folder on a server. */
+const SHELL_SERVER_PROJECTS: ServerCodeProjects = {
+  catalog: "ready",
+  projects: [
+    {
+      projectId: STOREFRONT.id,
+      name: "Storefront",
+      location: "studio-linux:~/storefront",
+      serverName: "studio-linux",
+    },
+  ],
+  workProjects: [],
+  refresh: noop,
+};
+
+function ThreadList(props: { readonly reader: boolean; readonly headings?: boolean }) {
   return (
     <SidebarRowLayoutContext.Provider value={resolveSidebarRowLayouts(STORED_SETTINGS).projects}>
       <SidebarRowPropertiesContext.Provider value={STORED_SETTINGS.sidebarRowProperties.projects}>
@@ -413,6 +529,7 @@ function ThreadList(props: { readonly reader: boolean }) {
           projectViewSwitcherPresentation={STORED_SETTINGS.projectViewSwitcherPresentation}
           rowProperties={STORED_SETTINGS.sidebarRowProperties}
           showThreadProviderIcons={STORED_SETTINGS.showThreadProviderIcons}
+          statusHeadings={props.headings === true}
           threads={SHELL_THREADS}
           unfiledLabel="No Project"
         />
@@ -449,6 +566,7 @@ function ShellWindowScene(props: {
 }) {
   const { desktop, iconRail, sidebarHidden } = props.window;
   const reader = props.window.reader === true;
+  const projectPage = props.window.projectPage === true;
   const inboxItems = props.window.longInbox === true ? SHELL_LONG_INBOX_ITEMS : SHELL_INBOX_ITEMS;
   const navigator = props.window.navigator === true;
   const material = props.window.glass === true ? "translucent" : "opaque";
@@ -463,9 +581,9 @@ function ShellWindowScene(props: {
   const environmentOpen = split.environmentTabId !== undefined;
   const toolsShown = split.toolTabIds.length > 0;
   const tabs = describeUtilityTabs(dock.tabs);
-  // A reader page is about many threads, so it hides one thread's tools, as
-  // the side panel's toggle in the thread's header does.
-  const dockOnScreen = !reader && props.window.panelHidden !== true;
+  // A reader page or Navigator's workspace view replaces the active thread, so
+  // it hides that thread's dock tools.
+  const dockOnScreen = !reader && !navigator && !projectPage && props.window.panelHidden !== true;
   // The panel takes its column when a tool is open or its toggle asked for it
   // beside the card alone, as `dockColumnOpen` decides in the app. On tools
   // alone, the asked panel was drawn as a strip that held only its +.
@@ -492,6 +610,7 @@ function ShellWindowScene(props: {
       bottomPresentedOpen: false,
       environmentSection: true,
     }),
+    activePaneId: SHELL_WORKSPACE.activePaneIds.code,
     sidePanelShown: panelShown,
     bottomPanelShown: false,
     onMenuAction: noop,
@@ -506,6 +625,8 @@ function ShellWindowScene(props: {
   const tool = (surface: RightUtilityDockSurfaceId): ReactNode =>
     surface === "environment" ? (
       <EnvironmentModule />
+    ) : surface === "browser" ? (
+      <BrowserWorkspace client={CLIENTS.browser} tab={BROWSER_TAB} />
     ) : surface === "review" ? (
       <CodeDiffPane
         client={CLIENTS.review}
@@ -528,48 +649,23 @@ function ShellWindowScene(props: {
               activeMode="code"
               presentedSidebarCollapsed={sidebarHidden}
               setSidebarCollapsed={noop}
+              sidePanelOpen={panelShown}
               windowHistory={SHELL_WINDOW_CONTROLS.history}
               zenRecoveryNeeded={false}
             />
           }
           contextSidebarWidth={dockWidth}
           material={material}
-          {...(navigator
-            ? {
-                navigatorPanelOpen: true,
-                navigatorPanel: (
-                  <NavigatorSidePanel
-                    controller={SHELL_NAVIGATOR}
-                    conversation={SHELL_NAVIGATOR_CONVERSATION}
-                    onChooseModel={noop}
-                    onClose={noop}
-                    onOpenSettings={noop}
-                    open
-                    pageThread={{
-                      threadId: decodeMentionableThreadId(SHELL_THREAD_ID),
-                      title: SHELL_THREAD.title,
-                    }}
-                  />
-                ),
-              }
-            : {})}
           onCommitSidebarWidth={noop}
           onPreviewSidebarWidth={noop}
           onSidebarCollapsedChange={noop}
           sidebar={
             <ShellSidebar
-              {...(desktop && SHELL_HOST_BRIDGE.applicationIdentity !== undefined
-                ? { applicationIdentity: SHELL_HOST_BRIDGE.applicationIdentity }
-                : {})}
+              onSelectMode={noop}
+              onNewCoordinator={noop}
               {...(reader ? { activeDestination: "inbox" as const } : {})}
+              {...(projectPage ? { activeDestination: "projects" as const } : {})}
               codeNavigation={{ actions: DESTINATIONS }}
-              countTiles={{
-                running: 1,
-                toReview: 2,
-                doneToday: 1,
-                onOpenDone: noop,
-                onOpenReview: noop,
-              }}
               home={{ onOpen: noop, active: false }}
               inboxCount={inboxItems.length}
               navigatorAvailable
@@ -581,10 +677,16 @@ function ShellWindowScene(props: {
               onAddFolder={noop}
               onOpenArchive={noop}
               onOpenNavigator={noop}
-              onOpenSearch={noop}
               onOpenSettings={noop}
-              onSelectMode={noop}
-              projectSection={<ThreadList reader={reader} />}
+              projectSection={
+                props.window.sidebarRows === undefined ? (
+                  <ThreadList reader={reader || projectPage} />
+                ) : (
+                  <ServerCodeProjectsContext.Provider value={SHELL_SERVER_PROJECTS}>
+                    <ThreadList headings={props.window.sidebarRows === "headings"} reader={false} />
+                  </ServerCodeProjectsContext.Provider>
+                )
+              }
               {...(sidebarRail || sidebarRailBeside
                 ? {
                     railPins: {
@@ -633,6 +735,17 @@ function ShellWindowScene(props: {
           workspace={
             <>
               <div className="primary-workspace-layer">
+                {navigator ? (
+                  <NavigatorSidePanel
+                    controller={SHELL_NAVIGATOR}
+                    conversation={SHELL_NAVIGATOR_CONVERSATION}
+                    onChooseModel={noop}
+                    onClose={noop}
+                    onOpenSettings={noop}
+                    open
+                    presentation="workspace"
+                  />
+                ) : null}
                 {reader ? (
                   <div className="inbox-layer">
                     <InboxView
@@ -644,14 +757,14 @@ function ShellWindowScene(props: {
                     />
                   </div>
                 ) : null}
-                {/* The thread stays mounted behind a reader page, as the app keeps it. */}
-                <main className="workspace" hidden={reader}>
+                {/* The thread stays mounted behind a reader page or Navigator, as the app keeps it. */}
+                <main className="workspace" hidden={reader || navigator}>
                   <SplitWorkspace
                     activePaneId={SHELL_WORKSPACE.activePaneIds.code}
                     contextLabel={CODE_PROJECT.name}
                     contextProjectId={String(CODE_PROJECT.id)}
                     drag={drag}
-                    layout={SHELL_WORKSPACE.layouts.code}
+                    layout={projectPage ? PROJECT_PAGE_LAYOUT : SHELL_WORKSPACE.layouts.code}
                     mode="code"
                     onActivatePane={noop}
                     onClearFocus={noop}
@@ -669,25 +782,36 @@ function ShellWindowScene(props: {
                       ])
                     }
                     projectNamesById={PROJECT_NAMES}
-                    renderSurface={() => (
-                      <CodeThreadEnvironment
-                        {...bridge}
-                        active
-                        automationClient={CLIENTS.automations}
-                        deliveryOutcome="opened-pr"
-                        environmentOpen={dockOnScreen && environmentOpen}
-                        onExecute={async () => undefined}
-                        onOpenRoutine={noop}
-                        onOpenUsageDashboard={noop}
-                        openInApplications={settings.openInApplications}
-                        project={CODE_PROJECT}
-                        projectClient={CLIENTS.project}
-                        tab={SHELL_THREAD}
-                        usageDashboardClient={CLIENTS.usage}
-                      >
-                        {props.thread}
-                      </CodeThreadEnvironment>
-                    )}
+                    {...(projectPage
+                      ? {
+                          projectViews: () => (
+                            <ProjectViewsSwitch current="overview" onSelect={noop} />
+                          ),
+                        }
+                      : {})}
+                    renderSurface={() =>
+                      projectPage ? (
+                        <ProjectPageScene />
+                      ) : (
+                        <CodeThreadEnvironment
+                          {...bridge}
+                          active
+                          automationClient={CLIENTS.automations}
+                          deliveryOutcome="opened-pr"
+                          environmentOpen={dockOnScreen && environmentOpen}
+                          onExecute={async () => undefined}
+                          onOpenRoutine={noop}
+                          onOpenUsageDashboard={noop}
+                          openInApplications={settings.openInApplications}
+                          project={CODE_PROJECT}
+                          projectClient={CLIENTS.project}
+                          tab={SHELL_THREAD}
+                          usageDashboardClient={CLIENTS.usage}
+                        >
+                          {props.thread}
+                        </CodeThreadEnvironment>
+                      )
+                    }
                     showSinglePaneHeader
                     totalWorkspacePaneCount={3}
                     waitingThreadIds={new Set([SHELL_THREAD_ID])}
@@ -737,6 +861,19 @@ function ShellWindowScene(props: {
           />
         ) : null}
       </PaneDockToolsContext.Provider>
+      {props.window.notices === "stack" ? (
+        <div className="toast-stack">
+          <OctantToast
+            action={{ label: "View update", onSelect: noop }}
+            detail="Use Relaunch to update in Settings to install it."
+            onDismiss={noop}
+            title="Update downloaded"
+            tone="success"
+          />
+          <HostConnectionNotice lost onRetry={noop} recoveries={0} />
+        </div>
+      ) : null}
+      {props.window.notices === "quit" ? <QuitHint /> : null}
     </PlanUsageProvider>
   );
 }
@@ -771,7 +908,13 @@ export function shellRenderers(thread: () => ReactNode): ReadonlyArray<ShellRend
     // applications, the checkout's branch in Environment, and the shell's replay.
     settled: async () => {
       if (window.glass === true) await desktopBehindGlass();
-      if (window.desktop) await drawn(".workspace-pane__actions .open-in-menu__trigger")();
+      // The page reads its threads after it mounts, and the Code overview
+      // draws its Planner and workers row once the page offers the place.
+      if (window.projectPage === true) {
+        await drawn(".code-project-overview__threads .code-project-thread__age:not(:empty)")();
+        await drawn(".project-overview__mode-rows .project-overview-inspector__label")();
+        return;
+      }
       if (window.navigator === true)
         await drawn(".navigator-panel__conversation [role='textbox']")();
       // The search results come in a chunk of their own, which can arrive
@@ -779,13 +922,17 @@ export function shellRenderers(thread: () => ReactNode): ReadonlyArray<ShellRend
       // and never settled, in light on one run and dark on the next (2026-12-05).
       if (window.search === true)
         await drawn(".sidebar-search-results__list > .sidebar-search-result:nth-child(2)")();
-      if (window.reader === true || window.panelHidden === true) return;
+      if (window.reader === true || window.navigator === true || window.panelHidden === true)
+        return;
       const { tabs } = SHELL_DOCKS[window.dock];
-      if (tabs.some((tab) => tab.surface === "environment"))
+      if (tabs.some((tab) => tab.surface === "environment")) {
         await drawn(".floating-environment .thread-environment-dock")();
+        if (window.desktop) await drawn(".floating-environment .environment-open-in__menu")();
+      }
       if (tabs.some((tab) => tab.surface === "terminal"))
         await drawn(".dock-tile .xterm-rows > div, .dock-tile .xterm-screen canvas")();
       if (window.dock === "split") await drawn(".dock-tile .unified-diff")();
+      if (window.dock === "browser") await drawn(".browser-workspace__chrome")();
     },
   }));
 }

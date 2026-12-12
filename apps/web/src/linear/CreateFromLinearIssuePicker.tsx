@@ -224,7 +224,7 @@ export function CreateFromLinearIssuePicker(props: CreateFromLinearIssuePickerPr
   return (
     <div className="create-from-issue">
       <label className="octant-popover-search">
-        <Search aria-hidden="true" size={14} />
+        <Search aria-hidden="true" size={16} />
         <OctantInput
           aria-label="Search Linear issues"
           disabled={props.disabled}
@@ -325,7 +325,7 @@ export function CreateFromLinearIssuePicker(props: CreateFromLinearIssuePickerPr
                     type="button"
                     variant="bare"
                   >
-                    <State aria-hidden="true" className="create-from__state" size={14} />
+                    <State aria-hidden="true" className="create-from__state" size={16} />
                     <span className="create-from__copy">
                       <span className="create-from__title">{row.title}</span>
                       <span className="oct-menu-detail create-from__meta">
@@ -337,7 +337,7 @@ export function CreateFromLinearIssuePicker(props: CreateFromLinearIssuePickerPr
                       <Check
                         aria-hidden="true"
                         className="octant-popover-option__check"
-                        size={14}
+                        size={16}
                       />
                     ) : null}
                   </OctantButton>

@@ -120,7 +120,7 @@ describe("Browser profiles contract", () => {
     ).toBe("browser-profiles-refused");
   });
 
-  it("journals a clear as a profile and a scope, with room for nothing else", () => {
+  it("journals a clear as a profile and a scope, with optional passkey cleanup status and nothing else", () => {
     expect(
       decodeBrowserProfileCleared({
         kind: "browser-profile-cleared",
@@ -128,6 +128,29 @@ describe("Browser profiles contract", () => {
         scope: "all",
       }),
     ).toBeDefined();
+    for (const passkeyCleanup of [
+      "cleared",
+      "not-applicable",
+      "unavailable",
+      "partial-failure",
+    ] as const) {
+      expect(
+        decodeBrowserProfileCleared({
+          kind: "browser-profile-cleared",
+          profile: { kind: "personal" },
+          scope: "all",
+          passkeyCleanup,
+        }),
+      ).toMatchObject({ passkeyCleanup });
+    }
+    expect(() =>
+      decodeBrowserProfileCleared({
+        kind: "browser-profile-cleared",
+        profile: { kind: "personal" },
+        scope: "all",
+        passkeyCleanup: "credential-id-leak",
+      }),
+    ).toThrow();
     expect(() =>
       decodeBrowserProfileCleared({
         kind: "browser-profile-cleared",
@@ -160,7 +183,13 @@ describe("Browser profiles contract", () => {
     expect(decodeBrowserProfilesCommand({ kind: "import-sources" })).toEqual({
       kind: "import-sources",
     });
-    expect(() => decodeBrowserProfilesCommand({ ...command, browser: "safari" })).toThrow();
+    for (const browser of ["safari", "opera", "dia", "zen", "librewolf"] as const) {
+      expect(decodeBrowserProfilesCommand({ ...command, browser })).toEqual({
+        ...command,
+        browser,
+      });
+    }
+    expect(() => decodeBrowserProfilesCommand({ ...command, browser: "unknown" })).toThrow();
     expect(() =>
       decodeBrowserProfilesCommand({ ...command, profile: { kind: "private" } }),
     ).toThrow();
@@ -179,6 +208,26 @@ describe("Browser profiles contract", () => {
         skipped: 1,
       }).kind,
     ).toBe("browser-cookies-imported");
+    expect(
+      decodeBrowserProfilesResult({
+        kind: "browser-cookie-sources",
+        sources: [
+          {
+            browser: "safari",
+            label: "Safari",
+            profiles: [{ id: "default", label: "Default" }],
+            access: "full-disk-access-required",
+          },
+        ],
+      }).kind,
+    ).toBe("browser-cookie-sources");
+    expect(
+      decodeBrowserProfilesResult({
+        kind: "browser-profiles-refused",
+        reason: "full-disk-access-required",
+        message: "Allow Full Disk Access in System Settings.",
+      }).kind,
+    ).toBe("browser-profiles-refused");
     expect(
       decodeBrowserProfilesResult({
         kind: "browser-profiles-refused",

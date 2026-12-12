@@ -27,19 +27,28 @@ uses only owned synthetic entries and verifies their removal.
 This unsigned QA archive is not an installer, a usable Windows release, or an
 enabled signed-update channel, and no workflow publishes it to a release;
 native host admission and credentials remain separate prerequisites. The
-release form is the signed per-user installer of step 5 below. Windows Work and
-Code provider turns below Full access run with the provider's own approvals and
-no Octant sandbox claimed
-([Windows below Full access](windows-confinement.md#windows-below-full-access), partly built); the
-confinement port still refuses Windows unless its caller opts into the dormant
-launcher, which no production caller does, so every launch that would need
-Octant's sandbox (Strict at every level, including Octant's own terminals and
-commands, and a kept sandbox) fails closed there. Simulator and the Apple
-workbench stay macOS-only. Window Glass draws Windows 11's Mica (22H2 and
-later) where macOS draws Liquid Glass or vibrancy; Linux keeps an opaque framed
-window ([DESIGN.md: Translucency](../../DESIGN.md#translucency)).
+release form is the signed per-user installer of step 5 below. Under the
+**pragmatic Windows confinement model** (maintainer decision, 2026-12-11),
+Windows ships Full access with Job Object process-tree reaping, provider turns
+below Full access using each provider's own approvals with no Octant sandbox
+claimed ([Windows below Full access](windows-confinement.md#windows-below-full-access)),
+packaged signed installer update handoff, AppContainer confinement for Octant's
+confined MCP servers and Canvas export workers plus Strict Codex catalog reads,
+and [Windows Strict, phase 1](windows-confinement.md#windows-strict-phase-1)
+using Codex's own elevated sandbox for supported Codex Work and Code threads at
+Full access. AppContainer-boxing arbitrary Windows shells and non-Codex CLIs
+below Full access is dropped; other Strict launches and launches requiring a
+kept Octant sandbox stay refused by name. Simulator and the Apple workbench
+stay macOS-only. Window Glass draws Windows 11's Mica (22H2 and later) where
+macOS draws Liquid Glass or vibrancy; Linux keeps an opaque framed window
+([DESIGN.md: Translucency](../../DESIGN.md#translucency)).
 
 ## Windows sequence
+
+[Scratch folders](workspace.md#scratch-folders) are designed, not built, on
+Windows: `%USERPROFILE%\.octant\scratch` from the Profile known folder, never an
+environment string, with an owner-plus-SYSTEM ACL and reparse points refused,
+as for the Windows profile directories. Until then No project is refused there.
 
 **Windows sequence** (maintainer decision, 2026-11-14). Each step is its own
 deliverable and keeps every gate above:
@@ -51,13 +60,10 @@ deliverable and keeps every gate above:
 2. A Windows confinement design for the confined launches (process, file,
    and network boundary equivalent to Seatbelt and Bubblewrap, with the
    secret guard as an OS rule), approved and documented here before any
-   guarded level is admitted. Until then every guarded level stays refused
-   on Windows.
-   Partly built: the design below is documented and its launcher is built
-   dormant (maintainer decision, 2026-11-15). It has run only on a hosted
-   Windows runner, so every confined Windows launch stays refused; provider
-   turns below Full access run unconfined with the provider's own approvals
-   instead, under [Windows below Full access](windows-confinement.md#windows-below-full-access).
+   level requiring Octant's sandbox is admitted. The launcher introduced on
+   2026-11-15 now confines Strict Codex catalog reads. Below Full access,
+   provider turns outside Strict run with the provider's own approvals under
+   [Windows below Full access](windows-confinement.md#windows-below-full-access).
 3. Work and Code at Full access on Windows. Partly built (maintainer request,
    2026-11-15: build it now, without waiting for the launcher):
    - **The level gate.** A Work turn, a Code turn and every Code operation on
@@ -205,7 +211,7 @@ deliverable and keeps every gate above:
      `repo-tooling` still needs the person's start and approval and gets no
      egress proxy, having no wall to hold it to, and a crash restart is
      held to the watched thread's Strict value as it is then. A
-     [debug session](language-services.md#approval-and-starting),
+     [debug session](debugger.md#approval-and-starting),
      the agent's `octant_debug` tool included, starts after the level's
      confirmation on the open network, its child connecting on loopback,
      and ends when Strict turns on. Each keeps its receipt, private cache
@@ -377,23 +383,28 @@ refuse by name on Windows.
   Windows release is signed or not built. Only the signed installer is
   attached to a release, and the ring's `win32-x64` feed is signed over its
   hash with the ring's own key, as for the other platforms.
-- **Update hand-off (built, not wired in).** A Windows copy updates only
-  through the installer. Given the hand-off (`windowsInstallerUpdate.ts`), the
-  updater offers releases only to a copy at the installer's own location with
-  its uninstaller beside it; after the feed signature and artifact hash verify
-  and the person relaunches with no work in flight, it writes the installer to
-  a new private temporary folder, hashes it again from disk, and asks Windows
-  (`Get-AuthenticodeSignature`, through PowerShell by absolute path, no shell,
-  the path in an environment variable) for its signature, which must be
-  Valid and name exactly Octant's publisher. That is the Windows counterpart
-  of the macOS code-signature check, never "validly signed" alone. Only then
-  does it start the installer detached with `/S /relaunch` and quit; the
-  installer waits for the app to exit, replaces it and starts it again, or
-  refuses, leaves the copy as it was and starts it again. Any other result
-  removes the download and starts nothing. The packaged app is not given the
-  hand-off, so Windows still refuses with "untrusted-signature" before any
-  request; wiring it is the step that trusts the Windows feed, after the
-  Linux signed-feed path has been exercised on a real image.
+- **Update hand-off (built).** A Windows copy updates only through the installer,
+  and only when the person explicitly asks to install an update. Packaged
+  Windows builds wire `windowsInstallerUpdate.ts` through
+  `createPackagedWindowsInstallerPort`, while unpacked/dev builds leave the
+  hand-off absent and refuse cleanly without failing startup. The updater
+  offers releases only to a packaged copy at the installer's own location with
+  its uninstaller beside it; after the feed signature and artifact SHA-256
+  verify and the person confirms install with no work in flight, it writes the
+  installer to a new private temporary folder, verifies PE headers, hashes it
+  again from disk, and asks Windows (`Get-AuthenticodeSignature`, through
+  PowerShell by absolute path, no shell, the path in an environment variable)
+  for its signature, which must be Valid and name exactly Octant's publisher
+  (`OCTANT_WINDOWS_PUBLISHER`). That is the Windows counterpart of the macOS
+  code-signature check, never "validly signed" alone, so unsigned QA or dev
+  installers are discarded and reported honestly. Only after every check passes
+  does the desktop cleanly stop its own desktop-owned host (leaving any
+  separately managed host untouched), launch the installer detached with
+  `/S /relaunch`, and quit; the installer waits for the app to exit, replaces
+  it and starts it again, or refuses, leaves the copy as it was and starts it
+  again. Any earlier failure removes the download, releases the host-stop hold
+  if needed, and starts nothing. Live signed-release acceptance on a real
+  Windows machine remains a maintainer check.
 - **Not yet known.** No release has been signed: the certificate's subject,
   and so the exact publisher name, is first seen on the first release run
   (a different name fails that run, not an install). Whether a detached

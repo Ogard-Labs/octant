@@ -3,6 +3,8 @@ import {
   rememberProjectDestination,
   type CodeProjectDestination,
 } from "../projects/codeProjectDestination";
+import { ProjectViewsSwitch } from "../projects/ProjectViewsSwitch";
+import type { DesktopPaneClient } from "@octant/client-runtime/desktop-pane-client";
 import type { ServiceOfferClient } from "@octant/client-runtime/service-offer-client";
 import type { PreparationTarget } from "../projects/WorktreePreparationDialog";
 import type { SandboxRestrictionsScope } from "@octant/contracts/sandbox-policy";
@@ -20,19 +22,27 @@ import type { CitedFile } from "../markdown/citedFile";
 import type { WorkspaceContentTabs } from "./workspaceContentTabs";
 import { chosenAutoReviewer } from "@octant/domain/guardrail-policy";
 import { autoReviewFor, type AutoReview } from "../code/autoReview";
+import { loadTerminalCloses } from "../code/terminalRunningPrograms";
+import { TerminalTabCloseContext } from "../code/terminalTabClose";
 import {
   discardNewTaskDraftForOverview,
   discardNewTaskDraftForPane,
   NewTaskDraftsContext,
   NewTaskDraftScopeContext,
+  discardNewThreadDraft,
+  newThreadDraftScope,
   paneDraftsToDiscard,
   projectOverviewDraftsToDiscard,
   type NewTaskDrafts,
   type PaneDraftRef,
   type ProjectOverviewDraftRef,
 } from "../composer/useNewTaskPrompt";
+import { NewThreadDraftContext, type NewThreadDraftBinding } from "../composer/newThreadDrafts";
 import { ComposerNoticeProvider } from "../composer/ComposerNotice";
+import { createPortal } from "react-dom";
 import { OctantAlert } from "../ui/base/OctantAlert";
+import { OctantToast } from "../ui/base/OctantToast";
+import { WindowNoticeStackContext } from "./windowNotice";
 import { ComposerSubagentsContext } from "../composer/ComposerSubagents";
 import {
   OutsideContentProvider,
@@ -101,7 +111,6 @@ import type { ExtraFolderChange, ProjectChange } from "../projects/useProjectCon
 import { providerGroupsForProject } from "../projects/ProjectProviderPolicySection";
 
 import { pickerHasReadyInstance } from "../providers/pickerReadiness";
-import { EnvironmentFoldScope } from "../environment/environmentSections";
 import { hubAdministrationOf, ownerUnlockOf, type OctantHostBridge } from "./hostBridge";
 import type { ThreadMoveEnvironment } from "../environment/threadMove/ThreadMoveComputerCard";
 import { threadMoveClientForBridge } from "../environment/threadMove/threadMoveClient";
@@ -114,7 +123,6 @@ import {
 } from "../harness/modelRoleOptions";
 import { TabActivationProvider, type TabActivationRegistry } from "./TabActivation";
 import type { WorkspaceSurfaceDragHandle } from "./useWorkspaceTabDrag";
-import { observeCodeBranchState, switchCodeBranch } from "../code/switchCodeBranch";
 import { nativeCodeWorkspaceApprovals } from "../code/codeWorkspaceApprovals";
 import type { ThreadMoveRequest } from "../app/shellActions";
 import {
@@ -174,6 +182,11 @@ const ThreadChildRunRequests = lazy(() =>
     default: module.ThreadChildRunRequests,
   })),
 );
+const ThreadMoveRequestCards = lazy(() =>
+  import("../environment/threadMove/ThreadMoveRequestCards").then((module) => ({
+    default: module.ThreadMoveRequestCards,
+  })),
+);
 const CoordinatorWorkerRequests = lazy(() =>
   import("../code/CoordinatorWorkerRequests").then((module) => ({
     default: module.CoordinatorWorkerRequests,
@@ -184,15 +197,17 @@ const CoordinatorWorkerAskRows = lazy(() =>
     default: module.CoordinatorWorkerAskRows,
   })),
 );
-import { ThreadSubagentsTray } from "../agents/ComposerSubagentsTray";
 import { ThreadSubagentsProvider } from "../agents/threadSubagents";
 import { ThreadHarnessNotes, ThreadHarnessSession } from "../harness/ThreadHarnessCards";
 import { ThreadAsksContext } from "../transcript/threadAsks";
 import {
+  CoordinatorWorkerCards,
   CoordinatorWorkersPanelSlot,
   type CoordinatorWorkersSource,
 } from "../code/CoordinatorWorkersPanel";
 import { coordinatorWorkerRows } from "../code/coordinatorWorkerPanel";
+import { workCoordinatorWorkerRows } from "../work/workCoordinatorWorkerPanel";
+import type { ChatThreadNavigationItem } from "./navigationModel";
 import { modelDisplayName } from "../providers/providerModelLabel";
 import type {
   CoordinatorWorker,
@@ -203,6 +218,7 @@ import type { NativeHarnessClient } from "@octant/client-runtime/native-harness-
 import { useWorkResearchController } from "../work/useWorkResearchController";
 import type { WorkMutationClient } from "@octant/client-runtime/work-mutation-client";
 import type { WorkRequestClient } from "@octant/client-runtime/work-request-client";
+import { isScratchProject, listedProjectNames } from "../projects/scratchProject";
 import type { WorkThreadClient } from "@octant/client-runtime/work-thread-client";
 import type { WorkThread, SideChatSidecar } from "@octant/contracts";
 import type { WorkTurnClient } from "@octant/client-runtime/work-turn-client";
@@ -222,9 +238,16 @@ import {
   openDedicatedBrowserContext,
   releaseBrowserContext,
 } from "../browser/dedicatedBrowserContext";
-import { MarkdownLinkActionsContext } from "../markdown/markdownLinkActions";
+import {
+  MarkdownFileActionsContext,
+  MarkdownLinkActionsContext,
+} from "../markdown/markdownLinkActions";
+import {
+  PullRequestThreadScopeContext,
+  pullRequestCatalogKey,
+} from "../code/PullRequestReferenceCatalog";
 import { openExternalUrl } from "./openExternalUrl";
-import { githubPullRequestUrl } from "../threadBoard/githubPullRequestUrl";
+import { githubPullRequestUrl, projectRepositoryHost } from "../threadBoard/githubPullRequestUrl";
 import type { AppleToolchainClient } from "@octant/client-runtime/apple-toolchain-client";
 import type { WorkPromotionController } from "../work/useWorkPromotionController";
 import type { CodeThreadProviderChoice } from "../code/codeThreadCreate";
@@ -260,6 +283,16 @@ function DraftThreadWorkspace(props: DraftThreadWorkspaceProps) {
 const CoordinatorProposalCards = lazy(() =>
   import("../code/CoordinatorProposalCards").then((module) => ({
     default: module.CoordinatorProposalCards,
+  })),
+);
+const WorkCoordinatorProposalCards = lazy(() =>
+  import("../work/WorkCoordinatorProposalCards").then((module) => ({
+    default: module.WorkCoordinatorProposalCards,
+  })),
+);
+const WorkProjectCoordinator = lazy(() =>
+  import("../work/WorkProjectCoordinator").then((module) => ({
+    default: module.WorkProjectCoordinator,
   })),
 );
 const ChatWorkspace = lazy(() =>
@@ -401,6 +434,8 @@ export interface WorkspaceViewProps {
   readonly workMutationClient?: WorkMutationClient;
   readonly workThreadClient?: WorkThreadClient;
   readonly workThreads?: ReadonlyArray<WorkThread>;
+  readonly workNavigationRows?: ReadonlyArray<ChatThreadNavigationItem>;
+  readonly onRefreshWorkThreads?: () => void;
   readonly workTurnClient?: WorkTurnClient;
   readonly workChangeRevision?: number;
   /**
@@ -418,10 +453,13 @@ export interface WorkspaceViewProps {
    */
   readonly drag: WorkspaceSurfaceDragHandle;
   /**
-   * Remounts one already-open draft when New thread starts over in that pane.
-   * Other split drafts keep their local composer state.
+   * Remounts a mode's New thread draft when it starts over, keyed by its draft
+   * scope: a window holds one such draft per mode, so every pane showing it
+   * starts over together.
    */
   readonly draftResetRevisions?: Readonly<Record<string, number>>;
+  /** A Draft row's saved draft, for New thread's composer to take in once it is ready. */
+  readonly pendingSavedDraft?: NewThreadDraftBinding["restore"];
   /**
    * The Project each mode's unbound draft composer last targeted. The draft
    * unmounts while Settings covers the workspace; without this the composer
@@ -462,7 +500,8 @@ export interface WorkspaceViewProps {
     paneId?: PaneId,
     extensionSelections?: ReadonlyArray<import("@octant/contracts/extensions").ExtensionSelection>,
     attachments?: ReadonlyArray<File>,
-  ) => Promise<boolean | void> | void;
+    stay?: import("../composer/draftStartStay").DraftStartStay,
+  ) => Promise<boolean | void> | boolean | void;
   readonly onCreateChatProjectThread?: (
     projectId: ProjectId,
     draft: string,
@@ -487,6 +526,7 @@ export interface WorkspaceViewProps {
   readonly goalClient?: GoalClient;
   readonly goalLoopClient?: GoalLoopClient;
   readonly planClient?: PlanClient;
+  readonly shipClient?: import("@octant/client-runtime/ship-client").ShipClient;
   readonly usageDashboardClient?: UsageDashboardClient;
   readonly spendCeilingClient?: import("@octant/client-runtime").SpendCeilingClient;
   readonly pullRequestReviewClient?: import("@octant/client-runtime").PullRequestReviewClient;
@@ -511,7 +551,7 @@ export interface WorkspaceViewProps {
   }) => void;
   /** Opens Review in the dock for this Code thread, keeping the transcript in view. */
   readonly onOpenReview?: (threadId: CodeThreadId, request?: CodeReviewFileRequest) => void;
-  readonly onOpenCitedFile?: (threadId: CodeThreadId, file: CitedFile) => void;
+  readonly onOpenCitedFile?: (threadId: string, file: CitedFile, mode?: OctantMode) => void;
   /** Selects a pull request named on a pane tab for the dock's Review pane. */
   readonly onSelectPullRequest?: (identity: ThreadBoardPullRequestIdentity) => void;
   /** Opens the rail's complete Pull requests overview across Projects. */
@@ -547,13 +587,13 @@ export interface WorkspaceViewProps {
     title: string,
   ) => void;
   /**
-   * Draws such a tab: the Pull requests page's reading view for the pull
-   * request, with Unlink from this thread in its More actions.
+   * Draws a pull request content tab: the Pull requests page's reading view for
+   * the pull request, with Unlink from thread when opened for a linked thread.
    */
   readonly renderThreadPullRequest?: (input: {
-    readonly threadId: CodeThreadId;
+    readonly threadId?: CodeThreadId;
     readonly pullRequest: ThreadBoardPullRequestIdentity;
-    readonly onUnlink: () => Promise<CodeThreadRestOutcome>;
+    readonly onUnlink?: () => Promise<CodeThreadRestOutcome>;
   }) => React.ReactNode;
   readonly onPinCanvasInFocusZone?: (request: {
     readonly canvasId: CanvasId;
@@ -653,6 +693,7 @@ export interface WorkspaceViewProps {
   readonly projects: ReadonlyArray<ProjectSummary>;
   readonly providerController: ProviderController;
   readonly browserAutomationClient?: BrowserAutomationClient;
+  readonly desktopPaneClient?: Pick<DesktopPaneClient, "request">;
   /** Injected in tests; otherwise the Environment builds one from the server URL. */
   readonly localServerClient?: LocalServerClient;
   readonly computerUseClient?: ComputerUseClient;
@@ -840,6 +881,7 @@ export interface WorkspaceViewProps {
     initiatingPaneId?: PaneId,
     terminalSession?: import("@octant/contracts").TerminalSessionImportRequest,
     workingFolder?: import("@octant/contracts").ThreadWorkingFolderChoice,
+    stay?: import("../composer/draftStartStay").DraftStartStay,
   ) => boolean | void | Promise<boolean | void>;
   readonly githubPluginEnabled?: boolean;
   readonly linearClient?: import("@octant/client-runtime/integration-client").IntegrationClient;
@@ -872,7 +914,12 @@ export interface WorkspaceViewProps {
     initializeGit?: boolean,
   ) => Promise<ProjectId | undefined>;
   readonly defaultFolder?: string;
+  readonly workScratchFolders?: boolean;
   readonly codeDefaultFolderThreads?: boolean;
+  readonly onRequestPromoteScratchProject?: (request: {
+    readonly projectId: ProjectId;
+    readonly threadTitle: string;
+  }) => void;
   readonly onEnsureDefaultProject?: (
     mode: "work" | "code",
   ) => Promise<{ readonly projectId: ProjectId; readonly name: string } | undefined>;
@@ -952,40 +999,26 @@ export function WorkspaceView(props: WorkspaceViewProps) {
     onAttachCanvasContext: pinCanvasContext,
     onRemoveCanvasSelection: removeCanvasSelection,
   };
+  /**
+   * Stops the shell a closing terminal surface owns, asking first while a
+   * program runs in it, and says whether the surface may go.
+   */
+  const stopsOwnShell = useCallback(
+    async (surface: WorkspaceTab | undefined): Promise<boolean> => {
+      if (surface?.kind !== "code-terminal") return true;
+      const { closeTerminalTab } = await loadTerminalCloses();
+      return closeTerminalTab({
+        client: props.codeController.client,
+        tab: surface,
+        checkoutId: () => resolveCodeTabCheckoutId(surface, props.codeController),
+      });
+    },
+    [props.codeController],
+  );
   const closePane = useCallback(
     async (paneId: PaneId) => {
       const surface = findWorkspacePane(props.workspace, paneId)?.surface;
-      // A terminal surface that carries an identity of its own is the only
-      // thing that knows it: the identity was minted for that view and is
-      // recorded nowhere else, so closing the pane would leave the shell
-      // running with nothing able to reach, watch, or stop it for the rest of
-      // the session. The shutdown therefore has to be confirmed before the
-      // pane goes, not after — a transient failure, a refused operation, or a
-      // checkout that will not resolve all mean the pane is what has to stay.
-      // A surface with no identity of its own only views the thread's original
-      // terminal, which the thread's own Terminal surface still reaches, so it
-      // is left running.
-      if (surface?.kind === "code-terminal" && surface.terminalId !== undefined) {
-        const checkoutId = resolveCodeTabCheckoutId(surface, props.codeController);
-        if (checkoutId === undefined) return;
-        const stopped = await props.codeController.client
-          .executeOperation({
-            kind: "stop-terminal",
-            operationId: globalThis.crypto.randomUUID() as never,
-            terminalId: surface.terminalId,
-            threadId: surface.threadId,
-            checkoutId,
-          })
-          .catch(() => undefined);
-        // A terminal the host no longer owns has already stopped — the user
-        // pressed Stop inside it, or its shell exited on its own — so there is
-        // nothing left to strand and the pane may go. Every other answer keeps
-        // the pane, because the pane is the only thing that can retry.
-        const cleaned =
-          stopped?.kind === "terminal-state" ||
-          (stopped?.kind === "operation-failed" && stopped.failure.category === "unavailable");
-        if (!cleaned) return false;
-      }
+      if (!(await stopsOwnShell(surface))) return false;
       const closed = await props.onClosePane(paneId);
       if (closed === false) return false;
       if (
@@ -1025,20 +1058,41 @@ export function WorkspaceView(props: WorkspaceViewProps) {
     [
       newTaskDrafts,
       props.browserAutomationClient,
-      props.codeController,
       props.onClosePane,
       props.workspace,
+      stopsOwnShell,
     ],
+  );
+  // A terminal tab closed from a pane's row of tabs stops its shell as the
+  // pane's own close does, asking first while a program runs in it; closing
+  // it there left the shell running with nothing able to reach it.
+  const onCloseContentTab = props.onCloseContentTab;
+  const closeContentTab = useCallback(
+    async (paneId: PaneId, tabId: WorkspaceTab["id"]) => {
+      const entry = props.contentTabs
+        ?.get(paneId)
+        ?.find((candidate) => String(candidate.id) === String(tabId));
+      if (!(await stopsOwnShell(entry))) return;
+      onCloseContentTab?.(paneId, tabId);
+    },
+    [onCloseContentTab, props.contentTabs, stopsOwnShell],
   );
 
   const activePaneId = props.workspace.activePaneIds[props.mode];
   const activeSurface = findPaneInLayout(props.layout, activePaneId)?.surface;
-  const inlineNotice = activeSurface !== undefined;
+  // The offer stands beside a composer when the active pane has one; a Browser
+  // or Canvas tab, or no pane at all, has none, and it is a notice in the
+  // window's stack instead.
+  const inlineNotice =
+    activeSurface !== undefined &&
+    (activeSurface.kind === "draft-thread" || offersThreadComposer(activeSurface));
+  const noticeStack = useContext(WindowNoticeStackContext);
   const contextNotice =
     props.crossContextOffer === undefined ? null : (
-      <CrossContextBanner
+      <CrossContextNotice
         inline={inlineNotice}
         message={props.crossContextOffer.message}
+        stack={noticeStack}
         {...(props.onDismissCrossContextOffer === undefined
           ? {}
           : { onDismiss: props.onDismissCrossContextOffer })}
@@ -1050,12 +1104,9 @@ export function WorkspaceView(props: WorkspaceViewProps) {
     );
   const contextProjectId = props.workspace.contextByMode[props.mode].projectId ?? undefined;
   const contextProject = props.projects.find(
-    (project) => String(project.id) === String(contextProjectId),
+    (project) => String(project.id) === String(contextProjectId) && !isScratchProject(project),
   );
-  const projectNamesById = useMemo(
-    () => new Map(props.projects.map((project) => [String(project.id), project.name])),
-    [props.projects],
-  );
+  const projectNamesById = useMemo(() => listedProjectNames(props.projects), [props.projects]);
   // Test doubles hand the view a controller with no navigation at all; the
   // header then simply shows no facts rather than refusing to render.
   const codeNavigation = props.codeController.navigation ?? [];
@@ -1110,91 +1161,102 @@ export function WorkspaceView(props: WorkspaceViewProps) {
           <TabActivationProvider
             {...(props.tabActivation === undefined ? {} : { registry: props.tabActivation })}
           >
-            <EnvironmentFoldScope windowKey={String(props.workspace.windowId)}>
-              <main
-                className="workspace"
-                hidden={props.hidden}
-                {...(props.welcomeGround === true && onlyStartScreens(props.layout)
-                  ? { "data-octant-start-only": "true" }
-                  : {})}
-              >
-                {inlineNotice ? null : contextNotice}
-                <SplitWorkspace
-                  key={JSON.stringify(props.workspace.contextByMode[props.mode])}
-                  {...(props.contentTabs === undefined ? {} : { contentTabs: props.contentTabs })}
-                  {...(props.onActivateContentTab === undefined
-                    ? {}
-                    : { onActivateContentTab: props.onActivateContentTab })}
-                  {...(props.onKeepContentTab === undefined
-                    ? {}
-                    : { onKeepContentTab: props.onKeepContentTab })}
-                  {...(props.onArrangeSideBySide === undefined
-                    ? {}
-                    : { onArrangeSideBySide: props.onArrangeSideBySide })}
-                  {...(props.onCloseContentTab === undefined
-                    ? {}
-                    : { onCloseContentTab: props.onCloseContentTab })}
-                  {...(contextProject === undefined
-                    ? {}
-                    : {
-                        contextLabel: contextProject.name,
-                        contextProjectId: String(contextProject.id),
-                      })}
-                  projectNamesById={projectNamesById}
-                  {...(props.environmentNames === undefined
-                    ? {}
-                    : { environmentNames: props.environmentNames })}
-                  paneFactsByThreadId={paneFactsByThreadId}
-                  drag={props.drag}
-                  layout={props.layout}
-                  mode={props.mode}
-                  onActivatePane={props.onActivatePane}
-                  onClearFocus={props.onClearFocus}
-                  onClosePane={(paneId) => void closePane(paneId)}
-                  onCommitResize={props.onCommitResize}
-                  onFocus={props.onFocus}
-                  {...(props.onSelectPullRequest === undefined
-                    ? {}
-                    : { onSelectPullRequest: props.onSelectPullRequest })}
-                  onPreviewResize={props.onPreviewResize}
-                  onSplitPane={props.onSplitPane}
-                  {...(props.threadMenuItems === undefined
-                    ? {}
-                    : { threadMenuItems: props.threadMenuItems })}
-                  {...(props.threadHeader === undefined
-                    ? {}
-                    : { threadHeader: props.threadHeader })}
-                  activePaneId={props.workspace.activePaneIds[props.mode]}
-                  {...(props.focusedPaneId === undefined
-                    ? {}
-                    : { focusedPaneId: props.focusedPaneId })}
-                  renderSurface={(surface, paneId) => (
-                    <FollowUpSuggestionContext value={followUpOffersFor(surface)}>
-                      <PaneSideTasks sideTaskNavigationRevision={props.sideTaskNavigationRevision}>
-                        <PaneSubagents props={props} surface={surface}>
-                          <PaneThreadCards props={props} surface={surface}>
-                            <ComposerNoticeProvider
-                              value={paneId === activePaneId && inlineNotice ? contextNotice : null}
+            <main
+              className="workspace"
+              hidden={props.hidden}
+              {...(props.welcomeGround === true && onlyStartScreens(props.layout)
+                ? { "data-octant-start-only": "true" }
+                : {})}
+            >
+              {inlineNotice ? null : contextNotice}
+              <SplitWorkspace
+                key={JSON.stringify(props.workspace.contextByMode[props.mode])}
+                {...(props.contentTabs === undefined ? {} : { contentTabs: props.contentTabs })}
+                {...(props.onActivateContentTab === undefined
+                  ? {}
+                  : { onActivateContentTab: props.onActivateContentTab })}
+                {...(props.onKeepContentTab === undefined
+                  ? {}
+                  : { onKeepContentTab: props.onKeepContentTab })}
+                {...(props.onArrangeSideBySide === undefined
+                  ? {}
+                  : { onArrangeSideBySide: props.onArrangeSideBySide })}
+                {...(props.onCloseContentTab === undefined
+                  ? {}
+                  : {
+                      onCloseContentTab: (paneId: PaneId, tabId: WorkspaceTab["id"]) =>
+                        void closeContentTab(paneId, tabId),
+                    })}
+                {...(contextProject === undefined
+                  ? {}
+                  : {
+                      contextLabel: contextProject.name,
+                      contextProjectId: String(contextProject.id),
+                    })}
+                projectNamesById={projectNamesById}
+                {...(props.environmentNames === undefined
+                  ? {}
+                  : { environmentNames: props.environmentNames })}
+                paneFactsByThreadId={paneFactsByThreadId}
+                drag={props.drag}
+                layout={props.layout}
+                mode={props.mode}
+                onActivatePane={props.onActivatePane}
+                onClearFocus={props.onClearFocus}
+                onClosePane={(paneId) => void closePane(paneId)}
+                onCommitResize={props.onCommitResize}
+                onFocus={props.onFocus}
+                {...(props.onSelectPullRequest === undefined
+                  ? {}
+                  : { onSelectPullRequest: props.onSelectPullRequest })}
+                onPreviewResize={props.onPreviewResize}
+                onSplitPane={props.onSplitPane}
+                {...(props.threadMenuItems === undefined
+                  ? {}
+                  : { threadMenuItems: props.threadMenuItems })}
+                {...(props.threadHeader === undefined ? {} : { threadHeader: props.threadHeader })}
+                projectViews={(surface) => projectViewsFor(surface, props)}
+                activePaneId={props.workspace.activePaneIds[props.mode]}
+                {...(props.focusedPaneId === undefined
+                  ? {}
+                  : { focusedPaneId: props.focusedPaneId })}
+                renderSurface={(surface, paneId) => (
+                  <FollowUpSuggestionContext value={followUpOffersFor(surface)}>
+                    <PaneSideTasks sideTaskNavigationRevision={props.sideTaskNavigationRevision}>
+                      <PaneSubagents props={props} surface={surface}>
+                        <PaneThreadCards props={props} surface={surface}>
+                          <ComposerNoticeProvider
+                            value={paneId === activePaneId && inlineNotice ? contextNotice : null}
+                          >
+                            <ComposerContextMeterGate
+                              enabled={
+                                paneId === props.workspace.activePaneIds[props.mode] &&
+                                offersThreadComposer(surface)
+                              }
                             >
-                              <ComposerContextMeterGate
-                                enabled={
-                                  paneId === props.workspace.activePaneIds[props.mode] &&
-                                  offersThreadComposer(surface)
-                                }
+                              <SurfaceLinkActionsProvider
+                                {...(props.hostBridge === undefined
+                                  ? {}
+                                  : { hostBridge: props.hostBridge })}
+                                {...(props.onOpenLink === undefined
+                                  ? {}
+                                  : { onOpenLink: props.onOpenLink })}
+                                {...(props.onOpenCitedFile === undefined
+                                  ? {}
+                                  : { onOpenCitedFile: props.onOpenCitedFile })}
+                                paneId={paneId}
+                                surface={surface}
                               >
-                                <SurfaceLinkActionsProvider
-                                  {...(props.hostBridge === undefined
-                                    ? {}
-                                    : { hostBridge: props.hostBridge })}
-                                  {...(props.onOpenLink === undefined
-                                    ? {}
-                                    : { onOpenLink: props.onOpenLink })}
-                                  paneId={paneId}
-                                  surface={surface}
-                                >
-                                  <TaskAccessContext value={taskAccessFor(surface, props)}>
-                                    <OutsideContentProvider
-                                      thread={outsideContentFor(surface, props.contextClient)}
+                                <TaskAccessContext value={taskAccessFor(surface, props)}>
+                                  <OutsideContentProvider
+                                    thread={outsideContentFor(surface, props.contextClient)}
+                                  >
+                                    <TerminalTabCloseContext
+                                      value={
+                                        surface.kind === "code-terminal"
+                                          ? () => void closePane(paneId)
+                                          : undefined
+                                      }
                                     >
                                       {onWelcomeGround(
                                         surface,
@@ -1207,39 +1269,39 @@ export function WorkspaceView(props: WorkspaceViewProps) {
                                           newTaskDrafts,
                                         ),
                                       )}
-                                    </OutsideContentProvider>
-                                  </TaskAccessContext>
-                                </SurfaceLinkActionsProvider>
-                              </ComposerContextMeterGate>
-                            </ComposerNoticeProvider>
-                          </PaneThreadCards>
-                        </PaneSubagents>
-                      </PaneSideTasks>
-                    </FollowUpSuggestionContext>
-                  )}
-                  {...(props.liveThreadTitles === undefined
-                    ? {}
-                    : { liveThreadTitles: props.liveThreadTitles })}
-                  {...(props.providerByThreadId === undefined
-                    ? {}
-                    : { providerByThreadId: props.providerByThreadId })}
-                  {...(props.runningThreadIds === undefined
-                    ? {}
-                    : { runningThreadIds: props.runningThreadIds })}
-                  {...(props.waitingThreadIds === undefined
-                    ? {}
-                    : { waitingThreadIds: props.waitingThreadIds })}
-                  {...(props.showProviderIcons === undefined
-                    ? {}
-                    : { showProviderIcons: props.showProviderIcons })}
-                  totalWorkspacePaneCount={Object.values(props.workspace.layouts).reduce(
-                    (count, layout) => count + countPanes(layout),
-                    0,
-                  )}
-                  showSinglePaneHeader={singlePaneSurfaceNeedsHeader(activeSurface)}
-                />
-              </main>
-            </EnvironmentFoldScope>
+                                    </TerminalTabCloseContext>
+                                  </OutsideContentProvider>
+                                </TaskAccessContext>
+                              </SurfaceLinkActionsProvider>
+                            </ComposerContextMeterGate>
+                          </ComposerNoticeProvider>
+                        </PaneThreadCards>
+                      </PaneSubagents>
+                    </PaneSideTasks>
+                  </FollowUpSuggestionContext>
+                )}
+                {...(props.liveThreadTitles === undefined
+                  ? {}
+                  : { liveThreadTitles: props.liveThreadTitles })}
+                {...(props.providerByThreadId === undefined
+                  ? {}
+                  : { providerByThreadId: props.providerByThreadId })}
+                {...(props.runningThreadIds === undefined
+                  ? {}
+                  : { runningThreadIds: props.runningThreadIds })}
+                {...(props.waitingThreadIds === undefined
+                  ? {}
+                  : { waitingThreadIds: props.waitingThreadIds })}
+                {...(props.showProviderIcons === undefined
+                  ? {}
+                  : { showProviderIcons: props.showProviderIcons })}
+                totalWorkspacePaneCount={Object.values(props.workspace.layouts).reduce(
+                  (count, layout) => count + countPanes(layout),
+                  0,
+                )}
+                showSinglePaneHeader={singlePaneSurfaceNeedsHeader(activeSurface)}
+              />
+            </main>
           </TabActivationProvider>
         </ContinuityScreenContext.Provider>
       </WorkspaceViewStateContext.Provider>
@@ -1281,6 +1343,8 @@ function SurfaceLinkActionsProvider(props: {
   readonly children: ReactNode;
   readonly hostBridge?: OctantHostBridge;
   readonly onOpenLink?: WorkspaceViewProps["onOpenLink"];
+  /** A Code thread's terminal opens a printed path in the thread's Files tab. */
+  readonly onOpenCitedFile?: WorkspaceViewProps["onOpenCitedFile"];
   readonly paneId: PaneId;
   readonly surface: WorkspaceTab;
 }) {
@@ -1306,9 +1370,24 @@ function SurfaceLinkActionsProvider(props: {
       openInApp: (url: string) => onOpenLink({ threadId: thread, mode: threadMode, paneId, url }),
     };
   }, [props.hostBridge, props.onOpenLink, props.paneId, threadId, mode]);
+  const onOpenCitedFile = props.onOpenCitedFile;
+  const terminalThreadId =
+    props.surface.kind === "code-terminal" ? props.surface.threadId : undefined;
+  const fileActions = useMemo(
+    () =>
+      onOpenCitedFile === undefined || terminalThreadId === undefined
+        ? undefined
+        : {
+            openCitedFile: (file: CitedFile) =>
+              onOpenCitedFile(String(terminalThreadId), file, "code"),
+          },
+    [onOpenCitedFile, terminalThreadId],
+  );
   return (
     <MarkdownLinkActionsContext.Provider value={value}>
-      {props.children}
+      <MarkdownFileActionsContext.Provider value={fileActions}>
+        {props.children}
+      </MarkdownFileActionsContext.Provider>
     </MarkdownLinkActionsContext.Provider>
   );
 }
@@ -1520,7 +1599,21 @@ function threadAsksFor(surface: WorkspaceTab, props: WorkspaceViewProps): ReactN
         threadId={threadId}
       />
     );
-  if (harness === null && workerRequests === null && childRequests === null) return null;
+  // A Work or Code thread's move cards: its agent's request to move it, and a
+  // thread that moved in limited. Chat has neither.
+  const moveCards =
+    !ownHost || surface.kind === "chat-thread" ? null : (
+      <ThreadMoveRequestCards
+        serverUrl={props.projectServerUrl ?? globalThis.location.origin}
+        thread={{ mode: surface.kind === "work-thread" ? "work" : "code", threadId }}
+        {...(props.projectWindowCapability === undefined
+          ? {}
+          : { windowCapability: props.projectWindowCapability })}
+      />
+    );
+  if (harness === null && workerRequests === null && childRequests === null && moveCards === null) {
+    return null;
+  }
   // While a card's code loads the stack draws nothing for it, rather than
   // the whole thread view falling back to its loading state.
   return (
@@ -1528,6 +1621,7 @@ function threadAsksFor(surface: WorkspaceTab, props: WorkspaceViewProps): ReactN
       {harness}
       {workerRequests}
       {childRequests}
+      {moveCards}
     </Suspense>
   );
 }
@@ -1535,29 +1629,14 @@ function threadAsksFor(surface: WorkspaceTab, props: WorkspaceViewProps): ReactN
 /**
  * What the composer of a pane that shows a Chat, Work, or Code thread keeps
  * inside it, none of which asks: a harness lead's notes for its running turn
- * and its restart notice, and the thread's subagent tray.
+ * and its restart notice. Subagents live in Environment's Running group, and
+ * waiting requests float above the composer.
  */
 function subagentsTrayFor(surface: WorkspaceTab, props: WorkspaceViewProps): ReactNode {
   if (!offersThreadComposer(surface)) return null;
   if (!("threadId" in surface)) return null;
-  const threadId = String(surface.threadId);
-  const notes =
-    props.nativeHarnessClient === undefined || !onOwnHost(surface) ? null : <ThreadHarnessNotes />;
-  const tray =
-    props.agentRunClient === undefined ? null : (
-      <ThreadSubagentsTray
-        client={props.agentRunClient}
-        {...(props.onOpenSubagent === undefined ? {} : { onOpenSubagent: props.onOpenSubagent })}
-        threadId={threadId}
-      />
-    );
-  if (notes === null && tray === null) return null;
-  return (
-    <>
-      {notes}
-      {tray}
-    </>
-  );
+  if (props.nativeHarnessClient === undefined || !onOwnHost(surface)) return null;
+  return <ThreadHarnessNotes />;
 }
 
 /**
@@ -1599,7 +1678,7 @@ function coordinatorWorkersFor(
  * request rows, only a thread on this window's host reads them.
  */
 function coordinatorWorkersSourceFor(
-  tab: Extract<WorkspaceTab, { readonly mode: "code"; readonly threadId: unknown }>,
+  tab: WorkspaceTab,
   props: WorkspaceViewProps,
 ): CoordinatorWorkersSource | undefined {
   if (tab.kind !== "code-overview") return undefined;
@@ -1652,10 +1731,7 @@ function coordinatorWorkerRequestsFor(
  * Like the card above the composer, only a thread on this window's host reads
  * them.
  */
-function coordinatorWorkerAsksFor(
-  tab: Extract<WorkspaceTab, { readonly mode: "code"; readonly threadId: unknown }>,
-  props: WorkspaceViewProps,
-): ReactNode {
+function coordinatorWorkerAsksFor(tab: WorkspaceTab, props: WorkspaceViewProps): ReactNode {
   if (tab.kind !== "code-overview" || props.workerRequestSource === undefined) return undefined;
   if ("hostId" in tab && tab.hostId !== undefined) return undefined;
   const coordinator = coordinatorWorkersFor(String(tab.threadId), props);
@@ -1679,51 +1755,60 @@ function offersThreadComposer(surface: WorkspaceTab): boolean {
   );
 }
 
-function CrossContextBanner(props: {
+function CrossContextNotice(props: {
   readonly inline?: boolean;
   readonly message: string;
   readonly onDismiss?: () => void;
   readonly onOpenInNewWindow?: () => void;
+  readonly stack: HTMLElement | null;
 }) {
-  const actions = (
-    <>
-      {props.onOpenInNewWindow === undefined ? null : (
-        <OctantButton
-          className="workspace-cross-context-banner__new-window"
-          onClick={props.onOpenInNewWindow}
-          type="button"
-          variant="secondary"
-        >
-          Open in new window
-        </OctantButton>
-      )}
-      {props.onDismiss === undefined ? null : (
-        <OctantButton
-          className="workspace-cross-context-banner__dismiss"
-          onClick={props.onDismiss}
-          type="button"
-          variant="ghost"
-        >
-          Dismiss
-        </OctantButton>
-      )}
-    </>
-  );
   // Beside a composer the offer is one of its notice cards, above the box;
-  // with no composer to stand beside it keeps the banner at the window's top.
-  if (props.inline)
+  // with no composer to stand beside it is a notice in the window's one stack.
+  if (props.inline) {
+    const actions = (
+      <>
+        {props.onOpenInNewWindow === undefined ? null : (
+          <OctantButton
+            className="workspace-cross-context-banner__new-window"
+            onClick={props.onOpenInNewWindow}
+            type="button"
+            variant="secondary"
+          >
+            Open in new window
+          </OctantButton>
+        )}
+        {props.onDismiss === undefined ? null : (
+          <OctantButton
+            className="workspace-cross-context-banner__dismiss"
+            onClick={props.onDismiss}
+            type="button"
+            variant="ghost"
+          >
+            Dismiss
+          </OctantButton>
+        )}
+      </>
+    );
     return (
       <OctantAlert action={actions} className="composer-notice" role="alert">
         {props.message}
       </OctantAlert>
     );
-  return (
-    /* ui-boundary-exception: positioned-banner */
-    <div className="workspace-cross-context-banner" role="alert">
-      <span className="workspace-cross-context-banner__message">{props.message}</span>
-      <span className="workspace-cross-context-banner__actions">{actions}</span>
-    </div>
+  }
+  const onOpenInNewWindow = props.onOpenInNewWindow;
+  const notice = (
+    <OctantToast
+      {...(onOpenInNewWindow === undefined
+        ? {}
+        : { action: { label: "Open in new window", onSelect: onOpenInNewWindow } })}
+      detail={props.message}
+      lasting
+      onDismiss={props.onDismiss ?? (() => undefined)}
+      title="That Project is not open here"
+      tone="warning"
+    />
   );
+  return props.stack === null ? notice : createPortal(notice, props.stack);
 }
 
 function countPanes(layout: WorkspaceLayoutNode): number {
@@ -1743,11 +1828,38 @@ function renderTab(
   drafts: NewTaskDrafts | undefined,
 ): React.ReactNode {
   const openProviderSettings = props.onOpenProviderSettings ?? props.onOpenSettings;
+  if (
+    tab.kind === "code-pr" &&
+    tab.threadId === undefined &&
+    tab.pullRequest !== undefined &&
+    props.renderThreadPullRequest !== undefined
+  ) {
+    return props.renderThreadPullRequest({ pullRequest: tab.pullRequest });
+  }
   if (isCodeWorkspaceTab(tab)) {
+    const navRow = props.codeController.navigation?.find(
+      (item) => String(item.threadId) === String(tab.threadId),
+    );
+    const linkedKeys = new Set(
+      (navRow?.pullRequestSummaries?.items ?? []).map((item) =>
+        pullRequestCatalogKey(
+          item.identity.repositoryOwner,
+          item.identity.repositoryName,
+          item.identity.number,
+        ),
+      ),
+    );
+    const prThreadScope = {
+      threadId: tab.threadId,
+      ...(navRow?.projectId === undefined ? {} : { projectId: navRow.projectId }),
+      linkedKeys,
+    };
     const surface = (
-      <CodeThreadTabSurface controllers={props.codeControllers} key={tab.id} tab={tab}>
-        {(controller) => renderCodeTab(tab, props, paneId, controller)}
-      </CodeThreadTabSurface>
+      <PullRequestThreadScopeContext.Provider value={prThreadScope}>
+        <CodeThreadTabSurface controllers={props.codeControllers} key={tab.id} tab={tab}>
+          {(controller) => renderCodeTab(tab, props, paneId, controller)}
+        </CodeThreadTabSurface>
+      </PullRequestThreadScopeContext.Provider>
     );
     return tab.kind === "code-overview"
       ? withThreadMoveHold(props, { mode: "code", threadId: String(tab.threadId) }, surface)
@@ -1795,10 +1907,10 @@ function withThreadMoveHold(
  */
 function CodeThreadTabSurface(props: {
   readonly controllers: CodeThreadControllers;
-  readonly tab: Extract<WorkspaceTab, { readonly mode: "code"; readonly threadId: unknown }>;
+  readonly tab: ThreadBoundCodeTab;
   readonly children: (controller: CodeController) => React.ReactNode;
 }) {
-  const controller = useCodeThreadController(props.controllers, props.tab.threadId as CodeThreadId);
+  const controller = useCodeThreadController(props.controllers, props.tab.threadId);
   if (controller === undefined) {
     return (
       <OctantEmpty eyebrow="Code workspace" state="loading" title="Preparing this Code thread" />
@@ -1848,29 +1960,42 @@ function projectDestinations(
   )
     return null;
   return (
-    <nav className="project-destinations" aria-label="Project views">
-      {(["conversation", "overview"] as const).map((destination) => (
-        <OctantButton
-          key={destination}
-          type="button"
-          size="sm"
-          aria-current={destination === current ? "page" : undefined}
-          variant={destination === current ? "secondary" : "ghost"}
-          onClick={() => {
-            rememberProjectDestination(project.id, destination);
-            if (destination !== current)
-              void props.onOpenProjectDestination?.(project, destination);
-          }}
-        >
-          {destination === "conversation" ? "Conversation" : "Overview"}
-        </OctantButton>
-      ))}
-    </nav>
+    <ProjectViewsSwitch
+      current={current}
+      onSelect={(destination) => {
+        rememberProjectDestination(project.id, destination);
+        if (destination !== current) void props.onOpenProjectDestination?.(project, destination);
+      }}
+    />
   );
 }
 
+/**
+ * The Conversation and Overview switch of the Code Project a pane shows, for
+ * the pane's header: its page, or the thread that backs its conversation.
+ */
+function projectViewsFor(surface: WorkspaceTab, props: WorkspaceViewProps) {
+  if (surface.kind === "project") {
+    const project = props.projects.find(
+      (candidate) => String(candidate.id) === String(surface.projectId),
+    );
+    return project === undefined || project.type !== surface.mode
+      ? null
+      : projectDestinations(project, "overview", props);
+  }
+  if (
+    surface.kind !== "code-overview" ||
+    props.codeController.bootstrap?.projectConversationIds?.some(
+      (id) => String(id) === String(surface.threadId),
+    ) !== true
+  )
+    return null;
+  const project = resolveCodeTabProject(surface, props);
+  return project === undefined ? null : projectDestinations(project, "conversation", props);
+}
+
 function renderCodeTab(
-  tab: Extract<WorkspaceTab, { readonly mode: "code"; readonly threadId: unknown }>,
+  tab: ThreadBoundCodeTab,
   props: WorkspaceViewProps,
   paneId: PaneId,
   codeController: CodeController,
@@ -2039,7 +2164,8 @@ function renderCodeTab(
         {...(props.onOpenCitedFile === undefined
           ? {}
           : {
-              onOpenCitedFile: (file: CitedFile) => props.onOpenCitedFile?.(tab.threadId, file),
+              onOpenCitedFile: (file: CitedFile) =>
+                props.onOpenCitedFile?.(String(tab.threadId), file, "code"),
             })}
         onOpenSurface={(kind, options) =>
           options?.terminalId === undefined
@@ -2085,6 +2211,9 @@ function renderCodeTab(
           ? {}
           : { imageGenerationProfiles: props.imageGenerationProfiles })}
         {...(browserAutomationClient === undefined ? {} : { browserAutomationClient })}
+        {...(props.desktopPaneClient === undefined
+          ? {}
+          : { desktopPaneClient: props.desktopPaneClient })}
         {...(props.onOpenImageSettings === undefined
           ? {}
           : { onOpenImageSettings: props.onOpenImageSettings })}
@@ -2112,15 +2241,7 @@ function renderCodeTab(
     </Suspense>
   );
   if (projectConversation && project !== undefined) {
-    return (
-      <section className="project-conversation">
-        <header>
-          <h2>{project.name}</h2>
-          {projectDestinations(project, "conversation", props)}
-        </header>
-        {content}
-      </section>
-    );
+    return <section className="project-conversation">{content}</section>;
   }
   // Auxiliary Code surfaces (terminal, file, diff, tests, …) share the
   // thread rail and Browser/Computer Use preview with the thread tab;
@@ -2170,6 +2291,7 @@ function renderCodeTab(
                 ? {}
                 : { agentRunClient: props.agentRunClient })}
               {...(props.goalClient === undefined ? {} : { goalClient: props.goalClient })}
+              {...(props.shipClient === undefined ? {} : { shipClient: props.shipClient })}
               {...(codeController.activeView?.thread.deliveryTarget.outcomeKind === undefined
                 ? {}
                 : { deliveryOutcome: codeController.activeView.thread.deliveryTarget.outcomeKind })}
@@ -2178,6 +2300,7 @@ function renderCodeTab(
                 ? {}
                 : { automationClient: props.automationClient })}
               {...(props.onOpenRoutine === undefined ? {} : { onOpenRoutine: props.onOpenRoutine })}
+              {...(activeThread?.coordinator === true ? { coordinator: true } : {})}
               {...worktreeSetupFor(props.onOpenWorktrees, codeController.activeView, tab.threadId)}
               {...(props.hostBridge === undefined ? {} : { hostBridge: props.hostBridge })}
               {...(props.openInApplications === undefined
@@ -2196,24 +2319,40 @@ function renderCodeTab(
               {...(project === undefined || activeThread === undefined
                 ? {}
                 : {
+                    // The branch actions load on first use, so the first window
+                    // load carries none of them.
                     onObserveBranchState: () =>
-                      observeCodeBranchState(
-                        codeController.client,
-                        () => globalThis.crypto.randomUUID(),
-                        { threadId: tab.threadId, checkoutId: activeThread.checkoutId },
+                      import("../code/switchCodeBranch").then((loaded) =>
+                        loaded.observeCodeBranchState(
+                          codeController.client,
+                          () => globalThis.crypto.randomUUID(),
+                          { threadId: tab.threadId, checkoutId: activeThread.checkoutId },
+                        ),
+                      ),
+                    onPull: () =>
+                      import("../code/pullCodeBranch").then((loaded) =>
+                        loaded.pullCodeBranch(
+                          codeController.client,
+                          activeThread,
+                          project,
+                          codeController.bootstrap?.settings,
+                          workspaceGitApproval,
+                        ),
                       ),
                     onSwitchBranch: (request) =>
-                      switchCodeBranch(
-                        codeController.client,
-                        () => globalThis.crypto.randomUUID(),
-                        { threadId: tab.threadId, checkoutId: activeThread.checkoutId },
-                        request,
-                        {
-                          executionPolicy: activeThread.executionPolicy,
-                          ...(workspaceGitApproval === undefined
-                            ? {}
-                            : { requestApproval: workspaceGitApproval }),
-                        },
+                      import("../code/switchCodeBranch").then((loaded) =>
+                        loaded.switchCodeBranch(
+                          codeController.client,
+                          () => globalThis.crypto.randomUUID(),
+                          { threadId: tab.threadId, checkoutId: activeThread.checkoutId },
+                          request,
+                          {
+                            executionPolicy: activeThread.executionPolicy,
+                            ...(workspaceGitApproval === undefined
+                              ? {}
+                              : { requestApproval: workspaceGitApproval }),
+                          },
+                        ),
                       ),
                   })}
               {...(project === undefined || props.onRequestMoveToProject === undefined
@@ -2435,9 +2574,14 @@ function renderNonCodeTab(
   // composer; Chat's own welcome (below) is the same column.
   if (tab.kind === "welcome" && (tab.mode === "code" || tab.mode === "work")) {
     const mode = tab.mode;
+    const contextProjectId = props.workspace.contextByMode[mode].projectId;
+    const contextProject =
+      contextProjectId === undefined
+        ? undefined
+        : props.projects.find((candidate) => String(candidate.id) === String(contextProjectId));
     const projectId =
       props.draftProjectSelection?.[mode] ??
-      props.workspace.contextByMode[mode].projectId ??
+      (isScratchProject(contextProject) ? undefined : contextProjectId) ??
       undefined;
     return renderNonCodeTab(
       {
@@ -2458,12 +2602,44 @@ function renderNonCodeTab(
     const pairedComputerStart =
       tab.mode === "code" ? props.renderPairedComputerCodeStart?.() : undefined;
     if (pairedComputerStart !== undefined) return pairedComputerStart;
-    const draftProjectId = tab.projectId ?? props.draftProjectSelection?.[tab.mode];
+    const rawDraftProjectId = tab.projectId ?? props.draftProjectSelection?.[tab.mode];
+    const draftProject =
+      rawDraftProjectId === undefined
+        ? undefined
+        : props.projects.find((candidate) => String(candidate.id) === String(rawDraftProjectId));
+    const draftProjectId = isScratchProject(draftProject) ? undefined : rawDraftProjectId;
+    const draftScope = newThreadDraftScope(tab.mode);
+    // The draft goes with its words: once the thread is created, nothing of
+    // it waits in the window. A Code start that stays on the draft has
+    // already cleared it for the next one. Only the draft generation captured
+    // at submission is cleared, so a newer draft started while creation is
+    // still in flight is never wiped.
+    const dropOnceCreated = <Result,>(created: Result, submittedGeneration?: number): Result => {
+      void Promise.resolve(created).then((accepted) => {
+        if (
+          accepted !== false &&
+          (submittedGeneration === undefined ||
+            drafts?.generation(draftScope) === submittedGeneration)
+        ) {
+          discardNewThreadDraft(drafts, tab.mode);
+        }
+      });
+      return created;
+    };
+    const restore = props.pendingSavedDraft;
+    const binding: NewThreadDraftBinding = {
+      onDiscard: () => {
+        discardNewThreadDraft(drafts, tab.mode);
+        void props.onClosePane(paneId);
+      },
+      ...(restore === undefined || restore.entry.source.mode !== tab.mode ? {} : { restore }),
+    };
     return (
-      <NewTaskDraftScopeContext.Provider value={`${tab.mode}:${String(paneId)}`}>
+      <NewThreadDraftScope binding={binding} scope={draftScope}>
         <DraftThreadWorkspace
-          key={`${String(paneId)}:${tab.mode}:${String(props.draftResetRevisions?.[String(paneId)] ?? 0)}`}
+          key={`${String(paneId)}:${tab.mode}:${String(props.draftResetRevisions?.[draftScope] ?? 0)}`}
           mode={tab.mode}
+          focused={paneIsActive(props, paneId)}
           {...(props.onChangeCodeNewThreadWorkspace === undefined
             ? {}
             : { onChangeCodeNewThreadWorkspace: props.onChangeCodeNewThreadWorkspace })}
@@ -2565,7 +2741,13 @@ function renderNonCodeTab(
           {...(props.onDraftCreateCodeThread === undefined
             ? {}
             : {
-                onCreateCodeThread: props.onDraftCreateCodeThread,
+                onCreateCodeThread: (input, projectId) => {
+                  const submittedGeneration = drafts?.generation(draftScope);
+                  const created = props.onDraftCreateCodeThread?.(input, projectId);
+                  return input.stay === undefined
+                    ? dropOnceCreated(created, submittedGeneration)
+                    : created;
+                },
                 // The window's own create path starts a thread without opening
                 // it and on a named model.
                 codeStartsInBackground: true,
@@ -2574,6 +2756,7 @@ function renderNonCodeTab(
           {...(props.projectWindowCapability === undefined
             ? {}
             : { windowCapability: props.projectWindowCapability })}
+          {...(props.onDraftCreateThread === undefined ? {} : { startsInBackground: true })}
           onCreateThread={(
             prompt,
             folderSelection,
@@ -2589,6 +2772,7 @@ function renderNonCodeTab(
             modelOptionValues,
             terminalSession,
             workingFolder,
+            stay,
           ) => {
             // Returning quietly here made a wired-up composer look dead: the user
             // pressed Create thread and nothing happened anywhere. A missing
@@ -2596,7 +2780,8 @@ function renderNonCodeTab(
             if (props.onDraftCreateThread === undefined) {
               throw new Error("Draft thread creation is not wired to this workspace.");
             }
-            return props.onDraftCreateThread(
+            const submittedGeneration = drafts?.generation(draftScope);
+            const created = props.onDraftCreateThread(
               tab.mode,
               prompt,
               folderSelection,
@@ -2613,7 +2798,9 @@ function renderNonCodeTab(
               paneId,
               terminalSession,
               workingFolder,
+              ...(stay === undefined ? ([] as const) : ([stay] as const)),
             );
+            return stay === undefined ? dropOnceCreated(created, submittedGeneration) : created;
           }}
           {...(props.onCreateProject === undefined
             ? {}
@@ -2623,18 +2810,18 @@ function renderNonCodeTab(
             ? {}
             : { onOpenCodeSettings: props.onOpenCodeSettings })}
           {...(openProviderSettings === undefined ? {} : { onOpenSettings: openProviderSettings })}
+          {...(props.workScratchFolders === undefined
+            ? {}
+            : { workScratchFolders: props.workScratchFolders })}
           {...(props.codeDefaultFolderThreads === undefined
             ? {}
             : { codeDefaultFolderThreads: props.codeDefaultFolderThreads })}
           {...(props.onEnsureDefaultProject === undefined
             ? {}
             : { onEnsureDefaultProject: props.onEnsureDefaultProject })}
-          onCancel={() => {
-            void Promise.resolve(props.onClosePane(paneId)).then((closed) => {
-              if (closed === false) return;
-              discardNewTaskDraftForPane(drafts, tab.mode, String(paneId));
-            });
-          }}
+          // Closing the draft keeps its words in the window's Drafts until
+          // they are sent or discarded.
+          onCancel={() => void props.onClosePane(paneId)}
           {...(props.onDraftCreating === undefined ? {} : { creating: props.onDraftCreating })}
           {...(props.onDraftError === undefined ? {} : { errorMessage: props.onDraftError })}
           {...(props.onDraftPendingMessage === undefined
@@ -2645,7 +2832,7 @@ function renderNonCodeTab(
             : { onCancelFirstTurn: props.onDraftCancelFirstTurn })}
           {...(props.onAttachFolder === undefined ? {} : { onAttachFolder: props.onAttachFolder })}
         />
-      </NewTaskDraftScopeContext.Provider>
+      </NewThreadDraftScope>
     );
   }
   if (tab.kind === "chat-thread") {
@@ -2723,6 +2910,12 @@ function renderNonCodeTab(
         {...(props.onOpenCanvasReference === undefined
           ? {}
           : { onOpenCanvasReference: props.onOpenCanvasReference })}
+        {...(props.onOpenCitedFile === undefined
+          ? {}
+          : {
+              onOpenCitedFile: (file: CitedFile) =>
+                props.onOpenCitedFile?.(String(tab.threadId), file, "chat"),
+            })}
         {...(props.onCanvasReferencesObserved === undefined
           ? {}
           : {
@@ -2753,6 +2946,95 @@ function renderNonCodeTab(
     const initialThread = props.workThreads?.find(
       (thread) => String(thread.id) === String(tab.threadId),
     );
+    const workRows = props.workNavigationRows ?? [];
+    const workRow = workRows.find((row) => row.threadId === String(tab.threadId));
+    const isWorkCoordinator = workRow?.coordinator === true;
+    const workWorkerRows = isWorkCoordinator
+      ? workCoordinatorWorkerRows(workRows, String(tab.threadId), (row) =>
+          row.modelId === undefined || row.providerInstanceId === undefined
+            ? "Model unknown"
+            : modelDisplayName(props.workProviderGroups ?? [], {
+                providerInstanceId: row.providerInstanceId,
+                modelId: row.modelId,
+              }),
+        )
+      : [];
+    const workWorkersList: ReadonlyArray<CoordinatorWorker> = workWorkerRows.map((row) => ({
+      threadId: row.threadId,
+      title: row.title,
+    }));
+    const openWorkWorker = (workerId: string, workerTitle?: string) => {
+      const targetThread = props.workThreads?.find(
+        (candidate) => String(candidate.id) === workerId,
+      );
+      const targetRow = workRows.find((candidate) => candidate.threadId === workerId);
+      const projectId =
+        targetThread?.projectId ??
+        initialThread?.projectId ??
+        (targetRow?.projectId as ProjectId | undefined);
+      if (projectId !== undefined) {
+        props.onOpenWorkThread?.(
+          targetThread?.id ?? decodeWorkThreadId(workerId),
+          projectId,
+          workerTitle ?? targetThread?.title ?? targetRow?.title,
+        );
+      }
+    };
+    const workCoordinatorSource: CoordinatorWorkersSource | undefined = isWorkCoordinator
+      ? {
+          rows: workWorkerRows,
+          onOpenWorker: (workerId) => openWorkWorker(workerId),
+        }
+      : undefined;
+    const workCoordinatorAsks: ReactNode =
+      isWorkCoordinator && initialThread !== undefined ? (
+        <Suspense fallback={null}>
+          {workThreadClient.readCoordinator === undefined ? null : (
+            <WorkCoordinatorProposalCards
+              client={workThreadClient}
+              coordinatorThread={initialThread}
+              {...(props.workTurnClient === undefined ? {} : { turnClient: props.workTurnClient })}
+              {...(props.hostId === undefined ? {} : { hostId: props.hostId as HostId })}
+              {...(props.workChangeRevision === undefined
+                ? {}
+                : { changeRevision: props.workChangeRevision })}
+              onOpenThread={(workerId, workerTitle) =>
+                props.onOpenWorkThread?.(workerId, initialThread.projectId, workerTitle)
+              }
+              {...(props.onRefreshWorkThreads === undefined
+                ? {}
+                : { onRefreshThreads: props.onRefreshWorkThreads })}
+              projectId={initialThread.projectId}
+            />
+          )}
+          {props.workerRequestSource === undefined || workWorkersList.length === 0 ? null : (
+            <CoordinatorWorkerRequests
+              mode="work"
+              onOpenWorker={(worker) => openWorkWorker(worker.threadId, worker.title)}
+              source={props.workerRequestSource}
+              workers={workWorkersList}
+            />
+          )}
+        </Suspense>
+      ) : undefined;
+    const workCoordinatorWorkers: ReactNode = isWorkCoordinator ? (
+      <>
+        <CoordinatorWorkerCards
+          onOpenWorker={(workerId) => openWorkWorker(workerId)}
+          rows={workWorkerRows}
+        />
+        {props.workerRequestSource === undefined || workWorkersList.length === 0 ? null : (
+          <Suspense fallback={null}>
+            <CoordinatorWorkerAskRows
+              mode="work"
+              onOpenWorker={(worker) => openWorkWorker(worker.threadId, worker.title)}
+              source={props.workerRequestSource}
+              workers={workWorkersList}
+            />
+          </Suspense>
+        )}
+      </>
+    ) : undefined;
     return (
       <WorkThreadDisplayBoundary key={tab.id}>
         {({ displayReady, onDisplayReadyChange }) => (
@@ -2789,6 +3071,9 @@ function renderNonCodeTab(
                 ? {}
                 : { onOpenUsageDashboard: props.onOpenUsageDashboard })}
               projects={props.projects}
+              {...(props.onRequestPromoteScratchProject === undefined
+                ? {}
+                : { onTurnIntoProject: props.onRequestPromoteScratchProject })}
               tab={tab}
               threadClient={workThreadClient}
             >
@@ -2827,6 +3112,9 @@ function renderNonCodeTab(
                     {...(props.browserAutomationClient === undefined
                       ? {}
                       : { browserAutomationClient: props.browserAutomationClient })}
+                    {...(props.desktopPaneClient === undefined
+                      ? {}
+                      : { desktopPaneClient: props.desktopPaneClient })}
                     {...(props.workChangeRevision === undefined
                       ? {}
                       : { changeRevision: props.workChangeRevision })}
@@ -2869,6 +3157,12 @@ function renderNonCodeTab(
                     {...(props.onOpenImageSettings === undefined
                       ? {}
                       : { onOpenImageSettings: props.onOpenImageSettings })}
+                    {...(props.onOpenCitedFile === undefined
+                      ? {}
+                      : {
+                          onOpenCitedFile: (file: CitedFile) =>
+                            props.onOpenCitedFile?.(String(tab.threadId), file, "work"),
+                        })}
                     {...(props.hostId === undefined ? {} : { hostId: props.hostId as HostId })}
                     {...(props.projectServerUrl === undefined
                       ? {}
@@ -2900,9 +3194,22 @@ function renderNonCodeTab(
                           onOpenWorkThread: (opened) =>
                             props.onOpenWorkThread?.(opened.id, opened.projectId, opened.title),
                         })}
+                    {...(workCoordinatorAsks === undefined
+                      ? {}
+                      : { coordinatorAsks: workCoordinatorAsks })}
+                    {...(workCoordinatorWorkers === undefined
+                      ? {}
+                      : { coordinatorWorkers: workCoordinatorWorkers })}
                   />
                 </Suspense>
               </ThreadActivityPictureInPicture>
+              {workCoordinatorSource === undefined ? null : (
+                <CoordinatorWorkersPanelSlot
+                  coordinatorThreadId={String(tab.threadId)}
+                  coordinatorTitle={initialThread?.title ?? tab.title}
+                  source={workCoordinatorSource}
+                />
+              )}
             </WorkThreadEnvironment>
           </Suspense>
         )}
@@ -3064,7 +3371,6 @@ function renderNonCodeTab(
     const availability = props.availabilityByProject.get(project.id);
     return (
       <Suspense fallback={<OctantEmpty state="loading" title="Loading workspace" />}>
-        {projectDestinations(project, "overview", props)}
         <ProjectOverview
           offersPaneActions={paneIsActive(props, paneId)}
           {...(props.onOpenSandboxRestrictionsSettings === undefined
@@ -3258,6 +3564,23 @@ function renderNonCodeTab(
                     {...(props.workOverviewClient === undefined
                       ? {}
                       : { client: props.workOverviewClient })}
+                    {...(props.workThreadClient === undefined
+                      ? {}
+                      : { threadClient: props.workThreadClient })}
+                    {...(props.workTurnClient === undefined
+                      ? {}
+                      : { turnClient: props.workTurnClient })}
+                    {...(props.workThreads === undefined ? {} : { threads: props.workThreads })}
+                    {...(props.workNavigationRows === undefined
+                      ? {}
+                      : { navigationRows: props.workNavigationRows })}
+                    {...(props.workChangeRevision === undefined
+                      ? {}
+                      : { changeRevision: props.workChangeRevision })}
+                    {...(props.hostId === undefined ? {} : { hostId: props.hostId as HostId })}
+                    {...(props.onRefreshWorkThreads === undefined
+                      ? {}
+                      : { onRefreshThreads: props.onRefreshWorkThreads })}
                     {...(props.workResearchClient === undefined
                       ? {}
                       : { researchClient: props.workResearchClient })}
@@ -3441,6 +3764,7 @@ function renderNonCodeTab(
         }
       >
         <ChatWelcome
+          startsInBackground
           {...(props.newThreadFoot === undefined ? {} : { foot: props.newThreadFoot })}
           {...(props.hosts === undefined ? {} : { hosts: props.hosts })}
           {...(props.selectedCreateHostId === undefined
@@ -3466,7 +3790,17 @@ function renderNonCodeTab(
           {...(props.extensionClient === undefined
             ? {}
             : { extensionClient: props.extensionClient })}
-          onCreateChat={(prompt, modelOptionValues, extensionSelections, attachments) => {
+          onCreateChat={(prompt, modelOptionValues, extensionSelections, attachments, stay) => {
+            if (stay !== undefined) {
+              return props.onCreateChat(
+                prompt,
+                modelOptionValues,
+                paneId,
+                extensionSelections,
+                attachments,
+                stay,
+              );
+            }
             if (attachments !== undefined) {
               return props.onCreateChat(
                 prompt,
@@ -3476,9 +3810,9 @@ function renderNonCodeTab(
                 attachments,
               );
             } else if (extensionSelections === undefined) {
-              props.onCreateChat(prompt, modelOptionValues, paneId);
+              return props.onCreateChat(prompt, modelOptionValues, paneId);
             } else {
-              props.onCreateChat(prompt, modelOptionValues, paneId, extensionSelections);
+              return props.onCreateChat(prompt, modelOptionValues, paneId, extensionSelections);
             }
           }}
           providerGroups={props.draftProviderGroups ?? []}
@@ -3524,16 +3858,30 @@ class CodeWorkspaceErrorBoundary extends Component<
   }
 }
 
-function isCodeWorkspaceTab(
-  tab: WorkspaceTab,
-): tab is Extract<WorkspaceTab, { readonly mode: "code"; readonly threadId: unknown }> {
+type ThreadBoundCodeTab =
+  | Extract<
+      WorkspaceTab,
+      {
+        readonly kind:
+          | "code-overview"
+          | "code-file"
+          | "code-terminal"
+          | "code-test"
+          | "code-git"
+          | "code-local-review"
+          | "apple-workbench";
+      }
+    >
+  | (Extract<WorkspaceTab, { readonly kind: "code-pr" }> & { readonly threadId: CodeThreadId });
+
+function isCodeWorkspaceTab(tab: WorkspaceTab): tab is ThreadBoundCodeTab {
+  if (tab.kind === "code-pr") return tab.threadId !== undefined;
   return (
     tab.kind === "code-overview" ||
     tab.kind === "code-file" ||
     tab.kind === "code-terminal" ||
     tab.kind === "code-test" ||
     tab.kind === "code-git" ||
-    tab.kind === "code-pr" ||
     tab.kind === "code-local-review" ||
     tab.kind === "apple-workbench"
   );
@@ -3545,7 +3893,7 @@ function isCodeWorkspaceTab(
  * a coordinator (the role, or the designated planner) gets the cards.
  */
 function coordinatorProposalsFor(
-  tab: Extract<WorkspaceTab, { readonly mode: "code"; readonly threadId: unknown }>,
+  tab: ThreadBoundCodeTab,
   props: WorkspaceViewProps,
   codeController: CodeController,
   project: ProjectSummary | undefined,
@@ -3606,7 +3954,7 @@ function coordinatorProposalsFor(
 }
 
 function resolveCodeTabProject(
-  tab: Extract<WorkspaceTab, { readonly mode: "code"; readonly threadId: unknown }>,
+  tab: ThreadBoundCodeTab,
   props: WorkspaceViewProps,
 ): ProjectSummary | undefined {
   const projectId = props.codeController.navigation?.find(
@@ -3624,7 +3972,7 @@ function resolveCodeTabProject(
  * checkout authorization will actually accept.
  */
 function resolveCodeTabCheckoutId(
-  tab: Extract<WorkspaceTab, { readonly mode: "code"; readonly threadId: unknown }>,
+  tab: ThreadBoundCodeTab,
   controller: CodeController,
 ): CodeCheckoutId | undefined {
   const view = controller.activeView;
@@ -3660,6 +4008,21 @@ function threadMoveEnvironmentFor(
     ...(unlock === undefined ? {} : { unlock }),
     ...(props.onOpenSettings === undefined ? {} : { onOpenHubSettings: props.onOpenSettings }),
   };
+}
+
+/** The scope a New thread draft keeps its words under, and what its composer does beyond any new-task composer's. */
+function NewThreadDraftScope(props: {
+  readonly scope: string;
+  readonly binding: NewThreadDraftBinding;
+  readonly children: ReactNode;
+}) {
+  return (
+    <NewTaskDraftScopeContext.Provider value={props.scope}>
+      <NewThreadDraftContext.Provider value={props.binding}>
+        {props.children}
+      </NewThreadDraftContext.Provider>
+    </NewTaskDraftScopeContext.Provider>
+  );
 }
 
 function paneIsActive(props: WorkspaceViewProps, paneId: PaneId): boolean {
@@ -3725,15 +4088,16 @@ function threadPullRequestProps(
       return codeController.lastExecuteError.current?.message ?? "The issue was not changed.";
     }
     return result.outcome.status === "refused"
-      ? issueLinkRefusalMessage(result.outcome.reason)
+      ? issueLinkRefusalMessage(result.outcome.reason, result.outcome.host)
       : undefined;
   };
   const openTab = props.onOpenThreadPullRequestTab;
   const open =
-    openTab === undefined
-      ? props.onSelectPullRequest
+    props.onSelectPullRequest ??
+    (openTab === undefined
+      ? undefined
       : (identity: ThreadBoardPullRequestIdentity) =>
-          openTab(decodeCodeThreadId(threadId), identity, `#${String(identity.number)}`);
+          openTab(decodeCodeThreadId(threadId), identity, `#${String(identity.number)}`));
   const hostBridge = props.hostBridge;
   return {
     ...(summaries === undefined ? {} : { threadPullRequests: summaries }),
@@ -3744,7 +4108,10 @@ function threadPullRequestProps(
     onOpenThreadPage: (url: string) => openExternalUrl(hostBridge, url),
     ...(open === undefined ? {} : { onOpenThreadPullRequest: open }),
     onOpenThreadPullRequestOnGithub: (identity: ThreadBoardPullRequestIdentity) => {
-      const url = githubPullRequestUrl(identity);
+      const url = githubPullRequestUrl(
+        identity,
+        projectRepositoryHost(props.projects, identity.projectId),
+      );
       if (url !== undefined) openExternalUrl(hostBridge, url);
     },
   };
@@ -3823,6 +4190,7 @@ function ChatThreadWorkspace(props: {
   readonly onOpenImageSettings?: () => void;
   readonly hostId?: string;
   readonly onOpenCanvasReference?: (card: CanvasThreadReferenceCard) => void;
+  readonly onOpenCitedFile?: (file: CitedFile) => void;
   readonly onCanvasReferencesObserved?: (
     threadId: string,
     cards: ReadonlyArray<CanvasThreadReferenceCard>,
@@ -3952,6 +4320,9 @@ function ChatThreadWorkspace(props: {
             {...(props.onOpenCanvasReference === undefined
               ? {}
               : { onOpenCanvas: props.onOpenCanvasReference })}
+            {...(props.onOpenCitedFile === undefined
+              ? {}
+              : { onOpenCitedFile: props.onOpenCitedFile })}
             {...(props.onCanvasReferencesObserved === undefined
               ? {}
               : { onCanvasReferencesObserved: props.onCanvasReferencesObserved })}
@@ -4055,7 +4426,6 @@ function singlePaneSurfaceNeedsHeader(surface: WorkspaceTab | undefined): boolea
     case "welcome":
     case "draft-thread":
     case "settings":
-    case "project":
       return false;
     default:
       return true;
@@ -4065,6 +4435,13 @@ function singlePaneSurfaceNeedsHeader(surface: WorkspaceTab | undefined): boolea
 function WorkProjectOverviewSlot(props: {
   readonly availability?: ProjectAvailability;
   readonly client?: WorkOverviewClient;
+  readonly threadClient?: WorkThreadClient;
+  readonly turnClient?: WorkTurnClient;
+  readonly threads?: ReadonlyArray<WorkThread>;
+  readonly navigationRows?: ReadonlyArray<ChatThreadNavigationItem>;
+  readonly changeRevision?: number;
+  readonly hostId?: import("@octant/contracts/host").HostId;
+  readonly onRefreshThreads?: () => void;
   readonly researchClient?: WorkResearchClient;
   readonly createStarterArtifactAvailable: boolean;
   readonly createThreadAvailable: boolean;
@@ -4167,6 +4544,32 @@ function WorkProjectOverviewSlot(props: {
       <Suspense fallback={<OctantEmpty state="loading" title="Loading workspace" />}>
         <WorkOverview
           projectId={props.projectId}
+          {...(props.threadClient?.readCoordinator === undefined
+            ? {}
+            : {
+                coordinator: (
+                  <Suspense fallback={null}>
+                    <WorkProjectCoordinator
+                      client={props.threadClient}
+                      {...(props.turnClient === undefined ? {} : { turnClient: props.turnClient })}
+                      {...(props.hostId === undefined ? {} : { hostId: props.hostId })}
+                      {...(props.changeRevision === undefined
+                        ? {}
+                        : { changeRevision: props.changeRevision })}
+                      {...(props.navigationRows === undefined
+                        ? {}
+                        : { navigationRows: props.navigationRows })}
+                      onOpenThread={(threadId) => props.onOpenThread?.(String(threadId))}
+                      {...(props.onRefreshThreads === undefined
+                        ? {}
+                        : { onRefreshThreads: props.onRefreshThreads })}
+                      projectId={props.projectId}
+                      providerGroups={props.providerGroups}
+                      threads={props.threads ?? []}
+                    />
+                  </Suspense>
+                ),
+              })}
           {...(props.researchClient === undefined
             ? {}
             : {
@@ -4240,10 +4643,10 @@ function draftAutoReview(props: WorkspaceViewProps): {
 }
 
 /** Why the host did not link or unlink an issue, in the person's words. */
-function issueLinkRefusalMessage(reason: CodeThreadIssueLinkRefusal): string {
+function issueLinkRefusalMessage(reason: CodeThreadIssueLinkRefusal, host?: string): string {
   switch (reason) {
     case "invalid-reference":
-      return "Type #12, owner/repo#12 or a Linear identifier such as ENG-12.";
+      return "Type #12, owner/repo#12, an issue link or a Linear identifier such as ENG-12.";
     case "not-found":
       return "Linear has no issue with that identifier.";
     case "too-many":
@@ -4252,6 +4655,10 @@ function issueLinkRefusalMessage(reason: CodeThreadIssueLinkRefusal): string {
       return "That issue is not linked to this thread.";
     case "linear-unavailable":
       return "Linear could not be reached. Check Settings › Integrations.";
+    case "github-signed-out":
+      return host === undefined
+        ? "No GitHub sign-in reaches this Project's remote. If it is on GitHub Enterprise, run gh auth login --hostname with its address, then link again."
+        : `Not signed in to ${host}. Run gh auth login --hostname ${host}, then link again.`;
   }
 }
 
@@ -4361,6 +4768,7 @@ function SubagentTab(props: {
         {...(tab.mode !== "code" || view.onReviewSubagentChanges === undefined
           ? {}
           : { onReviewChanges: view.onReviewSubagentChanges })}
+        {...(view.nativeHarnessClient === undefined ? {} : { requests: view.nativeHarnessClient })}
       />
     </Suspense>
   );

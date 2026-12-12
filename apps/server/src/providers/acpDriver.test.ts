@@ -2661,9 +2661,21 @@ describe.each(profiles)("ACP provider driver ($displayName)", (profile) => {
           await Effect.runPromise(
             connection.start({ sessionId, modelId, executionPolicy: "approval-gated" }),
           );
+          const asked: ProviderRuntimeEvent[] = [];
+          const events = await Effect.runPromise(
+            connection.subscribe.pipe(Effect.provideService(Scope.Scope, scope)),
+          );
+          Effect.runFork(
+            Stream.runForEach(events, (event) => Effect.sync(() => asked.push(event))),
+          );
+          await Effect.runPromise(Effect.sleep("1 millis"));
           client.request(permissionRequest("permission-always", "tool-1", allowAlwaysOptions));
           await Effect.runPromise(Effect.sleep("1 millis"));
+          const request = asked.find((event) => event.kind === "approval-request");
           return {
+            ...(request?.kind === "approval-request" && request.sessionAnswer !== undefined
+              ? { sessionAnswer: request.sessionAnswer }
+              : {}),
             connection,
             sessionId,
             requestId: "request-1",
@@ -3233,6 +3245,63 @@ describe("ACP provider driver profile quirks", () => {
       ),
     );
   });
+
+  it.each([undefined, "Run only the web tests."])(
+    "delivers a denial whether or not its reason can be (reason %s), and says a reason was not delivered when the runtime takes none",
+    async (reason) => {
+      const { driver, client } = fixture(vibe, { authentication: "subscription" });
+      const answered = await Effect.runPromise(
+        Effect.scoped(
+          Effect.gen(function* () {
+            const connection = yield* driver.acquire({ instanceId, projectRoot, mode: "code" });
+            yield* connection.start({ sessionId, modelId, executionPolicy: "approval-gated" });
+            const approvals: ProviderRuntimeEvent[] = [];
+            yield* Effect.forkScoped(
+              Stream.runForEach(yield* connection.subscribe, (event) =>
+                Effect.sync(() => {
+                  if (event.kind === "approval-request") approvals.push(event);
+                }),
+              ),
+            );
+            yield* Effect.sleep("1 millis");
+            client.request({
+              kind: "request",
+              id: "deny-with-reason",
+              method: "session/request_permission",
+              params: {
+                sessionId: "agent-session-1",
+                toolCall: { toolCallId: "call-1" },
+                options: [
+                  { optionId: "allow", name: "Allow", kind: "allow_once" },
+                  { optionId: "reject", name: "Reject", kind: "reject_once" },
+                ],
+              },
+            });
+            yield* Effect.sleep("5 millis");
+            const card = approvals[0];
+            if (card?.kind !== "approval-request") throw new Error("approval missing");
+            // No `allow_always` on offer, so nothing could be kept.
+            expect(card).not.toHaveProperty("sessionAnswer");
+            const result = yield* connection.answerApproval({
+              sessionId,
+              requestId: card.requestId,
+              approved: false,
+              ...(reason === undefined ? {} : { reason }),
+            });
+            yield* connection.stop(sessionId);
+            return result;
+          }),
+        ),
+      );
+      // ACP's permission answer carries an option and no text, so the answer
+      // claims no reason; the denial itself still reaches the agent.
+      expect(answered).toBeUndefined();
+      expect(client.respondPermission).toHaveBeenCalledExactlyOnceWith(
+        "deny-with-reason",
+        "reject",
+      );
+    },
+  );
 
   it("shows another ACP agent's unattributed subagent request at Guarded with honest text, refuses it on Deny, and fails it in Plan", async () => {
     const goose = acpProviderProfiles.goose;
@@ -5203,7 +5272,7 @@ it("asks Google Antigravity for each following session/list page with the cursor
   const listed = await Effect.runPromise(
     driver.nativeSessions?.list({ instanceId, projectRoot }) ?? Effect.die("no native sessions"),
   );
-  expect(listed.map((session) => session.nativeSessionId)).toEqual(["later"]);
+  expect(listed.sessions.map((session) => session.nativeSessionId)).toEqual(["later"]);
   expect(f.client.call).toHaveBeenCalledWith("session/list", {
     cwd: projectRoot,
     cursor: "page-2",
@@ -5273,6 +5342,14 @@ describe("Google Antigravity's allow-always offer without allow-once", () => {
       ),
     ).then(() => ({ client: f.client, offered }));
   };
+
+  it("says it can keep a call for the session only where it keeps one", async () => {
+    // Offered only `allow_always`, the session answer is the one allow there is.
+    const { offered } = await run("approval-gated", "current-session", () => Effect.void);
+    expect(offered.find((event) => event.kind === "approval-request")).toMatchObject({
+      sessionAnswer: "only",
+    });
+  });
 
   it("refuses it in Plan and never offers it as a question", async () => {
     const { client, offered } = await run("plan", "current-session", (connection) =>
@@ -5353,12 +5430,12 @@ describe("Google Antigravity's allow-always offer without allow-once", () => {
       {
         category: "unsupported",
         message:
-          "Google Antigravity only offers Always allow here. Approve it where approvals are kept for the session, at the computer or a Full device, or deny it.",
+          "Google Antigravity only offers Always allow here. Choose Allow for this session on a card that offers it, or deny it.",
       },
       {
         category: "unsupported",
         message:
-          "Google Antigravity only offers Always allow here. Approve it where approvals are kept for the session, at the computer or a Full device, or deny it.",
+          "Google Antigravity only offers Always allow here. Choose Allow for this session on a card that offers it, or deny it.",
       },
     ]);
   });

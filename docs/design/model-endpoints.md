@@ -2,7 +2,7 @@
 
 This is the current specification for the Settings pages that list bundled
 provider drivers and the model endpoints Octant calls itself.
-[DESIGN.md](../../DESIGN.md#settings-layout) owns the Settings kit these pages
+[DESIGN.md](../../DESIGN.md#settings-page) owns the Settings kit these pages
 are built from and the provider card on Providers & Models;
 [architecture](../architecture.md#providers) owns provider authority and
 credential boundaries. Update this specification with an approved change,
@@ -48,7 +48,13 @@ endpoint's page, and an h1 with the driver's name. It leads with Set up, a
 numbered list of steps (Find it on this host, for runtimes only; Add it to
 Octant or Add the endpoint; Turn it on; Sign in; Check the connection). Done
 steps carry a check. The current step carries one sentence, one action, and a
-polite live region where a refusal shows the host's reason with Try again.
+polite live region where a refusal shows the host's reason with Try again. A
+missing Claude Code or Codex's Find step offers **Install Claude Code** or
+**Install Codex**, with the sentence that says what runs and from where, and
+**Look again**; while it installs, "Installing Codex…" in the live region and
+**Stop**. Once the host finds it, the step adds it and switches it on
+([Provider runtimes: Installing a missing runtime](provider-runtimes.md#installing-a-missing-runtime)).
+Every other runtime still says to install it from its maker, then look again.
 Next comes the runtime's own Providers & Models card (an endpoint links to its
 Model endpoints page instead). Then come State (Available, Enabled, Signed in,
 and Ready, each in words with its dot), What it can do (Chat, Work, Code, and
@@ -461,23 +467,55 @@ The switch is the account's `artifactDelivery` field, changed only by the
 `set-claude-artifact-delivery` provider command and journaled as an ordinary
 `provider.instance-configuration-changed@1`. Creating an account or saving
 its configuration never sets it; a saved change to API-key or gateway authentication
-clears it. The provider route refuses the command from anything but this
-host's own window, and remote forwarding never admits provider commands. The
+clears it. The provider route and remote forwarding admit the command only from
+this host's own window or a Full person-paired device (journaled as that
+device), exposed in a paired browser under Computer settings › Providers;
+restricted, read-only, hub-introduced, and agent-grant sessions are refused. The
 command keeps the running runtime, its readiness, and its models, and reports
 the account's `nativeArtifacts` capability again at once; the driver reads
 the setting at every launch (one per turn) and every Artifact call. Each
 thread's own choice, its offer, and its controls are in [Canvas](canvas.md);
 the runtime and its launch in
-[Provider runtimes](provider-runtimes.md#claude-code); the authority and the
+[Provider runtimes](runtime-claude.md); the authority and the
 telemetry exception in
 [Architecture: security and authority](../architecture.md#security-and-authority).
 
-Under [Claude artifacts and Claude Design work as in Claude Code](decisions.md#claude-artifacts-and-claude-design-work-as-in-claude-code)
-(maintainer decision, 2026-11-16; designed, not built) the switch alone
+Under the Claude artifacts and Claude Design rule
+([Claude Code runtime](runtime-claude.md) and [Approval policies](approvals.md#approval-policies);
+maintainer decision, 2026-11-16) the switch alone
 offers the tool in the account's Work and Code threads, with every action so
 Claude Design works; the telemetry warning goes once the telemetry guard
 follows the person's provider telemetry switch outside Strict, and each account
-keeps its own switch ([several Claude accounts](provider-runtimes.md#claude-code)).
+keeps its own switch ([several Claude accounts](runtime-claude.md)).
+
+### Claude Code Mode
+
+A Claude account's details also carry **Enable Claude Code Mode**, off for
+every account until the person enables it (maintainer request, 2026-12-09). It
+opts the account's Work and Code threads outside Plan and Strict into Claude
+Code's experimental Code Mode on Claude Code 2.1.330 or later, without lifting
+Octant's telemetry guards. Under the switch a standing warning-tone notice says
+that Code Mode is experimental and may change or fall back to ordinary tools in
+any Claude Code release, that generated JavaScript runs in Claude's own process
+outside the command sandbox, and that resuming a Code Mode session with Code
+Mode off may fall back permanently to ordinary tools (Claude Code 2.1.339+) or
+require Code Mode to stay on in older releases. Turning the switch on opens a
+confirmation that repeats the warning, with Cancel focused; turning it off needs
+no confirmation.
+A gateway account cannot enable it ("Claude Code Mode does not work through a
+gateway account"), and an install whose probed version is older than 2.1.330
+disables enabling with the installed version named.
+
+The switch is the account's `codeMode` field, changed only by the
+`set-claude-code-mode` provider command and journaled as an ordinary
+`provider.instance-configuration-changed@1`. Creating an account or saving its
+configuration never sets it; a saved change to gateway authentication clears
+it. The provider route admits the host's own person (a local window or a device
+they paired at Full, journaled with that device's actor) and refuses narrower
+paired devices, hub-introduced devices, agent grants, and unproved pairings
+([Remote client authority](remote-client-authority.md#remote-client-authority-and-pairing)).
+The command keeps the running runtime, its readiness, and its models; the driver
+reads the setting at each launch ([Provider runtimes: Code Mode](runtime-claude.md#code-mode)).
 
 ### Add endpoint
 

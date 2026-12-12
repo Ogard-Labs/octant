@@ -14,7 +14,6 @@ import {
   decodeChatThread,
   decodeChatThreadId,
   decodeChatTurnId,
-  decodeCodeOperationEventFrame,
   decodeCodeOperationId,
   decodeCodeThread,
   decodeCodeThreadId,
@@ -24,6 +23,7 @@ import {
   decodeWorkTurnId,
   decodeWorkTurnRequestId,
   UtcTimestamp,
+  WorkAccess,
   type AgentRun,
   type AgentRunAuthority,
   type AgentRunCommandResult,
@@ -38,6 +38,7 @@ import {
   type CodeOperationResult,
   type CodeThread,
   type CodeThreadId,
+  type ProviderExecutionPolicy,
   type UsageResumeRecord,
   type UsageResumeSettled,
   type WindowId,
@@ -46,6 +47,7 @@ import {
   type WorkTurnLookupResult,
   type WorkTurnState,
 } from "@octant/contracts";
+import { decodeCodeOperationEventFrame } from "@octant/contracts/code-operation-events";
 import { effectiveAgentRunExecutionTarget } from "@octant/domain";
 import { LOCAL_HOST_ID } from "@octant/contracts/host";
 import type { ChatServiceExecutionContext } from "../chat/chatService";
@@ -112,7 +114,7 @@ export interface UsageResumePortDependencies {
     readonly startFirstTurn: (
       windowId: WindowId,
       input: unknown,
-      options?: { readonly limitRecovery?: boolean },
+      options?: { readonly limitRecovery?: boolean; readonly accessCeiling?: WorkAccess },
     ) => Promise<WorkTurnLookupResult>;
     /**
      * The live Work projection is kept in memory rather than rebuilt from a
@@ -287,6 +289,36 @@ function chatPort(deps: UsageResumePortDependencies): UsageResumeModePort {
   };
 }
 
+const decodeWorkAccess = Schema.decodeUnknownOption(WorkAccess);
+
+/**
+ * The level a Work continuation is held to, when the stopped turn was held
+ * apart from its thread: its acceptance journaled the level only then (a
+ * routine's own level, a goal-loop round's or a delegation's ceiling that
+ * moved it off the thread's). The turn path clamps it to the thread's level
+ * as it stands. A turn that followed its thread journals none, and its
+ * continuation follows the thread as the next turn would; so does a held turn
+ * stopped before the level was journaled. A level that cannot be read holds
+ * the continuation at Ask first.
+ */
+function heldWorkTurnLevel(
+  deps: UsageResumePortDependencies,
+  requestId: string,
+): WorkAccess | undefined {
+  const accepted = deps.journal
+    .replayAggregate({
+      aggregateType: "work-turn",
+      aggregateId: requestId,
+      afterVersion: 0,
+      limit: 1,
+    })
+    .find((event) => event.eventName === "work.turn-accepted@1");
+  const payload = accepted?.payload;
+  if (typeof payload !== "object" || payload === null || !("access" in payload)) return undefined;
+  const access = decodeWorkAccess(payload.access);
+  return access._tag === "Some" ? access.value : "ask-first";
+}
+
 function workPort(deps: UsageResumePortDependencies): UsageResumeModePort {
   const stoppedTurn = (record: UsageResumeRecord) =>
     deps.work.listTurns(decodeWorkThreadId(record.threadId)).at(-1);
@@ -343,6 +375,7 @@ function workPort(deps: UsageResumePortDependencies): UsageResumeModePort {
       if (thread === undefined || turn === undefined || thread.bindingRevisionId === undefined) {
         return refused("The thread's recorded stop is unavailable.");
       }
+      const held = heldWorkTurnLevel(deps, String(turn.requestId));
       try {
         const result = await deps.work.startFirstTurn(
           scopeId,
@@ -365,7 +398,11 @@ function workPort(deps: UsageResumePortDependencies): UsageResumeModePort {
               modelId: thread.modelId,
             },
           },
-          { limitRecovery: true },
+          // A held turn's continuation is held under its level, which the
+          // turn path clamps to the thread's level as it stands now.
+          held === undefined
+            ? { limitRecovery: true }
+            : { limitRecovery: true, accessCeiling: held },
         );
         return result.kind === "accepted"
           ? { kind: "dispatched" }
@@ -419,6 +456,46 @@ function workPort(deps: UsageResumePortDependencies): UsageResumeModePort {
  * The provider-turn tail a Code thread recorded on the operation aggregate —
  * the journaled stop the opt-in binds to, re-read at fire time.
  */
+/**
+ * What a Code continuation is held to, when the stopped turn was held apart
+ * from its thread: its start journaled the Auto it ran with only then (a
+ * level chosen for one message, a routine's own level or Auto). The
+ * continuation runs at no higher level than that turn's, clamped to the
+ * thread's grant as it stands, and without Auto the turn lacked. A turn that
+ * followed its thread journals no fact, and its continuation follows the
+ * thread as the next turn would; so does a held turn stopped before the fact
+ * was journaled. A held start with no level holds it at Ask first; a start
+ * that cannot be decoded throws, so the resume settles failed and sends
+ * nothing, as the stop's own reader already does for an unreadable stream.
+ */
+function heldCodeTurn(
+  deps: UsageResumePortDependencies,
+  operationId: string,
+):
+  | {
+      readonly executionPolicy: ProviderExecutionPolicy;
+      readonly autoApprove: boolean;
+    }
+  | undefined {
+  const first = deps.journal.replayAggregate({
+    aggregateType: "code-operation",
+    aggregateId: operationId,
+    afterVersion: 0,
+    limit: 256,
+  });
+  for (const committed of first) {
+    if (committed.eventName !== "code.operation-event-recorded@1") continue;
+    const frame = decodeCodeOperationEventFrame(committed.payload);
+    if (frame.event.kind !== "conversation-turn-started") continue;
+    if (frame.event.autoApprove === undefined) return undefined;
+    return {
+      executionPolicy: frame.event.executionPolicy ?? "approval-gated",
+      autoApprove: frame.event.autoApprove,
+    };
+  }
+  return undefined;
+}
+
 const codeStoppedTurnState = (
   deps: UsageResumePortDependencies,
   operationId: string,
@@ -528,6 +605,7 @@ function codePort(deps: UsageResumePortDependencies): UsageResumeModePort {
           return refused("The recorded stop's preserved prompt is unavailable.");
         }
         const prompt = await deps.code.stageEvidence(scopeId, threadId, text);
+        const held = heldCodeTurn(deps, record.turnId);
         const result = await deps.code.executeOperation(
           scopeId,
           {
@@ -537,8 +615,11 @@ function codePort(deps: UsageResumePortDependencies): UsageResumeModePort {
             checkoutId: thread.checkoutId,
             sessionId: decodeProviderSessionId(deps.uuid()),
             prompt,
+            ...(held === undefined ? {} : { executionPolicy: held.executionPolicy }),
           },
-          { limitRecovery: true },
+          held === undefined
+            ? { limitRecovery: true }
+            : { limitRecovery: true, continuesHeldTurn: { autoApprove: held.autoApprove } },
         );
         return result.kind === "provider-turn-state" &&
           (result.state === "running" || result.state === "waiting" || result.state === "completed")

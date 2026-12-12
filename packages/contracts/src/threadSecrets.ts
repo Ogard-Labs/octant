@@ -70,7 +70,7 @@ export const ThreadSecretLifetime = Schema.Literals([
 ]);
 export type ThreadSecretLifetime = typeof ThreadSecretLifetime.Type;
 /** What the agent asks for. The host decides what it becomes. */
-export const ThreadSecretRequestedDelivery = Schema.Literals(["handle", "file"]);
+export const ThreadSecretRequestedDelivery = Schema.Literals(["environment", "file", "handle"]);
 export type ThreadSecretRequestedDelivery = typeof ThreadSecretRequestedDelivery.Type;
 export const ThreadSecretDelivery = Schema.Literals([
   "handle",
@@ -79,6 +79,17 @@ export const ThreadSecretDelivery = Schema.Literals([
   "each-use",
 ]);
 export type ThreadSecretDelivery = typeof ThreadSecretDelivery.Type;
+/**
+ * What the host will use a handle's value for. The card says it in the host's
+ * own words, and only a consumer for the same purpose may redeem the handle,
+ * so a value the person typed for one thing is never spent on another.
+ */
+export const ThreadSecretPurpose = Schema.Literals([
+  "webhook-signing-secret",
+  "browser-type-secret",
+  "computer-type-secret",
+]);
+export type ThreadSecretPurpose = typeof ThreadSecretPurpose.Type;
 export const ThreadSecretFailure = Schema.Literals([
   "declined",
   "expired",
@@ -91,6 +102,8 @@ export const ThreadSecretFailure = Schema.Literals([
   "refused-by-strict",
   "lifetime-not-offered",
   "unsupported-mode",
+  "other-purpose",
+  "origin-mismatch",
 ]);
 export type ThreadSecretFailure = typeof ThreadSecretFailure.Type;
 
@@ -174,11 +187,19 @@ export const ThreadSecretRequestInput = Schema.Struct({
     ),
   ),
   delivery: Schema.optional(ThreadSecretRequestedDelivery),
+  /** A value asked for a purpose is a handle: no file or variable ever holds it. */
+  purpose: Schema.optional(ThreadSecretPurpose),
   /** Asking again with the same key returns the same card and the same answer. */
   clientRequestId: Schema.optional(
     Schema.Trimmed.check(Schema.isNonEmpty(), Schema.isMaxLength(128)),
   ),
-});
+}).check(
+  Schema.makeFilter(
+    (input) =>
+      input.purpose === undefined || input.delivery === undefined || input.delivery === "handle",
+    { message: "A secret asked for a purpose is given as a handle." },
+  ),
+);
 export type ThreadSecretRequestInput = typeof ThreadSecretRequestInput.Type;
 
 /** Short enough that whoever approves the command sees all of it. */
@@ -302,6 +323,11 @@ export const ThreadSecretRequestCard = Schema.Struct({
     ThreadSecretSetupUrl.check(Schema.makeFilter((value) => new URL(value).href === value)),
   ),
   delivery: ThreadSecretRequestedDelivery,
+  purpose: Schema.optional(ThreadSecretPurpose),
+  /** Exact http(s) origin resolved by the host for a browser-type-secret handle. */
+  targetOrigin: Schema.optional(
+    ThreadSecretSetupUrl.check(Schema.makeFilter((value) => new URL(value).origin === value)),
+  ),
   /** Always at least one: a request with no named fields has one, under its own name. */
   fields: Schema.Array(
     Schema.Struct({
