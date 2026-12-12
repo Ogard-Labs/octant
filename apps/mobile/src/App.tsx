@@ -22,6 +22,7 @@ import { resolveMobileMockScenario, type MobileMockScenario } from "./dev/mobile
 import { MobileDeepLinkCapture } from "./navigation/mobileDeepLinkCapture";
 import type {
   MobileComputersDeepLinkTarget,
+  MobilePromptLinkTarget,
   MobileQuickActionTarget,
 } from "./notifications/deepLinks";
 import { RootNavigator } from "./navigation/RootNavigator";
@@ -40,6 +41,7 @@ function AppShell(props: {
   readonly pendingDeepLinkRow?: MobileInboxRow | undefined;
   readonly pendingComputersLink?: MobileComputersDeepLinkTarget | undefined;
   readonly pendingQuickAction?: MobileQuickActionTarget | undefined;
+  readonly pendingPromptLink?: MobilePromptLinkTarget | undefined;
   readonly pendingShareSignal?: number | undefined;
   readonly onShareSignalConsumed?: (() => void) | undefined;
 }) {
@@ -136,6 +138,9 @@ function AppShell(props: {
           {...(props.pendingQuickAction === undefined
             ? {}
             : { pendingQuickAction: props.pendingQuickAction })}
+          {...(props.pendingPromptLink === undefined
+            ? {}
+            : { pendingPromptLink: props.pendingPromptLink })}
           {...(props.pendingShareSignal === undefined
             ? {}
             : { pendingShareSignal: props.pendingShareSignal })}
@@ -196,6 +201,7 @@ export default function App() {
           pendingQuickAction,
           pendingShareSignal,
           onShareSignalConsumed,
+          pendingPromptLink,
         ) => (
           <AppVaultGate authenticator={authenticator}>
             <MobileSessionProvider>
@@ -205,6 +211,7 @@ export default function App() {
                 {...(pendingDeepLinkRow === undefined ? {} : { pendingDeepLinkRow })}
                 {...(pendingComputersLink === undefined ? {} : { pendingComputersLink })}
                 {...(pendingQuickAction === undefined ? {} : { pendingQuickAction })}
+                {...(pendingPromptLink === undefined ? {} : { pendingPromptLink })}
                 {...(pendingShareSignal === undefined ? {} : { pendingShareSignal })}
               />
             </MobileSessionProvider>

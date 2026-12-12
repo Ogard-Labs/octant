@@ -1,11 +1,20 @@
-import { useMemo, useState } from "react";
-import { Image, Pressable, StyleSheet, View } from "react-native";
-import type { MobileAttachmentPictureTarget, MobileRemoteTransport } from "@octant/client-runtime";
+import { useCallback, useMemo, useRef, useState } from "react";
+import { Alert, Image, Pressable, StyleSheet, View } from "react-native";
+import {
+  loadMobileSentAttachmentPreview,
+  type MobileAttachmentPictureTarget,
+  type MobileRemoteTransport,
+} from "@octant/client-runtime";
 import { radii, space, typography, useTheme } from "../../../design-system";
 import { MOBILE_COPY } from "../../copy";
+import {
+  handleFilePreviewRead,
+  type ImagePreviewModalState,
+} from "../../surfaces/presentFilePreview";
 import { Icon } from "../../ui/Icon";
 import { Text } from "../../ui/Text";
 import { ImagePreviewModal } from "../../ui/ImagePreviewModal";
+import { useWhileHere } from "../../ui/useWhileHere";
 import { attachmentHasPicture, useAttachmentPicture } from "./attachmentPictures";
 
 /** What a thread recorded for a file sent with a message, in any mode. */
@@ -43,7 +52,36 @@ export function SentAttachments(props: {
   readonly source: SentAttachmentSource | undefined;
 }) {
   const { colors } = useTheme();
+  const whileHere = useWhileHere();
   const [opened, setOpened] = useState<SentAttachment | undefined>(undefined);
+  const [previewImage, setPreviewImage] = useState<ImagePreviewModalState | undefined>(undefined);
+  const openingFileRef = useRef(false);
+  const openFile = useCallback(
+    async (attachment: SentAttachment) => {
+      const current = props.source;
+      if (current?.transport === undefined || openingFileRef.current) return;
+      openingFileRef.current = true;
+      try {
+        const read = await loadMobileSentAttachmentPreview({
+          transport: current.transport,
+          mode: current.mode,
+          threadId: current.threadId,
+          attachmentId: attachment.id,
+          displayName: attachment.displayName,
+          mediaType: attachment.mediaType,
+          byteLength: attachment.byteLength,
+          digest: attachment.digest,
+        });
+        await handleFilePreviewRead(read, {
+          onImage: (shown) => whileHere(() => setPreviewImage(shown))(),
+          onError: (message) => whileHere(() => Alert.alert(attachment.displayName, message))(),
+        });
+      } finally {
+        openingFileRef.current = false;
+      }
+    },
+    [props.source, whileHere],
+  );
   const styles = useMemo(
     () =>
       StyleSheet.create({
@@ -102,6 +140,11 @@ export function SentAttachments(props: {
           attachment={attachment}
           key={attachment.id}
           onOpen={() => setOpened(attachment)}
+          onOpenFile={
+            source?.transport !== undefined && source.mode !== "code"
+              ? () => void openFile(attachment)
+              : undefined
+          }
           styles={styles}
           target={targetOf(attachment)}
           tint={colors.textTertiary}
@@ -114,6 +157,12 @@ export function SentAttachments(props: {
         target={opened === undefined ? undefined : targetOf(opened)}
         transport={source?.transport}
       />
+      <ImagePreviewModal
+        onClose={() => setPreviewImage(undefined)}
+        title={previewImage?.title ?? ""}
+        uri={previewImage?.uri}
+        visible={previewImage !== undefined}
+      />
     </View>
   );
 }
@@ -123,6 +172,7 @@ function SentAttachmentTile(props: {
   readonly target: MobileAttachmentPictureTarget | undefined;
   readonly transport: MobileRemoteTransport | undefined;
   readonly onOpen: () => void;
+  readonly onOpenFile?: (() => void) | undefined;
   readonly tint: string;
   readonly styles: {
     readonly chip: object;
@@ -135,12 +185,8 @@ function SentAttachmentTile(props: {
   const { attachment, styles } = props;
   const picture = useAttachmentPicture(props.transport, props.target, "small");
   if (picture.kind === "none") {
-    return (
-      <View
-        accessibilityLabel={`${MOBILE_COPY.attachmentLabel}: ${attachment.displayName}`}
-        style={styles.chip}
-        testID={`mobile-attachment-${attachment.id}`}
-      >
+    const content = (
+      <>
         <Icon
           color={props.tint}
           name={attachment.mediaType.startsWith("image/") ? "image-outline" : "document-outline"}
@@ -149,6 +195,28 @@ function SentAttachmentTile(props: {
         <Text numberOfLines={1} style={styles.chipLabel}>
           {attachment.displayName}
         </Text>
+      </>
+    );
+    if (props.onOpenFile !== undefined) {
+      return (
+        <Pressable
+          accessibilityLabel={MOBILE_COPY.attachmentPreview(attachment.displayName)}
+          accessibilityRole="button"
+          onPress={props.onOpenFile}
+          style={({ pressed }) => [styles.chip, pressed ? styles.pressed : null]}
+          testID={`mobile-attachment-${attachment.id}`}
+        >
+          {content}
+        </Pressable>
+      );
+    }
+    return (
+      <View
+        accessibilityLabel={`${MOBILE_COPY.attachmentLabel}: ${attachment.displayName}`}
+        style={styles.chip}
+        testID={`mobile-attachment-${attachment.id}`}
+      >
+        {content}
       </View>
     );
   }

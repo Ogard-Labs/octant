@@ -1,10 +1,12 @@
 import { useEffect, useMemo, useState } from "react";
+import * as Clipboard from "expo-clipboard";
 import type { CodeNewThreadWorkspace } from "@octant/contracts";
 import { Pressable, ScrollView, StyleSheet, View } from "react-native";
 import { Text } from "../ui/Text";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { radii, space, typography, useTheme } from "../../design-system";
 import { MOBILE_COPY } from "../copy";
+import { buildMobilePromptDeepLink } from "../notifications/deepLinks";
 import { ScreenBody } from "../navigation/ScreenBody";
 import { ScreenHeader } from "../navigation/ScreenHeader";
 import { StageHeaderBar, type StageBarControls } from "../navigation/StageHeaderBar";
@@ -64,6 +66,7 @@ function placeholderFor(mode: MobileCreateMode): string {
 export function NewThreadScreen(props: { readonly stageBar?: StageBarControls | undefined }) {
   const page = useNewThreadPage();
   const { colors } = useTheme();
+  const [linkCopied, setLinkCopied] = useState(false);
   const insets = useSafeAreaInsets();
   const { takesKeyboard } = page;
   const [autoFocus] = useState(takesKeyboard);
@@ -321,6 +324,44 @@ export function NewThreadScreen(props: { readonly stageBar?: StageBarControls | 
                 </Pressable>
               </View>
             )}
+            {page.draftNotice === undefined ? null : (
+              <Text style={styles.contextText} testID="mobile-new-thread-draft-notice">
+                {page.draftNotice}
+              </Text>
+            )}
+            {page.prompt.trim().length > 0 ? (
+              <Pressable
+                accessibilityRole="button"
+                hitSlop={8}
+                onPress={() => {
+                  const url = buildMobilePromptDeepLink({
+                    mode: page.mode,
+                    prompt: page.prompt,
+                    ...(page.selectedProjectId !== undefined &&
+                    page.selectedProjectId !== "__octant_no_project__"
+                      ? { projectId: page.selectedProjectId }
+                      : {}),
+                  });
+                  void Clipboard.setStringAsync(url)
+                    .then(() => {
+                      setLinkCopied(true);
+                      setTimeout(() => setLinkCopied(false), 1_500);
+                    })
+                    .catch(() => undefined);
+                }}
+                style={styles.source}
+                testID="mobile-new-thread-copy-prompt-link"
+              >
+                <Icon
+                  color={colors.textSecondary}
+                  name={linkCopied ? "checkmark" : "link-outline"}
+                  size={15}
+                />
+                <Text style={styles.contextText}>
+                  {linkCopied ? "Prompt link copied" : "Copy prompt link"}
+                </Text>
+              </Pressable>
+            ) : null}
             {page.error === undefined ? null : (
               <Text selectable style={styles.error}>
                 {page.error}

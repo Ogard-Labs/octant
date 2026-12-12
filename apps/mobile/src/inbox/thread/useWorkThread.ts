@@ -3,9 +3,11 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import {
   loadMobileWorkThread,
   loadMobileWorkTranscript,
+  MobileInboxFailure,
   sendMobileWorkTurn,
 } from "@octant/client-runtime";
 import type { WorkThread, WorkTurnState } from "@octant/contracts";
+import { parkedStopReleased } from "@octant/domain";
 import { runLoad, runMutation } from "./runMutation";
 import type { RefreshOptions, ThreadHookInput } from "./threadTypes";
 import { useThreadAttachments } from "./useThreadAttachments";
@@ -34,6 +36,7 @@ export function useWorkThread(input: ThreadHookInput) {
   const lastMetadataReadAtRef = useRef(0);
   const lastTurnsSignatureRef = useRef<string | undefined>(undefined);
   const [turns, setTurns] = useState<ReadonlyArray<WorkTurnState> | undefined>();
+  const [toolsChanged, setToolsChanged] = useState(false);
   const attachments = useThreadAttachments("work", input);
 
   useEffect(() => {
@@ -42,6 +45,7 @@ export function useWorkThread(input: ThreadHookInput) {
     lastTurnsSignatureRef.current = undefined;
     setThread(undefined);
     setTurns(undefined);
+    setToolsChanged(false);
   }, [identity]);
 
   const refresh = useCallback(
@@ -105,7 +109,7 @@ export function useWorkThread(input: ThreadHookInput) {
     [enabled, guard, identity, threadId, transport, ui],
   );
 
-  const sendFollowUp = async () => {
+  const sendFollowUp = async (options?: { readonly toolCatalogHandoff?: boolean }) => {
     const typedClaim = typedClaimFor(input.typedScope, prompt);
     if (!enabled || transport === undefined || identity === undefined || threadId === undefined) {
       return;
@@ -115,26 +119,39 @@ export function useWorkThread(input: ThreadHookInput) {
       ui.setError(followUp.message);
       return;
     }
+    setToolsChanged(false);
     return runMutation({
       guard,
       identity,
       gate,
       ui,
       failure: "Follow-up failed.",
-      run: () =>
-        sendMobileWorkTurn({
-          transport,
-          thread: followUp.thread,
-          prompt,
-          ...typedClaim,
-          attachmentIds: attachments.pending.map((attachment) => attachment.id),
-          ...(input.fileMentionPaths === undefined || input.fileMentionPaths.length === 0
-            ? {}
-            : { fileMentionPaths: input.fileMentionPaths }),
-        }),
+      run: async () => {
+        try {
+          return await sendMobileWorkTurn({
+            transport,
+            thread: followUp.thread,
+            prompt,
+            ...typedClaim,
+            attachmentIds: attachments.pending.map((attachment) => attachment.id),
+            ...(input.fileMentionPaths === undefined || input.fileMentionPaths.length === 0
+              ? {}
+              : { fileMentionPaths: input.fileMentionPaths }),
+            ...(options?.toolCatalogHandoff === true ? { toolCatalogHandoff: true } : {}),
+          });
+        } catch (cause) {
+          if (cause instanceof MobileInboxFailure && cause.category === "tools-changed") {
+            setToolsChanged(true);
+            return undefined;
+          }
+          throw cause;
+        }
+      },
       onDone: (turn) => {
+        if (turn === undefined) return;
         setTurns((current) => [...(current ?? []), turn]);
         setPrompt("");
+        setToolsChanged(false);
         attachments.sent();
       },
     });
@@ -143,9 +160,16 @@ export function useWorkThread(input: ThreadHookInput) {
   return {
     thread,
     turns,
+    toolsChanged,
     live: (turns ?? []).some(
       (turn) =>
-        turn.status === "accepted" || turn.status === "running" || turn.status === "waiting",
+        turn.status === "accepted" ||
+        turn.status === "running" ||
+        (turn.status === "waiting" &&
+          !(
+            turn.failure?.usageLimit !== undefined &&
+            parkedStopReleased(thread ?? {}, String(turn.turnId))
+          )),
     ),
     refresh,
     sendFollowUp,

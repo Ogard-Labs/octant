@@ -7,13 +7,19 @@ import { ThemeProvider } from "../../../design-system/theme";
 import { forgetAttachmentPictures } from "./attachmentPictures";
 import { SentAttachments, type SentAttachment } from "./SentAttachments";
 
-const read = vi.hoisted(() => {
+const { read, loadAttachment, present } = vi.hoisted(() => {
   Object.assign(globalThis, { __DEV__: true, IS_REACT_ACT_ENVIRONMENT: true });
-  return vi.fn();
+  return { read: vi.fn(), loadAttachment: vi.fn(), present: vi.fn(async () => undefined) };
 });
 vi.mock("react-native", () => vi.importActual("react-native-web"));
 vi.mock("@expo/vector-icons", () => ({ Ionicons: () => null }));
-vi.mock("@octant/client-runtime", () => ({ readMobileAttachmentPicture: read }));
+vi.mock("@octant/client-runtime", () => ({
+  readMobileAttachmentPicture: read,
+  loadMobileSentAttachmentPreview: loadAttachment,
+}));
+vi.mock("../../surfaces/presentFilePreview", () => ({
+  handleFilePreviewRead: present,
+}));
 vi.mock("../../../design-system", async () => ({
   ...(await import("../../../design-system/theme")),
   ...(await import("../../../design-system/tokens")),
@@ -124,4 +130,27 @@ it("names every file where nothing can be read, and asks no computer", async () 
   await show([screenshot], undefined);
   expect(seen("mobile-attachment-a1")?.textContent).toBe("error.png");
   expect(read).not.toHaveBeenCalled();
+});
+
+it("downloads and previews a non-image PDF attachment when tapped", async () => {
+  loadAttachment.mockResolvedValueOnce({
+    status: "ready-bytes",
+    fileName: "notes.pdf",
+    mediaType: "application/pdf",
+    bytes: new Uint8Array([37, 80, 68, 70]),
+  });
+  await show([notes], source);
+  await act(async () => {
+    seen("mobile-attachment-a2")?.click();
+    await Promise.resolve();
+  });
+  expect(loadAttachment).toHaveBeenCalledWith(
+    expect.objectContaining({
+      mode: "work",
+      threadId: "thread-1",
+      attachmentId: "a2",
+      displayName: "notes.pdf",
+    }),
+  );
+  expect(present).toHaveBeenCalledTimes(1);
 });

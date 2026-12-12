@@ -1,7 +1,9 @@
 import { Fragment, useMemo, useRef, type ReactElement } from "react";
+import * as Clipboard from "expo-clipboard";
 import { StyleSheet, View } from "react-native";
 import { Text } from "../../ui/Text";
 import { Icon } from "../../ui/Icon";
+import { buildMobilePromptDeepLink } from "../../notifications/deepLinks";
 import {
   chatAttemptStatusLabel,
   mobileChatMessages,
@@ -393,6 +395,21 @@ export function useThreadTranscriptRows(
             )}
             <MessageBubble
               at={turn.acceptedAt}
+              extraActions={[
+                {
+                  id: "copy-prompt-link",
+                  label: "Copy prompt link",
+                  icon: "link-outline",
+                  onPress: () =>
+                    void Clipboard.setStringAsync(
+                      buildMobilePromptDeepLink({
+                        mode: "work",
+                        prompt: turn.prompt,
+                        projectId: String(turn.projectId),
+                      }),
+                    ),
+                },
+              ]}
               replyDetail={replyDetail}
               body={turn.prompt}
               role="user"
@@ -411,6 +428,9 @@ export function useThreadTranscriptRows(
               <MessageBubble
                 {...(turn.status === "completed" ? { at: turn.updatedAt } : {})}
                 actionRow={index === workTurns.length - 1}
+                {...(stableOpenCitedFile === undefined
+                  ? {}
+                  : { onOpenCitedFile: stableOpenCitedFile })}
                 replyDetail={replyDetail}
                 body={turn.response}
                 role="assistant"
@@ -467,6 +487,17 @@ export function useThreadTranscriptRows(
             {turn.prompt.length === 0 ? null : (
               <MessageBubble
                 at={turn.startedAt}
+                extraActions={[
+                  {
+                    id: "copy-prompt-link",
+                    label: "Copy prompt link",
+                    icon: "link-outline",
+                    onPress: () =>
+                      void Clipboard.setStringAsync(
+                        buildMobilePromptDeepLink({ mode: "code", prompt: turn.prompt }),
+                      ),
+                  },
+                ]}
                 replyDetail={replyDetail}
                 body={turn.prompt}
                 role="user"
@@ -601,7 +632,27 @@ export function useThreadTranscriptRows(
           break;
         }
       }
+      const fallbackByContentId = new Map<string, string>();
+      if (view.routeDecisions !== undefined && view.routeDecisions.length > 0) {
+        const decisionByTurnId = new Map(
+          view.routeDecisions.map((entry) => [String(entry.turnId), entry.decision]),
+        );
+        for (const turn of view.turns) {
+          const decision = decisionByTurnId.get(String(turn.id));
+          if (decision?.kind === "selected" && decision.selectionKind === "fallback") {
+            const latestAttempt = turn.attempts.at(-1);
+            const firstResponse = latestAttempt?.responseRefs[0];
+            if (firstResponse !== undefined) {
+              fallbackByContentId.set(
+                String(firstResponse.contentId),
+                `Fallback route · ${String(decision.selectedCandidate.modelId)} — ${decision.reason}`,
+              );
+            }
+          }
+        }
+      }
       messages.forEach(({ content, targets }, index) => {
+        const fallbackNote = fallbackByContentId.get(String(content.contentId));
         const isLastAssistant = index === lastAssistantIndex;
         const retryable = retryableAttempt;
         const showRetry =
@@ -646,22 +697,47 @@ export function useThreadTranscriptRows(
               body={content.body}
               role={content.role}
               actionRow={isLastAssistant}
+              {...(content.role === "assistant" && stableOpenCitedFile !== undefined
+                ? { onOpenCitedFile: stableOpenCitedFile }
+                : {})}
               testID={`mobile-message-${content.contentId}`}
               turnActions={turnActionsFor(targets)}
               {...(content.parts === undefined ? {} : { parts: content.parts })}
-              {...(showRetry
+              {...(content.role === "user"
                 ? {
                     extraActions: [
                       {
-                        id: "retry",
-                        label: `Retry ${chatAttemptStatusLabel(retryable.outcome).toLowerCase()}`,
-                        icon: "refresh-outline" as const,
-                        onPress: () => void chatActionsRef.current.retry(),
+                        id: "copy-prompt-link",
+                        label: "Copy prompt link",
+                        icon: "link-outline" as const,
+                        onPress: () =>
+                          void Clipboard.setStringAsync(
+                            buildMobilePromptDeepLink({ mode: "chat", prompt: content.body }),
+                          ),
                       },
                     ],
                   }
-                : {})}
+                : showRetry
+                  ? {
+                      extraActions: [
+                        {
+                          id: "retry",
+                          label: `Retry ${chatAttemptStatusLabel(retryable.outcome).toLowerCase()}`,
+                          icon: "refresh-outline" as const,
+                          onPress: () => void chatActionsRef.current.retry(),
+                        },
+                      ],
+                    }
+                  : {})}
             />
+            {fallbackNote === undefined ? null : (
+              <Text
+                style={styles.metaText}
+                testID={`mobile-chat-fallback-route-${String(content.contentId)}`}
+              >
+                {fallbackNote}
+              </Text>
+            )}
             {sentWith.length > 0 ? attachmentChips(sentWith, true) : null}
             {annotationsAfter.map((annotation, itemIndex) =>
               annotation.kind === "handoff" ? (

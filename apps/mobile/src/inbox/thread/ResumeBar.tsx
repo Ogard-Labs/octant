@@ -8,14 +8,19 @@ export interface ResumeOffer {
   readonly detail?: string;
   readonly actionLabel: string;
   readonly onPress: () => void;
+  readonly secondaryAction?: {
+    readonly label: string;
+    readonly onPress: () => void;
+  };
 }
 
 /**
- * A one-line notice with its one action, just above the composer. It carries a
+ * A one-line notice with its action(s), just above the composer. It carries a
  * stopped turn's way back over an empty composer: Resume or Retry for a Chat
- * turn, and for a Work or Code turn the provider stopped at a usage limit,
- * Resume when it resets (or the scheduled resume with Cancel). It also carries
- * the way back to the latest turns from an earlier page a search hit opened.
+ * turn, and for a Chat, Work, or Code turn the provider stopped at a usage
+ * limit, Resume when it resets (or the scheduled resume with Cancel) plus
+ * optional Snooze until reset / Resume now. It also carries tools-changed
+ * handoff and Jump to latest from an earlier search-hit page.
  */
 export function ResumeBar(props: { readonly offer: ResumeOffer; readonly busy: boolean }) {
   const { colors } = useTheme();
@@ -23,6 +28,7 @@ export function ResumeBar(props: { readonly offer: ResumeOffer; readonly busy: b
     bar: {
       flexDirection: "row",
       alignItems: "center",
+      flexWrap: "wrap",
       gap: space.sm,
       marginHorizontal: space.md,
       marginBottom: space.xs,
@@ -34,13 +40,18 @@ export function ResumeBar(props: { readonly offer: ResumeOffer; readonly busy: b
       borderColor: colors.glassStroke,
       backgroundColor: colors.glassFillThin,
     },
-    text: { flex: 1, gap: 1 },
+    text: { flex: 1, minWidth: 140, gap: 1 },
     label: {
       color: colors.textPrimary,
       fontSize: typography.detail.fontSize,
       fontWeight: "500",
     },
     detail: { color: colors.textSecondary, fontSize: typography.meta.fontSize },
+    actions: {
+      flexDirection: "row",
+      alignItems: "center",
+      gap: space.xs,
+    },
     action: {
       flexDirection: "row",
       alignItems: "center",
@@ -51,6 +62,11 @@ export function ResumeBar(props: { readonly offer: ResumeOffer; readonly busy: b
       backgroundColor: colors.control,
     },
     actionLabel: { color: colors.accent, fontSize: typography.detail.fontSize, fontWeight: "500" },
+    secondaryLabel: {
+      color: colors.textSecondary,
+      fontSize: typography.detail.fontSize,
+      fontWeight: "500",
+    },
   });
   return (
     <View style={styles.bar} testID="mobile-thread-resume-bar">
@@ -61,15 +77,31 @@ export function ResumeBar(props: { readonly offer: ResumeOffer; readonly busy: b
           <Text style={styles.detail}>{props.offer.detail}</Text>
         )}
       </View>
-      <Pressable
-        accessibilityRole="button"
-        disabled={props.busy}
-        onPress={props.offer.onPress}
-        style={({ pressed }) => [styles.action, pressed || props.busy ? { opacity: 0.6 } : null]}
-        testID="mobile-thread-resume-action"
-      >
-        <Text style={styles.actionLabel}>{props.offer.actionLabel}</Text>
-      </Pressable>
+      <View style={styles.actions}>
+        {props.offer.secondaryAction === undefined ? null : (
+          <Pressable
+            accessibilityRole="button"
+            disabled={props.busy}
+            onPress={props.offer.secondaryAction.onPress}
+            style={({ pressed }) => [
+              styles.action,
+              pressed || props.busy ? { opacity: 0.6 } : null,
+            ]}
+            testID="mobile-thread-resume-secondary-action"
+          >
+            <Text style={styles.secondaryLabel}>{props.offer.secondaryAction.label}</Text>
+          </Pressable>
+        )}
+        <Pressable
+          accessibilityRole="button"
+          disabled={props.busy}
+          onPress={props.offer.onPress}
+          style={({ pressed }) => [styles.action, pressed || props.busy ? { opacity: 0.6 } : null]}
+          testID="mobile-thread-resume-action"
+        >
+          <Text style={styles.actionLabel}>{props.offer.actionLabel}</Text>
+        </Pressable>
+      </View>
     </View>
   );
 }

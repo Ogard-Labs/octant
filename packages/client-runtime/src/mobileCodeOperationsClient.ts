@@ -174,6 +174,23 @@ export async function executeMobileCodeOperation(
       body: JSON.stringify(body),
     }),
   );
+  if (!response.ok) {
+    const parsed = (await response.json().catch(() => undefined)) as
+      | { readonly category?: unknown; readonly message?: unknown }
+      | undefined;
+    if (parsed?.category === "tools-changed") {
+      throw new MobileInboxFailure(
+        "tools-changed",
+        typeof parsed.message === "string" && parsed.message.length > 0
+          ? parsed.message
+          : "Tools changed since this session started.",
+      );
+    }
+    throw new MobileInboxFailure(
+      response.status === 403 ? "rejected" : "unavailable",
+      "Code operation failed over the remote session.",
+    );
+  }
   const result = await decodeJson(
     response,
     decodeHostAnswer(CodeOperationResult),
@@ -695,6 +712,8 @@ export async function sendMobileCodeTurn(input: {
   readonly attachmentIds?: ReadonlyArray<string>;
   /** Relative `@file` paths picked in the composer; the host classifies and reads them. */
   readonly fileMentionPaths?: ReadonlyArray<string>;
+  /** Explicitly starts a fresh provider session after an external tool catalog change. */
+  readonly toolCatalogHandoff?: boolean;
 }): Promise<Extract<CodeOperationResult, { readonly kind: "provider-turn-state" }>> {
   const prompt = input.prompt.trim();
   if (prompt.length === 0) {
@@ -737,6 +756,7 @@ export async function sendMobileCodeTurn(input: {
     ...(input.fileMentionPaths === undefined || input.fileMentionPaths.length === 0
       ? {}
       : { fileMentionPaths: [...input.fileMentionPaths] }),
+    ...(input.toolCatalogHandoff === true ? { toolCatalogHandoff: true } : {}),
   });
   if (started.kind !== "provider-turn-state") {
     throw new MobileInboxFailure("unavailable", "The host did not start the Code turn.");

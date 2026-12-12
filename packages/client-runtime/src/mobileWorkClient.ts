@@ -389,6 +389,8 @@ export async function sendMobileWorkTurn(input: {
   readonly attachmentIds?: ReadonlyArray<string>;
   /** Relative `@file` paths picked in the composer; the host classifies and reads them. */
   readonly fileMentionPaths?: ReadonlyArray<string>;
+  /** Explicitly starts a fresh provider session after an external tool catalog change. */
+  readonly toolCatalogHandoff?: boolean;
 }): Promise<WorkTurnState> {
   const prompt = input.prompt.trim();
   if (prompt.length === 0) {
@@ -424,18 +426,37 @@ export async function sendMobileWorkTurn(input: {
       ...(input.fileMentionPaths === undefined || input.fileMentionPaths.length === 0
         ? {}
         : { fileMentionPaths: [...input.fileMentionPaths] }),
+      ...(input.toolCatalogHandoff === true ? { toolCatalogHandoff: true } : {}),
     });
   } catch {
     throw new MobileInboxFailure("unavailable", "The Work turn could not be prepared.");
   }
+  const response = await postWithTypedClaim(command, (body) =>
+    input.transport.authenticatedFetch({
+      method: "POST",
+      path: "/api/work/turns",
+      body: JSON.stringify(body),
+    }),
+  );
+  if (!response.ok) {
+    const parsed = (await response.json().catch(() => undefined)) as
+      | { readonly category?: unknown; readonly message?: unknown }
+      | undefined;
+    if (parsed?.category === "tools-changed") {
+      throw new MobileInboxFailure(
+        "tools-changed",
+        typeof parsed.message === "string" && parsed.message.length > 0
+          ? parsed.message
+          : "Tools changed since this session started.",
+      );
+    }
+    throw new MobileInboxFailure(
+      response.status === 403 ? "rejected" : "unavailable",
+      "The Work turn could not be started on the host.",
+    );
+  }
   const result = await decodeJson(
-    await postWithTypedClaim(command, (body) =>
-      input.transport.authenticatedFetch({
-        method: "POST",
-        path: "/api/work/turns",
-        body: JSON.stringify(body),
-      }),
-    ),
+    response,
     decodeHostAnswer(WorkTurnLookupResult),
     "The Work turn could not be started on the host.",
   );

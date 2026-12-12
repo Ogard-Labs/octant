@@ -316,4 +316,45 @@ describe("CodeApprovalCards", () => {
     expect(container.textContent).toContain("This device can no longer answer approvals.");
     expect(container.querySelector('[data-testid="mobile-code-approval-card"]')).not.toBeNull();
   });
+
+  it("lets the person decline with a reason on the approval card when the host accepts one", async () => {
+    const auth = makeAuthenticator("confirmed");
+    const host = makeHost([pendingApproval({ session: "offered" })]);
+    const container = await mount({
+      transport: host.transport,
+      actsAsHostPerson: true,
+      authenticator: auth,
+    });
+
+    await press(container, "Decline with a reason");
+    const input = container.querySelector('[data-testid="mobile-approval-deny-reason-input"]') as
+      | HTMLTextAreaElement
+      | HTMLInputElement
+      | null;
+    expect(input).not.toBeNull();
+    await act(async () => {
+      if (input !== null) {
+        const setter = Object.getOwnPropertyDescriptor(Object.getPrototypeOf(input), "value")?.set;
+        setter?.call(input, "Run only the parser tests instead");
+        input.dispatchEvent(new Event("input", { bubbles: true }));
+        input.dispatchEvent(new Event("change", { bubbles: true }));
+      }
+    });
+
+    const submit = container.querySelector('[data-testid="mobile-approval-deny-reason-submit"]');
+    expect(submit).not.toBeNull();
+    await act(async () => {
+      submit?.dispatchEvent(new MouseEvent("click", { bubbles: true }));
+      await Promise.resolve();
+    });
+    expect(auth.authenticate).not.toHaveBeenCalled();
+    expect(host.sent).toEqual([
+      expect.objectContaining({
+        kind: "answer-provider-approval",
+        approvalId,
+        decision: "denied",
+        reason: "Run only the parser tests instead",
+      }),
+    ]);
+  });
 });

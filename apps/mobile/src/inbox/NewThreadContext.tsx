@@ -36,6 +36,7 @@ import {
 } from "@octant/contracts";
 import type { Todo } from "@octant/contracts/todos";
 import { MOBILE_COPY } from "../copy";
+import type { MobilePromptLinkTarget } from "../notifications/deepLinks";
 import { formatScreenshotSafeLabel } from "../security/screenshotSafeLabel";
 import { useMobileSession } from "../session/MobileSessionContext";
 import {
@@ -121,6 +122,8 @@ export interface NewThreadPage {
   /** The host is making the thread. */
   readonly creating: boolean;
   readonly editable: boolean;
+  /** Calm notice for the current draft (e.g. hidden characters cleaned from a prompt link). */
+  readonly draftNotice?: string | undefined;
   readonly error: string | undefined;
   /** The Projects this computer offers the chosen mode; a Chat has none. */
   readonly projects: ReadonlyArray<{ readonly id: string; readonly label: string }>;
@@ -192,18 +195,32 @@ export function NewThreadProvider(props: {
   readonly onTodoStartOpened?: (() => void) | undefined;
   /** Monotonic trigger from a Home Screen "New chat" quick action; opens the page without sending. */
   readonly quickActionNewChatKey?: number | undefined;
+  /** Pre-fills the draft from an `octant://{mode}/new?...` link without auto-sending. */
+  readonly promptLinkStart?: MobilePromptLinkTarget | undefined;
+  readonly onPromptLinkOpened?: (() => void) | undefined;
   /** Whether the list took the link to a thread a Start made. */
   readonly onTodoLinked?:
     | ((todoId: string, thread: MobileStartedThread, linked: boolean) => void)
     | undefined;
 }) {
-  const { onOpenThread, onTodoLinked, onTodoStartOpened, todoStart } = props;
+  const {
+    onOpenThread,
+    onTodoLinked,
+    onTodoStartOpened,
+    todoStart,
+    promptLinkStart,
+    onPromptLinkOpened,
+  } = props;
   const { environment, transport, hosts, hostsLoaded, placementHostId, setPlacementHostId } =
     useMobileSession();
   const { refresh } = useMobileThreads();
   const [creating, setCreating] = useState(false);
   const [prompt, setPrompt] = useState("");
   const [composerError, setComposerError] = useState<string | undefined>();
+  const [draftNotice, setDraftNotice] = useState<string | undefined>();
+  const [pendingPromptHints, setPendingPromptHints] = useState<
+    MobilePromptLinkTarget | undefined
+  >();
   const [modelOpen, setModelOpen] = useState(false);
   // Read when the page is asked for, so New stays one function while the
   // navigation it opens the page in changes with the window's width.
@@ -633,6 +650,8 @@ export function NewThreadProvider(props: {
     setTodoSource(undefined);
     setPullRequestSource(undefined);
     setComposerError(undefined);
+    setDraftNotice(undefined);
+    setPendingPromptHints(undefined);
     setCodeRetry(undefined);
     openPage();
   }, [openPage]);
@@ -667,6 +686,68 @@ export function NewThreadProvider(props: {
     handledQuickActionKey.current = key;
     openNewThread();
   }, [openNewThread, props.quickActionNewChatKey]);
+
+  useEffect(() => {
+    if (promptLinkStart === undefined) return;
+    setComposerMode(promptLinkStart.mode);
+    setPrompt(promptLinkStart.prompt);
+    setTodoSource(undefined);
+    setPullRequestSource(undefined);
+    setComposerError(undefined);
+    setCodeRetry(undefined);
+    setDraftNotice(
+      promptLinkStart.removedHiddenChars > 0
+        ? `Removed ${String(promptLinkStart.removedHiddenChars)} hidden ${
+            promptLinkStart.removedHiddenChars === 1 ? "character" : "characters"
+          } from the linked prompt.`
+        : undefined,
+    );
+    setPendingPromptHints(promptLinkStart);
+    onPromptLinkOpened?.();
+    openPage();
+  }, [onPromptLinkOpened, openPage, promptLinkStart]);
+
+  useEffect(() => {
+    if (pendingPromptHints === undefined) return;
+    if (pendingPromptHints.projectId !== undefined) {
+      if (
+        pendingPromptHints.mode === "code" &&
+        codeProjects.some((project) => project.projectId === pendingPromptHints.projectId)
+      ) {
+        setCodeProjectId(pendingPromptHints.projectId);
+      } else if (
+        pendingPromptHints.mode === "work" &&
+        workProjects.some((project) => project.projectId === pendingPromptHints.projectId)
+      ) {
+        setWorkProjectId(pendingPromptHints.projectId);
+      }
+    } else if (pendingPromptHints.repo !== undefined && pendingPromptHints.mode === "code") {
+      const targetRepo = pendingPromptHints.repo.toLowerCase();
+      const matched = codeProjects.find(
+        (project) =>
+          project.connectedRepository?.toLowerCase() === targetRepo ||
+          project.name.toLowerCase() === targetRepo,
+      );
+      if (matched !== undefined) setCodeProjectId(matched.projectId);
+    }
+    if (pendingPromptHints.provider !== undefined || pendingPromptHints.model !== undefined) {
+      const wantProvider = pendingPromptHints.provider?.toLowerCase();
+      const wantModel = pendingPromptHints.model?.toLowerCase();
+      const matchedModel = models.options.find((option) => {
+        const providerOk =
+          wantProvider === undefined ||
+          option.providerInstanceId.toLowerCase() === wantProvider ||
+          option.driverKind?.toLowerCase() === wantProvider ||
+          option.detail.toLowerCase().includes(wantProvider);
+        const modelOk =
+          wantModel === undefined ||
+          option.modelId.toLowerCase() === wantModel ||
+          option.label.toLowerCase().includes(wantModel);
+        return providerOk && modelOk;
+      });
+      if (matchedModel !== undefined) setModelOptionId(matchedModel.id);
+    }
+  }, [codeProjects, models.options, pendingPromptHints, setModelOptionId, workProjects]);
   const value = useMemo<NewThread>(
     () => ({
       openNewThread,
@@ -692,6 +773,7 @@ export function NewThreadProvider(props: {
     prompt,
     creating,
     editable: composerEditable,
+    draftNotice,
     error: composerError,
     modelLabel,
     modelDriverKind: selectedModel?.driverKind,

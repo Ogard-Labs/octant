@@ -16,9 +16,13 @@ import { Icon } from "../ui/Icon";
 import {
   chatAttemptStatusLabel,
   listMobilePullRequests,
+  loadMobileThreadTurnMetrics,
   MOBILE_THREAD_LEVEL_LABELS,
   mobileAttachmentOffer,
   mobileThreadLevel,
+  readMobileThreadExternalContent,
+  setMobileThreadRest,
+  setMobileThreadRestartContinuation,
   setMobileUsageResume,
   stopMobileCodeTurn,
   stopMobileWorkTurn,
@@ -26,6 +30,7 @@ import {
   type MobileInboxRow,
   type MobileMentionFileScope,
   type RemoteSessionStanding,
+  type ThreadExternalContentState,
   stopMobileLiveTasks,
   stopMobileSubagent,
   createMobileArchivedWorktreesClient,
@@ -44,7 +49,7 @@ import type { MobilePullRequestRouteParams } from "../navigation/routes";
 import { BottomSheet } from "../ui/BottomSheet";
 import { IconButton } from "../ui/IconButton";
 import { useConnectionStatus } from "@octant/client-runtime/use-connection-status";
-import { presentStaleHostSecurity } from "@octant/domain";
+import { parkedStopReleased, presentStaleHostSecurity } from "@octant/domain";
 import type { RemoteThreadSurfaceKind } from "@octant/client-runtime";
 import { MemoryProposalCard, RoutineProposalCard } from "../surfaces/AgentProposalCards";
 import { BrowserSurfacePanel } from "../surfaces/BrowserSurfacePanel";
@@ -54,6 +59,8 @@ import { openCachedNativePreview } from "../surfaces/presentFilePreview";
 import { useCitedFiles } from "../surfaces/useCitedFiles";
 import { ImagePreviewModal } from "../ui/ImagePreviewModal";
 import { NativeHarnessSessionPanel } from "../surfaces/NativeHarnessSessionPanel";
+import { NativeSessionBanner } from "../surfaces/NativeSessionBanner";
+import { OutsideContentReviewSheet } from "../surfaces/OutsideContentReviewSheet";
 import { BrowserApprovalCard } from "../surfaces/BrowserApprovalCard";
 import { CodeApprovalCards } from "../surfaces/CodeApprovalCards";
 import { ExtensionToolApprovalCard } from "../surfaces/ExtensionToolApprovalCard";
@@ -141,6 +148,7 @@ import { SkeletonRows } from "../ui/SkeletonRows";
 // Shown while the host is unreachable, whether the app's connection or the
 // chat event stream noticed first.
 const RECONNECTING_COPY = "Reconnecting to the host…";
+const OUTPUT_LIMIT_CONTINUE_DRAFT = "Continue from where you left off.";
 
 /** Allows a surrounding split host to render the thread's inspector in its own column. */
 export interface ThreadInspectorHost {
@@ -824,8 +832,66 @@ export function ThreadScreen(props: ThreadScreenProps) {
     turnLive,
   });
   const [agentsOpen, setAgentsOpen] = useState(false);
+  const [outsideContent, setOutsideContent] = useState<ThreadExternalContentState | undefined>();
+  const [outsideContentOpen, setOutsideContentOpen] = useState(false);
+  const [restartContinuationBusy, setRestartContinuationBusy] = useState(false);
+  const [outputLimitHit, setOutputLimitHit] = useState(false);
+  const outputLimitRevision =
+    selected?.mode === "chat"
+      ? `${chat.view?.thread.version ?? 0}:${chat.view?.turns.length ?? 0}`
+      : selected?.mode === "work"
+        ? `${work.thread?.version ?? 0}:${work.turns?.length ?? 0}`
+        : `${code.thread?.version ?? 0}:${code.turns?.length ?? 0}`;
+  const outputLimitCheckedThreadRef = useRef<string | undefined>(undefined);
+  useEffect(() => {
+    setOutputLimitHit(false);
+    outputLimitCheckedThreadRef.current = undefined;
+  }, [selected?.hostId, selected?.mode, selected?.threadId]);
+  useEffect(() => {
+    if (offlineDemo || transport === undefined || selected === undefined || turnLive) return;
+    let active = true;
+    const threadKey = `${selected.hostId}:${selected.mode}:${selected.threadId}`;
+    const delay = outputLimitCheckedThreadRef.current === threadKey ? 600 : 0;
+    outputLimitCheckedThreadRef.current = threadKey;
+    const timer = setTimeout(() => {
+      void loadMobileThreadTurnMetrics(transport, selected.threadId).then((result) => {
+        if (!active || result.status !== "ready") return;
+        const latest = result.value?.turns.at(-1);
+        setOutputLimitHit(
+          latest?.stopReason === "max-tokens" && String(latest.threadId) === selected.threadId,
+        );
+      });
+    }, delay);
+    return () => {
+      active = false;
+      clearTimeout(timer);
+    };
+  }, [offlineDemo, outputLimitRevision, selected, transport, turnLive]);
+  useEffect(() => {
+    setOutsideContent(undefined);
+    setOutsideContentOpen(false);
+    if (offlineDemo || transport === undefined || selected === undefined) return;
+    const controller = new AbortController();
+    const loadTaint = () => {
+      void readMobileThreadExternalContent({
+        transport,
+        mode: selected.mode,
+        threadId: selected.threadId,
+        signal: controller.signal,
+      }).then((next) => {
+        if (!controller.signal.aborted && next !== undefined) setOutsideContent(next);
+      });
+    };
+    loadTaint();
+    const timer = setInterval(loadTaint, 10_000);
+    return () => {
+      clearInterval(timer);
+      controller.abort();
+    };
+  }, [offlineDemo, selected, transport]);
   const threadHint = mode === "code" || mode === "work" ? mobileThreadHint(mode) : undefined;
-  const sendFollowUp = () => void sendNow(() => (mode === "work" ? work : code).sendFollowUp());
+  const sendFollowUp = (options?: { readonly toolCatalogHandoff?: boolean }) =>
+    void sendNow(() => (mode === "work" ? work : code).sendFollowUp(options));
   const runningChatTurn = chat.view?.turns.at(-1);
   const liveBusy = busy || chat.activeAttempt !== undefined;
   const [resumeBusy, setResumeBusy] = useState(false);
@@ -838,20 +904,51 @@ export function ThreadScreen(props: ThreadScreenProps) {
           minute: "2-digit",
         })}`;
   const usageResume = async (
-    mode: "work" | "code",
+    targetMode: "chat" | "work" | "code",
     thread: { readonly id: unknown; readonly version: number },
-    action: { readonly kind: "schedule"; readonly turnId: string } | { readonly kind: "cancel" },
+    action:
+      | { readonly kind: "schedule"; readonly turnId: string; readonly attemptId?: string }
+      | { readonly kind: "cancel" },
   ) => {
     if (transport === undefined) return;
     setResumeBusy(true);
     try {
       const result = await setMobileUsageResume({
         transport,
-        row: { mode, threadId: String(thread.id), version: thread.version },
+        row: { mode: targetMode, threadId: String(thread.id), version: thread.version },
         action,
       });
       if (result.status === "refused") setError(result.message);
-      await (mode === "work" ? work.refresh({ quiet: true }) : code.refresh({ quiet: true }));
+      await (targetMode === "chat"
+        ? chat.refresh({ quiet: true })
+        : targetMode === "work"
+          ? work.refresh({ quiet: true })
+          : code.refresh({ quiet: true }));
+    } catch {
+      setError("The host could not be reached. Nothing changed.");
+    } finally {
+      setResumeBusy(false);
+    }
+  };
+  const snoozeUntilReset = async (
+    targetMode: "chat" | "work" | "code",
+    thread: { readonly id: unknown; readonly version: number },
+    until: string,
+  ) => {
+    if (transport === undefined) return;
+    setResumeBusy(true);
+    try {
+      const result = await setMobileThreadRest({
+        transport,
+        row: { mode: targetMode, threadId: String(thread.id), version: thread.version },
+        action: { kind: "snooze", until },
+      });
+      if (result.status === "refused") setError(result.message);
+      await (targetMode === "chat"
+        ? chat.refresh({ quiet: true })
+        : targetMode === "work"
+          ? work.refresh({ quiet: true })
+          : code.refresh({ quiet: true }));
     } catch {
       setError("The host could not be reached. Nothing changed.");
     } finally {
@@ -862,16 +959,24 @@ export function ThreadScreen(props: ThreadScreenProps) {
   // the desktop, but nothing runs until the limit resets, so the composer must
   // not say the computer is working.
   const usageLimitStop = (() => {
+    if (selected?.mode === "chat") {
+      const limited = chat.usageLimitedAttempt;
+      return limited?.usageLimit === undefined
+        ? undefined
+        : { resetsAt: limited.usageLimit.resetsAt, stoppedAt: limited.updatedAt };
+    }
     if (selected?.mode === "work") {
       const last = work.turns?.at(-1);
       const limit = last?.failure?.usageLimit;
-      return last?.status !== "waiting" || limit === undefined
+      return last?.status !== "waiting" ||
+        limit === undefined ||
+        parkedStopReleased(work.thread ?? {}, String(last.turnId))
         ? undefined
         : { resetsAt: limit.resetsAt, stoppedAt: last.updatedAt };
     }
     if (selected?.mode !== "code" || code.conversation?.hasLater !== false) return undefined;
     const last = code.conversation.turns.at(-1);
-    return last?.usageLimit === undefined
+    return last?.usageLimit === undefined || parkedStopReleased(code.thread ?? {}, last.operationId)
       ? undefined
       : { resetsAt: last.usageLimit.resetsAt, stoppedAt: last.updatedAt };
   })();
@@ -893,11 +998,53 @@ export function ThreadScreen(props: ThreadScreenProps) {
     usageLimitStop === undefined
       ? undefined
       : usageLimitWait(usageLimitStop.resetsAt, usageLimitStop.stoppedAt, new Date());
+  const toolsChangedNow =
+    !offlineDemo &&
+    staleGate.allowProductMutations &&
+    ((selected?.mode === "chat" && chat.toolsChanged) ||
+      (selected?.mode === "work" && work.toolsChanged) ||
+      (selected?.mode === "code" && code.toolsChanged));
+  const futureReset = (iso: string | undefined): string | undefined =>
+    iso !== undefined && Date.parse(iso) > Date.now() ? iso : undefined;
   // Only over an empty composer: a draft the person is writing is the next turn.
   const resumeOffer: ResumeOffer | undefined = (() => {
     if (prompt.trim().length > 0 || !staleGate.allowProductMutations || offlineDemo)
       return undefined;
     if (selected?.mode === "chat") {
+      const chatThread = chat.view?.thread;
+      if (chatThread !== undefined && chatThread.usageResume?.status === "scheduled") {
+        const detail = resetLabel(chatThread.usageResume.record.usageLimit.resetsAt);
+        return {
+          label: "Resume scheduled",
+          ...(detail === undefined ? {} : { detail }),
+          actionLabel: "Cancel",
+          onPress: () => void usageResume("chat", chatThread, { kind: "cancel" }),
+        };
+      }
+      const limited = chat.usageLimitedAttempt;
+      if (chatThread !== undefined && limited?.usageLimit !== undefined) {
+        const detail = resetLabel(limited.usageLimit.resetsAt);
+        const until = futureReset(limited.usageLimit.resetsAt);
+        return {
+          label: "Usage limit reached",
+          ...(detail === undefined ? {} : { detail }),
+          actionLabel: "Resume when it resets",
+          onPress: () =>
+            void usageResume("chat", chatThread, {
+              kind: "schedule",
+              turnId: String(limited.turnId),
+              attemptId: String(limited.id),
+            }),
+          ...(until === undefined
+            ? {}
+            : {
+                secondaryAction: {
+                  label: "Snooze until reset",
+                  onPress: () => void snoozeUntilReset("chat", chatThread, until),
+                },
+              }),
+        };
+      }
       const stopped = chat.retryableAttempt;
       if (stopped === undefined || chat.activeAttempt !== undefined) return undefined;
       const interrupted = stopped.outcome === "interrupted";
@@ -909,7 +1056,7 @@ export function ThreadScreen(props: ThreadScreenProps) {
     }
     const thread =
       selected?.mode === "work" ? work.thread : selected?.mode === "code" ? code.thread : undefined;
-    const mode = selected?.mode === "work" ? "work" : "code";
+    const targetMode = selected?.mode === "work" ? "work" : "code";
     if (thread === undefined) return undefined;
     if (thread.usageResume?.status === "scheduled") {
       const detail = resetLabel(thread.usageResume.record.usageLimit.resetsAt);
@@ -917,7 +1064,7 @@ export function ThreadScreen(props: ThreadScreenProps) {
         label: "Resume scheduled",
         ...(detail === undefined ? {} : { detail }),
         actionLabel: "Cancel",
-        onPress: () => void usageResume(mode, thread, { kind: "cancel" }),
+        onPress: () => void usageResume(targetMode, thread, { kind: "cancel" }),
       };
     }
     // A turn knows it stopped at a usage limit from the turn itself. Only the
@@ -927,23 +1074,36 @@ export function ThreadScreen(props: ThreadScreenProps) {
       if (selected?.mode === "work") {
         const last = work.turns?.at(-1);
         const limit = last?.failure?.usageLimit;
-        return last === undefined || limit === undefined || last.status !== "waiting"
+        return last === undefined ||
+          limit === undefined ||
+          last.status !== "waiting" ||
+          parkedStopReleased(thread, String(last.turnId))
           ? undefined
           : { turnId: String(last.turnId), limit };
       }
       if (code.conversation?.hasLater !== false) return undefined;
       const last = code.conversation.turns.at(-1);
-      return last?.usageLimit === undefined
+      return last?.usageLimit === undefined || parkedStopReleased(thread, last.operationId)
         ? undefined
         : { turnId: last.operationId, limit: last.usageLimit };
     })();
     if (stopped === undefined) return undefined;
     const detail = resetLabel(stopped.limit.resetsAt);
+    const until = futureReset(stopped.limit.resetsAt);
     return {
       label: "Usage limit reached",
       ...(detail === undefined ? {} : { detail }),
       actionLabel: "Resume when it resets",
-      onPress: () => void usageResume(mode, thread, { kind: "schedule", turnId: stopped.turnId }),
+      onPress: () =>
+        void usageResume(targetMode, thread, { kind: "schedule", turnId: stopped.turnId }),
+      ...(until === undefined
+        ? {}
+        : {
+            secondaryAction: {
+              label: "Snooze until reset",
+              onPress: () => void snoozeUntilReset(targetMode, thread, until),
+            },
+          }),
     };
   })();
   const composerEditable =
@@ -965,12 +1125,31 @@ export function ThreadScreen(props: ThreadScreenProps) {
   });
   const replyDetail = useThreadReplyDetail({ transport, mode, threadId });
 
-  // A file a Code reply cites opens where the host places it; the host is
-  // asked only once the thread, and so its checkout, is known.
+  // A file a Chat, Work, or Code reply cites opens where the host places it;
+  // Code waits for its checkout and Work waits for its Project id.
+  const workCitedProjectId =
+    selected?.mode === "work"
+      ? work.thread === undefined
+        ? selected.projectId
+        : String(work.thread.projectId)
+      : undefined;
+  const codeCitedCheckoutId =
+    selected?.mode === "code" && code.thread !== undefined
+      ? String(code.thread.checkoutId)
+      : undefined;
+  const citedFilesReady =
+    !offlineDemo &&
+    transport !== undefined &&
+    selected !== undefined &&
+    (selected.mode === "chat" ||
+      (selected.mode === "work" && workCitedProjectId !== undefined) ||
+      (selected.mode === "code" && codeCitedCheckoutId !== undefined));
   const citedFiles = useCitedFiles({
     transport: offlineDemo ? undefined : transport,
-    threadId: selected?.mode === "code" ? selected.threadId : undefined,
-    checkoutId: code.thread === undefined ? undefined : String(code.thread.checkoutId),
+    mode: selected?.mode,
+    threadId: selected?.threadId,
+    projectId: workCitedProjectId,
+    checkoutId: codeCitedCheckoutId,
   });
   const transcriptRows = useThreadTranscriptRows({
     ...(props.focusTurnId === undefined ? {} : { focus: { turnId: props.focusTurnId } }),
@@ -994,12 +1173,7 @@ export function ThreadScreen(props: ThreadScreenProps) {
     ...(offlineDemo || transport === undefined || selected?.mode !== "code"
       ? {}
       : { onOpenReview: () => openPanes("review") }),
-    ...(offlineDemo ||
-    transport === undefined ||
-    selected?.mode !== "code" ||
-    code.thread === undefined
-      ? {}
-      : { onOpenCitedFile: (path: string) => void citedFiles.open(path) }),
+    ...(citedFilesReady ? { onOpenCitedFile: (path: string) => void citedFiles.open(path) } : {}),
     replyDetail,
     turnActionsFor: turnActions.actionsFor,
     workTurns: work.turns,
@@ -2062,7 +2236,94 @@ export function ThreadScreen(props: ThreadScreenProps) {
                 queue={turnControl.queue}
               />
             )}
+            {!offlineDemo &&
+            transport !== undefined &&
+            (selected.mode === "work" || selected.mode === "code") ? (
+              <NativeSessionBanner
+                actsAsHostPerson={standing.actsAsHostPerson}
+                emptyThread={
+                  selected.mode === "work"
+                    ? (work.turns?.length ?? 0) === 0
+                    : (code.turns?.length ?? 0) === 0
+                }
+                mode={selected.mode}
+                onAdopted={() => void refresh()}
+                threadId={selected.threadId}
+                transport={transport}
+                watchingOnly={watchingOnly}
+              />
+            ) : null}
+            {outsideContent?.externalContentIngested === true ? (
+              <ResumeBar
+                busy={false}
+                offer={{
+                  label:
+                    outsideContent.sources.length === 0
+                      ? MOBILE_COPY.outsideContentLead
+                      : `${MOBILE_COPY.outsideContentLead} · ${String(outsideContent.sources.length)} ${
+                          outsideContent.sources.length === 1 ? "source" : "sources"
+                        }`,
+                  actionLabel: "Review",
+                  onPress: () => setOutsideContentOpen(true),
+                }}
+              />
+            ) : null}
+            {toolsChangedNow ? (
+              <ResumeBar
+                busy={busy}
+                offer={{
+                  label: "Tools changed since this session started.",
+                  detail: "Recent conversation carries over as text on a fresh session.",
+                  actionLabel: "Continue with updated tools",
+                  onPress: () => {
+                    if (selected.mode === "chat") {
+                      void sendNow(() => chat.send({ toolCatalogHandoff: true }));
+                    } else {
+                      sendFollowUp({ toolCatalogHandoff: true });
+                    }
+                  },
+                }}
+              />
+            ) : null}
+            {selected.mode === "chat" &&
+            chat.choiceWaits &&
+            selectedModel !== undefined &&
+            chat.view !== undefined &&
+            selectedModel.providerInstanceId !== String(chat.view.thread.providerInstanceId) ? (
+              <Text
+                style={[styles.connectionStatus, { marginHorizontal: mobileSpacing.md }]}
+                testID="mobile-chat-pending-handoff"
+              >
+                {`Next turn hands off to ${selectedModel.label} (${selectedModel.detail}).`}
+              </Text>
+            ) : null}
             {resumeOffer === undefined ? null : <ResumeBar busy={resumeBusy} offer={resumeOffer} />}
+            {outputLimitHit &&
+            !turnLive &&
+            resumeOffer === undefined &&
+            !toolsChangedNow &&
+            composerEditable &&
+            !offlineDemo &&
+            !(selected.mode === "code" && code.conversation?.hasLater === true) &&
+            !prompt.includes(OUTPUT_LIMIT_CONTINUE_DRAFT) ? (
+              <ResumeBar
+                busy={false}
+                offer={{
+                  label: "This reply was cut off at the output limit.",
+                  actionLabel: "Continue",
+                  onPress: () => {
+                    setPrompt((current) => {
+                      const next =
+                        current.trim().length === 0
+                          ? OUTPUT_LIMIT_CONTINUE_DRAFT
+                          : `${current.trimEnd()}\n\n${OUTPUT_LIMIT_CONTINUE_DRAFT}`;
+                      composerTextReplaced(typedScope, next);
+                      return next;
+                    });
+                  },
+                }}
+              />
+            ) : null}
             <SubagentsPill
               liveTasks={threadAgents.liveTasks}
               onPress={() => setAgentsOpen(true)}
@@ -2073,12 +2334,21 @@ export function ThreadScreen(props: ThreadScreenProps) {
                 <FloatingComposer
                   busy={!unreached && liveBusy}
                   busyLabel={
-                    chat.activeAttempt !== undefined
-                      ? chatAttemptStatusLabel(chat.activeAttempt.outcome)
-                      : MOBILE_COPY.working
+                    !busy && usageLimitPill !== undefined
+                      ? usageLimitPill.label
+                      : chat.activeAttempt !== undefined
+                        ? chatAttemptStatusLabel(chat.activeAttempt.outcome)
+                        : MOBILE_COPY.working
                   }
                   busySince={
-                    chat.activeAttempt === undefined ? undefined : runningChatTurn?.createdAt
+                    !busy && usageLimitPill !== undefined
+                      ? usageLimitPill.since
+                      : chat.activeAttempt === undefined
+                        ? undefined
+                        : runningChatTurn?.createdAt
+                  }
+                  busySpoken={
+                    !busy && usageLimitPill !== undefined ? usageLimitPill.spoken : undefined
                   }
                   editable={composerEditable}
                   footerHint={unreached ? undefined : composerAccess.reason}
@@ -2251,6 +2521,52 @@ export function ThreadScreen(props: ThreadScreenProps) {
                   }}
                   testID="mobile-thread-details-canvases"
                 />
+                {standing.actsAsHostPerson &&
+                  !watchingOnly &&
+                  staleGate.allowProductMutations &&
+                  (() => {
+                    const currentThread =
+                      selected.mode === "chat"
+                        ? chat.view?.thread
+                        : selected.mode === "work"
+                          ? work.thread
+                          : code.thread;
+                    if (currentThread === undefined) return null;
+                    const currentlyOn = currentThread.restartContinuationOff !== true;
+                    return (
+                      <ListRow
+                        accessory="none"
+                        detail={currentlyOn ? "On" : "Off"}
+                        icon="refresh-outline"
+                        label="Continue after restart"
+                        onPress={
+                          restartContinuationBusy
+                            ? undefined
+                            : () => {
+                                setRestartContinuationBusy(true);
+                                void setMobileThreadRestartContinuation({
+                                  transport,
+                                  row: {
+                                    mode: selected.mode,
+                                    threadId: selected.threadId,
+                                    version: currentThread.version,
+                                  },
+                                  continueAfterRestart: !currentlyOn,
+                                })
+                                  .then((result) => {
+                                    if (result.status === "refused") setError(result.message);
+                                    return refresh();
+                                  })
+                                  .catch(() =>
+                                    setError("The host could not be reached. Nothing changed."),
+                                  )
+                                  .finally(() => setRestartContinuationBusy(false));
+                              }
+                        }
+                        testID="mobile-thread-details-restart-continuation"
+                      />
+                    );
+                  })()}
                 {selected.mode === "work" &&
                 routinesProjectId !== undefined &&
                 threadIsScratch &&
@@ -2457,6 +2773,17 @@ export function ThreadScreen(props: ThreadScreenProps) {
           title={citedFiles.image?.title ?? ""}
           uri={citedFiles.image?.uri}
           visible={citedFiles.image !== undefined}
+        />
+        <OutsideContentReviewSheet
+          actsAsHostPerson={standing.actsAsHostPerson}
+          mode={selected.mode}
+          onClose={() => setOutsideContentOpen(false)}
+          onUpdated={setOutsideContent}
+          state={outsideContent}
+          threadId={selected.threadId}
+          transport={offlineDemo ? undefined : transport}
+          visible={outsideContentOpen}
+          watchingOnly={watchingOnly}
         />
         <AttachSourceSheet
           onClose={() => setAttachOpen(false)}

@@ -1,5 +1,9 @@
 import { describe, expect, it } from "vitest";
-import { buildMobileThreadDeepLink } from "../notifications/deepLinks";
+import {
+  buildMobilePromptDeepLink,
+  buildMobileThreadDeepLink,
+  parseMobilePromptDeepLink,
+} from "../notifications/deepLinks";
 import { DEEP_LINK_HOST_NOT_PAIRED, computersLinkOpening } from "./deepLinkNavigation";
 import {
   captureMobileDeepLink,
@@ -73,5 +77,30 @@ describe("mobile deep-link capture", () => {
     expect(captured).toEqual({ pendingShareSignal: 1 });
     expect(captureMobileDeepLink(captured, "octant://share?file=/etc/passwd")).toBe(captured);
     expect(consumeMobileShareSignal(captured)).toEqual({});
+  });
+
+  it("captures octant:// and octant-nightly:// prompt links and cleans hidden characters", () => {
+    const dirty = `octant-nightly://code/new?prompt=${encodeURIComponent("Run\u200B tests\u202E")}&repo=acme%2Fapp&model=gpt-5`;
+    const captured = captureMobileDeepLink({}, dirty);
+    expect(captured.pendingPromptLink).toEqual({
+      mode: "code",
+      prompt: "Run tests",
+      removedHiddenChars: 2,
+      repo: "acme/app",
+      model: "gpt-5",
+    });
+    expect(consumeMobileDeepLink(captured)).toEqual({});
+
+    const built = buildMobilePromptDeepLink({
+      mode: "work",
+      prompt: "Draft summary",
+      projectId: "p-1",
+    });
+    expect(parseMobilePromptDeepLink(built)).toEqual({
+      mode: "work",
+      prompt: "Draft summary",
+      removedHiddenChars: 0,
+      projectId: "p-1",
+    });
   });
 });

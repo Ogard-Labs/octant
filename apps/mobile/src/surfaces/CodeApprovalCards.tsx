@@ -68,7 +68,10 @@ export async function answerThreadCodeApproval(input: {
   readonly rememberForProject?: boolean;
   /** Allow for this session, on an ask whose agent offers it. */
   readonly keepForSession?: boolean;
+  /** Optional decline reason when the ask offers `answers.reason`. */
+  readonly reason?: string;
 }): Promise<string | undefined> {
+  const trimmedReason = input.reason?.trim();
   const result = await executeMobileCodeOperation(input.transport, {
     kind: "answer-provider-approval",
     operationId: decodeCodeOperationId(globalThis.crypto.randomUUID()),
@@ -81,6 +84,9 @@ export async function answerThreadCodeApproval(input: {
       : {}),
     ...(input.decision === "approved" && input.keepForSession === true
       ? { keepForSession: true as const }
+      : {}),
+    ...(input.decision === "denied" && trimmedReason !== undefined && trimmedReason.length > 0
+      ? { reason: trimmedReason }
       : {}),
   });
   return codeApprovalRefusal(result);
@@ -174,10 +180,12 @@ function CodeApprovalCard(props: {
   // no longer than the agent's runtime, and the host refuses it on an ask
   // whose runtime offered none.
   const sessionAnswer = props.request.answers?.session;
+  const acceptsReason = props.request.answers?.reason === true;
 
   const decide = async (
     decision: "approved" | "denied",
     keep: "once" | "project" | "session" = "once",
+    reason?: string,
   ) => {
     if (props.watchingOnly || busyRef.current) return;
     busyRef.current = true;
@@ -190,6 +198,7 @@ function CodeApprovalCard(props: {
           decision,
           ...(keep === "project" && canAlwaysAllow ? { rememberForProject: true } : {}),
           ...(keep === "session" && sessionAnswer !== undefined ? { keepForSession: true } : {}),
+          ...(decision === "denied" && reason !== undefined ? { reason } : {}),
         });
       const outcome: ConfirmedSendResult<string | undefined> =
         decision === "denied"
@@ -249,6 +258,15 @@ function CodeApprovalCard(props: {
               ? { onAllowSession: () => void decide("approved", "session") }
               : {})}
           onDeny={() => void decide("denied")}
+          {...(acceptsReason
+            ? {
+                denyReasonLabel:
+                  props.request.approves === "level-change"
+                    ? "Request changes"
+                    : "Decline with a reason",
+                onDenyWithReason: (reason: string) => void decide("denied", "once", reason),
+              }
+            : {})}
         />
       )}
       {note === undefined ? null : (

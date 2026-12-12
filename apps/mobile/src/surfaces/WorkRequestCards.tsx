@@ -208,9 +208,16 @@ function LevelChangeCard(props: CardProps & { readonly shown: LevelChangePresent
   const { colors } = useTheme();
   const { busy, note, run } = useWorkAnswer(props.onSettled, props.watchingOnly);
   const { shown } = props;
-  const decide = (approved: boolean) => {
+  const detail = props.request.detail;
+  const acceptsReason = detail.kind === "approval" && detail.answers?.reason === true;
+  const decide = (approved: boolean, declineReason?: string) => {
     const send = () =>
-      resolveMobileWorkApproval({ transport: props.transport, request: props.request, approved });
+      resolveMobileWorkApproval({
+        transport: props.transport,
+        request: props.request,
+        approved,
+        ...(!approved && declineReason !== undefined ? { declineReason } : {}),
+      });
     // Leaving Plan widens what the next turn may do, so only that answer asks
     // for the phone's confirmation; entering Plan and keeping the level are
     // the safe direction.
@@ -245,6 +252,12 @@ function LevelChangeCard(props: CardProps & { readonly shown: LevelChangePresent
           denyLabel={shown.keepLabel}
           onAllow={() => decide(true)}
           onDeny={() => decide(false)}
+          {...(acceptsReason
+            ? {
+                denyReasonLabel: shown.entering ? "Decline with a reason" : "Request changes",
+                onDenyWithReason: (reason: string) => decide(false, reason),
+              }
+            : {})}
         />
       )}
       <CardNote note={note} />
@@ -261,13 +274,15 @@ function ToolApprovalCard(props: CardProps & { readonly label: string; readonly 
   const { busy, note, run } = useWorkAnswer(props.onSettled, props.watchingOnly);
   const detail = props.request.detail;
   const sessionAnswer = detail.kind === "approval" ? detail.answers?.session : undefined;
-  const decide = (approved: boolean, keepForSession = false) => {
+  const acceptsReason = detail.kind === "approval" && detail.answers?.reason === true;
+  const decide = (approved: boolean, keepForSession = false, declineReason?: string) => {
     const send = () =>
       resolveMobileWorkApproval({
         transport: props.transport,
         request: props.request,
         approved,
         ...(keepForSession ? { keepForSession: true } : {}),
+        ...(!approved && declineReason !== undefined ? { declineReason } : {}),
       });
     void run(() =>
       approved
@@ -294,6 +309,12 @@ function ToolApprovalCard(props: CardProps & { readonly label: string; readonly 
           allowSessionLabel={MOBILE_COPY.approvalAllowForSession}
           {...(sessionAnswer === "offered" ? { onAllowSession: () => decide(true, true) } : {})}
           onDeny={() => decide(false)}
+          {...(acceptsReason
+            ? {
+                denyReasonLabel: "Decline with a reason",
+                onDenyWithReason: (reason: string) => decide(false, false, reason),
+              }
+            : {})}
         />
       )}
       <CardNote note={note} />

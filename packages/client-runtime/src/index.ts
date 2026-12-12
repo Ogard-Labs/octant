@@ -121,6 +121,8 @@ export * from "./mobileAttachmentClient";
 export * from "./mobileAttachmentPictureClient";
 export * from "./mobileFileMentionClient";
 export * from "./mobileFilePreviewClient";
+export * from "./mobileExternalContentClient";
+export * from "./mobileNativeSessionsClient";
 export * from "./mobileThreadSurfaceClient";
 export * from "./mobileChatAttempt";
 export * from "./chatNdjsonStream";

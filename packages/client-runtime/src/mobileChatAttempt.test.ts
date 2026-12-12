@@ -4,6 +4,7 @@ import {
   chatAttemptStatusLabel,
   latestActiveChatAttempt,
   latestRetryableChatAttempt,
+  latestUsageLimitedChatAttempt,
 } from "./mobileChatAttempt";
 
 const threadId = "11111111-1111-4111-8111-111111111111";
@@ -15,7 +16,16 @@ const modelId = "model-a";
 const digest = "a".repeat(64);
 const now = "2026-08-06T12:00:00.000Z";
 
-function viewWithAttempt(outcome: "streaming" | "failed" | "completed") {
+function viewWithAttempt(
+  outcome: "streaming" | "waiting" | "failed" | "completed",
+  options?: {
+    readonly usageLimit?: {
+      readonly kind: "temporary" | "exhausted" | "billing";
+      readonly resetsAt: string;
+    };
+    readonly releasedStopId?: string;
+  },
+) {
   return decodeChatThreadView({
     thread: {
       id: threadId,
@@ -26,6 +36,7 @@ function viewWithAttempt(outcome: "streaming" | "failed" | "completed") {
       researchEnabled: false,
       researchRouting: "automatic",
       personalityInstructions: "Be brief.",
+      ...(options?.releasedStopId === undefined ? {} : { releasedStopId: options.releasedStopId }),
       version: 3,
       createdAt: now,
       updatedAt: now,
@@ -47,6 +58,7 @@ function viewWithAttempt(outcome: "streaming" | "failed" | "completed") {
             modelId,
             contextManifestId: "77777777-7777-4777-8777-777777777777",
             outcome,
+            ...(options?.usageLimit === undefined ? {} : { usageLimit: options.usageLimit }),
             responseRefs: [],
             citationIds: [],
             createdAt: now,
@@ -82,5 +94,20 @@ describe("mobileChatAttempt helpers", () => {
   it("labels attempt outcomes", () => {
     expect(chatAttemptStatusLabel("streaming")).toBe("Streaming");
     expect(chatAttemptStatusLabel("failed")).toBe("Failed");
+  });
+
+  it("identifies a usage-limited waiting attempt and drops it once released", () => {
+    const parked = viewWithAttempt("waiting", {
+      usageLimit: { kind: "exhausted", resetsAt: "2026-08-06T14:00:00.000Z" },
+    });
+    expect(latestUsageLimitedChatAttempt(parked)?.id).toBe(attemptId);
+    expect(latestActiveChatAttempt(parked)?.id).toBe(attemptId);
+
+    const released = viewWithAttempt("waiting", {
+      usageLimit: { kind: "exhausted", resetsAt: "2026-08-06T14:00:00.000Z" },
+      releasedStopId: attemptId,
+    });
+    expect(latestUsageLimitedChatAttempt(released)).toBeUndefined();
+    expect(latestActiveChatAttempt(released)).toBeUndefined();
   });
 });

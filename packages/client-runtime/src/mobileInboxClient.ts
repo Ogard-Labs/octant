@@ -159,7 +159,13 @@ export interface MobileRemoteTransport {
 }
 
 export class MobileInboxFailure extends Error {
-  readonly category: "offline" | "rejected" | "unavailable" | "stale" | "incompatible";
+  readonly category:
+    | "offline"
+    | "rejected"
+    | "unavailable"
+    | "stale"
+    | "incompatible"
+    | "tools-changed";
 
   constructor(category: MobileInboxFailure["category"], message: string) {
     super(message);
@@ -974,6 +980,8 @@ export async function sendMobileChatTurn(input: {
   /** Sent with the model change; an absent value leaves the thread's values as they are. */
   readonly modelOptionValues?: ProviderModelOptionValues;
   readonly attachmentIds?: ReadonlyArray<string>;
+  /** Explicitly starts a fresh provider session after an external tool catalog change. */
+  readonly toolCatalogHandoff?: boolean;
 }): Promise<void> {
   const trimmed = input.prompt.trim();
   if (trimmed.length === 0) {
@@ -1003,6 +1011,7 @@ export async function sendMobileChatTurn(input: {
         ? {}
         : { attachmentIds: [...input.attachmentIds] }),
       ...(input.typedByPerson === true ? { typedByPerson: true as const } : {}),
+      ...(input.toolCatalogHandoff === true ? { toolCatalogHandoff: true } : {}),
     },
     (body) =>
       input.transport.authenticatedFetch({
@@ -1012,6 +1021,17 @@ export async function sendMobileChatTurn(input: {
       }),
   );
   if (!response.ok) {
+    const parsed = (await response.json().catch(() => undefined)) as
+      | { readonly category?: unknown; readonly message?: unknown }
+      | undefined;
+    if (parsed?.category === "tools-changed") {
+      throw new MobileInboxFailure(
+        "tools-changed",
+        typeof parsed.message === "string" && parsed.message.length > 0
+          ? parsed.message
+          : "Tools changed since this session started.",
+      );
+    }
     throw new MobileInboxFailure(
       response.status === 403 ? "rejected" : "unavailable",
       response.status === 409
