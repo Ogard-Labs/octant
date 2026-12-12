@@ -1,6 +1,5 @@
 import type { OctantMode } from "@octant/contracts/modes";
 import type { ModeSwitcherPresentation } from "@octant/contracts/shell";
-import { enabledModes } from "@octant/domain/mode-policy";
 import { memo } from "react";
 import { WindowControls } from "../shell/WindowControls";
 import type { WindowHistory } from "../shell/windowHistory";
@@ -43,16 +42,6 @@ export const WindowControlsContainer = memo(function WindowControlsContainer(
   return (
     <WindowControls
       history={props.windowHistory}
-      modes={{
-        active: activeMode,
-        enabled: enabledModes({
-          chatEnabled: props.chatEnabled,
-          workEnabled: props.workEnabled,
-        }),
-        onSelect: actions.handleSelectVisibleMode,
-        orchestrator: { active: props.orchestratorView, onSelect: actions.selectOrchestrator },
-        presentation: props.modeSwitcherPresentation,
-      }}
       newThreadLabel={
         activeMode === "chat"
           ? "New chat"

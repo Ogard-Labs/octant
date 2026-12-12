@@ -694,6 +694,72 @@ describe("SplitWorkspace", () => {
     expect(onSelectPullRequest).toHaveBeenCalledWith(summary.identity);
   });
 
+  it("opens an inline checks popover from the pane header without opening the pull request", async () => {
+    const user = userEvent.setup();
+    const onSelectPullRequest = vi.fn();
+    const threadId = "00000000-0000-4000-8000-000000000614";
+    const summary = decodeThreadBoardPullRequestSummary({
+      identity: {
+        projectId: "10000000-0000-4000-8000-000000000001",
+        repositoryOwner: "octant",
+        repositoryName: "octant",
+        number: 917,
+      },
+      title: "Faster issue validation",
+      state: "open",
+      checks: "pending",
+      checkCounts: { passed: 3, total: 5 },
+      checkRuns: [
+        {
+          name: "web tests",
+          state: "pending",
+          detailsUrl: "https://github.com/octant/octant/actions/runs/917/job/1",
+        },
+        {
+          name: "server tests",
+          state: "pending",
+          detailsUrl: "https://github.com/octant/octant/actions/runs/917/job/2",
+        },
+        { name: "lint", state: "success" },
+      ],
+      review: "approved",
+      mergeability: "mergeable",
+      freshness: "fresh",
+      readyToMerge: false,
+    });
+    const layout = decodeWorkspaceLayoutNode({
+      kind: "pane",
+      nodeId: "00000000-0000-4000-8000-000000000611",
+      paneId: String(firstPaneId),
+      surface: {
+        kind: "code-overview",
+        id: "00000000-0000-4000-8000-000000000613",
+        mode: "code",
+        threadId,
+        title: "Faster issue validation",
+      },
+    });
+    render(
+      <SplitWorkspace
+        {...splitCallbacks()}
+        layout={layout}
+        onSelectPullRequest={onSelectPullRequest}
+        paneFactsByThreadId={new Map([[threadId, { pullRequest: summary }]])}
+        renderSurface={(surface) => surface.title}
+      />,
+    );
+
+    await user.click(
+      screen.getByRole("button", { name: "Checks for pull request #917: 2 of 5 running" }),
+    );
+    expect(onSelectPullRequest).not.toHaveBeenCalled();
+    const dialog = await screen.findByRole("dialog", {
+      name: "Some checks haven't completed yet",
+    });
+    expect(within(dialog).getByText("2 of 5 running")).toBeVisible();
+    expect(within(dialog).getByText("web tests")).toBeVisible();
+  });
+
   it("does not offer Terminal or Browser as Code pane add-tab surfaces", () => {
     const layout = decodeWorkspaceLayoutNode({
       kind: "pane",
@@ -1786,5 +1852,53 @@ describe("SplitWorkspace in a window showing several Projects", () => {
     expect(within(other).getByText("Other notes")).toBeInTheDocument();
     expect(within(other).queryByText("Lead notes")).toBeNull();
     expect(document.querySelectorAll('[data-mixed-projects="true"]')).toHaveLength(2);
+  });
+
+  it("marks only the true top-left pane across nested splits", () => {
+    const thirdPaneId = decodePaneId("00000000-0000-4000-8000-000000000632");
+    const nestedLayout = decodeWorkspaceLayoutNode({
+      kind: "split",
+      nodeId: "00000000-0000-4000-8000-000000000630",
+      orientation: "horizontal",
+      ratio: 0.6,
+      first: {
+        kind: "split",
+        nodeId: splitNodeId,
+        orientation: "horizontal",
+        ratio: 0.5,
+        first: {
+          kind: "pane",
+          nodeId: "00000000-0000-4000-8000-000000000611",
+          paneId: String(firstPaneId),
+          surface: chatTab(0),
+        },
+        second: {
+          kind: "pane",
+          nodeId: "00000000-0000-4000-8000-000000000621",
+          paneId: String(secondPaneId),
+          surface: chatTab(1),
+        },
+      },
+      second: {
+        kind: "pane",
+        nodeId: "00000000-0000-4000-8000-000000000631",
+        paneId: String(thirdPaneId),
+        surface: chatTab(2),
+      },
+    });
+    render(
+      <SplitWorkspace
+        {...splitCallbacks()}
+        layout={nestedLayout}
+        mode="chat"
+        renderSurface={(surface) => surface.title}
+      />,
+    );
+    const markedPanes = document.querySelectorAll('.workspace-pane[data-top-left-pane="true"]');
+    expect(markedPanes).toHaveLength(1);
+    expect(markedPanes[0]).toHaveAttribute("data-workspace-pane-id", String(firstPaneId));
+    expect(
+      document.querySelector(`[data-workspace-pane-id="${String(thirdPaneId)}"]`),
+    ).not.toHaveAttribute("data-top-left-pane");
   });
 });

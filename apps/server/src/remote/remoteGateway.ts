@@ -173,6 +173,8 @@ export interface RemoteGatewayServices {
   }) => void;
   /** Told when a paired device loses its standing, so its new-device alert is cleared. */
   readonly onDeviceRemoved?: (deviceId: string) => void;
+  /** Told when a paired device rotates its key, so relay fingerprint lists update immediately. */
+  readonly onDeviceKeyRotated?: (deviceId: string) => void;
   readonly hostId: StableHostId;
   readonly displayName: string;
   readonly serverBuildVersion: string;
@@ -843,6 +845,18 @@ function assembleServices(
         for (const deviceId of input.deviceIds) {
           try {
             options.onDeviceRemoved?.(String(deviceId));
+          } catch {
+            cancelHookFailures += 1;
+          }
+        }
+      }
+      if (
+        input.reasonCode === "credential-rotated" ||
+        input.reasonCode === "credentials-rotated-all"
+      ) {
+        for (const deviceId of input.deviceIds) {
+          try {
+            options.onDeviceKeyRotated?.(String(deviceId));
           } catch {
             cancelHookFailures += 1;
           }

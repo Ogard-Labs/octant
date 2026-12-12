@@ -26,6 +26,7 @@ import {
   Link,
   Filter,
   Ellipsis,
+  Pin,
   RefreshCw,
   Search,
   SlidersHorizontal,
@@ -81,6 +82,11 @@ import {
   usePullRequestActions,
 } from "./PullRequestActionsMenu";
 import {
+  PullRequestCheckStatusIcon,
+  PullRequestChecksPopover,
+  describePullRequestChecks,
+} from "./PullRequestChecksPopover";
+import {
   NO_PULL_REQUEST_FILTERS,
   PULL_REQUEST_CHECKS_OPTIONS,
   PULL_REQUEST_INVOLVEMENT_OPTIONS,
@@ -92,6 +98,7 @@ import {
   babysitProgress,
   filterByRepositories,
   filterPullRequests,
+  groupPullRequestsByCategory,
   groupPullRequestsByRepository,
   mergeabilityCopy,
   pullRequestAttention,
@@ -114,6 +121,7 @@ const SORT_STORAGE_KEY = "octant.code.pull-requests.sort";
 const GROUP_STORAGE_KEY = "octant.code.pull-requests.group-by-repository";
 const STATE_STORAGE_KEY = "octant.code.pull-requests.filter-state";
 const REPOSITORIES_STORAGE_KEY = "octant.code.pull-requests.repositories";
+const PINNED_STORAGE_KEY = "octant.code.pull-requests.pinned";
 
 function parseRepositories(value: string): ReadonlyArray<string> {
   try {
@@ -253,6 +261,22 @@ export function CodeProjectPullRequests(props: CodeProjectPullRequestsProps) {
   }));
   const [repositories, setRepositories] = useState<ReadonlyArray<string>>(() =>
     parseRepositories(readStoredValue(storage, REPOSITORIES_STORAGE_KEY, (value) => value) ?? ""),
+  );
+  const [pinnedKeysList, setPinnedKeysList] = useState<ReadonlyArray<string>>(() =>
+    parseRepositories(readStoredValue(storage, PINNED_STORAGE_KEY, (value) => value) ?? ""),
+  );
+  const pinnedKeys = useMemo(() => new Set(pinnedKeysList), [pinnedKeysList]);
+  const togglePin = useCallback(
+    (rowKey: string) => {
+      setPinnedKeysList((current) => {
+        const next = current.includes(rowKey)
+          ? current.filter((key) => key !== rowKey)
+          : [rowKey, ...current];
+        writeStoredValue(storage, PINNED_STORAGE_KEY, JSON.stringify(next));
+        return next;
+      });
+    },
+    [storage],
   );
   const [shown, setShown] = useState(LIST_PAGE);
   const [pickedKey, setPickedKey] = useState(props.selectedRowKey);
@@ -521,6 +545,59 @@ export function CodeProjectPullRequests(props: CodeProjectPullRequestsProps) {
 
   const showGroups = grouped && !dock;
   const groups = showGroups ? groupPullRequestsByRepository(visibleRows) : [];
+  // Keep every matching pinned row (and its full stack, bottom first) visible
+  // at the top even when it falls past the initial page slice, while paginating
+  // the remaining unpinned units without splitting any stack mid-layer.
+  const { pagedRows, hasMoreRows } = useMemo(() => {
+    if (showGroups || dock) {
+      return {
+        pagedRows: visibleRows.slice(0, shown),
+        hasMoreRows: visibleRows.length > shown,
+      };
+    }
+    const stackOf = new Map(stacks.flatMap((stack) => stack.map((row) => [row, stack] as const)));
+    const visibleSet = new Set(visibleRows);
+    const placed = new Set<CodeProjectPullRequestRow>();
+    const pinnedRows: Array<CodeProjectPullRequestRow> = [];
+    const unpinnedUnits: Array<ReadonlyArray<CodeProjectPullRequestRow>> = [];
+    for (const row of visibleRows) {
+      if (placed.has(row)) continue;
+      const unit = (stackOf.get(row) ?? [row]).filter((layer) => visibleSet.has(layer));
+      for (const layer of unit) placed.add(layer);
+      if (unit.some((layer) => pinnedKeys.has(projectPullRequestKey(layer)))) {
+        pinnedRows.push(...unit);
+      } else {
+        unpinnedUnits.push(unit);
+      }
+    }
+    const visibleUnpinned: Array<CodeProjectPullRequestRow> = [];
+    let unpinnedTotal = 0;
+    for (const unit of unpinnedUnits) {
+      unpinnedTotal += unit.length;
+      if (visibleUnpinned.length < shown) visibleUnpinned.push(...unit);
+    }
+    return {
+      pagedRows: [...pinnedRows, ...visibleUnpinned],
+      hasMoreRows: unpinnedTotal > visibleUnpinned.length,
+    };
+  }, [dock, pinnedKeys, showGroups, shown, stacks, visibleRows]);
+  const categoryGroups = useMemo(
+    () =>
+      showGroups || dock
+        ? []
+        : groupPullRequestsByCategory(pagedRows, {
+            pinnedKeys,
+            keyOf: projectPullRequestKey,
+            stacks,
+            ...(props.viewerLogin === undefined ? {} : { viewerLogin: props.viewerLogin }),
+          }),
+    [dock, pagedRows, pinnedKeys, props.viewerLogin, showGroups, stacks],
+  );
+  const showCategoryGroups =
+    !showGroups &&
+    !dock &&
+    (categoryGroups.length > 1 ||
+      (categoryGroups.length === 1 && categoryGroups[0]?.id === "pinned"));
   // A connected Project with nothing to list still gets its group when grouping
   // is on, so its settings stay reachable and its empty state is told.
   const emptyConnected = showGroups
@@ -840,6 +917,8 @@ export function CodeProjectPullRequests(props: CodeProjectPullRequestsProps) {
                   }
                   onSelectRow={selectRow}
                   onBabysit={watchAction}
+                  onTogglePin={dock ? undefined : togglePin}
+                  pinnedKeys={pinnedKeys}
                   project={connectedProjects.find(
                     (project) => String(project.projectId) === String(group.projectId),
                   )}
@@ -871,6 +950,8 @@ export function CodeProjectPullRequests(props: CodeProjectPullRequestsProps) {
                   }
                   onSelectRow={selectRow}
                   onBabysit={watchAction}
+                  onTogglePin={dock ? undefined : togglePin}
+                  pinnedKeys={pinnedKeys}
                   project={project}
                   rows={[]}
                   selectedRowKey={selectedKey}
@@ -887,17 +968,61 @@ export function CodeProjectPullRequests(props: CodeProjectPullRequestsProps) {
                 />
               ))}
             </div>
-          ) : visibleRows.length === 0 ? null : (
+          ) : visibleRows.length === 0 ? null : showCategoryGroups ? (
+            <>
+              <div className="work-list__groups pr-page__category-groups">
+                {categoryGroups.map((group) => (
+                  <OctantCollapsible
+                    chevron="start"
+                    chevronSize={12}
+                    className="pr-page__category-group"
+                    key={group.id}
+                    open
+                    summary={
+                      <span className="pr-page__category-head">
+                        <span className="work-list__group-title">{group.title}</span>
+                        <span className="oct-meta work-list__group-count">{group.rows.length}</span>
+                      </span>
+                    }
+                    summaryClassName="pr-page__category-trigger"
+                  >
+                    <PullRequestRows
+                      onBabysit={watchAction}
+                      onSelectRow={selectRow}
+                      onTogglePin={togglePin}
+                      pinnedKeys={pinnedKeys}
+                      qualifyRepository={qualifyRepository}
+                      rows={group.rows}
+                      selectedRowKey={selectedKey}
+                      stackPlaces={stackPlaces}
+                    />
+                  </OctantCollapsible>
+                ))}
+              </div>
+              {!hasMoreRows ? null : (
+                <OctantButton
+                  variant="bare"
+                  className="pr-page__more"
+                  onClick={() => setShown((count) => count + LIST_PAGE)}
+                  type="button"
+                >
+                  Show more
+                </OctantButton>
+              )}
+            </>
+          ) : (
             <>
               <PullRequestRows
                 onSelectRow={selectRow}
                 onBabysit={watchAction}
+                onTogglePin={dock ? undefined : togglePin}
+                pinnedKeys={pinnedKeys}
                 qualifyRepository={qualifyRepository}
-                rows={visibleRows.slice(0, shown)}
+                rows={pagedRows}
                 selectedRowKey={selectedKey}
                 stackPlaces={stackPlaces}
               />
-              {visibleRows.length <= shown ? null : (
+              {!hasMoreRows ? null : (
                 <OctantButton
                   variant="bare"
                   className="pr-page__more"
@@ -1391,6 +1516,8 @@ function RepositoryGroup(props: {
   readonly stackPlaces: StackPlaces;
   readonly onBabysit: ((row: CodeProjectPullRequestRow) => ReactNode) | undefined;
   readonly onSelectRow: ((row: CodeProjectPullRequestRow) => void) | undefined;
+  readonly onTogglePin?: ((rowKey: string) => void) | undefined;
+  readonly pinnedKeys?: ReadonlySet<string> | undefined;
   readonly backgroundRefresh?: ProjectSetting;
   readonly backgroundRefreshState?: CodeProjectPullRequestBackgroundRefreshState;
   readonly agentMerge?: ProjectSetting;
@@ -1449,6 +1576,8 @@ function RepositoryGroup(props: {
         <PullRequestRows
           onSelectRow={props.onSelectRow}
           onBabysit={props.onBabysit}
+          onTogglePin={props.onTogglePin}
+          pinnedKeys={props.pinnedKeys}
           qualifyRepository={false}
           rows={props.rows}
           selectedRowKey={props.selectedRowKey}
@@ -1465,6 +1594,8 @@ function PullRequestRows(props: {
   readonly stackPlaces: StackPlaces;
   readonly onBabysit: ((row: CodeProjectPullRequestRow) => ReactNode) | undefined;
   readonly onSelectRow: ((row: CodeProjectPullRequestRow) => void) | undefined;
+  readonly onTogglePin?: ((rowKey: string) => void) | undefined;
+  readonly pinnedKeys?: ReadonlySet<string> | undefined;
   /** Name the owner too: the list spans repositories and no group head says it. */
   readonly qualifyRepository: boolean;
 }) {
@@ -1487,13 +1618,36 @@ function PullRequestRows(props: {
     <WorkList>
       {props.rows.map((row, index) => {
         const rowKey = projectPullRequestKey(row);
+        const pinned = props.pinnedKeys?.has(rowKey) === true;
         const identity = {
           projectId: row.projectId,
           repositoryOwner: row.repositoryOwner,
           repositoryName: row.repositoryName,
           number: row.number,
         };
-        const hasEndControls = props.onBabysit !== undefined || pullRequestActions !== undefined;
+        const checkRuns =
+          row.state === "open" && row.checkRuns !== undefined && row.checkRuns.length > 0
+            ? row.checkRuns
+            : undefined;
+        const checkInfo =
+          checkRuns === undefined
+            ? undefined
+            : describePullRequestChecks(checkRuns, {
+                checkCounts: row.checkCounts,
+                truncated: row.checkRunsTruncated,
+              });
+        const attention = row.draft ? undefined : pullRequestAttention(row);
+        const checksAttention =
+          checkInfo !== undefined &&
+          (attention?.label === "Checks failing" || attention?.label === "Checks pending")
+            ? attention
+            : undefined;
+        const prAddress = pullRequestActions?.addressOf(identity);
+        const hasEndControls =
+          props.onBabysit !== undefined ||
+          pullRequestActions !== undefined ||
+          props.onTogglePin !== undefined;
+        const hasWatchRowLayout = hasEndControls || checkInfo !== undefined;
         const rowBody = (
           <>
             <PullRequestRow
@@ -1503,9 +1657,27 @@ function PullRequestRows(props: {
               rowKey={rowKey}
               selected={props.selectedRowKey === rowKey}
               stack={props.stackPlaces.get(row)}
+              suppressChecksAttention={checksAttention !== undefined}
             />
             {hasEndControls ? (
               <div className="pr-page__row-controls">
+                {props.onTogglePin === undefined ? null : (
+                  <OctantIconButton
+                    aria-pressed={pinned}
+                    className="pr-page__row-pin"
+                    data-pinned={pinned ? "true" : undefined}
+                    label={
+                      pinned
+                        ? `Unpin pull request #${String(row.number)}`
+                        : `Pin pull request #${String(row.number)}`
+                    }
+                    onClick={() => props.onTogglePin?.(rowKey)}
+                    size="icon-sm"
+                    variant="ghost"
+                  >
+                    <Pin aria-hidden="true" size={16} />
+                  </OctantIconButton>
+                )}
                 {props.onBabysit &&
                   row.state !== "closed" &&
                   row.state !== "merged" &&
@@ -1520,11 +1692,36 @@ function PullRequestRows(props: {
                 )}
               </div>
             ) : null}
+            {checkRuns !== undefined && checkInfo !== undefined ? (
+              <div className="pr-page__row-checks">
+                <PullRequestChecksPopover
+                  align="start"
+                  allChecksUrl={prAddress === undefined ? undefined : `${prAddress}/checks`}
+                  checkCounts={row.checkCounts}
+                  checks={checkRuns}
+                  side="bottom"
+                  truncated={row.checkRunsTruncated}
+                  trigger={
+                    <>
+                      <PullRequestCheckStatusIcon size={12} state={checkInfo.triggerState} />
+                      <span>{checkInfo.pillLabel}</span>
+                    </>
+                  }
+                  triggerClassName="pr-checks-trigger"
+                  triggerDataAttributes={
+                    checksAttention !== undefined
+                      ? { "data-tone": checkInfo.tone, "data-status": checksAttention.tone }
+                      : { "data-tone": checkInfo.tone }
+                  }
+                  triggerLabel={`Checks for pull request #${String(row.number)}: ${checkInfo.summary}`}
+                />
+              </div>
+            ) : null}
             {row.babysit && <p className="pr-page__watch-progress">{babysitProgress(row)}</p>}
           </>
         );
         const liProps = {
-          className: hasEndControls ? "pr-page__watch-row" : undefined,
+          className: hasWatchRowLayout ? "pr-page__watch-row" : undefined,
           "data-stack-join": stackJoin(stackItems, index),
         };
         if (pullRequestActions === undefined) {
@@ -1560,6 +1757,7 @@ const PullRequestRow = memo(function PullRequestRow(props: {
   readonly selected: boolean;
   readonly stack: PullRequestStackPlace | undefined;
   readonly qualifyRepository: boolean;
+  readonly suppressChecksAttention?: boolean;
   readonly onSelect: (key: string) => void;
 }) {
   const { row, stack } = props;
@@ -1617,7 +1815,7 @@ const PullRequestRow = memo(function PullRequestRow(props: {
       }
       trailing={
         <>
-          {attention === undefined ? null : (
+          {attention === undefined || props.suppressChecksAttention === true ? null : (
             <span aria-hidden="true">
               <StatusChip label={attention.label} status={attention.tone} />
             </span>

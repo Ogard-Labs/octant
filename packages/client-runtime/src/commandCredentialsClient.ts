@@ -15,7 +15,7 @@ export interface CommandCredentialsClient {
 }
 export function createCommandCredentialsClient(options: {
   readonly baseUrl: string;
-  readonly windowCapability: string;
+  readonly windowCapability?: string;
   readonly fetch: typeof globalThis.fetch;
 }): CommandCredentialsClient {
   const base = new URL(options.baseUrl);
@@ -28,15 +28,20 @@ export function createCommandCredentialsClient(options: {
     throw Error("Credential commands require a local host.");
   const port = bindFetchPort(options.fetch);
   const endpoint = new URL("/api/secret-stores/command-bindings", base);
+  const capability = options.windowCapability;
   const send = async (url: URL, init: RequestInit) => {
+    const headers: Record<string, string> = {};
+    if (capability !== undefined && capability.length > 0) {
+      headers["x-octant-window-capability"] = capability;
+    }
+    if (init.method === "POST") {
+      headers["content-type"] = "application/json";
+    }
     const response = await port(url.toString(), {
       ...init,
       cache: "no-store",
       redirect: "error",
-      headers: {
-        "x-octant-window-capability": options.windowCapability,
-        ...(init.method === "POST" ? { "content-type": "application/json" } : {}),
-      },
+      headers,
     });
     if (!response.ok) throw Error("Credential commands are unavailable.");
     return decodeCommandCredentialResult(await response.json());

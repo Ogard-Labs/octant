@@ -233,7 +233,7 @@ export function ProjectActionRunDialog(props: {
         </>
       )}
       <div className="project-dialog__actions">
-        <OctantButton onClick={props.onClose} type="button">
+        <OctantButton onClick={props.onClose} type="button" variant="outline">
           Close
         </OctantButton>
         {terminalId === undefined ? (
@@ -246,15 +246,11 @@ export function ProjectActionRunDialog(props: {
           </OctantButton>
         ) : (
           <>
-            {props.onOpenTerminal === undefined ? null : (
-              <OctantButton onClick={() => props.onOpenTerminal?.(terminalId)} type="button">
-                Open terminal
-              </OctantButton>
-            )}
             <OctantButton
               disabled={busy || run?.terminal.state !== "running"}
               onClick={() => void stop()}
               type="button"
+              variant="outline"
             >
               Stop action
             </OctantButton>
@@ -272,10 +268,16 @@ export function ProjectActionRunDialog(props: {
                   setEndedByRestart(false);
                 }}
                 type="button"
+                variant="secondary"
               >
                 {endedByRestart ? "Review and run again" : "Prepare another run"}
               </OctantButton>
             ) : null}
+            {props.onOpenTerminal === undefined ? null : (
+              <OctantButton onClick={() => props.onOpenTerminal?.(terminalId)} type="button">
+                Open terminal
+              </OctantButton>
+            )}
           </>
         )}
       </div>

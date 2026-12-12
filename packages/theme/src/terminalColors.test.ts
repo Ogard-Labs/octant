@@ -11,10 +11,10 @@ describe("terminal color projection", () => {
     );
 
     expect(dark.palette).toMatchObject({
-      background: "#1a1a1a",
+      background: "#080808",
       foreground: "#b8b8ba",
       cursor: "#b8b8ba",
-      cursorAccent: "#1a1a1a",
+      cursorAccent: "#080808",
       selectionBackground: "#2c2c2c",
       red: "#d95778",
       green: "#93cb58",
@@ -112,7 +112,7 @@ describe("terminal color projection", () => {
   it("falls back to the mode's default for a role a theme does not carry", () => {
     const projection = resolveTerminalColorProjection({ mode: "dark", tokens: {} });
 
-    expect(projection.palette.background).toBe("#1a1a1a");
+    expect(projection.palette.background).toBe("#080808");
     expect(projection.palette.red).toBe("#d95778");
   });
 });

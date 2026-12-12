@@ -66,6 +66,16 @@ export interface ServerCodeProjects {
   readonly catalog?: "loading" | "ready" | "failed";
   readonly projects: ReadonlyArray<ServerCodeProject>;
   readonly workProjects: ReadonlyArray<ServerWorkProject>;
+  /**
+   * Every bound server Project across Code and Work (including Work entries
+   * without a thread-creation binding revision), for Project-level tools and wake status.
+   */
+  readonly allProjects?: ReadonlyArray<
+    ServerCodeProject & {
+      readonly mode: "code" | "work";
+      readonly developerToolsEnabled?: boolean;
+    }
+  >;
   /** Reads the host again, as after the person binds a folder in Settings. */
   readonly refresh: () => void;
   /** Live wake-on-open status per server Project id while a suspended cloud machine wakes. */
@@ -114,6 +124,14 @@ export function useServerCodeProjectsSource(
 ): ServerCodeProjects {
   const [projects, setProjects] = useState<ReadonlyArray<ServerCodeProject>>([]);
   const [workProjects, setWorkProjects] = useState<ReadonlyArray<ServerWorkProject>>([]);
+  const [allProjects, setAllProjects] = useState<
+    ReadonlyArray<
+      ServerCodeProject & {
+        readonly mode: "code" | "work";
+        readonly developerToolsEnabled?: boolean;
+      }
+    >
+  >([]);
   const [catalog, setCatalog] = useState<"loading" | "ready" | "failed">("loading");
   const [revision, setRevision] = useState(0);
   const [cloudMachineWake, setCloudMachineWake] = useState<
@@ -126,6 +144,7 @@ export function useServerCodeProjectsSource(
     if (client === undefined) {
       setProjects([]);
       setWorkProjects([]);
+      setAllProjects([]);
       setCatalog("ready");
       setCloudMachineWake({});
       attemptedWakeRef.current.clear();
@@ -180,6 +199,13 @@ export function useServerCodeProjectsSource(
                 ]
               : [],
         );
+        const nextAll = view.projects.map((project) => ({
+          ...entryOf(project),
+          mode: project.mode === "work" ? ("work" as const) : ("code" as const),
+          ...(project.developerTools === undefined
+            ? {}
+            : { developerToolsEnabled: project.developerTools.enabled }),
+        }));
         // An unchanged answer keeps its identity, so a poll that found nothing
         // new re-renders nothing that reads it.
         setProjects((previous) =>
@@ -188,12 +214,16 @@ export function useServerCodeProjectsSource(
         setWorkProjects((previous) =>
           JSON.stringify(previous) === JSON.stringify(nextWork) ? previous : nextWork,
         );
+        setAllProjects((previous) =>
+          JSON.stringify(previous) === JSON.stringify(nextAll) ? previous : nextAll,
+        );
         setCatalog("ready");
       } catch {
         if (controller.signal.aborted) return;
         setCatalog("failed");
         setProjects((previous) => (previous.length === 0 ? previous : []));
         setWorkProjects((previous) => (previous.length === 0 ? previous : []));
+        setAllProjects((previous) => (previous.length === 0 ? previous : []));
       }
     })();
     return () => controller.abort();
@@ -211,7 +241,7 @@ export function useServerCodeProjectsSource(
     setCloudMachineWake((current) => {
       const keys = Object.keys(current);
       if (keys.length === 0) return current;
-      const all = [...projects, ...workProjects];
+      const all = allProjects.length > 0 ? allProjects : [...projects, ...workProjects];
       let changed = false;
       const next: Record<string, CloudMachineProjectWakeState> = {};
       for (const key of keys) {
@@ -231,7 +261,7 @@ export function useServerCodeProjectsSource(
       }
       return changed ? next : current;
     });
-  }, [catalog, projects, workProjects]);
+  }, [allProjects, catalog, projects, workProjects]);
   const cloudMachinesCommand = client?.cloudMachinesCommand;
   const wakeCloudMachine = useMemo(() => {
     if (cloudMachinesCommand === undefined) return undefined;
@@ -336,6 +366,7 @@ export function useServerCodeProjectsSource(
       catalog,
       projects,
       workProjects,
+      allProjects,
       refresh,
       cloudMachineWake,
       ...(wakeCloudMachine === undefined ? {} : { wakeCloudMachine }),
@@ -345,6 +376,7 @@ export function useServerCodeProjectsSource(
       catalog,
       projects,
       workProjects,
+      allProjects,
       refresh,
       cloudMachineWake,
       wakeCloudMachine,

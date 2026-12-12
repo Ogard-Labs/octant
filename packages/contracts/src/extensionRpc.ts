@@ -953,8 +953,9 @@ export const decodeExtensionPackageReviewLanguageServer = Schema.decodeUnknownSy
 /**
  * What a person reviews before a debug adapter can run: the binary the host
  * will start, that file's own digest, the runtimes it labels, the `launch`
- * body it sends with its placeholders, whether it takes a debug port, and
- * whether it also debugs the child processes of the program it starts.
+ * body it sends with its placeholders, whether it takes a debug port, whether
+ * it also debugs the child processes of the program it starts, and any `attach`
+ * bodies it declares for running processes.
  */
 export const ExtensionPackageReviewDebugAdapter = Schema.Struct({
   runtimes: ExtensionDebugAdapterDeclaration.fields.runtimes,
@@ -963,6 +964,7 @@ export const ExtensionPackageReviewDebugAdapter = Schema.Struct({
   debugPorts: ExtensionDebugAdapterDeclaration.fields.debugPorts,
   childSessions: ExtensionDebugAdapterDeclaration.fields.childSessions,
   childAnnouncement: ExtensionDebugAdapterDeclaration.fields.childAnnouncement,
+  attach: ExtensionDebugAdapterDeclaration.fields.attach,
   binary: PackageRelativePath,
   binaryDigest: ExtensionContentDigest,
 });

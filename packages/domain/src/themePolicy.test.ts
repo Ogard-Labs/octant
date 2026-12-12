@@ -383,10 +383,11 @@ describe("application background policy", () => {
   });
 
   it("moves the dithered pixel field unless a person chose Still or reduced motion holds it", () => {
+    const { scene: _scene, ...withoutScene } = baseSettings.appBackground;
     const settings: ThemeSettings = {
       ...baseSettings,
       appBackground: {
-        ...baseSettings.appBackground,
+        ...withoutScene,
         kind: "pixels",
         effectCell: 4,
         effectTones: 5,

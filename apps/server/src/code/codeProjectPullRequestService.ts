@@ -45,6 +45,7 @@ import {
   MAX_CODE_PROJECT_PULL_REQUEST_DETAIL_DIFF_BYTES,
   MAX_CODE_PROJECT_PULL_REQUEST_LINKED_THREADS,
   MAX_CODE_PROJECT_PULL_REQUEST_ROWS,
+  MAX_PULL_REQUEST_CHECK_RUNS,
   UtcTimestamp as UtcTimestampSchema,
 } from "@octant/contracts";
 import { decodeCodeThreadId } from "@octant/contracts/code";
@@ -2228,6 +2229,17 @@ export class CodeProjectPullRequestService {
       ...(row.additions === undefined ? {} : { additions: row.additions }),
       ...(row.deletions === undefined ? {} : { deletions: row.deletions }),
       ...(row.checkCounts === undefined ? {} : { checkCounts: row.checkCounts }),
+      ...(row.checkRuns === undefined || row.checkRuns.length === 0
+        ? {}
+        : {
+            checkRuns: row.checkRuns
+              .slice(0, MAX_PULL_REQUEST_CHECK_RUNS)
+              .map((check) => ({ ...check })),
+            ...(row.checkRunsTruncated === true ||
+            row.checkRuns.length > MAX_PULL_REQUEST_CHECK_RUNS
+              ? { checkRunsTruncated: true }
+              : {}),
+          }),
       ...(row.merging === undefined ? {} : { merging: row.merging }),
       ...(link === undefined ? {} : { linkId: link.linkId }),
       linkedThreads: this.#matchThreads(
@@ -2425,6 +2437,15 @@ export class CodeProjectPullRequestService {
       ...(pullRequest.additions === undefined ? {} : { additions: pullRequest.additions }),
       ...(pullRequest.deletions === undefined ? {} : { deletions: pullRequest.deletions }),
       ...(pullRequest.checkCounts === undefined ? {} : { checkCounts: pullRequest.checkCounts }),
+      ...(observed.checks.length === 0
+        ? {}
+        : {
+            checkRuns: prioritizeCheckRuns(observed.checks),
+            ...(observed.checksTruncated === true ||
+            observed.checks.length > MAX_PULL_REQUEST_CHECK_RUNS
+              ? { checkRunsTruncated: true }
+              : {}),
+          }),
       ...(pullRequest.merging === undefined ? {} : { merging: pullRequest.merging }),
       ...(link === undefined ? {} : { linkId: link.linkId }),
       linkedThreads: this.#matchThreads(
@@ -2652,6 +2673,10 @@ export class CodeProjectPullRequestService {
       commits: observed.commits.map((commit) => ({ ...commit })),
       files: observed.files.map((file) => ({ ...file })),
       checks: observed.checks.map((check) => ({ ...check })),
+      ...(observed.pullRequest.checkCounts === undefined
+        ? {}
+        : { checkCounts: observed.pullRequest.checkCounts }),
+      ...(observed.checksTruncated === true ? { checksTruncated: true } : {}),
       reviews: observed.reviews.map((review) => ({
         ...review,
         ...(review.reactions === undefined
@@ -3382,6 +3407,35 @@ function retryAfterTimestamp(
   } catch {
     return undefined;
   }
+}
+
+const OBSERVED_CHECK_PRIORITY: Readonly<
+  Record<
+    Extract<ForgePullRequestReviewResult, { status: "observed" }>["checks"][number]["state"],
+    number
+  >
+> = {
+  failure: 0,
+  pending: 1,
+  unknown: 2,
+  neutral: 3,
+  success: 4,
+};
+
+function prioritizeCheckRuns(
+  checks: Extract<ForgePullRequestReviewResult, { status: "observed" }>["checks"],
+): NonNullable<CodeProjectPullRequestRow["checkRuns"]> {
+  return [...checks]
+    .sort((left, right) => {
+      const byState = OBSERVED_CHECK_PRIORITY[left.state] - OBSERVED_CHECK_PRIORITY[right.state];
+      return byState !== 0 ? byState : left.name.localeCompare(right.name);
+    })
+    .slice(0, MAX_PULL_REQUEST_CHECK_RUNS)
+    .map((check) => ({
+      name: check.name,
+      state: check.state,
+      ...(check.detailsUrl === undefined ? {} : { detailsUrl: check.detailsUrl }),
+    }));
 }
 
 function summarizeObservedChecks(

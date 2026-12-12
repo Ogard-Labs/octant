@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useId, useRef, useState } from "react";
 import type {
   AutomationId,
   AutomationWebhookDeliveryLogEntry,
@@ -37,6 +37,7 @@ export function AutomationWebhookDeliveries(props: {
   readonly automationId: AutomationId;
   readonly load: LoadWebhookDeliveries;
 }) {
+  const titleId = useId();
   const [entries, setEntries] = useState<ReadonlyArray<AutomationWebhookDeliveryLogEntry>>();
   const [failed, setFailed] = useState(false);
   const [opened, setOpened] = useState<AutomationWebhookDeliveryResponse>();
@@ -111,8 +112,12 @@ export function AutomationWebhookDeliveries(props: {
             open
             onClose={() => setOpened(undefined)}
             label="Webhook delivery"
+            labelledBy={titleId}
             className="automation-webhook-delivery"
           >
+            <h2 className="octant-dialog__title" id={titleId}>
+              Webhook delivery
+            </h2>
             <p>
               {opened.request.method ?? "POST"}
               {opened.request.contentType === undefined ? "" : ` · ${opened.request.contentType}`}
@@ -139,9 +144,11 @@ export function AutomationWebhookDeliveries(props: {
               <pre>{opened.prompt}</pre>
             )}
             {opened.promptCut === true ? <p>The prompt is cut at 64 KiB.</p> : null}
-            <OctantButton type="button" variant="outline" onClick={() => setOpened(undefined)}>
-              Close
-            </OctantButton>
+            <div className="octant-dialog__actions">
+              <OctantButton type="button" variant="outline" onClick={() => setOpened(undefined)}>
+                Close
+              </OctantButton>
+            </div>
           </OctantDialog>
         )}
       </OctantDialogPresence>

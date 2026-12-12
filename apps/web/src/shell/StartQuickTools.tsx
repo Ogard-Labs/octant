@@ -11,6 +11,7 @@ import { ZenProjectResearchDock, ZenProjectTerminalCard } from "./deferredSurfac
 import type { OctantHostBridge } from "./hostBridge";
 import { projectShellOpenedWhere } from "../projects/projectShellOpened";
 import { serverCodeProjectFor, useServerCodeProjects } from "../projects/serverProjectEntries";
+import { useCloudMachineProjectWakeStatus } from "../projects/useCloudMachineProjectWake";
 import { OctantAlert } from "../ui/base/OctantAlert";
 import { OctantButton } from "../ui/base/OctantButton";
 import { samePollingData } from "../polling/samePollingData";
@@ -77,8 +78,25 @@ export function StartQuickTools(props: {
   const generation = useRef(0);
   // A server Project's terminal is a login on its server. It has no other
   // folder here, and the browser would be this computer's, so neither is offered.
-  const onServer =
-    serverCodeProjectFor(useServerCodeProjects().projects, props.projectId) !== undefined;
+  const serverProjects = useServerCodeProjects();
+  const serverProject = serverCodeProjectFor(
+    serverProjects.allProjects ?? [...serverProjects.projects, ...serverProjects.workProjects],
+    props.projectId,
+  );
+  const onServer = serverProject !== undefined;
+  const wakeStatus = useCloudMachineProjectWakeStatus({ project: serverProject });
+  const machineWaking = wakeStatus?.kind === "waking" || wakeStatus?.kind === "resuming";
+  const cloudMachineState = serverProject?.cloudMachine?.state;
+  const [awakeRevision, setAwakeRevision] = useState(0);
+  const previousCloudState = useRef(cloudMachineState);
+  useEffect(() => {
+    const previous = previousCloudState.current;
+    previousCloudState.current = cloudMachineState;
+    if (cloudMachineState === "running" && previous !== undefined && previous !== "running") {
+      setMessage(undefined);
+      setAwakeRevision((revision) => revision + 1);
+    }
+  }, [cloudMachineState]);
 
   const stopsOnClose = (services?.shownOn ?? "window") === "window";
   // At a window, a shell opened here stops when the panel goes or the Project changes.
@@ -137,13 +155,13 @@ export function StartQuickTools(props: {
         document.removeEventListener("visibilitychange", onVisibility);
       }
     };
-  }, [listShown, props.projectId, services?.projectTerminalClient]);
+  }, [awakeRevision, listShown, props.projectId, services?.projectTerminalClient]);
 
   if (services === undefined) return null;
   const { projectTerminalClient } = services;
 
   async function openTerminal(folder?: string): Promise<void> {
-    if (startInFlight.current) return;
+    if (startInFlight.current || machineWaking) return;
     startInFlight.current = true;
     const startedFor = generation.current;
     setStarting(true);
@@ -203,9 +221,9 @@ export function StartQuickTools(props: {
       <aside aria-label="Project tools" className="start-quick-tools">
         <div className="start-quick-tools__list" role="group" aria-label="Open for this Project">
           <QuickToolRow
-            disabled={starting}
+            disabled={starting || machineWaking}
             icon={Terminal}
-            label={starting ? "Starting terminal…" : "Terminal"}
+            label={starting ? "Starting terminal…" : machineWaking ? "Waking…" : "Terminal"}
             onSelect={() => void openTerminal()}
           />
           {(onServer ? [] : (services.extraFolders?.(props.projectId) ?? [])).map((folder) => (
@@ -240,6 +258,28 @@ export function StartQuickTools(props: {
                 setOpen({ kind: "browser" });
               }}
             />
+          )}
+          {wakeStatus === undefined ? null : (
+            <OctantAlert
+              action={
+                wakeStatus.action === undefined ? undefined : (
+                  <OctantButton
+                    onClick={wakeStatus.action.onClick}
+                    size="sm"
+                    type="button"
+                    variant="ghost"
+                  >
+                    {wakeStatus.action.label}
+                  </OctantButton>
+                )
+              }
+              className="start-quick-tools__message"
+              {...(wakeStatus.label === undefined ? {} : { label: wakeStatus.label })}
+              role={wakeStatus.role}
+              tone={wakeStatus.tone}
+            >
+              {wakeStatus.text}
+            </OctantAlert>
           )}
           {message === undefined ? null : (
             <OctantAlert className="start-quick-tools__message" tone="warning">

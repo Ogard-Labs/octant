@@ -868,3 +868,17 @@ provider did not return billed images — provider failure, safety refusal,
 cancellation before provider completion, journal write failure, and restart
 interruption — abandons the reservation so capacity never leaks. The existing
 in-thread cost confirmation card remains independent.
+
+**Combined plan limits across paired computers and hub members.** When a host
+is paired with other computers or belongs to a hub (as hub or spoke), the
+Usage limits view and Home plan-usage widget aggregate readings across this
+computer, directly paired computers, and connected hub members. On the hub,
+loopback `GET /api/desktop/hub/usage` reads `GET /api/hub/usage` from each
+spoke that ticked `Usage` (never running on a standing-in standby, caching
+the last verified reading per member identity key for honest `stale` display
+while offline, and clearing cached entries immediately on refusal or removal).
+On any member window, directly paired computers and authorized hub members are
+read via `GET /api/provider-usage-limits` and `GET /api/providers/bootstrap`,
+deduplicating computers present in both sources by host identifier while
+keeping per-member filtering and honest stale, offline, or usage-sharing-off
+indicators without ever inventing zero for unread members.

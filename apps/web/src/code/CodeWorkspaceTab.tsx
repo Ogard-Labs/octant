@@ -7,11 +7,10 @@ import type { AutoReview } from "./autoReview";
 import type { WorkspaceTab } from "@octant/contracts/shell";
 import type { CodeOperationResult } from "@octant/contracts/code-operations";
 import type { CodeRepositoryTestDefinition } from "@octant/contracts/code-test-definitions";
-import { lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { lazy, Suspense, useEffect, useMemo, useState } from "react";
 import { deferredCodeAdapterFor } from "./codeLeafAdapters";
 import { useCodeEditorFile } from "./useCodeEditorFile";
 import type { CodeWorkspaceProps } from "./CodeWorkspace";
-import type { CodeEditorFileProjection } from "./MonacoEditorPane";
 import type { CodeController } from "./useCodeController";
 import type { CodeThreadControllers } from "./codeThreadControllers";
 import type { OctantHostBridge } from "../shell/hostBridge";
@@ -30,6 +29,8 @@ import type { HostId } from "@octant/contracts/host";
 import type { ProjectClient } from "@octant/client-runtime/project-client";
 import { useCodeCheckoutObservation } from "../environment/CodeCheckoutContext";
 import { useCodeEnvironmentController } from "../environment/useCodeEnvironmentController";
+import { serverCodeProjectFor, useServerCodeProjects } from "../projects/serverProjectEntries";
+import { useCloudMachineProjectWakeStatus } from "../projects/useCloudMachineProjectWake";
 import { checkoutUnreadableReason } from "./checkoutUnreadableReason";
 
 type CodeWorkspaceTab = Extract<WorkspaceTab, { readonly mode: "code" }>;
@@ -128,19 +129,34 @@ export default function CodeWorkspaceTab(props: {
     () => nativeCodeWorkspaceApprovals(props.hostBridge, view),
     [props.hostBridge, view?.thread.id, view?.thread.projectId],
   );
+  const serverCodeProjects = useServerCodeProjects().projects;
+  const serverProject =
+    view?.checkout.kind === "remote-root" && view.thread.id === props.tab.threadId
+      ? serverCodeProjectFor(serverCodeProjects, view.thread.projectId)
+      : undefined;
+  // CodeWorkspace owns the auto-wake request and placeholder; here we only
+  // read wake readiness so file and test fetches wait until the machine runs.
+  const serverTabWakeStatus = useCloudMachineProjectWakeStatus({
+    project: props.tab.kind === "code-overview" ? undefined : serverProject,
+    autoWake: false,
+  });
+  const serverTabReady = serverProject === undefined || serverTabWakeStatus === undefined;
   const definitions = useCodeTestDefinitions({
     client: props.controller.client,
-    enabled: props.tab.kind === "code-test" && view?.thread.id === props.tab.threadId,
+    enabled:
+      props.tab.kind === "code-test" && view?.thread.id === props.tab.threadId && serverTabReady,
     ...(view === undefined ? {} : { threadId: view.thread.id, checkoutId: view.checkout.id }),
   });
   const testResult = useCodeTestResult({
     client: props.controller.client,
-    enabled: props.tab.kind === "code-test" && view?.thread.id === props.tab.threadId,
+    enabled:
+      props.tab.kind === "code-test" && view?.thread.id === props.tab.threadId && serverTabReady,
     ...(view === undefined ? {} : { threadId: view.thread.id, checkoutId: view.checkout.id }),
   });
   const editorFile = useCodeEditorFile({
     client: props.controller.client,
     enabled: props.tab.kind === "code-file" && view?.thread.id === props.tab.threadId,
+    waitUntilReady: !serverTabReady,
     ...(props.tab.kind === "code-file" ? { relativePath: props.tab.relativePath } : {}),
     ...(view === undefined
       ? {}
@@ -154,7 +170,10 @@ export default function CodeWorkspaceTab(props: {
   // to the explorer's tab, and the two are rarely on screen together.
   useCodeFileChangeWatch({
     enabled:
-      props.tab.kind === "code-file" && view !== undefined && view.thread.id === props.tab.threadId,
+      props.tab.kind === "code-file" &&
+      view !== undefined &&
+      view.thread.id === props.tab.threadId &&
+      serverTabReady,
     ...(view === undefined ? {} : { threadId: view.thread.id, checkoutId: view.checkout.id }),
     ...(props.serverUrl === undefined ? {} : { serverUrl: props.serverUrl }),
     ...(props.windowCapability === undefined ? {} : { windowCapability: props.windowCapability }),
@@ -210,6 +229,7 @@ export default function CodeWorkspaceTab(props: {
             : { automationClient: props.automationClient })}
           {...(approvals === undefined ? {} : { approvals })}
           {...(props.projectReport === undefined ? {} : { projectReport: props.projectReport })}
+          {...(props.project?.name === undefined ? {} : { projectName: props.project.name })}
           {...(props.coordinatorProposals === undefined
             ? {}
             : { coordinatorProposals: props.coordinatorProposals })}

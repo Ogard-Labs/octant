@@ -145,8 +145,10 @@
    hairline edge so commands stand cleanly apart from the prompt surface. */
 .approval-row__well {
   display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: start;
   justify-items: start;
-  gap: var(--oct-space-1);
+  gap: var(--oct-space-1) var(--oct-space-2);
   min-width: 0;
   padding: var(--oct-space-2) var(--oct-space-3);
   border: 1px solid var(--oct-hairline);
@@ -157,6 +159,7 @@
   line-height: var(--oct-line-meta);
 }
 .approval-row__well > code {
+  grid-column: 1;
   display: -webkit-box;
   max-width: 100%;
   overflow: hidden;
@@ -171,7 +174,14 @@
   display: block;
   -webkit-line-clamp: none;
 }
+.approval-row__well > .approval-row__well-copy {
+  grid-column: 2;
+  justify-self: end;
+  margin-block: -2px;
+  margin-inline-end: calc(-1 * var(--oct-space-1));
+}
 .approval-row__well > .approval-row__well-toggle {
+  grid-column: 1 / -1;
   margin-inline-start: calc(-1 * var(--oct-space-2));
 }
 

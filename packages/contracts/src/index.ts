@@ -35,6 +35,7 @@ export * from "./fleetActivity";
 export * from "./activeWork";
 export * from "./workResearch";
 export * from "./workThreads";
+export * from "./workCoordinator";
 export * from "./workTurns";
 export * from "./threadTranscriptSearch";
 export * from "./workflows";

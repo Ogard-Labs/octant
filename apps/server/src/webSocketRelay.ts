@@ -40,6 +40,8 @@ export interface WebSocketPeer {
    * closed, so the closing end reports nothing back through its events.
    */
   readonly close: (code: number, reason: string) => void;
+  /** Raises or lowers the maximum message size (for example before vs. after admission). */
+  readonly setMaxMessageBytes?: (bytes: number) => void;
   /** Enables TCP keepalive and periodic ping/pong liveness timeouts on this socket. */
   readonly enableLiveness?: (options?: WebSocketLivenessOptions) => void;
 }

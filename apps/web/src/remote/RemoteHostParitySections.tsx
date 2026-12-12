@@ -2,7 +2,11 @@ import type { CodeClient } from "@octant/client-runtime/code-client";
 import type { FolderBrowseClient } from "@octant/client-runtime/folder-browse-client";
 import { createPersonMemoryClient } from "@octant/client-runtime/person-memory-client";
 import type { ProviderClient } from "@octant/client-runtime/provider-client";
-import { createReplicaMembershipClient } from "@octant/client-runtime/replica-membership-client";
+import type { ProviderCloudSessionClient } from "@octant/client-runtime/provider-cloud-session-client";
+import {
+  createReplicaMembershipClient,
+  type ReplicaMembershipClient,
+} from "@octant/client-runtime/replica-membership-client";
 import { createReplicaStoreSettingsClient } from "@octant/client-runtime/replica-store-settings-client";
 import type { ReplicaSyncStatusClient } from "@octant/client-runtime/replica-sync-status-client";
 import {
@@ -16,9 +20,17 @@ import { useCallback, useEffect, useMemo, useState } from "react";
 import { ArtifactMirrorSettings } from "../artifacts/ArtifactMirrorSettings";
 import { useArtifactMirror } from "../artifacts/useArtifactMirror";
 import type { CodeSettingsUpdate } from "../code/CodeSettingsView";
+import type {
+  ProviderOAuthCommand,
+  ProviderOAuthCommandResult,
+} from "../providers/ProviderOAuthSignIn";
+import type { ProviderKeyHost } from "../providers/providerKeyHost";
+import { providerSettingsViewProps } from "../providers/providerSettingsViewProps";
 import { useProviderController } from "../providers/useProviderController";
 import { AutomaticModelSettings } from "../settings/AutomaticModelSettings";
+import { ModelEndpointSettingsView } from "../settings/ModelEndpointSettingsView";
 import { SyncSettingsSection } from "../settings/SyncSettingsSection";
+import type { ProviderDeviceSignInBridge } from "../shell/hostBridge";
 import type { RemoteProductPort } from "./remoteProductClients";
 
 export interface RemoteHostAutomaticModelsProps {
@@ -142,6 +154,7 @@ export interface RemoteHostSyncAndMirrorProps {
   readonly port: RemoteProductPort;
   readonly folderBrowse: Pick<FolderBrowseClient, "browse">;
   readonly syncStatus: ReplicaSyncStatusClient;
+  readonly membershipClient?: ReplicaMembershipClient;
 }
 
 /**
@@ -152,7 +165,8 @@ export interface RemoteHostSyncAndMirrorProps {
 export function RemoteHostSyncAndMirror(props: RemoteHostSyncAndMirrorProps) {
   const { port, folderBrowse, syncStatus } = props;
   const storeClient = useMemo(() => createReplicaStoreSettingsClient(port), [port]);
-  const membershipClient = useMemo(() => createReplicaMembershipClient(port), [port]);
+  const fallbackMembershipClient = useMemo(() => createReplicaMembershipClient(port), [port]);
+  const membershipClient = props.membershipClient ?? fallbackMembershipClient;
   const mirror = useArtifactMirror({
     serverUrl: port.baseUrl,
     windowCapability: port.windowCapability,
@@ -177,5 +191,40 @@ export function RemoteHostSyncAndMirror(props: RemoteHostSyncAndMirrorProps) {
         settings={mirror.settings}
       />
     </div>
+  );
+}
+
+export interface RemoteHostModelEndpointsProps {
+  readonly client: ProviderClient;
+  readonly keyHost: ProviderKeyHost | undefined;
+  readonly providerOAuth: (
+    command: ProviderOAuthCommand,
+  ) => Promise<ProviderOAuthCommandResult | undefined>;
+  readonly providerDeviceSignIn?: ProviderDeviceSignInBridge["providerDeviceSignIn"];
+  readonly providerCloudSessionClient?: ProviderCloudSessionClient;
+}
+
+/**
+ * Configured model endpoints (including Azure AI Foundry, organization
+ * gateways, and Amazon Bedrock) in paired Providers settings for a Full
+ * host-person session. Starts PKCE and device-code organization sign-in
+ * through host-driven routes without exposing secrets.
+ */
+export function RemoteHostModelEndpoints(props: RemoteHostModelEndpointsProps) {
+  const controller = useProviderController({
+    client: props.client,
+    ...(props.keyHost === undefined ? {} : { hostBridge: props.keyHost }),
+  });
+  return (
+    <ModelEndpointSettingsView
+      {...providerSettingsViewProps(controller, props.keyHost)}
+      onProviderOAuth={props.providerOAuth}
+      {...(props.providerDeviceSignIn === undefined
+        ? {}
+        : { onProviderDeviceSignIn: props.providerDeviceSignIn })}
+      {...(props.providerCloudSessionClient === undefined
+        ? {}
+        : { providerCloudSessionClient: props.providerCloudSessionClient })}
+    />
   );
 }

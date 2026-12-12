@@ -307,14 +307,46 @@ function DebugAdapterReview(props: { readonly review: ExtensionPackageReviewDebu
               : "Not debugged"}
           </dd>
         </div>
+        <div>
+          <dt>Attach to process</dt>
+          <dd>
+            {review.attach === undefined
+              ? "Not supported"
+              : review.attach.processArguments !== undefined &&
+                  review.attach.portArguments !== undefined
+                ? "By process ID or loopback port (Full access only, outside the sandbox)"
+                : review.attach.portArguments !== undefined
+                  ? "By loopback port (Full access only, outside the sandbox)"
+                  : "By process ID (Full access only, outside the sandbox)"}
+          </dd>
+        </div>
       </dl>
       <p className="extensions-settings__preview-heading">Launch request</p>
       <pre>{JSON.stringify(review.launchArguments, null, 2)}</pre>
+      {review.attach?.processArguments === undefined ? null : (
+        <>
+          <p className="extensions-settings__preview-heading">Attach by process ID request</p>
+          <pre>{JSON.stringify(review.attach.processArguments, null, 2)}</pre>
+        </>
+      )}
+      {review.attach?.portArguments === undefined ? null : (
+        <>
+          <p className="extensions-settings__preview-heading">Attach by loopback port request</p>
+          <pre>{JSON.stringify(review.attach.portArguments, null, 2)}</pre>
+        </>
+      )}
       <p className="extensions-settings__effective">
         It runs programs from the checkout and can write the checkout. It reaches only the hosts the
         thread&apos;s network rules allow, and runs only a configuration you confirm and start
         yourself. It never runs in Plan, for a paired device, or for an agent.
       </p>
+      {review.attach === undefined ? null : (
+        <p className="extensions-settings__effective">
+          When attaching to a running process in the checkout, the adapter runs outside the sandbox
+          at Full access only and never attaches to Octant&apos;s own processes, another user&apos;s
+          process, or a program outside the checkout.
+        </p>
+      )}
     </div>
   );
 }

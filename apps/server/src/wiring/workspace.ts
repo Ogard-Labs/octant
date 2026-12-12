@@ -367,7 +367,10 @@ export function wireWorkspace(deps: WorkspaceDependencies) {
     const planRoutes = createPlanRouteHandler({
       service: planService,
       windowAuthorityStore,
-      authorizeThread: authorizeCodeThreadForWindow,
+      // A ThreadPlan belongs to a Work or Code thread, so the window must hold
+      // that mode on the Project that owns the thread.
+      authorizeThread: (input) =>
+        authorizeWorkThreadForWindow(input) || authorizeCodeThreadForWindow(input),
     });
     // A coordinator is a Code thread, so a window reaches its playbooks by the
     // same rule as its plan: in Code on the Project that owns the thread.
@@ -451,7 +454,11 @@ export function wireWorkspace(deps: WorkspaceDependencies) {
       agentsWriteWithoutAsking: (projectId) =>
         projectAgentsMayWriteMemory(persistence.readProject(projectId)),
       isHostScope: isRoutineHostScope,
-      isPairedDeviceScope: isRestrictedDeviceScope,
+      // Only a live local window or a currently paired Full host-person device
+      // can render and confirm a Project memory card.
+      canConfirmScope: (scopeId) =>
+        windowAuthorityStore.listWindowIds().some((id) => String(id) === String(scopeId)) ||
+        (isPairedDeviceScope(scopeId) && !isRestrictedDeviceScope(scopeId)),
       outsideContent: (threadId) => readApprovalOutsideContent(persistence.connection, threadId),
       uuid: randomUUID,
       now: Date.now,
@@ -515,6 +522,7 @@ export function wireWorkspace(deps: WorkspaceDependencies) {
       managedCloneProcessPort,
       managedCloneService,
       planRoutes,
+      planService,
       playbookRoutes,
       playbookService,
       projectBindingRoutes,

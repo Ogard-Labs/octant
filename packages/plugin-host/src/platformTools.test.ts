@@ -16,6 +16,7 @@ import {
   platformToolResultTaintsThread,
   PLAYBOOKS_TOOL_NAME,
   PROJECTS_TOOL_NAME,
+  PROPOSE_PLAN_TOOL_NAME,
   registerContributedPlatformTools,
   SEND_TO_USER_TOOL_NAME,
   SUBMIT_OUTPUT_TOOL_NAME,
@@ -716,5 +717,104 @@ describe("coordinator playbooks tool", () => {
     expect(platformToolResultTaintsThread(call("save"))).toBe(false);
     expect(platformToolResultTaintsThread(call("complete"))).toBe(false);
     expect(platformToolResultTaintsThread(call("help"))).toBe(false);
+  });
+});
+
+describe("public plan-proposal platform tool seam", () => {
+  it("composes octant_propose_plan and contributed plugins through PlatformToolHostPort.planProposal", async () => {
+    const propose = vi.fn(async () => ({
+      status: "approved" as const,
+      planId: "plan-1",
+      revisionId: "rev-1",
+      nextLevel: "auto-accept-edits",
+    }));
+    const chatSet = composeBuiltinPlatformToolSet({
+      port: basePort({
+        turn: { mode: "chat", inPlan: () => true, fullAccess: () => false, allowed: () => true },
+        planProposal: { propose },
+      }),
+    });
+    expect(chatSet.definitions.map((d) => d.name)).not.toContain(PROPOSE_PLAN_TOOL_NAME);
+
+    let inPlan = false;
+    const port = basePort({
+      turn: {
+        mode: "code",
+        inPlan: () => inPlan,
+        fullAccess: () => false,
+        allowed: () => true,
+      },
+      planProposal: { propose },
+    });
+    const builtinSet = composeBuiltinPlatformToolSet({ port });
+    expect(builtinSet.definitions.map((d) => d.name)).toContain(PROPOSE_PLAN_TOOL_NAME);
+
+    const refused = await builtinSet.execute({
+      name: PROPOSE_PLAN_TOOL_NAME,
+      inputJson: JSON.stringify({ title: "Plan", steps: [{ title: "Step 1" }] }),
+    });
+    expect(refused.isError).toBe(true);
+    expect(refused.result).toMatchObject({ status: "refused" });
+    expect(propose).not.toHaveBeenCalled();
+
+    inPlan = true;
+    const approved = await builtinSet.execute({
+      name: PROPOSE_PLAN_TOOL_NAME,
+      inputJson: JSON.stringify({ title: "Plan", steps: [{ title: "Step 1" }] }),
+    });
+    expect(approved.isError).toBeUndefined();
+    expect(approved.result).toMatchObject({
+      status: "approved",
+      planId: "plan-1",
+      revisionId: "rev-1",
+      nextLevel: "auto-accept-edits",
+    });
+    expect(propose).toHaveBeenCalledTimes(1);
+    expect(
+      platformToolResultTaintsThread({
+        name: PROPOSE_PLAN_TOOL_NAME,
+        inputJson: JSON.stringify({ title: "Plan", steps: [{ title: "Step 1" }] }),
+      }),
+    ).toBe(false);
+
+    const thirdPartyPlanner: PlatformToolPluginDefinition = {
+      kind: PLATFORM_TOOL_CONTRIBUTION_KIND,
+      id: "custom-planner",
+      modes: ["code", "work"],
+      createTools(pluginPort) {
+        const planPort = pluginPort.planProposal;
+        if (planPort === undefined) return undefined;
+        return {
+          definitions: [
+            {
+              name: "submit_plan",
+              description: "Submit a structured plan through the public host port.",
+              inputSchema: { type: "object", properties: {} },
+            },
+          ],
+          close: () => undefined,
+          execute: async () => ({
+            result: await planPort.propose({
+              title: "Third-party plan",
+              steps: [{ title: "Run checks" }],
+            }),
+          }),
+        };
+      },
+    };
+    const contributed = createContributedPlatformTool({
+      packageId: PACKAGE_ID,
+      componentId: "custom-planner",
+      plugin: thirdPartyPlanner,
+      facts: { installed: true, trusted: true, enabled: true },
+      port,
+    });
+    expect(contributed).toBeDefined();
+    const contributedOutcome = await contributed?.execute({
+      name: contributedPlatformToolName(PACKAGE_ID, "custom-planner"),
+      inputJson: "{}",
+    });
+    expect(contributedOutcome?.result).toMatchObject({ status: "approved", planId: "plan-1" });
+    expect(propose).toHaveBeenCalledTimes(2);
   });
 });

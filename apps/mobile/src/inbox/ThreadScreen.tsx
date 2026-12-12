@@ -56,6 +56,7 @@ import { BrowserApprovalCard } from "../surfaces/BrowserApprovalCard";
 import { CodeApprovalCards } from "../surfaces/CodeApprovalCards";
 import { ExtensionToolApprovalCard } from "../surfaces/ExtensionToolApprovalCard";
 import { ThreadSecretCards } from "../surfaces/ThreadSecretCard";
+import { CommandCredentialCards, CredentialRequestCards } from "../surfaces/CredentialRequestCards";
 import { ServiceOfferCard } from "../surfaces/ServiceOfferCard";
 import { ThreadImageArtifacts } from "../surfaces/ThreadImageArtifacts";
 import { ThreadVideoClips } from "../surfaces/ThreadVideoClips";
@@ -1659,14 +1660,42 @@ export function ThreadScreen(props: ThreadScreenProps) {
                         transport={transport}
                       />
                     )}
-                    {offlineDemo || transport === undefined ? null : (
+                    {offlineDemo ||
+                    transport === undefined ||
+                    !standing.actsAsHostPerson ||
+                    selected.mode !== "code" ? null : (
                       <>
-                        <MemoryProposalCard
-                          key={`memory:${selected.hostId}:${selected.threadId}`}
-                          actsAsHostPerson={standing.actsAsHostPerson}
+                        <CredentialRequestCards
+                          key={`credentials:${selected.hostId}:${selected.threadId}`}
                           threadId={selected.threadId}
                           transport={transport}
                         />
+                        {(code.thread !== undefined
+                          ? String(code.thread.projectId)
+                          : selected.projectId) === undefined ? null : (
+                          <CommandCredentialCards
+                            key={`command-credentials:${selected.hostId}:${selected.threadId}`}
+                            projectId={
+                              code.thread !== undefined
+                                ? String(code.thread.projectId)
+                                : String(selected.projectId)
+                            }
+                            threadId={selected.threadId}
+                            transport={transport}
+                          />
+                        )}
+                      </>
+                    )}
+                    {offlineDemo || transport === undefined ? null : (
+                      <>
+                        {!standing.actsAsHostPerson ? null : (
+                          <MemoryProposalCard
+                            key={`memory:${selected.hostId}:${selected.threadId}`}
+                            actsAsHostPerson={standing.actsAsHostPerson}
+                            threadId={selected.threadId}
+                            transport={transport}
+                          />
+                        )}
                         <RoutineProposalCard
                           key={`routine:${selected.hostId}:${selected.threadId}`}
                           actsAsHostPerson={standing.actsAsHostPerson}

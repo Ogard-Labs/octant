@@ -39,6 +39,7 @@ export type RoutesDependencies = {
   /** The remote wiring's routes a paired device reaches; answers nothing until that wiring binds them. */
   readonly pairedDeviceRoutes: (request: Request) => Promise<Response | undefined>;
   readonly credentialRequestRoutes: (request: Request) => Promise<Response | undefined>;
+  readonly commandCredentialRoutes: (request: Request) => Promise<Response | undefined>;
   readonly threadSecretRoutes: (request: Request) => Promise<Response | undefined>;
   readonly pairedThreadSecretRoutes: (request: Request) => Promise<Response | undefined>;
   readonly providerCloudSessionRoutes: (request: Request) => Promise<Response | undefined>;
@@ -199,6 +200,7 @@ export function wireRoutes(deps: RoutesDependencies) {
     pairedDeviceRoutes,
     conversationInputRoutes,
     credentialRequestRoutes,
+    commandCredentialRoutes,
     threadSecretRoutes,
     pairedThreadSecretRoutes,
     providerCloudSessionRoutes,
@@ -390,6 +392,7 @@ export function wireRoutes(deps: RoutesDependencies) {
     { segments: ["github"], handle: githubRoutes },
     { segments: ["integrations"], handle: integrationRoutes },
     { segments: ["credential-requests"], handle: credentialRequestRoutes },
+    { segments: ["secret-stores"], handle: commandCredentialRoutes },
     { segments: ["thread-secrets"], handle: threadSecretRoutes },
     { segments: ["thread-secrets"], handle: pairedThreadSecretRoutes },
     { segments: ["github"], handle: githubCloneRoutes },
@@ -406,7 +409,7 @@ export function wireRoutes(deps: RoutesDependencies) {
     { segments: ["apple"], handle: appleToolchainRoutes },
     { segments: ["android"], handle: androidToolchainRoutes },
     { segments: ["providers"], handle: providerRoutes },
-    { segments: ["providers"], handle: providerOAuthRoutes },
+    { segments: ["providers", "desktop"], handle: providerOAuthRoutes },
     { segments: ["provider-usage-limits"], handle: providerUsageLimitsRoutes },
     { segments: ["providers"], handle: discoveryRoutes },
     { segments: ["chat"], handle: chatRoutes },

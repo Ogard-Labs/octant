@@ -12,6 +12,7 @@ import {
   hasNamedControl,
   workFolderOptionShown,
   workModeEntryReady,
+  workProjectPickerName,
 } from "./smoke-packaged-browser-owner-native";
 
 // Rows as the packaged app's accessibility tree gave them: Settings lists its
@@ -186,6 +187,49 @@ describe("packaged Browser owner native smoke", () => {
     expect(
       endpointContinueReady("AXButton | Continue and verify tools |  |  | readiness:true"),
     ).toBe(false);
+  });
+
+  it("finds Work's Project picker as No Project or Choose a Project in either Electron shape", () => {
+    for (const name of ["Project: No Project", "Project: Choose a Project"]) {
+      // Electron 43 left the title empty for an aria-label; Electron 45 repeats it there.
+      expect(
+        workProjectPickerName(`AXCheckBox | In a folder |  | \nAXPopUpButton |  | ${name} | `),
+      ).toBe(name);
+      expect(
+        workProjectPickerName(
+          `AXCheckBox | In a folder |  | \nAXPopUpButton | ${name} | ${name} | `,
+        ),
+      ).toBe(name);
+    }
+  });
+
+  it("ignores Chat's starter draft, other pop-ups, and wrong roles when looking for Work's Project picker", () => {
+    expect(
+      workProjectPickerName(
+        "AXPopUpButton | Project: No Project | Project: No Project | \nAXButton | Write |  | ",
+      ),
+    ).toBe(undefined);
+    expect(
+      workProjectPickerName("AXPopUpButton |  | Project: No Project | \nAXButton | Write |  | "),
+    ).toBe(undefined);
+    expect(workProjectPickerName("AXPopUpButton | More destinations | More destinations | ")).toBe(
+      undefined,
+    );
+    expect(workProjectPickerName("AXPopUpButton | Project: Alpha | Project: Alpha | ")).toBe(
+      undefined,
+    );
+    expect(workProjectPickerName("AXButton | Project: No Project | Project: No Project | ")).toBe(
+      undefined,
+    );
+    expect(workProjectPickerName("AXButton |  | Project: Choose a Project | ")).toBe(undefined);
+    expect(workProjectPickerName("AXPopUpButton | Project | Project: No Project | ")).toBe(
+      undefined,
+    );
+    expect(
+      workProjectPickerName(
+        "AXPopUpButton | Project: No Project | Project: No Project | \nAXPopUpButton | Project: Choose a Project | Project: Choose a Project | ",
+      ),
+    ).toBe(undefined);
   });
 
   it("sees the Project menu's create row as a menu item on Electron 43 and as static text on Electron 45", () => {

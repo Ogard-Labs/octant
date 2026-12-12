@@ -87,7 +87,12 @@ export function BrowserProfilesSection(props: BrowserProfilesSectionProps) {
         result.kind === "browser-profiles-refused"
           ? result.message
           : scope === "all"
-            ? "Signed out. The profile’s pages closed and its data was removed."
+            ? result.kind === "browser-profile-cleared" &&
+              result.passkeyCleanup === "partial-failure"
+              ? "Signed out. Site data was removed, but some passkeys for this profile could not be cleared."
+              : result.kind === "browser-profile-cleared" && result.passkeyCleanup === "unavailable"
+                ? "Signed out. Site data was removed; passkey cleanup is unavailable on this computer."
+                : "Signed out. The profile’s pages closed and its data was removed."
             : "Cookies cleared. The profile’s pages closed.",
       );
     } catch {

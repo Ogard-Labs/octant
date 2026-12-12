@@ -45,6 +45,7 @@ import { PENDING_REQUESTS_PATH } from "./pendingRequestRoutes";
 import { THREAD_MOVE_REQUEST_ROUTES } from "./hub/threadMoveRequestRoutes";
 import { NEW_DEVICE_ALERTS_PATH } from "./hub/newDeviceAlertRoutes";
 import { PAIRED_DEVICE_PROVIDER_CREDENTIAL_PATHS } from "./providers/providerCredentialRoutes";
+import { PAIRED_DEVICE_PROVIDER_SIGN_IN_PATHS } from "./providers/oauth/providerDeviceSignInRoutes";
 import { PAIRED_DEVICE_ADMINISTRATION_ROUTES } from "./remote/localDeviceAdministrationRoutes";
 import { PAIRED_DEVICE_ACCESS_ACTIVITY_ROUTES } from "./remote/accessActivityRoutes";
 import { PAIRED_THREAD_SECRETS_PATH } from "./threadSecrets/threadSecretRoutes";
@@ -127,7 +128,10 @@ const LOCAL_ONLY_PREFIXES = [
   // caller. Every other host-control route is forwarded below.
   "/api/host-control/export",
   // Linking a store and pointing a key at it are acts at this machine.
-  "/api/secret-stores",
+  // Running a saved command binding is forwarded separately below for a
+  // person-paired Full device; saving or removing bindings stays local-only.
+  "/api/secret-stores/settings",
+  "/api/secret-stores/commands",
   // Source-side repository inspection and ignored-file reads stay local to the
   // machine that owns the source Code Project.
   "/api/projects/repository-bootstrap/inspect",
@@ -172,6 +176,7 @@ const PERSON_PAIRED_DEVICE_ROUTES = [
   "/api/providers/commands",
   "/api/providers/thread-native-setup",
   "/api/providers/oauth",
+  ...PAIRED_DEVICE_PROVIDER_SIGN_IN_PATHS,
   ...PAIRED_DEVICE_PROVIDER_CREDENTIAL_PATHS,
   // Reviewing what a thread read and clearing its outside-content mark.
   "/api/thread-external-content",
@@ -258,6 +263,7 @@ export const REMOTE_HUB_LINK_ROUTE_IDS = {
   signInRequest: "hub-link-sign-in-request",
   signInOutcome: "hub-link-sign-in-outcome",
   publicForward: "hub-link-public-forward",
+  publicForwardRelay: "hub-link-public-forward-relay",
   publicSealingKey: "hub-link-public-sealing-key",
   publicWebhookEndpoints: "hub-link-public-webhook-endpoints",
   publicWebhookDelivery: "hub-link-public-webhook-delivery",
@@ -616,6 +622,17 @@ const DEFAULT_PRE_AUTH_ROUTES: readonly RemoteRouteDefinition[] = [
     allowedContentTypes: ["application/json"],
     maxBodyBytes: PUBLIC_FORWARD_MAX_WIRE_BYTES,
     maxResponseBytes: PUBLIC_FORWARD_MAX_WIRE_BYTES,
+  },
+  {
+    id: REMOTE_HUB_LINK_ROUTE_IDS.publicForwardRelay,
+    match: { kind: "exact", path: "/api/hub/public/forward-relay" },
+    surface: "pre-auth",
+    methods: ["GET"],
+    allowQuery: false,
+    allowedRequestHeaders: [HUB_LINK_HEADER, HUB_PEER_KEY_HEADER],
+    maxBodyBytes: 1_024,
+    maxResponseBytes: 4_096,
+    opensDeviceRelay: true,
   },
   // Webhook receipt (decision H33): a spoke fetches the hub's sealing key and
   // hands it its endpoints, and the acting hub hands a spoke one queued delivery.
@@ -1062,10 +1079,22 @@ const DEFAULT_SERVER_PROXY_ROUTES: readonly RemoteRouteDefinition[] = [
     maxResponseBytes: 4_096,
   },
   {
-    // A port forward opens here; its connections then travel on
-    // `/api/server-proxy/<forward id>` under the relay prefix below.
+    // A port forward opens or lists active forwards here; its connections then
+    // travel on `/api/server-proxy/<forward id>` under the relay prefix below.
     id: "server-proxy-forwards",
     match: { kind: "exact", path: "/api/server-proxy/forwards" },
+    surface: "server-proxy",
+    methods: ["GET", "POST"],
+    allowQuery: false,
+    allowedRequestHeaders: REMOTE_REQUEST_HEADERS,
+    allowedContentTypes: ["application/json"],
+    maxBodyBytes: 4_096,
+    maxResponseBytes: 8_192,
+  },
+  {
+    // Stops one active port forward belonging to the asking device's proxy session.
+    id: "server-proxy-forwards-close",
+    match: { kind: "exact", path: "/api/server-proxy/forwards/close" },
     surface: "server-proxy",
     methods: ["POST"],
     allowQuery: false,
@@ -1568,6 +1597,32 @@ const DEFAULT_AUTHENTICATED_ROUTE_MATCHES = [
     methods: ["POST"] as const,
     allowedContentTypes: ["application/json"] as const,
     maxBodyBytes: 262_144,
+  },
+  // One-use credential cards on a device that acts as the host's person: GET
+  // reads pending cards for one thread (`?threadId=`), POST submits a one-use
+  // answer or decline. Uncatalogued, so restricted and hub-introduced devices
+  // never reach it; the route itself refuses any non-person or agent session.
+  {
+    kind: "exact" as const,
+    path: "/api/credential-requests",
+    methods: ["GET", "POST"] as const,
+    allowedContentTypes: ["application/json"] as const,
+    allowQuery: true as const,
+    maxBodyBytes: 8_192,
+    maxResponseBytes: 32 * 1_024,
+  },
+  // Saved-command credential runs on a device that acts as the host's person:
+  // GET reads saved bindings and pending runs for one Code Project or thread,
+  // POST reviews, approves, denies, or cancels a run (saving or removing
+  // bindings stays local-window only). Uncatalogued for restricted devices.
+  {
+    kind: "exact" as const,
+    path: "/api/secret-stores/command-bindings",
+    methods: ["GET", "POST"] as const,
+    allowedContentTypes: ["application/json"] as const,
+    allowQuery: true as const,
+    maxBodyBytes: 16_384,
+    maxResponseBytes: 512 * 1_024,
   },
   // One-time connector OAuth callback relay for a person-paired device:
   // JSON-only, tightly bounded, never in the restricted device catalogue.

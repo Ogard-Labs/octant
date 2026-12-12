@@ -46,6 +46,10 @@ import {
   WorkThreadProjection,
 } from "../work/workThreadProjection";
 import {
+  hydrateWorkCoordinatorProjectionFromJournal,
+  WorkCoordinatorProjection,
+} from "../work/workCoordinatorProjection";
+import {
   hydrateWorkTurnProjectionFromJournal,
   settleWorkTurnsCutOffByRestart,
   WorkTurnProjection,
@@ -85,6 +89,21 @@ export function wireFoundations(deps: FoundationsDependencies) {
       projection: workThreadProjection,
     }),
     "Work thread",
+  );
+  const workCoordinatorProjection = new WorkCoordinatorProjection();
+  requireJournalHydration(
+    hydrateWorkCoordinatorProjectionFromJournal({
+      replay: (cursor) =>
+        persistence.journal.replayAggregateType({
+          ...Schema.decodeUnknownSync(ReplayCursor)({
+            afterSequence: cursor.afterSequence,
+            limit: cursor.limit,
+          }),
+          aggregateType: cursor.aggregateType ?? "work-coordinator",
+        }),
+      projection: workCoordinatorProjection,
+    }),
+    "Work coordinator",
   );
   const workTurnProjection = new WorkTurnProjection();
   requireJournalHydration(
@@ -338,6 +357,7 @@ export function wireFoundations(deps: FoundationsDependencies) {
     providerRuntimeRegistry,
     selectCodeConversation,
     workArtifactProjection,
+    workCoordinatorProjection,
     workThreadProjection,
     workTurnProjection,
     workTurnsCutOffByRestart,
