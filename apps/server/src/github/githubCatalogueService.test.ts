@@ -822,4 +822,99 @@ describe("GithubCatalogueService", () => {
       rows: [{ nodeId: "R_kgDOG8x1Aa" }],
     });
   });
+
+  it("refuses to fetch when GitHub is switched off while awaiting authentication or profile resolution", async () => {
+    let effective = true;
+    const { service: catalogue, port } = service({
+      snapshot: () => {
+        effective = false;
+        return readySnapshot;
+      },
+      isEffective: () => effective,
+    });
+
+    expect(await catalogue.read({ kind: "repositories", pageSize: 30 }, signal())).toEqual({
+      kind: "unavailable",
+      capability: "repository-catalogue",
+      reason: "unavailable",
+    });
+    expect(port.listRepositories).not.toHaveBeenCalled();
+
+    effective = true;
+    const profileCatalogue = new GithubCatalogueService({
+      port: port as never,
+      snapshot: async () => readySnapshot,
+      resolveProfile: async () => {
+        effective = false;
+        return {
+          status: "ready",
+          target: {
+            host: "github.example.com",
+            login: "octocat",
+            active: true,
+            gitProtocol: "https",
+          },
+        };
+      },
+      isEffective: () => effective,
+    });
+    expect(
+      await profileCatalogue.read(
+        {
+          kind: "repositories",
+          pageSize: 30,
+          profile: { host: "github.example.com", login: "octocat" },
+        },
+        signal(),
+      ),
+    ).toEqual({
+      kind: "unavailable",
+      capability: "repository-catalogue",
+      reason: "unavailable",
+    });
+    expect(port.listRepositories).not.toHaveBeenCalled();
+  });
+
+  it("drops and does not cache a fetched catalogue page when GitHub is switched off during the fetch", async () => {
+    let effective = true;
+    const port = fakePort({
+      listRepositories: vi.fn(async () => {
+        if (effective) {
+          effective = false;
+        }
+        return { kind: "ok" as const, value: { rows: [observationRow], hasNextPage: false } };
+      }),
+    });
+    const { service: catalogue } = service({ port, isEffective: () => effective });
+
+    expect(await catalogue.read({ kind: "repositories", pageSize: 30 }, signal())).toEqual({
+      kind: "unavailable",
+      capability: "repository-catalogue",
+      reason: "unavailable",
+    });
+    expect(port.listRepositories).toHaveBeenCalledTimes(1);
+
+    // Turning GitHub back on must neither remember rows from the disabled-era
+    // fetch nor serve its response from cache.
+    effective = true;
+    expect(
+      await catalogue.recordRecentRepository(
+        { kind: "record-recent-repository", nodeId: "R_kgDOG8x1Aa" },
+        signal(),
+      ),
+    ).toMatchObject({
+      kind: "unavailable",
+      capability: "repository-catalogue",
+      remediation: "unknown-repository-selection",
+    });
+    port.listRepositories.mockImplementationOnce(async () => ({
+      kind: "ok" as const,
+      value: { rows: [observationRow], hasNextPage: false },
+    }));
+    expect(await catalogue.read({ kind: "repositories", pageSize: 30 }, signal())).toMatchObject({
+      kind: "repositories",
+      page: { freshness: { status: "fresh" }, rows: [{ nodeId: "R_kgDOG8x1Aa" }] },
+    });
+    expect(port.listRepositories).toHaveBeenCalledTimes(2);
+  });
 });

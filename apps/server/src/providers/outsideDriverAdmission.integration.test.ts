@@ -97,7 +97,7 @@ function driverDocument(version = "0.1.0") {
       },
       license: { kind: "spdx", identifier: "MIT" },
       compatibility: {
-        platforms: ["macos"],
+        platforms: ["macos", "linux", "windows"],
         modes: ["chat", "work", "code"],
         providerFamilies: [],
       },
@@ -171,6 +171,7 @@ function crashingSupervisor(launches: Array<ExtensionRuntimeStartInput>) {
 async function host(
   options: {
     readonly platform?: string;
+    readonly windowsConfinementAvailable?: boolean;
     readonly handlers?: Readonly<Record<string, FixtureDriverHandler>>;
     /** Start drivers through the host's process owner, each crashing as it starts. */
     readonly crashingDriver?: boolean;
@@ -253,6 +254,9 @@ async function host(
     });
   const admission = new OutsideDriverAdmission({
     platform: options.platform ?? "darwin",
+    ...(options.windowsConfinementAvailable === undefined
+      ? {}
+      : { windowsConfinementAvailable: options.windowsConfinementAvailable }),
     packages: () => lifecycle.snapshot().packages,
     isCompatible: () => true,
     entry: async (driver) => {
@@ -991,13 +995,33 @@ describe("outside driver admission end to end", () => {
     expect(context.starts).toHaveLength(1);
   });
 
-  it("admits nothing on a host that runs no driver", async () => {
-    const context = await host({ platform: "win32" });
-    const entry = await context.install();
-    await context.admit(entry.extensionId);
-    expect((await context.providers.bootstrap(windowId)).outsideDrivers).toBeUndefined();
-    await expect(context.addProvider(entry)).rejects.toThrow(/not available/);
-    expect(context.starts).toEqual([]);
+  it("admits nothing on Windows without confinement, and admits end-to-end on Windows when Windows confinement is available", async () => {
+    const unconfirmed = await host({ platform: "win32" });
+    const blockedEntry = await unconfirmed.install();
+    await unconfirmed.admit(blockedEntry.extensionId);
+    expect((await unconfirmed.providers.bootstrap(windowId)).outsideDrivers).toBeUndefined();
+    await expect(unconfirmed.addProvider(blockedEntry)).rejects.toThrow(/not available/);
+    expect(unconfirmed.starts).toEqual([]);
+
+    const confined = await host({
+      platform: "win32",
+      windowsConfinementAvailable: true,
+      strict: () => true,
+    });
+    const admittedEntry = await confined.install();
+    await confined.admit(admittedEntry.extensionId);
+    const listings = (await confined.providers.bootstrap(windowId)).outsideDrivers ?? [];
+    expect(listings).toHaveLength(1);
+    expect(listings[0]?.hostConfinement).toBeUndefined();
+    await confined.addProvider(admittedEntry);
+    await confined.turnOn();
+    await confined.providers.probe(windowId, instanceId);
+    expect(confined.starts).toHaveLength(1);
+    await confined.mutate(admittedEntry.extensionId, {
+      kind: "set-plugin-desired",
+      desired: false,
+    });
+    expect(confined.stops).toEqual([String(instanceId)]);
   });
 });
 

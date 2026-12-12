@@ -11,7 +11,8 @@ claimed: the mode picker and the thread say that Octant's sandbox does not run
 there. Under the **pragmatic Windows confinement model** (2026-12-11), Windows
 ships Full access with Job Object process-tree reaping, packaged signed
 installer update handoff, AppContainer confinement for Octant's confined MCP
-servers, Canvas export workers, and Strict Codex catalog reads, and
+servers, outside provider drivers, Canvas export workers, third-party
+`cloud-machine-target` workers, and Strict Codex catalog reads, and
 [Windows Strict, phase 1](#windows-strict-phase-1) for Codex Work and Code at
 Full access. AppContainer-boxing arbitrary Windows shells and non-Codex CLIs
 below Full access is **dropped**; those Strict combinations stay refused by
@@ -245,8 +246,9 @@ roots and protected stores denied; see
 [Codex's own sandbox](#codexs-own-sandbox-on-windows) below), while Octant's
 packaged AppContainer and kill-on-close Job Object launcher
 (`octant-windows-confine.exe`, with durable pre-ACL lease recovery) confines
-Strict Codex catalog reads as well as Octant's own confined MCP servers and
-Canvas export workers. AppContainer-boxing arbitrary Windows shells and
+Strict Codex catalog reads as well as Octant's own confined MCP servers,
+outside provider drivers, Canvas export workers, and third-party
+`cloud-machine-target` workers. AppContainer-boxing arbitrary Windows shells and
 non-Codex CLIs below Full access is dropped (2026-12-11); those Strict paths
 stay refused by name. Hosted Windows CI covers the launcher, ACL/profile
 recovery, and native Codex smoke; Gate 5 real standard-user Windows 11 desktop
@@ -349,21 +351,29 @@ Full access; the table above is the intended Windows Strict boundary, and any
 future widening to another runtime or Octant operation requires an explicit
 design decision and OS-enforced confinement proof.
 
-**Executable extensions on Windows.** Supervised stdio plugin MCP servers and
-Canvas export workers run on Windows only through `octant-windows-confine.exe`
-(fresh AppContainer SID, minimal read-only ACL grants for the plugin bundle and
-runtime directory, writable grants only for `PLUGIN_DATA` and a fresh private
-temporary folder, stripped environment with no ambient host secrets, durable
-pre-ACL lease cleanup, and a kill-on-close Job Object). Canvas export workers
-additionally stage their bootstrap inside the private temporary folder, run
-with `--active-process-limit 1` and zero network capabilities, and are admitted
-on Windows only when `octant-windows-confine.exe` is present. Stdio plugin MCP
-servers default to zero network capabilities, refuse host loopback egress
-proxies fail-closed rather than widening network access, and refuse `.cmd` or
-non-`.exe` binaries. Every confined Windows extension launch fails closed when
-`octant-windows-confine.exe` is unavailable and never falls back to an
-unwrapped spawn. Language servers and debug adapters keep their existing
-Windows rules above.
+**Executable extensions on Windows.** Supervised stdio plugin MCP servers,
+outside provider drivers, Canvas export workers, and third-party
+`cloud-machine-target` workers run on Windows only through
+`octant-windows-confine.exe` (fresh AppContainer SID, minimal read-only ACL
+grants for the plugin bundle and runtime directory, writable grants only for
+`PLUGIN_DATA` and a fresh private temporary folder for MCP servers or strictly
+the fresh private temporary folder for outside drivers and workers, stripped
+environment with no ambient host secrets or broker coordinates, durable pre-ACL
+lease cleanup, and a kill-on-close Job Object). Outside provider drivers,
+Canvas export workers, and third-party `cloud-machine-target` workers run on
+the server's own `.exe` runtime (`bun.exe` in dev, Electron run as Node in
+packaged builds, with `--preserve-symlinks` and `--preserve-symlinks-main` on
+Node/Electron), run with `--active-process-limit 1` (no child processes) and
+zero network capabilities, keep their package root read-only, stage host
+worker bootstraps inside their private temporary folder (for Canvas export and
+cloud-machine workers), and are admitted on Windows only when
+`octant-windows-confine.exe` is present (staying `host-prohibited` when
+absent). Stdio plugin MCP servers default to zero network capabilities, refuse
+host loopback egress proxies fail-closed rather than widening network access,
+and refuse `.cmd` or non-`.exe` binaries. Every confined Windows extension
+launch fails closed when `octant-windows-confine.exe` is unavailable and never
+falls back to an unwrapped spawn. Language servers and debug adapters keep
+their existing Windows rules above.
 
 **Boundary.** For a Codex thread, [Codex's own sandbox](#codexs-own-sandbox-on-windows)
 replaces the launcher described in this paragraph and the next; the launcher

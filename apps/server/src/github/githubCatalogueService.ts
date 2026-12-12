@@ -228,21 +228,22 @@ export class GithubCatalogueService {
     this.#cacheStats = options.cacheStats ?? createLocalCatalogueBackoffPort(this.#now);
   }
 
+  #isDisabled(): boolean {
+    return this.#isEffective?.() === false;
+  }
+
+  #disabledResponse(capability: GithubCapabilityKind): GithubCatalogueReadResponse {
+    return { kind: "unavailable", capability, reason: "unavailable" };
+  }
+
   async read(
     request: GithubCatalogueReadRequest,
     signal: AbortSignal,
     options: GithubCatalogueReadOptions = {},
   ): Promise<GithubCatalogueReadResponse> {
-    if (this.#isEffective?.() === false) {
-      return {
-        kind: "unavailable",
-        capability:
-          request.kind === "recent-repositories"
-            ? "repository-catalogue"
-            : capabilityFor(request.kind),
-        reason: "unavailable",
-      };
-    }
+    const requestCapability: GithubCapabilityKind =
+      request.kind === "recent-repositories" ? "repository-catalogue" : capabilityFor(request.kind);
+    if (this.#isDisabled()) return this.#disabledResponse(requestCapability);
     if (request.kind === "recent-repositories") {
       if (request.profile !== undefined) {
         const key = profileKey(request.profile);
@@ -255,6 +256,7 @@ export class GithubCatalogueService {
           };
         }
         const resolution = await this.#resolveProfile(request.profile, signal);
+        if (this.#isDisabled()) return this.#disabledResponse("repository-catalogue");
         if (resolution.status === "refused") {
           this.#profileRecents.delete(key);
           return {
@@ -270,6 +272,7 @@ export class GithubCatalogueService {
         );
       }
       await this.#observeSnapshot(signal);
+      if (this.#isDisabled()) return this.#disabledResponse("repository-catalogue");
       return this.#decodeOrUnavailable(
         { kind: "recent-repositories", rows: this.#recents },
         "repository-catalogue",
@@ -285,6 +288,7 @@ export class GithubCatalogueService {
         return { kind: "unavailable", capability, reason: "unavailable" };
       }
       const resolution = await this.#resolveProfile(request.profile, signal);
+      if (this.#isDisabled()) return this.#disabledResponse(capability);
       if (resolution.status === "refused") {
         this.#profileRecents.delete(profileKey(request.profile));
         return {
@@ -310,6 +314,7 @@ export class GithubCatalogueService {
       // read goes to that host's own active profile or does not run at all.
       const host = options.host.toLowerCase();
       const profile = await this.#hostProfile?.(host, signal);
+      if (this.#isDisabled()) return this.#disabledResponse(capability);
       if (profile === undefined) {
         return {
           kind: "unavailable",
@@ -321,6 +326,7 @@ export class GithubCatalogueService {
       resolvedProfile = profile;
     } else {
       const snapshot = await this.#observeSnapshot(signal);
+      if (this.#isDisabled()) return this.#disabledResponse(capability);
       const gate = decideGithubCatalogueRead({ capability, snapshot });
       if (gate.decision === "deny") {
         return {
@@ -380,6 +386,7 @@ export class GithubCatalogueService {
     }
     this.#cacheStats.recordMiss("github-catalogue");
     const result = await this.#fetch(request, signal, resolvedProfile);
+    if (this.#isDisabled()) return this.#disabledResponse(capability);
     if (result.kind === "ok") {
       this.#heldFailures.delete(hostKey);
       if (isPrimaryHost) {
@@ -433,13 +440,7 @@ export class GithubCatalogueService {
     command: GithubRecentRepositoryCommand,
     signal: AbortSignal,
   ): Promise<GithubCatalogueReadResponse> {
-    if (this.#isEffective?.() === false) {
-      return {
-        kind: "unavailable",
-        capability: "repository-catalogue",
-        reason: "unavailable",
-      };
-    }
+    if (this.#isDisabled()) return this.#disabledResponse("repository-catalogue");
     if (command.profile !== undefined) {
       const key = profileKey(command.profile);
       if (this.#resolveProfile === undefined) {
@@ -451,6 +452,7 @@ export class GithubCatalogueService {
         };
       }
       const resolution = await this.#resolveProfile(command.profile, signal);
+      if (this.#isDisabled()) return this.#disabledResponse("repository-catalogue");
       if (resolution.status === "refused") {
         this.#profileRecents.delete(key);
         return {
@@ -482,6 +484,7 @@ export class GithubCatalogueService {
       );
     }
     await this.#observeSnapshot(signal);
+    if (this.#isDisabled()) return this.#disabledResponse("repository-catalogue");
     const row = this.#knownRows.get(command.nodeId);
     if (row === undefined) {
       return {
@@ -532,6 +535,7 @@ export class GithubCatalogueService {
   > {
     if (request.kind === "repositories") {
       const snapshot = resolvedProfile === undefined ? await this.#snapshot(signal) : undefined;
+      if (this.#isDisabled()) return { kind: "unavailable" };
       const result = await this.#port.listRepositories(
         {
           pageSize: request.pageSize,
@@ -541,6 +545,7 @@ export class GithubCatalogueService {
         },
         signal,
       );
+      if (this.#isDisabled()) return { kind: "unavailable" };
       if (result.kind !== "ok") return result;
       const rows = result.value.rows.map((row) =>
         this.#annotateRow(row, snapshot, resolvedProfile),
@@ -583,6 +588,7 @@ export class GithubCatalogueService {
     }
     if (request.kind === "repository") {
       const snapshot = resolvedProfile === undefined ? await this.#snapshot(signal) : undefined;
+      if (this.#isDisabled()) return { kind: "unavailable" };
       const result = await this.#port.readRepository(
         {
           owner: request.owner,
@@ -591,6 +597,7 @@ export class GithubCatalogueService {
         },
         signal,
       );
+      if (this.#isDisabled()) return { kind: "unavailable" };
       if (result.kind !== "ok") return result;
       const row = this.#annotateRow(result.value, snapshot, resolvedProfile);
       this.#rememberRow(row, resolvedProfile);

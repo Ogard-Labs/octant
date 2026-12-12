@@ -135,7 +135,7 @@ function buildPackage(input: {
 }
 
 describe("confined out-of-process cloud machine target plugins", () => {
-  it("withholds third-party cloud machine packages on non-macOS hosts and when untrusted or disabled", () => {
+  it("withholds third-party cloud machine packages on unconfined Windows hosts and when untrusted or disabled, and admits them on Windows when confinement is available", () => {
     const inspected = buildPackage({
       targetId: "example.cloud/machines",
       hosts: ["api.example.test"],
@@ -170,6 +170,27 @@ describe("confined out-of-process cloud machine target plugins", () => {
         worker: { ...baseWorker, platform: "win32" },
         handles,
         snapshot: () => snapshot(),
+      }),
+    ).toEqual([]);
+    expect(
+      cloudMachinePluginTargets({
+        worker: { ...baseWorker, platform: "win32", windowsConfinementAvailable: false },
+        handles,
+        snapshot: () => snapshot(),
+      }),
+    ).toEqual([]);
+    expect(
+      cloudMachinePluginTargets({
+        worker: { ...baseWorker, platform: "win32", windowsConfinementAvailable: true },
+        handles,
+        snapshot: () => snapshot(),
+      }),
+    ).toHaveLength(1);
+    expect(
+      cloudMachinePluginTargets({
+        worker: { ...baseWorker, platform: "win32", windowsConfinementAvailable: true },
+        handles,
+        snapshot: () => snapshot({ trusted: false }),
       }),
     ).toEqual([]);
     expect(
@@ -297,10 +318,22 @@ describe("confined out-of-process cloud machine target plugins", () => {
     });
     if (handle === undefined) throw new Error("Expected handle");
 
-    // Unsupported platforms (Windows) and inactive authority fail before launching any process.
+    // Unconfined Windows and inactive authority fail before launching any process.
     expect(
       await runCloudMachineWorker(
         { ...options, platform: "win32" },
+        {
+          reference,
+          componentId: "cloud-machine",
+          current: () => true,
+          https,
+          request: { act: "describe", providerMachineId: "vm-1", credential: handle },
+        },
+      ),
+    ).toEqual({ kind: "failed" });
+    expect(
+      await runCloudMachineWorker(
+        { ...options, platform: "win32", windowsConfinementAvailable: false },
         {
           reference,
           componentId: "cloud-machine",
@@ -320,6 +353,70 @@ describe("confined out-of-process cloud machine target plugins", () => {
       }),
     ).toEqual({ kind: "failed" });
     expect(launches).toHaveLength(0);
+
+    // Windows launches supervised cloud-machine workers only when native confinement is available.
+    replyHandler = (line, send) => {
+      const msg = JSON.parse(line) as { readonly act?: string };
+      if (msg.act === "describe") {
+        send({
+          kind: "act-result",
+          result: {
+            status: "accepted",
+            machine: { providerMachineId: "vm-win", state: "running" },
+          },
+        });
+      }
+    };
+    const windowsOutcome = await runCloudMachineWorker(
+      {
+        ...options,
+        platform: "win32",
+        windowsConfinementAvailable: true,
+        runtime: { kind: "electron-node", path: "C:\\Program Files\\Octant\\Octant.exe" },
+        workerEntryPoint: "C:\\Program Files\\Octant\\resources\\cloudMachineWorker.mjs",
+        store: {
+          verifiedModuleEntry: async () => ({
+            packageRoot: "C:\\Plugins\\cloud-target",
+            entryPoint: "C:\\Plugins\\cloud-target\\target.mjs",
+          }),
+        },
+      },
+      {
+        reference,
+        componentId: "cloud-machine",
+        current: () => true,
+        https,
+        request: { act: "describe", providerMachineId: "vm-win", credential: handle },
+      },
+    );
+    expect(windowsOutcome).toMatchObject({
+      kind: "act-result",
+      result: { status: "accepted", machine: { providerMachineId: "vm-win", state: "running" } },
+    });
+    expect(launches).toHaveLength(1);
+    expect(launches[0]).toMatchObject({
+      command: "C:\\Program Files\\Octant\\Octant.exe",
+      args: [
+        "C:\\Program Files\\Octant\\resources\\cloudMachineWorker.mjs",
+        "C:\\Plugins\\cloud-target\\target.mjs",
+      ],
+      cwd: "C:\\Plugins\\cloud-target",
+      env: {},
+      sandbox: {
+        kind: "cloud-machine",
+        runtime: "electron-node",
+        packageRoot: "C:\\Plugins\\cloud-target",
+      },
+    });
+    const windowsTempDir =
+      launches[0]?.sandbox?.kind === "cloud-machine"
+        ? launches[0].sandbox.temporaryDirectory
+        : undefined;
+    expect(windowsTempDir).toBeDefined();
+    if (windowsTempDir !== undefined) expect(existsSync(windowsTempDir)).toBe(false);
+    expect(stopCount).toBe(1);
+    launches.length = 0;
+    stopCount = 0;
 
     // Supervised create mediates HTTPS on the host and stops the worker after answering.
     replyHandler = (line, send) => {

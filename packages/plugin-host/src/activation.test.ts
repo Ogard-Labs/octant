@@ -149,7 +149,7 @@ describe("effective extension activation", () => {
     },
   );
 
-  it("admits a Canvas export target on Windows only when native Windows confinement is available", () => {
+  it("admits confined worker and outside-driver components on Windows only when native Windows confinement is available", () => {
     const canvasExport = {
       id: "export" as never,
       kind: "canvas-export-target" as const,
@@ -162,28 +162,50 @@ describe("effective extension activation", () => {
       displayName: "Driver",
       declaredCapabilities: [],
     };
-    expect(isExtensionComponentHostAdmitted("win32", canvasExport)).toBe(false);
-    expect(
-      isExtensionComponentHostAdmitted("win32", canvasExport, {
-        windowsConfinementAvailable: false,
-      }),
-    ).toBe(false);
-    expect(
-      isExtensionComponentHostAdmitted("win32", canvasExport, {
-        windowsConfinementAvailable: true,
-      }),
-    ).toBe(true);
-    expect(
-      isExtensionComponentHostAdmitted("win32", outsideDriver, {
-        windowsConfinementAvailable: true,
-      }),
-    ).toBe(false);
-    expect(isExtensionComponentHostAdmitted("linux", canvasExport)).toBe(true);
-    expect(
-      isExtensionComponentHostAdmitted("freebsd", canvasExport, {
-        windowsConfinementAvailable: true,
-      }),
-    ).toBe(false);
+    const cloudMachine = {
+      id: "cloud" as never,
+      kind: "cloud-machine-target" as const,
+      displayName: "Cloud",
+      declaredCapabilities: ["network", "credentials"] as const,
+    };
+    const pullRequestReviewer = {
+      id: "reviewer" as never,
+      kind: "pull-request-reviewer" as const,
+      displayName: "Reviewer",
+      declaredCapabilities: [],
+    };
+    const pullRequestGuideWriter = {
+      id: "guide" as never,
+      kind: "pull-request-guide-writer" as const,
+      displayName: "Guide",
+      declaredCapabilities: [],
+    };
+    for (const component of [canvasExport, outsideDriver, cloudMachine]) {
+      expect(isExtensionComponentHostAdmitted("win32", component)).toBe(false);
+      expect(
+        isExtensionComponentHostAdmitted("win32", component, {
+          windowsConfinementAvailable: false,
+        }),
+      ).toBe(false);
+      expect(
+        isExtensionComponentHostAdmitted("win32", component, {
+          windowsConfinementAvailable: true,
+        }),
+      ).toBe(true);
+      expect(isExtensionComponentHostAdmitted("linux", component)).toBe(true);
+      expect(
+        isExtensionComponentHostAdmitted("freebsd", component, {
+          windowsConfinementAvailable: true,
+        }),
+      ).toBe(false);
+    }
+    for (const unimplemented of [pullRequestReviewer, pullRequestGuideWriter]) {
+      expect(
+        isExtensionComponentHostAdmitted("win32", unimplemented, {
+          windowsConfinementAvailable: true,
+        }),
+      ).toBe(false);
+    }
   });
 
   it.each([
@@ -353,6 +375,7 @@ describe("outside driver activation for a provider instance", () => {
       readonly platform?: string;
       readonly compatible?: boolean;
       readonly strict?: boolean;
+      readonly windowsConfinementAvailable?: boolean;
     } = {},
   ) =>
     resolveOutsideDriverActivation({
@@ -361,13 +384,16 @@ describe("outside driver activation for a provider instance", () => {
       compatible: options.compatible ?? true,
       driver,
       ...(options.strict === undefined ? {} : { strict: options.strict }),
+      ...(options.windowsConfinementAvailable === undefined
+        ? {}
+        : { windowsConfinementAvailable: options.windowsConfinementAvailable }),
     });
 
   it("admits the exact package a person trusted and switched on, on a host that confines it", () => {
     expect(resolve(packageState())).toEqual({ kind: "effective" });
   });
 
-  it("admits the same trusted, switched-on package on Linux, and is host-prohibited on Windows before anything is read", () => {
+  it("admits the same trusted, switched-on package on Linux and on Windows only when Windows confinement is available", () => {
     expect(resolve(packageState(), { platform: "linux" })).toEqual({ kind: "effective" });
     expect(resolve(packageState({ trusted: false }), { platform: "linux" })).toEqual({
       kind: "blocked",
@@ -377,9 +403,29 @@ describe("outside driver activation for a provider instance", () => {
       kind: "blocked",
       reason: "host-prohibited",
     });
+    expect(
+      resolve(packageState(), { platform: "win32", windowsConfinementAvailable: false }),
+    ).toEqual({
+      kind: "blocked",
+      reason: "host-prohibited",
+    });
+    expect(
+      resolve(packageState(), { platform: "win32", windowsConfinementAvailable: true }),
+    ).toEqual({
+      kind: "effective",
+    });
+    expect(
+      resolve(packageState({ trusted: false }), {
+        platform: "win32",
+        windowsConfinementAvailable: true,
+      }),
+    ).toEqual({
+      kind: "blocked",
+      reason: "untrusted",
+    });
   });
 
-  it("admits a confined outside driver on macOS and Linux even under Strict", () => {
+  it("admits a confined outside driver on macOS, Linux, and confined Windows even under Strict", () => {
     expect(resolve(packageState(), { platform: "linux", strict: true })).toEqual({
       kind: "effective",
     });
@@ -389,12 +435,40 @@ describe("outside driver activation for a provider instance", () => {
     expect(resolve(packageState(), { platform: "darwin", strict: true })).toEqual({
       kind: "effective",
     });
+    expect(
+      resolve(packageState(), {
+        platform: "win32",
+        strict: true,
+        windowsConfinementAvailable: true,
+      }),
+    ).toEqual({
+      kind: "effective",
+    });
+    expect(
+      resolve(packageState(), {
+        platform: "win32",
+        strict: false,
+        windowsConfinementAvailable: false,
+      }),
+    ).toEqual({
+      kind: "blocked",
+      reason: "host-prohibited",
+    });
   });
 
-  it("runs an outside driver confined on macOS and Linux, and not at all on Windows", () => {
+  it("runs an outside driver confined on macOS, Linux, and Windows with confinement available, and refuses Windows without it", () => {
     expect(outsideDriverHostLaunch("darwin")).toBe("confined");
     expect(outsideDriverHostLaunch("linux")).toBe("confined");
     expect(outsideDriverHostLaunch("win32")).toBe("prohibited");
+    expect(outsideDriverHostLaunch("win32", { windowsConfinementAvailable: false })).toBe(
+      "prohibited",
+    );
+    expect(outsideDriverHostLaunch("win32", { windowsConfinementAvailable: true })).toBe(
+      "confined",
+    );
+    expect(outsideDriverHostLaunch("freebsd", { windowsConfinementAvailable: true })).toBe(
+      "prohibited",
+    );
   });
 
   it("is superseded when the package selects any other version or digest", () => {
@@ -580,6 +654,14 @@ describe("outside image drivers as choices in the image tools", () => {
         compatible: () => true,
       }),
     ).toEqual([]);
+    expect(
+      listOutsideImageDriverChoices({
+        platform: "win32",
+        packages: [fixturePackage()],
+        compatible: () => true,
+        windowsConfinementAvailable: true,
+      }),
+    ).toHaveLength(1);
   });
 
   it("stops offering a profile's driver once the package selects another digest", () => {
@@ -747,7 +829,7 @@ describe("stored cloud machine target activation", () => {
       diagnostics: [],
     });
 
-  it("admits a stored cloud machine target on macOS and Linux where it is confined, refuses Windows, and requires install, trust, and enablement", () => {
+  it("admits a stored cloud machine target on macOS, Linux, and Windows only with confinement available, and requires install, trust, and enablement", () => {
     expect(
       resolveStoredCloudMachineTargetActivation({
         platform: "darwin",
@@ -769,6 +851,30 @@ describe("stored cloud machine target activation", () => {
         componentId: "cloud-machine",
       }),
     ).toEqual({ kind: "blocked", reason: "host-prohibited" });
+    expect(
+      resolveStoredCloudMachineTargetActivation({
+        platform: "win32",
+        packageState: pkg(),
+        componentId: "cloud-machine",
+        windowsConfinementAvailable: false,
+      }),
+    ).toEqual({ kind: "blocked", reason: "host-prohibited" });
+    expect(
+      resolveStoredCloudMachineTargetActivation({
+        platform: "win32",
+        packageState: pkg(),
+        componentId: "cloud-machine",
+        windowsConfinementAvailable: true,
+      }),
+    ).toEqual({ kind: "effective" });
+    expect(
+      resolveStoredCloudMachineTargetActivation({
+        platform: "win32",
+        packageState: pkg({ trusted: false }),
+        componentId: "cloud-machine",
+        windowsConfinementAvailable: true,
+      }),
+    ).toEqual({ kind: "blocked", reason: "untrusted" });
     expect(
       resolveStoredCloudMachineTargetActivation({
         platform: "darwin",

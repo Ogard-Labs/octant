@@ -1,5 +1,6 @@
 import type {
   DiscoveredAgentToolingListing,
+  DiscoveredAgentToolingOrigin,
   ExtensionCatalogEntry,
   ExtensionSnapshot,
   McpServerConnection,
@@ -538,51 +539,98 @@ function marketplaceItem(entry: ExtensionCatalogEntry): LibraryItem {
   };
 }
 
-const ORIGIN_NAME = { "claude-code": "Claude Code", codex: "Codex" } as const;
-const ORIGIN_LOGO = { "claude-code": "claude", codex: "codex" } as const;
+const ORIGIN_NAME: Record<DiscoveredAgentToolingOrigin, string> = {
+  "claude-code": "Claude Code",
+  codex: "Codex",
+  opencode: "OpenCode",
+  grok: "Grok Build",
+  gemini: "Gemini CLI",
+  antigravity: "Google Antigravity",
+  kiro: "Kiro CLI",
+  "mistral-vibe": "Mistral Vibe",
+  copilot: "GitHub Copilot",
+  devin: "Devin",
+  qwen: "Qwen Code",
+  kilo: "Kilo",
+  "kimi-code": "Kimi Code",
+  cline: "Cline",
+  pi: "Pi",
+};
+const ORIGIN_LOGO: Partial<Readonly<Record<DiscoveredAgentToolingOrigin, string>>> = {
+  "claude-code": "claude",
+  codex: "codex",
+  opencode: "opencode",
+  grok: "grok",
+  gemini: "gemini",
+  antigravity: "antigravity",
+  "mistral-vibe": "mistral-vibe",
+  copilot: "copilot",
+  devin: "devin",
+  qwen: "qwen",
+  kilo: "kilo",
+  "kimi-code": "kimi-code",
+  cline: "cline",
+  pi: "pi",
+};
+
+function discoveredSourceNames(server: {
+  readonly origin: DiscoveredAgentToolingOrigin;
+  readonly alsoFound: ReadonlyArray<{ readonly origin: DiscoveredAgentToolingOrigin }>;
+}): ReadonlyArray<string> {
+  return [
+    ORIGIN_NAME[server.origin],
+    ...server.alsoFound.map((source) => ORIGIN_NAME[source.origin]),
+  ].filter((name, index, names) => names.indexOf(name) === index);
+}
 
 function discoveredItems(listing: DiscoveredAgentToolingListing): ReadonlyArray<LibraryItem> {
-  const servers = listing.servers.map<LibraryItem>((server) => ({
-    id: `found-server:${server.id}`,
-    kind: "mcp-server",
-    name: server.name,
-    summary: server.summary,
-    source: `Found in ${ORIGIN_NAME[server.origin]}`,
-    provider: ORIGIN_NAME[server.origin],
-    providers: [ORIGIN_NAME[server.origin]],
-    providerLogo: ORIGIN_LOGO[server.origin],
-    featured: false,
-    state: "available",
-    stateLabel: LIBRARY_STATE_LABEL.available,
-    steps: stepsFor(false, false, false),
-    abilities: [CAPABILITY_FACTS.mcp.ability],
-    authority: {
-      level: "medium",
-      lines:
-        server.transport === "stdio"
-          ? ["Starts a program on this computer; calls follow the thread's approval policy"]
-          : [CAPABILITY_FACTS.mcp.cost],
-    },
-    handoff: "installed",
-  }));
-  const plugins = listing.plugins.map<LibraryItem>((plugin) => ({
-    id: `found-plugin:${plugin.id}`,
-    kind: "plugin",
-    name: plugin.name,
-    summary: `Installed in ${ORIGIN_NAME[plugin.origin]}${plugin.enabledThere ? "" : " (off there)"}.`,
-    source: `Found in ${ORIGIN_NAME[plugin.origin]}`,
-    provider: ORIGIN_NAME[plugin.origin],
-    providers: [ORIGIN_NAME[plugin.origin]],
-    providerLogo: ORIGIN_LOGO[plugin.origin],
-    featured: false,
-    state: "available",
-    stateLabel: LIBRARY_STATE_LABEL.available,
-    steps: stepsFor(false, false, false),
-    abilities: ["Review lists its parts before you add it"],
-    authority: { level: "none", lines: ["Unknown until you review it"] },
-    handoff: "installed",
-    ...(plugin.version === undefined ? {} : { version: plugin.version }),
-  }));
+  const servers = listing.servers.map<LibraryItem>((server) => {
+    const logo = ORIGIN_LOGO[server.origin];
+    return {
+      id: `found-server:${server.id}`,
+      kind: "mcp-server",
+      name: server.name,
+      summary: server.summary,
+      source: `Found in ${discoveredSourceNames(server).join(", ")}`,
+      provider: ORIGIN_NAME[server.origin],
+      providers: discoveredSourceNames(server),
+      ...(logo === undefined ? {} : { providerLogo: logo }),
+      featured: false,
+      state: "available",
+      stateLabel: LIBRARY_STATE_LABEL.available,
+      steps: stepsFor(false, false, false),
+      abilities: [CAPABILITY_FACTS.mcp.ability],
+      authority: {
+        level: "medium",
+        lines:
+          server.transport === "stdio"
+            ? ["Starts a program on this computer; calls follow the thread's approval policy"]
+            : [CAPABILITY_FACTS.mcp.cost],
+      },
+      handoff: "installed",
+    };
+  });
+  const plugins = listing.plugins.map<LibraryItem>((plugin) => {
+    const logo = ORIGIN_LOGO[plugin.origin];
+    return {
+      id: `found-plugin:${plugin.id}`,
+      kind: "plugin",
+      name: plugin.name,
+      summary: `Installed in ${ORIGIN_NAME[plugin.origin]}${plugin.enabledThere ? "" : " (off there)"}.`,
+      source: `Found in ${ORIGIN_NAME[plugin.origin]}`,
+      provider: ORIGIN_NAME[plugin.origin],
+      providers: [ORIGIN_NAME[plugin.origin]],
+      ...(logo === undefined ? {} : { providerLogo: logo }),
+      featured: false,
+      state: "available",
+      stateLabel: LIBRARY_STATE_LABEL.available,
+      steps: stepsFor(false, false, false),
+      abilities: ["Review lists its parts before you add it"],
+      authority: { level: "none", lines: ["Unknown until you review it"] },
+      handoff: "installed",
+      ...(plugin.version === undefined ? {} : { version: plugin.version }),
+    };
+  });
   return [...servers, ...plugins];
 }
 

@@ -225,13 +225,15 @@ that is not yet effective for the thread is refused and never reaches the model.
   `LANDLOCK_ACCESS_FS_EXECUTE` + process-deny seccomp): no network, no exec
   beyond the runtime, no fork, a read-only package, one private temporary
   folder, and a fixed minimal environment. On Windows, supervised stdio
-  plugin MCP servers and Canvas export workers run under AppContainer and
-  kill-on-close Job Object confinement (`octant-windows-confine.exe`, failing
-  closed when the launcher is absent; maintainer decision, 2026-12-11;
-  [Windows provider confinement](windows-confinement.md#windows-strict-phase-1)),
-  while outside provider drivers, third-party cloud-machine workers, and
-  third-party media-tool workers remain `host-prohibited` there
-  ([Outside provider drivers](outside-provider-drivers.md#driver-process-rules)).
+  plugin MCP servers, outside provider drivers, Canvas export workers, and
+  third-party cloud-machine workers run under AppContainer and kill-on-close
+  Job Object confinement (`octant-windows-confine.exe`, failing closed as
+  `host-prohibited` when the launcher is absent; maintainer decision,
+  2026-12-11;
+  [Windows provider confinement](windows-confinement.md#windows-strict-phase-1),
+  [Outside provider drivers](outside-provider-drivers.md#driver-process-rules),
+  [Server Projects](server-projects.md#machines-in-the-persons-cloud-account)),
+  while third-party media-tool workers remain `host-prohibited` on Windows.
 
 - Skills are discovered only from valid `.agents/skills/` and `.claude/skills/`
   packages between the working directory and the Project or repository root
