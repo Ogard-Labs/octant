@@ -20,14 +20,12 @@
 //   which must refuse the app and start no host. Then the hostile page in a
 //   prototype host started for a connector app that declared
 //   `allowed.canary.example`, opened as that app's page, with the name judged
-//   and pinned to a public address the system resolver gives `example.com`
-//   (the documentation domain), so the probe never needs the name to exist.
+//   and pinned to a recorded public answer for `example.com`.
 //
 // Not shipped: it runs only under the probe, from a throwaway user data
 // directory.
 
 import { randomUUID } from "node:crypto";
-import { lookup } from "node:dns/promises";
 import { existsSync, mkdtempSync, readFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -301,8 +299,10 @@ async function judgeDeclaredHosts(): Promise<Record<string, unknown>> {
     { id: 2, send: () => {} },
     { connectorAppHosts: declaredHosts },
   );
+  // Replay the example.com answer from a passing macOS run. A DNS outage
+  // otherwise stops the page before Chromium can demonstrate which pin it used.
   const pinning = await pinConnectorAppHosts(declaredHosts, {
-    lookup: async () => (await lookup("example.com", { all: true })).map((entry) => entry.address),
+    lookup: async (host) => (host === DECLARED_HOST ? ["172.66.147.243"] : []),
     reserved: () => ({ addresses: [], hosts: [] }),
   });
   if (pinning.kind === "pinned") routes = pinning.routes;
