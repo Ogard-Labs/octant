@@ -34,6 +34,8 @@ import {
   type ThreadFolderUndoSnapshot,
 } from "@octant/contracts/thread-folders";
 import { defaultShellSettings } from "@octant/domain/shell-policy";
+import type { SidebarThreadStatusInput } from "@octant/domain/sidebar-thread-status-policy";
+import { threadWoke } from "@octant/domain/thread-completion-policy";
 import {
   applyFolderProposal,
   applyFolderRules,
@@ -118,9 +120,16 @@ export interface ThreadFolderServicePersistence extends Pick<
   | "readCodeCheckouts"
 > {}
 
+export type ThreadFolderStatusReader = (
+  mode: OctantMode,
+  threadIds: ReadonlyArray<string>,
+  nowIso: string,
+) => ReadonlyMap<string, Partial<SidebarThreadStatusInput>>;
+
 export interface ThreadFolderServiceOptions {
   readonly persistence: ThreadFolderServicePersistence;
   readonly readWorkThreads: () => ReadonlyArray<WorkThread>;
+  readonly readThreadStatus?: ThreadFolderStatusReader;
   readonly uuid: () => string;
   readonly clock: () => string;
   readonly onChanged?: () => void;
@@ -184,6 +193,7 @@ function checkoutBranchName(checkout: CodeCheckoutIdentity | undefined): string 
 export class ThreadFolderService implements ThreadFolderServiceApi {
   readonly #persistence: ThreadFolderServicePersistence;
   readonly #readWorkThreads: () => ReadonlyArray<WorkThread>;
+  readonly #readThreadStatus?: ThreadFolderStatusReader;
   readonly #uuid: () => string;
   readonly #clock: () => string;
   readonly #onChanged?: () => void;
@@ -193,6 +203,9 @@ export class ThreadFolderService implements ThreadFolderServiceApi {
   constructor(options: ThreadFolderServiceOptions) {
     this.#persistence = options.persistence;
     this.#readWorkThreads = options.readWorkThreads;
+    if (options.readThreadStatus !== undefined) {
+      this.#readThreadStatus = options.readThreadStatus;
+    }
     this.#uuid = options.uuid;
     this.#clock = options.clock;
     if (options.onChanged !== undefined) {
@@ -679,19 +692,41 @@ export class ThreadFolderService implements ThreadFolderServiceApi {
     const projects = new Map(
       this.#persistence.readProjects().map((project) => [String(project.id), project.name]),
     );
+    const nowIso = this.#clock();
     const items: Array<ThreadFolderCandidateThread & { readonly threadMode: OctantMode }> = [];
 
     if (mode === "code") {
+      const openThreads = this.#persistence
+        .readCodeThreads()
+        .filter((thread) => thread.lifecycle !== "archived" && thread.completedAt === undefined);
+      const runtimeStatuses = this.#readThreadStatus?.(
+        "code",
+        openThreads.map((thread) => String(thread.id)),
+        nowIso,
+      );
       const checkoutsById = new Map(
         this.#persistence.readCodeCheckouts().map((checkout) => [String(checkout.id), checkout]),
       );
-      for (const thread of this.#persistence.readCodeThreads()) {
-        if (thread.lifecycle !== "active") continue;
+      for (const thread of openThreads) {
+        const threadId = String(thread.id);
         const projectId = String(thread.projectId);
         const projectName = projects.get(projectId);
         const branch = checkoutBranchName(checkoutsById.get(String(thread.checkoutId)));
+        const runtime = runtimeStatuses?.get(threadId);
+        const working = runtime?.working === true;
+        const attention =
+          runtime?.attention === true ||
+          thread.lifecycle === "waiting" ||
+          thread.lifecycle === "interrupted";
+        const woke =
+          runtime?.woke ??
+          threadWoke(thread, {
+            now: nowIso,
+            executing: working,
+            awaitingInput: runtime?.attention === true,
+          });
         items.push({
-          threadId: String(thread.id),
+          threadId,
           threadMode: "code",
           title: thread.title,
           projectId,
@@ -700,45 +735,106 @@ export class ThreadFolderService implements ThreadFolderServiceApi {
           ...(branch === undefined ? {} : { branch }),
           pinned: thread.pinned === true,
           updatedAt: thread.updatedAt,
+          status: {
+            working,
+            attention,
+            limited: runtime?.limited === true,
+            waiting: runtime?.waiting === true,
+            woke,
+            unread: runtime?.unread === true,
+          },
         });
       }
       return items;
     }
 
-    if (mode === "work") {
-      for (const thread of this.#readWorkThreads()) {
-        if (thread.lifecycle !== "active") continue;
-        const projectId = String(thread.projectId);
-        const projectName = projects.get(projectId);
-        items.push({
-          threadId: String(thread.id),
-          threadMode: "work",
-          title: thread.title,
-          projectId,
-          ...(projectName === undefined ? {} : { projectName }),
-          environmentId: "local",
-          pinned: false,
-          updatedAt: thread.updatedAt,
+    const openWorkThreads =
+      mode === "work"
+        ? this.#readWorkThreads().filter(
+            (thread) => thread.lifecycle === "active" && thread.completedAt === undefined,
+          )
+        : [];
+    const openChatThreads =
+      mode === "chat" || mode === "work"
+        ? this.#persistence
+            .readChatThreads()
+            .filter((thread) => thread.lifecycle === "active" && thread.completedAt === undefined)
+        : [];
+    const runtimeStatuses = this.#readThreadStatus?.(
+      mode,
+      [
+        ...openWorkThreads.map((thread) => String(thread.id)),
+        ...openChatThreads.map((thread) => String(thread.id)),
+      ],
+      nowIso,
+    );
+
+    for (const thread of openWorkThreads) {
+      const threadId = String(thread.id);
+      const projectId = String(thread.projectId);
+      const projectName = projects.get(projectId);
+      const runtime = runtimeStatuses?.get(threadId);
+      const working = runtime?.working === true;
+      const attention = runtime?.attention === true;
+      const woke =
+        runtime?.woke ??
+        threadWoke(thread, {
+          now: nowIso,
+          executing: working,
+          awaitingInput: attention,
         });
-      }
+      items.push({
+        threadId,
+        threadMode: "work",
+        title: thread.title,
+        projectId,
+        ...(projectName === undefined ? {} : { projectName }),
+        environmentId: "local",
+        pinned: false,
+        updatedAt: thread.updatedAt,
+        status: {
+          working,
+          attention,
+          limited: runtime?.limited === true,
+          waiting: runtime?.waiting === true,
+          woke,
+          unread: runtime?.unread === true,
+        },
+      });
     }
 
-    if (mode === "chat" || mode === "work") {
-      for (const thread of this.#persistence.readChatThreads()) {
-        if (thread.lifecycle !== "active") continue;
-        const projectId = thread.projectId === undefined ? undefined : String(thread.projectId);
-        const projectName = projectId === undefined ? undefined : projects.get(projectId);
-        items.push({
-          threadId: String(thread.id),
-          threadMode: "chat",
-          title: thread.title,
-          ...(projectId === undefined ? {} : { projectId }),
-          ...(projectName === undefined ? {} : { projectName }),
-          environmentId: "local",
-          pinned: false,
-          updatedAt: thread.updatedAt,
+    for (const thread of openChatThreads) {
+      const threadId = String(thread.id);
+      const projectId = thread.projectId === undefined ? undefined : String(thread.projectId);
+      const projectName = projectId === undefined ? undefined : projects.get(projectId);
+      const runtime = runtimeStatuses?.get(threadId);
+      const working = runtime?.working === true;
+      const attention = runtime?.attention === true;
+      const woke =
+        runtime?.woke ??
+        threadWoke(thread, {
+          now: nowIso,
+          executing: working,
+          awaitingInput: attention,
         });
-      }
+      items.push({
+        threadId,
+        threadMode: "chat",
+        title: thread.title,
+        ...(projectId === undefined ? {} : { projectId }),
+        ...(projectName === undefined ? {} : { projectName }),
+        environmentId: "local",
+        pinned: false,
+        updatedAt: thread.updatedAt,
+        status: {
+          working,
+          attention,
+          limited: runtime?.limited === true,
+          waiting: runtime?.waiting === true,
+          woke,
+          unread: runtime?.unread === true,
+        },
+      });
     }
 
     return items;

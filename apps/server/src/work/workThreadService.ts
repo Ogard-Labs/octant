@@ -102,10 +102,13 @@ import {
   decideCompleteThread,
   restAfterReport,
   restAfterReportFailure,
+  threadShelf,
+  threadWoke,
   unfinishedWorkRefusal,
   type ThreadUnfinishedWork,
   decideSnoozeThread,
 } from "@octant/domain/thread-completion-policy";
+import type { SidebarThreadStatusInput } from "@octant/domain/sidebar-thread-status-policy";
 import {
   THREAD_MOVE_REFUSALS,
   decideThreadMove,
@@ -813,6 +816,34 @@ export class WorkThreadService {
     } catch {
       return undefined;
     }
+  }
+
+  /** Authoritative sidebar status facts for one Work thread, used by folder rules. */
+  threadStatusFacts(
+    thread: WorkThread,
+    activity: WorkThreadRuntimeActivity,
+    nowIso: string,
+    waits?: ReadonlyMap<string, string>,
+  ): Partial<SidebarThreadStatusInput> {
+    const waitingFacts = this.#waitingFacts(thread, activity);
+    const waitingSince = this.#waitingSinceFor(thread, activity, waitingFacts, waits);
+    const working = activity.executing;
+    const awaitingInput = waitingFacts.awaitingInput === true;
+    const shelf = threadShelf(thread, { now: nowIso, executing: working, awaitingInput });
+    const nowMs = Date.parse(nowIso);
+    const limited =
+      waitingFacts.limited !== undefined &&
+      shelf === "active" &&
+      (waitingFacts.limited.resetsAt === undefined ||
+        Date.parse(waitingFacts.limited.resetsAt) > nowMs);
+    const woke = threadWoke(thread, { now: nowIso, executing: working, awaitingInput });
+    return {
+      working,
+      attention: awaitingInput,
+      limited,
+      waiting: waitingSince !== undefined && !working && !awaitingInput,
+      woke,
+    };
   }
 
   /**

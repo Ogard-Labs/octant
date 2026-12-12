@@ -470,4 +470,58 @@ describe("ThreadFolderList", () => {
       expect(screen.getByText("Organize open threads into folders")).toBeTruthy();
     });
   });
+
+  it("shows the approval Undo toast in the default Status arrangement without switching to Folders", async () => {
+    const user = userEvent.setup();
+    const undoLastProposal = vi.fn().mockResolvedValue(undefined);
+    const controllerStub: ThreadFoldersController = {
+      state: defaultThreadFolderState("code"),
+      proposals: [],
+      undoNotice: { undoToken: "undo-status-1", summary: "Grouped 2 threads into Release" },
+      createFolder: vi.fn().mockResolvedValue(undefined),
+      updateFolder: vi.fn().mockResolvedValue(undefined),
+      deleteFolder: vi.fn().mockResolvedValue(undefined),
+      togglePinFolder: vi.fn().mockResolvedValue(undefined),
+      moveFolder: vi.fn().mockResolvedValue(undefined),
+      reorderFolders: vi.fn().mockResolvedValue(undefined),
+      assignThread: vi.fn().mockResolvedValue(undefined),
+      assignThreads: vi.fn().mockResolvedValue(undefined),
+      unassignThread: vi.fn().mockResolvedValue(undefined),
+      saveFolderRule: vi.fn().mockResolvedValue(undefined),
+      previewFolderRule: vi.fn().mockResolvedValue(undefined),
+      suggestRelated: vi.fn().mockResolvedValue([]),
+      approveProposal: vi.fn().mockResolvedValue(undefined),
+      dismissProposal: vi.fn().mockResolvedValue(undefined),
+      undoLastProposal,
+      dismissUndoNotice: vi.fn(),
+    };
+
+    render(
+      <ProjectSidebarSection
+        activityMode="code"
+        archivedProjects={[]}
+        availabilityByProject={new Map()}
+        onArchive={vi.fn()}
+        onMove={vi.fn()}
+        onProjectOpen={vi.fn()}
+        onReorder={vi.fn()}
+        onRestore={vi.fn()}
+        onSelectThread={vi.fn()}
+        projects={[]}
+        threadFolders={{ controller: controllerStub, agentProposalsEnabled: true }}
+        threads={[
+          {
+            threadId: "t-open",
+            title: "Open thread",
+            updatedAt: NOW,
+          },
+        ]}
+      />,
+    );
+
+    expect(screen.getByText("Threads organized into folders")).toBeTruthy();
+    expect(screen.getByText("Grouped 2 threads into Release")).toBeTruthy();
+    await user.click(screen.getByRole("button", { name: "Undo" }));
+    expect(undoLastProposal).toHaveBeenCalledTimes(1);
+  });
 });

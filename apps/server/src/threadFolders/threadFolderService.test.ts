@@ -10,6 +10,7 @@ import {
 } from "@octant/contracts";
 import { DEFAULT_THREAD_FOLDER_RULE } from "@octant/contracts/thread-folders";
 import { defaultShellSettings } from "@octant/domain/shell-policy";
+import type { SidebarThreadStatusInput } from "@octant/domain/sidebar-thread-status-policy";
 import { Journal } from "../persistence/journal";
 import { applyMigrations, MIGRATIONS } from "../persistence/migrations";
 import { createPhase1RuntimeRegistries } from "../persistence/runtimeRegistry";
@@ -21,7 +22,12 @@ const NOW = "2026-12-12T12:00:00.000Z";
 const WINDOW_ID = decodeWindowId("11111111-1111-4111-8111-111111111111");
 const PROJECT_A = "22222222-2222-4222-8222-222222222222" as ProjectId;
 
-function createHarness(initialSettings: Partial<ShellSettings> = {}) {
+function createHarness(
+  initialSettings: Partial<ShellSettings> = {},
+  options: {
+    readonly threadStatuses?: Readonly<Record<string, Partial<SidebarThreadStatusInput>>>;
+  } = {},
+) {
   const connection = openSqlite(":memory:");
   applyMigrations(connection, MIGRATIONS, () => NOW);
   const { events, projections } = createPhase1RuntimeRegistries();
@@ -82,6 +88,14 @@ function createHarness(initialSettings: Partial<ShellSettings> = {}) {
       readCodeCheckouts: () => [],
     },
     readWorkThreads: () => workThreads,
+    readThreadStatus: (_mode, threadIds) => {
+      const map = new Map<string, Partial<SidebarThreadStatusInput>>();
+      for (const threadId of threadIds) {
+        const status = options.threadStatuses?.[threadId];
+        if (status !== undefined) map.set(threadId, status);
+      }
+      return map;
+    },
     uuid: randomUUID,
     clock: () => NOW,
     onChanged: () => {
@@ -246,6 +260,68 @@ describe("ThreadFolderService", () => {
         "cccccccc-cccc-4ccc-8ccc-cccccccccccc",
       ]);
       expect(filed).not.toContain("eeeeeeee-eeee-4eee-8eee-eeeeeeeeeeee");
+    } finally {
+      harness.close();
+    }
+  });
+
+  it("evaluates status-based folder rules using authoritative thread status facts during preview and filing", () => {
+    const harness = createHarness(
+      {
+        threadFoldersEnabled: true,
+        threadFoldersAutoFileEnabled: true,
+      },
+      {
+        threadStatuses: {
+          "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa": { working: true },
+          "cccccccc-cccc-4ccc-8ccc-cccccccccccc": { attention: true },
+        },
+      },
+    );
+    try {
+      const created = harness.service.execute({
+        kind: "create-folder",
+        mode: "code",
+        name: "Needs attention",
+      });
+      const folderId = created.folders[0]?.id;
+      if (folderId === undefined) throw new Error("expected folder");
+
+      const attentionRule = {
+        ...DEFAULT_THREAD_FOLDER_RULE,
+        enabled: true,
+        statuses: ["attention"] as const,
+      };
+      const preview = harness.service.previewRule({
+        mode: "code",
+        folderId,
+        rule: attentionRule,
+      });
+      expect(preview.newlyMatchedThreadIds).toEqual(["cccccccc-cccc-4ccc-8ccc-cccccccccccc"]);
+
+      const saved = harness.service.execute({
+        kind: "save-folder-rule",
+        mode: "code",
+        folderId,
+        rule: attentionRule,
+        applyToExisting: true,
+      });
+      expect(saved.memberships.map((entry) => entry.threadId)).toEqual([
+        "cccccccc-cccc-4ccc-8ccc-cccccccccccc",
+      ]);
+
+      const workingPreview = harness.service.previewRule({
+        mode: "code",
+        folderId,
+        rule: {
+          ...DEFAULT_THREAD_FOLDER_RULE,
+          enabled: true,
+          statuses: ["working"],
+        },
+      });
+      expect(workingPreview.newlyMatchedThreadIds).toEqual([
+        "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa",
+      ]);
     } finally {
       harness.close();
     }

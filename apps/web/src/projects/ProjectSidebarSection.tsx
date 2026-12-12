@@ -78,6 +78,7 @@ import { OctantDialog } from "../ui/base/OctantDialog";
 import { OctantDialogPresence } from "../ui/base/OctantDialogPresence";
 import { OctantField, OctantFieldLabel } from "../ui/base/OctantField";
 import { OctantInput } from "../ui/base/OctantInput";
+import { OctantToast } from "../ui/base/OctantToast";
 import {
   OctantMenu,
   OctantMenuCheckboxItem,
@@ -1260,6 +1261,21 @@ export function ProjectSidebarSection(props: ProjectSidebarSectionProps) {
                   status={props.threadStatus}
                 />
               ) : null}
+              {props.threadFolders !== undefined &&
+              props.threadFolders.controller.undoNotice !== undefined ? (
+                <OctantToast
+                  action={{
+                    label: "Undo",
+                    onSelect: () => void props.threadFolders?.controller.undoLastProposal(),
+                    inPlace: true,
+                  }}
+                  detail={props.threadFolders.controller.undoNotice.summary}
+                  leavesAfterMs={10_000}
+                  onDismiss={() => props.threadFolders?.controller.dismissUndoNotice()}
+                  title="Threads organized into folders"
+                  tone="success"
+                />
+              ) : null}
               {showFilteredThreadsEmpty ? (
                 <p className="project-nav__empty" role="status">
                   {FILTERED_THREADS_EMPTY_MESSAGE}
@@ -1352,9 +1368,6 @@ export function ProjectSidebarSection(props: ProjectSidebarSectionProps) {
                           proposals={props.threadFolders.controller.proposals}
                           threadActions={effectiveThreadActions ?? {}}
                           threads={folderThreads}
-                          {...(props.threadFolders.controller.undoNotice === undefined
-                            ? {}
-                            : { undoNotice: props.threadFolders.controller.undoNotice })}
                         />
                       </Suspense>
                     </LazyPartBoundary>

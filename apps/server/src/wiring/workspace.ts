@@ -59,7 +59,10 @@ import { createShellRouteHandler } from "../shellRoutes";
 import { createShellSettingsRouteHandler } from "../shellSettingsRoutes";
 import { createReplyDetailRouteHandler } from "../replyDetailRoutes";
 import { createThreadFolderRouteHandler } from "../threadFolders/threadFolderRoutes";
-import { ThreadFolderService } from "../threadFolders/threadFolderService";
+import {
+  ThreadFolderService,
+  type ThreadFolderStatusReader,
+} from "../threadFolders/threadFolderService";
 import { defaultShellSettings, windowAdmitsProject } from "@octant/domain/shell-policy";
 import { OCTANT_LOCAL_ACTOR_ID, ShellService } from "../shellService";
 import { notMeasuredProvider, SpendCeilingService } from "../spendCeilingService";
@@ -102,7 +105,9 @@ export type WorkspaceDependencies = Pick<ServerStart, "options" | "persistence">
     "providerRuntimeRegistry" | "workThreadProjection" | "resolveProjectStrict"
   > &
   Pick<ComputerUseWiring, "desktopRecipeKeys" | "offeredDesktopProviders"> &
-  Pick<HarnessStateWiring, "serverProjectStore">;
+  Pick<HarnessStateWiring, "serverProjectStore"> & {
+    readonly readThreadStatus?: ThreadFolderStatusReader;
+  };
 
 export function wireWorkspace(deps: WorkspaceDependencies) {
   const {
@@ -125,6 +130,7 @@ export function wireWorkspace(deps: WorkspaceDependencies) {
     options,
     persistence,
     providerRuntimeRegistry,
+    readThreadStatus,
     resolveProjectStrict,
     spendCeilingHolder,
     windowAuthorityStore,
@@ -251,6 +257,7 @@ export function wireWorkspace(deps: WorkspaceDependencies) {
     const threadFolderService = new ThreadFolderService({
       persistence,
       readWorkThreads: () => workThreadProjection.list(),
+      ...(readThreadStatus === undefined ? {} : { readThreadStatus }),
       uuid: randomUUID,
       clock: () => new Date().toISOString(),
       onChanged: () => machineChangeFeed.publish(["tool-approvals"]),

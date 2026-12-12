@@ -42,7 +42,10 @@ import {
   withUsageLimitHandoffOutcome,
   currentUsageLimitStop,
   limitedThreadFact,
+  threadShelf,
+  threadWoke,
 } from "@octant/domain";
+import type { SidebarThreadStatusInput } from "@octant/domain/sidebar-thread-status-policy";
 import {
   defaultFullAccessSandboxFor,
   defaultPermissionModeFor,
@@ -2217,6 +2220,43 @@ export class CodeService {
   } {
     const { executing, awaitingKind } = this.#turnActivity(threadId);
     return { executing, awaitingInput: awaitingKind !== undefined };
+  }
+
+  /** Authoritative sidebar status facts for one Code thread, used by folder rules. */
+  threadStatusFacts(
+    thread: CodeThread,
+    nowIso: string,
+    waits?: ReadonlyMap<string, string>,
+  ): Partial<SidebarThreadStatusInput> {
+    const works = this.#persistence.readCodeRuntimeWorks(thread.id);
+    const { executing, awaitingKind } = this.#turnActivity(thread.id, works);
+    const parked = awaitingKind !== undefined;
+    const live = parked ? undefined : this.#liveTurns?.read(String(thread.id));
+    const limited = this.#limitedFact(thread, works).limited;
+    const nowMs = Date.parse(nowIso);
+    const shelf = threadShelf(thread, { now: nowIso, executing, awaitingInput: parked });
+    const limitedActive =
+      limited !== undefined &&
+      shelf === "active" &&
+      (limited.resetsAt === undefined || Date.parse(limited.resetsAt) > nowMs);
+    const waitingSince =
+      parked ||
+      executing ||
+      live !== undefined ||
+      thread.lifecycle !== "active" ||
+      thread.completedAt !== undefined
+        ? undefined
+        : readWaitingSince(waits, thread.id);
+    const attention =
+      parked || thread.lifecycle === "waiting" || thread.lifecycle === "interrupted";
+    const woke = threadWoke(thread, { now: nowIso, executing, awaitingInput: parked });
+    return {
+      working: executing,
+      attention,
+      limited: limitedActive,
+      waiting: waitingSince !== undefined && !executing && !attention,
+      woke,
+    };
   }
 
   #turnActivity(

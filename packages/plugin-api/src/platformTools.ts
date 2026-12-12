@@ -11,6 +11,13 @@
  * - user confirmation cards below Full access.
  */
 import type { OctantMode, ProviderToolDefinition, ProviderToolImage } from "@octant/contracts";
+import type {
+  ThreadFolderColour,
+  ThreadFolderIcon,
+  ThreadFolderId,
+  ThreadFolderProposalGroup,
+  ThreadFolderProposalId,
+} from "@octant/contracts/thread-folders";
 
 export const PLATFORM_TOOL_CONTRIBUTION_KIND = "platform-tool" as const;
 export type PlatformToolContributionKind = typeof PLATFORM_TOOL_CONTRIBUTION_KIND;
@@ -406,6 +413,105 @@ export interface PlatformPlanProposalHostPort {
   ) => Promise<PlatformPlanProposalOutcome>;
 }
 
+/** One existing sidebar thread folder surfaced to folder-organizing tools. */
+export interface PlatformThreadFolderSummary {
+  readonly id: ThreadFolderId;
+  readonly name: string;
+  readonly colour: ThreadFolderColour;
+  readonly icon: ThreadFolderIcon;
+  readonly pinned: boolean;
+  readonly threadCount: number;
+}
+
+/** One open sidebar thread surfaced to folder-organizing tools. */
+export interface PlatformThreadFolderOpenThread {
+  readonly threadId: string;
+  readonly title: string;
+  readonly mode: OctantMode;
+  readonly projectId?: string;
+  readonly projectName?: string;
+  readonly branch?: string;
+  readonly pinned: boolean;
+  readonly updatedAt: string;
+  readonly folderId?: ThreadFolderId;
+  readonly folderName?: string;
+}
+
+/** Host outcome when inspecting open sidebar threads and existing folders. */
+export type PlatformThreadFolderReadOutcome =
+  | {
+      readonly status: "ok";
+      readonly mode: OctantMode;
+      readonly folders: ReadonlyArray<PlatformThreadFolderSummary>;
+      readonly threads: ReadonlyArray<PlatformThreadFolderOpenThread>;
+    }
+  | {
+      readonly status:
+        | "disabled"
+        | "refused"
+        | "invalid"
+        | "not-found"
+        | "conflict"
+        | "unavailable"
+        | "failed";
+      readonly message: string;
+    };
+
+/** One proposed folder grouping submitted to `file_threads`. */
+export interface PlatformThreadFolderProposalGroupInput {
+  readonly folderId?: ThreadFolderId;
+  readonly folderName: string;
+  readonly icon?: ThreadFolderIcon;
+  readonly colour?: ThreadFolderColour;
+  readonly rationale?: string;
+  readonly threadIds: ReadonlyArray<string>;
+}
+
+/** Structured folder-organization proposal submitted to the host approval card. */
+export interface PlatformThreadFolderProposalInput {
+  readonly mode: OctantMode;
+  readonly summary: string;
+  readonly groups: ReadonlyArray<PlatformThreadFolderProposalGroupInput>;
+}
+
+/** Host outcome after validating and staging a folder-organization proposal card. */
+export type PlatformThreadFolderProposalOutcome =
+  | {
+      readonly status: "proposed";
+      readonly proposalId: ThreadFolderProposalId;
+      readonly mode: OctantMode;
+      readonly summary: string;
+      readonly groupCount: number;
+      readonly threadCount: number;
+      readonly groups: ReadonlyArray<ThreadFolderProposalGroup>;
+    }
+  | {
+      readonly status:
+        | "disabled"
+        | "refused"
+        | "invalid"
+        | "not-found"
+        | "conflict"
+        | "unavailable"
+        | "failed";
+      readonly message: string;
+    };
+
+/**
+ * Capability-scoped host port for reading open sidebar threads and proposing
+ * sidebar folder organization cards. Persistence, thread-folder settings,
+ * window authority, and approval enforcement stay host-owned.
+ */
+export interface PlatformThreadFolderHostPort {
+  /** Default sidebar mode when the tool call omits `mode` (defaults to `port.turn.mode`). */
+  readonly defaultMode?: OctantMode;
+  readonly isAvailable: () => boolean;
+  readonly readOpenThreads: (mode: OctantMode) => PlatformThreadFolderReadOutcome;
+  readonly createProposal: (
+    input: PlatformThreadFolderProposalInput,
+  ) => PlatformThreadFolderProposalOutcome;
+}
+
 /**
  * Capability-scoped turn port handed to built-in and contributed platform tool plugins.
  * Exposes no window id, thread id, filesystem handle, persistence handle, or raw host service.
@@ -423,6 +529,8 @@ export interface PlatformToolHostPort {
   readonly playbooks?: PlatformPlaybooksHostPort;
   /** Present only on interactive Code and Work turns that may propose a ThreadPlan in Plan mode. */
   readonly planProposal?: PlatformPlanProposalHostPort;
+  /** Present only when sidebar thread folders and agent proposals are both turned on. */
+  readonly threadFolders?: PlatformThreadFolderHostPort;
 }
 
 export interface PlatformToolPluginDefinition {

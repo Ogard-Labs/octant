@@ -64,7 +64,6 @@
   flex-direction: column;
   gap: 2px;
   border-radius: var(--oct-radius-sm);
-  transition: background-color var(--oct-motion-fast);
 }
 
 .thread-folder[data-drop-lit="true"],

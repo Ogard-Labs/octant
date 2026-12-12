@@ -5189,6 +5189,8 @@ export function wireCodeRuntime(deps: CodeRuntimeDependencies) {
       outlivingCodeSessions,
       codeCompletedThreadSource,
       codeOperationRuntime,
+      isCodeThreadFollowUpOpen: (threadId: CodeThreadId) =>
+        codeFollowUpService.read(threadId).followUp?.state === "open",
       codeService,
       activeWorkProjects,
       codeActiveWorkForWindow,
